@@ -100,7 +100,7 @@ const machineOn = async (w: FakeWorld, id: MachineId, entries: readonly RosterEn
   const programs = new Map<TendyId, FakeProgram>()
   const opening = async (): Promise<{ readonly turns: Conversations; readonly life: AbortController; readonly mail: Mail }> => {
     const life = new AbortController()
-    const turns = conversations(world, "/tend/turns", attached(world, "/tend/turns").prepare, async () => null, () => false, (tool) => tool, life.signal, () => undefined, async () => "no moves here", () => {})
+    const turns = conversations(world, "/tend/turns", attached(world, "/tend/turns").prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => undefined, async () => "no moves here", () => {})
     const made = mail({
       world,
       lookup,
@@ -524,7 +524,7 @@ describe("a letter waiting in a Tendy's queue", () => {
     lives.push(life)
     const stand = (await home.turns.live(MOSS.id)(null, life.signal)).find((line) => line.kind === "stand")
     const queued = stand?.kind === "stand" ? stand.queued : []
-    expect(queued.map((one) => [one.id.startsWith("mail-"), one.from, one.words, one.waits])).toEqual([[true, by(FERN), "meanwhile", "queued"]])
+    expect(queued.map((one) => [one.id.startsWith("mail-"), one.from, one.words, one.waits])).toEqual([[true, by(FERN), "meanwhile", { kind: "queued" }]])
     w.processes.scriptArgs(HELPER, [], { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
     await settle()
   })

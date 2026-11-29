@@ -41,13 +41,15 @@ export type Prepare = (tendy: TendyId, files: readonly KeptFile[]) => Promise<Pr
 
 export type Ready = (tendy: TendyId) => Promise<string | null>
 
-export type Holding = (tendy: TendyId) => boolean
+export type HeldWhy = "stopped" | "stopping" | "compacting" | "switching" | "forking"
+
+export type Holding = { readonly forking: (tendy: TendyId) => boolean; readonly waitsFor: (tendy: TendyId, why: HeldWhy) => string }
 
 export type Delivered =
   | { readonly kind: "started" }
   | { readonly kind: "queued" }
   | { readonly kind: "steered" }
-  | { readonly kind: "held"; readonly why: "stopped" | "stopping" | "compacting" | "switching" | "forking" }
+  | { readonly kind: "held"; readonly why: HeldWhy }
   | { readonly kind: "refused"; readonly refusal: Refusal }
 
 export type Stopped = { readonly stopping: boolean; readonly withdrawn: readonly Returned[] }
@@ -150,7 +152,7 @@ const STARTED: Delivered = { kind: "started" }
 const QUEUED: Delivered = { kind: "queued" }
 const STEERED: Delivered = { kind: "steered" }
 
-const held = (why: Extract<Delivered, { readonly kind: "held" }>["why"]): Delivered => ({ kind: "held", why })
+const held = (why: HeldWhy): Delivered => ({ kind: "held", why })
 
 const refused = (kind: RefusalKind, why: string): Delivered => ({ kind: "refused", refusal: { kind, why } })
 
@@ -284,12 +286,10 @@ type Parts = {
 
 const STEERING: SayWaits = { kind: "steering" }
 
-const WAITS_QUEUED: SayWaits = { kind: "queued" }
-
-const queuedOf = (queue: readonly Delivery[], steering: SayId | null): readonly QueuedSay[] =>
+const queuedOf = (queue: readonly Delivery[], steering: SayId | null, waits: SayWaits): readonly QueuedSay[] =>
   queue.flatMap((delivery) =>
     delivery.id !== null && isQueued(delivery.id)(delivery)
-      ? [{ id: delivery.id, from: delivery.by, words: isPerson(delivery) ? delivery.words : shownOf(delivery).words, about: shownOf(delivery).about, files: delivery.files.map(factsOf), waits: delivery.id === steering ? STEERING : WAITS_QUEUED }]
+      ? [{ id: delivery.id, from: delivery.by, words: isPerson(delivery) ? delivery.words : shownOf(delivery).words, about: shownOf(delivery).about, files: delivery.files.map(factsOf), waits: delivery.id === steering ? STEERING : waits }]
       : [],
   )
 
@@ -358,8 +358,22 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     return done
   }
 
+  const holdNow = (): HeldWhy | null => {
+    if (holding.forking(tendy)) return "forking"
+    if (compacting) return "compacting"
+    if (switching !== null) return "switching"
+    if (turn !== null && turn.aborted) return "stopping"
+    if (turn === null && stopped) return "stopped"
+    return null
+  }
+
+  const waitsNow = (): SayWaits => {
+    const why = holdNow()
+    return why === null ? { kind: "queued" } : { kind: "held", waitsFor: holding.waitsFor(tendy, why) }
+  }
+
   const showQueue = (): void => {
-    const queued = queuedOf(queue, steering)
+    const queued = queuedOf(queue, steering, waitsNow())
     const text = queuedText(queued)
     if (text === shownQueue) return
     shownQueue = text
@@ -416,7 +430,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   }
 
   const intoTurn = (): Mode | null => {
-    if (holding(tendy)) return null
+    if (holding.forking(tendy)) return null
     if (items.programIdle()) return "prompt"
     if (can.steer) return "steer"
     if (can.queue) return "queue"
@@ -544,7 +558,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     return true
   }
 
-  const waiting = (): Delivered => (holding(tendy) ? held("forking") : QUEUED)
+  const waiting = (): Delivered => (holding.forking(tendy) ? held("forking") : QUEUED)
 
   const into = async (delivery: Delivery): Promise<Delivered> => {
     if (!goesNow(delivery)) {
@@ -640,7 +654,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       beginSwitch(switching)
       return
     }
-    if (stopped || gone || switching !== null || holding(tendy)) return
+    if (stopped || gone || switching !== null || holding.forking(tendy)) return
     const next = queue.shift()
     if (next === undefined) return
     const answer = await begin(next, stops)
@@ -669,7 +683,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       queue.push(delivery)
       return held("stopped")
     }
-    if (turn === null && (queue.length > 0 || holding(tendy))) {
+    if (turn === null && (queue.length > 0 || holding.forking(tendy))) {
       queue.push(delivery)
       await dispatch()
       return waiting()
@@ -798,7 +812,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     const at = queue.findIndex(isQueued(id))
     const delivery = queue[at]
     if (delivery === undefined) return refused({ kind: "invalid" }, NO_LONGER_QUEUED)
-    if (holding(tendy)) return held("forking")
+    if (holding.forking(tendy)) return held("forking")
     const why = steerRefusal(turn)
     if (why !== null) return refused({ kind: "invalid" }, why)
     steering = id

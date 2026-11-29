@@ -99,7 +99,7 @@ import { cannotForkWords, forkedWords, forkIn, forkKey, freshFailedWords, freshW
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Claim, Doc, PartKey, Writer } from "../state/index"
-import { UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type Offers } from "../turns/index"
+import { UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
 import { faultWords, type GivenUp, type Reading as ReadingAt, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing } from "./place"
@@ -192,6 +192,7 @@ export type Tendies = {
   atWork(): number
   ready(tendy: TendyId): Promise<string | null>
   forking(tendy: TendyId): boolean
+  waitsFor(tendy: TendyId, why: HeldWhy): string
 }
 
 const READ_MS = 60_000
@@ -362,7 +363,7 @@ const UNDER = `${ROSTER}/tendies/`
 
 export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), handedKey(tendy), missedKey(tendy), pressedKey(tendy), ...listenerParts(doc, tendy)]
 
-const HELD: Readonly<Record<Exclude<Extract<Delivered, { readonly kind: "held" }>["why"], "forking">, (name: string) => string>> = {
+const HELD: Readonly<Record<Exclude<HeldWhy, "forking">, (name: string) => string>> = {
   stopped: (name) => `you to resume ${name}, which you stopped`,
   stopping: (name) => `${name}'s turn to finish stopping`,
   compacting: (name) => `${name} to finish compacting its conversation`,
@@ -974,8 +975,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (delivered.kind === "started" || delivered.kind === "steered") return done("said", entry.id)
     if (delivered.kind === "queued") return queued(`${entry.name}'s turn running now to end`, "delivery")
     if (delivered.kind === "refused") return { kind: "refused", refusal: delivered.refusal }
-    if (delivered.why === "forking") return queued(forkWaitWords(entry.name, forkNames(entry.id)), "fork")
-    return queued(HELD[delivered.why](entry.name), "delivery")
+    return queued(heldWords(entry.name, entry.id, delivered.why), "delivery")
   }
 
   const wake = async (tendy: TendyId): Promise<Woken> => {
@@ -1878,6 +1878,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const forkNames = (starter: TendyId): readonly string[] => (called.get(starter) ?? []).flatMap((fork) => find(fork)?.name ?? [])
 
+  const heldWords = (name: string, tendy: TendyId, why: HeldWhy): string => (why === "forking" ? forkWaitWords(name, forkNames(tendy)) : HELD[why](name))
+
   const turnRuns = (tendy: TendyId): boolean => (conversations.of(tendy)?.state().kind ?? "idle") !== "idle"
 
   const awaited = async (tendy: TendyId, forks: readonly TendyId[], taking: readonly Promise<Woken>[]): Promise<void> => {
@@ -1926,6 +1928,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   return {
     ready,
     forking,
+    waitsFor: (tendy, why) => heldWords(find(tendy)?.name ?? "this Tendy", tendy, why),
     root,
     homeOn,
     startHome,

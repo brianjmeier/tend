@@ -609,7 +609,7 @@ describe("the conversation region", () => {
     const { client } = talking({}, REED, fixture(), [], [queuedOne(ID_1, "and also this", held), queuedOne(ID_2, "and the honey", held)])
     await waitFor(() => expect(rowsQueued()).toEqual([`and also thisWaits for ${FORK_WORDS}Take back`, `and the honeyWaits for ${FORK_WORDS}Take back`]))
     expect(body().queryByRole("button", { name: "Steer now" })).toBeNull()
-    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [queuedOne(ID_2, "and the honey", { kind: "queued" })] } }))
+    act(() => client.tell({ kind: "change", n: 1, change: { kind: "queued", queued: [queuedOne(ID_2, "and the honey", { kind: "queued" })] } }))
     await waitFor(() => expect(rowsQueued()).toEqual(["and the honeyQueued…Steer nowTake back"]))
   })
 

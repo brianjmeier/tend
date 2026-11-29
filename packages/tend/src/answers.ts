@@ -8,7 +8,7 @@ export type Outcome =
 
 export type Refusing = "unreachable" | "gone" | "denied" | "invalid" | RefusalKind
 
-export type Waiting = "role" | "tendy" | "delivery" | "fork" | "gate" | "automations" | "authored" | Waits
+export type Waiting = "role" | "tendy" | "delivery" | "gate" | "automations" | "authored" | Waits
 
 export type Got<T> = { readonly kind: "value"; readonly value: T } | Exclude<Answer, { readonly kind: "done" }>
 
