@@ -559,3 +559,11 @@ test("with the comment on a proposed drawing as a whole open after Esc, its bar 
     ],
   ])
 })
+
+test("at 50 % a pin whose box would stand right of it on its card's bar opens the box where it does not cover the bar", async () => {
+  const shown = await mounted(withThreads([]), { drawing: { x: 0, y: 0, width: 600, height: 900 }, card: { x: 0, y: 0, width: 600, height: 900 } }, MOUSE_PIN)
+  zoomedTo(shown, 0.5)
+  commentOn(shown)
+  pressAt(shown, 60, 100)
+  expect(crossing(placedBox(boxOf(shown)!, SIZES["data-spot-box"]!), placedBox(barOf(shown), SIZES["data-card-bar"]!))).toBe(false)
+})
