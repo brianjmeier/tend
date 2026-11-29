@@ -858,7 +858,8 @@ describe("what a tool or role keeps", () => {
     const b = await bench(asIs)
     const put = await call(b, "shelf.put", { item: "jam" })
     const doc = b.writer.doc()
-    expect([put, [...doc.keys()], doc.part(doc.keys()[0]!)] as readonly unknown[]).toEqual([done("items", ["jam"]), ["tools/shelf/items"], ["jam"]])
+    const toolKeys = [...doc.keys()].filter((key) => key.startsWith("tools/"))
+    expect([put, toolKeys, doc.part(toolKeys[0]!)] as readonly unknown[]).toEqual([done("items", ["jam"]), ["tools/shelf/items"], ["jam"]])
   })
 
   test("a supervisor's store is its toolkit's own store", async () => {
@@ -868,7 +869,7 @@ describe("what a tool or role keeps", () => {
       await tend.store.put("seen", 1)
     }
     await call(b, "shelf.peek", {})
-    expect([...b.writer.doc().keys()] as readonly string[]).toEqual(["tools/watch/seen"])
+    expect([...b.writer.doc().keys()].filter((key) => key.startsWith("tools/")) as readonly string[]).toEqual(["tools/watch/seen"])
   })
 })
 

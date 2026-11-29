@@ -221,7 +221,7 @@ describe("recent calls", () => {
     const away = openTend(runner.toolkitHand(HOME, ToolkitId.spelled("shelf"), { kind: "caller" })).tend.calls(AWAY)
     expect(read.kind === "calls" ? read.calls.map(({ call, outcome }) => ({ call, outcome })) : read).toEqual([
       { call: "shelf.put", outcome: { kind: "done" } },
-      { call: "shelf.unknown", outcome: { kind: "refused", why: "no tool is called shelf.unknown" } },
+      { call: "shelf.unknown", outcome: { kind: "refused", why: "builder does not pick shelf.unknown" } },
       { call: "shelf.crash", outcome: { kind: "failed", why: "shelf.crash failed: boom" } },
     ])
     expect(away.kind).toBe("refused")

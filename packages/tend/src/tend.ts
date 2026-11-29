@@ -429,7 +429,7 @@ export const openTend = (opening: Opening): Opened => {
 
 export { wordsOf }
 
-export const runTool = async (opening: Opening, call: CallName, tool: Tool, input: Json): Promise<Answer> => {
+export const runToolOutcome = async (opening: Opening, call: CallName, tool: Tool, input: Json): Promise<{ readonly answer: Answer; readonly failed: boolean }> => {
   const decoded = ((): { readonly kind: "decoded"; readonly input: Json } | { readonly kind: "refused"; readonly answer: Answer } => {
     try {
       return { kind: "decoded", input: validateToolInput(tool.input, input) as Json }
@@ -438,17 +438,25 @@ export const runTool = async (opening: Opening, call: CallName, tool: Tool, inpu
       throw error
     }
   })()
-  if (decoded.kind === "refused") return decoded.answer
+  if (decoded.kind === "refused") return { answer: decoded.answer, failed: false }
   const opened = openTend(opening)
-  const calling = (async (): Promise<Answer> => tool.call(opened.tend, decoded.input as never))().catch((error: unknown) =>
-    refused("unreachable", `${call} failed: ${wordsOf(error)}`),
-  )
+  let failed = false
+  const calling = (async (): Promise<Answer> => tool.call(opened.tend, decoded.input as never))().catch((error: unknown) => {
+    failed = true
+    return refused("unreachable", `${call} failed: ${wordsOf(error)}`)
+  })
   try {
-    return await within(opening.world.clock, TOOL_DEADLINE_MS, calling, () => refused("unreachable", `${call} did not answer within ${TOOL_DEADLINE_MS / 1000} s`))
+    const answer = await within(opening.world.clock, TOOL_DEADLINE_MS, calling, () => {
+      failed = true
+      return refused("unreachable", `${call} did not answer within ${TOOL_DEADLINE_MS / 1000} s`)
+    })
+    return { answer, failed }
   } finally {
     opened.end()
   }
 }
+
+export const runTool = async (opening: Opening, call: CallName, tool: Tool, input: Json): Promise<Answer> => (await runToolOutcome(opening, call, tool, input)).answer
 
 export const withTend = async <T>(opening: Opening, work: (tend: Tend) => Promise<T>): Promise<T> => {
   const opened = openTend(opening)

@@ -249,6 +249,13 @@ export const visibleEntry = (roster: Roster, caller: Caller, tendy: TendyId): Ro
   return listed.find((entry) => entry.id === tendy) ?? null
 }
 
+export const callOutcomeFrom = (answer: Answer, failed: boolean): CallOutcome => {
+  if (failed) return { kind: "failed", why: answer.kind === "refused" ? answer.refusal.why : "the call failed" }
+  if (answer.kind === "done") return { kind: "done" }
+  if (answer.kind === "queued") return { kind: "queued", waitsFor: answer.condition.waitsFor }
+  return { kind: "refused", why: answer.refusal.why }
+}
+
 export const gatedWords = (gated: Gated): string => {
   if (gated.kind === "command") return gated.line
   if (gated.kind === "tool") return `${gated.call} ${JSON.stringify(gated.input)}`

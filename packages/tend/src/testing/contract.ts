@@ -4031,23 +4031,33 @@ export const recentCalls = (make: MakeBench): void => {
       await worker.call("echo.say", { words: "first" })
       await worker.call("echo.block", {})
       await worker.call("echo.say", { words: "third" })
-      const readBefore = await worker.call("audit.read", { tendy: tendyOf(worker) })
       const readPeer = await lead.call("audit.read", { tendy: tendyOf(worker) })
+      const readSelf = await worker.call("audit.read", { tendy: tendyOf(worker) })
       const readUnseenFromChild = await child.call("audit.read", { tendy: tendyOf(worker) })
       const readHomeFromChild = await child.call("audit.read", { tendy: b.home })
       await b.restart()
-      const workerAfter = await b.tendOf(tendyOf(worker))
-      const readAfter = await workerAfter.call("audit.read", { tendy: tendyOf(worker) })
-      const entriesOf = (answer: Answer) => (answer.kind === "done" ? (answer.done.calls as readonly { readonly call: string; readonly at: string; readonly outcome: Json }[]) : null)
-      const stripAt = (entries: ReturnType<typeof entriesOf>) => entries?.map(({ at, ...rest }) => ({ hasAt: !Number.isNaN(Date.parse(at)), ...rest })) ?? null
-      const expected: readonly { readonly hasAt: boolean; readonly call: string; readonly outcome: Json }[] = [
+      const leadAfter = await b.tendOf(tendyOf(lead))
+      const readAfter = await leadAfter.call("audit.read", { tendy: tendyOf(worker) })
+      const entriesOf = (answer: Answer) => (answer.kind === "done" ? (answer.done.calls as readonly { readonly call: string; readonly at: string; readonly outcome: { readonly kind: string; readonly why?: string } }[]) : null)
+      const stripAt = (entries: ReturnType<typeof entriesOf>) =>
+        entries?.map(({ at, outcome, ...rest }) => ({
+          hasAt: !Number.isNaN(Date.parse(at)),
+          ...rest,
+          outcome: outcome.why === undefined ? outcome : { kind: outcome.kind, why: outcome.why.split("\n\n")[0] ?? "" },
+        })) ?? null
+      type StrippedCall = { readonly hasAt: boolean; readonly call: string; readonly outcome: { readonly kind: string; readonly why?: string } }
+      const three: readonly StrippedCall[] = [
         { hasAt: true, call: "echo.say", outcome: { kind: "done" } },
         { hasAt: true, call: "echo.block", outcome: { kind: "refused", why: "guard refused echo.block: blocked by guard" } },
         { hasAt: true, call: "echo.say", outcome: { kind: "done" } },
       ]
-      expect(stripAt(entriesOf(readBefore))).toEqual([...expected])
-      expect(stripAt(entriesOf(readPeer))).toEqual([...expected])
-      expect(stripAt(entriesOf(readAfter))).toEqual([...expected])
+      const four: readonly StrippedCall[] = [
+        ...three,
+        { hasAt: true, call: "audit.read", outcome: { kind: "done" } },
+      ]
+      expect(stripAt(entriesOf(readPeer))).toEqual([...three])
+      expect(stripAt(entriesOf(readSelf))).toEqual([...three])
+      expect(stripAt(entriesOf(readAfter))).toEqual([...four])
       expect([kindOf(readUnseenFromChild), kindOf(readHomeFromChild)]).toEqual(["denied", "denied"])
     })
   })
