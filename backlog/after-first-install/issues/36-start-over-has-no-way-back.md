@@ -1,5 +1,5 @@
 ID: AFTER-36
-Status: ready-for-agent
+Status: in-review
 Type: improvement
 Created: 2026-11-28
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-28: left as built in the head strip's fixes (FD-R117).
 2026-11-28: **Ruled (28 Nov)**: "A notice with a way back" (FD-R120): it acts at once and a notice offers to bring the conversation back for a while, as Archive does.
+2026-11-29: built on brian/night-startover: Start over leaves "<name> started over in a new conversation." with ↺ "Bring back the earlier conversation" in the strip for as long as Archive's Restore stays; tendies.bringBack resumes the session set aside and cuts the start over from the transcript, refused once something is said in the new one.
