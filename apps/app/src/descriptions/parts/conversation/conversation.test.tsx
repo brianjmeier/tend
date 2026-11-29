@@ -101,6 +101,23 @@ test("a wheel moves what the canvas holds, and ctrl-wheel scales it about the po
   expect([cameraOf(view), percentOf(view)]).toEqual([{ x: -6, y: -16, scale: 1.2 }, "120 %"])
 })
 
+test("a pan stops with 48 px of what the canvas holds still in the pane on each side it leaves by, for a wheel and a drag alike", () => {
+  const { view } = drawnAt(1000, fixture())
+  const canvas = canvasOf(view)
+  fireEvent.wheel(canvas, { deltaX: 5000, deltaY: 5000, deltaMode: 0 })
+  const leftUp = cameraOf(view)
+  fireEvent.wheel(canvas, { deltaX: -20000, deltaY: -20000, deltaMode: 0 })
+  const rightDown = cameraOf(view)
+  fireEvent.pointerDown(canvas, { pointerId: 1, button: 0, clientX: 900, clientY: 500, pointerType: "mouse" })
+  fireEvent.pointerMove(canvas, { pointerId: 1, clientX: -9000, clientY: -9000, pointerType: "mouse" })
+  fireEvent.pointerUp(canvas, { pointerId: 1, clientX: -9000, clientY: -9000, pointerType: "mouse" })
+  expect([leftUp, rightDown, cameraOf(view)]).toEqual([
+    { x: 48 - 600, y: 48 - 900, scale: 1 },
+    { x: 1000 - 48, y: 600 - 48, scale: 1 },
+    { x: 48 - 600, y: 48 - 900, scale: 1 },
+  ])
+})
+
 test("a drag on the ground pans, and two fingers pinch about their middle", () => {
   const { view } = drawnAt(1000, fixture())
   const canvas = canvasOf(view)
