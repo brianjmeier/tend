@@ -59,7 +59,7 @@ export default defineToolkit({
       },
     },
     fork: {
-      says: "Starts a Tendy as garden.start does, inside or beside, with the role and brief you give it, but as a fork of your own conversation: it is launched once your turn ends and begins with the whole of it, your last words included. Fork when the new Tendy needs what was said here so far; it costs that whole conversation again in the new Tendy's own, so start fresh when the brief says enough. The role must run on your program, since a conversation is one program's.",
+      says: "Starts a Tendy as garden.start does, inside or beside, with the role and brief you give it, but as a fork of your own conversation: it is launched once your turn ends and begins with the whole of it, your last words included. Fork when the new Tendy needs what was said here so far; it costs that whole conversation again in the new Tendy's own, so start fresh when the brief says enough. The role must run on your program, since a conversation is one program's, and a program that cannot carry a conversation over refuses the fork.",
       input: { role: "string", brief: "string", place: "string" },
       onlyReads: false,
       call: async (tend, input) => {

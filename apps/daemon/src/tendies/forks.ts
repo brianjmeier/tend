@@ -35,3 +35,6 @@ export const waitingWords = (name: string, starter: string): string => `${name} 
 
 export const otherProgramWords = (starter: string, held: string, role: RoleId, runs: string): string =>
   `a fork carries ${starter}'s conversation, which is ${held}'s, and the role ${role} runs on ${runs}: a conversation is one program's, so start this Tendy fresh with garden.start, or fork it into a role that runs on ${held}`
+
+export const cannotForkWords = (program: string, role: RoleId, starter: string): string =>
+  `${program} cannot carry a conversation over into another Tendy, so the role ${role} cannot start as a fork of ${starter}: start this Tendy with garden.start, and put what it needs from this conversation in its brief`

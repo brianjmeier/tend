@@ -51,6 +51,7 @@ export type Runs = {
   end(tendy: TendyId, by: Hand): Promise<void>
   holder(credential: string): TendyId | null
   all(): readonly RunRecord[]
+  forks(tendy: TendyId, route: Route): boolean
 }
 
 type Continuing = { readonly kind: "continue"; readonly token: ResumeToken } | { readonly kind: "fresh"; readonly why: HandOffWhy }
@@ -112,6 +113,11 @@ export const runs = (options: RunsOptions): Runs => {
   const programFor = (tendy: TendyId, route: Route): Program | string => {
     const chosen = chosenEntry(entries(tendy), here, route.program)
     return chosen.kind === "chosen" ? programOf(adapters, { world, homes: `${under}/homes` }, chosen.entry) : chosen.why
+  }
+
+  const forks = (tendy: TendyId, route: Route): boolean => {
+    const program = programFor(tendy, route)
+    return typeof program !== "string" && program.can().fork
   }
 
   const folderOf = async (run: RunId): Promise<string> => {
@@ -297,6 +303,7 @@ export const runs = (options: RunsOptions): Runs => {
       await finishing
     },
     holder: (token) => credentials.get(token) ?? null,
+    forks,
     all: () => [...records],
   }
 }

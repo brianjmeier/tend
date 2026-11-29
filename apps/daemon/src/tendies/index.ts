@@ -94,7 +94,7 @@ import { nowAt, parseBranch, parseRefName, thrownWords, type Branch, type Machin
 import type { Models } from "../models/index"
 import { loadedCatalogue, type Registry } from "../registry/index"
 import type { History, Launched, Launching, RunRecord, Runs } from "../runs/index"
-import { forkedWords, forkIn, forkKey, freshWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, unforkedWords, waitingWords } from "./forks"
+import { cannotForkWords, forkedWords, forkIn, forkKey, freshWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, unforkedWords, waitingWords } from "./forks"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Claim, Doc, PartKey, Writer } from "../state/index"
@@ -110,7 +110,7 @@ export type TendiesOptions = {
   readonly registry: () => Registry
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "startedAnew">
   readonly repinned: (tendy: TendyId) => void
-  readonly runs: Pick<Runs, "launch" | "end" | "live" | "all">
+  readonly runs: Pick<Runs, "launch" | "end" | "live" | "all" | "forks">
   readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "startedOver" | "goBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
@@ -643,7 +643,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const picked: PinnedOn | null = start.route === null ? null : { kind: "route", route: start.route }
     const spawn = models.resolveSpawn(start.parent, start.role, picked)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
-    const forking = asked.fork === null ? null : forkRefusal(asked.fork, spawn.route.program, start.role)
+    const forking = asked.fork === null ? null : forkRefusal(asked.fork, spawn.route, start.role)
     if (forking !== null) return forking
     const id = TendyId.spelled(`t-${world.ids.mint()}`)
     const entry: Live = {
@@ -727,11 +727,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return started(start, by, { helping: null, handed: [], pressed: null, claim: null, beside: besideOf(start, by), fork: starter })
   }
 
-  const forkRefusal = (of: TendyId, runsOn: ProgramName, role: RoleId): Refused | null => {
+  const forkRefusal = (of: TendyId, runsOn: Route, role: RoleId): Refused | null => {
     const starter = live(of)
     if (!isLive(starter)) return starter
-    const held = starter.conversation?.program ?? starter.routes?.on.program ?? runsOn
-    return held === runsOn ? null : refusedWith("invalid", otherProgramWords(starter.name, held, role, runsOn))
+    const held = starter.conversation?.program ?? starter.routes?.on.program ?? runsOn.program
+    if (held !== runsOn.program) return refusedWith("invalid", otherProgramWords(starter.name, held, role, runsOn.program))
+    return runs.forks(of, runsOn) ? null : refusedWith("invalid", cannotForkWords(held, role, starter.name))
   }
 
   type Source = { readonly kind: "fork"; readonly held: Held } | { readonly kind: "fresh"; readonly why: string }
