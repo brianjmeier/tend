@@ -117,6 +117,17 @@ const appFramed = async () => {
     under.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: y, view: window }))
     return `${id} pressed`
   })
+  const handOver = ([id]) => {
+    const inside = links.contentDocument.getElementById(id).getBoundingClientRect()
+    const x = frameBox.left + (inside.left + 5) * scale
+    const y = frameBox.top + (inside.top + inside.height / 2) * scale
+    const under = document.elementFromPoint(x, y)
+    if (under === null || under === links) return [id, "missed"]
+    under.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y, view: window }))
+    return [id, getComputedStyle(under).cursor]
+  }
+  const hands = SELECTED_LINKS.map(handOver)
+  appRow("words-app-links", "once its card is selected the pointer is a hand over a web link in the frame, and not over a link that does not open", hands.every(([id, cursor]) => (id === "web") === (cursor === "pointer")), `the cursor is ${hands.map(([id, cursor]) => `${cursor} over ${id}`).join(", ")}`)
   await settle(WORDS_SETTLE_MS)
   appRow("words-app-links", "once its card is selected the frame still takes no pointer, and of a web link, a tauri: link, a file: link and a relative link pressed over it only the web link opens, through the app's opener", linksDrawn.opened.length === 1 && linksDrawn.opened[0] === SELECTED_WEB && pressedLinks.every((one) => one.endsWith("pressed")), `${pressedLinks.join(", ")}; the app's opener was given ${linksDrawn.opened.length === 0 ? "nothing" : linksDrawn.opened.join(", ")}`)
   const linksAt = (() => {
