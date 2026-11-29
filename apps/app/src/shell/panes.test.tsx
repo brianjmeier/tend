@@ -736,6 +736,23 @@ describe("after archive", () => {
     expect(tabsIn(panes()[0]!)).toEqual(["Settings"])
     expect(shownIn(panes()[0]!)).toBe("Settings")
   })
+
+  test("after Archive the keyboard is on what the pane now shows: the shown tab in the strip, or the garden's panel when there is no strip", async () => {
+    mountedOn(fixture(), workspaceText(opened(workspaceOf([WILLOW_TAB], WILLOW_TAB), SETTINGS_TAB)), null, END_SCRIPT, sizedBy(stripsUnlaid))
+    await waitFor(() => expect(tabsIn(panes()[0]!)).toEqual(["Willow", "Settings"]))
+    fireEvent.click(body().getByRole("tab", { name: /Willow/ }))
+    await press(document.body, cmd("e"))
+    await waitFor(() => expect(document.querySelector("[data-board-refusal]")?.textContent).toContain("Willow is archived."))
+    expect(document.activeElement).toBe(within(panes()[0]!).getByRole("tab", { name: /Moss/ }))
+
+    cleanup()
+    mountedOn(fixture(), workspaceText(workspaceOf([MOSS_TAB], MOSS_TAB)), null, END_SCRIPT, sizedBy(stripsUnlaid))
+    await waitFor(() => expect(shownIn(panes()[0]!)).toBe("Moss"))
+    expect(panes()[0]!.querySelector("[data-pane-strip]")).toBeNull()
+    await press(document.body, cmd("e"))
+    await waitFor(() => expect(document.querySelector("[data-board-refusal]")?.textContent).toContain("Moss is archived."))
+    expect(document.activeElement).toBe(within(panes()[0]!).getByRole("tabpanel", { name: "Home" }))
+  })
 })
 
 describe("narrow pane presses in More", () => {

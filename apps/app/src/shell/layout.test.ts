@@ -129,6 +129,9 @@ describe("tabs", () => {
 
     const withTerminal = archivedEverywhere(workspaceOf([FERN, { kind: "terminal", tendy: TendyId.spelled("fern") }, SETTINGS], FERN), TendyId.spelled("fern"), HOME)
     expect([shown(withTerminal), focus(withTerminal)]).toEqual([[["home", "settings"]], "home"])
+
+    const terminalShown = archivedEverywhere(workspaceOf([SETTINGS, FERN, { kind: "terminal", tendy: TendyId.spelled("fern") }], { kind: "terminal", tendy: TendyId.spelled("fern") }), TendyId.spelled("fern"), MOSS)
+    expect([shown(terminalShown), focus(terminalShown)]).toEqual([[["settings", "tendy:moss"]], "tendy:moss"])
   })
 })
 
