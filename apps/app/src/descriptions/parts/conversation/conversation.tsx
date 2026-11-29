@@ -323,7 +323,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   const outlined = useMemo(() => new Set<string>(JSON.parse(outlinedKey)), [outlinedKey])
   const changed = measured.cards.filter((card) => unseen.has(card.region))
   const covering = covers(pane)
-  const looked = shown === "shown" && !covering ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
+  const looked = shown === "shown" && !covering ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale, firstCamera(extent, pane).scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
   useSeenAfter(looked, see)
   const seen = openPartOf(pane, measured.covered)
   const free = clearOf(seen, measured.foot, [])
