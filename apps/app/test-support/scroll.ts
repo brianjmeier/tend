@@ -1,3 +1,4 @@
+import type { Size } from "../src/kit/measure"
 import type { Anchor, Scroll } from "../src/transcript/scroll"
 
 export type FakeScroll = Scroll & {
@@ -14,6 +15,7 @@ export type FakeScroll = Scroll & {
   shown: readonly number[]
   wide: number
   room: number | null
+  sizeOf: (element: HTMLElement) => Size | null
 }
 
 export const fakeScroll = (): FakeScroll => {
@@ -29,7 +31,8 @@ export const fakeScroll = (): FakeScroll => {
     shown: [],
     wide: 640,
     room: null,
-    size: () => ({ width: fake.wide, height: 0 }),
+    sizeOf: () => null,
+    size: (element) => fake.sizeOf(element) ?? { width: fake.wide, height: 0 },
     anchor: () => fake.at,
     hold: (_log, anchor) => {
       fake.held.push(anchor)
@@ -58,3 +61,5 @@ export const fakeScroll = (): FakeScroll => {
   }
   return fake
 }
+
+export const stripsUnlaid = (element: HTMLElement): Size | null => (element.closest("[data-pane-strip]") === null ? null : { width: 0, height: 0 })

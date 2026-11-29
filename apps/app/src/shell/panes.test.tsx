@@ -21,7 +21,7 @@ import { KEY_GROUPS, KEY_ROWS, SHORTCUTS } from "./keys"
 import { HOME, opened, split, workspaceOf, workspaceText, type Workspace } from "./layout"
 import { boardOfQuery, boardWindowAddress, MAIN_PLACE, ownWindowOpening } from "./own-window"
 import { NOWHERE, type Opening } from "./tabs"
-import { fakeScroll } from "../../test-support/scroll"
+import { fakeScroll, stripsUnlaid, type FakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
 import { revealInBrowser } from "../files/downloads"
 import { NO_ALERTS } from "../asks/alerts"
@@ -45,9 +45,15 @@ const NO_TRANSCRIPT: Script = { "tendies.transcript": () => answered({ rows: [],
 
 type Outside = { readonly written: string[]; readonly windows: Subject[]; readonly titles: string[]; readonly reloads: number[] }
 
-const mounted = (stored: string | null, windowRefusal: string | null = null) => mountedOn(fixture(), stored, windowRefusal)
+const sizedBy = (sizeOf: FakeScroll["sizeOf"]): FakeScroll => {
+  const scroll = fakeScroll()
+  scroll.sizeOf = sizeOf
+  return scroll
+}
 
-const mountedOn = (data: Data, stored: string | null, windowRefusal: string | null, script: Script = NO_TRANSCRIPT) => {
+const mounted = (stored: string | null) => mountedOn(fixture(), stored, null, NO_TRANSCRIPT, sizedBy(stripsUnlaid))
+
+const mountedOn = (data: Data, stored: string | null, windowRefusal: string | null, script: Script, scroll: FakeScroll) => {
   const outside: Outside = { written: [], windows: [], titles: [], reloads: [] }
   const opening: Opening = {
     start: workspaceOf([HOME], HOME),
@@ -76,7 +82,7 @@ const mountedOn = (data: Data, stored: string | null, windowRefusal: string | nu
       leaves={{ random: () => 0, still: () => false }}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
-      scroll={fakeScroll()} visibility={fakeVisibility()}
+      scroll={scroll} visibility={fakeVisibility()}
       files={pickingNothing}
       reveal={revealInBrowser}
       alerts={NO_ALERTS}
@@ -189,7 +195,7 @@ describe("every key of the table, answered in the app", () => {
   })
 
   test("R and ⌘E act on the garden in the focused pane when no row holds focus, R on its name in the strip even when its description names no head; Home is never archived", async () => {
-    const { client } = mountedOn({ ...fixture(), descriptions: fixture().descriptions.map((one) => (one.tendy === MOSS ? { ...one, text: 'root = Stack("stack", [regions])\nregions = Regions()' } : one)) }, null, null)
+    const { client } = mountedOn({ ...fixture(), descriptions: fixture().descriptions.map((one) => (one.tendy === MOSS ? { ...one, text: 'root = Stack("stack", [regions])\nregions = Regions()' } : one)) }, null, null, NO_TRANSCRIPT, sizedBy(stripsUnlaid))
     await ready()
     await press(document.body, cmd("e"))
     expect(calls(client, "tendies.end")).toEqual([])
@@ -411,7 +417,7 @@ describe("a tab's menu", () => {
 
 describe("a board in a window of its own", () => {
   test("the pane's window press opens its board through the port, titled by the tab; a refusal says why", async () => {
-    const { outside } = mounted(withTabs(MOSS_TAB), "The browser refused to open the window.")
+    const { outside } = mountedOn(fixture(), withTabs(MOSS_TAB), "The browser refused to open the window.", NO_TRANSCRIPT, sizedBy(stripsUnlaid))
     await ready()
     fireEvent.click(gardenLine(MOSS))
     fireEvent.click(within(panes()[0]!).getByRole("button", { name: "Open in its own window" }))
@@ -701,7 +707,7 @@ describe("after archive", () => {
   const END_SCRIPT: Script = { ...NO_TRANSCRIPT, "tendies.end": () => answered({ kind: "done", done: { ended: true } }) }
 
   test("with a garden's tab and a Settings tab open, Archive opens the garden above in the closed tab with the notice, while closing by hand keeps the next tab", async () => {
-    mountedOn(fixture(), workspaceText(opened(workspaceOf([WILLOW_TAB], WILLOW_TAB), SETTINGS_TAB)), null, END_SCRIPT)
+    mountedOn(fixture(), workspaceText(opened(workspaceOf([WILLOW_TAB], WILLOW_TAB), SETTINGS_TAB)), null, END_SCRIPT, sizedBy(stripsUnlaid))
     await waitFor(() => expect(tabsIn(panes()[0]!)).toEqual(["Willow", "Settings"]))
     fireEvent.click(body().getByRole("tab", { name: /Willow/ }))
     await waitFor(() => expect(shownIn(panes()[0]!)).toBe("Willow"))
@@ -712,7 +718,7 @@ describe("after archive", () => {
     expect(body().getByRole("button", { name: "Restore" })).toBeDefined()
 
     cleanup()
-    mountedOn(fixture(), workspaceText(opened(workspaceOf([MOSS_TAB], MOSS_TAB), SETTINGS_TAB)), null, END_SCRIPT)
+    mountedOn(fixture(), workspaceText(opened(workspaceOf([MOSS_TAB], MOSS_TAB), SETTINGS_TAB)), null, END_SCRIPT, sizedBy(stripsUnlaid))
     await waitFor(() => expect(tabsIn(panes()[0]!)).toEqual(["Moss", "Settings"]))
     fireEvent.click(body().getByRole("tab", { name: /Moss/ }))
     await waitFor(() => expect(shownIn(panes()[0]!)).toBe("Moss"))
@@ -722,7 +728,7 @@ describe("after archive", () => {
     expect(shownIn(panes()[0]!)).toBe("Home")
 
     cleanup()
-    mountedOn(fixture(), workspaceText(opened(workspaceOf([MOSS_TAB], MOSS_TAB), SETTINGS_TAB)), null, END_SCRIPT)
+    mountedOn(fixture(), workspaceText(opened(workspaceOf([MOSS_TAB], MOSS_TAB), SETTINGS_TAB)), null, END_SCRIPT, sizedBy(stripsUnlaid))
     await waitFor(() => expect(tabsIn(panes()[0]!)).toEqual(["Moss", "Settings"]))
     fireEvent.click(body().getByRole("tab", { name: /Moss/ }))
     await waitFor(() => expect(shownIn(panes()[0]!)).toBe("Moss"))
@@ -733,18 +739,21 @@ describe("after archive", () => {
 })
 
 describe("narrow pane presses in More", () => {
-  const stripGeometry = (stripWidth: number, tabWidth: number, pressesWidth: number) => (element: HTMLElement): Box | null => {
-    if (element.dataset.pane !== undefined) return { left: 0, top: 0, width: stripWidth, height: 740 }
-    if (element.dataset.paneStrip !== undefined) return { left: 0, top: 0, width: stripWidth, height: 40 }
-    if (element.dataset.tabId !== undefined) {
-      const at = [...element.parentElement!.querySelectorAll("[data-tab-id]")].indexOf(element)
-      return { left: 14 + at * tabWidth, top: 4, width: tabWidth, height: 32 }
-    }
+  type Room = { stripWidth: number; readonly tabWidth: number; readonly pressesWidth: number }
+
+  const sizedIn = (room: Room) => (element: HTMLElement): Box | null => {
+    if (element.dataset.paneStrip !== undefined) return { left: 0, top: 0, width: room.stripWidth, height: 40 }
+    if (element.dataset.tabId !== undefined) return { left: 0, top: 4, width: room.tabWidth, height: 32 }
     if (element.tagName === "SPAN" && element.parentElement?.dataset.paneStrip !== undefined && element.querySelector("button") !== null && !element.hasAttribute("data-pane-more")) {
-      return { left: stripWidth - 14 - pressesWidth, top: 6, width: pressesWidth, height: 28 }
+      return { left: 0, top: 6, width: room.pressesWidth, height: 28 }
     }
     return null
   }
+
+  const measuredAs = (room: Room) => ({
+    restore: laidOut((element) => (element.dataset.pane === undefined ? null : { left: 0, top: 0, width: room.stripWidth, height: 740 })),
+    scroll: sizedBy(sizedIn(room)),
+  })
 
   const openMore = async (trigger: HTMLElement) => {
     await act(async () => {
@@ -761,11 +770,11 @@ describe("narrow pane presses in More", () => {
   }
 
   test("at a wide pane, Split right, Open in its own window and Close pane sit beside the tabs as before; at a narrow pane they move into the garden head's More and each acts", async () => {
-    const wide = laidOut(stripGeometry(1100, 120, 370))
+    const wide = measuredAs({ stripWidth: 1100, tabWidth: 120, pressesWidth: 370 })
     try {
       const twoPanes = split(opened(workspaceOf([HOME], HOME), MOSS_TAB), "right", { width: 1600, height: 1000 })
       if (twoPanes.kind !== "split") throw new Error("expected split")
-      mounted(workspaceText(opened(twoPanes.workspace, FERN_TAB)))
+      mountedOn(fixture(), workspaceText(opened(twoPanes.workspace, FERN_TAB)), null, NO_TRANSCRIPT, wide.scroll)
       await ready()
       const pane = focusedPane()
       const strip = pane.querySelector<HTMLElement>("[data-pane-strip]")!
@@ -776,15 +785,15 @@ describe("narrow pane presses in More", () => {
       await openMore(within(pane).getByRole("button", { name: /^More for / }))
       expect(body().queryByRole("menuitem", { name: /^Split right/ })).toBeNull()
     } finally {
-      wide()
+      wide.restore()
     }
 
     cleanup()
-    const narrowTwo = laidOut(stripGeometry(540, 140, 370))
+    const narrowTwo = measuredAs({ stripWidth: 540, tabWidth: 140, pressesWidth: 370 })
     try {
       const twoPanes = split(opened(workspaceOf([HOME], HOME), MOSS_TAB), "right", { width: 1600, height: 1000 })
       if (twoPanes.kind !== "split") throw new Error("expected split")
-      const { outside } = mounted(workspaceText(opened(twoPanes.workspace, FERN_TAB)))
+      const { outside } = mountedOn(fixture(), workspaceText(opened(twoPanes.workspace, FERN_TAB)), null, NO_TRANSCRIPT, narrowTwo.scroll)
       await ready()
       const pane = focusedPane()
       const strip = pane.querySelector<HTMLElement>("[data-pane-strip]")!
@@ -804,29 +813,29 @@ describe("narrow pane presses in More", () => {
       await chooseItem(/^Close pane/)
       expect(panes()).toHaveLength(1)
     } finally {
-      narrowTwo()
+      narrowTwo.restore()
     }
 
     cleanup()
-    const narrowSplittable = laidOut(stripGeometry(980, 220, 280))
+    const narrowSplittable = measuredAs({ stripWidth: 980, tabWidth: 220, pressesWidth: 280 })
     try {
-      mounted(withTabs(MOSS_TAB, FERN_TAB, WILLOW_TAB))
+      mountedOn(fixture(), withTabs(MOSS_TAB, FERN_TAB, WILLOW_TAB), null, NO_TRANSCRIPT, narrowSplittable.scroll)
       await ready()
       fireEvent.click(body().getByRole("tab", { name: /Moss/ }))
       await openMore(within(focusedPane()).getByRole("button", { name: /^More for Moss/ }))
       await chooseItem(/^Split right/)
       expect(panes()).toHaveLength(2)
     } finally {
-      narrowSplittable()
+      narrowSplittable.restore()
     }
   })
 
   test("at a narrow pane showing Settings or a terminal, More sits at the tab row's end and holds the pane's presses", async () => {
-    const narrow = laidOut(stripGeometry(640, 140, 220))
+    const narrow = measuredAs({ stripWidth: 640, tabWidth: 140, pressesWidth: 220 })
     try {
       const twoPanes = split(opened(opened(workspaceOf([HOME], HOME), MOSS_TAB), SETTINGS_TAB), "right", { width: 1600, height: 1000 })
       if (twoPanes.kind !== "split") throw new Error("expected split")
-      mounted(workspaceText(opened(opened(opened(twoPanes.workspace, MOSS_TAB), FERN_TAB), SETTINGS_TAB)))
+      mountedOn(fixture(), workspaceText(opened(opened(opened(twoPanes.workspace, MOSS_TAB), FERN_TAB), SETTINGS_TAB)), null, NO_TRANSCRIPT, narrow.scroll)
       await ready()
       const pane = focusedPane()
       const strip = pane.querySelector<HTMLElement>("[data-pane-strip]")!
@@ -843,7 +852,29 @@ describe("narrow pane presses in More", () => {
       await chooseItem(/^Close pane/)
       expect(panes()).toHaveLength(1)
     } finally {
-      narrow()
+      narrow.restore()
+    }
+  })
+
+  test("the pane reads its width through the window's port again when it is resized: presses that no longer fit move into More, and come back when the room does", async () => {
+    const room: Room = { stripWidth: 1100, tabWidth: 120, pressesWidth: 370 }
+    const measured = measuredAs(room)
+    try {
+      const twoPanes = split(opened(workspaceOf([HOME], HOME), MOSS_TAB), "right", { width: 1600, height: 1000 })
+      if (twoPanes.kind !== "split") throw new Error("expected split")
+      mountedOn(fixture(), workspaceText(opened(twoPanes.workspace, FERN_TAB)), null, NO_TRANSCRIPT, measured.scroll)
+      await ready()
+      const strip = () => focusedPane().querySelector<HTMLElement>("[data-pane-strip]")!
+      expect(within(strip()).getByRole("button", { name: "Split right" })).toBeDefined()
+      room.stripWidth = 540
+      act(() => measured.scroll.resize())
+      expect(within(strip()).queryByRole("button", { name: "Split right" })).toBeNull()
+      expect(strip().className.split(" ")).toContain("flex-nowrap")
+      room.stripWidth = 1100
+      act(() => measured.scroll.resize())
+      expect(within(strip()).getByRole("button", { name: "Split right" })).toBeDefined()
+    } finally {
+      measured.restore()
     }
   })
 })

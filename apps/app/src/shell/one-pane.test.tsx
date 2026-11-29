@@ -36,7 +36,7 @@ const REGIONS_ONLY = lines('root = Stack("stack", [regions])', "regions = Region
 const listed = (data: Data): Data => ({ ...data, descriptions: data.descriptions.map((one) => (one.tendy === JUNIPER ? { ...one, text: REGIONS_ONLY } : one)) })
 
 const shell = async (layout: Layout, open: readonly OpenTab[] = [], active: Subject = { kind: "home" }, data: Data = listed(fixture())) => {
-  const mount = pageAt(layout, openingOf(open, active), data)
+  const mount = pageAt(layout, openingOf(open, active), data, fakeScroll())
   await act(async () => frame())
   await act(async () => frame())
   return { ...mount, view: within(document.body) }

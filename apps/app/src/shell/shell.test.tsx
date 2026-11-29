@@ -9,6 +9,7 @@ import type { Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { frame } from "../../test-support/dom"
 import { pageAt } from "../../test-support/page"
+import { fakeScroll, stripsUnlaid } from "../../test-support/scroll"
 import { openingOf, type OpenTab } from "./tabs"
 
 afterEach(cleanup)
@@ -32,7 +33,9 @@ const withTendies = (data: Data): Data => ({ ...data, tendies: data.tendies.map(
 const renamed = (data: Data, name: string): Data => ({ ...data, tendies: data.tendies.map((one) => (one.id === MOSS ? { ...one, name } : one)) })
 
 const shell = async (tabs: readonly OpenTab[], active: Subject, data: Data) => {
-  const mount = pageAt("panes", openingOf(tabs, active), data)
+  const scroll = fakeScroll()
+  scroll.sizeOf = stripsUnlaid
+  const mount = pageAt("panes", openingOf(tabs, active), data, scroll)
   await act(async () => frame())
   await act(async () => frame())
   return { ...mount, view: within(document.body) }
