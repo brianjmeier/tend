@@ -459,6 +459,15 @@ describe("runs", () => {
     await runtime.dispose()
   })
 
+  test("a forked launch the program refuses is refused in its words, and is not launched again fresh", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
+    const { runtime, kept, owed } = composed(fake.world, program, true)
+    const forked = await kept.launch({ tendy: BUILDER, worktree: null, skills: [], brief: "", route: ONE, home: ONE, resume: HELD_ON_STAND_IN("the-starters"), history: "forked" })
+    expect([forked, program.launches().length, kept.live(BUILDER), owed]).toEqual([{ kind: "refused", why: "stand-in did not start: stand-in does not fork" }, 0, null, []])
+    await runtime.dispose()
+  })
+
   test("a launch holding no conversation owes a hand-off only for a Tendy that has a history: a new Tendy owes none, a relaunch one saying its program had not named it", async () => {
     const fake = fakeWorld(FAKE_START)
     const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
