@@ -498,11 +498,11 @@ describe("a page's frame", () => {
     expect([taken, commenting, card.hasAttribute("data-selected")]).toEqual([[true, true, "-1"], 1, false])
   })
 
-  test("without scripts in a selected card puts the words of its page on the clipboard from the card's bar, and says so, or says the clipboard refused; an unselected card offers no copy", async () => {
+  test("without scripts in a selected card puts the words of its page on the clipboard from the card's bar, and says so, or says what was not copied with the clipboard's own reason whole; an unselected card offers no copy", async () => {
     const copied: string[] = []
     const said: unknown[] = []
     const refusing = { now: false }
-    const words: Words = { open: () => {}, copy: async (text) => (refusing.now ? Promise.reject(new Error("no")) : void copied.push(text)), file: async () => ({ kind: "opened" }), notice: (notice) => void said.push(notice), tendies: NO_TENDY_REFS, machine: null }
+    const words: Words = { open: () => {}, copy: async (text) => (refusing.now ? Promise.reject(new Error("The document is not focused.")) : void copied.push(text)), file: async () => ({ kind: "opened" }), notice: (notice) => void said.push(notice), tendies: NO_TENDY_REFS, machine: null }
     const client = fakeClient({ live: [], reachable: true, script: {}, stream: [] })
     const { container } = drawnWith(
       <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
@@ -526,7 +526,7 @@ describe("a page's frame", () => {
     refusing.now = true
     fireEvent.click(within(card).getByRole("button", { name: "Copy the words of Seeds" }))
     await waitFor(() => expect(said.length).toBe(2))
-    expect([unselected, copied, said]).toEqual([0, ["Seeds\nSow in spring."], [{ words: "Copied the words of Seeds", tone: "info" }, { words: "The clipboard refused", tone: "error" }]])
+    expect([unselected, copied, said]).toEqual([0, ["Seeds\nSow in spring."], [{ words: "Copied the words of Seeds", tone: "info" }, { words: "The words of Seeds were not copied: The document is not focused.", tone: "error" }]])
   })
 
   test("with scripts is drawn no more once its page grows with its frame: after the size as far past the frame as the one before, ten more such sizes its page posts change nothing until the person shows the rest", () => {

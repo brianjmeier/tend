@@ -12,6 +12,8 @@ import { drawnWith } from "../../test-support/boards"
 import { CommentsGiven } from "../../test-support/comments"
 import { answersBodies, namedBy } from "../../test-support/pages"
 import { RENDERS } from "../descriptions/region-kinds/regions"
+import { WordsContext, type Words } from "../transcript/markdown"
+import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 
 const OTTER = TendyId.spelled("t-dusk-otter")
 const HANDOFF = PageId.spelled("handoff")
@@ -194,6 +196,30 @@ describe("selecting the page", () => {
     const { region } = await mounted(markdown, [], DONE)
     expect(region().querySelector("[data-comments-on]")).toBeNull()
     expect(region().querySelector("[data-resolved-fold]")).toBeNull()
+  })
+})
+
+describe("copying a markdown page", () => {
+  test("a selected markdown page's bar copies the markdown the app already holds, by the same press with the same words as a words page, and says so", async () => {
+    const copied: string[] = []
+    const said: unknown[] = []
+    const words: Words = { open: () => {}, copy: async (text) => void copied.push(text), file: async () => ({ kind: "opened" }), notice: (notice) => void said.push(notice), tendies: NO_TENDY_REFS, machine: null }
+    const client = fakeClient({ live: [], reachable: true, script: { "boards.page": answersBodies([{ tendy: OTTER, page: HANDOFF, revision: 1, body: markdown }]) }, stream: [] })
+    const Drawn = RENDERS.drawn
+    const drawing: DrawingView = { by: "Willow", maker: "Willow", line: "Drawn by Willow just now.", drawing: { kind: "page", tendy: OTTER, page: HANDOFF, format: "markdown", revision: 1, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } }
+    const { view } = drawnWith(
+      <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={namedBy([{ tendy: OTTER, page: HANDOFF, revision: 1, body: markdown }])} now={FIXTURE_NOW}>
+        <WordsContext.Provider value={words}>
+          <Drawn title="Handoff" view={drawing} />
+        </WordsContext.Provider>
+      </CommentsGiven>,
+    )
+    await waitFor(() => expect(view.container.querySelector("[data-commentable]")).not.toBeNull())
+    const card = cardOf(view.container.querySelector<HTMLElement>("[data-commentable]")!)
+    fireEvent.click(card)
+    fireEvent.click(within(card).getByRole("button", { name: "Copy the words of Handoff" }))
+    await waitFor(() => expect(said.length).toBe(1))
+    expect([copied, said]).toEqual([[MARKDOWN], [{ words: "Copied the words of Handoff", tone: "info" }]])
   })
 })
 
