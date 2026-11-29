@@ -19,7 +19,7 @@ function Planted({ name, starts, live }: { readonly name: string; readonly start
   const grown = growingIn(live, live.here).flatMap((tendy) => grownOf(live, tendy.id) ?? [])
   return (
     <section aria-label={name} className="@container/plots flex min-w-0 flex-col gap-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div data-above-the-bubble="" className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-pane-title font-semibold text-ink">{name}</h3>
         <Segmented label={WORDS.show} value={as} options={PLOTS_AS.map((value) => ({ value, label: WORDS[value] }))} onChange={setAs} />
       </div>

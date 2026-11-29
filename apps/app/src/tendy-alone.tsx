@@ -13,15 +13,16 @@ export function TendyAlone({ ports }: { readonly ports: Ports }) {
   useLayoutEffect(() => {
     const element = layer.current
     const around = element === null ? null : element.parentElement
-    const head = around === null ? null : around.querySelector<HTMLElement>("[data-garden-strip]")
-    if (element === null || around === null || head === null) return
+    const above = around === null ? [] : [...around.querySelectorAll<HTMLElement>("[data-garden-strip], [data-above-the-bubble]")]
+    if (element === null || around === null || above.length === 0) return
     const within = element.offsetParent instanceof HTMLElement ? element.offsetParent : around
     const read = (): void => {
-      const box = scroll.box(head, within)
-      setTop(box.y + box.height + UNDER_THE_HEAD_PX)
+      const lowest = Math.max(...above.map((one) => scroll.box(one, within)).map((box) => box.y + box.height))
+      setTop(lowest + UNDER_THE_HEAD_PX)
     }
     read()
-    return scroll.resized(head, read)
+    const watched = above.map((one) => scroll.resized(one, read))
+    return () => watched.forEach((stop) => stop())
   }, [scroll])
   return (
     <div ref={layer} data-tendy-alone="" style={{ top }} className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] flex flex-col [&>div]:flex-1 [&>div>[aria-busy]]:flex-1">
