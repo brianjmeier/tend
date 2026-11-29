@@ -62,6 +62,11 @@ describe("the design system sheet", () => {
     expect(button).toMatch(/padding:\s*0/)
   })
 
+  test("the base layer draws the app's one focus ring round a focused button, field, select and text box, so a text box with no ring of its own, as a comment's reply, draws it too", () => {
+    const ringed = stylesheet.match(/\n  ([^{}]*:focus-visible[^{}]*)\{\s*@apply outline-2 outline-solid outline-accent outline-offset-2;/)?.[1] ?? ""
+    expect(ringed.split(",").map((one) => one.trim()).sort()).toEqual(["button:focus-visible", "input:focus-visible", "select:focus-visible", "textarea:focus-visible"])
+  })
+
   test("the width variants and the dark variant use :is(), never :where()", () => {
     const variants = stylesheet.match(/^@custom-variant .*$/gm) ?? []
     expect(variants).toHaveLength(4)
