@@ -520,12 +520,12 @@ const wholeComposerOn = async (pane: { readonly width: number; readonly height: 
   const bar = barOf(shown).parentElement!.style
   const at = shown.view.container.querySelector<HTMLElement>("[data-composer-at]")!.style
   const placed = { x: Number.parseFloat(bar.left) + Number.parseFloat(at.left), y: Number.parseFloat(bar.top) + Number.parseFloat(at.top), ...SIZES["data-composer-at"]! }
-  return { placed, card: { x: camera.x + card.x * camera.scale, y: camera.y + card.y * camera.scale, width: card.width * camera.scale, height: card.height * camera.scale }, width: at.width }
+  return { placed, card: { x: camera.x + card.x * camera.scale, y: camera.y + card.y * camera.scale, width: card.width * camera.scale, height: card.height * camera.scale }, width: at.maxWidth, wide: shown.view.container.querySelector("[data-composer-at]")!.classList.contains("w-80") }
 }
 
 test("the comment on a card as a whole keeps its own width and stands beside its card where the pane has room, not squeezed against the pane's edge", async () => {
-  const { placed, card, width } = await wholeComposerOn({ width: 1000, height: 600 }, { x: 400, y: 0, width: 600, height: 300 })
-  expect([width, crossing(placed, card), placed.x >= 8, placed.x + placed.width <= 1000 - 8]).toEqual(["320px", false, true, true])
+  const { placed, card, width, wide } = await wholeComposerOn({ width: 1000, height: 600 }, { x: 400, y: 0, width: 600, height: 300 })
+  expect([width, wide, crossing(placed, card), placed.x >= 8, placed.x + placed.width <= 1000 - 8]).toEqual(["984px", true, false, true, true])
 })
 
 test("on the phone the comment on a card as a whole stands under its card, clear of its words", async () => {

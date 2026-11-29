@@ -142,7 +142,22 @@ function CopyWords({ name, words }: { readonly name: string; readonly words: str
 function Bar({ shape, inner, card, seat, commentable, words, instead, size, onOwn, onComment }: { readonly shape: CardShape; readonly inner: string | null; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly words: string | null; readonly instead: StandIn | null; readonly size: Size; readonly onOwn: (own: HTMLDivElement | null) => void; readonly onComment: (how: How) => void }) {
   const arranges = useOffered().arrangeBoards
   const [refused, setRefused] = useState<string | null>(null)
+  const scroll = useScroll()
+  const [composing, setComposing] = useState<HTMLDivElement | null>(null)
+  const composed = useSizeOf(composing, scroll.size)
   const choosing = arranges && shape.proposals.length > 0
+  const barAt = seat === null || card === null ? null : seat.barOf(card, size)
+  const composerAt = seat === null || card === null ? null : seat.composerOf(card, size, composed)
+  const floating = instead !== null && instead.bar === "with" ? instead.drawn : null
+  const placedFloating = (): ReactNode => {
+    if (floating === null || seat === null) return floating
+    if (barAt === null || composerAt === null) return null
+    return (
+      <div ref={setComposing} data-composer-at="" className="absolute w-80" style={{ left: composerAt.left - Number(barAt.left), top: composerAt.top - Number(barAt.top), maxWidth: composerAt.maxWidth }}>
+        {floating}
+      </div>
+    )
+  }
   const drawn = (
     <div ref={onOwn} data-card-bar="" className="flex max-w-[320px] flex-col items-end gap-1">
       {instead !== null && instead.bar === "instead" ? instead.drawn : (
@@ -152,7 +167,7 @@ function Bar({ shape, inner, card, seat, commentable, words, instead, size, onOw
           {choosing ? <Choices shape={shape} card={card} onRefused={setRefused} /> : null}
         </div>
       )}
-      {instead !== null && instead.bar === "with" ? instead.drawn : null}
+      {placedFloating()}
       {refused === null ? null : (
         <p role="alert" className="m-0 rounded-press border border-line bg-paper px-2 py-1 text-meta text-red shadow-card">
           {refused}
@@ -162,10 +177,9 @@ function Bar({ shape, inner, card, seat, commentable, words, instead, size, onOw
   )
   if (!commentable && !choosing && words === null && instead === null) return null
   if (seat === null) return <div className="absolute -top-4 right-2 z-[2]">{drawn}</div>
-  const style = seat.layer === null || card === null ? null : seat.barOf(card, size)
-  if (style === null || seat.layer === null) return null
+  if (barAt === null || seat.layer === null) return null
   return createPortal(
-    <div className="pointer-events-auto absolute" style={style}>
+    <div className="pointer-events-auto absolute" style={barAt}>
       {drawn}
     </div>,
     seat.layer,

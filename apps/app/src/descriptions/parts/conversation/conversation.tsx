@@ -26,7 +26,7 @@ import { EmptyPlace } from "../empty/empty"
 import { CanvasSeatContext, useSelection, type CanvasSeat } from "../../selection"
 import { SendLine } from "../../../comments/composer"
 import { useCommenting } from "../../../comments/context"
-import { freeBeside, MARGIN_PX, placeBeside } from "../../../comments/pins"
+import { freeBeside, MARGIN_PX, placeBeside, placeClear } from "../../../comments/pins"
 import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
 import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
 
@@ -400,6 +400,14 @@ function Canvas({ tendy, held, covers, uncover, over }: { readonly tendy: TendyI
       const lower = Math.max(0, under.height - 2 * MARGIN_PX)
       const placed = placeBeside({ left: anchor.left, top: anchor.top - below }, seenPin, { width: box.width, height: Math.min(box.height, lower) }, under, [])
       return { left: open.x + placed.left, top: open.y + below + placed.top, maxWidth, maxHeight: lower }
+    },
+    composerOf: (card, bar, composer) => {
+      const barred = barAt(card, bar)
+      if (barred === null || world.current === null) return null
+      const shown = onScreen(scroll.box(card, world.current), camera)
+      const maxWidth = Math.max(0, open.width - 2 * MARGIN_PX)
+      const placed = placeClear({ ...shown, x: shown.x - open.x, y: shown.y - open.y }, { ...barred, x: barred.x - open.x, y: barred.y - open.y }, { width: Math.min(composer.width, maxWidth), height: composer.height }, open)
+      return { left: open.x + placed.left, top: open.y + placed.top, maxWidth }
     },
     bring: (card) => {
       if (world.current !== null) moveTo(broughtIn(scroll.box(card, world.current), camera, open))

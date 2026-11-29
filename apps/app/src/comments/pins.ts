@@ -58,6 +58,20 @@ export const freeBeside = (anchor: Place, pin: number, size: Room, room: Room, k
   return tried.find((side) => clear.every((box) => coverOf(side, size, box) === 0)) ?? null
 }
 
+export const placeClear = (card: Box, bar: Box, size: Room, room: Room): Place => {
+  const across = within(card.x, size.width, room.width)
+  const tried: readonly Place[] = [
+    { left: bar.x + bar.width - size.width, top: bar.y + bar.height + GAP_PX },
+    { left: card.x + card.width + GAP_PX, top: bar.y + bar.height + GAP_PX },
+    { left: card.x - GAP_PX - size.width, top: bar.y + bar.height + GAP_PX },
+    { left: across, top: card.y + card.height + GAP_PX },
+    { left: across, top: card.y - GAP_PX - size.height },
+  ]
+  const free = tried.find((side) => fits(side.left, size.width, room.width) && fits(side.top, size.height, room.height) && coverOf(side, size, card) === 0 && coverOf(side, size, bar) === 0)
+  const held = tried.map((side) => ({ left: within(side.left, size.width, room.width), top: within(side.top, size.height, room.height) }))
+  return free ?? held.reduce((least, side) => (coverOf(side, size, card) < coverOf(least, size, card) ? side : least))
+}
+
 export const placeBeside = (anchor: Place, pin: number, size: Room, room: Room, kept: readonly Box[]): Place => {
   const { beside, over } = sidesOf(anchor, pin, size, room)
   const pinned = pinnedAt(anchor, pin)
