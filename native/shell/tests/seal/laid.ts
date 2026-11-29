@@ -498,7 +498,7 @@ const fixerOn = async (named: Named): Promise<{ readonly fixers: number; readonl
   const words = pane?.textContent ?? ""
   const found: Finding[] = []
   if (pane === null) found.push({ rule: "fixer", said: `${where}: no pane holding a Tendy was drawn` })
-  if (pane !== null && pane.querySelector("[data-conversation] [data-tendy-press]") === null) found.push({ rule: "fixer", said: `${where}: the garden drew no canvas with its Tendy, only ${pane.querySelector("[data-board-column]") === null ? "a column" : "something else"}` })
+  if (pane !== null && pane.querySelector("[data-conversation] [data-tendy-press]") === null) found.push({ rule: "fixer", said: `${where}: the garden drew no canvas with its Tendy, only ${pane.querySelector("[data-board-column]") !== null ? "a column" : "something else"}` })
   if (/no region by that name/.test(words) || /\blandable\b/.test(words)) found.push({ rule: "fixer", said: `${where}: a line names a region: ${JSON.stringify(words.match(/[^.]*no region by that name[^.]*\.?\s*\S*/)?.[0] ?? "landable")}` })
   drawn.remove()
   return { fixers: pane === null ? 0 : 1, found }
