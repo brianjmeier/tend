@@ -4065,7 +4065,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
       const words = told[0]?.kind === "mail" ? told[0].words : ""
       expect([waitsFor(kept), firstRun, delivered, told.length, later.length]).toEqual([`the link to devbox to carry it to ${far}`, ["cut while it landed"], [], 1, 1])
       expect(words).toStartWith(`mail.deliver about ${far}, waiting since `)
-      expect(words).toEndWith(`was refused when it was asked again: devbox refused mail.deliver: ${cutOffWords(DEVBOX)}`)
+      expect(words).toEndWith(`was refused when it was asked again: devbox refused it: ${cutOffWords(DEVBOX)}`)
       expect([unkeptOnDevbox(pair.reports).length > 0, pair.reports.filter((line) => !line.includes("could not keep that it was") || !line.endsWith(DIED))]).toEqual([true, []])
     })
   }, 60_000)
@@ -9544,7 +9544,7 @@ const stillWaiting = async <T>(asked: Promise<T>, ms: number): Promise<T | "wait
 
 const startAsked = (daemon: Daemon, parent: TendyId, machine: string): Promise<Answer> => startedThere(daemon, parent, machine)
 
-const UNREAD = (here: string, from: string, procedure: string): string => `${here} refused ${procedure}: ${here} had not yet read what ${from} changed before it sent ${procedure}, so nothing was done: send it again`
+const UNREAD = (here: string, from: string, procedure: string): string => `${here} refused it: ${here} had not yet read what ${from} changed before it sent ${procedure}, so nothing was done: send it again`
 
 const programsOn = async (daemon: Daemon): Promise<Json> => listedOf((await rpc(daemon, "settings.list", daemon.app, {})).body).find(([id]) => id === "programs")?.[1] ?? null
 
