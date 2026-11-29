@@ -99,6 +99,19 @@ describe("a canvas", () => {
     expect(shownOn.textContent).toContain("A <script>alert(1)</script> stays words.")
   })
 
+  test("a markdown page whose first heading heads its card reads that heading once, in plain words, and one under a region's own title still draws it", async () => {
+    const marked = paged({ kind: "markdown", markdown: "# Use `roundHalfEven` for **every** line\n\nOnce, at the end.\n\n## Credits\n\nThe same rule." })
+    const headings = (on: HTMLElement) => [...on.querySelectorAll("[data-page] :is(h1, h2, h3, h4, h5, h6)")].map((one) => one.textContent)
+    const onCanvas = await canvas(by(marked))
+    const seenOnCanvas = [onCanvas.querySelector("header h3")!.textContent, headings(onCanvas)]
+    cleanup()
+    const inRegion = await region(by(marked))
+    expect([seenOnCanvas, [inRegion.querySelector("header h3")!.textContent, headings(inRegion)]]).toEqual([
+      ["Use roundHalfEven for every line", ["Credits"]],
+      ["Plan", ["Use roundHalfEven for every line", "Credits"]],
+    ])
+  })
+
   test("with a markdown page gives its first three heading levels three voices, the largest first, and levels four to six the third", async () => {
     expect(voicesOf(await canvas(by(headingsPage)))).toEqual(["text-meta", "text-wordmark", "text-page-heading", "text-touch", "text-touch", "text-touch", "text-touch"])
   })
