@@ -1,5 +1,6 @@
 import "../test-support/dom"
 import { WINDOW_REACH } from "./kit/offered"
+import { CARDS } from "./descriptions/canvas-holds"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
@@ -3757,7 +3758,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     const LANDABLE = { id: "landable", title: "Pull requests", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: { name: "pr.landable", params: {} } } as const
     const fixerWith = (listed: boolean): Data => {
       const base = fixture()
-      return { ...base, tendies: base.tendies.map((one) => (one.id === DUSK_OTTER && listed ? { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, LANDABLE] }), readings: [{ source: LANDABLE.source, read: { kind: "read" as const, value: { from: "Pull requests", items: [] } } }] } : one)) }
+      return { ...base, drawn: base.drawn.filter((one) => one.by !== DUSK_OTTER), tendies: base.tendies.map((one) => (one.id === DUSK_OTTER && listed ? { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, LANDABLE] }), readings: [{ source: LANDABLE.source, read: { kind: "read" as const, value: { from: "Pull requests", items: [] } } }] } : one)) }
     }
     const seen: unknown[] = []
     for (const listed of [false, true]) {
@@ -3765,12 +3766,13 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
       await wide(scroll)
       await waitFor(() => expect(main().querySelector("[data-tendy-press]")).not.toBeNull())
       const canvas = main().querySelector<HTMLElement>("[data-conversation]")
-      seen.push([listed, canvas?.querySelector("[data-tendy-press]") !== null, /no region by that name/.test(main().textContent ?? ""), /\blandable\b/.test(main().textContent ?? ""), canvas?.querySelector('[data-card="landable"]')?.textContent?.includes("Pull requests") ?? null])
+      const card = canvas?.querySelector<HTMLElement>('[data-card="landable"]') ?? null
+      seen.push([listed, canvas?.querySelector("[data-tendy-press]") !== null, /no region by that name/.test(main().textContent ?? ""), /\blandable\b/.test(main().textContent ?? ""), card === null ? null : card.textContent?.includes("Pull requests"), card === null ? null : card.matches(CARDS) || card.querySelector(CARDS) !== null, within(main()).queryAllByText(BARE).length])
       cleanup()
     }
     expect(seen).toEqual([
-      [false, true, false, false, null],
-      [true, true, false, false, true],
+      [false, true, false, false, null, null, 1],
+      [true, true, false, false, true, true, 0],
     ])
   })
 
