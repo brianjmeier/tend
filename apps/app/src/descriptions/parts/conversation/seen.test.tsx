@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent } from "@testing-library/react"
 
-import { addRegion, lockedBoard, PageId, RegionId, type Json } from "../../../../../../packages/protocol/src/index"
+import { addRegion, AskId, lockedBoard, PageId, RegionId, type Json } from "../../../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../../../packages/world/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { CATALOGUE, FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
@@ -80,7 +80,7 @@ const drawnBoard = (board: string, stored: Stored, data: Data, boxes: Boxes, vis
     if (element.hasAttribute("data-bubble")) return boxes.bubble
     if (element.hasAttribute("data-zoom")) return boxes.zoom ?? NOTHING
     if (element.hasAttribute("data-tendy-press")) return boxes.tendy ?? NOTHING
-    return boxes[element.getAttribute("data-card") ?? element.getAttribute("data-region-part") ?? element.getAttribute("data-page-part") ?? ""] ?? NOTHING
+    return boxes[element.getAttribute("data-card") ?? element.getAttribute("data-region-part") ?? element.getAttribute("data-page-part") ?? element.getAttribute("data-ask") ?? ""] ?? NOTHING
   }
   const clock = manualClock(0)
   const portsOf = (shown: Data) => ({
@@ -463,4 +463,36 @@ test("while the bubble covers the whole canvas nothing counts as seen, not even 
   fireEvent.click(view.getByRole("button", { name: "Make it smaller" }))
   after(clock, 1000)
   expect([covered, outlinedIn(view), await keptIn(stored)]).toEqual([["plan"], [], { plan: PLAN_AT, canvas: NOTES_MARK }])
+})
+
+const ASKED = 'root = Stack("stack", [Conversation("Talk", [Asks("inside"), Regions()])])'
+
+const askedBy = (data: Data): Data => ({ ...data, asks: [{ ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS_GARDEN }] })
+
+test("an open ask out of view gets its own arrow in the colour that waits on you, beside a changed drawing's on the same edge, and its press brings the ask into the open part", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const boxes: Boxes = { "ask-moss": { x: 0, y: 0, width: 720, height: 250 }, plan: { x: 0, y: 300, width: 600, height: 200 }, canvas: { x: 0, y: 1000, width: 600, height: 200 }, bubble: NOTHING }
+  const { view } = drawnBoard(ASKED, stored, askedBy(withNotes(1)), boxes, fakeVisibility(), { ...WIDE, extent: { width: 720, height: 1200 } })
+  fireEvent.wheel(view.container.querySelector("[data-conversation]")!, { deltaX: 0, deltaY: 700, deltaMode: 0 })
+  const both = arrowsIn(view)
+  const waits = view.getByRole("button", { name: "Moss asks: go to the question" }).classList.contains("text-waits")
+  fireEvent.click(view.getByRole("button", { name: "Moss asks: go to the question" }))
+  expect([both, waits, cameraOf(view)]).toEqual([
+    [
+      ["up", "Moss asks: go to the question", ""],
+      ["up", "A changed drawing above: go to it", ""],
+    ],
+    true,
+    { x: 44, y: 44, scale: 1 },
+  ])
+})
+
+test("a card that arrives above what the person is looking at does not push it: the same drawing stays under the same point", async () => {
+  const stored = await seeded({ plan: PLAN_AT, canvas: NOTES_MARK })
+  const boxes = { plan: { x: 0, y: 0, width: 600, height: 200 }, canvas: { x: 0, y: 700, width: 600, height: 200 }, bubble: NOTHING }
+  const { view, redraw } = drawnBoard(BOARD, stored, withNotes(1), boxes, fakeVisibility(), WIDE)
+  const before = cameraOf(view)
+  Object.assign(boxes, { plan: { x: 0, y: 262, width: 600, height: 200 }, canvas: { x: 0, y: 962, width: 600, height: 200 } })
+  act(() => redraw(withNotes(1)))
+  expect([before, cameraOf(view)]).toEqual([{ x: 24, y: 24, scale: 1 }, { x: 24, y: 24 - 262, scale: 1 }])
 })
