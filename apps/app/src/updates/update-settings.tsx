@@ -93,8 +93,8 @@ export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
   )
 }
 
-export function BuildsGate({ builds, clock, children }: { readonly builds: () => Promise<Builds>; readonly clock: Clock; readonly children: ReactNode }) {
-  const standing = useBuildStanding(builds, clock)
+export function BuildsGate({ builds, clock, again, children }: { readonly builds: () => Promise<Builds>; readonly clock: Clock; readonly again: number; readonly children: ReactNode }) {
+  const standing = useBuildStanding(builds, clock, again)
   if (standing.kind !== "differ") return children
   return (
     <div className="flex h-dvh flex-col bg-paper text-ink" data-app="" data-builds-differ="">

@@ -1,6 +1,6 @@
 import { lineBetween, textsOf, type InputOf, type LiveAsk, type LiveLine, type ProcedureName, type Texts } from "../../protocol/src/index"
 import type { Data } from "../../view/src/index"
-import { answerOf, dataReader, lineError, refusal, WAITS_STATUS, type Client, type WireError } from "./index"
+import { answerOf, dataReader, refusal, WAITS_STATUS, type Client, type WireError } from "./index"
 
 export type Frame = { readonly kind: "answer"; readonly body: unknown } | { readonly kind: "error"; readonly status: number; readonly error: WireError } | { readonly kind: "waits"; readonly id: string; readonly machine: string }
 
@@ -68,7 +68,7 @@ const overTheWire = (seen: (data: Data) => void): ((data: Data) => void) => {
     const line = read(lineBetween(sent, now, sequence))
     sent = now
     sequence += 1
-    if (line.kind === "broken") throw lineError(line)
+    if (line.kind === "broken") throw line.error
     seen(line.data)
   }
 }

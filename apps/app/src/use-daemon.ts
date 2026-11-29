@@ -9,7 +9,6 @@ export type Daemon =
   | { readonly kind: "ready"; readonly data: Data }
   | { readonly kind: "down"; readonly why: string }
   | { readonly kind: "lost"; readonly data: Data; readonly since: number }
-  | { readonly kind: "older"; readonly data: Data | null }
 
 const REDIAL_MS: readonly number[] = [1_000, 2_000, 3_000]
 
@@ -23,13 +22,14 @@ const lostFrom = (was: Daemon, why: string, at: number): Daemon => {
   return { kind: "down", why }
 }
 
-export const dataOf = (daemon: Daemon): Data | null => (daemon.kind === "ready" || daemon.kind === "lost" || daemon.kind === "older" ? daemon.data : null)
+export const dataOf = (daemon: Daemon): Data | null => (daemon.kind === "ready" || daemon.kind === "lost" ? daemon.data : null)
 
-export type Dialing = { readonly daemon: Daemon; readonly redial: () => void }
+export type Dialing = { readonly daemon: Daemon; readonly redial: () => void; readonly older: number }
 
 export const useDaemon = (client: Client, clock: Clock): Dialing => {
   const [daemon, setDaemon] = useState<Daemon>({ kind: "connecting" })
   const [dial, setDial] = useState(0)
+  const [older, setOlder] = useState(0)
   const missed = useRef(0)
   const redial = useCallback(() => setDial((count) => count + 1), [])
   useEffect(() => {
@@ -42,9 +42,6 @@ export const useDaemon = (client: Client, clock: Clock): Dialing => {
       waiting = clock.setTimeout(redial, redialAfter(missed.current))
       missed.current += 1
     }
-    const older = (): void => {
-      if (!stop.signal.aborted) setDaemon((was) => ({ kind: "older", data: dataOf(was) }))
-    }
     client
       .data(stop.signal, (data) => {
         missed.current = 0
@@ -52,12 +49,15 @@ export const useDaemon = (client: Client, clock: Clock): Dialing => {
       })
       .then(
         () => over(ENDED),
-        (error: unknown) => (error instanceof OlderPage ? older() : over(thrownWords(error))),
+        (error: unknown) => {
+          if (error instanceof OlderPage && !stop.signal.aborted) setOlder((count) => count + 1)
+          over(thrownWords(error))
+        },
       )
     return () => {
       stop.abort()
       if (waiting !== null) clock.clearTimeout(waiting)
     }
   }, [client, clock, dial, redial])
-  return { daemon, redial }
+  return { daemon, redial, older }
 }

@@ -2,7 +2,7 @@ import { decodeWith, HEALTH_PATH, type LineMethod, type ProcedureName } from "..
 import { LINE_REQUEST_BYTES_BOUND } from "../../protocol/src/phone"
 import type { WireOurs } from "../../protocol/src/wire"
 import type { Clock, KeyPair } from "../../world/src/index"
-import { answerOf, dataReader, errorFrame, followedOf, lineError, parsedJson, refusal, type Client } from "./index"
+import { answerOf, dataReader, errorFrame, followedOf, parsedJson, refusal, type Client } from "./index"
 import { LINE_DOWN, openLine, UNANSWERED, wholeOf, type Down, type Opening, type Place, type Reach, type SealedLine, type Stage } from "./sealed"
 
 export const FIRST_RUNG_MS = 1_000
@@ -199,7 +199,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
       const read = dataReader()
       return followed("the data stream", "GET", "/v1/data/stream", new Uint8Array(), signal, (text) => {
         const line = read(text)
-        if (line.kind === "broken") return { kind: "broken", error: lineError(line) }
+        if (line.kind === "broken") return line
         seen(line.data)
         return { kind: "read" }
       })

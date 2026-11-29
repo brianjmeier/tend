@@ -216,7 +216,7 @@ test("a window and a daemon of two builds show the banner and no garden, after t
   const differ: Builds = { kind: "differ", window: "0.1.1+aaaaaaaaaaaa", daemon: "0.1.2+bbbbbbbbbbbb" }
   const daemon = answering([differ, differ, differ, { kind: "same", build: "0.1.2+bbbbbbbbbbbb" }])
   const view = render(
-    <BuildsGate builds={daemon.builds} clock={clock}>
+    <BuildsGate builds={daemon.builds} clock={clock} again={0}>
       <p>the garden</p>
     </BuildsGate>,
   )
@@ -239,7 +239,7 @@ test("a window and a daemon of the same build show the garden and ask once", asy
   const clock = manualClock(0)
   const daemon = answering([{ kind: "same", build: "0.1.1+aaaaaaaaaaaa" }])
   const view = render(
-    <BuildsGate builds={daemon.builds} clock={clock}>
+    <BuildsGate builds={daemon.builds} clock={clock} again={0}>
       <p>the garden</p>
     </BuildsGate>,
   )
@@ -259,6 +259,7 @@ test("a build check the shell refuses keeps the garden and asks again", async ()
         throw new Error("The builds could not be compared.")
       }}
       clock={clock}
+      again={0}
     >
       <p>the garden</p>
     </BuildsGate>,
@@ -269,4 +270,22 @@ test("a build check the shell refuses keeps the garden and asks again", async ()
     await waitFor(() => expect(asked).toBe(step))
   }
   expect(view.getByText("the garden")).toBeTruthy()
+})
+
+test("a window that matched its daemon asks again when told to, and shows the banner once the two builds differ", async () => {
+  const clock = manualClock(0)
+  const daemon = answering([{ kind: "same", build: "0.1.1+aaaaaaaaaaaa" }, { kind: "differ", window: "0.1.1+aaaaaaaaaaaa", daemon: "0.1.2+bbbbbbbbbbbb" }])
+  const gate = (again: number) => (
+    <BuildsGate builds={daemon.builds} clock={clock} again={again}>
+      <p>the garden</p>
+    </BuildsGate>
+  )
+  const view = render(gate(0))
+  await waitFor(() => expect(daemon.asked.length).toBe(1))
+  await act(async () => clock.advance(BUILDS_EVERY_MS * 2))
+  view.rerender(gate(1))
+  await waitFor(() => expect(daemon.asked.length).toBe(2))
+  await act(async () => clock.advance(BUILDS_EVERY_MS * 2))
+  expect((await view.findByRole("alert")).textContent).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.2+bbbbbbbbbbbb. Update this app, then open it again.")
+  expect(view.queryByText("the garden")).toBeNull()
 })

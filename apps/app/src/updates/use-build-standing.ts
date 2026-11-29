@@ -5,10 +5,10 @@ import { buildStandingOf, type Builds, type BuildStanding } from "./updates"
 
 export const BUILDS_EVERY_MS = 2_000
 
-export const useBuildStanding = (builds: () => Promise<Builds>, clock: Clock): BuildStanding => {
+export const useBuildStanding = (builds: () => Promise<Builds>, clock: Clock, again: number): BuildStanding => {
   const [standing, setStanding] = useState<BuildStanding>({ kind: "settling" })
+  const [started] = useState(() => clock.monotonic())
   useEffect(() => {
-    const started = clock.monotonic()
     let active = true
     let waiting: unknown = null
     const ask = (): void => {
@@ -29,6 +29,6 @@ export const useBuildStanding = (builds: () => Promise<Builds>, clock: Clock): B
       active = false
       if (waiting !== null) clock.clearTimeout(waiting)
     }
-  }, [builds, clock])
+  }, [builds, clock, started, again])
   return standing
 }
