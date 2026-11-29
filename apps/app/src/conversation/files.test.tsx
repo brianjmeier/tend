@@ -20,6 +20,7 @@ import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation"
 import { DRAFT_SAVE_MS } from "./draft"
 import { VisibilityContext } from "../transcript/visibility"
 import { fakeVisibility } from "../../test-support/visibility"
+import { stopsOf } from "./stop"
 
 afterEach(cleanup)
 
@@ -97,13 +98,14 @@ const talking = (given: { readonly tendy: TendyId; readonly script: Script; read
   const picks: (readonly File[])[] = []
   const files: FilePorts = { pick: async () => picks.shift() ?? [], read: readFile }
   const ids = seqIds()
+  const stops = stopsOf()
   const Held = () => {
     const [held, setHeld] = useState<Held>(NOTHING_HELD)
     const data = fixture()
     return (
       <TimersContext.Provider value={clock}>
         <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
-          <OnTheMac><Talk asked="shown"
+          <OnTheMac><Talk asked="shown" stops={stops}
             client={client}
             ids={ids}
             data={data}

@@ -65,7 +65,7 @@ import { useReach } from "../kit/offered"
 import { commandOffered, type Offered } from "../../../../packages/view/src/offered"
 import { DropTarget, useFileDrop } from "./file-drop"
 import { attachingAgain, deleted, deliver, dropped, holdsKey, landedIn, ready, released, retried, sameSends, sent, sentWithout, standing, type Carry, type Change, type Send, type Sends } from "./outgoing"
-import { useStop } from "./stop"
+import { useStop, type Stops } from "./stop"
 import { useKeptDraft } from "./use-draft"
 import { useKeptSends } from "./use-kept-sends"
 import { useLive } from "./use-live"
@@ -263,11 +263,12 @@ export type TalkProps = {
   readonly stashAt: Place
   readonly sendsAt: Place
   readonly boxes: Boxes
+  readonly stops: Stops
   readonly onAct: Acts
   readonly files: FilePorts
 }
 
-export function Talk({ asked, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, boxes, onAct, files }: TalkProps) {
+export function Talk({ asked, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, boxes, stops, onAct, files }: TalkProps) {
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
   const wholes = useMemo((): Wholes => ({
     read: async (row, part, from) => {
@@ -681,6 +682,7 @@ export function Talk({ asked, client, ids, data, tendy, now, viewer, outside, le
   const compacting = tendy.state.kind === "working" && tendy.state.verb === COMPACTING
   const turnLive = turnOpen(data, tendy.id)
   const stopper = useStop(
+    stops,
     client,
     tendy.id,
     turnLive,

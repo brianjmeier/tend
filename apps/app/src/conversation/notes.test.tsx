@@ -20,6 +20,7 @@ import { NOTHING_HELD, Talk, type Boxes, type Held } from "./conversation"
 import { ANSWER_FIRST, NOTES_OVER_BOUND } from "./notes"
 import { VisibilityContext } from "../transcript/visibility"
 import { fakeVisibility } from "../../test-support/visibility"
+import { stopsOf } from "./stop"
 
 afterEach(cleanup)
 
@@ -66,6 +67,7 @@ const noting = (first: Data, seeded: Held) => {
   const notices: Notice[] = []
   const holds: { current: ReadonlyMap<TendyId, Held> } = { current: new Map() }
   const switched: { current: (tendy: TendyId) => void } = { current: () => {} }
+  const stops = stopsOf()
   const Page = () => {
     const [tendy, setTendy] = useState(REED)
     const [held, setHeld] = useState<ReadonlyMap<TendyId, Held>>(new Map([[REED, seeded]]))
@@ -76,7 +78,7 @@ const noting = (first: Data, seeded: Held) => {
     return (
       <TimersContext.Provider value={manualClock(0)}>
         <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
-          <OnTheMac><Talk asked="shown"
+          <OnTheMac><Talk asked="shown" stops={stops}
             key={tendy}
             client={client}
             ids={seqIds()}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import type { Returned, TendyId } from "../../../../packages/protocol/src/index"
@@ -8,9 +8,9 @@ import { outcomeOf } from "../outcome"
 
 export const STOP_GRACE_MS = 5_000
 
-type Pressing = { readonly kind: "none" } | { readonly kind: "asking" } | { readonly kind: "waiting" } | { readonly kind: "late" }
+type Pressing = "none" | "asking" | "waiting" | "late"
 
-const STOP_OF: Readonly<Record<Pressing["kind"], Stop>> = {
+const STOP_OF: Readonly<Record<Pressing, Stop>> = {
   none: { kind: "none" },
   asking: { kind: "stopping" },
   waiting: { kind: "stopping" },
@@ -19,40 +19,61 @@ const STOP_OF: Readonly<Record<Pressing["kind"], Stop>> = {
 
 export type Stopper = { readonly stop: Stop; readonly press: () => void }
 
-export const useStop = (client: Client, tendy: TendyId, working: boolean, onWithdrawn: (withdrawn: readonly Returned[]) => void, onRefused: (why: string) => void): Stopper => {
+export type Stops = { readonly now: (tendy: TendyId) => Pressing; readonly set: (tendy: TendyId, pressing: Pressing) => void; readonly watch: (changed: () => void) => () => void }
+
+export const stopsOf = (): Stops => {
+  const pressing = new Map<TendyId, Pressing>()
+  const watchers = new Set<() => void>()
+  const now = (tendy: TendyId): Pressing => pressing.get(tendy) ?? "none"
+  return {
+    now,
+    set: (tendy, next) => {
+      if (now(tendy) === next) return
+      if (next === "none") pressing.delete(tendy)
+      else pressing.set(tendy, next)
+      watchers.forEach((changed) => changed())
+    },
+    watch: (changed) => {
+      watchers.add(changed)
+      return () => watchers.delete(changed)
+    },
+  }
+}
+
+export const useStop = (stops: Stops, client: Client, tendy: TendyId, working: boolean, onWithdrawn: (withdrawn: readonly Returned[]) => void, onRefused: (why: string) => void): Stopper => {
   const timers = useTimers()
-  const [pressing, setPressing] = useState<Pressing>({ kind: "none" })
+  const pressing = useSyncExternalStore(stops.watch, () => stops.now(tendy))
   const stillWorking = useRef(working)
   stillWorking.current = working
 
   useEffect(() => {
-    if (!working) setPressing((now) => (now.kind === "asking" ? now : { kind: "none" }))
-  }, [working])
+    if (!working && stops.now(tendy) !== "asking") stops.set(tendy, "none")
+  }, [working, stops, tendy])
 
   useEffect(() => {
-    if (pressing.kind !== "waiting") return
-    const late = timers.setTimeout(() => setPressing({ kind: "late" }), STOP_GRACE_MS)
+    if (pressing !== "waiting") return
+    const late = timers.setTimeout(() => stops.set(tendy, "late"), STOP_GRACE_MS)
     return () => timers.clearTimeout(late)
-  }, [pressing.kind, timers])
+  }, [pressing, timers, stops, tendy])
 
   const press = () => {
-    if (pressing.kind === "asking") return
-    setPressing({ kind: "asking" })
+    if (stops.now(tendy) !== "none") return
+    stops.set(tendy, "asking")
     void client.call("tendies.stop", { tendy }).then((called) => {
       const outcome = outcomeOf(called)
       if (outcome.kind !== "answer") {
-        setPressing({ kind: "none" })
+        stops.set(tendy, "none")
         return onRefused(outcome.why)
       }
       const answer = outcome.answer
       if (answer.kind === "refused") {
-        setPressing({ kind: "none" })
+        stops.set(tendy, "none")
         return onRefused(answer.refusal.why)
       }
       if (answer.withdrawn.length > 0) onWithdrawn(answer.withdrawn)
-      setPressing(answer.stopping && stillWorking.current ? { kind: "waiting" } : { kind: "none" })
+      stops.set(tendy, answer.stopping && stillWorking.current ? "waiting" : "none")
     })
   }
 
-  return { stop: STOP_OF[pressing.kind], press }
+  return { stop: STOP_OF[pressing], press }
 }

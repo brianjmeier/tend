@@ -42,7 +42,7 @@ import type { FilePorts } from "./composer/attachments"
 import { sendsKey, stashKey, type Stashes } from "./composer/stash"
 import type { Stored } from "./stored/stored"
 import { intoBox, NOTHING_HELD, Talk, together, type Asked, type Boxes, type Held } from "./conversation/conversation"
-import { useStop } from "./conversation/stop"
+import { stopsOf, useStop } from "./conversation/stop"
 import { EndedOr, EndedTalk } from "./conversation/ended"
 import type { Every } from "./conversation/transcript"
 import { cx, Icon } from "./kit/icons"
@@ -254,7 +254,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const inView: InView = inViewOf(tabs.tabs.active, board !== null)
   const foot = footOf({ data, now, here: onScreen, inView })
   const footLive = foot !== null && offered.stopTurns && turnOpen(data, foot)
-  const footStop = useStop(client, foot ?? home.id, footLive, (withdrawn) => (foot === null ? undefined : holding(foot)((was) => intoBox(was, together(withdrawn)))), setRefusal)
+  const [stops] = useState(stopsOf)
+  const footStop = useStop(stops, client, foot ?? home.id, footLive, (withdrawn) => (foot === null ? undefined : holding(foot)((was) => intoBox(was, together(withdrawn)))), setRefusal)
   const [besides, setBesides] = useState<ReadonlyMap<TendyId, Talking>>(new Map())
   const drawnBeside = useCallback((tendy: TendyId, talking: Talking): (() => void) => {
     setBesides((was) => new Map(was).set(tendy, talking))
@@ -637,6 +638,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         stashAt={stashes(stashKey(tendy))}
         sendsAt={stashes(sendsKey(tendy, "window"))}
         boxes={boxes}
+        stops={stops}
         onAct={onAct}
         files={files}
       />

@@ -23,6 +23,7 @@ import { DRAFT_SAVE_MS } from "./draft"
 import { UNSAVED } from "./use-draft"
 import { VisibilityContext } from "../transcript/visibility"
 import { fakeVisibility, type FakeVisibility } from "../../test-support/visibility"
+import { stopsOf } from "./stop"
 
 afterEach(cleanup)
 
@@ -117,12 +118,13 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
   const notices: Notice[] = []
   const scroll = fakeScroll()
   const seen = fakeVisibility()
+  const stops = stopsOf()
   const Page = () => {
     const [held, setHeld] = useState<Held>(NOTHING_HELD)
     return (
       <TimersContext.Provider value={clock}>
         <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={seen}>
-          <OnTheMac><Talk asked="shown"
+          <OnTheMac><Talk asked="shown" stops={stops}
             client={client}
             ids={seqIds()}
             data={data}

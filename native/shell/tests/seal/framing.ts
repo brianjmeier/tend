@@ -36,6 +36,7 @@ import { seqIds } from "../../../../packages/world/src/fake"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type Route } from "../../../../apps/app/src/composer/composer"
 import { NO_PRINT_LINE } from "../../../../apps/app/src/composer/print-line"
 import { NOTHING_HELD, Talk } from "../../../../apps/app/src/conversation/conversation"
+import { stopsOf } from "../../../../apps/app/src/conversation/stop"
 import { ReachContext } from "../../../../apps/app/src/kit/offered"
 import { TimersContext } from "../../../../apps/app/src/kit/timers"
 import { NOWHERE } from "../../../../apps/app/src/shell/tabs"
@@ -256,7 +257,7 @@ const talking = (key: string, above: Crowd) => {
   const stand: LiveLine = { kind: "stand", epoch: "e-seal", n: TALKED.length, page: { rows: TALKED.map((row, n) => ({ n, at: "2026-11-11T11:30:00.000Z", row })), older: null, newer: null }, open: [], queued: [] }
   const hosting = { displayName: tendy.name, alive: true, role: RoleId.spelled("builder"), pinned: null, ladders: [], worktree: false, facts: [], limit: null, runsOn: { program: Program.spelled(LONGEST_ROUTE.program), model: LONGEST_ROUTE.model, effort: LONGEST_ROUTE.effort }, programs: [{ name: Program.spelled(LONGEST_ROUTE.program), kind: "claude-code" }], can: { steer: false, compact: true }, commands: [], widgets: crowded ? WIDGETED : [], interrupted: false }
   const client = fakeClient({ live: [stand], reachable: true, script: { "tendies.hosting": () => answered(hosting) }, stream: [] })
-  const talk = createElement(Talk, { key, asked: "shown", client, ids: seqIds(), data, tendy, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }) }, leaves: { random: () => 0, still: () => true }, notice: () => {}, held: crowded ? { ...NOTHING_HELD, notes: NOTED } : NOTHING_HELD, onHeld: () => {}, onSettings: () => {}, stashAt: NOWHERE, sendsAt: NOWHERE, boxes: { hold: () => () => {} }, onAct: () => {}, files: { pick: async () => [], read: async (file: File) => new Uint8Array(await file.arrayBuffer()) } })
+  const talk = createElement(Talk, { key, asked: "shown", client, ids: seqIds(), data, tendy, now: FIXTURE_NOW, viewer: { timeZone: "UTC", locale: "en-US" }, outside: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }) }, leaves: { random: () => 0, still: () => true }, notice: () => {}, held: crowded ? { ...NOTHING_HELD, notes: NOTED } : NOTHING_HELD, onHeld: () => {}, onSettings: () => {}, stashAt: NOWHERE, sendsAt: NOWHERE, boxes: { hold: () => () => {} }, stops: stopsOf(), onAct: () => {}, files: { pick: async () => [], read: async (file: File) => new Uint8Array(await file.arrayBuffer()) } })
   return createElement(
     WordsContext.Provider,
     { value: { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" as const }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null } },

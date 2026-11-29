@@ -28,6 +28,7 @@ import type { Visibility } from "../transcript/visibility"
 import { dataOf, useDaemon } from "../use-daemon"
 import { useNow } from "../use-now"
 import type { TrayPort, TrayShown } from "./tray"
+import { stopsOf } from "../conversation/stop"
 
 const CARRY_SLOP = 4
 
@@ -105,6 +106,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
   const every = useMemo(() => everyOf(clock), [clock])
   const now = useNow(clock, every)
   const [held, setHeld] = useState<Held>(NOTHING_HELD)
+  const [stops] = useState(stopsOf)
   const [notice, setNotice] = useState<Notice | null>(null)
   const surface = useRef<HTMLDivElement>(null)
   const sprite = useRef<HTMLButtonElement>(null)
@@ -195,6 +197,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
                       stashAt={stashes(stashKey(talking.home.id))}
                       sendsAt={stashes(sendsKey(talking.home.id, "overlay"))}
                       boxes={NO_BOXES}
+                      stops={stops}
                       onAct={onAct}
                       files={files}
                     />

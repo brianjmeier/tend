@@ -17,7 +17,7 @@ import { TimersContext } from "../kit/tip"
 import { NOWHERE, type Place } from "../shell/tabs"
 import { LOST_WORDS, NOTHING_HELD, Talk, type Boxes, type Held, ANSWER_TAKES_WORDS } from "./conversation"
 import { LOST_AFTER_MS } from "./live"
-import { STOP_GRACE_MS } from "./stop"
+import { STOP_GRACE_MS, stopsOf } from "./stop"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
 import { pickingNothing } from "../../test-support/files"
@@ -98,6 +98,7 @@ const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Da
   const refusing: { current: string | null } = { current: null }
   const shown: { current: (data: Data) => void } = { current: () => {} }
   const mounts: { current: () => void } = { current: () => {} }
+  const stops = stopsOf()
   const Held = () => {
     const [data, setData] = useState(first)
     const [held, setHeld] = useState<Held>(NOTHING_HELD)
@@ -109,7 +110,7 @@ const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Da
     return (
       <TimersContext.Provider value={clock}>
         <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
-          <OnTheMac><Talk asked="shown"
+          <OnTheMac><Talk asked="shown" stops={stops}
             key={mount}
             client={reached}
             ids={ids}
@@ -1014,7 +1015,7 @@ describe("the conversation region", () => {
     render(
       <TimersContext.Provider value={manualClock(0)}>
         <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
-          <OnTheMac><Talk asked="shown" client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} sendsAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} /></OnTheMac>
+          <OnTheMac><Talk asked="shown" stops={stopsOf()} client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} sendsAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} /></OnTheMac>
         </VisibilityContext.Provider></ScrollContext.Provider>
       </TimersContext.Provider>,
     )
