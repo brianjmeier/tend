@@ -52,6 +52,13 @@ contract.programTools(owning)
 contract.refusedCalls(owning)
 contract.recentCalls(fake)
 
+const troubled: contract.MakeTroublesBench = async (toolkits, roles) => {
+  const g = garden({ toolkits, roles })
+  return { ...benchOf(g), trouble: g.trouble }
+}
+
+contract.troubles(troubled)
+
 const naming: MakeNamingBench = async (toolkits, roles) => {
   const g = garden({ toolkits, roles })
   return { ...benchOf(g), proposedName: g.proposedName }

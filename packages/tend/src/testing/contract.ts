@@ -35,10 +35,10 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, INLINE_BYTES, REPOSITORY, type Described, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
+import { isRecord, INLINE_BYTES, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type View } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
-import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, unseenBoardWords } from "../tend"
+import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
 import type { FakeHttp } from "../../../world/src/fake"
 import type { Taught } from "./fakes"
@@ -4059,6 +4059,40 @@ export const recentCalls = (make: MakeBench): void => {
       expect(stripAt(entriesOf(readSelf))).toEqual([...three])
       expect(stripAt(entriesOf(readAfter))).toEqual([...four])
       expect([kindOf(readUnseenFromChild), kindOf(readHomeFromChild)]).toEqual(["denied", "denied"])
+    })
+  })
+}
+
+export type TroublesBench = Bench & { trouble(group: ReportedGroup): void }
+
+export type MakeTroublesBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<TroublesBench>
+
+export const troubles = (make: MakeTroublesBench): void => {
+  describe("Health's troubles", () => {
+    const watch = toolkit(
+      "watch",
+      {
+        troubles: {
+          says: "Reads Health's troubles on this machine.",
+          input: {},
+          onlyReads: true,
+          call: async (tend) => {
+            const read = tend.troubles()
+            return read.kind === "troubles" ? done("groups", read.groups as unknown as Json) : refused("denied", read.why)
+          },
+        },
+      },
+      [],
+    )
+    const DISK: ReportedGroup = { kind: "error", reason: "failed", subject: "the shelf crashed", words: "the shelf crashed: the disk is full", count: 2, firstSeen: "2026-01-05T09:00:00.000Z", lastSeen: "2026-01-05T09:05:00.000Z" }
+
+    test("a toolkit's tool reads the troubles Health holds on its machine, and a Tendy's own read is refused in words", async () => {
+      const b = await make([watch], [plain("worker", ["watch.troubles"])])
+      const worker = await b.wear("worker")
+      const before = await worker.call("watch.troubles", {})
+      b.trouble(DISK)
+      const after = await worker.call("watch.troubles", {})
+      expect([before, after, worker.troubles()]).toEqual([done("groups", []), done("groups", [DISK] as unknown as Json), { kind: "refused", why: TROUBLES_BY_A_TOOLKIT }])
     })
   })
 }

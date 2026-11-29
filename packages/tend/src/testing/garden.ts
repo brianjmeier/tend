@@ -53,6 +53,7 @@ import {
   type GateAnswer,
   type YourFolder,
   type Reading,
+  type ReportedGroup,
   type Hand,
   type HeldPage,
   type Json,
@@ -215,6 +216,7 @@ export type Garden = RoleBook & Holding & {
   unload(role: string): void
   record(): Recorded
   keys(toolkit: string): Promise<readonly string[]>
+  trouble(group: ReportedGroup): void
 }
 
 export type Planted = { readonly toolkits: readonly Toolkit[]; readonly roles: readonly Role[] }
@@ -1427,6 +1429,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       settings = declaredSettings()
     },
     record: () => structuredClone(kept),
+    trouble: () => {},
     keys: async (toolkit) => [...new Set((await Promise.all([...stores].filter(([scope]) => scope.startsWith("tool:") && scope.endsWith(`:${toolkit}`)).map(([, store]) => store.keys()))).flat())].sort(),
     ...book,
     holds: held.holds,

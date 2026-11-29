@@ -168,7 +168,7 @@ type DaemonBench = {
   wearUnder(parent: TendyId, role: string): Promise<Tend>
   write(garden: TendyId, id: string, value: Json): Promise<Answer>
   keptAsBefore(garden: TendyId, id: string, value: Json): Promise<void>
-} & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered">
+} & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered"> & Pick<contract.TroublesBench, "trouble">
 
 const stops: (() => Promise<void>)[] = []
 
@@ -494,6 +494,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     unload: (role) => {
       unloaded.add(RoleId.spelled(role))
     },
+    trouble: () => {},
     offered: (tendy) => up.roster.roster().entries.filter((one) => one.id === tendy).flatMap((entry) => up.held.holds(entry).tools.map((one) => one.call)),
     advance,
     acted: async () => {
@@ -602,5 +603,7 @@ export const keepingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role
 export const holdingDaemon: contract.MakeHoldingBench = (toolkits, roles) => daemon(toolkits, roles)
 
 export const owningDaemon: contract.MakeOwnCallsBench = (toolkits, roles) => daemon(toolkits, roles)
+
+export const troublesDaemon: contract.MakeTroublesBench = (toolkits, roles) => daemon(toolkits, roles)
 
 export const templatesDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<contract.DescribingBench & ProposingBench> => daemon(toolkits, roles)
