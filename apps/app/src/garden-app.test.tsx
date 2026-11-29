@@ -3607,6 +3607,15 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     expect(body().queryByRole("dialog", { name: "Details" })).toBeNull()
   })
 
+  test("Home's Tendy and its bubble stand below Home's head strip, as a garden's do, so the bubble never covers its presses", async () => {
+    const { scroll } = mounted({ stream: [described(fixture(), [[JUNIPER, HOME_TEMPLATE]])], script: NO_TRANSCRIPT })
+    await wide(scroll)
+    await waitFor(() => expect(main().querySelector("[data-garden-strip]")).not.toBeNull())
+    scroll.boxOf = (element) => (element.hasAttribute("data-garden-strip") ? { x: 32, y: 6, width: 900, height: 28 } : { x: 0, y: 0, width: 0, height: 0 })
+    await act(async () => scroll.resize())
+    expect(main().querySelector<HTMLElement>("[data-tendy-alone]")!.style.top).toBe("46px")
+  })
+
   test("Home's page is unchanged at a wide width: its own parts in their order, no conversation in its body, and Home's Tendy folded in its corner", async () => {
     const { scroll } = mounted({ stream: [described(fixture(), [[JUNIPER, HOME_TEMPLATE]])], script: NO_TRANSCRIPT })
     await wide(scroll)
