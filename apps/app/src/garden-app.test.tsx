@@ -2560,6 +2560,19 @@ describe("the design's keys", () => {
     expect(callsTo(client, "tendies.stop")).toHaveLength(1)
   })
 
+  test("Esc while Moss's stop is under way goes on down its ladder: the selected card clears, then Esc steps out to the garden above, and no second stop is sent", async () => {
+    const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) } })
+    fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
+    await pressed("Escape", gardenOf())
+    await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: MOSS }]))
+    const card = await waitFor(() => gardenOf().querySelector<HTMLElement>("[data-card]")!)
+    fireEvent.click(card)
+    await pressed("Escape", card)
+    const cleared = gardenOf().querySelector("[data-selected]")
+    await pressed("Escape", gardenOf())
+    expect([cleared, selected(), callsTo(client, "tendies.stop").length]).toEqual([null, "Home", 1])
+  })
+
   test("Esc clears a selected card before it stops Moss's run; the next Esc stops it", async () => {
     const { client } = mounted({ script: { ...NO_TRANSCRIPT, "tendies.stop": () => answered({ kind: "stopped", stopping: true, withdrawn: [] }) } })
     fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
