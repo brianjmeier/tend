@@ -32,6 +32,8 @@ import {
   type Thread,
   type Maker,
   type GardenDescription,
+  type MachineAppearance,
+  type Appearance,
   type View,
   type WaitingCall,
   type WorkState,
@@ -71,11 +73,17 @@ export type Data = {
   readonly repositories: readonly GardenRepository[]
   readonly deletions: readonly ArchivedLine[]
   readonly descriptions: readonly GardenDescription[]
+  readonly appearances: readonly MachineAppearance[]
 }
 
 export const HOME_NAME = "Home"
 
 export const homeOf = (data: Data): Tendy | null => data.tendies.find((tendy) => tendy.parent === null) ?? null
+
+export const appearanceHere = (data: Data): Appearance | null => {
+  const here = data.machines.find((one) => one.kind === "here")
+  return data.appearances.find((one) => one.machine === here?.machine)?.appearance ?? null
+}
 
 export const boardOf = (data: Data, subject: Subject): GardenBoard | null => {
   if (subject.kind === "home") return homeOf(data)?.board ?? null

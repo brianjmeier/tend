@@ -314,6 +314,14 @@ export type GardenRepository = { readonly garden: TendyId; readonly repository: 
 
 export const gardenRepository = struct<GardenRepository>({ garden: TendyId, repository: text, from, above: from })
 
+export const APPEARANCE_CHOICES = ["light", "dark", "system"] as const
+
+export type Appearance = (typeof APPEARANCE_CHOICES)[number]
+
+export type MachineAppearance = { readonly machine: string; readonly appearance: Appearance }
+
+export const machineAppearance = struct<MachineAppearance>({ machine: text, appearance: words<Appearance>(APPEARANCE_CHOICES) })
+
 export type CarriedFrom = { readonly kind: "role" } | { readonly kind: "garden"; readonly at: TendyId; readonly also: readonly TendyId[] }
 
 export type CarryFault = "role" | "toolkit" | "base" | "always"

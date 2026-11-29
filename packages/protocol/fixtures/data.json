@@ -1546,6 +1546,12 @@
         "text": "root = Stack(\"stack\", [ship])\nship = Press(\"Ship it\", \"play\", @Do(\"Ship the kitchen now.\"))",
         "kit": 1
       }
+    ],
+    "appearances": [
+      {
+        "machine": "local",
+        "appearance": "dark"
+      }
     ]
   }
 ]

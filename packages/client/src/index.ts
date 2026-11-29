@@ -3,6 +3,7 @@ import {
   ask,
   decodeWith,
   gardenDescription,
+  machineAppearance,
   PROCEDURES,
   at,
   decodeGardenBoard,
@@ -137,6 +138,7 @@ export const PARTS: Parts<Data> = {
   repositories: gardenRepository,
   deletions: archivedLine,
   descriptions: gardenDescription,
+  appearances: machineAppearance,
 }
 
 const listed = <D extends Lists>(parts: Parts<D>): Fields<D> => Object.fromEntries(Object.entries(parts).map(([part, item]) => [part, list(item as Decoder<unknown>)])) as unknown as Fields<D>

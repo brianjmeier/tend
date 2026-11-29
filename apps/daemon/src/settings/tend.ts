@@ -1,4 +1,4 @@
-import { ComponentId, isRecord, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Automations, type From, type GardenRepository, type Json, type ListControl, type ListedSetting, type ListItem, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
+import { APPEARANCE_CHOICES, ComponentId, isRecord, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Appearance, type Automations, type From, type GardenRepository, type Json, type ListControl, type ListedSetting, type ListItem, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
 import { keysRefusal, OVERLAY_KEYS_DEFAULT, OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING, overlayOnRefusal, spelledKeys } from "../../../../packages/protocol/src/overlay"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseRemote } from "../../../../packages/repo/src/index"
@@ -206,6 +206,8 @@ export const gatingOf = (reads: SafetyReads): Gating => {
 }
 
 export const automationsOf = (value: SettingValue | null): Automations => ((value?.chosen ?? value?.default) === "on" ? "on" : "off")
+
+export const appearanceOf = (value: SettingValue | null): Appearance => APPEARANCE_CHOICES.find((one) => one === (value?.chosen ?? value?.default)) ?? "system"
 
 export const valueOf = (read: SettingValue | null): Json => (read === null ? {} : (read.chosen ?? read.default))
 

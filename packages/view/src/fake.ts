@@ -344,6 +344,7 @@ export const fixture = (): Data => ({
   repositories: tendies().map((tendy) => ({ garden: tendy.id, repository: "/Users/you/code/shelf", from: { kind: "chosen", at: JUNIPER }, above: tendy.id === JUNIPER ? { kind: "default" } : { kind: "chosen", at: JUNIPER } })),
   deletions: [],
   descriptions: describing(tendies()),
+  appearances: [{ machine: "local", appearance: "system" }],
 })
 
 const LAST_HEARD = "2026-11-11T11:25:00.000Z"
