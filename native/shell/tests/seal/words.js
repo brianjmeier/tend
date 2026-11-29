@@ -65,7 +65,7 @@ const DRAWING = `<svg width="${PAGE.width}" height="${PAGE.height}" style="displ
 const APP_WORDS = `<body style="margin: 0">${DRAWING}<a id="go" href="${NET}/words-app-link">Read more</a></body>`
 const SELECTED_WEB = "https://example.invalid/words-selected-web"
 const SELECTED_LINKS = [["web", SELECTED_WEB], ["tauri", "tauri://localhost/seal/words-selected-tauri"], ["file", "file:///etc/hosts"], ["relative", "words-selected-relative"]]
-const APP_LINKS = `<body style="margin: 0">${SELECTED_LINKS.map(([id, href]) => `<a id="${id}" href="${href}" style="display: block; height: 40px">${id}</a>`).join("")}</body>`
+const APP_LINKS = `<body style="margin: 0">${SELECTED_LINKS.map(([id, href]) => `<a id="${id}" href="${href}" style="display: block; height: 20px">${id}</a>`).join("")}</body>`
 const APP_WIDE = `<body style="margin: 0"><div style="width: ${PAGE.most.width}px; height: 100px"></div></body>`
 const APP_HUGE = `<body style="margin: 0"><div style="width: 2000px; height: 9000px"></div></body>`
 const APP_SCRIPTED = `<body style="margin: 0">${DRAWING}<script>setTimeout(() => { const more = document.createElement("div"); more.style.height = "${PAGE.grown}px"; document.body.append(more) }, 400)</script></body>`

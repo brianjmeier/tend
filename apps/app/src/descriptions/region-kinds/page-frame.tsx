@@ -201,24 +201,25 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
   )
 }
 
-const linkOf = (target: EventTarget | null): HTMLAnchorElement | null => {
-  const element = target as { readonly closest?: (selector: string) => Element | null } | null
-  const link = element?.closest?.("a[href]") ?? null
-  return link === null ? null : (link as HTMLAnchorElement)
+const linkAt = (frame: HTMLIFrameElement, root: HTMLElement, event: MouseEvent): HTMLAnchorElement | null => {
+  const box = frame.getBoundingClientRect()
+  if (event.clientX < box.left || event.clientX >= box.right || event.clientY < box.top || event.clientY >= box.bottom) return null
+  const scale = box.width / frame.offsetWidth
+  return root.ownerDocument.elementFromPoint((event.clientX - box.left) / scale, (event.clientY - box.top) / scale)?.closest<HTMLAnchorElement>("a[href]") ?? null
 }
 
-function FrameLinks({ root }: { readonly root: HTMLElement }) {
+function FrameLinks({ frame, root }: { readonly frame: HTMLIFrameElement; readonly root: HTMLElement }) {
   const { open } = useWords()
   useEffect(() => {
+    const holder = frame.parentElement
+    if (holder === null) return
     const pressed = (event: MouseEvent): void => {
-      const link = linkOf(event.target)
-      if (link === null) return
-      event.preventDefault()
-      if (WEB.test(link.href)) open(link.href)
+      const link = linkAt(frame, root, event)
+      if (link !== null && WEB.test(link.href)) open(link.href)
     }
-    root.addEventListener("click", pressed)
-    return () => root.removeEventListener("click", pressed)
-  }, [root, open])
+    holder.addEventListener("click", pressed)
+    return () => holder.removeEventListener("click", pressed)
+  }, [frame, root, open])
   return null
 }
 
@@ -228,7 +229,7 @@ function WordsFrame({ title, html }: { readonly title: string; readonly html: st
   const words = useMemo(() => wordsFraming(html, face), [html, face])
   const scroll = useScroll()
   const { box, read } = useFrameSize(html)
-  const [loaded, setLoaded] = useState<{ readonly html: string; readonly root: HTMLElement } | null>(null)
+  const [loaded, setLoaded] = useState<{ readonly html: string; readonly frame: HTMLIFrameElement; readonly root: HTMLElement } | null>(null)
   const root = loaded !== null && loaded.html === html ? loaded.root : null
   useEffect(() => {
     if (root === null) return
@@ -238,12 +239,12 @@ function WordsFrame({ title, html }: { readonly title: string; readonly html: st
   }, [root, scroll, read])
   const load = (frame: HTMLIFrameElement): void => {
     const document = frame.contentDocument
-    setLoaded(document === null ? null : { html, root: document.documentElement })
+    setLoaded(document === null ? null : { html, frame, root: document.documentElement })
   }
   return (
     <>
-      <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={selected ? 0 : -1} className={selected ? FRAME : WORDS_FRAME} style={box} />
-      {selected && root !== null ? <FrameLinks root={root} /> : null}
+      <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={-1} className={WORDS_FRAME} style={box} />
+      {selected && loaded !== null && root !== null ? <FrameLinks frame={loaded.frame} root={root} /> : null}
     </>
   )
 }
