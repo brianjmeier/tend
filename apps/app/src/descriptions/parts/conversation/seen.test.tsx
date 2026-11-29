@@ -360,3 +360,18 @@ test("that card is still not seen when any one of the four conditions fails alon
   const lessThanHalf = await outlinedAfter(PHONE, () => {}, scrolledAway)
   expect([notDrawn, hidden, small, lessThanHalf]).toEqual([["plan"], ["plan"], ["plan"], ["plan"]])
 })
+
+test("while the bubble covers the whole canvas there are no arrows, wide at its largest step and on a phone at the whole screen", async () => {
+  const stored = await seeded({ plan: PLAN_AT, canvas: STALE })
+  const { view } = drawnOn(stored, withNotes(1), BELOW)
+  fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
+  const open = arrowsIn(view).length
+  ;[1, 2, 3, 4, 5].forEach(() => view.queryByRole("button", { name: "Make it bigger" }) && fireEvent.click(view.getByRole("button", { name: "Make it bigger" })))
+  const wholeWide = arrowsIn(view)
+  cleanup()
+  const phone = drawnSeenBy(await seeded({ plan: PLAN_AT, canvas: STALE }), withNotes(1), BELOW, fakeVisibility(), { ...PHONE, extent: { width: 312, height: 900 } }).view
+  fireEvent.click(phone.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
+  const wholePhone = arrowsIn(phone)
+  fireEvent.click(phone.getByRole("button", { name: "Make it smaller" }))
+  expect([open, wholeWide, wholePhone, arrowsIn(phone).length]).toEqual([1, [], [], 1])
+})
