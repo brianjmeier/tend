@@ -912,4 +912,53 @@ describe("dragging a tab to reorder, split, or open outside", () => {
       narrow()
     }
   })
+
+  const EDGE = { x: 990, y: 400 }
+
+  const WAYS_OUT = [
+    { way: "Escape", out: (_tab: HTMLElement) => key(document.body, "Escape") },
+    { way: "a pointer cancel", out: (_tab: HTMLElement) => act(async () => void fireEvent.pointerCancel(window, { pointerId: 1 })) },
+    { way: "a lost hold", out: (tab: HTMLElement) => act(async () => void fireEvent.lostPointerCapture(tab, { pointerId: 1 })) },
+  ] as const
+
+  for (const { way, out } of WAYS_OUT) {
+    test(`a tab holds the pointer once it is dragged, not when it is pressed, and ${way} lets go of it so that a later release drops nothing`, async () => {
+      const restore = laidOut(onePaneGeometry)
+      try {
+        mounted(withTabs(MOSS_TAB))
+        await ready()
+        fireEvent.click(gardenLine(MOSS))
+        const tab = body().getByRole("tab", { name: /Moss/ })
+        await act(async () => void fireEvent.pointerDown(tab, { button: 0, pointerId: 1, pointerType: "mouse", clientX: 60, clientY: 20 }))
+        expect(tab.hasPointerCapture(1)).toBe(false)
+        await act(async () => void fireEvent.pointerMove(window, { pointerId: 1, clientX: EDGE.x, clientY: EDGE.y }))
+        expect(tab.hasPointerCapture(1)).toBe(true)
+        await out(tab)
+        expect(tab.hasPointerCapture(1)).toBe(false)
+        expect(document.querySelector("[data-drag-ghost]")).toBeNull()
+        await release(EDGE)
+        expect(panes()).toHaveLength(1)
+      } finally {
+        restore()
+      }
+    })
+  }
+
+  test("a tab let go outside the window's box asks for its own window exactly once, though the hold is lost after the release", async () => {
+    const restore = laidOut(onePaneGeometry)
+    try {
+      const { outside } = mounted(withTabs(MOSS_TAB))
+      await ready()
+      fireEvent.click(gardenLine(MOSS))
+      const tab = body().getByRole("tab", { name: /Moss/ })
+      await drag(tab, { x: 500, y: 400 })
+      expect(tab.hasPointerCapture(1)).toBe(true)
+      await release({ x: 5000, y: 400 })
+      await act(async () => void fireEvent.lostPointerCapture(tab, { pointerId: 1 }))
+      await release({ x: 5000, y: 400 })
+      expect(outside.windows).toEqual([MOSS_TAB])
+    } finally {
+      restore()
+    }
+  })
 })
