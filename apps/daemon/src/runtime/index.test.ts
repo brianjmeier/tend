@@ -224,7 +224,7 @@ describe("Health's troubles", () => {
 describe("recent calls", () => {
   test("a Tendy's recent calls keep done, refused with its words, and failed outcomes, and refuse Tendies on another machine or out of reach", async () => {
     const AWAY = TendyId.spelled("t-away")
-    const { calls, runner } = await composed("yolo", [{ ...entry(AWAY, "builder", HOME), machine: "devbox" as never }], [], asOpened)
+    const { calls, runner } = await composed("yolo", [{ ...entry(AWAY, "builder", HOME), name: "Redwood", machine: "devbox" as never }], [], asOpened)
     await calls.call(BUILDER, "shelf.put", { item: "jam" })
     await calls.call(BUILDER, "shelf.unknown", {})
     await calls.call(BUILDER, "shelf.crash", {})
@@ -236,7 +236,7 @@ describe("recent calls", () => {
       { call: "shelf.unknown", outcome: { kind: "refused", why: "builder does not pick shelf.unknown" } },
       { call: "shelf.crash", outcome: { kind: "failed", why: "shelf.crash failed: boom" } },
     ])
-    expect(away.kind).toBe("refused")
+    expect(away).toEqual({ kind: "refused", why: "Redwood runs on devbox, not Home's machine, so its calls are not read here" })
   })
 })
 
