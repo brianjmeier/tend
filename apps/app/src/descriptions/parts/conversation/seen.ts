@@ -20,6 +20,8 @@ type Kept = Readonly<Record<string, string>>
 
 type Heard = { readonly kind: "unanswered" } | { readonly kind: "answered"; readonly seen: Kept | null }
 
+const clampTo = (value: number, least: number, most: number): number => Math.min(Math.max(value, least), Math.max(least, most))
+
 const SEEN_AFTER_MS = 1_000
 
 const LEAST_SCALE = 0.5
@@ -122,6 +124,22 @@ export const compassWords = (pointer: Pointer): string => (pointer.count === 1 ?
 export const askWords = (pointer: Pointer, asker: string): string => (pointer.count === 1 ? `${asker} asks: go to the question` : `${pointer.count} questions ${WHERE[pointer.edge]} wait on you: go to the nearest`)
 
 const sameCards = (before: readonly Card[], after: readonly Card[]): boolean => before.length === after.length && after.every((card) => before.some((one) => one.region === card.region))
+
+const within = (inner: Box, outer: Box): boolean => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
+
+export const barBeside = (card: Box, bar: Size, open: Box, cards: readonly Box[], gap: number): { readonly left: number; readonly top: number } => {
+  const top = clampTo(card.y, open.y, open.y + open.height - bar.height)
+  const right = clampTo(card.x + card.width - bar.width, open.x, open.x + open.width - bar.width)
+  const spots = [
+    { x: card.x + card.width + gap, y: top },
+    { x: card.x - gap - bar.width, y: top },
+    { x: right, y: card.y - gap - bar.height },
+    { x: right, y: card.y + card.height + gap },
+  ].map((spot) => ({ ...spot, ...bar }))
+  const free = spots.find((spot) => within(spot, open) && !cards.some((one) => areaOf(overlapOf(one, spot)) > 0))
+  const spot = free ?? { x: right, y: clampTo(card.y - gap - bar.height, open.y, open.y + open.height - bar.height) }
+  return { left: spot.x, top: spot.y }
+}
 
 export const keptStill = (before: readonly Card[], after: readonly Card[], camera: Camera, pane: Size): Camera => {
   if (sameCards(before, after)) return camera

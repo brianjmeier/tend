@@ -203,8 +203,8 @@ test("a proposed card says once what the change does, holds no empty-canvas word
   ])
 })
 
-test("the bar stands at its card's top right inside the open part, and never under the Tendy's bubble", () => {
-  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 500, y: -50, width: 400, height: 200 }, bubble: { x: 600, y: 0, width: 400, height: 600 } })
+test("the bar stands beside its card inside the open part, and never under the Tendy's bubble", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 300, y: -50, width: 400, height: 200 }, bubble: { x: 600, y: 0, width: 400, height: 600 } })
   fireEvent.click(cardNamed(view, "plan"))
   const placed = () => {
     const style = barOf(view)!.parentElement!.style
@@ -213,8 +213,8 @@ test("the bar stands at its card's top right inside the open part, and never und
   const alone = placed()
   fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
   expect([alone, placed()]).toEqual([
-    ["844px", "0px"],
-    ["520px", "0px"],
+    ["728px", "0px"],
+    ["240px", "0px"],
   ])
 })
 
@@ -242,7 +242,7 @@ test("off the canvas, comments on two of Moss's cards make one Send line for the
   expect([...view.container.querySelectorAll("[data-send-line]")].map((line) => line.querySelector("span")?.textContent)).toEqual(["2 comments not sent"])
 })
 
-test("the Send line is one more thing the open part is clear of: a card brought in lands below it with the margin, a bar stands below it, and it and the draft are on the bar's neutral surface", () => {
+test("the Send line is one more thing the open part is clear of: a card brought in lands below it with the margin, its bar stands below it, and it and the draft are on the bar's neutral surface", () => {
   const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 0, y: -500, width: 600, height: 200 }, send: { x: 12, y: 12, width: 976, height: 40 } })
   const card = cardNamed(view, "Working here")
   fireEvent.click(within(card).getByRole("heading", { name: "Working here" }))
@@ -256,7 +256,7 @@ test("the Send line is one more thing the open part is clear of: a card brought 
   const looks = [line, draft].map((one) => [one.classList.contains("bg-paper"), one.classList.contains("border-line"), one.className.includes("amber-wash")])
   expect([cameraOf(view), barOf(view)!.parentElement!.style.top, looks]).toEqual([
     { x: 44, y: 52 + 44 + 500, scale: 1 },
-    `${52 + 44 - 32 - 4}px`,
+    `${52 + 44}px`,
     [
       [true, true, false],
       [true, true, false],
