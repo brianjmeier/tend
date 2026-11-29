@@ -184,7 +184,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     return ask === undefined || ask.questions.length === 0 ? "" : askLineOf(ask)
   }
   const saidOf = (tendy: Tendy): string => [standingOf(tendy.standing, now), tendy.line].find(isWords) ?? ""
-  const lineOf = (tendy: Tendy): string => [askedOf(tendy), tendy.state.kind === "held" ? faceOf(tendy.state).word : "", saidOf(tendy)].find(isWords) ?? ""
+  const lineOf = (tendy: Tendy): string => [askedOf(tendy), tendy.state.kind === "held" || tendy.state.kind === "waits" ? faceOf(tendy.state).word : "", saidOf(tendy)].find(isWords) ?? ""
   const homeChoice: readonly Choice<TendyId>[] = homeId === null ? [] : [{ value: homeId, label: HOME_NAME }]
   const mayHold = (tendy: Tendy, under: Tendy): boolean =>
     under.helping === null && under.machine === tendy.machine && !growsFrom((id) => byId.get(id)?.parent ?? undefined, under.id, tendy.id)
