@@ -5,7 +5,7 @@ export type Wish = { readonly tendy: TendyId; readonly region: RegionId }
 export type Shows = {
   readonly want: (wish: Wish) => void
   readonly wanted: (tendy: TendyId) => RegionId | null
-  readonly drop: (tendy: TendyId) => void
+  readonly drop: () => void
   readonly watch: (changed: () => void) => () => void
 }
 
@@ -19,8 +19,8 @@ export const showsOf = (): Shows => {
       told()
     },
     wanted: (tendy) => (held.wish !== null && held.wish.tendy === tendy ? held.wish.region : null),
-    drop: (tendy) => {
-      if (held.wish === null || held.wish.tendy !== tendy) return
+    drop: () => {
+      if (held.wish === null) return
       held.wish = null
       told()
     },

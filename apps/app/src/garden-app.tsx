@@ -269,6 +269,9 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const footLive = foot !== null && offered.stopTurns && turnOpen(data, foot)
   const [stops] = useState(stopsOf)
   const [shows] = useState(showsOf)
+  useEffect(() => {
+    if (!shownTendy(tabs.tabs.active, home.id).some((tendy) => shows.wanted(tendy) !== null)) shows.drop()
+  }, [tabs.tabs.workspace])
   const footStop = useStop(stops, client, foot ?? home.id, footLive, (withdrawn) => (foot === null ? undefined : holding(foot)((was) => intoBox(was, together(withdrawn)))), setRefusal)
   const [besides, setBesides] = useState<ReadonlyMap<TendyId, Talking>>(new Map())
   const drawnBeside = useCallback((tendy: TendyId, talking: Talking): (() => void) => {

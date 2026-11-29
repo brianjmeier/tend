@@ -136,12 +136,10 @@ test("with the bubble at its largest step over the whole canvas, a wish folds th
   expect([largest, view.queryByRole("button", { name: "Make it bigger" }) !== null, cameraOf(view), outlinedIn(view)]).toEqual([true, true, { x: 44, y: -344, scale: 1 }, ["canvas"]])
 })
 
-test("a wish for a card the garden does not hold moves nothing, marks nothing and says nothing, and is dropped when the garden is left", async () => {
+test("a wish for a card the garden does not hold moves nothing, marks nothing and says nothing", async () => {
   const shows = showsOf()
   const gone = RegionId.spelled("gone")
   shows.want({ tendy: MOSS_GARDEN, region: gone })
   const view = await drawnShowing(shows)
-  const shown = [cameraOf(view), outlinedIn(view), view.queryAllByRole("status").length, shows.wanted(MOSS_GARDEN)]
-  view.unmount()
-  expect([shown, shows.wanted(MOSS_GARDEN)]).toEqual([[{ x: 24, y: 24, scale: 1 }, [], 0, gone], null])
+  expect([cameraOf(view), outlinedIn(view), view.queryAllByRole("status").length, shows.wanted(MOSS_GARDEN)]).toEqual([{ x: 24, y: 24, scale: 1 }, [], 0, gone])
 })

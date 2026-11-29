@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { CARDS, HoldsContext, type Holds } from "../../canvas-holds"
 import { cardsOn, OutlinedContext } from "../../outlined"
 
@@ -346,11 +346,10 @@ function Canvas({ tendy, held, covers, uncover, over }: { readonly tendy: TendyI
     go: (region) => goTo(region, camera),
   }
   const wished = useSyncExternalStore(shows.watch, () => shows.wanted(tendy))
-  useEffect(() => () => shows.drop(tendy), [shows, tendy])
   useLayoutEffect(() => {
     if (wished === null || !measured.cards.some((card) => card.region === wished)) return
     if (covering) return uncover(pane)
-    shows.drop(tendy)
+    shows.drop()
     goTo(wished, camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera)
   }, [wished, measured, covering])
   const [layer, setLayer] = useState<HTMLDivElement | null>(null)
