@@ -25,7 +25,7 @@ import { EmptyPlace } from "../empty/empty"
 import { CanvasSeatContext, useSelection, type CanvasSeat } from "../../selection"
 import { SendLine } from "../../../comments/composer"
 import { useCommenting } from "../../../comments/context"
-import { placeBeside } from "../../../comments/pins"
+import { MARGIN_PX, placeBeside } from "../../../comments/pins"
 import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
 import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, readCamera, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, type Camera, type Kept, type Point } from "./camera"
 
@@ -331,7 +331,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
       if (whollyOut(onScreen(scroll.box(card, world.current), camera), open)) return null
       const shown = onScreen(scroll.box(drawing, world.current), camera)
       const placed = placeBeside({ left: shown.x + at.left * camera.scale - open.x, top: shown.y + at.top * camera.scale - open.y }, pin * camera.scale, box, open)
-      return { left: open.x + placed.left, top: open.y + placed.top }
+      return { left: open.x + placed.left, top: open.y + placed.top, maxWidth: Math.max(0, open.width - 2 * MARGIN_PX) }
     },
     bring: (card) => {
       if (world.current !== null) moveTo(broughtIn(scroll.box(card, world.current), camera, open))

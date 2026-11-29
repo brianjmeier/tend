@@ -46,7 +46,7 @@ function SpotBox({ at, pin, drawing, room, children }: { readonly at: { readonly
   const [own, setOwn] = useState<HTMLDivElement | null>(null)
   const size = useSizeOf(own, scroll.size)
   const drawn = (
-    <div ref={setOwn} data-spot-box="" className="flex w-80 max-w-[calc(100vw-32px)] flex-col rounded-card border border-line bg-paper px-2 shadow-card">
+    <div ref={setOwn} data-spot-box="" className="flex w-80 max-w-[min(100%,calc(100vw-32px))] flex-col rounded-card border border-line bg-paper px-2 shadow-card">
       {children}
     </div>
   )

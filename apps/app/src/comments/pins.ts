@@ -1,7 +1,7 @@
 import { clamp } from "../kit/measure"
 
 const GAP_PX = 12
-const MARGIN_PX = 8
+export const MARGIN_PX = 8
 
 type Place = { readonly left: number; readonly top: number }
 
