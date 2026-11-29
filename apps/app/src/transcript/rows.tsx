@@ -1,4 +1,4 @@
-import { useContext, useState, type ReactNode } from "react"
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, NO_EDITS, onWords, receiptIn, TendyId, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type CommentAbout, type On, type OpenItem, type PageId, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import { routeWords } from "../composer/composer"
@@ -7,7 +7,7 @@ import { cx, Icon, type IconName } from "../kit/icons"
 import { FileChip } from "../kit/file-chip"
 import { GivenFileCard } from "../files/downloads"
 import { FOCUS_RING, Press } from "../kit/primitives"
-import { useCardsBeside } from "./cards"
+import { useCardsBeside, type CardsBeside } from "./cards"
 import { useDetail } from "./detail-context"
 import { FileEdits } from "./diff"
 import { Markdown, ProseLinks } from "./markdown"
@@ -504,6 +504,12 @@ const DREW_ROW = "my-1 flex w-full min-w-0 items-start gap-2 rounded-card border
 
 function Drew({ region }: { readonly region: string }) {
   const cards = useCardsBeside()
+  const lit = useRef<CardsBeside | null>(null)
+  useEffect(() => () => lit.current?.light(null), [])
+  const lighting = (beside: CardsBeside, at: string | null): void => {
+    lit.current = at === null ? null : beside
+    beside.light(at)
+  }
   const name = cards === null ? null : cards.nameOf(region)
   if (cards === null || name === null)
     return (
@@ -519,10 +525,10 @@ function Drew({ region }: { readonly region: string }) {
       type="button"
       className={cx(DREW_ROW, "cursor-pointer hover:bg-hover", FOCUS_RING)}
       data-turn="drew"
-      onMouseEnter={() => cards.light(region)}
-      onMouseLeave={() => cards.light(null)}
-      onFocus={() => cards.light(region)}
-      onBlur={() => cards.light(null)}
+      onMouseEnter={() => lighting(cards, region)}
+      onMouseLeave={() => lighting(cards, null)}
+      onFocus={() => lighting(cards, region)}
+      onBlur={() => lighting(cards, null)}
       onClick={() => cards.go(region)}
     >
       <span className="mt-[2px]">
