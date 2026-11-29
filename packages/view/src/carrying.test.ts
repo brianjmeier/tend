@@ -114,7 +114,7 @@ describe("what each role carries in a garden, as rows", () => {
     ])
   })
 
-  test("a pair naming a role or a toolkit no longer loaded, or one every role holds, says so in words and is removed where it was added", () => {
+  test("a pair naming a role or a toolkit no longer loaded, or one every role holds, says so in words and is removed where it was added, naming a role no longer loaded as a person writes it", () => {
     const owl = RoleId.spelled("night-owl")
     const dusk = ToolkitId.spelled("dusk")
     const clock = ToolkitId.spelled("clock")
@@ -131,7 +131,7 @@ describe("what each role carries in a garden, as rows", () => {
           ["Clock", "Every role has Clock already.", false],
         ],
       ],
-      ["night-owl", "No role called night-owl is loaded now.", "gone", [["Pull requests", null, true]]],
+      ["Night owl", "No role called Night owl is loaded now.", "gone", [["Pull requests", null, true]]],
     ])
   })
 

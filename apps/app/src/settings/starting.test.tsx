@@ -282,13 +282,13 @@ describe("the board each role starts from is picked from what loaded toolkits de
     expect(within(menu).queryByRole("menuitem", { name: /desk/ })).toBeNull()
   })
 
-  test("a role no longer loaded keeps its pair, says so in words, and offers no board to pick", async () => {
+  test("a role no longer loaded keeps its pair, says so in words naming the role as a person writes it, and offers no board to pick", async () => {
     const shown = gardenWith([], [{ role: "night-owl", component: "board.blank" }], SHIPPED, KEPT)
     await opened(shown.client)
     await section()
-    await waitFor(() => expect(headOf("night-owl")).toBe("night-owl | Board · blank | Chosen here | Remove"))
+    await waitFor(() => expect(headOf("night-owl")).toBe("Night owl | Board · blank | Chosen here | Remove"))
     const row = document.querySelector('[data-starts="night-owl"]') as HTMLElement
-    expect([within(row).getByText("No role called night-owl is loaded now.").tagName, within(document.body).queryByRole("button", { name: "Choose the board night-owl starts from" })]).toEqual(["P", null])
+    expect([within(row).getByText("No role called Night owl is loaded now.").tagName, within(document.body).queryByRole("button", { name: "Choose the board Night owl starts from" })]).toEqual(["P", null])
   })
 
   test("Remove takes one pair with one press and puts focus on the role's menu, or on choosing a role once the row is gone", async () => {
