@@ -220,12 +220,7 @@ const unlistedWords = (unlisted: readonly string[], asked: number): string => {
 
 const uniqueOf = <T>(items: readonly T[]): readonly T[] => items.filter((item, at, all) => all.indexOf(item) === at)
 
-const eitherOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`)
-
-const listsTarget = (listing: Listing, target: ModelTarget): boolean => target.kind === "default" || (listing.models ?? []).some((offer) => offer.id === target.model)
-
-const waitingWords = (programs: readonly ProgramName[]): string =>
-  programs.length === 1 ? `The program ${programs.join("")} has not listed its models yet: start again once it has` : `The programs ${allOf(programs)} have not listed their models yet: start again once they have`
+const listsTarget = (listing: Listing, target: ModelTarget): boolean => target.kind === "default" || listing.models.some((offer) => offer.id === target.model)
 
 const fenceStep = (step: string, ticked: number, fencedOnly: number): string => {
   if (ticked > 0 && fencedOnly > 0) return `${step}, or change the fence.`
@@ -298,7 +293,7 @@ export const models = (options: ModelsOptions): Models => {
 
   const unstartedWhy = (garden: TendyId, pair: Pair, fence: Fence, role: RoleId): string => {
     const here = listings(garden)
-    const offers = here.flatMap((listing) => listing.models ?? [])
+    const offers = here.flatMap((listing) => listing.models)
     const nameOf = (model: ModelId): string | null => offers.find((offer) => offer.id === model)?.name ?? null
     const targetWords = (target: ModelTarget): string => (target.kind === "default" ? "the program's default" : (nameOf(target.model) ?? target.model))
     const map = pair.accounts.name
@@ -306,26 +301,14 @@ export const models = (options: ModelsOptions): Models => {
     const servesNone = pair.accounts.cards.filter((card) => !served.some((route) => sameAccount(accountOf(route), card)))
     if (servesNone.length === 0) return `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: the role's fence refuses them. Change the map under Fallbacks, or the fence.`
     const fenced = pair.accounts.cards.filter((card) => !servesNone.includes(card) || pair.models.cards.every((asked) => fenceRefuses(fence, { program: card.program, credential: card.credential, model: modelOfTarget(asked.target), effort: null }) !== null))
-    const names = pair.models.cards.map((card) => targetWords(card.target)).filter((name, at, all) => all.indexOf(name) === at)
-    const unlisted = pair.models.cards.filter((card) => card.target.kind === "model" && nameOf(card.target.model) === null).map((card) => targetWords(card.target)).filter((name, at, all) => all.indexOf(name) === at)
+    const names = uniqueOf(pair.models.cards.map((card) => targetWords(card.target)))
+    const unlisted = uniqueOf(pair.models.cards.filter((card) => card.target.kind === "model" && nameOf(card.target.model) === null).map((card) => targetWords(card.target)))
     const asked = `${names.length === 1 ? `${names.join("")}, the model` : `any of ${allOf(names)}, the models`} the Models map ${pair.models.name} asks for${unlistedWords(unlisted, names.length)}`
     const ticked = servesNone.filter((card) => !fenced.includes(card))
-    const tickable = ticked.length === 0 ? servesNone : ticked
-    const targets = pair.models.cards.map((card) => card.target)
-    const listsOn = (card: AccountsMap["cards"][number], target: ModelTarget): boolean => here.some((one) => one.program === card.program && listsTarget(one, target))
-    const tickOn = tickable.filter((card) => targets.some((target) => listsOn(card, target)))
-    const others = uniqueOf(here.filter((one) => !tickable.some((card) => card.program === one.program) && targets.some((target) => listsTarget(one, target))).map((one) => one.program))
-    const waiting = uniqueOf(here.filter((one) => one.models === null && tickable.some((card) => card.program === one.program)).map((one) => one.program))
-    const stepOf = (): string => {
-      if (tickOn.length > 0) {
-        const ticks = uniqueOf(targets.filter((target) => tickOn.some((card) => listsOn(card, target))).map(targetWords))
-        return `Tick ${ticks.length === 1 ? ticks.join("") : `one of ${allOf(ticks)}`} under "Models served…" on ${tickOn.length === 1 ? "" : "one of "}${cardsWords(tickOn)}, or change the Models map, under Fallbacks`
-      }
-      if (others.length > 0) return `Add a card of ${eitherOf(others)} to the Accounts map ${map}, or change the Models map, under Fallbacks`
-      if (waiting.length > 0) return `${waitingWords(waiting)}, or change the Models map under Fallbacks`
-      return "Change the Models map under Fallbacks"
-    }
-    const step = stepOf()
+    const certain = (card: AccountsMap["cards"][number], target: ModelTarget): boolean =>
+      here.some((one) => one.program === card.program && listsTarget(one, target)) && fenceRefuses(fence, { program: card.program, credential: card.credential, model: modelOfTarget(target), effort: null }) === null
+    const tick = servesNone.flatMap((card) => pair.models.cards.filter((asked) => certain(card, asked.target)).map((asked) => ({ card, target: asked.target })))[0]
+    const step = tick === undefined ? "Change which models a card serves, or the Models map, under Fallbacks" : `Tick ${targetWords(tick.target)} under "Models served…" on ${cardsWords([tick.card])}, or change the Models map, under Fallbacks`
     if (fenced.length === 0) return `No card of the Accounts map ${map} serves ${asked}, so ${words.role(role)} cannot start. ${step}.`
     const facts = `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: ${cardsWords(servesNone)} ${servesNone.length === 1 ? "does" : "do"} not serve ${asked}, and the role's fence refuses ${cardsWords(fenced)}.`
     return `${facts} ${fenceStep(step, ticked.length, fenced.filter((card) => !servesNone.includes(card)).length)}`

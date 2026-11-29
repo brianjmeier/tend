@@ -23,7 +23,7 @@ export type CatalogsOptions = {
   readonly report: Report
 }
 
-export type Listing = { readonly program: ProgramName; readonly models: readonly ModelOffer[] | null }
+export type Listing = { readonly program: ProgramName; readonly models: readonly ModelOffer[] }
 
 export type Catalogs = {
   kept(garden: TendyId, program: ProgramName): KeptModels | null
@@ -132,7 +132,11 @@ export const catalogs = (options: CatalogsOptions): Catalogs => {
       const entry = options.entries(garden).find((one) => one.name === program) ?? null
       return entry === null ? null : read(keyOf(entry))
     },
-    listings: (garden) => options.entries(garden).filter((entry) => entry.machine === options.machine).map((entry) => ({ program: entry.name, models: read(keyOf(entry))?.listed?.models ?? null })),
+    listings: (garden) =>
+      options.entries(garden).filter((entry) => entry.machine === options.machine && entry.on).flatMap((entry) => {
+        const last = read(keyOf(entry))
+        return last === null || last.failed !== null || last.listed === null ? [] : [{ program: entry.name, models: last.listed.models }]
+      }),
     heard: () => {
       if (started && !life.signal.aborted) refresh()
     },

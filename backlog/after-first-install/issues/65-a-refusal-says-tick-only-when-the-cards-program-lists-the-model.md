@@ -17,4 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the fix round of AFTER-48, whose fixer could not reach the catalogs inside its limits.
-2026-11-29: built on brian/night-tick: the catalogs hand the models code each program of the garden on this machine with the models it last listed; a refusal now says to tick the model on a card whose program lists it, to add a card of the program that lists it, that the card's program has not listed its models yet, or to change the Models map, never with "if".
+2026-11-29: built on brian/night-tick: the catalogs hand the models code each program of the garden on this machine that is on and whose last answer was a list, with that list; a refusal always says its cause, says to tick the model only on a card whose program is on, lists it and is inside the fence (the first such card of the map), and otherwise says "Change which models a card serves, or the Models map, under Fallbacks", never with "if".
