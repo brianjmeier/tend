@@ -3452,7 +3452,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     await waitFor(() => within(main()).getByRole("button", { name: "Say something to Thistle (S)" }))
     const there = bubble()
     fireEvent.click(within(sideTree()).getByRole("treeitem", { name: "Moss" }))
-    await waitFor(() => within(main()).getByRole("button", { name: "Fold Moss's bubble (Esc)" }))
+    await waitFor(() => within(main()).getByRole("button", { name: "Fold Moss's bubble" }))
     expect([there, bubble()?.getAttribute("aria-label")]).toEqual([null, "Talking to Moss"])
   })
 

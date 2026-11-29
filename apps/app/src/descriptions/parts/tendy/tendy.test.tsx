@@ -87,9 +87,28 @@ test("pressing the Tendy opens its bubble: where it stands first, then the conve
   const { view } = drawnAt(1000, 600, NOTHING_WAITS())
   fireEvent.click(tendyOf(view))
   const bubble = bubbleOf(view)!
-  expect([tendyOf(view).getAttribute("aria-label"), tendyOf(view).getAttribute("aria-expanded"), bubble.firstElementChild!.querySelector("[data-standing]") !== null, bubble.textContent!.includes("Talk with t-moss")]).toEqual(["Fold Moss's bubble (Esc)", "true", true, true])
+  expect([tendyOf(view).getAttribute("aria-label"), tendyOf(view).getAttribute("aria-expanded"), bubble.firstElementChild!.querySelector("[data-standing]") !== null, bubble.textContent!.includes("Talk with t-moss")]).toEqual(["Fold Moss's bubble", "true", true, true])
   fireEvent.click(tendyOf(view))
   expect([bubbleOf(view), tendyOf(view).getAttribute("aria-label")]).toEqual([null, "Say something to Moss (S)"])
+})
+
+const RESTING = (): Data => {
+  const data = NOTHING_WAITS()
+  return { ...data, tendies: data.tendies.map((one) => (one.id === MOSS_GARDEN ? { ...one, state: { kind: "idle" as const } } : one)) }
+}
+
+test("while Moss's run is live Esc stops the run, so the open Tendy's tooltip and name say Fold Moss's bubble with no key", async () => {
+  const { view } = drawnAt(1000, 600, NOTHING_WAITS())
+  fireEvent.click(tendyOf(view))
+  fireEvent.focus(tendyOf(view))
+  expect([tendyOf(view).getAttribute("aria-label"), (await view.findByRole("tooltip")).textContent]).toEqual(["Fold Moss's bubble", "Fold Moss's bubble"])
+})
+
+test("with no run live Esc folds the bubble, so the open Tendy's tooltip and name say its key", async () => {
+  const { view } = drawnAt(1000, 600, RESTING())
+  fireEvent.click(tendyOf(view))
+  fireEvent.focus(tendyOf(view))
+  expect([tendyOf(view).getAttribute("aria-label"), (await view.findByRole("tooltip")).textContent]).toEqual(["Fold Moss's bubble (Esc)", "Fold Moss's bubble (Esc)"])
 })
 
 test("the bubble first opens at reading size, the whole height of its room and a third of its width, never narrower than the composer", () => {
