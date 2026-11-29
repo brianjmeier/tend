@@ -296,6 +296,25 @@ describe("updating and removing a plugin from this machine's settings", () => {
     expect(document.activeElement).toBe(within(rowOf(folder, "Reviewers")).getByRole("button", { name: "Remove" }))
   })
 
+  test("each sheet opens with focus on Not now, so a held or repeated Enter never installs, updates or removes", async () => {
+    const focusedOn = async (sheet: PluginSheet, opener: string): Promise<readonly [string, number]> => {
+      const client = daemonWith({ look: () => ({ kind: "done", done: { sheet } }), press: () => ({ kind: "done", done: {} }), yours: WITH_REVIEWERS })
+      const folder = await opened(client)
+      await waitFor(() => rowOf(folder, "Reviewers"))
+      if (opener === "Look at it") await lookedAt(folder, SOURCE)
+      else await act(async () => void fireEvent.click(within(rowOf(folder, "Reviewers")).getByRole("button", { name: opener })))
+      await waitFor(() => within(folder).getByRole("region"))
+      const seen = [document.activeElement?.textContent ?? "", callsOf(client, "plugins.press").length] as const
+      cleanup()
+      return seen
+    }
+    expect([await focusedOn(SHEET, "Look at it"), await focusedOn(UPDATE, "Update"), await focusedOn(REMOVE, "Remove")]).toEqual([
+      ["Not now", 0],
+      ["Not now", 0],
+      ["Not now", 0],
+    ])
+  })
+
   test("after a press is answered or refused, focus goes back to the press that opened the sheet, and to Look at it once a removed plugin's row is gone", async () => {
     const refusal = { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "The files are not the ones you were shown" } }
     const focusAfter = async (sheet: PluginSheet, answer: unknown, opener: string): Promise<string | null> => {
