@@ -41,7 +41,6 @@ export const approvedNoPullTrouble = (name: string, now: number): Trouble => ({
   ],
   wait: { kind: "assumption", assumption: "Nothing more is done with it." },
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
-  argument: { kind: "none" },
   field: { kind: "choice" },
 })
 
@@ -72,7 +71,6 @@ export const reviewerGoneTrouble = (name: string, now: number): Trouble => ({
   ],
   wait: { kind: "blocks" },
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
-  argument: { kind: "none" },
   field: { kind: "choice" },
 })
 
@@ -93,6 +91,5 @@ export const roundsTrouble = (name: string, now: number): Trouble => ({
   ],
   wait: { kind: "blocks" },
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
-  argument: { kind: "none" },
   field: { kind: "choice" },
 })

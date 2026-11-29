@@ -424,7 +424,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     for await (const told of programAsks) await heard(told).catch((error: unknown) => report(`a question from ${told.tendy}'s program was not kept`, error))
   }
 
-  const raising = async (tendy: TendyId, raised: Trouble, raisedBy: RaisedBy): Promise<Answer> => {
+  const raising = async (tendy: TendyId, raised: Raising, raisedBy: RaisedBy): Promise<Answer> => {
     const asker = lookup.get(tendy)
     if (asker === null) return refused("gone", `${tendy} is not on the roster, so nothing would hear the answer`)
     const id = AskId.spelled(`ask-${world.ids.mint()}`)
@@ -437,7 +437,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     return queued("the person to answer", { kind: "asks", asks: [id] })
   }
 
-  const raiseAs = (tendy: TendyId, raised: Trouble): Promise<Answer> => serial(() => raising(tendy, raised, "code"))
+  const raiseAs = (tendy: TendyId, raised: Trouble): Promise<Answer> => serial(() => raising(tendy, { ...raised, argument: { kind: "none" } }, "code"))
 
   const ownKeyed = (tendy: TendyId, key: string) => (part: Part): boolean => part.ask.from === tendy && part.raisedBy === "itself" && part.ask.key === key
 

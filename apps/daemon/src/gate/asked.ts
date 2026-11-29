@@ -71,7 +71,6 @@ export const refusedTrouble = (name: string, call: GatedCall, reason: string, no
     ],
     wait: { kind: "assumption", assumption: `Safety refused ${short} and it did not run, so make it again exactly as made only if this answer allows it` },
     answerBy: stampOf(now + ANSWER_WITHIN_MS),
-    argument: { kind: "none" },
     field: { kind: "choice" },
   }
 }

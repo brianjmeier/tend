@@ -5,7 +5,7 @@ import type { CallName, ToolkitId } from "./ids"
 import type { Handed } from "./holding"
 import { getTendy, type Roster, type RosterEntry } from "./ports"
 
-export type Trouble = Raising
+export type Trouble = Omit<Raising, "argument">
 
 
 export const owedReminder = (call: CallName): string => `Your turn ended without a call to ${call}, which the work you hold owes. Call ${call} once that work is done.`
@@ -31,7 +31,6 @@ export const owedTrouble = (name: string, call: CallName, now: number): Trouble 
   ],
   wait: { kind: "blocks" },
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
-  argument: { kind: "none" },
   field: { kind: "choice" },
 })
 

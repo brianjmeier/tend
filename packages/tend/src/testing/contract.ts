@@ -1925,7 +1925,6 @@ export const handing = (make: MakeBench): void => {
       questions: [{ question: "Unlock the shelf?", options: [{ label: "Unlock it", consequence: "The job goes on.", lean: true, whole: null }, { label: "Leave it", consequence: "The job waits.", lean: false, whole: null }], several: false, ownWords: "none" }],
       wait: { kind: "blocks" },
       answerBy: "2030-01-01T00:00:00.000Z",
-      argument: { kind: "none" },
       field: { kind: "choice" },
     }
 

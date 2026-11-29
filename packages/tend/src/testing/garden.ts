@@ -457,7 +457,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const raiseAs = (tendy: TendyId, trouble: Trouble): Answer => {
     const id = `ask-${mint()}` as AskId
     openAsks.set(id, { kind: "tendy", tendy })
-    kept.asks.push({ ...trouble, id, from: tendy, askedBy: "tendy", raisedAt: at(), version: 1, changes: [], overdue: false })
+    kept.asks.push({ ...trouble, argument: { kind: "none" }, id, from: tendy, askedBy: "tendy", raisedAt: at(), version: 1, changes: [], overdue: false })
     return queued("the person to answer", { kind: "asks", asks: [id] })
   }
   const madeAs = (caller: Caller, call: CallName, answer: Answer): void => {
