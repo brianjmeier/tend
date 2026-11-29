@@ -761,8 +761,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const starter = starterName(of)
     const source = sourceOf(of, route.routes.on, entry.role)
     const launched = await forkLaunched({ tendy: entry.id, worktree: entry.worktree, skills: [...role.skills, ...skillsHanded(registry(), handedIn(writer.doc(), entry.id))], brief: entry.brief, route: route.routes.on, home: route.routes.home }, source)
-    await writer.commit(() => new Map<PartKey, Json | null>([[forkKey(entry.id), null]]))
-    touched()
     const run = runs.live(entry.id)
     if (launched.kind === "refused" || run === null) {
       const why = launched.kind === "refused" ? launched.why : "its run ended at once"
@@ -774,7 +772,13 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const words = source.kind === "fork" ? forkedWords(becoming) : freshWords(becoming, source.why)
     const conversation = conversations.of(entry.id)
     const delivered = conversation === null ? refusedWith("gone", "its program ended before it heard") : await conversation.deliver({ by: TEND, words, kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
-    if (delivered.kind === "refused") await conversations.note(entry.id, `Tend did not send ${entry.name} its first words, so it rests until it is told something: ${delivered.refusal.why}`)
+    if (delivered.kind === "refused") {
+      await runs.end(entry.id, TEND)
+      await conversations.note(entry.id, `Tend did not send ${entry.name} its first words, so it starts again as a fork of ${starter} when ${starter}'s next turn ends or the daemon starts again: ${delivered.refusal.why}`)
+      return { kind: "asleep", why: delivered.refusal.why }
+    }
+    await writer.commit(() => new Map<PartKey, Json | null>([[forkKey(entry.id), null]]))
+    touched()
     return { kind: "awake" }
   }
 
