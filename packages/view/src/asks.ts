@@ -1,5 +1,6 @@
 import { shownRegions, type Ask, type AskReply, type Question, type TendyId } from "../../protocol/src/index"
 import { HOME_NAME, homeOf, roleWordsIn, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type Data, type ShownPage, type Tendy } from "./index"
+import { partsIn } from "../../kit/src/presses"
 import { ageOf } from "./age"
 import { isAboutKept, isWaiting } from "./waiting"
 
@@ -70,8 +71,13 @@ const changedOf = (ask: Ask, now: number): string | null => {
   return last === undefined ? null : `Changed ${ageOf(last.at, now)} ago: ${last.why}`
 }
 
+const drawsCanvas = (data: Data, tendy: Tendy): boolean => {
+  const described = data.descriptions.find((one) => one.tendy === tendy.id)
+  return described === undefined || partsIn(described.text).some((one) => one.part === "Conversation")
+}
+
 const shownPageOf = (data: Data, tendy: Tendy, ask: Ask): ShownPage | null => {
-  if (ask.argument.kind === "none") return null
+  if (ask.argument.kind === "none" || !drawsCanvas(data, tendy)) return null
   const { region } = ask.argument
   const shown = shownRegions(tendy.board).find((one) => one.id === region)
   const drawn = data.drawn.find((one) => one.by === tendy.id && one.region === region)
