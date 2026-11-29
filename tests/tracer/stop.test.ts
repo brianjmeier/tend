@@ -66,7 +66,7 @@ const ran = async (root: string): Promise<Seen> => {
     await call("tendies.say", { tendy: builder, words: "wait in silence until stopped", id: SayId.spelled("say-75"), goes: "now", files: [] })
     const working = await until("the Builder at work", stateOf, (state) => state.kind === "working")
     const stopped = await call("tendies.stop", { tendy: builder })
-    const idle = await until("the Builder idle", stateOf, (state) => state.kind === "idle")
+    const idle = await stateOf()
     const stoppedRows = await rows()
     const token = `${under}/work/${peer}/token`
     await until("the peer's token", () => exists(token), (made) => made)
@@ -102,11 +102,11 @@ describe("the tracer: the person stops a Builder's turn on a real daemon and let
     expect(PLANT_WORDS.map((word) => `${word[0]!.toUpperCase()}${word.slice(1)}`)).toContain(name)
   })
 
-  test("while its turn runs, tendies.stop answers that it is stopping and hands back the words no answer had begun on", () => {
+  test("while its turn runs, tendies.stop answers with the words no answer had begun on", () => {
     expect([seen.working.kind, seen.stopped]).toEqual(["working", { kind: "stopped", withdrawn: [{ words: "wait in silence until stopped", files: [] }] }])
   })
 
-  test("the Builder returns to idle and its transcript ends with the Stopped note", () => {
+  test("the Builder reads idle as soon as tendies.stop answers, and its transcript ends with the Stopped note", () => {
     expect([seen.idle.kind, seen.stoppedRows.at(-1)]).toEqual(["idle", { kind: "note", words: "Stopped.", detail: null }])
   })
 
