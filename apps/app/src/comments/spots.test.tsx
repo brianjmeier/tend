@@ -1,0 +1,187 @@
+import "../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { useState } from "react"
+
+import { answered, fakeClient } from "../../../../packages/client/src/fake"
+import { PageId, TendyId, ThreadId, type Thread } from "../../../../packages/protocol/src/index"
+import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
+import type { Data } from "../../../../packages/view/src/index"
+import { seqIds } from "../../../../packages/world/src/fake"
+import { useDrafting } from "./book"
+import { namingIn } from "./naming"
+import { Surface } from "../descriptions/description"
+import { GARDEN_IN_VIEW } from "../descriptions/live"
+import { windowOf } from "../descriptions/window"
+import type { Box } from "../transcript/scroll"
+import { portsFor, SEEN_SEATS, windowFactsOn } from "../../test-support/descriptions/ports"
+import { recordedPresses } from "../../test-support/descriptions/seen-live"
+import { answersBodies } from "../../test-support/pages"
+import { fakeScroll } from "../../test-support/scroll"
+
+afterEach(cleanup)
+
+const REED = TendyId.spelled("t-reed")
+
+const TALK = 'root = Stack("stack", [Conversation("Talk", [Regions()])])'
+
+const NOTHING: Box = { x: 0, y: 0, width: 0, height: 0 }
+
+const whoOf = (data: Data) => (hand: { readonly kind: string; readonly tendy?: TendyId }) => data.tendies.find((one) => one.id === hand.tendy)?.name ?? hand.kind
+
+const PREVIEW = PageId.spelled("invoice-preview")
+
+const DRAWN_AT = "2026-11-11T11:25:00.000Z"
+
+const SIZES: Readonly<Record<string, { readonly width: number; readonly height: number }>> = { "data-card-bar": { width: 80, height: 32 }, "data-spot-box": { width: 300, height: 200 } }
+
+const drawnAt = (data: Data, at: string): Data => ({ ...data, drawn: data.drawn.map((one) => (one.by === REED ? { ...one, at } : one)) })
+
+const threadAt = (id: string, x: number, y: number, at: string): Thread => ({
+  id: ThreadId.spelled(id),
+  tendy: REED,
+  about: { kind: "page", page: PREVIEW, on: { kind: "spot", x, y } },
+  body: `words of ${id}`,
+  at,
+  replies: [],
+  resolved: null,
+})
+
+const withThreads = (threads: readonly Thread[]): Data => ({ ...drawnAt(fixture(), DRAWN_AT), threads })
+
+const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>) => {
+  const client = fakeClient({ live: [], reachable: true, stream: [], script: { "comments.send": () => answered({ sent: 1 }), "boards.page": answersBodies(fixtureBodies()) } })
+  const scroll = fakeScroll()
+  scroll.wide = 1000
+  scroll.tall = 600
+  scroll.extent = { width: 600, height: 900 }
+  scroll.boxOf = (element) => boxes[element.hasAttribute("data-drawing") ? "drawing" : element.hasAttribute("data-bubble") ? "bubble" : ""] ?? NOTHING
+  scroll.sizeOf = (element) => Object.entries(SIZES).find(([mark]) => element.hasAttribute(mark))?.[1] ?? null
+  const recorded = recordedPresses(client.call)
+  const ids = seqIds()
+  const given: { set: (data: Data) => void } = { set: () => {} }
+  const facts = windowFactsOn(client.call, first.pages)
+  function Drawn() {
+    const [data, setData] = useState(first)
+    given.set = setData
+    const drafting = useDrafting(client.call, ids, [])
+    const window = windowOf({ ...facts, scroll, comments: { drafting, threads: data.threads, waiting: [], whoOf: whoOf(data), naming: namingIn(data), now: FIXTURE_NOW } })
+    return <Surface text={TALK} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here: REED, inView: GARDEN_IN_VIEW }, recorded.presses, () => {}), window, seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } } }} />
+  }
+  const view = render(<Drawn />)
+  await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull())
+  const card = view.container.querySelector<HTMLElement>('[data-card="invoice-preview"]')!
+  return {
+    view,
+    card,
+    rerender: (data: Data) => act(() => given.set(data)),
+    sent: () => client.calls.filter((call) => call.name === "comments.send").map((call) => call.input),
+  }
+}
+
+type Mounted = Awaited<ReturnType<typeof mounted>>
+
+const barOf = (shown: Mounted) => shown.view.container.querySelector<HTMLElement>("[data-card-bar]")!
+
+const layerOf = (shown: Mounted) => shown.view.container.querySelector<HTMLElement>("[data-spot-layer]")
+
+const pinsOf = (shown: Mounted) => [...shown.view.container.querySelectorAll<HTMLElement>("[data-spot-pin]")].map((pin) => [pin.textContent, pin.style.left, pin.style.top])
+
+const boxOf = (shown: Mounted) => shown.view.container.querySelector<HTMLElement>("[data-spot-box]")
+
+const commentOn = (shown: Mounted) => {
+  fireEvent.click(shown.card)
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" }))
+}
+
+const pressAt = (shown: Mounted, offsetX: number, offsetY: number) => fireEvent.click(layerOf(shown)!, { offsetX, offsetY })
+
+const typed = (where: HTMLElement, words: string) => {
+  const box = within(where).getByRole("textbox", { name: "Comment" })
+  fireEvent.change(box, { target: { value: words } })
+  fireEvent.keyDown(box, { key: "Enter", metaKey: true })
+}
+
+test("after Comment, a press on the drawing places pin 1 at that percent, and its draft says the spot's sentence; Send sends the spot", async () => {
+  const shown = await mounted(withThreads([]), {})
+  commentOn(shown)
+  pressAt(shown, 150, 450)
+  const asked = [layerOf(shown), pinsOf(shown), within(boxOf(shown)!).getByText("On the spot 25% across and 50% down") !== null]
+  typed(boxOf(shown)!, "Make the door blue.")
+  const draft = boxOf(shown)!.querySelector<HTMLElement>("[data-draft]")!
+  expect([asked, draft.querySelector("p")!.textContent]).toEqual([[null, [["1", "150px", "450px"]], true], "On invoice-preview, at the spot 25% across and 50% down: Make the door blue."])
+  fireEvent.click(within(shown.view.container.querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
+  expect(shown.sent()).toEqual([{ letter: { kind: "comments", to: REED, comments: [{ about: { kind: "page", page: PREVIEW, on: { kind: "spot", x: 25, y: 50 } }, body: "Make the door blue." }] }, key: "id-2" }])
+})
+
+test("the draft, then the thread from the data, sit behind that same pin", async () => {
+  const shown = await mounted(withThreads([]), {})
+  commentOn(shown)
+  pressAt(shown, 150, 450)
+  typed(boxOf(shown)!, "Make the door blue.")
+  const drafted = pinsOf(shown)
+  fireEvent.click(within(shown.view.container.querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
+  await waitFor(() => expect(shown.view.container.querySelector("[data-draft]")).toBeNull())
+  shown.rerender(withThreads([{ ...threadAt("th-door", 25, 50, "2026-11-11T11:28:00.000Z"), body: "Make the door blue." }]))
+  const threaded = pinsOf(shown)
+  expect([drafted, threaded, boxOf(shown)!.querySelector("[data-thread]")?.getAttribute("data-thread")]).toEqual([[["1", "150px", "450px"]], [["1", "150px", "450px"]], "th-door"])
+})
+
+test("two pins that would meet step apart, numbered down the card", async () => {
+  const shown = await mounted(withThreads([threadAt("th-low", 50, 80, "2026-11-11T11:28:00.000Z"), threadAt("th-a", 25, 50, "2026-11-11T11:28:00.000Z"), threadAt("th-b", 26, 50, "2026-11-11T11:28:00.000Z")]), {})
+  expect(pinsOf(shown)).toEqual([
+    ["1", "150px", "450px"],
+    ["2", "194px", "450px"],
+    ["3", "300px", "720px"],
+  ])
+})
+
+test("a thread made before the drawing it is on was drawn again says so, and stays where it is", async () => {
+  const shown = await mounted(withThreads([threadAt("th-old", 25, 50, "2026-11-11T11:20:00.000Z"), threadAt("th-new", 75, 10, "2026-11-11T11:28:00.000Z")]), {})
+  const pins = pinsOf(shown)
+  const [newer, older] = [...shown.view.container.querySelectorAll<HTMLElement>("[data-spot-pin]")].sort((one, other) => Number(one.textContent) - Number(other.textContent))
+  fireEvent.click(newer!)
+  const fresh = boxOf(shown)!.textContent
+  fireEvent.click(older!)
+  expect([pins, fresh?.includes("The drawing changed after this comment."), within(boxOf(shown)!).getByText("The drawing changed after this comment.") !== null]).toEqual([
+    [
+      ["1", "450px", "90px"],
+      ["2", "150px", "450px"],
+    ],
+    false,
+    true,
+  ])
+})
+
+test("Esc, or a press off the drawing, leaves the comment on the page as a whole", async () => {
+  const shown = await mounted(withThreads([]), {})
+  commentOn(shown)
+  fireEvent.keyDown(layerOf(shown)!, { key: "Escape" })
+  const escaped = [layerOf(shown), within(shown.card).getByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected")]
+  fireEvent.keyDown(within(shown.card).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" }))
+  fireEvent.click(within(shown.card).getByRole("heading", { name: "invoice-preview" }))
+  expect([escaped, layerOf(shown), within(shown.card).getByText("On the page as a whole") !== null, pinsOf(shown)]).toEqual([[null, true, true], null, true, []])
+})
+
+test("Comment by keyboard never asks for a spot", async () => {
+  const shown = await mounted(withThreads([]), {})
+  fireEvent.click(shown.card)
+  fireEvent.keyDown(shown.card, { key: "m" })
+  expect([layerOf(shown), within(shown.card).getByText("On the page as a whole") !== null]).toEqual([null, true])
+})
+
+test("the comment's box stands beside its pin inside the open part, and with the bubble open it is never under the bubble", async () => {
+  const shown = await mounted(withThreads([]), { drawing: { x: 300, y: 0, width: 600, height: 900 }, bubble: { x: 600, y: 0, width: 400, height: 600 } })
+  commentOn(shown)
+  pressAt(shown, 150, 300)
+  const placed = () => {
+    const style = boxOf(shown)!.parentElement!.style
+    return [style.left, style.top]
+  }
+  const alone = placed()
+  fireEvent.click(shown.view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
+  const beside = placed()
+  expect([alone, beside, Number.parseFloat(beside[0]!) + 300 <= 600]).toEqual([["510px", "299.7px"], ["162px", "299.7px"], true])
+})
