@@ -117,7 +117,7 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, withTend, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
+import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, startedFrom, startRefusal, startsOf, templateOf, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
@@ -995,6 +995,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const seen = new Set(seenBy(roster.roster(), tend.caller.who).entries.map((entry) => entry.id))
       return refusals.filter((one) => seen.has(one.tendy))
     },
+    calls: (_tend, tendy) => ({ kind: "refused", why: unseenCallsWords(tendy) }),
     troubles: () => [],
   }
 

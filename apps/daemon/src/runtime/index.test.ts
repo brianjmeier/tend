@@ -3,6 +3,7 @@ import { resolve } from "node:path"
 
 import { BuildId, GARDENER, NOT_DESCRIBED, RoleId, TendyId, ToolkitId, type Answer, type Json, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
+import { CallName } from "../../../../packages/tend/src/ids"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { fakeRepo } from "../../../../packages/repo/src/fake"
 import { worktreeActs } from "../worktrees/acts"
@@ -29,6 +30,18 @@ const entry = (id: TendyId, role: string, parent: TendyId | null): RosterEntry =
 const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: readonly ReportedGroup[] = []) => {
   const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], [])
   if (loaded.kind === "refused") throw new Error(loaded.why)
+  const CRASH = CallName.spelled("shelf.crash")
+  const registry = {
+    ...loaded.registry,
+    role: (id: RoleId) => {
+      const found = loaded.registry.role(id)
+      return found === null ? null : { ...found, tools: [...found.tools, CRASH] }
+    },
+    tool: (call: CallName) =>
+      call === CRASH
+        ? { says: "Crashes.", input: {}, onlyReads: true, call: async () => { throw new Error("boom") } }
+        : loaded.registry.tool(call),
+  }
   const starts: string[] = []
   const held: string[] = []
   const stopsAfterKeeping = new Set<string>()
@@ -40,16 +53,16 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     world,
     machine: localMachine(),
     build: BuildId.spelled("test.1"),
-    registry: () => loaded.registry,
+    registry: () => registry,
     lookup: fakeLookup(roster),
-    admit: admission(roster.roster, () => codeHolding(() => loaded.registry, () => [], () => [])),
+    admit: admission(roster.roster, () => codeHolding(() => registry, () => [], () => [])),
     turns: fakeTurnEvents(),
     safety: () => safety,
     refusing: () => {},
     writer: opened.writer,
     worktree: worktreeActs(fakeLookup(roster), fakeRepo()),
     report: () => {},
-    holding: codeHolding(() => loaded.registry, () => [], () => []),
+    holding: codeHolding(() => registry, () => [], () => []),
     hand: async () => refused("unreachable", "no part is handed in this test"),
     takeBack: async () => refused("unreachable", "no part is taken back in this test"),
     handedTo: () => [],
@@ -193,5 +206,24 @@ describe("Health's troubles", () => {
     const asTendy = openTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" })).tend.troubles()
     expect(asToolkit).toEqual({ kind: "troubles", groups: [GROUP] })
     expect(asTendy.kind).toBe("refused")
+  })
+})
+
+describe("recent calls", () => {
+  test("a Tendy's recent calls keep done, refused with its words, and failed outcomes, and refuse Tendies on another machine or out of reach", async () => {
+    const AWAY = TendyId.spelled("t-away")
+    const { calls, runner } = await composed("yolo", [{ ...entry(AWAY, "builder", HOME), machine: "devbox" as never }])
+    await calls.call(BUILDER, "shelf.put", { item: "jam" })
+    await calls.call(BUILDER, "shelf.unknown", {})
+    await calls.call(BUILDER, "shelf.crash", {})
+    const asBuilder = openTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" })).tend
+    const read = asBuilder.calls(BUILDER)
+    const away = openTend(runner.toolkitHand(HOME, ToolkitId.spelled("shelf"), { kind: "caller" })).tend.calls(AWAY)
+    expect(read.kind === "calls" ? read.calls.map(({ call, outcome }) => ({ call, outcome })) : read).toEqual([
+      { call: "shelf.put", outcome: { kind: "done" } },
+      { call: "shelf.unknown", outcome: { kind: "refused", why: "no tool is called shelf.unknown" } },
+      { call: "shelf.crash", outcome: { kind: "failed", why: "shelf.crash failed: boom" } },
+    ])
+    expect(away.kind).toBe("refused")
   })
 })

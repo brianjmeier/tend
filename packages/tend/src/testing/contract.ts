@@ -3991,3 +3991,64 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
     })
   })
 }
+
+export const recentCalls = (make: MakeBench): void => {
+  describe("a Tendy's recent calls", () => {
+    const audit = toolkit(
+      "audit",
+      {
+        read: {
+          says: "Reads the last calls made by a Tendy.",
+          input: { tendy: "string" },
+          onlyReads: true,
+          call: async (tend, input) => {
+            const read = tend.calls(input.tendy as TendyId)
+            return read.kind === "calls" ? done("calls", read.calls as unknown as Json) : refused("denied", read.why)
+          },
+        },
+      },
+      [],
+    )
+    const echo = toolkit(
+      "echo",
+      {
+        say: { says: "Says its words back.", input: { words: "string" }, onlyReads: true, call: async (_tend, input) => done("echoed", input.words) },
+        block: { says: "Always refused by the supervisor.", input: {}, onlyReads: false, call: async () => done("blocked", true) },
+      },
+      [],
+    )
+    const judge: SupervisorDeclaration<unknown> = {
+      id: "guard",
+      when: async (_tend, call) => call.gated.kind === "tool" && call.gated.call === "echo.block",
+      then: async (): Promise<Ruling> => ({ kind: "refuse", reason: "blocked by guard", stands: "until the person speaks" }),
+    }
+
+    test("three calls with one refused read back in order with their outcomes, survive a restart, and a Tendy in another garden is refused in words", async () => {
+      const b = await make([echo, audit, supervising("guard", "owner", [judge], [])], [plain("worker", ["echo.say", "echo.block", "audit.read"]), plain("lead", ["audit.read"])])
+      const worker = await b.wear("worker")
+      const lead = await b.wear("lead")
+      const child = await b.tendOf(field(await lead.start("worker", "Work inside lead.", "inside"), "started") as TendyId)
+      await worker.call("echo.say", { words: "first" })
+      await worker.call("echo.block", {})
+      await worker.call("echo.say", { words: "third" })
+      const readBefore = await worker.call("audit.read", { tendy: tendyOf(worker) })
+      const readPeer = await lead.call("audit.read", { tendy: tendyOf(worker) })
+      const readUnseenFromChild = await child.call("audit.read", { tendy: tendyOf(worker) })
+      const readHomeFromChild = await child.call("audit.read", { tendy: b.home })
+      await b.restart()
+      const workerAfter = await b.tendOf(tendyOf(worker))
+      const readAfter = await workerAfter.call("audit.read", { tendy: tendyOf(worker) })
+      const entriesOf = (answer: Answer) => (answer.kind === "done" ? (answer.done.calls as readonly { readonly call: string; readonly at: string; readonly outcome: Json }[]) : null)
+      const stripAt = (entries: ReturnType<typeof entriesOf>) => entries?.map(({ at, ...rest }) => ({ hasAt: !Number.isNaN(Date.parse(at)), ...rest })) ?? null
+      const expected: readonly { readonly hasAt: boolean; readonly call: string; readonly outcome: Json }[] = [
+        { hasAt: true, call: "echo.say", outcome: { kind: "done" } },
+        { hasAt: true, call: "echo.block", outcome: { kind: "refused", why: "guard refused echo.block: blocked by guard" } },
+        { hasAt: true, call: "echo.say", outcome: { kind: "done" } },
+      ]
+      expect(stripAt(entriesOf(readBefore))).toEqual([...expected])
+      expect(stripAt(entriesOf(readPeer))).toEqual([...expected])
+      expect(stripAt(entriesOf(readAfter))).toEqual([...expected])
+      expect([kindOf(readUnseenFromChild), kindOf(readHomeFromChild)]).toEqual(["denied", "denied"])
+    })
+  })
+}

@@ -154,6 +154,7 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>, toke
     covered: absent("covered"),
     told: absent("told"),
     refused: absent("refused"),
+    calls: absent("calls"),
     troubles: absent("troubles"),
   }
 }

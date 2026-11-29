@@ -37,7 +37,7 @@ import { CallName, ListenerId, PartName, toolkitOf, type ToolkitId } from "./ids
 import { inItsOwnNameRefusal } from "./press"
 import type { Tool } from "./tool"
 import type { Supervisor } from "./toolkit"
-import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, RefusedCall, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
+import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, RecentCall, RefusedCall, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerSource } from "./work"
 import type { Handing } from "./holding"
 import type { Named, Trouble } from "./owing"
@@ -70,11 +70,17 @@ export const HOME_STANDS_IN_NO_GARDEN = "Home's Tendy stands in no garden, so no
 
 export const unseenBoardWords = (tendy: TendyId): string => `${tendy} is no Tendy you can see, so its board is not read: name one garden.peers lists, or yourself`
 
+export const unseenCallsWords = (tendy: TendyId): string => `${tendy} is no Tendy you can see, so its calls are not read: name one garden.peers lists, or yourself`
+
+export const awayCallsWords = (entry: RosterEntry, here: MachineId): string => `${entry.name} (${entry.id}) runs on ${entry.machine}, not ${here}, so its calls are not read here`
+
 export type CodeHere = { readonly sdk: string; readonly yours: YourFolder }
 
 export type BoardRead = { readonly kind: "board"; readonly regions: readonly Region[] } | { readonly kind: "refused"; readonly why: string }
 
 export type TroublesRead = { readonly kind: "troubles"; readonly groups: readonly ReportedGroup[] } | { readonly kind: "refused"; readonly why: string }
+
+export type CallsRead = { readonly kind: "calls"; readonly calls: readonly RecentCall[] } | { readonly kind: "refused"; readonly why: string }
 
 export type ListenerText = { readonly id: string; readonly every: number; readonly when: string; readonly then: string }
 
@@ -138,6 +144,7 @@ export type Tend = {
   step<T>(name: string, work: () => Promise<T>): Promise<T>
   checked(): readonly Allowed[]
   refused(): readonly RefusedCall[]
+  calls(tendy: TendyId): CallsRead
   troubles(): TroublesRead
 }
 
@@ -188,6 +195,7 @@ export type Host = {
   covered(tend: Tend): readonly RosterEntry[]
   told(tendy: TendyId): Promise<Telling>
   refused(tend: Tend): readonly RefusedCall[]
+  calls(tend: Tend, tendy: TendyId): CallsRead
   troubles(tend: Tend): readonly ReportedGroup[]
 }
 
@@ -413,6 +421,7 @@ export const openTend = (opening: Opening): Opened => {
     step: (name, work) => host.step(tend, name, work),
     checked: () => allowed,
     refused: () => host.refused(tend),
+    calls: (tendy) => host.calls(tend, tendy),
     troubles: () => (toolkit === null ? { kind: "refused", why: TROUBLES_BY_A_TOOLKIT } : { kind: "troubles", groups: host.troubles(tend) }),
   }
   return { tend, end: () => ending.abort(new Error("the run ended")) }

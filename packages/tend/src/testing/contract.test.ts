@@ -50,6 +50,7 @@ const owning: MakeOwnCallsBench = async (toolkits, roles) => {
 
 contract.programTools(owning)
 contract.refusedCalls(owning)
+contract.recentCalls(fake)
 
 const naming: MakeNamingBench = async (toolkits, roles) => {
   const g = garden({ toolkits, roles })

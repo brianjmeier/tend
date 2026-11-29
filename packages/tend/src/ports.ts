@@ -232,6 +232,23 @@ export type GatedCall = { readonly check: CheckId; readonly caller: Caller; read
 
 export type RefusedCall = { readonly tendy: TendyId; readonly call: string; readonly reason: string; readonly at: At }
 
+export type CallOutcome =
+  | { readonly kind: "done" }
+  | { readonly kind: "queued"; readonly waitsFor: string }
+  | { readonly kind: "refused"; readonly why: string }
+  | { readonly kind: "failed"; readonly why: string }
+
+export type RecentCall = {
+  readonly call: string
+  readonly at: At
+  readonly outcome: CallOutcome
+}
+
+export const visibleEntry = (roster: Roster, caller: Caller, tendy: TendyId): RosterEntry | null => {
+  const listed = caller.kind === "supervisor" ? coveredFor(roster, caller) : inReach(roster, caller.who)
+  return listed.find((entry) => entry.id === tendy) ?? null
+}
+
 export const gatedWords = (gated: Gated): string => {
   if (gated.kind === "command") return gated.line
   if (gated.kind === "tool") return `${gated.call} ${JSON.stringify(gated.input)}`
