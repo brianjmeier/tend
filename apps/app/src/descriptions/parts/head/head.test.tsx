@@ -296,13 +296,14 @@ test("the cluster never breaks apart, sits at the row's end and is never wider t
   expect([["min-w-[6ch]", "max-w-[24ch]", "truncate"].filter((one) => chipName.includes(one)), others.length, others.filter((one) => !classesOf(one).includes("flex-none"))]).toEqual([["min-w-[6ch]", "max-w-[24ch]", "truncate"], 2, []])
 })
 
-test("the name in the strip is a press reached by Tab, named for what it does; pressed from the keyboard or a screen reader it starts the rename, and a single pointer click does not", () => {
+test("the name in the strip is a press reached by Tab, named for what it does; one pointer click, a key or a screen reader starts the rename", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Head([])])', fixture(), LINDEN)
   const name = within(stripIn(view.container)).getByRole("button", { name: "Rename Linden" })
   fireEvent.click(name, { detail: 1 })
   const byPointer = [...seen.acts]
   fireEvent.click(name, { detail: 0 })
-  expect([name.tagName, name.closest("h1") !== null, view.getByRole("heading", { level: 1, name: "Linden" }) !== null, byPointer, seen.acts]).toEqual(["BUTTON", true, true, [], [{ kind: "rename", tendy: LINDEN, spot: "head" }]])
+  const rename = { kind: "rename", tendy: LINDEN, spot: "head" } as const
+  expect([name.tagName, name.closest("h1") !== null, view.getByRole("heading", { level: 1, name: "Linden" }) !== null, byPointer, seen.acts]).toEqual(["BUTTON", true, true, [rename], [rename, rename]])
 })
 
 test("the cluster is the strip's last thing: Home's automations words come before it, never inside it, and the strip keeps no corner for a drawing's presses", () => {

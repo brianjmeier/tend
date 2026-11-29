@@ -5,6 +5,9 @@ import type { Acts } from "../../../../packages/view/src/index"
 import { useOffered } from "../kit/offered"
 import { FOCUS_RING, TYPED } from "../kit/primitives"
 import { cx } from "../kit/icons"
+import { Tip } from "../kit/tip"
+import { withKey } from "../composer/glyph-press"
+import { printedFor } from "../shell/keys"
 
 const LEAVING_KEEPS = true
 
@@ -114,25 +117,27 @@ export function NamePress({ tendy, name, spot, act, children }: { readonly tendy
   if (!offers.tendTendies) return <span>{children}</span>
   if (renaming !== null) return <NameField tendy={tendy} name={name} renaming={renaming} act={act} onKeyed={(was) => void (keyed.current = was)} />
   const rename = () => void act({ kind: "rename", tendy, spot })
+  const words = `Rename ${name}`
   return (
-    <button
-      ref={press}
-      type="button"
-      aria-label={`Rename ${name}`}
-      data-name-in-place={spot}
-      className={NAME_PRESS}
-      onMouseDown={noWordPicked}
-      onDoubleClick={(event) => {
-        stopped(event)
-        rename()
-      }}
-      onClick={(event) => {
-        if (event.detail !== 0) return
-        stopped(event)
-        rename()
-      }}
-    >
-      {children}
-    </button>
+    <Tip text={withKey(words, printedFor("rename"))}>
+      <button
+        ref={press}
+        type="button"
+        aria-label={words}
+        data-name-in-place={spot}
+        className={NAME_PRESS}
+        onMouseDown={noWordPicked}
+        onDoubleClick={(event) => {
+          stopped(event)
+          rename()
+        }}
+        onClick={(event) => {
+          stopped(event)
+          rename()
+        }}
+      >
+        {children}
+      </button>
+    </Tip>
   )
 }
