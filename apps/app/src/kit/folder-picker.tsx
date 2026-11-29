@@ -166,12 +166,12 @@ export function FolderPicker({ title, value, takes, place, back, onTake, onClose
                   id={optionId(row)}
                   aria-selected={row === under}
                   title={row.path}
-                  className={cx("flex h-8 cursor-pointer items-center gap-2 rounded-tab px-3 text-muted", row === under ? "bg-selected" : "bg-transparent hover:bg-hover")}
+                  className={cx("flex min-h-8 cursor-pointer items-center gap-2 rounded-tab px-3 py-1 text-muted", row === under ? "bg-selected" : "bg-transparent hover:bg-hover")}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => go(row.path)}
                 >
                   <Icon name={ROW_ICON[row.kind]} size={13} />
-                  <span className={cx("min-w-0 flex-1 truncate text-ui text-ink", row.kind === "known" && "font-mono")}>{row.label}</span>
+                  <span className={cx("min-w-0 flex-1 text-ui text-ink [overflow-wrap:anywhere]", row.kind === "known" && "font-mono")}>{row.label}</span>
                 </div>
               ))}
             </div>

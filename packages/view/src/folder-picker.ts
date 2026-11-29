@@ -57,8 +57,8 @@ const upRows = (at: string): readonly FolderRow[] => {
 
 const inGroup = (at: string, rows: readonly FolderRow[]): FolderGroup => ({ kind: "in", label: `In ${at}`, at, rows })
 
-const knownGroup = (known: readonly string[], typed: string, where: string): readonly FolderGroup[] => {
-  const rows = known.filter((path) => typed === "" || matches(path, typed)).map((path): FolderRow => ({ key: `known:${path}`, label: path, path, kind: "known" }))
+const knownGroup = (known: readonly string[], shown: string, typed: string, where: string): readonly FolderGroup[] => {
+  const rows = known.filter((path) => path !== shown && (typed === "" || matches(path, typed))).map((path): FolderRow => ({ key: `known:${path}`, label: path, path, kind: "known" }))
   return rows.length === 0 ? [] : [{ kind: "known", label: `Known on ${where}`, rows }]
 }
 
@@ -87,5 +87,5 @@ export const folderPickerView = (picking: FolderPicking): FolderPickerView => {
   const names = shownNames(listing.folders, filter)
   const rows = [...(filter === "" ? upRows(listing.at) : []), ...names.map((name): FolderRow => ({ key: `folder:${name}`, label: name, path: within(listing.at, name), kind: "folder" }))]
   const here: readonly FolderGroup[] = rows.length === 0 ? [] : [inGroup(listing.at, rows)]
-  return { hint, groups: [...knownGroup(listing.known, typed, where), ...here], words: emptyWords(listing, names, filter), tone: "quiet", take }
+  return { hint, groups: [...knownGroup(listing.known, listing.at, typed, where), ...here], words: emptyWords(listing, names, filter), tone: "quiet", take }
 }
