@@ -344,6 +344,13 @@ describe("the layout, kept across a reload", () => {
     expect(tabsIn(panes()[0]!)).toEqual(["Home"])
   })
 
+  test("a reload reopens the pane on the garden it was showing, not on Home", async () => {
+    mounted(workspaceText(opened(opened(workspaceOf([HOME], HOME), FERN_TAB), MOSS_TAB)))
+    await ready()
+    expect(tabsIn(panes()[0]!)).toEqual(["Home", "Fern", "Moss"])
+    await waitFor(() => expect(shownIn(panes()[0]!)).toBe("Moss"))
+  })
+
   test("what is kept but is not a layout is not read", async () => {
     mounted("{ not a layout")
     await ready()
