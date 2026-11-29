@@ -3881,3 +3881,43 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     expect([bubble(), boardColumn(), within(main()).queryByRole("button", { name: "Say something to Juniper (S)" }) !== null]).toEqual([null, null, true])
   })
 })
+
+describe("a window whose page is older than Tend on this machine", () => {
+  const OLDER = "This window is older than Tend on this machine. Reload it to go on."
+  const newer = () => ({ ...fixture(), appearances: [{ theme: "dusk" }] })
+  const reloading = () => {
+    const reloads: string[] = []
+    return { reloads, opening: { ...HOME_OPENING, reload: () => void reloads.push("reloaded") } }
+  }
+
+  test("says so in one sentence with a press that reloads the window, never naming the part, and stops dialling", async () => {
+    const { reloads, opening } = reloading()
+    const { client, clock } = mountedOn({ stream: [newer()] }, opening, { runs: [] })
+    expect((await body().findByRole("alert")).textContent).toBe(OLDER)
+    const press = body().getByRole("button", { name: "Reload" })
+    await waited(clock, 3_000)
+    await clicked(press)
+    expect([press.querySelector("svg") !== null, reloads, client.dials(), document.body.textContent?.includes("appearances"), body().queryByRole("button", { name: "Try now" })]).toEqual([true, ["reloaded"], 1, false, null])
+  })
+
+  test("left open with its board, keeps the board and says so in the line under it once the daemon comes back newer", async () => {
+    const { reloads, opening } = reloading()
+    const shown = mountedOn({}, opening, { runs: [] })
+    await waitFor(() => gardenLine(MOSS))
+    shown.client.reaches(false)
+    await act(async () => shown.client.breaks("the daemon ended the data stream"))
+    shown.client.show(newer())
+    shown.client.reaches(true)
+    await waited(shown.clock, 1_000)
+    await waitFor(() => expect(within(lostLine()!).getByRole("alert").textContent).toBe(OLDER))
+    await clicked(within(lostLine()!).getByRole("button", { name: "Reload" }))
+    expect([gardenLine(MOSS) !== null, reloads, document.body.textContent?.includes("appearances")]).toEqual([true, ["reloaded"], false])
+  })
+
+  test("any other refusal of the data reads as it does today", async () => {
+    const { descriptions: _left, ...without } = fixture()
+    mountedOn({ stream: [without as Data] }, HOME_OPENING, { runs: [] })
+    expect((await body().findByRole("alert")).textContent).toBe("a line of the data stream does not apply: the whole line is missing the part descriptions")
+    expect([body().getByRole("heading", { name: "The daemon is not reachable" }) !== null, body().getByRole("button", { name: "Try now" }) !== null, body().queryByRole("button", { name: "Reload" })]).toEqual([true, true, null])
+  })
+})
