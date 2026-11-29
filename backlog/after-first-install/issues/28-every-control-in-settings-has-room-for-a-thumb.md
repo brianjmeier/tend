@@ -1,5 +1,5 @@
 ID: AFTER-28
-Status: todo
+Status: in-review
 Type: improvement
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: `apps/app/src/kit/`; `/Users/brianmeier/dev/tend-worktrees/eye4-REPORT.md`, item 6.
 
 ## Comments
+2026-11-28: gave `Switch` a `touch:min-h-11 touch:min-w-11` hit box around its unchanged 30×16 pill, gave `NumberField`'s input `touch:min-h-11`, and gave the relay address field `touch:min-h-11` and `min-w-[min(220px,100%)]` while keeping desktop sizes unchanged.
