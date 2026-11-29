@@ -81,6 +81,7 @@ const RULES = {
   tapped: "a pin placed by a tap on the phone has its middle within the seen pin's size of the tap",
   headBar: "a selected card with only its head in the pane has its bar inside the open part",
   row: "a comment letter's line in the bubble has no cut text",
+  ring: "the Start sheet's Name field in a window keeps the solid outline its focus ring draws with",
 } as const
 
 type Rule = keyof typeof RULES
@@ -793,6 +794,26 @@ const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => 
   return { found, outlined: outline.outlined, pressed, steps: sizes.length, asks: asked.asks, homes: garden ? 0 : sizes.length, bars: handled.bars, sends: handled.sends, reopens: reopened.reopens, spots: spotted.spots, phones: spotted.phones, headBars: handled.headBars, rows, fixers: fixed.fixers }
 }
 
+const RINGS: Scene = SCENES.find((one) => one.into.kind === "home")!
+
+const ringOn = async (named: Named, face: Face): Promise<{ readonly rings: number; readonly found: readonly Finding[] }> => {
+  const where = `the Start sheet over Home, ${named.name}, ${face}`
+  const { drawn } = await openedOn(RINGS, named, face, new Map())
+  const holder = drawn.holder
+  holder.querySelector<HTMLElement>('[data-tendy-press][aria-expanded="false"]')?.click()
+  await until(() => document.querySelector("[data-bubble]") !== null, performance.now() + WAIT_MS)
+  const start = [...document.querySelectorAll<HTMLElement>("[data-bubble] button")].find((one) => (one.getAttribute("aria-label") ?? one.textContent ?? "").startsWith("Start a Tendy"))
+  start?.click()
+  const field = () => document.querySelector<HTMLInputElement>('[role="dialog"] input[type="text"]')
+  await until(() => field() !== null, performance.now() + WAIT_MS)
+  const name = field()
+  const drawsWith = name === null ? null : getComputedStyle(name).getPropertyValue("--tw-outline-style").trim()
+  const read = drawsWith === null ? `no Name field was drawn, after ${start === undefined ? "no Start press was found" : "the Start press was pressed"}` : `the outline its focus ring draws with is ${drawsWith}`
+  const ringed = drawsWith === "solid"
+  drawn.remove()
+  return { rings: name === null ? 0 : 1, found: ringed ? [] : [{ rule: "ring", said: `${where}: ${read}` }] }
+}
+
 const spotsOn = async (named: Named, face: Face): Promise<Handled> => {
   const where = `${SPOTS.name}, ${named.name}, ${face}`
   const { drawn, ready } = await openedOn(SPOTS, { ...named, reach: WINDOW_REACH }, face, new Map())
@@ -817,6 +838,7 @@ const sizedTo = async (sized: Sized, named: Named): Promise<boolean> => {
 
 export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonly Checked[]> => {
   const seen: Seen[] = []
+  const ringed: { readonly rings: number; readonly found: readonly Finding[] }[] = []
   const unsized: string[] = []
   for (const named of SIZES) {
     const fits = await sizedTo(sized, named)
@@ -827,9 +849,11 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
         seen.push(await walked(scene, named, face))
         note(`${scene.name}, ${named.name}, ${face}: drawn and measured in ${((performance.now() - began) / 1000).toFixed(1)} s`)
       }
+      ringed.push(named.touch ? { rings: 0, found: [] } : await ringOn(named, face))
     }
   }
-  const found = seen.flatMap((one) => one.found)
+  const found = [...seen.flatMap((one) => one.found), ...ringed.flatMap((one) => one.found)]
+  const rings = ringed.reduce((count, one) => count + one.rings, 0)
   const outlined = seen.reduce((count, one) => count + one.outlined, 0)
   const pressed = seen.reduce((count, one) => count + one.pressed, 0)
   const steps = seen.reduce((count, one) => count + one.steps, 0)
@@ -843,7 +867,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
   const headBars = seen.reduce((count, one) => count + one.headBars, 0)
   const rows = seen.reduce((count, one) => count + one.rows, 0)
   const fixers = seen.reduce((count, one) => count + one.fixers, 0)
-  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens, still: spots, spotBox: spots, pins: phones, asking: phones, fixer: fixers, tapped: phones, headBar: headBars, row: rows }
+  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens, still: spots, spotBox: spots, pins: phones, asking: phones, fixer: fixers, tapped: phones, headBar: headBars, row: rows, ring: rings }
   const never: readonly Finding[] = (Object.keys(RULES) as Rule[]).filter((rule) => measuredBy[rule] === 0).map((rule) => ({ rule, said: "nothing was there to measure at any size, so the rule was never tried" }))
   const all = [...found, ...never, ...unsized.map((one) => ({ rule: "inside" as const, said: one }))]
   const drawnIn = `${seen.length} drawings of the page in ${SIZES.map((one) => one.name).join(", ")}, ${FACES.join(" and ")}`
@@ -867,6 +891,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     tapped: `${phones} phone drawings measured a pin tapped beside two others standing within its seen size of the tap`,
     headBar: `${headBars} times a selected card with only its head in the pane kept its bar inside the open part`,
     row: `${rows} comment letter lines in the bubble measured whole, nothing cut`,
+    ring: `${rings} Name fields in the Start sheet read with a solid outline for their focus ring`,
   }
   return (Object.keys(RULES) as Rule[]).map((rule) => ({ rule: RULES[rule], seen: seenBy[rule], found: all.filter((one) => one.rule === rule).map((one) => one.said) }))
 }
