@@ -122,7 +122,7 @@ export default defineToolkit({
       call: async (tend, input) => mail(tend, input.to, input.body),
     },
     ask: {
-      says: "Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. A question whose words are shown takes the person's own words, which reach you as a line they typed. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: the person's card then offers to show them that page. When the question changes, revise it by its key instead of asking again.",
+      says: "Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. A question whose words are shown takes the person's own words, which reach you as a line they typed. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page. When the question changes, revise it by its key instead of asking again.",
       input: asking,
       onlyReads: false,
       call: async (tend, input) => ask(tend, input),
