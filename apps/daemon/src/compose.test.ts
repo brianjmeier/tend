@@ -8410,6 +8410,20 @@ describe("a Tendy's own garden, through the daemon's socket, with the real Build
   })
 })
 
+describe("a Tendy forks itself, through the daemon's socket, with the real Builder role", () => {
+  test("garden.fork answers the new Tendy at once; a resting Builder's fork is taken then, and a program that does not fork starts it fresh, saying why in its first words", async () => {
+    const daemon = await buildersAtHome()
+    await launched(daemon, 1)
+    const token = tendyToken(daemon, 0)
+    const child = startedBy(await rpcAnswer(daemon, "tools.call", token, { call: "garden.fork", input: { role: "builder", brief: "Check the second shelf.", place: "inside" } }))
+    await launched(daemon, 2)
+    const first = await until(async () => daemon.program.deliveries().map((one) => one.text).find((text) => text.endsWith("Your brief: Check the second shelf.")) ?? null, (seen) => seen !== null)
+    const resumed = daemon.program.launches().map((plan) => plan.resume)
+    await daemon.stop()
+    expect([child !== null, resumed, first?.includes("started you as a fork of its conversation, but its conversation could not be forked (stand-in did not start: stand-in does not fork), so you start fresh and carry none of it.")]).toEqual([true, [null, null], true])
+  })
+})
+
 describe("a Tendy's name, through the daemon's socket, with the real Builder role", () => {
   test("the person starts a Builder with a name; the Builder proposes another for its garden; the person keeps it and then drops the next, and the Builder hears nothing of either", async () => {
     const daemon = await buildersAtHome()
