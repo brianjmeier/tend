@@ -82,10 +82,10 @@ const roleOf = (id: RoleId, name: string, slot: number, pickable: boolean, works
 const ROLES: readonly RoleInfo[] = [
   roleOf(BUILDER, "Builder", 1, true, "worktree"),
   roleOf(FIXER, "Fixer", 2, true, "worktree"),
+  roleOf(GARDENER, "Gardener", 0, true, "folder"),
   roleOf(PLAN, "Plan", 3, true, "folder"),
   roleOf(REVIEWER, "Reviewer", 4, true, "worktree"),
   roleOf(SAFETY_REVIEWER, "Safety reviewer", 5, false, "folder"),
-  roleOf(GARDENER, "Gardener", 0, true, "folder"),
 ]
 
 const templateOf = (outcome: Parsed): Template => {

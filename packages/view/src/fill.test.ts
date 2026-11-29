@@ -608,9 +608,9 @@ describe("where a row may move", () => {
   const PICKABLE = [
     { value: RoleId.spelled("builder"), label: "Builder" },
     { value: RoleId.spelled("fixer"), label: "Fixer" },
+    { value: RoleId.spelled("gardener"), label: "Gardener" },
     { value: RoleId.spelled("plan"), label: "Plan" },
     { value: RoleId.spelled("reviewer"), label: "Reviewer" },
-    { value: RoleId.spelled("gardener"), label: "Gardener" },
   ]
 
   test("its roles are the roles a Tendy may be given; it may grow under Home first, then any Tendy on its machine in the order they grow, never itself or one inside its own garden", () => {
