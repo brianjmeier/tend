@@ -41,6 +41,8 @@ export type Prepare = (tendy: TendyId, files: readonly KeptFile[]) => Promise<Pr
 
 export type Ready = (tendy: TendyId) => Promise<string | null>
 
+export type Holding = (tendy: TendyId) => boolean
+
 export type Delivered =
   | { readonly kind: "started" }
   | { readonly kind: "queued" }
@@ -94,6 +96,8 @@ export const BACK_CUT = "That message no longer stands: the conversation already
 export const UNSETTLED_COMPACT = "Wait for the conversation to settle before compacting it."
 
 export const CANNOT_COMPACT = "This conversation's program cannot compact it."
+
+export const FORK_WAITS = "A Tendy this one started as a fork has not begun yet; it goes once that Tendy has its conversation."
 
 export const UNSETTLED_CONTINUE = "Wait for the conversation to settle before carrying its interrupted turn on."
 
@@ -262,6 +266,7 @@ type Parts = {
   readonly limits: TurnLimits
   readonly prepare: Prepare
   readonly ready: Ready
+  readonly holding: Holding
   readonly callOf: (programTool: string) => string
   readonly life: AbortSignal
   readonly owner: Owner
@@ -305,7 +310,7 @@ const credentialWords = (credential: Route["credential"]): string => {
 
 export const routeWords = (route: Route): string => `${route.program} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${route.model})`}`
 
-const owned = ({ world, tendy, running, can, limits, prepare, ready, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, report }: Parts): Owned => {
+const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, report }: Parts): Owned => {
   const { clock, files } = world
   const items = assembler(callOf)
   let loaded = false
@@ -404,6 +409,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, callOf, lif
   }
 
   const intoTurn = (): Mode | null => {
+    if (holding(tendy)) return null
     if (items.programIdle()) return "prompt"
     if (can.steer) return "steer"
     if (can.queue) return "queue"
@@ -625,7 +631,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, callOf, lif
       beginSwitch(switching)
       return
     }
-    if (stopped || gone || switching !== null) return
+    if (stopped || gone || switching !== null || holding(tendy)) return
     const next = queue.shift()
     if (next === undefined) return
     const answer = await begin(next, stops)
@@ -654,7 +660,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, callOf, lif
       queue.push(delivery)
       return held("stopped")
     }
-    if (turn === null && queue.length > 0) {
+    if (turn === null && (queue.length > 0 || holding(tendy))) {
       queue.push(delivery)
       await dispatch()
       return QUEUED
@@ -752,6 +758,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, callOf, lif
     if (live === null) return "No turn is running; it goes as the next turn."
     if (!can.steer) return "This program cannot take a message mid-turn; it goes when the turn ends."
     if (live.aborted) return "The turn is stopping; it goes when the next turn starts."
+    if (holding(tendy)) return FORK_WAITS
     if (compacting) return "Wait for the program to finish compacting before steering."
     if (switching !== null) return "The conversation's program is being switched; wait for it to settle before steering."
     return null
@@ -1034,6 +1041,7 @@ export const conversations = (
   under: string,
   prepare: Prepare,
   ready: Ready,
+  holding: Holding,
   callOf: (programTool: string) => string,
   life: AbortSignal,
   touched: () => void,
@@ -1145,7 +1153,7 @@ export const conversations = (
       const owner = ownerOf(tendy)
       owner.current?.supersede()
       hub.reset(tendy)
-      const made = owned({ world, tendy, running, can, limits, prepare, ready, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch, report })
+      const made = owned({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch, report })
       owner.current = made
       return made.conversation
     },

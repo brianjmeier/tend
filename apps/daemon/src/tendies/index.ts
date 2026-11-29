@@ -189,6 +189,7 @@ export type Tendies = {
   release(tendy: TendyId): Promise<void>
   atWork(): number
   ready(tendy: TendyId): Promise<string | null>
+  forking(tendy: TendyId): boolean
 }
 
 const READ_MS = 60_000
@@ -470,6 +471,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const order: TendyId[] = first.map((record) => record.id)
   const launching = new Map<TendyId, Live>()
   const relaunching = new Map<TendyId, Promise<Woken>>()
+  const awaiting = new Map<TendyId, Promise<void>>()
+  const released = new Set<TendyId>()
   const ending = new Set<TendyId>()
   const startingOver = new Map<TendyId, Promise<Answer>>()
   const goingBack = new Map<TendyId, Promise<Answer>>()
@@ -696,11 +699,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     records.set(entry.id, latest)
     order.push(entry.id)
     launching.delete(entry.id)
+    if (asked.fork !== null) released.delete(asked.fork)
     if (picked !== null) await pinnedAtStart(latest, picked, by)
     if (latest !== written) await write(latest).catch((error: unknown) => report(`keeping the record of ${entry.name}`, error))
     touched()
     if (asked.fork === null) await briefed(latest, asked.pressed)
-    else if (!AT_WORK.includes(state(asked.fork).kind)) takeForks(asked.fork)
+    else if (!AT_WORK.includes(state(asked.fork).kind)) waitForForks(asked.fork)
     return done("started", entry.id)
   }
 
@@ -1631,7 +1635,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const inOrder = (work: () => Promise<void>): void => {
       following = following.then(work).catch((error: unknown) => report("keeping a Tendy's record", error))
     }
-    inOrder(async () => new Set(alive().flatMap((one) => forkIn(writer.doc(), one.id) ?? [])).forEach(takeForks))
+    inOrder(async () => new Set(alive().flatMap((one) => forkIn(writer.doc(), one.id) ?? [])).forEach(waitForForks))
     for await (const { tendy, event } of conversations.events.subscribe(signal)) {
       if (event.kind === "resumable") {
         const program = runs.all().filter((run) => run.tendy === tendy && run.token === event.token).at(-1)?.plan.route.program ?? null
@@ -1646,7 +1650,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         inOrder(() => keep(tendy, (was) => ({ ...was, turn: { kind: "running", since }, interrupted: false })))
       }
       if (event.kind === "ended" && event.of === "work") inOrder(() => keep(tendy, (was) => ({ ...was, turn: RESTING, turns: was.turns + 1 })))
-      if (event.kind === "ended" && event.of === "work") inOrder(async () => takeForks(tendy))
+      if (event.kind === "ended" && event.of === "work") inOrder(async () => waitForForks(tendy))
       if (event.kind === "ended" && event.of === "compaction") inOrder(() => keep(tendy, (was) => (was.turn.kind === "resting" ? was : { ...was, turn: RESTING })))
       if (event.kind === "interrupted") inOrder(() => keep(tendy, (was) => (was.interrupted ? was : { ...was, interrupted: true })))
       if (event.kind === "stopped") inOrder(() => keep(tendy, (was) => (was.turn.kind === "resting" ? was : { ...was, turn: RESTING })))
@@ -1788,13 +1792,46 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return saidOnce(entry.id, read, readWords(read, remote))
   }
 
-  const forksTaken = async (tendy: TendyId): Promise<void> => {
-    takeForks(tendy)
-    const taking = alive().flatMap((one) => (forkIn(writer.doc(), one.id) === tendy ? (relaunching.get(one.id) ?? []) : []))
-    if (taking.length === 0) return
+  const unread = (fork: TendyId): boolean => {
+    const run = runs.live(fork)
+    return run !== null && run.plan.resume?.kind === "fork" && run.token === null
+  }
+
+  const read = async (fork: TendyId, signal: AbortSignal): Promise<void> => {
+    const heard = conversations.events.subscribe(signal)
+    if (!unread(fork)) return
+    for await (const told of heard) if (told.tendy === fork && !unread(fork)) return
+  }
+
+  const waitsOn = (tendy: TendyId): boolean => alive().some((one) => one.machine === machine && forkIn(writer.doc(), one.id) === tendy)
+
+  const forking = (tendy: TendyId): boolean => awaiting.has(tendy) || (waitsOn(tendy) && !released.has(tendy))
+
+  const awaited = async (tendy: TendyId, forks: readonly TendyId[], taking: readonly Promise<Woken>[]): Promise<void> => {
     const bound = new AbortController()
-    await Promise.race([Promise.allSettled(taking), sleep(world.clock, FORK_WAIT_MS, bound.signal).catch(() => undefined)])
+    const readAll = Promise.allSettled(taking).then(() => Promise.all(forks.map((fork) => read(fork, bound.signal))))
+    await Promise.race([readAll, sleep(world.clock, FORK_WAIT_MS, bound.signal).catch(() => undefined)])
     bound.abort()
+    if (waitsOn(tendy)) released.add(tendy)
+    awaiting.delete(tendy)
+    void conversations.of(tendy)?.carry().catch((error: unknown) => report(`carrying on ${tendy} after its forks`, error))
+  }
+
+  const forksTaken = (tendy: TendyId): Promise<void> => {
+    takeForks(tendy)
+    const already = awaiting.get(tendy)
+    if (already !== undefined) return already
+    const forks = alive().filter((one) => forkIn(writer.doc(), one.id) === tendy).map((one) => one.id)
+    const taking = forks.flatMap((fork) => relaunching.get(fork) ?? [])
+    if (taking.length === 0) return Promise.resolve()
+    released.delete(tendy)
+    const waiting = awaited(tendy, forks, taking)
+    awaiting.set(tendy, waiting)
+    return waiting
+  }
+
+  const waitForForks = (tendy: TendyId): void => {
+    forksTaken(tendy).catch((error: unknown) => report(`waiting for the forks of ${tendy} before its next turn`, error))
   }
 
   const ready = async (tendy: TendyId): Promise<string | null> => {
@@ -1812,6 +1849,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   return {
     ready,
+    forking,
     root,
     homeOn,
     startHome,

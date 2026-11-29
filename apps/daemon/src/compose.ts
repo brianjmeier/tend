@@ -369,7 +369,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const given = gives({ world, under: `${under}/conversations`, writer })
   const stored = storedOn(writer, world.clock)
   await given.start()
-  const talks = conversations(world, `${under}/conversations`, handed.prepare, (tendy) => roster.ready(tendy), callOf(registry), life.signal, changes.touch, async (tendy, to, handover) => {
+  const talks = conversations(world, `${under}/conversations`, handed.prepare, (tendy) => roster.ready(tendy), (tendy) => roster.forking(tendy), callOf(registry), life.signal, changes.touch, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
   }, report)

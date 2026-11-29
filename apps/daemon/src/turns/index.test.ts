@@ -99,7 +99,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
   const report = (what: string, error: unknown): void => {
     reported.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
   }
-  const kept = conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, callOf, life.signal, touched, launch, report)
+  const kept = conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, () => false, callOf, life.signal, touched, launch, report)
   const told: TurnEvent[] = []
   void (async () => {
     for await (const { event } of kept.events.subscribe(life.signal)) told.push(event)
@@ -118,7 +118,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
       await settle()
       return { ...counted, conversation }
     },
-    again: () => conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, callOf, life.signal, touched, launch, report),
+    again: () => conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, () => false, callOf, life.signal, touched, launch, report),
     rows: async () => (await kept.pages(BUILDER).page(null)).rows.map((row) => row.row),
     holdCalls: () => { w.processes.script(HELPER, { kind: "runs" }) },
     freeCalls: () => { w.processes.scriptArgs(HELPER, [], ends(0)) },
@@ -665,7 +665,7 @@ describe("turn events", () => {
   test("a turn the daemon's stop cuts off is not told as ended: its program dies with the daemon, and the turn was never finished", async () => {
     const w = fakeWorld(FAKE_START)
     const life = new AbortController()
-    const kept = conversations(w.world, UNDER, attached(w.world, UNDER).prepare, async () => null, callOf, life.signal, () => {}, async () => "no launcher in this test", () => {})
+    const kept = conversations(w.world, UNDER, attached(w.world, UNDER).prepare, async () => null, () => false, callOf, life.signal, () => {}, async () => "no launcher in this test", () => {})
     const told: string[] = []
     const watching = new AbortController()
     const heard = (async () => {
