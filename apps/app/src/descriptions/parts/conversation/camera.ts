@@ -32,7 +32,7 @@ const beyond = (shown: number, way: ZoomWay): number | undefined => (way === "in
 export const zoomStepOf = (camera: Camera, way: ZoomWay): ZoomStep => {
   const next = beyond(percentOf(camera), way)
   if (next !== undefined) return { kind: "to", percent: next }
-  return { kind: "end", percent: way === "in" ? Math.max(...LADDER) : Math.min(...LADDER) }
+  return { kind: "end", percent: way === "in" ? LADDER.at(-1)! : LADDER[0]! }
 }
 
 export const cameraKey = (tendy: TendyId): string => `tend.canvas.camera.${tendy}`
