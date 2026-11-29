@@ -213,12 +213,12 @@ test("a pin keeps the number of the order it was placed in: one sent before two 
   fireEvent.click(within(shown.view.container.querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
   await waitFor(() => expect(shown.view.container.querySelector("[data-draft]")).toBeNull())
   placeAt(shown, 300, 90, "Second.")
-  placeAt(shown, 450, 720, "Third.")
+  placeAt(shown, 450, 520, "Third.")
   const placed = numbered(shown)
   shown.rerender(withThreads([{ ...threadAt("th-first", 25, 50, "2026-11-11T11:28:00.000Z"), body: "First." }]))
   expect([placed, numbered(shown)]).toEqual([
-    [["2", "50% 10%"], ["3", "75% 80%"]],
-    [["1", "25% 50%"], ["2", "50% 10%"], ["3", "75% 80%"]],
+    [["2", "50% 10%"], ["3", "75% 57.8%"]],
+    [["1", "25% 50%"], ["2", "50% 10%"], ["3", "75% 57.8%"]],
   ])
 })
 
@@ -227,7 +227,7 @@ test("a dropped pin's number is not given again, and the box, its draft and the 
   fireEvent.click(shown.card)
   placeAt(shown, 150, 450, "First.")
   placeAt(shown, 300, 90, "Second.")
-  placeAt(shown, 450, 720, "Third.")
+  placeAt(shown, 450, 520, "Third.")
   const second = shown.view.container.querySelector<HTMLElement>('[data-spot-pin="50% 10%"]')!
   const said = [second.getAttribute("aria-label"), within(boxOf(shown)!).queryByText("Comment 3") !== null]
   fireEvent.click(second)
@@ -237,7 +237,7 @@ test("a dropped pin's number is not given again, and the box, its draft and the 
   expect([said, named, numbered(shown), within(boxOf(shown)!).queryByText("Comment 4") !== null]).toEqual([
     ["Comment 2, at the spot 50% across and 10% down", true],
     1,
-    [["1", "25% 50%"], ["3", "75% 80%"], ["4", "90% 40%"]],
+    [["1", "25% 50%"], ["3", "75% 57.8%"], ["4", "90% 40%"]],
     true,
   ])
 })
@@ -345,16 +345,18 @@ test("with the open part narrower than the comment's box, the box takes the open
 })
 
 test("pressing a pin brings its card into the open part, and its box goes while its card is wholly out of the open part and comes back with it", async () => {
-  const boxes: Record<string, Box> = { drawing: { x: 0, y: 0, width: 600, height: 400 }, card: { x: 1200, y: 0, width: 600, height: 400 } }
+  const boxes: Record<string, Box> = { drawing: { x: 1200, y: 0, width: 600, height: 400 }, card: { x: 1200, y: 0, width: 600, height: 400 } }
   const threads = [threadAt("th-door", 25, 50, "2026-11-11T11:28:00.000Z")]
   const shown = await mounted(withThreads(threads), boxes, MOUSE_PIN)
   const before = cameraOn(shown).x
   fireEvent.click(shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!)
   const brought = [cameraOn(shown).x < before, boxOf(shown) !== null]
   boxes.card = { x: 9000, y: 0, width: 600, height: 400 }
+  boxes.drawing = { x: 9000, y: 0, width: 600, height: 400 }
   shown.rerender(withThreads(threads))
   const out = boxOf(shown) !== null
   boxes.card = { x: 1200, y: 0, width: 600, height: 400 }
+  boxes.drawing = { x: 1200, y: 0, width: 600, height: 400 }
   shown.rerender(withThreads(threads))
   expect([brought, out, boxOf(shown) !== null]).toEqual([[true, true], false, true])
 })
@@ -377,17 +379,19 @@ test("a box goes with its pin: panned so its card is still in view but its pin i
   expect([away, (within(boxOf(shown)!).getByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement).value]).toEqual([false, "Half a thought"])
 })
 
-test("a thread taller than the room beside its pin leaves its card's bar clear: its box stands below the bar's row and scrolls inside itself", async () => {
+test("a thread too tall for any place clear of its card's bar stands below the bar's row and scrolls inside itself", async () => {
   const shown = await mounted(withThreads([]), { card: { x: 0, y: 0, width: 600, height: 940 }, drawing: { x: 0, y: 40, width: 600, height: 900 } }, MOUSE_PIN)
   const tall = { width: 300, height: 700 }
   const sized = shown.scroll.sizeOf
   shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") ? tall : sized(element))
+  shown.scroll.wide = 400
+  act(() => shown.scroll.resize())
   commentOn(shown)
-  pressAt(shown, 560, 8)
+  pressAt(shown, 100, 8)
   const style = boxOf(shown)!.parentElement!.style
   const box = { x: Number.parseFloat(style.left), y: Number.parseFloat(style.top), width: tall.width, height: Math.min(tall.height, Number.parseFloat(style.maxHeight)) }
   const bar = placedBox(barOf(shown), SIZES["data-card-bar"]!)
-  expect([crossing(box, { ...bar, x: 0, width: 1000 }), box.y + box.height <= 600 - 8]).toEqual([false, true])
+  expect([crossing(box, { ...bar, x: 0, width: 400 }), box.y + box.height <= 600 - 8]).toEqual([false, true])
 })
 
 const cameraOn = (shown: Mounted) => {
@@ -595,7 +599,7 @@ test("on the phone with the keyboard up, a thread taller than the open part open
   const size = { width: 300, height: 500 }
   const shown = await inPane(pane, 1, size)
   const { placed, maxHeight } = placedAt(shown, { x: 190, y: 170 }, size)
-  expect([maxHeight, insideOf(placed, pane)]).toEqual(["384px", true])
+  expect([maxHeight, insideOf(placed, pane)]).toEqual(["348px", true])
 })
 
 for (const [corner, screen] of [["top-left", { x: 20, y: 70 }], ["top-right", { x: 270, y: 70 }], ["bottom-left", { x: 20, y: 240 }], ["bottom-right", { x: 270, y: 240 }]] as const) {
@@ -604,7 +608,7 @@ for (const [corner, screen] of [["top-left", { x: 20, y: 70 }], ["top-right", { 
     const size = { width: 300, height: 200 }
     const shown = await inPane(pane, 2.07, size)
     const { placed, pin, maxHeight } = placedAt(shown, screen, size)
-    expect([Math.round(cameraOn(shown).scale * 100), overlapArea(placed, pin) < pin.width * pin.height, insideOf(placed, pane), maxHeight]).toEqual([207, true, true, "244px"])
+    expect([Math.round(cameraOn(shown).scale * 100), overlapArea(placed, pin) < pin.width * pin.height, insideOf(placed, pane), maxHeight]).toEqual([207, true, true, "208px"])
   })
 }
 
