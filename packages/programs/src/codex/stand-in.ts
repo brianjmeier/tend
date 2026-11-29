@@ -65,6 +65,7 @@ const main = async (): Promise<void> => {
   let items = 0
   type Turn = { readonly id: string; interrupted: boolean; readonly steered: string[]; wake: () => void }
   let running: Turn | null = null
+  const shell: { running: { kill(): void } | null } = { running: null }
 
   const mint = (prefix: string): string => {
     items += 1
@@ -102,6 +103,7 @@ const main = async (): Promise<void> => {
       return `I could not run \`${line}\`: Tend's gate declined it.`
     }
     const child = Bun.spawn(["/bin/sh", "-c", line], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    shell.running = child
     let output = ""
     const decoder = new TextDecoder()
     for await (const chunk of child.stdout) {
@@ -111,6 +113,7 @@ const main = async (): Promise<void> => {
       await paused()
     }
     const [err, code] = await Promise.all([new Response(child.stderr).text(), child.exited])
+    shell.running = null
     note("item/completed", { turnId: turn, item: { ...item, status: "completed", exitCode: code, aggregatedOutput: `${output}${err}` } })
     return code === 0 ? `I ran \`${line}\`.` : `I ran \`${line}\`, and it failed.`
   }
@@ -249,6 +252,7 @@ const main = async (): Promise<void> => {
     if (method === "turn/interrupt") {
       if (running !== null && params.turnId === running.id) {
         running.interrupted = true
+        shell.running?.kill()
         running.wake()
         answer(id, {})
         for (const [open, settle] of [...asked.entries()]) {

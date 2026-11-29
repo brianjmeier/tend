@@ -266,6 +266,8 @@ const main = async (): Promise<void> => {
     say(tagged({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: why, is_error: true }] }, tool_result_meta: [{ id, permission_decision: { decision: "reject" } }] }))
   }
 
+  const shell: { running: { kill(): void } | null } = { running: null }
+
   const ran = async (line: string): Promise<string> => {
     const id = mint("toolu_stand_in_")
     const input = { command: line, description: "Run what the person asked" }
@@ -276,7 +278,9 @@ const main = async (): Promise<void> => {
       return `I could not run \`${line}\`: ${judgment.why}`
     }
     const child = Bun.spawn(["/bin/sh", "-c", line], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    shell.running = child
     const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+    shell.running = null
     const content = code === 0 ? out : `Exit code ${code}\n${out}${err}`
     say(tagged({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: code !== 0 }] }, tool_result_meta: [{ id, permission_decision: { decision: "accept" } }] }))
     return code === 0 ? `I ran \`${line}\`.` : `I ran \`${line}\`, and it failed.`
@@ -479,6 +483,7 @@ const main = async (): Promise<void> => {
     const initialize = fieldsOf(frame.request).subtype === "initialize"
     say({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response: initialize ? { commands: COMMANDS, models: MODELS } : {} } })
     if (fieldsOf(frame.request).subtype !== "interrupt") return
+    shell.running?.kill()
     const open = asking
     if (open !== null) {
       say({ type: "control_cancel_request", request_id: open.request })

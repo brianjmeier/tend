@@ -64,6 +64,7 @@ const main = async (): Promise<void> => {
   let items = 0
   type Turn = { readonly id: unknown; cancelled: boolean; wake: () => void }
   let running: Turn | null = null
+  const shell: { running: { kill(): void } | null } = { running: null }
 
   const mint = (prefix: string): string => {
     items += 1
@@ -101,6 +102,7 @@ const main = async (): Promise<void> => {
       return `I could not run \`${line}\`: Tend's gate declined it.`
     }
     const child = Bun.spawn(["/bin/sh", "-c", line], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    shell.running = child
     let output = ""
     const decoder = new TextDecoder()
     for await (const chunk of child.stdout) {
@@ -110,6 +112,7 @@ const main = async (): Promise<void> => {
       await paused()
     }
     const [err, code] = await Promise.all([new Response(child.stderr).text(), child.exited])
+    shell.running = null
     const whole = `${output}${err}`
     update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed", title: line, content: [{ type: "content", content: { type: "text", text: whole } }], rawOutput: { output: whole, metadata: { output: whole, exit: code, truncated: false } } })
     return code === 0 ? `I ran \`${line}\`.` : `I ran \`${line}\`, and it failed.`
@@ -208,6 +211,7 @@ const main = async (): Promise<void> => {
     if (method === "session/cancel") {
       if (running !== null) {
         running.cancelled = true
+        shell.running?.kill()
         running.wake()
       }
       return

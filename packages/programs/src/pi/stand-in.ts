@@ -133,9 +133,14 @@ const main = async (): Promise<void> => {
   const held = await loaded(flags.get("--extension")!)
   let calls = 0
   let messages = 0
+  let halted = false
+  const shell: { running: { kill(): void } | null } = { running: null }
   const ran = async (line: string): Promise<{ readonly said: string; readonly failed: boolean }> => {
+    if (halted) return { said: "Command aborted", failed: true }
     const child = Bun.spawn(["/bin/sh", "-c", line], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    shell.running = child
     const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+    shell.running = null
     if (code === 0) return { said: out === "" ? "(no output)" : out, failed: false }
     return { said: `${out}${err}\n\nCommand exited with code ${code}`, failed: true }
   }
@@ -150,7 +155,7 @@ const main = async (): Promise<void> => {
     say({ type: "message_update", assistantMessageEvent: { type: `${kind}_start`, contentIndex: 0 } })
     for (const delta of text.match(/\S+\s*|\s+/g) ?? []) say({ type: "message_update", assistantMessageEvent: { type: `${kind}_delta`, contentIndex: 0, delta } })
     say({ type: "message_update", assistantMessageEvent: { type: `${kind}_end`, contentIndex: 0 } })
-    const ended = { role: "assistant", content: [block], responseId, usage: { input: 0, output: 0 }, stopReason, timestamp }
+    const ended = { role: "assistant", content: [block], responseId, usage: { input: 0, output: 0 }, stopReason: halted ? "aborted" : stopReason, timestamp }
     say({ type: "message_end", message: ended })
     replies.get("message_end")?.({ message: ended }, STATUS_UI)
   }
@@ -213,11 +218,13 @@ const main = async (): Promise<void> => {
   const turn = async (id: unknown, message: string): Promise<void> => {
     say({ id, type: "response", command: "prompt", success: true, data: { disposition: "started" } })
     say({ type: "agent_start" })
+    halted = false
     await working(message)
-    for (let next = queued.shift(); next !== undefined; next = queued.shift()) await working(next)
+    for (let next = halted ? undefined : queued.shift(); next !== undefined; next = halted ? undefined : queued.shift()) await working(next)
+    queued.splice(0)
     say({ type: "agent_end", messages: [] })
     active = false
-    say({ type: "agent_settled", aborted: false })
+    say({ type: "agent_settled", aborted: halted })
   }
   const prompted = (command: Fields): void => {
     const message = typeof command.message === "string" ? command.message : ""
@@ -251,6 +258,8 @@ const main = async (): Promise<void> => {
     }
     if (command.type === "abort") {
       say({ id: command.id, type: "response", command: command.type, success: true })
+      halted = active
+      shell.running?.kill()
       aborted?.()
     }
     if (command.type === "get_session_stats") say({ id: command.id, type: "response", command: "get_session_stats", success: true, data: STATS })
