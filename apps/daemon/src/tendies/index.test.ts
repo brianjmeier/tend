@@ -5108,13 +5108,16 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await b.stop()
   })
 
+  const forkSteerWords = (b: Bench, forked: TendyId, starter: TendyId): string =>
+    `${nameIn(b, starter)} started ${nameIn(b, forked)} as a fork of its conversation, and ${nameIn(b, forked)} has not begun yet: this message waits so that ${nameIn(b, forked)} does not carry it, and goes to ${nameIn(b, starter)} once ${nameIn(b, forked)} has begun or Tend stops waiting for ${nameIn(b, forked)}.`
+
   test("a held message is not steered into the turn while the fork waits, and the person is told why", async () => {
     const b = await bench(fakeWorld(FAKE_START), FORKS)
     const { starter } = await planning(b)
-    startedTendy(await forkUnder(b, starter, starter))
+    const forked = startedTendy(await forkUnder(b, starter, starter))
     await sayNow(b, starter, "say the plan again")
     const steered = await b.roster.steer({ tendy: starter, id: sayOf("say the plan again") })
-    expect([refusalOf(steered), modes(b)]).toEqual([["invalid", "A Tendy this one started as a fork has not begun yet; it goes once that Tendy has its conversation."], [["prompt", "plan the shelves"]]])
+    expect([refusalOf(steered), modes(b)]).toEqual([["invalid", forkSteerWords(b, forked, starter)], [["prompt", "plan the shelves"]]])
     await b.stop()
   })
 
@@ -5215,6 +5218,28 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     const said = texts(again).filter((text) => text.includes("say the plan again"))
     expect([beforeRead, texts(again)[0], said.length, texts(again).findIndex((text) => text.includes("say the plan again")) > 0]).toEqual([0, forkedWords(again, forked, starter), 1, true])
     await again.stop()
+  })
+
+  test("a held message pressed to steer after the starter's turn ended, while its fork has not read the conversation, is refused in the same words", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...READS_LATE, can: { ...STEERS, fork: true } })
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    await turnEnds(b, starter)
+    await told(b, forked, starter)
+    await sayNow(b, starter, "say the plan again")
+    const steered = await b.roster.steer({ tendy: starter, id: sayOf("say the plan again") })
+    expect([refusalOf(steered), texts(b)]).toEqual([["invalid", forkSteerWords(b, forked, starter)], ["plan the shelves", forkedWords(b, forked, starter)]])
+    await b.stop()
+  })
+
+  test("the person can still stop a starter while its message is held for the fork, and the message comes back to them", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const { starter } = await planning(b)
+    startedTendy(await forkUnder(b, starter, starter))
+    await sayNow(b, starter, "say the plan again")
+    const stopped = await b.roster.stop(starter, PERSON)
+    expect([stopped, modes(b)]).toEqual([{ kind: "stopped", stopping: true, withdrawn: [{ words: "say the plan again", files: [] }] }, [["prompt", "plan the shelves"]]])
+    await b.stop()
   })
 
   const heldForFork = (b: Bench, forked: TendyId, starter: TendyId): Answer => ({ kind: "queued", condition: { waitsFor: `${nameIn(b, forked)} to start as a fork of ${nameIn(b, starter)}'s conversation`, on: { kind: "delivery" } } })
