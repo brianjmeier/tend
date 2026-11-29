@@ -95,7 +95,7 @@ const onLine = (thread: Thread): string => {
   return thread.about.kind === "part" ? `On ${thread.about.name}` : "On the card as a whole"
 }
 
-export function ThreadShown({ thread, changed }: { readonly thread: Thread; readonly changed: string | null }) {
+export function ThreadShown({ thread, named, changed }: { readonly thread: Thread; readonly named: string | null; readonly changed: string | null }) {
   const commenting = useCommenting()
   const [reply, setReply] = useState("")
   const replying = useAttempt(thread.id, () => setReply(""))
@@ -105,8 +105,8 @@ export function ThreadShown({ thread, changed }: { readonly thread: Thread; read
     replying.run({ kind: "reply", body: reply })
   }
   return (
-    <article data-thread={thread.id} aria-label={onLine(thread)} className="flex flex-col gap-2 rounded-card border border-line bg-card px-3 py-2">
-      <p className="m-0 text-meta text-muted">{onLine(thread)}</p>
+    <article data-thread={thread.id} aria-label={named ?? onLine(thread)} className="flex flex-col gap-2 rounded-card border border-line bg-card px-3 py-2">
+      <p className="m-0 text-meta text-muted">{named ?? onLine(thread)}</p>
       {changed === null ? null : <p className="m-0 text-meta text-amber">{changed}</p>}
       <Said who="you" at={thread.at} body={thread.body} />
       {thread.replies.map((one, index) => (

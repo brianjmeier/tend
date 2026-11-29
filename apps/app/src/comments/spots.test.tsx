@@ -120,7 +120,7 @@ test("after Comment, a press on the drawing places pin 1 at that percent, and it
   const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   commentOn(shown)
   pressAt(shown, 150, 450)
-  const asked = [layerOf(shown), pinsOf(shown), within(boxOf(shown)!).getByText("On the spot 25% across and 50% down") !== null]
+  const asked = [layerOf(shown), pinsOf(shown), within(boxOf(shown)!).getByText("Comment 1") !== null]
   typed(boxOf(shown)!, "Make the door blue.")
   const draft = boxOf(shown)!.querySelector<HTMLElement>("[data-draft]")!
   expect([asked, draft.querySelector("p")!.textContent]).toEqual([[null, [["1", "150px", "450px"]], true], "On invoice-preview, at the spot 25% across and 50% down: Make the door blue."])
@@ -142,12 +142,12 @@ test("the draft, then the thread from the data, sit behind that same pin", async
 })
 
 for (const [how, pinPx] of [["a mouse", MOUSE_PIN], ["touch", TOUCH_PIN]] as const) {
-  test(`with ${how}, two pins that would meet step apart by the pin's own drawn size, numbered down the card`, async () => {
+  test(`with ${how}, two pins that would meet step apart by the pin's own drawn size, numbered in the order they were made`, async () => {
     const shown = await mounted(withThreads([threadAt("th-low", 50, 80, "2026-11-11T11:28:00.000Z"), threadAt("th-a", 25, 50, "2026-11-11T11:28:00.000Z"), threadAt("th-b", 26, 50, "2026-11-11T11:28:00.000Z")]), {}, pinPx)
     expect(pinsOf(shown)).toEqual([
-      ["1", "150px", "450px"],
-      ["2", `${150 + pinPx}px`, "450px"],
-      ["3", "300px", "720px"],
+      ["1", "300px", "720px"],
+      ["2", "150px", "450px"],
+      ["3", `${150 + pinPx}px`, "450px"],
     ])
   })
 }
@@ -214,14 +214,14 @@ test("a dropped pin's number is not given again, and the box, its draft and the 
 test("a thread made before the drawing it is on was drawn again says so, and stays where it is", async () => {
   const shown = await mounted(withThreads([threadAt("th-old", 25, 50, "2026-11-11T11:20:00.000Z"), threadAt("th-new", 75, 10, "2026-11-11T11:28:00.000Z")]), {}, MOUSE_PIN)
   const pins = pinsOf(shown)
-  const [newer, older] = [...shown.view.container.querySelectorAll<HTMLElement>("[data-spot-pin]")].sort((one, other) => Number(one.textContent) - Number(other.textContent))
+  const [older, newer] = [...shown.view.container.querySelectorAll<HTMLElement>("[data-spot-pin]")].sort((one, other) => Number(one.textContent) - Number(other.textContent))
   fireEvent.click(newer!)
   const fresh = boxOf(shown)!.textContent
   fireEvent.click(older!)
   expect([pins, fresh?.includes("The drawing changed after this comment."), within(boxOf(shown)!).getByText("The drawing changed after this comment.") !== null]).toEqual([
     [
-      ["1", "450px", "90px"],
-      ["2", "150px", "450px"],
+      ["1", "150px", "450px"],
+      ["2", "450px", "90px"],
     ],
     false,
     true,

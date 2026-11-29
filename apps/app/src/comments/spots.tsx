@@ -13,9 +13,13 @@ import { placeBeside, spreadPins } from "./pins"
 
 export type SpotOn = Extract<On, { readonly kind: "spot" }>
 
+export type Numbered = { readonly on: SpotOn; readonly number: number }
+
+export const pinName = (number: number): string => `Comment ${number}`
+
 export type Marks = {
   readonly aiming: boolean
-  readonly pins: readonly SpotOn[]
+  readonly pins: readonly Numbered[]
   readonly open: string | null
   readonly box: ReactNode
   readonly onAim: (on: SpotOn) => void
@@ -108,9 +112,9 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
   const drawn = useSizeOf(first, scroll.place).width
   const shrink = Math.min(1, seat === null ? 1 : seat.scale)
   const grow = { "--pin-grow": String(1 / shrink) } as CSSProperties
-  const ordered = [...marks.pins].sort((one, other) => one.y - other.y || one.x - other.x)
+  const ordered = [...marks.pins].sort((one, other) => one.number - other.number)
   const pins = spreadPins(
-    ordered.map((on) => ({ on, left: (on.x / 100) * size.width, top: (on.y / 100) * size.height })),
+    ordered.map(({ on, number }) => ({ on, number, left: (on.x / 100) * size.width, top: (on.y / 100) * size.height })),
     drawn,
   )
   const open = pins.find((pin) => spotKeyOf(pin.on) === marks.open)
@@ -118,7 +122,7 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
     <>
       {pins.map((pin, index) => {
         const key = spotKeyOf(pin.on)
-        const words = `Comments at ${onWords(pin.on)}`
+        const words = `${pinName(pin.number)}, at ${onWords(pin.on)}`
         return (
           <Tip key={key} text={words}>
             <button
@@ -135,7 +139,7 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
                 marks.onPin(key)
               }}
             >
-              <span className={PIN_SEEN}>{index + 1}</span>
+              <span className={PIN_SEEN}>{pin.number}</span>
             </button>
           </Tip>
         )

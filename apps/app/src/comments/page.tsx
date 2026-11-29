@@ -14,7 +14,7 @@ import { blocksOf, placeOn, quoteOf, type PageBlock } from "./blocks"
 import type { Draft } from "./book"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
 import { focusKept, useCommenting } from "./context"
-import { MarksContext, spotKeyOf, type Marks, type SpotOn } from "./spots"
+import { MarksContext, pinName, spotKeyOf, type Marks, type SpotOn } from "./spots"
 import { ResolvedFold, ThreadShown } from "./thread"
 
 const WHOLE_PAGE_ON: On = { kind: "page" }
@@ -71,6 +71,9 @@ const placed = <T,>(items: readonly T[], onOfItem: (item: T) => On, blocks: read
 
 const spotsIn = (ons: readonly On[]): readonly SpotOn[] => [...new Map(ons.flatMap((on) => (on.kind === "spot" ? [[spotKeyOf(on), on] as const] : []))).values()]
 
+const numberedOn = (was: ReadonlyMap<string, number>, spots: readonly string[]): ReadonlyMap<string, number> =>
+  spots.reduce((held, spot) => (held.has(spot) ? held : new Map(held).set(spot, Math.max(0, ...held.values()) + 1)), was)
+
 
 type Spots = {
   readonly threads: readonly Placed<Thread>[]
@@ -78,6 +81,7 @@ type Spots = {
   readonly composing: Composing | null
   readonly composer: (composing: Composing) => ReactNode
   readonly edit: (draft: Draft, spot: string) => void
+  readonly named: (spot: string) => string | null
 }
 
 function Spot({ spot, spots }: { readonly spot: string; readonly spots: Spots }) {
@@ -88,10 +92,10 @@ function Spot({ spot, spots }: { readonly spot: string; readonly spots: Spots })
   return (
     <div data-comments-on={spot} className="my-2 flex flex-col gap-2">
       {threads.map(({ item, changed }) => (
-        <ThreadShown key={item.id} thread={item} changed={changed} />
+        <ThreadShown key={item.id} thread={item} named={spots.named(spot)} changed={changed} />
       ))}
       {drafts.map(({ item }) => (
-        <DraftShown key={item.id} draft={item} onEdit={() => spots.edit(item, spot)} />
+        <DraftShown key={item.id} draft={item} named={spots.named(spot)} onEdit={() => spots.edit(item, spot)} />
       ))}
       {composing === null ? null : spots.composer(composing)}
     </div>
@@ -221,6 +225,15 @@ export function CommentablePage({
     onOf,
     blocks,
   )
+  const numbering = useRef<ReadonlyMap<string, number>>(new Map())
+  numbering.current = numberedOn(
+    numbering.current,
+    spotsIn([...[...open].sort((one, other) => Date.parse(one.item.at) - Date.parse(other.item.at)).map((one) => threadOn(one.item)), ...drafts.map((one) => onOf(one.item)), ...(composing === null ? [] : [composing.on])]).map(spotKeyOf),
+  )
+  const named = (spot: string): string | null => {
+    const number = numbering.current.get(spot)
+    return number === undefined ? null : pinName(number)
+  }
   const [seek, setSeek] = useState<ThreadId | null>(null)
   useEffect(() => {
     if (aim === null || aim.tendy !== tendy || aim.page !== page) return
@@ -271,10 +284,11 @@ export function CommentablePage({
     drafts,
     composing,
     edit: (draft, spot) => compose({ spot, on: onOf(draft), editing: draft }),
+    named,
     composer: (now) => (
       <Composer
         key={now.editing?.id ?? now.spot}
-        where={onWords(now.on)}
+        heading={named(now.spot) ?? `On ${onWords(now.on)}`}
         spot={now.spot}
         editing={now.editing}
         unsent={drafting.book.unsent.get(spotKey(now.spot)) ?? ""}
@@ -305,7 +319,7 @@ export function CommentablePage({
 
   const marks: Marks = {
     aiming,
-    pins: spotsIn([...open.map((each) => threadOn(each.item)), ...drafts.map((each) => onOf(each.item)), ...(composing === null ? [] : [composing.on])]),
+    pins: spotsIn([...open.map((each) => threadOn(each.item)), ...drafts.map((each) => onOf(each.item)), ...(composing === null ? [] : [composing.on])]).map((on) => ({ on, number: numbering.current.get(spotKeyOf(on)) ?? 0 })),
     open: beside,
     box: beside === null ? null : <Spot spot={beside} spots={spots} />,
     onAim: (on) => {

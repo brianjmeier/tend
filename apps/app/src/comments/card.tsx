@@ -29,15 +29,15 @@ export function CardComments({ tendy, about, name, writing, onClose }: { readonl
   return (
     <div data-card-comments="" className="flex min-w-0 flex-col gap-2">
       {open.map((thread) => (
-        <ThreadShown key={thread.id} thread={thread} changed={null} />
+        <ThreadShown key={thread.id} thread={thread} named={null} changed={null} />
       ))}
       {drafts.map((draft) => (
-        <DraftShown key={draft.id} draft={draft} onEdit={() => setEditing(draft)} />
+        <DraftShown key={draft.id} draft={draft} named={null} onEdit={() => setEditing(draft)} />
       ))}
       {composing ? (
         <Composer
           key={editing?.id ?? unsentKey}
-          where={name}
+          heading={`On ${name}`}
           spot={unsentKey}
           editing={editing}
           unsent={drafting.book.unsent.get(unsentKey) ?? ""}

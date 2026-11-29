@@ -12,7 +12,7 @@ afterEach(() => {
 
 const ringOf = (phone: boolean): readonly string[] => {
   if (phone) document.documentElement.dataset.phone = ""
-  const view = render(<Composer where="the page as a whole" spot="page" editing={null} unsent="" onKeep={() => {}} onCommit={() => {}} onClose={() => {}} />)
+  const view = render(<Composer heading="On the page as a whole" spot="page" editing={null} unsent="" onKeep={() => {}} onCommit={() => {}} onClose={() => {}} />)
   const field = view.getByRole("textbox", { name: "Comment" })
   const ring = FOCUS_RING.split(" ").filter((one) => field.classList.contains(one))
   cleanup()
