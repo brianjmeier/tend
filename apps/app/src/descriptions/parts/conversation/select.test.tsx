@@ -181,13 +181,13 @@ test("a region's card comments on the region, and the draft names it by its titl
   expect(card.querySelector("[data-draft] p")!.textContent).toBe("On Plan: Drop the second one.")
 })
 
-test("a proposed card says once what the change does, holds no empty-canvas words, and keeps Keep and Drop in its bar, which send keep and drop", () => {
+test("a proposed card says once what the change does, holds no empty-canvas words, and keeps Keep and Drop in its bar, which send keep and drop", async () => {
   const { view, acts } = drawnIn(FERN, fixture(), {})
   const card = cardNamed(view, "canvas")
   const unselected = [card.textContent, within(card).queryAllByRole("button", { name: /Keep|Drop/ }).length]
   fireEvent.click(card)
   const presses = barPresses(view)
-  fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Keep what Fern proposed: removes "canvas"' }))
+  await act(async () => void fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Keep what Fern proposed: removes "canvas"' })))
   fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Drop what Fern proposed: removes "canvas"' }))
   expect([unselected, presses, acts]).toEqual([
     ['Proposed by Fern · removes "canvas"', 0],

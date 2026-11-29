@@ -7,6 +7,7 @@ import { CardComments } from "../comments/card"
 import { cx, Icon, type IconName } from "../kit/icons"
 import type { Size } from "../kit/measure"
 import { useOffered } from "../kit/offered"
+import { Loader } from "../kit/loader"
 import { FOCUS_RING } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { KEY_ROWS, ownsLetters } from "../shell/keys"
@@ -87,11 +88,11 @@ const pressedOn = (target: EventTarget, card: HTMLElement): boolean => {
   return press !== null && press !== card && card.contains(press)
 }
 
-function BarPress({ glyph, words, onPress }: { readonly glyph: IconName; readonly words: string; readonly onPress: () => void }) {
+function BarPress({ glyph, words, going, off, onPress }: { readonly glyph: IconName; readonly words: string; readonly going: boolean; readonly off: boolean; readonly onPress: () => void }) {
   return (
     <Tip text={words}>
-      <button type="button" aria-label={words} className={cx("flex size-7 cursor-pointer items-center justify-center rounded-press text-ink hover:bg-hover touch:size-11", FOCUS_RING)} onClick={onPress}>
-        <Icon name={glyph} size={14} />
+      <button type="button" aria-label={words} aria-busy={going || undefined} disabled={off} className={cx("flex size-7 cursor-pointer items-center justify-center rounded-press text-ink hover:bg-hover disabled:cursor-default touch:size-11", FOCUS_RING)} onClick={onPress}>
+        {going ? <Loader /> : <Icon name={glyph} size={14} />}
       </button>
     </Tip>
   )
@@ -99,14 +100,19 @@ function BarPress({ glyph, words, onPress }: { readonly glyph: IconName; readonl
 
 function Choices({ shape, onRefused }: { readonly shape: CardShape; readonly onRefused: (words: string | null) => void }) {
   const live = useLive()
+  const [going, setGoing] = useState<{ readonly proposal: string; readonly kind: "keep" | "drop" } | null>(null)
   const acted = (proposal: ProposalView, kind: "keep" | "drop"): void => {
     onRefused(null)
-    void Promise.resolve(live.act({ kind, tendy: live.here, proposal: proposal.id })).catch((why: unknown) => onRefused(why instanceof Error ? why.message : String(why)))
+    setGoing({ proposal: proposal.id, kind })
+    void Promise.resolve(live.act({ kind, tendy: live.here, proposal: proposal.id }))
+      .catch((why: unknown) => onRefused(why instanceof Error ? why.message : String(why)))
+      .finally(() => setGoing(null))
   }
+  const isGoing = (proposal: ProposalView, kind: "keep" | "drop"): boolean => going !== null && going.proposal === proposal.id && going.kind === kind
   return shape.proposals.map((proposal) => (
     <span key={proposal.id} className="contents">
-      <BarPress glyph="check" words={`Keep what ${proposal.by} proposed: ${changeWords(proposal, shape.name)}`} onPress={() => acted(proposal, "keep")} />
-      <BarPress glyph="x" words={`Drop what ${proposal.by} proposed: ${changeWords(proposal, shape.name)}`} onPress={() => acted(proposal, "drop")} />
+      <BarPress glyph="check" words={`Keep what ${proposal.by} proposed: ${changeWords(proposal, shape.name)}`} going={isGoing(proposal, "keep")} off={going !== null} onPress={() => acted(proposal, "keep")} />
+      <BarPress glyph="x" words={`Drop what ${proposal.by} proposed: ${changeWords(proposal, shape.name)}`} going={isGoing(proposal, "drop")} off={going !== null} onPress={() => acted(proposal, "drop")} />
     </span>
   ))
 }
@@ -131,7 +137,7 @@ function Bar({ shape, inner, card, seat, commentable, onComment }: { readonly sh
   const drawn = (
     <div ref={own} data-card-bar="" className="flex max-w-[320px] flex-col items-end gap-1">
       <div role="toolbar" aria-label={`What you can do with ${shape.name}`} className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
-        {commentable ? <BarPress glyph="comment" words={inner === null ? `Comment on ${shape.name} (${COMMENT_KEY})` : `Comment on the block you selected in ${shape.name} (${COMMENT_KEY})`} onPress={onComment} /> : null}
+        {commentable ? <BarPress glyph="comment" going={false} off={false} words={inner === null ? `Comment on ${shape.name} (${COMMENT_KEY})` : `Comment on the block you selected in ${shape.name} (${COMMENT_KEY})`} onPress={onComment} /> : null}
         {choosing ? <Choices shape={shape} onRefused={setRefused} /> : null}
       </div>
       {refused === null ? null : (
