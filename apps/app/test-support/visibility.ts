@@ -8,13 +8,19 @@ export type FakeVisibility = Visibility & {
 
 export const fakeVisibility = (): FakeVisibility => {
   const watchers = new Set<(seen: Seen) => void>()
+  const now: { seen: Seen } = { seen: "shown" }
+  const told = (seen: Seen): void => {
+    now.seen = seen
+    watchers.forEach((changed) => changed(seen))
+  }
   return {
     watch: (changed) => {
       watchers.add(changed)
+      changed(now.seen)
       return () => watchers.delete(changed)
     },
-    hide: () => watchers.forEach((changed) => changed("hidden")),
-    show: () => watchers.forEach((changed) => changed("shown")),
+    hide: () => told("hidden"),
+    show: () => told("shown"),
     watched: () => watchers.size,
   }
 }

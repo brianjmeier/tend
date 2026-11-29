@@ -15,7 +15,7 @@ import type { Box } from "../../../transcript/scroll"
 import { drawnWith, portsFor, SEEN_SEATS, UNSCRIPTED, windowFactsOn } from "../../../../test-support/descriptions/ports"
 import { recordedPresses, MOSS_GARDEN } from "../../../../test-support/descriptions/seen-live"
 import { fakeScroll } from "../../../../test-support/scroll"
-import { fakeVisibility } from "../../../../test-support/visibility"
+import { fakeVisibility, type FakeVisibility } from "../../../../test-support/visibility"
 
 afterEach(cleanup)
 
@@ -62,7 +62,9 @@ const recording = (stored: Stored) => {
   return { port, writes, refusing }
 }
 
-const drawnOn = (stored: Stored, data: Data, boxes: Boxes) => {
+const drawnOn = (stored: Stored, data: Data, boxes: Boxes) => drawnSeenBy(stored, data, boxes, fakeVisibility())
+
+const drawnSeenBy = (stored: Stored, data: Data, boxes: Boxes, visibility: FakeVisibility) => {
   const scroll = fakeScroll()
   scroll.wide = 1000
   scroll.tall = 600
@@ -72,7 +74,6 @@ const drawnOn = (stored: Stored, data: Data, boxes: Boxes) => {
     return boxes[element.getAttribute("data-region-part") ?? ""] ?? NOTHING
   }
   const clock = manualClock(0)
-  const visibility = fakeVisibility()
   const portsOf = (shown: Data) => ({
     ...portsFor({ data: shown, now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}),
     window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: clock, visibility, stored }),
@@ -144,6 +145,18 @@ test("a hidden window does not count, and once shown again the second starts ove
   const restarted = outlinedIn(view)
   after(clock, 400)
   expect([hidden, restarted, outlinedIn(view)]).toEqual([["plan"], ["plan"], []])
+})
+
+test("a window that opens hidden marks nothing seen until it is shown, and then a second after", async () => {
+  const { port, writes } = recording(await seeded({ plan: STALE, canvas: NOTES_MARK }))
+  const visibility = fakeVisibility()
+  visibility.hide()
+  const { view, clock } = drawnSeenBy(port, withNotes(1), BELOW, visibility)
+  after(clock, 3000)
+  const hidden = [outlinedIn(view), writes.length]
+  act(() => visibility.show())
+  after(clock, 1000)
+  expect([hidden, outlinedIn(view), await keptIn(port)]).toEqual([[["plan"], 0], [], { plan: PLAN_AT, canvas: NOTES_MARK }])
 })
 
 test("a scale under 50 % does not count", async () => {
