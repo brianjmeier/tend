@@ -533,8 +533,8 @@ test("on the phone the comment on a card as a whole stands under its card, clear
   expect([crossing(placed, card), placed.y >= card.y + card.height, placed.y + placed.height <= 820 - 8]).toEqual([false, true, true])
 })
 
-const onThePhone = async () => {
-  const shown = await mounted(withThreads([]), { card: { x: 0, y: 0, width: 340, height: 300 }, drawing: { x: 0, y: 40, width: 340, height: 260 } }, TOUCH_PIN)
+const onThePhone = async (data: Data) => {
+  const shown = await mounted(data, { card: { x: 0, y: 0, width: 340, height: 300 }, drawing: { x: 0, y: 40, width: 340, height: 260 } }, TOUCH_PIN)
   const boxed = shown.scroll.boxOf
   shown.scroll.boxOf = (element) => {
     if (!element.hasAttribute("data-canvas-send")) return boxed(element)
@@ -548,7 +548,7 @@ const onThePhone = async () => {
 }
 
 test("on the phone the line asking for a spot is one row at the top of the open part, off the drawing, and what was in view steps down by its height", async () => {
-  const shown = await onThePhone()
+  const shown = await onThePhone(withThreads([]))
   fireEvent.click(shown.card)
   const before = cameraOn(shown).y
   fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
@@ -558,13 +558,56 @@ test("on the phone the line asking for a spot is one row at the top of the open 
 })
 
 test("on the phone the Send line stands at the top of the open part, and what was in view steps down by its height", async () => {
-  const shown = await onThePhone()
+  const shown = await onThePhone(withThreads([]))
   fireEvent.click(shown.card)
   fireEvent.keyDown(shown.card, { key: "m" })
   const before = cameraOn(shown).y
   typed(shown.view.container, "Shorter, please.")
   act(() => shown.scroll.resize())
   expect([shown.view.container.querySelector("[data-canvas-send] [data-send-line]") !== null, cameraOn(shown).y - before]).toEqual([true, 44])
+})
+
+const bubbleOn = (shown: Mounted) => shown.view.container.querySelector<HTMLElement>("[data-bubble]")!
+
+const atHalf = (shown: Mounted) => {
+  fireEvent.click(tendyPressOf(shown))
+  fireEvent.click(within(bubbleOn(shown)).getByRole("button", { name: "Make it smaller" }))
+  fireEvent.click(within(bubbleOn(shown)).getByRole("button", { name: "Make it bigger" }))
+  const boxed = shown.scroll.boxOf
+  shown.scroll.boxOf = (element) => (element.hasAttribute("data-bubble") ? { x: 22, y: 300, width: 336, height: 420 } : boxed(element))
+  act(() => shown.scroll.resize())
+  return bubbleOn(shown).style.height
+}
+
+test("on the phone with the bubble at half, asking for a spot first steps the bubble down to its smallest step", async () => {
+  const shown = await onThePhone(withThreads([]))
+  const half = atHalf(shown)
+  fireEvent.click(shown.card)
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  act(() => shown.scroll.resize())
+  expect([half !== "", bubbleOn(shown).style.height, layerOf(shown) !== null]).toEqual([true, "", true])
+})
+
+test("on the phone with the bubble at half, opening a pin's box that the open part cannot hold first steps the bubble down to its smallest step", async () => {
+  const shown = await onThePhone(withThreads([threadAt("t-mid", 50, 50, "2026-11-11T11:30:00.000Z")]))
+  const sized = shown.scroll.sizeOf
+  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") ? { width: 300, height: 300 } : sized(element))
+  const half = atHalf(shown)
+  fireEvent.click(shown.card)
+  fireEvent.click(shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!, { detail: 0 })
+  act(() => shown.scroll.resize())
+  expect([half !== "", bubbleOn(shown).style.height, boxOf(shown) !== null]).toEqual([true, "", true])
+})
+
+test("on the phone with the bubble at half, a pin's box the open part holds leaves the bubble where it is", async () => {
+  const shown = await onThePhone(withThreads([threadAt("t-mid", 50, 50, "2026-11-11T11:30:00.000Z")]))
+  const sized = shown.scroll.sizeOf
+  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") ? { width: 300, height: 120 } : sized(element))
+  const half = atHalf(shown)
+  fireEvent.click(shown.card)
+  fireEvent.click(shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!, { detail: 0 })
+  act(() => shown.scroll.resize())
+  expect([half !== "", bubbleOn(shown).style.height === half, boxOf(shown) !== null]).toEqual([true, true, true])
 })
 
 const coveredAndBack = (shown: Mounted) => {
