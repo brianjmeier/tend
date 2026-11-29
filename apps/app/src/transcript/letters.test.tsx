@@ -162,7 +162,7 @@ describe("a letter with a reply", () => {
   test("folds to the page it is on with the reply as its line; opened, the place, the comment recalled and the reply", () => {
     const { places, opened } = placesSeeing([PLAN])
     const view = held(<Entry n={0} row={reply} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, places)
-    expect(headings(view.container)).toEqual(["Reply onplanThe 27th, then."])
+    expect(headings(view.container)).toEqual(["Reply onThe planThe 27th, then."])
     fireEvent.click(view.getByRole("button", { name: /Reply on/ }))
     const body = view.container.querySelector("[data-folded-body]") as HTMLElement
     expect([within(body).getByRole("button").textContent, body.querySelector("[data-letter-recalled]")?.textContent, body.lastElementChild?.textContent]).toEqual(["Ship on Friday", "Which Friday?\nThe 20th or the 27th?", "The 27th, then. Thanks."])
@@ -177,7 +177,7 @@ describe("a letter a page's script wrote", () => {
   test("folds to the page whose script wrote it, never to the person, and opened shows its words as words", () => {
     const { places } = placesSeeing([PLAN])
     const view = held(<Entry n={0} row={told} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, places)
-    expect(headings(view.container)).toEqual(["Written by the script of the pageplanThe person picked the second layout"])
+    expect(headings(view.container)).toEqual(["Written by the script of the pageThe planThe person picked the second layout"])
     fireEvent.click(view.getByRole("button", { name: /Written by the script of the page/ }))
     expect([view.container.querySelector("[data-letter-page]")?.textContent, view.container.querySelector("[data-turn='person']")]).toEqual(["The person picked the second layout", null])
   })

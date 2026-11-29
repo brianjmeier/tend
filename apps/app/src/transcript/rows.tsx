@@ -122,8 +122,8 @@ const CARD_AS_A_WHOLE = "The card as a whole"
 
 const aboutPlaceWords = (about: CommentAbout): string => (about.kind === "page" ? placeWords(about.on) : CARD_AS_A_WHOLE)
 
-const aboutName = (about: CommentAbout): string => {
-  if (about.kind === "page") return about.page
+const aboutName = (about: CommentAbout, named: (page: PageId) => string): string => {
+  if (about.kind === "page") return named(about.page)
   if (about.kind === "ask") return "an ask"
   return about.kind === "part" ? about.name : "a region of the board"
 }
@@ -152,7 +152,7 @@ function Place({ thread }: { readonly thread: ThreadAbout }) {
 }
 
 function PageName({ pages }: { readonly pages: readonly string[] }) {
-  return <span className="truncate font-mono text-fact text-ink">{[...new Set(pages)].join(", ")}</span>
+  return <span className="truncate text-ink">{[...new Set(pages)].join(", ")}</span>
 }
 
 const commentsOn = (count: number): string => `${count} ${count === 1 ? "comment" : "comments"} on`
@@ -167,6 +167,8 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
         {STEER_NOW}
       </Press>
     ) : null
+  const places = useContext(PlacesContext)
+  const named = (page: PageId): string => (places === null ? page : places.named(page))
   const shown = aboutKept(from, about)
   switch (shown.kind) {
     case "nothing":
@@ -177,7 +179,7 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
       )
     case "comments":
       return (
-        <FoldedTurn icon="comment" verb={commentsOn(shown.threads.length)} party={<PageName pages={shown.threads.map((thread) => aboutName(thread.about))} />} gist={gistOf(shown.threads[0]?.body ?? "")} word={word} action={action} open={open} onToggle={toggle}>
+        <FoldedTurn icon="comment" verb={commentsOn(shown.threads.length)} party={<PageName pages={shown.threads.map((thread) => aboutName(thread.about, named))} />} gist={gistOf(shown.threads[0]?.body ?? "")} word={word} action={action} open={open} onToggle={toggle}>
           <ol className="my-1 flex list-none flex-col gap-2 p-0" data-letter-comments="">
             {shown.threads.map((thread) => (
               <li key={thread.id} className="flex min-w-0 flex-col gap-0.5">
@@ -190,7 +192,7 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
       )
     case "reply":
       return (
-        <FoldedTurn icon="comment" verb="Reply on" party={<PageName pages={[aboutName(shown.thread.about)]} />} gist={gistOf(shown.reply)} word={word} action={action} open={open} onToggle={toggle}>
+        <FoldedTurn icon="comment" verb="Reply on" party={<PageName pages={[aboutName(shown.thread.about, named)]} />} gist={gistOf(shown.reply)} word={word} action={action} open={open} onToggle={toggle}>
           <Place thread={shown.thread} />
           <p className="my-1 whitespace-pre-wrap text-meta text-muted [overflow-wrap:anywhere]" data-letter-recalled="">
             {shown.thread.body}
@@ -200,7 +202,7 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
       )
     case "page":
       return (
-        <FoldedTurn icon="inbox" verb="Written by the script of the page" party={<PageName pages={[shown.page]} />} gist={gistOf(words)} word={word} action={action} open={open} onToggle={toggle}>
+        <FoldedTurn icon="inbox" verb="Written by the script of the page" party={<PageName pages={[named(shown.page)]} />} gist={gistOf(words)} word={word} action={action} open={open} onToggle={toggle}>
           <p className="my-1 whitespace-pre-wrap text-ui text-ink [overflow-wrap:anywhere]" data-letter-page="">
             {words}
           </p>
