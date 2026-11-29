@@ -202,7 +202,7 @@ const UPDATE: PluginSheet = {
 
 const REMOVE: PluginSheet = { kind: "remove", name: "Reviewers", version: "0.1.0", files: ["toolkits/reviewers/index.ts"], carried: ["In the garden Kitchen, Builder carries Reviewers."], changed: false, press: { kind: "remove", name: "Reviewers", sha256: SHA } }
 
-const rowOf = (folder: HTMLElement, name: string): HTMLElement => folder.querySelector(`[data-plugin="${name}"]`) as HTMLElement
+const rowOf = (folder: HTMLElement, name: string): HTMLElement => folder.querySelector(`[data-plugin=${CSS.escape(name)}]`) as HTMLElement
 
 describe("updating and removing a plugin from this machine's settings", () => {
   test("each plugin's row says where it came from, and its Update shows what changes before the press updates exactly that", async () => {
@@ -294,5 +294,16 @@ describe("updating and removing a plugin from this machine's settings", () => {
     await act(async () => void fireEvent.click(within(removeSheet).getByRole("button", { name: "Not now" })))
     expect(within(folder).queryByRole("region", { name: "Remove Reviewers 0.1.0" })).toBeNull()
     expect(document.activeElement).toBe(within(rowOf(folder, "Reviewers")).getByRole("button", { name: "Remove" }))
+  })
+
+  test("a plugin whose name holds a quote and a bracket closes its sheet on Escape with focus back on its Update", async () => {
+    const odd = 'Lamp "Pro" [two]'
+    const client = daemonWith({ look: () => ({ kind: "done", done: { sheet: { ...UPDATE, name: odd } } }), press: () => ({ kind: "done", done: {} }), yours: { ...LOADED, plugins: [{ ...PLACED, name: odd }] } })
+    const folder = await opened(client)
+    const update = await waitFor(() => within(rowOf(folder, odd)).getByRole("button", { name: "Update" }))
+    await act(async () => void fireEvent.click(update))
+    const sheet = await waitFor(() => within(folder).getByRole("region"))
+    await act(async () => void fireEvent.keyDown(within(sheet).getByRole("button", { name: "Not now" }), { key: "Escape" }))
+    expect([within(folder).queryAllByRole("region").length, document.activeElement === within(rowOf(folder, odd)).getByRole("button", { name: "Update" })]).toEqual([0, true])
   })
 })
