@@ -142,6 +142,19 @@ test("a drawing changed since it was seen is outlined in the accent 2 px out, an
   expect([drawnAs, early, outlinedIn(view), await keptIn(stored)]).toEqual([true, ["plan"], [], { plan: PLAN_AT, canvas: NOTES_MARK }])
 })
 
+test("a changed card keeps its accent outline once drawn as a card, nothing on it takes the outline away, and selected it is told apart by its selected mark", async () => {
+  const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
+  const { view } = drawnOn(stored, withNotes(1), BELOW)
+  const plan = view.container.querySelector<HTMLElement>('[data-card="plan"]')!
+  const changed = [plan.classList.contains("outline-accent"), plan.classList.contains("outline-none"), plan.hasAttribute("data-selected")]
+  fireEvent.click(plan)
+  const selected = [plan.classList.contains("outline-accent"), plan.classList.contains("outline-none"), plan.hasAttribute("data-selected")]
+  expect([changed, selected]).toEqual([
+    [true, false, false],
+    [true, false, true],
+  ])
+})
+
 test("a hidden window does not count, and once shown again the second starts over", async () => {
   const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
   const { view, clock, visibility } = drawnOn(stored, withNotes(1), BELOW)
