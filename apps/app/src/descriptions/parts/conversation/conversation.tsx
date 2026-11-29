@@ -27,6 +27,8 @@ import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera,
 
 const LEAST_TALL = 420
 
+const COLUMN_PX = 720
+
 const DOT_PX = 18
 
 const BARE = "Nothing is drawn on this board yet."
@@ -291,7 +293,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
       }}
       onClickCapture={clicked}
     >
-      <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera) }} className="absolute top-0 left-0 flex w-max max-w-[720px] origin-top-left flex-col gap-3">
+      <div ref={world} data-board-column="" style={{ width: COLUMN_PX, transform: cameraTransformOf(camera) }} className="absolute top-0 left-0 flex origin-top-left flex-col gap-3">
         <HoldsContext.Provider value={holds}>
           <OutlinedContext.Provider value={outlined}>
             <Bare held={held} />
