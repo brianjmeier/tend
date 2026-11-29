@@ -219,13 +219,13 @@ test("a redraw of the same drawing is no change, and a page's new revision is", 
   expect([same, outlinedIn(view), arrowsIn(view)]).toEqual([[], ["canvas"], [["down", "A changed drawing below: go to it", ""]]])
 })
 
-test("pressing an arrow moves the canvas, without zooming, so the nearest such card is in view, where it is then seen", async () => {
+test("pressing an arrow moves the canvas by the shortest move, without zooming, so the nearest such card is wholly in the open part, where it is then seen", async () => {
   const stored = await seeded({ plan: PLAN_AT, canvas: STALE })
   const { view, clock } = drawnOn(stored, withNotes(1), BELOW)
   fireEvent.click(view.getByRole("button", { name: "A changed drawing below: go to it" }))
   const moved = cameraOf(view)
   after(clock, 1000)
-  expect([moved, outlinedIn(view), arrowsIn(view)]).toEqual([{ x: 200, y: -500, scale: 1 }, [], []])
+  expect([moved, outlinedIn(view), arrowsIn(view)]).toEqual([{ x: 24, y: -300, scale: 1 }, [], []])
 })
 
 test("one arrow per edge carries the count when more than one card lies beyond it, and takes the nearest first", async () => {
@@ -234,7 +234,7 @@ test("one arrow per edge carries the count when more than one card lies beyond i
   const { view } = drawnOn(stored, withNotes(1), right)
   const both = arrowsIn(view)
   fireEvent.click(view.getByRole("button", { name: "2 changed drawings to the right: go to the nearest" }))
-  expect([both, cameraOf(view), arrowsIn(view)]).toEqual([[["right", "2 changed drawings to the right: go to the nearest", "2"]], { x: -540, y: 200, scale: 1 }, [["right", "A changed drawing to the right: go to it", ""]]])
+  expect([both, cameraOf(view), arrowsIn(view)]).toEqual([[["right", "2 changed drawings to the right: go to the nearest", "2"]], { x: -70, y: 24, scale: 1 }, [["right", "A changed drawing to the right: go to it", ""]]])
 })
 
 test("a card beyond a corner takes the edge it lies farther beyond", async () => {
@@ -243,13 +243,13 @@ test("a card beyond a corner takes the edge it lies farther beyond", async () =>
   expect(arrowsIn(view)).toEqual([["down", "A changed drawing below: go to it", ""]])
 })
 
-test("a card under the open bubble is pointed at from the open part's edge beside the bubble, and its press brings it to the open part", async () => {
+test("a card under the open bubble is pointed at from the open part's edge beside the bubble, and its press brings it wholly into the open part, never under the bubble", async () => {
   const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
   const { view } = drawnOn(stored, withNotes(1), { ...BELOW, plan: { x: 650, y: 0, width: 200, height: 200 }, bubble: { x: 600, y: 16, width: 384, height: 504 } })
   fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
   const pointed = arrowsIn(view)
   fireEvent.click(view.getByRole("button", { name: "A changed drawing to the right: go to it" }))
-  expect([pointed, cameraOf(view)]).toEqual([[["right", "A changed drawing to the right: go to it", ""]], { x: -450, y: 200, scale: 1 }])
+  expect([pointed, cameraOf(view)]).toEqual([[["right", "A changed drawing to the right: go to it", ""]], { x: -250, y: 24, scale: 1 }])
 })
 
 test("another window's seen is heard, and the outline goes without a reload", async () => {

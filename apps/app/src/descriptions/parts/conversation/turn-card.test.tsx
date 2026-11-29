@@ -41,12 +41,12 @@ const endedIn = (tool: string, region: string, outcome: ToolOutcome): Transcript
 
 const drewIn = (tool: string, region: string): TranscriptRow => endedIn(tool, region, { kind: "done" })
 
-const drawnWithRows = (text: string, width: number, rows: readonly TranscriptRow[]) => {
+const drawnWithRows = (text: string, width: number, rows: readonly TranscriptRow[], plan: Box) => {
   const scroll = fakeScroll()
   scroll.wide = width
   scroll.tall = 600
   scroll.extent = { width: 600, height: 1500 }
-  scroll.boxOf = (element) => (element.getAttribute("data-region-part") === "plan" ? PLAN_BOX : NOTHING)
+  scroll.boxOf = (element) => (element.getAttribute("data-region-part") === "plan" ? plan : NOTHING)
   const talk = () => (
     <WholesContext.Provider value={NOTHING_KEPT}>
       <DetailContext.Provider value={() => {}}>
@@ -81,7 +81,7 @@ const cameraOf = (view: View) => {
 }
 
 test("a turn that drew with board.page, board.scripted or board.draw shows the pencil, Drew on the board and the card's name, as a press", () => {
-  const view = drawnWithRows(BOARD, 1000, [drewIn("board.page", "plan"), drewIn("board.scripted", "plan"), drewIn("board.draw", "plan")])
+  const view = drawnWithRows(BOARD, 1000, [drewIn("board.page", "plan"), drewIn("board.scripted", "plan"), drewIn("board.draw", "plan")], PLAN_BOX)
   const presses = within(rowsOf(view)).getAllByRole("button")
   expect(presses.map((press) => [press.textContent, press.querySelector("svg") !== null])).toEqual([
     ["Drew on the boardPlan", true],
@@ -91,7 +91,7 @@ test("a turn that drew with board.page, board.scripted or board.draw shows the p
 })
 
 test("hovering or focusing the turn's card outlines its card on the canvas, and leaving it takes the outline away", () => {
-  const view = drawnWithRows(BOARD, 1000, [drewIn("board.draw", "plan")])
+  const view = drawnWithRows(BOARD, 1000, [drewIn("board.draw", "plan")], PLAN_BOX)
   const press = within(rowsOf(view)).getByRole("button")
   const before = outlinedIn(view)
   fireEvent.mouseEnter(press)
@@ -104,37 +104,44 @@ test("hovering or focusing the turn's card outlines its card on the canvas, and 
   expect([before, hovered, left, focused, outlinedIn(view)]).toEqual([[], ["plan"], [], ["plan"], []])
 })
 
-test("pressing the turn's card moves the canvas to the card, without zooming, and puts the focus on it", () => {
-  const view = drawnWithRows(BOARD, 1000, [drewIn("board.draw", "plan")])
+test("pressing the turn's card moves the canvas by the shortest move that brings the card wholly into view, without zooming, and puts the focus on it", () => {
+  const view = drawnWithRows(BOARD, 1000, [drewIn("board.draw", "plan")], PLAN_BOX)
   fireEvent.click(within(rowsOf(view)).getByRole("button"))
-  expect([cameraOf(view), document.activeElement?.getAttribute("data-region-part")]).toEqual([{ x: 200, y: -1000, scale: 1 }, "plan"])
+  expect([cameraOf(view), document.activeElement?.getAttribute("data-region-part")]).toEqual([{ x: 24, y: -800, scale: 1 }, "plan"])
+})
+
+test("pressing the turn's card when the card is already in view leaves the canvas where it is, and still puts the focus on it", () => {
+  const view = drawnWithRows(BOARD, 1000, [drewIn("board.draw", "plan")], { x: 0, y: 100, width: 600, height: 200 })
+  const before = cameraOf(view)
+  fireEvent.click(within(rowsOf(view)).getByRole("button"))
+  expect([cameraOf(view), document.activeElement?.getAttribute("data-region-part")]).toEqual([before, "plan"])
 })
 
 test("a region that is not on this canvas is words without a press", () => {
-  const view = drawnWithRows(BOARD, 1000, [drewIn("board.draw", "elsewhere")])
+  const view = drawnWithRows(BOARD, 1000, [drewIn("board.draw", "elsewhere")], PLAN_BOX)
   expect([within(rowsOf(view)).queryAllByRole("button"), rowsOf(view).textContent]).toEqual([[], "Drew on the board"])
 })
 
 test("on a phone the whole-screen bubble covers the canvas, so the turn's card is words, and at a smaller size it is a press again", () => {
-  const view = drawnWithRows(BOARD, 380, [drewIn("board.draw", "plan")])
+  const view = drawnWithRows(BOARD, 380, [drewIn("board.draw", "plan")], PLAN_BOX)
   const whole = [within(rowsOf(view)).queryAllByRole("button").length, rowsOf(view).textContent]
   fireEvent.click(view.getByRole("button", { name: "Make it smaller" }))
   expect([whole, within(rowsOf(view)).queryAllByRole("button").length]).toEqual([[0, "Drew on the board"], 1])
 })
 
 test("where the conversation is not beside a canvas, as Home's, the turn's card is words without a press", () => {
-  const view = drawnWithRows(ALONE, 1000, [drewIn("board.draw", "plan")])
+  const view = drawnWithRows(ALONE, 1000, [drewIn("board.draw", "plan")], PLAN_BOX)
   expect([within(rowsOf(view)).queryAllByRole("button"), rowsOf(view).textContent]).toEqual([[], "Drew on the board"])
 })
 
 test("a draw that failed keeps its tool line and is no card", () => {
   const failed = endedIn("board.draw", "plan", { kind: "failed", why: "plan is not a region of your board." })
-  const view = drawnWithRows(BOARD, 1000, [failed])
+  const view = drawnWithRows(BOARD, 1000, [failed], PLAN_BOX)
   expect(rowsOf(view).textContent).not.toContain("Drew on the board")
 })
 
 test("a turn's card that goes away while hovered or focused, as when the bubble folds, takes its outline with it", () => {
-  const view = drawnWithRows(BOARD, 1000, [drewIn("board.draw", "plan")])
+  const view = drawnWithRows(BOARD, 1000, [drewIn("board.draw", "plan")], PLAN_BOX)
   const tendy = view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!
   fireEvent.mouseEnter(within(rowsOf(view)).getByRole("button"))
   fireEvent.click(tendy)
