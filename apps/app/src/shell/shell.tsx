@@ -42,6 +42,7 @@ import { TAB_ICON, type HeldTabs } from "./tabs"
 import { shownIn } from "./shown"
 import { usePaneDrag, type DragDrop, type PaneDrag } from "./use-pane-drag"
 import { GROUND_UNDER_HOME_BAR, SAFE_BOTTOM } from "../screen/ground"
+import { useScroll } from "../transcript/scroll"
 
 const ARCHIVE: Subject = { kind: "archive" }
 
@@ -163,38 +164,24 @@ function Pane(props: PaneProps) {
   const pressesRef = useRef<HTMLSpanElement | null>(null)
   const pressesWidths = useRef<Map<string, number>>(new Map())
   const [narrow, setNarrow] = useState(false)
+  const scroll = useScroll()
   const [claimed, setClaimed] = useState(0)
   useLayoutEffect(() => {
     const strip = stripRef.current
-    if (!hasStrip || strip === null) {
-      setNarrow((was) => (was ? false : was))
-      return
-    }
+    if (!hasStrip || strip === null) return setNarrow(false)
     const measure = (): void => {
-      const stripWidth = strip.getBoundingClientRect().width
-      if (stripWidth <= 0) {
-        setNarrow((was) => (was ? false : was))
-        return
-      }
+      const presses = pressesRef.current
+      if (presses !== null) pressesWidths.current.set(key, scroll.size(presses).width)
+      const pressesWidth = pressesWidths.current.get(key)
+      if (pressesWidth === undefined) return setNarrow(false)
       const tabEls = [...strip.querySelectorAll<HTMLElement>('[role="tablist"] [data-tab-id]')]
-      const tabsWidth = tabEls.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0) + Math.max(0, tabEls.length - 1) * 2
-      const pressesEl = pressesRef.current
-      if (pressesEl !== null) {
-        pressesWidths.current.set(key, pressesEl.getBoundingClientRect().width)
-      } else if (!pressesWidths.current.has(key)) {
-        setNarrow(false)
-        return
-      }
-      const pressesWidth = pressesWidths.current.get(key) ?? 0
-      const next = tabsWidth + pressesWidth > 0 && tabsWidth + pressesWidth + STRIP_CHROME_WIDTH > stripWidth
-      setNarrow((was) => (was === next ? was : next))
+      const tabsWidth = tabEls.reduce((sum, el) => sum + scroll.size(el).width, 0) + Math.max(0, tabEls.length - 1) * 2
+      const room = scroll.size(strip).width
+      setNarrow(room > 0 && tabsWidth + pressesWidth + STRIP_CHROME_WIDTH > room)
     }
     measure()
-    if (typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(measure)
-    observer.observe(strip)
-    return () => observer.disconnect()
-  }, [hasStrip, narrow, key, tabLabelsKey])
+    return scroll.resized(strip, measure)
+  }, [hasStrip, narrow, key, tabLabelsKey, scroll])
   const splitRight = useCallback(() => {
     const splitting = splitWith(tabs.workspace, leaf.id, "right", { tab: leaf.active, from: null }, roomOf(leaf.id))
     if (splitting.kind === "narrow") return onNotice(NARROW_WORDS)
