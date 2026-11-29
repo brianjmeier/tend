@@ -441,7 +441,8 @@ const drawPageOn = async (body: FramedBody, page: string, face: Face) => {
   holder.style.cssText = "position: fixed; left: 0; top: 0; width: 1000px; z-index: 10"
   document.body.append(holder)
   const tendy = PAGED_ON.board.tendy
-  const window = { ...WINDOW, face, pages: pageBook(fakeClient({ live: [], reachable: true, script: { "boards.page": () => answered({ revision: 1, body }) }, stream: [] }).call) }
+  const opened: string[] = []
+  const window = { ...WINDOW, face, words: { ...WINDOW.words, open: (href: string) => void opened.push(href) }, pages: pageBook(fakeClient({ live: [], reachable: true, script: { "boards.page": () => answered({ revision: 1, body }) }, stream: [] }).call) }
   const drawing = { kind: "page", tendy, page: PageId.spelled(page), format: body.kind, revision: 1, on: PAGED_ON } as const
   const root = drawnInto(holder, createElement(WindowGiven, { window, children: createElement(PressesIn, { presses: PRESSES, children: createElement(CanvasShown, { title: null, view: { tendy, drawn: { by: "Reed", maker: "Reed", line: "Reed drew this", drawing } } }) }) }))
   await settled(ROUNDS, () => holder.querySelector("iframe") !== null)
@@ -449,6 +450,7 @@ const drawPageOn = async (body: FramedBody, page: string, face: Face) => {
   return {
     frame,
     card: frame?.closest("[data-drawing-card]") ?? null,
+    opened,
     remove: () => {
       root.unmount()
       holder.remove()

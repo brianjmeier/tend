@@ -63,6 +63,9 @@ const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const PAGE = { width: 300, height: 250, grown: 200, most: { width: 720, height: 4000 }, unmeasured: "720x160" }
 const DRAWING = `<svg width="${PAGE.width}" height="${PAGE.height}" style="display: block"></svg>`
 const APP_WORDS = `<body style="margin: 0">${DRAWING}<a id="go" href="${NET}/words-app-link">Read more</a></body>`
+const SELECTED_WEB = "https://example.invalid/words-selected-web"
+const SELECTED_LINKS = [["web", SELECTED_WEB], ["tauri", "tauri://localhost/seal/words-selected-tauri"], ["file", "file:///etc/hosts"], ["relative", "words-selected-relative"]]
+const APP_LINKS = `<body style="margin: 0">${SELECTED_LINKS.map(([id, href]) => `<a id="${id}" href="${href}" style="display: block; height: 40px">${id}</a>`).join("")}</body>`
 const APP_WIDE = `<body style="margin: 0"><div style="width: ${PAGE.most.width}px; height: 100px"></div></body>`
 const APP_HUGE = `<body style="margin: 0"><div style="width: 2000px; height: 9000px"></div></body>`
 const APP_SCRIPTED = `<body style="margin: 0">${DRAWING}<script>setTimeout(() => { const more = document.createElement("div"); more.style.height = "${PAGE.grown}px"; document.body.append(more) }, 400)</script></body>`
@@ -93,6 +96,34 @@ const appFramed = async () => {
   const under = document.elementFromPoint(box.left + 10, box.top + PAGE.height + 5)
   appRow("words-app", "a link in it cannot be clicked: the frame takes no pointer", getComputedStyle(words).pointerEvents === "none" && under !== words, `pointer-events is ${getComputedStyle(words).pointerEvents}; the point over its link hits ${under === words ? "the frame" : (under?.tagName ?? "nothing")}`)
   wordsDrawn.remove()
+  const linksDrawn = await tendFraming.drawPage({ kind: "html", html: APP_LINKS }, "words-app-links")
+  const links = linksDrawn.frame
+  wordsFrames["words-app-links"] = links
+  await changed(links, PAGE.unmeasured)
+  linksDrawn.card.click()
+  await settle(300)
+  const frameBox = links.getBoundingClientRect()
+  const scale = frameBox.width / links.offsetWidth
+  const pressedLinks = SELECTED_LINKS.map(([id]) => {
+    const inside = links.contentDocument.getElementById(id).getBoundingClientRect()
+    const x = frameBox.left + (inside.left + 5) * scale
+    const y = frameBox.top + (inside.top + inside.height / 2) * scale
+    const under = document.elementFromPoint(x, y)
+    if (under === null || under === links) return `the point over ${id} hits ${under === links ? "the frame" : "nothing"}`
+    under.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: y, view: window }))
+    return `${id} pressed`
+  })
+  await settle(WORDS_SETTLE_MS)
+  appRow("words-app-links", "once its card is selected the frame still takes no pointer, and of a web link, a tauri: link, a file: link and a relative link pressed over it only the web link opens, through the app's opener", linksDrawn.opened.length === 1 && linksDrawn.opened[0] === SELECTED_WEB && pressedLinks.every((one) => one.endsWith("pressed")), `${pressedLinks.join(", ")}; the app's opener was given ${linksDrawn.opened.length === 0 ? "nothing" : linksDrawn.opened.join(", ")}`)
+  const linksAt = (() => {
+    try {
+      return links.contentWindow.location.href
+    } catch (error) {
+      return `unreadable from the top (${error.name})`
+    }
+  })()
+  appRow("words-app-links", "no link pressed in a selected words frame moves the frame or the top window", linksAt.startsWith("about:srcdoc") && location.pathname === "/seal/top.html", `the frame is at ${linksAt}; the top window is at ${location.href}`)
+  linksDrawn.remove()
   const wideDrawn = await tendFraming.drawPage({ kind: "html", html: APP_WIDE }, "words-app-wide")
   const wide = wideDrawn.frame
   wordsFrames["words-app-wide"] = wide
