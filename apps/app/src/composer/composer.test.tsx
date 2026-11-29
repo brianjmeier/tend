@@ -294,7 +294,7 @@ const TENDIES: readonly Mentionable[] = [
   { id: "t-3", name: "mossy" },
 ]
 
-const menuing = (working: boolean) => {
+const menuing = (working: boolean, first: string) => {
   const sent: string[] = []
   const boxed: string[] = []
   const shell: string[] = []
@@ -303,7 +303,7 @@ const menuing = (working: boolean) => {
   }
   window.addEventListener("keydown", heard)
   const Held = () => {
-    const [draft, setDraft] = useState("")
+    const [draft, setDraft] = useState(first)
     return (
       <Composer
         placeholder="Message…"
@@ -354,8 +354,16 @@ const menuing = (working: boolean) => {
 }
 
 describe("the / menu over the box (from SessionSurface.tsx)", () => {
+  test("a box that opens on a draft holding / shows no menu; the menu opens when / is typed", () => {
+    const box = menuing(false, "/")
+    const opened = box.rows("Commands")
+    box.type("/r")
+    expect([opened, box.rows("Commands").length > 0]).toEqual([[], true])
+    box.done()
+  })
+
   test("/ opens the Commands list over the box with Tend's rows first, then the program's, each with its description; typing narrows it to one row and a space closes it", () => {
-    const box = menuing(false)
+    const box = menuing(false, "")
     box.type("/")
     expect(box.rows("Commands")).toEqual(["/compactCompact the context", "/modelChoose the model", "/effortSet the thinking level", "/forkReturn to a previous message to edit it", "/reviewReview the branch", "/reload"])
     expect(box.view.container.querySelector("[data-composer] > [data-menu]")?.compareDocumentPosition(box.field)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
@@ -369,7 +377,7 @@ describe("the / menu over the box (from SessionSurface.tsx)", () => {
   })
 
   test("↓ and ↑ walk the rows and wrap, Enter completes /id and a space, Tab completes too, and the next Enter sends", () => {
-    const box = menuing(false)
+    const box = menuing(false, "")
     box.type("/")
     expect(box.chosen("Commands")).toBe("/compactCompact the context")
     fireEvent.keyDown(box.field, { key: "ArrowUp" })
@@ -388,7 +396,7 @@ describe("the / menu over the box (from SessionSurface.tsx)", () => {
   })
 
   test("a click on a row completes it", () => {
-    const box = menuing(false)
+    const box = menuing(false, "")
     box.type("/e")
     fireEvent.click(box.view.getByRole("option", { name: /effort/ }))
     expect(box.field.value).toBe("/effort ")
@@ -396,7 +404,7 @@ describe("the / menu over the box (from SessionSurface.tsx)", () => {
   })
 
   test("Esc closes the list for this query alone; another query opens it again; each change of the draft selects the first row", () => {
-    const box = menuing(false)
+    const box = menuing(false, "")
     box.type("/")
     fireEvent.keyDown(box.field, { key: "ArrowDown" })
     fireEvent.keyDown(box.field, { key: "Escape" })
@@ -410,7 +418,7 @@ describe("the / menu over the box (from SessionSurface.tsx)", () => {
   })
 
   test("while the list is open its keys are its own: Enter does not send, ↑ walks no history, Tab queues nothing, and none of them, Esc too, reaches the window to stop the run or close a tray", () => {
-    const box = menuing(true)
+    const box = menuing(true, "")
     box.type("/")
     fireEvent.keyDown(box.field, { key: "ArrowUp" })
     fireEvent.keyDown(box.field, { key: "ArrowDown" })
@@ -426,7 +434,7 @@ describe("the / menu over the box (from SessionSurface.tsx)", () => {
   })
 
   test("the list leaves a foot under its rows with nothing drawn in it", () => {
-    const box = menuing(false)
+    const box = menuing(false, "")
     box.type("/")
     const foot = box.view.container.querySelector("[data-menu] [data-menu-foot]")
     expect([foot !== null, foot?.textContent, foot?.previousElementSibling?.getAttribute("role")]).toEqual([true, "", "listbox"])
@@ -436,7 +444,7 @@ describe("the / menu over the box (from SessionSurface.tsx)", () => {
 
 describe("the @ menu over the box (from SessionSurface.tsx and composer-keys.ts)", () => {
   test("@ at a word's start lists the other Tendies, never the one typing; names that start with the query first; an @ inside a word opens nothing", () => {
-    const box = menuing(false)
+    const box = menuing(false, "")
     box.type("ask @")
     expect(box.rows("Tendies")).toEqual(["@Moss Tayberry", "@sage", "@mossy"])
     box.type("ask @mo")
@@ -449,7 +457,7 @@ describe("the @ menu over the box (from SessionSurface.tsx and composer-keys.ts)
   })
 
   test("Enter puts @name and a space at the caret, a two-word name whole, and the words after it stay", () => {
-    const box = menuing(false)
+    const box = menuing(false, "")
     box.typeAt("ask @mo about it", 7)
     expect(box.rows("Tendies")).toEqual(["@Moss Tayberry", "@mossy"])
     fireEvent.keyDown(box.field, { key: "Enter" })
@@ -458,7 +466,7 @@ describe("the @ menu over the box (from SessionSurface.tsx and composer-keys.ts)
   })
 
   test("↓ walks to the next Tendy, Tab completes it, and Esc closes the list for this query", () => {
-    const box = menuing(false)
+    const box = menuing(false, "")
     box.type("@")
     fireEvent.keyDown(box.field, { key: "ArrowDown" })
     fireEvent.keyDown(box.field, { key: "Tab" })
