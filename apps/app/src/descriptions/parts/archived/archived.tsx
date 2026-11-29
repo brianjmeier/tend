@@ -7,7 +7,7 @@ import type { Data } from "../../../../../../packages/view/src/index"
 import { Banner } from "../../../kit/banner"
 import { Confirm } from "../../../kit/confirm"
 import { cx, Icon } from "../../../kit/icons"
-import { MenuButton } from "../../../kit/menu"
+import { PressMenu } from "../../../kit/menu"
 import { EmptyState, FOCUS_RING, pressClass } from "../../../kit/primitives"
 import { useLive } from "../../live"
 import { usePresses } from "../../presses"
@@ -24,6 +24,28 @@ export const foreverAll = (count: number): string =>
   count === 1 ? FOREVER_ONE : `This deletes the ${count} archived Tendies' records and their conversations for good. Commits they archived stay in the repository. This cannot be undone.`
 
 const nearest = (element: HTMLElement | null): void => element?.scrollIntoView?.({ block: "nearest" })
+
+function MoreArchive({ busy, onClear }: { readonly busy: boolean; readonly onClear: () => void }) {
+  if (busy) {
+    return (
+      <button type="button" aria-label="More archive actions" disabled className={pressClass("quiet")}>
+        <Icon name="dots" size={14} />
+        More
+      </button>
+    )
+  }
+  return (
+    <PressMenu
+      kind="quiet"
+      label="More archive actions"
+      menuLabel="More archive actions"
+      word="More"
+      glyph={<Icon name="dots" size={14} />}
+      width={180}
+      items={[{ kind: "danger", label: "Clear all", icon: "trash", onSelect: onClear }]}
+    />
+  )
+}
 
 function ArchivePage({ title, archive, data, now, onRead }: { readonly title: string; readonly archive: HeldArchive; readonly data: Data; readonly now: number; readonly onRead: (tendy: TendyId, name: string) => void }) {
   const { surface } = archive
@@ -71,14 +93,7 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
           />
         </label>
         {surface.phase === "ready" && surface.lines.length > 0 ? (
-          <MenuButton
-            label="More archive actions"
-            size={14}
-            box={28}
-            width={180}
-            disabled={busy !== null}
-            items={[{ kind: "danger", label: "Clear all", icon: "trash", onSelect: () => setConfirm({ kind: "clear", count: surface.lines.length }) }]}
-          />
+          <MoreArchive busy={busy !== null} onClear={() => setConfirm({ kind: "clear", count: surface.lines.length })} />
         ) : null}
       </PageHead>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
