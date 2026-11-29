@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { FOUR_IMAGES } from "../../../../packages/programs/src/attachments"
 import { attached } from "../attached/index"
 
-import { ModelId, ProgramName, RegionId, SayId, TendyId, type Hand, type KeptFile, type LiveLine, type QueuedSay } from "../../../../packages/protocol/src/index"
+import { ModelId, ProgramName, RegionId, SayId, TendyId, type Hand, type KeptFile, type LiveLine, type QueuedSay, type SayWaits } from "../../../../packages/protocol/src/index"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
 import { CONVERSATION_HANDED, CredentialName, gated, NONE, tendGuidance, type Capabilities, type LaunchPlan, type ProgramEvent, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
@@ -2258,5 +2258,71 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
     await writeHeld(waiting.w.world.files, `${UNDER}/${BUILDER}/held.json`, { stopped: true, words: [mail("held")], notice: NO_NOTICE })
     const restarted = waiting.again()
     expect([resting, await restarted.goBack(BUILDER, opened.second, ENDED)]).toEqual([{ kind: "wentBack", words: "two" }, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: BACK_WORDS_WAIT } }])
+  })
+})
+
+describe("a queued message its conversation holds says on the line what it waits for", () => {
+  const ELSEWHERE: Route = { program: ProgramName.spelled("fake"), credential: { kind: "home", name: CredentialName.spelled("two") }, model: null, effort: null }
+  const heldBy = (why: string): SayWaits => ({ kind: "held", waitsFor: `${BUILDER} ${why}` })
+  const lineOf = (seen: readonly LiveLine[]): readonly (readonly [string, SayWaits])[] => (queuesIn(seen).at(-1) ?? []).map((one) => [String(one.id), one.waits] as const)
+
+  test("while the person's Stop ends the turn it waits for the stopping, and once it has ended, for the person to resume", async () => {
+    const { b, conversation } = await busy(NONE)
+    const stop = new AbortController()
+    const seen = following(b.kept, stop.signal)
+    const pressed = conversation.deliver(say("later", "say-later"))
+    await conversation.stop(PERSON)
+    await pressed
+    await settle()
+    const stopping = lineOf(seen)
+    b.freeCalls()
+    await settle()
+    stop.abort()
+    expect([stopping, lineOf(seen)]).toEqual([[["say-later", heldBy("stopping")]], [["say-later", heldBy("stopped")]]])
+  })
+
+  test("while the program compacts it waits for the compaction", async () => {
+    const b = bench(COMPACTS, null)
+    const { conversation } = await b.open(b.program)
+    const stop = new AbortController()
+    const seen = following(b.kept, stop.signal)
+    expect(await conversation.compact()).toBeNull()
+    await conversation.deliver(say("and then", "say-then"))
+    await settle()
+    stop.abort()
+    expect(lineOf(seen)).toEqual([["say-then", heldBy("compacting")]])
+  })
+
+  test("while the conversation's program is switched it waits for the switch", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    const landing = Promise.withResolvers<void>()
+    b.launching(async (tendy) => {
+      await landing.promise
+      const counted = await launched(b.program)
+      b.kept.open(tendy, counted.running, b.program.can(), FOUR_IMAGES)
+      return null
+    })
+    const stop = new AbortController()
+    const seen = following(b.kept, stop.signal)
+    const moved = b.kept.events.switch(BUILDER, ELSEWHERE, CONVERSATION_HANDED)
+    await settle()
+    await conversation.deliver(say("while it moves", "say-moves"))
+    await settle()
+    const during = lineOf(seen)
+    landing.resolve()
+    await moved
+    stop.abort()
+    expect(during).toEqual([["say-moves", heldBy("switching")]])
+  })
+
+  test("behind a running turn it is only queued", async () => {
+    const { b, conversation } = await busy(NONE)
+    const stop = new AbortController()
+    const seen = following(b.kept, stop.signal)
+    await conversation.deliver(say("and the honey", "say-honey"))
+    await settle()
+    stop.abort()
+    expect(lineOf(seen)).toEqual([["say-honey", { kind: "queued" }]])
   })
 })

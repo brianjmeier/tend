@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
-import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, NOT_DESCRIBED, ProgramName, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type Picked, type Region, type Until, SayId } from "../../../../packages/protocol/src/index"
+import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, NOT_DESCRIBED, ProgramName, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { CredentialName, NONE, programToolsRefusal, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
@@ -18,6 +18,7 @@ import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter, type Writer } from "../state/index"
 import { CLOSES, OPENS } from "../turns/hand-off"
 import { BACK_NOT_YOURS, BACK_UNSETTLED, conversations, type Conversations } from "../turns/index"
+import { followed } from "../turns/live"
 import { worktrees, type Worktrees } from "../worktrees/index"
 import { refusesNothing } from "../../../../packages/tend/src/declare"
 import { type Role } from "../../../../packages/tend/src/role"
@@ -5304,6 +5305,40 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await told(b, forked, starter)
     const said = await sayNow(b, starter, "say the plan again")
     expect(said).toEqual(heldForFork(b, forked, starter))
+    await b.stop()
+  })
+
+  const queuedOn = async (b: Bench, tendy: TendyId): Promise<readonly (readonly [string, SayWaits])[]> => {
+    const stop = new AbortController()
+    const seen: LiveLine[] = []
+    const reading = (async () => {
+      for await (const line of followed(b.talks.live(tendy), null, stop.signal)) seen.push(line)
+    })()
+    await settle()
+    stop.abort()
+    await reading
+    const queues = seen.flatMap((line): (readonly QueuedSay[])[] => (line.kind === "stand" ? [line.queued] : line.change.kind === "queued" ? [line.change.queued] : []))
+    return (queues.at(-1) ?? []).map((one) => [one.words, one.waits] as const)
+  }
+
+  test("two messages sent while the fork is held say on the live line that they wait for the fork, and once it has begun and the first starts a turn, the second is only queued behind it", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, can: { ...NONE, fork: true } })
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    b.program.play([{ kind: "say", text: "I am the fork" }])
+    b.program.play([{ kind: "say", text: "the plan again" }, { kind: "pause" }])
+    await sayNow(b, starter, "say the plan again")
+    await sayNow(b, starter, "and the shelves")
+    const held: SayWaits = { kind: "held", waitsFor: `${nameIn(b, forked)} to start as a fork of ${nameIn(b, starter)}'s conversation` }
+    const whileHeld = await queuedOn(b, starter)
+    await until(() => {
+      if (!texts(b).includes(forkedWords(b, forked, starter))) b.program.carryOn()
+      return texts(b).includes("say the plan again")
+    })
+    expect([whileHeld, await queuedOn(b, starter)]).toEqual([
+      [["say the plan again", held], ["and the shelves", held]],
+      [["and the shelves", { kind: "queued" }]],
+    ])
     await b.stop()
   })
 })

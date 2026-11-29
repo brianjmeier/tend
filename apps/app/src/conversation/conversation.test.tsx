@@ -574,24 +574,12 @@ describe("the conversation region", () => {
     expect(body().getByText("and also this").closest("[data-queued]")).toBeNull()
   })
 
-  const HELD_FOR_FORK = { kind: "queued", condition: { waitsFor: "Crocus to start as a fork of Thistle's conversation", on: { kind: "fork" } } } as const
-  const QUEUED_ONE: QueuedSay = { id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }
+  const FORK_WORDS = "Crocus to start as a fork of Thistle's conversation"
+  const HELD_FOR_FORK = { kind: "queued", condition: { waitsFor: FORK_WORDS, on: { kind: "delivery" } } } as const
+  const queuedOne = (id: SayId, words: string, waits: QueuedSay["waits"]): QueuedSay => ({ id, words, files: [], waits, from: { kind: "person" }, about: { kind: "nothing" } })
+  const rowsQueued = (): readonly (string | null)[] => [...document.querySelectorAll("[data-queued]")].map((row) => row.textContent)
 
-  test("a message the daemon holds for a fork reads the daemon's reason whole on its queued row and offers no Steer now, whether the answer or the line comes first", async () => {
-    const { client } = talking({ "tendies.say": () => answered(HELD_FOR_FORK) }, REED, fixture(), [{ kind: "agent", words: "working on it", ended: { kind: "whole" } }])
-    fireEvent.keyDown(await typed("and also this"), { key: "Enter" })
-    await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
-    const row = (): string | null => document.querySelector("[data-queued]")?.textContent ?? null
-    expect(row()).toBe("and also thisWaits for Crocus to start as a fork of Thistle's conversationTake back")
-    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [QUEUED_ONE] } }))
-    await waitFor(() => expect(body().getAllByText("and also this").length).toBe(1))
-    expect([row(), body().queryByRole("button", { name: "Steer now" })]).toEqual(["and also thisWaits for Crocus to start as a fork of Thistle's conversationTake back", null])
-    act(() => client.tell({ kind: "change", n: 3, change: { kind: "queued", queued: [] } }))
-    await waitFor(() => expect(row()).toBeNull())
-    expect(body().queryByText("and also this")).toBeNull()
-  })
-
-  test("a fork's hold is still said when the line brings the queued row before the daemon answers", async () => {
+  test("a message the daemon holds for a fork reads the hold's words whole on its queued row and offers no Steer now, whether the answer or the line comes first", async () => {
     const gate: { open: () => void } = { open: () => {} }
     const opened = new Promise<void>((resolve) => (gate.open = resolve))
     const { client } = talkingThrough(
@@ -607,11 +595,41 @@ describe("the conversation region", () => {
       NOWHERE,
     )
     fireEvent.keyDown(await typed("and also this"), { key: "Enter" })
-    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [QUEUED_ONE] } }))
-    expect((await body().findByText("Queued…")).closest("[data-queued]")!.textContent).toBe("and also thisQueued…Steer nowTake back")
+    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [queuedOne(ID_1, "and also this", { kind: "held", waitsFor: FORK_WORDS })] } }))
+    await waitFor(() => expect(rowsQueued()).toEqual([`and also thisWaits for ${FORK_WORDS}Take back`]))
     await act(async () => gate.open())
-    await waitFor(() => expect(document.querySelector("[data-queued]")!.textContent).toBe("and also thisWaits for Crocus to start as a fork of Thistle's conversationTake back"))
-    expect([body().getAllByText("and also this").length, body().queryByRole("button", { name: "Steer now" })]).toEqual([1, null])
+    await waitFor(() => expect(body().queryByRole("status", { name: "Sending" })).toBeNull())
+    expect([rowsQueued(), body().getAllByText("and also this").length, body().queryByRole("button", { name: "Steer now" })]).toEqual([[`and also thisWaits for ${FORK_WORDS}Take back`], 1, null])
+    act(() => client.tell({ kind: "change", n: 3, change: { kind: "queued", queued: [] } }))
+    await waitFor(() => expect(rowsQueued()).toEqual([]))
+  })
+
+  test("two messages held for a fork: once the fork has begun and the first starts a turn, the second reads Queued… with Steer now", async () => {
+    const held = { kind: "held", waitsFor: FORK_WORDS } as const
+    const { client } = talking({}, REED, fixture(), [], [queuedOne(ID_1, "and also this", held), queuedOne(ID_2, "and the honey", held)])
+    await waitFor(() => expect(rowsQueued()).toEqual([`and also thisWaits for ${FORK_WORDS}Take back`, `and the honeyWaits for ${FORK_WORDS}Take back`]))
+    expect(body().queryByRole("button", { name: "Steer now" })).toBeNull()
+    act(() => client.tell({ kind: "change", n: 2, change: { kind: "queued", queued: [queuedOne(ID_2, "and the honey", { kind: "queued" })] } }))
+    await waitFor(() => expect(rowsQueued()).toEqual(["and the honeyQueued…Steer nowTake back"]))
+  })
+
+  test("a message held for a fork, on a page mounted afresh as after a reload, still reads the hold's words and has no Steer now", async () => {
+    const { remount } = talking({}, REED, fixture(), [], [queuedOne(ID_1, "and also this", { kind: "held", waitsFor: FORK_WORDS })])
+    await waitFor(() => expect(rowsQueued()).toEqual([`and also thisWaits for ${FORK_WORDS}Take back`]))
+    remount()
+    await waitFor(() => expect(rowsQueued()).toEqual([`and also thisWaits for ${FORK_WORDS}Take back`]))
+    expect(body().queryByRole("button", { name: "Steer now" })).toBeNull()
+  })
+
+  test.each([
+    ["stopped", "you to resume Reed, which you stopped"],
+    ["stopping", "Reed's turn to finish stopping"],
+    ["compacting", "Reed to finish compacting its conversation"],
+    ["switching", "Reed to finish switching its program"],
+  ])("a message held while its Tendy is %s reads the daemon's words and has no Steer now", async (_why, waitsFor) => {
+    talking({}, REED, fixture(), [], [queuedOne(ID_1, "and also this", { kind: "held", waitsFor })])
+    await waitFor(() => expect(rowsQueued()).toEqual([`and also thisWaits for ${waitsFor}Take back`]))
+    expect(body().queryByRole("button", { name: "Steer now" })).toBeNull()
   })
 
   test("a queued row the daemon holds is drawn from its line, so it is still there when the page mounts anew; one being steered says Steering… with nothing to press", async () => {
