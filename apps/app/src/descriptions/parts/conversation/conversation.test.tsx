@@ -227,18 +227,19 @@ test("a pointer cancel ends a drag, and the pointer moving on after it pans noth
   expect(cameraOf(view)).toEqual({ x: 34, y: 24, scale: 1 })
 })
 
-test("the zoom corner steps in and out, its percentage goes back to 100 %, and Fit shows the whole content in the pane", () => {
+test("the zoom corner steps in and out, its percentage goes back to 100 %, and Fit goes back to the zoom the canvas opens at, from the top", () => {
   const { view } = drawnAt(1000, fixture())
   fireEvent.click(view.getByRole("button", { name: /^Zoom in/ }))
   fireEvent.click(view.getByRole("button", { name: /^Zoom in/ }))
   const twice = percentOf(view)
   fireEvent.click(view.getByRole("button", { name: /^Zoom out/ }))
   const once = percentOf(view)
-  fireEvent.click(view.getByRole("button", { name: "Back to 100 %" }))
-  const back = percentOf(view)
-  const fit = view.getByRole("button", { name: "Fit everything on the canvas in view" })
+  const fit = view.getByRole("button", { name: "Fit the widest card across the canvas, from the top" })
   fireEvent.click(fit)
-  expect([twice, once, back, percentOf(view), fit.textContent, fit.querySelector("svg") !== null]).toEqual(["150 %", "125 %", "100 %", "61 %", "Fit", true])
+  const fitted = [percentOf(view), cameraOf(view)]
+  fireEvent.click(view.getByRole("button", { name: /^Zoom out/ }))
+  fireEvent.click(view.getByRole("button", { name: "Back to 100 %" }))
+  expect([twice, once, fitted, percentOf(view), fit.textContent, fit.querySelector("svg") !== null]).toEqual(["150 %", "125 %", ["100 %", { x: 24, y: 24, scale: 1 }], "100 %", "Fit", true])
 })
 
 const zoomPress = (view: View, way: "in" | "out") => view.getByRole("button", { name: way === "in" ? /^Zoom in/ : /^Zoom out/ }) as HTMLButtonElement

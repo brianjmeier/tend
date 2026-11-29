@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 
-import { cameraOf, cameraKey, COLUMN_PX, firstCamera, fitCamera, keptOf, pinchCamera, readCamera, showsAny, wheelCamera, wheelPixels, WHEEL_LINE_PX, ZOOM_MAX, ZOOM_MIN, type Camera, type Kept } from "./camera"
+import { cameraOf, cameraKey, COLUMN_PX, firstCamera, keptOf, pinchCamera, readCamera, showsAny, wheelCamera, wheelPixels, WHEEL_LINE_PX, ZOOM_MAX, ZOOM_MIN, type Camera, type Kept } from "./camera"
 import type { Size } from "../../../kit/measure"
 import { writeKept } from "../../../composer/stash"
 
@@ -35,13 +35,6 @@ test("two fingers moving apart zoom about their middle, and moving together pan"
   const wider = pinchCamera(from, { x: 50, y: 100 }, { x: 250, y: 100 })
   expect([wider.scale, (150 - wider.x) / wider.scale]).toEqual([2, 150])
   expect(pinchCamera(from, { x: 110, y: 120 }, { x: 210, y: 120 })).toEqual({ x: 10, y: 20, scale: 1 })
-})
-
-test("Fit shows the whole content inside the pane, never past 100 %", () => {
-  const tall = fitCamera({ width: 720, height: 2400 }, PANE)
-  expect(tall.scale).toBeCloseTo((600 - 48) / 2400, 10)
-  expect(fitCamera({ width: 200, height: 100 }, PANE).scale).toBe(1)
-  expect(centreOf(fitCamera({ width: 200, height: 100 }, PANE), PANE)).toEqual({ x: 100, y: 50 })
 })
 
 test("a canvas opens at 100 % at the top left, or at the content's width when it is wider than the pane", () => {

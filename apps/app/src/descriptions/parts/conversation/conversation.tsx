@@ -28,7 +28,7 @@ import { SendLine } from "../../../comments/composer"
 import { useCommenting } from "../../../comments/context"
 import { MARGIN_PX, placeBeside } from "../../../comments/pins"
 import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
-import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, percentOf, readCamera, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
+import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
 
 const LEAST_TALL = 420
 
@@ -142,6 +142,8 @@ const ZOOM_GLYPH = { in: "plus", out: "minus" } as const
 
 const ZOOM_END = { in: "largest", out: "smallest" } as const
 
+const FIT_WORDS = "Fit the widest card across the canvas, from the top"
+
 const zoomWords = (way: ZoomWay, step: ZoomStep): string => (step.kind === "to" ? `Zoom ${way} to ${step.percent} %` : `Zoom ${way} no further: ${step.percent} % is the ${ZOOM_END[way]} size a press reaches`)
 
 function ZoomPress({ way, camera, onCamera, pane }: { readonly way: ZoomWay; readonly camera: Camera; readonly onCamera: (camera: Camera) => void; readonly pane: Size }) {
@@ -172,7 +174,7 @@ function Zoom({ camera, onCamera, pane, extent }: { readonly camera: Camera; rea
         {`${percentOf(camera)} %`}
       </button>
       <ZoomPress way="in" camera={camera} onCamera={onCamera} pane={pane} />
-      <button type="button" aria-label="Fit everything on the canvas in view" title="Fit everything on the canvas in view" className={pressClass("quiet")} onClick={() => onCamera(fitCamera(extent, pane))}>
+      <button type="button" aria-label={FIT_WORDS} title={FIT_WORDS} className={pressClass("quiet")} onClick={() => onCamera(firstCamera(extent, pane))}>
         <Icon name="fit" size={14} />
         Fit
       </button>

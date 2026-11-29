@@ -74,14 +74,6 @@ export const centreOf = (pane: Size): Point => ({ x: pane.width / 2, y: pane.hei
 
 const fitAcross = (extent: Size, pane: Size): number => (extent.width > 0 ? (pane.width - MARGIN_PX * 2) / extent.width : FIT_ZOOM_MAX)
 
-const fitDown = (extent: Size, pane: Size): number => (extent.height > 0 ? (pane.height - MARGIN_PX * 2) / extent.height : FIT_ZOOM_MAX)
-
-export const fitCamera = (extent: Size, pane: Size): Camera => {
-  const scale = zoomed(Math.min(FIT_ZOOM_MAX, fitAcross(extent, pane), fitDown(extent, pane)))
-  const centre = centreOf(pane)
-  return { scale, x: centre.x - (extent.width * scale) / 2, y: centre.y - (extent.height * scale) / 2 }
-}
-
 export const firstCamera = (extent: Size, pane: Size): Camera => ({ scale: zoomed(Math.min(FIT_ZOOM_MAX, fitAcross(extent, pane))), x: MARGIN_PX, y: MARGIN_PX })
 
 export const COLUMN_PX = 720
