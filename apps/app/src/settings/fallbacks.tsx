@@ -602,7 +602,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   }
   const accountPicked = (card: CardId | null, choice: AccountChoice): void => {
     if (map.kind !== "accounts") return
-    void written(card === null ? addAccount(map, choice.program, choice.credential, everyModel(choice.program, entries)) : changeAccount(map, card, (one) => ({ ...one, program: choice.program, credential: choice.credential })))
+    void written(card === null ? addAccount(map, choice.program, choice.credential, everyModel(choice.program, entries)) : changeAccount(map, card, (one) => ({ ...one, program: choice.program, credential: choice.credential, serves: one.program === choice.program ? one.serves : [{ kind: "default" }] })))
   }
   const pickedPanel = panel?.kind === "model" ? panel : null
   const changing = pickedPanel?.card ?? null

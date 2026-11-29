@@ -1,5 +1,5 @@
 ID: AFTER-50
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the first real fork on Pi and on Claude Code (the check of AFTER-03).
+2026-11-29: built on brian/night-settle: Change account… onto another program now leaves the card serving the program's default alone (an account change within one program keeps what it serves). The un-press that did not take did not reproduce: in a test, with every write fed back as the run's daemon does, un-pressing a model the card's program does not list writes it off; that test is kept, and nothing was changed for it.
