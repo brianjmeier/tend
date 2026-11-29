@@ -615,9 +615,11 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       (why) => ({ refusal: `The name was not sent: ${FAILED}: ${why}`, notice: null }),
     )
     sendingName.current = false
-    if (shown.refusal !== null) return setRenaming({ ...renaming, refusal: shown.refusal })
+    const refusal = shown.refusal
+    const sentFrom = (now: Renaming | null): now is Renaming => now !== null && now.tendy === tendy && now.spot === renaming.spot
+    if (refusal !== null) return setRenaming((now) => (sentFrom(now) ? { ...now, refusal } : now))
     setNotice(shown.notice)
-    setRenaming(null)
+    setRenaming((now) => (sentFrom(now) ? null : now))
   }
 
   const conversation = (tendy: TendyId, shown: Shown): ReactNode => {
