@@ -371,6 +371,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const openAsks = new Map<AskId, Hand>()
   const refusals: RefusedCall[] = []
   const recentCalls = new Map<TendyId, RecentCall[]>()
+  const troubles: ReportedGroup[] = []
   const refusedAt = (call: GatedCall, reason: string): void => {
     if (call.caller.who.kind === "tendy") refusals.unshift({ tendy: call.caller.who.tendy, call: gatedWords(call.gated), reason, at: call.at })
   }
@@ -1019,7 +1020,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return refusals.filter((one) => seen.has(one.tendy))
     },
     calls: readCalls,
-    troubles: () => [],
+    troubles: () => [...troubles],
   }
 
   const heldPages = (tendy: TendyId): HeldPage[] => {
@@ -1429,7 +1430,9 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       settings = declaredSettings()
     },
     record: () => structuredClone(kept),
-    trouble: () => {},
+    trouble: (group) => {
+      troubles.push(group)
+    },
     keys: async (toolkit) => [...new Set((await Promise.all([...stores].filter(([scope]) => scope.startsWith("tool:") && scope.endsWith(`:${toolkit}`)).map(([, store]) => store.keys()))).flat())].sort(),
     ...book,
     holds: held.holds,

@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, BuildId, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, BuildId, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
@@ -200,6 +200,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const ownPairs = new Map<TendyId, readonly Json[]>()
   const ownStarts = new Map<TendyId, readonly Json[]>()
   const chosen = new Map<string, Json>()
+  const troubles: ReportedGroup[] = []
   const boot = async () => {
   const held = codeHolding(() => registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
   const opened = await openWriter(world, `${UNDER}/state`, "the daemon's bench")
@@ -365,7 +366,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     onMachine: async () => refused("unreachable", "no tool runs on another machine on the daemon's bench"),
     give: async () => refused("unreachable", "no file is given in this test"),
     owing: owed,
-    troubles: () => [],
+    troubles: () => [...troubles],
   })
   const looking = listeners({
     shows: () => boardsShown(writer.doc(), roster.roster().entries.map((entry) => entry.id), (tendy) => roster.boardPlace(tendy), loadedCatalogue(registry.toolkits())),
@@ -494,7 +495,9 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     unload: (role) => {
       unloaded.add(RoleId.spelled(role))
     },
-    trouble: () => {},
+    trouble: (group) => {
+      troubles.push(group)
+    },
     offered: (tendy) => up.roster.roster().entries.filter((one) => one.id === tendy).flatMap((entry) => up.held.holds(entry).tools.map((one) => one.call)),
     advance,
     acted: async () => {
