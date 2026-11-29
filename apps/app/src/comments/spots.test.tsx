@@ -36,7 +36,7 @@ const PREVIEW = PageId.spelled("invoice-preview")
 
 const DRAWN_AT = "2026-11-11T11:25:00.000Z"
 
-const SIZES: Readonly<Record<string, { readonly width: number; readonly height: number }>> = { "data-card-bar": { width: 80, height: 32 }, "data-spot-box": { width: 300, height: 200 } }
+const SIZES: Readonly<Record<string, { readonly width: number; readonly height: number }>> = { "data-card-bar": { width: 80, height: 32 }, "data-spot-box": { width: 300, height: 200 }, "data-composer-at": { width: 320, height: 140 } }
 
 const drawnAt = (data: Data, at: string): Data => ({ ...data, drawn: data.drawn.map((one) => (one.by === REED ? { ...one, at } : one)) })
 
@@ -507,6 +507,30 @@ test("a spot's box has one frame: the comment, the draft and the thread inside i
   const composing = boxOf(shown)!.querySelectorAll(".rounded-card").length
   typed(boxOf(shown)!, "Make the door blue.")
   expect([threaded, composing, boxOf(shown)!.querySelectorAll(".rounded-card").length, boxOf(shown)!.classList.contains("rounded-card")]).toEqual([0, 0, 0, true])
+})
+
+const wholeComposerOn = async (pane: { readonly width: number; readonly height: number }, card: Box) => {
+  const shown = await mounted(withThreads([]), { card, drawing: { ...card, y: card.y + 40, height: card.height - 40 } }, MOUSE_PIN)
+  shown.scroll.wide = pane.width
+  shown.scroll.tall = pane.height
+  act(() => shown.scroll.resize())
+  fireEvent.click(shown.card)
+  fireEvent.keyDown(shown.card, { key: "m" })
+  const camera = cameraOn(shown)
+  const bar = barOf(shown).parentElement!.style
+  const at = shown.view.container.querySelector<HTMLElement>("[data-composer-at]")!.style
+  const placed = { x: Number.parseFloat(bar.left) + Number.parseFloat(at.left), y: Number.parseFloat(bar.top) + Number.parseFloat(at.top), ...SIZES["data-composer-at"]! }
+  return { placed, card: { x: camera.x + card.x * camera.scale, y: camera.y + card.y * camera.scale, width: card.width * camera.scale, height: card.height * camera.scale }, width: at.width }
+}
+
+test("the comment on a card as a whole keeps its own width and stands beside its card where the pane has room, not squeezed against the pane's edge", async () => {
+  const { placed, card, width } = await wholeComposerOn({ width: 1000, height: 600 }, { x: 400, y: 0, width: 600, height: 300 })
+  expect([width, crossing(placed, card), placed.x >= 8, placed.x + placed.width <= 1000 - 8]).toEqual(["320px", false, true, true])
+})
+
+test("on the phone the comment on a card as a whole stands under its card, clear of its words", async () => {
+  const { placed, card } = await wholeComposerOn({ width: 380, height: 820 }, { x: 0, y: 0, width: 340, height: 300 })
+  expect([crossing(placed, card), placed.y >= card.y + card.height, placed.y + placed.height <= 820 - 8]).toEqual([false, true, true])
 })
 
 const coveredAndBack = (shown: Mounted) => {
