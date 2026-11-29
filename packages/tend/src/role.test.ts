@@ -93,6 +93,11 @@ describe("defineRole checks the declaration when the file loads", () => {
     expect(() => defineRole(role({ programTools: "some" as never }))).toThrow('role "builder": programTools must say which of its program\'s own tools')
   })
 
+  test("a role written before it said its colours and whether Start a Tendy offers it first is refused in words naming each field and what to write", () => {
+    expect(() => defineRole(role({}))).toThrow('role "builder": palette must name the colours the role wears: "home", or one of "role-1", "role-2", "role-3", "role-4", "role-5", "role-6"')
+    expect(() => defineRole({ ...role({}), palette: "role-2" } as never)).toThrow('role "builder": offeredFirst must say whether Start a Tendy offers this role first: true, or false')
+  })
+
   test("a skill must be named in the skill grammar and say something", () => {
     expect(() => defineRole(role({ skills: [{ name: "Counting", description: "When to count.", body: "Count." }] }))).toThrow('role "builder": skills[0].name not a SkillName')
     expect(() => defineRole(role({ skills: [{ name: "counting", description: "When to count.", body: " " }] }))).toThrow('role "builder": skills[0].body must say something')
