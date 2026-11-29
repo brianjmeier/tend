@@ -286,3 +286,12 @@ test("the bar covers no words: it stands beside its card's top right on the grou
     [`${24 + 400 + 4}px`, "0px"],
   ])
 })
+
+test("a press selects a card cut by the pane's edge where it lies, and opening a comment on it brings it into the open part by the shortest move, with the margin", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: -400, y: 100, width: 400, height: 200 } })
+  const card = cardNamed(view, "plan")
+  fireEvent.click(card)
+  const pressed = cameraOf(view)
+  fireEvent.keyDown(card, { key: "m" })
+  expect([pressed, cameraOf(view), within(card).getAllByRole("textbox", { name: "Comment" }).length]).toEqual([{ x: 24, y: 24, scale: 1 }, { x: 44 + 400, y: 24, scale: 1 }, 1])
+})
