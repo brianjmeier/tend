@@ -435,7 +435,7 @@ export const runToolOutcome = async (opening: Opening, call: CallName, tool: Too
     try {
       return { kind: "decoded", input: validateToolInput(tool.input, input) as Json }
     } catch (error) {
-      if (error instanceof InputShapeRefused) return { kind: "refused", answer: refused("invalid", error.message) }
+      if (error instanceof InputShapeRefused) return { kind: "refused", answer: refused("invalid", `${call}: ${error.message}`) }
       throw error
     }
   })()
