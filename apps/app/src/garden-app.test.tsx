@@ -2918,6 +2918,24 @@ describe("a Tendy's name renames in place, and every way to rename opens that on
     expect([within(head()).getByRole("heading", { level: 1 }).textContent, within(head()).queryByRole("alert")]).toEqual(["Moss", null])
   })
 
+  for (const { answer, sent } of [{ answer: "a refusal", sent: "Thistle" }, { answer: "a kept name", sent: "Rowan" }]) test(`${answer} that arrives after another Tendy's name was opened leaves that field open, with what is typed and the focus in it`, async () => {
+    const { client } = mountedIn(MOSS, { stream: [templated(fixture())], script: RENAMES })
+    const name = await waitFor(() => within(head()).getByRole("button", { name: "Rename Moss" }))
+    await act(async () => void fireEvent.click(name, { detail: 0 }))
+    typed(head(), sent)
+    const lets = client.holds()
+    await left(head())
+    await doubled(sideLine(FERN_GARDEN), "Fern")
+    typed(sideLine(FERN_GARDEN), "Fernleaf")
+    await act(async () => {
+      lets()
+      await frame()
+    })
+    expect(callsTo(client, "tendies.rename")).toEqual([{ tendy: MOSS, name: sent }])
+    const fern = field(sideLine(FERN_GARDEN))
+    expect([fern?.value, document.activeElement === fern, field(head()), within(head()).queryByRole("alert")]).toEqual(["Fernleaf", true, null, null])
+  })
+
   test("a single click on a sidebar row still steps into its garden at once, and Home's place name opens no field", async () => {
     mounted({ script: RENAMES })
     await waitFor(() => sideLine(MOSS))
