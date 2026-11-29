@@ -19,6 +19,7 @@ export type Marks = {
   readonly open: string | null
   readonly box: ReactNode
   readonly onAim: (on: SpotOn) => void
+  readonly onWhole: () => void
   readonly onLeave: () => void
   readonly onPin: (key: string) => void
 }
@@ -84,8 +85,6 @@ function ClearLayer({ marks }: { readonly marks: Marks }) {
   useEffect(() => {
     const pressed = (event: MouseEvent): void => {
       if (event.target instanceof Node && layer.current?.contains(event.target)) return
-      event.preventDefault()
-      event.stopPropagation()
       leave.current()
     }
     window.addEventListener("click", pressed, true)
@@ -108,7 +107,7 @@ function ClearLayer({ marks }: { readonly marks: Marks }) {
       onKeyDown={(event) => {
         if (event.key !== "Escape") return
         event.preventDefault()
-        marks.onLeave()
+        marks.onWhole()
       }}
     />
   )

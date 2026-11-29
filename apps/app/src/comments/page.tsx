@@ -287,10 +287,11 @@ export function CommentablePage({
       setBeside(spotKeyOf(on))
       compose({ spot: spotKeyOf(on), on, editing: null })
     },
-    onLeave: () => {
+    onWhole: () => {
       setAiming(false)
       compose({ spot: WHOLE, on: WHOLE_PAGE_ON, editing: null })
     },
+    onLeave: () => setAiming(false),
     onPin: (key) => setBeside((was) => (was === key ? null : key)),
   }
 
