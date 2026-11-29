@@ -564,12 +564,15 @@ describe("a new map", () => {
     fireEvent.change(first.getByRole("textbox", { name: "Name" }), { target: { value: "Meadow accounts" } })
     await press(first.getByRole("button", { name: "claude · account south" }))
     await press(first.getByRole("button", { name: "Save" }))
-    expect(last(writes)).toEqual([CAREFUL, { kind: "accounts", name: "Meadow accounts", applies: EVERYTHING, start: "account-1", cards: [account("account-1", "claude", SOUTH, [DEFAULT, model("oak"), model("elm")], true, 184, 0)], lines: [] }])
+    const created = last(writes)[1]!
+    expect(created).toEqual({ kind: "accounts", name: "Meadow accounts", applies: EVERYTHING, start: "account-1", cards: [account("account-1", "claude", SOUTH, [DEFAULT, model("oak"), model("elm")], true, 184, 0)], lines: [] })
+    view.unmount()
+
+    const reopened = await hosted(created)
     expect((within(mapRow("accounts", "Meadow accounts")).getByRole("textbox", { name: "Fallback map name" }) as HTMLInputElement).value).toBe("Meadow accounts")
 
-    const before = writes.length
-    await press(within(view.getByRole("group", { name: "Accounts" })).getByRole("button", { name: "Add an Accounts map" }))
-    const second = within(view.getByRole("group", { name: "New Accounts map" }))
+    await press(within(reopened.view.getByRole("group", { name: "Accounts" })).getByRole("button", { name: "Add an Accounts map" }))
+    const second = within(reopened.view.getByRole("group", { name: "New Accounts map" }))
     fireEvent.change(second.getByRole("textbox", { name: "Name" }), { target: { value: "Meadow  accounts" } })
     await press(second.getByRole("button", { name: "claude · account south" }))
     await press(second.getByRole("button", { name: "Save" }))
@@ -577,7 +580,7 @@ describe("a new map", () => {
 
     fireEvent.change(second.getByRole("textbox", { name: "Name" }), { target: { value: "Meadowaccounts" } })
     await press(second.getByRole("button", { name: "Save" }))
-    expect([second.getByRole("alert").textContent, writes.length]).toEqual(["Another Accounts map is named Meadow accounts, which differs only by spacing: give each its own name", before])
+    expect([second.getByRole("alert").textContent, reopened.writes]).toEqual(["Another Accounts map is named Meadow accounts, which differs only by spacing: give each its own name", []])
   })
 
   test("of accounts offers each account as a choice not yet pressed, and while Save cannot be pressed says beside it what is missing", async () => {

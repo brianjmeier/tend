@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 
-import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, LadderName, MAP_KIND_WORDS, modelOfTarget, sameTarget, SettingId, sameCredential, targetOf, type CardId, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
+import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, duplicateMap, LadderName, MAP_KIND_WORDS, modelOfTarget, sameTarget, SettingId, sameCredential, targetOf, type CardId, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import type { Measure } from "../kit/measure"
@@ -784,8 +784,13 @@ const refusalIn = (next: readonly Json[], own: readonly Json[]): string | null =
   const changed = changedRefusal(next, own)
   if (changed !== null) return changed
   const maps = mapsIn(next)
-  const twice = maps.find((one, at) => maps.findIndex((other) => other.kind === one.kind && other.name === one.name) !== at)
-  if (twice !== undefined) return `another ${MAP_KIND_WORDS[twice.kind]} map is named ${twice.name}: give each its own name`
+  const twice = duplicateMap([], maps)
+  if (twice !== null) {
+    const { existing, added } = twice
+    return existing.name === added.name
+      ? `another ${MAP_KIND_WORDS[added.kind]} map is named ${existing.name}: give each its own name`
+      : `another ${MAP_KIND_WORDS[added.kind]} map is named ${existing.name}, which differs only by spacing: give each its own name`
+  }
   return appliesClash(maps)
 }
 

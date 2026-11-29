@@ -125,6 +125,18 @@ export type Read<C> = { readonly maps: readonly FallbackItem<C>[]; readonly inex
 
 export const MAP_KIND_WORDS: Readonly<Record<FallbackItem<unknown>["kind"], string>> = { accounts: "Accounts", models: "Models" }
 
+export const mapNameKey = (name: string): string => name.replaceAll(" ", "")
+
+export type DuplicateMap<C> = { readonly existing: FallbackItem<C>; readonly added: FallbackItem<C> }
+
+export const duplicateMap = <C>(existing: readonly FallbackItem<C>[], added: readonly FallbackItem<C>[]): DuplicateMap<C> | null => {
+  for (const [at, one] of added.entries()) {
+    const earlier = [...existing, ...added.slice(0, at)].find((other) => other.kind === one.kind && mapNameKey(other.name) === mapNameKey(one.name))
+    if (earlier !== undefined) return { existing: earlier, added: one }
+  }
+  return null
+}
+
 export const CONDITION_WORDS: Readonly<Record<AccountCondition | ModelCondition, string>> = {
   "five-hour": "5h limit reached",
   weekly: "Weekly limit reached",

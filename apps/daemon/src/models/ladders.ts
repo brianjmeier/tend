@@ -1,4 +1,4 @@
-import { appliesClash, decodeWith, isKeptLadder, isMapOfAKind, keptFallbacksOf, keptLadderCodec, MAP_KIND_WORDS, union, type Decoded, type Decoder, type Json, type ListControl, type ProgramName, type Read } from "../../../../packages/protocol/src/index"
+import { appliesClash, decodeWith, duplicateMap, isKeptLadder, isMapOfAKind, keptFallbacksOf, keptLadderCodec, MAP_KIND_WORDS, mapNameKey, union, type Decoded, type Decoder, type Json, type ListControl, type ProgramName, type Read } from "../../../../packages/protocol/src/index"
 import { CredentialName, sameRoute, type Credential } from "../../../../packages/programs/src/index"
 import { malformed, type FallbackItem, type Ladder } from "./routing"
 
@@ -26,8 +26,17 @@ export const readLadders = (value: Json): ReadLadders => {
   for (const [index, item] of value.entries()) {
     const read = itemIn(item)
     if (read.kind === "refused") return { kind: "refused", why: `fallback map ${index + 1} does not read: ${read.why}` }
-    const twice = read.value.maps.find((one) => maps.some((other) => other.kind === one.kind && other.name === one.name))
-    if (twice !== undefined) return { kind: "refused", why: `two ${MAP_KIND_WORDS[twice.kind]} maps are named ${twice.name}: give each its own name` }
+    const twice = duplicateMap(maps, read.value.maps)
+    if (twice !== null) {
+      const { existing, added } = twice
+      return {
+        kind: "refused",
+        why:
+          existing.name === added.name
+            ? `two ${MAP_KIND_WORDS[added.kind]} maps are named ${existing.name}: give each its own name`
+            : `two ${MAP_KIND_WORDS[added.kind]} maps are named ${existing.name} and ${added.name}, which differ only by spacing: give each its own name`,
+      }
+    }
     maps.push(...read.value.maps)
   }
   const clash = appliesClash(maps)
@@ -62,7 +71,7 @@ export const laddersIn = (value: Json): readonly FallbackItem[] => {
     const read = itemIn(item)
     return read.kind === "decoded" ? read.value.maps : []
   })
-  return maps.filter((one, index) => maps.findIndex((other) => other.kind === one.kind && other.name === one.name) === index)
+  return maps.filter((one, index) => maps.findIndex((other) => other.kind === one.kind && mapNameKey(other.name) === mapNameKey(one.name)) === index)
 }
 
 export const unlistedRefusal = (maps: readonly FallbackItem[], listed: readonly ProgramName[]): string | null => {
