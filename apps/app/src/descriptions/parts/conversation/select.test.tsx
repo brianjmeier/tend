@@ -263,3 +263,14 @@ test("the Send line is one more thing the open part is clear of: a card brought 
     ],
   ])
 })
+
+test("the bar goes with its card: drawn while part of the card is in the open part, and not drawn once the card is wholly out of it", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { "Working here": { x: 0, y: 0, width: 400, height: 100 }, plan: { x: 0, y: 400, width: 400, height: 200 } })
+  fireEvent.click(cardNamed(view, "plan"))
+  const inView = barOf(view) !== null
+  fireEvent.wheel(groundOf(view), { deltaX: 0, deltaY: 300, deltaMode: 0 })
+  const partly = barOf(view) !== null
+  fireEvent.wheel(groundOf(view), { deltaX: 0, deltaY: -1100, deltaMode: 0 })
+  expect([inView, partly, cameraOf(view).y, selectedCards(view), barOf(view) === null]).toEqual([true, true, 552, ["plan"], true])
+})
+
