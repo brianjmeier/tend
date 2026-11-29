@@ -461,6 +461,37 @@ test("Esc while a spot is asked for opens the comment on the page as a whole flo
   expect([composing, within(barOf(shown)).queryByRole("textbox", { name: "Comment" }), within(barOf(shown)).queryByRole("button", { name: "Comment on Invoice preview (M)" }) !== null]).toEqual([[true, true, true], null, true])
 })
 
+const coveredAndBack = (shown: Mounted) => {
+  fireEvent.click(tendyPressOf(shown))
+  const grow = () => within(shown.view.container).queryByRole("button", { name: "Make it bigger" })
+  const steps = [grow, grow, grow].map((press) => {
+    const found = press()
+    if (found !== null) fireEvent.click(found)
+    return found !== null
+  })
+  const covered = within(shown.view.container).queryByRole("textbox", { name: "Comment" })
+  fireEvent.click(within(shown.view.container).getByRole("button", { name: "Make it smaller" }))
+  return [steps.includes(true), covered]
+}
+
+test("words typed into the comment on the page as a whole come back when the bubble grows over the canvas and shrinks again", async () => {
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
+  commentOn(shown)
+  fireEvent.keyDown(layerOf(shown)!, { key: "Escape" })
+  fireEvent.change(within(barOf(shown)).getByRole("textbox", { name: "Comment" }), { target: { value: "Half a thought" } })
+  const moved = coveredAndBack(shown)
+  expect([moved, (within(shown.view.container).getByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement).value]).toEqual([[true, null], "Half a thought"])
+})
+
+test("words typed into a spot's box come back when the bubble grows over the canvas and shrinks again", async () => {
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
+  commentOn(shown)
+  pressAt(shown, 150, 450)
+  fireEvent.change(within(boxOf(shown)!).getByRole("textbox", { name: "Comment" }), { target: { value: "Half a thought" } })
+  const moved = coveredAndBack(shown)
+  expect([moved, (within(boxOf(shown)!).getByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement).value]).toEqual([[true, null], "Half a thought"])
+})
+
 test("an open thread's Reply field comes next after its pin in Tab order, its last press goes on to the next pin, and Shift+Tab walks back the same way", async () => {
   const shown = await mounted(withThreads([threadAt("th-a", 20, 30, "2026-11-11T11:26:00.000Z"), threadAt("th-b", 50, 30, "2026-11-11T11:27:00.000Z"), threadAt("th-c", 80, 30, "2026-11-11T11:28:00.000Z")]), {}, MOUSE_PIN)
   fireEvent.click(shown.card)

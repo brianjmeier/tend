@@ -262,6 +262,47 @@ describe("unsent comments are kept on this device through a reload", () => {
     expect(pins()).toEqual([["1", "75% 50%"], ["2", "25% 50%"]])
   })
 
+  const wholeOpened = () => {
+    fireEvent.click(pageCard())
+    fireEvent.click(within(canvas()).getByRole("button", { name: /^Comment on / }))
+    return box("Comment") as HTMLTextAreaElement
+  }
+
+  test("words typed into a comment and not added come back after a reload, and are gone once its own Close or Esc closes it", async () => {
+    const stashes = kept()
+    mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    fireEvent.change(wholeOpened(), { target: { value: "Half a thought" } })
+    cleanup()
+    mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    const back = wholeOpened().value
+    fireEvent.click(within(canvas()).getByRole("button", { name: "Close" }))
+    const closed = wholeOpened().value
+    fireEvent.change(box("Comment"), { target: { value: "Another thought" } })
+    fireEvent.keyDown(box("Comment"), { key: "Escape" })
+    cleanup()
+    mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    expect([back, closed, wholeOpened().value]).toEqual(["Half a thought", "", ""])
+  })
+
+  test("words typed into a comment and not added are dropped when their card is gone as the page comes back", async () => {
+    const stashes = kept()
+    mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    fireEvent.change(wholeOpened(), { target: { value: "Half a thought" } })
+    cleanup()
+    const gone = fixture()
+    mountedWith([], { ...gone, drawn: gone.drawn.filter((one) => one.by !== REED), pages: gone.pages.filter((one) => one.tendy !== REED) }, stashes, drawn())
+    fireEvent.click(await waitFor(() => thistle()))
+    await waitFor(() => expect(document.querySelector("[data-conversation]")).not.toBeNull())
+    cleanup()
+    mountedWith([], fixture(), stashes, drawn())
+    await openReed()
+    expect(wholeOpened().value).toBe("")
+  })
+
   test("a kept draft whose card is gone when the page comes back is dropped, and no Send line is left", async () => {
     const stashes = kept()
     await drafted(stashes)
