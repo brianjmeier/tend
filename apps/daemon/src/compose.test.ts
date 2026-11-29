@@ -1374,6 +1374,20 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
     expect([modelsOf(after), after.ladders]).toEqual([[["stand-in-devbox", null], ["spare", [OFFER]]], [LadderName.spelled("stand-in")]])
     expect([forTendy, onDevbox, gardenOnDevbox]).toEqual([after, after, after])
   })
+
+  test("a start no card can take names the model as the program on this machine lists it, and says to tick it on the card of that program", async () => {
+    const daemon = await offered(NO_MODEL_SETTINGS)
+    const home = await homeOf(daemon)
+    await until(() => picksOf(daemon, { kind: "garden", garden: home, machine: "local" }), (seen) => modelsOf(picksIn(seen))[0]?.[1] !== null)
+    const asksOpus: Json = [
+      { kind: "accounts", name: "stand-in", applies: { kind: "everything" }, start: "own", cards: [{ id: "own", program: "stand-in", credential: { kind: "own" }, serves: [{ kind: "default" }], restore: true, at: { x: 0, y: 0 } }], lines: [] },
+      { kind: "models", name: "stand-in", applies: { kind: "everything" }, start: "opus", cards: [{ id: "opus", target: { kind: "model", model: "opus-x" }, effort: null, at: { x: 0, y: 0 } }], lines: [] },
+    ]
+    const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "models.ladders", path: [], value: asksOpus })
+    const start = await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "", machine: "local", route: null })
+    await daemon.stop()
+    expect([kindOfBody(written.body), (start.body as { refusal: { why: string } }).refusal.why]).toEqual(["done", 'No card of the Accounts map stand-in serves Opus X, the model the Models map stand-in asks for, so the role builder cannot start. Tick Opus X under "Models served…" on the card stand-in · The machine\'s own sign-in, or change the Models map, under Fallbacks.'])
+  })
 })
 
 describe("appearance is a setting of the machine whose daemon the page talks to (from packages/protocol/src/client.ts)", () => {
