@@ -50,14 +50,22 @@ const threadAt = (id: string, x: number, y: number, at: string): Thread => ({
 
 const withThreads = (threads: readonly Thread[]): Data => ({ ...drawnAt(fixture(), DRAWN_AT), threads })
 
-const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>) => {
+const MOUSE_PIN = 24
+
+const TOUCH_PIN = 44
+
+const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>, pinPx: number) => {
   const client = fakeClient({ live: [], reachable: true, stream: [], script: { "comments.send": () => answered({ sent: 1 }), "boards.page": answersBodies(fixtureBodies()) } })
   const scroll = fakeScroll()
   scroll.wide = 1000
   scroll.tall = 600
   scroll.extent = { width: 600, height: 900 }
   scroll.boxOf = (element) => boxes[element.hasAttribute("data-drawing") ? "drawing" : element.hasAttribute("data-bubble") ? "bubble" : ""] ?? NOTHING
-  scroll.sizeOf = (element) => Object.entries(SIZES).find(([mark]) => element.hasAttribute(mark))?.[1] ?? null
+  scroll.sizeOf = (element) => {
+    if (!element.hasAttribute("data-spot-pin")) return Object.entries(SIZES).find(([mark]) => element.hasAttribute(mark))?.[1] ?? null
+    const drawn = pinPx * Number(element.style.getPropertyValue("--pin-grow"))
+    return { width: drawn, height: drawn }
+  }
   const recorded = recordedPresses(client.call)
   const ids = seqIds()
   const given: { set: (data: Data) => void } = { set: () => {} }
@@ -104,7 +112,7 @@ const typed = (where: HTMLElement, words: string) => {
 }
 
 test("after Comment, a press on the drawing places pin 1 at that percent, and its draft says the spot's sentence; Send sends the spot", async () => {
-  const shown = await mounted(withThreads([]), {})
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   commentOn(shown)
   pressAt(shown, 150, 450)
   const asked = [layerOf(shown), pinsOf(shown), within(boxOf(shown)!).getByText("On the spot 25% across and 50% down") !== null]
@@ -116,7 +124,7 @@ test("after Comment, a press on the drawing places pin 1 at that percent, and it
 })
 
 test("the draft, then the thread from the data, sit behind that same pin", async () => {
-  const shown = await mounted(withThreads([]), {})
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   commentOn(shown)
   pressAt(shown, 150, 450)
   typed(boxOf(shown)!, "Make the door blue.")
@@ -128,17 +136,19 @@ test("the draft, then the thread from the data, sit behind that same pin", async
   expect([drafted, threaded, boxOf(shown)!.querySelector("[data-thread]")?.getAttribute("data-thread")]).toEqual([[["1", "150px", "450px"]], [["1", "150px", "450px"]], "th-door"])
 })
 
-test("two pins that would meet step apart, numbered down the card", async () => {
-  const shown = await mounted(withThreads([threadAt("th-low", 50, 80, "2026-11-11T11:28:00.000Z"), threadAt("th-a", 25, 50, "2026-11-11T11:28:00.000Z"), threadAt("th-b", 26, 50, "2026-11-11T11:28:00.000Z")]), {})
-  expect(pinsOf(shown)).toEqual([
-    ["1", "150px", "450px"],
-    ["2", "194px", "450px"],
-    ["3", "300px", "720px"],
-  ])
-})
+for (const [how, pinPx] of [["a mouse", MOUSE_PIN], ["touch", TOUCH_PIN]] as const) {
+  test(`with ${how}, two pins that would meet step apart by the pin's own drawn size, numbered down the card`, async () => {
+    const shown = await mounted(withThreads([threadAt("th-low", 50, 80, "2026-11-11T11:28:00.000Z"), threadAt("th-a", 25, 50, "2026-11-11T11:28:00.000Z"), threadAt("th-b", 26, 50, "2026-11-11T11:28:00.000Z")]), {}, pinPx)
+    expect(pinsOf(shown)).toEqual([
+      ["1", "150px", "450px"],
+      ["2", `${150 + pinPx}px`, "450px"],
+      ["3", "300px", "720px"],
+    ])
+  })
+}
 
 test("a thread made before the drawing it is on was drawn again says so, and stays where it is", async () => {
-  const shown = await mounted(withThreads([threadAt("th-old", 25, 50, "2026-11-11T11:20:00.000Z"), threadAt("th-new", 75, 10, "2026-11-11T11:28:00.000Z")]), {})
+  const shown = await mounted(withThreads([threadAt("th-old", 25, 50, "2026-11-11T11:20:00.000Z"), threadAt("th-new", 75, 10, "2026-11-11T11:28:00.000Z")]), {}, MOUSE_PIN)
   const pins = pinsOf(shown)
   const [newer, older] = [...shown.view.container.querySelectorAll<HTMLElement>("[data-spot-pin]")].sort((one, other) => Number(one.textContent) - Number(other.textContent))
   fireEvent.click(newer!)
@@ -155,7 +165,7 @@ test("a thread made before the drawing it is on was drawn again says so, and sta
 })
 
 test("Esc leaves the comment on the page as a whole, and a press on the card off the drawing ends the asking and opens no comment", async () => {
-  const shown = await mounted(withThreads([]), {})
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   commentOn(shown)
   fireEvent.keyDown(layerOf(shown)!, { key: "Escape" })
   const escaped = [layerOf(shown), within(shown.card).getByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected")]
@@ -168,14 +178,14 @@ test("Esc leaves the comment on the page as a whole, and a press on the card off
 const tendyPressOf = (shown: Mounted) => shown.view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!
 
 test("a press outside the card while a spot is asked for does what it pressed and ends the asking, and opens no comment by itself", async () => {
-  const shown = await mounted(withThreads([]), {})
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   commentOn(shown)
   fireEvent.click(tendyPressOf(shown))
   expect([layerOf(shown), tendyPressOf(shown).getAttribute("aria-expanded"), within(shown.card).queryByText("On the page as a whole") !== null]).toEqual([null, "true", false])
 })
 
 test("Enter on a press elsewhere while a spot is asked for does what it pressed and ends the asking, and opens no comment by itself", async () => {
-  const shown = await mounted(withThreads([]), {})
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   commentOn(shown)
   tendyPressOf(shown).focus()
   fireEvent.click(tendyPressOf(shown), { detail: 0 })
@@ -183,7 +193,7 @@ test("Enter on a press elsewhere while a spot is asked for does what it pressed 
 })
 
 test("Comment by M never asks for a spot", async () => {
-  const shown = await mounted(withThreads([]), {})
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   fireEvent.click(shown.card)
   fireEvent.keyDown(shown.card, { key: "m" })
   expect([layerOf(shown) !== null, within(shown.card).queryByText("On the page as a whole") !== null]).toEqual([false, true])
@@ -191,7 +201,7 @@ test("Comment by M never asks for a spot", async () => {
 
 for (const key of ["Enter", " "]) {
   test(`${key === " " ? "Space" : key} on the bar's Comment never asks for a spot`, async () => {
-    const shown = await mounted(withThreads([]), {})
+    const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
     fireEvent.click(shown.card)
     const press = within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" })
     press.focus()
@@ -202,7 +212,7 @@ for (const key of ["Enter", " "]) {
 }
 
 test("the comment's box stands beside its pin inside the open part, and with the bubble open it is never under the bubble", async () => {
-  const shown = await mounted(withThreads([]), { drawing: { x: 300, y: 0, width: 600, height: 900 }, bubble: { x: 600, y: 0, width: 400, height: 600 } })
+  const shown = await mounted(withThreads([]), { drawing: { x: 300, y: 0, width: 600, height: 900 }, bubble: { x: 600, y: 0, width: 400, height: 600 } }, MOUSE_PIN)
   commentOn(shown)
   pressAt(shown, 150, 300)
   const placed = () => {
@@ -214,3 +224,33 @@ test("the comment's box stands beside its pin inside the open part, and with the
   const beside = placed()
   expect([alone, beside, Number.parseFloat(beside[0]!) + 300 <= 600]).toEqual([["510px", "299.7px"], ["162px", "299.7px"], true])
 })
+
+const cameraOn = (shown: Mounted) => {
+  const world = shown.view.container.querySelector<HTMLElement>("[data-board-column]")!
+  const [x, y, scale] = (world.style.transform.match(/-?[\d.]+(e-?\d+)?/g) ?? []).map(Number)
+  return { x: x!, y: y!, scale: scale! }
+}
+
+const zoomedTo = (shown: Mounted, scale: number) => {
+  fireEvent.click(shown.view.getByRole("button", { name: "Back to 100 %" }))
+  const ground = shown.view.container.querySelector<HTMLElement>("[data-conversation]")!
+  if (scale !== 1) fireEvent.wheel(ground, { ctrlKey: true, deltaY: (-100 * Math.log(scale)) / Math.log(1.2), clientX: 0, clientY: 0 })
+}
+
+for (const [zoom, pinPx] of [[0.5, MOUSE_PIN], [1, MOUSE_PIN], [2, MOUSE_PIN], [1, TOUCH_PIN], [2, TOUCH_PIN]] as const) {
+  test(`at ${zoom * 100} % with a pin ${pinPx} px across at 100 %, the comment's box stands beside its pin as it is drawn and never covers it`, async () => {
+    const shown = await mounted(withThreads([]), { drawing: { x: 0, y: 0, width: 600, height: 900 } }, pinPx)
+    zoomedTo(shown, zoom)
+    commentOn(shown)
+    pressAt(shown, 60, 100)
+    const camera = cameraOn(shown)
+    const pin = shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!
+    const across = pinPx * Number(pin.style.getPropertyValue("--pin-grow")) * camera.scale
+    const pinLeft = camera.x + Number.parseFloat(pin.style.left) * camera.scale
+    const pinBottom = camera.y + Number.parseFloat(pin.style.top) * camera.scale
+    const style = boxOf(shown)!.parentElement!.style
+    const [boxLeft, boxTop] = [Number.parseFloat(style.left), Number.parseFloat(style.top)]
+    const covers = boxLeft < pinLeft + across && boxLeft + 300 > pinLeft && boxTop < pinBottom && boxTop + 200 > pinBottom - across
+    expect([Math.round(camera.scale * 100), Math.round(across), covers, Math.round(boxLeft - (pinLeft + across)), Math.round(boxTop - (pinBottom - across))]).toEqual([zoom * 100, pinPx * Math.max(1, zoom), false, 12, 0])
+  })
+}
