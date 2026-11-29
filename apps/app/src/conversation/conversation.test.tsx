@@ -1443,6 +1443,13 @@ describe("carrying an interrupted turn on (from SessionSurface.tsx continueRun a
     expect(client.calls.find((call) => call.name === "tendies.continue")?.input).toEqual({ tendy: REED })
   })
 
+  test("Continue says its whole action in the kit's tooltip and its name, Continue interrupted turn, with no key since none continues a turn, and no native title", async () => {
+    talking(hostingScript(STOPPED), REED, quiet(), [])
+    const shown = await waitFor(() => body().getByRole("button", { name: "Continue interrupted turn" }))
+    fireEvent.focus(shown)
+    expect([(await body().findByRole("tooltip")).textContent, shown.getAttribute("title")]).toEqual(["Continue interrupted turn", null])
+  })
+
   test("with words in the box it is the send press again", async () => {
     talking(hostingScript(STOPPED), REED, quiet(), [])
     await waitFor(() => press())
