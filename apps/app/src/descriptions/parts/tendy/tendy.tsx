@@ -17,7 +17,7 @@ import { useSeats } from "../../seats"
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
 import { useKeeping } from "../keeping"
-import { bubbleKey, draggedTo, GAP_PX, INSET_PX, keptBubbleOf, onPhone, pixelsOf, stepOf, type Grip, type Kept } from "./sizes"
+import { askedIn, bubbleKey, draggedTo, GAP_PX, INSET_PX, keptBubbleOf, onPhone, pixelsOf, stepOf, type Grip, type Kept } from "./sizes"
 
 const NOTHING_MEASURED: Size = { width: 0, height: 0 }
 
@@ -166,7 +166,7 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
               <Standing tendy={tendy} />
               <GlyphPress glyph={step.grows ? "grow" : "shrink"} words={step.words} look="quiet" disabled={false} onPress={() => keep(step.to)} />
             </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(tendy, onPhone(pane) ? "shown" : "left to the garden")}</div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{talk(tendy, askedIn(kept, pane))}</div>
             {(onPhone(pane) ? PHONE_GRIPS : WIDE_GRIPS).map((grip) => (
               <span key={grip} data-grip={grip} aria-hidden="true" className={GRIPS[grip]} {...gripped(grip)} />
             ))}

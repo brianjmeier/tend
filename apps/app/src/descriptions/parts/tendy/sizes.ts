@@ -1,5 +1,6 @@
 import type { Size } from "../../../kit/measure"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
+import type { Asked } from "../../seats"
 
 export type Kept = { readonly open: boolean; readonly width: number; readonly height: number }
 
@@ -34,6 +35,8 @@ const clamp = (value: number): number => Math.min(1, Math.max(0, value))
 export const roomOf = (pane: Size): Size => ({ width: Math.max(0, pane.width - 2 * INSET_PX), height: Math.max(0, pane.height - 2 * INSET_PX - TENDY_PX - GAP_PX) })
 
 export const onPhone = (pane: Size): boolean => roomOf(pane).width < PHONE_ROOM_BELOW
+
+export const askedIn = (kept: Kept, pane: Size): Asked => (onPhone(pane) && kept.height >= 1 - EVEN ? "shown" : "left to the garden")
 
 type Share = { readonly width: number; readonly height: number }
 
