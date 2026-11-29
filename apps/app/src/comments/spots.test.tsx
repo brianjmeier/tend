@@ -461,6 +461,19 @@ test("Esc while a spot is asked for opens the comment on the page as a whole flo
   expect([composing, within(barOf(shown)).queryByRole("textbox", { name: "Comment" }), within(barOf(shown)).queryByRole("button", { name: "Comment on Invoice preview (M)" }) !== null]).toEqual([[true, true, true], null, true])
 })
 
+test("a spot's box has one frame: the comment, the draft and the thread inside it draw none of their own", async () => {
+  const shown = await mounted(withThreads([threadAt("th-door", 25, 50, "2026-11-11T11:28:00.000Z")]), {}, MOUSE_PIN)
+  fireEvent.click(shown.card)
+  fireEvent.click(shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!)
+  const threaded = boxOf(shown)!.querySelectorAll(".rounded-card").length
+  fireEvent.click(shown.card)
+  commentOn(shown)
+  pressAt(shown, 300, 450)
+  const composing = boxOf(shown)!.querySelectorAll(".rounded-card").length
+  typed(boxOf(shown)!, "Make the door blue.")
+  expect([threaded, composing, boxOf(shown)!.querySelectorAll(".rounded-card").length, boxOf(shown)!.classList.contains("rounded-card")]).toEqual([0, 0, 0, true])
+})
+
 const coveredAndBack = (shown: Mounted) => {
   fireEvent.click(tendyPressOf(shown))
   const grow = () => within(shown.view.container).queryByRole("button", { name: "Make it bigger" })
