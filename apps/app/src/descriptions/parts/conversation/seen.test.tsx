@@ -509,3 +509,49 @@ test("a card that arrives above what the person is looking at does not push it: 
   act(() => redraw(withNotes(1)))
   expect([before, cameraOf(view)]).toEqual([{ x: 24, y: 24, scale: 1 }, { x: 24, y: 24 - 262, scale: 1 }])
 })
+
+test("a garden reopened three times and reloaded, while its pages get their sizes, shows the zoom it was left at and the same card under the same point", async () => {
+  const kept = new Map<string, string>()
+  const stashes = (key: string) => ({ read: () => kept.get(key) ?? null, write: (text: string) => void kept.set(key, text) })
+  const settled: Boxes = { plan: { x: 0, y: 0, width: 693, height: 4054 }, canvas: { x: 0, y: 4066, width: 600, height: 248 }, bubble: NOTHING }
+  const arriving: Boxes = { plan: { x: 0, y: 0, width: 720, height: 1000 }, canvas: { x: 0, y: 1012, width: 600, height: 248 }, bubble: NOTHING }
+  const opened = (first: Boxes, extent: Size) => {
+    const boxes = { ...first }
+    const scroll = fakeScroll()
+    scroll.wide = 1000
+    scroll.tall = 600
+    scroll.extent = extent
+    scroll.boxOf = (element) => boxes[element.getAttribute("data-card") ?? ""] ?? NOTHING
+    const clock = manualClock(0)
+    const ports = {
+      ...portsFor({ data: withNotes(1), now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}),
+      window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll, timers: clock, visibility: fakeVisibility(), stored: fakeStored(), stashes }),
+      seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } },
+    }
+    const view = drawnWith(BOARD, ports)
+    const sized = async () => {
+      Object.assign(boxes, settled)
+      scroll.extent = { width: 693, height: 4314 }
+      await act(async () => scroll.resize())
+      act(() => clock.advance(1_000))
+    }
+    return { view, clock, sized }
+  }
+  const first = opened(settled, { width: 693, height: 4314 })
+  const ground = first.view.container.querySelector<HTMLElement>("[data-conversation]")!
+  fireEvent.wheel(ground, { deltaX: 0, deltaY: 100, deltaMode: 0, ctrlKey: true, clientX: 500, clientY: 300 })
+  fireEvent.wheel(ground, { deltaX: 0, deltaY: 3340, deltaMode: 0 })
+  after(first.clock, 300)
+  const left = cameraOf(first.view)
+  const pointOf = (camera: { readonly x: number; readonly y: number; readonly scale: number }) => Math.round((300 - camera.y) / camera.scale)
+  cleanup()
+  const again = []
+  for (const _ of [1, 2, 3, 4]) {
+    const one = opened(arriving, { width: 720, height: 1260 })
+    await one.sized()
+    again.push(cameraOf(one.view))
+    cleanup()
+  }
+  expect([left.scale < 1, pointOf(left) > settled.canvas!.y, pointOf(left) < settled.canvas!.y + settled.canvas!.height]).toEqual([true, true, true])
+  expect(again).toEqual([left, left, left, left])
+})
