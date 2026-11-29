@@ -1,6 +1,6 @@
 import { CheckId, closest, decodeWith, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
-import { done, doneAll, queued, refused } from "../../../../packages/tend/src/answers"
+import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Tool } from "../../../../packages/tend/src/tool"
 import { notAHelperWords } from "../../../../packages/tend/src/helpers"
 import { CallName, toolkitOf, type ListenerId, type PartName, type ToolkitId } from "../../../../packages/tend/src/ids"
@@ -19,9 +19,11 @@ import {
   unheardWords,
   weigh,
   callOutcomeFrom,
+  settledAnswer,
   type Admit,
   type Allowed,
   type Caller,
+  type Settled,
   type Checker,
   type Gated,
   type GatedCall,
@@ -178,7 +180,7 @@ const notWired = (verb: string): Answer => refused("unreachable", `${verb} is no
 
 const NOT_ITS_TENDY = refused("denied", DRAWN_BY_ITS_TENDY)
 
-const cancelled = (signal: AbortSignal): Answer => refused("gone", `the call was cancelled: ${wordsOf(signal.reason)}`)
+const cancelled = (signal: AbortSignal): Settled => ({ kind: "failed", refusal: refusal("gone", `the call was cancelled: ${wordsOf(signal.reason)}`) })
 
 const AUTOMATIONS_OFF = "not until the person turns automations on in this garden's settings"
 
@@ -261,11 +263,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   }
   const recentCalls = openRecentCalls(writer, world.clock, (tendy) => getTendy(lookup.now(), tendy) !== null, report)
 
-  type CallResult = { readonly answer: Answer; readonly failed: boolean }
+  const answered = (answer: Answer): Settled => ({ kind: "answered", answer })
 
-  const doneResult = (answer: Answer): CallResult => ({ answer, failed: false })
+  const unreached = (why: string): Settled => ({ kind: "failed", refusal: refusal("unreachable", why) })
 
-  const runTool = async (on: Opening, call: CallName, tool: Tool, input: Json, signal: AbortSignal): Promise<CallResult> => {
+  const runTool = async (on: Opening, call: CallName, tool: Tool, input: Json, signal: AbortSignal): Promise<Settled> => {
     const decoded = ((): { readonly kind: "decoded"; readonly input: unknown } | { readonly kind: "refused"; readonly answer: Answer } => {
       try {
         return { kind: "decoded", input: validateToolInput(tool.input, input) }
@@ -274,27 +276,27 @@ export const runtime = (options: RuntimeOptions): Runtime => {
         throw error
       }
     })()
-    if (decoded.kind === "refused") return doneResult(decoded.answer)
-    if (signal.aborted) return { answer: cancelled(signal), failed: true }
+    if (decoded.kind === "refused") return answered(decoded.answer)
+    if (signal.aborted) return cancelled(signal)
     const opened = openTend(on)
     const over = new AbortController()
-    const stopped = Promise.withResolvers<CallResult>()
-    const stop = (): void => stopped.resolve({ answer: cancelled(signal), failed: true })
+    const stopped = Promise.withResolvers<Settled>()
+    const stop = (): void => stopped.resolve(cancelled(signal))
     signal.addEventListener("abort", stop, { once: true })
     const late = sleep(world.clock, TOOL_DEADLINE_MS, over.signal).then(
-      (): CallResult => {
+      (): Settled => {
         const why = `${call} did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it was cancelled`
         report(`${call} ran past its deadline`, new Error(why))
-        return { answer: refused("unreachable", why), failed: true }
+        return unreached(why)
       },
-      () => new Promise<CallResult>(() => {}),
+      () => new Promise<Settled>(() => {}),
     )
     const calling = Promise.resolve()
       .then(() => held(call, () => tool.call(opened.tend, decoded.input as never)))
-      .then(doneResult)
-      .catch((error: unknown): CallResult => {
+      .then(answered)
+      .catch((error: unknown): Settled => {
         if (!opened.tend.signal.aborted) report(`${call} crashed`, error)
-        return { answer: refused("unreachable", `${call} failed: ${wordsOf(error)}`), failed: true }
+        return unreached(`${call} failed: ${wordsOf(error)}`)
       })
     try {
       return await Promise.race([calling, stopped.promise, late])
@@ -305,35 +307,35 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     }
   }
 
-  const through = async (check: CheckId, claimed: Caller, name: string, input: Json, madeBy: MadeBy, signal: AbortSignal): Promise<CallResult> => {
-    if (signal.aborted) return { answer: cancelled(signal), failed: true }
+  const through = async (check: CheckId, claimed: Caller, name: string, input: Json, madeBy: MadeBy, signal: AbortSignal): Promise<Settled> => {
+    if (signal.aborted) return cancelled(signal)
     const parsed = CallName.parse(name)
-    if (parsed.kind === "refused") return doneResult(refused("invalid", `${name} is not a call: name it toolkit.tool`))
+    if (parsed.kind === "refused") return answered(refused("invalid", `${name} is not a call: name it toolkit.tool`))
     const call = parsed.id
     const admission = admit.admit({ caller: claimed, call, input })
-    if (admission.kind === "refused") return doneResult({ kind: "refused", refusal: admission.refusal })
-    if (signal.aborted) return { answer: cancelled(signal), failed: true }
+    if (admission.kind === "refused") return answered({ kind: "refused", refusal: admission.refusal })
+    if (signal.aborted) return cancelled(signal)
     const caller = admission.admitted.caller
     const code = registry()
     const found = toolFor(caller, call)
-    if (found === null && isOpen(code, call)) return doneResult(refused("denied", unfilledWords(call)))
-    if (found === null) return doneResult(refused({ kind: "unknown", closest: closest(call, caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])) }, `no tool is called ${call}`))
+    if (found === null && isOpen(code, call)) return answered(refused("denied", unfilledWords(call)))
+    if (found === null) return answered(refused({ kind: "unknown", closest: closest(call, caller.role === null ? [] : (code.role(caller.role)?.tools ?? [])) }, `no tool is called ${call}`))
     const { tool, toolkit } = found
     const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: tool.onlyReads }, at: nowAt(world.clock), madeBy }
     if (caller.kind === "person") {
       const heard = await checker.check(gated)
-      if (heard.kind === "refused") return doneResult(heard.by === null ? refused("denied", `${call} was refused: ${heard.reason}`) : refusedBy(heard.by, call, heard.reason))
+      if (heard.kind === "refused") return answered(heard.by === null ? refused("denied", `${call} was refused: ${heard.reason}`) : refusedBy(heard.by, call, heard.reason))
       return runTool(opening(caller, madeBy, toolkitStore(toolkit), heard.allowed, toolkit), call, tool, input, signal)
     }
     const judgment = await judged.judge(gated, signal).catch((error: unknown) => {
       if (signal.aborted) return null
       throw error
     })
-    if (judgment === null || signal.aborted) return { answer: cancelled(signal), failed: true }
-    if (judgment.kind === "pending") return doneResult(queued(`the gate to decide ${check}`, "gate"))
-    if (judgment.kind === "refused") return doneResult(judgment.by === null ? refused("denied", `${call} was refused: ${judgment.reason}`) : refusedBy(judgment.by, call, judgment.reason))
+    if (judgment === null || signal.aborted) return cancelled(signal)
+    if (judgment.kind === "pending") return answered(queued(`the gate to decide ${check}`, "gate"))
+    if (judgment.kind === "refused") return answered(judgment.by === null ? refused("denied", `${call} was refused: ${judgment.reason}`) : refusedBy(judgment.by, call, judgment.reason))
     const result = await runTool(opening(caller, madeBy, toolkitStore(toolkit), judgment.allowed, toolkit), call, tool, input, signal)
-    if (caller.kind === "tendy" && caller.who.kind === "tendy" && result.answer.kind !== "refused") owing.made(caller.who.tendy, call)
+    if (caller.kind === "tendy" && caller.who.kind === "tendy" && result.kind === "answered" && result.answer.kind !== "refused") owing.made(caller.who.tendy, call)
     return result
   }
 
@@ -342,18 +344,17 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const stop = new AbortController()
     const startedAt = nowAt(world.clock)
     const signal = AbortSignal.any(from === null ? [life.signal, stop.signal] : [life.signal, stop.signal, from])
-    const settled = through(check, caller, name, input, madeBy, signal).catch((error: unknown): CallResult => {
+    const settled = through(check, caller, name, input, madeBy, signal).catch((error: unknown): Settled => {
       report(`${name} failed in the runtime`, error)
-      return { answer: refused("unreachable", `${name} failed: ${wordsOf(error)}`), failed: true }
+      return unreached(`${name} failed: ${wordsOf(error)}`)
     })
-    const settledAnswer = settled.then((result) => result.answer)
-    live.set(check, { line: { check, caller, call: name, since: startedAt }, stop, settled: settledAnswer })
+    live.set(check, { line: { check, caller, call: name, since: startedAt }, stop, settled: settled.then(settledAnswer) })
     try {
       const result = await settled
       if (caller.who.kind === "tendy" && getTendy(lookup.now(), caller.who.tendy) !== null) {
-        recentCalls.record(caller.who.tendy, { call: name, at: startedAt, outcome: callOutcomeFrom(result.answer, result.failed) })
+        recentCalls.record(caller.who.tendy, { call: name, at: startedAt, outcome: callOutcomeFrom(result) })
       }
-      return result.answer
+      return settledAnswer(result)
     } finally {
       live.delete(check)
     }
@@ -448,7 +449,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const tool = registry().tool(call)
     if (tool === null) return refused({ kind: "unknown", closest: closest(call, Object.keys(registry().toolkit(toolkitOf(call))?.tools ?? {}).map((one) => `${toolkitOf(call)}.${one}`)) }, `no tool is called ${call}`)
     const signal = AbortSignal.any(from === null ? [life.signal] : [life.signal, from])
-    return (await runTool(toolkitHand(over, toolkitOf(call), { kind: "caller" }), call, tool, input, signal)).answer
+    return settledAnswer(await runTool(toolkitHand(over, toolkitOf(call), { kind: "caller" }), call, tool, input, signal))
   }
 
   const roleNow = (tendy: TendyId): RoleId => getTendy(lookup.now(), tendy)?.role ?? UNWORN

@@ -30,7 +30,7 @@ import {
   type View,
   type YourFolder,
 } from "../../protocol/src/index"
-import { inReach, rulingOf, tendiesNamed, type TendyRef } from "./ports"
+import { inReach, rulingOf, settledAnswer, tendiesNamed, type Settled, type TendyRef } from "./ports"
 import { thrownWords as wordsOf, within, type Branch, type MachineId, type Push, type Timers, type World } from "../../world/src/index"
 import { InputShapeRefused, validateToolInput } from "./tool-schema"
 import { done, doneAll, refusal, refused, type Outcome } from "./answers"
@@ -430,34 +430,29 @@ export const openTend = (opening: Opening): Opened => {
 
 export { wordsOf }
 
-export const runToolOutcome = async (opening: Opening, call: CallName, tool: Tool, input: Json): Promise<{ readonly answer: Answer; readonly failed: boolean }> => {
+export const runToolOutcome = async (opening: Opening, call: CallName, tool: Tool, input: Json): Promise<Settled> => {
   const decoded = ((): { readonly kind: "decoded"; readonly input: Json } | { readonly kind: "refused"; readonly answer: Answer } => {
     try {
       return { kind: "decoded", input: validateToolInput(tool.input, input) as Json }
     } catch (error) {
-      if (error instanceof InputShapeRefused) return { kind: "refused", answer: refused("invalid", `${call}: ${error.message}`) }
+      if (error instanceof InputShapeRefused) return { kind: "refused", answer: refused("invalid", error.message) }
       throw error
     }
   })()
-  if (decoded.kind === "refused") return { answer: decoded.answer, failed: false }
+  if (decoded.kind === "refused") return { kind: "answered", answer: decoded.answer }
   const opened = openTend(opening)
-  let failed = false
-  const calling = (async (): Promise<Answer> => tool.call(opened.tend, decoded.input as never))().catch((error: unknown) => {
-    failed = true
-    return refused("unreachable", `${call} failed: ${wordsOf(error)}`)
-  })
+  const calling = (async (): Promise<Answer> => tool.call(opened.tend, decoded.input as never))().then(
+    (answer): Settled => ({ kind: "answered", answer }),
+    (error: unknown): Settled => ({ kind: "failed", refusal: refusal("unreachable", `${call} failed: ${wordsOf(error)}`) }),
+  )
   try {
-    const answer = await within(opening.world.clock, TOOL_DEADLINE_MS, calling, () => {
-      failed = true
-      return refused("unreachable", `${call} did not answer within ${TOOL_DEADLINE_MS / 1000} s`)
-    })
-    return { answer, failed }
+    return await within(opening.world.clock, TOOL_DEADLINE_MS, calling, (): Settled => ({ kind: "failed", refusal: refusal("unreachable", `${call} did not answer within ${TOOL_DEADLINE_MS / 1000} s`) }))
   } finally {
     opened.end()
   }
 }
 
-export const runTool = async (opening: Opening, call: CallName, tool: Tool, input: Json): Promise<Answer> => (await runToolOutcome(opening, call, tool, input)).answer
+export const runTool = async (opening: Opening, call: CallName, tool: Tool, input: Json): Promise<Answer> => settledAnswer(await runToolOutcome(opening, call, tool, input))
 
 export const withTend = async <T>(opening: Opening, work: (tend: Tend) => Promise<T>): Promise<T> => {
   const opened = openTend(opening)

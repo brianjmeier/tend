@@ -1,13 +1,11 @@
 import { at, decodeWith, list, struct, TendyId as TendyIdCodec, text, union, type Json, type TendyId } from "../../../../packages/protocol/src/index"
-import type { CallOutcome, RecentCall } from "../../../../packages/tend/src/ports"
+import { CALLS_PER_TENDY, type CallOutcome, type RecentCall } from "../../../../packages/tend/src/ports"
 import type { Report } from "../scope/task"
 import type { PartKey, Writer } from "../state/index"
 import type { Timers } from "../../../../packages/world/src/index"
 import { partKey } from "./stores"
 
 export const RECENT_CALLS = partKey(["runtime", "calls"])
-
-export const CALLS_PER_TENDY = 20
 
 export const CALL_NAME_MAX_BYTES = 128
 

@@ -238,14 +238,21 @@ export type CallOutcome =
   | { readonly kind: "refused"; readonly why: string }
   | { readonly kind: "failed"; readonly why: string }
 
+export const CALLS_PER_TENDY = 20
+
 export type RecentCall = {
   readonly call: string
   readonly at: At
   readonly outcome: CallOutcome
 }
 
-export const callOutcomeFrom = (answer: Answer, failed: boolean): CallOutcome => {
-  if (failed) return { kind: "failed", why: answer.kind === "refused" ? answer.refusal.why : "the call failed" }
+export type Settled = { readonly kind: "answered"; readonly answer: Answer } | { readonly kind: "failed"; readonly refusal: Refusal }
+
+export const settledAnswer = (settled: Settled): Answer => (settled.kind === "answered" ? settled.answer : { kind: "refused", refusal: settled.refusal })
+
+export const callOutcomeFrom = (settled: Settled): CallOutcome => {
+  if (settled.kind === "failed") return { kind: "failed", why: settled.refusal.why }
+  const { answer } = settled
   if (answer.kind === "done") return { kind: "done" }
   if (answer.kind === "queued") return { kind: "queued", waitsFor: answer.condition.waitsFor }
   return { kind: "refused", why: answer.refusal.why }

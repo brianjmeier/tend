@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test"
 import { TendyId, type Json } from "../../../../packages/protocol/src/index"
 import { fakeWorld, FAKE_START } from "../../../../packages/world/src/fake"
 import { nowAt } from "../../../../packages/world/src/index"
-import type { RecentCall } from "../../../../packages/tend/src/ports"
+import { CALLS_PER_TENDY, type RecentCall } from "../../../../packages/tend/src/ports"
 import { openWriter, type Writer } from "../state/index"
-import { CALL_NAME_MAX_BYTES, CALLS_KEPT_MAX_BYTES, CALLS_PER_TENDY, CALLS_WRITTEN_EVERY_MS, OUTCOME_WORDS_MAX_BYTES, RECENT_CALLS, openRecentCalls } from "./calls"
+import { CALL_NAME_MAX_BYTES, CALLS_KEPT_MAX_BYTES, CALLS_WRITTEN_EVERY_MS, OUTCOME_WORDS_MAX_BYTES, RECENT_CALLS, openRecentCalls } from "./calls"
 
 const encoder = new TextEncoder()
 
