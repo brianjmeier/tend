@@ -25,8 +25,6 @@ import { cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamer
 
 const LEAST_TALL = 420
 
-const UNDER = 40
-
 const DOT_PX = 18
 
 const BARE = "Nothing is drawn on this board yet."
@@ -266,7 +264,7 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
     <div
       ref={ground}
       data-conversation=""
-      style={{ height: room === null ? undefined : Math.max(LEAST_TALL, room - UNDER), backgroundSize: `${dots}px ${dots}px`, backgroundPosition: `${camera.x}px ${camera.y}px` }}
+      style={{ height: room === null ? undefined : Math.max(LEAST_TALL, room), backgroundSize: `${dots}px ${dots}px`, backgroundPosition: `${camera.x}px ${camera.y}px` }}
       className={cx(
         "relative min-w-0 flex-none touch-none overflow-clip bg-[radial-gradient(var(--color-line)_1px,transparent_1px)] select-none",
         room === null && "h-[min(calc(var(--screen-height,100dvh)-220px),880px)]",

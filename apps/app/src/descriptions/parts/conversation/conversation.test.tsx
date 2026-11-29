@@ -70,14 +70,14 @@ test("at any width the Tendy stands in the canvas's corner, and its bubble holds
   expect([canvasOf(view).contains(bubble), within(bubble).getByText(`Talk with ${MOSS_GARDEN}`) !== null]).toEqual([true, true])
 })
 
-test("the canvas takes the room left under it, and follows that room when only the height changes", async () => {
+test("the canvas takes all the room left under it, to the pane's foot, and follows that room when only the height changes", async () => {
   const { view, scroll } = drawnAt(900, fixture())
   scroll.room = 700
   await act(async () => scroll.resize())
   const tall = canvasOf(view).style.height
   scroll.room = 300
   await act(async () => scroll.resize())
-  expect([tall, canvasOf(view).style.height]).toEqual(["660px", "420px"])
+  expect([tall, canvasOf(view).style.height]).toEqual(["700px", "420px"])
 })
 
 test("a description with no Conversation, as Home's, draws no canvas", () => {

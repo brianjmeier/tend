@@ -82,7 +82,7 @@ const SHIPPED_FILLS = "[&_div:has([data-page-header],[data-settings])]:h-full"
 
 const PLACED = cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR)
 
-const GARDEN_BODY = "px-8 pt-0 pb-10 @max-[560px]/shell:px-3.5 @max-[560px]/shell:pb-7"
+const GARDEN_BODY = "px-8 pt-0 pb-10 @max-[560px]/shell:px-3.5 @max-[560px]/shell:pb-7 has-[[data-conversation]]:!px-0 has-[[data-conversation]]:!pb-0 has-[[data-conversation]]:[&_[data-garden-strip]]:mx-8 @max-[560px]/shell:has-[[data-conversation]]:[&_[data-garden-strip]]:mx-3.5"
 
 function Gone({ label, archived, onAct }: { readonly label: string; readonly archived: boolean; readonly onAct: Acts }) {
   if (!archived)

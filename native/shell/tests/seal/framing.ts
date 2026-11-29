@@ -552,7 +552,11 @@ const measureGardenEdges = async (): Promise<readonly string[]> => {
       document.body.append(holder)
       const root = drawnInto(holder, createElement(WindowGiven, { window: WINDOW, children: createElement(EdgedShell, { tab }) }))
       await settled(ROUNDS, () => holder.querySelector(tab === "home" ? "[data-home-says]" : "[data-conversation]") !== null)
-      await nextTask()
+      await settled(ROUNDS, () => {
+        const drawnGround = holder.querySelector<HTMLElement>("[data-conversation]")?.getBoundingClientRect()
+        const drawnPanel = holder.querySelector<HTMLElement>('[role="tabpanel"]')?.getBoundingClientRect()
+        return tab === "home" || (drawnGround !== undefined && drawnPanel !== undefined && Math.abs(drawnGround.bottom - drawnPanel.bottom) <= 1)
+      })
       const panel = holder.querySelector<HTMLElement>('[role="tabpanel"]')
       const edge = panel?.getBoundingClientRect()
       if (edge === undefined) found.push(`${where}: no pane was drawn`)
