@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-29: filed from the first real fork on Pi and on Claude Code (the check of AFTER-03).
 2026-11-29: built on brian/night-settle: a start no card can take now says its cause: the fence only when the fence refused, no card serving the Models map's model (by its listed name, pointing at "Models served…" on the card or the Models map), or both, each naming its cards.
+2026-11-29: review fixes: a card the fence refuses is named in the fence part even when it also serves no asked-for model, and the words then say the fence must change too; "tick it under Models served…" is said only as "if the card's program lists it", else add a card of a program that does or change the Models map; a model no kept catalog lists is named by its id with "which no program lists now".
