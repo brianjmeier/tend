@@ -244,11 +244,6 @@ export type RecentCall = {
   readonly outcome: CallOutcome
 }
 
-export const visibleEntry = (roster: Roster, caller: Caller, tendy: TendyId): RosterEntry | null => {
-  const listed = caller.kind === "supervisor" ? coveredFor(roster, caller) : inReach(roster, caller.who)
-  return listed.find((entry) => entry.id === tendy) ?? null
-}
-
 export const callOutcomeFrom = (answer: Answer, failed: boolean): CallOutcome => {
   if (failed) return { kind: "failed", why: answer.kind === "refused" ? answer.refusal.why : "the call failed" }
   if (answer.kind === "done") return { kind: "done" }

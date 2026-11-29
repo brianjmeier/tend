@@ -17,7 +17,6 @@ import {
   tendyCaller,
   toolkitCaller,
   unheardWords,
-  visibleEntry,
   weigh,
   callOutcomeFrom,
   type Admit,
@@ -560,8 +559,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     told: (tendy) => told(tendy),
     refused: (tend) => refusedSeen(judged.refusals(), seenBy(lookup.now(), tend.caller.who)),
     calls: (tend, tendy): CallsRead => {
-      const entry = visibleEntry(lookup.now(), tend.caller, tendy)
-      if (entry === null) return { kind: "refused", why: unseenCallsWords(tendy) }
+      const entry = getTendy(lookup.now(), tendy)
+      if (entry === null || !reaches(lookup.now(), tend.caller.who, tendy)) return { kind: "refused", why: unseenCallsWords(tendy) }
       if (entry.machine !== machine) return { kind: "refused", why: awayCallsWords(entry, machine) }
       return { kind: "calls", calls: recentCalls.of(tendy) }
     },
