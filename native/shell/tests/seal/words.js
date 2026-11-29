@@ -66,6 +66,8 @@ const APP_WORDS = `<body style="margin: 0">${DRAWING}<a id="go" href="${NET}/wor
 const SELECTED_WEB = "https://example.invalid/words-selected-web"
 const SELECTED_LINKS = [["web", SELECTED_WEB], ["tauri", "tauri://localhost/seal/words-selected-tauri"], ["file", "file:///etc/hosts"], ["relative", "words-selected-relative"]]
 const APP_LINKS = `<body style="margin: 0">${SELECTED_LINKS.map(([id, href]) => `<a id="${id}" href="${href}" style="display: block; height: 20px">${id}</a>`).join("")}</body>`
+const SPOT_WEB = "https://example.invalid/words-spot-web"
+const APP_SPOT = `<body style="margin: 0"><a id="web" href="${SPOT_WEB}" style="display: block; width: 700px; height: 100px">web</a></body>`
 const APP_WIDE = `<body style="margin: 0"><div style="width: ${PAGE.most.width}px; height: 100px"></div></body>`
 const APP_HUGE = `<body style="margin: 0"><div style="width: 2000px; height: 9000px"></div></body>`
 const APP_SCRIPTED = `<body style="margin: 0">${DRAWING}<script>setTimeout(() => { const more = document.createElement("div"); more.style.height = "${PAGE.grown}px"; document.body.append(more) }, 400)</script></body>`
@@ -124,6 +126,30 @@ const appFramed = async () => {
   })()
   appRow("words-app-links", "no link pressed in a selected words frame moves the frame or the top window", linksAt.startsWith("about:srcdoc") && location.pathname === "/seal/top.html", `the frame is at ${linksAt}; the top window is at ${location.href}`)
   linksDrawn.remove()
+  const spotDrawn = await tendFraming.drawPage({ kind: "html", html: APP_SPOT }, "words-app-spot")
+  const spotFrame = spotDrawn.frame
+  wordsFrames["words-app-spot"] = spotFrame
+  await changed(spotFrame, PAGE.unmeasured)
+  spotDrawn.card.click()
+  await settle(300)
+  const pressAt = (x, y) => {
+    const under = document.elementFromPoint(x, y)
+    under?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: 1, view: window }))
+    return under
+  }
+  const commentPress = spotDrawn.card.querySelector('[data-card-bar] button[aria-label^="Comment on"]')
+  commentPress?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, view: window }))
+  await settle(300)
+  const spotBox = spotFrame.getBoundingClientRect()
+  const aimed = pressAt(spotBox.left + 60, spotBox.top + 60)
+  await settle(WORDS_SETTLE_MS)
+  const pin = spotDrawn.card.querySelector("[data-spot-pin]")
+  const pinBox = pin?.getBoundingClientRect()
+  const pinned = pinBox === undefined ? null : pressAt(pinBox.left + pinBox.width / 2, pinBox.top + pinBox.height / 2)
+  await settle(WORDS_SETTLE_MS)
+  const overLink = pinBox !== undefined && pinBox.top + pinBox.height / 2 > spotBox.top && pinBox.top + pinBox.height / 2 < spotBox.top + 100
+  appRow("words-app-spot", "after Comment on a selected words page, a press over a web link places the comment's pin and opens nothing, and a press on that pin over the link opens nothing", commentPress !== null && aimed?.hasAttribute("data-spot-layer") === true && pin !== null && pinned === pin && overLink && spotDrawn.opened.length === 0, `Comment was ${commentPress === null ? "not on the bar" : "pressed"}; the spot's press hit ${aimed?.tagName ?? "nothing"}${aimed?.hasAttribute("data-spot-layer") ? " (the clear layer)" : ""}; ${pin === null ? "no pin stood" : `the pin stood at ${Math.round(pinBox.left)},${Math.round(pinBox.top)} and its press hit ${pinned === pin ? "the pin" : (pinned?.tagName ?? "nothing")}`}; the app's opener was given ${spotDrawn.opened.length === 0 ? "nothing" : spotDrawn.opened.join(", ")}`)
+  spotDrawn.remove()
   const wideDrawn = await tendFraming.drawPage({ kind: "html", html: APP_WIDE }, "words-app-wide")
   const wide = wideDrawn.frame
   wordsFrames["words-app-wide"] = wide
