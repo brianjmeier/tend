@@ -790,7 +790,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const readCalls = (tend: Tend, tendy: TendyId): CallsRead => {
     const entry = getTendy(roster.roster(), tendy)
     if (entry === null || !reaches(roster.roster(), tend.caller.who, tendy)) return { kind: "refused", why: unseenCallsWords(tendy) }
-    if (entry.machine !== tend.machine) return { kind: "refused", why: awayCallsWords(entry, tend.machine) }
+    if (entry.machine !== tend.machine) return { kind: "refused", why: awayCallsWords(entry, tend.machine, getTendy(roster.roster(), HOME)?.machine ?? null) }
     return { kind: "calls", calls: recentCalls.get(tendy) ?? [] }
   }
 

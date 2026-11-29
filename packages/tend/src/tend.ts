@@ -3,6 +3,7 @@ import {
   decodeEdit,
   decodeWith,
   idRefusalWords,
+  machineWordsOf,
   PageId,
   RegionId,
   RoleId,
@@ -72,7 +73,7 @@ export const unseenBoardWords = (tendy: TendyId): string => `${tendy} is no Tend
 
 export const unseenCallsWords = (tendy: TendyId): string => `${tendy} is no Tendy you can see, so its calls are not read: name one garden.peers lists, or yourself`
 
-export const awayCallsWords = (entry: RosterEntry, here: MachineId): string => `${entry.name} (${entry.id}) runs on ${entry.machine}, not ${here}, so its calls are not read here`
+export const awayCallsWords = (entry: RosterEntry, here: MachineId, homeOn: MachineId | null): string => `${entry.name} runs on ${machineWordsOf(homeOn, entry.machine)}, not ${machineWordsOf(homeOn, here)}, so its calls are not read here`
 
 export type CodeHere = { readonly sdk: string; readonly yours: YourFolder }
 
