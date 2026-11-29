@@ -1,6 +1,7 @@
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
+import { useState } from "react"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { Effort, ModelId, ProgramName, RoleId, TendyId, type Json, type PickEntry } from "../../../../packages/protocol/src/index"
@@ -95,7 +96,7 @@ const sized = (sizes: Sizes): FakeMeasure =>
 
 const AS_ESTIMATED: Sizes = { wide: 640, cardTall: () => 104, words: ESTIMATED }
 
-const hostedWith = (maps: readonly KeptMap[], answer: Notice | null, measure: FakeMeasure) => {
+const hostedBy = (maps: readonly KeptMap[], answer: (writes: Writes) => Promise<Notice | null>, measure: FakeMeasure) => {
   const writes: Writes = []
   const view = renderOnTheMac(
     <TimersContext.Provider value={manualClock(0)}>
@@ -106,12 +107,33 @@ const hostedWith = (maps: readonly KeptMap[], answer: Notice | null, measure: Fa
         measure={measure}
         write={async (own) => {
           writes.push(own)
-          return answer
+          return answer(writes)
         }}
       />
     </TimersContext.Provider>,
   )
   return { view, writes }
+}
+
+const hostedWith = (maps: readonly KeptMap[], answer: Notice | null, measure: FakeMeasure) => hostedBy(maps, async () => answer, measure)
+
+function FedBack({ first, writes }: { readonly first: readonly KeptMap[]; readonly writes: Writes }) {
+  const [maps, setMaps] = useState(first)
+  return (
+    <TimersContext.Provider value={manualClock(0)}>
+      <FallbackMaps
+        maps={maps}
+        offers={OFFERS}
+        picker={pickerHost(0, heldRecents([], []))}
+        measure={sized(AS_ESTIMATED)}
+        write={async (own) => {
+          writes.push(own)
+          setMaps(kept(...own))
+          return null
+        }}
+      />
+    </TimersContext.Provider>
+  )
 }
 
 const hosted = async (...values: readonly unknown[]) => {
@@ -327,6 +349,38 @@ describe("a model card", () => {
     await press(within(view.getByRole("dialog", { name: "Change The program's default · medium" })).getByRole("option", { name: "Oak" }))
     expect((last(writes)?.[0]?.["cards"] as readonly Json[] | undefined)?.[1]).toEqual({ ...PICKED.cards[1], target: model("oak"), effort: null })
   })
+
+  test("a model press the daemon refuses closes Change… and says the refusal on the map", async () => {
+    const { view } = hostedWith(kept(CAREFUL), { tone: "error", words: "The daemon could not keep the map" }, sized(AS_ESTIMATED))
+    await waitFor(() => expect(document.querySelector("[data-fallback-map]")).not.toBeNull())
+    await fromMenu(card(mapRow("models", "careful"), N), "Change…")
+    await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "Oak" }))
+    expect([document.querySelector('[role="dialog"]') === null, mapRow("models", "careful").querySelector('[role="alert"]')?.textContent ?? null]).toEqual([true, "The daemon could not keep the map"])
+  })
+
+  test("a refusal answering a model press that lands after the level press's answer is not said over it", async () => {
+    const first = Promise.withResolvers<Notice | null>()
+    const { view } = hostedBy(kept(CAREFUL), async (writes) => (writes.length === 1 ? first.promise : null), sized(AS_ESTIMATED))
+    await waitFor(() => expect(document.querySelector("[data-fallback-map]")).not.toBeNull())
+    await fromMenu(card(mapRow("models", "careful"), N), "Change…")
+    await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "Oak" }))
+    await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "low" }))
+    await act(async () => {
+      first.resolve({ tone: "error", words: "The daemon could not keep the map" })
+      await frame()
+    })
+    expect(within(mapRow("models", "careful")).queryByRole("alert")).toBeNull()
+  })
+
+  test("a model that applied stays applied when the level pressed after it is refused: the card reads the model at its own effort and the refusal is said on the map", async () => {
+    const writes: Writes = []
+    const view = renderOnTheMac(<FedBack first={kept(CAREFUL)} writes={writes} />)
+    await waitFor(() => expect(document.querySelector("[data-fallback-map]")).not.toBeNull())
+    await fromMenu(card(mapRow("models", "careful"), N), "Change…")
+    await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "Oak" }))
+    await press(within(view.getByRole("dialog", { name: "Change Oak · default effort" })).getByRole("option", { name: "high" }))
+    expect([cards(mapRow("models", "careful")).includes("Oak · default effort"), view.queryByRole("dialog"), within(mapRow("models", "careful")).getByRole("alert").textContent, writes.length]).toEqual([true, null, `${M} is already a card on careful`, 1])
+  })
 })
 
 describe("a line", () => {
@@ -533,7 +587,7 @@ describe("what the editor offers", () => {
     ])
   })
 
-  test("a model and effort another card already has is said by its words and nothing is written", async () => {
+  test("a model pressed and then a level another card already has: the model is written at its own effort, and the level is said by its words and not written", async () => {
     const { view, writes } = await hosted(CAREFUL)
     await fromMenu(card(mapRow("models", "careful"), N), "Change…")
     await press(within(view.getByRole("dialog", { name: `Change ${N}` })).getByRole("option", { name: "Oak" }))
