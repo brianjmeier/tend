@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react"
 
-import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, longMessageOf, NO_EDITS, onWords, receiptIn, TendyId, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type CommentAbout, type On, type OpenItem, type PageId, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, longMessageOf, NO_EDITS, onWords, receiptIn, roleNameOf, TendyId, type CardNaming, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type CommentAbout, type On, type OpenItem, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import { routeWords } from "../composer/composer"
 import { ProgramMark } from "../kit/program-mark"
 import { cx, Icon, type IconName } from "../kit/icons"
@@ -130,10 +130,12 @@ const CARD_AS_A_WHOLE = "The card as a whole"
 
 const aboutPlaceWords = (about: CommentAbout): string => (about.kind === "page" ? placeWords(about.on) : CARD_AS_A_WHOLE)
 
-const aboutName = (about: CommentAbout, named: (page: PageId) => string): string => {
-  if (about.kind === "page") return named(about.page)
-  if (about.kind === "ask") return "an ask"
-  return about.kind === "part" ? about.name : "a region of the board"
+const UNNAMED: CardNaming = { page: (page) => page, region: roleNameOf, ask: () => null }
+
+const aboutName = (about: CommentAbout, named: CardNaming): string => {
+  if (about.kind === "page") return named.page(about.page)
+  if (about.kind === "ask") return named.ask(about.ask)?.question ?? "an ask"
+  return about.kind === "part" ? about.name : named.region(about.region)
 }
 
 function Place({ thread }: { readonly thread: ThreadAbout }) {
@@ -176,7 +178,7 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
       </Press>
     ) : null
   const places = useContext(PlacesContext)
-  const named = (page: PageId): string => (places === null ? page : places.named.page(page))
+  const named: CardNaming = places === null ? UNNAMED : places.named
   const shown = aboutKept(from, about)
   switch (shown.kind) {
     case "nothing":
@@ -210,7 +212,7 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
       )
     case "page":
       return (
-        <FoldedTurn icon="inbox" verb="Written by the script of the page" party={<PageName pages={[named(shown.page)]} />} gist={gistOf(words)} word={word} action={action} open={open} onToggle={toggle}>
+        <FoldedTurn icon="inbox" verb="Written by the script of the page" party={<PageName pages={[named.page(shown.page)]} />} gist={gistOf(words)} word={word} action={action} open={open} onToggle={toggle}>
           <p className="my-1 whitespace-pre-wrap text-ui text-ink [overflow-wrap:anywhere]" data-letter-page="">
             {words}
           </p>
