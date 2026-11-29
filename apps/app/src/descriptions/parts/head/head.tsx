@@ -16,7 +16,6 @@ import { Head } from "../../../../../../packages/kit/src/parts/head/head"
 import { machineWords } from "../../../../../../packages/view/src/machines"
 import { repositoryLineOf } from "../../../../../../packages/view/src/repository"
 import { useOffered } from "../../../kit/offered"
-import { useCorner } from "../../corner"
 import { RoleChip } from "../../../kit/role-chip"
 import { Reading, tendyIn, whoIn, type Live } from "../../live"
 import { Icon } from "../../../kit/icons"
@@ -29,13 +28,9 @@ import { HEAD_SPOT, NamePress } from "../../name-in-place"
 const NOT_HERE = { words: "The garden in view is not here.", id: null }
 
 export function PageHead({ title }: { readonly title: ReactNode }) {
-  const corner = useCorner()
   return (
     <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
       <h1 className="m-0 min-w-0 text-garden-title text-ink [overflow-wrap:anywhere]">{title}</h1>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span data-head-corner="" ref={corner === null ? undefined : corner.place} className="contents" />
-      </div>
     </header>
   )
 }
@@ -97,7 +92,6 @@ const START_OVER = "Start over"
 const ARCHIVE = "Archive"
 
 function Strip({ live, children, beside, cluster }: { readonly live: Live; readonly children: ReactNode; readonly beside: ReactNode; readonly cluster: ReactNode }) {
-  const corner = useCorner()
   return (
     <header data-garden-strip="" className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
       <OutPress word={OUT} live={live} />
@@ -105,7 +99,6 @@ function Strip({ live, children, beside, cluster }: { readonly live: Live; reado
       {children}
       <span className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
         {beside}
-        <span data-head-corner="" ref={corner === null ? undefined : corner.place} className="contents" />
         {cluster}
       </span>
     </header>

@@ -19,8 +19,8 @@ describe("a page whose scripts run", () => {
     expect(decodeWith(mailAbout, { kind: "page", page: "plan", region: "canvas" })).toEqual({ kind: "decoded", value: { kind: "page", page: "plan", region: "canvas" } } as never)
   })
 
-  test("is framed by one contract: a page without scripts runs nothing, a scripted page only its own inline scripts, and neither reaches the network", () => {
-    expect([PAGE_CONTRACT.words.sandbox, PAGE_CONTRACT.scripted.sandbox, PAGE_CONTRACT.target]).toEqual(["", "allow-scripts", "_blank"])
+  test("is framed by one contract: a page without scripts runs nothing and is read by the app from outside, a scripted page only its own inline scripts, never both, and neither reaches the network", () => {
+    expect([PAGE_CONTRACT.words.sandbox, PAGE_CONTRACT.scripted.sandbox, PAGE_CONTRACT.target]).toEqual(["allow-same-origin", "allow-scripts", "_blank"])
     expect([PAGE_CONTRACT.words.policy.includes("script-src"), PAGE_CONTRACT.scripted.policy.includes("script-src 'unsafe-inline'"), [PAGE_CONTRACT.words.policy, PAGE_CONTRACT.scripted.policy].some((policy) => /https?:|\*|'self'|nonce-/.test(policy))]).toEqual([false, true, false])
   })
 

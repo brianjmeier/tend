@@ -245,21 +245,21 @@ describe("a page refused while Tend could not be reached", () => {
   })
 })
 
-describe("an html page on a canvas, whose frame runs edge to edge", () => {
+describe("an html page on a canvas, in its card", () => {
   const CHART = PageId.spelled("chart")
   const htmlCanvas = (frames: () => Frame) => {
     const client = fakeClient({ live: [], reachable: true, script: { "boards.page": () => frames() }, stream: [] })
     const Canvas = RENDERS.canvas
     const { view } = drawnWith(
       <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={[{ tendy: OTTER, page: CHART, format: "html", revision: 1 }]} now={FIXTURE_NOW}>
-        <Canvas title={null} view={{ tendy: OTTER, drawn: { by: "Willow", maker: "Willow", line: "Drawn by Willow just now.", drawing: { kind: "page", tendy: OTTER, page: CHART, format: "html", revision: 1, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } } }} />
+        <Canvas title={null} view={{ tendy: OTTER, drawn: { by: "Willow", maker: "Willow", line: "Willow drew this · just now", drawing: { kind: "page", tendy: OTTER, page: CHART, format: "html", revision: 1, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } } }} />
       </CommentsGiven>,
     )
     return { client, view }
   }
-  const inset = (element: Element): boolean => element.closest(".px-4") !== null
+  const inset = (element: Element): boolean => element.closest("[data-drawing-card]") !== null
 
-  test("keeps the loader, the refusal line and what sits over the frame inside the bar's own inset, and the frame outside it", async () => {
+  test("keeps the loader, the refusal line, what sits over the frame and the frame itself inside the one card", async () => {
     let now = failed(404, "unknown", 'Willow does not show a page "chart" now')
     const { client, view } = htmlCanvas(() => now)
     const release = client.holds()
@@ -276,7 +276,7 @@ describe("an html page on a canvas, whose frame runs edge to edge", () => {
     })
     fireEvent.click(within(view.container).getByRole("button", { name: "Comment" }))
     const composer = within(view.container).getByRole("textbox", { name: "Comment" })
-    expect([loading, refused, inset(composer), inset(frame)]).toEqual([true, true, true, false])
+    expect([loading, refused, inset(composer), inset(frame)]).toEqual([true, true, true, true])
   })
 })
 

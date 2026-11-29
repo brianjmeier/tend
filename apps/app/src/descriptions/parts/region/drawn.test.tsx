@@ -59,7 +59,7 @@ const words: View = { kind: "stack", items: [{ kind: "heading", text: "Retries",
 describe("Region of a drawing", () => {
   test("keeps its title and who drew it over a view, and shows the view's words", () => {
     const { view } = drawnLiveAt(PLAN, drawing(words, BY_MOSS), MOSS)
-    expect(view.container.querySelector("header")!.textContent).toBe("PlanDrawn by Moss 12m ago.")
+    expect(view.container.querySelector("header")!.textContent).toBe("Plan · Moss drew this · 12m ago")
     expect([view.container.querySelector("[data-drawn] h4")!.textContent, view.container.querySelector("[data-drawn] [data-prose]")!.textContent]).toEqual(["Retries", "Retries back off."])
   })
 
@@ -69,18 +69,26 @@ describe("Region of a drawing", () => {
       cleanup()
       return text
     }
-    expect([headerOf({ kind: "toolkit", toolkit: ToolkitId.spelled("presses") }), headerOf({ kind: "unknown" })]).toEqual(["PlanDrawn by the presses toolkit 12m ago.", "PlanDrawn 12m ago."])
+    expect([headerOf({ kind: "toolkit", toolkit: ToolkitId.spelled("presses") }), headerOf({ kind: "unknown" })]).toEqual(["Plan · The presses toolkit drew this · 12m ago", "Plan · Drawn 12m ago"])
   })
 
   test("says when the Tendy that drew it has ended", () => {
     const { view } = drawnLiveAt(PLAN, drawing(words, { kind: "tendy", tendy: TendyId.spelled("t-gone-sage") }), MOSS)
-    expect(view.container.querySelector("header")!.textContent).toBe("PlanDrawn 12m ago. The Tendy that drew it has ended.")
+    expect(view.container.querySelector("header")!.textContent).toBe("Plan · Drawn 12m ago. The Tendy that drew it has ended.")
   })
 
-  test("a drawing kept before its time was kept says so, and makes up no time", () => {
+  test("a drawing kept before its time was kept says only who drew it, and nothing about a time", () => {
     const data = drawing(words, BY_MOSS)
     const { view } = drawnLiveAt(PLAN, { ...data, drawn: data.drawn.map((one) => (one.region === "plan" ? { ...one, at: null } : one)) }, MOSS)
-    expect(view.container.querySelector("header")!.textContent).toBe("PlanDrawn by Moss at a time Tend did not keep.")
+    expect(view.container.querySelector("header")!.textContent).toBe("Plan · Moss drew this")
+  })
+
+  test("sits in a card of the kit's look, as wide as its drawing up to 720 pixels, its head one line in the UI font naming the region and who drew it", () => {
+    const { view } = drawnLiveAt(PLAN, drawing(words, BY_MOSS), MOSS)
+    const card = view.container.querySelector("[data-drawing-card]")!
+    const head = card.querySelector("header")!
+    const classes = card.className.split(" ")
+    expect([["rounded-card", "border", "border-line", "bg-card", "w-fit", "max-w-[720px]"].filter((one) => classes.includes(one)), card.contains(view.container.querySelector("[data-drawn]")), head.textContent, view.container.querySelector(".font-mono")]).toEqual([["rounded-card", "border", "border-line", "bg-card", "w-fit", "max-w-[720px]"], true, "Plan · Moss drew this · 12m ago", null])
   })
 })
 

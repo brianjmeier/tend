@@ -255,9 +255,12 @@ const whenWords = (at: At | null, now: number): string => {
 
 export const standingOf = (standing: Standing, now: number): string => (standing.kind === "set" ? `${standing.line} · ${whenWords(standing.at, now)}` : "")
 
+const ENDED = "The Tendy that drew it has ended."
+
 const drawnLineOf = (maker: string | null, ended: boolean, at: At | null, now: number): string => {
-  const drawn = `Drawn${maker === null ? "" : ` by ${maker}`} ${whenWords(at, now)}.`
-  return ended ? `${drawn} The Tendy that drew it has ended.` : drawn
+  const when = at === null ? [] : [whenWords(at, now)]
+  const who = maker === null ? when.map((one) => `Drawn ${one}`) : [`${maker} drew this`, ...when]
+  return capital([who.join(" · "), ...(ended ? [ENDED] : [])].filter((one) => one !== "").join(". "))
 }
 
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)

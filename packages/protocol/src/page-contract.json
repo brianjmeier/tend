@@ -1,7 +1,7 @@
 {
   "target": "_blank",
   "words": {
-    "sandbox": "",
+    "sandbox": "allow-same-origin",
     "policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
   },
   "scripted": {

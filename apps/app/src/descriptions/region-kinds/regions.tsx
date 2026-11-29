@@ -850,61 +850,56 @@ function PageShown({ maker, drawing, bar }: { readonly maker: string | null; rea
   )
 }
 
+const UNHELD = "The page's words have not arrived."
+
 function NotPaged({ view, drawing }: { readonly view: DrawingView; readonly drawing: Exclude<Drawing, PageDrawing> }) {
   if (drawing.kind === "view") return <DrawnPieces key={JSON.stringify(drawing.pieces)} by={view.by} pieces={drawing.pieces} on={drawing.on} />
-  return <Quiet words={`The page ${drawing.page} was put here${view.maker === null ? "" : ` by ${view.maker}`}, but its words have not arrived.`} />
+  return <Quiet words={UNHELD} />
 }
 
-const drawnLine = (line: string) => <span className={cx(FACT, "[overflow-wrap:anywhere]")}>{line}</span>
+const CARD = "box-content flex w-fit min-w-0 max-w-[720px] flex-col gap-2 rounded-card border border-line bg-card p-3"
 
-const pageBar: PageBar = (end, under) => (
-  <>
-    <header className="mb-1 flex h-7 flex-none items-center gap-2">
+const nameOf = (title: string | null, drawing: Drawing): string => {
+  const titled = title === null ? "" : title.trim()
+  if (titled !== "") return titled
+  return drawing.kind === "view" ? drawing.on.region : drawing.page
+}
+
+function CardHead({ name, line, end }: { readonly name: string; readonly line: string; readonly end: ReactNode }) {
+  return (
+    <header className="flex min-h-7 min-w-0 flex-none flex-wrap items-center gap-2 text-meta text-muted">
+      <div className="min-w-0 [overflow-wrap:anywhere]">
+        <h3 className="m-0 inline text-meta font-semibold text-ink">{name}</h3>
+        {line === "" ? null : ` · ${line}`}
+      </div>
       <span className="flex-1" />
       {end}
     </header>
-    {under}
-  </>
-)
-
-function Drawn({ title, view }: { readonly title: string | null; readonly view: DrawingView }) {
-  const drawing = view.drawing
-  if (drawing.kind !== "page")
-    return (
-      <>
-        <RegionHeading title={title} count={null} said={null} voice="quiet" end={drawnLine(view.line)} />
-        <NotPaged view={view} drawing={drawing} />
-      </>
-    )
-  const bar: PageBar = (end, under) =>
-    title === null ? (
-      pageBar(
-        <>
-          {drawnLine(view.line)}
-          {end}
-        </>,
-        under,
-      )
-    ) : (
-      <>
-        <RegionHeading
-          title={title}
-          count={null}
-          said={null}
-          voice="quiet"
-          end={
-            <>
-              {drawnLine(view.line)}
-              {end}
-            </>
-          }
-        />
-        {under}
-      </>
-    )
-  return <PageShown maker={view.maker} drawing={drawing} bar={bar} />
+  )
 }
 
+function DrawingCard({ title, view }: { readonly title: string | null; readonly view: DrawingView }) {
+  const drawing = view.drawing
+  const name = nameOf(title, drawing)
+  const bar: PageBar = (end, under) => (
+    <>
+      <CardHead name={name} line={view.line} end={end} />
+      {under}
+    </>
+  )
+  return (
+    <article data-drawing-card="" className={CARD}>
+      {drawing.kind === "page" ? (
+        <PageShown maker={view.maker} drawing={drawing} bar={bar} />
+      ) : (
+        <>
+          {bar(null, null)}
+          <NotPaged view={view} drawing={drawing} />
+        </>
+      )}
+    </article>
+  )
+}
 
 function Conversation() {
   return null
@@ -912,38 +907,15 @@ function Conversation() {
 
 const NO_CANVAS = "Nothing is drawn on this canvas yet."
 
-function Canvas({ view }: { readonly view: CanvasView }) {
-  return <CanvasShown view={view} bar={pageBar} padded />
+function Canvas({ title, view }: { readonly title: string | null; readonly view: CanvasView }) {
+  return <CanvasShown title={title} view={view} padded />
 }
 
-export function CanvasShown({ view, bar, padded }: { readonly view: CanvasView; readonly bar: PageBar; readonly padded: boolean }) {
-  const drawn = view.drawn
-  if (drawn === null) return <p className="m-0 text-meta text-muted">{NO_CANVAS}</p>
-  const drawing = drawn.drawing
-  const lined: PageBar = (end, under) =>
-    bar(
-      <>
-        {drawnLine(drawn.line)}
-        {end}
-      </>,
-      under,
-    )
-  if (drawing.kind === "page" && drawing.format !== "markdown")
-    return (
-      <div className="relative flex min-h-[420px] flex-1 flex-col" data-canvas={view.tendy}>
-        <PageShown maker={drawn.maker} drawing={drawing} bar={(end, under) => <div className={padded ? "px-4 pt-2" : ""}>{lined(end, under)}</div>} />
-      </div>
-    )
-  if (drawing.kind === "page")
-    return (
-      <div className={cx("relative flex min-h-[420px] flex-1 flex-col", padded ? "px-6 py-5" : "")} data-canvas={view.tendy}>
-        <PageShown maker={drawn.maker} drawing={drawing} bar={lined} />
-      </div>
-    )
+export function CanvasShown({ title, view, padded }: { readonly title: string | null; readonly view: CanvasView; readonly padded: boolean }) {
+  if (view.drawn === null) return <p className="m-0 text-meta text-muted">{NO_CANVAS}</p>
   return (
-    <div className={cx("relative flex min-h-[420px] flex-1 flex-col", padded ? "px-6 py-5" : "")} data-canvas={view.tendy}>
-      {drawing.kind === "view" ? <div className="mb-2 flex">{drawnLine(drawn.line)}</div> : null}
-      <NotPaged view={drawn} drawing={drawing} />
+    <div className={cx("relative flex min-w-0 flex-col", padded ? "px-6 py-5" : "")} data-canvas={view.tendy}>
+      <DrawingCard title={title} view={view.drawn} />
     </div>
   )
 }
@@ -960,7 +932,7 @@ export const RENDERS: Renders = {
   gardens: Gardens,
   "bound-list": BoundList,
   "always-running": AlwaysRunning,
-  drawn: Drawn,
+  drawn: DrawingCard,
   conversation: Conversation,
   canvas: Canvas,
   holds: Holds,

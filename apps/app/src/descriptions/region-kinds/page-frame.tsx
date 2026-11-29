@@ -1,8 +1,10 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 
 import type { PageBody, Press } from "../../../../../packages/protocol/src/index"
 import { presser, type PressedOn, type PressShown } from "../../../../../packages/view/src/index"
-import { asksOf, scriptedFraming, windowNonce, wordsFraming, type Asked, type PageAnswer } from "./framing"
+import { asksOf, scriptedFraming, sizeOf, windowNonce, wordsFraming, type Asked, type PageAnswer } from "./framing"
+import type { Size } from "../../kit/measure"
+import { useScroll } from "../../transcript/scroll"
 import { Press as PressButton } from "../../kit/primitives"
 import { useTimers } from "../../kit/timers"
 import type { TellAnswer } from "../acts"
@@ -18,7 +20,39 @@ export const RUN_ANYWAY = "Run it anyway"
 
 export const unkeptWords = (why: string): string => `Tend could not keep a note that this page is starting, so if its script stops the app it runs again when the app opens: ${why}`
 
-const FRAME = "block min-h-[160px] w-full flex-1 border-0"
+const FRAME = "block max-w-full flex-none border-0"
+
+const WORDS_FRAME = `${FRAME} pointer-events-none`
+
+const FRAME_MOST: Size = { width: 720, height: 4000 }
+
+const UNMEASURED: Size = { width: FRAME_MOST.width, height: 160 }
+
+const grownTo = (was: Size | null, read: Size): Size | null => {
+  const seen = { width: Math.min(Math.ceil(read.width), FRAME_MOST.width), height: Math.min(Math.ceil(read.height), FRAME_MOST.height) }
+  if (seen.width <= 0 || seen.height <= 0) return was
+  if (was === null) return seen
+  if (seen.width <= was.width && seen.height <= was.height) return was
+  return { width: Math.max(was.width, seen.width), height: Math.max(was.height, seen.height) }
+}
+
+const boxOf = (size: Size): CSSProperties => ({ width: `${size.width}px`, height: `${size.height}px` })
+
+type Held = { readonly html: string; readonly size: Size }
+
+const useFrameSize = (html: string): { readonly box: CSSProperties; readonly read: (size: Size) => void } => {
+  const [held, setHeld] = useState<Held | null>(null)
+  const read = useCallback(
+    (size: Size) =>
+      setHeld((was) => {
+        const before = was !== null && was.html === html ? was.size : null
+        const next = grownTo(before, size)
+        return next === before || next === null ? was : { html, size: next }
+      }),
+    [html],
+  )
+  return { box: boxOf(held === null ? UNMEASURED : held.size), read }
+}
 
 export const NO_NONCE = "This page's scripts do not run here: this window gives Tend no nonce to run them under, so it shows the page's words only."
 
@@ -103,6 +137,7 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
   const [told, setTold] = useState<Told>({ kind: "none" })
   const telling = useRef(false)
   const framing = useMemo(() => scriptedFraming(body.html, nonce, new window.DOMParser()), [body.html, nonce])
+  const { box, read } = useFrameSize(body.html)
   const shown: readonly PressShown[] = useMemo(() => {
     const showing = presser()
     return body.presses.map(showing)
@@ -131,13 +166,15 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
     const heard = (event: MessageEvent): void => {
       const from = frame.current?.contentWindow ?? null
       if (from === null || event.source !== from) return
+      const size = sizeOf(event.data)
+      if (size !== null) return read(size)
       const asks = asksOf(event.data)
       if (asks === null) return
       void handled(asks.asked).then((refused) => answered(from, asks.id, refused))
     }
     window.addEventListener("message", heard)
     return () => window.removeEventListener("message", heard)
-  }, [body, on.board, on.region])
+  }, [body, on.board, on.region, read])
 
   const reaches = body.presses.length > 0 || body.tells
   const cards = asked.flatMap((at) => {
@@ -148,7 +185,7 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
   return (
     <>
       {noted.kind === "unkept" ? <p role="alert" className="m-0 py-1 text-meta text-amber">{unkeptWords(noted.why)}</p> : null}
-      <iframe ref={frame} title={title} sandbox={framing.sandbox} srcDoc={framing.srcdoc} onLoad={loaded} data-scripted="" className={FRAME} />
+      <iframe ref={frame} title={title} sandbox={framing.sandbox} srcDoc={framing.srcdoc} onLoad={loaded} data-scripted="" className={FRAME} style={box} />
       {reaches ? (
         <AsksArea>
           <AskedLine declared={body.presses.length} asked={asked.length} />
@@ -162,7 +199,21 @@ function ScriptedFrame({ title, body, nonce, on, tendyName, start }: Shown & { r
 
 function WordsFrame({ title, html }: { readonly title: string; readonly html: string }) {
   const words = useMemo(() => wordsFraming(html), [html])
-  return <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} className={FRAME} />
+  const scroll = useScroll()
+  const { box, read } = useFrameSize(html)
+  const [loaded, setLoaded] = useState<{ readonly html: string; readonly root: HTMLElement } | null>(null)
+  const root = loaded !== null && loaded.html === html ? loaded.root : null
+  useEffect(() => {
+    if (root === null) return
+    const measured = (): void => read(scroll.size(root))
+    measured()
+    return scroll.resized(root, measured)
+  }, [root, scroll, read])
+  const load = (frame: HTMLIFrameElement): void => {
+    const document = frame.contentDocument
+    setLoaded(document === null ? null : { html, root: document.documentElement })
+  }
+  return <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={-1} className={WORDS_FRAME} style={box} />
 }
 
 function GuardedFrame(shown: Shown) {

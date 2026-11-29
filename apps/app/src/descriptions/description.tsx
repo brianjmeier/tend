@@ -1,4 +1,3 @@
-import { HeadCorner } from "./corner"
 import { Renderer } from "@openuidev/react-lang"
 import { useId, useMemo, useState, type ReactNode } from "react"
 
@@ -83,7 +82,7 @@ function Description({ text, writer, onDo }: { readonly text: string; readonly w
   const reading = useMemo(() => readDescription(text, writer), [text, writer])
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <HeadCorner>{reading.drawn ? <Drawing text={text} writer={writer} onDo={onDo} read={reading.problems} /> : <Problems problems={reading.problems} />}</HeadCorner>
+      {reading.drawn ? <Drawing text={text} writer={writer} onDo={onDo} read={reading.problems} /> : <Problems problems={reading.problems} />}
     </div>
   )
 }

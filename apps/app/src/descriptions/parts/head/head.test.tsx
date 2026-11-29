@@ -305,13 +305,12 @@ test("the name in the strip is a press reached by Tab, named for what it does; p
   expect([name.tagName, name.closest("h1") !== null, view.getByRole("heading", { level: 1, name: "Linden" }) !== null, byPointer, seen.acts]).toEqual(["BUTTON", true, true, [], [{ kind: "rename", tendy: LINDEN, spot: "head" }]])
 })
 
-test("the cluster is the strip's last thing: Home's automations words and the corner a drawing's bar takes come before it, never inside it", () => {
+test("the cluster is the strip's last thing: Home's automations words come before it, never inside it, and the strip keeps no corner for a drawing's presses", () => {
   const { view } = drawnLive('root = Stack("stack", [Head([strips])])\nstrips = Strips()', fixture())
   const strip = stripIn(view.container)
   const cluster = clusterIn(view.container)
-  const corner = strip.querySelector("[data-head-corner]")!
   const automations = strip.querySelector("[data-automations]")!
   const before = (one: Element) => one.compareDocumentPosition(cluster) === Node.DOCUMENT_POSITION_FOLLOWING
   const last = [...strip.querySelectorAll("*")].filter((one) => !cluster.contains(one)).every((one) => one.contains(cluster) || before(one))
-  expect([before(automations), before(corner), cluster.contains(corner), cluster.contains(automations), last]).toEqual([true, true, false, false, true])
+  expect([before(automations), cluster.contains(automations), last, view.container.querySelector("[data-head-corner]")]).toEqual([true, false, true, null])
 })

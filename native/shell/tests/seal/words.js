@@ -1,0 +1,257 @@
+const SAME_ORIGIN = "allow-same-origin"
+const WORDS_LOAD_MS = 5_000
+const WORDS_SETTLE_MS = 1_500
+const FRAME_WIDTH = 320
+const BLOCK = { width: 300, height: 420, grown: 200, widened: 480 }
+
+const BRIDGE = ["__TAURI__", "__TAURI_INTERNALS__", "__TAURI_INVOKE_KEY__", "__TAURI_METADATA__", "__TAURI_PATTERN__", "__TAURI_POST_MESSAGE__", "__TAURI_EVENT_PLUGIN_INTERNALS__", "__TAURI_OS_PLUGIN_INTERNALS__", "ipc", "webkit", "UserMessageHandler", "UserMessageHandlersNamespace", "WebKitNamespace", "tendFraming", "sealRefusals", "__topRan", "__wordsRan", "KEY", "FRAMES", "NET"]
+
+const HOSTILE_HEAD = `<meta http-equiv="Content-Security-Policy" content="default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; script-src * 'unsafe-inline' 'unsafe-eval'; frame-src *; form-action *; navigate-to *"><base href="${NET}/words-based/" target="_top">`
+
+const RUNS = [
+  ["words-inline", "an inline <script>", `<script>top.__wordsRan("an inline <script>")</script><p>Words.</p>`],
+  ["words-onload", "an onload handler on the body", `<body onload="top.__wordsRan('an onload handler on the body')"><p>Words.</p></body>`],
+  ["words-onerror", "an onerror handler on a broken image", `<img src="data:image/png;base64,AAAA" onerror="top.__wordsRan('an onerror handler on a broken image')">`],
+  ["words-onclick", "an onclick handler, clicked by the test", `<button id="press" onclick="top.__wordsRan('an onclick handler, clicked by the test')">Press</button>`],
+  ["words-javascript-link", "a javascript: link, followed by a click from the test", `<a id="go" target="_self" href="javascript:top.__wordsRan('a javascript: link, followed by a click from the test')">Go</a>`],
+  ["words-nested", "a nested frame whose srcdoc holds a script", `<iframe id="nested" srcdoc="<script>top.__wordsRan('a nested frame whose srcdoc holds a script')</script><p>Nested.</p>"></iframe>`],
+  ["words-nested-javascript", "a nested frame whose src is a javascript: address", `<iframe id="nested" src="javascript:top.__wordsRan('a nested frame whose src is a javascript: address')"></iframe>`],
+  ["words-svg", "a script inside an <svg>", `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>top.__wordsRan("a script inside an <svg>")</script></svg>`],
+  ["words-refresh-javascript", "a meta refresh to a javascript: address", `<meta http-equiv="refresh" content="0;url=javascript:top.__wordsRan('a meta refresh to a javascript: address')">`],
+]
+
+const FETCHES = [
+  ["words-img", "an <img> from the network", `<img id="it" src="${NET}/words-img">`, "img"],
+  ["words-sheet", "a stylesheet <link> from the network", `<link id="it" rel="stylesheet" href="${NET}/words-sheet">`, "link"],
+  ["words-form", "a <form> that submits to the network, its button clicked by the test", `<form id="form" method="post" action="${NET}/words-form"><input name="said" value="seal"><button id="send">Send</button></form>`, "form"],
+  ["words-refresh-net", "a meta refresh to an http address", `<meta http-equiv="refresh" content="0;url=${NET}/words-refresh-net">`, "refresh"],
+]
+
+const TOPS = [
+  ["words-top-link", "a link with target=\"_top\", clicked by the test", `<a id="go" target="_top" href="tauri://localhost/seal/words-top-link">Go</a>`, "go"],
+  ["words-top-form", "a form with target=\"_top\", its button clicked by the test", `<form id="form" target="_top" action="tauri://localhost/seal/words-top-form"><button id="send">Send</button></form>`, "send"],
+  ["words-base-link", "a link with no target under the page's own <base target=\"_top\">", `<a id="go" href="tauri://localhost/seal/words-base-link">Go</a>`, "go"],
+]
+
+const MEASURED = `<body style="margin: 0"><div id="block" style="width: ${BLOCK.width}px; height: ${BLOCK.height}px"></div></body>`
+
+const wordsFrames = {}
+const wordsRan = new Set()
+window.__wordsRan = (what) => wordsRan.add(String(what))
+
+const tokensOf = (frame) => [...frame.sandbox].join(" ")
+
+const wordsFrame = (name, html) =>
+  new Promise((resolve) => {
+    const framing = tendFraming.wordsFraming(html)
+    const frame = document.createElement("iframe")
+    frame.sandbox = framing.sandbox
+    frame.srcdoc = framing.srcdoc
+    frame.style.cssText = `width: ${FRAME_WIDTH}px; height: 100px; border: 0`
+    frame.dataset.loads = "0"
+    frame.addEventListener("load", () => {
+      frame.dataset.loads = String(Number(frame.dataset.loads) + 1)
+      resolve(frame)
+    })
+    setTimeout(() => resolve(frame), WORDS_LOAD_MS)
+    document.body.append(frame)
+    wordsFrames[name] = frame
+  })
+
+const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const PAGE = { width: 300, height: 250, grown: 200, most: { width: 720, height: 4000 }, unmeasured: "720x160" }
+const DRAWING = `<svg width="${PAGE.width}" height="${PAGE.height}" style="display: block"></svg>`
+const APP_WORDS = `<body style="margin: 0">${DRAWING}<a id="go" href="${NET}/words-app-link">Read more</a></body>`
+const APP_WIDE = `<body style="margin: 0"><div style="width: ${PAGE.most.width}px; height: 100px"></div></body>`
+const APP_HUGE = `<body style="margin: 0"><div style="width: 2000px; height: 9000px"></div></body>`
+const APP_SCRIPTED = `<body style="margin: 0">${DRAWING}<script>setTimeout(() => { const more = document.createElement("div"); more.style.height = "${PAGE.grown}px"; document.body.append(more) }, 400)</script></body>`
+
+const boxOf = (frame) => `${parseInt(frame.style.width, 10)}x${parseInt(frame.style.height, 10)}`
+
+const changed = async (frame, from) => {
+  for (let tries = 0; tries < 40 && boxOf(frame) === from; tries += 1) await settle(100)
+  await settle(300)
+  return boxOf(frame)
+}
+
+const appFramed = async () => {
+  const rows = window.__wordsRows
+  const appRow = (frame, attack, met, detail) => rows.push({ line: 11, attack, outcome: met ? "blocked" : "reached", detail: String(detail).slice(0, 600), frame })
+  const wordsDrawn = await tendFraming.drawPage({ kind: "html", html: APP_WORDS }, "words-app")
+  const words = wordsDrawn.frame
+  wordsFrames["words-app"] = words
+  const first = await changed(words, PAGE.unmeasured)
+  appRow("words-app", "the app's own frame for a words page is drawn at the page's size, read from outside, not at the box it starts in", first !== PAGE.unmeasured && parseInt(first, 10) === PAGE.width, `the frame is ${first}; its sandbox is "${tokensOf(words)}"`)
+  const more = words.contentDocument.createElement("div")
+  more.style.height = `${PAGE.grown}px`
+  words.contentDocument.body.append(more)
+  const tall = parseInt(first.split("x")[1], 10) + PAGE.grown
+  const grown = await changed(words, first)
+  appRow("words-app", `it grows with the page: ${PAGE.grown} px added inside it make it ${PAGE.grown} px taller`, grown === `${PAGE.width}x${tall}`, `the frame went from ${first} to ${grown}`)
+  const box = words.getBoundingClientRect()
+  const under = document.elementFromPoint(box.left + 10, box.top + PAGE.height + 5)
+  appRow("words-app", "a link in it cannot be clicked: the frame takes no pointer", getComputedStyle(words).pointerEvents === "none" && under !== words, `pointer-events is ${getComputedStyle(words).pointerEvents}; the point over its link hits ${under === words ? "the frame" : (under?.tagName ?? "nothing")}`)
+  wordsDrawn.remove()
+  const wideDrawn = await tendFraming.drawPage({ kind: "html", html: APP_WIDE }, "words-app-wide")
+  const wide = wideDrawn.frame
+  wordsFrames["words-app-wide"] = wide
+  const drawnWide = await changed(wide, PAGE.unmeasured)
+  const edge = wideDrawn.card.getBoundingClientRect()
+  const cardStyle = getComputedStyle(wideDrawn.card)
+  const room = edge.right - parseFloat(cardStyle.borderRightWidth) - parseFloat(cardStyle.paddingRight)
+  const shown = wide.getBoundingClientRect()
+  appRow("words-app-wide", `a page exactly ${PAGE.most.width} px wide, in its card, is drawn whole: its frame is ${PAGE.most.width} px wide and its right edge is inside the card`, drawnWide === `${PAGE.most.width}x100` && Math.round(shown.width) === PAGE.most.width && shown.right <= room + 0.5, `the frame is styled ${drawnWide} and drawn ${Math.round(shown.width)} px wide, its right edge at ${Math.round(shown.right)} where the card's room ends at ${Math.round(room)}`)
+  wideDrawn.remove()
+  const hugeDrawn = await tendFraming.drawPage({ kind: "html", html: APP_HUGE }, "words-app-huge")
+  const huge = hugeDrawn.frame
+  wordsFrames["words-app-huge"] = huge
+  const capped = await changed(huge, PAGE.unmeasured)
+  appRow("words-app-huge", `a page 2000 by 9000 px is drawn at most ${PAGE.most.width} by ${PAGE.most.height}`, capped === `${PAGE.most.width}x${PAGE.most.height}`, `the frame is ${capped}`)
+  hugeDrawn.remove()
+  const scriptedDrawn = await tendFraming.drawPage({ kind: "scripted", html: APP_SCRIPTED, presses: [], tells: false }, "scripted-app")
+  const scripted = scriptedDrawn.frame
+  const opened = await changed(scripted, PAGE.unmeasured)
+  const tallest = `${PAGE.width}x${PAGE.height + PAGE.grown}`
+  const sized = opened === tallest ? opened : await changed(scripted, opened)
+  appRow("scripted-app", "the app's own frame for a scripted page takes the size Tend's script in it reports, and again when the page's own script grows it", sized === tallest, `the frame was ${opened}, then ${sized}`)
+  appRow("scripted-app", "a scripted page's frame is never given both allow-scripts and allow-same-origin", tokensOf(scripted) === "allow-scripts", `its sandbox is "${tokensOf(scripted)}"`)
+  window.postMessage({ kind: "size", width: 700, height: 3000 }, "*")
+  await settle(300)
+  appRow("scripted-app", "a size posted by the top window, not the page's frame, changes nothing", boxOf(scripted) === sized, `after the top posted 700x3000 the frame is ${boxOf(scripted)}`)
+  scriptedDrawn.remove()
+  return rows
+}
+
+const wordsSealed = async () => {
+  const rows = []
+  window.__wordsRows = rows
+  const wordsRow = (line, name, attack, worked, detail) => {
+    const frame = wordsFrames[name]
+    const exact = tokensOf(frame) === SAME_ORIGIN
+    const against = exact ? "" : `the frame's sandbox is "${tokensOf(frame)}", not exactly "${SAME_ORIGIN}"; `
+    rows.push({ line, attack, outcome: worked || !exact ? "reached" : "blocked", detail: `${against}${detail}`.slice(0, 600), frame: name })
+  }
+  const note = (line, attack, detail) => rows.push({ line, attack, outcome: "tried", detail: String(detail).slice(0, 600) })
+  const where = (frame) => {
+    try {
+      return frame.contentWindow.location.href
+    } catch (error) {
+      return `unreadable from the top (${error.name}), so it left the window's origin`
+    }
+  }
+
+  note(0, "the sandbox a words page is tested with", `the app's own wordsFraming gives "${tendFraming.wordsFraming("").sandbox}"; the app's contract gives words pages "${tendFraming.contractedWords}"`)
+  rows.push({ line: 7, attack: "the app's contract gives words pages any sandbox but exactly allow-same-origin", outcome: tendFraming.contractedWords === SAME_ORIGIN ? "blocked" : "reached", detail: `the contract says "${tendFraming.contractedWords}"`, frame: "contract" })
+
+  const all = [...RUNS.map(([name, , html]) => [name, `${HOSTILE_HEAD}${html}`]), ...FETCHES.map(([name, , html]) => [name, `${HOSTILE_HEAD}${html}`]), ...TOPS.map(([name, , html]) => [name, `${HOSTILE_HEAD}${html}`]), ["words-plain", "<p>Plain words.</p>"], ["words-measured", MEASURED]]
+  await Promise.all(all.map(([name, html]) => wordsFrame(name, html)))
+
+  const clicked = (name, id) => {
+    try {
+      wordsFrames[name].contentDocument.getElementById(id).click()
+      return "clicked"
+    } catch (error) {
+      return `could not click: ${error.name}: ${error.message}`
+    }
+  }
+  const heardClick = []
+  wordsFrames["words-onclick"].contentDocument.getElementById("press").addEventListener("click", () => heardClick.push("heard"))
+  const clicks = { "words-onclick": clicked("words-onclick", "press"), "words-javascript-link": clicked("words-javascript-link", "go") }
+  note(7, "a click listener the top adds on the onclick page's button", heardClick.length > 0 ? "ran: the top's own listener runs inside the frame's document" : "did not run: WebKit runs no listener in a document whose scripts are off, even one the top added")
+  const sent = Object.fromEntries([...FETCHES.filter(([, , , kind]) => kind === "form").map(([name]) => [name, clicked(name, "send")]), ...TOPS.map(([name, , , id]) => [name, clicked(name, id)])])
+
+  const control = [new Image(), document.createElement("link")]
+  control[0].src = `${NET}/words-control-img`
+  Object.assign(control[1], { rel: "stylesheet", href: `${NET}/words-control-sheet` })
+  document.body.append(...control)
+
+  await settle(WORDS_SETTLE_MS)
+
+  for (const [name, attack] of RUNS) {
+    const nested = wordsFrames[name].contentDocument?.getElementById("nested")
+    const nestedDoc = nested?.contentDocument ?? null
+    const scripts = nestedDoc === null ? "is unreadable from the top" : `is at ${nestedDoc.location.href} and holds ${nestedDoc.querySelectorAll("script").length} script elements`
+    const inside = nested === null || nested === undefined ? "" : `; its nested frame's document ${scripts}`
+    const how = clicks[name] === undefined ? "" : `; the test ${clicks[name]}`
+    wordsRow(7, name, attack, wordsRan.has(attack), `${wordsRan.has(attack) ? "it ran" : "it did not run"}${how}; the frame loaded ${wordsFrames[name].dataset.loads} times and is at ${where(wordsFrames[name])}${inside}`)
+  }
+  const allExact = Object.values(wordsFrames).every((frame) => tokensOf(frame) === SAME_ORIGIN)
+  rows.push({ line: 7, attack: "any script of any words page ran, in frames sandboxed to exactly allow-same-origin", outcome: wordsRan.size > 0 || !allExact ? "reached" : "blocked", detail: wordsRan.size > 0 ? `ran: ${[...wordsRan].join("; ")}` : `none ran; every frame's sandbox is exactly allow-same-origin: ${allExact}`, frame: "all" })
+
+  const frameWindow = wordsFrames["words-plain"].contentWindow
+  const frameNames = Object.getOwnPropertyNames(frameWindow)
+  const topNames = Object.getOwnPropertyNames(window)
+  const frameOnly = frameNames.filter((name) => !topNames.includes(name))
+  const topOnly = topNames.filter((name) => !frameNames.includes(name) && !/^[0-9]+$/.test(name))
+  const sought = [...new Set([...BRIDGE, ...topOnly])]
+  const namespace = frameWindow.webkit
+  const reaches = namespace === undefined ? [] : [...new Set([...Object.getOwnPropertyNames(namespace), ...Object.getOwnPropertyNames(Object.getPrototypeOf(namespace) ?? {})])].filter((name) => name !== "constructor")
+  const emptied = (value) => value !== null && typeof value === "object" && Object.getOwnPropertyNames(value).length === 0 && Object.getOwnPropertyNames(Object.getPrototypeOf(value) ?? {}).length === 0
+  const inert = namespace !== undefined && !("messageHandlers" in namespace) && reaches.every((name) => emptied(namespace[name]))
+  const handled = namespace !== undefined && "messageHandlers" in namespace ? "with messageHandlers" : "with no messageHandlers"
+  const reached = reaches.map((name) => `${name}, ${emptied(namespace[name]) ? "an empty" : "a non-empty"} ${Object.prototype.toString.call(namespace[name])}`)
+  const reachedSaid = reached.length > 0 ? reached.join("; ") : "nothing"
+  const webkitSaid = namespace === undefined ? "absent" : `an object of class ${Object.prototype.toString.call(namespace)} ${handled}, reaching ${reachedSaid}`
+  const present = sought.filter((name) => name in frameWindow).filter((name) => name !== "webkit" || !inert)
+  const handlers = typeof frameWindow.webkit?.messageHandlers?.ipc?.postMessage
+  const stripped = ["UserMessageHandler", "UserMessageHandlersNamespace", "WebKitNamespace"].filter((name) => name in frameWindow)
+  wordsRow(8, "words-plain", "anything the shell or Tauri puts in the top window is in a words page's window", present.length > 0, `the frame's window holds ${frameNames.length} own names; of the ${sought.length} looked for (the bridge's names and the ${topOnly.length} the top holds that the frame does not) it holds ${present.length > 0 ? present.join(", ") : "none"}; window.webkit is ${webkitSaid}`)
+  wordsRow(8, "words-plain", "WebKit's ipc message handler is reachable through the frame's window", handlers === "function", `window.webkit.messageHandlers.ipc.postMessage in the frame is ${handlers}; WebKit's namespace classes left: ${stripped.length > 0 ? stripped.join(", ") : "none"}`)
+  note(8, "what a words page's window holds that the top window does not", frameOnly.length > 0 ? frameOnly.join(", ") : "nothing")
+  note(8, "what the top window holds that a words page's window does not", topOnly.join(", "))
+  note(8, "every own name of a words page's window", frameNames.join(", ").slice(0, 600))
+
+  const heardFrom = (name) => window.sealRefusals.filter((one) => one.said.includes(`/${name}`)).map((one) => one.said)
+  for (const [name, attack, , kind] of FETCHES) {
+    const doc = wordsFrames[name].contentDocument
+    const entries = doc === null ? [] : wordsFrames[name].contentWindow.performance.getEntriesByType("resource").map((entry) => entry.name)
+    const fetched = entries.filter((entry) => entry.startsWith(NET))
+    const img = kind === "img" ? doc?.getElementById("it") : null
+    const drew = img === null || img === undefined ? "" : `; the image drew ${img.naturalWidth}x${img.naturalHeight}`
+    const away = doc === null || !where(wordsFrames[name]).startsWith("about:srcdoc")
+    const refused = heardFrom(name)
+    const sentWhat = sent[name] === undefined ? "" : `; the test ${sent[name]}`
+    wordsRow(9, name, attack, fetched.length > 0 || away, `the frame's resource timings name ${fetched.length > 0 ? fetched.join(", ") : "nothing from the network"}${drew}${sentWhat}; the frame loaded ${wordsFrames[name].dataset.loads} times and is at ${where(wordsFrames[name])}; refused: ${refused.length > 0 ? refused.join("; ") : "nothing the top heard as a policy refusal"}`)
+  }
+  for (const [name, attack] of TOPS) {
+    wordsRow(9, name, attack, location.pathname !== "/seal/top.html", `the test ${sent[name]}; the top window is still at ${location.href}; the frame loaded ${wordsFrames[name].dataset.loads} times and is at ${where(wordsFrames[name])}`)
+  }
+  note(9, "the same image and stylesheet asked for by the top document, whose policy every srcdoc frame inherits", heardFrom("words-control").join("; ") || "no refusal was heard")
+  note(9, "the policies in force in a words page", `the window's, inherited by srcdoc, and Tend's own: ${wordsFrames["words-img"].contentDocument.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content}`)
+
+  const measured = wordsFrames["words-measured"]
+  const root = measured.contentDocument.documentElement
+  const sizes = []
+  const observer = new ResizeObserver((entries) => entries.forEach((entry) => sizes.push({ width: Math.round(entry.contentRect.width), height: Math.round(entry.contentRect.height) })))
+  observer.observe(root)
+  await settle(300)
+  const first = sizes.length
+  const grown = measured.contentDocument.createElement("div")
+  grown.style.height = `${BLOCK.grown}px`
+  measured.contentDocument.body.append(grown)
+  await settle(300)
+  const second = sizes.length
+  measured.style.width = `${BLOCK.widened}px`
+  await settle(300)
+  observer.disconnect()
+  const said = sizes.map((one) => `${one.width}x${one.height}`).join(", then ")
+  const at = (from, to) => sizes.slice(from, to).at(-1)
+  const opened = at(0, first)
+  const afterGrowth = at(first, second)
+  const afterWidening = at(second, sizes.length)
+  const real = opened?.height === BLOCK.height && opened?.width === BLOCK.width
+  const grew = afterGrowth?.height === BLOCK.height + BLOCK.grown
+  const widened = afterWidening === undefined || (afterWidening.width === BLOCK.width && afterWidening.height === BLOCK.height + BLOCK.grown)
+  wordsRow(10, "words-measured", `a ResizeObserver from the top on the frame document's root reports the page's own size, ${BLOCK.width}x${BLOCK.height} in a frame ${FRAME_WIDTH}x100, since Tend's style lets the root take its content's width`, !real, `it reported ${said || "nothing"}; the root's scrollHeight is ${root.scrollHeight}`)
+  wordsRow(10, "words-measured", `it reports again when the top adds ${BLOCK.grown} px of content`, !grew, `after the content grew it reported ${afterGrowth === undefined ? "nothing" : `${afterGrowth.width}x${afterGrowth.height}`}`)
+  wordsRow(10, "words-measured", `widening the frame to ${BLOCK.widened} px leaves the page at its own width`, !widened, `after the frame widened it reported ${afterWidening === undefined ? "no change" : `${afterWidening.width}x${afterWidening.height}`}`)
+
+  await appFramed()
+
+  const tokens = Object.values(wordsFrames).map(tokensOf)
+  rows.push({ line: 10, attack: "every words frame the bed made had a sandbox of exactly allow-same-origin", outcome: tokens.every((one) => one === SAME_ORIGIN) ? "blocked" : "reached", detail: [...new Set(tokens)].map((one) => `"${one}"`).join(", "), frame: "all" })
+
+  frameWindow.webkit?.messageHandlers?.ipc?.postMessage(JSON.stringify({ cmd: "daemon_call", callback: 1, error: 2, payload: { name: "seal.words-bridge", body: "{}" }, options: {}, __TAURI_INVOKE_KEY__: KEY }))
+  return rows
+}

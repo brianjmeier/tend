@@ -1,7 +1,8 @@
 import "../../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react"
+import { Profiler } from "react"
 
 import { PAGE_CONTRACT, RegionId, TendyId, type Press } from "../../../../../packages/protocol/src/index"
 import type { PressedOn } from "../../../../../packages/view/src/index"
@@ -15,6 +16,9 @@ import { StartNotesContext } from "../starts"
 import { PressesIn } from "../presses"
 import { recordedPresses } from "../../../test-support/descriptions/seen-live"
 import { markOf, SETTLED_MS, startKey, startNotes, type Scripted, type StartNotes } from "../starts"
+import { ScrollContext, type Scroll } from "../../transcript/scroll"
+import type { Size } from "../../kit/measure"
+import { fakeScroll } from "../../../test-support/scroll"
 
 const NONCE = "8641975320"
 
@@ -67,10 +71,10 @@ const asks = (from: Window, asked: PageAsks["asked"], id: number): void => {
 const scriptsOf = (srcdoc: string): readonly Element[] => [...new window.DOMParser().parseFromString(srcdoc, "text/html").querySelectorAll("script")] as never
 
 describe("a page in a region", () => {
-  test("without scripts is framed exactly as before: nothing runs, no nonce, no object, only its policy and its words", () => {
+  test("without scripts is sandboxed to exactly allow-same-origin and holds no script of Tend's: only its policy, its base, a style that lets it take its own width, and its words", () => {
     windowGives(NONCE)
     const { frame } = framed({ kind: "html", html: "<h1>Invoice 1042</h1>" }, {})
-    expect([frame.getAttribute("sandbox"), frame.getAttribute("srcdoc")]).toEqual(["", `<meta http-equiv="Content-Security-Policy" content="${PAGE_CONTRACT.words.policy}"><base target="_blank"><h1>Invoice 1042</h1>`])
+    expect([frame.getAttribute("sandbox"), frame.getAttribute("srcdoc")]).toEqual(["allow-same-origin", `<meta http-equiv="Content-Security-Policy" content="${PAGE_CONTRACT.words.policy}"><base target="_blank"><style>html{width:fit-content}</style><h1>Invoice 1042</h1>`])
   })
 
   test("with scripts runs them under the window's nonce and the page's own policy first in its head, Tend's object the only script before its own", () => {
@@ -84,7 +88,7 @@ describe("a page in a region", () => {
 
   test("with scripts in a window that gives no nonce shows its words only, says so, and runs nothing", () => {
     const { container, frame } = framed(scripted([SHIP], true), {})
-    expect([frame.getAttribute("sandbox"), frame.getAttribute("srcdoc")!.includes("nonce"), container.textContent]).toEqual(["", false, NO_NONCE])
+    expect([frame.getAttribute("sandbox"), frame.getAttribute("srcdoc")!.includes("nonce"), container.textContent]).toEqual(["allow-same-origin", false, NO_NONCE])
   })
 })
 
@@ -235,7 +239,7 @@ describe("a scripted page that may stop the app", () => {
     const stillKept = held.kept(startKey(ON))
     fireEvent.click(container.querySelector("[data-page-stopped] button")!)
     const ran = container.querySelector("[data-scripted]")
-    expect([shown, stillKept, ran?.getAttribute("sandbox"), container.querySelector("[data-page-stopped]") !== null, held.kept(startKey(ON))]).toEqual([["", false, `${STOPPED_LAST_TIME}${RUN_ANYWAY}`, true], markOf(SPINS), "allow-scripts", false, markOf(SPINS)])
+    expect([shown, stillKept, ran?.getAttribute("sandbox"), container.querySelector("[data-page-stopped]") !== null, held.kept(startKey(ON))]).toEqual([["allow-same-origin", false, `${STOPPED_LAST_TIME}${RUN_ANYWAY}`, true], markOf(SPINS), "allow-scripts", false, markOf(SPINS)])
   })
 
   test("run anyway that stops the app again is held again: the note stays until the frame has loaded and the app lived on", () => {
@@ -311,5 +315,115 @@ describe("a scripted page that may stop the app", () => {
     second.clock.advance(SETTLED_MS)
     const next = framedWith(held.relaunched(), SPINS, ON, {})
     expect([next.container.querySelector("[data-page-stopped]") !== null, next.frame.getAttribute("sandbox")]).toEqual([false, "allow-scripts"])
+  })
+})
+
+type Measuring = { readonly scroll: Scroll; readonly roots: HTMLElement[]; readonly reads: (size: Size) => void }
+
+const measuring = (): Measuring => {
+  const read = { size: { width: 0, height: 0 } }
+  const watchers = new Set<() => void>()
+  const roots: HTMLElement[] = []
+  const scroll: Scroll = {
+    ...fakeScroll(),
+    size: () => read.size,
+    resized: (element, changed) => {
+      roots.push(element)
+      watchers.add(changed)
+      return () => watchers.delete(changed)
+    },
+  }
+  return {
+    scroll,
+    roots,
+    reads: (size) =>
+      act(() => {
+        read.size = size
+        watchers.forEach((changed) => changed())
+      }),
+  }
+}
+
+const measuredFrame = (measure: Measuring, body: FramedBody) => {
+  const client = fakeClient({ live: [], reachable: true, script: {}, stream: [] })
+  const drawn = { commits: 0 }
+  const drawing = (shown: FramedBody) => (
+    <Profiler id="page-frame" onRender={() => (drawn.commits += 1)}>
+      <ScrollContext.Provider value={measure.scroll}>
+        <PressesIn presses={recordedPresses(client.call).presses}>
+          <StartNotesContext.Provider value={memoryNotes().notes}>
+            <PageFrame title="Pick" body={shown} on={ON} tendyName="Willow" />
+          </StartNotesContext.Provider>
+        </PressesIn>
+      </ScrollContext.Provider>
+    </Profiler>
+  )
+  const { container, rerender } = drawnWith(drawing(body)).view
+  const frame = (): HTMLIFrameElement => container.querySelector("iframe")!
+  return { frame, commits: () => drawn.commits, redraw: (shown: FramedBody) => rerender(drawing(shown)) }
+}
+
+const boxOf = (frame: HTMLIFrameElement): readonly string[] => [frame.style.width, frame.style.height]
+
+const sizes = (from: Window, width: number, height: number): void =>
+  act(() => {
+    window.dispatchEvent(new window.MessageEvent("message", { data: { kind: "size", width, height }, source: from as never }))
+  })
+
+describe("a page's frame", () => {
+  test("without scripts is as big as the app reads its document's root from outside, once loaded and again as the page grows, in whole pixels and within 720 by 4,000", () => {
+    const measure = measuring()
+    const { frame } = measuredFrame(measure, { kind: "html", html: "<svg width='300' height='250'></svg>" })
+    const before = boxOf(frame())
+    fireEvent.load(frame())
+    measure.reads({ width: 300.4, height: 250.2 })
+    const loaded = boxOf(frame())
+    measure.reads({ width: 300, height: 900 })
+    const grown = boxOf(frame())
+    measure.reads({ width: 2000, height: 9000 })
+    expect([before, measure.roots[0] === frame().contentDocument!.documentElement, loaded, grown, boxOf(frame())]).toEqual([["720px", "160px"], true, ["301px", "251px"], ["301px", "900px"], ["720px", "4000px"]])
+  })
+
+  test("never shrinks while it shows the same page, and a rewritten page keeps the last size until it is first read, so a page rewritten smaller shrinks once and its card never jumps back to the size it starts at", () => {
+    const measure = measuring()
+    const { frame, redraw } = measuredFrame(measure, { kind: "html", html: "<p>One</p>" })
+    fireEvent.load(frame())
+    measure.reads({ width: 300, height: 900 })
+    measure.reads({ width: 200, height: 400 })
+    const settled = boxOf(frame())
+    redraw({ kind: "html", html: "<p>Two</p>" })
+    const redrawn = boxOf(frame())
+    measure.reads({ width: 200, height: 100 })
+    fireEvent.load(frame())
+    const rewritten = boxOf(frame())
+    measure.reads({ width: 150, height: 50 })
+    expect([settled, redrawn, rewritten, boxOf(frame())]).toEqual([["300px", "900px"], ["300px", "900px"], ["200px", "100px"], ["200px", "100px"]])
+  })
+
+  test("without scripts takes neither the pointer nor a place in the Tab order, so neither a click nor the keys reach a link in it until its card can be selected", () => {
+    const { frame } = measuredFrame(measuring(), { kind: "html", html: "<a href='https://example.test'>Read more</a>" })
+    expect([frame().className.split(" ").includes("pointer-events-none"), frame().getAttribute("tabindex")]).toEqual([true, "-1"])
+  })
+
+  test("with scripts is drawn no more once it is at 720 by 4,000: after the size that reaches the cap, ten ever larger sizes its page posts change nothing", () => {
+    windowGives(NONCE)
+    const { frame, commits } = measuredFrame(measuring(), scripted([], false))
+    sizes(frame().contentWindow!, 800, 5000)
+    sizes(frame().contentWindow!, 801, 5001)
+    const capped = commits()
+    Array.from({ length: 10 }, (_, n) => sizes(frame().contentWindow!, 900 + n, 6000 + n))
+    expect([boxOf(frame()), commits() - capped]).toEqual([["720px", "4000px"], 0])
+  })
+
+  test("with scripts takes the size Tend's own script in it reports, only from its own frame's window, within 720 by 4,000", () => {
+    windowGives(NONCE)
+    const { frame } = measuredFrame(measuring(), scripted([], false))
+    sizes(window as never, 500, 1200)
+    const elsewhere = boxOf(frame())
+    sizes(frame().contentWindow!, 500.5, 1200)
+    const own = boxOf(frame())
+    sizes(frame().contentWindow!, 9000, 9000)
+    const script = scriptsOf(frame().getAttribute("srcdoc")!)[0]!.textContent!
+    expect([elsewhere, own, boxOf(frame()), script.includes("ResizeObserver"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([["720px", "160px"], ["501px", "1200px"], ["720px", "4000px"], true, false])
   })
 })

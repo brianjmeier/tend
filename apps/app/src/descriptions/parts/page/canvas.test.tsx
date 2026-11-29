@@ -46,31 +46,31 @@ const unheld = (): Data => {
 }
 
 describe("Page of a garden's canvas", () => {
-  test("with a markdown page shows its heading, list and code as elements, with no title of the canvas's own over them, only who drew it and the Comment press, and lets no html through", async () => {
+  test("with a markdown page shows its heading, list and code as elements in a card whose head names the page and who drew it and holds the Comment press, and lets no html through", async () => {
     const shownOn = await canvasOf(OTTER, fixture())
     expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
     expect([...shownOn.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Line totals round once, at the end.", "Credits use the same rule.", "A <script> in a line name is shown as text."])
-    expect([shownOn.querySelector("h3"), shownOn.querySelector("script")]).toEqual([null, null])
-    expect(shownOn.querySelector("header")!.textContent).toBe("Drawn by Willow 1h ago.Comment")
+    expect(shownOn.querySelector("script")).toBeNull()
+    expect(shownOn.querySelector("[data-drawing-card] header")!.textContent).toBe("handoff · Willow drew this · 1h agoComment")
     expect(shownOn.textContent).not.toContain("Nothing is drawn on this canvas yet.")
   })
 
-  test("with an html page shows it in a frame that runs nothing and reaches nothing, filling the canvas", async () => {
+  test("with an html page shows it in a frame that runs nothing and reaches nothing, at the widest a drawing may be until it is measured", async () => {
     const frame = (await canvasOf(REED, fixture())).querySelector("iframe")!
-    expect(frame.getAttribute("sandbox")).toBe("")
+    expect(frame.getAttribute("sandbox")).toBe("allow-same-origin")
     expect(frame.getAttribute("srcdoc")!.startsWith(POLICY)).toBe(true)
-    expect(frame.className).toContain("flex-1")
+    expect([frame.style.width, frame.style.height]).toEqual(["720px", "160px"])
   })
 
   test("with a page whose body is not here says so in words", async () => {
     const shownOn = await canvasOf(OTTER, unheld())
-    expect(shownOn.textContent).toBe("The page handoff was put here by Willow, but its words have not arrived.")
+    expect(shownOn.textContent).toBe("handoff · Willow drew this · 1h agoThe page's words have not arrived.")
     expect(shownOn.querySelector("iframe")).toBeNull()
   })
 
   test("with a view shows its words and who drew it, and lets no html through", async () => {
     const shownOn = await canvasOf(OTTER, viewOnCanvas({ kind: "stack", items: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "prose", markdown: "Retries back off. A <script>alert(1)</script> stays words." }] }))
     expect([shownOn.querySelector("[data-drawn] h4")!.textContent, shownOn.querySelector("[data-drawn] [data-prose]")!.textContent]).toEqual(["Retries", "Retries back off. A <script>alert(1)</script> stays words."])
-    expect([shownOn.querySelector("script"), shownOn.textContent!.includes("Drawn by Willow 1h ago.")]).toEqual([null, true])
+    expect([shownOn.querySelector("script"), shownOn.querySelector("[data-drawing-card] header")!.textContent]).toEqual([null, "canvas · Willow drew this · 1h ago"])
   })
 })

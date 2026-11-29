@@ -1,4 +1,4 @@
-import { decodeWith, PAGE_CONTRACT, struct, text, union, whole, words, type Decoder, type PageFraming } from "../../../../../packages/protocol/src/index"
+import { decodeWith, PAGE_CONTRACT, real, struct, text, union, whole, words, type Decoder, type PageFraming } from "../../../../../packages/protocol/src/index"
 
 export const NONCE_NAME = "tend-page-nonce"
 
@@ -11,6 +11,15 @@ export type Asked = { readonly kind: "press"; readonly label: string } | { reado
 export type PageAsks = { readonly kind: "asks"; readonly id: number; readonly asked: Asked }
 
 export type PageAnswer = { readonly kind: "answer"; readonly id: number; readonly refused: string | null }
+
+export type PageSize = { readonly kind: "size"; readonly width: number; readonly height: number }
+
+const pageSize: Decoder<PageSize> = struct<PageSize>({ kind: words<"size">(["size"]), width: real, height: real })
+
+export const sizeOf = (data: unknown): PageSize | null => {
+  const read = decodeWith(pageSize, data)
+  return read.kind === "decoded" ? read.value : null
+}
 
 const asked: Decoder<Asked> = union<Asked>({ press: { label: text }, tell: { words: text } })
 
@@ -45,7 +54,15 @@ const OBJECT = `(() => {
     })
   const object = Object.freeze({ press: (label) => asks({ kind: "press", label: String(label) }), tell: (words) => asks({ kind: "tell", words: String(words) }) })
   Object.defineProperty(window, ${JSON.stringify(PAGE_CONTRACT.object)}, { value: object, enumerable: true })
+  const up = parent
+  const root = document.documentElement
+  new ResizeObserver(() => {
+    const box = root.getBoundingClientRect()
+    up.postMessage({ kind: "size", width: box.width, height: box.height }, "*")
+  }).observe(root)
 })()`
+
+const FIT = "html{width:fit-content}"
 
 const policyOf = (framing: PageFraming): string => `<meta http-equiv="Content-Security-Policy" content="${framing.policy}">`
 
@@ -57,13 +74,15 @@ const scriptedDoc = (html: string, nonce: string, parser: DOMParser): string => 
   policy.setAttribute("content", PAGE_CONTRACT.scripted.policy)
   const base = doc.createElement("base")
   base.setAttribute("target", PAGE_CONTRACT.target)
+  const fit = doc.createElement("style")
+  fit.textContent = FIT
   const object = doc.createElement("script")
   object.setAttribute("nonce", nonce)
   object.textContent = OBJECT
-  doc.head.prepend(policy, base, object)
+  doc.head.prepend(policy, base, fit, object)
   return `<!doctype html>${doc.documentElement.outerHTML}`
 }
 
-export const wordsFraming = (html: string): Framing => ({ sandbox: PAGE_CONTRACT.words.sandbox, srcdoc: `${policyOf(PAGE_CONTRACT.words)}<base target="${PAGE_CONTRACT.target}">${html}` })
+export const wordsFraming = (html: string): Framing => ({ sandbox: PAGE_CONTRACT.words.sandbox, srcdoc: `${policyOf(PAGE_CONTRACT.words)}<base target="${PAGE_CONTRACT.target}"><style>${FIT}</style>${html}` })
 
 export const scriptedFraming = (html: string, nonce: string, parser: DOMParser): Framing => ({ sandbox: PAGE_CONTRACT.scripted.sandbox, srcdoc: scriptedDoc(html, nonce, parser) })

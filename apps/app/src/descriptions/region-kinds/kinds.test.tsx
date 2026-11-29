@@ -506,10 +506,10 @@ describe("the region kinds a garden's regions are drawn by", () => {
     const note: Region = { id: "note", title: "Note", area: { column: 1, row: 1, columns: 6, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "note" } } }
     drawn({
       ...BILLING_BOARD,
-      regions: [{ region: note, view: { shape: "drawing", view: { by: "Linden", maker: "Linden", line: "Drawn by Linden just now.", drawing: { kind: "view", pieces: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "word", words: "Retries back off.", tone: "calm" }], on: { board: { kind: "home" }, region: RegionId.spelled("note") } } } }, trouble: null, proposals: [] }],
+      regions: [{ region: note, view: { shape: "drawing", view: { by: "Linden", maker: "Linden", line: "Linden drew this · just now", drawing: { kind: "view", pieces: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "word", words: "Retries back off.", tone: "calm" }], on: { board: { kind: "home" }, region: RegionId.spelled("note") } } } }, trouble: null, proposals: [] }],
     })
 
-    expect(region("note").querySelector("header")!.textContent).toBe("NoteDrawn by Linden just now.")
+    expect(region("note").querySelector("header")!.textContent).toBe("Note · Linden drew this · just now")
     expect([region("note").querySelector("[data-drawn] h4")!.textContent, region("note").querySelector("[data-drawn] [data-tone]")!.textContent]).toEqual(["Retries", "Retries back off."])
   })
 

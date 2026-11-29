@@ -106,7 +106,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     page: {
-      says: `Fills a region of your board with a page you wrote, as html or as markdown; the person comments on its elements; ${PAGED_IN}. Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
+      says: `Draws a page you wrote, as html or as markdown, in a region of your board, as wide as the page up to 720 pixels; an html page is at most 4,000 pixels tall, and what is below that does not show yet; the person comments on its elements; ${PAGED_IN}. Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
       input: { region: "string", page: "string", html: { type: "string", optional: true }, markdown: { type: "string", optional: true } },
       onlyReads: false,
       call: async (tend, input) => {
@@ -115,7 +115,7 @@ export default defineToolkit({
       },
     },
     scripted: {
-      says: `Fills a region of your board with a page you wrote as html whose own scripts run; the person comments on its elements; ${PAGED_IN}. presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
+      says: `Draws a page you wrote as html whose own scripts run in a region of your board, as wide as the page up to 720 pixels and at most 4,000 pixels tall; the person comments on its elements; ${PAGED_IN}. presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
       input: { region: "string", page: "string", html: "string", presses: "string", tells: "boolean" },
       onlyReads: false,
       call: async (tend, input) => {

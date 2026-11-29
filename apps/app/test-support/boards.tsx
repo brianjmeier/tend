@@ -6,14 +6,19 @@ import type { Board, BoardRegion, Choice, FaceState, Palette, SourceView, TendyR
 import { FAKE_START, manualClock } from "../../../packages/world/src/fake"
 import { Naming } from "../src/descriptions/name-in-place"
 import { TimersContext } from "../src/kit/timers"
+import { ScrollContext } from "../src/transcript/scroll"
 import { OnTheMac } from "./reach"
+import { fakeScroll } from "./scroll"
 
 export const drawnWith = (ui: ReactNode) => {
   const clock = manualClock(FAKE_START)
+  const scroll = fakeScroll()
   const wrapper = ({ children }: { readonly children: ReactNode }) => (
     <OnTheMac>
       <TimersContext.Provider value={clock}>
-        <Naming.Provider value={{ renaming: null }}>{children}</Naming.Provider>
+        <ScrollContext.Provider value={scroll}>
+          <Naming.Provider value={{ renaming: null }}>{children}</Naming.Provider>
+        </ScrollContext.Provider>
       </TimersContext.Provider>
     </OnTheMac>
   )

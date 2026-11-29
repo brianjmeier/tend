@@ -119,6 +119,14 @@ describe("board.scripted", () => {
     expect([says.includes("addEventListener"), says.includes("tend.press(label)"), says.includes("tend.tell(words)"), says.includes("never as the person's")]).toEqual([true, true, true, true])
     expect(board.tools.page.says).toContain("Its scripts do not run: a page whose scripts run is drawn with board.scripted.")
   })
+
+  test("tells the agent that a page is drawn as wide as itself up to 720 pixels, says the 4,000 pixel height only of an html page, and says draw once", () => {
+    const opening = (says: string): string => says.slice(0, says.indexOf("; the person comments"))
+    expect([board.tools.page.says, board.tools.scripted.says].map((says) => [opening(says), opening(says).match(/draw/gi)?.length])).toEqual([
+      ["Draws a page you wrote, as html or as markdown, in a region of your board, as wide as the page up to 720 pixels; an html page is at most 4,000 pixels tall, and what is below that does not show yet", 1],
+      ["Draws a page you wrote as html whose own scripts run in a region of your board, as wide as the page up to 720 pixels and at most 4,000 pixels tall", 1],
+    ])
+  })
 })
 
 describe("board.draw", () => {

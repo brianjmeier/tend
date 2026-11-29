@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client"
 
 import { KIT } from "../../../../packages/kit/src/index"
 import type { Call } from "../../../../packages/client/src/index"
-import { LadderName, ProgramName } from "../../../../packages/protocol/src/index"
+import { LadderName, PAGE_CONTRACT, ProgramName } from "../../../../packages/protocol/src/index"
 import { frameFor } from "../../../../apps/app/src/shipped/frame"
 import { FIXTURE_NOW, HOME_DESCRIPTION, linkDownFixture } from "../../../../packages/view/src/fake"
 import { answersOn } from "../../../../apps/app/src/answers"
@@ -23,11 +23,14 @@ import { IN_THE_BOX } from "../../../../apps/app/src/kit-page/box"
 import type { FoldersOn } from "../../../../apps/app/src/kit/folder-picker"
 import { WINDOW_REACH } from "../../../../apps/app/src/kit/offered"
 import { pageBook } from "../../../../apps/app/src/pages/book"
-import { scriptedFraming, windowNonce } from "../../../../apps/app/src/descriptions/region-kinds/framing"
+import { scriptedFraming, windowNonce, wordsFraming } from "../../../../apps/app/src/descriptions/region-kinds/framing"
 import { browserClock } from "../../../../apps/app/src/browser-clock"
 import { browserScroll, browserVisibility } from "../../../../apps/app/src/browser-window"
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { AskId, ProgramName as Program, RoleId, TendyId, type LiveLine, type Subject, type ProgramWidget, type TranscriptRow } from "../../../../packages/protocol/src/index"
+import type { FramedBody } from "../../../../apps/app/src/descriptions/region-kinds/page-frame"
+import { CanvasShown } from "../../../../apps/app/src/descriptions/region-kinds/regions"
+import { PressesIn } from "../../../../apps/app/src/descriptions/presses"
+import { AskId, PageId, ProgramName as Program, RegionId, RoleId, TendyId, type LiveLine, type Subject, type ProgramWidget, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type Route } from "../../../../apps/app/src/composer/composer"
@@ -396,4 +399,26 @@ const measureCanvasStill = async (): Promise<readonly string[]> => {
   return found
 }
 
-Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ scriptedFraming, windowNonce, drawKit, measureKit, measurePanes, measureCanvasStill }) })
+const PAGED_ON = { board: { kind: "tendy", tendy: TendyId.spelled("t-seal-reed") }, region: RegionId.spelled("canvas") } as const
+
+const drawPage = async (body: FramedBody, page: string) => {
+  const holder = document.createElement("div")
+  holder.style.cssText = "position: fixed; left: 0; top: 0; width: 1000px; z-index: 10"
+  document.body.append(holder)
+  const tendy = PAGED_ON.board.tendy
+  const window = { ...WINDOW, pages: pageBook(fakeClient({ live: [], reachable: true, script: { "boards.page": () => answered({ revision: 1, body }) }, stream: [] }).call) }
+  const drawing = { kind: "page", tendy, page: PageId.spelled(page), format: body.kind, revision: 1, on: PAGED_ON } as const
+  const root = drawnInto(holder, createElement(WindowGiven, { window, children: createElement(PressesIn, { presses: PRESSES, children: createElement(CanvasShown, { title: null, view: { tendy, drawn: { by: "Reed", maker: "Reed", line: "Reed drew this", drawing } }, padded: false }) }) }))
+  await settled(ROUNDS, () => holder.querySelector("iframe") !== null)
+  const frame = holder.querySelector("iframe")
+  return {
+    frame,
+    card: frame?.closest("[data-drawing-card]") ?? null,
+    remove: () => {
+      root.unmount()
+      holder.remove()
+    },
+  }
+}
+
+Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill }) })

@@ -51,7 +51,7 @@ const headingsPage = paged({ kind: "markdown", markdown: HEADINGS })
 
 type Shown = { readonly view: DrawingView; readonly body: PageBody | null }
 
-const by = (drawn: Paged | Drawing): Shown => ("body" in drawn ? { view: { by: "Willow", maker: "Willow", line: "Drawn by Willow just now.", drawing: drawn.drawing }, body: drawn.body } : { view: { by: "Willow", maker: "Willow", line: "Drawn by Willow just now.", drawing: drawn }, body: null })
+const by = (drawn: Paged | Drawing): Shown => ("body" in drawn ? { view: { by: "Willow", maker: "Willow", line: "Willow drew this · just now", drawing: drawn.drawing }, body: drawn.body } : { view: { by: "Willow", maker: "Willow", line: "Willow drew this · just now", drawing: drawn }, body: null })
 
 const shown = async (ui: ReactNode, body: PageBody | null) => {
   const bodies = body === null ? [] : [{ tendy: OTTER, page: HANDOFF, revision: 1, body }]
@@ -80,18 +80,17 @@ describe("a canvas", () => {
     expect((await canvas(null)).textContent).toBe("Nothing is drawn on this canvas yet.")
   })
 
-  test("with a markdown page shows its heading, list and code as elements, with no title of the canvas's own over them, only who drew it and the Comment press", async () => {
+  test("with a markdown page shows its heading, list and code as elements, under a head naming the page, who drew it and the Comment press", async () => {
     const shownOn = await canvas(by(markdownPage))
     expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
     expect([...shownOn.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Line totals round once.", "Credits too."])
     expect(shownOn.querySelector("pre code")!.textContent).toBe("roundHalfEven(total, 2)")
-    expect(shownOn.querySelector("h3")).toBeNull()
-    expect(shownOn.querySelector("header")!.textContent).toBe("Drawn by Willow just now.Comment")
+    expect(shownOn.querySelector("header")!.textContent).toBe("handoff · Willow drew this · just nowComment")
     expect(shownOn.textContent).not.toContain("Nothing is drawn on this canvas yet.")
   })
 
   test("with an html page says who drew it and when above the frame, as a markdown page and a view do", async () => {
-    expect((await canvas(by(htmlPage))).querySelector("header")!.textContent).toBe("Drawn by Willow just now.Comment")
+    expect((await canvas(by(htmlPage))).querySelector("header")!.textContent).toBe("handoff · Willow drew this · just nowComment")
   })
 
   test("with a markdown page lets no html through: a script tag in it is words", async () => {
@@ -101,81 +100,81 @@ describe("a canvas", () => {
   })
 
   test("with a markdown page gives its first three heading levels three voices, the largest first, and levels four to six the third", async () => {
-    expect(voicesOf(await canvas(by(headingsPage)))).toEqual(["text-wordmark", "text-page-heading", "text-touch", "text-touch", "text-touch", "text-touch"])
+    expect(voicesOf(await canvas(by(headingsPage)))).toEqual(["text-meta", "text-wordmark", "text-page-heading", "text-touch", "text-touch", "text-touch", "text-touch"])
   })
 
-  test("with an html page shows it in a frame that runs nothing and reaches nothing, filling the canvas", async () => {
+  test("with an html page shows it in a frame that runs nothing and reaches nothing, at the widest a drawing may be until it is measured", async () => {
     const frame = (await canvas(by(htmlPage))).querySelector("iframe")!
-    expect(frame.getAttribute("sandbox")).toBe("")
+    expect(frame.getAttribute("sandbox")).toBe("allow-same-origin")
     expect(frame.getAttribute("srcdoc")!.startsWith(POLICY)).toBe(true)
     expect(frame.getAttribute("srcdoc")!.endsWith("<h1>Invoice 1042</h1>")).toBe(true)
-    expect(frame.className).toContain("flex-1")
+    expect([frame.style.width, frame.style.height]).toEqual(["720px", "160px"])
   })
 
   test("with a page whose body is not here says so in words", async () => {
     const shownOn = await canvas(by({ kind: "unheld", page: HANDOFF }))
-    expect(shownOn.textContent).toBe("The page handoff was put here by Willow, but its words have not arrived.")
+    expect([shownOn.querySelector("header")!.textContent, shownOn.textContent!.endsWith("The page's words have not arrived.")]).toEqual(["handoff · Willow drew this · just now", true])
     expect(shownOn.querySelector("iframe")).toBeNull()
   })
 
   test("with a view shows its words and who drew it", async () => {
     const shownOn = await canvas(by(viewed(words)))
     expect([shownOn.querySelector("[data-drawn] h4")!.textContent, shownOn.querySelector("[data-drawn] [data-prose]")!.textContent]).toEqual(["Retries", "Retries back off."])
-    expect(shownOn.textContent).toContain("Drawn by Willow just now.")
+    expect(shownOn.querySelector("header")!.textContent).toBe("plan · Willow drew this · just now")
   })
 })
 
 describe("a drawing region", () => {
   test("keeps its title and who drew it over a markdown page, and lets no html through", async () => {
     const shownOn = await region(by(markdownPage))
-    expect(shownOn.querySelector("header")!.textContent).toBe("PlanDrawn by Willow just now.Comment")
+    expect(shownOn.querySelector("header")!.textContent).toBe("Plan · Willow drew this · just nowComment")
     expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
     expect(shownOn.querySelector("script")).toBeNull()
   })
 
   test("shows an html page in the same locked frame", async () => {
     const frame = (await region(by(htmlPage))).querySelector("iframe")!
-    expect(frame.getAttribute("sandbox")).toBe("")
+    expect(frame.getAttribute("sandbox")).toBe("allow-same-origin")
     expect(frame.getAttribute("srcdoc")!.startsWith(POLICY)).toBe(true)
   })
 
   test("with a page whose body is not here says so under its title", async () => {
     const shownOn = await region(by({ kind: "unheld", page: HANDOFF }))
-    expect(shownOn.querySelector("header")!.textContent).toBe("PlanDrawn by Willow just now.")
-    expect(shownOn.textContent).toContain("The page handoff was put here by Willow, but its words have not arrived.")
+    expect(shownOn.querySelector("header")!.textContent).toBe("Plan · Willow drew this · just now")
+    expect(shownOn.textContent).toContain("The page's words have not arrived.")
   })
 
-  test("names what put up a page, never the board's own Tendy in its place: in the words for a page whose body is not here and in the title of an html page's frame, and names nobody when the maker is unknown", async () => {
-    const madeBy = (maker: string | null, drawn: Paged | Drawing): Shown => ({ ...by(drawn), view: { ...by(drawn).view, maker, line: maker === null ? "Drawn just now." : `Drawn by ${maker} just now.` } })
+  test("names what put up a page, never the board's own Tendy in its place: in the head over a page whose body is not here and in the title of an html page's frame, and names nobody when the maker is unknown", async () => {
+    const madeBy = (maker: string | null, drawn: Paged | Drawing): Shown => ({ ...by(drawn), view: { ...by(drawn).view, maker, line: maker === null ? "Drawn just now" : `${maker} drew this · just now` } })
     const seen = async (shown: Shown, read: (on: HTMLElement) => string | null): Promise<string | null> => {
       const text = read(await canvas(shown))
       cleanup()
       return text
     }
-    const words = (on: HTMLElement): string | null => on.textContent
+    const words = (on: HTMLElement): string | null => on.querySelector("header")!.textContent
     const title = (on: HTMLElement): string | null => on.querySelector("iframe")!.getAttribute("title")
     const unheld: Drawing = { kind: "unheld", page: HANDOFF }
     expect([await seen(madeBy("the Presses toolkit", unheld), words), await seen(madeBy(null, unheld), words), await seen(madeBy("the Presses toolkit", htmlPage), title), await seen(madeBy(null, htmlPage), title)]).toEqual([
-      "The page handoff was put here by the Presses toolkit, but its words have not arrived.",
-      "The page handoff was put here, but its words have not arrived.",
+      "handoff · the Presses toolkit drew this · just now",
+      "handoff · Drawn just now",
       "handoff, by the Presses toolkit",
       "handoff",
     ])
   })
 
   test("names the toolkit that drew a view or put up a page, and says only when one whose maker is unknown was drawn", async () => {
-    const madeBy = (maker: string | null, drawn: Paged | Drawing): Shown => ({ ...by(drawn), view: { ...by(drawn).view, maker, line: maker === null ? "Drawn just now." : `Drawn by ${maker} just now.` } })
+    const madeBy = (maker: string | null, drawn: Paged | Drawing): Shown => ({ ...by(drawn), view: { ...by(drawn).view, maker, line: maker === null ? "Drawn just now" : `${maker} drew this · just now` } })
     const headerOf = async (shown: Shown): Promise<string | null> => {
       const text = (await region(shown)).querySelector("header")!.textContent
       cleanup()
       return text
     }
     const headers = [await headerOf(madeBy("the Presses toolkit", viewed(words))), await headerOf(madeBy("the Presses toolkit", markdownPage)), await headerOf(madeBy(null, viewed(words)))]
-    const unknownCanvas = (await canvas(madeBy(null, viewed(words)))).textContent!.includes("Drawn by")
+    const unknownCanvas = (await canvas(madeBy(null, viewed(words)))).textContent!.includes("drew this")
     expect([...headers, unknownCanvas]).toEqual([
-      "PlanDrawn by the Presses toolkit just now.",
-      "PlanDrawn by the Presses toolkit just now.Comment",
-      "PlanDrawn just now.",
+      "Plan · the Presses toolkit drew this · just now",
+      "Plan · the Presses toolkit drew this · just nowComment",
+      "Plan · Drawn just now",
       false,
     ])
   })
@@ -194,7 +193,7 @@ const pressedWith = (view: View, script: Script) => {
   const shown = (drawn: View) => (
     <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
       <PressesIn presses={recordedPresses(call).presses}>
-        <Drawn title="Plan" view={{ by: "Willow", maker: "Willow", line: "Drawn by Willow just now.", drawing: viewed(drawn) }} />
+        <Drawn title="Plan" view={{ by: "Willow", maker: "Willow", line: "Willow drew this · just now", drawing: viewed(drawn) }} />
       </PressesIn>
     </CommentsGiven>
   )
@@ -332,7 +331,7 @@ const drawnOnTheBoard = (view: View, acts: Act[], reach: GardenReach) => {
     <Reached reach={reach}>
       <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
         <PressesIn presses={pressPort({ sent: (act) => void acts.push(act), answers: UNSCRIPTED })}>
-          <Drawn title="Plan" view={{ by: "Willow", maker: "Willow", line: "Drawn by Willow just now.", drawing: viewed(view) }} />
+          <Drawn title="Plan" view={{ by: "Willow", maker: "Willow", line: "Willow drew this · just now", drawing: viewed(view) }} />
         </PressesIn>
       </CommentsGiven>
     </Reached>,

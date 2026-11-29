@@ -337,7 +337,7 @@ describe("a comment on the page as a whole", () => {
     fireEvent.click(press(region()))
     expect(within(region()).getByText("On the page as a whole")).toBeDefined()
     expect([...region().querySelectorAll("[data-comment-target]")].map((each) => each.getAttribute("data-comment-target"))).toEqual(["page"])
-    expect(region().querySelector("iframe")!.getAttribute("sandbox")).toBe("")
+    expect(region().querySelector("iframe")!.getAttribute("sandbox")).toBe("allow-same-origin")
     type(composer(region())!, "The total is right.")
     commit(composer(region())!)
     fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))

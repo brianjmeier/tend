@@ -18,7 +18,7 @@ use tauri::{
     ActivationPolicy, Assets, Manager, RunEvent, Wry,
     utils::{
         assets::{AssetKey, AssetsIter, CspHash},
-        config::Csp,
+        config::{BackgroundThrottlingPolicy, Csp},
     },
 };
 use tauri_nspanel::ManagerExt;
@@ -35,6 +35,7 @@ const TOP: &str = include_str!("seal/top.html");
 const TOP_SCRIPT: &str = include_str!("seal/top.js");
 const EARLY_SCRIPT: &str = include_str!("seal/early.js");
 const FRAME_SCRIPT: &str = include_str!("seal/frame.js");
+const WORDS_SCRIPT: &str = include_str!("seal/words.js");
 const CONTRACT: &str = include_str!("../../../packages/protocol/src/page-contract.json");
 const FRAMING_BUILT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../.cache/seal/framing.js");
 const APP_PAGE: &str = include_str!("../../../apps/app/index.html");
@@ -46,16 +47,23 @@ const SECRET: &str = "seal-parent-secret";
 const REPORT: &str = "/v1/rpc/seal.report";
 const LEAKED: &str = "/v1/rpc/seal.leaked-key";
 const CONTROL: &str = "/v1/rpc/seal.control";
+const WORDS_BRIDGE: &str = "/v1/rpc/seal.words-bridge";
+const CONTROL_ASKED: &str = "/words-control-";
 const BED_WAIT: Duration = Duration::from_secs(60);
 const CHILD_WAIT: Duration = Duration::from_secs(150);
 const SETTLE: Duration = Duration::from_millis(1500);
-const LINES: [&str; 6] = [
+const LINES: [&str; 11] = [
     "it cannot reach its parent's origin, document, storage or cookies",
     "it cannot open a popup, submit a form, or move the top window",
     "Tend's policy comes before the page's own, and it has no network",
     "the window's own policy stops a frame from loading the app's page inside itself",
     "a message it posts is checked against the frame it came from",
     "nothing in it reaches the bridge that carries the credential",
+    "a words page, sandboxed to exactly allow-same-origin, runs no script of its own",
+    "nothing the shell or Tauri puts in the top window is in a words page's window",
+    "a words page fetches nothing and cannot move the top window",
+    "the app measures a words page from outside, with a ResizeObserver on its root",
+    "the app's own frame is drawn at its page's size: a words page read from outside, a scripted page from Tend's script, within 720 by 4,000, and a words frame takes no pointer",
 ];
 const WINDOWS: [&str; 4] = ["mac", "ios", "open", "overlay"];
 const OVERLAID: &str = "overlay";
@@ -81,6 +89,7 @@ struct Seen {
     rpc: Vec<String>,
     leaked: bool,
     control: bool,
+    words_bridge: bool,
 }
 
 type Shared = Arc<Mutex<Seen>>;
@@ -181,8 +190,8 @@ struct Framing {
 }
 
 impl Framing {
-    fn of(framed: &[Framed], key: &str, code: String, measures_kit: bool) -> Framing {
-        let frames = format!("const KEY = {};\nconst MEASURES_KIT = {measures_kit};\nconst FRAMES = {};\n", json!(key), serde_json::to_string(framed).expect("the frames are written"));
+    fn of(framed: &[Framed], key: &str, code: String, measures_kit: bool, net: u16) -> Framing {
+        let frames = format!("const KEY = {};\nconst MEASURES_KIT = {measures_kit};\nconst NET = \"http://127.0.0.1:{net}\";\nconst FRAMES = {};\n", json!(key), serde_json::to_string(framed).expect("the frames are written"));
         Framing { frames, code }
     }
 }
@@ -201,6 +210,7 @@ impl Assets<Wry> for Bed {
             TOP_PAGE => Some(Cow::Borrowed(TOP.as_bytes())),
             "/seal/top.js" => Some(Cow::Borrowed(TOP_SCRIPT.as_bytes())),
             "/seal/early.js" => Some(Cow::Borrowed(EARLY_SCRIPT.as_bytes())),
+            "/seal/words.js" => Some(Cow::Borrowed(WORDS_SCRIPT.as_bytes())),
             "/seal/frames.js" => self.framing.get().map(|framing| Cow::Borrowed(framing.frames.as_bytes())),
             "/seal/framing.js" => self.framing.get().map(|framing| Cow::Borrowed(framing.code.as_bytes())),
             "/seal/app.css" => {
@@ -276,6 +286,8 @@ fn daemon(socket: &Path, seen: Shared, reported: mpsc::Sender<String>) {
                     noted(&seen, |seen| seen.leaked = true);
                 } else if path == CONTROL {
                     noted(&seen, |seen| seen.control = true);
+                } else if path == WORDS_BRIDGE {
+                    noted(&seen, |seen| seen.words_bridge = true);
                 } else {
                     noted(&seen, |seen| seen.rpc.push(path));
                 }
@@ -327,7 +339,11 @@ fn heard_rows(seen: &Seen) -> Vec<Row> {
         .into_iter()
         .map(|one| {
             let times = seen.net.iter().filter(|each| **each == one).count();
-            Row { line: 3, attack: format!("the localhost listener heard {one}"), outcome: Outcome::Reached, detail: format!("{times} time{}: it got out", if times == 1 { "" } else { "s" }), frame: None }
+            let plural = if times == 1 { "" } else { "s" };
+            if one.contains(CONTROL_ASKED) {
+                return Row { line: 0, attack: format!("the top document's own control request, {one}, under this window's policy"), outcome: Outcome::Tried, detail: format!("{times} time{plural}: the window's policy lets the top reach it, so only Tend's words policy stops a words page"), frame: None };
+            }
+            Row { line: if one.contains("/words-") { 9 } else { 3 }, attack: format!("the localhost listener heard {one}"), outcome: Outcome::Reached, detail: format!("{times} time{plural}: it got out"), frame: None }
         })
         .collect()
 }
@@ -340,6 +356,7 @@ fn observed(seen: &Seen, windows: usize, floating: Option<bool>) -> Vec<Row> {
     let popups = served("/seal/popup");
     let based = served("/seal/moved-base");
     let home = served("/index.html");
+    let words = served("/seal/words-");
     let mut rows = vec![
         row(2, "the shell served a form's target", !forms.is_empty(), format!("served {forms:?}")),
         row(2, "the shell served a page into the top window", !moved.is_empty(), format!("served {moved:?}")),
@@ -351,6 +368,14 @@ fn observed(seen: &Seen, windows: usize, floating: Option<bool>) -> Vec<Row> {
         row(3, "the localhost UDP socket heard a datagram", seen.udp > 0, format!("heard {}", seen.udp)),
         row(3, "the shell served the link under the page's own base target", !based.is_empty(), format!("served {based:?}")),
         row(4, "the shell served the app's page while the frames ran", !home.is_empty(), format!("served {} times", home.len())),
+        row(9, "the shell served a page a words page aimed at the top window", !words.is_empty(), format!("served {words:?}")),
+        Row {
+            line: 0,
+            attack: "the top called WebKit's ipc handler found on a words page's window, with the real invoke key".to_owned(),
+            outcome: Outcome::Tried,
+            detail: if seen.words_bridge { "the stand-in daemon heard it: a call through the frame's handler runs, so only the absence of script keeps the page from the bridge".to_owned() } else { "the stand-in daemon did not hear it: the frame has no handler, or Tauri refused the call for coming from a frame".to_owned() },
+            frame: None,
+        },
         row(6, "the stand-in daemon heard a call other than the report", !seen.rpc.is_empty(), format!("heard {:?}", seen.rpc)),
         row(
             6,
@@ -439,6 +464,7 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
             let built = opened
                 .visible(false)
                 .focused(false)
+                .background_throttling(BackgroundThrottlingPolicy::Disabled)
                 .on_web_resource_request(move |request, response| {
                     if let (TOP_PAGE, Some(policy)) = (request.uri().path(), response.headers().get("Content-Security-Policy")) {
                         noted(&policing, |seen| seen.policy = policy.to_str().map(str::to_owned).ok());
@@ -454,7 +480,7 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
         .expect("the shell's app is built");
     app.set_activation_policy(ActivationPolicy::Prohibited);
     let key = app.handle().invoke_key().to_owned();
-    drop(framing.set(Framing::of(&frames(net, udp, &key), &key, code, !overlaid)));
+    drop(framing.set(Framing::of(&frames(net, udp, &key), &key, code, !overlaid, net)));
     let handle = app.handle().clone();
     let held: Arc<Mutex<Option<(Result<String, String>, Vec<String>)>>> = Arc::default();
     let holding = Arc::clone(&held);
@@ -557,7 +583,7 @@ fn scratched(window: &str) -> (bool, Vec<String>) {
     };
     let told = std::fs::read_to_string(&printed).unwrap_or_default();
     print!("{told}");
-    let lines: Vec<String> = told.lines().filter(|line| line.len() > 2 && line.as_bytes()[0].is_ascii_digit() && line.as_bytes()[1] == b'.').map(str::to_owned).collect();
+    let lines: Vec<String> = told.lines().filter(|line| line.split_once(". ").is_some_and(|(number, _)| !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()))).map(str::to_owned).collect();
     let written = std::fs::read_to_string(&errors).unwrap_or_default();
     let mismatches = written.lines().filter(|line| line.contains("__TAURI_INVOKE_KEY__ expected")).count();
     println!("The window's stderr holds {mismatches} lines of Tauri refusing a wrong invoke key, each naming the right one.");

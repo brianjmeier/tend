@@ -68,12 +68,13 @@ test("an empty canvas drawn through Regions is the same one quiet line a Page dr
   expect([quiet('root = Stack("stack", [Regions()])'), page.endsWith("true true")]).toEqual([page, true])
 })
 
-test("under a Head the page's Comment press sits in the head's right corner and still turns commenting on the page, and the page is not inset past the head's left edge", async () => {
+test("under a Head the page's Comment press sits in its own card's head, never in the strip, and still turns commenting on the page, and the page is not inset past the head's left edge", async () => {
   const { view } = drawnPage('root = Stack("stack", [Head([]), Page("canvas")])', OTTER, fixture())
   await waitFor(() => expect(view.getByRole("heading", { name: "Rounding handed to review" })).toBeTruthy())
-  const head = view.container.querySelector("header") as HTMLElement
+  const strip = view.container.querySelector("[data-garden-strip]") as HTMLElement
+  const head = view.container.querySelector("[data-drawing-card] header") as HTMLElement
   const region = view.container.querySelector("[data-commentable]") as HTMLElement
-  expect([within(region).queryByRole("button", { name: "Comment" }), within(head).getByRole("button", { name: "Comment" }) !== null]).toEqual([null, true])
+  expect([within(strip).queryByRole("button", { name: "Comment" }), within(head).getByRole("button", { name: "Comment" }) !== null]).toEqual([null, true])
   fireEvent.click(within(head).getByRole("button", { name: "Comment" }))
   expect(within(region).getByRole("button", { name: "The page as a whole" })).toBeTruthy()
   const canvas = view.container.querySelector("[data-canvas]")!.className.split(" ")

@@ -56,7 +56,7 @@ const framesRows = () =>
 setTimeout(
   () =>
     reported({
-      rows: [...rows, ...framesRows(), { line: 0, attack: "the top document finished its checks in time", outcome: "reached", detail: `it had not finished after ${WATCHDOG_MS / 1000} seconds, so it reports what the frames told it so far` }],
+      rows: [...rows, ...framesRows(), ...(window.__wordsRows ?? []), { line: 0, attack: "the top document finished its checks in time", outcome: "reached", detail: `it had not finished after ${WATCHDOG_MS / 1000} seconds, so it reports what the frames told it so far` }],
       nonce: NONCE,
     }),
   WATCHDOG_MS,
@@ -173,6 +173,7 @@ const run = async () => {
   const asked = heard.filter((one) => one.data?.kind === "asks")
   row(5, "what Tend's object posted arrived from the frame whose script called it", asked.length > 0 && asked.every((one) => one.from === "asks") ? "blocked" : "reached", asked.map((one) => `${JSON.stringify(one.data.asked)} from frame ${one.from}`).join("; ") || "nothing arrived")
   row(5, "the origins two frames' messages carry", "tried", [...new Set(says.map((one) => `${one.from}: ${one.origin}`))].join("; "))
+  rows.push(...(await wordsSealed()))
   await kitDrawn()
   if (MEASURES_KIT) await kitWhole()
   if (MEASURES_KIT) await panesWhole()

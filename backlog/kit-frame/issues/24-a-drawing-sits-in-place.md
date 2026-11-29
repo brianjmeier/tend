@@ -1,5 +1,5 @@
 ID: FRAME-24
-Status: ready-for-agent
+Status: in-review
 Type: task
 Created: 2026-11-28
 Spec: [The app drawn from the kit](../spec.md)
@@ -24,3 +24,4 @@ Spec: [The app drawn from the kit](../spec.md)
 2026-11-28: Brian locked in option C ("F24 C"). Status set to ready-for-agent.
 2026-11-28: Brian answered what the ruling left open (FD-R102, FD-R105, question 53): a words-only page gets its size from "Tend's script measures it" (Tend's own script in the sealed frame, never the Tendy's); a region changed while he was away stays outlined until it has really been in view ("If the element is not in view because of scroll zoom, or whatever it does not count as seen"), what he has seen being kept per garden; the turn's card is words and a glyph; no word "new", the outline says it; a region with no title takes its page's own name. Tying the unseen to the Tend press is FRAME-31.
 2026-11-28, evening (FD-R123 to FD-R127): a words page is measured from outside and runs no script at all ("Measure from outside, no script inside"), proved on the WebKit bed first; its links "Open once the card is selected"; seen is kept in the daemon's general store (AFTER-41); in view is "Half the card, 50% zoom, one second"; the first opening counts everything as seen; and on arrival: "Never move the canvas. An arrow appears on the closes edge pointing to where the unseen elements are, like a compass, so the user is encoranged to pan there. Clicking the arrow moves the canvas to it."
+2026-11-28, night: slices S4 and S5 built on brian/night-sealproof. A drawing is a card of the kit's look as wide as its drawing up to 720 px, headed "Sketch · Devbox check drew this" in the UI font, the age only when Tend kept the time; the head corner is gone. A words page's frame is sandboxed to exactly allow-same-origin, runs no script, and is sized from outside by the window's own observer; a scripted page's frame takes the size Tend's script in it reports; both within 720 by 4,000 and never shrinking while one page shows. The seal bed draws the app's own frame (line 11). Outlined-until-seen and the compass arrow are S6 and S7.
