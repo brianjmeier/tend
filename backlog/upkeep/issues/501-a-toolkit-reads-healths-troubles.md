@@ -1,7 +1,7 @@
 # UPK-501 — A toolkit's code reads Health's troubles on its machine
 
 ID: UPK-501
-Status: ready-for-agent
+Status: in-review
 Type: feature
 Created: 2026-11-28
 Project: upkeep
@@ -32,3 +32,4 @@ and count, and a second one of the same kind raises the count.
 
 ## Comments
 2026-11-28: Brian: "Also a Health watcher now" (U4, FD-R114). This is the first Upkeep ticket to build.
+- 2026-11-28: built. Added `tend.troubles()` returning `{ kind: "troubles", groups }` with the same `ReportedGroup` entries Health shows on that machine (`diagnostics.groups()` plus `outageGroups`), or `{ kind: "refused", why }` when called outside a toolkit's own code (`toolkit === null`). Proved against `daemon.report` on `devbox` and `local` in `compose.test.ts` and in `tend.test.ts` / `runtime/index.test.ts`.

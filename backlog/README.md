@@ -357,7 +357,7 @@ landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts
 | [UPK-498 — A toolkit's code reads which program and model a Tendy runs on](upkeep/issues/498-a-toolkit-reads-a-tendys-program-and-model.md) | task | in-review |
 | [UPK-499 — A toolkit's tool on a linked machine runs one of its own tools on the machine keeping Home, and is told in words when the link is down](upkeep/issues/499-a-tool-on-a-linked-machine-runs-on-the-mac.md) | task | in-review |
 | [UPK-500 — A toolkit's code reads a Tendy's last calls with their outcomes](upkeep/issues/500-a-toolkit-reads-a-tendys-last-calls.md) | feature | ready-for-agent |
-| [UPK-501 — A toolkit's code reads Health's troubles on its machine](upkeep/issues/501-a-toolkit-reads-healths-troubles.md) | feature | ready-for-agent |
+| [UPK-501 — A toolkit's code reads Health's troubles on its machine](upkeep/issues/501-a-toolkit-reads-healths-troubles.md) | feature | in-review |
 | [UPK-502 — What a Tendy runs on crosses the link](upkeep/issues/502-what-a-tendy-runs-on-crosses-the-link.md) | task | todo |
 | [UPK-503 — A refused far call says Home's machine, not `local` or `tools.run`](upkeep/issues/503-a-refused-far-call-says-homes-machine.md) | bug | todo |
 | [UPK-504 — Upkeep sees the window as the person does, and takes notes drawn over it](upkeep/issues/504-upkeep-sees-the-window-and-takes-notes-drawn-over-it.md) | feature | todo |
