@@ -85,7 +85,7 @@ export type Ask = {
 
 const askFields = struct<Ask>({ id: AskId, from: TendyId, askedBy: askedByCodec, key: nullable(text), holdsUp: nullable(text), version: whole, changes: list(askChange), overdue: flag, argument: askArgument, context: text, questions: list(question), wait, raisedAt: at, answerBy: at, field: askField })
 
-export const ask: Decoder<Ask> = filledSince({ key: null, holdsUp: null, version: 1, changes: [], overdue: false, argument: { kind: "none" } }, askFields)
+export const ask: Decoder<Ask> = filledSince({ key: null, holdsUp: null, version: 1, changes: [], overdue: false }, askFields)
 
 export type Raising = Pick<Ask, "context" | "questions" | "wait" | "answerBy" | "argument" | "field"> & { readonly key: string; readonly holdsUp: string }
 

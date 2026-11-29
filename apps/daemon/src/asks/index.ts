@@ -140,7 +140,7 @@ const answeredBefore = filledSince({ typed: [] }, stateCodec)
 
 const keptState: Decoder<State> = { decode: (value, where, refuse) => (isRecord(value) && value.kind === "answered" ? answeredBefore : stateCodec).decode(value, where, refuse) }
 
-const partCodec = filledSince({ raisedBy: "code" }, struct<Part>({ n: whole, asker: text, ask: askCodec, raisedBy: words<RaisedBy>(["itself", "code"]), programId: nullable(text), state: keptState }))
+const partCodec = filledSince({ raisedBy: "code" }, struct<Part>({ n: whole, asker: text, ask: filledSince({ argument: { kind: "none" } }, askCodec), raisedBy: words<RaisedBy>(["itself", "code"]), programId: nullable(text), state: keptState }))
 
 const PREFIX = "asks/"
 
