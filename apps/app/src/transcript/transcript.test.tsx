@@ -232,6 +232,22 @@ describe("the transcript's page", () => {
     expect([scroll.bottoms.count, scroll.held.at(-1)]).toEqual([reading, { row: 0, offset: -30 }])
   })
 
+  test("a queued message that becomes held is not a new message: a reader scrolled up stays where they are", () => {
+    const scroll = fakeScroll()
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const queued: Mine = { kind: "words", key: "say-8", words: "and then", carried: { kind: "sent", files: [] }, caption: { kind: "queued", onSteer: null, onTakeBack: null } }
+    const holding: Mine = { ...queued, caption: { kind: "held", waitsFor: "Crocus to start as a fork of Moss's conversation", onTakeBack: null } }
+    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[queued]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const log = view.getByRole("log", { name: "Transcript with Moss" })
+    scroll.top = -240
+    scroll.close = false
+    scroll.at = { row: 0, offset: -30 }
+    fireEvent.scroll(log)
+    const reading = scroll.bottoms.count
+    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[holding]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    expect([scroll.bottoms.count, scroll.held.at(-1)]).toEqual([reading, { row: 0, offset: -30 }])
+  })
+
   test("a nudge up of a few pixels while an answer streams stops following, and the next words do not pull it back", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
