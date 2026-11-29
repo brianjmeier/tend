@@ -263,3 +263,11 @@ test("a pin's box closes when Esc takes the selection off its card", async () =>
   fireEvent.keyDown(shown.card, { key: "Escape" })
   expect([opened, shown.card.hasAttribute("data-selected"), boxOf(shown) !== null]).toEqual([true, false, false])
 })
+
+test("while a spot is asked for, the line names Esc only where there are keys, hidden on a touch screen as the other key hints are", async () => {
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
+  commentOn(shown)
+  const line = within(shown.card).getByRole("status")
+  const keyed = [...line.querySelectorAll<HTMLElement>(".touch\\:hidden")].map((one) => one.textContent)
+  expect([line.textContent, keyed]).toEqual(["Press the spot on the drawing you want to comment on. Press Esc to comment on the page as a whole.", [" Press Esc to comment on the page as a whole."]])
+})
