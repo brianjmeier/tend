@@ -1,5 +1,6 @@
 import type { From, GardenRepository, RoleId, TendyId } from "../../protocol/src/index"
 import type { Data } from "./index"
+import { machineWords } from "./machines"
 import { nameIn } from "./waiting"
 
 export const backWords = (above: From): string => (above.kind === "chosen" ? "Use what is above" : "Use the default")
@@ -18,6 +19,13 @@ const NONE_ABOVE: From = { kind: "default" }
 const isAbove = (from: From, garden: TendyId): from is Extract<From, { readonly kind: "chosen" }> => from.kind === "chosen" && from.at !== garden
 
 const isHere = (from: From, garden: TendyId): boolean => from.kind === "chosen" && from.at === garden
+
+const GONE_MACHINE = "the garden's machine"
+
+const machineOfGarden = (data: Data, garden: TendyId): string => {
+  const found = data.tendies.find((one) => one.id === garden)
+  return found === undefined ? GONE_MACHINE : machineWords(data, found.machine)
+}
 
 export const repositoryOfGarden = (data: Data, garden: TendyId): GardenRepository | null => data.repositories.find((one) => one.garden === garden) ?? null
 
@@ -43,7 +51,7 @@ export const repositoryLineOf = (data: Data, garden: TendyId): RepositoryLine | 
     from: isAbove(kept.from, garden) && kept.repository !== "" ? `from ${nameIn(data, kept.from.at)}` : null,
     back: isHere(kept.from, garden) ? backFrom(data, garden, kept.above) : null,
     title: `The repository ${name}'s Tendies work in`,
-    where: `${name}'s machine`,
+    where: machineOfGarden(data, garden),
   }
 }
 
@@ -55,7 +63,7 @@ export const spawnRepositoryOf = (data: Data, garden: TendyId, role: RoleId): Sp
   const kept = repositoryOfGarden(data, garden)
   const name = nameIn(data, garden)
   if (kept !== null && kept.repository !== "") return { kind: "worktree", words: `Works in a worktree of ${kept.repository}` }
-  return { kind: "asks", title: `The repository ${name}'s Tendies work in`, words: `${name} has none yet. The one you choose is kept for ${name}.`, where: `${name}'s machine` }
+  return { kind: "asks", title: `The repository ${name}'s Tendies work in`, words: `${name} has none yet. The one you choose is kept for ${name}.`, where: machineOfGarden(data, garden) }
 }
 
 export const repositoryName = (repository: string): string => repository.replace(/\/+$/, "").split(/[/:]/).at(-1)!.replace(/\.git$/, "")
