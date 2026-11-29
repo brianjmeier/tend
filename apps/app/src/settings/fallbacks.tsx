@@ -82,7 +82,8 @@ const machineOf = (program: ProgramName, held: MachinePicks, machines: Machines)
 
 type Seen = { readonly entries: readonly PickEntry[]; readonly picks: Picks; readonly held: MachinePicks; readonly machines: Machines; readonly servedBy: (target: ModelTarget) => readonly string[] }
 
-const listedOf = (entry: PickEntry | undefined): readonly { readonly id: ModelTarget; readonly name: string }[] => (entry?.models?.listed?.models ?? []).map((offer) => ({ id: { kind: "model", model: offer.id }, name: offer.name }))
+const listedOf = (entry: PickEntry | undefined): readonly { readonly id: ModelTarget; readonly name: string; readonly route: string | null }[] =>
+  (entry?.models?.listed?.models ?? []).map((offer) => ({ id: { kind: "model", model: offer.id }, name: offer.name, route: offer.route }))
 
 const DEFAULT_WORDS = "The program's default"
 
@@ -201,11 +202,12 @@ function Choices<T extends string>({ label, choices, words, chosen, onChoose }: 
   )
 }
 
-function Toggle({ label, on, disabled, onPress }: { readonly label: string; readonly on: boolean; readonly disabled: boolean; readonly onPress: () => void }) {
+function Toggle({ label, tag, on, disabled, onPress }: { readonly label: string; readonly tag: string | null; readonly on: boolean; readonly disabled: boolean; readonly onPress: () => void }) {
   return (
     <button type="button" aria-pressed={on} disabled={disabled} className={pressedClass(on)} onClick={onPress}>
       <Icon name={on ? "check" : "plus"} size={12} />
       {label}
+      {tag === null ? null : <span className="text-meta text-faint">{` · ${tag}`}</span>}
     </button>
   )
 }
@@ -259,11 +261,12 @@ function AccountPanel({ label, seen, taken, onChoose, onCancel }: { readonly lab
   )
 }
 
-const servedOptions = (card: ShownAccount, entries: readonly PickEntry[]): readonly { readonly target: ModelTarget; readonly name: string }[] => {
-  const listed = listedOf(entries.find((one) => one.name === card.program)).map((one) => ({ target: one.id, name: one.name }))
-  const known = [{ target: { kind: "default" } as const, name: DEFAULT_WORDS }, ...listed]
-  const kept = card.serves.filter((target) => !known.some((one) => sameTarget(one.target, target))).map((target) => ({ target, name: modelName(target, entries) }))
-  return [...known, ...kept]
+const servedOptions = (card: ShownAccount, entries: readonly PickEntry[]): readonly { readonly target: ModelTarget; readonly name: string; readonly tag: string | null }[] => {
+  const listed = listedOf(entries.find((one) => one.name === card.program)).map((one) => ({ target: one.id, name: one.name, route: one.route }))
+  const known = [{ target: { kind: "default" } as const, name: DEFAULT_WORDS, route: null }, ...listed]
+  const kept = card.serves.filter((target) => !known.some((one) => sameTarget(one.target, target))).map((target) => ({ target, name: modelName(target, entries), route: null }))
+  const all = [...known, ...kept]
+  return all.map((one) => ({ target: one.target, name: one.name, tag: all.filter((other) => other.name === one.name).length > 1 ? (one.route ?? modelOfTarget(one.target)) : null }))
 }
 
 const missingWords = (entry: PickEntry | undefined, program: ProgramName): string | null => {
@@ -289,7 +292,7 @@ function ServedPanel({ card, seen, picker, onServe, onDone }: { readonly card: S
       picker={picker}
       onModel={null}
       onPicked={(picked) => {
-        if (picked.model !== null) onServe([...card.serves, { kind: "model", model: picked.model }])
+        if (picked.model !== null && !serves(targetOf(picked.model))) onServe([...card.serves, { kind: "model", model: picked.model }])
       }}
       onClose={() => setPicking(false)}
     />
@@ -298,7 +301,7 @@ function ServedPanel({ card, seen, picker, onServe, onDone }: { readonly card: S
     <div role="group" aria-label={`Models ${words} serves`} className={PANEL}>
       <div className="flex flex-wrap items-center gap-1">
         {options.map((one) => (
-          <Toggle key={modelOfTarget(one.target) ?? "default"} label={one.name} on={serves(one.target)} disabled={serves(one.target) && card.serves.length === 1} onPress={() => onServe(toggled(one.target))} />
+          <Toggle key={modelOfTarget(one.target) ?? "default"} label={one.name} tag={one.tag} on={serves(one.target)} disabled={serves(one.target) && card.serves.length === 1} onPress={() => onServe(toggled(one.target))} />
         ))}
       </div>
       {missing === null ? null : (
@@ -444,10 +447,10 @@ function AppliesPicker({ label, applies, offers, onChange }: { readonly label: s
       <span className="w-28 flex-none text-meta text-muted">Applies to</span>
       <Segmented label={`What ${label.toLowerCase()}`} value={applies.kind} options={APPLIES_KINDS} onChange={(kind) => onChange(appliesOfKind(kind))} />
       {applies.kind === "roles"
-        ? offers.roles.map((role) => <Toggle key={role.value} label={role.label} on={applies.roles.includes(role.value)} disabled={false} onPress={() => onChange({ kind: "roles", roles: toggledIn(applies.roles, role.value) })} />)
+        ? offers.roles.map((role) => <Toggle key={role.value} label={role.label} tag={null} on={applies.roles.includes(role.value)} disabled={false} onPress={() => onChange({ kind: "roles", roles: toggledIn(applies.roles, role.value) })} />)
         : null}
       {applies.kind === "gardens"
-        ? offers.gardens.map((garden) => <Toggle key={garden.value} label={garden.label} on={applies.gardens.includes(garden.value)} disabled={false} onPress={() => onChange({ kind: "gardens", gardens: toggledIn(applies.gardens, garden.value) })} />)
+        ? offers.gardens.map((garden) => <Toggle key={garden.value} label={garden.label} tag={null} on={applies.gardens.includes(garden.value)} disabled={false} onPress={() => onChange({ kind: "gardens", gardens: toggledIn(applies.gardens, garden.value) })} />)
         : null}
     </div>
   )
