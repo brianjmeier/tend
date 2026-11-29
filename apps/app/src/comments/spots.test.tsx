@@ -271,3 +271,15 @@ test("while a spot is asked for, the line names Esc only where there are keys, h
   const keyed = [...line.querySelectorAll<HTMLElement>(".touch\\:hidden")].map((one) => one.textContent)
   expect([line.textContent, keyed]).toEqual(["Press the spot on the drawing you want to comment on. Press Esc to comment on the page as a whole.", [" Press Esc to comment on the page as a whole."]])
 })
+
+const wholePressOf = (shown: Mounted) => within(shown.card).getByRole("button", { name: "Comment on the page as a whole" })
+
+for (const pointerType of ["mouse", "touch"]) {
+  test(`by ${pointerType}, while a spot is asked for, the press on the line opens the comment on the page as a whole and ends the asking`, async () => {
+    const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
+    commentOn(shown)
+    fireEvent.pointerDown(wholePressOf(shown), { pointerType })
+    fireEvent.click(wholePressOf(shown), { detail: 1 })
+    expect([layerOf(shown), within(shown.card).queryByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected"), within(shown.card).queryByRole("status"), pinsOf(shown)]).toEqual([null, true, true, null, []])
+  })
+}
