@@ -249,7 +249,8 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
     setMeasured((was) => (sameMeasured(was, next) ? was : next))
   })
   const [lit, setLit] = useState<string | null>(null)
-  const outlinedKey = JSON.stringify([...unseen, lit].filter((region) => region !== null).sort())
+  const [focused, setFocused] = useState<string | null>(null)
+  const outlinedKey = JSON.stringify([...new Set([...unseen, lit, focused])].filter((region) => region !== null).sort())
   const outlined = useMemo(() => new Set<string>(JSON.parse(outlinedKey)), [outlinedKey])
   const changed = measured.cards.filter((card) => unseen.has(card.region))
   const looked = shown === "shown" ? changed.filter((card) => inView(onScreen(card.box, camera), pane, measured.covered, camera.scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
@@ -267,6 +268,8 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
       moveTo(broughtIn(card.box, camera, open))
       element.tabIndex = -1
       element.focus({ preventScroll: true })
+      setFocused(region)
+      element.addEventListener("blur", () => setFocused((was) => (was === region ? null : was)), { once: true })
     },
   }
   const dots = DOT_PX * camera.scale
