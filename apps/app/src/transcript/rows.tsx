@@ -542,7 +542,7 @@ function Drew({ region }: { readonly region: string }) {
   )
 }
 
-export const WENT_BACK = "Went back to an earlier message"
+export const WENT_BACK = "Went back to an earlier point in the conversation"
 
 export function Entry({ n, row, nameOf, kindOf, edit }: { readonly n: number; readonly row: TranscriptRow; readonly nameOf: NameOf; readonly kindOf: KindOf; readonly edit: (() => void) | null }) {
   switch (row.kind) {
