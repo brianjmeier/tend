@@ -336,6 +336,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
     bring: (card) => {
       if (world.current !== null) moveTo(broughtIn(scroll.box(card, world.current), camera, open))
     },
+    land: () => ground.current?.focus({ preventScroll: true }),
   }
   const { drafting } = useCommenting()
   const sending = [...new Set([...drafting.book.drafts.map((draft) => draft.tendy), ...drafting.book.sends.keys()])]
@@ -344,9 +345,10 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
     <div
       ref={ground}
       data-conversation=""
+      tabIndex={-1}
       style={{ height: room === null ? undefined : Math.max(LEAST_TALL, room), backgroundSize: `${dots}px ${dots}px`, backgroundPosition: `${camera.x}px ${camera.y}px` }}
       className={cx(
-        "relative min-w-0 flex-none touch-none overflow-clip bg-[radial-gradient(var(--color-line)_1px,transparent_1px)] select-none",
+        "relative min-w-0 flex-none touch-none overflow-clip outline-none bg-[radial-gradient(var(--color-line)_1px,transparent_1px)] select-none",
         room === null && "h-[min(calc(var(--screen-height,100dvh)-220px),880px)]",
       )}
       onPointerDown={pressed}

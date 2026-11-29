@@ -43,6 +43,7 @@ export type CanvasSeat = {
   readonly barOf: (card: HTMLElement, bar: Size) => CSSProperties | null
   readonly besideOf: (drawing: HTMLElement, at: { readonly left: number; readonly top: number }, pin: number, box: Size) => CSSProperties | null
   readonly bring: (card: HTMLElement) => void
+  readonly land: () => void
 }
 
 export const CanvasSeatContext = createContext<CanvasSeat | null>(null)

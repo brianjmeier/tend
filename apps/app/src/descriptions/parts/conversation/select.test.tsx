@@ -324,6 +324,7 @@ test("when a selected card goes, the focus goes to the canvas, so Tab and Esc go
   const { view, redrawn } = drawnIn(MOSS_GARDEN, data, { plan: { x: 0, y: 100, width: 600, height: 200 } })
   act(() => cardNamed(view, "plan").focus())
   const selected = selectedCards(view)
-  redrawn({ ...data, drawn: data.drawn.filter((one) => one.region !== RegionId.spelled("plan")) })
+  const plain = data.tendies.find((one) => one.id !== MOSS_GARDEN)!.board
+  redrawn({ ...data, tendies: data.tendies.map((one) => (one.id === MOSS_GARDEN ? { ...one, board: plain } : one)), drawn: data.drawn.filter((one) => one.region !== RegionId.spelled("plan")) })
   expect([selected, document.activeElement === groundOf(view)]).toEqual([["plan"], true])
 })

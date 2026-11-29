@@ -166,7 +166,16 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   }, [mine])
   const held = useRef(mine)
   held.current = mine
-  useEffect(() => () => (held.current ? select(null) : undefined), [select])
+  const seated = useRef(seat)
+  seated.current = seat
+  useEffect(
+    () => () => {
+      if (!held.current) return
+      select(null)
+      if (document.activeElement === null || document.activeElement === document.body) seated.current?.land()
+    },
+    [select],
+  )
   const comment = (how: How): void => {
     if (element.current !== null) seat?.bring(element.current)
     if (claimed !== null) return claimed(how, inner)
