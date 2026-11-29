@@ -18,7 +18,8 @@ import { askIn, boardIn, useLive } from "../../live"
 import { useSeats } from "../../seats"
 import { Corner, useBubble } from "../tendy/tendy"
 import { coversPane } from "../tendy/sizes"
-import { nameOf, NOTHING_DRAWN } from "../../region-kinds/regions"
+import { NOTHING_DRAWN } from "../../region-kinds/regions"
+import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
@@ -77,7 +78,7 @@ const PLACED: Readonly<Record<Edge, (open: Box, pane: Size) => CSSProperties>> =
   left: (open) => ({ left: open.x + EDGE_PX, top: open.y + open.height / 2, transform: "translateY(-50%)" }),
 }
 
-const nameOn = (board: Board | null, region: string): string | null => {
+const nameOn = (board: Board | null, region: string, nameOf: DrawingNamer): string | null => {
   const shown = board === null ? undefined : board.regions.find((one) => one.region.id === region)
   if (shown === undefined || shown.view === null) return null
   const { view } = shown
@@ -158,6 +159,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   const scroll = useScroll()
   const live = useLive()
   const offered = useOffered()
+  const named = useDrawingNamer()
   const ground = useRef<HTMLDivElement | null>(null)
   const world = useRef<HTMLDivElement | null>(null)
   const { stashes, stored, visibility } = useWindowPorts()
@@ -303,7 +305,7 @@ function Canvas({ tendy, held, covers, over }: { readonly tendy: TendyId; readon
   const open = clearOf(free, [], measured.head)
   now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.cards.map((card) => card.box) }
   const beside: CardsBeside = {
-    nameOf: (region) => (measured.cards.some((card) => card.region === region) ? nameOn(board, region) : null),
+    nameOf: (region) => (measured.cards.some((card) => card.region === region) ? nameOn(board, region, named) : null),
     light: setLit,
     go: (region) => {
       const card = measured.cards.find((one) => one.region === region)

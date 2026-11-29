@@ -1,7 +1,7 @@
 import { Region } from "../../../../../../packages/kit/src/parts/region/region"
 import type { BoardRegion } from "../../../../../../packages/view/src/index"
 import { Proposed, RegionBody } from "../../region-kinds/region-body"
-import { CARD, nameOf } from "../../region-kinds/regions"
+import { CARD } from "../../region-kinds/regions"
 import { useOffered } from "../../../kit/offered"
 import { regionPlacedIn, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
@@ -9,11 +9,12 @@ import { cx } from "../../../kit/icons"
 import { useCardLook } from "../../outlined"
 import { Card, regionAbout } from "../../card"
 import { useCanvasSeat } from "../../selection"
+import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 
-export const cardNameOf = (shown: BoardRegion): string => {
+export const cardNameOf = (shown: BoardRegion, named: DrawingNamer): string => {
   const view = shown.view
-  if (view?.shape === "drawing") return nameOf(shown.region.title, view.view.drawing)
-  if (view?.shape === "canvas" && view.view.drawn !== null) return nameOf(shown.region.title, view.view.drawn.drawing)
+  if (view?.shape === "drawing") return named(shown.region.title, view.view.drawing)
+  if (view?.shape === "canvas" && view.view.drawn !== null) return named(shown.region.title, view.view.drawn.drawing)
   const title = shown.region.title?.trim() ?? ""
   return title === "" ? shown.region.id : title
 }
@@ -22,8 +23,9 @@ const emptyCanvas = (shown: BoardRegion): boolean => shown.view?.shape === "canv
 
 export function Changes({ shown }: { readonly shown: BoardRegion }) {
   const offers = useOffered()
+  const named = useDrawingNamer()
   if (shown.proposals.length === 0 || !offers.arrangeBoards) return null
-  const name = cardNameOf(shown)
+  const name = cardNameOf(shown, named)
   return (
     <div className="flex flex-col gap-1 rounded-card bg-accent-wash px-4 py-[6px]" data-proposals={shown.region.id}>
       {shown.proposals.map((proposal) => (
@@ -35,13 +37,14 @@ export function Changes({ shown }: { readonly shown: BoardRegion }) {
 
 export function Shown({ shown, live, body }: { readonly shown: BoardRegion; readonly live: Live; readonly body: "drawn" | "not drawn" }) {
   const look = useCardLook(shown.region.id)
+  const name = cardNameOf(shown, useDrawingNamer())
   const proposed = shown.proposals.length > 0
   const framed = useCanvasSeat() !== null && body === "drawn" && shown.view !== null && shown.view.shape !== "drawing" && shown.view.shape !== "canvas"
   return (
     <Card
       tendy={live.here}
-      about={regionAbout(shown.region.id, cardNameOf(shown))}
-      name={cardNameOf(shown)}
+      about={regionAbout(shown.region.id, name)}
+      name={name}
       proposals={shown.proposals}
       as="section"
       look={cx("flex min-w-0 flex-col gap-2 empty:hidden", look, framed ? CARD : "")}

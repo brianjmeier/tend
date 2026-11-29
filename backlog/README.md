@@ -160,7 +160,7 @@ What follows the install.
 | [AFTER-53 — An ask's tool row in the conversation reads as words, not as raw input](after-first-install/issues/53-an-asks-tool-row-in-the-conversation-reads-as-words.md) | bug | ready-for-agent |
 | [AFTER-54 — A long message turned into a file is named in words, not by a file name with an id](after-first-install/issues/54-a-long-message-turned-into-a-file-is-named-in-words.md) | bug | ready-for-agent |
 | [AFTER-55 — Archive lists what was archived, and archiving says so every time](after-first-install/issues/55-archive-lists-what-was-archived-and-says-so-every-time.md) | bug | ready-for-agent |
-| [AFTER-56 — A card in the garden's own canvas is headed by a name, not by the page's id](after-first-install/issues/56-a-card-in-the-gardens-own-canvas-is-headed-by-a-name.md) | task | ready-for-agent |
+| [AFTER-56 — A card in the garden's own canvas is headed by a name, not by the page's id](after-first-install/issues/56-a-card-in-the-gardens-own-canvas-is-headed-by-a-name.md) | task | in-review |
 | [AFTER-57 — A listener whose next look is overdue looks at once, without a negative timer](after-first-install/issues/57-a-listener-whose-next-look-is-overdue-looks-at-once.md) | bug | in-review |
 | [AFTER-58 — A message held for a fork says so on the page, and offers no steer](after-first-install/issues/58-a-message-held-for-a-fork-says-so-on-the-page.md) | bug | in-review |
 | [AFTER-59 — The theme changes in every window at once, and a reload reopens the garden in view](after-first-install/issues/59-the-theme-changes-in-every-window-at-once.md) | bug | ready-for-agent |

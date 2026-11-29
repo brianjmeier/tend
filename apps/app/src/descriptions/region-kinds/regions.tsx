@@ -43,6 +43,7 @@ import type { Offered } from "../../../../../packages/view/src/offered"
 import { Tip } from "../../kit/tip"
 import { CommentablePage } from "../../comments/page"
 import { PageFetched, type PageBar, type PageDrawing } from "../../pages/shown"
+import { useDrawingNamer } from "../drawing-name"
 import { usePresses } from "../presses"
 import { ListRow } from "../../kit/list-row"
 import { DrawnPieces } from "./press"
@@ -834,8 +835,8 @@ function Holds({ title, view }: { readonly title: string | null; readonly view: 
   )
 }
 
-function PageShown({ maker, drawing, bar }: { readonly maker: string | null; readonly drawing: PageDrawing; readonly bar: PageBar }) {
-  const title = maker === null ? drawing.page : `${drawing.page}, by ${maker}`
+function PageShown({ maker, drawing, name, bar }: { readonly maker: string | null; readonly drawing: PageDrawing; readonly name: string; readonly bar: PageBar }) {
+  const title = maker === null ? name : `${name}, by ${maker}`
   return (
     <PageFetched drawing={drawing} bar={bar}>
       {(body, above) => (
@@ -861,12 +862,6 @@ function NotPaged({ view, drawing }: { readonly view: DrawingView; readonly draw
 
 export const CARD = "box-content flex w-fit min-w-0 max-w-[720px] flex-col gap-2 rounded-card border border-line bg-card p-3"
 
-export const nameOf = (title: string | null, drawing: Drawing): string => {
-  const titled = title === null ? "" : title.trim()
-  if (titled !== "") return titled
-  return drawing.kind === "view" ? drawing.on.region : drawing.page
-}
-
 const commentedOn = (drawing: Drawing, name: string): { readonly tendy: TendyId; readonly about: CommentAbout } | null => {
   if (drawing.kind === "page") return { tendy: drawing.tendy, about: { kind: "page", page: drawing.page, on: { kind: "page" } } }
   if (drawing.kind === "unheld" || drawing.on.board.kind !== "tendy") return null
@@ -888,7 +883,7 @@ function CardHead({ name, line, end }: { readonly name: string; readonly line: s
 
 function DrawingCard({ title, view }: { readonly title: string | null; readonly view: DrawingView }) {
   const drawing = view.drawing
-  const name = nameOf(title, drawing)
+  const name = useDrawingNamer()(title, drawing)
   const bar: PageBar = (end, under) => (
     <>
       <CardHead name={name} line={view.line} end={end} />
@@ -898,7 +893,7 @@ function DrawingCard({ title, view }: { readonly title: string | null; readonly 
   const commented = commentedOn(drawing, name)
   const shown =
     drawing.kind === "page" ? (
-      <PageShown maker={view.maker} drawing={drawing} bar={bar} />
+      <PageShown maker={view.maker} drawing={drawing} name={name} bar={bar} />
     ) : (
       <>
         {bar(null, null)}

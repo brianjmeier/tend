@@ -85,12 +85,12 @@ describe("a canvas", () => {
     expect(shownOn.querySelector("h4")!.textContent).toBe("Rounding handed to review")
     expect([...shownOn.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Line totals round once.", "Credits too."])
     expect(shownOn.querySelector("pre code")!.textContent).toBe("roundHalfEven(total, 2)")
-    expect(shownOn.querySelector("header")!.textContent).toBe("handoff · Willow drew this · just now")
+    expect(shownOn.querySelector("header")!.textContent).toBe("Rounding handed to review · Willow drew this · just now")
     expect(shownOn.textContent).not.toContain("Nothing is drawn on this board yet.")
   })
 
   test("with an html page says who drew it and when above the frame, as a markdown page and a view do", async () => {
-    expect((await canvas(by(htmlPage))).querySelector("header")!.textContent).toBe("handoff · Willow drew this · just now")
+    expect((await canvas(by(htmlPage))).querySelector("header")!.textContent).toBe("Handoff · Willow drew this · just now")
   })
 
   test("with a markdown page lets no html through: a script tag in it is words", async () => {
@@ -113,7 +113,7 @@ describe("a canvas", () => {
 
   test("with a page whose body is not here says so in words", async () => {
     const shownOn = await canvas(by({ kind: "unheld", page: HANDOFF }))
-    expect([shownOn.querySelector("header")!.textContent, shownOn.textContent!.endsWith("The page's words have not arrived.")]).toEqual(["handoff · Willow drew this · just now", true])
+    expect([shownOn.querySelector("header")!.textContent, shownOn.textContent!.endsWith("The page's words have not arrived.")]).toEqual(["Handoff · Willow drew this · just now", true])
     expect(shownOn.querySelector("iframe")).toBeNull()
   })
 
@@ -155,10 +155,10 @@ describe("a drawing region", () => {
     const title = (on: HTMLElement): string | null => on.querySelector("iframe")!.getAttribute("title")
     const unheld: Drawing = { kind: "unheld", page: HANDOFF }
     expect([await seen(madeBy("the Presses toolkit", unheld), words), await seen(madeBy(null, unheld), words), await seen(madeBy("the Presses toolkit", htmlPage), title), await seen(madeBy(null, htmlPage), title)]).toEqual([
-      "handoff · the Presses toolkit drew this · just now",
-      "handoff · Drawn just now",
-      "handoff, by the Presses toolkit",
-      "handoff",
+      "Handoff · the Presses toolkit drew this · just now",
+      "Handoff · Drawn just now",
+      "Handoff, by the Presses toolkit",
+      "Handoff",
     ])
   })
 

@@ -114,7 +114,7 @@ const boxOf = (shown: Mounted) => shown.view.container.querySelector<HTMLElement
 
 const commentOn = (shown: Mounted) => {
   fireEvent.click(shown.card)
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" }), { detail: 1 })
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
 }
 
 const pressAt = (shown: Mounted, offsetX: number, offsetY: number) => fireEvent.click(layerOf(shown)!, { offsetX, offsetY })
@@ -264,8 +264,8 @@ test("Esc leaves the comment on the page as a whole, and a press on the card off
   fireEvent.keyDown(layerOf(shown)!, { key: "Escape" })
   const escaped = [layerOf(shown), within(shown.card).getByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected")]
   fireEvent.keyDown(within(shown.card).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
-  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" }), { detail: 1 })
-  fireEvent.click(within(shown.card).getByRole("heading", { name: "invoice-preview" }))
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  fireEvent.click(within(shown.card).getByRole("heading", { name: "Invoice preview" }))
   expect([escaped, layerOf(shown), within(shown.card).queryByText("On the page as a whole") !== null, shown.card.hasAttribute("data-selected"), pinsOf(shown)]).toEqual([[null, true, true], null, false, true, []])
 })
 
@@ -297,7 +297,7 @@ for (const key of ["Enter", " "]) {
   test(`${key === " " ? "Space" : key} on the bar's Comment never asks for a spot`, async () => {
     const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
     fireEvent.click(shown.card)
-    const press = within(barOf(shown)).getByRole("button", { name: "Comment on invoice-preview (M)" })
+    const press = within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" })
     press.focus()
     fireEvent.keyDown(press, { key })
     fireEvent.click(press, { detail: 0 })

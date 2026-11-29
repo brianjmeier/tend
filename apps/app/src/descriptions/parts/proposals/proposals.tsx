@@ -7,6 +7,7 @@ import { regionIn, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { Card, regionAbout } from "../../card"
 import { cardNameOf } from "../region/region"
+import { useDrawingNamer } from "../../drawing-name"
 
 const asksIn = (live: Live, region: string, offered: Offered): AsksView | null => {
   const view = regionIn(live, region, offered)?.view
@@ -16,10 +17,11 @@ const asksIn = (live: Live, region: string, offered: Offered): AsksView | null =
 function Proposed({ asks, live, region }: { readonly asks: AsksView; readonly live: Live; readonly region: string }) {
   const offered = useOffered()
   const shown = regionIn(live, region, offered)
+  const named = useDrawingNamer()
   if (shown === null || asks.names.length + asks.deletions.length + asks.waiting.length === 0) return null
   return (
     <>
-      <Card tendy={live.here} about={regionAbout(shown.region.id, cardNameOf(shown))} name={cardNameOf(shown)} proposals={[]} as="section" look="flex min-w-0 flex-col divide-y divide-line" marks={{ "data-proposals-part": "" }}>
+      <Card tendy={live.here} about={regionAbout(shown.region.id, cardNameOf(shown, named))} name={cardNameOf(shown, named)} proposals={[]} as="section" look="flex min-w-0 flex-col divide-y divide-line" marks={{ "data-proposals-part": "" }}>
         {asks.names.map((name) => (
           <NameCard key={name.key} name={name} />
         ))}

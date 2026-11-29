@@ -8,6 +8,7 @@ import { cx } from "../../../kit/icons"
 import { useCardLook } from "../../outlined"
 import { Card, regionAbout } from "../../card"
 import { cardNameOf } from "../region/region"
+import { useDrawingNamer } from "../../drawing-name"
 
 const WORDS = { nothing: "Nothing is drawn here yet." } as const
 
@@ -21,8 +22,9 @@ function Drawing({ shown }: { readonly shown: BoardRegion }) {
 
 function Paged({ shown, live }: { readonly shown: BoardRegion; readonly live: Live }) {
   const look = useCardLook(shown.region.id)
+  const name = cardNameOf(shown, useDrawingNamer())
   return (
-    <Card tendy={live.here} about={regionAbout(shown.region.id, cardNameOf(shown))} name={cardNameOf(shown)} proposals={[]} as="section" look={cx("flex min-w-0 flex-col", look)} marks={{ "data-page-part": shown.region.id, "data-card": shown.region.id }}>
+    <Card tendy={live.here} about={regionAbout(shown.region.id, name)} name={name} proposals={[]} as="section" look={cx("flex min-w-0 flex-col", look)} marks={{ "data-page-part": shown.region.id, "data-card": shown.region.id }}>
       <Drawing shown={shown} />
     </Card>
   )

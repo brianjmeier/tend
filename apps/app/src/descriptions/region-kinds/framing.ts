@@ -87,3 +87,5 @@ const scriptedDoc = (html: string, nonce: string, parser: DOMParser): string => 
 export const wordsFraming = (html: string, face: Face): Framing => ({ sandbox: PAGE_CONTRACT.words.sandbox, srcdoc: `${policyOf(PAGE_CONTRACT.words)}<meta name="color-scheme" content="${face}"><base target="${PAGE_CONTRACT.target}"><style>${FIT}</style>${html}` })
 
 export const scriptedFraming = (html: string, nonce: string, parser: DOMParser): Framing => ({ sandbox: PAGE_CONTRACT.scripted.sandbox, srcdoc: scriptedDoc(html, nonce, parser) })
+
+export const htmlTitleOf = (html: string): string => new window.DOMParser().parseFromString(html, "text/html").title.trim()
