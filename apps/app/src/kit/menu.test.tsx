@@ -90,3 +90,24 @@ describe("a menu with notes, groups and checks", () => {
     expect(chosen).toEqual(["inbox"])
   })
 })
+
+describe("a menu's choice", () => {
+  test("choosing one closes the menu and its list and gives the focus back to the press that opened it", async () => {
+    const chosen: string[] = []
+    const roles = ["Digger", "Sifter", "Weeder"].map((label) => ({ value: label.toLowerCase(), label, onChoose: () => chosen.push(label) }))
+    const view = render(<MenuButton items={[{ kind: "choice", label: "Role", value: "digger", options: roles }]} label="More" size={14} box={28} width={220} disabled={false} />)
+    const more = view.getByRole("button", { name: "More" })
+    await opened(more)
+    await act(async () => {
+      fireEvent.mouseDown(within(view.getByRole("menu", { name: "More" })).getByRole("menuitem", { name: /^Role/ }), { button: 0 })
+      await frame()
+      await frame()
+    })
+    await act(async () => {
+      fireEvent.click(within(view.getByRole("menu", { name: "Role" })).getByRole("menuitemradio", { name: "Sifter" }))
+      await frame()
+      await frame()
+    })
+    expect([chosen, view.queryAllByRole("menu").length, document.activeElement === more]).toEqual([["Sifter"], 0, true])
+  })
+})
