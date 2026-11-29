@@ -134,6 +134,17 @@ test("every card is in the Tab order in the canvas's order, a card focused by ke
   ])
 })
 
+test("after a drag that began on a card and ended on the canvas that captured it, Tab to that card still selects it and brings it into the open part", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { Plan: { x: 0, y: 900, width: 600, height: 200 } })
+  const plan = cardNamed(view, "Plan")
+  fireEvent.pointerDown(plan, { pointerId: 1, button: 0, clientX: 100, clientY: 100, pointerType: "mouse" })
+  fireEvent.pointerMove(plan, { pointerId: 1, clientX: 100, clientY: 140, pointerType: "mouse" })
+  fireEvent.pointerUp(groundOf(view), { pointerId: 1, clientX: 100, clientY: 140, pointerType: "mouse" })
+  const dragged = cameraOf(view)
+  act(() => plan.focus())
+  expect([dragged, selectedCards(view), cameraOf(view)]).toEqual([{ x: 24, y: 64, scale: 1 }, ["Plan"], { x: 24, y: -500, scale: 1 }])
+})
+
 test("M comments on the selected card, and an M typed into its comment box is only a letter", () => {
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
   const card = cardNamed(view, "Working here")
