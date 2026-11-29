@@ -229,16 +229,16 @@ test("a pointer cancel ends a drag, and the pointer moving on after it pans noth
 
 test("the zoom corner steps in and out, its percentage goes back to 100 %, and Fit shows the whole content in the pane", () => {
   const { view } = drawnAt(1000, fixture())
-  fireEvent.click(view.getByRole("button", { name: "Zoom in" }))
-  fireEvent.click(view.getByRole("button", { name: "Zoom in" }))
+  fireEvent.click(view.getByRole("button", { name: /^Zoom in/ }))
+  fireEvent.click(view.getByRole("button", { name: /^Zoom in/ }))
   const twice = percentOf(view)
-  fireEvent.click(view.getByRole("button", { name: "Zoom out" }))
+  fireEvent.click(view.getByRole("button", { name: /^Zoom out/ }))
   const once = percentOf(view)
   fireEvent.click(view.getByRole("button", { name: "Back to 100 %" }))
   const back = percentOf(view)
   const fit = view.getByRole("button", { name: "Fit everything on the canvas in view" })
   fireEvent.click(fit)
-  expect([twice, once, back, percentOf(view), fit.textContent, fit.querySelector("svg") !== null]).toEqual(["144 %", "120 %", "100 %", "61 %", "Fit", true])
+  expect([twice, once, back, percentOf(view), fit.textContent, fit.querySelector("svg") !== null]).toEqual(["150 %", "125 %", "100 %", "61 %", "Fit", true])
 })
 
 const zoomPress = (view: View, way: "in" | "out") => view.getByRole("button", { name: way === "in" ? /^Zoom in/ : /^Zoom out/ }) as HTMLButtonElement
@@ -249,6 +249,12 @@ const walked = (view: View, way: "in" | "out") => [1, 2, 3, 4, 5, 6].map(() => {
   fireEvent.click(zoomPress(view, way))
   return [percentOf(view), zoomPress(view, way).getAttribute("aria-label"), zoomPress(view, way).disabled]
 })
+
+const tapped = (press: HTMLElement) => {
+  fireEvent.pointerDown(press, { pointerId: 4, button: 0, clientX: 10, clientY: 10, pointerType: "touch" })
+  fireEvent.pointerUp(press, { pointerId: 4, clientX: 10, clientY: 10, pointerType: "touch" })
+  fireEvent.click(press)
+}
 
 const pinchedTo = (view: View, across: number) => {
   const canvas = canvasOf(view)
@@ -289,7 +295,7 @@ test("the zoom presses walk the round sizes from 25 % to 300 %, each tooltip nam
 test("from a zoom off the round sizes, a press goes to the next round size above or below the zoom shown", () => {
   const { view } = drawnAt(1000, fixture())
   const from = (across: number) => {
-    fireEvent.click(view.getByRole("button", { name: "Back to 100 %" }))
+    tapped(view.getByRole("button", { name: "Back to 100 %" }))
     pinchedTo(view, across)
     return zoomRead(view)
   }
@@ -299,12 +305,12 @@ test("from a zoom off the round sizes, a press goes to the next round size above
     ["207 %", "Zoom out to 200 %", "Zoom in to 300 %"],
     ["500 %", "Zoom out to 300 %", "Zoom in no further: 300 % is the largest size a press reaches"],
   ])
-  fireEvent.click(view.getByRole("button", { name: "Back to 100 %" }))
+  tapped(view.getByRole("button", { name: "Back to 100 %" }))
   pinchedTo(view, 83.4)
-  fireEvent.click(zoomPress(view, "out"))
+  tapped(zoomPress(view, "out"))
   const below = percentOf(view)
   pinchedTo(view, 111.2)
-  fireEvent.click(zoomPress(view, "in"))
+  tapped(zoomPress(view, "in"))
   expect([below, percentOf(view)]).toEqual(["75 %", "100 %"])
 })
 

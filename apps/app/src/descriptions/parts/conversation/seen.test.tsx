@@ -184,16 +184,16 @@ test("a window that opens hidden marks nothing seen until it is shown, and then 
 test("a scale under 50 % does not count", async () => {
   const stored = await seeded({ plan: STALE, canvas: NOTES_MARK })
   const { view, clock } = drawnOn(stored, withNotes(1), BELOW)
-  const zoomOut = view.getByRole("button", { name: "Zoom out" })
+  const zoomOut = view.getByRole("button", { name: /^Zoom out/ })
   ;[1, 2, 3, 4, 5].forEach(() => fireEvent.click(zoomOut))
   after(clock, 2000)
   const small = [cameraOf(view).scale, outlinedIn(view)]
-  fireEvent.click(view.getByRole("button", { name: "Zoom in" }))
+  fireEvent.click(view.getByRole("button", { name: /^Zoom in/ }))
   after(clock, 2000)
   const stillSmall = [cameraOf(view).scale, outlinedIn(view)]
-  fireEvent.click(view.getByRole("button", { name: "Zoom in" }))
+  fireEvent.click(view.getByRole("button", { name: /^Zoom in/ }))
   after(clock, 1000)
-  expect([small, stillSmall, [cameraOf(view).scale, outlinedIn(view)]]).toEqual([[0.402, ["plan"]], [0.482, ["plan"]], [0.579, []]])
+  expect([small, stillSmall, [cameraOf(view).scale, outlinedIn(view)]]).toEqual([[0.25, ["plan"]], [0.33, ["plan"]], [0.5, []]])
 })
 
 test("a card under the open bubble is not seen, and is seen a second after the bubble folds", async () => {
@@ -370,7 +370,7 @@ test("a full-width card on a 360 px pane with the bubble at half is seen at 100 
 })
 
 test("that card is still not seen when any one of the four conditions fails alone", async () => {
-  const zoomedOut = (view: View) => [1, 2, 3, 4].forEach(() => fireEvent.click(view.getByRole("button", { name: "Zoom out" })))
+  const zoomedOut = (view: View) => [1, 2, 3, 4].forEach(() => fireEvent.click(view.getByRole("button", { name: /^Zoom out/ })))
   const scrolledAway = (view: View) => fireEvent.wheel(view.container.querySelector("[data-conversation]")!, { deltaX: 0, deltaY: 80, deltaMode: 0 })
   const notDrawn = await outlinedAfter({ ...PHONE, wide: 0, tall: 0 }, () => {}, () => {})
   const hidden = await outlinedAfter(PHONE, (visibility) => visibility.hide(), () => {})

@@ -426,7 +426,7 @@ const stepPress = (holder: HTMLElement): HTMLElement | undefined => [...(holder.
 
 const zoomOn = (holder: HTMLElement): string => holder.querySelector<HTMLElement>('[data-zoom] button[aria-label="Back to 100 %"]')?.textContent ?? "no zoom"
 
-const pressed = (holder: HTMLElement, label: string): void => holder.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.click()
+const zoomedOut = (holder: HTMLElement): void => holder.querySelector<HTMLElement>(`[data-zoom] button[aria-label^="Zoom out"]`)?.click()
 
 const typedInto = (box: HTMLInputElement | HTMLTextAreaElement, words: string): void => {
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box), "value")?.set?.call(box, words)
@@ -721,9 +721,9 @@ const openedOn = async (scene: Scene, named: Named, face: Face, stashed: Map<str
 const reopenFound = async (scene: Scene, named: Named, face: Face, where: string): Promise<Handled> => {
   const stashed = new Map<string, string>()
   const first = await openedOn(scene, named, face, stashed)
-  pressed(first.drawn.holder, "Zoom out")
+  zoomedOut(first.drawn.holder)
   await settledOn(first.drawn.holder)
-  pressed(first.drawn.holder, "Zoom out")
+  zoomedOut(first.drawn.holder)
   await settledOn(first.drawn.holder)
   const left = zoomOn(first.drawn.holder)
   first.drawn.remove()

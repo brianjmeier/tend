@@ -17,6 +17,24 @@ export type Kept = { readonly across: number; readonly down: number; readonly zo
 export type Point = { readonly x: number; readonly y: number }
 export type WheelDelta = { readonly deltaX: number; readonly deltaY: number; readonly deltaMode: number }
 
+export const ZOOM_SIZES = [25, 33, 50, 67, 75, 100, 125, 150, 200, 300] as const
+
+const LADDER: readonly number[] = ZOOM_SIZES.filter((percent) => percent / 100 >= ZOOM_MIN && percent / 100 <= ZOOM_MAX)
+
+export type ZoomWay = "in" | "out"
+
+export type ZoomStep = { readonly kind: "to"; readonly percent: number } | { readonly kind: "end"; readonly percent: number }
+
+export const percentOf = (camera: Camera): number => Math.round(camera.scale * 100)
+
+const beyond = (shown: number, way: ZoomWay): number | undefined => (way === "in" ? LADDER.find((percent) => percent > shown) : [...LADDER].reverse().find((percent) => percent < shown))
+
+export const zoomStepOf = (camera: Camera, way: ZoomWay): ZoomStep => {
+  const next = beyond(percentOf(camera), way)
+  if (next !== undefined) return { kind: "to", percent: next }
+  return { kind: "end", percent: way === "in" ? Math.max(...LADDER) : Math.min(...LADDER) }
+}
+
 export const cameraKey = (tendy: TendyId): string => `tend.canvas.camera.${tendy}`
 
 const zoomed = (scale: number): number => clamp(scale, ZOOM_MIN, ZOOM_MAX)

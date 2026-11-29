@@ -9,7 +9,7 @@ import { cx, Icon } from "../../../kit/icons"
 import { clamp, type Size } from "../../../kit/measure"
 import { capture } from "../../../kit/pointer"
 import { useOffered } from "../../../kit/offered"
-import { FOCUS_RING, IconButton, pressClass } from "../../../kit/primitives"
+import { FOCUS_RING, iconButtonClass, pressClass } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { CardsContext, type CardsBeside } from "../../../transcript/cards"
 import { useScroll, type Box } from "../../../transcript/scroll"
@@ -28,7 +28,7 @@ import { SendLine } from "../../../comments/composer"
 import { useCommenting } from "../../../comments/context"
 import { MARGIN_PX, placeBeside } from "../../../comments/pins"
 import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
-import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, readCamera, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, type Camera, type Kept, type Point } from "./camera"
+import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, fitCamera, keptOf, percentOf, readCamera, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
 
 const LEAST_TALL = 420
 
@@ -138,15 +138,30 @@ function Bare({ held }: { readonly held: ReactNode }) {
   )
 }
 
+const ZOOM_GLYPH = { in: "plus", out: "minus" } as const
+
+const ZOOM_END = { in: "largest", out: "smallest" } as const
+
+const zoomWords = (way: ZoomWay, step: ZoomStep): string => (step.kind === "to" ? `Zoom ${way} to ${step.percent} %` : `Zoom ${way} no further: ${step.percent} % is the ${ZOOM_END[way]} size a press reaches`)
+
+function ZoomPress({ way, camera, onCamera, pane }: { readonly way: ZoomWay; readonly camera: Camera; readonly onCamera: (camera: Camera) => void; readonly pane: Size }) {
+  const step = zoomStepOf(camera, way)
+  const words = zoomWords(way, step)
+  return (
+    <button type="button" aria-label={words} title={words} disabled={step.kind === "end"} className={iconButtonClass(false, "")} style={{ width: 24, height: 24 }} onClick={() => onCamera(scaledAbout(camera, step.percent / 100, centreOf(pane)))}>
+      <Icon name={ZOOM_GLYPH[way]} size={14} />
+    </button>
+  )
+}
+
 function Zoom({ camera, onCamera, pane, extent }: { readonly camera: Camera; readonly onCamera: (camera: Camera) => void; readonly pane: Size; readonly extent: Size }) {
-  const stepped = (power: number): void => onCamera(wheelCamera(camera, { deltaX: 0, deltaY: -100 * power, zoom: true, at: centreOf(pane) }))
   return (
     <div data-zoom="" className="absolute bottom-3 left-3 z-[1] flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
-      <IconButton name="minus" label="Zoom out" size={14} box={24} className="" onClick={() => stepped(-1)} />
+      <ZoomPress way="out" camera={camera} onCamera={onCamera} pane={pane} />
       <button type="button" aria-label="Back to 100 %" title="Back to 100 %" className={cx(pressClass("quiet"), "tabular-nums")} onClick={() => onCamera(scaledAbout(camera, 1, centreOf(pane)))}>
-        {`${Math.round(camera.scale * 100)} %`}
+        {`${percentOf(camera)} %`}
       </button>
-      <IconButton name="plus" label="Zoom in" size={14} box={24} className="" onClick={() => stepped(1)} />
+      <ZoomPress way="in" camera={camera} onCamera={onCamera} pane={pane} />
       <button type="button" aria-label="Fit everything on the canvas in view" title="Fit everything on the canvas in view" className={pressClass("quiet")} onClick={() => onCamera(fitCamera(extent, pane))}>
         <Icon name="fit" size={14} />
         Fit
