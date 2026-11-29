@@ -1,5 +1,5 @@
 ID: AFTER-22
-Status: todo
+Status: in-review
 Type: improvement
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: `/Users/brianmeier/dev/tend-worktrees/eye3-REPORT.md`, "Other things that looked wrong"; `apps/app/src/spawn/`.
 
 ## Comments
+2026-11-28: built as the review's option B, with no new field on the wire: the daemon touches its changes whenever the code is loaded again (`apps/daemon/src/compose.ts`), so a role placed in your folder after start is in the app's next listing, and `roleInfos` (`apps/daemon/src/registry/index.ts`) lists Tend's own roles by id, then your folder's by id, then the Gardener. Proved through the daemon's data stream in `apps/daemon/src/compose.test.ts` and by a page test in `apps/app/src/garden-app.test.tsx` that Start a Tendy offers that order and starts a role of your folder.

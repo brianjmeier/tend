@@ -126,7 +126,7 @@ What follows the install.
 | [AFTER-19 — A program that cannot start is named without its whole path](after-first-install/issues/19-a-program-that-cannot-start-is-named-without-its-whole-path.md) | bug | todo |
 | [AFTER-20 — Ending a Tendy answers its name](after-first-install/issues/20-ending-a-tendy-answers-its-name.md) | improvement | todo |
 | [AFTER-21 — An Accounts map may have a space in its name](after-first-install/issues/21-an-accounts-map-may-have-a-space-in-its-name.md) | improvement | in-review |
-| [AFTER-22 — Start a Tendy offers the roles of your folder](after-first-install/issues/22-start-a-tendy-offers-the-roles-of-your-folder.md) | improvement | todo |
+| [AFTER-22 — Start a Tendy offers the roles of your folder](after-first-install/issues/22-start-a-tendy-offers-the-roles-of-your-folder.md) | improvement | in-review |
 | [AFTER-23 — A Tendy's head says where it grows](after-first-install/issues/23-a-tendys-head-says-where-it-grows.md) | bug | todo |
 | [AFTER-24 — A Tendy named with an everyday word is not linked in every sentence](after-first-install/issues/24-a-tendy-named-with-an-everyday-word-is-not-linked-in-every-sentence.md) | bug | todo |
 | [AFTER-25 — The archive's More press has a word](after-first-install/issues/25-the-archives-more-press-has-a-word.md) | bug | in-review |
