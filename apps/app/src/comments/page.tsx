@@ -10,7 +10,7 @@ import { useCard, useCommentClaim } from "../descriptions/card"
 import { useCanvasSeat } from "../descriptions/selection"
 import { blocksOf, placeOn, quoteOf, type PageBlock } from "./blocks"
 import type { Draft } from "./book"
-import { Composer, DraftShown, SendLine } from "./composer"
+import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
 import { focusKept, useCommenting } from "./context"
 import { ResolvedFold, ThreadShown } from "./thread"
 
@@ -247,7 +247,7 @@ export function CommentablePage({
 
   const lead = (
     <>
-      {comments && seat === null ? <SendLine tendy={tendy} /> : null}
+      {comments && seat === null && holdsSendLine(drafting.book.drafts, tendy, (one) => one.kind === "page" && one.page === page) ? <SendLine tendy={tendy} /> : null}
       <ResolvedFold threads={mine.filter((thread) => thread.resolved !== null)} />
     </>
   )

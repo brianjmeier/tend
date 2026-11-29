@@ -5,7 +5,7 @@ import { useOffered } from "../kit/offered"
 import { useCanvasSeat } from "../descriptions/selection"
 import type { Draft } from "./book"
 import { useCommenting } from "./context"
-import { Composer, DraftShown, SendLine } from "./composer"
+import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
 import { ResolvedFold, ThreadShown } from "./thread"
 
 const sameAbout = (one: CommentAbout, other: CommentAbout): boolean => JSON.stringify(one) === JSON.stringify(other)
@@ -54,7 +54,7 @@ export function CardComments({ tendy, about, name, writing, onClose }: { readonl
         />
       ) : null}
       <ResolvedFold threads={mine.filter((thread) => thread.resolved !== null)} />
-      {seat === null ? <SendLine tendy={tendy} /> : null}
+      {seat === null && holdsSendLine(drafting.book.drafts, tendy, (one) => sameAbout(one, about)) ? <SendLine tendy={tendy} /> : null}
     </div>
   )
 }

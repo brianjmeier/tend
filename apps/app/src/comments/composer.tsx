@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from "react"
 
-import { commentSentence, type TendyId } from "../../../../packages/protocol/src/index"
+import { commentSentence, type CommentAbout, type TendyId } from "../../../../packages/protocol/src/index"
 import { Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
 import { Press, pressClass } from "../kit/primitives"
@@ -89,6 +89,11 @@ function Waits({ words }: { readonly words: string }) {
       {words}
     </span>
   )
+}
+
+export const holdsSendLine = (drafts: readonly Draft[], tendy: TendyId, holds: (about: CommentAbout) => boolean): boolean => {
+  const last = drafts.filter((draft) => draft.tendy === tendy).at(-1)
+  return last !== undefined && holds(last.about)
 }
 
 export function SendLine({ tendy }: { readonly tendy: TendyId }) {
