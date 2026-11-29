@@ -2,7 +2,6 @@ import type { Paired, PairStep } from "../../client/src/pairing"
 import type { RelayState } from "../../client/src/relay"
 import type { Differs, Down, Refusal } from "../../client/src/sealed"
 import { LINE_REQUEST_BYTES_BOUND, type PairingLink } from "../../protocol/src/phone"
-import type { NotCrossed } from "../../protocol/src/procedures"
 import type { HomeElsewhere } from "./set-up"
 
 export type Device = "phone" | "iPad" | "tablet"
@@ -81,7 +80,7 @@ export type PhoneWords = {
   readonly pairing: (pairing: Pairing) => PairingShown
   readonly offer: (offer: Offer, held: Held) => OfferShown
   readonly line: (state: RelayState, now: number) => LineShown | null
-  readonly notCrossed: (name: string, why: NotCrossed) => string
+  readonly notCrossed: (name: string) => string
 }
 
 export const phoneWordsFor = (device: Device): PhoneWords => {
@@ -167,10 +166,7 @@ export const phoneWordsFor = (device: Device): PhoneWords => {
     return { title: "Reaching the computer again", words: "The line to the computer is being opened again.", doing: `Try ${state.attempt}.`, press: null }
   }
 
-  const notCrossed = (name: string, why: NotCrossed): string => {
-    if (why.kind === "scripted") return `${name} is drawn on the Mac only: it runs a script, and scripts do not run on ${it}.`
-    return `${name} is drawn on the Mac only: its words are ${why.bytes.toLocaleString("en-US")} bytes, and the line to ${it} carries at most ${why.most.toLocaleString("en-US")} bytes at once.`
-  }
+  const notCrossed = (name: string): string => `${name} is drawn on the Mac only: it runs a script, and scripts do not run on ${it}.`
 
   return {
     title: It,

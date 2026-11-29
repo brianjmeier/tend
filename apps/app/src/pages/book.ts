@@ -20,7 +20,7 @@ export const wordsPages =
   async (call, asked) => {
     const read = await call("boards.phonePage", asked)
     if (isRefused(read) || isWaits(read) || read.kind === "crossed") return read
-    return { kind: "notCrossed", revision: read.revision, said: (name) => words.notCrossed(name, read.why) }
+    return { kind: "notCrossed", revision: read.revision, said: words.notCrossed }
   }
 
 export type PageShown =

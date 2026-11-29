@@ -61,7 +61,6 @@ import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
 import { PHONE_ON, PHONE_RELAY, PHONE_SETTINGS, phone, phoneTurnOf, UNPAIRS_ITSELF } from "./phone/index"
 import { phonePageOf } from "./phone/pages"
-import { LINE_REQUEST_BYTES_BOUND } from "../../../packages/protocol/src/phone"
 import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, type Read as Answered } from "./serve/index"
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
@@ -856,7 +855,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       }),
       reading("boards.phonePage", "app", async (input) => {
         const held = drawing.read(input.tendy, input.page)
-        return held.kind === "held" ? answered(phonePageOf(held.read, LINE_REQUEST_BYTES_BOUND)) : unread(held.refusal)
+        return held.kind === "held" ? answered(phonePageOf(held.read)) : unread(held.refusal)
       }),
       procedure("tendies.list", "app", async () => showing.lines()),
       procedure("tendies.archived", "app", async () => [...roster.archived(), ...farListings.archived()].sort((one, other) => other.endedAt.localeCompare(one.endedAt))),

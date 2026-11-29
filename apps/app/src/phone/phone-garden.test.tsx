@@ -39,7 +39,7 @@ const RELAY = relayReach({ name: "iPhone", relay: "https://relay.test", words: p
 
 const doorRefuses: Script = Object.fromEntries((Object.keys(PROCEDURES) as ProcedureName[]).filter((name) => !PHONE_CALLS.has(name)).map((name) => [name, () => failed(403, "unauthorized", `${name} is ${REFUSED_WORDS}`)]))
 
-const crossedOf = (body: PageBody, revision: number): PhonePage => (body.kind === "scripted" ? { kind: "notCrossed", revision, why: { kind: "scripted" } } : { kind: "crossed", revision, body })
+const crossedOf = (body: PageBody, revision: number): PhonePage => (body.kind === "scripted" ? { kind: "notCrossed", revision } : { kind: "crossed", revision, body })
 
 const PHONE_SCRIPT: Script = {
   ...doorRefuses,
@@ -534,7 +534,7 @@ const pagedTwice = (data: Data): Data => ({
 
 const pagesScript = (seeds: PhonePage): Script => ({
   ...PHONE_SCRIPT,
-  "boards.phonePage": (input) => answered(input.page === SEEDS ? seeds : { kind: "notCrossed", revision: 1, why: { kind: "scripted" } }),
+  "boards.phonePage": (input) => answered(input.page === SEEDS ? seeds : { kind: "notCrossed", revision: 1 }),
 })
 
 const SEEDS_CROSSED: PhonePage = { kind: "crossed", revision: 1, body: { kind: "html", html: SEEDS_HTML } }
@@ -607,13 +607,5 @@ describe("a page a Tendy drew, on the phone", () => {
     await act(async () => void fireEvent.load(frame))
     await act(async () => void scroll.resize())
     expect([frame.style.height, within(shownBody()).queryAllByRole("button", { name: "Show the rest of Seed list" }).length]).toEqual(["40000px", 1])
-  })
-
-  test("a page of words too large for the line is not drawn in part: its place says in one sentence how large it is and how much the line carries", async () => {
-    await onMoss(() => {}, fakeScroll, { kind: "notCrossed", revision: 1, why: { kind: "tooLarge", bytes: 9_000_000, most: 7_340_032 } })
-    await waitFor(() => expect(shownBody().textContent).toContain(PLAN_SAID))
-    await settled()
-    const said = shownBody().textContent ?? ""
-    expect([shownBody().querySelector("iframe"), said.includes("Seeds is drawn on the Mac only: its words are 9,000,000 bytes, and the line to this phone carries at most 7,340,032 bytes at once.")]).toEqual([null, true])
   })
 })
