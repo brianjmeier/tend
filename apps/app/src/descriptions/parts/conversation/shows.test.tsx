@@ -19,6 +19,7 @@ import { drawnWith, portsFor, SEEN_SEATS, UNSCRIPTED, windowFactsOn } from "../.
 import { recordedPresses, MOSS_GARDEN } from "../../../../test-support/descriptions/seen-live"
 import { fakeScroll } from "../../../../test-support/scroll"
 import { fakeVisibility } from "../../../../test-support/visibility"
+import { GAP_PX, INSET_PX, TENDY_PX } from "../tendy/sizes"
 
 afterEach(cleanup)
 
@@ -34,6 +35,8 @@ const withNotes = (): Data => {
 }
 
 const NOTHING: Box = { x: 0, y: 0, width: 0, height: 0 }
+
+const COMPOSER_TALL = 159
 
 const KEY = `tend.canvas.seen.${MOSS_GARDEN}`
 
@@ -65,7 +68,7 @@ const drawnSized = async (shows: Shows, sized: Sized, seen: Json) => {
   }
   const view = drawnWith(BOARD, ports)
   await act(async () => {})
-  return { view, clock, stored }
+  return { view, clock, stored, scroll }
 }
 
 const drawnShowing = async (shows: Shows) => (await drawnSized(shows, DESK, SEEN)).view
@@ -134,6 +137,32 @@ test("with the bubble at its largest step over the whole canvas, a wish folds th
   const largest = view.queryByRole("button", { name: "Make it smaller" }) !== null
   act(() => shows.want({ tendy: MOSS_GARDEN, region: CANVAS }))
   expect([largest, view.queryByRole("button", { name: "Make it bigger" }) !== null, cameraOf(view), outlinedIn(view)]).toEqual([true, true, { x: 44, y: -344, scale: 1 }, ["canvas"]])
+})
+
+test("at 1440 by 900 with the bubble at its largest step, a wish lands the card wholly inside the open part as it is after the bubble has stepped down", async () => {
+  const shows = showsOf()
+  const pane = { width: 1186, height: 848 }
+  const counter = { x: 0, y: 2100, width: 693, height: 214 }
+  const look: Sized = { wide: pane.width, tall: pane.height, extent: { width: 693, height: 2314 }, boxes: { plan: { x: 0, y: 0, width: 466, height: 2000 }, canvas: counter } }
+  const { view, scroll } = await drawnSized(shows, look, SEEN)
+  const drawnBox = scroll.boxOf
+  scroll.boxOf = (element) => {
+    if (!element.hasAttribute("data-bubble")) return drawnBox(element)
+    const width = parseFloat(element.style.width)
+    const height = element.style.height === "" ? COMPOSER_TALL : parseFloat(element.style.height)
+    return { x: pane.width - INSET_PX - width, y: pane.height - INSET_PX - TENDY_PX - GAP_PX - height, width, height }
+  }
+  fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
+  ;[1, 2, 3, 4].forEach(() => {
+    const bigger = view.queryByRole("button", { name: "Make it bigger" })
+    if (bigger !== null) fireEvent.click(bigger)
+  })
+  act(() => shows.want({ tendy: MOSS_GARDEN, region: CANVAS }))
+  await act(async () => {})
+  const bubble = scroll.boxOf(view.container.querySelector<HTMLElement>("[data-bubble]")!)
+  const camera = cameraOf(view)
+  const top = camera.y + counter.y * camera.scale
+  expect([bubble.y, top >= 0, top + counter.height * camera.scale <= bubble.y, outlinedIn(view)]).toEqual([617, true, true, ["canvas"]])
 })
 
 test("a wish for a card the garden does not hold moves nothing, marks nothing and says nothing", async () => {
