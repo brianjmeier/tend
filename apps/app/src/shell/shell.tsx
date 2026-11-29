@@ -9,7 +9,7 @@ import { MenuButton, type MenuEntry, type MenuItem } from "../kit/menu"
 import { EmptyState, Press } from "../kit/primitives"
 import { PaneTab } from "../kit/tab"
 import { ListingKept, useListing, type Listing } from "../descriptions/listing"
-import { dropWords, washRectOf } from "./drag-target"
+import { dropWords, washRectOf, type Washed } from "./drag-target"
 import { printedFor } from "./keys"
 import { PaneMoreContext, type PaneMore } from "./pane-more"
 import {
@@ -344,7 +344,8 @@ const dropped = (workspace: Workspace, drop: DragDrop): Workspace | "narrow" => 
   const { target, dragged } = drop
   if (target === null) return workspace
   const moving = { tab: dragged.tab, from: dragged.from }
-  if (target.kind === "into" || target.kind === "tab") {
+  if (target.kind === "into") return movedInto(workspace, moving, target.pane, null)
+  if (target.kind === "tab") {
     const leaf = leaves(workspace.panes).find((each) => each.id === target.pane)
     const before = leaf?.tabs.find((tab) => tabKey(tab) === target.before) ?? null
     return movedInto(workspace, moving, target.pane, before)
@@ -391,6 +392,19 @@ function Beside(props: ShellProps & { readonly shown: Subject | null }) {
   )
 }
 
+function Wash({ target }: { readonly target: Washed }) {
+  const wash = washRectOf(target)
+  return (
+    <div
+      data-drop-target={target.kind === "edge" ? target.edge : "into"}
+      className="pointer-events-none fixed z-[var(--z-drag)] flex items-start justify-center rounded-pane border border-line-strong bg-selection p-3"
+      style={{ left: wash.left, top: wash.top, width: wash.width, height: wash.height }}
+    >
+      <span className="rounded-press bg-card px-2 py-[3px] text-meta font-medium text-ink shadow-pop">{dropWords(target)}</span>
+    </div>
+  )
+}
+
 export function GardenShell(props: ShellProps) {
   const { held, onWindow, onNotice } = props
   const { workspace } = held.tabs
@@ -432,7 +446,6 @@ export function GardenShell(props: ShellProps) {
     }
   }, [])
   const all = leaves(workspace.panes)
-  const wash = drag.target === null ? null : washRectOf(drag.target)
   const shown = shownIn(workspace, props.layout)
   if (shown.kind === "one")
     return (
@@ -461,15 +474,7 @@ export function GardenShell(props: ShellProps) {
           style={{ left: drag.target.line.left, top: drag.target.line.top, width: drag.target.line.width, height: drag.target.line.height }}
         />
       ) : null}
-      {wash === null || drag.target === null || drag.target.kind === "tab" ? null : (
-        <div
-          data-drop-target={drag.target.kind === "edge" ? drag.target.edge : "into"}
-          className="pointer-events-none fixed z-[var(--z-drag)] flex items-start justify-center rounded-pane border border-line-strong bg-selection p-3"
-          style={{ left: wash.left, top: wash.top, width: wash.width, height: wash.height }}
-        >
-          <span className="rounded-press bg-card px-2 py-[3px] text-meta font-medium text-ink shadow-pop">{dropWords(drag.target)}</span>
-        </div>
-      )}
+      {drag.target === null || drag.target.kind === "tab" ? null : <Wash target={drag.target} />}
       {drag.ghost === null ? null : (
         <div data-drag-ghost="" className="pointer-events-none fixed z-[var(--z-drag)] flex items-center gap-[6px] rounded-press border border-line-strong bg-card px-2 py-1 text-ui text-ink shadow-pop" style={{ left: drag.ghost.at.x + 12, top: drag.ghost.at.y - 40 }}>
           <Icon name={TAB_ICON[drag.ghost.kind]} size={13} />

@@ -13,7 +13,7 @@ export type PaneGeometry = {
 
 export type DropTarget =
   | { readonly kind: "edge"; readonly pane: PaneId; readonly edge: Edge; readonly rect: Rect }
-  | { readonly kind: "into"; readonly pane: PaneId; readonly before: string | null; readonly rect: Rect }
+  | { readonly kind: "into"; readonly pane: PaneId; readonly rect: Rect }
   | { readonly kind: "tab"; readonly pane: PaneId; readonly before: string | null; readonly line: Rect }
 
 const inside = (point: Point, rect: Rect): boolean => point.x >= rect.left && point.x < rect.left + rect.width && point.y >= rect.top && point.y < rect.top + rect.height
@@ -54,11 +54,12 @@ export const dropTargetAt = (point: Point, panes: readonly PaneGeometry[], dragg
   if (nearest.distance <= edgeThreshold(rect) && !onlyTab && roomFor(nearest.edge, { width: rect.width, height: rect.height })) {
     return { kind: "edge", pane: pane.pane, edge: nearest.edge, rect }
   }
-  return { kind: "into", pane: pane.pane, before: null, rect }
+  return { kind: "into", pane: pane.pane, rect }
 }
 
-export const washRectOf = (target: DropTarget): Rect | null => {
-  if (target.kind === "tab") return null
+export type Washed = Exclude<DropTarget, { readonly kind: "tab" }>
+
+export const washRectOf = (target: Washed): Rect => {
   const { left, top, width, height } = target.rect
   if (target.kind === "into") return target.rect
   const across = target.edge === "left" || target.edge === "right"
@@ -72,13 +73,14 @@ export const washRectOf = (target: DropTarget): Rect | null => {
 
 const SPLIT_WORDS: Readonly<Record<Edge, string>> = { left: "Split left", right: "Split right", top: "Split up", bottom: "Split down" }
 
-export const dropWords = (target: DropTarget): string => (target.kind === "edge" ? SPLIT_WORDS[target.edge] : "Open here")
+export const dropWords = (target: Washed): string => (target.kind === "edge" ? SPLIT_WORDS[target.edge] : "Open here")
 
 export const sameDropTarget = (a: DropTarget | null, b: DropTarget | null): boolean => {
   if (a === null || b === null) return a === b
   if (a.pane !== b.pane) return false
   if (a.kind === "edge") return b.kind === "edge" && a.edge === b.edge
-  return b.kind === a.kind && a.before === b.before
+  if (a.kind === "tab") return b.kind === "tab" && a.before === b.before
+  return b.kind === "into"
 }
 
 export const droppedOutside = (point: Point, viewport: { readonly width: number; readonly height: number }): boolean =>
