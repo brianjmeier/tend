@@ -1,4 +1,4 @@
-import { isRecord, roleNameOf, type Carriable, type CarryRole, type Carrying, type Json, type RoleId, type RolesCarried, type TendyId, type ToolkitId } from "../../protocol/src/index"
+import { isRecord, roleNameIn, type Carriable, type CarryRole, type Carrying, type Json, type RoleId, type RolesCarried, type TendyId, type ToolkitId } from "../../protocol/src/index"
 
 export type CarriedReading = { readonly kind: "reading" } | { readonly kind: "read"; readonly carried: RolesCarried } | { readonly kind: "refused"; readonly why: string }
 
@@ -22,7 +22,7 @@ const NONE_ADDED = "No toolkit is added to a role here."
 
 type Seen = { readonly roles: readonly CarryRole[]; readonly here: TendyId; readonly nameOf: (at: TendyId) => string; readonly carriable: readonly Carriable[] }
 
-const roleName = (seen: Seen, role: RoleId): string => seen.roles.find((one) => one.id === role)?.name ?? roleNameOf(role)
+const roleName = (seen: Seen, role: RoleId): string => roleNameIn(seen.roles, role)
 
 const placeWords = (seen: Seen, at: TendyId): string => (at === seen.here ? "here" : `in ${seen.nameOf(at)}`)
 

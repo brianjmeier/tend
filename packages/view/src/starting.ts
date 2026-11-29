@@ -1,4 +1,4 @@
-import { isRecord, nameOfComponent, roleNameOf, type BoardKit, type CarryRole, type ComponentId, type Json, type KeptBoard, type RoleBoard, type RoleId, type RolesStarted, type TendyId } from "../../protocol/src/index"
+import { isRecord, nameOfComponent, roleNameIn, type BoardKit, type CarryRole, type ComponentId, type Json, type KeptBoard, type RoleBoard, type RoleId, type RolesStarted, type TendyId } from "../../protocol/src/index"
 
 export type StartsReading = { readonly kind: "reading" } | { readonly kind: "read"; readonly started: RolesStarted } | { readonly kind: "refused"; readonly why: string }
 
@@ -34,7 +34,7 @@ const CHOOSE_A_BOARD = "Choose a board"
 
 type Seen = { readonly roles: readonly CarryRole[]; readonly kits: readonly BoardKit[]; readonly here: TendyId; readonly nameOf: (at: TendyId) => string }
 
-const roleName = (seen: Seen, role: RoleId): string => seen.roles.find((one) => one.id === role)?.name ?? roleNameOf(role)
+const roleName = (seen: Seen, role: RoleId): string => roleNameIn(seen.roles, role)
 
 const kitLabel = (seen: Seen, kit: BoardKit): string => {
   const twinned = seen.kits.some((other) => other.id !== kit.id && other.name === kit.name)

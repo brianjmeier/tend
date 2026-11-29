@@ -26,6 +26,8 @@ export type RoleWorksIn = "folder" | "worktree"
 
 export const roleNameOf = (id: string): string => `${id.slice(0, 1).toUpperCase()}${id.slice(1).replaceAll("-", " ")}`
 
+export const roleNameIn = (roles: readonly { readonly id: string; readonly name: string }[], id: string): string => roles.find((one) => one.id === id)?.name ?? roleNameOf(id)
+
 export const offeredFirstIn = (roles: readonly RoleInfo[]): readonly RoleInfo[] => roles.filter((role) => role.pickable && role.offeredFirst)
 
 export const roleInfo = struct<RoleInfo>({ id: RoleId, name: text, palette: words<RolePalette>(PALETTES), offeredFirst: flag, pickable: flag, worksIn: words<RoleWorksIn>(["folder", "worktree"]) })

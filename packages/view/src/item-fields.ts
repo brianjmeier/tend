@@ -1,4 +1,4 @@
-import { appliesTo, isRecord, isZonedMoment, itemFieldRefusal, valueAt, type Control, type FieldControl, type ItemField, type Json, type ProgramFound, type RoleId } from "../../protocol/src/index"
+import { appliesTo, isRecord, isZonedMoment, itemFieldRefusal, roleNameIn, valueAt, type Control, type FieldControl, type ItemField, type Json, type ProgramFound, type RoleId } from "../../protocol/src/index"
 import type { Choice } from "./index"
 import type { ProgramsRead } from "./set-up"
 
@@ -78,8 +78,9 @@ export const rolePicksOf = (roles: readonly Choice<RoleId>[], none: string | nul
   const known = roles.find((one) => one.value === chosen)
   const rows = [...noneRows(none, value), ...roles.map((one) => ({ value: one.value as RoleId | null, label: one.label, chosen: one.value === chosen }))]
   if (value === null) return { word: none ?? CHOOSE_A_ROLE, rows, notes: [] }
-  if (known !== undefined) return { word: known.label, rows, notes: [] }
-  return { word: chosen === "" ? CHOOSE_A_ROLE : chosen, rows, notes: chosen === "" ? [] : [`${chosen} is not a role Tend has now.`] }
+  if (chosen === "") return { word: CHOOSE_A_ROLE, rows, notes: [] }
+  const word = roleNameIn(roles.map((one) => ({ id: one.value, name: one.label })), chosen)
+  return { word, rows, notes: known === undefined ? [`${word} is not a role Tend has now.`] : [] }
 }
 
 export type MachineRead = { readonly machine: string; readonly named: string; readonly read: ProgramsRead | null }

@@ -17,6 +17,7 @@ import {
   rowsOf,
   regionOf,
   RegionId,
+  roleNameIn,
   shownRegions,
   struct,
   text,
@@ -37,7 +38,6 @@ import {
   type Proposer,
   type Region,
   type RoleId,
-  type RoleInfo,
   type Shape,
   type SourceRead,
   type Standing,
@@ -162,9 +162,6 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const startedOf = (id: TendyId): readonly Tendy[] => childrenOf(id).filter((tendy) => tendy.helping === null)
   const helpersOf = (id: TendyId): readonly Tendy[] => childrenOf(id).filter((tendy) => tendy.helping !== null)
   const insideOf = (id: TendyId): readonly Tendy[] => childrenOf(id).flatMap((child) => [child, ...insideOf(child.id)])
-  const roles = new Map<string, RoleInfo>()
-  for (const role of data.roles) if (!roles.has(role.id)) roles.set(role.id, role)
-  const roleOf = (id: string): RoleInfo | undefined => roles.get(id)
   const waits = new Map<string, string[]>()
   for (const call of data.waiting) {
     const by = isWaiting(call) ? tendyOfCall(data, call) : null
@@ -216,7 +213,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
       helpers: helpersOf(tendy.id).map(rowOf),
     }
   }
-  return { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, roleOf, placeOf, machineOf, heardOf, lineOf, rowOf, pickable }
+  return { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, placeOf, machineOf, heardOf, lineOf, rowOf, pickable }
 }
 
 export type GardenLine = { readonly id: TendyId; readonly name: string; readonly glyph: "home" | "sprout"; readonly palette: Palette; readonly subject: Subject }
@@ -316,7 +313,7 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
 
 export const fillBoard: FillBoard = (subject, board, data, now) => {
   const owner = tendyOf(data, subject)
-  const { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, roleOf, placeOf, machineOf, heardOf, lineOf, rowOf } = lookupsOf(data, now, owner)
+  const { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, placeOf, machineOf, heardOf, lineOf, rowOf } = lookupsOf(data, now, owner)
 
   const whoOf = (tendy: Tendy): AskView["who"] => askWhoOf(data, tendy)
 
@@ -422,7 +419,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   const proposerOf = (by: Proposer): string => {
     if (by.kind === "person") return "you"
     if (by.kind === "tendy") return byId.get(by.tendy)?.name ?? by.tendy
-    return roleOf(by.role)?.name ?? by.role
+    return roleNameIn(data.roles, by.role)
   }
 
   const proposalOf = (proposal: Proposal): ProposalView => ({ id: proposal.id, change: proposal.edit.kind, by: proposerOf(proposal.by) })
