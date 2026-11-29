@@ -6,7 +6,7 @@ import type { ReactNode } from "react"
 
 import files from "../../../../toolkits/files/index"
 import messages from "../../../../toolkits/messages/index"
-import { GIVE_CALL, ProgramName, TendyId, type Row, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { GIVE_CALL, longMessageFile, ProgramName, TendyId, type Row, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import type { HistoryView } from "../conversation/live"
 import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
 import { ConversationDetail, type Detailed } from "./detail"
@@ -222,6 +222,24 @@ describe("an ask a Tendy raised, in the conversation", () => {
       ["Asked you: Go on?", null, false, false],
       ["Asked you: Go on?", null, false, false],
     ])
+  })
+})
+
+describe("a long message the person sent as a file", () => {
+  const sentAs = (message: string): TranscriptRow => {
+    const folded = longMessageFile(message, "0f3a")
+    return { kind: "person", words: folded.words, id: null, files: [{ name: folded.name, mimeType: folded.mimeType, sizeBytes: folded.bytes.byteLength }], how: { kind: "typed" } }
+  }
+
+  test("says in words that it was long and sent as a file, with its first line whole, and shows no file's name", () => {
+    const shown = drawnRow(5, sentAs(`Rounding plan for the invoices\n${"Each line rounds half to even. ".repeat(700)}`))
+    const said = shown.container.textContent!
+    expect([said, said.includes("message-0f3a.txt")]).toEqual(["Your message was long, so it was sent as a file. It begins:\nRounding plan for the invoices", false])
+  })
+
+  test("a first line longer than the row holds is not cut: the row says only that it was sent as a file", () => {
+    const shown = drawnRow(6, sentAs("Each line rounds half to even. ".repeat(700)))
+    expect(shown.container.textContent).toBe("Your message was long, so it was sent as a file.")
   })
 })
 
