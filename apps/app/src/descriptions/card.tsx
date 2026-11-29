@@ -175,6 +175,7 @@ function Bar({ shape, inner, card, seat, commentable, words, instead, size, onOw
       )}
     </div>
   )
+  if (seat !== null && seat.strip !== null && instead !== null && instead.bar === "instead") return createPortal(instead.drawn, seat.strip)
   if (!commentable && !choosing && words === null && instead === null) return null
   if (seat === null) return <div className="absolute -top-4 right-2 z-[2]">{drawn}</div>
   if (barAt === null || seat.layer === null) return null

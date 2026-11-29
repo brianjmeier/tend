@@ -536,8 +536,8 @@ test("on the phone the comment on a card as a whole stands under its card, clear
 const onThePhone = async () => {
   const shown = await mounted(withThreads([]), { card: { x: 0, y: 0, width: 340, height: 300 }, drawing: { x: 0, y: 40, width: 340, height: 260 } }, TOUCH_PIN)
   const boxed = shown.scroll.boxOf
-  shown.scroll.boxOf = (element, within) => {
-    if (!element.hasAttribute("data-canvas-send")) return boxed(element, within)
+  shown.scroll.boxOf = (element) => {
+    if (!element.hasAttribute("data-canvas-send")) return boxed(element)
     const tall = (element.querySelector("[data-asking]") === null ? 0 : 90) + (element.querySelector("[data-send-line]") === null ? 0 : 44)
     return { x: 12, y: 12, width: 356, height: tall }
   }
@@ -552,6 +552,7 @@ test("on the phone the line asking for a spot is one row at the top of the open 
   fireEvent.click(shown.card)
   const before = cameraOn(shown).y
   fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  act(() => shown.scroll.resize())
   const asking = shown.view.container.querySelector<HTMLElement>("[data-asking]")
   expect([asking?.closest("[data-canvas-send]") !== null, asking?.closest("[data-card-bar]") === null, cameraOn(shown).y - before]).toEqual([true, true, 90])
 })
@@ -562,6 +563,7 @@ test("on the phone the Send line stands at the top of the open part, and what wa
   fireEvent.keyDown(shown.card, { key: "m" })
   const before = cameraOn(shown).y
   typed(shown.view.container, "Shorter, please.")
+  act(() => shown.scroll.resize())
   expect([shown.view.container.querySelector("[data-canvas-send] [data-send-line]") !== null, cameraOn(shown).y - before]).toEqual([true, 44])
 })
 

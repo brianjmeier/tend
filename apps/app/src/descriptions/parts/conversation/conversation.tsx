@@ -17,7 +17,7 @@ import { useWindowPorts } from "../../window"
 import { askIn, boardIn, useLive } from "../../live"
 import { useSeats } from "../../seats"
 import { Corner, useBubble } from "../tendy/tendy"
-import { coversPane, stepOf } from "../tendy/sizes"
+import { coversPane, onPhone, stepOf } from "../tendy/sizes"
 import { NOTHING_DRAWN } from "../../region-kinds/regions"
 import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 import { drawn, Nothing } from "../drawing"
@@ -303,6 +303,7 @@ function Canvas({ tendy, held, covers, uncover, over }: { readonly tendy: TendyI
   const [measured, setMeasured] = useState<Measured>(NOTHING_MEASURED_YET)
   const lastCards = useRef<readonly Card[]>([])
   const latest = useRef<Measured>(NOTHING_MEASURED_YET)
+  const lastStrip = useRef<number | null>(null)
   useLayoutEffect(() => {
     const element = ground.current
     const content = world.current
@@ -364,6 +365,19 @@ function Canvas({ tendy, held, covers, uncover, over }: { readonly tendy: TendyI
     goTo(wished, camera.scale < readableFloor(opening) ? scaledAbout(camera, opening, centreOf(pane)) : camera)
   }, [wished, measured, covering])
   const [layer, setLayer] = useState<HTMLDivElement | null>(null)
+  const [strip, setStrip] = useState<HTMLDivElement | null>(null)
+  const phone = onPhone(pane)
+  useLayoutEffect(() => {
+    if (strip === null) return
+    const read = (): void => {
+      const tall = scroll.box(strip, strip).height
+      const grew = lastStrip.current === null ? 0 : tall - lastStrip.current
+      lastStrip.current = tall
+      if (grew !== 0 && onPhone(now.current.pane)) setViewed((was) => movedTo(was, { ...shownBy(was), y: shownBy(was).y + grew }))
+    }
+    read()
+    return scroll.resized(strip, read)
+  }, [strip, scroll])
   const barAt = (card: HTMLElement, bar: Size): Box | null => {
     if (covering || world.current === null) return null
     const shown = onScreen(scroll.box(card, world.current), camera)
@@ -373,6 +387,7 @@ function Canvas({ tendy, held, covers, uncover, over }: { readonly tendy: TendyI
   }
   const seat: CanvasSeat = {
     layer,
+    strip: phone && !covering ? strip : null,
     scale: camera.scale,
     barOf: (card, bar) => {
       const placed = barAt(card, bar)
@@ -447,8 +462,8 @@ function Canvas({ tendy, held, covers, uncover, over }: { readonly tendy: TendyI
         </HoldsContext.Provider>
       </div>
       <div ref={setLayer} data-canvas-layer="" className="pointer-events-none absolute inset-0 z-[1]" />
-      {covering || sending.length === 0 ? null : (
-        <div data-canvas-send="" className="absolute z-[1] flex flex-col gap-1" style={{ left: free.x + EDGE_PX, top: free.y + EDGE_PX, width: Math.max(0, free.width - 2 * EDGE_PX) }}>
+      {covering || (sending.length === 0 && !phone) ? null : (
+        <div ref={setStrip} data-canvas-send="" className="absolute z-[1] flex flex-col gap-1" style={{ left: free.x + EDGE_PX, top: free.y + EDGE_PX, width: Math.max(0, free.width - 2 * EDGE_PX) }}>
           {sending.map((one) => (
             <SendLine key={one} tendy={one} />
           ))}

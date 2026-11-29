@@ -41,6 +41,7 @@ export const useSelection = (): Selection => {
 
 export type CanvasSeat = {
   readonly layer: HTMLElement | null
+  readonly strip: HTMLElement | null
   readonly scale: number
   readonly barOf: (card: HTMLElement, bar: Size) => CSSProperties | null
   readonly besideOf: (drawing: HTMLElement, at: { readonly left: number; readonly top: number }, pin: number, box: Size, bar: Size | null) => CSSProperties | null
