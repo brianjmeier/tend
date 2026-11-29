@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { Effort, LadderName, ModelId, ProgramName, RoleId, type Pickable, type Picked, type RecentModel, type RoleInfo } from "../../../../packages/protocol/src/index"
-import { offeredFirstOf, type Choice } from "../../../../packages/view/src/index"
+import { offeredFirstOf, type Choice, type Offered } from "../../../../packages/view/src/index"
 import type { SpawnRepository } from "../../../../packages/view/src/repository"
 import type { FoldersOn } from "../kit/folder-picker"
 import { openMenu } from "../../test-support/dom"
@@ -230,6 +230,63 @@ describe("where the new Tendy runs", () => {
     await typed(dialog(), "Tidy the README")
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
     expect([placed, within(dialog()).getByText(why) !== null]).toEqual([["devbox"], true])
+  })
+})
+
+describe("the roles offered by the machine the new Tendy runs on", () => {
+  const OFFERS: Readonly<Record<string, Offered>> = {
+    local: { roles: roles("Builder", "Weeder"), first: RoleId.spelled("builder") },
+    devbox: { roles: roles("Sifter", "Builder"), first: RoleId.spelled("sifter") },
+  }
+  const opened = () => {
+    const started: { readonly role: RoleId; readonly machine: string }[] = []
+    const view = render(
+      <SpawnTendyDialog
+        garden="Home"
+        rolesOf={(machine) => OFFERS[machine]!}
+        machines={TWO_MACHINES}
+        machine="local"
+        readPicks={async () => ({ kind: "read", pickable: SERVED })}
+        host={pickerHost(0, heldRecents([], []))}
+        repositoryOf={IN_FOLDERS}
+        folders={NO_FOLDERS}
+        onSettings={() => {}}
+        onStart={async (role, _name, _brief, machine) => {
+          started.push({ role, machine })
+          return { kind: "started" }
+        }}
+        onCancel={() => {}}
+      />,
+    )
+    return { view, started, dialog: () => view.getByRole("dialog", { name: "Start a Tendy in Home" }) }
+  }
+  const chose = async (view: ReturnType<typeof render>, dialog: HTMLElement, from: string, to: string) => {
+    await act(async () => openMenu(within(dialog).getByRole("button", { name: from })))
+    await act(async () => fireEvent.click(view.getByRole("menuitem", { name: to })))
+  }
+  const offeredNow = async (view: ReturnType<typeof render>, dialog: HTMLElement, press: string): Promise<readonly (string | null)[]> => {
+    await act(async () => openMenu(within(dialog).getByRole("button", { name: press })))
+    const offered = view.getAllByRole("menuitem").map((item) => item.textContent)
+    fireEvent.keyDown(view.getAllByRole("menuitem")[0]!, { key: "Escape" })
+    return offered
+  }
+
+  test("switching machine offers that machine's roles, and a role picked that it does not list goes back to the role it offers first", async () => {
+    const { view, started, dialog } = opened()
+    await chose(view, dialog(), "Builder", "Weeder")
+    await chose(view, dialog(), "Home's machine · this machine", "devbox · last heard 5m ago")
+    expect(await offeredNow(view, dialog(), "Sifter")).toEqual(["Sifter", "Builder"])
+    await typed(dialog(), "Sift the beds")
+    await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
+    expect(started).toEqual([{ role: RoleId.spelled("sifter"), machine: "devbox" }])
+  })
+
+  test("a role picked that the new machine also lists stays picked", async () => {
+    const { view, dialog } = opened()
+    await chose(view, dialog(), "Builder", "Weeder")
+    await chose(view, dialog(), "Weeder", "Builder")
+    await chose(view, dialog(), "Home's machine · this machine", "devbox · last heard 5m ago")
+    expect(within(dialog()).getByRole("button", { name: "Builder" })).toBeDefined()
   })
 })
 
