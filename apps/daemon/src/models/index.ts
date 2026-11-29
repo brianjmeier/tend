@@ -289,9 +289,10 @@ export const models = (options: ModelsOptions): Models => {
     const fenced = pair.accounts.cards.filter((card) => !servesNone.includes(card) || pair.models.cards.every((asked) => fenceRefuses(fence, { program: card.program, credential: card.credential, model: modelOfTarget(asked.target), effort: null }) !== null))
     const names = pair.models.cards.map((card) => targetWords(card.target)).filter((name, at, all) => all.indexOf(name) === at)
     const asked = names.length === 1 ? `${names.join("")}, the model the Models map ${pair.models.name} asks for` : `any of ${allOf(names)}, the models the Models map ${pair.models.name} asks for`
-    const tick = names.length === 1 ? `Tick ${names.join("")}` : "Tick one of them"
+    const listing = names.length === 1 ? names.join("") : "one of them"
     const ticked = servesNone.filter((card) => !fenced.includes(card))
-    const step = `${tick} under "Models served…" on ${cardsWords(ticked.length === 0 ? servesNone : ticked)}, or change the Models map, under Fallbacks`
+    const tickable = ticked.length === 0 ? servesNone : ticked
+    const step = `If the program of ${tickable.length === 1 ? "" : "any of "}${cardsWords(tickable)} lists ${listing}, tick it under "Models served…" on that card; otherwise add a card of a program that lists it, or change the Models map, under Fallbacks`
     if (fenced.length === 0) return `No card of the Accounts map ${map} serves ${asked}, so ${words.role(role)} cannot start. ${step}.`
     const facts = `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: ${cardsWords(servesNone)} ${servesNone.length === 1 ? "does" : "do"} not serve ${asked}, and the role's fence refuses ${cardsWords(fenced)}.`
     return `${facts} ${fenceStep(step, ticked.length, fenced.filter((card) => !servesNone.includes(card)).length)}`
