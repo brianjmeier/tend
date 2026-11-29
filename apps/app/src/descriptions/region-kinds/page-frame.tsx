@@ -217,6 +217,7 @@ function FrameLinks({ frame, root }: { readonly frame: HTMLIFrameElement; readon
     const holder = frame.parentElement
     if (holder === null) return
     const pressed = (event: MouseEvent): void => {
+      if (event.target !== holder) return
       const link = linkAt(frame, root, event)
       if (link !== null && WEB.test(link.href)) open(link.href)
     }
