@@ -287,16 +287,28 @@ test("asked by a helper of the garden's own Tendy, the Decision says who asks", 
   expect([decision.querySelector("[data-sprite]") !== null, decision.textContent!.includes("Linden"), decision.textContent!.includes("asked 41m ago")]).toEqual([true, true, true])
 })
 
-test("a program's ask is headed by the Tendy that asks, whichever program raised it, and the program's name is not in it", () => {
-  const heads = ["Quill asks", "Burrow asks"].map((titled) => {
-    const { view } = drawnLive(DECIDES, asking((ask) => ({ ...ask, askedBy: "program", context: titled })))
-    const head = view.getByRole("heading", { level: 3 }).textContent
-    const card = view.container.textContent ?? ""
+const named = (text: string | null): number => (text ?? "").split("Linden").length - 1
+
+test("a program's ask and a helper's own ask are headed by the first question and name the Tendy that asks once, open and answered", async () => {
+  const unleaned = (ask: Ask): Ask => ({ ...ask, questions: ask.questions.map((question) => ({ ...question, options: question.options.map((option) => ({ ...option, lean: false })) })) })
+  const seen = []
+  for (const askedBy of ["program", "tendy"] as const) {
+    const { view } = drawnLiveAt(DECIDES, asking((ask) => ({ ...unleaned(ask), askedBy, context: askedBy === "program" ? "Quill asks" : ask.context }), wrenHelpsMoss(fixture())), MOSS_GARDEN)
+    const open = [view.getByRole("heading", { level: 3 }).textContent, named(view.container.textContent)]
+    fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
+    await act(async () => {})
+    const answered = [view.getByRole("heading", { level: 3 }).textContent, named(view.container.textContent), view.getByText(/You answered/).textContent]
     cleanup()
-    return [head, card.includes(titled)]
-  })
-  expect(heads).toEqual([
-    ["Linden asks", false],
-    ["Linden asks", false],
+    seen.push([open, answered])
+  }
+  expect(seen).toEqual([
+    [["Cap per endpoint, or per plan?", 1], ["Cap per endpoint, or per plan?", 0, "You answered: Per plan."]],
+    [["Cap per endpoint, or per plan?", 1], ["Cap per endpoint, or per plan?", 0, "You answered: Per plan."]],
   ])
+})
+
+test("a program's ask waiting further in names the Tendy that asks once in its Need line, before the question", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', asking((ask) => ({ ...ask, askedBy: "program", context: "Quill asks" })), MOSS_GARDEN)
+  const line = view.container.querySelector("[data-need]")!.textContent
+  expect([line, named(line)]).toEqual(["Linden asks: Cap per endpoint, or per plan?", 1])
 })

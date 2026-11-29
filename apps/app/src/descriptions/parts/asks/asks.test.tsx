@@ -7,7 +7,7 @@ import { AskId, TendyId, type Ask, type AskField, type AskReply, type Question }
 import { fixture } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_TEMPLATE } from "../../../../../../toolkits/board/index"
-import { drawnLiveAt } from "../../../../test-support/descriptions/seen-live"
+import { drawnLiveAt, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
@@ -96,6 +96,12 @@ test("a question waiting as a line carries the alert mark, and in the asker's ow
   const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(EVERY_KIND.slice(0, 2)), WREN)
   const line = view.container.querySelector<HTMLElement>('[data-asks-line="Which caps?"]')!
   expect([line.querySelector("[data-alert-mark]") !== null, line.textContent?.includes("Linden asks")]).toEqual([true, false])
+})
+
+test("a helper's program ask waiting as a line is its question, with the Tendy that asks named once below it", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', wrenHelpsMoss(withAsks([asked("ask-one", "One cap?", {}, CHOICE, "program"), asked("ask-two", "Which caps?", {}, CHOICE, "program")])), MOSS)
+  const line = view.container.querySelector<HTMLElement>("[data-asks-line]")!
+  expect([line.dataset.asksLine, line.textContent]).toEqual(["Which caps?", "Which caps?Linden asksOpen"])
 })
 
 test("with inside, a question asked further in is a line that steps into the garden it arose in, never answered here", () => {
