@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 
 import type { Picked, RoleId } from "../../../../packages/protocol/src/index"
-import type { Choice, Offered } from "../../../../packages/view/src/index"
+import type { Choice, Offered, RoleOn } from "../../../../packages/view/src/index"
 import { repositoryName, repositoryNeeded, type SpawnRepository } from "../../../../packages/view/src/repository"
 import { cx } from "../kit/icons"
 import { Intake, IntakeChoice, type Submits, IntakeField, IntakeLine, IntakeOneLine, IntakeText } from "../kit/intake"
@@ -86,7 +86,7 @@ export function SpawnTendyDialog({
   readonly machine: string
   readonly readPicks: ReadPicks
   readonly host: PickerHost
-  readonly repositoryOf: (role: RoleId) => SpawnRepository
+  readonly repositoryOf: (on: RoleOn) => SpawnRepository
   readonly folders: FoldersOn
   readonly onSettings: () => void
   readonly onStart: (role: RoleId, name: string | null, brief: string, machine: string, route: Picked | null, repository: string | null) => Promise<Spawned>
@@ -115,7 +115,7 @@ export function SpawnTendyDialog({
   const purpose = brief.trim()
   const asking = role?.value ?? null
   const { picks, choice, choose: setChoice } = useRoutePicks(readPicks, asking, on)
-  const repository: SpawnRepository = role === null ? { kind: "folder" } : repositoryOf(role.value)
+  const repository: SpawnRepository = role === null ? { kind: "folder" } : repositoryOf({ machine: on, role: role.value })
   const submits = startWaits(role === null ? null : programsWait(picks), [
     { words: "a role", is: role === null },
     { words: "a program to run on", is: role !== null && choice === null },

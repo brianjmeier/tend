@@ -781,7 +781,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
           machine={startingIn.machine}
           readPicks={readPicks}
           host={{ now, viewer, recents: recentsOf(client.call) }}
-          repositoryOf={(role) => spawnRepositoryOf(data, startingIn.id, role)}
+          repositoryOf={(on) => spawnRepositoryOf(data, startingIn.id, on)}
           folders={foldersOfGarden(client.call, startingIn.id, machineWords(data, startingIn.machine))}
           onSettings={() => {
             setStarting(null)

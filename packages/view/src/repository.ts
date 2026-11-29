@@ -1,5 +1,5 @@
-import type { From, GardenRepository, RoleId, TendyId } from "../../protocol/src/index"
-import type { Data } from "./index"
+import type { From, GardenRepository, TendyId } from "../../protocol/src/index"
+import { rolesOn, type Data, type RoleOn } from "./index"
 import { machineWords } from "./machines"
 import { nameIn } from "./waiting"
 
@@ -57,8 +57,8 @@ export const repositoryLineOf = (data: Data, garden: TendyId): RepositoryLine | 
 
 export type SpawnRepository = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly words: string } | { readonly kind: "asks"; readonly title: string; readonly words: string; readonly where: string }
 
-export const spawnRepositoryOf = (data: Data, garden: TendyId, role: RoleId): SpawnRepository => {
-  const worksIn = data.roles.find((one) => one.id === role)?.worksIn
+export const spawnRepositoryOf = (data: Data, garden: TendyId, on: RoleOn): SpawnRepository => {
+  const worksIn = rolesOn(data, on.machine).find((one) => one.id === on.role)?.worksIn
   if (worksIn !== "worktree") return { kind: "folder" }
   const kept = repositoryOfGarden(data, garden)
   const name = nameIn(data, garden)

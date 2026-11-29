@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { Effort, LadderName, ModelId, ProgramName, RoleId, type Pickable, type Picked, type RecentModel, type RoleInfo } from "../../../../packages/protocol/src/index"
-import { offeredFirstOf, type Choice, type Offered } from "../../../../packages/view/src/index"
+import { offeredFirstOf, type Choice, type Offered, type RoleOn } from "../../../../packages/view/src/index"
 import type { SpawnRepository } from "../../../../packages/view/src/repository"
 import type { FoldersOn } from "../kit/folder-picker"
 import { openMenu } from "../../test-support/dom"
@@ -20,7 +20,7 @@ const roles = (...names: readonly string[]): readonly Choice<RoleId>[] => names.
 
 type Start = { readonly role: RoleId; readonly name: string | null; readonly brief: string }
 
-type Repositories = (role: RoleId) => SpawnRepository
+type Repositories = (on: RoleOn) => SpawnRepository
 
 const IN_FOLDERS: Repositories = () => ({ kind: "folder" })
 
@@ -374,7 +374,7 @@ describe("the repository the new Tendy works in", () => {
   const spawnPress = (dialog: HTMLElement): HTMLButtonElement => within(dialog).getByRole("button", { name: /^Start/ }) as HTMLButtonElement
 
   test("for a role that works in a worktree, where the garden has a repository, it says which repository the worktree is of and starts with nothing to keep", async () => {
-    const worktree: Repositories = (role) => (role === RoleId.spelled("builder") ? { kind: "worktree", words: "Works in a worktree of /Users/you/code/tend" } : { kind: "folder" })
+    const worktree: Repositories = (on) => (on.role === RoleId.spelled("builder") ? { kind: "worktree", words: "Works in a worktree of /Users/you/code/tend" } : { kind: "folder" })
     const { dialog, view, repositories } = dialogOn(roles("Builder", "Plan"), OFFERED_FIRST, { kind: "started" }, ONE_MACHINE, "local", SERVING, worktree)
     expect(within(dialog()).getByText("Works in a worktree of /Users/you/code/tend")).toBeDefined()
     await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Builder" })))

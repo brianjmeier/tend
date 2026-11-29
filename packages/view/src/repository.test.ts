@@ -70,18 +70,18 @@ describe("the repository line on a garden's board", () => {
 describe("the repository the Spawn dialog asks for", () => {
   test("a role that works in a folder asks for none", () => {
     const data = withRepositories(kept(MOSS, "", NONE, NONE))
-    expect(spawnRepositoryOf(data, MOSS, PLAN)).toEqual({ kind: "folder" })
+    expect(spawnRepositoryOf(data, MOSS, { machine: "local", role: PLAN })).toEqual({ kind: "folder" })
   })
 
   test("a role that works in a worktree, where the garden resolves to a repository, says which repository the worktree is of", () => {
     const data = withRepositories(kept(MOSS, "/Users/you/code/tend", at(JUNIPER), at(JUNIPER)))
-    expect(spawnRepositoryOf(data, MOSS, BUILDER)).toEqual({ kind: "worktree", words: "Works in a worktree of /Users/you/code/tend" })
+    expect(spawnRepositoryOf(data, MOSS, { machine: "local", role: BUILDER })).toEqual({ kind: "worktree", words: "Works in a worktree of /Users/you/code/tend" })
   })
 
   test("where the garden resolves to none it asks, saying the choice is kept for that garden, and Spawn waits until one is given", () => {
     const data = withRepositories(kept(MOSS, "", NONE, NONE))
-    const asked = spawnRepositoryOf(data, MOSS, BUILDER)
-    expect([asked, spawnRepositoryOf(data, JUNIPER, BUILDER)]).toEqual([
+    const asked = spawnRepositoryOf(data, MOSS, { machine: "local", role: BUILDER })
+    expect([asked, spawnRepositoryOf(data, JUNIPER, { machine: "local", role: BUILDER })]).toEqual([
       { kind: "asks", title: "The repository Moss's Tendies work in", words: "Moss has none yet. The one you choose is kept for Moss.", where: "Home's machine" },
       { kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "Home's machine" },
     ])
@@ -91,7 +91,7 @@ describe("the repository the Spawn dialog asks for", () => {
   test("for a garden hosted on another machine it reads Home's choice, or asks with that garden's words when none is chosen", () => {
     const inherited = withRepositories(kept(EMBER, "/Users/you/code/tend", at(JUNIPER), at(JUNIPER)))
     const none = withRepositories(kept(EMBER, "", NONE, NONE))
-    expect([spawnRepositoryOf(inherited, EMBER, BUILDER), spawnRepositoryOf(none, EMBER, BUILDER), spawnRepositoryOf(none, EMBER, PLAN)]).toEqual([
+    expect([spawnRepositoryOf(inherited, EMBER, { machine: "devbox", role: BUILDER }), spawnRepositoryOf(none, EMBER, { machine: "devbox", role: BUILDER }), spawnRepositoryOf(none, EMBER, { machine: "devbox", role: PLAN })]).toEqual([
       { kind: "worktree", words: "Works in a worktree of /Users/you/code/tend" },
       { kind: "asks", title: "The repository Poppy's Tendies work in", words: "Poppy has none yet. The one you choose is kept for Poppy.", where: "devbox" },
       { kind: "folder" },
