@@ -550,7 +550,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   }
   const stepOut = (): void => {
     if (foot !== null && runInBox(foot, { kind: "abort" })) return
-    if (footLive && !waitsOnThePerson(data, foot)) return footStop.press()
+    if (footLive && !waitsOnThePerson(data, foot) && footStop.stop.kind === "none") return footStop.press()
     const fold = foot === null ? null : (besides.get(foot)?.fold ?? null)
     if (fold !== null) return fold()
     const around = data.tendies.find((one) => one.id === onScreen)?.parent ?? null
