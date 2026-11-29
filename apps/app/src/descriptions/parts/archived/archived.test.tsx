@@ -206,12 +206,18 @@ const clearAll = async () => {
 const cleared = (): string[] => [...document.querySelectorAll("[data-archive-cleared] p")].map((line) => line.textContent ?? "")
 
 describe("clearing the whole archive", () => {
-  test("the header's More archive actions holds Clear all, there only when there are rows", async () => {
+  test("the header's More press shows the word More with its glyph and holds Clear all, there only when there are rows", async () => {
     await page([], {})
+    expect(within(document.body).queryByText("More")).toBeNull()
     expect(within(document.body).queryByRole("button", { name: "More archive actions" })).toBeNull()
     cleanup()
     await page(archivedFixture(), {})
-    await moreMenu()
+    const more = within(document.body).getByText("More").closest("button") as HTMLButtonElement
+    expect(more.querySelector('[data-glyph="dots"]')).not.toBeNull()
+    await act(async () => {
+      openMenu(more)
+      await frame()
+    })
     expect(within(document.body).getByRole("menuitem", { name: "Clear all" }).className).toContain("text-red")
   })
 
