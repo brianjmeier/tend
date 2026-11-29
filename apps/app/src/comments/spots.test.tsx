@@ -60,7 +60,7 @@ const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>, pinPx:
   scroll.wide = 1000
   scroll.tall = 600
   scroll.extent = { width: 600, height: 900 }
-  scroll.boxOf = (element) => boxes[element.hasAttribute("data-drawing") ? "drawing" : element.hasAttribute("data-bubble") ? "bubble" : ""] ?? NOTHING
+  scroll.boxOf = (element) => boxes[["drawing", "bubble", "card"].find((mark) => element.hasAttribute(`data-${mark}`)) ?? ""] ?? NOTHING
   scroll.sizeOf = (element) => {
     if (!element.hasAttribute("data-spot-pin")) return Object.entries(SIZES).find(([mark]) => element.hasAttribute(mark))?.[1] ?? null
     const drawn = pinPx * Number(element.style.getPropertyValue("--pin-grow"))
@@ -82,6 +82,7 @@ const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>, pinPx:
   const card = view.container.querySelector<HTMLElement>('[data-card="canvas"]')!
   return {
     view,
+    scroll,
     card,
     rerender: (data: Data) => act(() => given.set(data)),
     sent: () => client.calls.filter((call) => call.name === "comments.send").map((call) => call.input),
@@ -223,6 +224,20 @@ test("the comment's box stands beside its pin inside the open part, and with the
   fireEvent.click(shown.view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
   const beside = placed()
   expect([alone, beside, Number.parseFloat(beside[0]!) + 300 <= 600]).toEqual([["510px", "299.7px"], ["162px", "299.7px"], true])
+})
+
+test("pressing a pin brings its card into the open part, and its box goes while its card is wholly out of the open part and comes back with it", async () => {
+  const boxes: Record<string, Box> = { drawing: { x: 0, y: 0, width: 600, height: 400 }, card: { x: 1200, y: 0, width: 600, height: 400 } }
+  const shown = await mounted(withThreads([threadAt("th-door", 25, 50, "2026-11-11T11:28:00.000Z")]), boxes, MOUSE_PIN)
+  const before = cameraOn(shown).x
+  fireEvent.click(shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!)
+  const brought = [cameraOn(shown).x < before, boxOf(shown) !== null]
+  boxes.card = { x: 9000, y: 0, width: 600, height: 400 }
+  act(() => shown.scroll.resize())
+  const out = boxOf(shown) !== null
+  boxes.card = { x: 1200, y: 0, width: 600, height: 400 }
+  act(() => shown.scroll.resize())
+  expect([brought, out, boxOf(shown) !== null]).toEqual([[true, true], false, true])
 })
 
 const cameraOn = (shown: Mounted) => {

@@ -42,4 +42,11 @@ describe("the comment's box beside its pin", () => {
     expect(placeBeside({ left: 100, top: 300 }, 44, size, { width: 380, height: 600 })).toEqual({ left: 68, top: 312 })
     expect(placeBeside({ left: 100, top: 500 }, 44, size, { width: 380, height: 600 })).toEqual({ left: 68, top: 500 - 44 - 12 - 200 })
   })
+
+  test("with its pin out of the room, stands wholly inside the room on the side that has it", () => {
+    const size = { width: 304, height: 200 }
+    const room = { width: 1000, height: 600 }
+    expect(placeBeside({ left: 1030, top: 300 }, 24, size, room)).toEqual({ left: 1000 - 304 - 8, top: 312 })
+    expect(placeBeside({ left: -40, top: 300 }, 24, size, room)).toEqual({ left: 8, top: 300 - 24 })
+  })
 })
