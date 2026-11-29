@@ -133,7 +133,7 @@ describe("a canvas", () => {
   test("with a view shows its words and who drew it", async () => {
     const shownOn = await canvas(by(viewed(words)))
     expect([shownOn.querySelector("[data-drawn] h4")!.textContent, shownOn.querySelector("[data-drawn] [data-prose]")!.textContent]).toEqual(["Retries", "Retries back off."])
-    expect(shownOn.querySelector("header")!.textContent).toBe("plan · Willow drew this · just now")
+    expect(shownOn.querySelector("header")!.textContent).toBe("Plan · Willow drew this · just now")
   })
 })
 

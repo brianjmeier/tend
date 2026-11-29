@@ -68,10 +68,10 @@ describe("Page of a garden's canvas", () => {
     expect(shownOn.querySelector("iframe")).toBeNull()
   })
 
-  test("with a view shows its words and who drew it, and lets no html through", async () => {
+  test("with a view shows its words under a head naming the canvas in words and who drew it, and lets no html through", async () => {
     const shownOn = await canvasOf(OTTER, viewOnCanvas({ kind: "stack", items: [{ kind: "heading", text: "Retries", level: 2 }, { kind: "prose", markdown: "Retries back off. A <script>alert(1)</script> stays words." }] }), fixtureBodies())
     expect([shownOn.querySelector("[data-drawn] h4")!.textContent, shownOn.querySelector("[data-drawn] [data-prose]")!.textContent]).toEqual(["Retries", "Retries back off. A <script>alert(1)</script> stays words."])
-    expect([shownOn.querySelector("script"), shownOn.querySelector("[data-drawing-card] header")!.textContent]).toEqual([null, "canvas · Willow drew this · 1h ago"])
+    expect([shownOn.querySelector("script"), shownOn.querySelector("[data-drawing-card] header")!.textContent]).toEqual([null, "Canvas · Willow drew this · 1h ago"])
   })
 
   test("a page's head is the page's own title, else a markdown page's first heading, else its id in words", async () => {
