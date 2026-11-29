@@ -338,3 +338,20 @@ test("when a selected card goes, the focus goes to the canvas, so Tab and Esc go
   redrawn({ ...data, tendies: data.tendies.map((one) => (one.id === MOSS_GARDEN ? { ...one, board: plain } : one)), drawn: data.drawn.filter((one) => one.region !== RegionId.spelled("plan")) })
   expect([selected, document.activeElement === groundOf(view)]).toEqual([["plan"], true])
 })
+
+test("with the comment on a proposed card as a whole open, its bar still holds Comment, Keep and Drop beside it, and Keep and Drop still send keep and drop", async () => {
+  const { view, acts } = drawnIn(FERN, fixture(), {})
+  const card = cardNamed(view, "canvas")
+  fireEvent.click(card)
+  fireEvent.keyDown(card, { key: "m" })
+  const open = [within(barOf(view)!).queryByRole("textbox", { name: "Comment" }) !== null, within(barOf(view)!).queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Keep|Drop)/.test(name))]
+  await act(async () => void fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Keep what Fern proposed: removes "canvas"' })))
+  fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Drop what Fern proposed: removes "canvas"' }))
+  expect([open, acts]).toEqual([
+    [true, ["Comment on canvas (M)", 'Keep what Fern proposed: removes "canvas"', 'Drop what Fern proposed: removes "canvas"']],
+    [
+      { kind: "keep", tendy: FERN, proposal: "p-pairing-1" },
+      { kind: "drop", tendy: FERN, proposal: "p-pairing-1" },
+    ],
+  ])
+})

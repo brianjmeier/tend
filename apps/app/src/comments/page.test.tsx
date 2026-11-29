@@ -110,6 +110,7 @@ const waitingOn = (id: string, procedure: WaitingCall["procedure"], about: Waiti
 const sendWaiting = (refused: WaitingCall["refused"]): WaitingCall => waitingOn("call-7", "comments.send", { kind: "tendy", tendy: OTTER }, refused)
 
 const cardOf = (region: HTMLElement) => region.closest<HTMLElement>("[data-card]")!
+const cardBarOf = (region: HTMLElement) => cardOf(region).querySelector<HTMLElement>("[data-card-bar]")!
 const commentPress = (region: HTMLElement) => within(cardOf(region)).getByRole("button", { name: /^Comment on/ })
 const target = (region: HTMLElement, spot: string) => region.querySelector(`[data-comment-target="${spot}"]`) as HTMLElement
 const composer = (region: HTMLElement) => within(region).queryByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement | null
@@ -361,14 +362,13 @@ describe("a comment on a markdown block", () => {
 })
 
 describe("a comment on the page as a whole", () => {
-  test("on markdown is what Comment opens with no block selected, above the blocks", async () => {
+  test("on markdown is what Comment opens with no block selected, beside its card's bar and not in the page, and the bar keeps Comment and Copy", async () => {
     const { region } = await mounted(markdown, [], DONE)
     fireEvent.click(cardOf(region()))
     onWhole(region())
-    expect(within(region()).getByText("On the page as a whole")).toBeDefined()
-    expect(composer(region())!.closest("[data-block]")).toBeNull()
-    type(composer(region())!, "Good handoff.")
-    commit(composer(region())!)
+    expect([within(cardBarOf(region())).queryByText("On the page as a whole") !== null, composer(region()), within(cardBarOf(region())).queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Copy)/.test(name))]).toEqual([true, null, ["Comment on Handoff (M)", "Copy the words of Handoff"]])
+    type(composer(cardBarOf(region()))!, "Good handoff.")
+    commit(composer(cardBarOf(region()))!)
     expect(region().querySelector('[data-comments-on="page"] [data-draft] p')!.textContent).toBe("On Rounding handed to review, on the page as a whole: Good handoff.")
   })
 
@@ -376,11 +376,11 @@ describe("a comment on the page as a whole", () => {
     const { region, sent } = await mounted(html, [], DONE)
     fireEvent.click(cardOf(region()))
     fireEvent.keyDown(cardOf(region()), { key: "m" })
-    expect(within(cardOf(region())).getByText("On the page as a whole")).toBeDefined()
+    expect(within(cardBarOf(region())).getByText("On the page as a whole")).toBeDefined()
     expect(region().querySelectorAll("[data-comment-target]").length).toBe(0)
     expect(region().querySelector("iframe")!.getAttribute("sandbox")).toBe("allow-same-origin")
-    type(composer(cardOf(region()))!, "The total is right.")
-    commit(composer(cardOf(region()))!)
+    type(composer(cardBarOf(region()))!, "The total is right.")
+    commit(composer(cardBarOf(region()))!)
     fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
     expect(sent("comments.send")).toEqual([{ letter: { kind: "comments", to: OTTER, comments: [{ about: { kind: "page", page: HANDOFF, on: { kind: "page" } }, body: "The total is right." }] }, key: "id-2" }])
   })
