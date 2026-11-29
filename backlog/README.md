@@ -169,7 +169,7 @@ What follows the install.
 | [AFTER-62 — On a phone, a drawing counts as seen at the zoom the garden opens at](after-first-install/issues/62-on-a-phone-a-drawing-can-be-seen-at-the-zoom-the-garden-opens-at.md) | bug | ready-for-agent |
 | [AFTER-63 — An ask is headed by the Tendy that asks, not by its program](after-first-install/issues/63-an-ask-is-headed-by-its-tendy-not-by-the-program.md) | bug | ready-for-agent |
 | [AFTER-64 — The fold press's tooltip names Esc whenever Esc folds](after-first-install/issues/64-the-fold-tooltip-names-esc-whenever-esc-folds.md) | bug | ready-for-agent |
-| [AFTER-65 — A refusal says to tick a model only when the card's program lists it](after-first-install/issues/65-a-refusal-says-tick-only-when-the-cards-program-lists-the-model.md) | bug | ready-for-agent |
+| [AFTER-65 — A refusal says to tick a model only when the card's program lists it](after-first-install/issues/65-a-refusal-says-tick-only-when-the-cards-program-lists-the-model.md) | bug | in-review |
 | [AFTER-66 — A Tendy on a linked machine is not called "not loaded" for a role that machine has](after-first-install/issues/66-a-tendy-on-a-linked-machine-is-not-called-not-loaded-for-a-role-that-machine-has.md) | bug | ready-for-agent |
 | [AFTER-67 — A words page can be read to its end, and its text copied](after-first-install/issues/67-a-words-page-can-be-read-to-its-end-and-its-text-copied.md) | bug | ready-for-agent |
 

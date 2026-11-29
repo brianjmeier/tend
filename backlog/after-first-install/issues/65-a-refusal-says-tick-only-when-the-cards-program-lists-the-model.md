@@ -1,5 +1,5 @@
 ID: AFTER-65
-Status: ready-for-agent
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the fix round of AFTER-48, whose fixer could not reach the catalogs inside its limits.
+2026-11-29: built on brian/night-tick: the catalogs hand the models code each program of the garden on this machine with the models it last listed; a refusal now says to tick the model on a card whose program lists it, to add a card of the program that lists it, that the card's program has not listed its models yet, or to change the Models map, never with "if".
