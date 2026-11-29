@@ -4,7 +4,7 @@ import { createPortal } from "react-dom"
 import { onWords, type On } from "../../../../packages/protocol/src/index"
 import { cx } from "../kit/icons"
 import { clamp, type Size } from "../kit/measure"
-import { FOCUS_RING } from "../kit/primitives"
+import { FOCUS_RING_OFF_A_MARK } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { useCanvasSeat } from "../descriptions/selection"
 import { useScroll, useSizeOf } from "../transcript/scroll"
@@ -36,7 +36,7 @@ const shareOf = (offset: number, length: number): number => (length > 0 ? Math.r
 
 const PIN_SIZES = "[--pin-seen:24px] [--pin-press:var(--pin-seen)] touch:[--pin-press:44px]"
 
-const PIN_PRESS = "absolute z-[1] flex size-[calc(var(--pin-press)*var(--pin-grow))] -translate-y-full cursor-pointer items-center justify-center rounded-full ml-[calc((var(--pin-seen)-var(--pin-press))/2*var(--pin-grow))] mt-[calc((var(--pin-press)-var(--pin-seen))/2*var(--pin-grow))]"
+const PIN_PRESS = "group absolute z-[1] flex outline-none size-[calc(var(--pin-press)*var(--pin-grow))] -translate-y-full cursor-pointer items-center justify-center rounded-full ml-[calc((var(--pin-seen)-var(--pin-press))/2*var(--pin-grow))] mt-[calc((var(--pin-press)-var(--pin-seen))/2*var(--pin-grow))]"
 
 const PIN_SEEN = "pointer-events-none flex size-[calc(var(--pin-seen)*var(--pin-grow))] items-center justify-center rounded-full rounded-bl-none bg-accent font-mono text-[length:calc(var(--text-fact)*var(--pin-grow))] text-accent-foreground shadow-card"
 
@@ -136,7 +136,7 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
               data-spot-pin={key}
               aria-label={words}
               aria-expanded={marks.open === key}
-              className={cx(PIN_SIZES, PIN_PRESS, FOCUS_RING)}
+              className={cx(PIN_SIZES, PIN_PRESS)}
               style={{ ...grow, left: `${pin.left}px`, top: `${pin.top}px` }}
               onClick={(event) => {
                 const card = drawing.closest<HTMLElement>("[data-card]")
@@ -144,7 +144,7 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
                 marks.onPin(spotKeyOf(pressed(event, pin).on))
               }}
             >
-              <span ref={index === 0 ? setFirst : undefined} data-pin-seen="" className={PIN_SEEN}>
+              <span ref={index === 0 ? setFirst : undefined} data-pin-seen="" className={cx(PIN_SEEN, FOCUS_RING_OFF_A_MARK)}>
                 {pin.number}
               </span>
             </button>
