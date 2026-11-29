@@ -7,6 +7,7 @@ import { cx, Icon, type IconName } from "../kit/icons"
 import { FileChip } from "../kit/file-chip"
 import { GivenFileCard } from "../files/downloads"
 import { FOCUS_RING, Press } from "../kit/primitives"
+import { useCardsBeside } from "./cards"
 import { useDetail } from "./detail-context"
 import { FileEdits } from "./diff"
 import { Markdown, ProseLinks } from "./markdown"
@@ -493,6 +494,48 @@ function MessageTo({ mail, outcome, nameOf }: { readonly mail: SentMail; readonl
   )
 }
 
+const DRAWING_CALLS: ReadonlySet<string> = new Set(["board.page", "board.scripted", "board.draw"])
+
+const DREW = "Drew on the board"
+
+export const drewOn = (tool: string, input: ToolInput, outcome: ToolOutcome): string | null => (DRAWING_CALLS.has(tool) && input.kind === "said" && outcome.kind === "done" ? fieldOf(input.input, "region") : null)
+
+const DREW_ROW = "my-1 flex w-full min-w-0 items-start gap-2 rounded-card border border-line bg-card px-2.5 py-2 text-left text-meta text-muted"
+
+function Drew({ region }: { readonly region: string }) {
+  const cards = useCardsBeside()
+  const name = cards === null ? null : cards.nameOf(region)
+  if (cards === null || name === null)
+    return (
+      <div className={DREW_ROW} data-turn="drew">
+        <span className="mt-[2px]">
+          <Icon name="pencil" size={14} />
+        </span>
+        <span>{DREW}</span>
+      </div>
+    )
+  return (
+    <button
+      type="button"
+      className={cx(DREW_ROW, "cursor-pointer hover:bg-hover", FOCUS_RING)}
+      data-turn="drew"
+      onMouseEnter={() => cards.light(region)}
+      onMouseLeave={() => cards.light(null)}
+      onFocus={() => cards.light(region)}
+      onBlur={() => cards.light(null)}
+      onClick={() => cards.go(region)}
+    >
+      <span className="mt-[2px]">
+        <Icon name="pencil" size={14} />
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span>{DREW}</span>
+        <span className="text-prose font-medium text-ink [overflow-wrap:anywhere]">{name}</span>
+      </span>
+    </button>
+  )
+}
+
 export const WENT_BACK = "Went back to an earlier message"
 
 export function Entry({ n, row, nameOf, kindOf, edit }: { readonly n: number; readonly row: TranscriptRow; readonly nameOf: NameOf; readonly kindOf: KindOf; readonly edit: (() => void) | null }) {
@@ -508,6 +551,8 @@ export function Entry({ n, row, nameOf, kindOf, edit }: { readonly n: number; re
       if (mail !== null) return <MessageTo mail={mail} outcome={row.outcome} nameOf={nameOf} />
       const receipt = givenOf(row.tool, row.outcome, row.output)
       if (receipt !== null) return <GivenFileCard receipt={receipt} />
+      const drew = drewOn(row.tool, row.input, row.outcome)
+      if (drew !== null) return <Drew region={drew} />
       return <ToolTrace tool={row.tool} input={row.input} output={row.output} state={{ kind: "ended", outcome: row.outcome }} cut={row.cut} edits={row.edits} kept={{ kind: "row", n, part: "output" }} />
     }
     case "mail":

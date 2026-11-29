@@ -10,7 +10,9 @@ import { GARDEN_IN_VIEW } from "../../live"
 import { windowOf } from "../../window"
 import { fakeStored } from "../../../stored/fake"
 import type { Box } from "../../../transcript/scroll"
+import { DetailContext } from "../../../transcript/detail-context"
 import { Entry } from "../../../transcript/rows"
+import { WholesContext, type Wholes } from "../../../transcript/wholes"
 import { drawnWith, portsFor, SEEN_SEATS, UNSCRIPTED, windowFactsOn } from "../../../../test-support/descriptions/ports"
 import { recordedPresses, MOSS_GARDEN } from "../../../../test-support/descriptions/seen-live"
 import { fakeScroll } from "../../../../test-support/scroll"
@@ -20,6 +22,8 @@ afterEach(cleanup)
 const BOARD = 'root = Stack("stack", [Conversation("Talk", [Regions()])])'
 
 const ALONE = 'root = Stack("stack", [Tendy()])'
+
+const NOTHING_KEPT: Wholes = { read: async () => ({ kind: "refused", why: "nothing is kept" }) }
 
 const NOTHING: Box = { x: 0, y: 0, width: 0, height: 0 }
 
@@ -44,11 +48,15 @@ const drawnWithRows = (text: string, width: number, rows: readonly TranscriptRow
   scroll.extent = { width: 600, height: 1500 }
   scroll.boxOf = (element) => (element.getAttribute("data-region-part") === "plan" ? PLAN_BOX : NOTHING)
   const talk = () => (
-    <div data-talk-rows="">
-      {rows.map((row, n) => (
-        <Entry key={n} n={n} row={row} nameOf={() => "Moss"} kindOf={() => null} edit={null} />
-      ))}
-    </div>
+    <WholesContext.Provider value={NOTHING_KEPT}>
+      <DetailContext.Provider value={() => {}}>
+        <div data-talk-rows="">
+          {rows.map((row, n) => (
+            <Entry key={n} n={n} row={row} nameOf={() => "Moss"} kindOf={() => null} edit={null} />
+          ))}
+        </div>
+      </DetailContext.Provider>
+    </WholesContext.Provider>
   )
   const ports = {
     ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recordedPresses(UNSCRIPTED).presses, () => {}),

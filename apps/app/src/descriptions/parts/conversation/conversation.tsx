@@ -2,17 +2,21 @@ import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Mo
 
 import { Conversation } from "../../../../../../packages/kit/src/parts/conversation/conversation"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
+import type { Board } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
 import type { Size } from "../../../kit/measure"
 import { capture } from "../../../kit/pointer"
 import { useOffered } from "../../../kit/offered"
 import { FOCUS_RING, IconButton, pressClass } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
+import { CardsContext, type CardsBeside } from "../../../transcript/cards"
 import { useScroll, type Box } from "../../../transcript/scroll"
 import { useWindowPorts } from "../../window"
 import { boardIn, useLive } from "../../live"
 import { useSeats } from "../../seats"
 import { Corner, useBubble } from "../tendy/tendy"
+import { coversPane } from "../tendy/sizes"
+import { nameOf } from "../../region-kinds/regions"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
@@ -57,6 +61,17 @@ const PLACED: Readonly<Record<Edge, (open: Box, pane: Size) => CSSProperties>> =
   down: (open, pane) => ({ left: open.x + open.width / 2, bottom: pane.height - open.y - open.height + EDGE_PX, transform: "translateX(-50%)" }),
   left: (open) => ({ left: open.x + EDGE_PX, top: open.y + open.height / 2, transform: "translateY(-50%)" }),
 }
+
+const nameOn = (board: Board | null, region: string): string | null => {
+  const shown = board === null ? undefined : board.regions.find((one) => one.region.id === region)
+  if (shown === undefined || shown.view === null) return null
+  const { view } = shown
+  if (view.shape === "drawing") return nameOf(shown.region.title, view.view.drawing)
+  if (view.shape === "canvas" && view.view.drawn !== null) return nameOf(shown.region.title, view.view.drawn.drawing)
+  return null
+}
+
+const cardIn = (world: HTMLElement, region: string): HTMLElement | null => [...world.querySelectorAll<HTMLElement>("[data-region-part]")].find((card) => card.dataset.regionPart === region) ?? null
 
 function Outlines({ cards }: { readonly cards: readonly Card[] }) {
   return cards.map(({ region, box }) => (
@@ -229,10 +244,23 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
     const next: Laid = { cards, covered: bubble === null ? NO_BOX : scroll.box(bubble, element) }
     setLaid((was) => (sameLaid(was, next) ? was : next))
   })
+  const [lit, setLit] = useState<string | null>(null)
   const changed = laid.cards.filter((card) => unseen.has(card.region))
   const looked = shown === "shown" ? changed.filter((card) => inView(onScreen(card.box, camera), pane, laid.covered, camera.scale)).map((card) => [card.region, marks.get(card.region) ?? ""] as const) : []
   useSeenAfter(looked, see)
   const open = openPartOf(pane, laid.covered)
+  const beside: CardsBeside = {
+    nameOf: (region) => (laid.cards.some((card) => card.region === region) ? nameOn(board, region) : null),
+    light: setLit,
+    go: (region) => {
+      const card = laid.cards.find((one) => one.region === region)
+      const element = world.current === null ? null : cardIn(world.current, region)
+      if (card === undefined || element === null) return
+      moveTo(centredOn(card.box, camera, open))
+      element.tabIndex = -1
+      element.focus({ preventScroll: true })
+    },
+  }
   const dots = DOT_PX * camera.scale
   return (
     <div
@@ -252,18 +280,18 @@ function Canvas({ tendy, held, over }: { readonly tendy: TendyId; readonly held:
     >
       <div ref={world} data-board-column="" style={{ transform: cameraTransformOf(camera) }} className="absolute top-0 left-0 flex w-max max-w-[720px] origin-top-left flex-col gap-3">
         <Bare held={held} />
-        <Outlines cards={changed} />
+        <Outlines cards={laid.cards.filter((card) => unseen.has(card.region) || card.region === lit)} />
       </div>
       <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} />
       <Compass pointers={compassOf(changed, camera, pane, laid.covered)} open={open} pane={pane} onGo={(box) => moveTo(centredOn(box, camera, open))} />
-      {over(pane)}
+      <CardsContext.Provider value={beside}>{over(pane)}</CardsContext.Provider>
     </div>
   )
 }
 
 function Laid({ tendy, held }: { readonly tendy: TendyId; readonly held: ReactNode }) {
   const bubble = useBubble(tendy)
-  return <Canvas tendy={tendy} held={held} over={(pane) => <Corner tendy={tendy} pane={pane} bubble={bubble} />} />
+  return <Canvas tendy={tendy} held={held} over={(pane) => (coversPane(bubble.kept, pane) ? <CardsContext.Provider value={null}><Corner tendy={tendy} pane={pane} bubble={bubble} /></CardsContext.Provider> : <Corner tendy={tendy} pane={pane} bubble={bubble} />)} />
 }
 
 export const DrawnConversation = drawn(Conversation, ({ props, held }) => {

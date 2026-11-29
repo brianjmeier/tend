@@ -36,6 +36,8 @@ export const roomOf = (pane: Size): Size => ({ width: Math.max(0, pane.width - 2
 
 export const onPhone = (pane: Size): boolean => roomOf(pane).width < PHONE_ROOM_BELOW
 
+export const coversPane = (kept: Kept, pane: Size): boolean => kept.open && onPhone(pane) && kept.height >= 1 - EVEN
+
 export const askedIn = (kept: Kept, pane: Size): Asked => (onPhone(pane) && kept.height >= 1 - EVEN ? "shown" : "left to the garden")
 
 type Share = { readonly width: number; readonly height: number }

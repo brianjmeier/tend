@@ -859,7 +859,7 @@ function NotPaged({ view, drawing }: { readonly view: DrawingView; readonly draw
 
 const CARD = "box-content flex w-fit min-w-0 max-w-[720px] flex-col gap-2 rounded-card border border-line bg-card p-3"
 
-const nameOf = (title: string | null, drawing: Drawing): string => {
+export const nameOf = (title: string | null, drawing: Drawing): string => {
   const titled = title === null ? "" : title.trim()
   if (titled !== "") return titled
   return drawing.kind === "view" ? drawing.on.region : drawing.page
