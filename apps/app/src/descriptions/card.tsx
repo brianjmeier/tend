@@ -23,6 +23,7 @@ export type CardSeat = {
   readonly inner: string | null
   readonly pick: (inner: string | null) => void
   readonly claim: (commenter: Commenter | null) => void
+  readonly standIn: (instead: ReactNode | null) => void
 }
 
 const CardContext = createContext<CardSeat | null>(null)
@@ -115,7 +116,7 @@ function Choices({ shape, card, onRefused }: { readonly shape: CardShape; readon
   ))
 }
 
-function Bar({ shape, inner, card, seat, commentable, onComment }: { readonly shape: CardShape; readonly inner: string | null; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly onComment: (how: How) => void }) {
+function Bar({ shape, inner, card, seat, commentable, instead, onComment }: { readonly shape: CardShape; readonly inner: string | null; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly instead: ReactNode | null; readonly onComment: (how: How) => void }) {
   const scroll = useScroll()
   const arranges = useOffered().arrangeBoards
   const [own, setOwn] = useState<HTMLDivElement | null>(null)
@@ -124,10 +125,12 @@ function Bar({ shape, inner, card, seat, commentable, onComment }: { readonly sh
   const choosing = arranges && shape.proposals.length > 0
   const drawn = (
     <div ref={setOwn} data-card-bar="" className="flex max-w-[320px] flex-col items-end gap-1">
-      <div role="toolbar" aria-label={`What you can do with ${shape.name}`} className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
-        {commentable ? <BarPress glyph="comment" going={false} off={false} words={inner === null ? `Comment on ${shape.name} (${COMMENT_KEY})` : `Comment on the block you selected in ${shape.name} (${COMMENT_KEY})`} onPress={onComment} /> : null}
-        {choosing ? <Choices shape={shape} card={card} onRefused={setRefused} /> : null}
-      </div>
+      {instead ?? (
+        <div role="toolbar" aria-label={`What you can do with ${shape.name}`} className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
+          {commentable ? <BarPress glyph="comment" going={false} off={false} words={inner === null ? `Comment on ${shape.name} (${COMMENT_KEY})` : `Comment on the block you selected in ${shape.name} (${COMMENT_KEY})`} onPress={onComment} /> : null}
+          {choosing ? <Choices shape={shape} card={card} onRefused={setRefused} /> : null}
+        </div>
+      )}
       {refused === null ? null : (
         <p role="alert" className="m-0 rounded-press border border-line bg-paper px-2 py-1 text-meta text-red shadow-card">
           {refused}
@@ -135,7 +138,7 @@ function Bar({ shape, inner, card, seat, commentable, onComment }: { readonly sh
       )}
     </div>
   )
-  if (!commentable && !choosing) return null
+  if (!commentable && !choosing && instead === null) return null
   if (seat === null) return <div className="absolute -top-4 right-2 z-[2]">{drawn}</div>
   const style = seat.layer === null || card === null ? null : seat.barOf(card, size)
   if (style === null || seat.layer === null) return null
@@ -157,6 +160,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   const [claimed, setClaimed] = useState<Commenter | null>(null)
   const commentable = useOffered().commentPages && (shape.about.kind !== "page" || claimed !== null)
   const [writing, setWriting] = useState(false)
+  const [instead, setInstead] = useState<ReactNode | null>(null)
   useEffect(() => {
     if (!mine) setWriting(false)
   }, [mine])
@@ -169,7 +173,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     setWriting(true)
   }
   const claim = useCallback((commenter: Commenter | null): void => setClaimed(() => commenter), [])
-  const given: CardSeat = { selected: mine, inner, pick: (next) => select({ card: key, inner: next }), claim }
+  const given: CardSeat = { selected: mine, inner, pick: (next) => select({ card: key, inner: next }), claim, standIn: setInstead }
   const pressed = (event: MouseEvent<HTMLElement>): void => {
     if (mine || pressedOn(event.target, event.currentTarget)) return
     select({ card: key, inner: null })
@@ -217,7 +221,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
             element.current?.focus({ preventScroll: true })
           }}
         />
-        {mine ? <Bar shape={shape} inner={inner} card={element.current} seat={seat} commentable={commentable} onComment={comment} /> : null}
+        {mine ? <Bar shape={shape} inner={inner} card={element.current} seat={seat} commentable={commentable} instead={instead} onComment={comment} /> : null}
       </Tag>
     </CardContext.Provider>
   )

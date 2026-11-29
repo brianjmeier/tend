@@ -166,6 +166,22 @@ function BlockShown({
   )
 }
 
+function Asking({ onWhole }: { readonly onWhole: () => void }) {
+  return (
+    <div data-asking="" className="flex flex-col items-start gap-1 rounded-press border border-line bg-paper p-2 shadow-card">
+      <p role="status" className="m-0 text-meta text-muted">
+        {AIMING}
+      </p>
+      <Tip text={WHOLE_TIP}>
+        <button type="button" className={pressClass("quiet")} onClick={onWhole}>
+          <Icon name="comment" size={14} />
+          {WHOLE_WORDS}
+        </button>
+      </Tip>
+    </div>
+  )
+}
+
 export function CommentablePage({
   tendy,
   page,
@@ -305,21 +321,16 @@ export function CommentablePage({
     onPin: (key) => setBeside((was) => (was === key ? null : key)),
   }
 
+  const standIn = card.standIn
+  const whole = useRef(marks.onWhole)
+  whole.current = marks.onWhole
+  useEffect(() => {
+    standIn(aiming ? <Asking onWhole={() => whole.current()} /> : null)
+    return () => standIn(null)
+  }, [aiming, standIn])
+
   const lead = (
     <>
-      {aiming ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <p role="status" className="m-0 text-meta text-muted">
-            {AIMING}
-          </p>
-          <Tip text={WHOLE_TIP}>
-            <button type="button" className={pressClass("quiet")} onClick={marks.onWhole}>
-              <Icon name="comment" size={14} />
-              {WHOLE_WORDS}
-            </button>
-          </Tip>
-        </div>
-      ) : null}
       {comments && seat === null && holdsSendLine(drafting.book.drafts, tendy, (one) => one.kind === "page" && one.page === page) ? <SendLine tendy={tendy} /> : null}
       <ResolvedFold threads={mine.filter((thread) => thread.resolved !== null)} />
     </>
