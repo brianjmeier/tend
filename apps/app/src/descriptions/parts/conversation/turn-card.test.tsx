@@ -112,7 +112,7 @@ test("hovering or focusing the turn's card outlines its card on the canvas, and 
 test("pressing the turn's card moves the canvas by the shortest move that brings the card wholly into view, without zooming, and puts the focus on it", () => {
   const view = drawnWithRows(BOARD, 1000, [drewIn("board.draw", "plan")], PLAN_BOX, "plan")
   fireEvent.click(within(rowsOf(view)).getByRole("button"))
-  expect([cameraOf(view), document.activeElement?.getAttribute("data-region-part")]).toEqual([{ x: 24, y: -800, scale: 1 }, "plan"])
+  expect([cameraOf(view), document.activeElement?.getAttribute("data-region-part")]).toEqual([{ x: 44, y: -844, scale: 1 }, "plan"])
 })
 
 test("pressing the turn's card when the card is already in view leaves the canvas where it is, and still puts the focus on it", () => {
@@ -163,7 +163,7 @@ test("a turn that drew into the garden's own canvas, drawn by its Page, names th
   fireEvent.mouseEnter(press)
   const lit = [...view.container.querySelectorAll("[data-card].outline-accent")].map((one) => one.getAttribute("data-card"))
   fireEvent.click(press)
-  expect([press.textContent, lit, cameraOf(view), document.activeElement?.getAttribute("data-card")]).toEqual(["Drew on the boardrounding-notes", ["canvas"], { x: 24, y: -800, scale: 1 }, "canvas"])
+  expect([press.textContent, lit, cameraOf(view), document.activeElement?.getAttribute("data-card")]).toEqual(["Drew on the boardrounding-notes", ["canvas"], { x: 44, y: -844, scale: 1 }, "canvas"])
 })
 
 test("a pressed turn's card keeps its card outlined while the pointer stays on the row or the card it brought in has the focus, and a second press lights it again", () => {

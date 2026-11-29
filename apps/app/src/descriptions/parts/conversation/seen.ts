@@ -24,6 +24,10 @@ const SEEN_AFTER_MS = 1_000
 
 const LEAST_SCALE = 0.5
 
+const BROUGHT_MARGIN_PX = 44
+
+const OUTLINE_PX = 4
+
 const EDGES: readonly Edge[] = ["up", "right", "down", "left"]
 
 const WHERE: Readonly<Record<Edge, string>> = { up: "above", right: "to the right", down: "below", left: "to the left" }
@@ -113,13 +117,17 @@ export const compassOf = (cards: readonly Card[], camera: Camera, pane: Size, co
 export const compassWords = (pointer: Pointer): string => (pointer.count === 1 ? `A changed drawing ${WHERE[pointer.edge]}: go to it` : `${pointer.count} changed drawings ${WHERE[pointer.edge]}: go to the nearest`)
 
 const shortestShift = (start: number, length: number, from: number, room: number): number => {
-  const lowest = Math.min(from, from + room - length)
-  const highest = Math.max(from, from + room - length)
+  const margin = Math.max(OUTLINE_PX, Math.min(BROUGHT_MARGIN_PX, (room - length) / 2))
+  const lowest = Math.min(from + margin, from + room - margin - length)
+  const highest = Math.max(from + margin, from + room - margin - length)
   return Math.min(Math.max(start, lowest), highest) - start
 }
 
+const wholly = (shown: Box, open: Box): boolean => shown.x >= open.x && shown.y >= open.y && shown.x + shown.width <= open.x + open.width && shown.y + shown.height <= open.y + open.height
+
 export const broughtIn = (box: Box, camera: Camera, open: Box): Camera => {
   const shown = onScreen(box, camera)
+  if (wholly(shown, open)) return camera
   return { ...camera, x: camera.x + shortestShift(shown.x, shown.width, open.x, open.width), y: camera.y + shortestShift(shown.y, shown.height, open.y, open.height) }
 }
 
