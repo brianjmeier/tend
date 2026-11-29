@@ -163,7 +163,7 @@ const wholly = (shown: Box, open: Box): boolean => shown.x >= open.x && shown.y 
 
 export const broughtIn = (box: Box, camera: Camera, open: Box): Camera => {
   const shown = onScreen(box, camera)
-  if (wholly(shown, open)) return camera
+  if (wholly(shown, { x: open.x + OUTLINE_PX, y: open.y + OUTLINE_PX, width: open.width - 2 * OUTLINE_PX, height: open.height - 2 * OUTLINE_PX })) return camera
   return { ...camera, x: camera.x + shortestShift(shown.x, shown.width, open.x, open.width), y: camera.y + shortestShift(shown.y, shown.height, open.y, open.height) }
 }
 
