@@ -105,7 +105,9 @@ import { faultWords, givenOf, type GaveUp, type GivenUp, type Reading as Reading
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing } from "./place"
 
-import { RESTING, stepHome, type HomeEvent, type HomeHere, type Mark, type Stepped } from "./home-rule"
+import { RESTING, saidOf, stepHome, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Mark, type Said, type Stepped } from "./home-rule"
+
+export type { HomeRefusal } from "./home-rule"
 
 export type TendiesOptions = {
   readonly world: Pick<World, "clock" | "ids">
@@ -506,9 +508,7 @@ export type HomeMoving = { readonly tendy: TendyId; readonly to: string; readonl
 
 export type HomeTaking = { readonly sent: Json; readonly parts: ReadonlyMap<PartKey, Json>; readonly placed: () => Promise<void> }
 
-export type HomeRefusal = "another" | "unread" | "turn"
-
-export type HomeStepped = { readonly kind: "stepped"; readonly stepped: Stepped; readonly tendy: TendyId | null } | { readonly kind: "refused"; readonly why: HomeRefusal }
+export type HomeStepped = { readonly kind: "stepped"; readonly stepped: Stepped; readonly tendy: TendyId | null } | { readonly kind: "refused"; readonly why: HomeRefusal; readonly said: Said }
 
 type KeptMark = { readonly kind: "rests" } | { readonly kind: "moving"; readonly to: string; readonly generation: number; readonly keys: readonly string[] } | { readonly kind: "arriving"; readonly from: string }
 
@@ -1059,16 +1059,20 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return hostedRoot === null && find(home.id) !== null ? "another" : null
   }
 
+  const carriedOf = (about: TendyId | null, taking: HomeTaking | null): Carried => {
+    const refusing = taking === null ? null : homeTakingRefusal(taking)
+    if ((about !== null && hostedRoot !== null && about !== hostedRoot) || refusing === "another") return "another"
+    if (refusing === "unread") return "unread"
+    return taking === null ? "none" : "payload"
+  }
+
   const homeStep = async (event: HomeEvent, about: TendyId | null, taking: HomeTaking | null, keysOf: (tendy: TendyId) => readonly PartKey[]): Promise<HomeStepped> => {
     const keys = (): readonly PartKey[] => (hostedRoot === null ? [] : keysOf(hostedRoot))
     const decided = await inTurn(async (): Promise<HomeStepped | { readonly kind: "left"; readonly stepped: Stepped; readonly left: Live } | { readonly kind: "kept"; readonly stepped: Stepped; readonly tendy: TendyId | null; readonly changed: boolean }> => {
-      if (about !== null && hostedRoot !== null && about !== hostedRoot) return { kind: "refused", why: "another" }
-      const refusing = taking === null ? null : homeTakingRefusal(taking)
-      if (refusing !== null) return { kind: "refused", why: refusing }
       const before = homeHere()
       const home = hostedHome()
-      if (event.kind === "press" && home !== null && before.kind === "holds" && before.mark.kind === "rests" && (turnRuns(home.id) || state(home.id).kind === "held")) return { kind: "refused", why: "turn" }
-      const stepped = stepHome(before, event)
+      const stepped = stepHome(before, event, { turn: home !== null && (turnRuns(home.id) || state(home.id).kind === "held"), carried: carriedOf(about, taking) })
+      if (stepped.told === "turn" || stepped.told === "another" || stepped.told === "unread") return { kind: "refused", why: stepped.told, said: stepped.reply ?? saidOf(before) }
       const was = keptHome()
       const sent = taking === null ? null : sentLive(taking)
       if (stepped.effect === "took" && sent !== null && taking !== null && stepped.here.kind === "holds" && event.kind === "received") {

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { actsHome, holdsHome, RESTING, stepHome, type Asking, type HomeEvent, type HomeHere, type Message, type Reply, type Stepped } from "./home-rule"
+import { actsHome, holdsHome, RESTING, stepHome, type Asking, type Carried, type HomeEvent, type HomeHere, type Message, type Reply, type Stepped } from "./home-rule"
 
 const MACHINES = ["mac", "box", "pod"] as const
 
@@ -15,13 +15,15 @@ const linksOf = (machines: readonly Machine[], machine: Machine): readonly Machi
 const farOf = (one: Machine, two: Machine): Far => (one === "mac" ? two : one) as Far
 
 type Item =
-  | { readonly kind: "request"; readonly from: Machine; readonly to: Machine; readonly asking: Asking; readonly message: Message; readonly content: readonly string[]; readonly epoch: number; readonly answered: boolean }
+  | { readonly kind: "request"; readonly from: Machine; readonly to: Machine; readonly asking: Asking; readonly message: Message; readonly content: readonly string[]; readonly epoch: number; readonly answered: boolean; readonly bare: boolean }
   | { readonly kind: "reply"; readonly to: Machine; readonly from: Machine; readonly asking: Asking; readonly message: Message; readonly reply: Reply; readonly epoch: number }
   | { readonly kind: "silent"; readonly at: Machine; readonly about: Machine; readonly asking: Asking; readonly message: Message; readonly epoch: number }
   | { readonly kind: "refused"; readonly at: Machine; readonly about: Machine; readonly asking: Asking; readonly message: Message; readonly epoch: number }
 
 type World = {
   readonly machines: readonly Machine[]
+  readonly own: Machine | null
+  readonly turn: Machine | null
   readonly here: Readonly<Record<Machine, HomeHere>>
   readonly epoch: Readonly<Record<Machine, number>>
   readonly content: Readonly<Record<Machine, readonly string[] | null>>
@@ -40,6 +42,9 @@ export type Move =
   | { readonly kind: "twice"; readonly index: number }
   | { readonly kind: "late"; readonly index: number }
   | { readonly kind: "fault"; readonly index: number }
+  | { readonly kind: "bare"; readonly index: number }
+  | { readonly kind: "begin"; readonly at: Machine }
+  | { readonly kind: "end" }
   | { readonly kind: "down"; readonly far: Far }
   | { readonly kind: "up"; readonly far: Far }
   | { readonly kind: "timer"; readonly at: Machine }
@@ -51,10 +56,12 @@ export type Move =
 
 type Family = Move["kind"]
 
-const EVERY: readonly Family[] = ["press", "deliver", "lose", "twice", "late", "fault", "down", "up", "timer", "stop", "keep", "leave", "restart", "write"]
+const EVERY: readonly Family[] = ["press", "deliver", "lose", "twice", "late", "fault", "bare", "begin", "end", "down", "up", "timer", "stop", "keep", "leave", "restart", "write"]
 
-const startOf = (machines: readonly Machine[]): World => ({
+const startOf = (machines: readonly Machine[], own: Machine | null): World => ({
   machines,
+  own,
+  turn: null,
   here: { mac: { kind: "holds", generation: 0, seen: 0, mark: RESTING }, box: { kind: "none", seen: 0 }, pod: { kind: "none", seen: 0 } },
   epoch: { mac: 0, box: 0, pod: 0 },
   content: { mac: [], box: null, pod: null },
@@ -66,7 +73,7 @@ const startOf = (machines: readonly Machine[]): World => ({
   faults: 0,
 })
 
-const START = startOf(MACHINES)
+const START = startOf(MACHINES, null)
 
 const endsOf = (item: Item): readonly [Machine, Machine] => {
   if (item.kind === "request") return [item.from, item.to]
@@ -86,14 +93,17 @@ const applied = (world: World, at: Machine, stepped: Stepped, carried: readonly 
   const content = stepped.effect === "took" ? carried : stepped.effect === "dropped" ? null : world.content[at]
   const sent = stepped.sends.map((send): Item => {
     const to = send.to as Machine
-    if (world.link[farOf(at, to)]) return { kind: "request", from: at, to, asking: send.asking, message: send.message, content: content ?? [], epoch: world.epoch[at], answered: true }
+    if (world.link[farOf(at, to)]) return { kind: "request", from: at, to, asking: send.asking, message: send.message, content: content ?? [], epoch: world.epoch[at], answered: true, bare: false }
     return { kind: "silent", at, about: to, asking: send.asking, message: send.message, epoch: world.epoch[at] }
   })
-  return { world: { ...world, here: { ...world.here, [at]: stepped.here }, content: { ...world.content, [at]: content } }, sent }
+  const turn = stepped.effect === "dropped" && world.turn === at ? null : world.turn
+  return { world: { ...world, turn, here: { ...world.here, [at]: stepped.here }, content: { ...world.content, [at]: content } }, sent }
 }
 
+const factsAt = (world: World, at: Machine, carried: Carried) => ({ turn: world.turn === at, carried })
+
 const stepAt = (world: World, at: Machine, event: HomeEvent, carried: readonly string[]): World => {
-  const result = applied(world, at, stepHome(world.here[at], event), carried)
+  const result = applied(world, at, stepHome(world.here[at], event, factsAt(world, at, "none")), carried)
   return { ...result.world, queue: [...result.world.queue, ...result.sent] }
 }
 
@@ -107,6 +117,11 @@ const answerOf = (item: Extract<Item, { readonly kind: "request" }>, stepped: St
   return [{ kind: "reply", to: item.from, from: item.to, asking: item.asking, message: item.message, reply: stepped.reply, epoch: item.epoch }]
 }
 
+const carriedOf = (world: World, item: Extract<Item, { readonly kind: "request" }>): Carried => {
+  if (world.own === item.to || world.own === item.from) return "another"
+  return item.message.kind === "take" && !item.bare ? "payload" : "none"
+}
+
 const delivered = (world: World, index: number, fault: boolean): World => {
   const item = world.queue[index]!
   const queue = world.queue.filter((_, at) => at !== index)
@@ -114,7 +129,7 @@ const delivered = (world: World, index: number, fault: boolean): World => {
   if (item.kind === "silent") return item.epoch === world.epoch[item.at] ? stepAt(rest, item.at, { kind: "silent", to: item.about, asking: item.asking, message: item.message }, []) : rest
   if (item.kind === "refused") return item.epoch === world.epoch[item.at] ? stepAt(rest, item.at, { kind: "refused", to: item.about, asking: item.asking, message: item.message }, []) : rest
   if (item.kind === "reply") return item.epoch === world.epoch[item.to] ? stepAt(rest, item.to, { kind: "answered", to: item.from, asking: item.asking, message: item.message, reply: item.reply }, []) : rest
-  const stepped = stepHome(world.here[item.to], { kind: "received", from: item.from, message: item.message })
+  const stepped = stepHome(world.here[item.to], { kind: "received", from: item.from, message: item.message }, factsAt(world, item.to, carriedOf(world, item)))
   const result = applied(rest, item.to, stepped, item.content)
   return { ...result.world, queue: [...result.world.queue, ...result.sent, ...answerOf(item, stepped, fault)] }
 }
@@ -132,6 +147,9 @@ export const moved = (world: World, move: Move): World => {
   if (move.kind === "press") return { ...stepAt(world, move.at, { kind: "press", to: move.to }, []), presses: world.presses + 1 }
   if (move.kind === "deliver") return delivered(world, move.index, false)
   if (move.kind === "fault") return { ...delivered(world, move.index, true), faults: world.faults + 1 }
+  if (move.kind === "bare") return { ...delivered(atIndex(world, move.index, (item) => (item.kind === "request" ? [{ ...item, bare: true }] : [item])), move.index, false), faults: world.faults + 1 }
+  if (move.kind === "begin") return { ...world, turn: move.at }
+  if (move.kind === "end") return { ...world, turn: null }
   if (move.kind === "lose") return atIndex(world, move.index, (item) => [failed(item)])
   if (move.kind === "twice") return { ...atIndex(world, move.index, (item) => [item, item]), faults: world.faults + 1 }
   if (move.kind === "late") return { ...atIndex(world, move.index, (item) => (item.kind === "request" ? [{ ...item, answered: false }, failed(item)] : [item])), faults: world.faults + 1 }
@@ -143,7 +161,7 @@ export const moved = (world: World, move: Move): World => {
   return written(world, move.at, move.what)
 }
 
-type Bounds = { readonly machines: readonly Machine[]; readonly depth: number; readonly writes: number; readonly presses: number; readonly faults: number; readonly families: readonly Family[]; readonly first: readonly Move[] }
+type Bounds = { readonly machines: readonly Machine[]; readonly own: Machine | null; readonly depth: number; readonly writes: number; readonly presses: number; readonly faults: number; readonly families: readonly Family[]; readonly first: readonly Move[] }
 
 const movesOf = (world: World, bounds: Bounds): readonly Move[] => {
   const has = (family: Family): boolean => bounds.families.includes(family)
@@ -161,6 +179,9 @@ const movesOf = (world: World, bounds: Bounds): readonly Move[] => {
     ...(has("twice") && faulting ? requests.map((index): Move => ({ kind: "twice", index })) : []),
     ...(has("late") && faulting ? requests.map((index): Move => ({ kind: "late", index })) : []),
     ...(has("fault") && faulting ? requests.map((index): Move => ({ kind: "fault", index })) : []),
+    ...(has("bare") && faulting ? requests.filter((index) => world.queue[index]!.message.kind === "take").map((index): Move => ({ kind: "bare", index })) : []),
+    ...(has("begin") && world.turn === null ? world.machines.filter((at) => actsHome(world.here[at])).map((at): Move => ({ kind: "begin", at })) : []),
+    ...(has("end") && world.turn !== null ? [{ kind: "end" } as const] : []),
     ...(has("down") ? FARS.filter((far) => world.machines.includes(far) && world.link[far]).map((far): Move => ({ kind: "down", far })) : []),
     ...(has("up") ? FARS.filter((far) => world.machines.includes(far) && !world.link[far]).map((far): Move => ({ kind: "up", far })) : []),
     ...(has("timer") ? holding.map((at): Move => ({ kind: "timer", at })) : []),
@@ -207,6 +228,7 @@ export const brokenIn = (world: World): string | null => {
   if (MACHINES.filter((machine) => actsHome(world.here[machine])).length > 1) return "two copies of Home take turns"
   if (!holders(world).some((machine) => everyWrite(world, machine))) return "a write answered as done is in no Home"
   if (!backed(world)) return "a generation is seen that no machine holds or sends"
+  if (world.turn !== null && !actsHome(world.here[world.turn])) return "a turn runs on a copy of Home that does not act"
   if (!atRest(world)) return null
   const rest = settledOf(world)
   const resting = holders(rest)
@@ -215,7 +237,7 @@ export const brokenIn = (world: World): string | null => {
   if (!actsHome(rest.here[holder])) return "at rest the one Home does not take turns"
   if (!everyWrite(rest, holder)) return "at rest a write answered as done is lost"
   const held = rest.here[holder]
-  if (held.kind === "holds" && linkedIn(rest, holder).some((machine) => rest.here[machine].seen < held.generation)) return "at rest the machines disagree on which Home stands"
+  if (held.kind === "holds" && linkedIn(rest, holder).some((machine) => machine !== rest.own && rest.here[machine].seen < held.generation)) return "at rest the machines disagree on which Home stands"
   return null
 }
 
@@ -224,10 +246,12 @@ const shown = (move: Move): string => [move.kind, "at" in move ? move.at : "", "
 type Walked = { readonly states: number; readonly orders: number; readonly broken: readonly { readonly why: string; readonly order: readonly string[] }[] }
 
 export const walk = (bounds: Bounds): Walked => {
-  const start = bounds.first.reduce(moved, startOf(bounds.machines))
+  const start = bounds.first.reduce(moved, startOf(bounds.machines, bounds.own))
   const seen = new Set<string>([JSON.stringify(start)])
   let layer: { readonly world: World; readonly order: readonly Move[]; readonly paths: number }[] = [{ world: start, order: bounds.first, paths: 1 }]
   const broken = new Map<string, readonly string[]>()
+  const first = brokenIn(start)
+  if (first !== null) broken.set(first, bounds.first.map(shown))
   let orders = 1
   for (let depth = 0; depth < bounds.depth && layer.length > 0; depth += 1) {
     const next = new Map<string, { world: World; order: readonly Move[]; paths: number }>()
@@ -320,27 +344,36 @@ const searched = (name: string, bounds: Bounds): void => {
   })
 }
 
-const firstMoves = (machines: readonly Machine[], bounds: Omit<Bounds, "first" | "machines">): readonly Move[] => {
-  const start = startOf(machines)
+const prefixesOf = (machines: readonly Machine[], bounds: Omit<Bounds, "first" | "machines">, length: number): readonly (readonly Move[])[] => {
+  const start = startOf(machines, bounds.own)
   const worlds = new Set<string>([JSON.stringify(start)])
-  return movesOf(start, { ...bounds, machines, first: [] }).filter((move) => {
-    const key = JSON.stringify(moved(start, move))
-    const fresh = !worlds.has(key)
-    worlds.add(key)
-    return fresh
-  })
+  let layer: readonly { readonly world: World; readonly order: readonly Move[] }[] = [{ world: start, order: [] }]
+  for (let step = 0; step < length; step += 1) {
+    layer = layer.flatMap(({ world, order }) =>
+      movesOf(world, { ...bounds, machines, first: [] }).flatMap((move) => {
+        const after = moved(world, move)
+        const key = JSON.stringify(after)
+        const fresh = !worlds.has(key)
+        worlds.add(key)
+        return fresh ? [{ world: after, order: [...order, move] }] : []
+      }),
+    )
+  }
+  return layer.map(({ order }) => order)
 }
 
-const searchedFromEach = (name: string, machines: readonly Machine[], bounds: Omit<Bounds, "first" | "machines">): void => {
-  for (const first of firstMoves(machines, bounds)) searched(`${name}, first ${shown(first)},`, { ...bounds, machines, depth: bounds.depth - 1, first: [first] })
+const searchedFromEach = (name: string, machines: readonly Machine[], bounds: Omit<Bounds, "first" | "machines">, length: number): void => {
+  for (const first of prefixesOf(machines, bounds, length)) searched(`${name}, first ${first.map(shown).join(", ")},`, { ...bounds, machines, depth: bounds.depth - length, first })
 }
 
-searchedFromEach("on two machines from the start to depth 7", ["mac", "box"], { depth: 7, writes: 1, presses: 2, faults: 0, families: EVERY })
+searchedFromEach("on two machines from the start to depth 7", ["mac", "box"], { own: null, depth: 7, writes: 1, presses: 2, faults: 0, families: EVERY }, 2)
 
-searchedFromEach("on three machines from the start to depth 6", MACHINES, { depth: 6, writes: 1, presses: 2, faults: 1, families: EVERY })
+searchedFromEach("on three machines from the start to depth 6", MACHINES, { own: null, depth: 6, writes: 1, presses: 2, faults: 1, families: EVERY }, 2)
 
-searched("after the third review's move to box, its lost answer and the keep", { machines: MACHINES, depth: 5, writes: 1, presses: 2, faults: 1, families: EVERY, first: THIRD_MACHINE })
+searched("after the third review's move to box, its lost answer and the keep", { machines: MACHINES, own: null, depth: 5, writes: 1, presses: 2, faults: 1, families: EVERY, first: THIRD_MACHINE })
 
-searched("after the first five events of finding 1", { machines: ["mac", "box"], depth: 6, writes: 1, presses: 2, faults: 0, families: EVERY, first: FINDING_ONE.slice(0, 5) })
+searched("after the first five events of finding 1", { machines: ["mac", "box"], own: null, depth: 6, writes: 1, presses: 2, faults: 0, families: EVERY, first: FINDING_ONE.slice(0, 5) })
 
-searched("after the first seven events of finding 2", { machines: ["mac", "box"], depth: 5, writes: 2, presses: 2, faults: 1, families: EVERY, first: FINDING_TWO.slice(0, 7) })
+searched("after the first seven events of finding 2", { machines: ["mac", "box"], own: null, depth: 5, writes: 2, presses: 2, faults: 1, families: EVERY, first: FINDING_TWO.slice(0, 7) })
+
+searchedFromEach("on three machines where pod runs a Home of its own, from the start to depth 6", MACHINES, { own: "pod", depth: 6, writes: 1, presses: 2, faults: 1, families: EVERY }, 2)

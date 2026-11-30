@@ -10,7 +10,15 @@ export type Message = { readonly kind: "take"; readonly generation: number } | {
 
 export type Reply = Said
 
-export type Told = "moved" | "waits" | "ended" | "took" | "stopped" | "unanswered" | "kept" | "stays" | "notHere" | "moving" | "arriving" | "notMoving" | "none"
+export type HomeRefusal = "another" | "unread" | "turn"
+
+export type Told = "moved" | "waits" | "ended" | "took" | "stopped" | "unanswered" | "kept" | "stays" | "notHere" | "moving" | "arriving" | "notMoving" | "none" | HomeRefusal
+
+export type Carried = "payload" | "none" | "unread" | "another"
+
+export type Facts = { readonly turn: boolean; readonly carried: Carried }
+
+export const NONE_HELD: Said = { kind: "none", seen: 0 }
 
 export type HomeEvent =
   | { readonly kind: "press"; readonly to: string }
@@ -58,7 +66,9 @@ const toldOnDrop = (stepped: Stepped, to: string): Stepped => (stepped.effect ==
 
 const movingAt = (here: HomeHere, generation: number): here is Extract<HomeHere, { readonly kind: "holds" }> => here.kind === "holds" && here.mark.kind === "moving" && here.mark.generation === generation
 
-const received = (here: HomeHere, from: string, message: Message): Stepped => {
+const received = (here: HomeHere, from: string, message: Message, carried: Carried): Stepped => {
+  if (carried === "another") return { ...stays(here, "another"), reply: NONE_HELD }
+  if (message.kind === "take" && carried !== "payload") return { ...stays(here, "unread"), reply: saidOf(here) }
   if (message.kind === "hello") {
     const after = heard(here, from, message.said)
     return { ...after, reply: saidOf(after.here) }
@@ -93,9 +103,10 @@ const silent = (asking: Asking, here: HomeHere): Stepped => {
 
 const notMoving = (here: HomeHere): Told => (here.kind === "none" ? "notHere" : "notMoving")
 
-const pressed = (here: HomeHere, to: string): Stepped => {
+const pressed = (here: HomeHere, to: string, turn: boolean): Stepped => {
   if (here.kind === "none") return stays(here, "notHere")
   if (here.mark.kind !== "rests") return stays(here, here.mark.kind)
+  if (turn) return stays(here, "turn")
   const generation = here.generation + 1
   return sending({ ...here, seen: Math.max(here.seen, generation), mark: { kind: "moving", to, generation } }, "none", [{ to, asking: "move", message: { kind: "take", generation } }])
 }
@@ -117,11 +128,11 @@ const followed = (here: HomeHere, linked: readonly string[]): Stepped => {
   return sending(here, "none", linked.map(hello))
 }
 
-export const stepHome = (here: HomeHere, event: HomeEvent): Stepped => {
-  if (event.kind === "press") return pressed(here, event.to)
+export const stepHome = (here: HomeHere, event: HomeEvent, facts: Facts): Stepped => {
+  if (event.kind === "press") return pressed(here, event.to, facts.turn)
   if (event.kind === "stop" || event.kind === "keep" || event.kind === "leave") return asked(here, event.kind)
   if (event.kind === "follow") return followed(here, event.linked)
-  if (event.kind === "received") return received(here, event.from, event.message)
+  if (event.kind === "received") return received(here, event.from, event.message, facts.carried)
   if (event.kind === "answered") return answered(here, event.to, event.asking, event.message, event.reply)
   if (event.kind === "refused") return refused(here, event.message)
   return silent(event.asking, here)

@@ -7,7 +7,7 @@ import { startingWords, unservedWords } from "../machines/far"
 import type { Report } from "../scope/task"
 import { HOME_PART, type SecretGiven } from "../settings/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
-import type { HomeEvent, Message, Outgoing, Said, Told } from "./home-rule"
+import { NONE_HELD, type HomeEvent, type Message, type Outgoing, type Said, type Told } from "./home-rule"
 import { HOME_IN_A_TURN, homeAlreadyMovingWords, homeThereWords, type HomeRefusal, type HomeTaking, type Tendies } from "./index"
 
 export const FAR_HOME = "tendies.takeHome"
@@ -63,7 +63,7 @@ const tookCodec = union<Took>({ taken: { said: saidCodec, missing: list(text) },
 
 export type HomeMoveOptions = {
   readonly machine: MachineId
-  readonly roster: Pick<Tendies, "homeHere" | "homeMoving" | "homeStill" | "homeStep" | "homeOn" | "root">
+  readonly roster: Pick<Tendies, "homeMoving" | "homeStill" | "homeStep" | "homeOn" | "root">
   readonly writer: Writer
   readonly asks: () => Pick<Asks, "keysOf" | "took" | "gave"> | null
   readonly files: Pick<Files, "list" | "kind" | "read" | "writePrivate" | "createDirAll" | "remove">
@@ -323,7 +323,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     if (read.kind === "refused") throw new Error(`what was sent does not read: ${read.why}`)
     const { tendy, from, message } = read.value
     const result = await roster.homeStep({ kind: "received", from, message }, tendy, null, keysOf)
-    if (result.kind === "refused") throw new Error("it runs a Home of its own, so it answers for no other")
+    if (result.kind === "refused") return result.said as unknown as Json
     if (result.stepped.effect === "dropped" && result.tendy !== null) options.asks()?.gave(result.tendy)
     return result.stepped.reply as unknown as Json
   }
@@ -369,24 +369,19 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     }
   }
 
-  const saidHere = (): Said => {
-    const here = roster.homeHere()
-    return here.kind === "holds" ? { kind: "holds", generation: here.generation } : { kind: "none", seen: here.seen }
-  }
-
   const taking = async (input: Json): Promise<Took> => {
     const read = decodeWith(sentCodec, input)
-    if (read.kind === "refused") return { kind: "refused", said: saidHere(), why: "unread" }
+    if (read.kind === "refused") return { kind: "refused", said: NONE_HELD, why: "unread" }
     const sent = read.value
     const named = decodeWith(TendyId, isRecord(sent.record) ? sent.record.id : null)
-    if (named.kind === "refused" || sent.files.some((file) => climbs(file.path))) return { kind: "refused", said: saidHere(), why: "unread" }
+    if (named.kind === "refused" || sent.files.some((file) => climbs(file.path))) return { kind: "refused", said: NONE_HELD, why: "unread" }
     const tendy = named.value
     const parts = partsOf(tendy, sent.parts)
-    if (parts === null) return { kind: "refused", said: saidHere(), why: "unread" }
+    if (parts === null) return { kind: "refused", said: NONE_HELD, why: "unread" }
     const event: HomeEvent = { kind: "received", from: sent.from, message: { kind: "take", generation: sent.generation } }
     const result = await roster.homeStep(event, tendy, { sent: sent.record, parts, placed: placed(tendy, sent.files) }, keysOf)
-    if (result.kind === "refused") return { kind: "refused", said: saidHere(), why: result.why }
-    const said = result.stepped.reply ?? saidHere()
+    if (result.kind === "refused") return { kind: "refused", said: result.said, why: result.why }
+    const said = result.stepped.reply ?? NONE_HELD
     if (result.stepped.effect !== "took") return { kind: "refused", said, why: "behind" }
     options.asks()?.took(tendy)
     const given = new Set<string>(options.secrets().map((one) => one.id))
