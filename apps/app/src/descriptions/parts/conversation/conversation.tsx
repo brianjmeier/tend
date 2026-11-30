@@ -390,6 +390,7 @@ function Canvas({ tendy, held, covers, crowds, uncover, over }: { readonly tendy
     if (asked === null || covering || world.current === null) return
     const placed = scroll.box(asked, world.current)
     const shown = onScreen(placed, camera)
+    makeRoom(shown)
     const next = broughtIn(placed, camera, open)
     const moves = next.x !== camera.x || next.y !== camera.y
     if (moves && (shown.height <= open.height || whollyOut(shown, open))) moveTo(next)
@@ -446,9 +447,6 @@ function Canvas({ tendy, held, covers, crowds, uncover, over }: { readonly tendy
     },
     makeRoom,
     ask: (drawing) => {
-      if (covering || world.current === null) return () => {}
-      const shown = onScreen(scroll.box(drawing, world.current), camera)
-      makeRoom(shown)
       if (phone) setAsked(drawing)
       return () => setAsked(null)
     },
