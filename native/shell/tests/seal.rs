@@ -503,9 +503,11 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
     let policy_seen = Arc::clone(&seen);
     let overlaid = window == OVERLAID;
     let laid_out = window == LAID_OUT;
+    let edges: Arc<OnceLock<(u32, u32)>> = Arc::default();
+    let reaching = Arc::clone(&edges);
     let mut app = window::app(shell)
         .setup(move |app| {
-            let opened = if overlaid { overlay::window_for(app.handle(), &opening, &app.state::<Overlay>(), "seal/top.html")? } else { window::window_of(app.handle(), &opening, MAIN, "seal/top.html") };
+            let opened = if overlaid { overlay::window_for(app.handle(), &opening, &app.state::<Overlay>(), "seal/top.html")? } else { window::titled(app.handle(), &opening, MAIN, "seal/top.html")? };
             let policing = Arc::clone(&policy_seen);
             let built = opened
                 .visible(false)
@@ -519,6 +521,8 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
                 .build()?;
             if overlaid {
                 overlay::floated(&built)?;
+            } else {
+                drop(reaching.set((built.inner_size()?.height, built.outer_size()?.height)));
             }
             Ok(())
         })
@@ -575,6 +579,16 @@ fn bed(scratch: &Path, window: &str) -> ExitCode {
             frame: None,
         });
         observed.push(nonce_row(nonce.as_deref(), seen.policy.as_deref()));
+        if !overlaid {
+            let reached = edges.get().copied();
+            observed.push(Row {
+                line: 0,
+                attack: "the window's page reaches its top edge, with no title bar above it".to_owned(),
+                outcome: if reached.is_some_and(|(inner, outer)| inner == outer) { Outcome::Tried } else { Outcome::Reached },
+                detail: reached.map_or_else(|| "the window was not measured".to_owned(), |(inner, outer)| format!("the page is {inner} px high in a window {outer} px high")),
+                frame: None,
+            });
+        }
         let carried = APP_PAGE.contains(NONCE_META) && TOP.contains(NONCE_META);
         observed.push(Row {
             line: 0,

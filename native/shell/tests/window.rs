@@ -7,7 +7,7 @@ use tend_window::{
     outside::{link_refusal, open_outside, openable},
     place::{PLACE_FILE, Place, Told, USAGE, door_of, read_place, told},
     page::own_page,
-    window::{board_name, board_query, store_of},
+    window::{LIGHTS, board_name, board_query, lights_of, store_of},
 };
 
 fn scratch() -> tempfile::TempDir {
@@ -109,4 +109,15 @@ fn the_window_frames_nothing_but_a_pages_words_on_the_mac_and_on_the_phone() {
         let policy = parsed["app"]["security"]["csp"].as_str().expect("a policy");
         assert!(policy.split(';').any(|rule| rule.trim() == "frame-src 'none'"), "{config}: {policy}");
     }
+}
+
+const SYSTEM_LIGHTS_ACROSS: f64 = 54.0;
+
+#[test]
+fn every_titled_window_places_its_stoplights_where_the_page_keeps_them_clear() {
+    let lights = lights_of(LIGHTS).expect("the stoplights' place is read");
+    assert!(lights.left > 0.0 && lights.middle > 0.0, "{lights:?}");
+    assert!(lights.left + SYSTEM_LIGHTS_ACROSS < lights.clear, "the system's three buttons end at {} and the page keeps {} clear", lights.left + SYSTEM_LIGHTS_ACROSS, lights.clear);
+    let short = lights_of(r#"{"left":14}"#).expect_err("a place missing a field is refused");
+    assert!(short.starts_with("the stoplights' place does not read: missing field"), "{short}");
 }

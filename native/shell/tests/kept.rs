@@ -205,7 +205,7 @@ fn step(scratch: &Path, step: &str, probe: bool) -> ExitCode {
     let opening = Arc::clone(&shell);
     let mut app = window::app(shell)
         .setup(move |app| {
-            window::window_of(app.handle(), &opening, MAIN, "kept/page.html").visible(false).focused(false).build()?;
+            window::titled(app.handle(), &opening, MAIN, "kept/page.html")?.visible(false).focused(false).build()?;
             Ok(())
         })
         .build(context)
