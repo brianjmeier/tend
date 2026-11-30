@@ -1,5 +1,5 @@
 ID: AFTER-99
-Status: todo
+Status: in-review
 Type: improvement
 Created: 2026-11-30
 Project: upkeep
@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: `/Users/brianmeier/dev/tend-worktrees/fallbacks-READ.md`, answers 9 and 10. FD-R225, FD-R226.
 
 ## Comments
+- 2026-11-30: built on brian/fb-names. A program reads by its kind's name (Claude Code, Pi) everywhere a person reads it, and by its kept name only when its machine holds two of that kind; one rule in packages/programs/src/entries.ts, applied by the daemon and handed to the app on the hosting, picks and accounts reads. Settings › Programs groups rows under each machine; moves, refusals, card words and the hand-off note use the same names and a model's label. A first run's maps are named Standard; an old list's second half is named "<name> for every other role". A signed-out Claude Code account says how to sign it in on its machine, with a copy press.
