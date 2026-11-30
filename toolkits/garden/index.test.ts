@@ -50,7 +50,7 @@ describe("garden.about", () => {
     expect([aboutOf(await builder.call("garden.about", { word: "garden" })), aboutOf(await builder.call("garden.about", { word: " Garden " }))]).toEqual([garden.says, garden.says])
   })
 
-  test("you answers the caller's name, id and role, the Tendies above it nearest first, and the roles it can start", async () => {
+  test("you answers the caller's name and role with no id, the Tendies above it nearest first with Home's Tendy as Home, and the roles it can start", async () => {
     const g = planted()
     const builder = g.wear("builder")
     const started = startedOf(await builder.call("garden.start", { role: "helper", brief: "read the shelf", place: "inside" }))
@@ -58,8 +58,8 @@ describe("garden.about", () => {
     const name = (id: TendyId): string => g.roster.roster().entries.find((entry) => entry.id === id)!.name
     const lines = aboutOf(await helper.call("garden.about", { word: "you" })).split("\n")
     expect(lines.slice(0, 3)).toEqual([
-      `You are ${name(started)} (${started}), a Tendy wearing the role helper.`,
-      `You stand in ${name(tendyOf(builder))}'s garden. Above you, nearest first: ${name(tendyOf(builder))}, Tendy.`,
+      `You are ${name(started)}, a Tendy wearing the role helper.`,
+      `You stand in ${name(tendyOf(builder))}'s garden. Above you, nearest first: ${name(tendyOf(builder))}, Home.`,
       "You can start these roles: bare, builder, gardener or helper.",
     ])
   })
@@ -73,6 +73,18 @@ describe("garden.about", () => {
     expect([await linesOf(builder), await linesOf(reader)]).toEqual([
       ["You work in a folder of your own, not a worktree of a repository.", own],
       [`You work in /worktrees/${tendyOf(reader)}.`, own],
+    ])
+  })
+
+  test("Home's Tendy, while it keeps the name Tendy, is told its name is Home, and a Tendy it started is told it stands in Home", async () => {
+    const g = planted()
+    const home = g.roster.roster().entries.find((entry) => entry.parent === null)!
+    const builder = g.wear("builder")
+    const linesOf = async (tend: Tend): Promise<readonly string[]> => aboutOf(await tend.call("garden.about", { word: "you" })).split("\n").slice(0, 2)
+    expect([home.name, await linesOf(g.tendOf(home.id)), await linesOf(builder)]).toEqual([
+      "Tendy",
+      [`You are Home, a Tendy wearing the role ${home.role}.`, "You head Home, the garden every other grows in. Nobody is above you."],
+      [`You are ${g.roster.roster().entries.find((entry) => entry.id === tendyOf(builder))!.name}, a Tendy wearing the role builder.`, "You stand in Home. Above you, nearest first: Home."],
     ])
   })
 
@@ -247,6 +259,14 @@ describe("garden.peers", () => {
         { id: "t-below", name: "below", role: "bare", parent: tendyOf(builder), state: { kind: "idle" }, result: null },
       ]),
     )
+  })
+
+  test("Home's Tendy, while it keeps the name Tendy, is listed as Home", async () => {
+    const g = planted()
+    const home = g.roster.roster().entries.find((entry) => entry.parent === null)!
+    const answer = await g.tendOf(home.id).call("garden.peers", {})
+    const listed = answer.kind === "done" ? (answer.done.peers as readonly { readonly id: string; readonly name: string }[]) : []
+    expect([home.name, listed.find((one) => one.id === home.id)?.name]).toEqual(["Tendy", "Home"])
   })
 
   test("the person's call from a Tendy's board answers what that Tendy's own call answers, and not the whole roster", async () => {

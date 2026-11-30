@@ -3070,6 +3070,18 @@ describe("a Tendy changes its own role", () => {
     expect(b.program.deliveries().map((one) => one.text)).toEqual([`${nameIn(b, lead)}, the Tendy above you, changed your role from builder to fixer. Your tools and skills are now the fixer's.\n\nfix it`])
   })
 
+  test("changed by Home's Tendy while it keeps the name Tendy, it is told Home did, the name its mail is signed with", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const home = b.roster.root()!
+    const tendy = await unbriefedUnder(b, home)
+    await conversed(b, tendy)
+    const taken = await b.roster.takeRole({ tendy, role: FIXER }, asItself(home), CALLER)
+    await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] }, [])
+    while (b.program.deliveries().length === 0) await settle()
+    await b.stop()
+    expect([nameIn(b, home), taken.kind, b.program.deliveries().map((one) => one.text)]).toEqual(["Tendy", "done", ["Home, the Tendy above you, changed your role from builder to fixer. Your tools and skills are now the fixer's.\n\nfix it"]])
+  })
+
   test("changed by the code of a part the Tendy above it handed, it is told Tend did, naming no Tendy; one beside is still refused", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const lead = await unbriefedUnder(b, b.roster.root()!)
@@ -5313,6 +5325,20 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     const name = nameIn(b, forked)
     const by = nameIn(b, starter)
     expect(texts(b)[1]).toBe(`You are ${name} now, wearing the role builder, and you work in /under/work/${forked}. Everything above this message was ${by}'s conversation: ${by} started you as a fork of itself and goes on with its own work, so what was asked of ${by} there is not yours to do. Open your skill \`role\` again: it is now the builder's. Your brief: build the first shelf`)
+    await b.stop()
+  })
+
+  test("a fork Home's Tendy starts while it keeps the name Tendy is told the conversation above was Home's", async () => {
+    const b = await bench(fakeWorld(FAKE_START), FORKS)
+    const home = b.roster.root()!
+    b.program.play([{ kind: "say", text: "the plan has three shelves" }, { kind: "pause" }])
+    await b.roster.say({ tendy: home, words: "plan the shelves", id: sayOf("plan the shelves"), goes: "now", files: [] }, [])
+    await named(b, home)
+    await working(b.roster, home)
+    const forked = startedTendy(await forkUnder(b, home, home))
+    await turnEnds(b, home)
+    await until(() => texts(b).length === 2)
+    expect([nameIn(b, home), texts(b)[1]]).toEqual(["Tendy", `You are ${nameIn(b, forked)} now, wearing the role builder, and you work in /under/work/${forked}. Everything above this message was Home's conversation: Home started you as a fork of itself and goes on with its own work, so what was asked of Home there is not yours to do. Your brief: build the first shelf`])
     await b.stop()
   })
 

@@ -3,9 +3,9 @@ import { describe, expect, test } from "bun:test"
 import { RoleId, TendyId, ToolkitId } from "../../protocol/src/index"
 import { localMachine } from "../../world/src/index"
 import { done } from "./answers"
-import { carriedWhy, holding, type Code, type Handed, type HeldWhy, type KeptCarry } from "./holding"
+import { carriedWhy, holding, programToolRefusal, type Code, type Handed, type HeldWhy, type KeptCarry } from "./holding"
 import { PartName } from "./ids"
-import type { RosterEntry } from "./ports"
+import type { Gated, RosterEntry } from "./ports"
 import { defineRole, type Role } from "./role"
 import { defineToolkit, type Toolkit } from "./toolkit"
 
@@ -69,5 +69,18 @@ describe("what a Tendy holds of what its role carries, and what the settings pag
     expect(held.holds(wearing("keeper")).why).toEqual(why)
     expect(held.starting(RoleId.spelled("keeper"), wearing("keeper"), handed).why).toEqual(why)
     expect(held.holds(wearing("keeper")).toolkits).toEqual(why.map((one) => one.toolkit))
+  })
+})
+
+describe("the refusal of a reading Tendy's own edit names it as a Tendy is told its name", () => {
+  const reader = defineRole({ id: "gardener", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "reading" }, programTools: "all", palette: "home", offeredFirst: false })
+  const EDIT: Gated = { kind: "program", tool: "Edit", input: { file_path: "/work/notes.md" }, callKind: "edit", subject: "/work/notes.md", cwd: "/work" }
+  const home: RosterEntry = { ...wearing("gardener"), name: "Tendy", worktree: "/work" }
+
+  test("Home's Tendy, while it keeps the name Tendy, is named Home, with a repository chosen and without one", () => {
+    expect([programToolRefusal(codeOf([], [reader]), home, EDIT, () => true), programToolRefusal(codeOf([], [reader]), home, EDIT, () => false)]).toEqual([
+      "Home reads the code and does not change it, so its Edit did not run. Start a Tendy that works in a worktree for the change.",
+      "Home's folder becomes a checkout of its garden's repository once one is chosen, and what is written there does not stay, so its Edit did not run. Choose a repository on Home's board, then start a Tendy that works in a worktree for the change.",
+    ])
   })
 })
