@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
 import { ISOLATE_FLAG, type IsolateCommand } from "./isolate/index"
 import { existsSync } from "node:fs"
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, stat, symlink, writeFile } from "node:fs/promises"
@@ -105,8 +105,8 @@ const diagnosed = (world: Pick<World, "clock" | "gauges">) => {
   return { lines, diagnostics: diagnostics({ clock: world.clock, gauges: world.gauges, write: (line) => { lines.push(line) } }) }
 }
 
-afterAll(async () => {
-  await Promise.all(folders.map((folder) => rm(folder, { recursive: true, force: true })))
+afterEach(async () => {
+  await Promise.all(folders.splice(0).map((folder) => rm(folder, { recursive: true, force: true })))
 })
 
 const scratch = async (): Promise<string> => {
