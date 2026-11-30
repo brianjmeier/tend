@@ -509,6 +509,8 @@ export const homeThereWords = (machine: string): string => `Home already runs on
 
 export const homeMovingWords = (to: string): string => `Home is moving to ${to} and answers there once the move is done: say it again then.`
 
+export const homeWritesWaitWords = (to: string): string => `Home is moving to ${to}, so nothing is written to it here until it has arrived or the move is stopped: try again then.`
+
 export const homeAlreadyMovingWords = (to: string): string => `Home is already moving to ${to}: wait for it to answer, or press Stop the move on its row in Settings, under Machines.`
 
 const HANDING = partKey([ROSTER, "handing"])

@@ -75,7 +75,7 @@ import { linesKept, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, typ
 import { pluginsToolkit } from "./plugins/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { keptWords, openBuildWriter } from "./state/index"
-import { homeRunsWords, openTendies } from "./tendies/index"
+import { homeRunsWords, homeWritesWaitWords, openTendies } from "./tendies/index"
 import { FAR_HOME, homeMoves } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
 import { owing } from "./owing/index"
@@ -942,7 +942,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("downloads.again", "app", async (input) => (shelf === null ? noShelf() : changedRead(await shelf.again(input.id)))),
   ]
   const neverWritten = (name: KeptName, input: unknown): string | null => (name === "asks.answer" && hiddenAnswer(farListings.asks(), input as Answering) ? HIDDEN_ANSWER : null)
-  const tableRoute: RouteOptions = { machine, host: showing.host, keeps, root: roster.root, link: machines.link, linked: machines.reaches, clock: world.clock, ids: world.ids, waits, neverWritten, readAfter: farListings.readAfter }
+  const tableRoute: RouteOptions = { machine, host: showing.host, keeps, root: roster.root, link: machines.link, linked: machines.reaches, clock: world.clock, ids: world.ids, waits, neverWritten, readAfter: farListings.readAfter, keptFor: keptHere, moving: (tendy) => {
+    const handing = roster.handing()
+    return handing !== null && handing.tendy === tendy ? homeWritesWaitWords(handing.to) : null
+  } }
   const homeKnownFirst = (handler: Handler): Handler => {
     if (handler.name !== "tendies.startHome") return handler
     return {

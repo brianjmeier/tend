@@ -24,6 +24,8 @@ export type RouteOptions = {
   readonly waits: Pick<Waits, "holds" | "keep">
   readonly neverWritten: (name: KeptName, input: unknown) => string | null
   readonly readAfter: (machine: MachineId, signal: AbortSignal) => Promise<boolean>
+  readonly keptFor: (what: KeptByTendy, id: string) => TendyId | null
+  readonly moving: (tendy: TendyId) => string | null
 }
 
 type Resolved = { readonly kind: "address"; readonly address: Address } | { readonly kind: "unheard"; readonly why: string }
@@ -139,10 +141,23 @@ const keptOrTried = async (handler: Handler, input: unknown, as: Caller, signal:
   return target.kind === "away" ? kept(name, id, input, as, target.machine, target.about, options) : refusedAs(name, answer.refusal)
 }
 
+const WRITES_UNKEPT: readonly ProcedureName[] = ["boards.discard", "boards.lock", "boards.saveFilter", "boards.press", "boards.tell", "tendies.keepDraft", "tendies.withdraw", "tendies.steer", "files.write", "files.begin", "files.append", "files.complete", "files.discard"]
+
+const writes = (name: ProcedureName): boolean => PROCEDURES[name].silent === "kept" || WRITES_UNKEPT.includes(name)
+
+const movingWhy = (name: ProcedureName, input: unknown, options: RouteOptions): string | null => {
+  if (!writes(name)) return null
+  const resolved = addressOf(name, input, options.root)
+  const about = resolved.kind === "address" ? aboutOf(resolved.address, options.keptFor) : null
+  return about === null ? null : options.moving(about)
+}
+
 const routed = (handler: Handler, options: RouteOptions): Handler => ({
   name: handler.name,
   opens: handler.opens,
   run: async (input, as, signal) => {
+    const moving = movingWhy(handler.name, input, options)
+    if (moving !== null) return refusedAs(handler.name, refusal("invalid", moving))
     if (PROCEDURES[handler.name].silent === "kept") return keptOrTried(handler, input, as, signal, options)
     const answer = await tried(handler, targetOf(handler.name, input, options), options.ids.mint(), input, as, signal, options)
     return answer.kind === "answered" ? answer.read : refusedAs(handler.name, answer.refusal)
