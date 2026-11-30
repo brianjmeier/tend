@@ -122,6 +122,7 @@ export type TendiesOptions = {
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
   readonly endedElsewhere: (tendy: TendyId) => string | null
+  readonly homeGoes: (tendy: TendyId, machine: MachineId) => Promise<void>
   readonly worktrees: Pick<Worktrees, "checkout" | "release" | "giveUp" | "read" | "unread">
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly starts: (tendy: TendyId) => readonly KeptStart[]
@@ -1095,6 +1096,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return taking === null ? "none" : "payload"
   }
 
+  const homeHolderOf = (event: HomeEvent): string | null => {
+    if (event.kind === "received" && event.message.kind === "hello" && event.message.said.kind === "holds") return event.from
+    if (event.kind === "answered" && event.reply.said.kind === "holds") return event.to
+    return null
+  }
+
   const homeStep = async (event: HomeEvent, taking: HomeTaking | null, keysOf: (tendy: TendyId) => readonly PartKey[]): Promise<HomeStepped> => {
     const keys = (): readonly PartKey[] => (hostedRoot === null ? [] : keysOf(hostedRoot))
     const decided = await inTurn(async (): Promise<HomeStepped | { readonly kind: "left"; readonly stepped: Stepped; readonly left: Live } | { readonly kind: "kept"; readonly stepped: Stepped; readonly tendy: TendyId | null; readonly changed: boolean }> => {
@@ -1108,6 +1115,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         return { kind: "stepped", stepped, tendy }
       }
       if (stepped.effect === "dropped" && home !== null && home.id === stepped.home) {
+        const holder = homeHolderOf(event)
+        if (holder !== null) await options.homeGoes(home.id, holder as MachineId)
         await droppedHome(home, stepped.homes, was, keys)
         return { kind: "left", stepped, left: home }
       }

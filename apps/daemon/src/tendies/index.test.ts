@@ -301,6 +301,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     },
     elsewhere: () => setup.elsewhere,
     endedElsewhere: (tendy) => setup.endedElsewhere.get(tendy) ?? null,
+    homeGoes: async () => {},
     worktrees: trees,
     setting: (garden, id) => {
       asked.push([garden, id])

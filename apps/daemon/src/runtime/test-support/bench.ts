@@ -232,6 +232,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     forget: async (tendy) => choices.forget(tendy),
     elsewhere: () => [],
     endedElsewhere: () => null,
+    homeGoes: async () => {},
     worktrees: trees,
     setting: () => null,
     starts: (tendy) => keptStarts(settings.items(tendy, ROLES_BOARD)),

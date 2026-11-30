@@ -428,6 +428,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     elsewhere: farEntries,
     endedElsewhere: (tendy) => farListings.ended(tendy)?.name ?? null,
+    homeGoes: async (tendy, to) => {
+      const entry = roster.roster().entries.find((one) => one.id === tendy)
+      const line = roster.data().tendies.find((one) => one.id === tendy)
+      if (entry === undefined || line === undefined) return
+      await farListings.placed(to, { line: { ...farLine(line, entry), machine: to }, settings: settings.listing([tendy]).find((one) => one.garden === tendy)?.values ?? [] })
+    },
     worktrees: trees,
     setting: (garden, id) => settings.read(garden, id),
     starts: (tendy) => keptStarts(settings.items(tendy, ROLES_BOARD)),

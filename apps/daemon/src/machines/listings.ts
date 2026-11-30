@@ -61,6 +61,7 @@ export type Listings = Listed & {
   keepOnly(machines: readonly MachineId[]): Promise<void>
   caughtUp(machine: MachineId, listed: ListedAt, signal: AbortSignal): Promise<boolean>
   readAfter(machine: MachineId, signal: AbortSignal): Promise<boolean>
+  placed(machine: MachineId, root: Relayed): Promise<void>
 }
 
 export type ListingsOptions = {
@@ -153,6 +154,8 @@ const keyOf = (machine: MachineId): PartKey => partKey([...LISTED, machine])
 
 const HOME_READS: Hand = { kind: "tend" }
 
+const UNREAD: FarListing = { live: [], archived: [], settings: [], asks: [], drawn: [], pages: [], threads: [], descriptions: [], roles: [], relayed: null, listed: { instance: "", revision: 0 } }
+
 export const listings = (options: ListingsOptions): Listings => {
   const { writer, clock, ids, report, touched, stopping, holdsRoot } = options
   const held = new Map<MachineId, FarListing>()
@@ -244,6 +247,12 @@ export const listings = (options: ListingsOptions): Listings => {
     kept.set(machine, mine)
     heardUpTo()
     return true
+  }
+
+  const placed = async (machine: MachineId, root: Relayed): Promise<void> => {
+    const was = held.get(machine) ?? UNREAD
+    const id = root.line.id
+    await keep(machine, listingOf({ ...was, live: [...was.live.filter((one) => one.id !== id), root.line], settings: [...was.settings.filter((one) => one.garden !== id), { garden: id, values: root.settings }] }))
   }
 
   const follow = (machine: MachineId, link: Link, linked: AbortSignal): void => {
@@ -340,5 +349,6 @@ export const listings = (options: ListingsOptions): Listings => {
     keepOnly,
     caughtUp,
     readAfter,
+    placed,
   }
 }
