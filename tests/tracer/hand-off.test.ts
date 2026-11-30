@@ -9,7 +9,7 @@ import { installUnder } from "../../packages/world/src/install"
 import { CODE, DAEMON_ENV, MAIN, programmed, sender, STAND_IN, waiting } from "./daemon"
 
 const PI_STAND_IN = resolve(import.meta.dir, "../../packages/programs/src/pi/stand-in.ts")
-const MOVED = "Moved from claude-code to pi. pi gets this conversation's history with the next message."
+const MOVED = "Moved from Claude Code to Pi. Pi gets this conversation's history with the next message."
 
 const claudeLauncher = (standIn: string): string => `#!/bin/sh
 exec "${process.execPath}" "${standIn}" "$@"
