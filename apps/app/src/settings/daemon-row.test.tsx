@@ -104,12 +104,14 @@ describe("where each machine's facts put Home", () => {
     const away = fromDevboxFixture()
     const rootless: Data = { ...here, tendies: here.tendies.filter((tendy) => tendy.parent !== null) }
     const moving: Data = { ...here, tendies: here.tendies.map((tendy) => (tendy.parent === null ? { ...tendy, state: { kind: "moving", to: "devbox" } } : tendy)) }
-    expect([daemonFactsOf(here, "local").home, daemonFactsOf(here, "devbox").home, daemonFactsOf(away, "devbox").home, daemonFactsOf(rootless, "devbox").home, daemonFactsOf(moving, "devbox").home]).toEqual([
+    const chooses: Data = { ...here, tendies: here.tendies.map((tendy) => (tendy.parent === null ? { ...tendy, state: { kind: "chooses", to: "devbox" } } : tendy)) }
+    expect([daemonFactsOf(here, "local").home, daemonFactsOf(here, "devbox").home, daemonFactsOf(away, "devbox").home, daemonFactsOf(rootless, "devbox").home, daemonFactsOf(moving, "devbox").home, daemonFactsOf(chooses, "devbox").home]).toEqual([
       { kind: "here" },
       { kind: "elsewhere", on: "local" },
       { kind: "elsewhere", on: "local" },
       { kind: "unheard" },
       { kind: "moving", from: "local", to: "devbox" },
+      { kind: "took", from: "local", to: "devbox" },
     ])
   })
 })

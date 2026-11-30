@@ -21,6 +21,10 @@ const WAITING: HomeIs = { kind: "moving", from: "local", to: "devbox" }
 
 const WAITS_WORDS = "Home is moving to devbox and waits for it to answer."
 
+const TOOK: HomeIs = { kind: "took", from: "local", to: "devbox" }
+
+const TOOK_WORDS = "devbox took Home before the stop reached it. Home takes no turn on either machine until you choose where it stays."
+
 const MOVED = { kind: "done", done: { moved: "devbox" } }
 
 const ELSEWHERE: HomeIs = { kind: "elsewhere", on: "local" }
@@ -129,7 +133,7 @@ describe("Home's row on a machine's group", () => {
     const dialog = view.getByRole("alertdialog", { name: "Keep Home where it runs?" })
     expect([...dialog.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
       "devbox does not answer, so it cannot say whether it took Home.",
-      "If it did, its copy of Home there is dropped as soon as devbox is heard again, with anything said to Home or changed on its board there since.",
+      "If it did, that copy has taken no turn and no change, and devbox drops it as soon as it is heard again, so nothing is lost with it.",
       "Home goes on where it runs now, from where it was when the move began.",
     ])
     expect(stops(client)).toEqual([{ choice: "ask" }])
@@ -144,32 +148,50 @@ describe("Home's row on a machine's group", () => {
     expect([view.getByText("Home runs on the machine you sit at, and is moving to devbox.").textContent, pressesIn(view)]).toEqual(["Home runs on the machine you sit at, and is moving to devbox.", []])
   })
 
-  test("devbox answers the stop that it took Home: the row says so in words, no longer says it waits for an answer, and offers leave it there or keep it where it was, and leave asks devbox to keep it", async () => {
-    const client = stopping([{ kind: "done", done: { took: "devbox" } }, { kind: "done", done: { moved: "devbox" } }])
+  test("a stop answered that devbox took Home adds no words of its own: the row waits for the data, which still shows the move waiting", async () => {
+    const client = stopping([{ kind: "done", done: { took: "devbox" } }])
     const view = render(<MoveHome call={client.call} machine="devbox" name="devbox" home={WAITING} />)
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Stop the move" })))
-    const took = "devbox answered that it took Home before the stop reached it. Leave Home on devbox, or keep it where it was."
-    await waitFor(() => expect(view.getByText(took)).toBeTruthy())
-    expect([view.queryByText(WAITS_WORDS), view.getByText("Home is moving to devbox, and devbox holds it now.").className.includes("text-amber"), view.queryByRole("alert"), pressesIn(view)]).toEqual([null, true, null, ["Leave Home on devbox:glyph", "Keep Home where it was:glyph"]])
-    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Leave Home on devbox" })))
-    await waitFor(() => expect(view.getByText("Home stays on devbox.")).toBeTruthy())
-    expect(stops(client)).toEqual([{ choice: "ask" }, { choice: "leave" }])
+    await waitFor(() => expect(stops(client)).toEqual([{ choice: "ask" }]))
+    expect([view.queryByRole("note"), view.queryByRole("alert"), pressesIn(view)]).toEqual([null, null, ["Stop the move:glyph"]])
   })
 
-  test("devbox took Home, and Keep Home where it was asks once more with what is dropped on devbox before it keeps Home", async () => {
-    const client = stopping([{ kind: "done", done: { took: "devbox" } }, { kind: "done", done: { kept: "devbox" } }])
-    const view = render(<MoveHome call={client.call} machine="devbox" name="devbox" home={WAITING} />)
-    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Stop the move" })))
-    await waitFor(() => expect(view.getByRole("button", { name: "Keep Home where it was" })).toBeTruthy())
-    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Keep Home where it was" })))
-    const dialog = view.getByRole("alertdialog", { name: "Keep Home where it was?" })
+  test("the data shows devbox took Home: the row says once, in the waiting colour, that Home takes no turn on either machine until you choose, offers Leave and Keep each naming its machine, and Leave asks devbox to keep it", async () => {
+    const client = stopping([{ kind: "done", done: { moved: "devbox" } }])
+    const view = render(<MoveHome call={client.call} machine="devbox" name="devbox" home={TOOK} />)
+    const line = view.getByText(TOOK_WORDS)
+    expect([line.className.includes("text-amber"), view.getAllByText(/took Home/).length, view.queryByText(/where it was/), pressesIn(view)]).toEqual([true, 1, null, ["Leave Home on devbox:glyph", "Keep Home on the machine you sit at:glyph"]])
+    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Leave Home on devbox" })))
+    await waitFor(() => expect(view.getByText("Home stays on devbox.")).toBeTruthy())
+    expect(stops(client)).toEqual([{ choice: "leave" }])
+  })
+
+  test("the choice stands only while the data shows it: once devbox holds Home alone, or Home is kept, the row offers neither press", () => {
+    const view = render(<MoveHome call={stopping([]).call} machine="devbox" name="devbox" home={TOOK} />)
+    const before = pressesIn(view)
+    view.rerender(<MoveHome call={stopping([]).call} machine="devbox" name="devbox" home={{ kind: "here" }} />)
+    const left = pressesIn(view)
+    view.rerender(<MoveHome call={stopping([]).call} machine="devbox" name="devbox" home={ELSEWHERE} />)
+    expect([before, left, pressesIn(view)]).toEqual([["Leave Home on devbox:glyph", "Keep Home on the machine you sit at:glyph"], [], ["Move Home here:glyph"]])
+  })
+
+  test("devbox took Home, and Keep Home on the machine you sit at asks once more saying devbox's copy took no turn and no change, before it keeps Home", async () => {
+    const client = stopping([{ kind: "done", done: { kept: "devbox" } }])
+    const view = render(<MoveHome call={client.call} machine="devbox" name="devbox" home={TOOK} />)
+    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Keep Home on the machine you sit at" })))
+    const dialog = view.getByRole("alertdialog", { name: "Keep Home on the machine you sit at?" })
     expect([...dialog.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
-      "devbox took Home, so its copy there is dropped as soon as devbox is heard, with anything said to Home or changed on its board there since.",
-      "Home goes on where it was, from where it was when the move began.",
+      "devbox drops its copy of Home as soon as it is heard. That copy has taken no turn and no change, so nothing is lost with it.",
+      "Home takes turns again on the machine you sit at, as it was when the move began.",
     ])
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Keep Home" })))
     await waitFor(() => expect(view.getByText("Home stays where it runs. If devbox took it, its copy there is dropped when devbox is heard again.")).toBeTruthy())
-    expect(stops(client)).toEqual([{ choice: "ask" }, { choice: "keep" }])
+    expect(stops(client)).toEqual([{ choice: "keep" }])
+  })
+
+  test("under the machine Home moves from, a choice that stands says devbox holds a copy until you choose, and offers no press there", () => {
+    const view = render(<MoveHome call={stopping([]).call} machine="local" name="the machine you sit at" home={TOOK} />)
+    expect([view.getByText("Home runs on the machine you sit at, and devbox holds a copy until you choose where Home stays.").textContent, pressesIn(view)]).toEqual(["Home runs on the machine you sit at, and devbox holds a copy until you choose where Home stays.", []])
   })
 
   test("moving to the machine you sit at, the confirm names it in lower case words", async () => {
