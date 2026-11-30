@@ -315,7 +315,7 @@ describe("garden.end", () => {
 
   test("its answer is the one Tend gives for the end, what became of the work included, passed on whole", async () => {
     const { lead, child } = await grown()
-    const fated = doneAll({ ended: tendyOf(child), work: "Its folder is kept, since it has changes that are not committed.", folder: "/trees/kept" })
+    const fated = doneAll({ ended: tendyOf(child), work: "Its folder is kept, since it holds changes that are not committed.", folder: "/trees/kept", why: "/trees/kept has changes that are not committed" })
     const answer = await gardenToolkit.tools.end.call({ ...lead, end: async () => fated }, { of: tendyOf(child), why: "the shelf is stocked" })
     expect(answer).toEqual(fated)
   })

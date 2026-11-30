@@ -168,7 +168,7 @@ describe("worktrees", () => {
     const live = TendyId.spelled("t-live")
     for (const owner of [ash, birch, cedar, live]) tree(await kept.checkout(owner, { remote, branch: branch(`${owner}-work`) }, null))
 
-    expect<unknown>(await sweptBy(kept, [live])).toEqual([
+    expect(await sweptBy(kept, [live])).toEqual([
       { at: `${ROOT}/t-ash`, owner: ash, given: { kind: "removed" } },
       { at: stuck, owner: birch, given: { kind: "failed", at: stuck, why: "the folder is busy" } },
       { at: `${ROOT}/t-cedar`, owner: cedar, given: { kind: "removed" } },
@@ -213,7 +213,7 @@ describe("worktrees", () => {
 
     expect(await kept.giveUp(clean, null)).toEqual({ kind: "removed" })
     expect(await kept.giveUp(ahead, null)).toEqual({ kind: "archived", ref: parseRefName("refs/tend/archive/t-birch/birch-work") as RefName })
-    expect<unknown>(await kept.giveUp(dirty, null)).toEqual({ kind: "dirty", at: dirty.at, why: `${dirty.at} has changes that are not committed` })
+    expect(await kept.giveUp(dirty, null)).toEqual({ kind: "dirty", at: dirty.at, why: `${dirty.at} has changes that are not committed` })
     expect((await heldBy(kept)).map((held) => held.owner)).toEqual([cedar])
   })
 
@@ -224,7 +224,7 @@ describe("worktrees", () => {
     const held = tree(await kept.checkout(ash, { remote, branch: branch("ash-work") }, null))
     fake.commit(held.at)
 
-    expect<unknown>(await kept.giveUp(held, null)).toEqual({ kind: "unarchived", at: held.at, why: `its commits could not be archived: the remote refused ${archive}: the remote is read-only` })
+    expect(await kept.giveUp(held, null)).toEqual({ kind: "unarchived", at: held.at, why: `its commits could not be archived: the remote refused ${archive}: the remote is read-only` })
     expect((await heldBy(kept)).map((one) => one.owner)).toEqual([ash])
   })
 
@@ -380,7 +380,7 @@ describe("a worktree given up is checked out again by its owner's next checkout"
   test("kept on disk: the same worktree is answered as it is, its uncommitted changes still in it", async () => {
     const repo = served()
     const seen = await given(repo, over(repo), (at) => { repo.touch(at) })
-    expect<unknown>([seen.up, seen.read.changed, seen.held]).toEqual([{ kind: "dirty", at: `${ROOT}/${ash}`, why: `${ROOT}/${ash} has changes that are not committed` }, true, [ash]])
+    expect([seen.up, seen.read.changed, seen.held]).toEqual([{ kind: "dirty", at: `${ROOT}/${ash}`, why: `${ROOT}/${ash} has changes that are not committed` }, true, [ash]])
   })
 })
 
@@ -438,9 +438,9 @@ describe("a reader of code", () => {
     await kept.read(birch, remote, null)
     tree(await kept.checkout(cedar, { remote, branch: branch("cedar-work") }, null))
 
-    expect<unknown>(await kept.unread(ash)).toEqual({ kind: "unread" })
+    expect(await kept.unread(ash)).toEqual({ kind: "unread" })
     expect((await files.kind(at)).kind).toBe("missing")
-    expect<unknown>(await sweptBy(kept, [cedar])).toEqual([{ at: `${ROOT}/${birch}`, owner: birch, given: { kind: "unread" } }])
+    expect(await sweptBy(kept, [cedar])).toEqual([{ at: `${ROOT}/${birch}`, owner: birch, given: { kind: "unread" } }])
     expect(repo.reading(`${ROOT}/${birch}`)).toBeNull()
     expect((await heldBy(kept)).map((held) => held.owner)).toEqual([cedar])
   })
@@ -463,7 +463,7 @@ describe("giving up a worktree answers what happened, one reason for each way it
   test("a folder already gone is answered as missing, since nothing in it was counted", async () => {
     const fake = served()
     const seen = await givenUp(fake, (repo, at) => repo.removeWorktree(at), fake)
-    expect<unknown>(seen.up).toEqual({ kind: "missing" })
+    expect(seen.up).toEqual({ kind: "missing" })
   })
 
   test("unpushed commits are archived, then the folder is removed", async () => {
@@ -474,7 +474,7 @@ describe("giving up a worktree answers what happened, one reason for each way it
   test("changes that are not committed keep the folder as dirty", async () => {
     const fake = served()
     const seen = await givenUp(fake, (repo, at) => { repo.touch(at) }, fake)
-    expect<unknown>(seen.up).toEqual({ kind: "dirty", at: seen.at, why: `${seen.at} has changes that are not committed` })
+    expect(seen.up).toEqual({ kind: "dirty", at: seen.at, why: `${seen.at} has changes that are not committed` })
   })
 
   test("commits still unpushed after the archive keep the folder as unpushed", async () => {
@@ -484,21 +484,21 @@ describe("giving up a worktree answers what happened, one reason for each way it
       return found.kind === "unpushed" && found.commits.length === 0 ? { kind: "unpushed", commits: [fake.tip(remote, archive)!] } : found
     } }
     const seen = await givenUp(stays, (repo, at) => { repo.commit(at) }, fake)
-    expect<unknown>(seen.up).toEqual({ kind: "unpushed", at: seen.at, why: "1 commit is still not pushed" })
+    expect(seen.up).toEqual({ kind: "unpushed", at: seen.at, why: "1 commit is still not pushed" })
   })
 
   test("an archive the remote refuses keeps the folder as unarchived", async () => {
     const fake = served()
     const refusing: Repo = { ...fake, push: async () => ({ kind: "rejected", to: archive, why: "the remote is read-only" }) }
     const seen = await givenUp(refusing, (repo, at) => { repo.commit(at) }, fake)
-    expect<unknown>(seen.up).toEqual({ kind: "unarchived", at: seen.at, why: `its commits could not be archived: the remote refused ${archive}: the remote is read-only` })
+    expect(seen.up).toEqual({ kind: "unarchived", at: seen.at, why: `its commits could not be archived: the remote refused ${archive}: the remote is read-only` })
   })
 
   test("any other fault, or a throw, keeps the folder as failed", async () => {
     const fake = served()
     const busy = await givenUp({ ...fake, removeWorktree: async () => ({ kind: "refused", why: "the folder is busy" }) }, () => undefined, fake)
     const thrown = await givenUp({ ...fake, unpushed: async () => { throw new Error("git is gone") } }, () => undefined, fake)
-    expect<unknown>([busy.up, thrown.up]).toEqual([{ kind: "failed", at: busy.at, why: "the folder is busy" }, { kind: "failed", at: thrown.at, why: "git is gone" }])
+    expect([busy.up, thrown.up]).toEqual([{ kind: "failed", at: busy.at, why: "the folder is busy" }, { kind: "failed", at: thrown.at, why: "git is gone" }])
   })
 
   test("a reading copy is given back as unread, and one that cannot be emptied is kept as failed", async () => {
@@ -507,6 +507,6 @@ describe("giving up a worktree answers what happened, one reason for each way it
     await kept.read(ash, remote, null)
     const stuck = over({ ...fake, unread: async () => ({ kind: "refused", why: "the folder is busy" }) })
     await stuck.read(birch, remote, null)
-    expect<unknown>([await kept.unread(ash), await stuck.unread(birch)]).toEqual([{ kind: "unread" }, { kind: "failed", at: `${ROOT}/${birch}`, why: "the folder is busy" }])
+    expect([await kept.unread(ash), await stuck.unread(birch)]).toEqual([{ kind: "unread" }, { kind: "failed", at: `${ROOT}/${birch}`, why: "the folder is busy" }])
   })
 })

@@ -100,7 +100,7 @@ import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Claim, Doc, PartKey, Writer } from "../state/index"
 import { UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
-import { faultWords, type GivenUp, type Reading as ReadingAt, type Worktrees } from "../worktrees/index"
+import { faultWords, givenOf, type GaveUp, type GivenUp, type Reading as ReadingAt, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing } from "./place"
 
@@ -441,13 +441,22 @@ const found = (writer: Writer): Found => {
   return { kind: "found", records }
 }
 
-const workOf = (name: string, given: GivenUp): { readonly [field: string]: Json } => {
-  if (given.kind === "removed") return { work: `${name}'s folder is gone, and it held nothing that was not on a pushed branch.` }
-  if (given.kind === "archived") return { work: `${name}'s folder is gone, and its commits that were on no pushed branch are kept with it in the archive: they come back when the person restores ${name}.`, ref: given.ref }
-  return { work: `${name}'s folder is kept, since ${given.why.replaceAll(given.at, "it")}.`, folder: given.at }
+const KEPT_SINCE = {
+  dirty: "it holds changes that are not committed",
+  unpushed: "it holds commits that are not pushed",
+  unarchived: "its commits that are not pushed could not be archived",
+  failed: "Tend could not remove it",
+} as const
+
+const workOf = (name: string, gave: GaveUp): { readonly [field: string]: Json } => {
+  if (gave.kind === "removed") return { work: `${name}'s folder is gone, and it held nothing that was not on a pushed branch.` }
+  if (gave.kind === "missing") return { work: `${name}'s folder was already gone, so Tend could not check it for commits that were not pushed.` }
+  if (gave.kind === "unread") return { work: `${name}'s reading copy of the repository is gone.` }
+  if (gave.kind === "archived") return { work: `${name}'s folder is gone, and its commits that were on no pushed branch are kept with it in the archive: they come back when the person restores ${name}.`, ref: gave.ref }
+  return { work: `${name}'s folder is kept, since ${KEPT_SINCE[gave.kind]}.`, folder: gave.at, why: gave.why }
 }
 
-const endedAnswer = (tendy: TendyId, name: string, given: GivenUp | null): Answer => (given === null ? done("ended", tendy) : doneAll({ ended: tendy, ...workOf(name, given) }))
+const endedAnswer = (tendy: TendyId, name: string, gave: GaveUp | null): Answer => (gave === null ? done("ended", tendy) : doneAll({ ended: tendy, ...workOf(name, gave) }))
 
 const leavesOf = (given: GivenUp | null): Leaves => {
   if (given?.kind === "archived") return { kind: "commits", ref: given.ref }
@@ -658,10 +667,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const heldAt = (at: string, tendy: TendyId): Worktree => ({ at, branch: parseBranch(tendy) as Branch })
 
-  const unreading = async (entry: Kept): Promise<GivenUp> => {
-    const given = await worktrees.unread(entry.id)
-    if (given.kind === "kept") report(`giving back the checkout ${given.at} of ${entry.name}`, new Error(given.why))
-    return given
+  const unreading = async (entry: Kept): Promise<GaveUp> => {
+    const gave = await worktrees.unread(entry.id)
+    if (gave.kind === "failed") report(`giving back the checkout ${gave.at} of ${entry.name}`, new Error(gave.why))
+    return gave
   }
 
   const releasing = async (entry: Live): Promise<void> => {
@@ -671,7 +680,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       return
     }
     const released = await worktrees.release(heldAt(entry.worktree, entry.id), null).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
-    if (released.kind !== "removed") report(`giving back the worktree ${entry.worktree} of ${entry.name}`, new Error(released.kind === "unpushed" ? "it has commits" : faultWords(released)))
+    if (released.kind !== "removed" && released.kind !== "missing") report(`giving back the worktree ${entry.worktree} of ${entry.name}`, new Error(released.kind === "unpushed" ? "it has commits" : faultWords(released)))
   }
 
   const started = async (start: TendyStart, by: Hand, asked: Asked): Promise<Answer> => {
@@ -1084,16 +1093,16 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       if (helperEnded.kind === "refused") return refused("invalid", `${entry.name} was not ended: its helper ${helper.name} did not end (${helperEnded.refusal.why})`)
     }
     ending.add(tendy)
-    let given: GivenUp | null = null
+    let gave: GaveUp | null = null
     try {
       await relaunching.get(tendy)?.catch(() => undefined)
       await runs.end(tendy, by)
-      given = await givenUp(entry)
+      gave = await givenUp(entry)
       await forget(tendy)
       uncall(forkIn(writer.doc(), tendy), tendy)
       await writer.commit(() => new Map<PartKey, Json | null>([[handedKey(tendy), null], [missedKey(tendy), null], [forkKey(tendy), null]]))
       const { kind: _live, worktree: _held, turn: _turn, interrupted: _interrupted, id, name, role, parent, startedAt, turns, result, proposedName, standing, ...life } = entry
-      await write({ kind: "ended", id, name, role, parent, startedAt, endedAt: at(), endedBy: by, worktree: given, life: { kind: "kept", why: why.trim(), ...life }, turns, result, proposedName, standing, deletion: null })
+      await write({ kind: "ended", id, name, role, parent, startedAt, endedAt: at(), endedBy: by, worktree: gave === null ? null : givenOf(gave), life: { kind: "kept", why: why.trim(), ...life }, turns, result, proposedName, standing, deletion: null })
     } catch (error) {
       return refused("unreachable", `${entry.name} was not ended: its run is stopped, but its record could not be kept (${thrownWords(error)})`)
     } finally {
@@ -1101,10 +1110,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     setAside.delete(tendy)
     takeForks(tendy)
-    return endedAnswer(tendy, entry.name, given)
+    return endedAnswer(tendy, entry.name, gave)
   }
 
-  const givenUp = (entry: Live): Promise<GivenUp | null> => {
+  const givenUp = (entry: Live): Promise<GaveUp | null> => {
     if (entry.worktree === null) return Promise.resolve(null)
     return reads(entry.role) ? unreading(entry) : worktrees.giveUp(heldAt(entry.worktree, entry.id), null)
   }
@@ -1210,7 +1219,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       return
     }
     const released = await worktrees.release(heldAt(given.at, record.id), null).catch((error: unknown) => ({ kind: "refused", why: thrownWords(error) }) as const)
-    if (released.kind !== "removed") report(`forgetting ${record.name}: its worktree stays at ${given.at}`, new Error(released.kind === "unpushed" ? `${released.commits.length} commits are not pushed` : faultWords(released)))
+    if (released.kind !== "removed" && released.kind !== "missing") report(`forgetting ${record.name}: its worktree stays at ${given.at}`, new Error(released.kind === "unpushed" ? `${released.commits.length} commits are not pushed` : faultWords(released)))
   }
 
   const forgetNow = async (tendy: TendyId, by: Hand): Promise<Answer> => {
