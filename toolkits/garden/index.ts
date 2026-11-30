@@ -44,13 +44,15 @@ const runsOnWords = (entry: RosterEntry): string => {
   return `You run on ${entry.runsOn.program}${model}${effort}.`
 }
 
-const aboveName = (roster: Roster, id: TendyId): string => getTendy(roster, id)?.name ?? id
+const UNLISTED = "a Tendy on another machine"
+
+const aboveName = (roster: Roster, id: TendyId): string => getTendy(roster, id)?.name ?? UNLISTED
 
 const standsWords = (tend: Tend, entry: RosterEntry): string => {
   if (entry.parent === null) return "You head Home, the garden every other grows in. Nobody is above you."
   const roster = tend.roster()
   const head = getTendy(roster, entry.parent)
-  const garden = head === null ? `${entry.parent}'s garden` : gardenCalled(head)
+  const garden = head === null ? `the garden of ${UNLISTED}` : gardenCalled(head)
   return `You stand in ${garden}. Above you, nearest first: ${gardensAbove(roster, entry.id).map((id) => aboveName(roster, id)).join(", ")}.`
 }
 
