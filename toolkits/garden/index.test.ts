@@ -64,10 +64,16 @@ describe("garden.about", () => {
     ])
   })
 
-  test("a Tendy with no worktree is told it works in a folder of its own and that a Tendy it starts works in its own folder, not in the caller's", async () => {
-    const g = planted()
+  test("a Tendy with no worktree is told it works in a folder of its own, one with a worktree is told its path, and each that a Tendy it starts works in a folder of its own, not in the caller's", async () => {
+    const g = planting({ toolkits: [gardenToolkit], roles: [role("builder", []), { ...role("reader", []), worksIn: { kind: "reading" } }] })
     const builder = g.wear("builder")
-    expect(aboutOf(await builder.call("garden.about", { word: "you" })).split("\n")).toContain("You work in a folder of your own, not a worktree of a repository; a Tendy you start works in its own folder, not in yours.")
+    const reader = g.wear("reader")
+    const own = "A Tendy you start works in a folder of its own, not in yours."
+    const linesOf = async (tend: typeof builder): Promise<readonly string[]> => aboutOf(await tend.call("garden.about", { word: "you" })).split("\n").slice(4, 6)
+    expect([await linesOf(builder), await linesOf(reader)]).toEqual([
+      ["You work in a folder of your own, not a worktree of a repository.", own],
+      [`You work in /worktrees/${tendyOf(reader)}.`, own],
+    ])
   })
 
   test("Home's Tendy is told it heads Home and that nobody is above it", async () => {
