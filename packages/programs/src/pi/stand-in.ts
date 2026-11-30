@@ -220,7 +220,7 @@ const main = async (): Promise<void> => {
     say({ type: "agent_start" })
     halted = false
     await working(message)
-    for (let next = halted ? undefined : queued.shift(); next !== undefined; next = halted ? undefined : queued.shift()) await working(next)
+    while (!halted && queued.length > 0) await working(queued.shift()!)
     queued.splice(0)
     say({ type: "agent_end", messages: [] })
     active = false
