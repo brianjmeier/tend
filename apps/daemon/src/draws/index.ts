@@ -164,7 +164,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
 
   const viewRefusal = (region: RegionId, view: View): Answer | null => {
     const chars = JSON.stringify(view).length
-    return chars > VIEW_CHARS ? refused("invalid", `the view for ${region} has ${chars} characters as JSON, and a view holds at most ${VIEW_CHARS}: split it across regions, or into pages`) : null
+    return chars > VIEW_CHARS ? refused("invalid", `the view for ${region} has ${chars} characters as JSON, and a view holds at most ${VIEW_CHARS}: keep in it only what is true now and what still runs or waits; an answered question is kept with its ask and a finished piece of work with its result, so neither is written in a view`) : null
   }
 
   const sent = (): readonly { readonly tendy: TendyId; readonly part: Part }[] => {
@@ -202,7 +202,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
       if (read.kind === "refused") return refused("invalid", `page ${page} is not a page body: ${read.why}`)
       const body = read.value
       const chars = body.kind === "markdown" ? body.markdown.length : body.html.length
-      if (chars > PAGE_CHARS) return refused("invalid", `page ${page} has ${chars} characters, and a page holds at most ${PAGE_CHARS}: split the page into smaller ones`)
+      if (chars > PAGE_CHARS) return refused("invalid", `page ${page} has ${chars} characters, and a page holds at most ${PAGE_CHARS}: keep on it only what is true now and what still runs or waits; an answered question is kept with its ask and a finished piece of work with its result, so neither is written on a page`)
       const view: View = { kind: "page", tendy, page }
       return fill(
         tendy,
