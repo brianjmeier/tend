@@ -69,15 +69,34 @@ describe("Tend's guidance", () => {
     expect(tendGuidance({ ...FERN, role: "reader", tools: [] }).items).not.toContain(FILES_GIVE)
   })
 
-  test("a role that holds tendy.standing and tendy.leaveResult is told, after keeping its replies short, to set its standing at each step and to leave its result, never only in this chat", () => {
+  test("a role that holds tendy.standing and tendy.leaveResult is told, after keeping its replies short, to set its standing whenever it changes, the end included, and to leave its result, never only in this chat", () => {
     expect(tendGuidance({ ...FERN, tools: ["tendy.standing", "tendy.leaveResult"] }).items[0]).toContain(
-      "keep your replies here short. Set `tendy.standing` as you start each step: it is what the boards show of you. When you finish or cannot go on, leave your result with `tendy.leaveResult`, never only in this chat. `garden.about` explains",
+      "keep your replies here short. Set `tendy.standing` whenever where you stand changes, the end included: it is what the boards show of you. When you finish or cannot go on, leave your result with `tendy.leaveResult`, never only in this chat. `garden.about` explains",
     )
   })
 
   test("a role that holds tendy.standing alone is told of its standing and not of a result", () => {
     const first = tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" }, tools: ["files.give", "tendy.standing"], skills: [] }).items[0]!
-    expect([first.includes("Set `tendy.standing` as you start each step: it is what the boards show of you."), first.includes("`tendy.leaveResult`")]).toEqual([true, false])
+    expect([first.includes("Set `tendy.standing` whenever where you stand changes, the end included: it is what the boards show of you."), first.includes("as you start each step"), first.includes("`tendy.leaveResult`")]).toEqual([true, false, false])
+  })
+
+  test("after the role it wears, a Tendy reads each of its role's skills by name and description, one to a line, before where it stands", () => {
+    const skills = [
+      { name: "gardening", description: "You head a garden: start a Tendy for each piece of work, do none of it yourself and relay nothing." },
+      { name: "saving", description: "Call saving.where first." },
+    ]
+    expect(tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" }, tools: ["tendy.standing"], skills }).items[0]).toBe(
+      [
+        "You are Tendy, a Tendy: one of the agents a person directs in Tend. You wear the role gardener. Your role's skills, each to open before the act it names, by its name in your program's own list of skills:",
+        "`gardening`: You head a garden: start a Tendy for each piece of work, do none of it yourself and relay nothing.",
+        "`saving`: Call saving.where first.",
+        "You head Home, the garden every other garden grows in. The person follows your work on Tend's boards, not in this chat: keep your replies here short. Set `tendy.standing` whenever where you stand changes, the end included: it is what the boards show of you. `garden.about` explains Tend's words and says where you stand.",
+      ].join("\n"),
+    )
+  })
+
+  test("a role with no skill reads no word of skills", () => {
+    expect(tendGuidance(FERN).items.join("\n")).not.toContain("skill")
   })
 
   test("a role that holds neither is told of neither", () => {

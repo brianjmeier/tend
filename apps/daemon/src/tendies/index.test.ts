@@ -37,6 +37,9 @@ import { installUnder } from "../../../../packages/world/src/install"
 import { sourcesOnly, startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 import type { KeptStart } from "../../../../packages/tend/src/starts"
 import { boards, catalogueOf } from "../boards/index"
+import realBuilder from "../../../../roles/builder/index"
+import realGardener from "../../../../roles/gardener/index"
+import realReader from "../../../../roles/reader/index"
 
 const sayOf = (words: string): SayId => SayId.spelled(`say-${words.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`)
 
@@ -3774,9 +3777,27 @@ describe("a start sends the brief as the Tendy's first words", () => {
     await b.stop()
     const firsts = b.program.launches().map((plan) => plan.guidance.items[0])
     expect(firsts).toEqual([
-      `You are ${nameIn(b, lead)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. You stand in ${nameIn(b, root)}'s garden. The person follows your work on Tend's boards, not in this chat: keep your replies here short. \`garden.about\` explains Tend's words and says where you stand.`,
-      `You are ${nameIn(b, under)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. You stand in ${nameIn(b, lead)}'s garden. The person follows your work on Tend's boards, not in this chat: keep your replies here short. \`garden.about\` explains Tend's words and says where you stand.`,
+      `You are ${nameIn(b, lead)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. Your role's skills, each to open before the act it names, by its name in your program's own list of skills:\n\`building\`: How a Builder works. Read it before you start.\nYou stand in ${nameIn(b, root)}'s garden. The person follows your work on Tend's boards, not in this chat: keep your replies here short. \`garden.about\` explains Tend's words and says where you stand.`,
+      `You are ${nameIn(b, under)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. Your role's skills, each to open before the act it names, by its name in your program's own list of skills:\n\`building\`: How a Builder works. Read it before you start.\nYou stand in ${nameIn(b, lead)}'s garden. The person follows your work on Tend's boards, not in this chat: keep your replies here short. \`garden.about\` explains Tend's words and says where you stand.`,
     ])
+  })
+
+  test("a start's first words carry each of its role's skills by name and description, and a role with no skill reads none", async () => {
+    const firstWordsAs = async (role: Role): Promise<string> => {
+      const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: changed(REGISTRY, BUILDER, (held) => ({ ...held, skills: role.skills })) })
+      await builderUnder(b, b.roster.root()!)
+      await b.stop()
+      return b.program.launches()[0]!.guidance.items[0]!
+    }
+    const gardener = await firstWordsAs(realGardener)
+    const builder = await firstWordsAs(realBuilder)
+    const reader = await firstWordsAs(realReader)
+    expect([
+      gardener.includes("`gardening`: You head a garden: start a Tendy for each piece of work, do none of it yourself and relay nothing."),
+      ["pull-requests", "fixing", "saving"].map((name) => builder.includes(`\`${name}\`: `)),
+      ["Your work ends when your pull request is open as a draft", "Findings on your pull request: check each against the code", "it becomes code in their folder: call saving.where first"].map((said) => builder.includes(said)),
+      reader.includes("skill"),
+    ]).toEqual([true, [true, true, true], [true, true, true], false])
   })
 
   test("a start under a parent on the other machine names that parent in its first words, never its id", async () => {
