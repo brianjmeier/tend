@@ -1,5 +1,7 @@
 import { at, nullable, struct, text, union, words, type At } from "./decode"
 import { ModelId, ProgramName } from "./ids"
+import { shownModel } from "./model-names"
+import type { ModelOffer } from "./picks"
 
 export type ModelChoice = { readonly program: ProgramName; readonly model: ModelId | null }
 
@@ -7,7 +9,7 @@ export const modelChoice = struct<ModelChoice>({ program: ProgramName, model: nu
 
 export const PROGRAMS_OWN_CHOICE = "the program's own choice"
 
-export const modelChoiceWords = (choice: ModelChoice, shown: string): string => (choice.model === null ? `${shown} (${PROGRAMS_OWN_CHOICE})` : `${shown} ${choice.model}`)
+export const modelChoiceWords = (choice: ModelChoice, shown: string, offers: readonly ModelOffer[]): string => (choice.model === null ? `${shown} (${PROGRAMS_OWN_CHOICE})` : `${shown} ${shownModel(offers, choice.model)}`)
 
 export type LandingReason = "asAsked" | "budgetSpent" | "rateLimited" | "signedOut" | "contentRefused" | "unavailable"
 
@@ -51,8 +53,8 @@ const WHY: Readonly<Record<LandingReason, string>> = {
 }
 
 export const landingWords = (record: Landing, now: At, zone: string): string => {
-  if (record.reason === "asAsked") return `on ${modelChoiceWords(record.landed, record.landed.program)}`
-  return `on ${modelChoiceWords(record.landed, record.landed.program)} because ${modelChoiceWords(record.requested, record.requested.program)} ${WHY[record.reason]}, ${untilWords(record.until, now, zone)}`
+  if (record.reason === "asAsked") return `on ${modelChoiceWords(record.landed, record.landed.program, [])}`
+  return `on ${modelChoiceWords(record.landed, record.landed.program, [])} because ${modelChoiceWords(record.requested, record.requested.program, [])} ${WHY[record.reason]}, ${untilWords(record.until, now, zone)}`
 }
 
 export type LimitThen = { readonly kind: "moved"; readonly to: string } | { readonly kind: "held"; readonly until: Until }

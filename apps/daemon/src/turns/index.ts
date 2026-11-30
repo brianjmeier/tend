@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, TYPED, type Fact, type HowSaid, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, shownModel, TYPED, type Fact, type HowSaid, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type AskAnswer,
   type AskedId,
@@ -326,7 +326,7 @@ export type RouteNames = { readonly program: (program: ProgramName) => string; r
 
 export const routeNamesOf = (shown: (program: ProgramName) => string, kept: (program: ProgramName) => KeptModels | null): RouteNames => ({
   program: shown,
-  model: (program, model) => kept(program)?.listed?.models.find((offer) => offer.id === model)?.name ?? String(model),
+  model: (program, model) => shownModel(kept(program)?.listed?.models ?? [], model),
 })
 
 export const routeWords = (route: Route, names: RouteNames): string => `${names.program(route.program)} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${names.model(route.program, route.model)})`}`

@@ -492,7 +492,7 @@ export const models = (options: ModelsOptions): Models => {
       limit: limitKindWords(window, reason),
       frees: found.until,
       reason,
-      then: sameAccount(heard.account, accountOf(on)) ? { kind: "held", until } : { kind: "moved", to: modelChoiceWords({ program: on.program, model: on.model }, words.program(gardenOf(tendy), on.program)) },
+      then: sameAccount(heard.account, accountOf(on)) ? { kind: "held", until } : { kind: "moved", to: modelChoiceWords({ program: on.program, model: on.model }, words.program(gardenOf(tendy), on.program), listings(gardenOf(tendy)).filter((listing) => listing.program === on.program).flatMap((listing) => listing.models)) },
     }
   }
 

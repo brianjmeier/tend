@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
-import { isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, type Goes } from "../../../../packages/protocol/src/index"
+import { isLongMessage, PROGRAMS_OWN_CHOICE, SENT_AS_FILE, shortModel, type Goes } from "../../../../packages/protocol/src/index"
 import { FileChip } from "../kit/file-chip"
 import { cx, Icon } from "../kit/icons"
 import { ProgramMark } from "../kit/program-mark"
@@ -14,7 +14,6 @@ import { attachmentLabel, pastedFiles, type Slot } from "./attachments"
 import { commandRowsOf, completeCommand, slashQueryOf, type CommandRow } from "./commands"
 import { composerCommandOf, type ComposerCommand } from "./keys"
 import { completeMention, mentionQueryOf, mentionRowsOf, type Mentionable } from "./mentions"
-import { shortModel } from "./names"
 import type { PrintLine } from "./print-line"
 
 export type BoxCommand = Extract<ComposerCommand, { readonly kind: "stash" | "history" | "effort" }>

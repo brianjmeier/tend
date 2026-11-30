@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { shortModel } from "./names"
+import { shortModel } from "./model-names"
 
 describe("a model's short name", () => {
   test("a model drops its route path and provider suffix", () => {
