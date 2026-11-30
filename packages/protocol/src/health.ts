@@ -9,7 +9,7 @@ export const BuildId = idKind<BuildId>("build's name", BUILD_GRAMMAR, (text) => 
 
 export const buildOf = (version: string, digest: string): BuildId => BuildId.spelled(`${version}+${digest}`)
 
-export const versionOfBuild = (build: BuildId): string => build.split("+")[0]!
+export const versionOfBuild = (build: string): string => build.split("+")[0]!
 
 type Version = { readonly core: readonly number[]; readonly pre: readonly (number | string)[] }
 

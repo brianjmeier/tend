@@ -1,3 +1,4 @@
+import { versionOfBuild } from "../../../../packages/protocol/src/index"
 import type { IconName } from "../kit/icons"
 
 export const UPDATE_STATE_EVENT = "tend://update-state"
@@ -277,5 +278,8 @@ export type BuildsShown = { readonly words: string; readonly restarts: boolean }
 
 export const buildsShown = (window: string, daemon: string): BuildsShown => {
   const remedy = remedyOf(window, daemon)
-  return { words: `This app runs Tend ${window}; the daemon it reached runs ${daemon}. ${REMEDY[remedy]}`, restarts: remedy === "daemonNewer" }
+  const ours = versionOfBuild(window)
+  const theirs = versionOfBuild(daemon)
+  const runs = ours === theirs ? `${theirs}, the same version as this app but another build` : theirs
+  return { words: `This app runs Tend ${ours}; the daemon it reached runs ${runs}. ${REMEDY[remedy]}`, restarts: remedy === "daemonNewer" }
 }
