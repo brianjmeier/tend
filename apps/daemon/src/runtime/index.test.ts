@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { BuildId, GARDENER, NOT_DESCRIBED, RoleId, TendyId, ToolkitId, type Answer, type Json, type ReportedGroup, isRecord } from "../../../../packages/protocol/src/index"
+import { BuildId, GARDENER, NOT_DESCRIBED, ProgramName, RoleId, TendyId, ToolkitId, type Answer, type Picked, type Json, type ReportedGroup, isRecord } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { CallName } from "../../../../packages/tend/src/ids"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
@@ -52,6 +52,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
   const starts: string[] = []
   const held: string[] = []
   const stopsAfterKeeping = new Set<string>()
+  const unheard = new Set<TendyId>()
   const faked = fakeWorld(FAKE_START)
   const world = faked.world
   const roster = fakeRoster([entry(HOME, GARDENER, null), entry(BUILDER, "builder", HOME), ...more])
@@ -77,7 +78,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     takeBack: async () => refused("unreachable", "no part is taken back in this test"),
     handedTo: () => [],
     fork: async () => refused("unreachable", "no Tendy forks in this test"),
-    homeUnheard: () => null,
+    homeUnheard: (garden) => (unheard.has(garden) ? refused("unreachable", HOME_UNHEARD_WORDS) : null),
     startIn: async () => refused("unreachable", "no start is asked through the procedure in this test"),
     start: async (by, { parent, role, brief }, _helping, _handed, _pressed, claim) => {
       starts.push(`${by.kind === "tendy" ? by.tendy : by.kind} started ${role} under ${parent}: ${brief}`)
@@ -133,7 +134,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     troubles: () => troubles,
   })
   const calls = { call: (tendy: TendyId, call: string, input: Json) => runner.call(tendy, call, input, null) }
-  return { calls, starts, runner, held, stopsAfterKeeping, clock: faked.clock, writer: opened.writer }
+  return { calls, starts, runner, held, stopsAfterKeeping, unheard, clock: faked.clock, writer: opened.writer }
 }
 
 const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.kind.kind : answer.kind)
@@ -240,6 +241,19 @@ describe("a start under a key", () => {
     const { runner, starts } = await composed("yolo", [], [], asOpened)
     const answer = await withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), (tend) => tend.startOnce("k".repeat(PART_KEY_LONGEST), "reviewer", "Look it over.", "inside", null)).catch((error: unknown) => String(error))
     expect([answer, starts]).toEqual([refused("invalid", START_KEY_TOO_LONG), []] as never)
+  })
+})
+
+const HOME_UNHEARD_WORDS = "Home cannot be heard from this machine, so what a Tendy started here would run on is not known, and nothing was started."
+
+describe("a start while this machine has never heard Home's settings", () => {
+  test("one that names no route is refused in the same words whoever asks, and one that names its route starts, for the person and a Tendy alike", async () => {
+    const { runner, starts, unheard } = await composed("yolo", [], [], asOpened)
+    unheard.add(BUILDER)
+    const asked = (route: Picked | null): Promise<readonly Answer[]> => Promise.all([runner.start({ kind: "person" }, { role: RoleId.spelled("reviewer"), parent: BUILDER, name: null, brief: "Look it over.", machine: null, route, once: null }), runner.start({ kind: "tendy", tendy: BUILDER }, { role: RoleId.spelled("reviewer"), parent: BUILDER, name: null, brief: "Look it over.", machine: null, route, once: null })])
+    const unrouted = await asked(null)
+    const routed = await asked({ program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null })
+    expect([unrouted, routed.map(kindOf), starts.length]).toEqual([[refused("unreachable", HOME_UNHEARD_WORDS), refused("unreachable", HOME_UNHEARD_WORDS)], ["done", "done"], 2])
   })
 })
 
