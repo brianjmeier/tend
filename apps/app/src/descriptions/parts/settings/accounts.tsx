@@ -17,6 +17,7 @@ import { MARK, ROW } from "../../../settings/row"
 import { ProgramMark } from "../../../kit/program-mark"
 import { RecordLine, Records, RemovePress } from "../../../kit/records"
 import { useAccounts } from "./use-accounts"
+import { OutsideLink } from "../../../transcript/outside-link"
 
 export type AccountCalls = {
   readonly list: () => Promise<readonly ProgramAccounts[] | Refused | Waits>
@@ -233,10 +234,10 @@ const useSignIn = (calls: AccountCalls, program: ProgramName, account: SignInAcc
 function PageLink({ url }: { readonly url: string }) {
   return (
     <div>
-      <a href={url} target="_blank" rel="noreferrer" className={cx(pressClass("quiet"), "no-underline")}>
+      <OutsideLink href={url} className={cx(pressClass("quiet"), "no-underline")}>
         <Icon name="external" size={14} />
         Open the sign-in page
-      </a>
+      </OutsideLink>
     </div>
   )
 }

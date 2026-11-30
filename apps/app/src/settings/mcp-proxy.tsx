@@ -16,6 +16,7 @@ import { Note } from "./note"
 import { MARK } from "./row"
 import { RecordLine, Records, RemovePress } from "../kit/records"
 import { useMcpProxyRows } from "./use-mcp-proxy-rows"
+import { OutsideLink } from "../transcript/outside-link"
 
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers")
 
@@ -83,10 +84,10 @@ function Landing({ server, started, onLanded, onCancel }: { readonly server: str
   return (
     <div className="flex flex-col gap-2 py-2 pl-[22px]" data-mcp-proxy-sign-in={server}>
       <div>
-        <a href={started.url} target="_blank" rel="noreferrer" className={cx(pressClass("quiet"), "no-underline")}>
+        <OutsideLink href={started.url} className={cx(pressClass("quiet"), "no-underline")}>
           <Icon name="external" size={14} />
           Open the sign-in page
-        </a>
+        </OutsideLink>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <input
