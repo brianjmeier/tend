@@ -187,13 +187,14 @@ const TALL_REPLIES = 14
 
 const tallThread = (page: Thread["about"]): Thread => ({
   ...spotThread("tall", page),
-  replies: Array.from({ length: TALL_REPLIES }, (_, n) => ({ from: { kind: "person" as const }, body: `Reply ${n}: the reeds by this stone grow thicker every spring, and the stone has slipped again since the frost.`, at: "2026-11-11T11:21:00.000Z" })),
+  at: "2026-11-11T11:21:00.000Z",
+  replies: Array.from({ length: TALL_REPLIES }, (_, n) => ({ from: { kind: "person" as const }, body: `Reply ${n}: the reeds by this stone grow thicker every spring, and the stone has slipped again since the frost.`, at: "2026-11-11T11:22:00.000Z" })),
 })
 
 const mossWithATallThread = (): Data => {
   const given = mossWithAWordsPage()
   const notes = fixtureBodies().find((one) => one.tendy === MOSS)!
-  return { ...given, threads: [...given.threads, tallThread({ kind: "page", page: notes.page, on: { kind: "spot", x: 50, y: 60 } })] }
+  return { ...given, threads: [...given.threads, tallThread({ kind: "page", page: notes.page, on: { kind: "spot", x: 50, y: 8 } })] }
 }
 
 const SPOTS: Scene = { name: "Moss's garden, a words page with two comments close together", into: { kind: "garden", tendy: MOSS }, data: mossWithAWordsPage(), bodies: bodiesWithAWordsPage(), seen: [MOSS], handled: false }
