@@ -3779,6 +3779,16 @@ describe("a start sends the brief as the Tendy's first words", () => {
     ])
   })
 
+  test("a start under a parent on the other machine names that parent in its first words, never its id", async () => {
+    const lead: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null}
+    const setup = { ...worktreeSetup(), machine: "devbox" as MachineId, elsewhere: [lead] }
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, lead.id, REMOTE)
+    startedTendy(await b.roster.start({ name: null, role: BUILDER, parent: lead.id, brief: "", machine: "devbox", route: null }, PERSON, null, []))
+    await b.stop()
+    expect(b.program.launches().map((plan) => plan.guidance.items.filter((item) => item.includes("You stand in")).map((item) => item.includes("You stand in Sorrel's garden.")))).toEqual([[true]])
+  })
+
   test("only a role that holds files.give is told to give the person files", async () => {
     const registry = changed(REGISTRY, REVIEWER, (role) => ({ ...role, tools: role.tools.filter((tool) => tool !== "files.give") }))
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry })
