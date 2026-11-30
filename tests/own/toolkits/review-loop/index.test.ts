@@ -104,7 +104,7 @@ describe("review-loop.start, the one call the head of a garden makes", () => {
     const again = await lead.call("review-loop.start", { brief: "Build the shelf.", key: "shelf" })
     const other = await lead.call("review-loop.start", { brief: "Build the shelf.", key: "second shelf" })
     const changed = await lead.call("review-loop.start", { brief: "Build the lamp.", key: "shelf" })
-    expect([again, startedOf(other) === startedOf(first), builders(), kindOf(changed).startsWith(`invalid: shelf already started ${startedOf(first)}`)]).toEqual([first, false, 2, true] as never)
+    expect([again, startedOf(other) === startedOf(first), builders(), kindOf(changed).startsWith("invalid: the key shelf already stands for another start")]).toEqual([first, false, 2, true] as never)
   })
 
   test("the head of the garden takes one turn, the one that starts the loop: no letter or role change after it names the head, nothing mails it or asks it, and a Builder that answers its last letter wakes no Tendy", async () => {

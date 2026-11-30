@@ -218,7 +218,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
     const second = await look(3)
     const whyFailed = (outcome: Outcome | null): string => (outcome?.kind === "failed" ? outcome.refusal.why : String(outcome?.kind))
     expect([taken.kind, whyOf(await pushed()), advisors().length, proposing(advisors()[0]!.tendy), first?.kind, second?.kind]).toEqual(["done", HELD, 1, [], "failed", "failed"] as never)
-    expect(whyFailed(first)).toStartWith(`the push of ${LINK} stays held, and its advisor did not start under the key advisor for ${LINK}: advisor for ${LINK} already started ${advisors()[0]!.tendy}`)
+    expect(whyFailed(first)).toStartWith(`the push of ${LINK} stays held, and its advisor did not start under the key advisor for ${LINK}: the key advisor for ${LINK} already stands for another start`)
   })
 
   test("a Fixer in a garden that does not carry step-back is never refused and gets no advisor, however many commits drew a blocking review", async () => {
