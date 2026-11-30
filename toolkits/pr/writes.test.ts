@@ -15,19 +15,21 @@ const COMMENTS = `${REST}/issues/1/comments`
 
 type Script = (g: Garden) => void
 
-type Write = { readonly name: string; readonly input: Json; readonly reads: boolean; readonly method: "POST" | "PATCH"; readonly url: string }
+type Write = { readonly name: string; readonly input: Json; readonly reads: boolean; readonly method: "POST" | "PATCH"; readonly url: string; readonly by: "fixer" | "person" }
 
 const WRITES: readonly Write[] = [
-  { name: "pr.edit", input: { ...ONE, title: "Teach the kettle to sing" }, reads: false, method: "PATCH", url: PULL },
-  { name: "pr.reply", input: { ...ONE, replies: [{ body: "Thanks" }] }, reads: true, method: "POST", url: COMMENTS },
-  { name: "pr.resolve", input: { ...ONE, threads: ["T1"] }, reads: true, method: "POST", url: GRAPHQL_URL },
-  { name: "pr.review", input: { ...ONE, verdict: "approve" }, reads: false, method: "POST", url: `${PULL}/reviews` },
-  { name: "pr.close", input: ONE, reads: false, method: "PATCH", url: PULL },
-  { name: "pr.dismiss", input: { ...ONE, review: "R1", message: "Stale" }, reads: true, method: "POST", url: GRAPHQL_URL },
-  { name: "pr.progress", input: { ...ONE, line: "reading the diff" }, reads: true, method: "POST", url: COMMENTS },
+  { name: "pr.edit", input: { ...ONE, title: "Teach the kettle to sing" }, reads: false, method: "PATCH", url: PULL, by: "fixer" },
+  { name: "pr.reply", input: { ...ONE, replies: [{ body: "Thanks" }] }, reads: true, method: "POST", url: COMMENTS, by: "fixer" },
+  { name: "pr.resolve", input: { ...ONE, threads: ["T1"] }, reads: true, method: "POST", url: GRAPHQL_URL, by: "fixer" },
+  { name: "pr.review", input: { ...ONE, verdict: "approve" }, reads: false, method: "POST", url: `${PULL}/reviews`, by: "fixer" },
+  { name: "pr.close", input: ONE, reads: false, method: "PATCH", url: PULL, by: "person" },
+  { name: "pr.dismiss", input: { ...ONE, review: "R1", message: "Stale" }, reads: true, method: "POST", url: GRAPHQL_URL, by: "fixer" },
+  { name: "pr.progress", input: { ...ONE, line: "reading the diff" }, reads: true, method: "POST", url: COMMENTS, by: "fixer" },
 ]
 
 const asFixer = (g: Garden, name: string, input: Json) => call(g.wear("fixer"), name, input)
+
+const asWriter = (g: Garden, write: Write) => (write.by === "person" ? call(g.press(g.home), write.name, write.input) : asFixer(g, write.name, write.input))
 
 const broken = status(500, [], "")
 
@@ -40,13 +42,13 @@ describe("every write", () => {
     test(`${write.name}: a GitHub fault is refused unreachable in the client's words`, async () => {
       const g = planted("t0ken")
       brokenAt(write)(g)
-      const answered = await asFixer(g, write.name, write.input)
+      const answered = await asWriter(g, write)
       expect([kindOf(answered), why(answered)]).toEqual(["unreachable", "GitHub answered HTTP 500"])
     })
 
     test(`${write.name}: a missing token is refused invalid, naming the secret, and nothing is sent`, async () => {
       const g = planted(null)
-      const answered = await asFixer(g, write.name, write.input)
+      const answered = await asWriter(g, write)
       expect([kindOf(answered), why(answered)]).toEqual(["invalid", "github.token is not given yet: set the GitHub token in settings"])
       expect(g.world.http.sent()).toEqual([])
     })
@@ -54,7 +56,7 @@ describe("every write", () => {
     test(`${write.name}: a pull request that does not exist is refused gone`, async () => {
       const g = planted("t0ken")
       goneAt(write)(g)
-      const answered = await asFixer(g, write.name, write.input)
+      const answered = await asWriter(g, write)
       expect([kindOf(answered), why(answered)]).toEqual(["gone", "o/r has no pull request #1"])
     })
   })
@@ -206,11 +208,13 @@ describe("pr.dismiss", () => {
 })
 
 describe("pr.close", () => {
-  test("closes the pull request, then posts its comment", async () => {
+  test("its holder closes the pull request, then posts its comment", async () => {
     const g = planted("t0ken")
     g.world.http.respond("PATCH", PULL, ok({ html_url: "https://github.com/o/r/pull/1" }))
     g.world.http.respond("POST", COMMENTS, ok({ id: 9, html_url: "https://github.com/o/r/pull/1#c9" }))
-    expect(doneOf(await asFixer(g, "pr.close", { ...ONE, comment: "Superseded by #2." }))).toEqual({ closed: true, url: "https://github.com/o/r/pull/1", comment: "https://github.com/o/r/pull/1#c9" })
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    expect(doneOf(await call(fixer, "pr.close", { ...ONE, comment: "Superseded by #2." }))).toEqual({ closed: true, url: "https://github.com/o/r/pull/1", comment: "https://github.com/o/r/pull/1#c9" })
     expect(writesSent(g)).toEqual([
       { method: "PATCH", url: PULL, body: { state: "closed" } },
       { method: "POST", url: COMMENTS, body: { body: "Superseded by #2." } },

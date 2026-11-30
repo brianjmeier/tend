@@ -3,7 +3,7 @@ import { defineRole, defineToolkit, doneAll, type Answer, type GatedCall, type J
 import { garden, type Garden } from "tend/testing"
 
 import { answer, detailOf, handFacts, head, kindOf, ok, pull, startOf, status, TEND, why, type Pull } from "../github/fixtures"
-import { allSent, doneOf, graphqlOk, lostAnswer, ONE } from "./fixtures"
+import { allSent, doneOf, graphqlOk, lostAnswer, ONE, writesSent } from "./fixtures"
 import pr from "./index"
 import github from "../github/index"
 
@@ -19,6 +19,8 @@ const CALLS = Object.keys(pr.tools).map((name) => `pr.${name}`)
 
 const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
+const WORDED: readonly string[] = ["pr.liftGate", "pr.close", "pr.merge"]
+
 const onWords = defineToolkit({
   id: "words-safety",
   name: "Words safety",
@@ -33,7 +35,7 @@ const onWords = defineToolkit({
     supervisors: [
       {
         id: "person-said",
-        when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && call.gated.call === "pr.liftGate" ? call : null),
+        when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && WORDED.includes(call.gated.call) ? call : null),
         then: async (_tend: Tend, call: GatedCall) => ({ kind: "allow" as const, reason: "the person said so", words: call.caller.who.kind === "tendy" ? { kind: "typed" as const, tendy: call.caller.who.tendy, quote: "lift the preview gate on #1" } : null }),
       },
     ],
@@ -531,6 +533,67 @@ describe("gates a Tendy sets (39699bf6d, 2d029d9d8)", () => {
       gates: [{ name: "preview", until: "its deploy check passes at the head", setBy: "the person", at: "2026-01-05T09:00:00.000Z", releases: "its deploy check passing at the head, or the person's pr.liftGate" }],
       held: { by: "the person", at: "2026-01-05T09:00:00.000Z", releases: "the person's own pr.merge press" },
     })
+  })
+})
+
+describe("who closes a pull request (AFTER-126)", () => {
+  const CLOSE = `${REST}/pulls/1`
+  const closed = (g: Garden): void => g.world.http.respond("PATCH", CLOSE, ok({ html_url: "https://github.com/o/r/pull/1" }))
+  const closeAs = (tend: Tend): Promise<Answer> => call(tend, "pr.close", ONE)
+  const kept = async (g: Garden): Promise<readonly string[]> => (await g.keys("pr")).filter((key) => key.startsWith("pr:"))
+
+  test("its holder closes it; then its record is forgotten and nobody holds it, its claim gone too", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    await call(fixer, "pr.claim", { ...ONE, minutes: 30 })
+    closed(g)
+    expect(doneOf(await closeAs(fixer))).toEqual({ closed: true, url: "https://github.com/o/r/pull/1", comment: null })
+    expect([allSent(g).map((sent) => [sent.method, sent.url]), doneOf(await call(fixer, "pr.held", {})).held, await kept(g)]).toEqual([[["PATCH", CLOSE]], [], []] as never)
+  })
+
+  test("a Tendy that does not hold it is refused in words naming its holder and how to ask, or saying nobody holds it, and GitHub is not called", async () => {
+    const { g } = planted()
+    const holder = g.wear("fixer")
+    const other = g.wear("fixer")
+    const unheld = await closeAs(other)
+    await call(holder, "pr.take", ONE)
+    const held = await closeAs(other)
+    expect([[kindOf(unheld), why(unheld)], [kindOf(held), why(held)], g.world.http.sent()]).toEqual([
+      ["denied", "nobody holds o/r#1, and only its holder, the person, or a call on the person's own words closes it: hold it first with pr.take, or ask the person with messages.ask"],
+      ["denied", `o/r#1 is held by ${nameOf(holder)}, and only its holder, the person, or a call on the person's own words closes it: ask ${nameOf(holder)} with messages.mail, or the person with messages.ask`],
+      [],
+    ] as never)
+  })
+
+  test("the person's press closes it, and so does a Tendy's call on the person's own words", async () => {
+    const { g } = planted()
+    closed(g)
+    const pressed = await closeAs(g.press(g.home))
+    const words = plantedWith([onWords]).g
+    closed(words)
+    const worded = await closeAs(words.wear("fixer"))
+    expect([pressed.kind, worded.kind, writesSent(g).length, writesSent(words).length]).toEqual(["done", "done", 1, 1])
+  })
+
+  test("its holder is refused a close while the person's Draft press holds it or a named gate stands, in the words a merge is refused, and nothing is sent", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    shows(g, DRAFT)
+    await call(g.press(g.home), "pr.draft", ONE)
+    const drafted = await closeAs(fixer)
+    const gated = plantedWith([]).g
+    const gater = gated.wear("fixer")
+    await call(gater, "pr.take", ONE)
+    await call(gater, "pr.setGate", { ...ONE, name: "preview", until: { check: "deploy" } })
+    const gatedClose = await closeAs(gater)
+    expect([[kindOf(drafted), why(drafted)], [kindOf(gatedClose), why(gatedClose)], writesSent(g), gated.world.http.sent()]).toEqual([
+      ["denied", "the person holds #1: their Draft press keeps it from merging or leaving draft until their own Merge press"],
+      ["denied", "#1 is gated by preview (until its deploy check passes): it stays a draft with auto-merge off, and it does not merge, until then. The person can lift the gate with pr.liftGate"],
+      [],
+      [],
+    ] as never)
   })
 })
 
