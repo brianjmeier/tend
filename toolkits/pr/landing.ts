@@ -312,6 +312,8 @@ const holding = async (tend: Tend, ref: PrRef, held: number | null): Promise<str
 const forgotten = (now: PrRecord): PrRecord => ({ ...now, rules: null, gates: [], held: null, nudged: null, nudgeRefused: null, verdicts: [], bar: null })
 
 export const merge = async (tend: Tend, ref: PrRef, how: MergeHow): Promise<Wrote> => {
+  const who = await actRefusal(tend, ref, "merges")
+  if (who !== null) return who
   const github = client(tend)
   const press = await pressing(tend, github, ref)
   if (press.kind === "refused") return press
