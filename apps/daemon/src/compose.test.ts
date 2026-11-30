@@ -5095,6 +5095,40 @@ export default defineToolkit({
     expect(home).toEqual({ parts: before.parts, settings: before.settings, farParts: [], words: [...before.words, "hello Home, now on devbox"] })
     expect(pair.reports).toEqual([])
   })
+
+  const refusalOfBody = (body: Json): readonly [string, string] => {
+    const answer = decoded(answerCodec, body)
+    return answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why] : [answer.kind, ""]
+  }
+
+  test("a move of Home is refused in whole words, and Home stays where it runs: while Home is in a turn, in a Tendy's hand, from a machine the person does not sit at, to a machine Tend does not link or that does not answer, and to the machine Home already runs on", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    const rootToken = await rootSpoken(pair, root)
+    await homeIdle(pair.home, root)
+    pair.home.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }])
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "take your time", id: sayOf("take your time"), goes: "now", files: [] })
+    await until(() => linesOf(pair.home), (lines) => lines.find((one) => one.id === root)?.state.kind === "working")
+    const inTurn = refusalOfBody((await rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" })).body)
+    pair.home.program.carryOn()
+    await homeIdle(pair.home, root)
+    const byTendy = await rpc(pair.home, "tendies.moveHome", rootToken, { machine: "devbox" })
+    const fromDevbox = refusalOfBody((await rpc(pair.far(), "tendies.moveHome", pair.far().app, { machine: "devbox" })).body)
+    const unlinked = refusalOfBody((await rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "elsewhere" })).body)
+    const there = refusalOfBody((await rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "local" })).body)
+    await cutOff(pair)
+    const silent = refusalOfBody((await rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" })).body)
+    const roots = await rootsOn(pair.home)
+    const parts = await partsOf(pair.home)
+    await pair.stop()
+    expect(inTurn).toEqual(["invalid", "Home is in a turn, so it was not moved: wait for the turn to end, or stop it, then move Home."])
+    expect([byTendy.status, errorOf(byTendy.body).why]).toEqual([401, "tendies.moveHome is the app's to call, with its own credential"])
+    expect(fromDevbox).toEqual(["machine", "devbox sent a move of Home in the person's hand, and a move is the person's only when the machine they sit at relays it from their window: nothing was moved"])
+    expect(unlinked).toEqual(["unknown", "Tend links no machine elsewhere, so Home stays on local."])
+    expect(there).toEqual(["invalid", "Home already runs on local, so there is nothing to move."])
+    expect(silent).toEqual(["unreachable", "devbox does not answer, so Home stays on local: move it once devbox is connected again."])
+    expect([roots, parts.includes(`roster/tendies/${root}`), parts.includes("roster/handing")]).toEqual([[[root, "local"]], true, false])
+  })
 })
 
 const KEEPER = `import { defineRole } from "tend"
