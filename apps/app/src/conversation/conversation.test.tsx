@@ -800,6 +800,16 @@ describe("the conversation region", () => {
     expect(await body().findByRole("button", { name: "Choose the program and model." })).toBeDefined()
   })
 
+  test("after a move the press draws the model the next message runs on, read from the hosting the move changed", async () => {
+    const hosted: { current: TendyHosting } = { current: HOSTING }
+    const { show } = talking({ "tendies.hosting": () => answered(hosted.current) }, REED, fixture(), [])
+    const drawn = (press: HTMLElement): readonly (string | null)[] => [press.querySelector("[data-route-model]")?.textContent ?? null, press.querySelector("[data-route-effort]")?.textContent ?? null]
+    expect(drawn(await body().findByRole("button", { name: "Choose the program and model. Runs on claude-code · Claude Opus 5 · high." }))).toEqual(["Claude Opus 5", "high"])
+    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), model: "moonshot/Kimi K3", effort: null } }
+    show(fixture())
+    expect(drawn(await body().findByRole("button", { name: "Choose the program and model. Runs on work-pi · Kimi K3." }))).toEqual(["Kimi K3", null])
+  })
+
   test("a hosting that was never read says under the press that the program could not be read, and why, and says nothing else", async () => {
     const { notices } = talking({ "tendies.hosting": () => failed(410, "gone", "Thistle has ended") }, REED, fixture(), [])
     const press = await body().findByRole("button", { name: "Choose the program and model. Runs on an unknown program." })

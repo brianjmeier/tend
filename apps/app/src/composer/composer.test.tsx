@@ -97,6 +97,12 @@ describe("the composer box", () => {
     expect([(await view.findByRole("tooltip")).textContent, press.hasAttribute("title")]).toEqual(["Choose the program and model. Runs on pi-stand-in · plain.", false])
   })
 
+  test("the box around the field is a rounded field with a line all round, the same radius and line as the kit's fields", () => {
+    const { view } = composing(false)
+    const box = view.container.querySelector("[data-composer] textarea")!.parentElement!
+    expect(["rounded-press", "border", "border-line-strong", "border-t"].map((name) => box.classList.contains(name))).toEqual([true, true, true, false])
+  })
+
   test("a composing ⏎ is left to the IME", () => {
     const { sent, field } = composing(false)
     fireEvent.change(field, { target: { value: "にほん" } })
@@ -128,16 +134,42 @@ describe("the composer box", () => {
     expect(gardened).toEqual(["tend", "start"])
   })
 
-  test("the route press names the program, the short model and the effort; with no route it asks for a program, and a route with no model names the program's own choice", () => {
+  const drawn = (press: HTMLElement): readonly (string | null)[] => [press.querySelector("[data-route-model]")?.textContent ?? null, press.querySelector("[data-route-effort]")?.textContent ?? null]
+
+  test("the route press draws the short model and, in the muted colour, the effort; its name and tip keep the whole sentence with the program", () => {
     const { view } = composing(false, chosen({ program: "work-pi", model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", kind: "pi" }))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · Claude Opus 5 · high." })
-    expect([press.textContent, press.getAttribute("title"), press.querySelector("svg") !== null]).toEqual(["", null, true])
+    expect([drawn(press), press.querySelector("[data-route-effort]")!.classList.contains("text-muted"), press.getAttribute("title"), press.querySelector("svg") !== null]).toEqual([["Claude Opus 5", "high"], true, null, true])
+  })
+
+  test("a route with a model and no effort draws the model alone", () => {
+    const { view } = composing(false, chosen({ program: "work-pi", model: "lab/Kimi K3", effort: null, kind: "pi" }))
+    expect(drawn(view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · Kimi K3." }))).toEqual(["Kimi K3", null])
+  })
+
+  test("a route with no model of its own draws the program's own choice, and a press with no route draws no words", () => {
+    const own = composing(false, chosen({ program: "work-pi", model: null, effort: null, kind: "pi" }))
+    expect(drawn(own.view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the program's own choice." }))).toEqual(["the program's own choice", null])
     cleanup()
     const bare = composing(false)
     expect(bare.view.getByRole("button", { name: "Choose the program and model." }).textContent).toBe("")
+  })
+
+  test("a route still being read draws that it is reading, and one that could not be read draws no words, for the line under it says why", () => {
+    const reading = composing(false, { kind: "reading" })
+    expect(drawn(reading.view.getByRole("button", { name: "Choose the program and model. Reading the program…" }))).toEqual(["Reading…", null])
     cleanup()
-    const own = composing(false, chosen({ program: "work-pi", model: null, effort: null, kind: "pi" }))
-    expect(own.view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the program's own choice." }).textContent).toBe("")
+    const unread = composing(false, { kind: "unread", why: "Thistle has ended." })
+    expect(unread.view.getByRole("button", { name: "Choose the program and model. Runs on an unknown program." }).textContent).toBe("")
+  })
+
+  test("a long model name is cut with an ellipsis inside the press, which may shrink, so the row never wraps or pushes Send out; the tip carries it whole", async () => {
+    const { view } = composing(false, chosen({ program: "work-pi", model: "lab/A Very Long Model Name That Goes On And On", effort: "high", kind: "pi" }))
+    const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · A Very Long Model Name That Goes On And On · high." })
+    const model = press.querySelector("[data-route-model]")!
+    expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), model.classList.contains("max-w-36"), press.querySelector("[data-route-effort]")!.classList.contains("flex-none")]).toEqual([false, true, true, true, true])
+    fireEvent.focus(press)
+    expect((await view.findByRole("tooltip")).textContent).toBe("Choose the program and model. Runs on work-pi · A Very Long Model Name That Goes On And On · high.")
   })
 
   test("a program not read again keeps its press and says why in a line under it; one never read says why there too; neither says it again in a hover title", () => {

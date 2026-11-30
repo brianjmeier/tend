@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import ts from "typescript"
 
-import { BOX_FOCUS_RING, FOCUS_RING } from "./primitives"
+import { BOX_FOCUS_RING } from "./primitives"
 
 const SOURCE = new URL("../", import.meta.url).pathname
 
@@ -76,8 +76,15 @@ const fields = async (): Promise<readonly Field[]> => {
   return texts.flatMap(([path, text]) => fieldsIn(path, text, shared))
 }
 
-test("a box draws the one focus ring the kit's fields draw, on the box, for its field's keyboard and pointer focus alike", () => {
-  expect(BOX_FOCUS_RING).toBe(FOCUS_RING.replaceAll("focus-visible:", "has-[:is(input,textarea):focus-visible]:").replace("outline-offset-0", "-outline-offset-2"))
+test("a box shows its field's focus by its own one-pixel line turning the accent colour, following its corners, with no outline of its own", () => {
+  expect(BOX_FOCUS_RING).toBe("has-[:is(input,textarea):focus-visible]:border-accent")
+})
+
+test("every box that shows its field's focus draws a line for it to colour", async () => {
+  const paths = [...new Bun.Glob("**/*.tsx").scanSync(SOURCE)].filter((path) => !path.includes(".test."))
+  const texts = await Promise.all(paths.map(async (path) => [path, await Bun.file(`${SOURCE}${path}`).text()] as const))
+  const boxes = texts.flatMap(([path, text]) => text.split("\n").filter((line) => /cx\([^)]*BOX_FOCUS_RING/.test(line)).map((line) => [path, /\bborder(-[trblxy])?\b(?!-)/.test(line)] as const))
+  expect(boxes.filter(([, lined]) => !lined).map(([path]) => path)).toEqual([])
 })
 
 test("no field that draws its own focus ring turns its outline off, for the ring takes its style from where outline-none writes none", async () => {
