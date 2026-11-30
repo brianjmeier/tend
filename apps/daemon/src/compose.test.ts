@@ -59,7 +59,7 @@ import { cutOffWords } from "./machines/applied"
 import { notWritten } from "./machines/route"
 import { PLANT_NAMES } from "./tendies/names"
 import { skillDescription } from "../../../packages/tend/src/role"
-import { FAR_HOME } from "./tendies/home-move"
+import { FAR_HOME, homeUnreadWords } from "./tendies/home-move"
 
 
 const BOARD_KIT = resolve(import.meta.dir, "../../../toolkits/board/index.ts")
@@ -5155,6 +5155,128 @@ export default defineToolkit({
       { kind: "answered", value: { kind: "refused", why: "the part settings/machine is not one of Home's, so devbox took no Home" } },
     ])
     expect([roots, existsSync(join(daemon.under, "climbed.txt")), existsSync(join(daemon.under, "conversations", root))]).toEqual([[[root, "local"]], false, false])
+  })
+
+  const holdsHome = async (daemon: Daemon, root: TendyId): Promise<readonly boolean[]> => {
+    const parts = await partsOf(daemon)
+    return [parts.includes(`roster/tendies/${root}`), parts.includes("roster/handing")]
+  }
+
+  const homeOnly = (pair: Severable, home: Daemon, machine: string): Promise<readonly (readonly (readonly [TendyId, string])[])[]> =>
+    leapedUntil(pair.clock, async () => [await rootsOn(home), await rootsOn(pair.far())], (seen) => seen.every((one) => one.length === 1 && one[0]![1] === machine))
+
+  const STOPPED_BEFORE_SENDING = "the daemon stopped before it sent Home"
+
+  const farAgain = async (pair: Severable, was: Daemon): Promise<Daemon> => {
+    const far = await until(async () => pair.far(), (seen) => seen !== was)
+    await until(() => linesOf(far).catch(() => null), (lines) => lines !== null)
+    return far
+  }
+
+  const readsFailing = (failing: () => boolean) => (world: World, machine: ThisMachine): World => {
+    if (machine.kind !== "dialing") return world
+    const read = async (path: string): Promise<Uint8Array> => {
+      if (failing() && path.includes("/conversations/")) throw new Error(STOPPED_BEFORE_SENDING)
+      return world.files.read(path)
+    }
+    return { ...world, files: { ...world.files, read } }
+  }
+
+  test("the machine Home runs on stops after it marked Home as moving and before it sent it: started again it sends Home on, devbox takes it, and Home runs on devbox alone with its settings and its conversation's text; pressed again, the move is refused as already done", async () => {
+    let failing = false
+    shaping.world = readsFailing(() => failing)
+    try {
+      const pair = await rootPair()
+      const root = await homeOf(pair.home)
+      await rootSpoken(pair, root)
+      await homeIdle(pair.home, root)
+      const settings = await homeSettingsOf(pair.home)
+      const words = personWords(await rowsOf(pair.home, root))
+      failing = true
+      const pressed = await rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" })
+      const stopped = [await holdsHome(pair.home, root), await holdsHome(pair.far(), root)]
+      failing = false
+      const was = pair.far()
+      const home = await pair.restartHome()
+      const far = await farAgain(pair, was)
+      const roots = await homeOnly(pair, home, "devbox")
+      const after = [await holdsHome(home, root), await holdsHome(far, root)]
+      const there = { settings: await homeSettingsOf(far), words: personWords(await rowsOf(far, root)) }
+      const again = refusalOfBody((await rpc(home, "tendies.moveHome", home.app, { machine: "devbox" })).body)
+      await home.stop()
+      await pair.stopFar()
+      expect([pressed.body, stopped]).toEqual([{ kind: "queued", condition: { waitsFor: homeUnreadWords("devbox", "local"), on: { kind: "delivery" } } }, [[true, true], [false, false]]])
+      expect([roots, after]).toEqual([[[[root, "devbox"]], [[root, "devbox"]]], [[false, false], [true, false]]])
+      expect(there).toEqual({ settings, words })
+      expect(again).toEqual(["invalid", "Home already runs on devbox, so there is nothing to move."])
+    } finally {
+      shaping.world = (world) => world
+    }
+  })
+
+  test("the machine Home runs on stops after devbox wrote Home and before it heard so: both hold Home's record until it is started again and asks devbox once more, devbox answers that it holds it, and only then the first machine drops its own; Home runs on devbox alone with its settings and its conversation's text", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await rootSpoken(pair, root)
+    await homeIdle(pair.home, root)
+    const settings = await homeSettingsOf(pair.home)
+    const words = personWords(await rowsOf(pair.home, root))
+    pair.stall()
+    const pressing = rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" }).catch(() => null)
+    await until(async () => (await holdsHome(pair.far(), root))[0], (held) => held === true)
+    const was = pair.far()
+    const home = await pair.restartHome()
+    await pressing
+    const both = [await holdsHome(home, root), await holdsHome(was, root)]
+    pair.mend()
+    const far = await farAgain(pair, was)
+    const roots = await homeOnly(pair, home, "devbox")
+    const after = [await holdsHome(home, root), await holdsHome(far, root)]
+    const there = { settings: await homeSettingsOf(far), words: personWords(await rowsOf(far, root)) }
+    await home.stop()
+    await pair.stopFar()
+    expect(both).toEqual([[true, true], [true, false]])
+    expect([roots, after]).toEqual([[[[root, "devbox"]], [[root, "devbox"]]], [[false, false], [true, false]]])
+    expect(there).toEqual({ settings, words })
+  })
+
+  test("devbox stops after it wrote Home and before its answer was heard: started again it holds Home, the first machine asks once more, hears that devbox holds it, and drops its own; Home runs on devbox alone", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await rootSpoken(pair, root)
+    await homeIdle(pair.home, root)
+    const words = personWords(await rowsOf(pair.home, root))
+    pair.stall()
+    const pressing = rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" }).catch(() => null)
+    await until(async () => (await holdsHome(pair.far(), root))[0], (held) => held === true)
+    const far = await pair.restartFar()
+    pair.mend()
+    await pressing
+    const roots = await homeOnly(pair, pair.home, "devbox")
+    const after = [await holdsHome(pair.home, root), await holdsHome(far, root)]
+    const there = personWords(await rowsOf(far, root))
+    await pair.stop()
+    expect([roots, after, there]).toEqual([[[[root, "devbox"]], [[root, "devbox"]]], [[false, false], [true, false]], words])
+  })
+
+  test("after the first machine dropped Home, both daemons stopped and started again hold one Home, on devbox, with its settings and its conversation's text", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await rootSpoken(pair, root)
+    await homeIdle(pair.home, root)
+    const settings = await homeSettingsOf(pair.home)
+    const words = personWords(await rowsOf(pair.home, root))
+    const moved = await movedTo(pair.home, "devbox")
+    const was = await pair.restartFar()
+    const home = await pair.restartHome()
+    const far = await farAgain(pair, was)
+    const roots = await homeOnly(pair, home, "devbox")
+    const after = [await holdsHome(home, root), await holdsHome(far, root)]
+    const there = { settings: await homeSettingsOf(far), words: personWords(await rowsOf(far, root)) }
+    await home.stop()
+    await pair.stopFar()
+    expect([moved.kind, roots, after]).toEqual(["done", [[[root, "devbox"]], [[root, "devbox"]]], [[false, false], [true, false]]])
+    expect(there).toEqual({ settings, words })
   })
 })
 
