@@ -30,7 +30,7 @@ const choiceKind = (choice: RouteChoice | null, picks: Picks): string | null => 
 
 const routeOf = (choice: RouteChoice | null): Picked | null => (choice !== null && choice.kind === "picked" ? choice.picked : null)
 
-const listed = (missing: readonly string[]): string => (missing.length === 1 ? missing.join("") : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`)
+const listed = (missing: readonly string[]): string => (missing.length === 1 ? missing[0]! : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`)
 
 const programsWait = (picks: Picks): string | null => {
   if (picks.kind === "reading") return "Start waits while the programs are read."
