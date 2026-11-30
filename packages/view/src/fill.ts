@@ -264,9 +264,9 @@ const drawnLineOf = (maker: string | null, ended: boolean, at: At | null, now: n
 
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 
-export const stateWordsOf = (tendy: Tendy, now: number): { readonly word: string; readonly age: readonly string[] } => {
+export const stateWordsOf = (tendy: Tendy, since: At, now: number): { readonly word: string; readonly age: readonly string[] } => {
   const face = faceOf(tendy.state)
-  return { word: capital(face.word), age: face.dot === "stall" ? [] : [ageOf(tendy.activeAt, now)] }
+  return { word: capital(face.word), age: face.dot === "stall" ? [] : [ageOf(since, now)] }
 }
 
 export const listWaits = (list: ListView): number => list.items.filter((item) => item.tone === "waits").length
@@ -310,7 +310,7 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
     childrenOf(owner.id),
   )
 
-  const words = stateWordsOf(owner, now)
+  const words = stateWordsOf(owner, owner.activeAt, now)
   const state = [words.word, ...words.age, inside === 0 ? "" : tendiesWords(inside), heard ?? ""].filter(isWords).join(" · ")
   return { header, details: { tendy: owner.id, state, standing: standingOf(owner.standing, now) }, running, holds }
 }
