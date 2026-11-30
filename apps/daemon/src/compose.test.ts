@@ -2698,7 +2698,7 @@ const listingsLetGo = (holding: ListingsHeld): void => {
 
 const CALL_BACK_ASKED = `"procedure":"${FAR_HOME_BACK}"`
 
-const listingHeldIn = (channel: Channel, holding: ListingsHeld, asked: string = LISTING_ASKED): Channel => {
+const listingHeldIn = (channel: Channel, holding: ListingsHeld, asked: string): Channel => {
   const decoder = new TextDecoder()
   const encoder = new TextEncoder()
   let partial = ""
@@ -2760,7 +2760,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
       const opened = await socketPipe(installUnder(farUnder).linkSocket).open(machine, lane, signal)
       if (opened.kind !== "opened") return opened
       lanes.add(opened.channel)
-      return { kind: "opened", channel: olderIn(listingHeldIn(listingHeldIn(heardUnlessStalled(opened.channel), holding), callBacks, CALL_BACK_ASKED), () => older) }
+      return { kind: "opened", channel: olderIn(listingHeldIn(listingHeldIn(heardUnlessStalled(opened.channel), holding, LISTING_ASKED), callBacks, CALL_BACK_ASKED), () => older) }
     },
     run: async (_machine, script) => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
@@ -10291,7 +10291,7 @@ const linkedThree = async (code: string, build: (under: string) => Build): Promi
     hand: async () => ({ kind: "unreachable" }),
     open: async (machine, lane, signal) => {
       const opened = await socketPipe(installUnder(underOf(machine)).linkSocket).open(machine, lane, signal)
-      return opened.kind === "opened" ? { kind: "opened", channel: listingHeldIn(quietWhileStalled(machine, opened.channel), holding) } : opened
+      return opened.kind === "opened" ? { kind: "opened", channel: listingHeldIn(quietWhileStalled(machine, opened.channel), holding, LISTING_ASKED) } : opened
     },
     run: async (machine, script) => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
