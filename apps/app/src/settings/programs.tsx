@@ -59,10 +59,10 @@ function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { 
     <RecordLine busy={false}
       marks={{ "data-program": name }}
       title={
-        <>
+        <span className="flex min-w-0 items-center gap-2">
           <ProgramMark kind={kind} size={14} />
-          <span className="font-medium">{shown ?? READING_NAME}</span>
-        </>
+          <span className="min-w-0 break-words font-medium">{shown ?? READING_NAME}</span>
+        </span>
       }
       from={at === null ? words : null}
       ends={

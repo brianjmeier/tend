@@ -12,7 +12,7 @@ export function RecordLine({ marks, title, from, ends, under, busy }: { readonly
   return (
     <li data-list-item="" {...marks} aria-busy={busy} className="border-b border-line pl-3">
       <div className={LINE}>
-        <span data-record-title="" className="flex min-w-0 flex-1 flex-wrap items-center gap-2 break-words">{title}</span>
+        <span data-record-title="" className="flex min-w-[180px] flex-1 flex-wrap items-center gap-2 break-words">{title}</span>
         {from === null ? null : <Marked from={from}>{null}</Marked>}
         {ends}
       </div>
