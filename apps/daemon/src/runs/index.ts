@@ -3,7 +3,7 @@ import { programOf, type Adapters } from "../../../../packages/programs/src/adap
 import { chosenEntry, type Here, type ProgramEntry } from "../../../../packages/programs/src/entries"
 import { gated, programToolsRefusal, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits, type Opening } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
-import { skillText } from "../../../../packages/tend/src/role"
+import { skillDescription, skillText } from "../../../../packages/tend/src/role"
 import { nowAt, tokenOf, type World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
 import { ownTask, type Report } from "../scope/task"
@@ -143,7 +143,7 @@ export const runs = (options: RunsOptions): Runs => {
   const planFor = async (run: RunId, launching: Launching, programTools: ProgramTools, token: string, program: Program, resume: LaunchPlan["resume"]): Promise<LaunchPlan> => {
     const cwd = launching.worktree ?? `${under}/work/${launching.tendy}`
     if (launching.worktree === null) await world.files.createDirAll(cwd)
-    const guidance = tendGuidance({ tools: launching.tools, opening: openingOf(launching.skills, programTools) })
+    const guidance = tendGuidance({ tools: launching.tools, opening: openingOf(launching.skills, programTools), skills: programTools === "none" ? [] : launching.skills.filter((skill) => !isOpening(skill)).map((skill) => ({ name: String(skill.name), description: skillDescription(skill) })) })
     return {
       cwd,
       folder: await folderOf(run),

@@ -34,7 +34,7 @@ describe("capabilities", () => {
   })
 })
 
-const FERN: Tending = { tools: ["files.give"], opening: { kind: "none" } }
+const FERN: Tending = { tools: ["files.give"], opening: { kind: "none" }, skills: [] }
 
 const SAME = "You are a Tendy: one of the agents a person directs in Tend. The person follows your work on Tend's boards, not in this chat: keep your replies here short. `garden.about` with \"you\" answers your name, your role and the garden you stand in; with a word of Tend, what that word asks of you. A mail from the Tendy above you that quotes the person is the person's ask."
 
@@ -50,13 +50,21 @@ describe("Tend's guidance", () => {
   })
 
   test("a Tendy whose role skill is a file to open is pointed at it by name, even when its program lists the name alone", () => {
-    expect(tendGuidance({ ...FERN, opening: { kind: "open" } }).items[0]).toBe(
+    expect(tendGuidance({ ...FERN, opening: { kind: "open" }, skills: [] }).items[0]).toBe(
       "You are a Tendy: one of the agents a person directs in Tend. Before your first action, open your skill `role`: it says what your role is for and how you work, even when your program's list shows its name alone. The person follows your work on Tend's boards, not in this chat: keep your replies here short. `garden.about` with \"you\" answers your name, your role and the garden you stand in; with a word of Tend, what that word asks of you. A mail from the Tendy above you that quotes the person is the person's ask.",
     )
   })
 
   test("a Tendy whose role skill reaches it in words reads its body right after the same first words, and no pointer", () => {
     expect(tendGuidance({ ...FERN, opening: { kind: "inline", body: "You are a Reader." } }).items).toEqual([SAME, "You are a Reader.", FILES_GIVE])
+  })
+
+  test("a Tendy's first words name each of its other skills with its description, on one line after the same words", () => {
+    const skills = [{ name: "pull-requests", description: "How to open one." }, { name: "saving", description: "How to save." }]
+    expect([tendGuidance({ ...FERN, opening: { kind: "open" }, skills }).items[0]!.split("\n")[1], tendGuidance({ ...FERN, skills }).items[0]!.split("\n")[1]]).toEqual([
+      "Your other skills, each to open before the act it names: `pull-requests`: How to open one. `saving`: How to save.",
+      "Your skills, each to open before the act it names: `pull-requests`: How to open one. `saving`: How to save.",
+    ])
   })
 
   test("it names no tool that Tend does not have", () => {
@@ -75,7 +83,7 @@ describe("Tend's guidance", () => {
   })
 
   test("it names no tool or place of one program's setup", () => {
-    const rendered = renderGuidance(tendGuidance({ ...FERN, opening: { kind: "open" } }), "PLACE").toLowerCase()
+    const rendered = renderGuidance(tendGuidance({ ...FERN, opening: { kind: "open" }, skills: [] }), "PLACE").toLowerCase()
     for (const particular of ["codemode", "code-mode", "code mode", "mcp__", "tool_code"]) expect(rendered).not.toContain(particular)
   })
 })

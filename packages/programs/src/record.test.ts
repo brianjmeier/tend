@@ -13,7 +13,7 @@ const TOKEN = "5f0c9e1d2b3a48767f6e5d4c3b2a1908"
 const plan = (): LaunchPlan => ({
   cwd: "/work/hours",
   folder: "/tend/runs/hours",
-  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" } }),
+  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
   skills: [],
   route: { program: NAME, credential: { kind: "own" }, model: ModelId.spelled("provider-a:large"), effort: null },
   mcp: { command: "/opt/tend/helper", args: ["mcp"], env: { TEND_TENDY_TOKEN: TOKEN } },

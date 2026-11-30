@@ -46,7 +46,9 @@ export const FILES_GIVE =
 
 export type Opening = { readonly kind: "open" } | { readonly kind: "inline"; readonly body: string } | { readonly kind: "none" }
 
-export type Tending = { readonly tools: readonly string[]; readonly opening: Opening }
+export type SkillLine = { readonly name: string; readonly description: string }
+
+export type Tending = { readonly tools: readonly string[]; readonly opening: Opening; readonly skills: readonly SkillLine[] }
 
 const YOU_ARE = "You are a Tendy: one of the agents a person directs in Tend."
 
@@ -54,15 +56,22 @@ const OPEN_YOUR_ROLE = "Before your first action, open your skill `role`: it say
 
 const BOARDS_AND_ABOUT = "The person follows your work on Tend's boards, not in this chat: keep your replies here short. `garden.about` with \"you\" answers your name, your role and the garden you stand in; with a word of Tend, what that word asks of you. A mail from the Tendy above you that quotes the person is the person's ask."
 
-const firstWords = (opening: Opening): readonly string[] => {
-  if (opening.kind === "open") return [`${YOU_ARE} ${OPEN_YOUR_ROLE} ${BOARDS_AND_ABOUT}`]
-  if (opening.kind === "inline") return [`${YOU_ARE} ${BOARDS_AND_ABOUT}`, opening.body]
-  return [`${YOU_ARE} ${BOARDS_AND_ABOUT}`]
+const skillsWords = (tending: Tending): readonly string[] => {
+  if (tending.skills.length === 0) return []
+  const lead = tending.opening.kind === "none" ? "Your skills" : "Your other skills"
+  return [`${lead}, each to open before the act it names: ${tending.skills.map((skill) => `\`${skill.name}\`: ${skill.description}`).join(" ")}`]
+}
+
+const firstWords = (tending: Tending): readonly string[] => {
+  const { opening } = tending
+  if (opening.kind === "open") return [[`${YOU_ARE} ${OPEN_YOUR_ROLE} ${BOARDS_AND_ABOUT}`, ...skillsWords(tending)].join("\n")]
+  if (opening.kind === "inline") return [[`${YOU_ARE} ${BOARDS_AND_ABOUT}`, ...skillsWords(tending)].join("\n"), opening.body]
+  return [[`${YOU_ARE} ${BOARDS_AND_ABOUT}`, ...skillsWords(tending)].join("\n")]
 }
 
 export type Guidance = { readonly items: readonly string[] }
 
-export const tendGuidance = (tending: Tending): Guidance => ({ items: tending.tools.includes("files.give") ? [...firstWords(tending.opening), FILES_GIVE] : firstWords(tending.opening) })
+export const tendGuidance = (tending: Tending): Guidance => ({ items: tending.tools.includes("files.give") ? [...firstWords(tending), FILES_GIVE] : firstWords(tending) })
 
 export const renderGuidance = (guidance: Guidance, toolsAt: string): string => `${guidance.items.join("\n\n")}\n\nTend's tools are at ${toolsAt}.\n`
 

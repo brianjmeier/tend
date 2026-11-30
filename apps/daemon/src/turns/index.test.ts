@@ -43,7 +43,7 @@ const settle = (): Promise<void> => new Promise((resolve) => { setImmediate(reso
 const plan = (n: number, can: Capabilities): LaunchPlan => ({
   cwd: "/work/hours",
   folder: `/tend/runs/${n}`,
-  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" } }),
+  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" }, skills: [] }),
   skills: [],
   route: { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null },
   mcp: { command: HELPER, args: ["mcp"], env: {} },
