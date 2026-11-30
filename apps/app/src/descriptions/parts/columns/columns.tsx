@@ -62,7 +62,7 @@ function Group({ group, items, on, onOpen }: { readonly group: RowGroup; readonl
       aria-labelledby={id}
       data-group={group.name}
       data-waits={group.waits ? "" : undefined}
-      className={cx("flex min-w-0 flex-col gap-2 rounded-card p-2.5", group.waits ? "bg-waits-wash" : "bg-paper-deep")}
+      className={cx("flex min-w-0 flex-col gap-2", group.waits ? "" : "rounded-card bg-paper-deep p-2.5")}
     >
       <h4 id={id} className={cx("m-0 flex min-w-0 items-baseline gap-2 text-row-title font-semibold", group.waits ? "text-waits-text" : "text-ink")}>
         <span className="min-w-0 [overflow-wrap:anywhere]">{group.name}</span>
