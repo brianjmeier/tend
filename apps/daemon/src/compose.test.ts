@@ -32,9 +32,10 @@ import { callOf, compose, GATE_SAFETY, refusedUnder, NO_MODEL_SETTINGS, safetyOf
 import type { Safety } from "./gate/index"
 import { loadRegistry } from "./registry/index"
 import { BEAT_MS, type Build } from "./loader/index"
-import { farLink, handedLinkCredential, link, linkServing, mintLinkCredential, REDIAL_MS, type Link, type LinkCredential, type ListedAt } from "./link/index"
+import { farLink, handedLinkCredential, link, linkServing, mintLinkCredential, type Link, type LinkCredential, type ListedAt } from "./link/index"
 import type { ThisMachine } from "./machines/here"
 import { FAR_LISTED, LISTED_WAIT_MS } from "./machines/listings"
+import { ASK_AGAIN_MS } from "./machines/waiting"
 import { ANYTHING, LadderName, NO_PROGRAM_CHOSEN, REST, stampOf } from "./models/index"
 import { realBuild } from "./loader/real"
 import { pointsAt } from "./loader/sdk"
@@ -269,7 +270,13 @@ const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Pr
   return seen
 }
 
-const LEAP_MS = 500
+const LEAP_MS = 1_000
+
+const QUIET_MS = 2 * ASK_AGAIN_MS
+
+const PACE_MS = 25
+
+const paced = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, PACE_MS))
 
 type LeapingClock = Clock & { leap(ms: number): void }
 
@@ -322,9 +329,9 @@ const leapingClock = (): LeapingClock => {
 
 const leapedUntil = async <T>(clock: LeapingClock, look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
   let seen = await look()
-  for (let leaps = 0; leaps < 240 && !holds(seen); leaps += 1) {
+  for (let leaps = 0; leaps < 120 && !holds(seen); leaps += 1) {
     clock.leap(LEAP_MS)
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    await paced()
     seen = await look()
   }
   return seen
@@ -333,17 +340,18 @@ const leapedUntil = async <T>(clock: LeapingClock, look: () => Promise<T>, holds
 const leaping = async <T>(clock: LeapingClock, pending: Promise<T>): Promise<T> => {
   let settled = false
   void pending.then(() => { settled = true }, () => { settled = true })
-  for (let leaps = 0; leaps < 240 && !settled; leaps += 1) {
+  for (let leaps = 0; leaps < 120 && !settled; leaps += 1) {
     clock.leap(LEAP_MS)
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    await paced()
   }
   return pending
 }
 
 const leapedFor = async <T>(clock: LeapingClock, spanMs: number, look: () => Promise<T>): Promise<T> => {
-  for (let leapt = 0; leapt < spanMs; leapt += LEAP_MS) {
-    clock.leap(LEAP_MS)
-    await new Promise((resolve) => setTimeout(resolve, 5))
+  const until = clock.now() + spanMs
+  while (clock.now() < until) {
+    clock.leap(Math.min(LEAP_MS, until - clock.now()))
+    await paced()
   }
   return look()
 }
@@ -2409,7 +2417,7 @@ const composedWith = async (code: string, build: (under: string) => Build, repoO
   const runtime = createDaemonRuntime()
   const world = shaping.world({ ...tunnelStandIn(helperStandIn(realWorld()), under), clock }, machine)
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, compact: true }, world)
-  const watched = diagnosed(world).diagnostics
+  const watched = diagnosed({ ...world, clock: realWorld().clock }).diagnostics
   const composed = await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: build(under), report: (what, error) => { watched.report(what, error); reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`) }, repo: repoOf(world, under), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: shaping.secrets(machine), sdk: ROOT, buildId: BUILD, diagnostics: watched })
   return { runtime, composed, program, machine }
 }
@@ -3024,9 +3032,9 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     const kindsOn = async (daemon: Daemon): Promise<readonly string[]> => (await machinesOn(daemon)).map((one) => one.kind)
     const linked = [await machinesOn(pair.home), await machinesOn(pair.far())]
     await pair.cut()
-    const cut = [await longer(() => machinesOn(pair.home), (seen) => seen[1]?.kind === "notConnected"), await longer(() => machinesOn(pair.far()), (seen) => seen[1]?.kind === "notConnected")]
+    const cut = [await leapedUntil(pair.clock, () => machinesOn(pair.home), (seen) => seen[1]?.kind === "notConnected"), await leapedUntil(pair.clock, () => machinesOn(pair.far()), (seen) => seen[1]?.kind === "notConnected")]
     pair.mend()
-    const mended = [await longer(() => kindsOn(pair.home), (seen) => seen[1] === "connected"), await longer(() => kindsOn(pair.far()), (seen) => seen[1] === "connected")]
+    const mended = [await leapedUntil(pair.clock, () => kindsOn(pair.home), (seen) => seen[1] === "connected"), await leapedUntil(pair.clock, () => kindsOn(pair.far()), (seen) => seen[1] === "connected")]
     await pair.stop()
     expect(linked).toEqual([
       [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox" }],
@@ -3043,7 +3051,7 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     const pair = await linkedPair("yolo")
     const machinesOn = async (daemon: Daemon): Promise<Data["machines"]> => (await firstData(daemon)).data.machines
     await pair.cut()
-    const before = [await longer(() => machinesOn(pair.home), (seen) => seen[1]?.kind === "notConnected"), await longer(() => machinesOn(pair.far()), (seen) => seen[1]?.kind === "notConnected")]
+    const before = [await leapedUntil(pair.clock, () => machinesOn(pair.home), (seen) => seen[1]?.kind === "notConnected"), await leapedUntil(pair.clock, () => machinesOn(pair.far()), (seen) => seen[1]?.kind === "notConnected")]
     const farAfter = await machinesOn(await pair.restartFar())
     const after = [await machinesOn(await pair.restartHome()), farAfter]
     await pair.stop()
@@ -3880,7 +3888,7 @@ describe("the runtime asks through the table, in the hand that acts, across the 
     const ended = decoded(answerCodec, await endBy(pair.home, tendyToken(pair.home, 0), child))
     const whileCut = (await linesOf(pair.far())).some((one) => one.id === child)
     pair.mend()
-    const left = await longer(() => linesOf(pair.far()), (lines) => !lines.some((one) => one.id === child))
+    const left = await leapedUntil(pair.clock, () => linesOf(pair.far()), (lines) => !lines.some((one) => one.id === child))
     await pair.stop()
     expect([ended.kind === "queued" ? ended.condition.waitsFor : JSON.stringify(ended), whileCut, left.some((one) => one.id === child)]).toEqual(["the link to devbox", true, false])
   }, 60_000)
@@ -3997,7 +4005,7 @@ describe("a linked daemon knows Home's root by the listing Home gives of it", ()
     const parent = (await rosterBy(pair.far(), token)).find((one) => one.id === home)
     const farName = await nameOn(pair.home, far)
     const mailed = (await rpc(pair.far(), "tools.call", token, { call: "crew.mail", input: { to: parent?.id ?? "", body: "the devbox shelf is stocked" } })).body
-    const delivered = await longer(async () => pair.home.program.deliveries().map((one) => one.text), (texts) => texts.length > 0)
+    const delivered = await leapedUntil(pair.clock, async () => pair.home.program.deliveries().map((one) => one.text), (texts) => texts.length > 0)
     await pair.stop()
     expect(mailed).toEqual({ kind: "done", done: { mailed: home } })
     expect(delivered).toEqual([`Mail from ${farName} (${far}):\n\nthe devbox shelf is stocked`])
@@ -4021,7 +4029,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
   const bodiesOn = (daemon: Daemon): readonly string[] =>
     daemon.program.deliveries().map((one) => one.text).filter((text) => text.startsWith("Mail from")).map((text) => text.slice(text.indexOf("\n\n") + 2))
 
-  const bodiesSeen = (daemon: () => Daemon, count: number): Promise<readonly string[]> => longer(async () => bodiesOn(daemon()), (seen) => seen.length >= count)
+  const bodiesSeen = (clock: LeapingClock, daemon: () => Daemon, count: number): Promise<readonly string[]> => leapedUntil(clock, async () => bodiesOn(daemon()), (seen) => seen.length >= count)
 
   const waitsFor = (answer: Answer): string => (answer.kind === "queued" ? answer.condition.waitsFor : JSON.stringify(answer))
 
@@ -4030,8 +4038,8 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     const { near, far, nearToken, farToken } = await mailers(pair)
     const there = await mailBy(pair.home, nearToken, far, "the shelf is ready")
     const back = await mailBy(pair.far(), farToken, near, "the shelf is stocked")
-    const atFar = await bodiesSeen(pair.far, 1)
-    const atHome = await bodiesSeen(() => pair.home, 1)
+    const atFar = await bodiesSeen(pair.clock, pair.far, 1)
+    const atHome = await bodiesSeen(pair.clock, () => pair.home, 1)
     await until(async () => [...bodiesOn(pair.far()), ...bodiesOn(pair.home)], (seen) => seen.length > 2)
     const later = [bodiesOn(pair.far()), bodiesOn(pair.home)]
     await pair.stop()
@@ -4052,8 +4060,8 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     ]
     const whileCut = [bodiesOn(pair.far()), bodiesOn(pair.home)]
     pair.mend()
-    const atFar = await bodiesSeen(pair.far, 2)
-    const atHome = await bodiesSeen(() => pair.home, 2)
+    const atFar = await bodiesSeen(pair.clock, pair.far, 2)
+    const atHome = await bodiesSeen(pair.clock, () => pair.home, 2)
     await until(async () => [...bodiesOn(pair.far()), ...bodiesOn(pair.home)], (seen) => seen.length > 4)
     const later = [bodiesOn(pair.far()), bodiesOn(pair.home)]
     await pair.stop()
@@ -4071,7 +4079,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     const kept = await mailBy(pair.home, nearToken, far, "kept over a restart")
     await pair.restartHome()
     pair.mend()
-    const atFar = await bodiesSeen(pair.far, 1)
+    const atFar = await bodiesSeen(pair.clock, pair.far, 1)
     await pair.stop()
     expect([waitsFor(kept), atFar]).toEqual([`the link to devbox to carry it to ${far}`, ["kept over a restart"]])
   }, 60_000)
@@ -4079,7 +4087,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
   const landedUnanswered = async (pair: Severable, token: string, to: TendyId, body: string): Promise<Answer> => {
     pair.stall()
     const sent = mailBy(pair.home, token, to, body)
-    await bodiesSeen(pair.far, 1)
+    await bodiesSeen(pair.clock, pair.far, 1)
     await cutOff(pair)
     return sent
   }
@@ -4090,7 +4098,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     const kept = await landedUnanswered(pair, nearToken, far, "landed once")
     pair.mend()
     const after = await mailBy(pair.home, nearToken, far, "sent after")
-    const atFar = await bodiesSeen(pair.far, 2)
+    const atFar = await bodiesSeen(pair.clock, pair.far, 2)
     await until(async () => bodiesOn(pair.far()), (seen) => seen.length > 2)
     const later = bodiesOn(pair.far())
     await pair.stop()
@@ -4106,7 +4114,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     await pair.restartFar()
     pair.mend()
     await mailBy(pair.home, nearToken, far, "sent after")
-    const atFar = await bodiesSeen(pair.far, 1)
+    const atFar = await bodiesSeen(pair.clock, pair.far, 1)
     await until(async () => bodiesOn(pair.far()), (seen) => seen.length > 1)
     const later = bodiesOn(pair.far())
     await pair.stop()
@@ -4121,8 +4129,8 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     const ended = (await rpc(pair.far(), "tendies.end", pair.far().app, { tendy: far, why: "its work is done" })).body
     pair.mend()
     const fromTend = async (): Promise<readonly TranscriptRow[]> => (await mailRows(pair.home, near)).filter((row) => row.kind === "mail" && row.from.kind === "tend")
-    const told = await longer(fromTend, (rows) => rows.length > 0)
-    await until(fromTend, (rows) => rows.length > 1)
+    const told = await leapedUntil(pair.clock, fromTend, (rows) => rows.length > 0)
+    await leapedFor(pair.clock, QUIET_MS, fromTend)
     const later = await fromTend()
     await pair.stop()
     const words = told[0]?.kind === "mail" ? told[0].words : ""
@@ -4140,8 +4148,8 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
       await pair.restartFar()
       pair.mend()
       const fromTend = async (): Promise<readonly TranscriptRow[]> => (await mailRows(pair.home, near)).filter((row) => row.kind === "mail" && row.from.kind === "tend")
-      const told = await longer(fromTend, (rows) => rows.length > 0)
-      await until(fromTend, (rows) => rows.length > 1)
+      const told = await leapedUntil(pair.clock, fromTend, (rows) => rows.length > 0)
+      await leapedFor(pair.clock, QUIET_MS, fromTend)
       const later = await fromTend()
       const delivered = bodiesOn(pair.far())
       await pair.stop()
@@ -4197,8 +4205,8 @@ describe("with the link down, a change waits in the router's list, which the app
     const listed = await waitingOn(pair.home)
     const whileCut = heardOn(pair.far(), "stock the shelf while I am away")
     pair.mend()
-    const heard = await longer(async () => heardOn(pair.far(), "stock the shelf while I am away"), (count) => count > 0)
-    const emptied = await longer(() => waitingOn(pair.home), (waiting) => waiting.length === 0)
+    const heard = await leapedUntil(pair.clock, async () => heardOn(pair.far(), "stock the shelf while I am away"), (count) => count > 0)
+    const emptied = await leapedUntil(pair.clock, () => waitingOn(pair.home), (waiting) => waiting.length === 0)
     await until(async () => heardOn(pair.far(), "stock the shelf while I am away"), (count) => count > 1)
     const later = heardOn(pair.far(), "stock the shelf while I am away")
     await pair.stop()
@@ -4213,11 +4221,11 @@ describe("with the link down, a change waits in the router's list, which the app
     const far = await farOf(pair)
     pair.stall()
     const sent = rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "landed while the answer was lost", id: sayOf("landed while the answer was lost"), goes: "now", files: [] })
-    await longer(async () => heardOn(pair.far(), "landed while the answer was lost"), (count) => count > 0)
+    await leapedUntil(pair.clock, async () => heardOn(pair.far(), "landed while the answer was lost"), (count) => count > 0)
     await cutOff(pair)
     const said = await sent
     pair.mend()
-    const emptied = await longer(() => waitingOn(pair.home), (waiting) => waiting.length === 0)
+    const emptied = await leapedUntil(pair.clock, () => waitingOn(pair.home), (waiting) => waiting.length === 0)
     await until(async () => heardOn(pair.far(), "landed while the answer was lost"), (count) => count > 1)
     const later = heardOn(pair.far(), "landed while the answer was lost")
     await pair.stop()
@@ -4235,7 +4243,7 @@ describe("with the link down, a change waits in the router's list, which the app
     pair.mend()
     await until(() => linkKind(pair.home), (kind) => kind === "connected")
     await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "words said after", id: sayOf("words said after"), goes: "now", files: [] })
-    await longer(async () => heardOn(pair.far(), "words said after"), (count) => count > 0)
+    await leapedUntil(pair.clock, async () => heardOn(pair.far(), "words said after"), (count) => count > 0)
     const takenBack = heardOn(pair.far(), "words the person took back")
     await pair.stop()
     expect([dropped.body, kindOfBody(unknown.body), listed, takenBack]).toEqual([{ kind: "done", done: { dropped: waitsOf(said.body)!.id } }, "refused unknown", [], 0])
@@ -4247,13 +4255,13 @@ describe("with the link down, a change waits in the router's list, which the app
       const far = await farOf(pair)
       pair.stall()
       const sent = rpc(pair.home, "tendies.rename", pair.home.app, { tendy: far, name: "Shelf Keeper" })
-      await longer(() => nameOn(pair.far(), far), (name) => name === "Shelf Keeper")
+      await leapedUntil(pair.clock, () => nameOn(pair.far(), far), (name) => name === "Shelf Keeper")
       await cutOff(pair)
       const renamed = await sent
       await pair.restartFar()
       await rpc(pair.far(), "tendies.rename", pair.far().app, { tendy: far, name: "Renamed On Devbox" })
       pair.mend()
-      const refusedLate = await longer(() => waitingOn(pair.home), (waiting) => waiting[0]?.refused !== null)
+      const refusedLate = await leapedUntil(pair.clock, () => waitingOn(pair.home), (waiting) => waiting[0]?.refused !== null)
       const nameAfter = await nameOn(pair.far(), far)
       const dropped = await rpc(pair.home, "waiting.drop", pair.home.app, { id: waitsOf(renamed.body)!.id })
       await pair.stop()
@@ -4270,7 +4278,7 @@ describe("with the link down, a change waits in the router's list, which the app
     const renamed = await rpc(pair.home, "tendies.rename", pair.home.app, { tendy: far, name: "Shelf Keeper" })
     await rpc(pair.far(), "tendies.end", pair.far().app, { tendy: far, why: "its work is done" })
     pair.mend()
-    const refusedLate = await longer(() => waitingOn(pair.home), (waiting) => waiting[0]?.refused !== null)
+    const refusedLate = await leapedUntil(pair.clock, () => waitingOn(pair.home), (waiting) => waiting[0]?.refused !== null)
     const dropped = await rpc(pair.home, "waiting.drop", pair.home.app, { id: waitsOf(renamed.body)!.id })
     const after = await waitingOn(pair.home)
     await pair.stop()
@@ -4301,10 +4309,10 @@ describe("with the link down, a change waits in the router's list, which the app
     ]
     const listed = (await waitingOn(pair.home)).map((one) => one.procedure)
     pair.mend()
-    const emptied = await longer(() => waitingOn(pair.home), (waiting) => waiting.length === 0)
-    const name = await longer(() => nameOn(pair.far(), far), (seen) => seen === "Shelf Keeper")
+    const emptied = await leapedUntil(pair.clock, () => waitingOn(pair.home), (waiting) => waiting.length === 0)
+    const name = await leapedUntil(pair.clock, () => nameOn(pair.far(), far), (seen) => seen === "Shelf Keeper")
     const setting = listedOf((await rpc(pair.far(), "tendies.settings", pair.far().app, { tendy: far })).body).find(([id]) => id === "gate.safety")
-    const mails = await longer(async () => (await rowsOf(pair.far(), far)).filter((row) => row.kind === "mail").length, (count) => count > 1)
+    const mails = await leapedUntil(pair.clock, async () => (await rowsOf(pair.far(), far)).filter((row) => row.kind === "mail").length, (count) => count > 1)
     const commented = heardOn(pair.far(), "The person left a comment")
     await pair.stop()
     expect(answers.map((one) => one.status)).toEqual([202, 202, 202, 202])
@@ -4492,7 +4500,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     return code
   }
 
-  const keptPair = async (): Promise<Pair> => linkedPairOn(await keptCode(), BUILT, FAKE_REPO, "yolo", "dialing")
+  const keptPair = async (): Promise<Severable> => linkedPairOn(await keptCode(), BUILT, FAKE_REPO, "yolo", "dialing")
 
   const tool = async (daemon: Daemon, token: string, call: string, input: Json): Promise<Answer> => await rpcAnswer(daemon, "tools.call", token, { call, input })
 
@@ -4699,7 +4707,7 @@ export default defineToolkit({
     const comment: NewComment = { about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Which Friday?" }
     await rpc(pair.home, "comments.send", pair.home.app, { letter: { kind: "comments", to: near, comments: [comment] }, key: "draft-1" })
     const settled = (both: readonly Data[]): boolean => JSON.stringify(treeOf(both[0]!)) === JSON.stringify(treeOf(both[1]!)) && both[0]!.tendies.length === 3 && both[0]!.asks.length === 2 && both[0]!.pages.length === 3 && both[0]!.threads.length === 1
-    const both = await longer(async () => [(await firstData(pair.home)).data, (await firstData(pair.far())).data] as const, settled)
+    const both = await leapedUntil(pair.clock, async () => [(await firstData(pair.home)).data, (await firstData(pair.far())).data] as const, settled)
     await pair.stop()
     const [atHome, onDevbox] = both
     expect(treeOf(onDevbox)).toEqual(treeOf(atHome))
@@ -4715,7 +4723,7 @@ export default defineToolkit({
     await listedOn(pair.far(), far)
     const farName = await nameOn(pair.home, far)
     const mailed = (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "crew.mail", input: { to: "Tendy", body: "the devbox shelf is stocked" } })).body
-    const delivered = await longer(async () => pair.home.program.deliveries().map((one) => one.text), (texts) => texts.length > 0)
+    const delivered = await leapedUntil(pair.clock, async () => pair.home.program.deliveries().map((one) => one.text), (texts) => texts.length > 0)
     const named = [(await linesOf(pair.home)).filter((one) => one.name === "Tendy").length, (await linesOf(pair.far())).filter((one) => one.name === "Tendy").length]
     await pair.stop()
     expect([mailed, named]).toEqual([{ kind: "done", done: { mailed: root } }, [1, 1]])
@@ -4755,9 +4763,9 @@ export default defineToolkit({
     ]
     const listed = (await firstData(pair.far())).data.waiting.map((one) => [one.procedure, one.about])
     pair.mend()
-    const emptied = await longer(async () => (await firstData(pair.far())).data.waiting, (waiting) => waiting.length === 0)
-    const rows = await longer(() => rowsOf(pair.home, root), (seen) => seen.filter((row) => row.kind === "mail").length > 0 && seen.some((row) => row.kind === "person" && (row as { readonly words: string }).words === "while the link was down"))
-    const atHome = await longer(async () => (await firstData(pair.home)).data, (data) => (boardOn(data, root)?.proposals.length ?? 0) > 0)
+    const emptied = await leapedUntil(pair.clock, async () => (await firstData(pair.far())).data.waiting, (waiting) => waiting.length === 0)
+    const rows = await leapedUntil(pair.clock, () => rowsOf(pair.home, root), (seen) => seen.filter((row) => row.kind === "mail").length > 0 && seen.some((row) => row.kind === "person" && (row as { readonly words: string }).words === "while the link was down"))
+    const atHome = await leapedUntil(pair.clock, async () => (await firstData(pair.home)).data, (data) => (boardOn(data, root)?.proposals.length ?? 0) > 0)
     await pair.stop()
     expect(answers.map((one) => one.status)).toEqual([202, 202, 202])
     expect(listed).toEqual([["tendies.say", { kind: "tendy", tendy: root }], ["asks.answer", { kind: "kept", what: "ask", id: ask }], ["boards.propose", { kind: "tendy", tendy: root }]])
@@ -4769,7 +4777,7 @@ export default defineToolkit({
     const pair = await rootPair()
     const root = await homeOf(pair.home)
     const given = await rpc(pair.far(), "settings.secret", pair.far().app, { id: "vault.key", value: "s3cret-on-devbox" })
-    const onDevbox = await longer(async () => await rpcAnswer(pair.far(), "settings.list", pair.far().app, {}), (seen) => seen.some((one) => one.setting.id === "gate.safety"))
+    const onDevbox = await leapedUntil(pair.clock, async () => await rpcAnswer(pair.far(), "settings.list", pair.far().app, {}), (seen) => seen.some((one) => one.setting.id === "gate.safety"))
     const atHome = await rpcAnswer(pair.home, "settings.list", pair.home.app, {})
     await pair.stop()
     const shown = (listed: readonly ListedSetting[]) => listed.map((one) => [one.setting.id, one.setting.value, one.from])
@@ -4877,7 +4885,7 @@ export default defineToolkit({
     const root = await homeOf(pair.home)
     const near = await startOn(pair.home, root, "local", "yolo")
     const written = await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value: "on" })
-    const read = await longer(async () => listedOf((await rpc(pair.home, "tendies.settings", pair.home.app, { tendy: near })).body).find(([id]) => id === "automations"), (seen) => seen?.[1] === "on")
+    const read = await leapedUntil(pair.clock, async () => listedOf((await rpc(pair.home, "tendies.settings", pair.home.app, { tendy: near })).body).find(([id]) => id === "automations"), (seen) => seen?.[1] === "on")
     const across = await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "vault.key", path: [], value: "s3cret-across" })
     const given = await rpc(pair.home, "settings.secret", pair.home.app, { id: "vault.key", value: "s3cret-at-local" })
     const vault = async (daemon: Daemon) => (await rpcAnswer(daemon, "settings.list", daemon.app, {})).find((one) => one.setting.id === "vault.key")?.from
@@ -4903,7 +4911,7 @@ export default defineToolkit({
     const answered = async (tendy: TendyId) => (await until(() => rowsOf(pair.home, tendy), (seen) => seen.some((row) => row.kind === "agent"))).filter((row) => row.kind === "agent").length
     const turns = [await answered(near), await answered(far)]
     const home = await pair.restartHome()
-    const whole = await longer(() => linesOf(home), (lines) => [root, near, far].every((id) => lines.some((one) => one.id === id)))
+    const whole = await leapedUntil(pair.clock, () => linesOf(home), (lines) => [root, near, far].every((id) => lines.some((one) => one.id === id)))
     const { data } = await firstData(home)
     await pair.stop()
     expect([said.map((one) => kindOfBody(one.body)), turns]).toEqual([["done", "done"], [1, 1]])
@@ -4913,7 +4921,7 @@ export default defineToolkit({
 
   test("two daemons that each keep a root each report the other's and drop it, and each shows its own root alone", async () => {
     const pair = await linkedPairOn(await rootCode(), BUILT, FAKE_REPO, "yolo", "both")
-    const reported = await longer(async () => pair.reports.filter((one) => one.includes("which stands under nothing")), (seen) => seen.length >= 2)
+    const reported = await leapedUntil(pair.clock, async () => pair.reports.filter((one) => one.includes("which stands under nothing")), (seen) => seen.length >= 2)
     const roots = [(await linesOf(pair.home)).filter((one) => one.parent === null).map((one) => one.machine), (await linesOf(pair.far())).filter((one) => one.parent === null).map((one) => one.machine)]
     await pair.stop()
     expect(roots).toEqual([["local"], ["devbox"]])
@@ -5445,7 +5453,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
     const start = { name: null, role: "builder", parent: root, brief: "", machine: "locl", route: null }
     const unlinked = (await rpc(pair.far(), "tendies.start", pair.far().app, start)).body
     await pair.home.stop()
-    const down = await rpcAnswer(pair.far(), "tendies.start", pair.far().app, { ...start, machine: "local", route: null })
+    const down = await leaping(pair.clock, rpcAnswer(pair.far(), "tendies.start", pair.far().app, { ...start, machine: "local", route: null }))
     const launches = [pair.home.program.launches().length, pair.far().program.launches().length]
     await pair.stopFar()
     expect(unlinked).toEqual({ kind: "refused", refusal: { kind: { kind: "unknown", closest: ["local", "devbox"] }, why: "Tend links no machine locl, so no Tendy is started there" } })
@@ -8949,7 +8957,7 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     pair.mend()
     const closed = await leapedUntil(pair.clock, async () => ranOn(pair).filter(([, args]) => args === "stop 3000"), (seen) => seen.length > 0)
     const listed = (await rpc(pair.home, "tools.call", nearToken, { call: "tunnels.list", input: {} })).body
-    await leapedFor(pair.clock, REDIAL_MS.at(-1)!, async () => ranOn(pair))
+    await leapedFor(pair.clock, QUIET_MS, async () => ranOn(pair))
     const stops = ranOn(pair).filter(([, args]) => args === "stop 3000")
     await pair.stop()
     expect(opened).toEqual({ kind: "done", done: { url: "http://localhost:3000" } })
@@ -9033,10 +9041,10 @@ export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listen
     const off = await press("Turn off", "off")
     const merged = await mergeOn(7)
     await cutOff(pair)
-    await longer(async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
-    const whileCut = await mergeOn(8)
+    await leapedUntil(pair.clock, async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
+    const whileCut = await leaping(pair.clock, mergeOn(8))
     pair.mend()
-    await longer(async () => (await firstData(pair.far())).data.machines, (machines) => machines.every((one) => one.kind !== "notConnected"))
+    await leapedUntil(pair.clock, async () => (await firstData(pair.far())).data.machines, (machines) => machines.every((one) => one.kind !== "notConnected"))
     const back = await mergeOn(8)
     await pair.stop()
     expect([off, merged, whileCut, back]).toEqual(["done", "merged", UNREAD_WORDS, "merged"])
@@ -9068,7 +9076,7 @@ describe("what Safety learned from the person is settings on gardens", () => {
 
   const refusedBy = (says: string): string => `safety-rules refused garden.peers: Decision "${says}": Matched garden.peers*`
 
-  const firstRefusal = (daemon: () => Daemon, token: string): Promise<string> => longer(() => peers(daemon(), token), (seen) => seen !== "done")
+  const firstRefusal = (clock: LeapingClock, daemon: () => Daemon, token: string): Promise<string> => leapedUntil(clock, () => peers(daemon(), token), (seen) => seen !== "done")
 
   test("a decision chosen on the root holds two gardens down, one chosen on a garden holds inside it and not beside it, and the rules chosen at Home allow the rest", async () => {
     const daemon = await buildersAtHome()
@@ -9135,12 +9143,12 @@ describe("what Safety learned from the person is settings on gardens", () => {
     await listedOn(pair.home, later)
     const near = tendyToken(pair.home, 0)
     const [far, gardenToken, inner, untouched] = [0, 1, 2, 3].map((at) => tendyToken(pair.far(), at)) as [string, string, string, string]
-    const allowed = await longer(async () => [await peers(pair.home, near), await peers(pair.far(), far), await peers(pair.far(), inner)], (seen) => seen.every((one) => one === "done"))
+    const allowed = await leapedUntil(pair.clock, async () => [await peers(pair.home, near), await peers(pair.far(), far), await peers(pair.far(), inner)], (seen) => seen.every((one) => one === "done"))
     await choose(pair.home, garden, "safety-rules.decisions", [refusing("Not in the devbox garden.")])
-    const inGarden = await firstRefusal(pair.far, inner)
+    const inGarden = await firstRefusal(pair.clock, pair.far, inner)
     const besideIt = [await peers(pair.home, near), await peers(pair.far(), far), await peers(pair.far(), gardenToken)]
     await choose(pair.home, home, "safety-rules.decisions", [refusing("Nobody lists peers.")])
-    const atHome = [await firstRefusal(() => pair.home, near), await firstRefusal(pair.far, far)]
+    const atHome = [await firstRefusal(pair.clock, () => pair.home, near), await firstRefusal(pair.clock, pair.far, far)]
     await pair.home.stop()
     const homeGone = await peers(pair.far(), untouched)
     await pair.stopFar()
@@ -9636,7 +9644,7 @@ describe("a call across the link is judged after the receiver has read what its 
     const pair = await linkedPair("yolo")
     await writtenAtHome(pair.home, "models.ladders", ONLY_HERE_LADDERS)
     await writtenAtHome(pair.home, "programs", ONLY_HERE_PROGRAMS)
-    await longer(() => programsOn(pair.far()), (seen) => JSON.stringify(seen) === JSON.stringify(ONLY_HERE_PROGRAMS))
+    await leapedUntil(pair.clock, () => programsOn(pair.far()), (seen) => JSON.stringify(seen) === JSON.stringify(ONLY_HERE_PROGRAMS))
     return pair
   }
 
@@ -9664,9 +9672,9 @@ describe("a call across the link is judged after the receiver has read what its 
     const root = await homeOf(pair.home)
     pair.holdListings()
     await widened(pair)
-    const began = Date.now()
-    const refusedAnswer = await startAsked(pair.home, root, "devbox")
-    const waited = Date.now() - began
+    const began = pair.clock.now()
+    const refusedAnswer = await leaping(pair.clock, startAsked(pair.home, root, "devbox"))
+    const waited = pair.clock.now() - began
     const launched = pair.far().program.launches().length
     pair.letListingsGo()
     const again = await startAsked(pair.home, root, "devbox")
@@ -9684,7 +9692,7 @@ describe("a call across the link is judged after the receiver has read what its 
     pair.holdListings()
     await writtenAtHome(pair.home, "automations", "on")
     pair.mend()
-    const settled = await longer(async () => (await firstData(pair.home)).data.waiting, (waiting) => waiting.some((one) => one.refused !== null))
+    const settled = await leapedUntil(pair.clock, async () => (await firstData(pair.home)).data.waiting, (waiting) => waiting.some((one) => one.refused !== null))
     pair.letListingsGo()
     await pair.stop()
     expect(kept.status).toBe(202)
@@ -10573,8 +10581,8 @@ export default defineToolkit({
   test("with Home's daemon gone, tend.onMachine on local from devbox is refused in the link's words naming Home's machine without tools.run", async () => {
     const { pair, farToken } = await factsPair()
     await pair.home.stop()
-    await until(async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
-    const cut = await rpcAnswer(pair.far(), "tools.call", farToken, { call: "facts.atHome", input: {} })
+    await leapedUntil(pair.clock, async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
+    const cut = await leaping(pair.clock, rpcAnswer(pair.far(), "tools.call", farToken, { call: "facts.atHome", input: {} }))
     await pair.stopFar()
     const fault = cut.kind === "refused" && cut.refusal.kind.kind === "machine" ? cut.refusal.kind.fault : null
     expect([fault?.id, fault?.procedure, cut.kind === "refused" ? cut.refusal.why : null]).toEqual(["local", "tools.run", "the link to Home's machine is down, so it got no answer"])
