@@ -1,5 +1,5 @@
 ID: AFTER-107
-Status: doing
+Status: in-review
 Type: feature
 Created: 2026-11-30
 Project: upkeep
@@ -16,3 +16,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: FD-R240. First user: the Reviewers garden (AFTER-106). Later: each project garden's pull requests.
 
 ## Comments
+
+- 2026-11-30: built on brian/kit-columns. A published row now names its group, tags and progress, and the rows come with their groups (one may wait on the person); a new kit part Columns("region") draws them live as cards in columns with the waiting group as a band, beside Listed on the same rows. Proved on invented review cards and an invented project in three columns, wide and narrow, light and dark.
