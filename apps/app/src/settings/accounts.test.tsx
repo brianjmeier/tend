@@ -34,7 +34,7 @@ const STARTING: readonly ProgramAccounts[] = [
     underWay: [],
     accounts: [
       { kind: "own", spent: null },
-      { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", signIn: { command: "CLAUDE_CONFIG_DIR=/tend/homes/claude-code/night /bin/claude", then: "/login" }, spent: { window: "signed_out", until: null, reason: null } },
+      { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", spent: { window: "signed_out", until: null, reason: null } },
     ],
   },
   {
@@ -75,13 +75,12 @@ const kept = (start: readonly ProgramAccounts[], signing: Signing) => {
     held = held.map((one) => (one.program === program ? { ...one, accounts: rows(one.accounts) } : one))
   }
   const calls: AccountCalls = {
-    copy: async () => {},
     list: async () => held,
     add: async (program, name) => {
       sent.push(`add ${program} ${name}`)
       if (!NAME.test(name)) return refused(`The account name ${JSON.stringify(name)} must be letters, digits, hyphens or underscores.`)
       const takes = held.find((one) => one.program === program)!.takes
-      const row: AccountRow = takes === "tag" ? { kind: "tag", name, reset: null, spent: null } : { kind: "home", name, home: `/tend/homes/${program}/${name}`, state: "signedOut", signIn: null, spent: null }
+      const row: AccountRow = takes === "tag" ? { kind: "tag", name, reset: null, spent: null } : { kind: "home", name, home: `/tend/homes/${program}/${name}`, state: "signedOut", spent: null }
       change(program, (was) => [...was, row])
       return done("added")
     },
@@ -119,7 +118,7 @@ const shownOn = async (calls: AccountCalls, clock: ManualClock) => {
   const view = await act(async () =>
     render(
       <TimersContext.Provider value={clock}>
-        <AccountsSection calls={calls} machine="devbox" named="the box" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />
+        <AccountsSection calls={calls} machine="devbox" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />
       </TimersContext.Provider>,
     ),
   )
@@ -229,7 +228,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
 
   test("a list the machine does not answer says why", async () => {
     const calls: AccountCalls = { ...kept(STARTING, NO_SIGN_IN).calls, list: async () => refusal("machine", "the link to devbox is down, so accounts.list got no answer") }
-    const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" named="the box" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />))
+    const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />))
     await waitFor(() => expect(view.getByRole("alert").textContent).toBe("the link to devbox is down, so accounts.list got no answer"))
   })
 })
@@ -262,13 +261,13 @@ const SIGNING_IN: readonly ProgramAccounts[] = [
     underWay: [],
     accounts: [
       { kind: "own", spent: SIGNED_OUT },
-      { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", signIn: null, spent: null },
-      { kind: "home", name: "day", home: "/tend/homes/claude-code/day", state: "signedIn", signIn: null, spent: null },
-      { kind: "home", name: "dusk", home: "/tend/homes/claude-code/dusk", state: "unknown", signIn: null, spent: null },
+      { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", spent: null },
+      { kind: "home", name: "day", home: "/tend/homes/claude-code/day", state: "signedIn", spent: null },
+      { kind: "home", name: "dusk", home: "/tend/homes/claude-code/dusk", state: "unknown", spent: null },
     ],
   },
   { program: PI, shown: "Pi", adapter: "pi", takes: "tag", underWay: [], signsIn: "none", accounts: [{ kind: "own", spent: SIGNED_OUT }, { kind: "tag", name: "team", reset: null, spent: SIGNED_OUT }] },
-  { program: CODEX, shown: "Codex", adapter: "codex", takes: "home", underWay: [], signsIn: "here", accounts: [{ kind: "own", spent: null }, { kind: "home", name: "box", home: "/tend/homes/work-codex/box", state: "signedOut", signIn: null, spent: null }] },
+  { program: CODEX, shown: "Codex", adapter: "codex", takes: "home", underWay: [], signsIn: "here", accounts: [{ kind: "own", spent: null }, { kind: "home", name: "box", home: "/tend/homes/work-codex/box", state: "signedOut", spent: null }] },
 ]
 
 const rowOf = (program: string, name: string): HTMLElement => document.querySelector(`[data-account-row="${program}/${name}"]`) as HTMLElement
@@ -405,7 +404,7 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     await act(async () =>
       render(
         <TimersContext.Provider value={manualClock(0)}>
-          <AccountsSection calls={fake.calls} machine="devbox" named="the box" where={{ kind: "here" }} now={NOW} viewer={TEST_VIEWER} />
+          <AccountsSection calls={fake.calls} machine="devbox" where={{ kind: "here" }} now={NOW} viewer={TEST_VIEWER} />
         </TimersContext.Provider>,
       ),
     )

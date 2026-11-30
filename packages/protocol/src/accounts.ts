@@ -1,4 +1,4 @@
-import { at, filledSince, flag, json, list, nullable, struct, text, union, whole, words, type At, type Json } from "./decode"
+import { at, droppedSince, filledSince, flag, json, list, nullable, struct, text, union, whole, words, type At, type Json } from "./decode"
 import { ProgramName, SettingId } from "./ids"
 
 export type HomeState = "signedIn" | "signedOut" | "unknown"
@@ -9,7 +9,7 @@ export type DailyReset = { readonly at: string; readonly zone: string }
 
 export type AccountRow =
   | { readonly kind: "own"; readonly spent: AccountSpent | null }
-  | { readonly kind: "home"; readonly name: string; readonly home: string; readonly state: HomeState; readonly signIn: SignInSaid | null; readonly spent: AccountSpent | null }
+  | { readonly kind: "home"; readonly name: string; readonly home: string; readonly state: HomeState; readonly spent: AccountSpent | null }
   | { readonly kind: "tag"; readonly name: string; readonly reset: DailyReset | null; readonly spent: AccountSpent | null }
 
 export type AccountsTaken = "home" | "tag" | "none"
@@ -54,13 +54,11 @@ const accountSpent = struct<AccountSpent>({ window: text, until: nullable(at), r
 
 export const dailyReset = struct<DailyReset>({ at: text, zone: text })
 
-export type SignInSaid = { readonly command: string; readonly then: string }
-
-export const accountRow = union<AccountRow>({
+export const accountRow = droppedSince(["signIn"], union<AccountRow>({
   own: { spent: nullable(accountSpent) },
-  home: { name: text, home: text, state: words<HomeState>(["signedIn", "signedOut", "unknown"]), signIn: nullable(struct<SignInSaid>({ command: text, then: text })), spent: nullable(accountSpent) },
+  home: { name: text, home: text, state: words<HomeState>(["signedIn", "signedOut", "unknown"]), spent: nullable(accountSpent) },
   tag: { name: text, reset: nullable(dailyReset), spent: nullable(accountSpent) },
-})
+}))
 
 const signInAccount = union<SignInAccount>({ own: {}, home: { name: text } })
 

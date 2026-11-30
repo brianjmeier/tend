@@ -1356,7 +1356,6 @@
           "name": "work",
           "home": "/tend/homes/claude-code/work",
           "state": "signedOut",
-          "signIn": null,
           "spent": {
             "window": "signed_out",
             "until": null,

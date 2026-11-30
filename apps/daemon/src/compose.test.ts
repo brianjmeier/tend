@@ -10192,7 +10192,7 @@ describe("a machine's accounts and its own settings are answered by that machine
     const gone = await stat(home).then(() => "there", () => "gone")
     await pair.stop()
     expect([added, linked]).toEqual([{ kind: "done", done: { added: "work", program: "stand-in-devbox" } }, `${people}/devbox/.claude/settings.json`])
-    expect(throughHome).toEqual([{ program: "stand-in-devbox", shown: "Claude Code", adapter: "claude-code", takes: "home", underWay: [], signsIn: "here", accounts: [{ kind: "own", spent: null }, { kind: "home", name: "work", home, state: "signedIn", signIn: null, spent: null }] }])
+    expect(throughHome).toEqual([{ program: "stand-in-devbox", shown: "Claude Code", adapter: "claude-code", takes: "home", underWay: [], signsIn: "here", accounts: [{ kind: "own", spent: null }, { kind: "home", name: "work", home, state: "signedIn", spent: null }] }])
     expect(throughDevbox).toEqual(throughHome)
     expect(onHome).toEqual([{ program: "stand-in", shown: "Claude Code", adapter: "claude-code", takes: "home", underWay: [], signsIn: "here", accounts: [{ kind: "own", spent: null }] }])
     expect([whyOfBody(misnamed), removed, gone]).toEqual(['The account name "../away" must be letters, digits, hyphens or underscores.', { kind: "done", done: { removed: "work", program: "stand-in-devbox" } }, "gone"])
