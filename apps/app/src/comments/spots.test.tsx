@@ -589,7 +589,12 @@ const atHalf = (shown: Mounted) => {
   fireEvent.click(within(bubbleOn(shown)).getByRole("button", { name: "Make it smaller" }))
   fireEvent.click(within(bubbleOn(shown)).getByRole("button", { name: "Make it bigger" }))
   const boxed = shown.scroll.boxOf
-  shown.scroll.boxOf = (element) => (element.hasAttribute("data-bubble") ? { x: 22, y: 240, width: 336, height: 480 } : boxed(element))
+  const smallest = { x: 22, y: 640, width: 336, height: 80 }
+  const half = { x: 22, y: 240, width: 336, height: 480 }
+  shown.scroll.boxOf = (element) => {
+    if (!element.hasAttribute("data-bubble")) return boxed(element)
+    return element.style.height === "" ? smallest : half
+  }
   act(() => shown.scroll.resize())
   return bubbleOn(shown).style.height
 }
