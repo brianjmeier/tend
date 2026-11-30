@@ -1,5 +1,5 @@
 ID: AFTER-114
-Status: todo
+Status: done
 Type: bug
 Created: 2026-11-30
 Project: upkeep
@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: FD-R251. `aware2-TRIAL-A-REPORT.md` run 3; `aware2-TRIAL-B-REPORT.md` all runs.
 
 ## Comments
+- 30 Nov, 15:28: on main at `b9d69bb9e2` after the isolated review's fix round (FD-R286): every Tendy's first words name its skill `role` and list its other skills; mail names its sender by relation; Home's Tendy draws a plant name at the daemon's first start; whole suite green, seal included. Left: Home's draw at the upgrade can equal the name of a Tendy already running on another machine; gardens already running keep the texts they were started with.
