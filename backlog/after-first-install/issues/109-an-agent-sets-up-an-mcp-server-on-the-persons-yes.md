@@ -16,3 +16,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: FD-R244, FD-R241. Depends on the first slice of AFTER-104 (starting a Tendy) landing. The pattern it replaces for one case: `plugins.propose` and `plugins.press`.
 
 ## Comments
+
+- 30 Nov, 09:53: the test, in his words (FD-R245): "for the devbox, for example, I only have slack mcp setup on pi. I want to be able to set move it tend so all programs have it in the same way." "that should be our test". On the devbox a Tendy is asked to move Slack from Pi's setup to Tend: it reads Pi's setup, raises the ask, he says yes and signs in once in Tend, and a Tendy on Claude Code and one on Pi both call a Slack tool through Tend. Read there, shapes only: Slack in Pi's setup is an address with a sign-in and no secret value; four more servers sit beside it (one is a command with plain settings, three are addresses). The ask also says whether Slack comes out of Pi's own setup. In scratch the same steps run first on an invented server with a pretend sign-in.
