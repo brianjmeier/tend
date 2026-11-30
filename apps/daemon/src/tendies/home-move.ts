@@ -48,7 +48,7 @@ export type HomeMoves = {
   resend(signal: AbortSignal): Promise<void>
 }
 
-type Sending = { readonly kind: "took"; readonly took: Took } | { readonly kind: "silent" }
+type Sending = { readonly kind: "took"; readonly took: Took } | { readonly kind: "silent" } | { readonly kind: "unread" }
 
 const allOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
 
@@ -94,7 +94,11 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
   }
 
   const sent = async (link: Link, handing: HomeHanding, record: Json, signal: AbortSignal): Promise<Sending> => {
-    const payload = await sentOf(handing, record)
+    const payload = await sentOf(handing, record).catch((error: unknown) => {
+      report(`reading Home to send it to ${handing.to}`, error)
+      return null
+    })
+    if (payload === null) return { kind: "unread" }
     const forwarded = await link.request(options.ids.mint(), { kind: "tend" }, FAR_HOME, payload as unknown as Json, signal).catch(() => null)
     if (forwarded === null || forwarded.kind === "fault") return { kind: "silent" }
     const read = decodeWith(tookCodec, forwarded.value)
@@ -123,6 +127,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     if (handing.kind === "refused") return handing
     const sending = await sent(link, handing.handing, handing.record, signal)
     if (sending.kind === "silent") return queued(homeWaitsWords(to, machine), "delivery")
+    if (sending.kind === "unread") return queued(homeUnreadWords(to, machine), "delivery")
     return settled(handing.handing, sending.took, signal)
   }
 

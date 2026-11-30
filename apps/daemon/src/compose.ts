@@ -1084,6 +1084,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))
   ownTask(runtime.scope("serve"), "asking again the calls a link could not carry", report, (signal) => waits.follow(askedAgain(table, tableRoute), signal))
   ownTask(runtime.scope("serve"), "running again the toolkits' ended hooks that did not finish", report, (signal) => running.endAgain(machines.connected, signal))
+  ownTask(runtime.scope("serve"), "moving Home on once the machine it moves to answers", report, (signal) => eachChange(changes, () => moves.resend(signal), signal))
   started = true
   keptCatalogs.start()
   changes.touch()
