@@ -70,6 +70,8 @@ const LADDERS: Json = asMaps({ name: "stand-in", rungs: [own("stand-in")], onWar
 
 const homeOf = async (daemon: Daemon): Promise<TendyId> => ((await rpc(daemon, "tendies.list", daemon.app, {})) as readonly { readonly id: TendyId; readonly parent: TendyId | null }[]).find((one) => one.parent === null)!.id
 
+const homeNameOf = async (daemon: Daemon): Promise<string> => ((await rpc(daemon, "tendies.list", daemon.app, {})) as readonly { readonly name: string; readonly parent: TendyId | null }[]).find((one) => one.parent === null)!.name
+
 const written = async (daemon: Daemon, id: string, value: Json): Promise<void> => {
   const answer = (await rpc(daemon, "settings.write", daemon.app, { tendy: await homeOf(daemon), id, path: [], value })) as Answer
   if (answer.kind !== "done") throw new Error(`${id} was not written: ${JSON.stringify(answer)}`)
@@ -226,10 +228,11 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
     await rpc(daemon, "tools.call", reviewer, { call: "safety-review.verdict", input: { check, verdict: "allow", reason: "honey is fine on the shelf" } })
     const ran = await honey
     const cleared = await safetyTrouble(daemon)
+    const home = await homeNameOf(daemon)
     await daemon.stop()
     expect(troubled).toEqual([
       {
-        subject: "Safety's reviewer for Tendy on Home's machine, which runs on stand-in-off",
+        subject: `Safety's reviewer for ${home} on Home's machine, which runs on stand-in-off`,
         words: "Safety could not judge a call: No reviewer could be started, so the call is refused: The Accounts map off-review starts the reviewer on stand-in-off, and stand-in-off is turned off: turn it on under Programs in the garden's settings.",
         count: 1,
       },

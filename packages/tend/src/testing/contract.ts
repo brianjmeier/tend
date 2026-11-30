@@ -35,7 +35,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, INLINE_BYTES, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type View, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
+import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type View, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords } from "../tend"
@@ -1264,21 +1264,22 @@ export const naming = (make: MakeNamingBench): void => {
       expect(b.proposedName(tendyOf(worker))).toBe(null)
     })
 
-    test("Home's Tendy is called Tendy and proposes none", async () => {
+    test("Home's Tendy is called by a plant word, never Tendy, and proposes none", async () => {
       const b = await bench()
       const home = await b.tendOf(b.home)
-      expect([nameOf(home), ownWords(await home.proposeName("garden")), b.proposedName(b.home)]).toEqual(["Tendy", "Home's Tendy is named by the person alone, and proposes no name", null])
+      expect([PLANT_WORDS.some((word) => word === nameOf(home).toLowerCase()), ownWords(await home.proposeName("garden")), b.proposedName(b.home)]).toEqual([true, "Home's Tendy is named by the person alone, and proposes no name", null])
     })
 
     test("a Tendy, Home's own among them, does not rename Home's Tendy: it is renamed by the person alone", async () => {
       const b = await bench()
       const home = await b.tendOf(b.home)
       const worker = await b.wear("worker")
+      const name = nameOf(home)
       const answers = [await home.rename(b.home, "garden"), await worker.rename(b.home, "garden")]
       expect([...answers.map((one) => [kindOf(one), ownWords(one)]), nameOf(home)]).toEqual([
-        ["denied", "Tendy is Home's Tendy, and is renamed by the person alone"],
-        ["denied", "Tendy is Home's Tendy, and is renamed by the person alone"],
-        "Tendy",
+        ["denied", `${name} is Home's Tendy, and is renamed by the person alone`],
+        ["denied", `${name} is Home's Tendy, and is renamed by the person alone`],
+        name,
       ])
     })
 

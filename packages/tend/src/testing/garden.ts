@@ -353,7 +353,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       ]),
     ])
   let settings = declaredSettings()
-  const roster = fakeRoster([{ id: HOME, name: "Tendy", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null }])
+  const roster = fakeRoster([{ id: HOME, name: "Yarrow", role: GARDENER, parent: null, machine: HOST, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null }])
   const words = fakeWords(roster)
   const isolate = fakeIsolate()
   const stores = new Map<string, Store>()

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 
 import { answerOf, isRefused, type Refused } from "../../packages/client/src/index"
 import { lines } from "../../packages/programs/src/lines"
-import { RoleId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow, SayId } from "../../packages/protocol/src/index"
+import { PLANT_WORDS, RoleId, startedBy, type AnswerOf, type InputOf, type ProcedureName, type TendyId, type TendyLine, type TranscriptRow, SayId } from "../../packages/protocol/src/index"
 import { CODE, DAEMON_ENV, MAIN, PROGRAM, programmed, sender, standingIn, waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
@@ -90,7 +90,7 @@ describe("the tracer: the person renames a Builder on a real daemon and starts i
   })
 
   test("the renamed Builder answers to its new name in tendies.list", () => {
-    expect([seen.renamed, seen.names]).toEqual([{ kind: "done", done: { name: "shelf keeper" } as never }, ["Tendy", "shelf keeper"]])
+    expect([seen.renamed, seen.names.slice(1), PLANT_WORDS.some((word) => word === seen.names[0]!.toLowerCase())]).toEqual([{ kind: "done", done: { name: "shelf keeper" } as never }, ["shelf keeper"], true])
   })
 
   test("a start over answers done and leaves the Started over note where the old conversation ends", () => {

@@ -1681,6 +1681,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     await rpc(daemon, "tendies.pin", daemon.app, { tendy, on: { kind: "ladder", ladder: "agents" } })
     const hosting = await rpc(daemon, "tendies.hosting", daemon.app, { tendy })
     const home = await rpc(daemon, "tendies.hosting", daemon.app, { tendy: await homeOf(daemon) })
+    const homeName = await nameOn(daemon, await homeOf(daemon))
     const name = await nameOn(daemon, tendy)
     await daemon.stop()
     expect(started.body).toMatchObject({ alive: true, pinned: null, runsOn: { model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }] })
@@ -1688,7 +1689,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
       status: 200,
       body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", model: "opus-x", effort: "high" }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: false }, commands: [], widgets: [], interrupted: false, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "Claude Code opus-x" } } },
     })
-    expect(home.body).toMatchObject({ displayName: "Tendy", role: GARDENER, alive: false, runsOn: { program: "stand-in", model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }] })
+    expect(home.body).toMatchObject({ displayName: homeName, role: GARDENER, alive: false, runsOn: { program: "stand-in", model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }] })
   })
 
   test("tendies.hosting lists the garden's programs by name and kind as its programs setting keeps them now, for each of the four adapters", async () => {
@@ -4807,24 +4808,26 @@ export default defineToolkit({
     await rpc(pair.home, "comments.send", pair.home.app, { letter: { kind: "comments", to: near, comments: [comment] }, key: "draft-1" })
     const settled = (both: readonly Data[]): boolean => JSON.stringify(treeOf(both[0]!)) === JSON.stringify(treeOf(both[1]!)) && both[0]!.tendies.length === 3 && both[0]!.asks.length === 2 && both[0]!.pages.length === 2 && both[0]!.threads.length === 1
     const both = await leapedUntil(pair.clock, async () => [(await firstData(pair.home)).data, (await firstData(pair.far())).data] as const, settled)
+    const rootName = await nameOn(pair.home, root)
     await pair.stop()
     const [atHome, onDevbox] = both
-    expect(rootPaged).toEqual(refused("invalid", `Tendy's board has no region for Tendy to fill, so "canvas" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and Tendy can fill it while the person decides whether to keep it`))
+    expect(rootPaged).toEqual(refused("invalid", `${rootName}'s board has no region for ${rootName} to fill, so "canvas" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and ${rootName} can fill it while the person decides whether to keep it`))
     expect(treeOf(onDevbox)).toEqual(treeOf(atHome))
     expect(atHome.tendies.map((one) => one.id).sort()).toEqual([root, near, far].sort())
     expect([atHome, onDevbox].map((data) => [data.tendies.filter((one) => one.parent === null).map((one) => one.id), parentsHeld(data)])).toEqual([[[root], true], [[root], true]])
     expect(pair.reports).toEqual([])
   })
 
-  test("the name Tendy names one Tendy on both daemons: mail to Tendy from a Tendy on devbox reaches Home's root", async () => {
+  test("Home's Tendy's name names one Tendy on both daemons: mail to it by that name from a Tendy on devbox reaches Home's root", async () => {
     const pair = await rootPair()
     const root = await homeOf(pair.home)
     const far = await startOn(pair.home, root, "devbox", "yolo")
     await listedOn(pair.far(), far)
     const farName = await nameOn(pair.home, far)
-    const mailed = (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "crew.mail", input: { to: "Tendy", body: "the devbox shelf is stocked" } })).body
+    const rootName = await nameOn(pair.home, root)
+    const mailed = (await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: "crew.mail", input: { to: rootName, body: "the devbox shelf is stocked" } })).body
     const delivered = await leapedUntil(pair.clock, async () => pair.home.program.deliveries().map((one) => one.text), (texts) => texts.length > 0)
-    const named = [(await linesOf(pair.home)).filter((one) => one.name === "Tendy").length, (await linesOf(pair.far())).filter((one) => one.name === "Tendy").length]
+    const named = [(await linesOf(pair.home)).filter((one) => one.name === rootName).length, (await linesOf(pair.far())).filter((one) => one.name === rootName).length]
     await pair.stop()
     expect([mailed, named]).toEqual([{ kind: "done", done: { mailed: root } }, [1, 1]])
     expect(delivered).toEqual([`Mail from ${farName}, a Tendy you started; if you will not do what it asks, tell ${farName} so with \`messages.mail\`:\n\nthe devbox shelf is stocked`])
@@ -5822,7 +5825,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     const home = await homeOf(first)
     const sender = await startBuilder(first)
     const tendy = await startBuilder(first)
-    const [senderName, was] = [await nameOn(first, sender), await nameOn(first, tendy)]
+    const [homeName, senderName, was] = [await nameOn(first, home), await nameOn(first, sender), await nameOn(first, tendy)]
     const renamed = await rpc(first, "tendies.rename", first.app, { tendy, name: "  shelf   keeper " })
     const listed = await namesOf(first)
     const { data } = await firstData(first)
@@ -5845,7 +5848,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     await startBuilder(again)
     const minted = await namesOf(again)
     await again.stop()
-    expect([renamed.body, listed, data.tendies.find((one) => one.id === tendy)?.name, (hosting.body as { displayName: string }).displayName]).toEqual([{ kind: "done", done: { name: "shelf keeper" } }, ["Tendy", senderName, "shelf keeper"], "shelf keeper", "shelf keeper"])
+    expect([renamed.body, listed, data.tendies.find((one) => one.id === tendy)?.name, (hosting.body as { displayName: string }).displayName]).toEqual([{ kind: "done", done: { name: "shelf keeper" } }, [homeName, senderName, "shelf keeper"], "shelf keeper", "shelf keeper"])
     expect([kindOfBody(toNew.body), kindOfBody(toOld.body), delivered]).toEqual(["done", "refused unknown", [`Mail from ${senderName}, another Tendy in Home; if you will not do what it asks, tell ${senderName} so with \`messages.mail\`:\n\nthe shelf is ready`]])
     expect(refusals).toEqual([
       ["invalid", `${senderName.toUpperCase()} is taken by ${senderName}: type a name no other Tendy here goes by.`],
