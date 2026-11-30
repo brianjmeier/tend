@@ -13,6 +13,7 @@ import { homeOf } from "../../../../../../packages/view/src/index"
 import { seqIds } from "../../../../../../packages/world/src/fake"
 import { frame, openMenu } from "../../../../test-support/dom"
 import { drawnShipped } from "../../../../test-support/descriptions/seen-live"
+import { boxHeightPx, DESKTOP_LIGHT, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 import { portsFor } from "../../../../test-support/descriptions/ports"
 import { answersOn } from "../../../answers"
 import { ARCHIVE } from "../../../shipped/archive"
@@ -320,5 +321,13 @@ describe("the archive in a narrow window", () => {
     const shown = view.container.querySelector("[data-page-title]")!
     const head = view.container.querySelector("[data-page-header]")!
     expect([classesOf(head).includes("flex-wrap"), classesOf(shown).includes("break-words"), classesOf(shown).includes("[overflow-wrap:anywhere]"), classesOf(shown.parentElement).includes("min-w-0"), classesOf(shown.nextElementSibling).includes("whitespace-nowrap")]).toEqual([true, true, false, false, true])
+  })
+
+  test("the archive search field grows to at least 40px on touch while keeping its 28px desktop box", () => {
+    const { view } = drawnShipped('root = Stack("stack", [Archived("Archive")])', fixture())
+    const input = view.getByRole("textbox", { name: "Search the archive" })
+    const box = input.parentElement!
+    expect(boxHeightPx(box, DESKTOP_LIGHT)).toBe(28)
+    expect([boxHeightPx(box, PHONE_LIGHT) >= 40, boxHeightPx(input, PHONE_LIGHT) >= 40]).toEqual([true, true])
   })
 })

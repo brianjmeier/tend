@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react"
 import { frame, openMenu } from "../../../../test-support/dom"
 import type { Done, Pressed } from "../../description"
 import { drawnPressing } from "../../../../test-support/descriptions/seen"
+import { boxHeightPx, boxWidthPx, DESKTOP_LIGHT, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -30,4 +31,11 @@ test("a ListField shows each one in it, takes one out when it is pressed, and ad
     ["programs", { kind: "set", value: ["Claude Code"] }],
     ["programs", { kind: "set", value: ["Claude Code", "Codex"] }],
   ])
+})
+
+test("each ListField chip grows to at least 40px on touch while keeping its 24px desktop height", () => {
+  const view = drawnPressing('root = Stack("stack", [ListField("Programs", ["Claude Code", "Pi"], ["Claude Code", "Pi", "Codex"], @Do("programs"))])', () => {})
+  const chips = [view.getByRole("button", { name: "Take out Claude Code" }), view.getByRole("button", { name: "Take out Pi" })]
+  expect(chips.map((chip) => boxHeightPx(chip, DESKTOP_LIGHT))).toEqual([24, 24])
+  expect(chips.every((chip) => boxHeightPx(chip, PHONE_LIGHT) >= 40 && boxWidthPx(chip, PHONE_LIGHT) >= 40)).toBe(true)
 })

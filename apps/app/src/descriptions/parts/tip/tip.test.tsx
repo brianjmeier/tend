@@ -7,6 +7,7 @@ import { manualClock } from "../../../../../../packages/world/src/fake"
 import { TIP_DELAY_MS } from "../../../kit/tip"
 import { Surface } from "../../description"
 import { drawnFrom, pressingPorts } from "../../../../test-support/descriptions/seen"
+import { boxHeightPx, boxWidthPx, DESKTOP_LIGHT, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -34,4 +35,11 @@ test("hovering a Tip shows its words once the app's tip delay has passed, and re
   await waitFor(() => expect(view.queryByRole("tooltip")).toBeNull())
   await act(async () => tip.focus())
   expect((await view.findByRole("tooltip")).textContent).toBe("Billing rewrite")
+})
+
+test("a Tip grows to at least 40x40 on touch while keeping its 28x28 desktop size", () => {
+  const view = drawnFrom('root = Stack("stack", [Tip("Billing rewrite", "sprout")])')
+  const tip = view.getByRole("img", { name: "Billing rewrite" })
+  expect([boxWidthPx(tip, DESKTOP_LIGHT), boxHeightPx(tip, DESKTOP_LIGHT)]).toEqual([28, 28])
+  expect([boxWidthPx(tip, PHONE_LIGHT) >= 40, boxHeightPx(tip, PHONE_LIGHT) >= 40]).toEqual([true, true])
 })

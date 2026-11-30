@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent } from "@testing-library/react"
 
 import { drawnFrom, drawnPressing, redrawnPressing } from "../../../../test-support/descriptions/seen"
+import { boxHeightPx, DESKTOP_LIGHT, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -74,4 +75,11 @@ test("the row the person moved to is forgotten when the Tendy replaces the press
   expect(view.queryByRole("option", { selected: true })).toBeNull()
   fireEvent.keyDown(view.getByRole("combobox"), { key: "Enter" })
   expect(pressed).toEqual([])
+})
+
+test("each Combobox option is at least 40px tall on touch while keeping its 36px height on desktop", () => {
+  const view = drawnFrom(JUMP)
+  const options = view.getAllByRole("option")
+  expect(options.map((option) => boxHeightPx(option, DESKTOP_LIGHT))).toEqual([36, 36, 36])
+  expect(options.every((option) => boxHeightPx(option, PHONE_LIGHT) >= 40)).toBe(true)
 })

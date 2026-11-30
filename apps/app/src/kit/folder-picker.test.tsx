@@ -9,6 +9,7 @@ import { SettingId, TendyId, type Control, type FoldersAsked, type Json, type Li
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "./timers"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
+import { boxHeightPx, DESKTOP_LIGHT, PHONE_LIGHT } from "../../test-support/drawn-style"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { SettingsPage, type FirstSection } from "../descriptions/parts/settings/settings-page"
 
@@ -240,5 +241,16 @@ describe("a folder is browsed, on the machine it is on", () => {
     await listed(dialog, "code")
     await key(dialog, "Escape", false)
     expect([document.querySelector('[role="dialog"]'), shown.written]).toEqual([null, []])
+  })
+
+  test("the folder picker search field and rows grow to at least 40px on touch while keeping desktop sizes", async () => {
+    const shown = page({ mac: TREE }, [OWN], [], [])
+    await opened(shown.client, "machine")
+    const dialog = await browse(OWN.id)
+    await listed(dialog, "code")
+    const search = within(dialog).getByRole("searchbox")
+    const option = within(dialog).getByRole("option", { name: "code" })
+    expect(boxHeightPx(option, DESKTOP_LIGHT)).toBe(32)
+    expect([boxHeightPx(search, PHONE_LIGHT) >= 40, boxHeightPx(option, PHONE_LIGHT) >= 40]).toEqual([true, true])
   })
 })
