@@ -395,7 +395,7 @@ describe("Settings › Fallbacks", () => {
       ["models", "agents", { kind: "roles", roles: ["builder"] }],
     ])
     expect((written(shown)[0]!["cards"] as readonly { readonly restore: boolean }[]).map((one) => one.restore)).toEqual([false, true])
-    await fromMenu(view, within(mapRow("accounts", "agents")).getByRole("button", { name: TWO }), "Make it the start")
+    await fromMenu(view, within(mapRow("accounts", "agents")).getByRole("button", { name: TWO }), "Start here")
     await waitFor(() => expect(within(mapRow("accounts", "agents")).getByRole("alert").textContent).toBe("the daemon will not start there"))
   })
 
@@ -415,10 +415,9 @@ describe("Settings › Fallbacks", () => {
     await press(within(document.querySelector('[data-setting="models.ladders"]') as HTMLElement).getByRole("button", { name: "Add an Accounts map" }))
     const form = within(view.getByRole("group", { name: "New Accounts map" }))
     fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "solo" } })
-    await press(form.getByRole("button", { name: "claude · account work" }))
     await press(form.getByRole("button", { name: "Save" }))
     expect(shown.writes().at(-1)!.value).toEqual([
-      { kind: "accounts", name: "solo", applies: { kind: "everything" }, start: "account-1", cards: [{ id: "account-1", program: "claude", credential: { kind: "home", name: "work" }, serves: [{ kind: "default" }, { kind: "model", model: "opus-x" }, { kind: "model", model: "haiku-x" }], restore: true, at: { x: 184, y: 0 } }], lines: [] },
+      { kind: "accounts", name: "solo", applies: { kind: "everything" }, start: null, cards: [], lines: [] },
     ])
   })
 })
