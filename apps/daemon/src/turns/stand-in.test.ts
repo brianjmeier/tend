@@ -49,7 +49,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     const plan: LaunchPlan = {
       cwd: `${folder}/work`,
       folder: `${folder}/run`,
-      guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"] }),
+      guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"], skills: [] }),
       skills: [],
       route: { program: CLAUDE_CODE, credential: { kind: "own" }, model: null, effort: null },
       mcp: { command: process.execPath, args: [`${folder}/mcp.ts`], env: {} },

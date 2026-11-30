@@ -68,7 +68,7 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
   const following = routed.follow(life.signal)
   const spawn = choices.resolveSpawn(TENDY, BUILDER, null)
   if (spawn.kind === "refused") throw new Error(spawn.refusal.why)
-  const launched = await ran.launch({ tendy: TENDY, who: { name: "Fern", role: "builder", stands: { kind: "home" }, tools: ["files.give"] }, worktree: null, skills: [], brief: "", route: spawn.route, home: spawn.route, resume: null, history: "new" })
+  const launched = await ran.launch({ tendy: TENDY, who: { name: "Fern", role: "builder", stands: { kind: "home" }, tools: ["files.give"], skills: [] }, worktree: null, skills: [], brief: "", route: spawn.route, home: spawn.route, resume: null, history: "new" })
   if (launched.kind === "refused") throw new Error(launched.why)
   await settle()
   return {

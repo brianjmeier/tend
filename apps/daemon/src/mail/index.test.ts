@@ -61,7 +61,7 @@ const plan = (): LaunchPlan => {
   return {
     cwd: "/work/garden",
     folder: `/tend/runs/${runs}`,
-    guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"] }),
+    guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"], skills: [] }),
     skills: [],
     route: { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: null, effort: null },
     mcp: { command: HELPER, args: ["mcp"], env: {} },

@@ -35,7 +35,7 @@ describe("capabilities", () => {
   })
 })
 
-const FERN: Who = { name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"] }
+const FERN: Who = { name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"], skills: [] }
 
 describe("Tend's guidance", () => {
   test("it renders every item and then where the program's own setup puts Tend's tools", () => {
@@ -51,7 +51,7 @@ describe("Tend's guidance", () => {
   })
 
   test("Home's Tendy is told it heads Home, the garden every other grows in", () => {
-    expect(tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" }, tools: ["files.give"] }).items[0]).toContain("You wear the role gardener. You head Home, the garden every other garden grows in.")
+    expect(tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" }, tools: ["files.give"], skills: [] }).items[0]).toContain("You wear the role gardener. You head Home, the garden every other garden grows in.")
   })
 
   test("it names no tool that Tend does not have", () => {
@@ -76,7 +76,7 @@ describe("Tend's guidance", () => {
   })
 
   test("a role that holds tendy.standing alone is told of its standing and not of a result", () => {
-    const first = tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" }, tools: ["files.give", "tendy.standing"] }).items[0]!
+    const first = tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" }, tools: ["files.give", "tendy.standing"], skills: [] }).items[0]!
     expect([first.includes("Set `tendy.standing` as you start each step: it is what the boards show of you."), first.includes("`tendy.leaveResult`")]).toEqual([true, false])
   })
 

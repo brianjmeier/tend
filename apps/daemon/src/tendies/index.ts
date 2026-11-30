@@ -74,7 +74,7 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { CredentialName, Effort, resumeToken, type Credential, type Route, type Who } from "../../../../packages/programs/src/index"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
-import type { Role } from "../../../../packages/tend/src/role"
+import { skillDescription, type Role } from "../../../../packages/tend/src/role"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId, PartName, ToolkitId as ToolkitIdOf } from "../../../../packages/tend/src/ids"
 import { openPickWords, openPicksOf, owedByHanded, programToolsOf, skillsHanded, unfilledRefusal, type Handed } from "../../../../packages/tend/src/holding"
@@ -785,7 +785,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const starterName = (of: TendyId): string => find(of)?.name ?? "its starter"
 
-  const whoOf = (entry: Live, role: Role): Who => ({ name: entry.name, role: entry.role, stands: entry.parent === null ? { kind: "home" } : { kind: "in", parent: parentName(entry.parent) }, tools: role.tools })
+  const whoOf = (entry: Live, role: Role): Who => ({ name: entry.name, role: entry.role, stands: entry.parent === null ? { kind: "home" } : { kind: "in", parent: parentName(entry.parent) }, tools: role.tools, skills: role.skills.map((skill) => ({ name: skill.name, description: skillDescription(skill) })) })
 
   const forkLaunched = (launching: Omit<Launching, "resume" | "history">, source: Source): Promise<Launched> =>
     runs.launch(source.kind === "fork" ? { ...launching, resume: { token: resumeToken(source.held.token), program: source.held.program }, history: "forked" } : { ...launching, resume: null, history: "new" })

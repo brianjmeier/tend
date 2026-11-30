@@ -46,7 +46,9 @@ export const FILES_GIVE =
 
 export type Stands = { readonly kind: "home" } | { readonly kind: "in"; readonly parent: string }
 
-export type Who = { readonly name: string; readonly role: string; readonly stands: Stands; readonly tools: readonly string[] }
+export type SkillLine = { readonly name: string; readonly description: string }
+
+export type Who = { readonly name: string; readonly role: string; readonly stands: Stands; readonly tools: readonly string[]; readonly skills: readonly SkillLine[] }
 
 const standsWords = (stands: Stands): string => (stands.kind === "home" ? "You head Home, the garden every other garden grows in." : `You stand in ${stands.parent}'s garden.`)
 

@@ -31,7 +31,7 @@ const skill = (name: string): Skill => ({ name: SkillName.spelled(name), body: `
 const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   cwd: "/work/tendy",
   folder: "/runs/run-1",
-  guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"] }),
+  guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"], skills: [] }),
   skills: [skill("review")],
   route: route("high"),
   mcp: { command: BUN, args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },
@@ -178,7 +178,7 @@ describe("Codex launched through the world", () => {
     expect(started.model).toBe("stand-in-large")
     const instructions = String(started.developerInstructions)
     expect(instructions.startsWith("Keep answers short.\n\n")).toBe(true)
-    for (const item of tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"] }).items) expect(instructions).toContain(item)
+    for (const item of tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"], skills: [] }).items) expect(instructions).toContain(item)
     expect(instructions).toMatch(/`mcp__tend_[0-9a-f]{16}__<tool>`/)
   })
 
