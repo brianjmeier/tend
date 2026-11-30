@@ -152,6 +152,10 @@ export type HomeMove = { readonly machine: string }
 
 export const homeMove = struct<HomeMove>({ machine: text })
 
+export type HomeMoveStop = { readonly anyway: boolean }
+
+export const homeMoveStop = struct<HomeMoveStop>({ anyway: flag })
+
 export const startedBy = (answer: Answer): TendyId | null => {
   if (answer.kind !== "done") return null
   const read = decodeWith(TendyId, answer.done.started)
@@ -378,6 +382,7 @@ export const PROCEDURES = {
   "tendies.start": procedure(tendyStart, answer, itsMachine, unkept),
   "tendies.startHome": procedure(homeStart, answer, itsMachine, unkept),
   "tendies.moveHome": procedure(homeMove, answer, theRoot, unkept),
+  "tendies.stopMove": procedure(homeMoveStop, answer, theRoot, unkept),
   "tendies.end": procedure(tendyEnding, answer, itsTendy, "kept"),
   "tendies.say": procedure(saying, answer, itsTendy, "kept"),
   "tendies.draft": procedure(tendyOf, text, itsTendy, unkept),

@@ -134,11 +134,15 @@ export type Tendies = {
   homeOn(): string | null
   startHome(machine: string, by: Hand): Promise<Answer>
   handing(): HomeHanding | null
-  handHome(to: string): Promise<HandingHome>
+  handHome(to: string, move: string): Promise<HandingHome>
   handingHome(): HandingHome | null
+  stoppedAway(): HomeHanding | null
+  homeKeptAnyway(handing: HomeHanding): Promise<void>
+  stoppedAwayDropped(): Promise<void>
+  calledBack(tendy: TendyId, move: string, drop: boolean, parts: () => readonly PartKey[]): Promise<CalledBack>
   homeHanded(handing: HomeHanding, parts: readonly PartKey[]): Promise<void>
   homeKept(): Promise<void>
-  takeHome(sent: Json, parts: ReadonlyMap<PartKey, Json>, placed: () => Promise<void>): Promise<TakenHome>
+  takeHome(sent: Json, move: string, parts: ReadonlyMap<PartKey, Json>, placed: () => Promise<void>): Promise<TakenHome>
   start(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer>
   startWith(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null): Promise<Answer>
   startForked(start: TendyStart, starter: TendyId): Promise<Answer>
@@ -497,7 +501,9 @@ const keptAnew = async (writer: Writer, records: readonly Kept[]): Promise<reado
 
 export const homeRunsWords = (machine: string): string => `Home already runs on ${machine}. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines.`
 
-export type HomeHanding = { readonly tendy: TendyId; readonly to: string }
+export type HomeHanding = { readonly tendy: TendyId; readonly to: string; readonly move: string }
+
+export type CalledBack = "taken" | "dropped" | "never"
 
 export type HandingHome = { readonly kind: "handing"; readonly handing: HomeHanding; readonly record: Json } | Refused
 
@@ -517,7 +523,11 @@ const HANDING = partKey([ROSTER, "handing"])
 
 const movedKey = (tendy: TendyId): PartKey => partKey(["moved", tendy])
 
-const handingCodec = struct<HomeHanding>({ tendy: TendyId, to: text })
+const handingCodec = struct<HomeHanding>({ tendy: TendyId, to: text, move: text })
+
+const STOPPED_AWAY = partKey([ROSTER, "stoppedAway"])
+
+const moveKey = (move: string): PartKey => partKey(["moves", move])
 
 export const openTendies = async (options: TendiesOptions): Promise<OpenedTendies> => {
   const { writer, report } = options
@@ -969,13 +979,13 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return null
   }
 
-  const handHome = async (to: string): Promise<HandingHome> => {
+  const handHome = async (to: string, move: string): Promise<HandingHome> => {
     const marked = await inTurn(async (): Promise<HomeHanding | Refused> => {
       const home = hostedRoot
       if (home === null) return refusedWith("invalid", `Home does not run on ${machine}, so ${machine} does not move it: the router sends a move to the machine Home runs on, so this is the router's fault, and nothing was moved`)
       const refusing = handingRefusal(home)
       if (refusing !== null) return refusing
-      const handing: HomeHanding = { tendy: home, to }
+      const handing: HomeHanding = { tendy: home, to, move }
       await writer.commit(() => new Map<PartKey, Json | null>([[HANDING, handing]]))
       touched()
       return handing
@@ -990,19 +1000,42 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return marked === null ? null : { kind: "handing", handing: marked, record: records.get(marked.tendy) as Json }
   }
 
-  const homeHanded = async (handing: HomeHanding, parts: readonly PartKey[]): Promise<void> => {
-    const entry = records.get(handing.tendy)
-    if (entry?.kind !== "live" || hostedRoot !== handing.tendy) return
-    await inTurn(async () => {
-      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== handing.tendy) }], [keyOf(handing.tendy), null], [HANDING, null], ...parts.map((part) => [part, null] as const)]))
-      records.delete(handing.tendy)
-      order.splice(order.indexOf(handing.tendy), 1)
-      hostedRoot = null
-    })
+  const dropRecord = async (tendy: TendyId, parts: readonly PartKey[], marks: readonly (readonly [PartKey, Json | null])[]): Promise<Live | null> => {
+    const entry = records.get(tendy)
+    if (entry?.kind !== "live" || hostedRoot !== tendy) return null
+    await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== tendy) }], [keyOf(tendy), null], ...marks, ...parts.map((part) => [part, null] as const)]))
+    records.delete(tendy)
+    order.splice(order.indexOf(tendy), 1)
+    hostedRoot = null
+    return entry
+  }
+
+  const homeLeft = async (entry: Live): Promise<void> => {
     touched()
     await releasing(entry)
-    await conversations.forget(handing.tendy).catch((error: unknown) => report(`forgetting ${entry.name}'s conversation on ${machine} after it moved to ${handing.to}`, error))
-    await forget(handing.tendy)
+    await conversations.forget(entry.id).catch((error: unknown) => report(`forgetting ${entry.name}'s conversation on ${machine} after Home left it`, error))
+    await forget(entry.id)
+  }
+
+  const homeHanded = async (handing: HomeHanding, parts: readonly PartKey[]): Promise<void> => {
+    const entry = await inTurn(() => dropRecord(handing.tendy, parts, [[HANDING, null]]))
+    if (entry !== null) await homeLeft(entry)
+  }
+
+  const stoppedAway = (): HomeHanding | null => {
+    const read = writer.doc().part(STOPPED_AWAY)
+    const decoded = read === null ? null : decodeWith(handingCodec, read)
+    return decoded?.kind === "decoded" ? decoded.value : null
+  }
+
+  const homeKeptAnyway = async (handing: HomeHanding): Promise<void> => {
+    await inTurn(() => writer.commit(() => new Map<PartKey, Json | null>([[HANDING, null], [STOPPED_AWAY, handing]])))
+    touched()
+  }
+
+  const stoppedAwayDropped = async (): Promise<void> => {
+    await inTurn(() => writer.commit(() => new Map<PartKey, Json | null>([[STOPPED_AWAY, null]])))
+    touched()
   }
 
   const homeKept = async (): Promise<void> => {
@@ -1010,19 +1043,34 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     touched()
   }
 
-  const takeHome = (sent: Json, parts: ReadonlyMap<PartKey, Json>, placed: () => Promise<void>): Promise<TakenHome> =>
+  const calledBack = async (tendy: TendyId, move: string, drop: boolean, parts: () => readonly PartKey[]): Promise<CalledBack> => {
+    const decided = await inTurn(async (): Promise<{ readonly said: CalledBack; readonly left: Live | null }> => {
+      const took = writer.doc().part(moveKey(move)) === "taken" && hostedRoot === tendy
+      if (took && !drop) return { said: "taken", left: null }
+      if (took) return { said: "dropped", left: await dropRecord(tendy, parts(), [[moveKey(move), "stopped"]]) }
+      await writer.commit(() => new Map<PartKey, Json | null>([[moveKey(move), "stopped"]]))
+      return { said: "never", left: null }
+    })
+    if (decided.left === null) return decided.said
+    if (runs.live(tendy) !== null) await runs.end(tendy, TEND)
+    await homeLeft(decided.left)
+    return decided.said
+  }
+
+  const takeHome = (sent: Json, move: string, parts: ReadonlyMap<PartKey, Json>, placed: () => Promise<void>): Promise<TakenHome> =>
     inTurn(async (): Promise<TakenHome> => {
       const read = readPart(sent, sentHome, "the Home that was sent")
       if (read.kind === "refused") return read
       const home = read.value
       if (home.kind !== "live" || home.parent !== null) return { kind: "refused", why: `what was sent is not a Home that runs, so ${machine} took nothing` }
+      if (writer.doc().part(moveKey(move)) === "stopped") return { kind: "refused", why: "the person stopped this move before it arrived" }
       if (hostedRoot === home.id) return { kind: "taken" }
       if (hostedRoot !== null) return { kind: "refused", why: `${machine} runs a Home of its own already, so it takes no other` }
       if (find(home.id) !== null) return { kind: "refused", why: `${machine} already keeps another Tendy under the id Home has, so it took no Home` }
       await placed()
       const taken: Live = { ...home, machine, conversation: null, routes: null, worktree: null, turn: restingNow(), interrupted: false }
       const ids = [...order.filter((id) => id !== home.id), home.id]
-      await writer.commit(() => new Map<PartKey, Json | null>([...parts, [INDEX, { ids }], [keyOf(home.id), taken], [movedKey(home.id), true]]))
+      await writer.commit(() => new Map<PartKey, Json | null>([...parts, [INDEX, { ids }], [keyOf(home.id), taken], [movedKey(home.id), true], [moveKey(move), "taken"]]))
       records.set(home.id, taken)
       order.splice(0, order.length, ...ids)
       hostedRoot = home.id
@@ -2106,6 +2154,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     handing,
     handHome,
     handingHome,
+    stoppedAway,
+    homeKeptAnyway,
+    stoppedAwayDropped,
+    calledBack,
     homeHanded,
     homeKept,
     takeHome,

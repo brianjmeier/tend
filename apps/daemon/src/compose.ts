@@ -1,4 +1,4 @@
-import { type YourFolder, type PluginLine, ABOUT_NOTHING, machineWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding } from "../../../packages/protocol/src/index"
+import { type YourFolder, type PluginLine, ABOUT_NOTHING, machineWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding, isRecord } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, shownNamesOf, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { programToolsRefusal } from "../../../packages/programs/src/index"
@@ -76,7 +76,7 @@ import { pluginsToolkit } from "./plugins/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { keptWords, openBuildWriter } from "./state/index"
 import { homeRunsWords, homeWritesWaitWords, openTendies } from "./tendies/index"
-import { FAR_HOME, homeMoves } from "./tendies/home-move"
+import { FAR_HOME, FAR_HOME_BACK, homeMoves, unlinkMovingWords } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
 import { owing } from "./owing/index"
 import { routing, type Routing } from "./tendies/routing"
@@ -670,6 +670,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const whole = writtenValue(settings.here(id), path, value)
     const refusal = whole === null ? null : machines.refusal(whole)
     if (refusal !== null) return refused("invalid", refusal)
+    const moving = roster.handing()
+    if (moving !== null && !(isRecord(whole) && Object.hasOwn(whole, moving.to))) return refused("invalid", unlinkMovingWords(moving.to))
     const written = await settings.write({ kind: "machine" }, id, path, value)
     if (written.kind !== "done") return written
     const followed = await machines.follow(valueOf(settings.here(id)))
@@ -895,6 +897,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("comments.resolve", "app", async (input) => doneRead(await commenting.resolve(PERSON, input.thread, input.resolved))),
       procedure("tendies.start", "app", (input, as) => fencedStart(() => roster.start(input, handOf(as), null, []))),
       procedure("tendies.moveHome", "app", (input, _as, signal) => moves.move(input.machine, signal)),
+      procedure("tendies.stopMove", "app", (input, _as, signal) => moves.stop(input.anyway, signal)),
       procedure("tendies.startHome", "app", (input, as) => fencedStart(async () => {
         const started = await roster.startHome(input.machine, handOf(as))
         return started.kind === "done" ? lettingThrough(started) : started
@@ -1019,6 +1022,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const servedBoth: Readonly<Record<string, Procedure>> = {
     [FAR_LIVE]: farLive(liveHere),
     [FAR_HOME]: async (_by, input) => ({ kind: "answered", value: await moves.take(input) }),
+    [FAR_HOME_BACK]: async (_by, input) => ({ kind: "answered", value: await moves.callBack(input) }),
     [FAR_LISTED]: async (_by, _input, _signal, from) => {
       const listed = listedAt()
       const entries = new Map(roster.roster().entries.map((entry) => [entry.id, entry]))

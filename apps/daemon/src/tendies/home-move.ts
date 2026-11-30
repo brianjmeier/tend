@@ -1,4 +1,4 @@
-import { closest, decodeWith, isRecord, json, list, SettingId, struct, TendyId, text, union, type Answer, type Json } from "../../../../packages/protocol/src/index"
+import { closest, decodeWith, flag, isRecord, json, list, SettingId, struct, TendyId, text, union, words, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { sleep, type Files, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
 import type { Asks } from "../asks/index"
@@ -7,22 +7,41 @@ import { startingWords, unservedWords } from "../machines/far"
 import type { Report } from "../scope/task"
 import { HOME_PART, type SecretGiven } from "../settings/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
-import { homeAlreadyMovingWords, homeThereWords, type HomeHanding, type Tendies } from "./index"
+import { homeAlreadyMovingWords, homeThereWords, type CalledBack, type HomeHanding, type Tendies } from "./index"
 
 export const FAR_HOME = "tendies.takeHome"
 
+export const FAR_HOME_BACK = "tendies.callBackHome"
+
 export const MOVE_AGAIN_MS = 60_000
+
+export const HOME_NOT_MOVING = "Home is not moving, so there is nothing to stop."
+
+export const stopUnansweredWords = (to: string): string => `${to} does not answer, so it cannot say whether it took Home, and the move still waits for it.`
+
+export const stopUnreadWords = (to: string, why: string): string => `${to} could not say whether it took Home, so the move still waits for it: ${why}`
+
+export const unlinkMovingWords = (to: string): string => `${to} stays linked while Home moves to it: stop the move on its row first, then unlink it.`
+
+type CallBack = { readonly tendy: TendyId; readonly move: string; readonly drop: boolean }
+
+const callBackCodec = struct<CallBack>({ tendy: TendyId, move: text, drop: flag })
+
+const calledCodec = words<CalledBack>(["taken", "dropped", "never"])
+
+type Heard = { readonly kind: "said"; readonly said: CalledBack } | { readonly kind: "failed"; readonly why: string } | { readonly kind: "silent" }
 
 type SentPart = { readonly key: string; readonly value: Json }
 
 type SentFile = { readonly path: string; readonly bytes: string }
 
-type Sent = { readonly record: Json; readonly parts: readonly SentPart[]; readonly files: readonly SentFile[]; readonly secrets: readonly SecretGiven[] }
+type Sent = { readonly record: Json; readonly move: string; readonly parts: readonly SentPart[]; readonly files: readonly SentFile[]; readonly secrets: readonly SecretGiven[] }
 
 type Took = { readonly kind: "taken"; readonly missing: readonly string[] } | { readonly kind: "refused"; readonly why: string }
 
 const sentCodec = struct<Sent>({
   record: json,
+  move: text,
   parts: list(struct<SentPart>({ key: text, value: json })),
   files: list(struct<SentFile>({ path: text, bytes: text })),
   secrets: list(struct<SecretGiven>({ id: SettingId, label: text })),
@@ -32,7 +51,7 @@ const tookCodec = union<Took>({ taken: { missing: list(text) }, refused: { why: 
 
 export type HomeMoveOptions = {
   readonly machine: MachineId
-  readonly roster: Pick<Tendies, "handing" | "handHome" | "handingHome" | "homeHanded" | "homeKept" | "takeHome">
+  readonly roster: Pick<Tendies, "handing" | "handHome" | "handingHome" | "homeHanded" | "homeKept" | "takeHome" | "stoppedAway" | "homeKeptAnyway" | "stoppedAwayDropped" | "calledBack">
   readonly writer: Writer
   readonly asks: () => Pick<Asks, "keysOf" | "took" | "gave"> | null
   readonly files: Pick<Files, "list" | "kind" | "read" | "writePrivate" | "createDirAll">
@@ -49,6 +68,8 @@ export type HomeMoveOptions = {
 export type HomeMoves = {
   move(to: string, signal: AbortSignal): Promise<Answer>
   take(input: Json): Promise<Json>
+  stop(anyway: boolean, signal: AbortSignal): Promise<Answer>
+  callBack(input: Json): Promise<Json>
   follow(connected: (heard: () => void, signal: AbortSignal) => void, signal: AbortSignal): Promise<void>
 }
 
@@ -100,7 +121,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
       const value = doc.part(key)
       return value === null ? [] : [{ key, value }]
     })
-    return { record, parts, files: await filesUnder(`${conversations}/${handing.tendy}`, `${conversations}/${handing.tendy}`), secrets: options.secrets() }
+    return { record, move: handing.move, parts, files: await filesUnder(`${conversations}/${handing.tendy}`, `${conversations}/${handing.tendy}`), secrets: options.secrets() }
   }
 
   const sent = async (link: Link, handing: HomeHanding, record: Json, signal: AbortSignal): Promise<Sending> => {
@@ -158,7 +179,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const link = options.link(to)
     if (link === null) return { kind: "refused", refusal: refusal({ kind: "unknown", closest: closest(to, [machine, ...options.linked()]) }, homeUnlinkedWords(to, machine)) }
     if (link.state().kind !== "connected") return refused("unreachable", homeUnansweredWords(to, machine))
-    const handing = await roster.handHome(to)
+    const handing = await roster.handHome(to, options.ids.mint())
     if (handing.kind === "refused") return handing
     return once(() => sendAndSettle(link, handing.handing, handing.record, signal))
   }
@@ -172,7 +193,56 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     if (answer.kind === "refused") report(`moving Home to ${handing.handing.to} again after a stop`, new Error(answer.refusal.why))
   }
 
-  const tryAgain = (signal: AbortSignal): Promise<void> => resend(signal).catch((error: unknown) => report("moving Home on to the machine it moves to", error))
+  const asked = async (handing: HomeHanding, drop: boolean, signal: AbortSignal): Promise<Heard> => {
+    const link = options.link(handing.to as MachineId)
+    if (link === null || link.state().kind !== "connected") return { kind: "silent" }
+    const input: CallBack = { tendy: handing.tendy, move: handing.move, drop }
+    const forwarded = await link.request(options.ids.mint(), { kind: "tend" }, FAR_HOME_BACK, input as unknown as Json, signal).catch(() => null)
+    if (forwarded === null) return { kind: "silent" }
+    if (forwarded.kind === "fault" && (link.state().kind !== "connected" || forwarded.fault.reason === startingWords(FAR_HOME_BACK))) return { kind: "silent" }
+    if (forwarded.kind === "fault" && forwarded.fault.reason.startsWith(`${unservedWords(FAR_HOME_BACK)}:`)) return { kind: "said", said: "never" }
+    if (forwarded.kind === "fault") return { kind: "failed", why: forwarded.fault.reason }
+    const read = decodeWith(calledCodec, forwarded.value)
+    return read.kind === "decoded" ? { kind: "said", said: read.value } : { kind: "failed", why: `its answer does not read: ${read.why}` }
+  }
+
+  const stop = async (anyway: boolean, signal: AbortSignal): Promise<Answer> => {
+    if (sending !== null) await sending
+    const handing = roster.handing()
+    if (handing === null) return refused("invalid", HOME_NOT_MOVING)
+    const heard = await asked(handing, false, signal)
+    if (heard.kind === "said" && heard.said === "taken") return settled(handing, { kind: "taken", missing: [] }, signal)
+    if (heard.kind === "said") {
+      await roster.homeKept()
+      return doneAll({ stopped: handing.to })
+    }
+    if (heard.kind === "failed") return refused("invalid", stopUnreadWords(handing.to, heard.why))
+    if (!anyway) return refused("unreachable", stopUnansweredWords(handing.to))
+    await roster.homeKeptAnyway(handing)
+    return doneAll({ kept: handing.to })
+  }
+
+  const dropStoppedAway = async (signal: AbortSignal): Promise<void> => {
+    const given = roster.stoppedAway()
+    if (given === null) return
+    const heard = await asked(given, true, signal)
+    if (heard.kind === "said") await roster.stoppedAwayDropped()
+    if (heard.kind === "failed") report(`asking ${given.to} to drop the copy of Home the person kept here`, new Error(heard.why))
+  }
+
+  const callBack = async (input: Json): Promise<Json> => {
+    const read = decodeWith(callBackCodec, input)
+    if (read.kind === "refused") throw new Error(`what was sent does not read: ${read.why}`)
+    const { tendy, move, drop } = read.value
+    const said = await roster.calledBack(tendy, move, drop, () => keysOf(tendy))
+    if (said === "dropped") options.asks()?.gave(tendy)
+    return said
+  }
+
+  const tryAgain = async (signal: AbortSignal): Promise<void> => {
+    await resend(signal).catch((error: unknown) => report("moving Home on to the machine it moves to", error))
+    await dropStoppedAway(signal).catch((error: unknown) => report("dropping the copy of Home a stopped move left elsewhere", error))
+  }
 
   const follow = async (connected: (heard: () => void, signal: AbortSignal) => void, signal: AbortSignal): Promise<void> => {
     connected(() => void tryAgain(signal), signal)
@@ -221,7 +291,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     if (climbing !== undefined) return { kind: "refused", why: `the file ${climbing.path} is not one of Home's conversation, so ${machine} took no Home` }
     const parts = partsOf(tendy, read.value.parts)
     if (typeof parts === "string") return { kind: "refused", why: parts }
-    const taken = await roster.takeHome(record, parts, () => written(tendy, read.value.files))
+    const taken = await roster.takeHome(record, read.value.move, parts, () => written(tendy, read.value.files))
     if (taken.kind === "refused") return taken
     options.asks()?.took(tendy)
     const given = new Set<string>(options.secrets().map((one) => one.id))
@@ -230,5 +300,5 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
 
   const take = async (input: Json): Promise<Json> => (await taking(input)) as unknown as Json
 
-  return { move, take, follow }
+  return { move, take, stop, callBack, follow }
 }

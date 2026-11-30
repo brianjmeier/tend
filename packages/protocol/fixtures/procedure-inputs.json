@@ -199,6 +199,9 @@
   "tendies.moveHome": {
     "machine": "box"
   },
+  "tendies.stopMove": {
+    "anyway": false
+  },
   "tendies.end": {
     "tendy": "t-builder-1",
     "why": "the checkout shipped"

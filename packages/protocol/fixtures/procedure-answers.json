@@ -345,6 +345,12 @@
       "moved": "box"
     }
   },
+  "tendies.stopMove": {
+    "kind": "done",
+    "done": {
+      "stopped": "box"
+    }
+  },
   "tendies.end": {
     "kind": "done",
     "done": {

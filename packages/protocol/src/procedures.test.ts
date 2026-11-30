@@ -371,6 +371,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "tendies.start": machine("mac"),
   "tendies.startHome": machine("mac"),
   "tendies.moveHome": ROOT,
+  "tendies.stopMove": ROOT,
   "tendies.end": tendy("t-builder-1"),
   "tendies.say": tendy("t-builder-1"),
   "tendies.draft": tendy("t-builder-1"),

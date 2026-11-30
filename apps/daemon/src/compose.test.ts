@@ -5169,7 +5169,7 @@ export default defineToolkit({
     const daemon = pair.far()
     const life = new AbortController()
     const near = listingNear(socketPipe(installUnder(daemon.under).linkSocket), pair.credential(), life.signal)
-    const sent = (parts: Json, files: Json): Json => ({ record, parts, files, secrets: [] })
+    const sent = (parts: Json, files: Json): Json => ({ record, move: "move-crafted", parts, files, secrets: [] })
     const climbing = await near.request("r-1", { kind: "tend" }, FAR_HOME, sent([], [{ path: "../../climbed.txt", bytes: btoa("out") }]), null)
     const foreign = await near.request("r-2", { kind: "tend" }, FAR_HOME, sent([{ key: "settings/machine", value: { "machines.linked": {} } }], []), null)
     const roots = await rootsOn(daemon)
@@ -5443,65 +5443,78 @@ export default defineToolkit({
 
   const stopped = async (daemon: Daemon, anyway: boolean): Promise<Json> => (await rpc(daemon, "tendies.stopMove", daemon.app, { anyway })).body
 
-  test("a waiting move is ended by the person's stop: devbox never took Home, so the move ends and Home is awake where it ran; devbox took it, so the move completes; devbox does not answer, so the stop says so, and kept anyway Home stays awake where it ran while devbox drops its copy once it is heard; unlinking devbox while the move waits is refused", async () => {
+  const readsFailingIn = async (work: (failing: (on: boolean) => void) => Promise<void>): Promise<void> => {
     let failing = false
     shaping.world = readsFailing(() => failing)
     try {
+      await work((on) => {
+        failing = on
+      })
+    } finally {
+      shaping.world = (world) => world
+    }
+  }
+
+  test("a waiting move that devbox never took is ended by the person's stop: Home is awake where it ran, devbox holds no Home, a second stop finds nothing to stop, and unlinking devbox while the move waited was refused", async () => {
+    await readsFailingIn(async (failing) => {
       const never = await rootPair()
-      const neverRoot = await homeOf(never.home)
-      await rootSpoken(never, neverRoot)
-      await homeIdle(never.home, neverRoot)
-      failing = true
+      const root = await homeOf(never.home)
+      await rootSpoken(never, root)
+      await homeIdle(never.home, root)
+      failing(true)
       const waits = kindOfBody((await rpc(never.home, "tendies.moveHome", never.home.app, { machine: "devbox" })).body)
       const unlinked = refusalOfBody((await rpc(never.home, "settings.writeHere", never.home.app, { id: "machines.linked", path: [], value: {} })).body)
       const stoppedNever = await stopped(never.home, false)
-      failing = false
-      const neverAfter = { held: [await holdsHome(never.home, neverRoot), await holdsHome(never.far(), neverRoot)], awake: await heardHere(never.home, neverRoot, "you stayed"), again: refusalOfBody(await stopped(never.home, false)) }
+      failing(false)
+      const after = { held: [await holdsHome(never.home, root), await holdsHome(never.far(), root)], awake: await heardHere(never.home, root, "you stayed"), again: refusalOfBody(await stopped(never.home, false)) }
       await never.stop()
+      expect([waits, unlinked]).toEqual(["queued", ["invalid", "devbox stays linked while Home moves to it: stop the move on its row first, then unlink it."]])
+      expect([stoppedNever, after]).toEqual([{ kind: "done", done: { stopped: "devbox" } }, { held: [[true, false], [false, false]], awake: true, again: ["invalid", "Home is not moving, so there is nothing to stop."] }])
+    })
+  })
 
+  test("a waiting move that devbox took completes when the person presses stop: Home runs on devbox alone", async () => {
+    await readsFailingIn(async (failing) => {
       const took = await rootPair()
-      const tookRoot = await homeOf(took.home)
-      await rootSpoken(took, tookRoot)
-      await homeIdle(took.home, tookRoot)
+      const root = await homeOf(took.home)
+      await rootSpoken(took, root)
+      await homeIdle(took.home, root)
       took.stall()
       const pressing = rpc(took.home, "tendies.moveHome", took.home.app, { machine: "devbox" }).catch(() => null)
-      await until(async () => (await holdsHome(took.far(), tookRoot))[0], (held) => held === true)
-      failing = true
+      await until(async () => (await holdsHome(took.far(), root))[0], (held) => held === true)
+      failing(true)
       await leapedUntil(took.clock, () => linkKind(took.home), (kind) => kind !== "connected")
       await pressing
       took.mend()
       await leapedUntil(took.clock, () => linkKind(took.home), (kind) => kind === "connected")
       const stoppedTook = await stopped(took.home, false)
-      failing = false
-      const tookRoots = await homeOnly(took, took.home, "devbox")
+      failing(false)
+      const roots = await homeOnly(took, took.home, "devbox")
       await took.stop()
+      expect([stoppedTook, roots]).toEqual([{ kind: "done", done: { moved: "devbox" } }, [[[root, "devbox"]], [[root, "devbox"]]]])
+    })
+  })
 
-      const silent = await rootPair()
-      const silentRoot = await homeOf(silent.home)
-      await rootSpoken(silent, silentRoot)
-      await homeIdle(silent.home, silentRoot)
-      silent.stall()
-      const silentPress = rpc(silent.home, "tendies.moveHome", silent.home.app, { machine: "devbox" }).catch(() => null)
-      await until(async () => (await holdsHome(silent.far(), silentRoot))[0], (held) => held === true)
-      await leapedUntil(silent.clock, () => linkKind(silent.home), (kind) => kind !== "connected")
-      await silentPress
-      const unanswered = refusalOfBody(await stopped(silent.home, false))
-      const kept = await stopped(silent.home, true)
-      const keptAwake = await heardHere(silent.home, silentRoot, "still with me")
-      silent.mend()
-      await leapedUntil(silent.clock, async () => (await holdsHome(silent.far(), silentRoot))[0], (held) => held === false)
-      const silentRoots = await leapedUntil(silent.clock, async () => [await rootsOn(silent.home), await rootsOn(silent.far())], (seen) => seen.every((one) => one.length === 1 && one[0]![1] === "local"))
-      const silentHeld = [await holdsHome(silent.home, silentRoot), await holdsHome(silent.far(), silentRoot)]
-      await silent.stop()
-
-      expect([waits, unlinked]).toEqual(["queued", ["invalid", "devbox stays linked while Home moves to it: stop the move on its row first, then unlink it."]])
-      expect([stoppedNever, neverAfter]).toEqual([{ kind: "done", done: { stopped: "devbox" } }, { held: [[true, false], [false, false]], awake: true, again: ["invalid", "Home is not moving, so there is nothing to stop."] }])
-      expect([stoppedTook, tookRoots]).toEqual([{ kind: "done", done: { moved: "devbox" } }, [[[tookRoot, "devbox"]], [[tookRoot, "devbox"]]]])
-      expect(unanswered).toEqual(["unreachable", "devbox does not answer, so it cannot say whether it took Home, and the move still waits for it."])
-      expect([kept, keptAwake, silentRoots, silentHeld]).toEqual([{ kind: "done", done: { kept: "devbox" } }, true, [[[silentRoot, "local"]], [[silentRoot, "local"]]], [[true, false], [false, false]]])
-    } finally {
-      shaping.world = (world) => world
-    }
+  test("a waiting move to a devbox that does not answer: the stop says so, kept anyway Home is awake where it ran, and devbox drops its copy once it is heard, so one Home stands", async () => {
+    const silent = await rootPair()
+    const root = await homeOf(silent.home)
+    await rootSpoken(silent, root)
+    await homeIdle(silent.home, root)
+    silent.stall()
+    const pressing = rpc(silent.home, "tendies.moveHome", silent.home.app, { machine: "devbox" }).catch(() => null)
+    await until(async () => (await holdsHome(silent.far(), root))[0], (held) => held === true)
+    await leapedUntil(silent.clock, () => linkKind(silent.home), (kind) => kind !== "connected")
+    await pressing
+    const unanswered = refusalOfBody(await stopped(silent.home, false))
+    const kept = await stopped(silent.home, true)
+    const awake = await heardHere(silent.home, root, "still with me")
+    silent.mend()
+    await leapedUntil(silent.clock, async () => (await holdsHome(silent.far(), root))[0], (held) => held === false)
+    const roots = await leapedUntil(silent.clock, async () => [await rootsOn(silent.home), await rootsOn(silent.far())], (seen) => seen.every((one) => one.length === 1 && one[0]![1] === "local"))
+    const held = [await holdsHome(silent.home, root), await holdsHome(silent.far(), root)]
+    await silent.stop()
+    expect(unanswered).toEqual(["unreachable", "devbox does not answer, so it cannot say whether it took Home, and the move still waits for it."])
+    expect([kept, awake, roots, held]).toEqual([{ kind: "done", done: { kept: "devbox" } }, true, [[[root, "local"]], [[root, "local"]]], [[true, false], [false, false]]])
   })
 
   test("after the first machine dropped Home, both daemons stopped and started again hold one Home, on devbox, with its settings and its conversation's text", async () => {
