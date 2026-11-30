@@ -10,7 +10,7 @@ import { hotBridge, type HotLink } from "../../../packages/client/src/hot"
 import { realClient } from "../../../packages/client/src/real"
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { deviceNameOf, phoneWordsFor } from "../../../packages/view/src/phone-line"
-import { shellCommandsIn, shellIn, trayIn } from "../../desktop/src/shell"
+import { fullScreenIn, shellCommandsIn, shellIn, trayIn } from "../../desktop/src/shell"
 import { systemCryptography } from "../../../packages/world/src/crypto"
 import { VERSION_PIN } from "../../../packages/world/src/install"
 import { realLines } from "../../../packages/world/src/real-line"
@@ -176,6 +176,11 @@ const pageClient = (): Client => {
 
 const drawn = (page: ReactElement): void => createRoot(document.getElementById("root")!).render(<StrictMode>{page}</StrictMode>)
 
+const litIn = (shell: Shell | null): Lit => {
+  const full = shell === null ? null : fullScreenIn(window, (why) => console.error(why))
+  return full === null ? UNLIT : { kind: "lit", full }
+}
+
 const startWindow = async (shell: Shell | null, reach: GardenReach): Promise<void> => {
   const bindings = bindingsOf(shell, browserBindings(pageClient()), (why) => console.error(why))
   const commands = shell === null ? null : shellCommandsIn(window)
@@ -183,7 +188,7 @@ const startWindow = async (shell: Shell | null, reach: GardenReach): Promise<voi
   const updates = commands === null || !main ? null : updatesPortOf(commands)
   const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...paintedOn })
   const overlay = shell === null || !main ? null : await keptOverlay({ ...overlayKept(bindings.client.call), ...overlayShellOf(shell), onShown: (shown) => void shownIn(window, WINDOW_SHOWN)(shown) })
-  drawn(garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, updates, overlay, reach, screensUnder(shell === null ? UNLIT : { kind: "lit", full: { watch: () => () => {} } })))
+  drawn(garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, updates, overlay, reach, screensUnder(litIn(shell))))
 }
 
 const startOverlay = async (shell: Shell): Promise<void> => {

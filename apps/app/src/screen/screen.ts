@@ -6,9 +6,13 @@ export type Layout = "panes" | "one" | "beside"
 
 export type Screen = { readonly kind: ScreenKind; readonly layout: Layout }
 
-export type LightsSeen = { readonly kind: "none" } | { readonly kind: "shown"; readonly zoom: number }
+export type LightsSeen = { readonly kind: "none" } | { readonly kind: "shown" }
 
 export const NO_LIGHTS: LightsSeen = { kind: "none" }
+
+export const LIGHTS_SHOWN: LightsSeen = { kind: "shown" }
+
+const PAGE_ZOOM = 1
 
 export type Measured = {
   readonly lights: LightsSeen
@@ -66,7 +70,7 @@ const SPACE = [
   ["--lights-down", "down"],
 ] as const
 
-const roomOf = (lights: LightsSeen): Room => (lights.kind === "none" ? NO_ROOM : { across: `${LIGHTS.clear / lights.zoom}px`, down: `${(LIGHTS.middle * 2) / lights.zoom}px` })
+const roomOf = (lights: LightsSeen): Room => (lights.kind === "none" ? NO_ROOM : { across: `${LIGHTS.clear / PAGE_ZOOM}px`, down: `${(LIGHTS.middle * 2) / PAGE_ZOOM}px` })
 
 const markOf = (screen: Screen, measured: Measured, keyboard: boolean): Marked =>
   screen.kind === "desktop" ? { ...UNMARKED, ...roomOf(measured.lights) } : { kind: screen.kind, height: `${measured.seen.height}px`, top: `${measured.seen.top}px`, bottom: keyboard ? "0px" : null, ...roomOf(measured.lights) }

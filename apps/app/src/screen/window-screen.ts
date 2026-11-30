@@ -1,4 +1,4 @@
-import { NO_LIGHTS, type LightsSeen, type ScreenWindow } from "./screen"
+import { LIGHTS_SHOWN, NO_LIGHTS, type LightsSeen, type ScreenWindow } from "./screen"
 
 export type FullScreen = { readonly watch: (told: (full: boolean) => void) => () => void }
 
@@ -6,12 +6,10 @@ export type Lit = { readonly kind: "unlit" } | { readonly kind: "lit"; readonly 
 
 export const UNLIT: Lit = { kind: "unlit" }
 
-const ZOOM_READ_TO = 100
-
 export const windowScreenOf = (view: Window, lit: Lit): ScreenWindow => {
   const coarse = view.matchMedia("(pointer: coarse)")
-  const fullScreen = (): boolean => view.outerWidth >= view.screen.width && view.outerHeight >= view.screen.height
-  const lightsOver = (): LightsSeen => (lit.kind === "unlit" || fullScreen() ? NO_LIGHTS : { kind: "shown", zoom: Math.round((view.outerWidth / view.innerWidth) * ZOOM_READ_TO) / ZOOM_READ_TO })
+  let full = false
+  const lightsOver = (): LightsSeen => (lit.kind === "unlit" || full ? NO_LIGHTS : LIGHTS_SHOWN)
   return {
     measure: () => {
       const seen = view.visualViewport
@@ -24,7 +22,15 @@ export const windowScreenOf = (view: Window, lit: Lit): ScreenWindow => {
       coarse.addEventListener("change", changed)
       seen?.addEventListener("resize", changed)
       seen?.addEventListener("scroll", changed)
+      const unheard =
+        lit.kind === "unlit"
+          ? () => {}
+          : lit.full.watch((told) => {
+              full = told
+              changed()
+            })
       return () => {
+        unheard()
         view.removeEventListener("load", changed)
         view.removeEventListener("resize", changed)
         coarse.removeEventListener("change", changed)

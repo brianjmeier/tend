@@ -1,9 +1,11 @@
 import { Channel, invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
+import { getCurrentWindow } from "@tauri-apps/api/window"
 
 import type { TrayPort, TrayShown } from "../../app/src/overlay/tray"
 import type { Heard, Shell } from "../../app/src/shell-bridge"
 import type { ShellCommands } from "../../app/src/updates/updates"
+import type { FullScreen } from "../../app/src/screen/window-screen"
 
 const SHELL_MARK = "__TAURI_INTERNALS__"
 
@@ -42,5 +44,18 @@ export const trayIn = (scope: object, said: (why: unknown) => void): TrayPort | 
         putAway: () => void invoke("overlay_put_away").catch(said),
         drag: () => void invoke("overlay_drag").catch(said),
         holds: (kind) => void invoke("overlay_holds", { holds: kind }).catch(said),
+      }
+    : null
+
+export const fullScreenIn = (scope: object, said: (why: unknown) => void): FullScreen | null =>
+  SHELL_MARK in scope
+    ? {
+        watch: (told) => {
+          const shown = getCurrentWindow()
+          const ask = (): void => void shown.isFullscreen().then(told, said)
+          const unlistened = shown.onResized(ask)
+          ask()
+          return () => void unlistened.then((unlisten) => unlisten(), said)
+        },
       }
     : null
