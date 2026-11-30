@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
 import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
-import { addRegion, AskId, GIVE_CALL, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, RoleId, TendyId, type ArchivedLine, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { addRegion, AskId, GIVE_CALL, RegionId, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, RoleId, TendyId, type ArchivedLine, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -2667,6 +2667,31 @@ describe("the design's keys", () => {
     const card = gardenOf().querySelector<HTMLElement>('[data-card="pantry"]')!
     const said = (words: string) => gardenOf().textContent!.split(words).length - 1
     expect([card.querySelector("h3")?.textContent ?? null, said("Nothing is drawn on it yet."), said("Nothing is drawn on this board yet."), document.activeElement === card]).toEqual(["Pantry", 1, 0, true])
+  })
+
+  test("a card Moss proposed and drew on is drawn as that card while it waits, its head saying who proposed it and its bar holding Keep and Drop, with no proposal line beside it; after Keep it is the same card", async () => {
+    const pantry = { id: "pantry", title: "Pantry", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } as const
+    const proposal = { id: "p-moss-1", edit: { kind: "add", region: pantry }, by: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:10:00.000Z" } as const
+    const base = fixture()
+    const drawn: Data["drawn"] = [...base.drawn, { by: MOSS, region: RegionId.spelled("pantry"), view: { kind: "prose", markdown: "Flour and oats on the top shelf." }, made: { kind: "tendy", tendy: MOSS }, at: null }]
+    const mossIn = (change: (tendy: Tendy) => Tendy): Data => ({ ...base, drawn, tendies: base.tendies.map((tendy) => (tendy.id === MOSS ? change(tendy) : tendy)) })
+    const kept = mossIn((tendy) => {
+      const added = addRegion(tendy.board.template, pantry as never, CATALOGUE)
+      if (added.kind !== "template") throw new Error(added.reasons.join("\n"))
+      return { ...tendy, board: lockedBoard(added.template) }
+    })
+    const { client } = mounted({ stream: [mossIn((tendy) => ({ ...tendy, board: { ...tendy.board, proposals: [proposal] } }))], script: { ...NO_TRANSCRIPT, "boards.keep": () => answered({ kind: "changed" }) } })
+    fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
+    const card = await waitFor(() => gardenOf().querySelector<HTMLElement>('[data-card="pantry"]')!)
+    const said = (words: string) => gardenOf().textContent!.split(words).length - 1
+    const seen = () => [card.querySelector("header")?.textContent ?? null, card.querySelector("[data-prose]")?.textContent ?? null]
+    const waiting = [seen(), gardenOf().querySelector("[data-proposals]") === null, said("Proposed by Moss"), said("Flour and oats on the top shelf.")]
+    fireEvent.click(card)
+    await act(async () => void fireEvent.click(within(document.body).getByRole("button", { name: 'Keep what Moss proposed: adds "Pantry"' })))
+    await act(async () => client.show(kept))
+    await waitFor(() => expect(gardenOf().querySelector('[data-card="pantry"] header')?.textContent).toBe("Pantry · Moss drew this"))
+    const after = gardenOf().querySelector<HTMLElement>('[data-card="pantry"]')!
+    expect([waiting, callsTo(client, "boards.keep").length, after.querySelector("[data-prose]")?.textContent ?? null, said("Proposed by Moss")]).toEqual([[["Pantry · Proposed by Moss", "Flour and oats on the top shelf."], true, 1, 1], 1, "Flour and oats on the top shelf.", 0])
   })
 
   test("a selected card that goes takes its selection with it: after Drop on Moss's proposed Pantry the next Esc stops Moss's run", async () => {
