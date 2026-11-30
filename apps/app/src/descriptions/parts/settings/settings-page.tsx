@@ -129,7 +129,8 @@ function MachineSettings({ call, place }: { readonly call: Call; readonly place:
 }
 
 function Accounts({ call, machine, named, now, viewer }: { readonly call: Call; readonly machine: string; readonly named: string; readonly now: number; readonly viewer: ViewerClock }) {
-  const calls = useMemo(() => accountCalls(call, machine), [call, machine])
+  const { copy } = useWords()
+  const calls = useMemo(() => accountCalls(call, machine, copy), [call, machine, copy])
   return <AccountsSection calls={calls} machine={machine} named={named} now={now} viewer={viewer} />
 }
 

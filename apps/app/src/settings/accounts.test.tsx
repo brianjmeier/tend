@@ -55,6 +55,7 @@ const kept = () => {
     held = held.map((one) => (one.program === program ? { ...one, accounts: rows(one.accounts) } : one))
   }
   const calls: AccountCalls = {
+    copy: async () => {},
     list: async () => held,
     add: async (program, name) => {
       sent.push(`add ${program} ${name}`)

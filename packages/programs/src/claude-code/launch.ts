@@ -15,7 +15,7 @@ export const HOME: HomeKind = {
   },
   threads: ["projects", "session-env"],
   merged: { file: ".claude.json", key: "mcpServers" },
-  signIn: null,
+  signIn: { login: ["/login"], device: false, status: ["/status"], signedOut: "Not logged in" },
   signedIn: { file: ".credentials.json", elsewhere: { file: ".claude.json", key: "oauthAccount" } },
 }
 

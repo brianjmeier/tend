@@ -1,4 +1,4 @@
-import { isRecord, RESET_WINDOW, type AccountRow, type AccountSpent, type Answer, type DailyReset, type HomeState, type ProgramAccounts, type ProgramName } from "../../../../packages/protocol/src/index"
+import { isRecord, RESET_WINDOW, type SignInSaid, type AccountRow, type AccountSpent, type Answer, type DailyReset, type HomeState, type ProgramAccounts, type ProgramName } from "../../../../packages/protocol/src/index"
 import { shownNamesOf, type Adapters } from "../../../../packages/programs/src/adapters"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { accountHome, prepareHome } from "../../../../packages/programs/src/home"
@@ -22,6 +22,8 @@ export type Accounts = {
   remove(program: ProgramName, name: string): Promise<Answer>
   schedule(program: ProgramName, name: string, reset: DailyReset | null): Promise<Answer>
 }
+
+const shellWord = (word: string): string => (/^[A-Za-z0-9/._-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`)
 
 const ACCOUNT_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
 
@@ -68,20 +70,24 @@ export const accounts = (options: AccountsOptions): Accounts => {
     return rule === null ? null : { at: rule.at, zone: rule.zone }
   }
 
-  const rowOf = async (account: Account, takes: Takes): Promise<AccountRow> => {
+  const signInOf = (kind: HomeKind, home: string, executable: string): SignInSaid | null =>
+    kind.signIn === null ? null : { command: `${kind.variable}=${shellWord(home)} ${shellWord(executable)}`, then: kind.signIn.login.join(" ") }
+
+  const rowOf = async (account: Account, takes: Takes, executable: string): Promise<AccountRow> => {
     const spent = spentOf(models.marksOf(account))
     const credential = account.credential
     if (credential.kind === "own") return { kind: "own", spent }
     if (credential.kind === "tag") return { kind: "tag", name: credential.name, reset: resetOf(account), spent }
     const home = accountHome(homes, account.program, credential.name)
-    const state = takes.kind === "home" ? await stateOf(home, takes.home) : "unknown"
-    return { kind: "home", name: credential.name, home, state, signIn: null, spent }
+    if (takes.kind !== "home") return { kind: "home", name: credential.name, home, state: "unknown", signIn: null, spent }
+    const state = await stateOf(home, takes.home)
+    return { kind: "home", name: credential.name, home, state, signIn: state === "signedOut" ? signInOf(takes.home, home, executable) : null, spent }
   }
 
   const listOne = async (entry: ProgramEntry): Promise<ProgramAccounts> => {
     const takes = takesOf(entry)
     const added = models.accounts().filter((setup) => setup.account.program === entry.name).map((setup) => setup.account)
-    const rows = await Promise.all([{ program: entry.name, credential: { kind: "own" } as const }, ...added].map((account) => rowOf(account, takes)))
+    const rows = await Promise.all([{ program: entry.name, credential: { kind: "own" } as const }, ...added].map((account) => rowOf(account, takes, entry.executable)))
     return { program: entry.name, shown: shownNamesOf(adapters, programs())(entry.name), adapter: entry.kind, takes: takes.kind, accounts: rows }
   }
 
