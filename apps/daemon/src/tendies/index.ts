@@ -889,10 +889,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const homeStarted = async (by: Hand): Promise<Answer> => {
     const runsOn = homeOn()
     if (runsOn !== null) return refused("invalid", homeRunsWords(runsOn))
+    const id = TendyId.spelled(`t-${world.ids.mint()}`)
     const home: Live = {
       kind: "live",
-      id: TendyId.spelled(`t-${world.ids.mint()}`),
-      name: HOME_TENDY_NAME,
+      id,
+      name: minted(id),
       role: GARDENER,
       parent: null,
       machine,
