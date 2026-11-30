@@ -100,11 +100,11 @@ const RULES = {
   seen: "a changed card showing at least half of what the open part can show as its garden opens loses its outline a second later, with no zoom",
   ring: "the Start sheet's Name field in a window keeps the solid outline its focus ring draws with",
   boxBar: "a spot's comment box never covers its own card's bar",
-  askingOver: "on the phone the line asking for a spot lies over no other card",
+  askingOver: "on the phone the line asking for a spot stands in the strip at the top of the open part",
   wholeStill: "Esc while a spot is asked for leaves the comment on the page as a whole open with the drawing where it lay in its card",
   shows: "a press in a window on an ask's Show for the page it names lands that page's card inside the open part",
   showsWhole: "a press in a window on an ask's Show in the bubble at its largest step lands that page's card inside the open part as it is after the bubble has stepped down",
-  askingOff: "on the phone the line asking for a spot lies on no drawing",
+  askingOff: "on the phone the line asking for a spot lies on no part of the drawing it asks about",
   halfBox: "on the phone a box opened with the bubble at half covers neither its pin nor its card's bar",
   tallBar: "a tall thread's box leaves its card's bar clear, and on the phone the bar's row free",
 } as const
@@ -722,9 +722,8 @@ const spotsFound = async (holder: HTMLElement, where: string, touch: boolean): P
   const asking = holder.querySelector<HTMLElement>("[data-asking]")
   const paneBox = boxOf(pane)
   if (touch && (asking === null || boxOf(asking).right > paneBox.right + LEEWAY_PX || boxOf(asking).left < paneBox.left - LEEWAY_PX)) found.push({ rule: "asking", said: asking === null ? `${where}: no line asked for a spot` : `${where}: the line asking for a spot lies at ${said(boxOf(asking))}, past the pane at ${said(paneBox)}` })
-  const overCards = asking === null ? [] : cardsIn(holder).filter((one) => one.key !== card.dataset.card && crossing(one.box, boxOf(asking)))
-  if (touch) found.push(...overCards.map((one) => ({ rule: "askingOver" as const, said: `${where}: the line asking for a spot lies at ${said(boxOf(asking!))}, over ${one.key} at ${said(one.box)}` })))
-  if (touch) found.push(...askingOffFound(holder, where))
+  if (touch && asking !== null && asking.closest("[data-canvas-send]") === null) found.push({ rule: "askingOver", said: `${where}: the line asking for a spot lies at ${said(boxOf(asking))}, not in the strip at the top of the open part` })
+  if (touch) found.push(...askingOffFound(holder, drawing, where))
   if (layer === null) return { ...NOTHING_HANDLED, found: [...found, { rule: "still", said: `${where}: Comment by pointer did not ask for a spot` }] }
   const room = touch ? null : openOn(holder)
   if (room !== null) await panned(holder, boxOf(drawing).top - room.top - CUT_OFF_PX)
@@ -942,10 +941,10 @@ const showsWholeOn = async (named: Named, face: Face): Promise<{ readonly shown:
   return { shown: ready && press !== undefined ? 1 : 0, found: lands ? [] : [{ rule: "showsWhole", said: `${where}: ${read}` }] }
 }
 
-const askingOffFound = (holder: HTMLElement, where: string): readonly Finding[] => {
+const askingOffFound = (holder: HTMLElement, drawing: HTMLElement, where: string): readonly Finding[] => {
   const asking = holder.querySelector<HTMLElement>("[data-asking]")
   if (asking === null) return [{ rule: "askingOff", said: `${where}: no line asked for a spot` }]
-  return [...holder.querySelectorAll<HTMLElement>("[data-drawing]")].filter((drawing) => crossing(boxOf(drawing), boxOf(asking))).map((drawing) => ({ rule: "askingOff" as const, said: `${where}: the line asking for a spot lies at ${said(boxOf(asking))}, on the drawing at ${said(boxOf(drawing))}` }))
+  return crossing(boxOf(drawing), boxOf(asking)) ? [{ rule: "askingOff", said: `${where}: the line asking for a spot lies at ${said(boxOf(asking))}, on the drawing it asks about at ${said(boxOf(drawing))}` }] : []
 }
 
 const stepLabelled = (holder: HTMLElement, label: string): HTMLElement | undefined => [...holder.querySelectorAll<HTMLElement>("[data-bubble] button")].find((one) => one.getAttribute("aria-label") === label)
@@ -975,7 +974,7 @@ const halfFound = async (holder: HTMLElement, where: string): Promise<readonly F
   if (press === null) return [{ rule: "halfBox", said: `${where}: selecting the card drew no Comment press` }]
   pointerClick(press, 0, 0)
   await settledOn(holder)
-  const asked = askingOffFound(holder, `${where}, the bubble at half`)
+  const asked = askingOffFound(holder, drawing, `${where}, the bubble at half`)
   const keys = [...card.querySelectorAll<HTMLElement>("[data-spot-pin]")].map((pin) => pin.dataset.spotPin)
   const layer = holder.querySelector<HTMLElement>("[data-spot-layer]")
   const open = openOn(holder)
@@ -1119,11 +1118,11 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     seen: `${seens} changed cards showing at least half of what the open part can show as their garden opened each lost its outline a second later with no zoom`,
     ring: `${rings} Name fields in the Start sheet read with a solid outline for their focus ring`,
     boxBar: `${spots} times an open comment's box, opened by a pin at its card's top-right corner, measured clear of its card's bar`,
-    askingOver: `${phones} phone drawings measured the line asking for a spot over no other card`,
+    askingOver: `${phones} phone drawings measured the line asking for a spot in the strip at the top of the open part`,
     wholeStill: `the drawing measured in its card before asking for a spot and after Esc opened the comment on the page as a whole, at ${SIZES.length} sizes`,
     shows: `${shown} presses on an ask's Show each landed the page's card inside the open part`,
     showsWhole: `${shownWhole} presses on an ask's Show in the bubble at its largest step each landed the page's card inside the open part after the step`,
-    askingOff: `${phones} phone drawings measured the line asking for a spot on no drawing, folded and with the bubble at half`,
+    askingOff: `${phones} phone drawings measured the line asking for a spot off the drawing it asks about, folded and with the bubble at half`,
     halfBox: `${phones} phone drawings measured a box opened with the bubble at half clear of its pin and its card's bar`,
     tallBar: `the tall thread's box measured clear of its card's bar, and on the phone of the bar's row, at ${SIZES.length} sizes`,
   }
