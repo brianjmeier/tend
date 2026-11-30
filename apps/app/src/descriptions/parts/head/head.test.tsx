@@ -12,6 +12,7 @@ import { GARDEN_IN_VIEW } from "../../live"
 import { frame, openMenu } from "../../../../test-support/dom"
 import { portsFor, windowFactsOn, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
 import { windowOf } from "../../window"
+import { fakeScroll } from "../../../../test-support/scroll"
 import { WINDOW_REACH } from "../../../kit/offered"
 import { drawnLive, drawnLiveAt, recordedPresses, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
 
@@ -231,6 +232,19 @@ test("at Home More holds no Archive, since Home is never archived", async () => 
   const { view } = drawnLive(GARDEN_HEAD, fixture())
   await opened(moreIn(view.container))
   expect(itemsOf().map(([words]) => words)).toEqual(["Details", "Answered", "RenameR", "Start over"])
+})
+
+test("a head narrower than its presses keeps the repository and Open terminal behind its More, in their order, before what More holds", async () => {
+  const { presses } = recordedPresses(UNSCRIPTED)
+  const scroll = fakeScroll()
+  scroll.wide = 360
+  const window = windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll })
+  const view = render(<Surface text={GARDEN_HEAD} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: FERN, inView: GARDEN_IN_VIEW }, presses, () => {}), window }} />)
+  expect([within(stripIn(view.container)).queryByRole("button", { name: "Open terminal" }), within(stripIn(view.container)).queryByRole("button", { name: /^Repository/ })]).toEqual([null, null])
+  await opened(moreIn(view.container))
+  expect(itemsOf().slice(0, 3).map(([words]) => words)).toEqual([expect.stringMatching(/^Repository/), "Open terminal", expect.stringMatching(/^Details/)])
+  await chosen(/^Repository/)
+  expect(within(document.body).getByRole("dialog")).toBeTruthy()
 })
 
 test("where terminals are not offered the cluster draws no Open terminal", () => {
