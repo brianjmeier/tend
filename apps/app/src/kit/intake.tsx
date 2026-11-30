@@ -49,17 +49,29 @@ export function Intake({
           </div>
         )}
         <div className="flex items-center gap-2">
-          {submits.kind === "waits" ? (
-            <span id={waitsId} className="flex-1 text-meta text-muted">
-              {submits.words}
-            </span>
-          ) : (
-            <span className="flex flex-1 items-center gap-1 text-meta text-faint">
-              <Kbd>⌘↵</Kbd> {hint}
-            </span>
-          )}
+          <span aria-live="polite" className="flex flex-1 items-center gap-1 text-meta">
+            {submits.kind === "waits" ? (
+              <span id={waitsId} className="text-muted">
+                {submits.words}
+              </span>
+            ) : (
+              <span className="flex items-center gap-1 text-faint">
+                <Kbd>⌘↵</Kbd> {hint}
+              </span>
+            )}
+          </span>
           {foot}
-          <button type="button" aria-busy={busy || undefined} aria-describedby={submits.kind === "waits" ? waitsId : undefined} disabled={submits.kind === "waits" || busy} className={pressClass("primary")} onClick={onSubmit}>
+          <button
+            type="button"
+            aria-busy={busy || undefined}
+            aria-disabled={submits.kind === "waits" || undefined}
+            aria-describedby={submits.kind === "waits" ? waitsId : undefined}
+            disabled={busy}
+            className={cx(pressClass("primary"), "aria-disabled:cursor-default aria-disabled:opacity-40")}
+            onClick={() => {
+              if (submits.kind === "ready") onSubmit()
+            }}
+          >
             <Icon name={submitIcon} size={14} />
             {verb}
           </button>
