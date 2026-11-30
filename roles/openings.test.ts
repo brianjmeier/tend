@@ -65,7 +65,7 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
   test("the Reviewer's is its one skill: it is a Reviewer, then how it reviews", () => {
     expect([reviewer.skills.map((skill) => String(skill.name)), opening(reviewer)!.description, opening(reviewer)!.body.startsWith("You are a Reviewer. Read the change itself:")]).toEqual([
       ["role"],
-      "You are a Reviewer of one piece of work: judge the change itself, not its description, and say your review only with review.post, never on GitHub. Open this before your first act.",
+      "You are a Reviewer of one piece of work: judge the change itself, not its description, and post your review with review.post. Open this before your first act.",
       true,
     ])
   })
