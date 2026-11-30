@@ -604,7 +604,7 @@ describe("the composed daemon, over its socket", () => {
     const asks = await until(() => listedAsks(daemon), (seen) => seen.length > 0)
     await daemon.stop()
     expect([JSON.stringify(put.body).includes("refused"), asks.map((one) => one.from)]).toEqual([true, [builder]])
-  }, 90_000)
+  })
 
   test("tendies.end ends a Tendy the person started: its run stops, its credential opens nothing and it leaves the list; Home's Tendy is not ended", async () => {
     const daemon = await started("yolo")
@@ -838,7 +838,7 @@ describe("a press the window sends over the socket", () => {
     await daemon.stop()
     expect([fields, ghost]).toEqual([[{ name: "note", required: true, says: null, takes: { kind: "text" } }], null])
     expect([pressed, other.kind === "refused" ? [other.refusal.kind, other.refusal.why.endsWith("the input is not the one drawn")] : other, asTendy.status]).toEqual([done("caller", { kind: "person", note: "jam" }), [{ kind: "invalid" }, true], 401])
-  }, 60_000)
+  })
 })
 
 const LEDGER = `import { defineToolkit, done, refused } from "tend"
@@ -908,7 +908,7 @@ describe("a press on a row a toolkit's source reads, sent over the socket", () =
     await daemon.stop()
     expect([first?.kind, second?.kind, broken?.kind]).toEqual(["read", "read", "kept"])
     expect([opened, refusedFor(stale), refusedFor(unread)]).toEqual([done("opened", { item: "a", drawnBy: { kind: "toolkit", toolkit: "ledger" } }), ["invalid", true], ["invalid", true]])
-  }, 60_000)
+  })
 
   test("a lead and the Tendy it started each set where they stand with tendy.standing, and the window is sent each line with the time it was set, for Home's list and for the lead's board", async () => {
     const code = await scratch()
@@ -933,7 +933,7 @@ describe("a press on a row a toolkit's source reads, sent over the socket", () =
       { kind: "set", line: "Walking the beds before the frost", at: new Date(FAKE_START).toISOString() },
       { kind: "set", line: "Staking the tomatoes, two rows left", at: new Date(FAKE_START + 60_000).toISOString() },
     ])
-  }, 60_000)
+  })
 })
 
 describe("the composed daemon, while its code changes", () => {
@@ -3051,7 +3051,7 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
       [["here", "devbox", false], ["notConnected", "local", true]],
     ])
     expect(mended).toEqual([["here", "connected"], ["here", "connected"]])
-  }, 60_000)
+  })
 
   test("each daemon restarted while the link is cut shows the other as last heard at the same time as before the restart", async () => {
     const pair = await linkedPair("yolo")
@@ -3065,7 +3065,7 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     const heard = (machines: Data["machines"]) => machines.map((one) => [one.kind, one.machine, one.kind === "notConnected" ? one.lastConnected : null])
     expect(after.map(heard)).toEqual(before.map(heard))
     expect(pair.reports).toEqual([])
-  }, 60_000)
+  })
 
   test("tendies.list and the data stream on devbox, with devbox's own credential, show a Tendy at Home as living at Home, beside devbox's own", async () => {
     const pair = await linkedPair("yolo")
@@ -3142,7 +3142,7 @@ describe("a linked daemon's own socket shows Home's Tendies and reaches them", (
     const said = await rpc(pair.far(), "tendies.say", pair.far().app, { tendy: near, words: "still there?", id: sayOf("still there?"), goes: "now", files: [] })
     await pair.stopFar()
     expect([lines.find((one) => one.id === near)?.machine, said.status, (said.body as { readonly waits: { readonly machine: string } }).waits.machine]).toEqual(["local", 202, "local"])
-  }, 30_000)
+  })
 })
 
 const keptListingOf = async (daemon: Daemon): Promise<string | null> => {
@@ -3305,7 +3305,7 @@ describe("devbox's gate hears the person speak to a Builder on devbox, and stops
     expect([last.includes("5 refusals since the person last spoke (limit 5)"), last.endsWith("This turn is stopped."), last.includes("could not stop")]).toEqual([true, true, false])
     expect(rows.filter((row) => row.kind === "note")).toEqual([STOPPED])
     expect(pair.reports).toEqual([])
-  }, 30_000)
+  })
 
   test("with Home's daemon gone, refusals up to the limit still stop the Builder's turn on devbox, and it is told the turn is stopped", async () => {
     const pair = await linkedPair("reviewing")
@@ -3319,7 +3319,7 @@ describe("devbox's gate hears the person speak to a Builder on devbox, and stops
     expect([last.includes("5 refusals since the person last spoke (limit 5)"), last.endsWith("This turn is stopped."), last.includes("could not stop")]).toEqual([true, true, false])
     expect(rows.filter((row) => row.kind === "note")).toEqual([STOPPED])
     expect(pair.reports).toEqual([])
-  }, 30_000)
+  })
 })
 
 describe("a Tendy on devbox is run and judged on devbox", () => {
@@ -3352,7 +3352,7 @@ describe("a Tendy on devbox is run and judged on devbox", () => {
     await pair.stopFar()
     expect([before, command, put, lines.includes(far)]).toEqual([{ kind: "allow" }, { kind: "allow" }, { kind: "done", done: { items: ["jam"] } }, true])
     expect(pair.reports).toEqual([])
-  }, 30_000)
+  })
 
   test("with nothing picked, Safety judges a Builder on devbox on devbox: its tool call by Safety's rules, and its program's own command, which they rule nothing on, refused saying so", async () => {
     const pair = await linkedPair("reviewing")
@@ -3891,7 +3891,7 @@ describe("the runtime asks through the table, in the hand that acts, across the 
     const left = await leapedUntil(pair.clock, () => linesOf(pair.far()), (lines) => !lines.some((one) => one.id === child))
     await pair.stop()
     expect([ended.kind === "queued" ? ended.condition.waitsFor : JSON.stringify(ended), whileCut, left.some((one) => one.id === child)]).toEqual(["the link to devbox", true, false])
-  }, 60_000)
+  })
 
   test("a peer stating the hand of a Tendy this daemon hosts is refused in words naming it and this machine, for tendies.end and tendies.told, and nothing ends; what a Tendy was told is read in Tend's hand and refused in a Tendy's nobody claims", async () => {
     const pair = await linkedPair("yolo")
@@ -3913,7 +3913,7 @@ describe("the runtime asks through the table, in the hand that acts, across the 
       { kind: "answered", value: { kind: "read", answer: { kind: "told", told: { brief: null, pressed: [], said: [] } } } },
       { kind: "answered", value: { kind: "read", answer: { kind: "refused", refusal: { kind: { kind: "denied" }, why: `what ${hosted} was told is read in Tend's hand alone` } } } },
     ])
-  }, 30_000)
+  })
 })
 
 describe("a linked daemon knows Home's root by the listing Home gives of it", () => {
@@ -3953,7 +3953,7 @@ describe("a linked daemon knows Home's root by the listing Home gives of it", ()
     expect([state.kind, settingsRead, kindOfBody(written)]).toEqual(["idle", ["gate.safety", "yolo", true], "done"])
     expect(stillAtHome).toEqual(["gate.safety", "reviewing", true])
     expect([cut.status, (cut.body as { readonly waits: { readonly machine: string } }).waits.machine]).toEqual([202, "local"])
-  }, 30_000)
+  })
 
   test("devbox has no root of its own: the root its socket names is Home's, its board changes at Home, and devbox keeps no part for Home's settings", async () => {
     const pair = await linkedPair("yolo")
@@ -4004,7 +4004,7 @@ describe("a linked daemon knows Home's root by the listing Home gives of it", ()
     expect(mailed).toEqual({ kind: "done", done: { mailed: home } })
     expect(delivered).toEqual([`Mail from ${farName} (${far}):\n\nthe devbox shelf is stocked`])
     expect(pair.reports).toEqual([])
-  }, 30_000)
+  })
 })
 
 describe("mail between two machines is the table's mail.deliver, and a letter the link could not carry waits in the router's list", () => {
@@ -4040,7 +4040,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     expect([there, back]).toEqual([{ kind: "done", done: { mailed: far } }, { kind: "done", done: { mailed: near } }] as never)
     expect([atFar, atHome, later]).toEqual([["the shelf is ready"], ["the shelf is stocked"], [["the shelf is ready"], ["the shelf is stocked"]]])
     expect(pair.reports).toEqual([])
-  }, 30_000)
+  })
 
   test("with the link cut, mail each way is answered queued naming the machine whose link it waits for and nothing arrives; once the link is back each arrives once, in the order sent", async () => {
     const pair = await linkedPair("yolo")
@@ -4064,7 +4064,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     expect(queued.map(waitsFor)).toEqual([there, back, there, back])
     expect(whileCut).toEqual([[], []])
     expect([atFar, atHome, later]).toEqual([["first there", "second there"], ["first back", "second back"], [["first there", "second there"], ["first back", "second back"]]])
-  }, 60_000)
+  })
 
   test("a letter kept across a restart of the daemon that keeps it still arrives once the link is back", async () => {
     const pair = await linkedPair("yolo")
@@ -4076,7 +4076,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     const atFar = await bodiesSeen(pair.clock, pair.far, 1)
     await pair.stop()
     expect([waitsFor(kept), atFar]).toEqual([`the link to devbox to carry it to ${far}`, ["kept over a restart"]])
-  }, 60_000)
+  })
 
   const landedUnanswered = async (pair: Severable, token: string, to: TendyId, body: string): Promise<Answer> => {
     pair.stall()
@@ -4098,7 +4098,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     await pair.stop()
     expect([waitsFor(kept), waitsFor(after)]).toEqual([`the link to devbox to carry it to ${far}`, `the link to devbox to carry it to ${far}`])
     expect([atFar, later]).toEqual([["landed once", "sent after"], ["landed once", "sent after"]])
-  }, 60_000)
+  })
 
   test("a letter with no key that landed on devbox while its answer was lost is delivered once though devbox's daemon started again before it was asked again", async () => {
     const pair = await linkedPair("yolo")
@@ -4113,7 +4113,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     const later = bodiesOn(pair.far())
     await pair.stop()
     expect([waitsFor(kept), firstRun, atFar, later]).toEqual([`the link to devbox to carry it to ${far}`, ["landed before a restart"], ["sent after"], ["sent after"]])
-  }, 60_000)
+  })
 
   test("a kept letter to a Tendy that ended meanwhile is told to its sender once, as mail from Tend naming the procedure, to whom, the machine, since when and why", async () => {
     const pair = await linkedPair("yolo")
@@ -4131,7 +4131,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     expect([kindOfBody(ended), told.length, later.length, bodiesOn(pair.far())]).toEqual(["done", 1, 1, []])
     expect(words).toStartWith(`mail.deliver about ${far}, waiting since `)
     expect(words).toContain(" for the link to devbox, was refused when it was asked again: ")
-  }, 60_000)
+  })
 
   test("a letter with no key cut off on devbox after it landed and before devbox wrote its answer is not delivered again: its sender is told once, as mail from Tend, that it may or may not have been applied", async () => {
     await appliedUnwritten(async () => {
@@ -4153,7 +4153,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
       expect(words).toEndWith(`was refused when it was asked again: devbox refused it: ${cutOffWords(DEVBOX)}`)
       expect([unkeptOnDevbox(pair.reports).length > 0, pair.reports.filter((line) => !line.includes("could not keep that it was") || !line.endsWith(DIED))]).toEqual([true, []])
     })
-  }, 60_000)
+  })
 
   test("a linked daemon stating the hand of a Tendy Home hosts on mail.deliver is refused in words, and mail in Tend's hand to Home's root is delivered as to any Tendy Home hosts", async () => {
     const under = await scratch()
@@ -4209,7 +4209,7 @@ describe("with the link down, a change waits in the router's list, which the app
     expect(listed.map((one) => [one.procedure, one.about, one.machine, one.hand, one.refused])).toEqual([["tendies.say", { kind: "tendy", tendy: far }, "devbox", { kind: "person" }, null]])
     expect(JSON.stringify(listed).includes("stock the shelf")).toBe(false)
     expect([whileCut, heard, later, emptied]).toEqual([0, 1, 1, []])
-  }, 60_000)
+  })
 
   test("words whose first send landed on devbox while the answer was lost are kept, and said once", async () => {
     const pair = await linkedPair("yolo")
@@ -4225,7 +4225,7 @@ describe("with the link down, a change waits in the router's list, which the app
     const later = heardOn(pair.far(), "landed while the answer was lost")
     await pair.stop()
     expect([said.status, emptied, later]).toEqual([202, [], 1])
-  }, 60_000)
+  })
 
   test("a dropped call is never applied, and a call made after it goes", async () => {
     const pair = await linkedPair("yolo")
@@ -4242,7 +4242,7 @@ describe("with the link down, a change waits in the router's list, which the app
     const takenBack = heardOn(pair.far(), "words the person took back")
     await pair.stop()
     expect([dropped.body, kindOfBody(unknown.body), listed, takenBack]).toEqual([{ kind: "done", done: { dropped: waitsOf(said.body)!.id } }, "refused unknown", [], 0])
-  }, 60_000)
+  })
 
   test("a rename in the person's hand cut off on devbox after it applied and before devbox wrote its answer stays in the list, refused with why, and is not applied again", async () => {
     await appliedUnwritten(async () => {
@@ -4264,7 +4264,7 @@ describe("with the link down, a change waits in the router's list, which the app
       expect([nameAfter, kindOfBody(dropped.body)]).toEqual(["Renamed On Devbox", "done"])
       expect([unkeptOnDevbox(pair.reports).length > 0, pair.reports.filter((line) => !line.includes("could not keep that it was") || !line.endsWith(DIED))]).toEqual([true, []])
     })
-  }, 60_000)
+  })
 
   test("a call in the person's hand refused when it lands late, the Tendy having ended meanwhile, stays in the list with why, and leaves it when the person drops it", async () => {
     const pair = await linkedPair("yolo")
@@ -4279,7 +4279,7 @@ describe("with the link down, a change waits in the router's list, which the app
     await pair.stop()
     expect(refusedLate.map((one) => [one.procedure, one.hand, typeof one.refused?.why])).toEqual([["tendies.rename", { kind: "person" }, "string"]])
     expect([kindOfBody(dropped.body), after]).toEqual(["done", []])
-  }, 60_000)
+  })
 
   test("a rename, a setting, an answer to an ask and a comment each wait, in order, and are each applied on devbox when the link is back", async () => {
     const code = await reachCode()
@@ -4313,7 +4313,7 @@ describe("with the link down, a change waits in the router's list, which the app
     expect(answers.map((one) => one.status)).toEqual([202, 202, 202, 202])
     expect(listed).toEqual(["tendies.rename", "settings.write", "asks.answer", "comments.send"])
     expect([emptied, name, setting?.[1], mails, commented]).toEqual([[], "Shelf Keeper", "reviewing", 2, 1])
-  }, 90_000)
+  })
 
   test("an answer with hidden words to a program's question on devbox is never kept while the link is down: it is refused in words, nothing waits, and Home's state folder never holds the words", async () => {
     const pair = await linkedPair("yolo")
@@ -4331,7 +4331,7 @@ describe("with the link down, a change waits in the router's list, which the app
     await pair.stop()
     expect([answer.status === 202, errorOf(answer.body).why, waiting]).toEqual([false, notWritten(DEVBOX, HIDDEN_ANSWER), []])
     expect(kept.some((text) => text.includes("npm_4471_hidden"))).toBe(false)
-  }, 90_000)
+  })
 })
 
 describe("a Tendy on devbox keeps its board, its pages, its asks and its comment threads on devbox, shown and reached through Home", () => {
@@ -4622,7 +4622,7 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     await pair.stopFar()
     expect([cut.asks, cut.drawn, cut.pages, boardOn(cut, near)]).toEqual([before.asks, before.drawn, before.pages, boardOn(before, near)])
     expect([answer.status, waiting.map((one) => [one.procedure, one.about, one.machine])]).toEqual([202, [["asks.answer", { kind: "kept", what: "ask", id: ask }, "local"]]])
-  }, 30_000)
+  })
 
   test("through Home's socket a Tendy on devbox shows its board, page, region and ask as devbox lists them, each once, and Home's document holds no part for them", async () => {
     const pair = await keptPair()
@@ -4709,7 +4709,7 @@ export default defineToolkit({
     expect(atHome.tendies.map((one) => one.id).sort()).toEqual([root, near, far].sort())
     expect([atHome, onDevbox].map((data) => [data.tendies.filter((one) => one.parent === null).map((one) => one.id), parentsHeld(data)])).toEqual([[[root], true], [[root], true]])
     expect(pair.reports).toEqual([])
-  }, 60_000)
+  })
 
   test("the name Tendy names one Tendy on both daemons: mail to Tendy from a Tendy on devbox reaches Home's root", async () => {
     const pair = await rootPair()
@@ -4723,7 +4723,7 @@ export default defineToolkit({
     await pair.stop()
     expect([mailed, named]).toEqual([{ kind: "done", done: { mailed: root } }, [1, 1]])
     expect(delivered).toEqual([`Mail from ${farName} (${far}):\n\nthe devbox shelf is stocked`])
-  }, 30_000)
+  })
 
   test("from devbox's socket in the person's hand, words said to the root arrive, an ask the root raised is answered, and a proposal on Home's board lands on the root's board", async () => {
     const pair = await rootPair()
@@ -4741,7 +4741,7 @@ export default defineToolkit({
     expect(rows.filter((row) => row.kind === "person").map((row) => (row as { readonly words: string }).words)).toEqual(["hello Home, from devbox"])
     expect([boardOn(atHome, root)?.proposals.length, boardOn(shown, root)]).toEqual([1, boardOn(atHome, root)])
     expect(pair.reports).toEqual([])
-  }, 30_000)
+  })
 
   test("with the link down, words to the root, an answer to its ask and a proposal on Home's board, made on devbox's socket, wait and are each applied once when the link is back", async () => {
     const pair = await rootPair()
@@ -4766,7 +4766,7 @@ export default defineToolkit({
     expect(listed).toEqual([["tendies.say", { kind: "tendy", tendy: root }], ["asks.answer", { kind: "kept", what: "ask", id: ask }], ["boards.propose", { kind: "tendy", tendy: root }]])
     expect(emptied).toEqual([])
     expect([rows.filter((row) => row.kind === "person" && (row as { readonly words: string }).words === "while the link was down").length, rows.filter((row) => row.kind === "mail").length, boardOn(atHome, root)?.proposals.length, atHome.asks]).toEqual([1, 1, 1, []])
-  }, 90_000)
+  })
 
   test("settings.list on devbox's socket shows the root's values as Home lists them and this machine's secrets, given here or not, with no secret's value; neither lists machines.linked, which each machine lists as its own", async () => {
     const pair = await rootPair()
@@ -4782,7 +4782,7 @@ export default defineToolkit({
     expect([onDevbox.some((one) => one.setting.id === "machines.linked"), atHome.some((one) => one.setting.id === "machines.linked")]).toEqual([false, false])
     expect(JSON.stringify(onDevbox)).not.toContain("s3cret-on-devbox")
     expect(shown(onDevbox).filter(([id]) => id !== "vault.key")).toEqual(shown(atHome).filter(([id]) => id !== "vault.key"))
-  }, 30_000)
+  })
 
   test("a linked daemon that has not heard from Home holds no Tendy in its data, refuses Home's board in words, and reports nothing", async () => {
     const under = await scratch()
@@ -4850,7 +4850,7 @@ export default defineToolkit({
     expect(again.map((one) => [kindOfBody(one.body), whyOfBody(one.body)])).toEqual(asked.map(() => ["refused invalid", ONE_ROOT]))
     expect(kindOfBody(nowhere.body)).toBe("refused invalid")
     expect(pair.reports).toEqual([])
-  }, 30_000)
+  })
 
   test("devbox's phone is turned on and paired from the dialing daemon's socket across the link: devbox claims the route and keeps the phone, and the dialing daemon keeps no phone of its own", async () => {
     const pair = await devboxPair()
@@ -4873,7 +4873,7 @@ export default defineToolkit({
     await relay.stop()
     expect([written.map((one) => kindOfBody(one.body)), up.on, up.relay, verdict.kind, listed.status, there.map((one) => one.name), here.line.kind, here.devices]).toEqual([["done", "done"], true, relay.url, "admitted", 200, ["the far phone"], "off", []])
     expect(pair.reports).toEqual([])
-  }, 30_000)
+  })
 
   test("with Home on devbox, Home's settings written from the dialing daemon's socket are kept on devbox and read up the chain by a garden on the dialing machine; a secret is never written across and given on one machine is not given on the other", async () => {
     const pair = await devboxPair()
@@ -4893,7 +4893,7 @@ export default defineToolkit({
     expect([kindOfBody(across.body), whyOfBody(across.body), kindOfBody(given.body)]).toEqual(["refused invalid", "vault.key is a secret: keep it through keepSecret, never as a setting's value", "done"])
     expect(shown).toEqual([{ kind: "chosen", at: root }, { kind: "default" }])
     expect(farState).not.toContain("s3cret")
-  }, 30_000)
+  })
 
   test("with Home on devbox, a Builder starts under it on each machine from the dialing socket, each takes one turn, and the dialing daemon stopped and started again shows the tree whole", async () => {
     const pair = await devboxPair()
@@ -4912,7 +4912,7 @@ export default defineToolkit({
     expect([said.map((one) => kindOfBody(one.body)), turns]).toEqual([["done", "done"], [1, 1]])
     expect(whole.map((one) => [one.id, one.parent, one.machine]).sort()).toEqual([[root, null, "devbox"], [near, root, "local"], [far, root, "devbox"]].sort())
     expect(data.tendies.map((one) => one.id).sort()).toEqual([root, near, far].sort())
-  }, 60_000)
+  })
 
   test("two daemons that each keep a root each report the other's and drop it, and each shows its own root alone", async () => {
     const pair = await linkedPairOn(await rootCode(), BUILT, FAKE_REPO, "yolo", "both")
@@ -4921,7 +4921,7 @@ export default defineToolkit({
     await pair.stop()
     expect(roots).toEqual([["local"], ["devbox"]])
     expect(reported.map((one) => one.split(" listed ")[0]).sort()).toEqual(["devbox", "local"])
-  }, 30_000)
+  })
 })
 
 const KEEPER = `import { defineRole } from "tend"
@@ -5453,7 +5453,7 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
     await pair.stopFar()
     expect(unlinked).toEqual({ kind: "refused", refusal: { kind: { kind: "unknown", closest: ["local", "devbox"] }, why: "Tend links no machine locl, so no Tendy is started there" } })
     expect([down.kind === "refused" ? down.refusal.kind.kind : down.kind, launches]).toEqual(["machine", [0, 0]])
-  }, 60_000)
+  })
 
   test("a Tendy ended at Home is in devbox's archive with its role and parent; restored from devbox's socket it runs at Home under the parent it had; with that parent ended it is refused in today's words; forgotten from devbox's socket it leaves both archives", async () => {
     const pair = await linkedPair("yolo")
@@ -6844,7 +6844,7 @@ export default defineRole({
     const onUnderOff = await lookingIn("off", "on")
     expect(offUnderOn.seen).toEqual([{ kind: "looks" }, { kind: "stopped", garden: offUnderOn.garden }])
     expect(onUnderOff.seen).toEqual([{ kind: "stopped", garden: onUnderOff.home }, { kind: "looks" }])
-  }, 30_000)
+  })
 
   test("a Tendy wearing a role that listens looks on its schedule as itself with no words sent to it; its timing stands across a stop and a start; after it takes another role the old listener is quiet", async () => {
     const code = await watchCode()
@@ -6868,7 +6868,7 @@ export default defineRole({
     expect([onItsMinute(one[0]!.at, started), onItsMinute(two[1]!.at, started), two[1]!.at >= started + 2 * MINUTE_MS]).toEqual([true, true, true])
     expect(after.filter((mark) => mark.at > changedAt)).toEqual([])
     expect(rows.filter((row) => row.kind === "person" || row.kind === "mail")).toEqual([])
-  }, 30_000)
+  })
 
   test("a Tendy that takes another role by its own call stops looking as the old role's listener, every 60 s, and looks as the new role's alone, every 45 s", async () => {
     const code = await watchCode()
@@ -6887,7 +6887,7 @@ export default defineRole({
     await daemon.stop()
     expect([taken, before.map((mark) => [mark.who, mark.role])]).toEqual([done("role", "minder"), [[watcher, "watcher"]]])
     expect([after.map((mark) => [mark.who, mark.role]), after.map((mark) => Math.round((mark.at - after[0]!.at) / 45_000))]).toEqual([[[watcher, "minder"], [watcher, "minder"], [watcher, "minder"], [watcher, "minder"]], [0, 1, 2, 3]])
-  }, 30_000)
+  })
 })
 
 describe("the composed daemon runs a toolkit's listeners once for each Tendy whose role picks the toolkit", () => {
@@ -7009,7 +7009,7 @@ export default defineRole({
     expect([onItsMinute(atsOf(both, drummer)[0]!, started), onItsMinute(atsOf(again, drummer)[1]!, started), atsOf(again, drummer)[1]! >= started + 2 * MINUTE_MS]).toEqual([true, true, true])
     expect(atsOf(again, home).every((at) => onItsMinute(at, opened))).toBe(true)
     expect(rows.filter((row) => row.kind === "person" || row.kind === "mail")).toEqual([])
-  }, 30_000)
+  })
 })
 
 describe("devbox runs the listeners of the Tendies it hosts, and the machine you sit at runs Home's", () => {
@@ -7220,7 +7220,7 @@ export default defineRole({
     expect(parts.map((held) => listenerPartsOf(held, watcher))).toEqual([[], [partKey(["listeners", "ran", watcher, "roles", "watcher", "watch"]), partKey(["listeners", "ran", watcher, "tools", "mark", "beat"]), partKey(["listeners", "roles", watcher, "watcher", "watch"]), partKey(["listeners", "tools", watcher, "mark", "beat"])]])
     expect([atsOf(atHome, watcher), rows.filter((row) => row.kind === "person" || row.kind === "mail")]).toEqual([[], []])
     expect(pair.reports).toEqual([])
-  }, 30_000)
+  })
 
   test("after its first look, ten looks on devbox that find nothing move no pulse there, so Home keeps the listing it had", async () => {
     const clock = manualClock(FAKE_START)
@@ -7243,7 +7243,7 @@ export default defineRole({
     expect([firstLook !== null, lastLook !== null && lastLook > firstLook!]).toEqual([true, true])
     expect(keptAfter).toBe(kept)
     expect(pair.reports).toEqual([])
-  }, 60_000)
+  })
 
   test("a drummer on devbox whose role picks the mark toolkit gets the toolkit's listener on devbox, as itself, on its own minute; a drummer at Home gets it at Home, and neither daemon looks for the other's", async () => {
     const clock = manualClock(FAKE_START)
@@ -7256,7 +7256,7 @@ export default defineRole({
     await pair.stop()
     expect(atsOf(beats, drummer).map((at) => onItsMinute(at, started))).toEqual([true])
     expect([atsOf(beats, near), atsOf(atHome, drummer), atsOf(atHome, near).length > 0]).toEqual([[], [], true])
-  }, 30_000)
+  })
 
   test("a look that fails is told to the breaker on devbox once, in its conversation there", async () => {
     const clock = manualClock(FAKE_START)
@@ -7273,7 +7273,7 @@ export default defineRole({
     expect(told.filter((text) => text.includes(BROKEN))).toEqual([`Mail from Tend:\n\n${BROKEN}`])
     expect(rows.filter((row) => row.kind === "mail")).toHaveLength(1)
     expect(pair.reports).toEqual([`the listener breaker.break looking as ${name} crashed: the shelf is gone`, `the listener breaker.break looking as ${name} crashed: the shelf is gone`])
-  }, 30_000)
+  })
 
   test("a lister on devbox writes a listener through devbox's daemon; devbox keeps it and looks, and its then wakes the lister there with a letter", async () => {
     const clock = manualClock(FAKE_START)
@@ -7295,7 +7295,7 @@ export default defineRole({
     expect(told.filter((text) => text.includes(LETTER)).length).toBeGreaterThanOrEqual(1)
     expect(parts).toEqual([[], [`listeners/written/${lister}/wake`]])
     expect(pair.reports).toEqual([])
-  }, 60_000)
+  })
 
   test("with Home's daemon gone, devbox goes on looking for its watcher, and a breaker's failure is still told to it there", async () => {
     const clock = manualClock(FAKE_START)
@@ -7311,7 +7311,7 @@ export default defineRole({
     expect(atsOf(marks, watcher).filter((at) => at > cutAt)).toHaveLength(3)
     expect([listed.includes(watcher), listed.includes(breaker), told.filter((text) => text.includes(BROKEN))]).toEqual([true, true, [`Mail from Tend:\n\n${BROKEN}`]])
     expect(pair.reports.filter((line) => !line.includes("breaker.break"))).toEqual([])
-  }, 60_000)
+  })
 })
 
 const TENDY_TOOL = resolve(import.meta.dir, "../../../toolkits/tendy/index.ts")
@@ -7406,7 +7406,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     expect(woken[0]).toEndWith("Looked 2 times: time to merge the branch.")
     expect(after[1]).toEndWith("Looked 3 times: time to merge the branch.")
     expect([removed, quiet.length, listedAfter]).toEqual([done("unlistened", "ci-green"), kept, done("listeners", [])])
-  }, 60_000)
+  })
 
   test("while its garden's automations are off, tendy.listen keeps the listener and says it will not look until the person turns them on; once on it answers listening", async () => {
     const clock = manualClock(FAKE_START)
@@ -7425,7 +7425,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
       done("listeners", [LISTENER]),
       done("listening", "ci-green"),
     ])
-  }, 60_000)
+  })
 
   test("a Tendy that is ended and forgotten leaves no listener part behind", async () => {
     const clock = manualClock(FAKE_START)
@@ -7442,7 +7442,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     await daemon.stop()
     expect(before).toEqual(kept)
     expect([kindOfBody(ended.body), kindOfBody(forgotten.body), left]).toEqual(["done", "done", []])
-  }, 60_000)
+  })
 
   test("a call its role does not pick, made from the source, is refused as the Builder's, it is told once, and the listener goes on", async () => {
     const clock = manualClock(FAKE_START)
@@ -7455,7 +7455,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     await daemon.stop()
     expect(counted.map((words) => words.slice(words.indexOf("Counted: ")))).toEqual(["Counted: builder does not pick shelf.count", "Counted: builder does not pick shelf.count"])
     expect(told).toEqual(["Your listener counting, which you wrote with tendy.listen, was refused shelf.count: builder does not pick shelf.count"])
-  }, 60_000)
+  })
 
   test("with reviewing chosen in Home's settings after the listener was written, a call from the source that Safety's rules refuse is refused, and one they allow runs", async () => {
     const clock = manualClock(FAKE_START)
@@ -7468,7 +7468,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const shelved = await steppedUntil(clock, () => lettersTo(daemon, builder, "Shelved: "), (seen) => seen.length >= 1, 3 * MINUTE_MS)
     await daemon.stop()
     expect(shelved[0]?.slice(shelved[0].indexOf("Shelved: "))).toBe("Shelved: safety-review refused shelf.put: Safety keeps poison off the shelf. / done")
-  }, 60_000)
+  })
 })
 
 describe("a Builder changes its own role, through the daemon's socket", () => {
@@ -7532,7 +7532,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     expect([taken, listed, lines.find((one) => one.id === tendy)?.parent, lines.filter((one) => one.parent === tendy).map((one) => one.id)]).toEqual([done("role", "fixer"), "fixer", home, [child]])
     expect([agentSaid("built")(rows), plan.skills.map((skill) => String(skill.name)), plan.resume?.kind as string | undefined, toldWords]).toEqual([true, ["fixing"], "continue", [`${OWN}\n\nfix it`]])
     expect([count, put]).toEqual([done("count", 0), refused("denied", "fixer does not pick shelf.put")])
-  }, 30_000)
+  })
 
   test("changed by its own call in the middle of a turn, the turn ends on the Builder's program and the next starts on the Fixer's, told first", async () => {
     const daemon = await opened()
@@ -7553,7 +7553,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     expect([afterTurn, ended]).toEqual([{ launches: 1, role: "fixer" }, 401])
     expect([plans.length, plans[0]!.skills.map((skill) => String(skill.name)), plans[1]!.skills.map((skill) => String(skill.name)), plans[1]!.resume?.kind as string | undefined]).toEqual([2, ["building"], ["fixing"], "continue"])
     expect(delivered).toEqual(["take the fixer's role", `${OWN}\n\nfix it`])
-  }, 30_000)
+  })
 
   test("a listener the Builder wrote changes its role: it is told which listener did, and the listener runs on, its calls admitted by the Fixer's picks", async () => {
     const clock = manualClock(FAKE_START)
@@ -7577,7 +7577,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     expect([added.kind, role]).toEqual(["done", "fixer"])
     expect(letters.filter((words) => words.includes("changed your role"))).toEqual(["Your listener turn-fixer changed your role from builder to fixer. Your tools and skills are now the fixer's."])
     expect(letters.filter((words) => words.includes("Look 2 counted")).map((words) => words.slice(words.indexOf("Look 2")))).toEqual(["Look 2 counted: done"])
-  }, 60_000)
+  })
 
   test("with reviewing chosen in Home's settings, a change Safety's review refuses is refused in its words, and the role stays", async () => {
     const daemon = await opened()
@@ -7594,7 +7594,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     await daemon.stop()
     expect([asked[0]?.includes("The call: tendy.takeRole"), verdict.kind]).toEqual([true, "done"])
     expect([answer.kind === "refused" && answer.refusal.kind.kind, answer.kind === "refused" && answer.refusal.why.split("\n\n")[0], role, toldWords]).toEqual(["denied", "safety-review refused tendy.takeRole: A Builder stays a Builder today.", "builder", []])
-  }, 60_000)
+  })
 
   test("a Builder on devbox asking for the Fixer's role by its own call takes it on devbox: Home shows the new role, and its next turn there calls what a Fixer picks", async () => {
     const pair = await linkedPair("yolo")
@@ -7612,7 +7612,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     await pair.stop()
     expect(taken.body).toEqual(done("role", "fixer"))
     expect([there, atHome, kindOfBody(said.body), kindOfBody(count.body), reports]).toEqual(["fixer", "fixer", "done", "done", []])
-  }, 60_000)
+  })
 })
 
 describe("a Tendy leaves a result and a listener another Tendy wrote reads it, through the daemon's socket", () => {
@@ -7708,7 +7708,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     expect([added, rested.find((one) => one.id === peer)?.result?.outcome, turn.filter((row) => row.kind === "tool")]).toEqual([done("listening", "review-back"), "approved", [{ kind: "tool", tool: "tendy.leaveResult", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }]])
     expect([woken.length, woken[0]?.endsWith(`${CAME_BACK} approved: The shelf holds; the jam lid is tight.`), clock.now() - wokeAt >= 4 * MINUTE_MS]).toEqual([1, true, true])
     expect([later, toBuilder.length, chased]).toEqual([woken, 1, []])
-  }, 60_000)
+  })
 
   test("the peer's turn ends with no result: the listener mails it through messages.mail, the letter wakes it, and the result it then leaves wakes the Builder", async () => {
     const clock = manualClock(FAKE_START)
@@ -7725,7 +7725,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     await daemon.stop()
     expect([rested.find((one) => one.id === peer)?.result, chased.length, toPeer.length]).toEqual([null, 1, 1])
     expect(woken.map((words) => words.slice(words.indexOf(CAME_BACK)))).toEqual([`${CAME_BACK} approved: The shelf holds; the jam lid is tight.`])
-  }, 60_000)
+  })
 
   test("a result is there after the daemon restarts: its line shows the outcome and when, and a peer reads the words", async () => {
     const clock = manualClock(FAKE_START)
@@ -7745,7 +7745,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const id = left.kind === "done" ? (left.done["left"] as { readonly id: Json }).id : null
     expect([typeof id, left, line?.result, line?.state.kind]).toEqual(["string", done("left", { id, outcome: "done", at }), { id, outcome: "done", at }, "idle"] as never)
     expect([read, peer === builder]).toEqual([done("result", { id, outcome: "done", words: "Shelf built.", at }), false] as never)
-  }, 60_000)
+  })
 
   test("on two linked daemons, a Builder on devbox leaves a result on devbox; Home lists it with the result and its id; a Tendy at Home reads its words as devbox listed them, by tendy.result and in its peers; and a turn it ends on devbox is counted on Home's line", async () => {
     const pair = await linkedPairOn(await resultCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
@@ -7769,7 +7769,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     expect([read.body, listed?.result?.outcome, near === far, reports]).toEqual([{ kind: "done", done: { result: whole } }, "approved", false, []])
     expect([listed?.result?.id === doneWith(decoded(answerCodec, left.body), "left", struct({ id: text, outcome: text, at: text })).id, listedFar?.result]).toEqual([true, whole])
     expect([typeof turnsBefore, turnsThere === (turnsBefore ?? 0) + 1, turnsHome]).toEqual(["number", true, turnsThere])
-  }, 60_000)
+  })
 })
 
 const GITHUB_GRAPHQL = "https://api.github.com/graphql"
@@ -7987,7 +7987,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     expect([builderLine?.role, finalLines.filter((one) => one.role === "reviewer").map((one) => one.id), finalLines.some((one) => one.id === seen.builder && one.parent === daemon.head), toHead]).toEqual(["fixer", [], true, []] as never)
     expect(later.map((words) => words.slice(0, words.indexOf(":\n\n") + 1))).toEqual([CHANGES, APPROVED])
     expect([seen.approvedLetter.length, seen.next.length, seen.next.concat(seen.approvedLetter).some((text) => text.includes(CHANGED_ROLE)), plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined]).toEqual([1, 1, true, ["asking", "fixing", "delegating"], "continue"])
-  }, 60_000)
+  })
 
   const CHECK_ID = /The check's id:\n````\n(\S+)\n/
   const CALL_NAME = /Its name:\n````\n(\S+)\n/
@@ -8033,7 +8033,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await daemon.stop()
     expect([seen.woken.length, seen.toReviewer.length, seen.fixed.find((one) => one.id === seen.builder)?.role, seen.reviewersMidway.length, seen.next.length]).toEqual([1, 1, "fixer", 1, 1] as never)
     expect(checked).toEqual(["review-loop.start", "review-loop.handIn", "review.work", "review.post", "review-loop.handIn", "review.work", "review.post"])
-  }, 60_000)
+  })
 
   test("with reviewing chosen, a Reviewer reads its peers asking no check, and its read of the work it is handed and another tool's read go to its reviewer", async () => {
     const daemon = await looping("reviewing")
@@ -8050,7 +8050,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await daemon.stop()
     expect([peers.kind, unasked]).toEqual(["done", before] as never)
     expect([read, viewed.kind, checked.slice(before.length)]).toEqual([{ kind: "done", done: { work: roundOne, pullRequest: ROUND_PULL, round: 1 } }, "done", ["review.work", "pr.view"]] as never)
-  }, 60_000)
+  })
 
   const OPENING = { owner: "acme", repo: "shelf", head: "robin/shelf", base: "main", title: "Teach the shelf to hold jars", body: "The shelf holds jars." }
 
@@ -8068,7 +8068,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     expect(daemon.github.opened).toEqual([{ authorization: "bearer made-up-github-token", sent: { title: OPENING.title, head: "robin/shelf", base: "main", body: OPENING.body, draft: true } }])
     expect([left.kind, line?.result?.outcome]).toEqual(["done", "done"])
     expect(again).toEqual(refused("invalid", `robin/shelf already has an open pull request, #7 ${PR_LINK}: nothing was sent`) as never)
-  }, 60_000)
+  })
 
   test("with reviewing chosen in Home's settings, a Builder's pr.open waits for its reviewer, sends nothing while it waits, and runs once allowed; asked again, it is judged again and opens none", async () => {
     const daemon = await looping("reviewing")
@@ -8098,7 +8098,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await daemon.stop()
     expect(whileWaiting).toEqual([null, 0])
     expect([first.kind, kindOfBody(again), daemon.github.opened.length, checked]).toEqual(["done", "refused invalid", 1, ["pr.open", "pr.open"]] as never)
-  }, 60_000)
+  })
 
   test("a Reviewer whose turn ends without review.post is reminded once by code, not by any Tendy, and the review it then posts reaches the Builder", async () => {
     const daemon = await looping("yolo")
@@ -8113,7 +8113,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const toHead = await mailRows(daemon, daemon.head)
     await daemon.stop()
     expect([reminded.length, later.length, woken.map((words) => words.includes(`${CHANGES}\n\n${quoted(findings)}`)), toHead]).toEqual([1, 1, [true], []] as never)
-  }, 60_000)
+  })
 
   test("the daemon restarts between the hand-in and the review, and the loop finishes with one Reviewer", async () => {
     const first = await looping("yolo")
@@ -8134,7 +8134,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await second.stop()
     expect([answered.kind, fixed.find((one) => one.id === builder)?.role, fixed.filter((one) => one.role === "reviewer").map((one) => one.id), letters.length]).toEqual(["done", "fixer", [], 1] as never)
     expect(letters.map((words) => words.slice(words.indexOf(APPROVED)))).toEqual([`${APPROVED}\n\n${quoted(approval)}\n\nYou wear the Fixer now. Your work has no pull request, so nothing leaves draft by itself.`])
-  }, 60_000)
+  })
 
   const OWED_LOOK_MS = 120_000
   const OWES = `Your pull request ${PR_LINK} at ${PR_HEAD.slice(0, 7)} owes:`
@@ -8189,7 +8189,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     expect([role, woken.length, later.length, letters.length]).toEqual(["fixer", 1, 1, 1] as never)
     expect([woken[0]?.includes(CI_FAILS), letters[0]?.includes(CI_FAILS)]).toEqual([true, true])
     expect([plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined, daemon.github.asked.every((asked) => JSON.stringify(asked) === JSON.stringify({ owner: "acme", name: "shelf", number: 7 }) || JSON.stringify(asked) === JSON.stringify({ id: "PR_shelf_7" }))]).toEqual([["asking", "fixing", "delegating"], "continue", true])
-  }, 60_000)
+  })
 
   test("a Fixer the person started, which takes its pull request, is woken once when a review thread waits on its author", async () => {
     const daemon = await fixing()
@@ -8200,7 +8200,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const letters = await lettersTo(daemon, daemon.fixer, OWES)
     await daemon.stop()
     expect([left.kind, woken.length, later.length, letters.length, letters[0]?.includes(THREAD_WAITS)]).toEqual(["done", 1, 1, 1, true])
-  }, 60_000)
+  })
 
   test("the debts told are not told again after the daemon restarts", async () => {
     const first = await fixing()
@@ -8217,7 +8217,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const letters = await lettersTo(second, first.fixer, OWES)
     await second.stop()
     expect([told.length, looked >= 2, retold, letters.length]).toEqual([1, true, [], 1])
-  }, 60_000)
+  })
 
   const STAYS = `Your pull request ${PR_LINK} stays a draft: `
   const STACKED_WHY = "#7 does not leave draft, so it stays one: it is stacked on robin/base: it stays a draft until its base is main"
@@ -8236,7 +8236,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const letters = await lettersTo(daemon, daemon.builder, STAYS)
     await daemon.stop()
     expect([role, daemon.github.asked.length - askedBefore >= 4, whileRunning, once, readiesSent(daemon.github), letters]).toEqual(["fixer", true, 0, 1, 1, []] as never)
-  }, 60_000)
+  })
 
   test("an approved Fixer's stacked draft stays a draft: it is woken once with why, in the refusal's words, and a restart of the daemon tells it nothing again", async () => {
     const first = await approvedFixer(draftPull("SUCCESS", "robin/base"))
@@ -8253,7 +8253,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const letters = await lettersTo(second, first.builder, STAYS)
     await second.stop()
     expect([woken.length, later.length, woken[0]?.includes(`${STAYS}${STACKED_WHY}`), looked >= 4, retold, letters.length, readiesSent(first.github)]).toEqual([1, 1, true, true, [], 1, 0])
-  }, 60_000)
+  })
 
   test("a Fixer the person started, with no review behind it, is never marked ready", async () => {
     const daemon = await fixing()
@@ -8265,7 +8265,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const letters = await lettersTo(daemon, daemon.fixer, STAYS)
     await daemon.stop()
     expect([daemon.github.asked.length - askedBefore >= 3, readiesSent(daemon.github), letters]).toEqual([true, 0, []])
-  }, 60_000)
+  })
 })
 
 describe("the composed daemon carries the person's comments to a page's Tendy", () => {
@@ -8492,7 +8492,7 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     expect([launched, restingState, second.reports]).toEqual([[cut], "idle", []])
     expect(told).toEqual([{ kind: "mail", from: { kind: "tend" }, words: CONTINUED, about: { kind: "nothing" } }])
     expect(later).toEqual([[], 1, "idle", []])
-  }, 30_000)
+  })
 
   test("with nothing chosen the cut Tendy is not launched again: it stays stopped by the restart, and when the person writes to it, it is launched and hears the person, with no word to continue", async () => {
     const under = await scratch()
@@ -8931,7 +8931,7 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     expect(ran.filter(([on]) => on === "devbox")).toEqual([])
     expect(ran.slice(0, 3)).toEqual([["local", "3000"], ["local", "ls"], ["local", "ls"]])
     expect(ran).toContainEqual(["local", "stop 3000"])
-  }, 30_000)
+  })
 
   test("a Tendy at Home opens one at Home as before; with Home's daemon gone, a Tendy on devbox is refused in the link's words naming Home's machine and tools.run, nothing runs on devbox, and its end leaves the tunnels up and reports why", async () => {
     const { pair, far, farToken, nearToken } = await tunnelPair()
@@ -8947,7 +8947,7 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     expect(near).toEqual({ kind: "done", done: { url: "http://localhost:4000" } })
     expect([fault?.id, fault?.procedure, ran]).toEqual(["local", "tools.run", [["local", "4000"]]])
     expect(reported).toEqual([`tunnels.ended did not finish for ${far}, and Tend runs it again when a link connects: the tunnels ${far} opened stay up on local: the link to Home's machine is down, so it got no answer`])
-  }, 60_000)
+  })
 
   const leftUpThenClosed = async (between: (pair: Severable) => Promise<void>) => {
     const { pair, far, farToken, nearToken } = await tunnelPair()
@@ -8971,13 +8971,13 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
 
   test("a Tendy on devbox that opened one and ended while the link was down has it closed at Home when the link returns, with no call from anyone", async () => {
     await leftUpThenClosed(async () => {})
-  }, 90_000)
+  })
 
   test("the same, with devbox's daemon restarted between the Tendy's end and the link's return", async () => {
     await leftUpThenClosed(async (pair) => {
       await pair.restartFar()
     })
-  }, 90_000)
+  })
 })
 
 describe("devbox reads a value of a garden above it at Home across the link, at the time of the read", () => {
@@ -9038,7 +9038,7 @@ export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listen
     expect([held, off, merged, on, heldAgain]).toEqual([HOLD_WORDS, "done", "merged", "done", HOLD_WORDS])
     expect(parts).toEqual([true, false])
     expect(pair.reports).toEqual([])
-  }, 60_000)
+  })
 
   test("with the link down, a merge on devbox stays held though the hold at Home is off, in words that say a garden above was not read; once the link is back it runs", async () => {
     const { pair, mergeOn, press } = await heldPair()
@@ -9052,7 +9052,7 @@ export default defineRole({ id: "${id}", tools: ${JSON.stringify(tools)}, listen
     const back = await mergeOn(8)
     await pair.stop()
     expect([off, merged, whileCut, back]).toEqual(["done", "merged", UNREAD_WORDS, "merged"])
-  }, 90_000)
+  })
 })
 
 describe("what Safety learned from the person is settings on gardens", () => {
@@ -9103,7 +9103,7 @@ describe("what Safety learned from the person is settings on gardens", () => {
     expect(before).toEqual(["done", "done", "done"])
     expect(onOuter).toEqual(["done", refusedBy("Not inside the outer garden."), "done"])
     expect(onRoot).toEqual([refusedBy("Nobody lists peers."), refusedBy("Nobody lists peers."), refusedBy("Nobody lists peers.")])
-  }, 60_000)
+  })
 
   test("rules kept at Home as one object still judge; a garden's rows add to Home's inside it and not beside it, and cannot loosen what Home's refuse", async () => {
     const under = await scratch()
@@ -9131,7 +9131,7 @@ describe("what Safety learned from the person is settings on gardens", () => {
     expect(keptWhole).toEqual(["done", "done", "done"])
     expect(tightened).toEqual(["done", refused, "done"])
     expect(loosened).toEqual([refused, "garden.peers was refused: This exact call was already refused since the person last spoke.", refused])
-  }, 60_000)
+  })
 
   test("rules and a decision chosen at Home judge a call of a Tendy on devbox; one chosen on a garden on devbox holds there and not at Home; with Home's daemon gone, devbox judges by what it last read", async () => {
     const pair = await linkedPairOn(await realRolesCode(), (under) => realBuild(`${under}/builds`, SDK), SHELF_REPO, "reviewing", "dialing")
@@ -9160,7 +9160,7 @@ describe("what Safety learned from the person is settings on gardens", () => {
     expect([inGarden, besideIt]).toEqual([refusedBy("Not in the devbox garden."), ["done", "done", "done"]])
     expect(atHome).toEqual([refusedBy("Nobody lists peers."), refusedBy("Nobody lists peers.")])
     expect(homeGone).toBe(refusedBy("Nobody lists peers."))
-  }, 90_000)
+  })
 
   test("a decision that is not one, written from Home's socket for a garden on devbox, is refused there in the Safety tool's words and nothing is kept", async () => {
     const pair = await linkedPairOn(await realRolesCode(), (under) => realBuild(`${under}/builds`, SDK), SHELF_REPO, "reviewing", "dialing")
@@ -9177,7 +9177,7 @@ describe("what Safety learned from the person is settings on gardens", () => {
     await pair.home.stop()
     expect([kindOfBody(written), whyOfBody(written)]).toEqual(["refused invalid", 'What Safety allows or refuses, as the person decided cannot take that value: "Not in the devbox garden." (item 1) is not a decision: grants.pattern needs a pattern.'])
     expect(listed.find((one) => String(one.setting.id) === "safety-rules.decisions")).toMatchObject({ chosen: false, items: [] })
-  }, 90_000)
+  })
 })
 
 describe("the call a program's tool spelling names", () => {
@@ -9411,7 +9411,7 @@ describe("files given to a Tendy through the composed daemon", () => {
     await pair.stop()
     expect([said.kind, there, delivered.attachments[0]!.path.startsWith(pair.far().under), homeHas]).toEqual(["done", "on devbox", true, "gone"])
     expect(rows[0]).toEqual({ kind: "person", words: "read this", id: sayOf("read this"), files: [{ name: "far.txt", mimeType: "text/plain", sizeBytes: 9 }], how: { kind: "typed" } })
-  }, 60_000)
+  })
 })
 
 const BOX2 = "box2" as MachineId
@@ -9537,7 +9537,7 @@ describe("three daemons: the dialing one and two it links, each on its own folde
     expect(atHome).toEqual([`${root} - local`, `${devboxOne} ${root} devbox`, `${box2One} ${root} box2`].sort())
     expect(onEach).toEqual([[`${root} - local`, `${devboxOne} ${root} devbox`].sort(), [`${root} - local`, `${box2One} ${root} box2`].sort()])
     expect([launches, unders, three.reports]).toEqual([[0, 1, 1], 3, []])
-  }, 60_000)
+  })
 })
 
 const SECRET_TOOL = `import { defineToolkit, done } from "tend"
@@ -9607,7 +9607,7 @@ describe("with three machines, a linked daemon learns where Home runs from the m
     expect(seen).toEqual(["at first", "after the dialing daemon restarts", "after box2 restarts", "after devbox restarts"].map((when) => [when, ROOTED("box2"), tree, ["gate.safety", "yolo", false]]))
     expect(kept.map((text) => text.includes("s3cret"))).toEqual([false, false])
     expect(three.reports).toEqual([])
-  }, 120_000)
+  })
 
   test("a second Home is refused on each linked machine's own socket, for itself and for the other, naming box2, and the dialing daemon sees one root", async () => {
     const three = await homeOnBox2()
@@ -9620,7 +9620,7 @@ describe("with three machines, a linked daemon learns where Home runs from the m
     expect(answers).toEqual(asked.map(() => ROOTED("box2")))
     expect(roots).toEqual([[root, "box2"]])
     expect(three.reports).toEqual([])
-  }, 60_000)
+  })
 
   test("asked on devbox, which has no link to box2, a call about Home's board is refused naming both machines and saying to ask it on the machine you sit at; nothing waits for it", async () => {
     const three = await homeOnBox2()
@@ -9634,7 +9634,7 @@ describe("with three machines, a linked daemon learns where Home runs from the m
     const words = (procedure: string) => `${procedure} is about ${root}, which runs on box2, and devbox has no link to box2: only the machine you sit at links every machine, so ask it there`
     expect([proposed.body, locked.body]).toEqual([{ error: { kind: "unknown", why: words("boards.propose") } }, { error: { kind: "unknown", why: words("boards.lock") } }])
     expect(data.waiting).toEqual([])
-  }, 60_000)
+  })
 })
 
 const ONLY_HERE_PROGRAMS: Json = [(STAND_IN_PROGRAMS as readonly Json[])[0]!]
@@ -9680,7 +9680,7 @@ describe("a call across the link is judged after the receiver has read what its 
     const answer = await asked
     await pair.stop()
     expect([kindOfBody(before), meanwhile, kindOfBody(answer)]).toEqual(["refused invalid", "waiting", "done"])
-  }, 60_000)
+  })
 
   test("with devbox's read held past ten seconds the start is refused in one sentence naming both machines and that nothing was done, and sent again once the listing is let through it is accepted", async () => {
     const pair = await narrowed()
@@ -9696,7 +9696,7 @@ describe("a call across the link is judged after the receiver has read what its 
     await pair.stop()
     expect([kindOfBody(refusedAnswer), whyOfBody(refusedAnswer), waited >= LISTED_WAIT_MS, launched]).toEqual(["refused machine", UNREAD("devbox", "local", "tendies.start"), true, 0])
     expect(kindOfBody(again)).toBe("done")
-  }, 60_000)
+  })
 
   test("a call kept on the waiting list that meets the bound when it is asked again settles as refused with those words, and stays listed so", async () => {
     const pair = await linkedPair("yolo")
@@ -9712,7 +9712,7 @@ describe("a call across the link is judged after the receiver has read what its 
     await pair.stop()
     expect(kept.status).toBe(202)
     expect(settled.map((one) => [one.procedure, one.refused?.why ?? null])).toEqual([["tendies.say", UNREAD("devbox", "local", "tendies.say")]])
-  }, 90_000)
+  })
 
   test("on three machines, a start from the dialing machine to each linked one waits for that machine's read and is accepted once it is let through", async () => {
     const three = await linkedThreeOn(ACCEPTANCE, () => imported, DIALING_HOME)
@@ -9730,7 +9730,7 @@ describe("a call across the link is judged after the receiver has read what its 
     const answers = await Promise.all(asked)
     await three.stop()
     expect([meanwhile, answers.map((one) => kindOfBody(one))]).toEqual([["waiting", "waiting"], ["done", "done"]])
-  }, 60_000)
+  })
 })
 
 const downloadsOn = (daemon: Daemon): Promise<readonly Download[]> => rpcAnswer(daemon, "downloads.list", daemon.app, {})
@@ -9764,7 +9764,7 @@ describe("a file a Tendy gives the person, through the composed daemons", () => 
     expect(landed.map((one) => [one.kind, one.name, one.bytes, one.named, one.label, pathOf(one).endsWith(`/Downloads/Tend/${named}/sheet.bin`)])).toEqual([["done", "sheet.bin", 300_000, named, "The numbers", true]])
     expect(Buffer.from(bytes).equals(Buffer.from(sent))).toBe(true)
     expect(farHas).toEqual({ error: { kind: "invalid", why: "downloads run on the machine the person sits at, and this daemon is one it links" } })
-  }, 60_000)
+  })
 
   test("a Tendy on this machine gives a file, it is copied here with no call, and a second give of the same name takes (2)", async () => {
     const daemon = await started("yolo")
@@ -10580,7 +10580,7 @@ export default defineToolkit({
       { kind: "done", done: { here: { machine: "devbox", build: String(BUILD) } } },
       { kind: "done", done: { here: { machine: "local", build: String(BUILD) } } },
     ])
-  }, 30_000)
+  })
 
   test("a toolkit's tool reads from the roster what each Tendy on its own machine runs on, and nothing for a Tendy across the link or for Home, which has not run", async () => {
     const { pair, root, far, farToken } = await factsPair()
@@ -10591,7 +10591,7 @@ export default defineToolkit({
     const onLocal = runsOnOf((await rpc(pair.home, "tools.call", lastToken(pair.home), { call: "facts.runsOn", input: {} })).body as Json)
     await pair.stop()
     expect([onDevbox.get(far), onDevbox.get(near), onLocal.get(near), onLocal.get(far), onLocal.get(root)]).toEqual([{ program: "stand-in-devbox", model: null, effort: null }, null, { program: "stand-in", model: null, effort: null }, null, null])
-  }, 30_000)
+  })
 
   test("with Home's daemon gone, tend.onMachine on local from devbox is refused in the link's words naming Home's machine without tools.run", async () => {
     const { pair, farToken } = await factsPair()
@@ -10601,7 +10601,7 @@ export default defineToolkit({
     await pair.stopFar()
     const fault = cut.kind === "refused" && cut.refusal.kind.kind === "machine" ? cut.refusal.kind.fault : null
     expect([fault?.id, fault?.procedure, cut.kind === "refused" ? cut.refusal.why : null]).toEqual(["local", "tools.run", "the link to Home's machine is down, so it got no answer"])
-  }, 60_000)
+  })
 
   test("a trouble Health groups shows to a toolkit's tool on that machine with the same words and count, and a second one of the same kind raises the count", async () => {
     const { pair, root, farToken } = await factsPair()
@@ -10622,5 +10622,5 @@ export default defineToolkit({
     expect(crashOf(groupsOf(twiceTool) as readonly { readonly subject: string }[])).toEqual(crashOf(twiceHealth.groups))
     expect((crashOf(twiceHealth.groups) as { readonly count: number } | null)?.count).toBe(2)
     expect(onceOnHome.kind === "done" ? crashOf(onceOnHome.done.groups as readonly { readonly subject: string }[]) : "refused").toBeNull()
-  }, 30_000)
+  })
 })
