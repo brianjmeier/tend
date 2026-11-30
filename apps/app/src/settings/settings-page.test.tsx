@@ -670,7 +670,7 @@ describe("each linked machine's daemon line", () => {
 })
 
 describe("Home's row on each linked machine", () => {
-  test("a linked machine Home is not on offers Move Home here in its group, and one Home runs on says Home runs here", async () => {
+  test("a linked machine Home is not on offers Move Home here in its group, and one Home runs on names it, never here", async () => {
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]) } })
     const facts = (home: DaemonFacts["home"]): DaemonFacts => ({ entry: null, atWork: { continues: [], waits: [] }, home })
     const view = await act(async () =>
@@ -682,10 +682,10 @@ describe("Home's row on each linked machine", () => {
     )
     await go(view, "devbox")
     const group = (machine: string): HTMLElement => document.querySelector(`[data-machine-group="${machine}"]`) as HTMLElement
-    expect([within(group("devbox")).getByText("Home runs on the machine you sit at.").textContent, within(group("devbox")).getByRole("button", { name: "Move Home here" }).textContent, within(group("studio")).getByText("Home runs here.").textContent, within(group("studio")).queryByRole("button", { name: "Move Home here" })]).toEqual([
+    expect([within(group("devbox")).getByText("Home runs on the machine you sit at.").textContent, within(group("devbox")).getByRole("button", { name: "Move Home here" }).textContent, within(group("studio")).getByText("Home runs on studio.").textContent, within(group("studio")).queryByRole("button", { name: "Move Home here" })]).toEqual([
       "Home runs on the machine you sit at.",
       "Move Home here",
-      "Home runs here.",
+      "Home runs on studio.",
       null,
     ])
   })
