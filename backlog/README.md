@@ -199,6 +199,9 @@ What follows the install.
 | [AFTER-92 — A Tendy names the program, model and effort of a Tendy it starts](after-first-install/issues/92-a-tendy-names-what-a-tendy-it-starts-runs-on.md) | feature | todo |
 | [AFTER-93 — A Gardener sets up a garden with tools: its repository, its Automations, the toolkits its roles carry](after-first-install/issues/93-a-gardener-sets-up-a-garden-with-tools.md) | feature | todo |
 | [AFTER-94 — Tend's documentation is written for agents first, drawn from the texts a Tendy reads](after-first-install/issues/94-tends-documentation-is-written-for-agents-first.md) | feature | todo |
+| [AFTER-95 — A model picked in the route picker is not kept until an effort is picked too, and nothing says so](after-first-install/issues/95-a-model-picked-without-an-effort-is-not-kept.md) | bug | todo |
+| [AFTER-96 — Home's Tendy is named "Tendy", so the word for every agent is drawn as its name](after-first-install/issues/96-homes-tendy-is-named-by-the-word-for-every-agent.md) | bug | todo |
+| [AFTER-97 — A Tendy on Claude Code reads the person's whole own set-up: their instructions, skills, agent types and hooks](after-first-install/issues/97-what-a-tendy-on-claude-code-loads-from-the-persons-own-folder.md) | decision | todo |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
