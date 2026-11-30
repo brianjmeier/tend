@@ -157,6 +157,20 @@ describe("runs", () => {
     await runtime.dispose()
   })
 
+  test("a role that holds none of its program's own tools reads its skills in full and no line telling it to open one", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const holding = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, holdsNone: true }, fake.world)
+    const { runtime, kept, answers } = listing(fake.world, [holding], [fakeEntry(holding, HERE)], true)
+    answers.set(BUILDER, "none")
+    const reading = { name: SkillName.spelled("reading"), body: "---\nname: reading\ndescription: \"How to read.\"\n---\n\nRead only the lines you are asked about." }
+    const who = { name: "Fern", role: "builder", stands: { kind: "home" }, tools: [], skills: [{ name: "reading", description: "How to read." }] } as const
+    await kept.launch({ tendy: BUILDER, who, worktree: null, skills: [reading], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new" })
+    await kept.launch({ tendy: OTHER, who, worktree: null, skills: [reading], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new" })
+    const [none, all] = holding.launches()
+    expect([none!.guidance.items[0]!.includes("Your role's skills"), all!.guidance.items[0]!.includes("`reading`: How to read.")]).toEqual([false, true])
+    await runtime.dispose()
+  })
+
   test("a reopen and a move build their plan from what the launch was built from: its role's answer, its skills and its guidance are the launch's", async () => {
     const fake = fakeWorld(FAKE_START)
     const inner = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, holdsNone: true }, fake.world)
