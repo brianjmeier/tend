@@ -1,5 +1,5 @@
 ID: AFTER-101
-Status: todo
+Status: in-review
 Type: improvement
 Created: 2026-11-30
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 - 2026-11-30: the daemon half is built on brian/fb-routing: each machine walks the Accounts map from its own first card (start, going back, first route), lines between machines are never followed, and an account runs the wanted model then the Models map's cards in order, the security line only after a block; `modelRunBy`, `securityMoveOf` and `machineStartOf` in the protocol's fallback-maps.ts for the page. Stays todo until the editor half lands.
+- 2026-11-30: the page half is built on brian/fb-editor: an Accounts map draws one chain per machine under its name, each with its own start, "Start here" and "Add an account" (which joins the chain's last card on every limit and error), lines between machines are dropped when read; one line per pair of cards fires on the ticked limits and errors joined by "or" ("Any limit or error" when all are ticked, kept as any-refusal); a card reads the model and effort it runs and what a security block moves it to; panels come into view and close on Escape; removing a map asks once more; a new Accounts map starts empty.
