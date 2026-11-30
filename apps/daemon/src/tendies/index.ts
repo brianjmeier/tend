@@ -137,7 +137,7 @@ export type Tendies = {
   handHome(to: string): Promise<HandingHome>
   homeHanded(handing: HomeHanding, parts: readonly PartKey[]): Promise<void>
   homeKept(): Promise<void>
-  takeHome(sent: Json, parts: ReadonlyMap<PartKey, Json>): Promise<TakenHome>
+  takeHome(sent: Json, parts: ReadonlyMap<PartKey, Json>, placed: () => Promise<void>): Promise<TakenHome>
   start(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer>
   startWith(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null): Promise<Answer>
   startForked(start: TendyStart, starter: TendyId): Promise<Answer>
@@ -1002,7 +1002,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     touched()
   }
 
-  const takeHome = (sent: Json, parts: ReadonlyMap<PartKey, Json>): Promise<TakenHome> =>
+  const takeHome = (sent: Json, parts: ReadonlyMap<PartKey, Json>, placed: () => Promise<void>): Promise<TakenHome> =>
     inTurn(async (): Promise<TakenHome> => {
       const read = readPart(sent, sentHome, "the Home that was sent")
       if (read.kind === "refused") return read
@@ -1010,9 +1010,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       if (home.kind !== "live" || home.parent !== null) return { kind: "refused", why: `what was sent is not a Home that runs, so ${machine} took nothing` }
       if (hostedRoot === home.id) return { kind: "taken" }
       if (hostedRoot !== null) return { kind: "refused", why: `${machine} runs a Home of its own already, so it takes no other` }
+      if (find(home.id) !== null) return { kind: "refused", why: `${machine} already keeps a Tendy ${home.id}, so it took no Home under that id` }
+      await placed()
       const taken: Live = { ...home, machine, conversation: null, routes: null, worktree: null, turn: restingNow(), interrupted: false }
       const ids = [...order.filter((id) => id !== home.id), home.id]
-      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids }], [keyOf(home.id), taken], [movedKey(home.id), true], ...parts]))
+      await writer.commit(() => new Map<PartKey, Json | null>([...parts, [INDEX, { ids }], [keyOf(home.id), taken], [movedKey(home.id), true]]))
       records.set(home.id, taken)
       order.splice(0, order.length, ...ids)
       hostedRoot = home.id

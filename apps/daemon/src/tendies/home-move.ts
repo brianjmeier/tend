@@ -1,4 +1,4 @@
-import { closest, decodeWith, isRecord, json, list, SettingId, struct, text, union, type Answer, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { closest, decodeWith, isRecord, json, list, SettingId, struct, TendyId, text, union, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Files, Ids, MachineId } from "../../../../packages/world/src/index"
 import type { Asks } from "../asks/index"
@@ -152,11 +152,19 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     }
   }
 
-  const partsOf = (parts: readonly SentPart[]): ReadonlyMap<PartKey, Json> | string => {
+  const climbs = (path: string): boolean => path.includes("\\") || path.split("/").some((segment) => segment === "" || segment === "." || segment === "..")
+
+  const homes = (tendy: TendyId, part: SentPart): boolean => {
+    if (part.key === HOME_PART) return true
+    if (part.key.startsWith("asks/")) return isRecord(part.value) && isRecord(part.value.ask) && part.value.ask.from === tendy
+    return part.key.split("/").includes(tendy) && !part.key.startsWith("roster/") && !part.key.startsWith("models/tendies/")
+  }
+
+  const partsOf = (tendy: TendyId, parts: readonly SentPart[]): ReadonlyMap<PartKey, Json> | string => {
     const kept = new Map<PartKey, Json>()
     for (const part of parts) {
       const key = parsePartKey(part.key)
-      if (typeof key !== "string") return `the part ${part.key} does not name a part of the state document`
+      if (typeof key !== "string" || !homes(tendy, part)) return `the part ${part.key} is not one of Home's, so ${machine} took no Home`
       kept.set(key, part.value)
     }
     return kept
@@ -164,16 +172,18 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
 
   const taking = async (input: Json): Promise<Took> => {
     const read = decodeWith(sentCodec, input)
-    if (read.kind === "refused") return { kind: "refused", why: `what was sent does not read: ${read.why}` }
-    const parts = partsOf(read.value.parts)
-    if (typeof parts === "string") return { kind: "refused", why: parts }
+    if (read.kind === "refused") return { kind: "refused", why: `what was sent does not read, so ${machine} took no Home: ${read.why}` }
     const record = read.value.record
-    const tendy = isRecord(record) && typeof record.id === "string" ? record.id : null
-    if (tendy === null) return { kind: "refused", why: "what was sent names no Tendy" }
-    await written(tendy as TendyId, read.value.files)
-    const taken = await roster.takeHome(record, parts)
+    const named = decodeWith(TendyId, isRecord(record) ? record.id : null)
+    if (named.kind === "refused") return { kind: "refused", why: `what was sent names no Tendy, so ${machine} took no Home` }
+    const tendy = named.value
+    const climbing = read.value.files.find((file) => climbs(file.path))
+    if (climbing !== undefined) return { kind: "refused", why: `the file ${climbing.path} is not one of Home's conversation, so ${machine} took no Home` }
+    const parts = partsOf(tendy, read.value.parts)
+    if (typeof parts === "string") return { kind: "refused", why: parts }
+    const taken = await roster.takeHome(record, parts, () => written(tendy, read.value.files))
     if (taken.kind === "refused") return taken
-    options.asks()?.took(tendy as TendyId)
+    options.asks()?.took(tendy)
     const given = new Set<string>(options.secrets().map((one) => one.id))
     return { kind: "taken", missing: read.value.secrets.filter((one) => !given.has(one.id)).map((one) => one.label) }
   }

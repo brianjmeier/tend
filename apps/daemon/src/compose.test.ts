@@ -5154,7 +5154,7 @@ export default defineToolkit({
       { kind: "answered", value: { kind: "refused", why: "the file ../../climbed.txt is not one of Home's conversation, so devbox took no Home" } },
       { kind: "answered", value: { kind: "refused", why: "the part settings/machine is not one of Home's, so devbox took no Home" } },
     ])
-    expect([roots, existsSync(join(daemon.under, "climbed.txt")), existsSync(join(daemon.under, "conversations", root))]).toEqual([[], false, false])
+    expect([roots, existsSync(join(daemon.under, "climbed.txt")), existsSync(join(daemon.under, "conversations", root))]).toEqual([[[root, "local"]], false, false])
   })
 })
 
