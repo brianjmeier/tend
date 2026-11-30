@@ -441,6 +441,14 @@ const found = (writer: Writer): Found => {
   return { kind: "found", records }
 }
 
+const workOf = (name: string, given: GivenUp): { readonly [field: string]: Json } => {
+  if (given.kind === "removed") return { work: `${name}'s folder is gone, and it held nothing that was not on a pushed branch.` }
+  if (given.kind === "archived") return { work: `${name}'s folder is gone, and its commits that were on no pushed branch are kept with it in the archive: they come back when the person restores ${name}.`, ref: given.ref }
+  return { work: `${name}'s folder is kept, since ${given.why.replaceAll(given.at, "it")}.`, folder: given.at }
+}
+
+const endedAnswer = (tendy: TendyId, name: string, given: GivenUp | null): Answer => (given === null ? done("ended", tendy) : doneAll({ ended: tendy, ...workOf(name, given) }))
+
 const leavesOf = (given: GivenUp | null): Leaves => {
   if (given?.kind === "archived") return { kind: "commits", ref: given.ref }
   if (given?.kind === "kept") return { kind: "checkout", at: given.at, why: given.why }
@@ -1076,10 +1084,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       if (helperEnded.kind === "refused") return refused("invalid", `${entry.name} was not ended: its helper ${helper.name} did not end (${helperEnded.refusal.why})`)
     }
     ending.add(tendy)
+    let given: GivenUp | null = null
     try {
       await relaunching.get(tendy)?.catch(() => undefined)
       await runs.end(tendy, by)
-      const given = await givenUp(entry)
+      given = await givenUp(entry)
       await forget(tendy)
       uncall(forkIn(writer.doc(), tendy), tendy)
       await writer.commit(() => new Map<PartKey, Json | null>([[handedKey(tendy), null], [missedKey(tendy), null], [forkKey(tendy), null]]))
@@ -1092,7 +1101,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     setAside.delete(tendy)
     takeForks(tendy)
-    return done("ended", tendy)
+    return endedAnswer(tendy, entry.name, given)
   }
 
   const givenUp = (entry: Live): Promise<GivenUp | null> => {
