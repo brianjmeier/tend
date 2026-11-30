@@ -66,7 +66,7 @@ export const browserScroll: Scroll = {
     const scroller = scrollerOf(element)
     const told = (): void => {
       if (scroller === null || scroller.clientHeight === 0) return changed(null)
-      changed(Math.min(window.innerHeight, scroller.clientHeight - (element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop)))
+      changed(Math.min(window.screen.availHeight, scroller.clientHeight - (element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop)))
     }
     told()
     const observer = new ResizeObserver(told)
