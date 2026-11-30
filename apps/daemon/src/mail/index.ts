@@ -158,7 +158,7 @@ export const mail = (options: MailOptions): Mail => {
     if (PERSON_WORDS.has(nameKey(to))) return { kind: "refused", refusal: refusal("invalid", "the person is not mailed: raise an ask, and the person answers it") }
     const found = lookup.find(to)
     if (found !== null) return { kind: "entry", entry: found }
-    const home = lookup.now().entries.filter((entry) => nameKey(calledAs(entry, entry.name)) === nameKey(to))
+    const home = nameKey(to) === nameKey(HOME_NAME) && lookup.ambiguous(to) === null ? lookup.now().entries.filter((entry) => calledAs(entry, entry.name) === HOME_NAME) : []
     if (home.length === 1) return { kind: "entry", entry: home[0]! }
     if (roles.roles().some((role) => nameKey(role) === nameKey(to))) {
       return { kind: "refused", refusal: refusal("invalid", `${to} is a role, not a Tendy: mail a Tendy by its name, as garden.peers lists them`) }
