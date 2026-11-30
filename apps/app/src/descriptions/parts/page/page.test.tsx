@@ -12,7 +12,8 @@ import { drawnWith } from "../../../../test-support/boards"
 import { WindowOf } from "../../../../test-support/comments"
 import { answersBodies, namedBy } from "../../../../test-support/pages"
 import { portsFor, pressPort, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
-import { WINDOW_REACH } from "../../../kit/offered"
+import { WINDOW_REACH, type GardenReach } from "../../../kit/offered"
+import { GARDEN_TEMPLATE } from "../../../../../../toolkits/board/index"
 import { Surface } from "../../description"
 import { GARDEN_IN_VIEW } from "../../live"
 
@@ -20,16 +21,18 @@ afterEach(cleanup)
 
 const OTTER = TendyId.spelled("t-dusk-otter")
 
-const drawnPage = (text: string, here: TendyId, data: Data) => {
+const drawnReaching = (text: string, here: TendyId, data: Data, granted: GardenReach) => {
   const client = fakeClient({ live: [], reachable: true, script: { "boards.page": answersBodies(fixtureBodies()), "comments.send": () => answered({ sent: 1 }) }, stream: [] })
   const acts: unknown[] = []
   const { view } = drawnWith(
     <WindowOf call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={namedBy(fixtureBodies())} now={FIXTURE_NOW}>
-      {(window) => <Surface text={text} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, pressPort({ sent: (act) => void acts.push(act), answers: UNSCRIPTED }), () => {}), window }} />}
+      {(window) => <Surface text={text} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, pressPort({ sent: (act) => void acts.push(act), answers: UNSCRIPTED }), () => {}), window: { ...window, granted } }} />}
     </WindowOf>,
   )
   return { view, client, acts }
 }
+
+const drawnPage = (text: string, here: TendyId, data: Data) => drawnReaching(text, here, data, WINDOW_REACH)
 
 test("a Page draws the page the Tendy in view drew into that region, by its Tendy, and the person comments on it and sends the comment to that Tendy", async () => {
   const { view, client } = drawnPage('root = Stack("stack", [Page("canvas")])', OTTER, fixture())
@@ -75,15 +78,26 @@ test("an empty canvas drawn through Regions is the same one quiet line a Page dr
   expect([quiet('root = Stack("stack", [Regions()])'), page.endsWith("true true"), repeated]).toEqual([page, true, [true, null]])
 })
 
-test("an empty canvas does not say nothing is drawn on the board while a proposal to add another region waits on it", () => {
+test("the shipped garden board does not say nothing is drawn while a proposal to add another region waits on it, and a window that cannot arrange boards, where no proposal line is drawn, still says it", () => {
   const FERN = TendyId.spelled("t-fern")
   const given = fixture()
   const notes = { id: RegionId.spelled("notes"), title: "Notes", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "notes" } } }
   const proposed = withProposal(shippedBoard("garden"), { kind: "add", region: notes }, { id: "p-notes-1", by: { kind: "tendy", tendy: FERN }, at: "2026-11-11T11:10:00Z" }, CATALOGUE)
   if (proposed.kind === "refused") throw new Error(proposed.reasons.join("\n"))
   const adding: Data = { ...given, tendies: given.tendies.map((one) => (one.id === FERN ? { ...one, board: proposed.board } : one)) }
-  const view = drawnPage('root = Stack("stack", [Regions()])', FERN, adding).view
-  expect([view.container.querySelector("[data-proposal='p-notes-1']")?.textContent ?? null, view.queryByText("Nothing is drawn on this board yet.") !== null]).toEqual(['Proposed by Fern · adds "Notes"', false])
+  const said = (text: string, granted: GardenReach) => {
+    const view = drawnReaching(text, FERN, adding, granted).view
+    const words = [view.container.querySelector("[data-proposal='p-notes-1']")?.textContent ?? null, view.queryAllByText("Nothing is drawn on this board yet.").length]
+    cleanup()
+    return words
+  }
+  const arranging = WINDOW_REACH.offered
+  const unarranged: GardenReach = { ...WINDOW_REACH, offered: { ...arranging, arrangeBoards: false } }
+  expect([said('root = Stack("stack", [Regions()])', WINDOW_REACH), said(GARDEN_TEMPLATE, WINDOW_REACH), said('root = Stack("stack", [Regions()])', unarranged)]).toEqual([
+    ['Proposed by Fern · adds "Notes"', 0],
+    ['Proposed by Fern · adds "Notes"', 0],
+    [null, 1],
+  ])
 })
 
 test("under a Head the page's Comment sits in its own card's bar once the card is selected, never in the strip, still opens a comment on the page as a whole, and the page is not inset past the head's left edge", async () => {
