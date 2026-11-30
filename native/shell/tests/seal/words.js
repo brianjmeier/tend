@@ -336,14 +336,19 @@ const wordsSealed = async () => {
   const measured = wordsFrames["words-measured"]
   const root = measured.contentDocument.documentElement
   const sizes = []
-  const observer = new ResizeObserver((entries) => entries.forEach((entry) => sizes.push({ width: Math.round(entry.contentRect.width), height: Math.round(entry.contentRect.height) })))
+  const waiting = []
+  const observer = new ResizeObserver((entries) => {
+    entries.forEach((entry) => sizes.push({ width: Math.round(entry.contentRect.width), height: Math.round(entry.contentRect.height) }))
+    waiting.splice(0).forEach((resolve) => resolve(true))
+  })
+  const reportedPast = (count) => (sizes.length > count ? Promise.resolve(true) : Promise.race([new Promise((resolve) => waiting.push(resolve)), new Promise((resolve) => tendFraming.clock.setTimeout(() => resolve(false), CHANGE_MS))]))
   observer.observe(root)
-  await settle(300)
+  await reportedPast(0)
   const first = sizes.length
   const grown = measured.contentDocument.createElement("div")
   grown.style.height = `${BLOCK.grown}px`
   measured.contentDocument.body.append(grown)
-  await settle(300)
+  await reportedPast(first)
   const second = sizes.length
   measured.style.width = `${BLOCK.widened}px`
   await settle(300)
