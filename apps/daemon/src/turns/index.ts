@@ -332,6 +332,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   let kept = ""
   let turn: Live | null = null
   let draining: Draining | null = null
+  let continuing: Delivery | null = null
   let stops = 0
   let stoppedBy: Hand | null = null
   let delivering = 0
@@ -815,7 +816,8 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     const taken = person ? queue.filter(isPerson).map(returnedOf) : []
     if (person) {
       stopped = true
-      queue = queue.filter((delivery) => !isPerson(delivery))
+      queue = queue.filter((delivery) => !isPerson(delivery) && delivery !== continuing)
+      continuing = null
     }
     const unanswered = person && live !== null && live.unanswered !== null ? [live.unanswered] : []
     if (live !== null) {
@@ -960,7 +962,9 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       job(async () => {
         const wake: Delivery = { by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null }
         if (rested || gone) return refused({ kind: "gone" }, "the conversation's program has ended")
+        if (draining !== null && continuing !== null && queue.includes(continuing)) return held("stopping")
         if (draining !== null) {
+          continuing = wake
           queue.unshift(wake)
           stopped = false
           return held("stopping")
