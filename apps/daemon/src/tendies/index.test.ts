@@ -113,7 +113,7 @@ type Setup = {
   readonly fence: Fence
   readonly name: ProgramName
   readonly names: boolean
-  readonly launches: boolean
+  readonly launches: "every" | "first" | "none"
   readonly registry: Registry
   readonly elsewhere: readonly RosterEntry[]
   readonly endedElsewhere: ReadonlyMap<TendyId, string>
@@ -132,7 +132,7 @@ type Setup = {
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: true, registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch" }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch" }
 
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
@@ -151,6 +151,24 @@ const choose = (setup: Setup, garden: TendyId, value: Json): void => {
 }
 
 const refusing = (program: FakeProgram): FakeProgram => ({ ...program, launch: async () => ({ kind: "invalid", why: "the program is not installed" }) })
+
+const onceOnly = (program: FakeProgram): FakeProgram => {
+  let launched = false
+  const refused = refusing(program)
+  return {
+    ...program,
+    launch: (plan, signal) => {
+      const again = launched
+      launched = true
+      return again ? refused.launch(plan, signal) : program.launch(plan, signal)
+    },
+  }
+}
+
+const launchesOf = (launches: Setup["launches"], program: FakeProgram): FakeProgram => {
+  if (launches === "none") return refusing(program)
+  return launches === "first" ? onceOnly(program) : program
+}
 
 const unnamed = (program: FakeProgram, silent: (plan: LaunchPlan) => boolean): FakeProgram => ({
   ...program,
@@ -236,7 +254,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const named = unnamed(setup.compactsInATurn ? compactingInATurn(played) : played, (plan) => !setup.names || setup.silent.includes(plan.route.program))
   const reading = Promise.withResolvers<void>()
   const reads = setup.forksRead === "when-released" ? readsLate(named, reading.promise) : named
-  const program: Program = setup.launches ? reads : refusing(reads)
+  const program: Program = launchesOf(setup.launches, reads)
   const runtime = createDaemonRuntime()
   const writer = await stateWriter(fake.world)
   let touches = 0
@@ -1662,8 +1680,8 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
     for (let tries = 0; tries < 400 && !(await met()); tries += 1) await settle()
   }
 
-  const ignoring = async () => {
-    const b = await bench(fakeWorld(FAKE_START))
+  const ignoring = async (setup: Setup) => {
+    const b = await bench(fakeWorld(FAKE_START), setup)
     b.fake.processes.script("/bun", { kind: "runs" })
     const tendy = await unbriefedUnder(b, b.roster.root()!)
     const token = await named(b, tendy)
@@ -1681,7 +1699,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
   }
 
   test("a program that ignores the Stop reads stopped at the press, what it still says draws nothing, it is ended at the grace, and the next words launch it again from its conversation", async () => {
-    const { b, tendy, token, steered, stopped, atThePress, lateRows } = await ignoring()
+    const { b, tendy, token, steered, stopped, atThePress, lateRows } = await ignoring(OPEN)
     const beforeGrace = [b.roster.state(tendy).kind, lateRows.at(-1), b.ran.live(tendy) !== null]
     b.fake.clock.advance(STOP_GRACE_MS)
     await until(async () => b.ran.live(tendy) === null)
@@ -1701,7 +1719,7 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
   })
 
   test("words the person sends to a program that ignores the Stop wait for it to finish stopping, then run exactly once in the program launched again", async () => {
-    const { b, tendy, token } = await ignoring()
+    const { b, tendy, token } = await ignoring(OPEN)
     b.program.play([{ kind: "say", text: "back again" }])
     const said = await b.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] }, [])
     const waiting = b.program.deliveries().filter((one) => one.text.includes("go on")).length
@@ -1714,6 +1732,20 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
     await b.stop()
     expect([said, waiting]).toEqual([{ kind: "queued", condition: { waitsFor: `${name}'s turn to finish stopping`, on: { kind: "delivery" } } }, 0])
     expect([delivered, b.program.launches().map((plan) => plan.resume), rows.filter((row) => row.kind === "person" && row.words === "go on").length, rows.at(-1)]).toEqual([1, [null, { kind: "continue", token }], 1, { kind: "agent", words: "back again", ended: { kind: "whole" } }])
+  })
+
+  test("when the program ended at the grace cannot be launched again, Health says so by the Tendy's name, and the words that wait say why", async () => {
+    const reported: string[] = []
+    const { b, tendy } = await ignoring({ ...OPEN, launches: "first", reported })
+    await b.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] }, [])
+    b.fake.clock.advance(STOP_GRACE_MS)
+    await until(async () => reported.length > 0 && (await shown(b, tendy)).filter((row) => row.kind === "note").length > 1)
+    for (let turns = 0; turns < 20; turns += 1) await settle()
+    const rows = await shown(b, tendy)
+    const name = nameIn(b, tendy)
+    await b.stop()
+    expect(reported).toEqual([`starting ${name} again after you stopped it; the words that wait go when you next send it something: ${name} could not be launched again: stand-in did not start: the program is not installed`])
+    expect(rows.slice(-2)).toEqual([{ kind: "note", words: "Stopped.", detail: null }, { kind: "note", words: `Tend could not start ${name} again after you stopped it, so the words that wait go when you next send it something: ${name} could not be launched again: stand-in did not start: the program is not installed`, detail: null }])
   })
 
   test("a program that ends its run on the Stop within the grace is not ended by Tend, and its next turn runs in the same process", async () => {
@@ -2090,7 +2122,7 @@ describe("a role whose Tendies work in a worktree", () => {
   })
 
   test("a launch that is refused gives the worktree back and keeps nothing", async () => {
-    const setup = { ...worktreeSetup(), launches: false }
+    const setup = { ...worktreeSetup(), launches: "none" as const }
     const b = await bench(fakeWorld(FAKE_START), setup)
     choose(setup, b.roster.root()!, REMOTE)
     const revision = b.writer.doc().revision
