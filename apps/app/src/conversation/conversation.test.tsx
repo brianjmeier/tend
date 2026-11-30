@@ -266,6 +266,55 @@ describe("a program's question in the conversation", () => {
     expect([acts, callsOf(client.calls, "tendies.say"), field.value, chips()]).toEqual([[], 0, "fix/refunds", 1])
     expect(JSON.stringify(notices)).toContain(ANSWER_TAKES_WORDS)
   })
+
+  test("when asks are left to the garden, Talk repeats no ask card and instead draws one line with a glyph that leads focus to the board's card", async () => {
+    const data = asking([GO_ON])
+    const client = fakeClient({ live: [standOf([], [])], reachable: true, script: {}, stream: [] })
+    const clock = manualClock(0)
+    const scroll = fakeScroll()
+    const stops = stopsOf()
+    render(
+      <TimersContext.Provider value={clock}>
+        <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
+          <OnTheMac>
+            <div role="tabpanel">
+              <div data-ask={GO_ON.id} />
+              <Talk
+                platform="other"
+                asked="left to the garden"
+                transcript="shown"
+                stops={stops}
+                client={client}
+                ids={seqIds()}
+                data={data}
+                tendy={data.tendies.find((each) => each.id === REED)!}
+                now={Date.parse("2026-11-11T12:00:00.000Z")}
+                viewer={{ timeZone: "UTC", locale: "en-US" }}
+                outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
+                leaves={{ random: () => 0, still: () => true }}
+                notice={() => {}}
+                held={NOTHING_HELD}
+                onHeld={() => {}}
+                onSettings={() => {}}
+                stashAt={NOWHERE}
+                sendsAt={NOWHERE}
+                boxes={NO_BOXES}
+                onAct={async () => {}}
+                files={pickingNothing}
+              />
+            </div>
+          </OnTheMac>
+        </VisibilityContext.Provider></ScrollContext.Provider>
+      </TimersContext.Provider>,
+    )
+    const talkRegion = await waitFor(() => body().getByRole("region", { name: "Conversation with Thistle" }))
+    expect(talkRegion.querySelector("[data-conversation-asks]")).toBeNull()
+    expect(talkRegion.querySelector(`[data-ask="${GO_ON.id}"]`)).toBeNull()
+    const link = within(talkRegion).getByRole("button", { name: "Go on?" })
+    expect(link.querySelector("[data-glyph]")).not.toBeNull()
+    fireEvent.click(link)
+    expect(document.activeElement).toBe(document.querySelector(`[data-ask="${GO_ON.id}"]`))
+  })
 })
 
 describe("the conversation region", () => {

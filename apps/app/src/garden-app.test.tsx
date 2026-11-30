@@ -4067,6 +4067,27 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     expect([main().querySelectorAll('[data-ask="ask-moss"]').length, opened.querySelector("[data-conversation-asks]")]).toEqual([1, null])
   })
 
+  test("with the bubble open beside a garden that draws its asks, the bubble names the ask on one line that leads to the card, and answering from the card works", async () => {
+    const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
+    const answering = { ...NO_TRANSCRIPT, "asks.answer": (input: { readonly ask: string; readonly replies: unknown }) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }) }
+    const { client, scroll } = mountedIn(MOSS, { stream: [{ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }], script: answering })
+    await wide(scroll)
+    const opened = await bubbleOpened(main())
+    await waitFor(() => expect(opened.querySelector('[aria-label="Message"]')).not.toBeNull())
+    expect(main().querySelectorAll('[data-ask="ask-moss"]')).toHaveLength(1)
+    expect(opened.querySelector("[data-conversation-asks]")).toBeNull()
+    const link = within(opened).getByRole("button", { name: asked.questions[0]!.question })
+    expect(link.querySelector("[data-glyph]")).not.toBeNull()
+    fireEvent.click(link)
+    const card = main().querySelector<HTMLElement>('[data-ask="ask-moss"]')!
+    expect(document.activeElement).toBe(card)
+    await act(async () => {
+      fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
+      await frame()
+    })
+    expect(callsTo(client, "asks.answer")).toEqual([{ ask: asked.id, version: asked.version, replies: [{ kind: "picked", labels: ["Per plan"] }] }])
+  })
+
   test("at a wide width what waits on the person comes first in the board column, and the open bubble is not part of that column", async () => {
     const asked = { ...fixture().asks[0]!, id: AskId.spelled("ask-moss"), from: MOSS }
     const { scroll } = mountedIn(MOSS, { stream: [{ ...described(fixture(), [[MOSS, GARDEN_TEMPLATE]]), asks: [asked] }], script: NO_TRANSCRIPT })
