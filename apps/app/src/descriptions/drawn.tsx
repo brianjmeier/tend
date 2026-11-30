@@ -85,6 +85,7 @@ import { DrawnPlots } from "./parts/plots/plots"
 import { DrawnTendies } from "./parts/tendies/tendies"
 import { DrawnPage } from "./parts/page/page"
 import { DrawnListed } from "./parts/listed/listed"
+import { DrawnColumns } from "./parts/columns/columns"
 import { DrawnRegion } from "./parts/region/region"
 import { DrawnProposals } from "./parts/proposals/proposals"
 import { DrawnStrips } from "./parts/strips/strips"
@@ -172,6 +173,7 @@ const DRAWINGS = {
   Tendies: DrawnTendies,
   Page: DrawnPage,
   Listed: DrawnListed,
+  Columns: DrawnColumns,
   Region: DrawnRegion,
   Proposals: DrawnProposals,
   Strips: DrawnStrips,

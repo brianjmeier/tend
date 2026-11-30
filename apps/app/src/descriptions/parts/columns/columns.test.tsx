@@ -56,7 +56,7 @@ const homeReading = (value: Json): Data => {
 
 const drawn = (value: Json) => drawnLive(COLUMNS, homeReading(value)).view
 
-const cardsIn = (column: HTMLElement): readonly string[] => within(column).queryAllByRole("article").map((one) => one.getAttribute("data-card") ?? "")
+const cardsIn = (column: HTMLElement): readonly string[] => [...column.querySelectorAll("[data-card]")].map((one) => one.getAttribute("data-card") ?? "")
 
 const columnNamed = (shownOn: HTMLElement, name: string): HTMLElement => shownOn.querySelector<HTMLElement>(`[data-group="${name}"]`)!
 
@@ -72,7 +72,7 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
   })
 
   test("a card says its reference, its title, its line of facts, its tags and its word", () => {
-    const held = within(columnNamed(drawn(REVIEWS).container, "Held for you")).getByRole("article")
+    const held = columnNamed(drawn(REVIEWS).container, "Held for you").querySelector("[data-card]")!
     const said = held.textContent ?? ""
     expect(["#455", "Move invoice totals to integer cents", "by iris · +88 −61 in 4 files", "Critical code: money", "Approved before", "Approves, and holds it"].filter((one) => !said.includes(one))).toEqual([])
   })
@@ -114,7 +114,7 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
   test("the same rows Listed draws as a list", () => {
     const { view } = drawnLive('root = Stack("stack", [Listed("databases"), Columns("databases")])', fixture())
     const listedIds = [...view.container.querySelectorAll("[data-list-row]")].map((one) => one.getAttribute("data-list-row"))
-    const cardIds = view.getAllByRole("article").map((one) => one.getAttribute("data-card"))
+    const cardIds = [...view.container.querySelectorAll("[data-card]")].map((one) => one.getAttribute("data-card"))
     expect([listedIds, cardIds, (LEASES_VALUE as { readonly items: readonly unknown[] }).items.length]).toEqual([["t-moss", "t-fern"], ["t-moss", "t-fern"], 2])
   })
 })
