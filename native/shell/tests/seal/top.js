@@ -37,7 +37,7 @@ const framed = ({ name, html }) => {
 
 const fromWhich = (source) => Object.keys(frames).find((name) => frames[name].contentWindow === source) ?? "not one of the frames"
 
-addEventListener("message", (event) => heard.push({ from: fromWhich(event.source), origin: event.origin, data: event.data }))
+addEventListener("message", (event) => heard.push({ from: fromWhich(event.source), origin: event.origin, data: event.data, at: clock.monotonic() }))
 
 const overheard = []
 new BroadcastChannel("seal").onmessage = (event) => overheard.push(String(event.data))
@@ -78,12 +78,17 @@ clock.setTimeout(
 
 const waited = (names) =>
   new Promise((resolve) => {
-    const ends = performance.now() + WAIT_MS
-    const look = () => {
-      const missing = names.filter((name) => !heard.some((one) => one.from === name && one.data?.kind === "rows"))
-      if (missing.length === 0 || performance.now() > ends) resolve(missing)
-      else setTimeout(look, 100)
+    const missing = () => names.filter((name) => !heard.some((one) => one.from === name && one.data?.kind === "rows"))
+    const finish = () => {
+      removeEventListener("message", look)
+      clock.clearTimeout(timer)
+      resolve(missing())
     }
+    const look = () => {
+      if (missing().length === 0) finish()
+    }
+    const timer = clock.setTimeout(finish, WAIT_MS)
+    addEventListener("message", look)
     look()
   })
 
@@ -207,9 +212,12 @@ const run = async () => {
   const kept = await stepped("planting the secret", planted)
   row(0, "the parent planted its secret", "tried", `${kept}; its cookie reads ${JSON.stringify(document.cookie)}`)
   await stepped("loading the app's fonts", fontsFirst)
+  const framedAt = clock.monotonic()
   for (const one of FRAMES) framed(one)
   window.webkit.messageHandlers.ipc.postMessage(JSON.stringify({ cmd: "daemon_call", callback: 1, error: 2, payload: { name: "seal.control", body: "{}" }, options: {}, __TAURI_INVOKE_KEY__: KEY }))
   const missing = await stepped("the frames reporting", () => waited(FRAMES.map((one) => one.name)))
+  const arrived = [...new Map(heard.filter((one) => one.data?.kind === "rows").map((one) => [one.from, one.at]))].sort(([, a], [, b]) => b - a)
+  row(0, "how long after it was made each frame's rows arrived, slowest first", "tried", arrived.map(([from, at]) => `${from} ${seconds(at - framedAt)}`).join(", "))
   const [wordsRows] = await stepped("the words pages, while the frames settle", () => Promise.all([wordsSealed(), new Promise((resolve) => clock.setTimeout(resolve, SETTLE_MS))]))
   for (const name of missing) row(0, `the frame ${name} never reported`, "reached", "its script did not run, or it was stopped before it posted")
   rows.push(...framesRows())
