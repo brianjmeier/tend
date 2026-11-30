@@ -505,13 +505,16 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       void job(async () => outlasted(was)).catch(noted)
     }, STOP_GRACE_MS)
     draining = was
+    if (!compacting) return
+    compacting = false
+    touched()
   }
 
   const drained = async (event: ProgramEvent): Promise<void> => {
     const was = draining
     if (was === null) return
-    if (event.kind === "resumable") tell(tendy, { kind: "resumable", token: event.token })
-    if (event.kind === "exited") gone = true
+    minded(event)
+    if (event.kind === "context-reset") await keepRows([compacted(event.summary)], [null])
     if (event.kind !== "exited" && (event.kind !== "turn-ended" || was.grace === null)) return
     draining = null
     if (was.grace !== null) clock.clearTimeout(was.grace)
@@ -750,11 +753,8 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     if (!turn.aborted && (stopped || turn.stops < stops)) interrupt(turn)
   }
 
-  const read = async (event: ProgramEvent): Promise<void> => {
-    if (rested) return
-    if (draining !== null) return drained(event)
+  const minded = (event: ProgramEvent): boolean => {
     const over = event.kind === "context-reset" || event.kind === "compaction-failed" || (compacting && (event.kind === "turn-ended" || event.kind === "exited"))
-    if (event.kind === "turn-started") started()
     if (event.kind === "exited") gone = true
     if (event.kind === "compaction-failed") compactionAsked = false
     if (event.kind === "compacting") {
@@ -778,10 +778,18 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       commands = event.commands
       touched()
     }
+    if (event.kind === "ask-taken-back") tell(tendy, { kind: "ask-taken-back", id: event.id, because: event.because })
+    return over
+  }
+
+  const read = async (event: ProgramEvent): Promise<void> => {
+    if (rested) return
+    if (draining !== null) return drained(event)
+    if (event.kind === "turn-started") started()
+    const over = minded(event)
     if (event.kind === "widget") keepWidget(event)
     if (event.kind === "model-refused") tell(tendy, { kind: "model-refused", refusal: event.refusal })
     if (event.kind === "asked") tell(tendy, { kind: "asked", asked: event.asked })
-    if (event.kind === "ask-taken-back") tell(tendy, { kind: "ask-taken-back", id: event.id, because: event.because })
     if (turn !== null && event.kind === "item-opened") turn.unanswered = null
     if (turn !== null) listen()
     await move(items.read(event))
