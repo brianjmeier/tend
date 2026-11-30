@@ -29,7 +29,7 @@ const NO_FOLDERS: FoldersOn = { kind: "on", where: "Home's machine", browse: asy
 const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
 
 const SERVED: Pickable = {
-  entries: [{ name: ProgramName.spelled("work-pi"), kind: "pi", on: true, models: { listed: { models: [OPUS], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
+  entries: [{ name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi", on: true, models: { listed: { models: [OPUS], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
   ladders: [LadderName.spelled("agents")],
 }
 

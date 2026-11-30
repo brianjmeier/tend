@@ -1,5 +1,5 @@
 import { isRecord, RESET_WINDOW, type AccountRow, type AccountSpent, type Answer, type DailyReset, type HomeState, type ProgramAccounts, type ProgramName } from "../../../../packages/protocol/src/index"
-import type { Adapters } from "../../../../packages/programs/src/adapters"
+import { shownNamesOf, type Adapters } from "../../../../packages/programs/src/adapters"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { accountHome, prepareHome } from "../../../../packages/programs/src/home"
 import { CredentialName, type Credential, type HomeKind, type Takes } from "../../../../packages/programs/src/index"
@@ -82,7 +82,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
     const takes = takesOf(entry)
     const added = models.accounts().filter((setup) => setup.account.program === entry.name).map((setup) => setup.account)
     const rows = await Promise.all([{ program: entry.name, credential: { kind: "own" } as const }, ...added].map((account) => rowOf(account, takes)))
-    return { program: entry.name, adapter: entry.kind, takes: takes.kind, accounts: rows }
+    return { program: entry.name, shown: shownNamesOf(adapters, programs())(entry.name), adapter: entry.kind, takes: takes.kind, accounts: rows }
   }
 
   const named = (program: ProgramName, name: string): { readonly kind: "found"; readonly account: Account } | { readonly kind: "refused"; readonly answer: Answer } => {

@@ -95,5 +95,9 @@ export const chosenEntry = (entries: readonly ProgramEntry[], here: Here, name: 
 
 export const shownNameOf =
   (entries: readonly ProgramEntry[], called: (kind: AdapterKind) => string) =>
-  (name: ProgramName): string =>
-    String(name)
+  (name: ProgramName): string => {
+    const entry = entries.find((one) => one.name === name) ?? null
+    if (entry === null) return String(name)
+    const twins = entries.filter((one) => one.machine === entry.machine && one.kind === entry.kind)
+    return twins.length > 1 ? String(name) : called(entry.kind)
+  }

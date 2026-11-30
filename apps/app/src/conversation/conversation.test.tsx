@@ -57,7 +57,7 @@ const HOSTING: TendyHosting = {
   facts: [],
   limit: null,
   runsOn: { program: ProgramName.spelled("claude-code"), model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high" },
-  programs: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code" }],
+  programs: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code" }],
   can: { steer: false, compact: true },
   commands: [],
   widgets: [],
@@ -860,7 +860,7 @@ describe("the conversation region", () => {
   const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
 
   const PICKS: Pickable = {
-    entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", on: true, models: { listed: { models: [OPUS], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
+    entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code", on: true, models: { listed: { models: [OPUS], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
     ladders: [LadderName.spelled("us-only"), LadderName.spelled("default")],
   }
 
@@ -1120,7 +1120,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
   const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
   const ON_OPUS: TendyHosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), model: "opus-x", effort: "high" } }
   const PICKS: Pickable = {
-    entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", on: true, models: { listed: { models: [OPUS, { ...OPUS, id: ModelId.spelled("plain-x"), name: "Plain X", efforts: [] }], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
+    entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code", on: true, models: { listed: { models: [OPUS, { ...OPUS, id: ModelId.spelled("plain-x"), name: "Plain X", efforts: [] }], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
     ladders: [],
   }
   const RELOADS: TendyHosting = { ...HOSTING, can: { steer: true, compact: true }, commands: [{ name: "reload", description: "Reload the extensions", kind: "command" }, { name: "review", description: null, kind: "command" }] }
@@ -1253,7 +1253,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
     await waitFor(() => expect(callsOf(client.calls, "tendies.hosting")).toBeGreaterThan(0))
     await waitFor(() => expect((document.querySelector("[data-queued]") as HTMLElement).textContent).toBe("and also thisQueued…Take back"))
     cleanup()
-    const steers = talking(hostingScript({ ...HOSTING, runsOn: { program: ProgramName.spelled("pi"), model: null, effort: null }, programs: [{ name: ProgramName.spelled("pi"), kind: "pi" }], can: { steer: true, compact: true } }), REED, fixture(), [], queued)
+    const steers = talking(hostingScript({ ...HOSTING, runsOn: { program: ProgramName.spelled("pi"), model: null, effort: null }, programs: [{ name: ProgramName.spelled("pi"), kind: "pi", shown: "Pi" }], can: { steer: true, compact: true } }), REED, fixture(), [], queued)
     await waitFor(() => expect(callsOf(steers.client.calls, "tendies.hosting")).toBeGreaterThan(0))
     await waitFor(() => expect((document.querySelector("[data-queued]") as HTMLElement).textContent).toBe("and also thisQueued…Steer nowTake back"))
   })
@@ -1604,8 +1604,8 @@ describe("a Tendy Tend stopped mid-turn (from SessionSurface.tsx's interrupted t
 
 describe("the conversation draws each program's mark from the kinds its hosting lists for the garden's programs", () => {
   const KEPT = [
-    { name: ProgramName.spelled("old-claude"), kind: "claude-code" },
-    { name: ProgramName.spelled("work-pi"), kind: "pi" },
+    { name: ProgramName.spelled("old-claude"), kind: "claude-code", shown: "Claude Code" },
+    { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" },
   ]
   const on = (program: string) => ({ program: ProgramName.spelled(program), model: null, effort: null })
   const ON_PI: TendyHosting = { ...HOSTING, runsOn: on("work-pi"), programs: KEPT }

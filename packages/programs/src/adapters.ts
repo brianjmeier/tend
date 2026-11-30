@@ -1,4 +1,4 @@
-import type { ProgramFound } from "../../protocol/src/index"
+import type { ProgramFound, ProgramName } from "../../protocol/src/index"
 import type { Files, World } from "../../world/src/index"
 import { claudeCode } from "./claude-code/index"
 import { TAKES as CLAUDE_CODE_TAKES } from "./claude-code/launch"
@@ -12,7 +12,7 @@ import { TAKES as PI_TAKES } from "./pi/launch"
 import * as claudeCodeHook from "./claude-code/hook"
 import { codex } from "./codex/index"
 import * as codexHook from "./codex/hook"
-import { KINDS, type ProgramEntry } from "./entries"
+import { KINDS, shownNameOf, type ProgramEntry } from "./entries"
 import type { AdapterKind, HookDoor, Program, Takes } from "./index"
 import { opencode } from "./opencode/index"
 import * as opencodeHook from "./opencode/hook"
@@ -61,6 +61,8 @@ export const ADAPTERS: Adapters = {
     takes: OPENCODE_TAKES,
   },
 }
+
+export const shownNamesOf = (adapters: Adapters, entries: readonly ProgramEntry[]): ((name: ProgramName) => string) => shownNameOf(entries, (kind) => adapters[kind].called)
 
 export const programOf = (adapters: Adapters, made: Made, entry: ProgramEntry): Program =>
   adapters[entry.kind].make(made, entry)

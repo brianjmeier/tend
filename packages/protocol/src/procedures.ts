@@ -93,8 +93,8 @@ export const programWidget = struct<ProgramWidget>({ key: text, placement: words
 export type ProgramCan = { readonly steer: boolean; readonly compact: boolean }
 export const programCan = struct<ProgramCan>({ steer: flag, compact: flag })
 
-export type KeptProgram = { readonly name: ProgramName; readonly kind: string }
-export const keptProgram = struct<KeptProgram>({ name: ProgramName, kind: text })
+export type KeptProgram = { readonly name: ProgramName; readonly kind: string; readonly shown: string }
+export const keptProgram = struct<KeptProgram>({ name: ProgramName, kind: text, shown: text })
 
 export type TendyHosting = {
   readonly displayName: string

@@ -1,6 +1,7 @@
 import { afterAll } from "bun:test"
 
 import { ABOUT_NOTHING, BuildId, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
+import { shownNamesOf } from "../../../../../packages/programs/src/adapters"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
@@ -241,7 +242,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     },
     holds: () => HOLDS_NOTHING,
     readings: () => [],
-    keptPrograms: () => [{ name: program.name, kind: program.kind }],
+    keptPrograms: () => [{ name: program.name, kind: program.kind, shown: shownNamesOf(fakeAdapters(() => program), [fakeEntry(program, machine)])(program.name) }],
     report,
   })
   if (tending.kind === "refused") throw new Error(tending.why)

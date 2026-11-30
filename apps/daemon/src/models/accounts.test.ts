@@ -38,9 +38,9 @@ describe("a machine's accounts", () => {
   test("are listed per program the machine lists, each saying which kind it takes, with the machine's own sign-in first and on every program", async () => {
     const { accounts: kept } = await bench()
     expect(await kept.list()).toEqual([
-      { program: CLAUDE, adapter: "claude-code", takes: "home", accounts: [{ kind: "own", spent: null }] },
-      { program: PI, adapter: "pi", takes: "tag", accounts: [{ kind: "own", spent: null }] },
-      { program: OPENCODE, adapter: "opencode", takes: "none", accounts: [{ kind: "own", spent: null }] },
+      { program: CLAUDE, shown: "Claude Code", adapter: "claude-code", takes: "home", accounts: [{ kind: "own", spent: null }] },
+      { program: PI, shown: "Pi", adapter: "pi", takes: "tag", accounts: [{ kind: "own", spent: null }] },
+      { program: OPENCODE, shown: "OpenCode", adapter: "opencode", takes: "none", accounts: [{ kind: "own", spent: null }] },
     ])
   })
 

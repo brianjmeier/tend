@@ -37,7 +37,7 @@ const LEVELS = [Effort.spelled("low"), Effort.spelled("medium"), Effort.spelled(
 const offerOf = (efforts: readonly Effort[]) => ({ id: ModelId.spelled("opus-x"), name: "Opus X", efforts, defaultEffort: null, preferred: true, ...UNSAID })
 
 const picksOf = (efforts: readonly Effort[]): Pickable => ({
-  entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", on: true, models: { listed: { models: [offerOf(efforts)], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
+  entries: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code", on: true, models: { listed: { models: [offerOf(efforts)], at: "2026-11-18T09:00:00.000Z" }, failed: null }, accounts: [] }],
   ladders: [LadderName.spelled("default")],
 })
 
@@ -51,7 +51,7 @@ const hostingOn = (effort: string | null): TendyHosting => ({
   facts: [],
   limit: null,
   runsOn: { program: ProgramName.spelled("claude-code"), model: "opus-x", effort },
-  programs: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code" }],
+  programs: [{ name: ProgramName.spelled("claude-code"), kind: "claude-code", shown: "Claude Code" }],
   can: { steer: false, compact: true },
   commands: [],
   widgets: [],

@@ -72,8 +72,8 @@ export const keptModels = struct<KeptModels>({
   failed: nullable(struct({ why: text, at })),
 })
 
-export type PickEntry = { readonly name: ProgramName; readonly kind: string; readonly on: boolean; readonly models: KeptModels | null; readonly accounts: readonly PickAccount[] }
-export const pickEntry = struct<PickEntry>({ name: ProgramName, kind: text, on: flag, models: nullable(keptModels), accounts: list(pickAccount) })
+export type PickEntry = { readonly name: ProgramName; readonly kind: string; readonly shown: string; readonly on: boolean; readonly models: KeptModels | null; readonly accounts: readonly PickAccount[] }
+export const pickEntry = struct<PickEntry>({ name: ProgramName, kind: text, shown: text, on: flag, models: nullable(keptModels), accounts: list(pickAccount) })
 
 export const REST: RoleId = RoleId.spelled("rest")
 

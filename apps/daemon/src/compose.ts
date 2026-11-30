@@ -1,5 +1,5 @@
 import { type YourFolder, type PluginLine, ABOUT_NOTHING, machineWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding } from "../../../packages/protocol/src/index"
-import { programOf, programsFound, type Adapters } from "../../../packages/programs/src/adapters"
+import { programOf, programsFound, shownNamesOf, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { programToolsRefusal } from "../../../packages/programs/src/index"
 import type { Repo } from "../../../packages/repo/src/index"
@@ -431,7 +431,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     },
     holds: (entry) => heldShown(registry(), held.holds(entry), schedule === null ? [] : schedule.ran(entry.id), lookingFor(entry.id)),
     readings: readingsFor,
-    keptPrograms: (garden) => programsIn(garden).map((entry) => ({ name: entry.name, kind: entry.kind })),
+    keptPrograms: (garden) => {
+      const entries = programsIn(garden)
+      const shown = shownNamesOf(adapters, entries)
+      return entries.map((entry) => ({ name: entry.name, kind: entry.kind, shown: shown(entry.name) }))
+    },
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
@@ -666,12 +670,16 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
 
   const accountsOf = (program: ProgramName): readonly PickAccount[] =>
     choices.accounts().flatMap(({ account }) => (account.program === program && account.credential.kind !== "own" ? [{ kind: account.credential.kind, name: account.credential.name }] : []))
-  const picksFor = (garden: TendyId, ladders: readonly LadderName[]): Pickable => ({
-    entries: programsIn(garden)
-      .filter((entry) => entry.machine === machine)
-      .map((entry) => ({ name: entry.name, kind: entry.kind, on: entry.on, models: catalogued?.kept(garden, entry.name) ?? null, accounts: accountsOf(entry.name) })),
-    ladders,
-  })
+  const picksFor = (garden: TendyId, ladders: readonly LadderName[]): Pickable => {
+    const listed = programsIn(garden)
+    const shown = shownNamesOf(adapters, listed)
+    return {
+      entries: listed
+        .filter((entry) => entry.machine === machine)
+        .map((entry) => ({ name: entry.name, kind: entry.kind, shown: shown(entry.name), on: entry.on, models: catalogued?.kept(garden, entry.name) ?? null, accounts: accountsOf(entry.name) })),
+      ladders,
+    }
+  }
 
   const launchOf = loginShell({ env: world.env, files: world.files, hosting: roster.hosting, folderOf: (tendy) => getTendy(roster.roster(), tendy)?.worktree ?? `${under}/work/${tendy}` })
   const shells = terminals({ scope: runtime.scope("programs"), launch: launchOf, start: world.processes.terminal, timers: world.clock, report })

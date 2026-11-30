@@ -14,7 +14,7 @@ export type AccountRow =
 
 export type AccountsTaken = "home" | "tag" | "none"
 
-export type ProgramAccounts = { readonly program: ProgramName; readonly adapter: string; readonly takes: AccountsTaken; readonly accounts: readonly AccountRow[] }
+export type ProgramAccounts = { readonly program: ProgramName; readonly shown: string; readonly adapter: string; readonly takes: AccountsTaken; readonly accounts: readonly AccountRow[] }
 
 export type AccountsOn = { readonly machine: string }
 
@@ -34,7 +34,7 @@ export const accountRow = union<AccountRow>({
   tag: { name: text, reset: nullable(dailyReset), spent: nullable(accountSpent) },
 })
 
-export const programAccounts = struct<ProgramAccounts>({ program: ProgramName, adapter: text, takes: words<AccountsTaken>(["home", "tag", "none"]), accounts: list(accountRow) })
+export const programAccounts = struct<ProgramAccounts>({ program: ProgramName, shown: text, adapter: text, takes: words<AccountsTaken>(["home", "tag", "none"]), accounts: list(accountRow) })
 
 export const accountsOn = struct<AccountsOn>({ machine: text })
 

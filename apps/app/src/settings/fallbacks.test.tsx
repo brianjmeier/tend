@@ -21,8 +21,8 @@ afterEach(cleanup)
 const CHECKED = "2026-11-18T09:55:00.000Z"
 const OAK = { id: ModelId.spelled("oak"), name: "Oak", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: Effort.spelled("high"), preferred: true, ...UNSAID }
 const ELM = { id: ModelId.spelled("elm"), name: "Elm", efforts: [], defaultEffort: null, preferred: false, ...UNSAID }
-const CLAUDE: PickEntry = { name: ProgramName.spelled("claude"), kind: "claude-code", on: true, models: { listed: { models: [OAK, ELM], at: CHECKED }, failed: null }, accounts: [{ kind: "home", name: "north" }, { kind: "home", name: "south" }] }
-const PI: PickEntry = { name: ProgramName.spelled("pi"), kind: "pi", on: true, models: { listed: null, failed: { why: "pi is signed out", at: CHECKED } }, accounts: [{ kind: "tag", name: "base" }, { kind: "tag", name: "spare" }] }
+const CLAUDE: PickEntry = { name: ProgramName.spelled("claude"), kind: "claude-code", shown: "Claude Code", on: true, models: { listed: { models: [OAK, ELM], at: CHECKED }, failed: null }, accounts: [{ kind: "home", name: "north" }, { kind: "home", name: "south" }] }
+const PI: PickEntry = { name: ProgramName.spelled("pi"), kind: "pi", shown: "Pi", on: true, models: { listed: null, failed: { why: "pi is signed out", at: CHECKED } }, accounts: [{ kind: "tag", name: "base" }, { kind: "tag", name: "spare" }] }
 const OFFERS: MapOffers = {
   picks: new Map([["local", { kind: "read", pickable: { entries: [CLAUDE, PI], ladders: [] } }]]),
   machines: [{ value: "local", label: "This Mac" }],

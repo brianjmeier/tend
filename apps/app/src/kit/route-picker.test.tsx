@@ -17,7 +17,7 @@ const offer = (id: string, name: string, efforts: readonly string[]): ModelOffer
 const OPUS = offer("opus-x", "Opus X", ["low", "high"])
 const HAIKU = offer("haiku-x", "Haiku X", [])
 
-const entry = (name: string, on: boolean, models: PickEntry["models"]): PickEntry => ({ name: ProgramName.spelled(name), kind: "pi", on, models, accounts: [] })
+const entry = (name: string, on: boolean, models: PickEntry["models"]): PickEntry => ({ name: ProgramName.spelled(name), kind: "pi", shown: name, on, models, accounts: [] })
 
 const listed = (models: readonly ModelOffer[]): PickEntry["models"] => ({ listed: { models, at: AT }, failed: null })
 
