@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { defineRole, defineToolkit, doneAll, type Answer, type GatedCall, type Json, type Tend, type Toolkit } from "tend"
+import { defineRole, defineToolkit, doneAll, type Answer, type GatedCall, type Json, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { answer, detailOf, handFacts, head, kindOf, ok, pull, startOf, status, TEND, why, type Pull } from "../github/fixtures"
@@ -658,5 +658,63 @@ describe("pr.resolveBot (bf0247ffd)", () => {
     const answered = await call(g.wear("fixer"), "pr.resolveBot", ONE)
     expect([kindOf(answered), why(answered)]).toEqual(["invalid", "pr.botNudge is empty: no comment asks the review bot to resolve its threads; the person sets it in settings"])
     expect(g.world.http.sent()).toEqual([])
+  })
+})
+
+describe("a Tendy that no longer holds a pull request, or never held it, neither merges nor closes it (AFTER-126)", () => {
+  const acts = async (tend: Tend): Promise<readonly (readonly [string, string])[]> => {
+    const merged = await call(tend, "pr.merge", { ...ONE, how: "squash" })
+    const closed = await call(tend, "pr.close", ONE)
+    return [
+      [kindOf(merged), why(merged)],
+      [kindOf(closed), why(closed)],
+    ]
+  }
+  const tendyOf = (tend: Tend): TendyId => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : ("" as TendyId))
+  const refusedFor = (holder: string | null): readonly (readonly [string, string])[] =>
+    ["merges", "closes"].map((act) => [
+      "denied",
+      holder === null
+        ? `nobody holds o/r#1, and only its holder, the person, or a call on the person's own words ${act} it: hold it first with pr.take, or ask the person with messages.ask`
+        : `o/r#1 is held by ${holder}, and only its holder, the person, or a call on the person's own words ${act} it: ask ${holder} with messages.mail, or the person with messages.ask`,
+    ])
+
+  test("a holder that left it with pr.leave is refused, and GitHub is not called", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    await call(fixer, "pr.leave", { ...ONE, why: "the person will finish it by hand" })
+    expect([await acts(fixer), g.world.http.sent()]).toEqual([refusedFor(null), []] as never)
+  })
+
+  test("a holder whose pull request another took over is refused, naming the one that holds it now, and GitHub is not called", async () => {
+    const { g } = planted()
+    const lead = g.wear("fixer")
+    const started = await lead.start("fixer", "Fix the kettle.", "inside")
+    const first = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
+    await call(first, "pr.take", ONE)
+    await call(lead, "pr.leave", { ...ONE, why: "the person said to leave it" })
+    const second = g.wear("fixer")
+    await call(second, "pr.take", ONE)
+    expect([await acts(first), g.world.http.sent()]).toEqual([refusedFor(nameOf(second)), []] as never)
+  })
+
+  test("a holder that was ended is refused before pr is reached, as no Tendy on the roster, and GitHub is not called", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    await g.leave(tendyOf(fixer), { kind: "tendy", tendy: g.home })
+    const gone = ["unknown", `no Tendy ${tendyOf(fixer)} is on the roster`]
+    expect([await acts(fixer), g.world.http.sent()]).toEqual([[gone, gone], []] as never)
+  })
+
+  test("a Tendy in another garden that does not hold it is refused, naming its holder, and GitHub is not called", async () => {
+    const { g } = planted()
+    const holder = g.wear("fixer")
+    await call(holder, "pr.take", ONE)
+    const lead = g.wear("fixer")
+    const started = await lead.start("fixer", "Fix the lid.", "inside")
+    const elsewhere = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
+    expect([await acts(elsewhere), g.world.http.sent()]).toEqual([refusedFor(nameOf(holder)), []] as never)
   })
 })
