@@ -95,7 +95,10 @@ function Grouped({ title, view, act }: { readonly title: string; readonly view: 
       ) : null}
       {waiting.map(groupOf)}
       {columns.length === 0 ? null : (
-        <div data-columns="" className="grid items-start gap-2.5 @min-[720px]/columns:auto-cols-fr @min-[720px]/columns:grid-flow-col">
+        <div
+          data-columns=""
+          className="grid min-w-0 max-w-full items-start gap-2.5 @min-[420px]/columns:grid-flow-col @min-[420px]/columns:auto-cols-[minmax(var(--container-column),1fr)] @min-[420px]/columns:overflow-x-auto @min-[420px]/columns:pb-1 phone:grid-flow-row phone:auto-cols-auto phone:overflow-x-visible phone:pb-0"
+        >
           {columns.map(groupOf)}
         </div>
       )}
