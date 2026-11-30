@@ -8,6 +8,7 @@ const proxies = (daemon: ReturnType<typeof daemonOf>): Record<string, ProxyOptio
   daemon.kind === "ready" ? { "/v1": proxyTo(daemon.socket, daemon.credential) } : {}
 
 import { BUILT_PAGE } from "../pack/src/app"
+import { doorOver, servedOver } from "./hot-door"
 import { DENIED, bearerOf, daemonOf, endsWith, fromThePage, unreached } from "./proxy"
 
 const root = new URL("./", import.meta.url).pathname
@@ -33,9 +34,10 @@ const proxyTo = (socket: string, credential: string): ProxyOptions => ({
   },
 })
 
-const pageOnly: Plugin = {
+const pageOnly = (daemon: ReturnType<typeof daemonOf>): Plugin => ({
   name: "tend-page-only",
   configureServer: (server) => {
+    if (daemon.kind === "ready") servedOver(server.ws, doorOver(daemon.socket, () => readCredential(daemon.credential)))
     server.middlewares.use("/v1", (request, response, proceed) => {
       const asked = {
         method: request.method ?? "",
@@ -49,7 +51,7 @@ const pageOnly: Plugin = {
       response.end(JSON.stringify(DENIED))
     })
   },
-}
+})
 
 const readCredential = (path: string): string | null => {
   try {
@@ -66,7 +68,7 @@ export default defineConfig(({ command }) => {
     root,
     cacheDir: `${repository}.cache/tend/vite`,
     publicDir: `${root}public`,
-    plugins: [pageOnly, tailwindcss(), react()],
+    plugins: [pageOnly(daemon), tailwindcss(), react()],
     resolve: { alias: { "@openuidev/devtools": `${root}src/descriptions/no-devtools.ts` } },
     build: { outDir: `${repository}${BUILT_PAGE}`, emptyOutDir: true },
     server: {

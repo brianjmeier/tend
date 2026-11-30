@@ -5,6 +5,8 @@ import { StrictMode, type ReactElement } from "react"
 import { createRoot } from "react-dom/client"
 
 import type { Client } from "../../../packages/client/src/index"
+import { bridgeClient } from "../../../packages/client/src/bridge"
+import { hotBridge, type HotLink } from "../../../packages/client/src/hot"
 import { realClient } from "../../../packages/client/src/real"
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { deviceNameOf, phoneWordsFor } from "../../../packages/view/src/phone-line"
@@ -192,10 +194,17 @@ const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, u
   />
 )
 
+const isHotLink = (hot: unknown): hot is HotLink => typeof hot === "object" && hot !== null && "send" in hot && typeof hot.send === "function" && "on" in hot && typeof hot.on === "function"
+
+const pageClient = (): Client => {
+  const hot: unknown = import.meta.hot
+  return isHotLink(hot) ? bridgeClient(hotBridge(hot)) : realClient(window.location.origin)
+}
+
 const drawn = (page: ReactElement): void => createRoot(document.getElementById("root")!).render(<StrictMode>{page}</StrictMode>)
 
 const startWindow = async (shell: Shell | null, reach: GardenReach): Promise<void> => {
-  const bindings = bindingsOf(shell, browserBindings(realClient(window.location.origin)), (why) => console.error(why))
+  const bindings = bindingsOf(shell, browserBindings(pageClient()), (why) => console.error(why))
   const commands = shell === null ? null : shellCommandsIn(window)
   const main = shell !== null && boardOfQuery(window.location.search) === null
   const updates = commands === null || !main ? null : updatesPortOf(commands)
@@ -206,7 +215,7 @@ const startWindow = async (shell: Shell | null, reach: GardenReach): Promise<voi
 
 const startOverlay = async (shell: Shell): Promise<void> => {
   const said = (why: unknown): void => console.error(why)
-  const client = bindingsOf(shell, browserBindings(realClient(window.location.origin)), said).client
+  const client = bindingsOf(shell, browserBindings(pageClient()), said).client
   const tray = trayIn(window, said)
   const appearance = await keptAppearance({ ...appearanceKept(client.call), ...paintedOn })
   if (tray === null) return
