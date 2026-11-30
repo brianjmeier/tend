@@ -54,6 +54,14 @@ describe("messages.mail", () => {
     expect(g.record().mails.map((one) => one.to)).toEqual([other])
   })
 
+  test("Home's Tendy is mailed as Home, the name its mail is signed with, while no Tendy is named Home", async () => {
+    const g = planted()
+    const talker = g.wear("talker")
+    const home = g.roster.roster().entries[0]!
+    await talker.call("messages.mail", { to: "Home", body: "it is done" })
+    expect(g.record().mails.map((one) => one.to)).toEqual([home.id])
+  })
+
   test("a name two Tendies share is refused naming both, and nothing is mailed", async () => {
     const g = planted()
     const talker = g.wear("talker")
