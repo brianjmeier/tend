@@ -123,7 +123,7 @@ describe("the tracer: an ended Builder is kept in the archive with why it ended,
 
   test("the Builder heard its words and answered before it ended", () => {
     expect(seen.said.map((row) => row.kind)).toEqual(expect.arrayContaining(["person", "agent"]))
-    expect(seen.ended.body).toEqual({ kind: "done", done: { ended: seen.builder } })
+    expect(seen.ended.body).toEqual({ kind: "done", done: { ended: seen.builder, work: `${seen.name}'s folder is gone, and it held nothing that was not on a pushed branch.` } })
   })
 
   test("tendies.archived lists it with its name, its role, the person as ender and the why it was ended with", () => {

@@ -120,7 +120,7 @@ describe("the tracer: a Builder grows a Tendy in its own garden, renames, ends a
   })
 
   test("the Builder starts a Tendy inside its garden, renames it, ends it and proposes deleting it, each through the garden toolkit it holds without picking it", () => {
-    expect([seen.started.kind, seen.renamed, seen.ended, seen.proposed]).toEqual(["done", { kind: "done", done: { name: "second shelf" } }, { kind: "done", done: { ended: seen.child } }, { kind: "done", done: { proposed: seen.child } }] as never)
+    expect([seen.started.kind, seen.renamed, seen.ended, seen.proposed]).toEqual(["done", { kind: "done", done: { name: "second shelf" } }, { kind: "done", done: { ended: seen.child, work: "second shelf's folder is gone, and it held nothing that was not on a pushed branch." } }, { kind: "done", done: { proposed: seen.child } }] as never)
   })
 
   test("the archive carries the proposal, who made it and why, and that nothing of the ended Tendy stays", () => {

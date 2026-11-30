@@ -164,6 +164,6 @@ describe("the tracer: a Builder on devbox works in a worktree of the repository 
 
   test("only devbox cloned the repository, and ended through Home its worktree is gone", () => {
     expect(seen.clones.map((one) => one.length)).toEqual([0, 1])
-    expect([seen.ended, seen.removed]).toEqual([{ kind: "done", done: { ended: seen.builder } }, true])
+    expect([seen.ended, seen.removed]).toEqual([{ kind: "done", done: { ended: seen.builder, work: `${seen.line?.name}'s folder is gone, and it held nothing that was not on a pushed branch.` } }, true])
   })
 })

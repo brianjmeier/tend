@@ -159,7 +159,7 @@ describe("the tracer: an ended Builder is restored with its work and its convers
   })
 
   test("ended with a commit it never pushed, its worktree is given up", () => {
-    expect([seen.ended.body, seen.goneAtEnd]).toEqual([{ kind: "done", done: { ended: seen.builder } }, true])
+    expect([seen.ended.body, seen.goneAtEnd]).toEqual([{ kind: "done", done: { ended: seen.builder, work: `${seen.listed.find((one) => one.id === seen.builder)?.name}'s folder is gone, and its commits that were on no pushed branch are kept with it in the archive: they come back when the person restores ${seen.listed.find((one) => one.id === seen.builder)?.name}.`, ref: `refs/tend/archive/${seen.builder}/${seen.builder}` } }, true])
   })
 
   test("after the daemon is stopped and started, it is restored under Home with its committed file in its worktree again, on its branch's commit", () => {
