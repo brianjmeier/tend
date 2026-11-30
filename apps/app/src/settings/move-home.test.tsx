@@ -124,7 +124,7 @@ describe("Home's row on a machine's group", () => {
     expect(stops(client)).toEqual([{ choice: "ask" }])
   })
 
-  test("devbox does not answer the stop: its words show whole, drawn as waiting and never as an error, and Keep Home where it runs asks once more with what can be lost before it keeps Home", async () => {
+  test("devbox does not answer the stop: its words show whole, drawn as waiting and never as an error, and Keep Home where it runs asks once more with what can be lost before it keeps Home, then adds only what the row does not say", async () => {
     const why = "The move still waits: devbox does not answer, so it cannot say whether it took Home."
     const client = stopping([{ kind: "refused", refusal: { kind: { kind: "unreachable" }, why } }, { kind: "done", done: { kept: "devbox" } }])
     const view = render(<MoveHome call={client.call} machine="devbox" name="devbox" home={WAITING} />)
@@ -141,8 +141,9 @@ describe("Home's row on a machine's group", () => {
     expect(stops(client)).toEqual([{ choice: "ask" }])
     expect(view.getByRole("button", { name: "Keep Home" }).className.includes("text-red")).toBe(false)
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Keep Home" })))
-    await waitFor(() => expect(view.getByText("Home stays where it runs. If devbox took it, its copy there is dropped when devbox is heard again.")).toBeTruthy())
-    expect(stops(client)).toEqual([{ choice: "ask" }, { choice: "keep" }])
+    await waitFor(() => expect(stops(client)).toEqual([{ choice: "ask" }, { choice: "keep" }]))
+    view.rerender(<MoveHome call={client.call} machine="devbox" name="devbox" home={ELSEWHERE} />)
+    expect(view.container.textContent).toBe("HomeHome runs on the machine you sit at.Move Home hereIf devbox took Home, its copy there is dropped when devbox is heard again.")
   })
 
   test("under the machine Home moves from, the row names that machine, never here, says Home is moving, and offers no press", () => {
@@ -178,15 +179,16 @@ describe("Home's row on a machine's group", () => {
     expect([view.getByText(why).closest("[role]")?.getAttribute("role"), view.queryByRole("alert"), pressesIn(view)]).toEqual(["status", null, ["Leave Home on devbox:glyph", "Keep Home on the machine you sit at:glyph"]])
   })
 
-  test("devbox took Home but answers the Leave that it no longer holds it: the daemon's words show whole as news, never as an error, and once the data shows Home resting here the row offers no press", async () => {
+  test("devbox took Home but answers the Leave that it no longer holds it: the row shows as news, never as an error, only the half it does not say itself once the data shows Home resting where it runs", async () => {
     const words = "Home stays on the machine you sit at and takes turns there again: devbox no longer holds it, so there is nothing to leave there."
+    const news = "devbox no longer holds Home, so there is nothing to leave there."
     const client = stopping([{ kind: "done", done: { stays: words } }])
     const view = render(<MoveHome call={client.call} machine="devbox" name="devbox" home={TOOK} />)
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Leave Home on devbox" })))
-    await waitFor(() => expect(view.getByText(words)).toBeTruthy())
-    const role = view.getByText(words).closest("[role]")?.getAttribute("role")
+    await waitFor(() => expect(view.getByText(news)).toBeTruthy())
+    const role = view.getByText(news).closest("[role]")?.getAttribute("role")
     view.rerender(<MoveHome call={client.call} machine="devbox" name="devbox" home={ELSEWHERE} />)
-    expect([role, view.queryByRole("alert"), view.queryByText(TOOK_WORDS), pressesIn(view)]).toEqual(["status", null, null, ["Move Home here:glyph"]])
+    expect([role, view.queryByRole("alert"), view.container.textContent, pressesIn(view)]).toEqual(["status", null, `HomeHome runs on the machine you sit at.Move Home here${news}`, ["Move Home here:glyph"]])
   })
 
   test("the choice stands only while the data shows it: once devbox holds Home alone, or Home is kept, the row offers neither press", () => {
@@ -198,7 +200,7 @@ describe("Home's row on a machine's group", () => {
     expect([before, left, pressesIn(view)]).toEqual([["Leave Home on devbox:glyph", "Keep Home on the machine you sit at:glyph"], [], ["Move Home here:glyph"]])
   })
 
-  test("devbox took Home, and Keep Home on the machine you sit at asks once more saying devbox's copy took no turn and no change, before it keeps Home, then says where Home stays without doubting that devbox took it", async () => {
+  test("devbox took Home, and Keep Home on the machine you sit at asks once more saying devbox's copy took no turn and no change, before it keeps Home, then adds only that devbox drops its copy, without doubting that devbox took it", async () => {
     const client = stopping([{ kind: "done", done: { kept: "devbox" } }])
     const view = render(<MoveHome call={client.call} machine="devbox" name="devbox" home={TOOK} />)
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Keep Home on the machine you sit at" })))
@@ -208,8 +210,9 @@ describe("Home's row on a machine's group", () => {
       "Home takes turns again on the machine you sit at, as it was when the move began.",
     ])
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Keep Home" })))
-    await waitFor(() => expect(view.getByText("Home stays on the machine you sit at, and devbox drops its copy as soon as it is heard.")).toBeTruthy())
-    expect([view.queryByText(/If devbox took it/), stops(client)]).toEqual([null, [{ choice: "keep" }]])
+    await waitFor(() => expect(stops(client)).toEqual([{ choice: "keep" }]))
+    view.rerender(<MoveHome call={client.call} machine="devbox" name="devbox" home={ELSEWHERE} />)
+    expect(view.container.textContent).toBe("HomeHome runs on the machine you sit at.Move Home heredevbox drops its copy of Home as soon as it is heard.")
   })
 
   test("under the machine Home moves from, a choice that stands says devbox holds a copy until you choose, and offers no press there", () => {
