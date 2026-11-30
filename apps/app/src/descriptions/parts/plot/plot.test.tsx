@@ -136,3 +136,23 @@ test("an 80-character standing with its age is whole on a card, wrapping at any 
   const classes = line.className.split(" ")
   expect([WHOLE_STANDING.length, classes.includes("[overflow-wrap:anywhere]"), classes.some((one) => one.includes("truncate") || one.includes("line-clamp") || one.includes("nowrap"))]).toEqual([80, true, false])
 })
+
+test("a card, a row and a Tendies column count their age from when the Tendy last acted, not when it started", () => {
+  const given = fixture()
+  const acted = (state: Data["tendies"][number]["state"]): Data => ({
+    ...given,
+    tendies: given.tendies.map((one) => (one.id === "t-moss" || one.id === "t-dusk-otter" ? { ...one, state, startedAt: "2026-11-10T19:30:00.000Z", activeAt: "2026-11-11T11:29:00.000Z" } : one)),
+  })
+  const seenPlot = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', acted({ kind: "idle" })).view
+  const idleCard = within(seenPlot.getByRole("article")).getByText("Idle · 1m · the machine you sit at").textContent
+  cleanup()
+  const seenRows = drawnLive('root = Stack("stack", [Plots("Growing here", "rows")])', acted({ kind: "idle" })).view
+  const idleRow = within(seenRows.getAllByRole("article")[0]!).getByText("Idle · 1m · the machine you sit at").textContent
+  cleanup()
+  const seenWorking = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', acted({ kind: "working", verb: "Reading" })).view
+  const workingCard = within(seenWorking.getByRole("article")).getByText("Working · 1m · the machine you sit at").textContent
+  cleanup()
+  const seenTendies = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', acted({ kind: "idle" }), TendyId.spelled("t-moss")).view
+  const willowLine = within(seenTendies.container.querySelector('[data-column="idle"] article') as HTMLElement).getByText("1m · the machine you sit at").textContent
+  expect([idleCard, idleRow, workingCard, willowLine]).toEqual(["Idle · 1m · the machine you sit at", "Idle · 1m · the machine you sit at", "Working · 1m · the machine you sit at", "1m · the machine you sit at"])
+})

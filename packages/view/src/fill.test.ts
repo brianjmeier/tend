@@ -1285,3 +1285,18 @@ test("the time beside a Tendy's state in its head is how long it has been in tha
   }
   expect([stated({ kind: "idle" }), stated({ kind: "working", verb: "Reading" })]).toEqual(["Idle · 1m", "Working · 1m"])
 })
+
+test("a Tendy started 16 hours ago whose last turn ended a minute ago counts 1m in its head and its tree row", () => {
+  const given = fixture()
+  const aged = (state: Data["tendies"][number]["state"]): Data => ({
+    ...given,
+    tendies: given.tendies.map((one) => (one.id === MOSS ? { ...one, state, startedAt: "2026-11-10T19:30:00.000Z", activeAt: "2026-11-11T11:29:00.000Z" } : one)),
+  })
+  const mossRow = (data: Data) => gardenTreeOf(data, FIXTURE_NOW)!.gardens.find((one) => one.id === MOSS)!
+  expect([
+    gardenFactsOf(opened(MOSS), aged({ kind: "idle" }), FIXTURE_NOW).details.state.split(" · ").slice(0, 2).join(" · "),
+    gardenFactsOf(opened(MOSS), aged({ kind: "working", verb: "Reading" }), FIXTURE_NOW).details.state.split(" · ").slice(0, 2).join(" · "),
+    mossRow(aged({ kind: "idle" })).age,
+    mossRow(aged({ kind: "working", verb: "Reading" })).age,
+  ]).toEqual(["Idle · 1m", "Working · 1m", "1m", "1m"])
+})
