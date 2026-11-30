@@ -95,7 +95,7 @@ describe("Settings opened from the frame", () => {
       press: glyphed(within(panel()).getByRole("button", { name: "Every part of the kit" })),
     }).toEqual({
       appearance: ["Light", "Dark", "System", "Every part of the kit"],
-      keyboard: ["Shell16", "Garden12", "Composer11"],
+      keyboard: ["Shell17", "Garden12", "Composer11"],
       programs: ["Programs and models", "Accounts on Home's machine", "Accounts on devbox"],
       machines: ["Health of every machine", "devbox"],
       phone: ["Home's machine", "devbox"],

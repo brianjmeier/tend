@@ -5,6 +5,7 @@ export type ShellCommand =
   | { readonly kind: "palette" }
   | { readonly kind: "split"; readonly edge: "right" | "bottom" }
   | { readonly kind: "close-tab" }
+  | { readonly kind: "new-tab" }
   | { readonly kind: "focus-pane"; readonly index: number }
   | { readonly kind: "tab"; readonly delta: 1 | -1 }
   | { readonly kind: "history"; readonly delta: -1 | 1 }
@@ -88,6 +89,7 @@ const SHELL_KEYS: readonly Shortcut[] = [
   { keys: chord("⌘", "⌘\\", ["\\"]), group: "Shell", words: "Split right", reach: "page", command: () => ({ kind: "split", edge: "right" }) },
   { keys: chord("⌘⇧", "⌘⇧\\", ["\\", "|"]), group: "Shell", words: "Split down", reach: "page", command: () => ({ kind: "split", edge: "bottom" }) },
   { keys: chord("⌘", "⌘N", ["n"]), group: "Shell", words: "Start a Tendy", reach: "page", command: () => ({ kind: "start", noGarden: "home" }) },
+  { keys: chord("⌘", "⌘T", ["t"]), group: "Shell", words: "New tab on Home", reach: "page", command: () => ({ kind: "new-tab" }) },
   { keys: chord("⌘", "⌘W", ["w"]), group: "Shell", words: "Close tab", reach: "page", command: () => ({ kind: "close-tab" }) },
   { keys: chord("⌘", "⌘1…9", DIGITS), group: "Shell", words: "Focus pane", reach: "page", command: (key) => ({ kind: "focus-pane", index: Number(key) - 1 }) },
   { keys: chord("⌘⇧", "⌘⇧]", ["]", "}"]), group: "Shell", words: "Next tab", reach: "page", command: () => ({ kind: "tab", delta: 1 }) },
