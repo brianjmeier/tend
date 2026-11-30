@@ -9,5 +9,5 @@ export const Outlet = part({
   props: z.object({}),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [Shell([Bar("top", [Path("Where you are")]), Outlet()])])', narrow: false },
+  sample: { text: 'root = Stack("stack", [Outlet()])', narrow: false },
 })

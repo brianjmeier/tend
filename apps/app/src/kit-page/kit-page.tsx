@@ -66,7 +66,11 @@ const KIT_TALK: Seat = (tendy) => (
 
 export const KIT_SEATS: Seats = {
   beside: { ...NOTHING_BESIDE, talk: KIT_TALK },
-  outlet: () => <p className="m-0 text-meta text-muted">In the app, the gardens in their tabs and panes, and Tend's own pages, sit here.</p>,
+  outlet: () => (
+    <div className="rounded-card border border-line bg-card px-4 py-3">
+      <p className="m-0 text-meta text-muted">In the app, the gardens in their tabs and panes, and Tend's own pages, sit here.</p>
+    </div>
+  ),
   toast: () => null,
   theme: () => <PressButton look="plain" glyph="moon" word="Dark" disabled={true} onPress={() => {}} />,
 }
