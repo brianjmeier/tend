@@ -194,7 +194,7 @@ export function TranscriptView({
     const was = placed.current
     const top = scroll.position(log)
     anchor.current = scroll.anchor(log)
-    if (was !== null && top < was.top && top < scroll.end(log)) return false
+    if (was !== null && top < was.top && !scroll.near(log, 1)) return false
     return scroll.near(log, STICKS_WITHIN_PX) || (was !== null && top > was.top && top >= was.end - STICKS_WITHIN_PX)
   }
   const latest = (): void => {
