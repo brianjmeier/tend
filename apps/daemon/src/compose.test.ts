@@ -5527,6 +5527,43 @@ export default defineToolkit({
 
   const CHOOSES = { kind: "chooses", to: "devbox" }
 
+  test("in the choice after devbox took Home, a Leave that devbox does not answer says so without doubting that devbox took Home, and the choice stands", async () => {
+    await readsFailingIn(async (failing) => {
+      const pair = await rootPair()
+      const root = await homeOf(pair.home)
+      await rootSpoken(pair, root)
+      await homeIdle(pair.home, root)
+      const took = await tookBeforeTheStop(pair, root, failing)
+      pair.stall()
+      await leapedUntil(pair.clock, () => linkKind(pair.home), (kind) => kind !== "connected")
+      const left = refusalOfBody(await stopped(pair.home, "leave"))
+      const state = await homeState(pair.home, root)
+      await pair.stop()
+      expect([took, left, state]).toEqual([{ kind: "done", done: { took: "devbox" } }, ["unreachable", "Home is not left on devbox yet, because devbox does not answer now: press Leave again once it is connected, or keep Home on the machine you sit at."], CHOOSES])
+    })
+  })
+
+  test("in the choice after devbox took Home, a Leave answered that devbox no longer holds it ends the choice in the same step: Home rests and takes turns on the machine you sit at, and the answer says so", async () => {
+    await readsFailingIn(async (failing) => {
+      const pair = await rootPair()
+      const root = await homeOf(pair.home)
+      await rootSpoken(pair, root)
+      await homeIdle(pair.home, root)
+      const took = await tookBeforeTheStop(pair, root, failing)
+      const under = pair.far().under
+      await pair.stopFar()
+      await rm(join(under, "state"), { recursive: true })
+      await pair.restartFar()
+      await leapedUntil(pair.clock, () => linkKind(pair.home), (kind) => kind === "connected")
+      const left = await stopped(pair.home, "leave")
+      const state = await homeState(pair.home, root)
+      const roots = await rootsOn(pair.home)
+      await pair.stop()
+      expect([took, left]).toEqual([{ kind: "done", done: { took: "devbox" } }, { kind: "done", done: { stays: "Home stays on the machine you sit at and takes turns there again: devbox no longer holds it, so there is nothing to leave there." } }])
+      expect([state, roots]).toEqual([{ kind: "idle" }, [[root, "local"]]])
+    })
+  })
+
   test("a stop answered that devbox took Home waits for the person: the slow timer and the link cut and back move nothing, and after both daemons restart it still waits; Leave then ends the move with Home on devbox alone", async () => {
     await readsFailingIn(async (failing) => {
       const pair = await rootPair()

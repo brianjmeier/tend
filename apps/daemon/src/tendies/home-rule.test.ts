@@ -56,6 +56,7 @@ export type Move =
   | { readonly kind: "leave"; readonly at: Machine }
   | { readonly kind: "restart"; readonly at: Machine }
   | { readonly kind: "write"; readonly at: Machine; readonly what: "settings" | "board" }
+  | { readonly kind: "wipe"; readonly at: Machine }
 
 type Family = Move["kind"]
 
@@ -169,6 +170,7 @@ export const moved = (world: World, move: Move): World => {
   if (move.kind === "stop") return stepAt(world, move.at, { kind: move.kind }, [])
   if (move.kind === "keep" || move.kind === "leave") return stepAt({ ...world, chose: world.chose.filter((one) => one !== move.at) }, move.at, { kind: move.kind }, [])
   if (move.kind === "restart") return stepAt({ ...world, epoch: { ...world.epoch, [move.at]: world.epoch[move.at] + 1 } }, move.at, { kind: "follow", linked: linkedIn(world, move.at) }, [])
+  if (move.kind === "wipe") return { ...world, here: { ...world.here, [move.at]: {} }, content: { ...world.content, [move.at]: null } }
   return written(world, move.at, move.what)
 }
 
@@ -200,6 +202,7 @@ const movesOf = (world: World, bounds: Bounds): readonly Move[] => {
     ...(has("keep") ? moving.map((at): Move => ({ kind: "keep", at })) : []),
     ...(has("leave") ? moving.map((at): Move => ({ kind: "leave", at })) : []),
     ...(has("restart") ? each((at) => ({ kind: "restart", at })) : []),
+    ...(has("wipe") ? world.machines.filter((at) => { const home = heldOf(world.here[at]); const here = heldAt(world, at); return home !== null && here?.kind === "holds" && here.mark.kind === "arriving" && holders(world, home).length > 1 && !world.queue.some((item) => (item.kind === "request" || item.kind === "reply") && item.from === at) }).map((at): Move => ({ kind: "wipe", at })) : []),
     ...(has("write") && world.writes < bounds.writes ? [...each((at): Move => ({ kind: "write", at, what: "settings" })), ...each((at): Move => ({ kind: "write", at, what: "board" }))] : []),
   ]
 }
@@ -252,6 +255,8 @@ const restBrokenFor = (rest: World, home: string): string | null => {
 const restBroken = (world: World, chosen: number): string | null => {
   const rest = settledOf(world)
   const chooser = choosing(rest)
+  const left = chooser === null ? null : settledOf(moved(rest, { kind: "leave", at: chooser }))
+  if (left !== null && choosing(left) === chooser) return "the choice still stands after its Leave was answered"
   if (chooser !== null && chosen < 2) return restBroken(moved(rest, { kind: "leave", at: chooser }), chosen + 1) ?? restBroken(moved(rest, { kind: "keep", at: chooser }), chosen + 1)
   return rest.homes.map((home) => restBrokenFor(rest, home)).find((why) => why !== null) ?? null
 }
@@ -460,3 +465,5 @@ searchedFromEach("on three machines where pod runs a Home of its own, from the s
 searched("after the owner's move to box, with pod running its own Home at a higher generation", { machines: MACHINES, pod: 2, depth: 6, writes: 0, presses: 0, faults: 0, families: EVERY, first: OWNER_MOVE })
 
 searched("after the owner's move to box, with pod running its own Home at a lower generation", { machines: MACHINES, pod: 0, depth: 6, writes: 0, presses: 0, faults: 0, families: EVERY, first: OWNER_MOVE })
+
+searched("after a stop answered that box took Home, where box may lose its copy before Leave arrives", { machines: ["mac", "box"], pod: null, depth: 6, writes: 1, presses: 1, faults: 0, families: [...EVERY, "wipe"], first: TOOK })
