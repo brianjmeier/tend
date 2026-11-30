@@ -24,7 +24,7 @@ const BUILT: readonly Said[] = [
   homeWritesWaitWords,
 ]
 
-const sentencesOn = (machine: string): readonly string[] => [...BUILT.map((build) => build(machine, "its disk is full")), secretsAgainWords(machine, machine, ["GitHub token"])]
+const sentencesOn = (machine: string): readonly string[] => [...BUILT.map((build) => build(machine, "its disk is full")), secretsAgainWords(machine, ["GitHub token"])]
 
 test("every sentence of Home's move names the machine you sit at in the page's words and never by its id, and names a linked machine by its name", () => {
   const sat = sentencesOn(DIALING_MACHINE)

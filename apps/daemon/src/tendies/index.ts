@@ -1,6 +1,7 @@
 import {
   at as atCodec,
   closest,
+  placeWordsOf,
   type Reading,
   boardShownOf,
   type BoardShown,
@@ -499,7 +500,7 @@ const keptAnew = async (writer: Writer, records: readonly Kept[]): Promise<reado
   return records.map((record) => byId.get(record.id) ?? record)
 }
 
-export const homeRunsWords = (machine: string): string => `Home already runs on ${machine}. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines.`
+export const homeRunsWords = (machine: string): string => `Home already runs on ${placeWordsOf(machine)}. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines.`
 
 export type HomeHanding = { readonly tendy: TendyId; readonly to: string; readonly move: string }
 
@@ -511,13 +512,13 @@ export type TakenHome = { readonly kind: "taken" } | { readonly kind: "refused";
 
 export const HOME_IN_A_TURN = "Home is in a turn, so it was not moved: wait for the turn to end, or stop it, then move Home."
 
-export const homeThereWords = (machine: string): string => `Home already runs on ${machine}, so there is nothing to move.`
+export const homeThereWords = (machine: string): string => `Home already runs on ${placeWordsOf(machine)}, so there is nothing to move.`
 
-export const homeMovingWords = (to: string): string => `Home is moving to ${to} and answers there once the move is done: say it again then.`
+export const homeMovingWords = (to: string): string => `Home is moving to ${placeWordsOf(to)} and answers there once the move is done: say it again then.`
 
-export const homeWritesWaitWords = (to: string): string => `Home is moving to ${to}, so nothing is written to it here until it has arrived or the move is stopped: try again then.`
+export const homeWritesWaitWords = (to: string): string => `Home is moving to ${placeWordsOf(to)}, so nothing is written to it here until it has arrived or the move is stopped: try again then.`
 
-export const homeAlreadyMovingWords = (to: string): string => `Home is already moving to ${to}: wait for it to answer, or press Stop the move on its row in Settings, under Machines.`
+export const homeAlreadyMovingWords = (to: string): string => `Home is already moving to ${placeWordsOf(to)}: wait for it to answer, or press Stop the move on its row in Settings, under Machines.`
 
 const HANDING = partKey([ROSTER, "handing"])
 
@@ -982,7 +983,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const handHome = async (to: string, move: string): Promise<HandingHome> => {
     const marked = await inTurn(async (): Promise<HomeHanding | Refused> => {
       const home = hostedRoot
-      if (home === null) return refusedWith("invalid", `Home does not run on ${machine}, so ${machine} does not move it: the router sends a move to the machine Home runs on, so this is the router's fault, and nothing was moved`)
+      if (home === null) return refusedWith("invalid", "Home does not run here, so nothing was moved: a move goes to the machine Home runs on, and this is not it.")
       const refusing = handingRefusal(home)
       if (refusing !== null) return refusing
       const handing: HomeHanding = { tendy: home, to, move }
@@ -1013,7 +1014,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const homeLeft = async (entry: Live): Promise<void> => {
     touched()
     await releasing(entry)
-    await conversations.forget(entry.id).catch((error: unknown) => report(`forgetting ${entry.name}'s conversation on ${machine} after Home left it`, error))
+    await conversations.forget(entry.id).catch((error: unknown) => report(`forgetting ${entry.name}'s conversation after Home left this machine`, error))
     await forget(entry.id)
   }
 
@@ -1062,11 +1063,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       const read = readPart(sent, sentHome, "the Home that was sent")
       if (read.kind === "refused") return read
       const home = read.value
-      if (home.kind !== "live" || home.parent !== null) return { kind: "refused", why: `what was sent is not a Home that runs, so ${machine} took nothing` }
+      if (home.kind !== "live" || home.parent !== null) return { kind: "refused", why: "what was sent is not a Home that runs" }
       if (writer.doc().part(moveKey(move)) === "stopped") return { kind: "refused", why: "the person stopped this move before it arrived" }
       if (hostedRoot === home.id) return { kind: "taken" }
-      if (hostedRoot !== null) return { kind: "refused", why: `${machine} runs a Home of its own already, so it takes no other` }
-      if (find(home.id) !== null) return { kind: "refused", why: `${machine} already keeps another Tendy under the id Home has, so it took no Home` }
+      if (hostedRoot !== null) return { kind: "refused", why: "it runs a Home of its own already, so it takes no other" }
+      if (find(home.id) !== null) return { kind: "refused", why: "it already keeps another Tendy under the id Home has" }
       await placed()
       const taken: Live = { ...home, machine, conversation: null, routes: null, worktree: null, turn: restingNow(), interrupted: false }
       const ids = [...order.filter((id) => id !== home.id), home.id]

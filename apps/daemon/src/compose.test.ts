@@ -5150,9 +5150,9 @@ export default defineToolkit({
     expect(inTurn).toEqual(["invalid", "Home is in a turn, so it was not moved: wait for the turn to end, or stop it, then move Home."])
     expect([byTendy.status, errorOf(byTendy.body).why]).toEqual([401, "tendies.moveHome is the app's to call, with its own credential"])
     expect(fromDevbox).toEqual(["machine", "Home's machine refused it: devbox sent a move of Home in the person's hand, and a move is the person's only when the machine they sit at relays it from their window: nothing was moved"])
-    expect(unlinked).toEqual(["unknown", "Tend links no machine elsewhere, so Home stays on local."])
-    expect(there).toEqual(["invalid", "Home already runs on local, so there is nothing to move."])
-    expect(silent).toEqual(["unreachable", "devbox does not answer, so Home stays on local: move it once devbox is connected again."])
+    expect(unlinked).toEqual(["unknown", "Home stays where it runs: Tend links no machine elsewhere."])
+    expect(there).toEqual(["invalid", "Home already runs on the machine you sit at, so there is nothing to move."])
+    expect(silent).toEqual(["unreachable", "Home stays where it runs: devbox does not answer, so move Home once it is connected again."])
     expect([roots, parts.includes(`roster/tendies/${root}`), parts.includes("roster/handing")]).toEqual([[[root, "local"]], true, false])
   })
 
@@ -5176,8 +5176,8 @@ export default defineToolkit({
     life.abort()
     await pair.stopFar()
     expect([climbing, foreign]).toEqual([
-      { kind: "answered", value: { kind: "refused", why: "the file ../../climbed.txt is not one of Home's conversation, so devbox took no Home" } },
-      { kind: "answered", value: { kind: "refused", why: "the part settings/machine is not one of Home's, so devbox took no Home" } },
+      { kind: "answered", value: { kind: "refused", why: "the file ../../climbed.txt is not one of Home's conversation" } },
+      { kind: "answered", value: { kind: "refused", why: "the part settings/machine is not one of Home's" } },
     ])
     expect([roots, existsSync(join(daemon.under, "climbed.txt")), existsSync(join(daemon.under, "conversations", root))]).toEqual([[[root, "local"]], false, false])
   })
@@ -5230,7 +5230,7 @@ export default defineToolkit({
       const again = refusalOfBody((await rpc(home, "tendies.moveHome", home.app, { machine: "devbox" })).body)
       await home.stop()
       await pair.stopFar()
-      expect([pressed.body, stopped]).toEqual([{ kind: "queued", condition: { waitsFor: homeUnreadWords("devbox", "local"), on: { kind: "delivery" } } }, [[true, true], [false, false]]])
+      expect([pressed.body, stopped]).toEqual([{ kind: "queued", condition: { waitsFor: homeUnreadWords("devbox"), on: { kind: "delivery" } } }, [[true, true], [false, false]]])
       expect([roots, after]).toEqual([[[[root, "devbox"]], [[root, "devbox"]]], [[false, false], [true, false]]])
       expect(there).toEqual({ settings, words })
       expect(again).toEqual(["invalid", "Home already runs on devbox, so there is nothing to move."])
@@ -5321,7 +5321,7 @@ export default defineToolkit({
       const awake = await heardHere(pair.home, root, "still here, Home?")
       const roots = await rootsOn(pair.home)
       await pair.stop()
-      expect(older).toEqual(["invalid", "Home stays where it runs: devbox runs an older Tend that cannot take Home, so update Tend on devbox first, then move Home again."])
+      expect(older).toEqual(["invalid", "Home stays where it runs: devbox runs an older Tend that cannot take Home, so update Tend there first, then move Home again."])
       expect([unwritten[0], unwritten[1].startsWith("Home stays where it runs: devbox could not take it, so nothing was moved: "), unwritten[1].includes(DISK_FULL)]).toEqual(["invalid", true, true])
       expect([afterOlder, afterUnwritten]).toEqual([[[true, false], [false, false]], [[true, false], [false, false]]])
       expect([awake, roots]).toEqual([true, [[root, "local"]]])
@@ -5468,7 +5468,7 @@ export default defineToolkit({
       failing(false)
       const after = { held: [await holdsHome(never.home, root), await holdsHome(never.far(), root)], awake: await heardHere(never.home, root, "you stayed"), again: refusalOfBody(await stopped(never.home, false)) }
       await never.stop()
-      expect([waits, unlinked]).toEqual(["queued", ["invalid", "devbox stays linked while Home moves to it: stop the move on its row first, then unlink it."]])
+      expect([waits, unlinked]).toEqual(["queued", ["invalid", "Home is moving to devbox, so it stays linked: stop the move on its row first, then unlink it."]])
       expect([stoppedNever, after]).toEqual([{ kind: "done", done: { stopped: "devbox" } }, { held: [[true, false], [false, false]], awake: true, again: ["invalid", "Home is not moving, so there is nothing to stop."] }])
     })
   })
@@ -5513,7 +5513,7 @@ export default defineToolkit({
     const roots = await leapedUntil(silent.clock, async () => [await rootsOn(silent.home), await rootsOn(silent.far())], (seen) => seen.every((one) => one.length === 1 && one[0]![1] === "local"))
     const held = [await holdsHome(silent.home, root), await holdsHome(silent.far(), root)]
     await silent.stop()
-    expect(unanswered).toEqual(["unreachable", "devbox does not answer, so it cannot say whether it took Home, and the move still waits for it."])
+    expect(unanswered).toEqual(["unreachable", "The move still waits: devbox does not answer, so it cannot say whether it took Home."])
     expect([kept, awake, roots, held]).toEqual([{ kind: "done", done: { kept: "devbox" } }, true, [[[root, "local"]], [[root, "local"]]], [[true, false], [false, false]]])
   })
 

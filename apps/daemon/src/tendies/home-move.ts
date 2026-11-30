@@ -1,4 +1,4 @@
-import { closest, decodeWith, flag, isRecord, json, list, SettingId, struct, TendyId, text, union, words, type Answer, type Json } from "../../../../packages/protocol/src/index"
+import { closest, decodeWith, flag, placeWordsOf, isRecord, json, list, SettingId, struct, TendyId, text, union, words, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { sleep, type Files, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
 import type { Asks } from "../asks/index"
@@ -17,11 +17,11 @@ export const MOVE_AGAIN_MS = 60_000
 
 export const HOME_NOT_MOVING = "Home is not moving, so there is nothing to stop."
 
-export const stopUnansweredWords = (to: string): string => `${to} does not answer, so it cannot say whether it took Home, and the move still waits for it.`
+export const stopUnansweredWords = (to: string): string => `The move still waits: ${placeWordsOf(to)} does not answer, so it cannot say whether it took Home.`
 
-export const stopUnreadWords = (to: string, why: string): string => `${to} could not say whether it took Home, so the move still waits for it: ${why}`
+export const stopUnreadWords = (to: string, why: string): string => `The move still waits: ${placeWordsOf(to)} could not say whether it took Home: ${why}`
 
-export const unlinkMovingWords = (to: string): string => `${to} stays linked while Home moves to it: stop the move on its row first, then unlink it.`
+export const unlinkMovingWords = (to: string): string => `Home is moving to ${placeWordsOf(to)}, so it stays linked: stop the move on its row first, then unlink it.`
 
 type CallBack = { readonly tendy: TendyId; readonly move: string; readonly drop: boolean }
 
@@ -77,25 +77,24 @@ type Sending = { readonly kind: "took"; readonly took: Took } | { readonly kind:
 
 const allOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
 
-export const secretsAgainWords = (to: string, from: string, labels: readonly string[]): string =>
-  `Secrets never cross between machines, so give ${labels.length === 1 ? "this one" : "these"} again on ${to} for Home to use there: ${allOf(labels)}. ${labels.length === 1 ? "It stays" : "They stay"} given on ${from}.`
+export const secretsAgainWords = (to: string, labels: readonly string[]): string =>
+  `Secrets never cross between machines, so give ${labels.length === 1 ? "this one" : "these"} again on ${placeWordsOf(to)} for Home to use there: ${allOf(labels)}. ${labels.length === 1 ? "It stays" : "They stay"} given on the machine Home left.`
 
-export const homeUnlinkedWords = (to: string, from: string): string => `Tend links no machine ${to}, so Home stays on ${from}.`
+export const homeUnlinkedWords = (to: string): string => `Home stays where it runs: Tend links no machine ${placeWordsOf(to)}.`
 
-export const homeUnansweredWords = (to: string, from: string): string => `${to} does not answer, so Home stays on ${from}: move it once ${to} is connected again.`
+export const homeUnansweredWords = (to: string): string => `Home stays where it runs: ${placeWordsOf(to)} does not answer, so move Home once it is connected again.`
 
-export const homeWaitsWords = (to: string, from: string): string => `${to} to answer: Home rests on ${from} without taking a turn until then, and moves to ${to} as soon as it answers`
+export const homeWaitsWords = (to: string): string => `${placeWordsOf(to)} to answer: Home rests where it runs without taking a turn until then, and moves as soon as it answers`
 
-export const homeUnreadWords = (to: string, from: string): string =>
-  `${from} to read Home's conversation again, which it could not read to send: Home rests on ${from} without taking a turn, and is sent to ${to} on the next try`
+export const homeUnreadWords = (to: string): string => `Home's conversation to be read again where Home runs, which failed when it was sent: Home rests there without taking a turn, and is sent to ${placeWordsOf(to)} on the next try`
 
-export const homeOlderWords = (to: string): string => `Home stays where it runs: ${to} runs an older Tend that cannot take Home, so update Tend on ${to} first, then move Home again.`
+export const homeOlderWords = (to: string): string => `Home stays where it runs: ${placeWordsOf(to)} runs an older Tend that cannot take Home, so update Tend there first, then move Home again.`
 
-export const homeUntakenWords = (to: string, why: string): string => `Home stays where it runs: ${to} could not take it, so nothing was moved: ${why}`
+export const homeUntakenWords = (to: string, why: string): string => `Home stays where it runs: ${placeWordsOf(to)} could not take it, so nothing was moved: ${why}`
 
 const unservedBy = (why: string): boolean => why.startsWith(`${unservedWords(FAR_HOME)}:`)
 
-export const homeRefusedThereWords = (to: string, why: string): string => `${to} did not take Home, so it stays where it was: ${why}`
+export const homeRefusedThereWords = (to: string, why: string): string => `Home stays where it runs: ${placeWordsOf(to)} did not take it, because ${why}.`
 
 export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
   const { machine, roster, writer, files, conversations, report } = options
@@ -126,7 +125,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
 
   const sent = async (link: Link, handing: HomeHanding, record: Json, signal: AbortSignal): Promise<Sending> => {
     const payload = await sentOf(handing, record).catch((error: unknown) => {
-      report(`reading Home to send it to ${handing.to}`, error)
+      report(`reading Home to send it to ${placeWordsOf(handing.to)}`, error)
       return null
     })
     if (payload === null) return { kind: "unread" }
@@ -148,13 +147,13 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     options.asks()?.gave(handing.tendy)
     await roster.homeHanded(handing, keys)
     const moved = { moved: handing.to }
-    return took.missing.length === 0 ? doneAll(moved) : doneAll({ ...moved, secrets: secretsAgainWords(handing.to, machine, took.missing) })
+    return took.missing.length === 0 ? doneAll(moved) : doneAll({ ...moved, secrets: secretsAgainWords(handing.to, took.missing) })
   }
 
   const sendAndSettle = async (link: Link, handing: HomeHanding, record: Json, signal: AbortSignal): Promise<Answer> => {
     const sending = await sent(link, handing, record, signal)
-    if (sending.kind === "silent") return queued(homeWaitsWords(handing.to, machine), "delivery")
-    if (sending.kind === "unread") return queued(homeUnreadWords(handing.to, machine), "delivery")
+    if (sending.kind === "silent") return queued(homeWaitsWords(handing.to), "delivery")
+    if (sending.kind === "unread") return queued(homeUnreadWords(handing.to), "delivery")
     if (sending.kind === "ended") {
       await roster.homeKept()
       return refused("invalid", sending.why)
@@ -177,8 +176,8 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     if (moving !== null) return refused("invalid", homeAlreadyMovingWords(moving.to))
     if (to === machine) return refused("invalid", homeThereWords(machine))
     const link = options.link(to)
-    if (link === null) return { kind: "refused", refusal: refusal({ kind: "unknown", closest: closest(to, [machine, ...options.linked()]) }, homeUnlinkedWords(to, machine)) }
-    if (link.state().kind !== "connected") return refused("unreachable", homeUnansweredWords(to, machine))
+    if (link === null) return { kind: "refused", refusal: refusal({ kind: "unknown", closest: closest(to, [machine, ...options.linked()]) }, homeUnlinkedWords(to)) }
+    if (link.state().kind !== "connected") return refused("unreachable", homeUnansweredWords(to))
     const handing = await roster.handHome(to, options.ids.mint())
     if (handing.kind === "refused") return handing
     return once(() => sendAndSettle(link, handing.handing, handing.record, signal))
@@ -190,7 +189,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const link = options.link(handing.handing.to as MachineId)
     if (link === null || link.state().kind !== "connected") return
     const answer = await once(() => sendAndSettle(link, handing.handing, handing.record, signal))
-    if (answer.kind === "refused") report(`moving Home to ${handing.handing.to} again after a stop`, new Error(answer.refusal.why))
+    if (answer.kind === "refused") report(`moving Home to ${placeWordsOf(handing.handing.to)} again after a stop`, new Error(answer.refusal.why))
   }
 
   const asked = async (handing: HomeHanding, drop: boolean, signal: AbortSignal): Promise<Heard> => {
@@ -227,7 +226,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     if (given === null) return
     const heard = await asked(given, true, signal)
     if (heard.kind === "said") await roster.stoppedAwayDropped()
-    if (heard.kind === "failed") report(`asking ${given.to} to drop the copy of Home the person kept here`, new Error(heard.why))
+    if (heard.kind === "failed") report(`asking ${placeWordsOf(given.to)} to drop the copy of Home the person kept here`, new Error(heard.why))
   }
 
   const callBack = async (input: Json): Promise<Json> => {
@@ -274,7 +273,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const kept = new Map<PartKey, Json>()
     for (const part of parts) {
       const key = parsePartKey(part.key)
-      if (typeof key !== "string" || !homes(tendy, part)) return `the part ${part.key} is not one of Home's, so ${machine} took no Home`
+      if (typeof key !== "string" || !homes(tendy, part)) return `the part ${part.key} is not one of Home's`
       kept.set(key, part.value)
     }
     return kept
@@ -282,13 +281,13 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
 
   const taking = async (input: Json): Promise<Took> => {
     const read = decodeWith(sentCodec, input)
-    if (read.kind === "refused") return { kind: "refused", why: `what was sent does not read, so ${machine} took no Home: ${read.why}` }
+    if (read.kind === "refused") return { kind: "refused", why: `what was sent does not read: ${read.why}` }
     const record = read.value.record
     const named = decodeWith(TendyId, isRecord(record) ? record.id : null)
-    if (named.kind === "refused") return { kind: "refused", why: `what was sent names no Tendy, so ${machine} took no Home` }
+    if (named.kind === "refused") return { kind: "refused", why: "what was sent names no Tendy" }
     const tendy = named.value
     const climbing = read.value.files.find((file) => climbs(file.path))
-    if (climbing !== undefined) return { kind: "refused", why: `the file ${climbing.path} is not one of Home's conversation, so ${machine} took no Home` }
+    if (climbing !== undefined) return { kind: "refused", why: `the file ${climbing.path} is not one of Home's conversation` }
     const parts = partsOf(tendy, read.value.parts)
     if (typeof parts === "string") return { kind: "refused", why: parts }
     const taken = await roster.takeHome(record, read.value.move, parts, () => written(tendy, read.value.files))
