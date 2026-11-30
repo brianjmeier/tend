@@ -34,14 +34,14 @@ export const useField = <V extends Value>(told: Setting, given: V): { readonly h
 export function FieldRow(given: ({ readonly name: string } | { readonly told: Told }) & { readonly children: ReactNode }) {
   const label = useId()
   const controls = (described: string | undefined) => (
-    <div role="group" aria-labelledby={label} aria-describedby={described} className="flex min-w-0 max-w-full flex-wrap items-center gap-2 @min-[420px]/field:justify-end">
+    <div role="group" aria-labelledby={label} aria-describedby={described} className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
       {given.children}
     </div>
   )
   return (
     <div data-field="" className="@container/field min-w-0 border-b border-line py-2.5 last:border-b-0">
-      <div className="flex min-w-0 flex-col items-start gap-1.5 @min-[420px]/field:flex-row @min-[420px]/field:items-center @min-[420px]/field:justify-between @min-[420px]/field:gap-5">
-        <span id={label} className="min-w-0 break-words text-ui font-semibold text-ink">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-5 gap-y-1.5">
+        <span id={label} className="min-w-0 max-w-full break-words text-balance text-ui font-semibold text-ink">
           {"told" in given ? given.told.word : given.name}
         </span>
         {"told" in given ? <Sentence told={given.told}>{controls}</Sentence> : controls(undefined)}
