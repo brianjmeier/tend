@@ -3316,6 +3316,21 @@ describe("a new Tendy's name", () => {
     expect(names.map(isPlantName)).toEqual([true, true, true, true, true])
   })
 
+  test("a Tendy started here is never called by the name a Tendy another machine lists goes by, Home's Tendy among them, and the person cannot give it that name", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const devbox = "devbox" as MachineId
+    const told: RosterEntry[] = []
+    const far = await rootless(fake, { ...OPEN, machine: devbox, elsewhere: told })
+    const next = upcoming(fake)
+    const drawn = nameOf(next, PLANT_NAMES, () => false)
+    told.push({ id: TendyId.spelled("t-on-home"), name: drawn, role: GARDENER, parent: null, machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null })
+    const started = startedTendy(await far.roster.start({ name: null, role: BUILDER, parent: told[0]!.id, brief: "", machine: devbox, route: null }, PERSON, null, []))
+    const name = nameIn(far, started)
+    const renamed = await far.roster.rename({ tendy: started, name: drawn.toLowerCase() }, PERSON)
+    await far.stop()
+    expect([started, name, kindOf(renamed)]).toEqual([next, nameOf(next, PLANT_NAMES, (one) => one === drawn), "invalid"])
+  })
+
   test("many starts at once never share a name", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const started = await Promise.all(Array.from({ length: 120 }, () => b.roster.start({ name: null, role: BUILDER, parent: b.roster.root()!, brief: "", machine: "local", route: null }, PERSON, null, [])))
