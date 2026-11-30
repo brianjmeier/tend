@@ -103,9 +103,9 @@ const answered = (here: HomeHere, to: string, asking: Asking, message: Message, 
   return stays(raised(after.here), "ended")
 }
 
-const refused = (here: HomeHere, message: Message): Turned => {
+const refused = (here: HomeHere, asking: Asking, message: Message): Turned => {
   if (message.kind === "take" && movingAt(here, message.generation)) return stays(raised(here), "ended")
-  return stays(here, message.kind === "stop" ? "unanswered" : "none")
+  return stays(here, asking === "stop" || asking === "leave" ? "unanswered" : "none")
 }
 
 const silent = (asking: Asking, here: HomeHere): Turned => {
@@ -148,7 +148,7 @@ const turned = (here: HomeHere, home: string, event: HomeEvent, facts: Facts): T
   if (event.kind === "follow") return followed(here, home, event.linked)
   if (event.kind === "received") return received(here, event.from, event.message, facts.carried)
   if (event.kind === "answered" && event.reply.home === home) return answered(here, event.to, event.asking, event.message, event.reply.said)
-  if (event.kind === "answered" || event.kind === "refused") return refused(here, event.message)
+  if (event.kind === "answered" || event.kind === "refused") return refused(here, event.asking, event.message)
   return silent(event.asking, here)
 }
 
