@@ -1,7 +1,7 @@
 import { useCallback, useId, useMemo, useState, type ReactNode } from "react"
 
 import type { Call } from "../../../../../../packages/client/src/index"
-import { HOME_MACHINE_WORDS, SettingId, type BuildId, type From, type ListedSetting, type Picked, type RoleId, type TendyId } from "../../../../../../packages/protocol/src/index"
+import { HOME_MACHINE_WORDS, placeWordsOf, SettingId, type BuildId, type From, type ListedSetting, type Picked, type RoleId, type TendyId } from "../../../../../../packages/protocol/src/index"
 import { REVIEWER_ROLE, reviewerLadders } from "../../../../../../packages/view/src/safety-setup"
 import type { Picks } from "../../../kit/route-picker"
 import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
@@ -24,7 +24,7 @@ import { APPEARANCE_SETTING, type Appearances } from "../../../settings/appearan
 import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../../../packages/protocol/src/overlay"
 import { AppearanceSection } from "./appearance-section"
 import { DaemonRow, useBuildOn, type DaemonFacts } from "../../../settings/daemon-row"
-import { MoveHome } from "../../../settings/move-home"
+import { MoveHome, type HomeIs } from "../../../settings/move-home"
 import { DeclaredSettings, SECRETS_HERE, TENDS_OWN, type Place, type SecretsOn } from "../../../settings/declared"
 import type { StartsRead } from "../../../settings/safety-row"
 import { only, useDeclared, type WriteSetting } from "../../../settings/use-declared"
@@ -89,6 +89,8 @@ const HOMES_PROGRAMS: ReadonlySet<string> = new Set([PROGRAMS, MODELS_LADDERS, R
 const THIS_MACHINE = "This machine"
 
 
+const movesHere = (home: HomeIs, here: string): boolean => home.kind === "elsewhere" || (home.kind === "moving" && home.to === here)
+
 const UNHEARD: DaemonFacts = { entry: null, atWork: { continues: [], waits: [] }, home: { kind: "unheard" } }
 
 const MACHINE: From = { kind: "machine" }
@@ -148,7 +150,7 @@ function LinkedMachine({ call, links, ours, machine, place, facts }: { readonly 
     <div data-machine-group={machine.value} className="flex min-w-0 flex-col gap-4">
     <Group name={machine.label}>
       <DaemonRow call={call} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
-      <MoveHome call={call} machine={machine.value} name={machine.label} home={facts.home} />
+      <MoveHome call={call} machine={machine.value} name={placeWordsOf(machine.value)} home={facts.home} />
       {settings.listing.kind === "refused" ? (
         <div aria-label={machine.label} data-machine-waiting={machine.value}>
           <div className={ROW}>
@@ -339,9 +341,9 @@ function EverySetting({
               Health of every machine
             </Press>
           </p>
-          {here === null || homeHere.kind !== "elsewhere" ? null : (
+          {here === null || !movesHere(homeHere, here) ? null : (
             <Group name={HOME_NAME}>
-              <MoveHome call={call} machine={here} name={THIS_MACHINE} home={homeHere} />
+              <MoveHome call={call} machine={here} name={placeWordsOf(here)} home={homeHere} />
             </Group>
           )}
           <MachineSettings call={call} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere)} />

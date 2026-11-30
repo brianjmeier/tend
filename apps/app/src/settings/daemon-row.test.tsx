@@ -107,7 +107,7 @@ describe("where each machine's facts put Home", () => {
     expect([daemonFactsOf(here, "local").home, daemonFactsOf(here, "devbox").home, daemonFactsOf(away, "devbox").home, daemonFactsOf(rootless, "devbox").home, daemonFactsOf(moving, "devbox").home]).toEqual([
       { kind: "here" },
       { kind: "elsewhere", on: "local" },
-      { kind: "elsewhere", on: "devbox" },
+      { kind: "elsewhere", on: "local" },
       { kind: "unheard" },
       { kind: "moving", from: "local", to: "devbox" },
     ])

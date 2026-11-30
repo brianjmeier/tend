@@ -74,10 +74,10 @@ export const atWorkOn = (data: Data, machine: string): AtWork => {
 }
 
 const homeIsOn = (data: Data, machine: string): HomeIs => {
-  const on = homeOf(data)?.machine ?? null
-  if (on === null) return { kind: "unheard" }
-  if (on === machine) return { kind: "here" }
-  return { kind: "elsewhere", on: data.machines.some((one) => one.kind === "here" && one.machine === on) ? "this machine" : on }
+  const home = homeOf(data)
+  if (home === null) return { kind: "unheard" }
+  if (home.state.kind === "moving") return { kind: "moving", from: home.machine, to: home.state.to }
+  return home.machine === machine ? { kind: "here" } : { kind: "elsewhere", on: home.machine }
 }
 
 export const daemonFactsOf = (data: Data, machine: string): DaemonFacts => ({ entry: data.machines.find((one) => one.machine === machine) ?? null, atWork: atWorkOn(data, machine), home: homeIsOn(data, machine) })
