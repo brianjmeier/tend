@@ -39,7 +39,7 @@ const boxed = (node: ts.Node, file: ts.SourceFile, consts: ReadonlyMap<string, s
   const above = node.parent
   if (above === undefined || ts.isSourceFile(above) || ts.isFunctionLike(above)) return false
   const opening = openingOf(above)
-  if (opening !== null && /\bBOX_FOCUS_RING\b/.test(classOf(opening.attributes, file, consts))) return true
+  if (opening !== null && /\b(BOX|UNDERLINE)_FOCUS_RING\b/.test(classOf(opening.attributes, file, consts))) return true
   return boxed(above, file, consts)
 }
 
@@ -80,11 +80,29 @@ test("a box shows its field's focus by its own one-pixel line turning the accent
   expect(BOX_FOCUS_RING).toBe("has-[:is(input,textarea):focus-visible]:border-accent")
 })
 
-test("every box that shows its field's focus draws a line for it to colour", async () => {
+const ringed = async (ring: string): Promise<readonly (readonly [string, string])[]> => {
   const paths = [...new Bun.Glob("**/*.tsx").scanSync(SOURCE)].filter((path) => !path.includes(".test."))
   const texts = await Promise.all(paths.map(async (path) => [path, await Bun.file(`${SOURCE}${path}`).text()] as const))
-  const boxes = texts.flatMap(([path, text]) => text.split("\n").filter((line) => /cx\([^)]*BOX_FOCUS_RING/.test(line)).map((line) => [path, /\bborder(-[trblxy])?\b(?!-)/.test(line)] as const))
-  expect(boxes.filter(([, lined]) => !lined).map(([path]) => path)).toEqual([])
+  return texts.flatMap(([path, text]) => text.split("\n").filter((line) => new RegExp(`cx\\([^)]*\\b${ring}\\b`).test(line)).map((line) => [path, line] as const))
+}
+
+test("every box that shows its field's focus draws a line all round for it to colour", async () => {
+  const boxes = await ringed("BOX_FOCUS_RING")
+  expect(boxes.filter(([, line]) => !/\bborder\b(?!-)/.test(line)).map(([path]) => path)).toEqual([])
+})
+
+test("a field with only a line under it shows keyboard focus by that line becoming two pixels of the accent, with no rectangle", async () => {
+  const kit = `${SOURCE}kit/primitives.tsx`
+  const ring = constsOf(parsed(kit, await Bun.file(kit).text())).get("UNDERLINE_FOCUS_RING")
+  const underlined = await ringed("UNDERLINE_FOCUS_RING")
+  expect(ring).toBe('"has-[:is(input,textarea):focus-visible]:border-accent has-[:is(input,textarea):focus-visible]:shadow-[inset_0_-1px_0_var(--color-accent)]"')
+  expect(underlined.map(([path, line]) => [path, /\bborder-b\b/.test(line)]).sort()).toEqual([
+    ["descriptions/parts/combobox/combobox.tsx", true],
+    ["kit/folder-picker.tsx", true],
+    ["kit/palette.tsx", true],
+    ["kit/route-picker.tsx", true],
+    ["settings/item-entry.tsx", true],
+  ])
 })
 
 test("no field that draws its own focus ring turns its outline off, for the ring takes its style from where outline-none writes none", async () => {

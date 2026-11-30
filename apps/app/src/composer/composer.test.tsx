@@ -147,12 +147,12 @@ describe("the composer box", () => {
     expect(drawn(view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · Kimi K3." }))).toEqual(["Kimi K3", null])
   })
 
-  test("a route with no model of its own draws the program's own choice, and a press with no route draws no words", () => {
+  test("a route with no model of its own draws the program's own choice, and a press with no route says there is no model to run on", () => {
     const own = composing(false, chosen({ program: "work-pi", model: null, effort: null, kind: "pi" }))
     expect(drawn(own.view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the program's own choice." }))).toEqual(["the program's own choice", null])
     cleanup()
     const bare = composing(false)
-    expect(bare.view.getByRole("button", { name: "Choose the program and model." }).textContent).toBe("")
+    expect(drawn(bare.view.getByRole("button", { name: "Choose the program and model." }))).toEqual(["No model to run on", null])
   })
 
   test("a route still being read draws that it is reading, and one that could not be read draws no words, for the line under it says why", () => {
@@ -163,11 +163,17 @@ describe("the composer box", () => {
     expect(unread.view.getByRole("button", { name: "Choose the program and model. Runs on an unknown program." }).textContent).toBe("")
   })
 
-  test("a long model name is cut with an ellipsis inside the press, which may shrink, and in a row too narrow for both the effort steps aside, so the row never wraps or pushes Send out; the tip carries both whole", async () => {
+  test("in a narrow row the quiet presses give way before the route press, which takes the room left with no width of its own and cuts the name only when that room is gone; Send never gives way; the tip carries the name whole", async () => {
     const { view } = composing(false, chosen({ program: "work-pi", model: "lab/A Very Long Model Name That Goes On And On", effort: "high", kind: "pi" }))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · A Very Long Model Name That Goes On And On · high." })
     const model = press.querySelector("[data-route-model]")!
-    expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), model.classList.contains("max-w-36"), press.querySelector("[data-route-effort]")!.classList.contains("flex-none"), press.querySelector("[data-route-effort]")!.classList.contains("@max-[288px]/presses:hidden")]).toEqual([false, true, true, true, true, true])
+    const row = [...press.parentElement!.querySelectorAll("button")]
+    const quiet = row.filter((one) => one !== press && !one.className.includes("bg-ink"))
+    const send = view.getByRole("button", { name: "Send (↵)" })
+    expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), [...model.classList].some((one) => one.startsWith("max-w-"))]).toEqual([false, true, true, false])
+    expect(quiet.map((one) => [one.classList.contains("flex-none"), one.classList.contains("shrink-[100]"), one.classList.contains("min-w-6")])).toEqual(quiet.map(() => [false, true, true]))
+    expect(send.classList.contains("flex-none")).toBe(true)
+    expect(press.querySelector("[data-route-effort]")!.classList.contains("@max-[288px]/presses:hidden")).toBe(true)
     fireEvent.focus(press)
     expect((await view.findByRole("tooltip")).textContent).toBe("Choose the program and model. Runs on work-pi · A Very Long Model Name That Goes On And On · high.")
   })
