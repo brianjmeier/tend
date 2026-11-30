@@ -115,6 +115,8 @@ export const walkOf = (pair: Pair, fence: Fence, has: (account: Account) => bool
   fence,
 })
 
+export const onMachine = (walk: Walk, runsHere: (card: AccountCard) => boolean): Walk => walk
+
 export type Wanted = { readonly map: LadderName; readonly target: ModelTarget; readonly effort: Effort | null; readonly locked: boolean }
 
 type Want = { readonly card: CardId; readonly locked: boolean }

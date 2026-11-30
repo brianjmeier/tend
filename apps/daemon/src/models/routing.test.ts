@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { CardId, ModelId, ProgramName, RoleId, TendyId } from "../../../../packages/protocol/src/index"
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { accountOf, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
-import { ANYTHING, crossingOfAccounts, decide as decideOn, fenceRefuses, LadderName, malformed, orderOf, pairOf, REST, servingOf as servingOfPairs, walkOf as walkOfPair, type Decision, type Fence, type Ladder, type Pair, type Standing, type Walk } from "./routing"
+import { ANYTHING, crossingOfAccounts, decide as decideOn, fenceRefuses, LadderName, malformed, onMachine, orderOf, pairOf, REST, servingOf as servingOfPairs, walkOf as walkOfPair, type AccountCard, type Decision, type Fence, type Ladder, type Pair, type Standing, type Walk } from "./routing"
 
 const NOW = "2026-01-05T09:00:00.000Z"
 const CLAUDE = ProgramName.spelled("claude-code")
@@ -406,5 +406,76 @@ describe("which maps a Tendy gets", () => {
 
   test("a map for everything whose cards the role's fence crosses is passed over", () => {
     expect(gets(RoleId.spelled("fixer"), [TendyId.spelled("elsewhere")], { ...ANYTHING, programs: [PI] })).toBeNull()
+  })
+})
+
+describe("one map across two machines", () => {
+  const mac = ProgramName.spelled("claude-code")
+  const box = ProgramName.spelled("claude-code-box")
+  const piBox = ProgramName.spelled("pi-box")
+  const id = (name: string) => CardId.spelled(name)
+  const on = (name: string, program: ProgramName, credential: Credential): AccountCard => ({ id: id(name), program, credential, serves: [{ kind: "default" }], restore: true, at: { x: 0, y: 0 } })
+  const cards = [on("m", mac, home("first")), on("b1", box, home("first")), on("b2", box, home("second")), on("b3", piBox, tag("first"))]
+  const routeOf = (name: string): Route => {
+    const found = cards.find((one) => one.id === id(name))!
+    return { program: found.program, credential: found.credential, model: null, effort: null }
+  }
+  const chain = [{ from: id("b1"), on: "any-refusal", to: id("b2") }, { from: id("b2"), on: "any-refusal", to: id("b3") }] as const
+  const across = { from: id("m"), on: "any-refusal", to: id("b1") } as const
+  const mapWith = (lines: Pair["accounts"]["lines"]): Pair => ({
+    accounts: { kind: "accounts", name: LadderName.spelled("both"), applies: { kind: "everything" }, start: id("m"), cards, lines },
+    models: { kind: "models", name: LadderName.spelled("both"), applies: { kind: "everything" }, start: null, cards: [], lines: [] },
+  })
+  const onBoxRuns = (card: AccountCard): boolean => card.program !== mac
+  const onMacRuns = (card: AccountCard): boolean => card.program === mac
+  const machineWalk = (pair: Pair, runsHere: (card: AccountCard) => boolean): Walk => onMachine(walkOfPair(pair, ANYTHING, everywhere), runsHere)
+  const noon = "2026-01-05T12:00:00.000Z"
+  const spentAt = (name: string): Mark => ({ account: accountOf(routeOf(name)), window: WindowName.spelled("five_hour"), until: noon, reason: null })
+  const maps = [["with no line from the mac's card", mapWith(chain)], ["with a line from the mac's card to the box's chain", mapWith([...chain, across])]] as const
+
+  for (const [named, pair] of maps) {
+    test(`on the box, ${named}: the first route is the box's first card, a refusal walks the box's chain, and a freed earlier account takes the Tendy back unless it still runs where it started`, () => {
+      const walked = machineWalk(pair, onBoxRuns)
+      expect(orderOf(walked, null)[0]).toEqual(routeOf("b1"))
+      expect(decide({ route: routeOf("b1"), ...moved, startedHere: true }, refused, walked, ledger(spentAt("b1")))).toEqual({ kind: "move", to: routeOf("b2"), why: { kind: "left", refusal: spent } })
+      expect(decide({ route: routeOf("b2"), ...moved }, refused, walked, ledger(spentAt("b1"), spentAt("b2")))).toEqual({ kind: "move", to: routeOf("b3"), why: { kind: "left", refusal: spent } })
+      expect(decide({ route: routeOf("b2"), ...moved }, { kind: "idle" }, walked, ledger())).toEqual({ kind: "move", to: routeOf("b1"), why: { kind: "freed" } })
+      expect(decide({ route: routeOf("b3"), ...moved }, { kind: "wake" }, walked, ledger())).toEqual({ kind: "move", to: routeOf("b1"), why: { kind: "freed" } })
+      expect(decide({ route: routeOf("b2"), ...moved, startedHere: true }, { kind: "idle" }, walked, ledger())).toEqual({ kind: "stay" })
+    })
+
+    test(`on the mac, ${named}: nothing of the box's is chosen, and a refusal with no other card here holds`, () => {
+      const walked = machineWalk(pair, onMacRuns)
+      expect(orderOf(walked, null)).toEqual([routeOf("m")])
+      expect(decide({ route: routeOf("m"), ...moved, startedHere: true }, refused, walked, ledger(spentAt("m")))).toEqual({ kind: "hold", until: noon })
+      expect(decide({ route: routeOf("m"), ...moved }, { kind: "idle" }, walked, ledger())).toEqual({ kind: "stay" })
+    })
+  }
+})
+
+describe("the model an account runs", () => {
+  const id = (name: string) => CardId.spelled(name)
+  const model = (name: string) => ({ kind: "model", model: ModelId.spelled(name) }) as const
+  const modelCard = (name: string) => ({ id: id(name.replace("/", "-")), target: model(name), effort: null, at: { x: 0, y: 0 } })
+  const ccAccount: AccountCard = { id: id("cc"), program: CLAUDE, credential: home("first"), serves: [model("big")], restore: true, at: { x: 0, y: 0 } }
+  const piAccount: AccountCard = { id: id("pi"), program: PI, credential: tag("first"), serves: [model("lab/deep"), model("lab/safe")], restore: true, at: { x: 0, y: 0 } }
+  const pair: Pair = {
+    accounts: { kind: "accounts", name: LadderName.spelled("both"), applies: { kind: "everything" }, start: id("cc"), cards: [ccAccount, piAccount], lines: [{ from: id("cc"), on: "any-refusal", to: id("pi") }] },
+    models: { kind: "models", name: LadderName.spelled("both"), applies: { kind: "everything" }, start: id("big"), cards: [modelCard("big"), modelCard("lab/deep"), modelCard("lab/safe")], lines: [{ from: id("big"), on: "security-blocker", to: id("lab-safe") }] },
+  }
+  const walked = walkOfPair(pair, ANYTHING, everywhere)
+  const onCc = route(CLAUDE, home("first"), "big")
+  const onDeep = route(PI, tag("first"), "lab/deep")
+  const onSafe = route(PI, tag("first"), "lab/safe")
+
+  test("with the Models map starting on a Claude Code model, a Pi account runs Pi's first model in the map's order, not the security model; the Claude Code account runs the start", () => {
+    expect(orderOf(walked, null)).toEqual([onCc, onDeep])
+  })
+
+  test("a Pi account runs the security model only after a security block", () => {
+    const contentRefused: ModelRefusal = { kind: "content-refused" }
+    expect(decide({ route: onCc, ...moved, startedHere: true }, { kind: "refused", refusal: contentRefused }, walked, ledger())).toEqual({ kind: "move", to: onSafe, why: { kind: "left", refusal: contentRefused } })
+    const locked = { map: LadderName.spelled("both"), target: model("lab/safe"), effort: null, locked: true }
+    expect(orderOf(walked, locked)).toEqual([onSafe])
   })
 })

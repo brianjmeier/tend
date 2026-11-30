@@ -51,6 +51,16 @@ export const reachedFrom = <L extends { readonly from: CardId; readonly to: Card
   return found
 }
 
+export type ModelWant = { readonly card: CardId; readonly locked: boolean }
+
+type ModelsKept = { readonly start: CardId | null; readonly cards: readonly ModelCard[]; readonly lines: readonly ModelLine[] }
+
+export const modelRunBy = (map: ModelsKept, serves: readonly ModelTarget[], want: ModelWant | null, allowed: (card: ModelCard) => boolean): ModelCard | null => null
+
+export const securityMoveOf = (map: ModelsKept, serves: readonly ModelTarget[], from: CardId, allowed: (card: ModelCard) => boolean): ModelCard | null => null
+
+export const machineStartOf = <Card extends { readonly id: CardId }>(map: { readonly start: CardId | null; readonly cards: readonly Card[] }, runsThere: (card: Card) => boolean): CardId | null => map.start
+
 export const LIMIT_KINDS = ["five-hour", "weekly", "budget", "usage"] as const
 
 export type LimitKind = (typeof LIMIT_KINDS)[number]

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { appliesClash, fallbackItemCodec, isMapOfAKind, keptFallbacksOf, limitOf, limitsReportedBy, pairOfChain, pairOfLadder, type AccountsMap, type FallbackItem, type KeptLadder, type ModelsMap } from "./fallback-maps"
+import { appliesClash, fallbackItemCodec, isMapOfAKind, keptFallbacksOf, limitOf, limitsReportedBy, machineStartOf, modelRunBy, pairOfChain, pairOfLadder, securityMoveOf, type AccountsMap, type FallbackItem, type KeptLadder, type ModelsMap } from "./fallback-maps"
 import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
 import { pickedCredential, REST, samePicked, type Picked, type PickedCredential } from "./picks"
 
@@ -247,5 +247,32 @@ describe("a kept item", () => {
       { kind: "refused", why: "it is neither an old fallback list nor an Accounts map or a Models map" },
       { kind: "refused", why: "it is neither an old fallback list nor an Accounts map or a Models map" },
     ])
+  })
+})
+
+describe("what a machine and an account run", () => {
+  const id = (name: string) => CardId.spelled(name)
+  const target = (name: string) => ({ kind: "model", model: ModelId.spelled(name) }) as const
+  const card = (name: string) => ({ id: id(name), target: target(name), effort: null, at: { x: 0, y: 0 } })
+  const models = { start: id("big"), cards: [card("big"), card("deep"), card("safe")], lines: [{ from: id("big"), on: "security-blocker", to: id("safe") }] } as const
+  const every = (): boolean => true
+
+  test("a machine starts on the map's start when it runs there, otherwise on the first card in the map's order that does", () => {
+    const map = { start: id("mac"), cards: [{ id: id("mac"), on: "mac" }, { id: id("box-1"), on: "box" }, { id: id("box-2"), on: "box" }] }
+    expect([machineStartOf(map, (one) => one.on === "mac"), machineStartOf(map, (one) => one.on === "box"), machineStartOf(map, () => false)]).toEqual([id("mac"), id("box-1"), null])
+  })
+
+  test("an account runs the wanted card, then the map's cards in their kept order, never by a security line until a block locks it", () => {
+    const servesBoth = [target("deep"), target("safe")]
+    expect([modelRunBy(models, [target("big")], null, every)?.id, modelRunBy(models, servesBoth, null, every)?.id, modelRunBy(models, servesBoth, { card: id("safe"), locked: true }, every)?.id, modelRunBy(models, servesBoth, null, (one) => one.id !== id("deep"))?.id]).toEqual([
+      id("big"),
+      id("deep"),
+      id("safe"),
+      id("safe"),
+    ])
+  })
+
+  test("a security block moves an account to the card its line leads to, when the account serves it", () => {
+    expect([securityMoveOf(models, [target("big"), target("safe")], id("big"), every)?.id ?? null, securityMoveOf(models, [target("big")], id("big"), every), securityMoveOf(models, [target("deep"), target("safe")], id("deep"), every)]).toEqual([id("safe"), null, null])
   })
 })
