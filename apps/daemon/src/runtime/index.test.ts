@@ -78,7 +78,6 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     handedTo: () => [],
     fork: async () => refused("unreachable", "no Tendy forks in this test"),
     homeUnheard: () => null,
-    fenced: () => null,
     startIn: async () => refused("unreachable", "no start is asked through the procedure in this test"),
     start: async (by, { parent, role, brief }, _helping, _handed, _pressed, claim) => {
       starts.push(`${by.kind === "tendy" ? by.tendy : by.kind} started ${role} under ${parent}: ${brief}`)

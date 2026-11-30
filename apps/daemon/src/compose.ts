@@ -456,6 +456,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const shown = shownNamesOf(adapters, entries)
       return entries.map((entry) => ({ name: entry.name, kind: entry.kind, shown: shown(entry.name) }))
     },
+    fenced: () => updating.fence(),
     report,
   })
   if (opening.kind === "refused") return { kind: "refused", why: `${state}: ${opening.why}` }
@@ -591,7 +592,6 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     holding: held,
     start: (by, begun, helping, handed, pressed, claim) => roster.startWith(begun, by, helping, handed, pressed, claim),
     homeUnheard: (garden) => gating.started(garden),
-    fenced: () => updating.fence(),
     startIn: async (by, input, signal) => linkWaited(outcomeIn(await askedIn("tendies.start", input, by, signal))),
     fork: async (starter, parent, role, name, brief) => gating.started(parent) ?? roster.startForked({ name, role, parent, brief, machine, route: null, once: null }, starter),
     hand: (tendy, handed) => roster.hand(tendy, handed),

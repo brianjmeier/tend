@@ -251,6 +251,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     holds: () => HOLDS_NOTHING,
     readings: () => [],
     keptPrograms: () => [{ name: program.name, kind: program.kind, shown: shownNamesOf(fakeAdapters(() => program), [fakeEntry(program, machine)])(program.name) }],
+    fenced: () => null,
     report,
   })
   if (tending.kind === "refused") throw new Error(tending.why)
@@ -321,7 +322,6 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     holding: held,
     start: (by, begun, helping, handed, pressed, claim) => roster.startWith(begun, by, helping, handed, pressed, claim),
     homeUnheard: () => null,
-    fenced: () => null,
     startIn: async (by, input) => calls.start(by, input),
     fork: (starter, parent, role, name, brief) => roster.startForked({ name, role, parent, brief, machine, route: null, once: null }, starter),
     hand: (tendy, handed) => roster.hand(tendy, handed),

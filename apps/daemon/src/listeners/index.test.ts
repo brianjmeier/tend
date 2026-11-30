@@ -202,7 +202,6 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     handedTo: () => [],
     start: async () => done("started", "t-none"),
     homeUnheard: () => null,
-    fenced: () => null,
     startIn: async () => done("started", "t-none"),
     fork: async () => done("started", "t-none"),
     end: async (_by, tendy) => done("ended", tendy),

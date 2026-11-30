@@ -80,7 +80,6 @@ export type RuntimeOptions = {
   readonly holding: Holding
   readonly start: (by: Hand, start: TendyStart, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null) => Promise<Answer>
   readonly homeUnheard: (garden: TendyId) => Answer | null
-  readonly fenced: () => string | null
   readonly startIn: (by: Hand, input: TendyStart, signal: AbortSignal) => Promise<Answer>
   readonly fork: (starter: TendyId, parent: TendyId, role: RoleId, name: string | null, brief: string) => Promise<Answer>
   readonly hand: (tendy: TendyId, handed: Handed) => Promise<Answer>
@@ -220,7 +219,7 @@ const keptOf = (part: Json | null, asked: Once): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, report, holding, start, homeUnheard, fenced, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, takeable, opensRole, leaveResult, resultOf, proposeName, stand, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
+  const { world, folders, machine, build, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, takeable, opensRole, leaveResult, resultOf, proposeName, stand, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -505,8 +504,6 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const ownStart = (by: TendyId, garden: TendyId, role: RoleId, place: Place): TendyId | Answer => givenRoleRefusal(registry(), roleNow(by), role) ?? (place === "beside" ? garden : by)
 
   const startAs = async (by: Hand, input: TendyStart): Promise<Answer> => {
-    const why = fenced()
-    if (why !== null) return refused("invalid", why)
     const unkeyed = onceRefusal(input)
     if (unkeyed !== null) return unkeyed
     if (by.kind === "person") return keyed(input.once, ["person", input.parent], onceOf(input.role, input.name, input.brief, "inside", []), (claim) => start(by, input, null, [], null, claim))

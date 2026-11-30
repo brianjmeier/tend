@@ -353,7 +353,6 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     handedTo: () => [],
     fork: async () => refused("unreachable", "no Tendy forks in this test"),
     homeUnheard: () => null,
-    fenced: () => null,
     startIn: async () => refused("unreachable", "no start is asked through the procedure in this test"),
     start: async (by, { parent, role, brief }, helping, _handed, _pressed, claim) => {
       starts.push(`${handWords(by)} started ${role} under ${parent}${helping === null ? "" : `, helping ${helping}`}: ${brief}`)

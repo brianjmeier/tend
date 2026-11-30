@@ -133,6 +133,7 @@ export type TendiesOptions = {
   readonly holds: (entry: RosterEntry) => TendyHolds
   readonly readings: (garden: TendyId, sources: readonly SourceBinding[]) => readonly Reading[]
   readonly keptPrograms: (garden: TendyId) => readonly KeptProgram[]
+  readonly fenced: () => string | null
   readonly report: Report
 }
 
@@ -564,7 +565,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], report: Report): Tendies => {
-  const { world, writer, own, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, starts, waiting, held, dismissAsks, repinned } = options
+  const { world, writer, own, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, starts, waiting, held, dismissAsks, repinned, fenced } = options
   const elsewhere = (): readonly RosterEntry[] => options.elsewhere().filter((one) => find(one.id) === null)
   const at = (): At => nowAt(world.clock)
   const restingNow = (): Turn => ({ kind: "resting", since: at() })
@@ -754,6 +755,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const started = async (start: TendyStart, by: Hand, asked: Asked): Promise<Answer> => {
+    const fence = fenced()
+    if (fence !== null) return refused("invalid", fence)
     const refusing = startRefusal(start, by, asked)
     if (refusing !== null) return { kind: "refused", refusal: refusing }
     const given = start.name === null ? null : tidiedName(start.name)
