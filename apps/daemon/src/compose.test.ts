@@ -5614,91 +5614,30 @@ export default defineToolkit({
     expect(said).toEqual(["unreachable", "The Accounts map stand-in has no account that runs on devbox, where this Tendy runs: add one for devbox to it under Fallbacks."])
   })
 
-  type Trio = { readonly clock: LeapingClock; readonly home: Daemon; readonly reports: string[]; far(machine: string): Daemon; stall(machine: string): void; mend(machine: string): void; stop(): Promise<void> }
-
-  const linkedTrio = async (): Promise<Trio> => {
-    const code = await rootCode()
-    const reports: string[] = []
-    const clock = leapingClock()
-    const homeUnder = await scratch()
-    const unders = new Map<string, string>([["devbox", await scratch()], ["pod", await scratch()]])
-    const daemons = new Map<string, Daemon>()
-    const handed = new Map<string, string>()
-    const stalled = new Set<string>()
-    const quietWhileStalled = (machine: string, channel: Channel): Channel => ({ outgoing: channel.outgoing, incoming: channel.incoming.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform: (bytes, onward) => { if (!stalled.has(machine)) onward.enqueue(bytes) } })) })
-    const pipe: Pipe = {
-      hand: async () => ({ kind: "unreachable" }),
-      open: async (machine, lane, signal) => {
-        const under = unders.get(machine)
-        if (under === undefined) return { kind: "unreachable" }
-        const opened = await socketPipe(installUnder(under).linkSocket).open(machine, lane, signal)
-        return opened.kind === "opened" ? { kind: "opened", channel: quietWhileStalled(machine, opened.channel) } : opened
-      },
-      run: async (machine, script) => {
-        const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
-        const credential = handedLinkCredential(said)
-        const under = unders.get(machine)
-        if (credential !== null && under !== undefined && said !== handed.get(machine)) {
-          handed.set(machine, said)
-          await daemons.get(machine)?.stop()
-          daemons.set(machine, await daemonOf(await composedWith(code, BUILT, FAKE_REPO, linkedOn(machine as MachineId, credential, () => {}), under, reports, clock), under))
-        }
-        return { kind: "ran", output: DONE_OUTPUT }
-      },
-    }
-    const home = await daemonOf(await composedWith(code, BUILT, FAKE_REPO, { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => pipe } }, homeUnder, reports, clock), homeUnder)
-    await rpc(home, "settings.writeHere", home.app, { id: "machines.linked", path: [], value: { devbox: "devbox-host", pod: "pod-host" } })
-    await until(async () => daemons.size, (size) => size === 2)
-    await leapedUntil(clock, async () => await rpcAnswer(home, "machines.links", home.app, {}), (seen) => seen.length === 2 && seen.every((one) => one.link.kind === "connected"))
-    const gardener = await homeOf(home)
-    await chosen(home, gardener, "yolo")
-    for (const daemon of daemons.values()) await until(() => linesOf(daemon), (lines) => lines.some((one) => one.id === gardener))
-    const far = (machine: string): Daemon => {
-      const daemon = daemons.get(machine)
-      if (daemon === undefined) throw new Error(`${machine} was never started`)
-      return daemon
-    }
-    return {
-      clock,
-      home,
-      reports,
-      far,
-      stall: (machine) => {
-        stalled.add(machine)
-      },
-      mend: (machine) => {
-        stalled.delete(machine)
-      },
-      stop: async () => {
-        await home.stop()
-        for (const daemon of daemons.values()) await daemon.stop()
-      },
-    }
-  }
-
   const linkTo = async (daemon: Daemon, machine: string): Promise<string> => (await rpcAnswer(daemon, "machines.links", daemon.app, {})).find((one) => one.machine === machine)?.link.kind ?? "none"
 
-  test("the third review's order on three machines: Home moved to devbox whose answer is lost, kept where it runs, then moved to pod; once devbox is heard again it drops the copy it took, and Home runs on pod alone", async () => {
-    const trio = await linkedTrio()
-    const root = await homeOf(trio.home)
-    await homeIdle(trio.home, root)
-    trio.stall("devbox")
-    const pressing = rpc(trio.home, "tendies.moveHome", trio.home.app, { machine: "devbox" }).catch(() => null)
-    await until(async () => (await holdsHome(trio.far("devbox"), root))[0], (held) => held === true)
-    await leapedUntil(trio.clock, () => linkTo(trio.home, "devbox"), (kind) => kind !== "connected")
+  test("the third review's order on three machines: Home moved to devbox whose answer is lost, kept where it runs, then moved to box2; once devbox is heard again it drops the copy it took, and Home runs on box2 alone", async () => {
+    const three = await linkedThreeOn(await rootCode(), BUILT, DIALING_HOME)
+    const home = three.home()
+    const root = await homeOf(home)
+    await homeIdle(home, root)
+    three.stall(DEVBOX)
+    const pressing = rpc(home, "tendies.moveHome", home.app, { machine: "devbox" }).catch(() => null)
+    await until(async () => (await holdsHome(three.far(DEVBOX), root))[0], (held) => held === true)
+    await leapedUntil(three.clock, () => linkTo(home, "devbox"), (kind) => kind !== "connected")
     await pressing
-    const unanswered = refusalOfBody(await stopped(trio.home, "ask"))
-    const kept = await stopped(trio.home, "keep")
-    const moved = await movedTo(trio.home, "pod")
-    trio.mend("devbox")
-    await leapedUntil(trio.clock, () => linkTo(trio.home, "devbox"), (kind) => kind === "connected")
-    trio.clock.leap(MOVE_AGAIN_MS)
-    await leapedUntil(trio.clock, async () => (await holdsHome(trio.far("devbox"), root))[0], (still) => still === false).catch(() => null)
-    const held = [await holdsHome(trio.home, root), await holdsHome(trio.far("devbox"), root), await holdsHome(trio.far("pod"), root)]
-    const roots = [await rootsOn(trio.home), await rootsOn(trio.far("devbox")), await rootsOn(trio.far("pod"))]
-    await trio.stop()
-    expect([unanswered[0], kept, moved]).toEqual(["unreachable", { kind: "done", done: { kept: "devbox" } }, { kind: "done", done: { moved: "pod" } }])
-    expect([held, roots]).toEqual([[[false, false], [false, false], [true, false]], [[[root, "pod"]], [[root, "pod"]], [[root, "pod"]]]])
+    const unanswered = refusalOfBody(await stopped(home, "ask"))
+    const kept = await stopped(home, "keep")
+    const moved = await movedTo(home, "box2")
+    three.mend(DEVBOX)
+    await leapedUntil(three.clock, () => linkTo(home, "devbox"), (kind) => kind === "connected")
+    three.clock.leap(MOVE_AGAIN_MS)
+    await leapedUntil(three.clock, async () => (await holdsHome(three.far(DEVBOX), root))[0], (still) => still === false).catch(() => null)
+    const held = [await holdsHome(home, root), await holdsHome(three.far(DEVBOX), root), await holdsHome(three.far(BOX2), root)]
+    const roots = [await rootsOn(home), await rootsOn(three.far(DEVBOX)), await rootsOn(three.far(BOX2))]
+    await three.stop()
+    expect([unanswered[0], kept, moved]).toEqual(["unreachable", { kind: "done", done: { kept: "devbox" } }, { kind: "done", done: { moved: "box2" } }])
+    expect([held, roots]).toEqual([[[false, false], [false, false], [true, false]], [[[root, "box2"]], [[root, "box2"]], [[root, "box2"]]]])
   })
 
   test("after the first machine dropped Home, both daemons stopped and started again hold one Home, on devbox, with its settings and its conversation's text", async () => {
@@ -10197,6 +10136,8 @@ type Three = {
   readonly reports: string[]
   holdListings(): void
   letListingsGo(): void
+  stall(machine: MachineId): void
+  mend(machine: MachineId): void
   restartHome(): Promise<Daemon>
   restartFar(machine: MachineId): Promise<Daemon>
   stop(): Promise<void>
@@ -10214,7 +10155,9 @@ const linkedThreeOn = async (code: string, build: (under: string) => Build, home
   const daemons = new Map<MachineId, Daemon>()
   const handed = new Map<MachineId, string>()
   const holding = listingsHeld()
+  const stalled = new Set<string>()
   const clock = leapingClock()
+  const quietWhileStalled = (machine: string, channel: Channel): Channel => ({ outgoing: channel.outgoing, incoming: channel.incoming.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform: (bytes, onward) => { if (!stalled.has(machine)) onward.enqueue(bytes) } })) })
   const underOf = (machine: MachineId): string => {
     const under = unders.get(machine)
     if (under === undefined) throw new Error(`the bench has no machine ${machine}`)
@@ -10231,7 +10174,7 @@ const linkedThreeOn = async (code: string, build: (under: string) => Build, home
     hand: async () => ({ kind: "unreachable" }),
     open: async (machine, lane, signal) => {
       const opened = await socketPipe(installUnder(underOf(machine)).linkSocket).open(machine, lane, signal)
-      return opened.kind === "opened" ? { kind: "opened", channel: listingHeldIn(opened.channel, holding) } : opened
+      return opened.kind === "opened" ? { kind: "opened", channel: listingHeldIn(quietWhileStalled(machine, opened.channel), holding) } : opened
     },
     run: async (machine, script) => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
@@ -10267,6 +10210,12 @@ const linkedThreeOn = async (code: string, build: (under: string) => Build, home
       holding.held = true
     },
     letListingsGo: () => listingsLetGo(holding),
+    stall: (machine) => {
+      stalled.add(machine)
+    },
+    mend: (machine) => {
+      stalled.delete(machine)
+    },
     restartHome: async () => {
       await home.stop()
       home = await socketOf(await composedWith(code, build, FAKE_REPO, told, homeUnder, reports, clock), homeUnder)
