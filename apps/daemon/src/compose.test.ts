@@ -25,7 +25,7 @@ import type { Data } from "../../../packages/view/src/index"
 import { dataReader, errorFrame, type Line } from "../../../packages/client/src/index"
 import { dataContract } from "../../../packages/view/src/contract"
 import { FAKE_START, fakeLines, manualClock, type ManualClock } from "../../../packages/world/src/fake"
-import { parseBranch, type Branch, type Command, type MachineId, type Output, type World } from "../../../packages/world/src/index"
+import { parseBranch, type Branch, type Command, type MachineId, type Clock, type Output, type World } from "../../../packages/world/src/index"
 import { installedTendFolders, installForHome, installUnder, type Install, type System } from "../../../packages/world/src/install"
 import { realWorld } from "../../../packages/world/src/real"
 import { callOf, compose, GATE_SAFETY, refusedUnder, NO_MODEL_SETTINGS, safetyOf, START_PHASES, type Composed, type ModelSettings } from "./compose"
@@ -264,6 +264,66 @@ const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Pr
   let seen = await look()
   for (let tries = 0; tries < 500 && !holds(seen); tries += 1) {
     await new Promise((resolve) => setTimeout(resolve, 5))
+    seen = await look()
+  }
+  return seen
+}
+
+const LEAP_MS = 500
+
+type LeapingClock = Clock & { leap(ms: number): void }
+
+type Leaping = { readonly at: number; readonly fire: () => void; handle: unknown }
+
+const leapingClock = (): LeapingClock => {
+  const real = realWorld().clock
+  const armed = new Map<number, Leaping>()
+  let ahead = 0
+  let order = 0
+  const now = (): number => real.now() + ahead
+  const arm = (id: number, timer: Leaping): void => {
+    timer.handle = real.setTimeout(() => {
+      armed.delete(id)
+      timer.fire()
+    }, timer.at - now())
+  }
+  const drop = (id: number, timer: Leaping): void => {
+    real.clearTimeout(timer.handle)
+    armed.delete(id)
+  }
+  return {
+    now,
+    monotonic: () => real.monotonic() + ahead,
+    setTimeout: (callback, delayMs) => {
+      order += 1
+      const timer: Leaping = { at: now() + (Number.isFinite(delayMs) && delayMs > 0 ? delayMs : 0), fire: callback, handle: null }
+      armed.set(order, timer)
+      arm(order, timer)
+      return order
+    },
+    clearTimeout: (handle) => {
+      const timer = typeof handle === "number" ? armed.get(handle) : undefined
+      if (timer !== undefined) drop(handle as number, timer)
+    },
+    leap: (ms) => {
+      ahead += ms
+      const due = [...armed].filter(([, timer]) => timer.at <= now()).sort(([a, x], [b, y]) => x.at - y.at || a - b)
+      for (const [id, timer] of due) {
+        drop(id, timer)
+        timer.fire()
+      }
+      for (const [id, timer] of armed) {
+        real.clearTimeout(timer.handle)
+        arm(id, timer)
+      }
+    },
+  }
+}
+
+const leapedUntil = async <T>(clock: LeapingClock, look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
+  let seen = await look()
+  for (let leaps = 0; leaps < 240 && !holds(seen); leaps += 1) {
+    clock.leap(LEAP_MS)
     seen = await look()
   }
   return seen
@@ -2297,7 +2357,7 @@ type RepoOf = (world: World, under: string) => Repo
 
 const FAKE_REPO: RepoOf = () => fakeRepo()
 
-const composedAs = (machine: ThisMachine, under: string, reports: string[]) => composedWith(ACCEPTANCE, () => imported, FAKE_REPO, machine, under, reports)
+const composedAs = (machine: ThisMachine, under: string, reports: string[]) => composedWith(ACCEPTANCE, () => imported, FAKE_REPO, machine, under, reports, realWorld().clock)
 
 const TUNNEL_SCRIPT = "/stand-in/tunnel"
 
@@ -2326,9 +2386,9 @@ const tunnelStandIn = (world: World, under: string): World => {
 
 const shaping: { world: (world: World, machine: ThisMachine) => World; secrets: (machine: ThisMachine) => SecretStore } = { world: (world) => world, secrets: () => fakeSecretStore() }
 
-const composedWith = async (code: string, build: (under: string) => Build, repoOf: RepoOf, machine: ThisMachine, under: string, reports: string[]) => {
+const composedWith = async (code: string, build: (under: string) => Build, repoOf: RepoOf, machine: ThisMachine, under: string, reports: string[], clock: Clock) => {
   const runtime = createDaemonRuntime()
-  const world = shaping.world(tunnelStandIn(helperStandIn(realWorld()), under), machine)
+  const world = shaping.world({ ...tunnelStandIn(helperStandIn(realWorld()), under), clock }, machine)
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, compact: true }, world)
   const watched = diagnosed(world).diagnostics
   const composed = await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: build(under), report: (what, error) => { watched.report(what, error); reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`) }, repo: repoOf(world, under), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: shaping.secrets(machine), sdk: ROOT, buildId: BUILD, diagnostics: watched })
@@ -2457,6 +2517,7 @@ type Pair = {
 }
 
 type Severable = Pair & {
+  readonly clock: LeapingClock
   credential(): LinkCredential
   cut(): Promise<void>
   mend(): void
@@ -2473,7 +2534,7 @@ const linkedPair = (safety: Safety): Promise<Severable> => linkedPairOn(ACCEPTAN
 
 const rootedFolder = async (code: string, build: (under: string) => Build, repoOf: RepoOf, reports: string[]): Promise<string> => {
   const under = await scratch()
-  const alone = await socketOf(await composedWith(code, build, repoOf, linkedAs(mintLinkCredential(realWorld()), () => {}), under, reports), under)
+  const alone = await socketOf(await composedWith(code, build, repoOf, linkedAs(mintLinkCredential(realWorld()), () => {}), under, reports, realWorld().clock), under)
   const started = await rpcAnswer(alone, "tendies.startHome", alone.app, { machine: DEVBOX })
   await alone.stop()
   if (started.kind !== "done") throw new Error(`devbox did not start a Home of its own: ${JSON.stringify(started)}`)
@@ -2521,6 +2582,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
   let severed = false
   let stalled = false
   const holding = listingsHeld()
+  const clock = leapingClock()
   const lanes = new Set<Channel>()
   const heardUnlessStalled = (channel: Channel): Channel => ({ outgoing: channel.outgoing, incoming: channel.incoming.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform: (bytes, onward) => { if (!stalled) onward.enqueue(bytes) } })) })
   const pipe: Pipe = {
@@ -2538,16 +2600,17 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
       if (handed !== null && said !== handedLast) {
         handedLast = said
         await farDaemon?.stop()
-        farDaemon = await daemonOf(await composedWith(code, build, repoOf, linkedAs(handed, () => {}), farUnder, reports), farUnder)
+        farDaemon = await daemonOf(await composedWith(code, build, repoOf, linkedAs(handed, () => {}), farUnder, reports, clock), farUnder)
       }
       return { kind: "ran", output: DONE_OUTPUT }
     },
   }
   const told: ThisMachine = { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => pipe } }
-  const opened = await composedWith(code, build, repoOf, told, homeUnder, reports)
+  const opened = await composedWith(code, build, repoOf, told, homeUnder, reports, clock)
   let home = homeOn === "devbox" ? await socketOf(opened, homeUnder) : await daemonOf(opened, homeUnder)
   await rpc(home, "settings.writeHere", home.app, { id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
-  await until(async () => await rpcAnswer(home, "machines.links", home.app, {}), (seen) => seen[0]?.link.kind === "connected")
+  await until(async () => farDaemon, (far) => far !== null)
+  await leapedUntil(clock, async () => await rpcAnswer(home, "machines.links", home.app, {}), (seen) => seen[0]?.link.kind === "connected")
   if (homeOn === "devbox") await homePlacedOn(home, DEVBOX)
   const gardener = await homeOf(home)
   await chosen(home, gardener, safety)
@@ -2556,6 +2619,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
     await farDaemon?.stop()
   }
   return {
+    clock,
     home,
     far: () => {
       if (farDaemon === null) throw new Error("devbox was never started")
@@ -2591,14 +2655,14 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
     letListingsGo: () => listingsLetGo(holding),
     restartHome: async () => {
       await home.stop()
-      home = await socketOf(await composedWith(code, build, repoOf, told, homeUnder, reports), homeUnder)
+      home = await socketOf(await composedWith(code, build, repoOf, told, homeUnder, reports, clock), homeUnder)
       return home
     },
     restartFar: async () => {
       const handed = handedLinkCredential(handedLast ?? "")
       if (handed === null) throw new Error("devbox was never handed a credential")
       await farDaemon?.stop()
-      farDaemon = await daemonOf(await composedWith(code, build, repoOf, linkedAs(handed, () => {}), farUnder, reports), farUnder)
+      farDaemon = await daemonOf(await composedWith(code, build, repoOf, linkedAs(handed, () => {}), farUnder, reports, clock), farUnder)
       return farDaemon
     },
   }
@@ -3614,10 +3678,10 @@ describe("devbox judges a Tendy it hosts by its own record, and Home shows it as
     await pair.home.stop()
     const lied = [await onFar(pair, "tendies.takeRole", { tendy: far, role: "fixer" }), await onFar(pair, "tendies.rename", { tendy: far, name: "Thistle" })]
     const nowhere: ThisMachine = { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => socketPipe(`${pair.home.under}/nowhere.sock`) } }
-    const unreached = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, nowhere, pair.home.under, []), pair.home.under)
+    const unreached = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, nowhere, pair.home.under, [], realWorld().clock), pair.home.under)
     const before = await lineOn(unreached, far)
     await unreached.stop()
-    const reached = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, pair.told, pair.home.under, pair.reports), pair.home.under)
+    const reached = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, pair.told, pair.home.under, pair.reports, realWorld().clock), pair.home.under)
     const after = await until(() => lineOn(reached, far), (seen) => seen?.name === "Thistle")
     await reached.stop()
     await pair.stopFar()
@@ -4385,7 +4449,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const cut = [regionsOn(cutData, far), cutData.pages.map((one) => one.page), errorOf(await pageAt(pair.home, far)).kind]
     await pair.home.stop()
     const nowhere: ThisMachine = { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => socketPipe(`${pair.home.under}/nowhere.sock`) } }
-    const reopened = await daemonOf(await composedWith(code, BUILT, FAKE_REPO, nowhere, pair.home.under, []), pair.home.under)
+    const reopened = await daemonOf(await composedWith(code, BUILT, FAKE_REPO, nowhere, pair.home.under, [], realWorld().clock), pair.home.under)
     const againData = (await firstData(reopened)).data
     const again = [regionsOn(againData, far), againData.pages.map((one) => one.page), errorOf(await pageAt(reopened, far)).kind]
     await reopened.stop()
@@ -4701,7 +4765,7 @@ export default defineToolkit({
   test("a linked daemon that has not heard from Home holds no Tendy in its data, refuses Home's board in words, and reports nothing", async () => {
     const under = await scratch()
     const reports: string[] = []
-    const alone = await daemonOf(await composedWith(await rootCode(), BUILT, FAKE_REPO, linkedAs(mintLinkCredential(realWorld()), () => {}), under, reports), under)
+    const alone = await daemonOf(await composedWith(await rootCode(), BUILT, FAKE_REPO, linkedAs(mintLinkCredential(realWorld()), () => {}), under, reports, realWorld().clock), under)
     const data = (await firstData(alone)).data
     const locked = await rpc(alone, "boards.lock", alone.app, { board: { kind: "home" } })
     const listed = await rpc(alone, "settings.list", alone.app, {})
@@ -5165,7 +5229,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
   const reopenedHome = async (kept: Kept): Promise<Daemon> => {
     await kept.pair.home.stop()
     const nowhere: ThisMachine = { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => socketPipe(`${kept.pair.home.under}/nowhere.sock`) } }
-    return daemonOf(await composedWith(kept.code, (under) => realBuild(`${under}/builds`, SDK), GIT_REPOS, nowhere, kept.pair.home.under, kept.pair.reports), kept.pair.home.under)
+    return daemonOf(await composedWith(kept.code, (under) => realBuild(`${under}/builds`, SDK), GIT_REPOS, nowhere, kept.pair.home.under, kept.pair.reports, realWorld().clock), kept.pair.home.under)
   }
 
   test("ended through Home, it is in Home's archive with its role and the garden it grew in, as devbox lists it, also with the link cut and after Home is reopened on the same folder, where it still reads as ended", async () => {
@@ -9358,7 +9422,7 @@ const linkedThreeOn = async (code: string, build: (under: string) => Build, home
   const farUp = async (machine: MachineId, credential: LinkCredential): Promise<Daemon> => {
     await daemons.get(machine)?.stop()
     const under = underOf(machine)
-    const daemon = await socketOf(await composedWith(code, build, FAKE_REPO, linkedOn(machine, credential, () => {}), under, reports), under)
+    const daemon = await socketOf(await composedWith(code, build, FAKE_REPO, linkedOn(machine, credential, () => {}), under, reports, realWorld().clock), under)
     daemons.set(machine, daemon)
     return daemon
   }
@@ -9379,7 +9443,7 @@ const linkedThreeOn = async (code: string, build: (under: string) => Build, home
     },
   }
   const told: ThisMachine = { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => pipe } }
-  let home = await socketOf(await composedWith(code, build, FAKE_REPO, told, homeUnder, reports), homeUnder)
+  let home = await socketOf(await composedWith(code, build, FAKE_REPO, told, homeUnder, reports, realWorld().clock), homeUnder)
   const bothConnected = (): Promise<unknown> => longer(async () => await rpcAnswer(home, "machines.links", home.app, {}), (seen) => seen.length === 2 && seen.every((one) => one.link.kind === "connected"))
   await rpc(home, "settings.writeHere", home.app, { id: "machines.linked", path: [], value: { devbox: "devbox-host", box2: "box2-host" } })
   await bothConnected()
@@ -9400,7 +9464,7 @@ const linkedThreeOn = async (code: string, build: (under: string) => Build, home
     letListingsGo: () => listingsLetGo(holding),
     restartHome: async () => {
       await home.stop()
-      home = await socketOf(await composedWith(code, build, FAKE_REPO, told, homeUnder, reports), homeUnder)
+      home = await socketOf(await composedWith(code, build, FAKE_REPO, told, homeUnder, reports, realWorld().clock), homeUnder)
       await bothConnected()
       return home
     },
@@ -10398,11 +10462,11 @@ describe("the update hold on the real daemon (from apps/daemon/src/transport/dae
       run: async (_machine, script) => {
         await gate.promise
         const handed = handedLinkCredential(/<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? "")
-        if (handed !== null && far === null) far = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, linkedAs(handed, () => {}), farUnder, reports), farUnder)
+        if (handed !== null && far === null) far = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, linkedAs(handed, () => {}), farUnder, reports, realWorld().clock), farUnder)
         return { kind: "ran", output: DONE_OUTPUT }
       },
     }
-    const home = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => pipe } }, homeUnder, reports), homeUnder)
+    const home = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => pipe } }, homeUnder, reports, realWorld().clock), homeUnder)
     await until(() => linesOf(home), (lines) => lines.every((one) => one.state.kind === "idle"))
     await rpc(home, "settings.writeHere", home.app, { id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
     const starting = await until(async () => await rpcAnswer(home, "machines.links", home.app, {}), (seen) => seen[0]?.start.kind === "starting")
