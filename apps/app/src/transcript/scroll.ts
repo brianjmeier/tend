@@ -2,7 +2,9 @@ import { createContext, useContext, useLayoutEffect, useState } from "react"
 
 import type { Size } from "../kit/measure"
 
-export type Box = Size & { readonly x: number; readonly y: number }
+export type Point = { readonly x: number; readonly y: number }
+
+export type Box = Size & Point
 
 export type Anchor = { readonly row: number; readonly offset: number }
 
@@ -19,6 +21,7 @@ export type Scroll = {
   readonly place: (element: HTMLElement) => Size
   readonly box: (element: HTMLElement, within: HTMLElement) => Box
   readonly under: (element: HTMLElement, changed: (room: number | null) => void) => () => void
+  readonly glide: (element: HTMLElement, from: Point) => Promise<void>
 }
 
 export const ScrollContext = createContext<Scroll | null>(null)

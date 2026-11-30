@@ -67,6 +67,7 @@ export const browserScroll: Scroll = {
     if (scroller !== null) observer.observe(scroller)
     return () => observer.disconnect()
   },
+  glide: async () => {},
 }
 
 export const browserVisibility: Visibility = {

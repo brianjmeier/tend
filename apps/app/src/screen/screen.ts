@@ -4,7 +4,12 @@ export type Layout = "panes" | "one" | "beside"
 
 export type Screen = { readonly kind: ScreenKind; readonly layout: Layout }
 
+export type LightsSeen = { readonly kind: "none" } | { readonly kind: "shown"; readonly zoom: number }
+
+export const NO_LIGHTS: LightsSeen = { kind: "none" }
+
 export type Measured = {
+  readonly lights: LightsSeen
   readonly width: number
   readonly height: number
   readonly touch: boolean

@@ -1,5 +1,5 @@
 import type { Size } from "../src/kit/measure"
-import type { Anchor, Box, Scroll } from "../src/transcript/scroll"
+import type { Anchor, Box, Point, Scroll } from "../src/transcript/scroll"
 
 export type FakeScroll = Scroll & {
   near: Scroll["near"]
@@ -21,6 +21,7 @@ export type FakeScroll = Scroll & {
   placeOf: (element: HTMLElement) => Size | null
   extent: Size
   boxOf: (element: HTMLElement) => Box
+  readonly glided: { readonly element: HTMLElement; readonly from: Point }[]
 }
 
 export const fakeScroll = (): FakeScroll => {
@@ -72,6 +73,8 @@ export const fakeScroll = (): FakeScroll => {
       watchers.add(told)
       return () => watchers.delete(told)
     },
+    glided: [],
+    glide: async (element, from) => void fake.glided.push({ element, from }),
     resize: () => watchers.forEach((changed) => changed()),
     watched: () => watchers.size,
     watchedOn: () => [...on.values()],

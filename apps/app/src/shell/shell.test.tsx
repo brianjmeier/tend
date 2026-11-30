@@ -209,3 +209,42 @@ describe("the garden shell", () => {
     expect(tabNames()).toEqual(["Home", "Moss"])
   })
 })
+
+describe("the frame's top strip in the desktop window", () => {
+  const sideNav = (): HTMLElement => within(document.body).getByRole("navigation", { name: "Gardens" })
+  const columnBox = (scroll: ReturnType<typeof fakeScroll>, open: { readonly x: number; readonly y: number }, folded: { readonly x: number; readonly y: number }) => {
+    scroll.boxOf = (element) => {
+      const side = document.querySelector<HTMLElement>("[data-side]")?.dataset.side
+      const at = element.matches("[data-shell-pane]") && side === "turned" ? folded : open
+      return { ...at, width: 100, height: 100 }
+    }
+  }
+
+  test("the open sidebar's head and the folded frame's top band are where the window is dragged by, and each keeps the stoplights' room at its start and their height", async () => {
+    await shell([MOSS_TAB], MOSS_TAB, fixture())
+    const head = sideNav().querySelector<HTMLElement>("[data-side-head]")!
+    const band = document.querySelector<HTMLElement>("[data-shell-top]")!
+    for (const strip of [head, band]) {
+      expect(strip.dataset.tauriDragRegion).toBe("deep")
+      expect(strip.className).toContain("var(--lights-across")
+      expect(strip.className).toContain("var(--lights-down")
+    }
+  })
+
+  test("a press on Hide or on Gardens glides the frame's column from where its pane stood to where it stands, and a key turns the sidebar without moving anything", async () => {
+    const scroll = fakeScroll()
+    scroll.sizeOf = stripsUnlaid
+    columnBox(scroll, { x: 248, y: 6 }, { x: 0, y: 52 })
+    pageAt("panes", openingOf([MOSS_TAB], MOSS_TAB), fixture(), scroll, {})
+    await act(async () => frame())
+    await act(async () => void fireEvent.click(within(sideNav()).getByRole("button", { name: "Hide" })))
+    await act(async () => void fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-top]")!).getByRole("button", { name: "Gardens" })))
+    expect(scroll.glided.map((one) => [one.element.dataset.shellColumn, one.from])).toEqual([
+      ["", { x: 248, y: -46 }],
+      ["", { x: -248, y: 46 }],
+    ])
+    await act(async () => void fireEvent.keyDown(document.body, { key: "b", metaKey: true }))
+    expect(document.querySelector<HTMLElement>("[data-side]")!.dataset.side).toBe("turned")
+    expect(scroll.glided.length).toBe(2)
+  })
+})

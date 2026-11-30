@@ -15,7 +15,7 @@ import type { Visibility } from "../../../../apps/app/src/transcript/visibility"
 import { seenKey } from "../../../../apps/app/src/descriptions/seen-key"
 import { revealInBrowser } from "../../../../apps/app/src/files/downloads"
 import { relayReach, WINDOW_REACH, type GardenReach } from "../../../../apps/app/src/kit/offered"
-import { screensOf, type ScreenWindow } from "../../../../apps/app/src/screen/screen"
+import { NO_LIGHTS, screensOf, type ScreenWindow } from "../../../../apps/app/src/screen/screen"
 import type { Face } from "../../../../apps/app/src/settings/appearance"
 import { fakeStored } from "../../../../apps/app/src/stored/fake"
 import { pickingNothing } from "../../../../apps/app/test-support/files"
@@ -261,7 +261,7 @@ const crossing = (one: Box, other: Box): boolean => Math.min(one.right, other.ri
 const areaOf = (box: Box): number => Math.max(0, box.right - box.left) * Math.max(0, box.bottom - box.top)
 
 const screenOf = (named: Named): ScreenWindow => ({
-  measure: () => ({ width: innerWidth, height: innerHeight, touch: named.touch, settled: true, seen: { height: innerHeight, top: 0 } }),
+  measure: () => ({ lights: NO_LIGHTS, width: innerWidth, height: innerHeight, touch: named.touch, settled: true, seen: { height: innerHeight, top: 0 } }),
   onChange: (changed) => {
     addEventListener("resize", changed)
     return () => removeEventListener("resize", changed)

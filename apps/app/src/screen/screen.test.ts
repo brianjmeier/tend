@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
 import { controlledWindow, MAC, PHONE, PHONE_BEFORE_LOAD, TABLET_LANDSCAPE, TABLET_PORTRAIT } from "../../test-support/screens"
-import { screensOf } from "./screen"
+import { LIGHTS } from "./lights"
+import { NO_LIGHTS, screensOf } from "./screen"
 
 const controlled = controlledWindow
 
@@ -168,5 +169,31 @@ describe("the part of the screen the page may use", () => {
     held.changed()
     expect(root.style.getPropertyValue("--screen-height")).toBe("")
     expect(held.revealed()).toBe(0)
+  })
+})
+
+describe("the stoplights' room", () => {
+  const roomOf = (root: HTMLElement): readonly string[] => [root.style.getPropertyValue("--lights-across"), root.style.getPropertyValue("--lights-down")]
+
+  test("a window drawn under its stoplights keeps them clear at the root in the window's own points, so the room grows as the page zooms out and shrinks as it zooms in", () => {
+    for (const zoom of [0.8, 1, 1.25]) {
+      const root = rootOf()
+      screensOf(controlled({ ...MAC, lights: { kind: "shown", zoom } }).window, root)
+      expect(roomOf(root)).toEqual([`${LIGHTS.clear / zoom}px`, `${(LIGHTS.middle * 2) / zoom}px`])
+    }
+  })
+
+  test("in full screen the stoplights are gone and so is their room; a browser and a phone never keep one", () => {
+    const held = controlled({ ...MAC, lights: { kind: "shown", zoom: 1 } })
+    const root = rootOf()
+    screensOf(held.window, root)
+    held.measured = { ...MAC, lights: NO_LIGHTS }
+    held.changed()
+    expect(roomOf(root)).toEqual(["", ""])
+    for (const measured of [MAC, PHONE]) {
+      const other = rootOf()
+      screensOf(controlled(measured).window, other)
+      expect(roomOf(other)).toEqual(["", ""])
+    }
   })
 })
