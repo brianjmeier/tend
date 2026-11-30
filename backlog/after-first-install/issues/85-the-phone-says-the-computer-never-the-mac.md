@@ -1,5 +1,5 @@
 ID: AFTER-85
-Status: todo
+Status: in-progress
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: ruled with the ask tool. Waits for a free builder; built with AFTER-84.
+2026-11-29: started on `brian/night-machines19` from main.

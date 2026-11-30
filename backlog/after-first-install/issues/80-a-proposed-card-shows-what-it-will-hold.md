@@ -19,3 +19,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: filed from the lead's look at the installed 0.1.19. Waits on Brian's pick; it shapes how the pull-request test is set up.
 2026-11-29: Brian picked "Draw while proposed": a Tendy may draw on a card it proposed while it waits, the card is drawn as proposed with its real content, and Keep keeps what is seen. Being built on `brian/night-propdraw` from main.
 2026-11-29: built and reviewed. The review found that Drop could delete a drawing kept earlier on a card proposed again; a fix round is running (FD-R196).
+2026-11-29: fix round done. The store holds one drawing per card, so when a Tendy redraws a re-proposed card and the person drops it, the newer drawing stays held and the earlier kept one is not brought back; no history is built. An empty proposed card with no title keeps the strip, having no head. Whole suite next.

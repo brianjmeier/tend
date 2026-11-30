@@ -188,8 +188,8 @@ What follows the install.
 | [AFTER-81 — No test takes longer than 2 seconds](after-first-install/issues/81-no-test-takes-longer-than-two-seconds.md) | task | in-progress |
 | [AFTER-82 — A garden has a lifetime: a project's garden goes when the project is finished, on his word, and a stable one stays](after-first-install/issues/82-a-garden-has-a-lifetime.md) | feature | todo |
 | [AFTER-83 — A new Tendy's garden opens in a new tab, and ⌘N and ⌘T act while typing](after-first-install/issues/83-a-new-tendys-garden-opens-in-a-new-tab.md) | feature | in-progress |
-| [AFTER-84 — A machine on another build says so on its line, and an older window's sentence carries a Restart press](after-first-install/issues/84-a-machine-on-another-build-says-so-and-an-older-window-can-be-restarted.md) | feature | todo |
-| [AFTER-85 — The phone says "the computer", never "the Mac"](after-first-install/issues/85-the-phone-says-the-computer-never-the-mac.md) | bug | todo |
+| [AFTER-84 — A machine on another build says so on its line, and an older window's sentence carries a Restart press](after-first-install/issues/84-a-machine-on-another-build-says-so-and-an-older-window-can-be-restarted.md) | feature | in-progress |
+| [AFTER-85 — The phone says "the computer", never "the Mac"](after-first-install/issues/85-the-phone-says-the-computer-never-the-mac.md) | bug | in-progress |
 | [AFTER-86 — Home's row for an ask carries Show, and Home's own pages get the same press](after-first-install/issues/86-homes-row-for-an-ask-carries-show.md) | feature | todo |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
