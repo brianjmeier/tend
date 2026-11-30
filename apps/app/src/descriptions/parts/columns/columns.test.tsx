@@ -92,6 +92,12 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
     expect([band.getAttribute("data-group"), Boolean(band.compareDocumentPosition(columns) & Node.DOCUMENT_POSITION_FOLLOWING), [...columns.querySelectorAll("[data-group]")].map((one) => one.getAttribute("data-group"))]).toEqual(["Held for you", true, ["Answered by code", "Being read"]])
   })
 
+  test("the band has no fill of its own: only its name and count are in the colour that waits on the person, and its cards are the cards of every column", () => {
+    const band = drawn(REVIEWS).container.querySelector<HTMLElement>("[data-waits]")!
+    const heading = within(band).getByRole("heading")
+    expect([band.className.split(" ").filter((one) => one.startsWith("bg-")), heading.className.includes("text-waits-text"), band.querySelectorAll("[data-card] article").length]).toEqual([[], true, 1])
+  })
+
   test("with no group that waits, no band is drawn", () => {
     expect(drawn(PROJECT).container.querySelector("[data-waits]")).toBeNull()
   })
