@@ -2283,7 +2283,7 @@ describe("a Tendy starts another inside its own garden or beside itself, through
     const left = await until(() => linesOf(daemon), (lines) => !lines.some((one) => one.id === inside))
     await daemon.stop()
     expect(listed.find((one) => one.id === inside)?.parent).toBe(daemon.builder)
-    expect([ended, left.some((one) => one.id === daemon.builder)]).toEqual([{ kind: "done", done: { ended: inside } }, true])
+    expect([ended, left.some((one) => one.id === daemon.builder)]).toEqual([{ kind: "done", done: { ended: inside, work: `${listed.find((one) => one.id === inside)?.name}'s folder is gone, and it held nothing that was not on a pushed branch.` } }, true])
   })
 
   test("Home's Tendy asked to start one beside itself is refused in words, and nothing starts", async () => {
@@ -8774,7 +8774,7 @@ describe("a Tendy's own garden, through the daemon's socket, with the real Build
     const afterForget = (await firstData(daemon)).data.deletions.length
     const heard = daemon.program.deliveries().map((one) => one.text).filter((text) => text.includes("delet"))
     await daemon.stop()
-    expect([renamed, ended, proposed]).toEqual([{ kind: "done", done: { name: "second shelf" } }, { kind: "done", done: { ended: child } }, { kind: "done", done: { proposed: child } }] as never)
+    expect([renamed, ended, proposed]).toEqual([{ kind: "done", done: { name: "second shelf" } }, { kind: "done", done: { ended: child, work: "second shelf's folder is gone, and it held nothing that was not on a pushed branch." } }, { kind: "done", done: { proposed: child } }] as never)
     expect([shown, byTendy]).toEqual([[[child, "second shelf", daemon.builder, "nothing in it is needed again"]], [401, 401]] as never)
     expect([dropped, afterDrop, forgotten, archived.includes(child), afterForget, heard]).toEqual([{ kind: "done", done: { dropped: child } }, 0, { kind: "done", done: { forgotten: child } }, false, 0, []] as never)
   })
