@@ -691,6 +691,24 @@ describe("Home's row on each linked machine", () => {
   })
 })
 
+describe("Home's row for this machine", () => {
+  test("with Home on a linked machine, the machines tab offers to move Home here first, and the move names this machine", async () => {
+    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]), "tendies.moveHome": () => answered({ kind: "done", done: { moved: "local" } }) } })
+    const view = await act(async () =>
+      renderOnTheMac(
+        <TimersContext.Provider value={manualClock(0)}>
+          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "local" }, { value: "devbox", label: "Home's machine" }]} daemons={new Map([["local", { entry: null, atWork: { continues: [], waits: [] }, home: { kind: "elsewhere", on: "devbox" } }]])} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
+        </TimersContext.Provider>,
+      ),
+    )
+    await go(view, "This machine")
+    const row = document.querySelector('[data-move-home="local"]') as HTMLElement
+    await press(within(row).getByRole("button", { name: "Move Home here" }))
+    await press(view.getByRole("button", { name: "Move Home" }))
+    expect([within(row).getByText("Home runs on devbox.").textContent, client.calls.filter((one) => one.name === "tendies.moveHome").map((one) => one.input)]).toEqual(["Home runs on devbox.", [{ machine: "local" }]])
+  })
+})
+
 describe("the machines this one links to", () => {
   const linkedRow = (machine: string): HTMLElement => document.querySelector(`[data-linked-machine="${machine}"]`) as HTMLElement
 
