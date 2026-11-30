@@ -41,7 +41,7 @@ describe("the shell's keys", () => {
   })
 
   test("⌘N starts a Tendy, from a text box too, but not from inside a dialog; ⌥N is no chord", () => {
-    expect([shellCommandOf(cmd("n"), PAGE), shellCommandOf(cmd("n"), TEXT), shellCommandOf(cmd("N"), TEXT)]).toEqual([{ kind: "start" }, { kind: "start" }, { kind: "start" }])
+    expect([shellCommandOf(cmd("n"), PAGE), shellCommandOf(cmd("n"), TEXT), shellCommandOf(cmd("N"), TEXT)]).toEqual([{ kind: "start", noGarden: "home" }, { kind: "start", noGarden: "home" }, { kind: "start", noGarden: "home" }])
     expect([shellCommandOf(cmd("n"), DIALOG), shellCommandOf(press("n", { altKey: true }), PAGE)]).toEqual([null, null])
   })
 
@@ -124,7 +124,7 @@ describe("the shell's keys", () => {
     expect(shellCommandOf(press("n"), GARDEN)).toBeNull()
     expect(["s", "c", "k", "[", "/", "l", "t", "Escape"].map((key) => shellCommandOf(press(key), GARDEN))).toEqual([
       { kind: "talk" },
-      { kind: "start" },
+      { kind: "start", noGarden: "nothing" },
       { kind: "kit" },
       { kind: "sidebar" },
       { kind: "palette" },

@@ -513,7 +513,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       return tabs.change(() => splitting.workspace)
     }
     if (order.kind === "talk") return foot === null ? undefined : talkTo(foot)
-    if (order.kind === "start") return foot === null ? undefined : void onAct({ kind: "spawn", parent: foot })
+    if (order.kind === "start") return startFrom(order.noGarden)
     if (order.kind === "kit") return tabs.open({ kind: "kit" })
     if (order.kind === "sidebar") return frameState.turnSide()
     if (order.kind === "move") return moveFrom(target, order.direction)
@@ -527,6 +527,10 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (order.kind === "rename") return renameHere(target)
     if (tendy === null) return
     if (order.kind === "archive" && tendy !== home.id) void onAct({ kind: "archive", tendy })
+  }
+  const startFrom = (noGarden: "home" | "nothing"): void => {
+    const parent = foot ?? (noGarden === "home" ? home.id : null)
+    if (parent !== null) void onAct({ kind: "spawn", parent })
   }
   const talkTo = (tendy: TendyId): void => {
     const talking = besides.get(tendy)
