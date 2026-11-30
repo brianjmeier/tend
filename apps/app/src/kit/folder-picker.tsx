@@ -4,7 +4,7 @@ import type { Call, Client, Refused, Waits } from "../../../../packages/client/s
 import { folderPathOf, type FolderListing, type FoldersAsked, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { folderAimOf, folderPickerView, NOTHING_CHOSEN, type FolderAnswer, type FolderGroup, type FolderRead, type FolderRow, type FolderTakes } from "../../../../packages/view/src/folder-picker"
 import { cx, Icon } from "./icons"
-import { UNDERLINE_FOCUS_RING, IconButton, Kbd, LABELLED_PRESS, Press } from "./primitives"
+import { Breakable, BREAKABLE_WORDS, UNDERLINE_FOCUS_RING, IconButton, Kbd, LABELLED_PRESS, Press } from "./primitives"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./use-overlay-focus"
 import { asked, FAILED } from "../asked"
 import { outcomeOf } from "../outcome"
@@ -62,8 +62,8 @@ function GroupHeading({ group }: { readonly group: FolderGroup }) {
       </div>
     )
   return (
-    <div aria-hidden="true" className="break-all px-3 pb-1 pt-[6px] font-mono text-meta text-muted">
-      {group.at}
+    <div aria-hidden="true" className={cx("px-3 pb-1 pt-[6px] font-mono text-meta text-muted", BREAKABLE_WORDS)}>
+      <Breakable text={group.at} />
     </div>
   )
 }
@@ -203,8 +203,8 @@ export function FolderField({ label, value, takes, place, onChoose }: { readonly
   const path = typeof value === "string" ? value : ""
   return (
     <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-      <span data-folder-shown="" className={cx("min-w-0 break-all text-meta", path === "" ? "text-muted" : "font-mono text-ink")}>
-        {path === "" ? NOTHING_CHOSEN[takes] : path}
+      <span data-folder-shown="" className={cx("min-w-0 text-meta", BREAKABLE_WORDS, path === "" ? "text-muted" : "font-mono text-ink")}>
+        {path === "" ? NOTHING_CHOSEN[takes] : <Breakable text={path} />}
       </span>
       <Press kind="quiet" icon="folder" onClick={() => setOpen(true)}>
         Browse

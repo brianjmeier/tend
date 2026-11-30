@@ -2,8 +2,8 @@ import { useState } from "react"
 
 import { Reports } from "../../../../../../packages/kit/src/parts/reports/reports"
 import { machineWords } from "../../../../../../packages/view/src/machines"
-import { Icon } from "../../../kit/icons"
-import { EmptyState, pressClass } from "../../../kit/primitives"
+import { cx, Icon } from "../../../kit/icons"
+import { Breakable, BREAKABLE_WORDS, EmptyState, pressClass } from "../../../kit/primitives"
 import { useLive } from "../../live"
 import { usePresses } from "../../presses"
 import { useWindowPorts } from "../../window"
@@ -29,7 +29,9 @@ function Body({ body }: { readonly body: HealthBody }) {
     <div className="flex flex-col gap-4">
       <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui">
         <dt className="text-muted">Build</dt>
-        <dd className="m-0 font-mono text-ink">{body.build}</dd>
+        <dd className={cx("m-0 min-w-0 font-mono text-ink", BREAKABLE_WORDS)}>
+          <Breakable text={body.build} />
+        </dd>
         <dt className="text-muted">Running since</dt>
         <dd className="m-0 text-ink">{body.since}</dd>
       </dl>

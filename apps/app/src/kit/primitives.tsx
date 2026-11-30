@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react"
+import { Fragment, type MouseEvent, type ReactNode } from "react"
 
 import { cx, Icon, type IconName } from "./icons"
 
@@ -105,6 +105,24 @@ export function IconButton({
     <button type="button" aria-label={label} title={label} className={iconButtonClass(false, className)} style={{ width: box, height: box }} onClick={onClick}>
       <Icon name={name} size={size} />
     </button>
+  )
+}
+
+export const BREAKABLE_WORDS = "break-words"
+
+const BREAK_AFTER = /(?<=[^\s/.\-:][/.\-:]+)(?![/.\-:\s])/
+
+export function Breakable({ text }: { readonly text: string }) {
+  const parts = text.split(BREAK_AFTER)
+  return (
+    <>
+      {parts.map((part, index) => (
+        <Fragment key={index}>
+          {index > 0 ? <wbr /> : null}
+          {part}
+        </Fragment>
+      ))}
+    </>
   )
 }
 
