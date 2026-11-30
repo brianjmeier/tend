@@ -316,6 +316,11 @@ describe("board.add, board.show, board.move and board.remove", () => {
     expect([board.tools.add.says.includes("source"), board.tools.add.says.includes("board.show"), board.tools.show.says.includes("<toolkit>.<name>"), board.tools.show.says.includes("no source"), board.tools.show.says.includes("board.add")]).toEqual([true, true, true, true, true])
   })
 
+  test("add says the Tendy may fill a canvas or drawing it added while the person decides, and never that it must at once", () => {
+    const says = board.tools.add.says
+    expect([says.includes("The person keeps or drops it; you may fill a garden.canvas or garden.drawing region you added with board.page or board.draw while it waits."), says.includes("at once")]).toEqual([true, false])
+  })
+
   test("each says what a column, a row and a source may be, and the page tools which region takes a page", () => {
     const placing = [board.tools.add, board.tools.show, board.tools.move].map((tool) => tool.says.includes("column and row count from 1"))
     const sources = ["canvas shows garden.canvas", "drawn shows garden.drawing", "garden.drawing needs drawing=", "<toolkit>.<name>"].map((words) => board.tools.add.says.includes(words))
