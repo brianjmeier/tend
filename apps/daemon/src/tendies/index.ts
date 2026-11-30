@@ -553,17 +553,17 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const isLive = (read: Live | Refused): read is Live => read.kind === "live"
 
-  const holding = (name: string, self: TendyId | null): Kept | null => {
-    const others = [...records.values(), ...launching.values()].filter((record) => record.id !== self)
+  const holding = (name: string, self: TendyId | null): NameHolder | null => {
+    const here = [...records.values(), ...launching.values()].map((record) => ({ id: record.id, name: record.name, ended: record.kind === "ended" }))
+    const there = elsewhere().map((one) => ({ id: one.id, name: one.name, ended: false }))
+    const others = [...here, ...there].filter((one) => one.id !== self)
     const id = tendiesNamed(name, others)[0]
-    return id === undefined ? null : find(id)
+    return others.find((one) => one.id === id) ?? null
   }
 
   const minted = (id: TendyId): string => nameOf(id, PLANT_NAMES, (name) => holding(name, null) !== null)
 
-  const holderOf = (record: Kept | null): NameHolder | null => (record === null ? null : { name: record.name, ended: record.kind === "ended" })
-
-  const refusedName = (name: string, goesBy: string, self: TendyId | null): string | null => nameRefusal(name, goesBy, holderOf(holding(name, self)))
+  const refusedName = (name: string, goesBy: string, self: TendyId | null): string | null => nameRefusal(name, goesBy, holding(name, self))
 
   let writing: Promise<unknown> = Promise.resolve()
   let following: Promise<void> = Promise.resolve()
