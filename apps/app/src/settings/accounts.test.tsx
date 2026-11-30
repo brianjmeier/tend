@@ -7,7 +7,7 @@ import { refusal, type Refused } from "../../../../packages/client/src/index"
 import { ProgramName, type AccountRow, type Answer, type DailyReset, type ProgramAccounts, type SignInAccount, type SignInStarted, type SignInStatus } from "../../../../packages/protocol/src/index"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
-import { manualClock } from "../../../../packages/world/src/fake"
+import { manualClock, type ManualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
 import { AccountsSection, type AccountCalls } from "../descriptions/parts/settings/accounts"
 
@@ -50,10 +50,12 @@ const STARTING: readonly ProgramAccounts[] = [
   { program: OPENCODE, shown: "OpenCode", adapter: "opencode", takes: "none", signsIn: false, accounts: [{ kind: "own", spent: null }] },
 ]
 
+type Change = (program: ProgramName, rows: (was: readonly AccountRow[]) => readonly AccountRow[]) => void
+
 type Signing = {
   readonly started: (program: ProgramName, account: SignInAccount) => SignInStarted | Refused
-  readonly finish: (code: string) => SignInStatus | Refused
-  readonly status: () => SignInStatus | Refused
+  readonly finish: (code: string, change: Change) => SignInStatus | Refused
+  readonly status: (change: Change) => SignInStatus | Refused
 }
 
 const NO_SIGN_IN: Signing = {
@@ -65,7 +67,7 @@ const NO_SIGN_IN: Signing = {
 const kept = (start: readonly ProgramAccounts[], signing: Signing) => {
   let held: readonly ProgramAccounts[] = start
   const sent: string[] = []
-  const change = (program: ProgramName, rows: (was: readonly AccountRow[]) => readonly AccountRow[]): void => {
+  const change: Change = (program, rows) => {
     held = held.map((one) => (one.program === program ? { ...one, accounts: rows(one.accounts) } : one))
   }
   const calls: AccountCalls = {
@@ -96,17 +98,19 @@ const kept = (start: readonly ProgramAccounts[], signing: Signing) => {
     },
     finishSignIn: async (key, code) => {
       sent.push(`finish ${key} ${code}`)
-      return signing.finish(code)
+      return signing.finish(code, change)
     },
-    signInStatus: async () => signing.status(),
+    signInStatus: async () => signing.status(change),
   }
-  return { calls, sent, change }
+  return { calls, sent }
 }
 
-const shown = async (calls: AccountCalls) => {
+const shown = (calls: AccountCalls) => shownOn(calls, manualClock(0))
+
+const shownOn = async (calls: AccountCalls, clock: ManualClock) => {
   const view = await act(async () =>
     render(
-      <TimersContext.Provider value={manualClock(0)}>
+      <TimersContext.Provider value={clock}>
         <AccountsSection calls={calls} machine="devbox" named="the box" now={NOW} viewer={TEST_VIEWER} />
       </TimersContext.Provider>,
     ),
@@ -236,5 +240,130 @@ describe("a machine's accounts draw each program's mark", () => {
     const heads = ["claude-code", "work-pi", "opencode", "codex", "mine"].map((name) => program(name).firstElementChild!)
     expect(heads.map(markBeside)).toEqual([markOf("claude-code"), markOf("pi"), markOf("opencode"), markOf("codex"), PLAIN])
     expect(within(program("work-pi")).getByText("Pi")).toBeDefined()
+  })
+})
+
+const PAGE = "https://sign-in.example.test/oauth/authorize?code=true&state=abc"
+const DEVICE_PAGE = "https://sign-in.example.test/codex/device"
+const CODEX = ProgramName.spelled("work-codex")
+const SIGNED_OUT = { window: "signed_out", until: null, reason: null }
+
+const SIGNING_IN: readonly ProgramAccounts[] = [
+  {
+    program: CLAUDE,
+    shown: "Claude Code", adapter: "claude-code",
+    takes: "home",
+    signsIn: true,
+    accounts: [
+      { kind: "own", spent: SIGNED_OUT },
+      { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", signIn: null, spent: null },
+      { kind: "home", name: "day", home: "/tend/homes/claude-code/day", state: "signedIn", signIn: null, spent: null },
+      { kind: "home", name: "dusk", home: "/tend/homes/claude-code/dusk", state: "unknown", signIn: null, spent: null },
+    ],
+  },
+  { program: PI, shown: "Pi", adapter: "pi", takes: "tag", signsIn: false, accounts: [{ kind: "own", spent: SIGNED_OUT }, { kind: "tag", name: "team", reset: null, spent: SIGNED_OUT }] },
+  { program: CODEX, shown: "Codex", adapter: "codex", takes: "home", signsIn: true, accounts: [{ kind: "own", spent: null }, { kind: "home", name: "box", home: "/tend/homes/work-codex/box", state: "signedOut", signIn: null, spent: null }] },
+]
+
+const rowOf = (program: string, name: string): HTMLElement => document.querySelector(`[data-account-row="${program}/${name}"]`) as HTMLElement
+
+const signInPress = (program: string, name: string): HTMLElement | null => within(rowOf(program, name)).queryByRole("button", { name: "Sign in" })
+
+const pageCode = (started: SignInStarted["code"]): Signing["started"] => () => ({ key: "k-1", url: started.kind === "shown" ? DEVICE_PAGE : PAGE, code: started })
+
+const signedInNow = (change: Change, program: ProgramName, name: string): SignInStatus => {
+  change(program, (was) => was.map((one) => (one.kind === "home" && one.name === name ? { ...one, state: "signedIn", spent: null } : one)))
+  return { kind: "signedIn" }
+}
+
+const waited = async (clock: ManualClock): Promise<void> => act(async () => clock.advance(2_000))
+
+describe("an account signs in from its row (from AccountSettings.tsx)", () => {
+  test("a signed-out account and a signed-out own sign-in offer Sign in; one signed in or unknown, a key tag and a program with no sign-in offer none", async () => {
+    await shown(kept(SIGNING_IN, NO_SIGN_IN).calls)
+    const offered = [["claude-code", "own"], ["claude-code", "night"], ["claude-code", "day"], ["claude-code", "dusk"], ["work-pi", "own"], ["work-pi", "team"], ["work-codex", "own"], ["work-codex", "box"]].map(([program, name]) => signInPress(program!, name!) !== null)
+    expect(offered).toEqual([true, true, false, false, false, false, false, true])
+    expect(signInPress("claude-code", "night")?.querySelector("svg")).not.toBeNull()
+  })
+
+  test("Sign in gives the page to open and a field for the code it shows; Finish signing in sends it, and the row reads signed in without a reload", async () => {
+    const fake = kept(SIGNING_IN, { started: pageCode({ kind: "asked" }), finish: (_code, change) => signedInNow(change, CLAUDE, "night"), status: () => ({ kind: "waiting" }) })
+    await shown(fake.calls)
+    await press(signInPress("claude-code", "night")!)
+    const panel = within(rowOf("claude-code", "night"))
+    const link = panel.getByRole("link", { name: "Open the sign-in page" })
+    expect([link.getAttribute("href"), link.getAttribute("target"), link.querySelector("svg") !== null]).toEqual([PAGE, "_blank", true])
+    fireEvent.change(panel.getByLabelText("Code from the sign-in page"), { target: { value: "good-code" } })
+    await press(panel.getByRole("button", { name: "Finish signing in" }))
+    await waitFor(() => expect(rowsOf("claude-code")[1]).toBe("night | /tend/homes/claude-code/night | signed in"))
+    expect([fake.sent, panel.queryByRole("link"), signInPress("claude-code", "night")]).toEqual([["sign in claude-code night", "finish k-1 good-code"], null, null])
+  })
+
+  test("a refused code is said in the program's words with Start over, which begins a new sign-in", async () => {
+    const fake = kept(SIGNING_IN, { started: pageCode({ kind: "asked" }), finish: () => ({ kind: "failed", why: "claude-code did not accept that code: OAuth error: Invalid code •••" }), status: () => ({ kind: "waiting" }) })
+    await shown(fake.calls)
+    await press(signInPress("claude-code", "night")!)
+    const panel = within(rowOf("claude-code", "night"))
+    fireEvent.change(panel.getByLabelText("Code from the sign-in page"), { target: { value: "wrong-code" } })
+    await press(panel.getByRole("button", { name: "Finish signing in" }))
+    await waitFor(() => expect(panel.getByRole("alert").textContent).toBe("claude-code did not accept that code: OAuth error: Invalid code •••"))
+    await press(panel.getByRole("button", { name: "Start over" }))
+    expect([fake.sent, panel.queryByRole("alert"), panel.getByLabelText("Code from the sign-in page") !== null]).toEqual([["sign in claude-code night", "finish k-1 wrong-code", "sign in claude-code night"], null, true])
+  })
+
+  test("a code still being checked says so, and Start over shows once the daemon offers it", async () => {
+    let status: SignInStatus = { kind: "checking", startOver: false }
+    const fake = kept(SIGNING_IN, { started: pageCode({ kind: "asked" }), finish: () => status, status: () => status })
+    const clock = manualClock(0)
+    await shownOn(fake.calls, clock)
+    await press(signInPress("claude-code", "night")!)
+    const panel = within(rowOf("claude-code", "night"))
+    fireEvent.change(panel.getByLabelText("Code from the sign-in page"), { target: { value: "slow-code" } })
+    await press(panel.getByRole("button", { name: "Finish signing in" }))
+    await waitFor(() => expect(panel.getByRole("status").textContent).toBe("Checking the code…"))
+    const before = [panel.queryByLabelText("Code from the sign-in page"), panel.queryByRole("button", { name: "Start over" })]
+    status = { kind: "checking", startOver: true }
+    await waited(clock)
+    await waitFor(() => expect(panel.getByRole("button", { name: "Start over" })).toBeDefined())
+    expect(before).toEqual([null, null])
+  })
+
+  test("Codex shows the code to enter on its page and no field, and the row reads signed in once the program finishes", async () => {
+    let finished = false
+    const fake = kept(SIGNING_IN, { started: pageCode({ kind: "shown", code: "ABCD-12345" }), finish: () => refusal("invalid", "Codex finishes on its own."), status: (change) => (finished ? signedInNow(change, CODEX, "box") : { kind: "waiting" }) })
+    const clock = manualClock(0)
+    await shownOn(fake.calls, clock)
+    await press(signInPress("work-codex", "box")!)
+    const panel = within(rowOf("work-codex", "box"))
+    const said = panel.getByText(/Enter the code/).textContent
+    expect([said, panel.queryByRole("textbox"), panel.queryByLabelText("Code from the sign-in page"), panel.getByRole("link", { name: "Open the sign-in page" }).getAttribute("href")]).toEqual(["Enter the code ABCD-12345 on that page; this row reads signed in once you have.", null, null, DEVICE_PAGE])
+    finished = true
+    await waited(clock)
+    await waitFor(() => expect(rowsOf("work-codex")[1]).toBe("box | /tend/homes/work-codex/box | signed in"))
+    expect(panel.queryByRole("link")).toBeNull()
+  })
+
+  test("a program gone mid-way says so with Start over, and Cancel puts the sign-in away", async () => {
+    let status: SignInStatus = { kind: "waiting" }
+    const fake = kept(SIGNING_IN, { started: pageCode({ kind: "asked" }), finish: () => status, status: () => status })
+    const clock = manualClock(0)
+    await shownOn(fake.calls, clock)
+    await press(signInPress("claude-code", "own")!)
+    const panel = within(rowOf("claude-code", "own"))
+    status = { kind: "failed", why: "claude-code stopped before the sign-in finished." }
+    await waited(clock)
+    await waitFor(() => expect(panel.getByRole("alert").textContent).toBe("claude-code stopped before the sign-in finished."))
+    expect(panel.getByRole("button", { name: "Start over" })).toBeDefined()
+    await press(panel.getByRole("button", { name: "Cancel" }))
+    expect([panel.queryByRole("alert"), panel.queryByRole("link"), fake.sent]).toEqual([null, null, ["sign in claude-code own"]])
+  })
+
+  test("a machine that does not answer is said in words and nothing opens", async () => {
+    const fake = kept(SIGNING_IN, { ...NO_SIGN_IN, started: () => refusal("machine", "the link to box is down, so it got no answer") })
+    await shown(fake.calls)
+    await press(signInPress("claude-code", "night")!)
+    const panel = within(rowOf("claude-code", "night"))
+    await waitFor(() => expect(panel.getByRole("alert").textContent).toBe("the link to box is down, so it got no answer"))
+    expect(panel.queryByRole("link")).toBeNull()
   })
 })
