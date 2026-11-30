@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { CardId, ModelId, ProgramName, RoleId, TendyId } from "../../../../packages/protocol/src/index"
+import { CardId, ModelId, ProgramName, RoleId, securityMoveOf, TendyId } from "../../../../packages/protocol/src/index"
 import { chosenEntry, entriesIn } from "../../../../packages/programs/src/entries"
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
@@ -495,5 +495,21 @@ describe("the model an account runs", () => {
     expect(decide({ route: onCc, ...moved, startedHere: true }, { kind: "refused", refusal: contentRefused }, walked, ledger())).toEqual({ kind: "move", to: onSafe, why: { kind: "left", refusal: contentRefused } })
     const locked = { map: LadderName.spelled("both"), target: model("lab/safe"), effort: null, locked: true }
     expect(orderOf(walked, locked)).toEqual([onSafe])
+  })
+
+  test("with two security lines, a security block keeps a free account and moves it to the model the Fallbacks page says, and only a spent one hands the Tendy to another account", () => {
+    const contentRefused: ModelRefusal = { kind: "content-refused" }
+    const first: AccountCard = { id: id("first"), program: CLAUDE, credential: home("first"), serves: [model("big"), model("safe2")], restore: true, at: { x: 0, y: 0 } }
+    const second: AccountCard = { id: id("second"), program: PI, credential: tag("second"), serves: [model("safe1")], restore: true, at: { x: 0, y: 0 } }
+    const twoLines: Pair = {
+      accounts: { kind: "accounts", name: LadderName.spelled("both"), applies: { kind: "everything" }, start: id("first"), cards: [first, second], lines: [{ from: id("first"), on: "any-refusal", to: id("second") }] },
+      models: { kind: "models", name: LadderName.spelled("both"), applies: { kind: "everything" }, start: id("big"), cards: [modelCard("big"), modelCard("safe1"), modelCard("safe2")], lines: [{ from: id("big"), on: "security-blocker", to: id("safe1") }, { from: id("big"), on: "security-blocker", to: id("safe2") }] },
+    }
+    const onBig = route(CLAUDE, home("first"), "big")
+    const blocked = { kind: "refused", refusal: contentRefused } as const
+    const walkedTwo = walkOfPair(twoLines, ANYTHING, everywhere)
+    expect(securityMoveOf(twoLines.models, first.serves, id("big"), () => true)?.id).toEqual(id("safe2"))
+    expect(decide({ route: onBig, ...moved, startedHere: true }, blocked, walkedTwo, ledger())).toEqual({ kind: "move", to: route(CLAUDE, home("first"), "safe2"), why: { kind: "left", refusal: contentRefused } })
+    expect(decide({ route: onBig, ...moved, startedHere: true }, blocked, walkedTwo, ledger(spentUntil(onBig, "2026-01-05T10:00:00.000Z")))).toEqual({ kind: "move", to: route(PI, tag("second"), "safe1"), why: { kind: "left", refusal: contentRefused } })
   })
 })
