@@ -1,27 +1,42 @@
-import type { Answer, TendyId } from "../../protocol/src/index"
+import type { Answer, Json, TendyId, TendyStart } from "../../protocol/src/index"
 import { done, refused } from "./answers"
 import type { PartName, ToolkitId } from "./ids"
-import type { Place } from "./tend"
 
-export type Once = { readonly role: string; readonly name: string | null; readonly brief: string; readonly place: Place; readonly parts: readonly string[] }
+export type Once = { readonly role: string; readonly parent: string; readonly name: string | null; readonly brief: string; readonly machine: string; readonly route: Json; readonly parts: readonly string[] }
 
-export type StartedOnce = Once & { readonly tendy: TendyId }
+export type Before = { readonly role: string; readonly name: string | null; readonly brief: string; readonly parts: readonly string[] }
+
+export type StartedOnce = { readonly kind: "asked"; readonly tendy: TendyId; readonly asked: Once } | { readonly kind: "before"; readonly tendy: TendyId; readonly before: Before }
 
 export type HandedPart = { readonly toolkit: ToolkitId; readonly part: PartName }
 
-export const onceOf = (role: string, name: string | null, brief: string, place: Place, parts: readonly HandedPart[]): Once => ({ role, name, brief, place, parts: parts.map((one) => `${one.toolkit}.${one.part}`).sort() })
+export const onceOf = (start: TendyStart, here: string, parts: readonly HandedPart[]): Once => ({
+  role: start.role,
+  parent: start.parent,
+  name: start.name,
+  brief: start.brief,
+  machine: start.machine ?? here,
+  route: start.route,
+  parts: parts.map((one) => `${one.toolkit}.${one.part}`).sort(),
+})
 
-const sameParts = (one: readonly string[], other: readonly string[]): boolean => one.length === other.length && one.every((part, at) => part === other[at])
-
-const heldWords = (parts: readonly string[]): string => (parts.length === 0 ? "holding nothing" : `holding ${parts.join(", ")}`)
-
-const refusedWords = (key: string, first: StartedOnce, asked: Once): string => {
-  const started = `${key} already started ${first.tendy} wearing ${first.role} ${first.place}`
-  if (first.parts.length === 0 && asked.parts.length === 0) return `${started}; another role, name, brief or place takes another key`
-  return `${started} ${heldWords(first.parts)}; another role, name, brief, place or parts takes another key`
+const canonical = (value: Json): Json => {
+  if (Array.isArray(value)) return value.map(canonical)
+  if (value === null || typeof value !== "object") return value
+  const record = value as Readonly<Record<string, Json>>
+  return Object.fromEntries(Object.keys(record).sort().map((key) => [key, canonical(record[key]!)]))
 }
 
-export const startedAgain = (key: string, first: StartedOnce, asked: Once): Answer => {
-  const same = first.role === asked.role && first.name === asked.name && first.brief === asked.brief && first.place === asked.place && sameParts(first.parts, asked.parts)
-  return same ? done("started", first.tendy) : refused("invalid", refusedWords(key, first, asked))
+const sameJson = (one: Json, other: Json): boolean => JSON.stringify(canonical(one)) === JSON.stringify(canonical(other))
+
+const sameAsk = (first: StartedOnce, asked: Once): boolean => {
+  if (first.kind === "asked") return sameJson(first.asked as unknown as Json, asked as unknown as Json)
+  return first.before.role === asked.role && (first.before.name === null || first.before.name === asked.name) && first.before.brief === asked.brief && sameJson(first.before.parts, asked.parts)
 }
+
+const takenWords = (key: string, first: StartedOnce, asked: Once): string => {
+  const handed = asked.parts.length > 0 || (first.kind === "asked" ? first.asked.parts : first.before.parts).length > 0
+  return `the key ${key} already stands for another start: give this start a key of its own, or ask again with the same role, parent, name, brief, machine${handed ? ", route and parts handed" : " and route"}`
+}
+
+export const startedAgain = (key: string, first: StartedOnce, asked: Once): Answer => (sameAsk(first, asked) ? done("started", first.tendy) : refused("invalid", takenWords(key, first, asked)))

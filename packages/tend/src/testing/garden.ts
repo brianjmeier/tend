@@ -615,7 +615,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const missing = handing === null ? [] : handing.parts.flatMap((part) => partRefusal(code, handing.toolkit, part) ?? [])
     if (missing[0] !== undefined) return missing[0]
     const key = once === null ? null : `${scopeOf(tend.caller)}\u0000${once}`
-    const asked = onceOf(role, name, brief, place, handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
+    const asked = onceOf(input, tend.machine, handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
     const first = key === null ? undefined : keyed.get(key)
     if (first !== undefined && once !== null) return startedAgain(once, first, asked)
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, `no role is called ${role}: you can start ${oneOf(startable())}`)
@@ -632,7 +632,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     words.brief(tendy, brief)
     const started: Started = { by, tendy, role, brief, place, once }
     kept.starts.push(started)
-    if (key !== null) keyed.set(key, { ...asked, tendy })
+    if (key !== null) keyed.set(key, { kind: "asked", tendy, asked })
     return done("started", tendy)
   }
 

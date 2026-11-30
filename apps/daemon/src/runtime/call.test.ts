@@ -1025,7 +1025,7 @@ describe("startOnce", () => {
     const again = await call(after, "probe.start", { key: "review-1", role: "fixer", brief: "fix it" })
     const other = await call(after, "probe.start", { key: "review-1", role: "watch", brief: "fix it" })
     expect([first, again, b.starts]).toEqual([done("started", "t-started-1"), done("started", "t-started-1"), [`${BUILDER} started fixer under ${BUILDER}: fix it`]])
-    expect([kindOf(other), whyOf(other)]).toEqual(["invalid", "review-1 already started t-started-1 wearing fixer inside; another role, name, brief or place takes another key"])
+    expect([kindOf(other), whyOf(other)]).toEqual(["invalid", "the key review-1 already stands for another start: give this start a key of its own, or ask again with the same role, parent, name, brief, machine and route"])
   })
 
   test("two starts under one key at once start one Tendy", async () => {

@@ -1035,7 +1035,18 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       },
     }
   }
-  const handlers = route(table, tableRoute).map(homeKnownFirst)
+  const startsKept = (handler: Handler): Handler => {
+    if (handler.name !== "tendies.start") return handler
+    return {
+      ...handler,
+      run: async (input, as, signal) => {
+        const asked = input as TendyStart
+        if (asked.once === null) return handler.run(input, as, signal)
+        return { kind: "read", answer: await running.startKeyed(handOf(as), asked, async (bare) => linkWaited(outcomeIn((await handler.run(bare, as, signal)) as Answered<Answer>))) }
+      },
+    }
+  }
+  const handlers = route(table, tableRoute).map(homeKnownFirst).map(startsKept)
 
   const askedIn = <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand, signal: AbortSignal): Promise<Answered<AnswerOf<N>>> => askedAs(name, input, callerOf(by, null), signal)
 
