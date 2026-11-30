@@ -8,7 +8,9 @@ export const DrawnNumberField = drawn(NumberField, ({ props, set }) => {
   const { held, write } = useField(told, props.value)
   return (
     <FieldRow told={told}>
-      <Counted key={props.value} label={props.name} value={held} least={props.least} most={props.most} unit={props.unit} onCommit={write} />
+      <span className="inline-flex min-w-0 max-w-full items-center pr-2">
+        <Counted key={props.value} label={props.name} value={held} least={props.least} most={props.most} unit={props.unit} onCommit={write} />
+      </span>
     </FieldRow>
   )
 })

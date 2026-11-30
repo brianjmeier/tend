@@ -98,7 +98,7 @@ function Shown({ title }: { readonly title: string }) {
         {shown.length === 0 ? (
           <EmptyState icon="machine">No machine is listed yet.</EmptyState>
         ) : (
-          <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4">
+          <div className="flex w-full max-w-[720px] flex-col gap-4">
             {shown.map((machine) => (
               <Machine key={machine.machine} machine={machine} />
             ))}
