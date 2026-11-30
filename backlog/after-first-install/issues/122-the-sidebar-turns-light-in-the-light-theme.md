@@ -1,5 +1,5 @@
 ID: AFTER-122
-Status: doing
+Status: in-review
 Type: improvement
 Created: 2026-11-30
 Project: upkeep
@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: FD-R263. `apps/app/src/design-system.css` (the six `--color-chrome-*` tokens and `[data-ground="chrome"]`), `apps/app/src/descriptions/parts/shell/shell.tsx`.
 
 ## Comments
+- 2026-11-30: built look A (deeper paper): the light theme's six chrome tokens take A's colours with the light accent as focus, a field token for Jump and cards on the chrome, a quiet edge token on the pane (transparent in the dark), the terminal's focus line on its own token; the dark theme's values are pinned by a test.
