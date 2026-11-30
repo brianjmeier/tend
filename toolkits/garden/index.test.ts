@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, done, refused, type Answer, type Json, type RoleId, type Tend, type TendyId, type ToolkitId } from "tend"
+import { defineRole, done, doneAll, refused, type Answer, type Json, type RoleId, type Tend, type TendyId, type ToolkitId } from "tend"
 import { contract, garden as planting } from "tend/testing"
 
 import gardenToolkit from "./index"
@@ -306,6 +306,18 @@ describe("garden.end", () => {
   test("its words say it ends one level down, keeps why, and that an ended Tendy is archived for the person", () => {
     const says = gardenToolkit.tools.end.says
     expect(["one level down", "why", "deeper down", "archived", "restore it or delete it"].filter((words) => !says.includes(words))).toEqual([])
+  })
+
+  test("its words say the answer tells what became of the ended Tendy's work, and that work on no pushed branch is on no branch a pull request can open from", () => {
+    const says = gardenToolkit.tools.end.says
+    expect(["what became of its work", "on no branch a pull request can open from"].filter((words) => !says.includes(words))).toEqual([])
+  })
+
+  test("its answer is the one Tend gives for the end, what became of the work included, passed on whole", async () => {
+    const { lead, child } = await grown()
+    const fated = doneAll({ ended: tendyOf(child), work: "Its folder is kept, since it has changes that are not committed.", folder: "/trees/kept" })
+    const answer = await gardenToolkit.tools.end.call({ ...lead, end: async () => fated }, { of: tendyOf(child), why: "the shelf is stocked" })
+    expect(answer).toEqual(fated)
   })
 })
 

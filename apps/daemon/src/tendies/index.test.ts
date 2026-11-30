@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
+import { doneAll } from "../../../../packages/tend/src/answers"
 import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, NOT_DESCRIBED, ProgramName, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { CredentialName, FILES_GIVE, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
@@ -3634,6 +3635,48 @@ describe("a restore brings its worktree back by what its end left", () => {
     ])
     expect([b.writer.doc().revision, b.roster.ended(archived), b.roster.ended(removed)]).toEqual([before, true, true])
     await b.stop()
+  })
+})
+
+describe("an end answers what became of the ended Tendy's work, in words an agent can repeat", () => {
+  const endedIn = async (prepare: (setup: Setup, at: string) => void) => {
+    const setup = worktreeSetup()
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    choose(setup, b.roster.root()!, REMOTE)
+    const tendy = await builderUnder(b, b.roster.root()!)
+    const at = `${TREES}/${tendy}`
+    prepare(setup, at)
+    const answer = await b.roster.end(tendy, PERSON, "done with it")
+    const name = nameIn(b, tendy)
+    await b.stop()
+    return { answer, tendy, name, at }
+  }
+
+  test("a folder that held nothing off a pushed branch is gone, and the answer says so", async () => {
+    const { answer, tendy, name } = await endedIn(() => undefined)
+    expect(answer).toEqual(doneAll({ ended: tendy, work: `${name}'s folder is gone, and it held nothing that was not on a pushed branch.` }))
+  })
+
+  test("commits on no pushed branch are archived: the words say they come back on a restore, and the ref is a field of its own", async () => {
+    const { answer, tendy, name } = await endedIn((setup, at) => {
+      setup.repo.commit(at)
+    })
+    expect(answer).toEqual(doneAll({ ended: tendy, work: `${name}'s folder is gone, and its commits that were on no pushed branch are kept with it in the archive: they come back when the person restores ${name}.`, ref: `refs/tend/archive/${tendy}/${tendy}` }))
+  })
+
+  test("changes that are not committed keep the folder: the words give the reason without the path, and the path is a field of its own", async () => {
+    const { answer, tendy, name, at } = await endedIn((setup, folder) => {
+      setup.repo.touch(folder)
+    })
+    expect(answer).toEqual(doneAll({ ended: tendy, work: `${name}'s folder is kept, since it has changes that are not committed.`, folder: at }))
+  })
+
+  test("a Tendy that had no folder answers that it ended, and nothing more", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const tendy = await builderUnder(b, b.roster.root()!)
+    const answer = await b.roster.end(tendy, PERSON, "done with it")
+    await b.stop()
+    expect(answer).toEqual(doneAll({ ended: tendy }))
   })
 })
 
