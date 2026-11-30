@@ -2386,7 +2386,10 @@ type RepoOf = (world: World, under: string) => Repo
 
 const FAKE_REPO: RepoOf = () => fakeRepo()
 
-const composedAs = (machine: ThisMachine, under: string, reports: string[]) => composedWith(ACCEPTANCE, () => imported, FAKE_REPO, machine, under, reports, realWorld().clock)
+const composedAs = async (machine: ThisMachine, under: string, reports: string[]) => {
+  const clock = leapingClock()
+  return { ...(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, machine, under, reports, clock)), clock }
+}
 
 const TUNNEL_SCRIPT = "/stand-in/tunnel"
 
@@ -2424,12 +2427,12 @@ const composedWith = async (code: string, build: (under: string) => Build, repoO
   return { runtime, composed, program, machine }
 }
 
-const socketOf = async (made: Awaited<ReturnType<typeof composedAs>>, under: string): Promise<Daemon> => {
+const socketOf = async (made: Awaited<ReturnType<typeof composedWith>>, under: string): Promise<Daemon> => {
   const opened = running(made.composed)
   return { under, socket: opened.socket, app: new TextDecoder().decode(await realWorld().files.read(opened.credential)), program: made.program, stop: () => made.runtime.dispose() }
 }
 
-const daemonOf = async (made: Awaited<ReturnType<typeof composedAs>>, under: string): Promise<Daemon> => {
+const daemonOf = async (made: Awaited<ReturnType<typeof composedWith>>, under: string): Promise<Daemon> => {
   const daemon = await socketOf(made, under)
   if (made.machine.kind === "dialing") await programmed(daemon)
   return daemon
@@ -2462,9 +2465,10 @@ describe("the composed daemon and the machines Home links", () => {
     const far = farStandIn()
     const told: ThisMachine = { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: far.reach } }
     const reports: string[] = []
-    const first = await daemonOf(await composedAs(told, under, reports), under)
+    const made = await composedAs(told, under, reports)
+    const first = await daemonOf(made, under)
     const written = await rpc(first, "settings.writeHere", first.app, { id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
-    const links = await until(async () => await rpcAnswer(first, "machines.links", first.app, {}), (seen) => seen[0]?.link.kind === "connected")
+    const links = await leapedUntil(made.clock, async () => await rpcAnswer(first, "machines.links", first.app, {}), (seen) => seen[0]?.link.kind === "connected")
     const bad = await rpc(first, "settings.writeHere", first.app, { id: "machines.linked", path: [], value: { local: "home-host" } })
     const listed = listedOf((await rpc(first, "settings.listHere", first.app, {})).body).find(([id]) => id === "machines.linked")
     const reload = await rpc(first, "machines.press", first.app, { machine: "devbox", verb: "reload" })
@@ -3707,11 +3711,11 @@ describe("devbox judges a Tendy it hosts by its own record, and Home shows it as
     await pair.home.stop()
     const lied = [await onFar(pair, "tendies.takeRole", { tendy: far, role: "fixer" }), await onFar(pair, "tendies.rename", { tendy: far, name: "Thistle" })]
     const nowhere: ThisMachine = { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => socketPipe(`${pair.home.under}/nowhere.sock`) } }
-    const unreached = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, nowhere, pair.home.under, [], realWorld().clock), pair.home.under)
+    const unreached = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, nowhere, pair.home.under, [], pair.clock), pair.home.under)
     const before = await lineOn(unreached, far)
     await unreached.stop()
-    const reached = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, pair.told, pair.home.under, pair.reports, realWorld().clock), pair.home.under)
-    const after = await until(() => lineOn(reached, far), (seen) => seen?.name === "Thistle")
+    const reached = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, pair.told, pair.home.under, pair.reports, pair.clock), pair.home.under)
+    const after = await leapedUntil(pair.clock, () => lineOn(reached, far), (seen) => seen?.name === "Thistle")
     await reached.stop()
     await pair.stopFar()
     expect(lied).toEqual(["done", "done"])
@@ -4155,10 +4159,11 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     const under = await scratch()
     const far = farStandIn()
     const reports: string[] = []
-    const home = await daemonOf(await composedAs({ kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: far.reach } }, under, reports), under)
+    const made = await composedAs({ kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: far.reach } }, under, reports)
+    const home = await daemonOf(made, under)
     const root = await homeOf(home)
     await rpc(home, "settings.writeHere", home.app, { id: "machines.linked", path: [], value: { devbox: "devbox-host" } })
-    await until(() => linkKind(home), (kind) => kind === "connected")
+    await leapedUntil(made.clock, () => linkKind(home), (kind) => kind === "connected")
     const hosted = await startBuilder(home)
     const up = far.upward()!
     const letter = { to: hosted, from: "Tend", body: "let me in", key: "k-1", about: { kind: "nothing" } }
@@ -4231,7 +4236,7 @@ describe("with the link down, a change waits in the router's list, which the app
     const unknown = await rpc(pair.home, "waiting.drop", pair.home.app, { id: waitsOf(said.body)!.id })
     const listed = await waitingOn(pair.home)
     pair.mend()
-    await until(() => linkKind(pair.home), (kind) => kind === "connected")
+    await leapedUntil(pair.clock, () => linkKind(pair.home), (kind) => kind === "connected")
     await rpc(pair.home, "tendies.say", pair.home.app, { tendy: far, words: "words said after", id: sayOf("words said after"), goes: "now", files: [] })
     await leapedUntil(pair.clock, async () => heardOn(pair.far(), "words said after"), (count) => count > 0)
     const takenBack = heardOn(pair.far(), "words the person took back")
@@ -4466,7 +4471,7 @@ describe("a Tendy on devbox keeps its board, its pages, its asks and its comment
     const cut = [regionsOn(cutData, far), cutData.pages.map((one) => one.page), errorOf(await pageAt(pair.home, far)).kind]
     await pair.home.stop()
     const nowhere: ThisMachine = { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => socketPipe(`${pair.home.under}/nowhere.sock`) } }
-    const reopened = await daemonOf(await composedWith(code, BUILT, FAKE_REPO, nowhere, pair.home.under, [], realWorld().clock), pair.home.under)
+    const reopened = await daemonOf(await composedWith(code, BUILT, FAKE_REPO, nowhere, pair.home.under, [], pair.clock), pair.home.under)
     const againData = (await firstData(reopened)).data
     const again = [regionsOn(againData, far), againData.pages.map((one) => one.page), errorOf(await pageAt(reopened, far)).kind]
     await reopened.stop()
@@ -5097,7 +5102,7 @@ const keeperCode = async (): Promise<string> => {
 
 const GIT_REPOS: RepoOf = (world, under) => gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]])
 
-const keeperPair = async (): Promise<Pair> => linkedPairOn(await keeperCode(), (under) => realBuild(`${under}/builds`, SDK), GIT_REPOS, "yolo", "dialing")
+const keeperPair = async (): Promise<Severable> => linkedPairOn(await keeperCode(), (under) => realBuild(`${under}/builds`, SDK), GIT_REPOS, "yolo", "dialing")
 
 const startKeeper = async (pair: Pair, parent: TendyId): Promise<Answer> => await rpcAnswer(pair.home, "tendies.start", pair.home.app, { name: null, role: "keeper", parent, brief: "", machine: "devbox", route: null })
 
@@ -5212,7 +5217,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     return code
   }
 
-  type Kept = { readonly pair: Pair; readonly code: string; readonly home: TendyId; readonly keeper: TendyId; readonly name: string }
+  type Kept = { readonly pair: Severable; readonly code: string; readonly home: TendyId; readonly keeper: TendyId; readonly name: string }
 
   const archivedOn = async (daemon: Daemon): Promise<readonly ArchivedLine[]> => await rpcAnswer(daemon, "tendies.archived", daemon.app, {})
 
@@ -5246,7 +5251,7 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
   const reopenedHome = async (kept: Kept): Promise<Daemon> => {
     await kept.pair.home.stop()
     const nowhere: ThisMachine = { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => socketPipe(`${kept.pair.home.under}/nowhere.sock`) } }
-    return daemonOf(await composedWith(kept.code, (under) => realBuild(`${under}/builds`, SDK), GIT_REPOS, nowhere, kept.pair.home.under, kept.pair.reports, realWorld().clock), kept.pair.home.under)
+    return daemonOf(await composedWith(kept.code, (under) => realBuild(`${under}/builds`, SDK), GIT_REPOS, nowhere, kept.pair.home.under, kept.pair.reports, kept.pair.clock), kept.pair.home.under)
   }
 
   test("ended through Home, it is in Home's archive with its role and the garden it grew in, as devbox lists it, also with the link cut and after Home is reopened on the same folder, where it still reads as ended", async () => {
@@ -10141,7 +10146,7 @@ describe("a machine's accounts and its own settings are answered by that machine
     const addAway = await rpc(pair.home, "accounts.add", pair.home.app, { machine: "devbox", program: "stand-in-devbox", name: "work" })
     const settingsAway = await rpc(pair.home, "settings.listOn", pair.home.app, { machine: "devbox" })
     pair.mend()
-    const listed = await until(() => accountsOn(pair.home, "devbox"), (body) => Array.isArray(body))
+    const listed = await leapedUntil(pair.clock, () => accountsOn(pair.home, "devbox"), (body) => Array.isArray(body))
     await pair.stop()
     expect([written, onDevbox, throughHome, onHome]).toEqual([{ kind: "done", done: { written: "mcpProxy.servers" } }, ["mcpProxy.servers", [NOTES_SERVER([])], true], ["mcpProxy.servers", [NOTES_SERVER([])], true], ["mcpProxy.servers", [], false]])
     const words = (body: Json): string => JSON.stringify(body)
