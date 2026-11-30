@@ -17,7 +17,12 @@ const scrollerOf = (element: HTMLElement): HTMLElement | null => {
   return ["auto", "scroll"].includes(getComputedStyle(above).overflowY) ? above : scrollerOf(above)
 }
 
-export const millisecondsOf = (written: string): number => parseFloat(written)
+const MS_IN_A_SECOND = 1000
+
+export const millisecondsOf = (written: string): number => {
+  const said = written.trim()
+  return said.endsWith("ms") ? parseFloat(said) : parseFloat(said) * MS_IN_A_SECOND
+}
 
 export const browserScroll: Scroll = {
   anchor: (log) => {
