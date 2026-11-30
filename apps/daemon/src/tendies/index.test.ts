@@ -1658,7 +1658,7 @@ describe("what hosts a Tendy is read whole", () => {
     await b.stop()
     expect(before).toEqual({
       kind: "hosting",
-      hosting: { displayName: nameIn(b, tendy), alive: true, role: BUILDER, pinned: null, ladders: [SOLO.name], worktree: false, runsOn: { program: STAND_IN, model: null, effort: null }, programs: [{ name: STAND_IN, kind: "claude-code", shown: "Claude Code" }], facts: [], limit: null, can: { steer: true, compact: false }, commands: [], widgets: [], interrupted: false },
+      hosting: { displayName: nameIn(b, tendy), alive: true, role: BUILDER, pinned: null, ladders: [SOLO.name], worktree: false, runsOn: { program: STAND_IN, model: null, effort: null }, programs: [{ name: STAND_IN, kind: "claude-code", shown: "stand-in" }], facts: [], limit: null, can: { steer: true, compact: false }, commands: [], widgets: [], interrupted: false },
     })
     expect(after.kind === "hosting" && after.hosting.pinned).toEqual({ kind: "ladder", ladder: LadderName.spelled("solo") })
     expect(resting.kind === "hosting" && [resting.hosting.displayName, resting.hosting.role, resting.hosting.alive, resting.hosting.runsOn]).toEqual(["Tendy", GARDENER, false, { program: STAND_IN, model: null, effort: null }])

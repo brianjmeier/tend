@@ -1294,7 +1294,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     expect([routes, resumed]).toEqual([[FIRST, SECOND], "continue"])
     expect(rows.slice(-2)).toEqual([{ kind: "person", words: "and the tests", id: sayOf("and the tests"), files: [], how: { kind: "typed" } }, { kind: "agent", words: "tests pass", ended: { kind: "whole" } }])
     expect(rows.filter((row) => row.kind === "switched").map((row) => (row.kind === "switched" ? row.caveats.join(" ") : ""))).toEqual([
-      "Tend moved this conversation from stand-in on the account first to stand-in on the account second: stand-in on the account first is spent.",
+      "Tend moved this conversation from Claude Code on the account first to Claude Code on the account second: Claude Code on the account first is spent.",
     ])
   })
 
@@ -1307,7 +1307,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     const freed = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body
     await daemon.stop()
     expect([(moved as { limit: Json }).limit, (freed as { limit: Json }).limit]).toEqual([
-      { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + RESET_MS), reason: null, then: { kind: "moved", to: "stand-in (the program's own choice)" } },
+      { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + RESET_MS), reason: null, then: { kind: "moved", to: "Claude Code (the program's own choice)" } },
       null,
     ])
   })
@@ -1322,7 +1322,7 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     await daemon.stop()
     expect(routes).toEqual([FIRST, SECOND, FIRST])
     expect(rows.slice(-3).map((row) => (row.kind === "switched" ? row.caveats.join(" ") : row))).toEqual([
-      "Tend moved this conversation from stand-in on the account second to stand-in on the account first: stand-in on the account first is free again.",
+      "Tend moved this conversation from Claude Code on the account second to Claude Code on the account first: Claude Code on the account first is free again.",
       { kind: "person", words: "and the tests", id: sayOf("and the tests"), files: [], how: { kind: "typed" } },
       { kind: "agent", words: "tests pass on first", ended: { kind: "whole" } },
     ])
@@ -1508,7 +1508,7 @@ describe("what may be picked is read from the daemon that would run the Tendy", 
     const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "models.ladders", path: [], value: asksOpus })
     const start = await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: home, brief: "", machine: "local", route: null })
     await daemon.stop()
-    expect([kindOfBody(written.body), (start.body as { refusal: { why: string } }).refusal.why]).toEqual(["done", 'No card of the Accounts map stand-in serves Opus X, the model the Models map stand-in asks for, so the role builder cannot start. Tick Opus X under "Models served…" on the card stand-in · The machine\'s own sign-in, or change the Models map, under Fallbacks.'])
+    expect([kindOfBody(written.body), (start.body as { refusal: { why: string } }).refusal.why]).toEqual(["done", 'No card of the Accounts map stand-in serves Opus X, the model the Models map stand-in asks for, so the role builder cannot start. Tick Opus X under "Models served…" on the card Claude Code · The machine\'s own sign-in, or change the Models map, under Fallbacks.'])
   })
 })
 
@@ -1645,12 +1645,12 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     const home = await rpc(daemon, "tendies.hosting", daemon.app, { tendy: await homeOf(daemon) })
     const name = await nameOn(daemon, tendy)
     await daemon.stop()
-    expect(started.body).toMatchObject({ alive: true, pinned: null, runsOn: { model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code" }, { name: "stand-in-devbox", kind: "claude-code" }] })
+    expect(started.body).toMatchObject({ alive: true, pinned: null, runsOn: { model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }] })
     expect(hosting).toEqual({
       status: 200,
-      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", model: "opus-x", effort: "high" }, programs: [{ name: "stand-in", kind: "claude-code" }, { name: "stand-in-devbox", kind: "claude-code" }], can: { steer: false, compact: false }, commands: [], widgets: [], interrupted: false, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "stand-in opus-x" } } },
+      body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", model: "opus-x", effort: "high" }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }], can: { steer: false, compact: false }, commands: [], widgets: [], interrupted: false, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "Claude Code opus-x" } } },
     })
-    expect(home.body).toMatchObject({ displayName: "Tendy", role: GARDENER, alive: false, runsOn: { program: "stand-in", model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code" }, { name: "stand-in-devbox", kind: "claude-code" }] })
+    expect(home.body).toMatchObject({ displayName: "Tendy", role: GARDENER, alive: false, runsOn: { program: "stand-in", model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }] })
   })
 
   test("tendies.hosting lists the garden's programs by name and kind as its programs setting keeps them now, for each of the four adapters", async () => {
