@@ -1029,7 +1029,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const servedBoth: Readonly<Record<string, Procedure>> = {
     [FAR_LIVE]: farLive(liveHere),
     [FAR_HOME]: async (_by, input) => ({ kind: "answered", value: await moves.take(input) }),
-    [FAR_HOME_BACK]: async (_by, input) => ({ kind: "answered", value: await moves.callBack(input) }),
+    [FAR_HOME_BACK]: async (_by, input, _signal, from) => ({ kind: "answered", value: await moves.callBack(input, from) }),
     [FAR_LISTED]: async (_by, _input, _signal, from) => {
       const listed = listedAt()
       const entries = new Map(roster.roster().entries.map((entry) => [entry.id, entry]))

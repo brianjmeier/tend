@@ -85,7 +85,7 @@ export type HomeMoves = {
   move(to: string, signal: AbortSignal): Promise<Answer>
   take(input: Json): Promise<Json>
   stop(choice: MoveChoice, signal: AbortSignal): Promise<Answer>
-  callBack(input: Json): Promise<Json>
+  callBack(input: Json, sender: MachineId): Promise<Json>
   follow(connected: (heard: () => void, signal: AbortSignal) => void, signal: AbortSignal): Promise<void>
 }
 
@@ -334,10 +334,11 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     return refused("invalid", now === null ? HOME_NOT_MOVING : homeNotMovingWords(now))
   }
 
-  const callBack = async (input: Json): Promise<Json> => {
+  const callBack = async (input: Json, sender: MachineId): Promise<Json> => {
     const read = decodeWith(callBackCodec, input)
     if (read.kind === "refused") throw new Error(`what was sent does not read: ${read.why}`)
     const { from, message } = read.value
+    if (from !== sender) throw new Error(`what ${sender} sent names ${from} as its sender`)
     const result = await roster.homeStep({ kind: "received", from, message }, null, keysOf)
     if (result.kind === "stepped" && result.stepped.effect === "dropped" && result.tendy !== null) options.asks()?.gave(result.tendy)
     return (result.kind === "refused" ? result.reply : result.stepped.reply) ?? { home: message.home, said: NONE_HELD }
