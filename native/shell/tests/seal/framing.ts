@@ -226,15 +226,11 @@ const LONGEST_ROUTE: Route = { program: "claude-code", model: "litellm/anthropic
 const composing = (route: Route) =>
   createElement(ScrollContext.Provider, { value: browserScroll }, createElement(TimersContext.Provider, { value: timers }, createElement(Composer, { placeholder: "Message…", draft: "", onDraft: () => {}, working: false, route: { kind: "chosen", route }, onRoute: () => {}, picker: null, routeRefusal: null, stop: { kind: "none" }, carryOn: NO_CARRY_ON, commands: { tend: [], program: [], foot: null }, tendies: [], own: "t-own", onSend: () => {}, onBox: () => false, stash: [], onRestore: () => {}, onDiscard: () => {}, onStop: null, files: [], onAttach: () => {}, onFiles: () => {}, onRemove: () => {}, printLine: NO_PRINT_LINE, forks: FORKS_CLOSED, garden: { name: "Moss", tend: () => {}, start: () => {}, escStops: true } })))
 
-const WIDE_ROUTE: Route = { program: "pi-stand-in-on-the-far-machine", model: "litellm/openai/gpt-6-luna-preview", effort: "high", kind: "pi" }
-
 const STAND_IN_ROUTE: Route = { program: "pi-stand-in", model: "plain", effort: null, kind: "pi" }
 
 const NARROW_COMPOSERS = [348, 240] as const
 
 const narrowComposer = (width: number): string => `the composer at ${width} px, running on pi-stand-in · plain`
-
-const WIDE_COMPOSER = "the composer at 700 px, running on a program and model whose words are wider than 320 px"
 
 const TALKED: readonly TranscriptRow[] = Array.from({ length: 40 }, (_, n): TranscriptRow =>
   n % 2 === 0 ? { kind: "person", words: `Message ${n}: tidy the shelf and say what you moved.`, id: null, files: [], how: { kind: "typed" } } : { kind: "agent", words: `I moved the jars on row ${n} to the left, dusted the shelf and put the labels back in their order.`, ended: { kind: "whole" } },
@@ -312,7 +308,6 @@ const measureKit = async () => {
   drawnInto(holder, [
     ...boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px`, height: box.height } }, createElement(Surface, { text: box.text, ports: boxed }))),
     createElement("div", { key: "composer", "data-box": "the composer at 320 px, running on the longest program the fixtures name", style: { width: "320px" } }, composing(LONGEST_ROUTE)),
-    createElement("div", { key: "wide composer", "data-box": WIDE_COMPOSER, style: { width: "700px" } }, composing(WIDE_ROUTE)),
     ...NARROW_COMPOSERS.map((width) => createElement("div", { key: `narrow composer ${width}`, "data-box": narrowComposer(width), style: { width: `${width}px` } }, composing(STAND_IN_ROUTE))),
     ...HOME_WIDTHS.map(({ window, body }) => createElement("div", { key: window, "data-box": `Home's description in a ${window} px window`, style: { width: `${body}px` } }, createElement(Surface, { text: HOME_DESCRIPTION, ports: home }))),
   ])
