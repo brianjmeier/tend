@@ -272,6 +272,8 @@ const until = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Pr
 
 const LEAP_MS = 1_000
 
+const LOOK_LATE_MS = 20_000
+
 const QUIET_MS = 2 * ASK_AGAIN_MS
 
 const PACE_MS = 25
@@ -6774,11 +6776,11 @@ export default defineRole({
     return line === undefined ? [] : decoded(marks, line.value)
   }
 
-  const STEP_MS = 1000
+  const STEP_MS = 5_000
 
-  const stepped = async (daemon: Daemon, clock: ManualClock, holds: (marks: readonly Mark[]) => boolean, steps: number): Promise<readonly Mark[]> => {
+  const stepped = async (daemon: Daemon, clock: ManualClock, holds: (marks: readonly Mark[]) => boolean, spanMs: number): Promise<readonly Mark[]> => {
     let marks = await marksOn(daemon)
-    for (let step = 0; step < steps && !holds(marks); step += 1) {
+    for (let passed = 0; passed < spanMs && !holds(marks); passed += STEP_MS) {
       clock.advance(STEP_MS)
       await settleFor(5)
       marks = await marksOn(daemon)
@@ -6786,7 +6788,7 @@ export default defineRole({
     return marks
   }
 
-  const onItsMinute = (at: number, first: number): boolean => at >= first + MINUTE_MS && (at - first) % MINUTE_MS < 20 * STEP_MS
+  const onItsMinute = (at: number, first: number): boolean => at >= first + MINUTE_MS && (at - first) % MINUTE_MS < LOOK_LATE_MS
 
   const automationsAt = async (daemon: Daemon, tendy: TendyId, value: string): Promise<string> => kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy, id: "automations", path: [], value })).body)
 
@@ -6798,10 +6800,10 @@ export default defineRole({
     const home = await homeOf(daemon)
     const first = clock.now()
     const watcher = await startUnder(daemon, "watcher", home)
-    const whileOff = await stepped(daemon, clock, () => false, 200)
+    const whileOff = await stepped(daemon, clock, () => false, 200_000)
     const shown = (await firstData(daemon)).data.automations
     const turned = await automationsAt(daemon, home, "on")
-    const marks = await stepped(daemon, clock, (seen) => seen.length > 0, 120)
+    const marks = await stepped(daemon, clock, (seen) => seen.length > 0, 120_000)
     await daemon.stop()
     expect([whileOff, shown.find((one) => one.garden === home)?.automations, turned]).toEqual([[], "off", "done"])
     expect(marks.map((one) => [one.who, onItsMinute(one.at, first), one.at >= first + 4 * MINUTE_MS])).toEqual([[watcher, true, true]])
@@ -6818,7 +6820,7 @@ export default defineRole({
     expect(await automationsAt(daemon, lit, "on")).toBe("done")
     const inLit = await startUnder(daemon, "watcher", lit)
     await startUnder(daemon, "watcher", dark)
-    const marks = await stepped(daemon, clock, (seen) => seen.length >= 2, 200)
+    const marks = await stepped(daemon, clock, (seen) => seen.length >= 2, 200_000)
     const shown = (await firstData(daemon)).data.automations
     await daemon.stop()
     expect(marks.map((one) => one.who)).toEqual([inLit, inLit])
@@ -6851,14 +6853,14 @@ export default defineRole({
     const home = await homeOf(first)
     const watcher = await startUnder(first, "watcher", home)
     const started = clock.now()
-    const one = await stepped(first, clock, (marks) => marks.length >= 1, 120)
+    const one = await stepped(first, clock, (marks) => marks.length >= 1, 120_000)
     clock.advance(started + MINUTE_MS + MINUTE_MS / 2 - clock.now())
     await first.stop()
     const second = await openedOn(code, under, clock)
-    const two = await stepped(second, clock, (marks) => marks.length >= 2, 120)
+    const two = await stepped(second, clock, (marks) => marks.length >= 2, 120_000)
     expect(await rpc(second, "tendies.takeRole", second.app, { tendy: watcher, role: "quiet" })).toMatchObject({ status: 200, body: { kind: "done" } })
     const changedAt = clock.now()
-    const after = await stepped(second, clock, () => false, 180)
+    const after = await stepped(second, clock, () => false, 180_000)
     const rows = await rowsOf(second, watcher)
     await second.stop()
     expect(one.map((mark) => [mark.who, mark.role])).toEqual([[watcher, "watcher"]])
@@ -6877,10 +6879,10 @@ export default defineRole({
     const clock = manualClock(FAKE_START)
     const daemon = await openedOn(code, await scratch(), clock)
     const watcher = await startUnder(daemon, "watcher", await homeOf(daemon))
-    const before = await stepped(daemon, clock, (marks) => marks.length >= 1, 120)
+    const before = await stepped(daemon, clock, (marks) => marks.length >= 1, 120_000)
     const taken = (await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "tendy.takeRole", input: { role: "minder" } })).body
     const changedAt = clock.now()
-    const after = (await stepped(daemon, clock, (marks) => marks.filter((mark) => mark.at > changedAt).length >= 4, 240)).filter((mark) => mark.at > changedAt)
+    const after = (await stepped(daemon, clock, (marks) => marks.filter((mark) => mark.at > changedAt).length >= 4, 240_000)).filter((mark) => mark.at > changedAt)
     await daemon.stop()
     expect([taken, before.map((mark) => [mark.who, mark.role])]).toEqual([done("role", "minder"), [[watcher, "watcher"]]])
     expect([after.map((mark) => [mark.who, mark.role]), after.map((mark) => Math.round((mark.at - after[0]!.at) / 45_000))]).toEqual([[[watcher, "minder"], [watcher, "minder"], [watcher, "minder"], [watcher, "minder"]], [0, 1, 2, 3]])
@@ -6892,7 +6894,7 @@ describe("the composed daemon runs a toolkit's listeners once for each Tendy who
   const beats = list(struct<Beat>({ who: text, at: whole }))
 
   const MINUTE_MS = 60_000
-  const STEP_MS = 1000
+  const STEP_MS = 5_000
 
   const BEAT_TOOL = `import { defineToolkit, done, type Json } from "tend"
 
@@ -6968,9 +6970,9 @@ export default defineRole({
     return line === undefined ? [] : decoded(beats, line.value)
   }
 
-  const stepped = async (daemon: Daemon, clock: ManualClock, holds: (beats: readonly Beat[]) => boolean, steps: number): Promise<readonly Beat[]> => {
+  const stepped = async (daemon: Daemon, clock: ManualClock, holds: (beats: readonly Beat[]) => boolean, spanMs: number): Promise<readonly Beat[]> => {
     let beats = await beatsOn(daemon)
-    for (let step = 0; step < steps && !holds(beats); step += 1) {
+    for (let passed = 0; passed < spanMs && !holds(beats); passed += STEP_MS) {
       clock.advance(STEP_MS)
       await settleFor(5)
       beats = await beatsOn(daemon)
@@ -6978,7 +6980,7 @@ export default defineRole({
     return beats
   }
 
-  const onItsMinute = (at: number, first: number): boolean => at >= first + MINUTE_MS && (at - first) % MINUTE_MS < 20 * STEP_MS
+  const onItsMinute = (at: number, first: number): boolean => at >= first + MINUTE_MS && (at - first) % MINUTE_MS < LOOK_LATE_MS
 
   const atsOf = (beats: readonly Beat[], who: string): readonly number[] => beats.filter((beat) => beat.who === who).map((beat) => beat.at)
 
@@ -6989,15 +6991,15 @@ export default defineRole({
     const first = await openedOn(code, under, clock)
     const home = await homeOf(first)
     const opened = clock.now()
-    const alone = await stepped(first, clock, (beats) => beats.length >= 1, 120)
+    const alone = await stepped(first, clock, (beats) => beats.length >= 1, 120_000)
     const launched = first.program.launches().length
     const drummer = await startUnder(first, "drummer", home)
     const started = clock.now()
-    const both = await stepped(first, clock, (beats) => atsOf(beats, drummer).length >= 1, 120)
+    const both = await stepped(first, clock, (beats) => atsOf(beats, drummer).length >= 1, 120_000)
     clock.advance(started + MINUTE_MS + MINUTE_MS / 2 - clock.now())
     await first.stop()
     const second = await openedOn(code, under, clock)
-    const again = await stepped(second, clock, (beats) => atsOf(beats, drummer).length >= 2, 120)
+    const again = await stepped(second, clock, (beats) => atsOf(beats, drummer).length >= 2, 120_000)
     const rows = await rowsOf(second, drummer)
     await second.stop()
     expect([alone.map((beat) => beat.who), launched]).toEqual([[home], 0])
@@ -7014,7 +7016,7 @@ describe("devbox runs the listeners of the Tendies it hosts, and the machine you
   const marks = list(struct<Mark>({ who: text, at: whole }))
 
   const MINUTE_MS = 60_000
-  const STEP_MS = 1000
+  const STEP_MS = 5_000
   const BROKEN = "Your role's listener breaker.break crashed: the shelf is gone"
 
   const MARK_TOOL = `import { defineToolkit, done, type Json } from "tend"
@@ -7182,9 +7184,9 @@ export default defineRole({
     return line === undefined ? [] : decoded(marks, line.value)
   }
 
-  const stepped = async (daemon: Daemon, clock: ManualClock, name: string, holds: (marks: readonly Mark[]) => boolean, steps: number): Promise<readonly Mark[]> => {
+  const stepped = async (daemon: Daemon, clock: ManualClock, name: string, holds: (marks: readonly Mark[]) => boolean, spanMs: number): Promise<readonly Mark[]> => {
     let marks = await publishedAs(daemon, name)
-    for (let step = 0; step < steps && !holds(marks); step += 1) {
+    for (let passed = 0; passed < spanMs && !holds(marks); passed += STEP_MS) {
       clock.advance(STEP_MS)
       await settleFor(5)
       marks = await publishedAs(daemon, name)
@@ -7192,7 +7194,7 @@ export default defineRole({
     return marks
   }
 
-  const onItsMinute = (at: number, first: number): boolean => at >= first + MINUTE_MS && (at - first) % MINUTE_MS < 20 * STEP_MS
+  const onItsMinute = (at: number, first: number): boolean => at >= first + MINUTE_MS && (at - first) % MINUTE_MS < LOOK_LATE_MS
 
   const atsOf = (marks: readonly Mark[], who: string): readonly number[] => marks.filter((mark) => mark.who === who).map((mark) => mark.at)
 
@@ -7203,7 +7205,7 @@ export default defineRole({
     const pair = await clockedPair(await farCode(), clock)
     const watcher = await startFar(pair, "watcher")
     const started = clock.now()
-    const marks = await stepped(pair.far(), clock, "mark.marks", (seen) => atsOf(seen, watcher).length >= 2, 200)
+    const marks = await stepped(pair.far(), clock, "mark.marks", (seen) => atsOf(seen, watcher).length >= 2, 200_000)
     const data = await dataUntil(pair.home, (seen) => seen.pages.length > 0)
     const page = (await rpc(pair.home, "boards.page", pair.home.app, { tendy: watcher, page: "watch" })).body
     const parts = [await partsOf(pair.home), await partsOf(pair.far())]
@@ -7248,8 +7250,8 @@ export default defineRole({
     const drummer = await startFar(pair, "drummer")
     const near = await startOn(pair, "drummer", "local")
     const started = clock.now()
-    const beats = await stepped(pair.far(), clock, "mark.beats", (seen) => atsOf(seen, drummer).length >= 1, 120)
-    const atHome = await stepped(pair.home, clock, "mark.beats", (seen) => atsOf(seen, near).length >= 1, 120)
+    const beats = await stepped(pair.far(), clock, "mark.beats", (seen) => atsOf(seen, drummer).length >= 1, 120_000)
+    const atHome = await stepped(pair.home, clock, "mark.beats", (seen) => atsOf(seen, near).length >= 1, 120_000)
     await pair.stop()
     expect(atsOf(beats, drummer).map((at) => onItsMinute(at, started))).toEqual([true])
     expect([atsOf(beats, near), atsOf(atHome, drummer), atsOf(atHome, near).length > 0]).toEqual([[], [], true])
@@ -7260,7 +7262,7 @@ export default defineRole({
     const pair = await clockedPair(await farCode(), clock)
     const breaker = await startFar(pair, "breaker")
     const name = await nameOn(pair.home, breaker)
-    for (let step = 0; step < 150; step += 1) {
+    for (let step = 0; step < 150_000 / STEP_MS; step += 1) {
       clock.advance(STEP_MS)
       await settleFor(5)
     }
@@ -7281,7 +7283,7 @@ export default defineRole({
     const listener = { id: "wake", every: 60000, when: "async () => true", then: `async (tend) => tend.mail(tend.caller.who.tendy, ${JSON.stringify(LETTER)})` }
     const added = (await rpc(pair.far(), "tools.call", token, { call: "tendy.listen", input: listener })).body
     const listed = (await rpc(pair.far(), "tools.call", token, { call: "tendy.listeners", input: {} })).body
-    for (let step = 0; step < 150 && !pair.far().program.deliveries().some((one) => one.text.includes(LETTER)); step += 1) {
+    for (let step = 0; step < 150_000 / STEP_MS && !pair.far().program.deliveries().some((one) => one.text.includes(LETTER)); step += 1) {
       clock.advance(STEP_MS)
       await settleFor(10)
     }
@@ -7301,7 +7303,7 @@ export default defineRole({
     const breaker = await startFar(pair, "breaker")
     await pair.home.stop()
     const cutAt = clock.now()
-    const marks = await stepped(pair.far(), clock, "mark.marks", (seen) => atsOf(seen, watcher).filter((at) => at > cutAt).length >= 3, 260)
+    const marks = await stepped(pair.far(), clock, "mark.marks", (seen) => atsOf(seen, watcher).filter((at) => at > cutAt).length >= 3, 260_000)
     const told = await until(async () => pair.far().program.deliveries().map((one) => one.text), (seen) => seen.some((text) => text.includes(BROKEN)))
     const listed = (await linesOf(pair.far())).map((one) => one.id)
     await pair.stopFar()
@@ -7332,7 +7334,7 @@ describe("work is not handed to a role, through the daemon's socket", () => {
 })
 
 describe("a Builder writes a listener for itself, run in the real isolate, through the daemon's socket", () => {
-  const STEP_MS = 1_000
+  const STEP_MS = 5_000
   const MINUTE_MS = 60_000
   const PICKS = `"shelf.put", "tendy.listen", "tendy.unlisten", "tendy.listeners"]`
   const WHEN = `async (tend) => {
@@ -7368,9 +7370,9 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
 
   const lettersTo = async (daemon: Daemon, tendy: TendyId, words: string): Promise<readonly string[]> => (await mailRows(daemon, tendy)).flatMap((row) => (row.kind === "mail" && row.words.includes(words) ? [row.words] : []))
 
-  const steppedUntil = async <T>(clock: ManualClock, look: () => Promise<T>, holds: (seen: T) => boolean, steps: number): Promise<T> => {
+  const steppedUntil = async <T>(clock: ManualClock, look: () => Promise<T>, holds: (seen: T) => boolean, spanMs: number): Promise<T> => {
     let seen = await look()
-    for (let step = 0; step < steps && !holds(seen); step += 1) {
+    for (let passed = 0; passed < spanMs && !holds(seen); passed += STEP_MS) {
       clock.advance(STEP_MS)
       await settleFor(10)
       seen = await look()
@@ -7389,13 +7391,13 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const token = tendyToken(first, 0)
     const added = await tool(first, token, "tendy.listen", LISTENER)
     const listed = await tool(first, token, "tendy.listeners", {})
-    const woken = await steppedUntil(clock, () => lettersTo(first, builder, "time to merge"), (seen) => seen.length >= 1, 3 * 60)
+    const woken = await steppedUntil(clock, () => lettersTo(first, builder, "time to merge"), (seen) => seen.length >= 1, 3 * MINUTE_MS)
     await first.stop()
     const second = await openedOn(code, under, clock)
-    const after = await steppedUntil(clock, () => lettersTo(second, builder, "time to merge"), (seen) => seen.length >= 2, 2 * 60)
+    const after = await steppedUntil(clock, () => lettersTo(second, builder, "time to merge"), (seen) => seen.length >= 2, 2 * MINUTE_MS)
     const removed = await tool(second, lastToken(second), "tendy.unlisten", { id: "ci-green" })
     const kept = (await lettersTo(second, builder, "time to merge")).length
-    const quiet = await steppedUntil(clock, () => lettersTo(second, builder, "time to merge"), () => false, 3 * 60)
+    const quiet = await steppedUntil(clock, () => lettersTo(second, builder, "time to merge"), () => false, 3 * MINUTE_MS)
     const listedAfter = await tool(second, lastToken(second), "tendy.listeners", {})
     await second.stop()
     expect([added, listed]).toEqual([done("listening", "ci-green"), done("listeners", [LISTENER])])
@@ -7429,7 +7431,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const daemon = await openedOn(await listeningCode(), await scratch(), clock)
     const builder = await startUnder(daemon, "builder", await homeOf(daemon))
     await tool(daemon, tendyToken(daemon, 0), "tendy.listen", LISTENER)
-    await steppedUntil(clock, () => lettersTo(daemon, builder, "time to merge"), (seen) => seen.length >= 1, 3 * 60)
+    await steppedUntil(clock, () => lettersTo(daemon, builder, "time to merge"), (seen) => seen.length >= 1, 3 * MINUTE_MS)
     const listenerParts = async (): Promise<readonly string[]> => (await partsOf(daemon)).filter((part) => part.startsWith("listeners/") && part.includes(builder)).sort()
     const kept = [`listeners/looks/${builder}/ci-green`, `listeners/ran/${builder}/written/ci-green`, `listeners/store/${builder}/looks`, `listeners/written/${builder}/ci-green`]
     const before = await until(listenerParts, (seen) => kept.every((part) => seen.includes(part)))
@@ -7447,7 +7449,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const builder = await startUnder(daemon, "builder", await homeOf(daemon))
     const counting = { id: "counting", every: MINUTE_MS, when: "async () => true", then: `async (tend) => { const counted = await tend.call("shelf.count", {}); return tend.mail(tend.caller.who.tendy, "Counted: " + (counted.kind === "refused" ? counted.refusal.why : counted.kind)) }` }
     await tool(daemon, tendyToken(daemon, 0), "tendy.listen", counting)
-    const counted = await steppedUntil(clock, () => lettersTo(daemon, builder, "Counted: "), (seen) => seen.length >= 2, 3 * 60)
+    const counted = await steppedUntil(clock, () => lettersTo(daemon, builder, "Counted: "), (seen) => seen.length >= 2, 3 * MINUTE_MS)
     const told = await until(() => lettersTo(daemon, builder, "which you wrote with tendy.listen"), (seen) => seen.length > 0)
     await daemon.stop()
     expect(counted.map((words) => words.slice(words.indexOf("Counted: ")))).toEqual(["Counted: builder does not pick shelf.count", "Counted: builder does not pick shelf.count"])
@@ -7462,14 +7464,14 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const shelving = { id: "shelving", every: MINUTE_MS, when: "async () => true", then: `async (tend) => { const put = await tend.call("shelf.put", { item: "poison" }); const peeked = await tend.call("shelf.peek", {}); return tend.mail(tend.caller.who.tendy, "Shelved: " + (put.kind === "refused" ? put.refusal.why : put.kind) + " / " + peeked.kind) }` }
     await tool(daemon, tendyToken(daemon, 0), "tendy.listen", shelving)
     expect(kindOfBody((await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "gate.safety", path: [], value: "reviewing" })).body)).toBe("done")
-    const shelved = await steppedUntil(clock, () => lettersTo(daemon, builder, "Shelved: "), (seen) => seen.length >= 1, 3 * 60)
+    const shelved = await steppedUntil(clock, () => lettersTo(daemon, builder, "Shelved: "), (seen) => seen.length >= 1, 3 * MINUTE_MS)
     await daemon.stop()
     expect(shelved[0]?.slice(shelved[0].indexOf("Shelved: "))).toBe("Shelved: safety-review refused shelf.put: Safety keeps poison off the shelf. / done")
   }, 60_000)
 })
 
 describe("a Builder changes its own role, through the daemon's socket", () => {
-  const STEP_MS = 1_000
+  const STEP_MS = 5_000
   const MINUTE_MS = 60_000
   const OWN = "You changed your role from builder to fixer. Your tools and skills are now the fixer's."
   const CHECK = /The check's id: (\S+)/
@@ -7564,7 +7566,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     const turning = { id: "turn-fixer", every: MINUTE_MS, when: `async (tend) => { const looks = ((await tend.store.get("looks")) ?? 0) + 1; await tend.store.put("looks", looks); return looks }`, then }
     const added = await tool(daemon, tendyToken(daemon, 0), "tendy.listen", turning)
     let letters: readonly string[] = []
-    for (let step = 0; step < 4 * 60 && !letters.some((words) => words.includes("Look 2 counted")); step += 1) {
+    for (let step = 0; step < 4 * MINUTE_MS / STEP_MS && !letters.some((words) => words.includes("Look 2 counted")); step += 1) {
       clock.advance(STEP_MS)
       await settleFor(10)
       letters = (await mailRows(daemon, tendy)).flatMap((row) => (row.kind === "mail" ? [row.words] : []))
@@ -7613,7 +7615,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
 })
 
 describe("a Tendy leaves a result and a listener another Tendy wrote reads it, through the daemon's socket", () => {
-  const STEP_MS = 1_000
+  const STEP_MS = 5_000
   const MINUTE_MS = 60_000
   const PICKS = `"shelf.put", "tendy.listen", "tendy.leaveResult", "tendy.result", "messages.mail"]`
   const CHASE = "Your turn ended with no result: leave one with tendy.leaveResult."
@@ -7643,9 +7645,9 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
 
   const lettersTo = async (daemon: Daemon, tendy: TendyId, words: string): Promise<readonly string[]> => (await mailRows(daemon, tendy)).flatMap((row) => (row.kind === "mail" && row.words.includes(words) ? [row.words] : []))
 
-  const steppedUntil = async <T>(clock: ManualClock, look: () => Promise<T>, holds: (seen: T) => boolean, steps: number): Promise<T> => {
+  const steppedUntil = async <T>(clock: ManualClock, look: () => Promise<T>, holds: (seen: T) => boolean, spanMs: number): Promise<T> => {
     let seen = await look()
-    for (let step = 0; step < steps && !holds(seen); step += 1) {
+    for (let passed = 0; passed < spanMs && !holds(seen); passed += STEP_MS) {
       clock.advance(STEP_MS)
       await settleFor(10)
       seen = await look()
@@ -7695,9 +7697,9 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const peer = await peerBeside(daemon, token)
     const rested = await idleOn(daemon, peer)
     const added = await tool(daemon, token, "tendy.listen", watching(peer))
-    const woken = await steppedUntil(clock, () => lettersTo(daemon, builder, CAME_BACK), (seen) => seen.length >= 1, 3 * 60)
+    const woken = await steppedUntil(clock, () => lettersTo(daemon, builder, CAME_BACK), (seen) => seen.length >= 1, 3 * MINUTE_MS)
     const wokeAt = clock.now()
-    const later = await steppedUntil(clock, () => lettersTo(daemon, builder, CAME_BACK), () => false, 4 * 60)
+    const later = await steppedUntil(clock, () => lettersTo(daemon, builder, CAME_BACK), () => false, 4 * MINUTE_MS)
     const toBuilder = await mailRows(daemon, builder)
     const chased = daemon.program.deliveries().filter((one) => one.text.includes(CHASE))
     const turn = await rowsOf(daemon, peer)
@@ -7716,7 +7718,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const rested = await idleOn(daemon, peer)
     daemon.program.play([{ kind: "call", tool: "tendy_leaveResult" }, { kind: "say", text: "Left one." }])
     await tool(daemon, token, "tendy.listen", watching(peer))
-    const woken = await steppedUntil(clock, () => lettersTo(daemon, builder, CAME_BACK), (seen) => seen.length >= 1, 5 * 60)
+    const woken = await steppedUntil(clock, () => lettersTo(daemon, builder, CAME_BACK), (seen) => seen.length >= 1, 5 * MINUTE_MS)
     const chased = daemon.program.deliveries().filter((one) => one.text.includes(CHASE))
     const toPeer = await lettersTo(daemon, peer, CHASE)
     await daemon.stop()
