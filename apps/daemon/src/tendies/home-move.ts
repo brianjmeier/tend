@@ -34,13 +34,13 @@ export const unlinkMovingWords = (to: string): string => `Home is moving to ${pl
 
 type TakeRefusal = HomeRefusal | "behind"
 
-type CallBack = { readonly tendy: TendyId; readonly from: string; readonly message: Message }
+type CallBack = { readonly from: string; readonly message: Message }
 
 const saidCodec = union<Said>({ holds: { generation: whole }, none: { seen: whole } })
 
-const messageCodec = union<Message>({ take: { generation: whole }, stop: { generation: whole }, hello: { said: saidCodec } })
+const messageCodec = union<Message>({ take: { home: TendyId, generation: whole }, stop: { home: TendyId, generation: whole }, hello: { home: TendyId, said: saidCodec } })
 
-const callBackCodec = struct<CallBack>({ tendy: TendyId, from: text, message: messageCodec })
+const callBackCodec = struct<CallBack>({ from: text, message: messageCodec })
 
 type SentPart = { readonly key: string; readonly value: Json }
 
@@ -238,8 +238,8 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     return { kind: "refused", why: homeUntakenWords(to) }
   }
 
-  const sentBack = async (link: Link, send: Outgoing, tendy: TendyId, signal: AbortSignal): Promise<Heard> => {
-    const input: CallBack = { tendy, from: machine, message: send.message }
+  const sentBack = async (link: Link, send: Outgoing, signal: AbortSignal): Promise<Heard> => {
+    const input: CallBack = { from: machine, message: send.message }
     const heard = await asked(link, FAR_HOME_BACK, input as unknown as Json, ASK_DEADLINE_MS, signal)
     if (heard.kind === "refused" && unservedBy(FAR_HOME_BACK, heard.why)) return send.message.kind === "stop" ? { kind: "answered", reply: { kind: "none", seen: send.message.generation }, why: null, missing: [] } : heard
     const told = send.asking !== "follow"
@@ -253,25 +253,25 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
 
   const ranOf = (ran: Ran | Refusing): Ran => (ran.told === "refused" ? NOTHING : ran)
 
-  const run = async (event: HomeEvent, about: TendyId | null, taking: HomeTaking | null, signal: AbortSignal): Promise<Ran | Refusing> => {
-    const result = await roster.homeStep(event, about, taking, keysOf)
+  const run = async (event: HomeEvent, taking: HomeTaking | null, signal: AbortSignal): Promise<Ran | Refusing> => {
+    const result = await roster.homeStep(event, taking, keysOf)
     if (result.kind === "refused") return { told: "refused", why: result.why }
     const { stepped, tendy } = result
     if (stepped.effect === "dropped" && tendy !== null) options.asks()?.gave(tendy)
-    const sent = tendy === null ? [] : await Promise.all(stepped.sends.map((send) => exchanged(send, tendy, signal)))
+    const sent = tendy === null ? [] : await Promise.all(stepped.sends.map((send) => exchanged(send, signal)))
     return [{ told: stepped.told, why: null, missing: [] }, ...sent].find((one) => one.told !== "none") ?? NOTHING
   }
 
-  const exchanged = async (send: Outgoing, tendy: TendyId, signal: AbortSignal): Promise<Ran> => {
+  const exchanged = async (send: Outgoing, signal: AbortSignal): Promise<Ran> => {
     const base = { to: send.to, asking: send.asking, message: send.message }
     const link = options.link(send.to as MachineId)
     const connected = link !== null && link.state().kind === "connected"
-    const heard: Heard = !connected ? { kind: "silent" } : send.message.kind === "take" ? await sentTake(link, send.to, send.message.generation, signal) : await sentBack(link, send, tendy, signal)
+    const heard: Heard = !connected ? { kind: "silent" } : send.message.kind === "take" ? await sentTake(link, send.to, send.message.generation, signal) : await sentBack(link, send, signal)
     if (heard.kind === "unsent") return heard.why === null ? NOTHING : { told: "waits", why: heard.why, missing: [] }
-    if (heard.kind === "silent") return ranOf(await run({ kind: "silent", ...base }, null, null, signal))
-    if (heard.kind === "refused") return { ...ranOf(await run({ kind: "refused", ...base }, null, null, signal)), why: heard.why }
+    if (heard.kind === "silent") return ranOf(await run({ kind: "silent", ...base }, null, signal))
+    if (heard.kind === "refused") return { ...ranOf(await run({ kind: "refused", ...base }, null, signal)), why: heard.why }
     if (heard.reply.kind === "holds") await options.listed(send.to as MachineId, signal)
-    const ran = ranOf(await run({ kind: "answered", ...base, reply: heard.reply }, null, null, signal))
+    const ran = ranOf(await run({ kind: "answered", ...base, reply: heard.reply }, null, signal))
     if (ran.told === "ended") return { ...ran, why: heard.why ?? homeStoppedThereWords(send.to) }
     return { ...ran, missing: heard.missing }
   }
@@ -291,7 +291,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const link = options.link(to)
     if (link === null) return { kind: "refused", refusal: refusal({ kind: "unknown", closest: closest(to, [machine, ...options.linked()]) }, homeUnlinkedWords(to)) }
     if (link.state().kind !== "connected") return refused("unreachable", homeUnansweredWords(to))
-    const ran = await serial(() => run({ kind: "press", to }, null, null, signal))
+    const ran = await serial(() => run({ kind: "press", to }, null, signal))
     if (ran.told === "refused") return refused("invalid", ran.why === "turn" ? HOME_IN_A_TURN : HOME_NOT_HERE)
     if (ran.told === "moved") return ran.missing.length === 0 ? doneAll({ moved: to }) : doneAll({ moved: to, secrets: secretsAgainWords(to, ran.missing) })
     if (ran.told === "waits") return queued(ran.why ?? homeWaitsWords(to), "delivery")
@@ -317,7 +317,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const to = moving.to
     const free = await freed(signal)
     if (!free && choice !== "keep") return refused("unreachable", stopUnansweredWords(to))
-    const work = (): Promise<Ran | Refusing> => run({ kind: choice === "ask" ? "stop" : choice }, null, null, signal)
+    const work = (): Promise<Ran | Refusing> => run({ kind: choice === "ask" ? "stop" : choice }, null, signal)
     const ran = ranOf(free ? await serial(work) : await work())
     if (ran.told === "took" || ran.told === "chooses") return doneAll({ took: to })
     if (ran.told === "stopped") return doneAll({ stopped: to })
@@ -332,8 +332,8 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
   const callBack = async (input: Json): Promise<Json> => {
     const read = decodeWith(callBackCodec, input)
     if (read.kind === "refused") throw new Error(`what was sent does not read: ${read.why}`)
-    const { tendy, from, message } = read.value
-    const result = await roster.homeStep({ kind: "received", from, message }, tendy, null, keysOf)
+    const { from, message } = read.value
+    const result = await roster.homeStep({ kind: "received", from, message }, null, keysOf)
     if (result.kind === "refused") return result.said as unknown as Json
     if (result.stepped.effect === "dropped" && result.tendy !== null) options.asks()?.gave(result.tendy)
     return result.stepped.reply as unknown as Json
@@ -341,7 +341,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
 
   const follow = async (connected: (heard: () => void, signal: AbortSignal) => void, signal: AbortSignal): Promise<void> => {
     const tryAgain = (): Promise<void> =>
-      serial(() => run({ kind: "follow", linked: options.linked() }, null, null, signal))
+      serial(() => run({ kind: "follow", linked: options.linked() }, null, signal))
         .then(() => undefined)
         .catch((error: unknown) => report("moving Home on, or telling the machines it links where Home stands", error))
     connected(() => void tryAgain(), signal)
@@ -389,8 +389,8 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const tendy = named.value
     const parts = partsOf(tendy, sent.parts)
     if (parts === null) return { kind: "refused", said: NONE_HELD, why: "unread" }
-    const event: HomeEvent = { kind: "received", from: sent.from, message: { kind: "take", generation: sent.generation } }
-    const result = await roster.homeStep(event, tendy, { sent: sent.record, parts, placed: placed(tendy, sent.files) }, keysOf)
+    const event: HomeEvent = { kind: "received", from: sent.from, message: { kind: "take", home: tendy, generation: sent.generation } }
+    const result = await roster.homeStep(event, { sent: sent.record, parts, placed: placed(tendy, sent.files) }, keysOf)
     if (result.kind === "refused") return { kind: "refused", said: result.said, why: result.why }
     const said = result.stepped.reply ?? NONE_HELD
     if (result.stepped.effect !== "took") return { kind: "refused", said, why: "behind" }

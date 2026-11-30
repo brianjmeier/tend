@@ -103,7 +103,7 @@ const applied = (world: World, at: Machine, stepped: Stepped, carried: readonly 
   return { world: { ...world, turn, chose, here: { ...world.here, [at]: stepped.here }, content: { ...world.content, [at]: content } }, sent }
 }
 
-const factsAt = (world: World, at: Machine, carried: Carried) => ({ turn: world.turn === at, carried })
+const factsAt = (world: World, at: Machine, carried: Carried) => ({ held: holdsHome(world.here[at]) ? "H" : null, turn: world.turn === at, carried })
 
 const stepAt = (world: World, at: Machine, event: HomeEvent, carried: readonly string[]): World => {
   const result = applied(world, at, stepHome(world.here[at], event, factsAt(world, at, "none")), carried)

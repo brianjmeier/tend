@@ -142,7 +142,7 @@ export type Tendies = {
   homeHere(): HomeHere
   homeMoving(): HomeMoving | null
   homeStill(tendy: TendyId): string | null
-  homeStep(event: HomeEvent, about: TendyId | null, taking: HomeTaking | null, keys: (tendy: TendyId) => readonly PartKey[]): Promise<HomeStepped>
+  homeStep(event: HomeEvent, taking: HomeTaking | null, keys: (tendy: TendyId) => readonly PartKey[]): Promise<HomeStepped>
   start(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer>
   startWith(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null): Promise<Answer>
   startForked(start: TendyStart, starter: TendyId): Promise<Answer>
@@ -1060,23 +1060,22 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const homeTakingRefusal = (taking: HomeTaking): HomeRefusal | null => {
     const home = sentLive(taking)
     if (home === null) return "unread"
-    if (hostedRoot !== null && hostedRoot !== home.id) return "another"
     return hostedRoot === null && find(home.id) !== null ? "another" : null
   }
 
-  const carriedOf = (about: TendyId | null, taking: HomeTaking | null): Carried => {
+  const carriedOf = (taking: HomeTaking | null): Carried => {
     const refusing = taking === null ? null : homeTakingRefusal(taking)
-    if ((about !== null && hostedRoot !== null && about !== hostedRoot) || refusing === "another") return "another"
+    if (refusing === "another") return "another"
     if (refusing === "unread") return "unread"
     return taking === null ? "none" : "payload"
   }
 
-  const homeStep = async (event: HomeEvent, about: TendyId | null, taking: HomeTaking | null, keysOf: (tendy: TendyId) => readonly PartKey[]): Promise<HomeStepped> => {
+  const homeStep = async (event: HomeEvent, taking: HomeTaking | null, keysOf: (tendy: TendyId) => readonly PartKey[]): Promise<HomeStepped> => {
     const keys = (): readonly PartKey[] => (hostedRoot === null ? [] : keysOf(hostedRoot))
     const decided = await inTurn(async (): Promise<HomeStepped | { readonly kind: "left"; readonly stepped: Stepped; readonly left: Live } | { readonly kind: "kept"; readonly stepped: Stepped; readonly tendy: TendyId | null; readonly changed: boolean }> => {
       const before = homeHere()
       const home = hostedHome()
-      const stepped = stepHome(before, event, { turn: home !== null && (turnRuns(home.id) || state(home.id).kind === "held"), carried: carriedOf(about, taking) })
+      const stepped = stepHome(before, event, { held: home?.id ?? null, turn: home !== null && (turnRuns(home.id) || state(home.id).kind === "held"), carried: carriedOf(taking) })
       if (stepped.told === "turn" || stepped.told === "another" || stepped.told === "unread") return { kind: "refused", why: stepped.told, said: stepped.reply ?? saidOf(before) }
       const was = keptHome()
       const sent = taking === null ? null : sentLive(taking)

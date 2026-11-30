@@ -412,7 +412,7 @@ const upcoming = (fake: FakeWorld): TendyId => TendyId.spelled(`t-id-${Number(fa
 describe("Home's step on the roster", () => {
   test("a take that says it took Home with no payload is refused as unread: nothing is written, and its answer says no generation is held here, so the sender drops nothing", async () => {
     const b = await rootless(fakeWorld(FAKE_START), OPEN)
-    const stepped = await b.roster.homeStep({ kind: "received", from: "devbox", message: { kind: "take", generation: 1 } }, TendyId.spelled("t-home"), null, () => [])
+    const stepped = await b.roster.homeStep({ kind: "received", from: "devbox", message: { kind: "take", home: TendyId.spelled("t-home"), generation: 1 } }, null, () => [])
     const kept = b.writer.doc().part(partKey(["roster", "home"]))
     await b.stop()
     expect<readonly unknown[]>([stepped, kept, b.roster.root()]).toEqual([{ kind: "refused", why: "unread", said: { kind: "none", seen: 0 } }, null, null])
@@ -421,9 +421,9 @@ describe("Home's step on the roster", () => {
   test("a step about a Home that is not the one held here is refused as another, and its answer speaks of none held, never of the generation of the Home this machine runs", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const keys = () => []
-    await b.roster.homeStep({ kind: "press", to: "devbox" }, null, null, keys)
-    await b.roster.homeStep({ kind: "keep" }, null, null, keys)
-    const stepped = await b.roster.homeStep({ kind: "received", from: "devbox", message: { kind: "take", generation: 1 } }, TendyId.spelled("t-other"), null, keys)
+    await b.roster.homeStep({ kind: "press", to: "devbox" }, null, keys)
+    await b.roster.homeStep({ kind: "keep" }, null, keys)
+    const stepped = await b.roster.homeStep({ kind: "received", from: "devbox", message: { kind: "take", home: TendyId.spelled("t-other"), generation: 1 } }, null, keys)
     const held = b.roster.homeHere()
     await b.stop()
     expect<readonly unknown[]>([stepped, held.kind === "holds" ? held.generation : null]).toEqual([{ kind: "refused", why: "another", said: { kind: "none", seen: 0 } }, 2])
@@ -930,9 +930,9 @@ describe("what a Tendy was handed is kept with it", () => {
     const b = await bench(fakeWorld(FAKE_START), GATED)
     const home = b.roster.root()!
     await b.roster.hand(home, { toolkit: crew.id, part: PartName.spelled("work"), by: home })
-    await b.roster.homeStep({ kind: "press", to: "devbox" }, null, null, moveKeys(b))
+    await b.roster.homeStep({ kind: "press", to: "devbox" }, null, moveKeys(b))
     const refused = await writesWhileMoving(b, home)
-    await b.roster.homeStep({ kind: "answered", to: "devbox", asking: "move", message: { kind: "take", generation: 1 }, reply: { kind: "holds", generation: 1 } }, null, null, moveKeys(b))
+    await b.roster.homeStep({ kind: "answered", to: "devbox", asking: "move", message: { kind: "take", home, generation: 1 }, reply: { kind: "holds", generation: 1 } }, null, moveKeys(b))
     const left = homeKeysOf(b, home)
     await b.stop()
     expect(refused).toEqual(Array.from({ length: 4 }, () => "Home is moving to devbox, so nothing is written to it here until it has arrived or the move is stopped: try again then."))
@@ -944,9 +944,9 @@ describe("what a Tendy was handed is kept with it", () => {
     const home = b.roster.root()!
     await b.roster.hand(home, { toolkit: crew.id, part: PartName.spelled("work"), by: home })
     const before = homeKeysOf(b, home)
-    await b.roster.homeStep({ kind: "press", to: "devbox" }, null, null, moveKeys(b))
+    await b.roster.homeStep({ kind: "press", to: "devbox" }, null, moveKeys(b))
     const refused = await writesWhileMoving(b, home)
-    await b.roster.homeStep({ kind: "answered", to: "devbox", asking: "stop", message: { kind: "stop", generation: 1 }, reply: { kind: "none", seen: 1 } }, null, null, moveKeys(b))
+    await b.roster.homeStep({ kind: "answered", to: "devbox", asking: "stop", message: { kind: "stop", home, generation: 1 }, reply: { kind: "none", seen: 1 } }, null, moveKeys(b))
     const after = homeKeysOf(b, home)
     const rests = b.roster.homeHere()
     await b.stop()
