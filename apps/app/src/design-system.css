@@ -38,7 +38,9 @@
 }
 
 @utility press-feedback {
-  transition: scale var(--duration-press) var(--ease-out);
+  transition-property: scale;
+  transition-duration: var(--duration-press);
+  transition-timing-function: var(--ease-out);
   &:enabled:active {
     scale: var(--press-scale);
   }
@@ -46,9 +48,9 @@
 
 @utility pops-in {
   transform-origin: var(--transform-origin);
-  transition:
-    opacity var(--duration-pop) var(--ease-out),
-    scale var(--duration-pop) var(--ease-out);
+  transition-property: opacity, scale;
+  transition-duration: var(--duration-pop);
+  transition-timing-function: var(--ease-out);
   @starting-style {
     opacity: 0;
     scale: var(--pop-scale);
@@ -56,9 +58,9 @@
 }
 
 @utility covers-in {
-  transition:
-    opacity var(--duration-cover) var(--ease-out),
-    scale var(--duration-cover) var(--ease-out);
+  transition-property: opacity, scale;
+  transition-duration: var(--duration-cover);
+  transition-timing-function: var(--ease-out);
   @starting-style {
     opacity: 0;
     scale: var(--pop-scale);
@@ -66,14 +68,18 @@
 }
 
 @utility dims-in {
-  transition: opacity var(--duration-cover) var(--ease-out);
+  transition-property: opacity;
+  transition-duration: var(--duration-cover);
+  transition-timing-function: var(--ease-out);
   @starting-style {
     opacity: 0;
   }
 }
 
 @utility slides-in {
-  transition: translate var(--duration-sheet) var(--ease-drawer);
+  transition-property: translate;
+  transition-duration: var(--duration-sheet);
+  transition-timing-function: var(--ease-drawer);
   @starting-style {
     translate: var(--sheet-from) 0;
   }
@@ -523,11 +529,11 @@
   }
   @media (prefers-reduced-motion: reduce) {
     :root {
+      --duration-press: 0ms;
+      --duration-pop: 0ms;
+      --duration-cover: 0ms;
       --duration-glide: 0ms;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    :root {
+      --duration-sheet: 0ms;
       --press-scale: 1;
       --pop-scale: 1;
       --sheet-from: 0px;
