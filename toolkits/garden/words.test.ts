@@ -38,6 +38,10 @@ describe("the texts a Tendy reads about Tend", () => {
     expect(TEXTS.flatMap(named).filter((call) => !TOOLS.has(call))).toEqual([])
   })
 
+  test("none tells garden.start to take a place, which its input no longer has", () => {
+    expect([...TEXTS, garden.tools.fork.says].filter((text) => /garden\.start\W[^.]*(place|inside or beside)/.test(text))).toEqual([])
+  })
+
   test("they name tools at all, so the check above reads them", () => {
     expect(TEXTS.flatMap(named).length).toBeGreaterThan(20)
   })
