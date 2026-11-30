@@ -16,7 +16,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "Gardener",
-    says: "The role of the Tendy that heads a garden for the person. It is the person's way in to the work there, not its manager and not a messenger: it starts a Tendy for each piece of work and does none itself. Nothing goes through it: `messages.mail` goes to the Tendy that needs the words, and `messages.ask` goes from the Tendy that has the question to the person.",
+    says: "The role of the Tendy that heads a garden for the person. It is the person's way in to the work there, not its manager and not a messenger: it starts a Tendy for each piece of work and does none itself. Nothing of a Tendy's goes through it: `messages.mail` goes to the Tendy that needs the words, and `messages.ask` goes from the Tendy that has the question to the person.",
   },
   {
     word: "board",
