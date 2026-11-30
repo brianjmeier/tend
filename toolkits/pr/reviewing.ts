@@ -116,7 +116,7 @@ export const startReviewer = defineTool({
 })
 
 const notHanded = (ref: PrRef): string =>
-  `nobody handed you ${named(ref)} to review on GitHub and no words of the person's came with this call, so nothing is posted: answer work handed to you to review with review.post; pr.review writes on GitHub for everyone, on a pull request pr.startReviewer handed you or one the person asked you to review there`
+  `nothing was posted on ${named(ref)}: work handed to you to review is answered with review.post, and pr.review is for a pull request you were handed to review on GitHub or one the person asked for`
 
 const handedHere = async (tend: Tend, ref: PrRef): Promise<boolean> => {
   const me = whoOf(tend)
