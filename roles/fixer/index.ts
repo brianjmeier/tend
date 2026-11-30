@@ -1,6 +1,8 @@
 import { decodeWith, defineRole, json, list, nullable, outcomeOf, refusal, struct, text, valueOf, whole, type Got, type Json, type Outcome, type Tend } from "tend"
 
-import { FIXING } from "../builder/index"
+const FIXING = `Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck what you touched. Answer each where it was made, with \`pr.reply\`: what you changed, or why it does not hold. When every finding is answered, leave your result with \`tendy.leaveResult\`: in its words the link, the head commit and what you changed.
+
+A round with nothing to change leaves the head as it is: no rebase, squash, amend or push. Rebase or force-push only for a conflict, a stacked base that moved or a rebase GitHub refused, never because the branch is behind its base. On a pull request with the adr label, commit locally and push only after the person says "Push it.", a rebase-only pass included.`
 
 const FIXER_LEAD = `You are handed one fix round on a pull request. Hold it with \`pr.take\` when \`pr.held\` does not list it. Start with "git status" and commit only on its own branch. A draft that conflicts with its base, or whose stacked base moved, gets a rebase only: rebase it, resolve the conflicts, run the tests and typechecks the rebase touched and push; fix nothing else and leave it a draft. Your result's outcome is \`fixed\` or \`nothing to change\`.`
 
