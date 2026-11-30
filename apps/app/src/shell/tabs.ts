@@ -42,6 +42,7 @@ export type HeldTabs = {
   readonly change: (edit: (workspace: Workspace) => Workspace) => void
   readonly open: (tab: Subject) => void
   readonly openNew: (tab: Subject) => void
+  readonly openStarted: (tendy: TendyId, name: string) => void
   readonly openNamed: (tendy: TendyId, name: string) => void
   readonly close: (tab: Subject) => void
   readonly archived: (tendy: TendyId, parent: TendyId | null) => void
@@ -111,6 +112,10 @@ export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | n
     change,
     open,
     openNew,
+    openStarted: (tendy, name) => {
+      setGiven((held) => new Map(held).set(tendy, name))
+      openNew({ kind: "tendy", tendy })
+    },
     openNamed: (tendy, name) => {
       setGiven((held) => new Map(held).set(tendy, name))
       open({ kind: "tendy", tendy })

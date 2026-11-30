@@ -222,6 +222,8 @@ const setAsideBy = (called: Answer | Refused | Waits): boolean => {
   return outcome.kind === "answer" && outcome.answer.kind === "done" && outcome.answer.done["setAside"] === true
 }
 
+const NEW_TENDY = "New Tendy"
+
 function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
   const reach = useReach()
   const { offered, tellsTheLine } = reach
@@ -622,7 +624,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       setRefusal("The daemon did not name the Tendy it started.")
       return { kind: "started" }
     }
-    tabs.openNew({ kind: "tendy", tendy: started })
+    tabs.openStarted(started, name ?? NEW_TENDY)
     const where = nameIn(data, parent.id)
     offer({ words: name === null ? `Started a Tendy in ${where}.` : `Started ${name} in ${where}.`, tone: "info" }, { kind: "callBack", tendy: started })
     return { kind: "started" }
