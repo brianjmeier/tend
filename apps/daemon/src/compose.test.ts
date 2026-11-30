@@ -7427,8 +7427,9 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
 })
 
 describe("the composed daemon runs the schedules of the tools its roles pick", () => {
-  type Stocked = { readonly from: string; readonly items: readonly Json[] }
-  const stocked = struct<Stocked>({ from: text, items: list(json) })
+  type Stocked = { readonly from: string; readonly groups: readonly Json[]; readonly items: readonly Json[] }
+  const stocked = struct<Stocked>({ from: text, groups: list(json), items: list(json) })
+  const NO_JARS = { from: "pantry", groups: [{ name: "pantry", waits: false }], items: [] }
 
   const STOCKED = "pantry.stocked"
   const HOUR_MS = 3_600_000
@@ -7470,7 +7471,7 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
     await shownOnHome(daemon)
     const shown = readOnHome((await until(() => firstData(daemon), (seen) => readOnHome(seen.data) !== null)).data)
     await daemon.stop()
-    expect([jars, unshown, shown]).toEqual([0, null, { from: "pantry", items: [] }])
+    expect([jars, unshown, shown]).toEqual([0, null, NO_JARS])
   })
 
   test("after an hour the pantry's listener has stocked a jar with no Tendy started, and a data frame carries the new list with no new request", async () => {
@@ -7518,7 +7519,7 @@ describe("the composed daemon runs the schedules of the tools its roles pick", (
     const lines = await rpcAnswer(pair.far(), "tools.published", pair.far().app, {})
     await pair.stop()
     expect([unheard, jars]).toEqual([[], 0])
-    expect(lines.map((one) => [one.name, one.value])).toEqual([[STOCKED, { from: "pantry", items: [] }]])
+    expect(lines.map((one) => [one.name, one.value])).toEqual([[STOCKED, NO_JARS]])
   })
 })
 

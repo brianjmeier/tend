@@ -17,7 +17,7 @@ const pantryRegion: Region = {
   source: { name: STOCKED, params: {} },
 }
 
-const stocked = struct<{ readonly from: string; readonly items: readonly Json[] }>({ from: text, items: list(json) })
+const stocked = struct<{ readonly from: string; readonly groups: readonly Json[]; readonly items: readonly Json[] }>({ from: text, groups: list(json), items: list(json) })
 
 const jars = (value: Json | undefined): number => {
   const read = decodeWith(stocked, value ?? null)
