@@ -76,13 +76,15 @@ type Placement = "screen" | "page" | "garden"
 
 const PLACEMENT: Readonly<Record<Subject["kind"], Placement>> = { settings: "screen", archive: "screen", health: "screen", kit: "page", terminal: "page", home: "garden", tendy: "garden" }
 
-const PAGE_PADDING = "px-6 py-5 @max-[560px]/shell:px-4"
+const UNDER_THE_TABS = "pt-5"
+
+const PAGE_PADDING = cx("px-6 pb-5 @max-[560px]/shell:px-4", UNDER_THE_TABS)
 
 const SHIPPED_FILLS = "[&_div:has([data-page-header],[data-settings])]:h-full"
 
 const PLACED = cx("flex min-h-0 flex-1 flex-col bg-paper", PAGE_PADDING, GROUND_UNDER_HOME_BAR)
 
-const GARDEN_BODY = "px-8 pt-0 pb-10 @max-[560px]/shell:px-3.5 @max-[560px]/shell:pb-7 has-[[data-conversation]]:!px-0 has-[[data-conversation]]:!pb-0 has-[[data-conversation]]:[&_[data-garden-strip]]:mx-8 @max-[560px]/shell:has-[[data-conversation]]:[&_[data-garden-strip]]:mx-3.5"
+const GARDEN_BODY = cx(UNDER_THE_TABS, "px-8 pb-10 @max-[560px]/shell:px-3.5 @max-[560px]/shell:pb-7 has-[[data-conversation]]:!px-0 has-[[data-conversation]]:!pb-0 has-[[data-conversation]]:[&_[data-garden-strip]]:mx-8 @max-[560px]/shell:has-[[data-conversation]]:[&_[data-garden-strip]]:mx-3.5")
 
 function Gone({ label, archived, onAct }: { readonly label: string; readonly archived: boolean; readonly onAct: Acts }) {
   if (!archived)
