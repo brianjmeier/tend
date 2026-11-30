@@ -331,23 +331,27 @@ const leapingClock = (): LeapingClock => {
   }
 }
 
+const LEAP_BUDGET = 40
+
 const leapedUntil = async <T>(clock: LeapingClock, look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
   let seen = await look()
-  for (let leaps = 0; leaps < 120 && !holds(seen); leaps += 1) {
+  for (let leaps = 0; leaps < LEAP_BUDGET && !holds(seen); leaps += 1) {
     clock.leap(LEAP_MS)
     await paced()
     seen = await look()
   }
+  if (!holds(seen)) throw new Error(`${LEAP_BUDGET} leaps of ${LEAP_MS} ms went by waiting for ${holds}, and the last look saw ${JSON.stringify(seen)}`)
   return seen
 }
 
 const leaping = async <T>(clock: LeapingClock, pending: Promise<T>): Promise<T> => {
   let settled = false
   void pending.then(() => { settled = true }, () => { settled = true })
-  for (let leaps = 0; leaps < 120 && !settled; leaps += 1) {
+  for (let leaps = 0; leaps < LEAP_BUDGET && !settled; leaps += 1) {
     clock.leap(LEAP_MS)
     await paced()
   }
+  if (!settled) throw new Error(`${LEAP_BUDGET} leaps of ${LEAP_MS} ms went by waiting for a held call to answer, and it has not`)
   return pending
 }
 
@@ -371,6 +375,18 @@ describe("the leaping clock the linked daemons share", () => {
     later = clock.setTimeout(() => { fired.push("cleared") }, LEAP_MS / 2)
     clock.leap(LEAP_MS)
     expect(fired).toEqual(["first"])
+  })
+
+  test("a wait that leaps through its whole budget fails, naming what it waited for and what it saw last", async () => {
+    const clock = leapingClock()
+    const waited = await leapedUntil(clock, async () => "not yet", (seen) => seen === "ready").then(() => "held", (error: Error) => error.message)
+    expect(waited).toBe(`${LEAP_BUDGET} leaps of ${LEAP_MS} ms went by waiting for (seen) => seen === "ready", and the last look saw "not yet"`)
+  })
+
+  test("a held call that leaps through the whole budget fails, saying it never answered", async () => {
+    const clock = leapingClock()
+    const waited = await leaping(clock, new Promise<never>(() => {})).then(() => "answered", (error: Error) => error.message)
+    expect(waited).toBe(`${LEAP_BUDGET} leaps of ${LEAP_MS} ms went by waiting for a held call to answer, and it has not`)
   })
 })
 
