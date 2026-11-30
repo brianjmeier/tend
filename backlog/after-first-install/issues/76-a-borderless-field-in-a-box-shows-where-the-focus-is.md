@@ -23,3 +23,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: filed from the fix round of AFTER-72; not checked by eye whether any of the eight boxes already shows a mark another way.
 2026-11-29: Brian picked "The box draws the ring", the composer's box in the bubble too. Being built on `brian/night-frame19` from main.
 2026-11-29: built and reviewed on `brian/night-frame19`; nothing blocks. A short fix round is running (FD-R197).
+2026-11-29: the fix round on `brian/night-frame19` is done and rebased onto main; the whole suite is next.
