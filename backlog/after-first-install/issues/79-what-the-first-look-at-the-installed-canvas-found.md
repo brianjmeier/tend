@@ -17,6 +17,7 @@ Spec: [After the first install](../spec.md)
 5. Fit puts a lone card in the middle of the pane, under the open bubble.
 6. The "1 comment not sent" bar covers the top edge of a card that stands at the top of the canvas.
 7. The program press in the bubble shows the program's name in Home's bubble and a glyph alone in a garden's.
+9. Brian's own note on a screenshot of 0.1.19: "There's a padding issue here, this is too close to the top bar", on the garden's head (the row with the way back, the garden's name, its role and its repository), which sits tight under the tabs.
 8. A card whose page could not be read says "the link to dev-brian is down, so boards.page got no answer", and Health says "so files.given got no answer": a procedure's name in words a person reads (the Upkeep ticket on Home's machine's words removes it from the fault sentence).
 
 **How it is proved**: A test per item at the fastest seam that shows it, and the next look in the real window.
@@ -25,3 +26,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the lead's look at the installed 0.1.19. Items 1 to 4 are being built on `brian/night-qa19` from main.
+2026-11-29: item 9 added from Brian's marked screenshot; it is his concern, so it is fixed with the first four.
