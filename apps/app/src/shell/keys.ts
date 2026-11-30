@@ -154,6 +154,7 @@ export type Where = { readonly letters: boolean; readonly owner: Owner; readonly
 export const platformOf = (userAgent: string): Platform => (/Mac|iPhone|iPad/.test(userAgent) ? "mac" : "other")
 
 export const modsOf = (platform: Platform, event: Pick<KeyFacts, "metaKey" | "ctrlKey" | "shiftKey" | "altKey">): Mods | null => {
+  if (platform === "mac" && event.ctrlKey) return null
   if (event.altKey) return event.metaKey || event.ctrlKey || event.shiftKey ? null : "⌥"
   if (event.metaKey || event.ctrlKey) return event.shiftKey ? "⌘⇧" : "⌘"
   return event.shiftKey ? null : "none"
