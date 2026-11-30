@@ -1320,6 +1320,7 @@
       "adapter": "claude-code",
       "shown": "Claude Code",
       "takes": "home",
+      "signsIn": true,
       "accounts": [
         {
           "kind": "own",
@@ -1344,6 +1345,7 @@
       "adapter": "pi",
       "shown": "Pi",
       "takes": "tag",
+      "signsIn": false,
       "accounts": [
         {
           "kind": "own",
@@ -1369,6 +1371,7 @@
       "adapter": "opencode",
       "shown": "OpenCode",
       "takes": "none",
+      "signsIn": false,
       "accounts": [
         {
           "kind": "own",
@@ -1397,6 +1400,21 @@
       "scheduled": "team",
       "program": "pi"
     }
+  },
+  "accounts.signIn.begin": {
+    "key": "k-sign-in",
+    "url": "https://sign-in.example.test/authorize?state=abc",
+    "code": {
+      "kind": "asked"
+    }
+  },
+  "accounts.signIn.complete": {
+    "kind": "checking",
+    "startOver": false
+  },
+  "accounts.signIn.status": {
+    "kind": "failed",
+    "why": "Claude Code did not accept that code: Invalid code."
   },
   "terminals.open": {
     "machine": "mac"

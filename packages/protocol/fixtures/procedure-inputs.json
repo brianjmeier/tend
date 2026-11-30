@@ -584,6 +584,23 @@
       "zone": "Europe/Berlin"
     }
   },
+  "accounts.signIn.begin": {
+    "machine": "mac",
+    "program": "claude-code",
+    "account": {
+      "kind": "home",
+      "name": "work"
+    }
+  },
+  "accounts.signIn.complete": {
+    "machine": "mac",
+    "key": "k-sign-in",
+    "code": "code-from-the-page"
+  },
+  "accounts.signIn.status": {
+    "machine": "mac",
+    "key": "k-sign-in"
+  },
   "terminals.open": {
     "tendy": "t-builder-1",
     "lease": "lease-1",
