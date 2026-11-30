@@ -35,7 +35,7 @@ const renamed = (data: Data, name: string): Data => ({ ...data, tendies: data.te
 const shell = async (tabs: readonly OpenTab[], active: Subject, data: Data) => {
   const scroll = fakeScroll()
   scroll.sizeOf = stripsUnlaid
-  const mount = pageAt("panes", openingOf(tabs, active), data, scroll)
+  const mount = pageAt("panes", openingOf(tabs, active), data, scroll, {})
   await act(async () => frame())
   await act(async () => frame())
   return { ...mount, view: within(document.body) }

@@ -14,6 +14,7 @@ import { pickingNothing } from "../../test-support/files"
 import { pageAt } from "../../test-support/page"
 import { heldScreens } from "../../test-support/screens"
 import { NOWHERE, openingOf, type OpenTab } from "./tabs"
+import { tabsOf, workspaceRead } from "./layout"
 import { WINDOW_REACH } from "../kit/offered"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
@@ -30,13 +31,14 @@ afterEach(cleanup)
 const JUNIPER = TendyId.spelled("t-juniper")
 const MOSS = TendyId.spelled("t-moss")
 const DUSK_OTTER = TendyId.spelled("t-dusk-otter")
+const SPROUT = TendyId.spelled("t-sprout")
 
 const REGIONS_ONLY = lines('root = Stack("stack", [regions])', "regions = Regions()")
 
 const listed = (data: Data): Data => ({ ...data, descriptions: data.descriptions.map((one) => (one.tendy === JUNIPER ? { ...one, text: REGIONS_ONLY } : one)) })
 
 const shell = async (layout: Layout, open: readonly OpenTab[] = [], active: Subject = { kind: "home" }, data: Data = listed(fixture())) => {
-  const mount = pageAt(layout, openingOf(open, active), data, fakeScroll())
+  const mount = pageAt(layout, openingOf(open, active), data, fakeScroll(), {})
   await act(async () => frame())
   await act(async () => frame())
   return { ...mount, view: within(document.body) }
@@ -187,6 +189,20 @@ describe("at the desktop's layout", () => {
 
     expect(view.queryByRole("tablist")).toBeNull()
     expect(document.querySelector("[data-pane]")).not.toBeNull()
+  })
+})
+
+describe("starting a Tendy where no tab strip is drawn", () => {
+  test.each(["one", "beside"] as const)("on %s, the new garden opens in place of the one in view and no tab nobody can see is kept", async (layout) => {
+    const kept: string[] = []
+    const opening = { ...openingOf([], { kind: "home" }), place: { read: () => null, write: (text: string) => void kept.push(text) } }
+    pageAt(layout, opening, listed(fixture()), fakeScroll(), { "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) })
+    await act(async () => frame())
+    await act(async () => void fireEvent.keyDown(document.body, { key: "n", metaKey: true }))
+    const sheet = await within(document.body).findByRole("dialog", { name: "Start a Tendy in Home" })
+    fireEvent.input(within(sheet).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
+    await act(async () => fireEvent.click(within(sheet).getByRole("button", { name: /^Start/ })))
+    expect(tabsOf(workspaceRead(kept.at(-1)!)!)).toEqual([{ kind: "tendy", tendy: SPROUT }])
   })
 })
 

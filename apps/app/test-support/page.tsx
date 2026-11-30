@@ -87,10 +87,10 @@ export const pageOn = (data: Data, script: Script) => pageAs(data, script, WINDO
 export const pageAs = (data: Data, script: Script, reach: GardenReach, updates: UpdatesPort | null) =>
   mounted({ data, script, reach, updates, opening: HOME_OPENING, screens: DESK_SCREENS, scroll: fakeScroll(), seen: fakeVisibility() })
 
-export const pageAt = (layout: Layout, opening: Opening, data: Data, scroll: FakeScroll) => {
+export const pageAt = (layout: Layout, opening: Opening, data: Data, scroll: FakeScroll, script: Script) => {
   const seen = fakeVisibility()
   const screens = heldScreens(layout === "panes" ? "desktop" : "phone", layout)
-  return { ...mounted({ data, script: {}, reach: WINDOW_REACH, updates: null, opening, screens, scroll, seen }), scroll, seen }
+  return { ...mounted({ data, script, reach: WINDOW_REACH, updates: null, opening, screens, scroll, seen }), scroll, seen }
 }
 
 const page = () => within(document.body)
