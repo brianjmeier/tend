@@ -7,6 +7,7 @@ import { CallName, toolkitOf } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
 import { garden } from "../../packages/tend/src/testing/index"
 import gardenToolkit from "../../toolkits/garden/index"
+import { post } from "../../toolkits/review/index"
 import builder from "../builder/index"
 import reviewer from "./index"
 
@@ -17,15 +18,7 @@ const GITHUB_TOOLS: readonly string[] = ["pr", "push", "github"]
 
 const PICKS = ["review.work", "review.post", "pr.find", "pr.view", "pr.diff", "pr.logs", "tendy.proposeName", "files.give"]
 
-const REVIEWING = `You review one piece of work and say whether it is ready. Read what you are handed with \`review.work\`: what its author says it does, and where the change is. Then read the change itself: the diff against its base, the code around it and its tests. Run the tests and typechecks of the scope it touches, in your own worktree.
-
-Judge the change, not its description. Every finding names a file and a line and says what goes wrong and when. A finding is something you checked, not something you suspect. Leave out what a formatter or a linter settles.
-
-Your review is said only with \`review.post\`: never comment or review on GitHub yourself, and never push to the branch you review.
-
-When you are done, post your review with \`review.post\`. Its verdict is \`approve\` when nothing must change before the work merges, and \`ask for changes\` otherwise. Its words name the commit you reviewed and then your findings, one per line, the most serious first; with \`approve\`, what you checked.
-
-When you are told the work changed, read it again with \`review.work\`, review what changed since the commit you last reviewed, check each of your earlier findings, and post again.`
+const REVIEWING = `Read the change itself: the diff against its base, the code around it and its tests, and run the tests and typechecks of what it touches. Judge the change, not its description. A finding is something you checked: it names a file and a line and says what goes wrong and when. Leave out what a formatter or a linter settles. Never comment or review on GitHub yourself, and never push to the branch you review. When you are told the work changed, read it again with \`review.work\`, check each of your earlier findings again, and post again with \`review.post\`.`
 
 const registry = async (): Promise<Registry> => {
   const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [])
@@ -72,6 +65,10 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
 
   test("it declares no setting and no secret of its own, and its Tendies work in a worktree of the garden's repository", () => {
     expect([reviewer.settings, reviewer.secrets, reviewer.worksIn]).toEqual([[], [], { kind: "worktree" }] as never)
+  })
+
+  test("review.post says when to approve and what its words name: the commit reviewed, then the findings one per line, the most serious first", () => {
+    expect(post.says).toBe("Posts your review of the work you were handed. The verdict is approve when nothing must change before the work merges, and ask for changes otherwise. The words name the commit you reviewed, then your findings one per line, the most serious first; with approve, what you checked.")
   })
 
   test("it has one skill, reviewing, in exactly its words, naming only calls the role picks", () => {
