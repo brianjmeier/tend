@@ -5517,6 +5517,56 @@ export default defineToolkit({
     expect([kept, awake, roots, held]).toEqual([{ kind: "done", done: { kept: "devbox" } }, true, [[[root, "local"]], [[root, "local"]]], [[true, false], [false, false]]])
   })
 
+  const firstVault = (bodies: readonly string[]): boolean => bodies.some((body) => body.includes(WORDS))
+
+  test("Home moves with models.ladders naming a chain on each machine and an account kept only on the first machine: Home's settings on devbox equal the first machine's value for value, the account stays where it was added, and a word to Home reaches it on devbox", async () => {
+    const { pair } = await accountsPair()
+    const root = await homeOf(pair.home)
+    const added = kindOfBody((await rpc(pair.home, "accounts.add", pair.home.app, { machine: "local", program: "stand-in", name: "first" })).body)
+    const ladders = [...asMaps({ name: "stand-in", rungs: [{ program: "stand-in", credential: { kind: "home", name: "first" }, model: null, effort: null }, ownRung("stand-in-devbox")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] })]
+    const written = kindOfBody((await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "models.ladders", path: [], value: ladders })).body)
+    await homeIdle(pair.home, root)
+    const before = await homeSettingsOf(pair.home)
+    const moved = kindOfBody((await rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" })).body)
+    await homeOnly(pair, pair.home, "devbox")
+    const there = await homeSettingsOf(pair.far())
+    const accounts = [JSON.stringify(await accountsOn(pair.home, "local")).includes('"first"'), JSON.stringify(await accountsOn(pair.home, "devbox")).includes('"first"')]
+    const heard = await heardHere(pair.far(), root, "hello Home, on devbox now")
+    await pair.stop()
+    expect([added, written, moved]).toEqual(["done", "done", "done"])
+    expect([there, before.find(([id]) => id === "models.ladders")?.[1]]).toEqual([before, ladders])
+    expect([accounts, heard]).toEqual([[true, false], true])
+  })
+
+  test("Home moves with a secret given on the first machine: the move names it by its label to give again on devbox, and its words never reach devbox", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await rootSpoken(pair, root)
+    await homeIdle(pair.home, root)
+    const given = kindOfBody((await rpc(pair.home, "settings.secret", pair.home.app, { id: "vault.key", value: WORDS })).body)
+    const moved = await movedTo(pair.home, "devbox")
+    await homeOnly(pair, pair.home, "devbox")
+    await pair.stop()
+    const onDevbox = firstVault(await filesUnder(pair.far().under))
+    expect([given, JSON.stringify(moved)]).toEqual(["done", JSON.stringify({ kind: "done", done: { moved: "devbox", secrets: "Secrets never cross between machines, so give this one again on devbox for Home to use there: Vault key. It stays given on the machine Home left." } })])
+    expect(onDevbox).toBe(false)
+  })
+
+  test("Home moved to devbox whose fallbacks name no card that runs there: its first message there is refused at once in words that name Fallbacks, and Home stays on devbox", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await rootSpoken(pair, root)
+    await homeIdle(pair.home, root)
+    const ladders = [...asMaps({ name: "stand-in", rungs: [ownRung("stand-in")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] })]
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "models.ladders", path: [], value: ladders })
+    const moved = kindOfBody((await rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" })).body)
+    const roots = await homeOnly(pair, pair.home, "devbox")
+    const said = refusalOfBody((await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "hello there", id: sayOf("hello there"), goes: "now", files: [] })).body)
+    await pair.stop()
+    expect([moved, roots]).toEqual(["done", [[[root, "devbox"]], [[root, "devbox"]]]])
+    expect(said).toEqual(["unreachable", "The Accounts map stand-in has no account that runs on Home's machine, where this Tendy runs: add one for Home's machine to it under Fallbacks."])
+  })
+
   test("after the first machine dropped Home, both daemons stopped and started again hold one Home, on devbox, with its settings and its conversation's text", async () => {
     const pair = await rootPair()
     const root = await homeOf(pair.home)
