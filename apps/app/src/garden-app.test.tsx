@@ -665,17 +665,21 @@ describe("the garden shell on the daemon's data", () => {
     expect(body().getAllByRole("tab").map((tab) => [tab.textContent!.trim(), tab.getAttribute("aria-selected")])).toEqual([["Home", "false"], ["sprout", "true"]])
   })
 
-  test("⌘N opens Start a Tendy from a text box on Settings, in Home; a second ⌘N in the sheet's own field opens nothing more", async () => {
-    mountedOn({ stream: [fixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }), { runs: [] })
-    const field = document.body.appendChild(document.createElement("input"))
-    field.focus()
-    await act(async () => void fireEvent.keyDown(field, { key: "n", metaKey: true }))
+  test("⌘N opens Start a Tendy from the archive's search field, in Home; in the sheet and in Jump ⌘N and ⌘T are swallowed and open nothing more", async () => {
+    mountedOn({ stream: [fixture()] }, openingOf([{ kind: "archive" }], { kind: "archive" }), { runs: [] })
+    const search = await body().findByRole("textbox", { name: "Search the archive" })
+    search.focus()
+    await act(async () => void fireEvent.keyDown(search, { key: "n", metaKey: true }))
     const dialog = await body().findByRole("dialog", { name: "Start a Tendy in Home" })
     const own = within(dialog).getByRole("textbox", { name: "What it is for" })
     own.focus()
-    await act(async () => void fireEvent.keyDown(own, { key: "n", metaKey: true }))
-    expect([body().getAllByRole("dialog").map((one) => one.getAttribute("aria-label")), document.activeElement === own]).toEqual([["Start a Tendy in Home"], true])
-    field.remove()
+    const inSheet = [fireEvent.keyDown(own, { key: "n", metaKey: true }), fireEvent.keyDown(own, { key: "t", metaKey: true })]
+    const sheets = body().getAllByRole("dialog").map((one) => one.getAttribute("aria-label"))
+    await act(async () => void fireEvent.keyDown(own, { key: "Escape" }))
+    await act(async () => void fireEvent.keyDown(search, { key: "k", metaKey: true }))
+    const jump = body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
+    const inJump = [fireEvent.keyDown(jump, { key: "n", metaKey: true }), fireEvent.keyDown(jump, { key: "t", metaKey: true })]
+    expect([inSheet, sheets, inJump, body().queryByRole("dialog", { name: "Start a Tendy in Home" }), body().getAllByRole("tab").length]).toEqual([[false, false], ["Start a Tendy in Home"], [false, false], null, 2])
   })
 
   test("⌘T from a text box opens Home in a new tab beside the garden in view and brings it into view; a tab already on Home comes into view instead", async () => {
