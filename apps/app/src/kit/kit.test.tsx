@@ -71,6 +71,22 @@ describe("the kit pieces the conversation draws with", () => {
     )
     expect(view.container.querySelector("[data-tone]")!.className).toContain("text-red")
   })
+
+  test("a toast owns Esc from the moment it is on screen", () => {
+    let gone = 0
+    let prevented = false
+    const pressEscape = (drawn: HTMLElement | null) => {
+      if (drawn === null) return
+      prevented = !fireEvent.keyDown(window, { key: "Escape" })
+    }
+    render(
+      <TimersContext.Provider value={manualClock(0)}>
+        <RefusalStrip notice={{ words: "That press is not here any more.", tone: "error" }} press={null} onGone={() => gone++} />
+        <span ref={pressEscape} />
+      </TimersContext.Provider>,
+    )
+    expect([prevented, gone]).toEqual([true, 1])
+  })
 })
 
 describe("confirm", () => {
