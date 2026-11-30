@@ -38,3 +38,4 @@ the new words; it pins today's words until this ticket changes them.
 
 ## Comments
 - 2026-11-28: fixed. `machineFaultWords` now takes `homeOn` and formats the machine with `machineWordsOf(homeOn, id)` while omitting the internal procedure name across all four fault reasons (`signedOut`, `unreachable`, `refused`, `deadline`). `forwarded.ts` passes `homeOn` computed in `route.ts`, and `start.ts`/`stop.ts` pass `null` (they only target linked machines). Proved by `answer.test.ts` and the two-machine `tend.onMachine` test in `compose.test.ts`.
+- 2026-11-29: on main at `39e5763a43` after an isolated review, a fix round and a green whole suite (0 failures). In no install yet; what the review left is UPK-505.

@@ -34,3 +34,4 @@ of a Tendy it cannot see.
 
 ## Comments
 - 2026-11-28: built. Added `tend.calls(tendy)` beside `tend.refused()`, returning `{ kind: "calls", calls }` in chronological order or `{ kind: "refused", why }` for Tendies outside `visibleEntry` or on another machine. Kept in the daemon's state document under `partKey(["runtime", "calls"])` via `apps/daemon/src/runtime/calls.ts`, bounded to 20 calls per Tendy, 128 UTF-8 bytes per call name, 512 UTF-8 bytes per outcome words, and 64 KiB total kept bytes (dropping oldest entries from oldest-active Tendies first). An older daemon preserves the unknown `runtime/calls` part unread across its commits.
+- 2026-11-29: on main at `39e5763a43` after an isolated review, a fix round and a green whole suite (0 failures). In no install yet; what the review left is UPK-505.
