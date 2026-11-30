@@ -1,13 +1,16 @@
-import { useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 
 import type { Call, Refused, Waits } from "../../../../../../packages/client/src/index"
 import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type AccountRow, type AccountSpent, type AccountsTaken, type Answer, type DailyReset, type ProgramAccounts, type ProgramName, type SignInSaid, type SignInAccount, type SignInStarted, type SignInStatus } from "../../../../../../packages/protocol/src/index"
 import { TimeOfDay } from "../../../kit/time-field"
 import { cx } from "../../../kit/icons"
-import { FOCUS_RING, IconButton, Press, TYPED } from "../../../kit/primitives"
+import { FIELD } from "../../../kit/field"
+import { Icon } from "../../../kit/icons"
+import { FOCUS_RING, IconButton, Press, pressClass, TYPED } from "../../../kit/primitives"
+import { useEvery } from "../../../kit/timers"
 import { ComboboxFace, type HeldPress } from "../combobox/combobox"
 import { IN_THE_WINDOW, OverlaysIn } from "../../place"
-import { noticeOf } from "../../../outcome"
+import { noticeOf, outcomeOf } from "../../../outcome"
 import { instantWords, type ViewerClock } from "../../../transcript/turn-time"
 import { Note } from "../../../settings/note"
 import { MARK, ROW } from "../../../settings/row"
@@ -153,10 +156,216 @@ function SignInWords({ name, named, said, copy }: { readonly name: string; reado
   )
 }
 
-function Account({ row, program, named, clock, calls, act }: { readonly row: AccountRow; readonly program: ProgramName; readonly named: string; readonly clock: Clock; readonly calls: AccountCalls; readonly act: (call: () => Promise<Answer | Refused | Waits>) => Promise<string | null> }) {
-  const [scheduling, setScheduling] = useState(false)
+const SIGN_IN_POLL_MS = 2_000
+
+const CODE_LABEL = "Code from the sign-in page"
+
+type Signing = { readonly kind: "idle" } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "open"; readonly started: SignInStarted; readonly status: SignInStatus }
+
+const IDLE: Signing = { kind: "idle" }
+
+type Signable = Exclude<AccountRow, { readonly kind: "tag" }>
+
+const signedOutBy = (spent: AccountSpent | null): boolean => spent !== null && spent.window === SIGNED_OUT
+
+const offersSignIn = (row: Signable): boolean => (row.kind === "own" ? signedOutBy(row.spent) : row.state === "signedOut" || signedOutBy(row.spent))
+
+const signInAccountOf = (row: Signable): SignInAccount => (row.kind === "own" ? { kind: "own" } : { kind: "home", name: row.name })
+
+const watchedKey = (signing: Signing): string | null => (signing.kind === "open" && (signing.status.kind === "waiting" || signing.status.kind === "checking") ? signing.started.key : null)
+
+const useSignIn = (calls: AccountCalls, program: ProgramName, account: SignInAccount, reread: () => Promise<void>) => {
+  const every = useEvery()
+  const [signing, setSigning] = useState<Signing>(IDLE)
+  const settled = async (started: SignInStarted, status: SignInStatus): Promise<void> => {
+    setSigning((now) => (now.kind === "open" && now.started.key === started.key ? { kind: "open", started, status } : now))
+    if (status.kind === "signedIn") {
+      await reread()
+      setSigning((now) => (now.kind === "open" && now.started.key === started.key ? IDLE : now))
+    }
+  }
+  const begin = async (): Promise<void> => {
+    const outcome = outcomeOf(await calls.signIn(program, account))
+    setSigning(outcome.kind === "answer" ? { kind: "open", started: outcome.answer, status: { kind: "waiting" } } : { kind: "refused", why: outcome.why })
+  }
+  const finish = async (started: SignInStarted, code: string): Promise<void> => {
+    setSigning({ kind: "open", started, status: { kind: "checking", startOver: false } })
+    const outcome = outcomeOf(await calls.finishSignIn(started.key, code))
+    await settled(started, outcome.kind === "answer" ? outcome.answer : { kind: "failed", why: outcome.why })
+  }
+  const watched = watchedKey(signing)
+  const started = signing.kind === "open" ? signing.started : null
+  useEffect(() => {
+    if (watched === null || started === null) return
+    return every(SIGN_IN_POLL_MS, () => {
+      void calls.signInStatus(watched).then((called) => {
+        const outcome = outcomeOf(called)
+        return settled(started, outcome.kind === "answer" ? outcome.answer : { kind: "failed", why: outcome.why })
+      })
+    })
+  }, [watched, every])
+  return { signing, begin, finish, cancel: () => setSigning(IDLE) }
+}
+
+function PageLink({ url }: { readonly url: string }) {
+  return (
+    <div>
+      <a href={url} target="_blank" rel="noreferrer" className={cx(pressClass("quiet"), "no-underline")}>
+        <Icon name="external" size={14} />
+        Open the sign-in page
+      </a>
+    </div>
+  )
+}
+
+function CodeEntry({ onFinish, onCancel }: { readonly onFinish: (code: string) => void; readonly onCancel: () => void }) {
+  const [code, setCode] = useState("")
+  const finish = (): void => {
+    const given = code.trim()
+    if (given !== "") onFinish(given)
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <input
+        type="password"
+        aria-label={CODE_LABEL}
+        autoComplete="off"
+        autoFocus
+        placeholder={CODE_LABEL}
+        value={code}
+        className={cx(FIELD, "w-[250px] max-w-full font-mono text-fact placeholder:font-sans placeholder:text-ui placeholder:text-faint")}
+        onChange={(event) => setCode(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) finish()
+          if (event.key === "Escape") onCancel()
+        }}
+      />
+      <Press kind="primary" icon="check" onClick={finish}>
+        Finish signing in
+      </Press>
+      <CancelPress onCancel={onCancel} />
+    </div>
+  )
+}
+
+function CancelPress({ onCancel }: { readonly onCancel: () => void }) {
+  return (
+    <Press kind="ghost" icon="x" onClick={onCancel}>
+      Cancel
+    </Press>
+  )
+}
+
+function StartOver({ onStartOver }: { readonly onStartOver: () => void }) {
+  return (
+    <Press kind="quiet" icon="retry" onClick={onStartOver}>
+      Start over
+    </Press>
+  )
+}
+
+function Waiting({ started, onFinish, onCancel }: { readonly started: SignInStarted; readonly onFinish: (code: string) => void; readonly onCancel: () => void }) {
+  return (
+    <>
+      <PageLink url={started.url} />
+      {started.code.kind === "asked" ? (
+        <CodeEntry onFinish={onFinish} onCancel={onCancel} />
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="m-0 text-meta text-muted">
+            Enter the code <span className="font-mono text-ink">{started.code.code}</span> on that page; this row reads signed in once you have.
+          </p>
+          <CancelPress onCancel={onCancel} />
+        </div>
+      )}
+    </>
+  )
+}
+
+function SignInPanel({ signing, onFinish, onStartOver, onCancel }: { readonly signing: Signing; readonly onFinish: (started: SignInStarted, code: string) => void; readonly onStartOver: () => void; readonly onCancel: () => void }) {
+  if (signing.kind === "idle") return null
+  if (signing.kind === "refused") return <Note notice={{ words: signing.why, tone: "error" }} />
+  const { started, status } = signing
+  return (
+    <div data-account-sign-in="" className="flex flex-col gap-2 py-1">
+      {status.kind === "waiting" ? <Waiting started={started} onFinish={(code) => onFinish(started, code)} onCancel={onCancel} /> : null}
+      {status.kind === "checking" ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="status" className="m-0 text-meta text-muted">
+            Checking the code…
+          </p>
+          {status.startOver ? <StartOver onStartOver={onStartOver} /> : null}
+          <CancelPress onCancel={onCancel} />
+        </div>
+      ) : null}
+      {status.kind === "failed" ? (
+        <>
+          <Note notice={{ words: status.why, tone: "error" }} />
+          <div className="flex flex-wrap items-center gap-2">
+            <StartOver onStartOver={onStartOver} />
+            <CancelPress onCancel={onCancel} />
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+function SignInPress({ onPress }: { readonly onPress: () => void }) {
+  return (
+    <Press kind="ghost" icon="external" onClick={onPress}>
+      Sign in
+    </Press>
+  )
+}
+
+type Act = (call: () => Promise<Answer | Refused | Waits>) => Promise<string | null>
+
+function Account({ row, program, named, signsIn, clock, calls, act, reread }: { readonly row: AccountRow; readonly program: ProgramName; readonly named: string; readonly signsIn: boolean; readonly clock: Clock; readonly calls: AccountCalls; readonly act: Act; readonly reread: () => Promise<void> }) {
   const spent = row.spent === null ? null : <Said words={spentWords(row.spent, clock)} className="-mt-1 block pb-1 text-meta text-amber [overflow-wrap:anywhere]" />
-  if (row.kind === "own") return <RecordLine busy={false} marks={{ "data-account-row": `${program}/own` }} title={<Said words={OWN_SIGN_IN_WORDS} className="min-w-0" />} from={null} ends={null} under={spent} />
+  if (row.kind === "tag") return <TagAccount row={row} program={program} spent={spent} calls={calls} act={act} />
+  return <SignableAccount row={row} program={program} named={named} signsIn={signsIn} spent={spent} calls={calls} act={act} reread={reread} />
+}
+
+function SignableAccount({ row, program, named, signsIn, spent, calls, act, reread }: { readonly row: Signable; readonly program: ProgramName; readonly named: string; readonly signsIn: boolean; readonly spent: ReactNode; readonly calls: AccountCalls; readonly act: Act; readonly reread: () => Promise<void> }) {
+  const { signing, begin, finish, cancel } = useSignIn(calls, program, signInAccountOf(row), reread)
+  const press = signsIn && offersSignIn(row) && signing.kind !== "open" ? <SignInPress onPress={() => void begin()} /> : null
+  const panel = <SignInPanel signing={signing} onFinish={(started, code) => void finish(started, code)} onStartOver={() => void begin()} onCancel={cancel} />
+  if (row.kind === "own") {
+    const under = spent === null && signing.kind === "idle" ? null : (
+      <>
+        {spent}
+        {panel}
+      </>
+    )
+    return <RecordLine busy={false} marks={{ "data-account-row": `${program}/own` }} title={<Said words={OWN_SIGN_IN_WORDS} className="min-w-0" />} from={null} ends={press} under={under} />
+  }
+  return (
+    <RecordLine busy={false}
+      marks={{ "data-account-row": `${program}/${row.name}` }}
+      title={<Said words={row.name} className="min-w-[80px] font-mono" />}
+      from={null}
+      ends={
+        <>
+          <Said words={STATE_WORDS[row.state]} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />
+          {press}
+          <RemovePress name={row.name} onRemove={() => void act(() => calls.remove(program, row.name))} />
+        </>
+      }
+      under={
+        <>
+          <Said words={row.home} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />
+          {row.signIn !== null ? <SignInWords name={row.name} named={named} said={row.signIn} copy={calls.copy} /> : null}
+          {spent}
+          {panel}
+        </>
+      }
+    />
+  )
+}
+
+function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract<AccountRow, { readonly kind: "tag" }>; readonly program: ProgramName; readonly spent: ReactNode; readonly calls: AccountCalls; readonly act: Act }) {
+  const [scheduling, setScheduling] = useState(false)
   const scheduled = async (reset: DailyReset | null): Promise<void> => {
     if ((await act(() => calls.schedule(program, row.name, reset))) === null) setScheduling(false)
   }
@@ -167,22 +376,18 @@ function Account({ row, program, named, clock, calls, act }: { readonly row: Acc
       from={null}
       ends={
         <>
-          <Said words={row.kind === "home" ? STATE_WORDS[row.state] : CREDENTIAL_WORDS.tag} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />
-          {row.kind === "tag" ? (
-            <Press kind="ghost" icon="clock" onClick={() => setScheduling(!scheduling)}>
-              <Said words={resetWords(row.reset)} className="" />
-            </Press>
-          ) : null}
+          <Said words={CREDENTIAL_WORDS.tag} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />
+          <Press kind="ghost" icon="clock" onClick={() => setScheduling(!scheduling)}>
+            <Said words={resetWords(row.reset)} className="" />
+          </Press>
           <RemovePress name={row.name} onRemove={() => void act(() => calls.remove(program, row.name))} />
         </>
       }
       under={
-        spent === null && row.kind === "tag" && !scheduling ? null : (
+        spent === null && !scheduling ? null : (
           <>
-            {row.kind === "home" ? <Said words={row.home} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} /> : null}
-            {row.kind === "home" && row.signIn !== null ? <SignInWords name={row.name} named={named} said={row.signIn} copy={calls.copy} /> : null}
             {spent}
-            {row.kind === "tag" && scheduling ? <Schedule name={row.name} reset={row.reset} onSave={(reset) => void scheduled(reset)} onCancel={() => setScheduling(false)} /> : null}
+            {scheduling ? <Schedule name={row.name} reset={row.reset} onSave={(reset) => void scheduled(reset)} onCancel={() => setScheduling(false)} /> : null}
           </>
         )
       }
@@ -215,7 +420,7 @@ function Program({ accounts, named, clock, calls, reread }: { readonly accounts:
           </>
         }
         rows={accounts.accounts.map((row) => (
-          <Account key={row.kind === "own" ? "own" : row.name} row={row} program={program} named={named} clock={clock} calls={calls} act={act} />
+          <Account key={row.kind === "own" ? "own" : row.name} row={row} program={program} named={named} signsIn={accounts.signsIn} clock={clock} calls={calls} act={act} reread={reread} />
         ))}
         empty="No account is added yet."
       />
