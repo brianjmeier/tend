@@ -366,7 +366,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const all = showing.roster().entries.flatMap((entry) => programsIn(entry.id)).filter((entry) => entry.machine === machine)
     return all.filter((entry, at) => all.findIndex((one) => one.name === entry.name) === at)
   }
-  const accountsHere = accounts({ world, homes: `${under}/homes`, programs: listedHere, adapters, models: choices, scope: runtime.scope("programs"), report, key: () => unguessable(world) })
+  const accountsHere = accounts({ world, homes: `${under}/homes`, programs: listedHere, adapters, models: { ...choices, signedIn: async (account) => { await choices.signedIn(account); following.signedIn(account) } }, scope: runtime.scope("programs"), report, key: () => unguessable(world) })
   const picked = recents(writer)
   const routeNames = (tendy: TendyId): RouteNames => {
     const garden = standing(tendy)

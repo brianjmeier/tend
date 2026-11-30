@@ -1,7 +1,7 @@
 import type { RoleId, TendyId, Until } from "../../../../packages/protocol/src/index"
 import { CONVERSATION_HANDED, sameRoute, type Handover, type ModelRefusal, type Route, type TurnEvent, type TurnEvents } from "../../../../packages/programs/src/index"
 import type { World } from "../../../../packages/world/src/index"
-import { accountOf, RETRIES_PER_TURN, timer, type Decision, type Models, type Placed, type RoutingEvent, type Why, type Woken } from "../models/index"
+import { accountOf, RETRIES_PER_TURN, sameAccount, timer, type Account, type Decision, type Models, type Placed, type RoutingEvent, type Why, type Woken } from "../models/index"
 import type { RunRecord, Runs } from "../runs/index"
 import type { Report } from "../scope/task"
 import { HANDOFF_ASKED, NO_HANDOFF_WRITTEN } from "../turns/hand-off"
@@ -22,6 +22,7 @@ export type RoutingOptions = {
 export type Routing = {
   follow(signal: AbortSignal): Promise<void>
   repinned(tendy: TendyId): void
+  signedIn(account: Account): void
   held(tendy: TendyId): Until | null
   owes(tendy: TendyId): boolean
   forget(tendy: TendyId): void
@@ -88,6 +89,11 @@ export const routing = (options: RoutingOptions): Routing => {
   const untilOf = (tendy: TendyId, at: string | null): Until => {
     if (at !== null) return { kind: "at", at }
     return lastRefusal.get(tendy)?.kind === "signed-out" ? { kind: "signIn" } : { kind: "checking" }
+  }
+
+  const heldOn = (tendy: TendyId, account: Account): boolean => {
+    const run = runs.live(tendy)
+    return run !== null && sameAccount(accountOf(run.plan.route), account)
   }
 
   const again = async (tendy: TendyId): Promise<void> => {
@@ -226,6 +232,11 @@ export const routing = (options: RoutingOptions): Routing => {
       await serial
     },
     repinned: (tendy) => inOrder(async () => void (await route(tendy, { kind: "pinned" }))),
+    signedIn: (account) =>
+      inOrder(async () => {
+        const waiting = [...holds].filter(([tendy, until]) => until.kind === "signIn" && heldOn(tendy, account)).map(([tendy]) => tendy)
+        for (const tendy of waiting) await route(tendy, { kind: "wake" })
+      }),
     held: (tendy) => holds.get(tendy) ?? null,
     owes: (tendy) => pending.has(tendy) || handingOff.has(tendy) || refusedTurn.has(tendy),
     forget: (tendy) => {
