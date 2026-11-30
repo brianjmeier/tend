@@ -8,6 +8,23 @@ export type Decode<T> = (value: unknown, where: string, refuse: Refuse) => T
 
 export type Decoder<T> = { readonly decode: Decode<T> }
 
+export type Schemed<T> = Decoder<T> & { readonly schema: Json }
+
+const schemaOf = (decoder: Decoder<unknown>): Json | null => ("schema" in decoder ? (decoder as Schemed<unknown>).schema : null)
+
+const describedAs = <T>(decoder: Decoder<T>, schema: Json | null): Decoder<T> => {
+  if (schema === null) return decoder
+  const schemed: Schemed<T> = { ...decoder, schema }
+  return schemed
+}
+
+const schemasOf = (decoders: Readonly<Record<string, Decoder<unknown>>>): Readonly<Record<string, Json>> | null => {
+  const schemas = Object.entries(decoders).map(([key, decoder]) => [key, schemaOf(decoder)] as const)
+  return schemas.every(([, schema]) => schema !== null) ? (Object.fromEntries(schemas) as Record<string, Json>) : null
+}
+
+const objectSchema = (properties: Readonly<Record<string, Json>>): Json => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false })
+
 export type Decoded<T> = { readonly kind: "decoded"; readonly value: T } | { readonly kind: "refused"; readonly why: string }
 
 class Refusal extends Error {}
@@ -100,7 +117,7 @@ const isJson = (value: unknown): value is Json => {
 
 export const json: Decoder<Json> = { decode: (value, where, refuse) => (isJson(value) ? value : refuse(`${where} must be JSON`)) }
 
-export const text: Decoder<string> = { decode: expectString }
+export const text: Schemed<string> = { decode: expectString, schema: { type: "string" } }
 
 export const flag: Decoder<boolean> = { decode: expectBoolean }
 
@@ -120,9 +137,12 @@ export const words = <T extends string>(choices: readonly T[]): Decoder<T> => ({
 
 export const list = <T>(decoder: Decoder<T>): Decoder<readonly T[]> => ({ decode: (value, where, refuse) => expectList(value, where, refuse, decoder.decode) })
 
-export const nullable = <T>(decoder: Decoder<T>): Decoder<T | null> => ({
-  decode: (value, where, refuse) => (value === null ? null : decoder.decode(value, where, refuse)),
-})
+type Nullable = { <T>(decoder: Schemed<T>): Schemed<T | null>; <T>(decoder: Decoder<T>): Decoder<T | null> }
+
+const orNull = (schema: Json | null): Json | null => (schema === null ? null : { anyOf: [schema, { type: "null" }] })
+
+export const nullable: Nullable = (<T>(decoder: Decoder<T>): Decoder<T | null> =>
+  describedAs<T | null>({ decode: (value, where, refuse) => (value === null ? null : decoder.decode(value, where, refuse)) }, orNull(schemaOf(decoder)))) as Nullable
 
 export const pair = <A, B>(first: Decoder<A>, second: Decoder<B>): Decoder<readonly [A, B]> => ({
   decode: (value: unknown, where: string, refuse: Refuse) => {
@@ -143,10 +163,15 @@ const decodeFields = <T>(fields: Fields<T>, record: Record<string, unknown>, whe
   return Object.fromEntries(keys.map((key) => [key, fields[key].decode(record[key], `${where}.${key}`, refuse)])) as T
 }
 
-export const struct = <T>(fields: Fields<T>): Decoder<T> => {
+export type SchemedFields<T> = { readonly [K in keyof T]-?: Schemed<T[K]> }
+
+type Struct = { <T>(fields: SchemedFields<T>): Schemed<T>; <T>(fields: Fields<T>): Decoder<T> }
+
+export const struct: Struct = (<T>(fields: Fields<T>): Decoder<T> => {
   const keys = Object.keys(fields)
-  return { decode: (value, where, refuse) => decodeFields(fields, expectExactRecord(value, keys, where, refuse), where, refuse) }
-}
+  const properties = schemasOf(fields as Readonly<Record<string, Decoder<unknown>>>)
+  return describedAs<T>({ decode: (value, where, refuse) => decodeFields(fields, expectExactRecord(value, keys, where, refuse), where, refuse) }, properties === null ? null : objectSchema(properties))
+}) as Struct
 
 export const filledSince = <T>(since: Readonly<Record<string, unknown>>, decoder: Decoder<T>): Decoder<T> => ({
   decode: (value, where, refuse) => decoder.decode(isRecord(value) ? { ...Object.fromEntries(Object.entries(since).filter(([key]) => !Object.hasOwn(value, key))), ...value } : value, where, refuse),
@@ -168,9 +193,19 @@ type Variant<T extends { readonly kind: string }, K extends T["kind"]> = Omit<Ex
 
 export type Variants<T extends { readonly kind: string }> = { readonly [K in T["kind"]]: Fields<Variant<T, K>> }
 
-export const union = <T extends { readonly kind: string }>(variants: Variants<T>): Decoder<T> => {
+export type SchemedVariants<T extends { readonly kind: string }> = { readonly [K in T["kind"]]: SchemedFields<Variant<T, K>> }
+
+type Union = { <T extends { readonly kind: string }>(variants: SchemedVariants<T>): Schemed<T>; <T extends { readonly kind: string }>(variants: Variants<T>): Decoder<T> }
+
+const variantsSchema = (variants: Readonly<Record<string, Readonly<Record<string, Decoder<unknown>>>>>): Json | null => {
+  const each = Object.entries(variants).map(([kind, fields]) => [kind, schemasOf(fields)] as const)
+  if (!each.every(([, properties]) => properties !== null)) return null
+  return { oneOf: each.map(([kind, properties]) => objectSchema({ kind: { const: kind }, ...properties })) }
+}
+
+export const union: Union = (<T extends { readonly kind: string }>(variants: Variants<T>): Decoder<T> => {
   const kinds = Object.keys(variants) as T["kind"][]
-  return {
+  return describedAs<T>({
     decode: (value, where, refuse) => {
       const record = expectRecord(value, where, refuse)
       const kind = expectOneOf(record.kind, kinds, `${where}.kind`, refuse)
@@ -178,8 +213,8 @@ export const union = <T extends { readonly kind: string }>(variants: Variants<T>
       expectExactRecord(record, ["kind", ...Object.keys(fields)], where, refuse)
       return { kind, ...decodeFields(fields, record, where, refuse) } as unknown as T
     },
-  }
-}
+  }, variantsSchema(variants as unknown as Readonly<Record<string, Readonly<Record<string, Decoder<unknown>>>>>))
+}) as Union
 
 export const lazy = <T>(decoder: () => Decoder<T>): Decoder<T> => ({ decode: (value, where, refuse) => decoder().decode(value, where, refuse) })
 
