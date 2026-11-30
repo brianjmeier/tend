@@ -5519,6 +5519,51 @@ export default defineToolkit({
     expect([kept, awake, roots, held]).toEqual([{ kind: "done", done: { kept: "devbox" } }, true, [[[root, "local"]], [[root, "local"]]], [[true, false], [false, false]]])
   })
 
+  const keptWhileTaken = async (pair: Severable, root: TendyId): Promise<Json> => {
+    pair.stall()
+    const pressing = rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" }).catch(() => null)
+    await until(async () => (await holdsHome(pair.far(), root))[0], (held) => held === true)
+    await leapedUntil(pair.clock, () => linkKind(pair.home), (kind) => kind !== "connected")
+    await pressing
+    return stopped(pair.home, "keep")
+  }
+
+  test("the second review's finding 1: Home kept where it runs while devbox holds the copy it took and the send waits for the link; once the link is back devbox drops its copy, one Home stands where it was kept, and a setting written after the keep is in it", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await rootSpoken(pair, root)
+    await homeIdle(pair.home, root)
+    const kept = await keptWhileTaken(pair, root)
+    const written = kindOfBody((await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value: "on" })).body)
+    const onDevbox = kindOfBody((await rpc(pair.far(), "settings.write", pair.far().app, { tendy: root, id: "automations", path: [], value: "off" })).body)
+    pair.mend()
+    await leapedUntil(pair.clock, async () => (await holdsHome(pair.far(), root))[0], (held) => held === false)
+    const roots = await homeOnly(pair, pair.home, "local")
+    const held = [await holdsHome(pair.home, root), await holdsHome(pair.far(), root)]
+    const automations = (await homeSettingsOf(pair.home)).find(([id]) => id === "automations")?.[1]
+    await pair.stop()
+    expect([kept, written, onDevbox]).toEqual([{ kind: "done", done: { kept: "devbox" } }, "done", "refused invalid"])
+    expect([roots, held, automations]).toEqual([[[[root, "local"]], [[root, "local"]]], [[true, false], [false, false]], "on"])
+  })
+
+  test("the second review's finding 2: Home kept where it runs while devbox holds the copy it took, a setting written, then moved to devbox again: devbox replaces its copy with the new one, Home runs there alone, and the setting written after the keep is in it", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await rootSpoken(pair, root)
+    await homeIdle(pair.home, root)
+    const kept = await keptWhileTaken(pair, root)
+    const written = kindOfBody((await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value: "on" })).body)
+    pair.mend()
+    await leapedUntil(pair.clock, () => linkKind(pair.home), (kind) => kind === "connected")
+    const moved = await movedTo(pair.home, "devbox")
+    const roots = await homeOnly(pair, pair.home, "devbox")
+    const held = [await holdsHome(pair.home, root), await holdsHome(pair.far(), root)]
+    const automations = (await homeSettingsOf(pair.far())).find(([id]) => id === "automations")?.[1]
+    await pair.stop()
+    expect([kept, written, moved]).toEqual([{ kind: "done", done: { kept: "devbox" } }, "done", { kind: "done", done: { moved: "devbox" } }])
+    expect([roots, held, automations]).toEqual([[[[root, "devbox"]], [[root, "devbox"]]], [[false, false], [true, false]], "on"])
+  })
+
   const firstVault = (bodies: readonly string[]): boolean => bodies.some((body) => body.includes(WORDS))
 
   test("Home moves with models.ladders naming a chain on each machine and an account kept only on the first machine: Home's settings on devbox equal the first machine's value for value, the account stays where it was added, and a word to Home reaches it on devbox", async () => {
