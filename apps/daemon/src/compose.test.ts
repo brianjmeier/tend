@@ -36,6 +36,7 @@ import { farLink, handedLinkCredential, link, linkServing, mintLinkCredential, t
 import type { ThisMachine } from "./machines/here"
 import { FAR_LISTED, LISTED_WAIT_MS } from "./machines/listings"
 import { ASK_AGAIN_MS } from "./machines/waiting"
+import { FAR_BUILD } from "./machines/linking"
 import { ANYTHING, LadderName, NO_PROGRAM_CHOSEN, REST, stampOf } from "./models/index"
 import { realBuild } from "./loader/real"
 import { pointsAt } from "./loader/sdk"
@@ -2553,6 +2554,39 @@ describe("the composed daemon and the machines Home links", () => {
     expect(data.machines).toEqual([{ kind: "here", machine: "devbox" }, { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "trying" }, redials: false }])
     expect(collected.kind === "fault" ? collected.fault.reason : collected).toStartWith("this machine serves no mail.collect over its link")
     expect(unknown.kind === "fault" ? unknown.fault.reason : "").toContain("tendies.start is the app's to call, with its own credential")
+  })
+
+  test("a daemon on a linked machine still starting says over its link which build it runs, and refuses every other call there until it has started", async () => {
+    const under = await scratch()
+    const credential = mintLinkCredential(realWorld())
+    const reached = Promise.withResolvers<void>()
+    const held = Promise.withResolvers<void>()
+    shaping.world = (world, machine) => {
+      if (machine.kind !== "linked") return world
+      const writePrivate = async (path: string, bytes: Uint8Array): Promise<void> => {
+        if (path.endsWith("/credentials/app")) {
+          reached.resolve()
+          await held.promise
+        }
+        return world.files.writePrivate(path, bytes)
+      }
+      return { ...world, files: { ...world.files, writePrivate } }
+    }
+    try {
+      const starting = composedAs(linkedAs(credential, () => {}), under, [])
+      await reached.promise
+      const life = new AbortController()
+      const near = link(DEVBOX, socketPipe(installUnder(under).linkSocket), credential, realWorld(), () => {}, life.signal)
+      const asked = await near.request("r-1", { kind: "tend" }, FAR_BUILD, {}, null)
+      const listed = await near.request("r-2", { kind: "tend" }, "tendies.list", {}, null)
+      life.abort()
+      held.resolve()
+      await (await starting).runtime.dispose()
+      expect([asked.kind === "fault" ? asked.fault.reason : asked.value, listed.kind === "fault" ? listed.fault.reason : listed.value]).toEqual([BUILD, "tendies.list did not run: this machine's daemon has not finished starting, so it answers nothing over its link yet"])
+    } finally {
+      held.resolve()
+      shaping.world = (world) => world
+    }
   })
 
   test("a daemon handed a credential takes its folder over from the daemon holding it, asking that one's process to stop; Home on a held folder is refused, naming the holder", async () => {
