@@ -1091,7 +1091,8 @@ describe("the roster is kept on the state document", () => {
       const kept = nameIn(third, home)
       await third.stop()
       const expected = nameOf(home, PLANT_NAMES, (name) => name === drawn)
-      return [...renamed, kept, nameIn(third, other)].map((name) => (name === expected ? "drawn" : name === drawn ? "the other's" : name))
+      const read = new Map([[expected, "drawn"], [drawn, "the other's"]])
+      return [...renamed, kept, nameIn(third, other)].map((name) => read.get(String(name)) ?? name)
     }
     expect([await renamedFrom("Tendy"), await renamedFrom("home")]).toEqual([
       ["drawn", "drawn", "drawn", "the other's"],
