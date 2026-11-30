@@ -230,7 +230,7 @@ function CardPress({ press, on, asks, runs }: { readonly press: PressShown; read
   const pressing = usePressing(press, on)
   return (
     <div data-press={press.at} className="flex min-w-0 max-w-full flex-col items-start gap-1">
-      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 [&>[data-ran][aria-hidden='true']]:sr-only">
         <PressButton pressing={pressing} asks={asks} kind="labelled" />
       </div>
       <PressSaid pressing={pressing} runs={runs} />
