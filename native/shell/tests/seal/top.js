@@ -135,8 +135,8 @@ const kitDrawn = async () => {
 
 const kitWhole = async () => {
   const measured = await tendFraming.measureKit().catch((error) => ({ failed: String(error) }))
-  const found = measured.failed === undefined ? [...measured.cut, ...(measured.tip === null ? [] : [measured.tip]), ...(measured.problems === 0 ? [] : [`${measured.problems} samples were not drawn as written`])] : [measured.failed]
-  const held = found.length === 0 && measured.controls > 0
+  const found = measured.failed === undefined ? [...measured.cut, ...(measured.tip === null ? [] : [measured.tip]), ...(measured.problems === 0 ? [] : [`${measured.problems} samples were not drawn as written`]), ...(measured.controls === 0 ? [`the ${measured.samples} boxes drew no control to measure`] : [])] : [measured.failed]
+  const held = found.length === 0
   row(0, "every part's sample, in 360 px and squeezed to 200 px, the frame at 380, 360 and 200 px, Home's description in a 1440 and a 380 px window, the composer at 320 px running on the longest program and at 348 and 240 px, has no line spilling over another, no control whose words are wider than its box and nothing cut short, a long sentence's tooltip is whole and on screen, and the bubble's composer lies whole inside the bubble in 600, 720 and 900 px tall windows, with what sits above it at most half the bubble when three asks, review notes and widgets crowd it", held ? "tried" : "reached", held ? `${measured.controls} controls in ${measured.samples} boxes measured, none cut; the tooltip held the whole sentence on screen` : `${found.length} found, each in a row of its own`)
   for (const one of found) row(0, "something in the kit is cut", "reached", one)
 }
