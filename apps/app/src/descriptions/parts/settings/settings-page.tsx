@@ -1,7 +1,7 @@
 import { useCallback, useId, useMemo, useState, type ReactNode } from "react"
 
 import type { Call } from "../../../../../../packages/client/src/index"
-import { HOME_MACHINE_WORDS, SettingId, type From, type ListedSetting, type Picked, type RoleId, type TendyId } from "../../../../../../packages/protocol/src/index"
+import { HOME_MACHINE_WORDS, SettingId, type BuildId, type From, type ListedSetting, type Picked, type RoleId, type TendyId } from "../../../../../../packages/protocol/src/index"
 import { REVIEWER_ROLE, reviewerLadders } from "../../../../../../packages/view/src/safety-setup"
 import type { Picks } from "../../../kit/route-picker"
 import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
@@ -23,7 +23,7 @@ import { accountCalls, AccountsSection } from "./accounts"
 import { APPEARANCE_SETTING, type Appearances } from "../../../settings/appearance"
 import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../../../packages/protocol/src/overlay"
 import { AppearanceSection } from "./appearance-section"
-import { DaemonRow, type DaemonFacts } from "../../../settings/daemon-row"
+import { DaemonRow, useBuildOn, type DaemonFacts } from "../../../settings/daemon-row"
 import { DeclaredSettings, SECRETS_HERE, TENDS_OWN, type Place, type SecretsOn } from "../../../settings/declared"
 import type { StartsRead } from "../../../settings/safety-row"
 import { only, useDeclared, type WriteSetting } from "../../../settings/use-declared"
@@ -139,14 +139,14 @@ function Phone({ call, machine, now }: { readonly call: Call; readonly machine: 
   return <PhoneSection calls={calls} machine={machine} now={now} />
 }
 
-function LinkedMachine({ call, links, here, machine, place, facts }: { readonly call: Call; readonly links: MachineLinks; readonly here: string | null; readonly machine: Choice<string>; readonly place: Place; readonly facts: DaemonFacts }) {
+function LinkedMachine({ call, links, ours, machine, place, facts }: { readonly call: Call; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: Choice<string>; readonly place: Place; readonly facts: DaemonFacts }) {
   const read = useCallback(async () => withoutShownApart(await call("settings.listOn", { machine: machine.value })), [call, machine.value])
   const write = useCallback<WriteSetting>((id, value) => call("settings.writeOn", { machine: machine.value, id, path: [], value }), [call, machine.value])
   const settings = useDeclared(call, write, machine.label, read)
   return (
     <div data-machine-group={machine.value} className="flex min-w-0 flex-col gap-4">
     <Group name={machine.label}>
-      <DaemonRow call={call} links={links} here={here} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
+      <DaemonRow call={call} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
       {settings.listing.kind === "refused" ? (
         <div aria-label={machine.label} data-machine-waiting={machine.value}>
           <div className={ROW}>
@@ -282,6 +282,7 @@ function EverySetting({
   const entries = [...daemons.values()].flatMap((facts) => (facts.entry === null ? [] : [facts.entry]))
   const every = useEvery()
   const links = useMachineLinks(call, every, JSON.stringify(entries), ALWAYS)
+  const ours = useBuildOn(call, here)
   const linkingHere: LinkingPlace = { kind: "here", links: links.links, entries }
   const served = useCallback(async (garden: TendyId): Promise<Picks> => (here === null ? NOT_HERE : picksOf(await call("tendies.picks", { kind: "start", parent: garden, role: REVIEWER_ROLE, machine: here }))), [call, here])
   const keepReviewer = async (picked: Picked): Promise<void> => {
@@ -337,7 +338,7 @@ function EverySetting({
           </p>
           <MachineSettings call={call} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere)} />
           {linked.map((machine) => (
-            <LinkedMachine key={machine.value} call={call} links={links} here={here} machine={machine} place={linkedPlace(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
+            <LinkedMachine key={machine.value} call={call} links={links} ours={ours} machine={machine} place={linkedPlace(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
           ))}
         </>
       )

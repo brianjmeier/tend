@@ -85,7 +85,7 @@ type Asking = { readonly kind: "none" } | { readonly kind: "stop" } | { readonly
 
 const ASKS_NOTHING: Asking = { kind: "none" }
 
-const useBuildOn = (call: Call, machine: string | null): BuildId | null => {
+export const useBuildOn = (call: Call, machine: string | null): BuildId | null => {
   const [build, setBuild] = useState<BuildId | null>(null)
   useEffect(() => {
     if (machine === null) return
@@ -101,11 +101,10 @@ const useBuildOn = (call: Call, machine: string | null): BuildId | null => {
   return build
 }
 
-export function DaemonRow({ call, links, here, machine, name, entry, atWork, now, viewer }: { readonly call: Call; readonly links: MachineLinks; readonly here: string | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock }) {
+export function DaemonRow({ call, links, ours, machine, name, entry, atWork, now, viewer }: { readonly call: Call; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock }) {
   const link = linkOn(links, machine)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [asking, setAsking] = useState<Asking>(ASKS_NOTHING)
-  const ours = useBuildOn(call, here)
 
   const pressed = async (verb: DaemonPress): Promise<void> => {
     setAsking(ASKS_NOTHING)
