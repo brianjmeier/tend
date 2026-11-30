@@ -5,7 +5,7 @@ import { attached } from "../attached/index"
 import { ModelId, ProgramName, RegionId, SayId, TendyId, type Hand, type KeptFile, type LiveLine, type QueuedSay, type SayWaits } from "../../../../packages/protocol/src/index"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
-import { CONVERSATION_HANDED, CredentialName, gated, NONE, tendGuidance, type Capabilities, type LaunchPlan, type ProgramEvent, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
+import { askedId, CONVERSATION_HANDED, CredentialName, gated, NONE, nothingToPick, tendGuidance, type Capabilities, type LaunchPlan, type ProgramEvent, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
 import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
 import { CLOSES, HISTORY_FILE, NO_NOTICE, OPENS, type HandOffWhy } from "./hand-off"
@@ -471,6 +471,39 @@ describe("stop", () => {
       { kind: "tool", tool: "shelf_peek", input: { kind: "unsaid" }, output: "", outcome: { kind: "stopped" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } },
       { kind: "note", words: "Stopped.", detail: null },
     ])
+  })
+
+  test("the person's Stop while the program compacts by itself leaves the Tendy idle and not compacting, the cost line counts the stopped turn, and the next words run", async () => {
+    const b = bench(NONE, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    await settle()
+    for (const event of [{ kind: "turn-started" }, { kind: "compacting" }] as const) fed.feed(event)
+    await settle()
+    await settle()
+    await conversation.stop(PERSON)
+    const atThePress = conversation.state()
+    const COST = [{ id: "cost", label: "cost", value: "$0.04" }]
+    for (const event of [{ kind: "context-reset", summary: null }, { kind: "facts", facts: COST }, { kind: "turn-ended" }] as const) fed.feed(event)
+    await settle()
+    await settle()
+    expect([atThePress, conversation.state(), b.kept.facts(BUILDER), await conversation.deliver(person("go on"))]).toEqual([{ kind: "idle" }, { kind: "idle" }, COST, { kind: "started" }])
+  })
+
+  test("an ask open at the person's Stop is taken back from the person's asks", async () => {
+    const b = bench(NONE, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    await settle()
+    const id = askedId("ask-1")
+    for (const event of [{ kind: "turn-started" }, { kind: "asked", asked: nothingToPick(id, "Go on?") }] as const) fed.feed(event)
+    await settle()
+    await settle()
+    await conversation.stop(PERSON)
+    fed.feed({ kind: "ask-taken-back", id, because: "stopped" })
+    await settle()
+    await settle()
+    expect(b.told.filter((event) => event.kind === "asked" || event.kind === "ask-taken-back").map((event) => event.kind)).toEqual(["asked", "ask-taken-back"])
   })
 
   test("only the person's Stop holds later turns; Tend's stop ends the turn and holds nothing", async () => {
