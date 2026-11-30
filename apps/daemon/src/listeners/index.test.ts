@@ -203,6 +203,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     end: async (_by, tendy) => done("ended", tendy),
     takeRole: async () => refused("unreachable", "no role is taken on the listeners bench"),
     takeable: () => [],
+    opensRole: () => false,
     leaveResult: async () => refused("unreachable", "no result is left on the listeners bench"),
     proposeName: async () => refused("unreachable", "no name is proposed on the listeners bench"),
     stand: async () => refused("unreachable", "no standing is set on the listeners bench"),

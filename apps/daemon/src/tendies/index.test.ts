@@ -3425,6 +3425,18 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     await b.stop()
   })
 
+  test("a Tendy whose run was handed a skill named role to open opens its role, and one whose role has none does not", async () => {
+    const opening = { name: SkillName.spelled("role"), body: "---\nname: role\ndescription: \"You are a Builder.\"\n---\n\nYou are a Builder." }
+    const opensOf = async (setup: Setup): Promise<boolean> => {
+      const b = await bench(fakeWorld(FAKE_START), setup)
+      const tendy = await builderUnder(b, b.roster.root()!)
+      const opens = b.roster.opensRole(tendy)
+      await b.stop()
+      return opens
+    }
+    expect([await opensOf({ ...OPEN, registry: changed(REGISTRY, BUILDER, (held) => ({ ...held, skills: [opening] })) }), await opensOf(OPEN)]).toEqual([true, false])
+  })
+
   test("a Tendy whose new role carries a skill named role is told to open it again, and one whose new role has none is not", async () => {
     const opening = { name: SkillName.spelled("role"), body: "---\nname: role\ndescription: \"You are a Fixer.\"\n---\n\nYou are a Fixer." }
     const toldAs = async (setup: Setup): Promise<string> => {

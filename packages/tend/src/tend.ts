@@ -141,6 +141,7 @@ export type Tend = {
   give(path: string, label: string | null): Promise<Answer>
   roster(): Roster
   startable(): readonly RoleId[]
+  opensRole(): boolean
   covered(): readonly RosterEntry[]
   told(tendy: TendyId): Promise<Telling>
   step<T>(name: string, work: () => Promise<T>): Promise<T>
@@ -195,6 +196,7 @@ export type Host = {
   items(tend: Tend, id: SettingId): readonly ListItem[]
   roster(tend: Tend): Roster
   startable(tend: Tend): readonly RoleId[]
+  opensRole(tend: Tend): boolean
   covered(tend: Tend): readonly RosterEntry[]
   told(tendy: TendyId): Promise<Telling>
   refused(tend: Tend): readonly RefusedCall[]
@@ -422,6 +424,7 @@ export const openTend = (opening: Opening): Opened => {
     give: (path, label) => (caller.kind === "tendy" && madeBy.kind === "caller" ? act(() => host.give(tend, path, label)) : Promise.resolve(refused("denied", GIVEN_BY_A_TENDY))),
     roster: () => host.roster(tend),
     startable: () => host.startable(tend),
+    opensRole: () => host.opensRole(tend),
     covered: () => host.covered(tend),
     told: (tendy) => host.told(tendy),
     step: (name, work) => host.step(tend, name, work),

@@ -164,6 +164,7 @@ export type Tendies = {
   bringBack(tendy: TendyId, by: Hand): Promise<Answer>
   takeRole(taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer>
   takeable(): readonly RoleId[]
+  opensRole(tendy: TendyId): boolean
   leaveResult(tendy: TendyId, outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyId): Answer
   adopt(adopting: Adopting, by: Hand): Promise<Answer>
@@ -2021,6 +2022,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     bringBack,
     takeRole,
     takeable,
+    opensRole: (tendy) => {
+      const run = runs.live(tendy)
+      return run !== null && opensRole(run.plan.skills, run.plan.programTools)
+    },
     reloaded,
     leaveResult,
     resultOf,

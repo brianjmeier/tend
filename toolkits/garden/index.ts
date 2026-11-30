@@ -44,6 +44,8 @@ const runsOnWords = (entry: RosterEntry): string => {
   return `You run on ${entry.runsOn.program}${model}${effort}.`
 }
 
+const OPEN_ROLE = "What your role asks of you is in your skill `role`: open it before you act."
+
 const UNLISTED = "a Tendy on another machine"
 
 const aboveName = (roster: Roster, id: TendyId): string => getTendy(roster, id)?.name ?? UNLISTED
@@ -60,7 +62,7 @@ const youWords = (tend: Tend): Answer => {
   const own = getTendy(tend.roster(), actsFor(tend.caller))
   if (own === null) return refused("denied", "only a Tendy on the roster stands somewhere: you are not one")
   const works = own.worktree === null ? "You work in a folder of your own, not a worktree of a repository." : `You work in ${own.worktree}.`
-  return done("about", [`You are ${own.name}, ${own.parent === null ? "the Tendy of Home," : "a Tendy"} wearing the role ${own.role}.`, standsWords(tend, own), `You can start these roles: ${oneOf(tend.startable())}.`, `You run on the machine ${own.machine}.`, works, "A Tendy you start works in a folder of its own, not in yours.", runsOnWords(own)].join("\n"))
+  return done("about", [`You are ${own.name}, ${own.parent === null ? "the Tendy of Home," : "a Tendy"} wearing the role ${own.role}.`, standsWords(tend, own), `You can start these roles: ${oneOf(tend.startable())}.`, `You run on the machine ${own.machine}.`, works, "A Tendy you start works in a folder of its own, not in yours.", runsOnWords(own), ...(tend.opensRole() ? [OPEN_ROLE] : [])].join("\n"))
 }
 
 const about = (tend: Tend, word: string): Answer => {

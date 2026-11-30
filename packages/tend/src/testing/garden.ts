@@ -1024,6 +1024,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     roster: (tend) => seenBy(roster.roster(), tend.caller.who),
     startable: () => startable(),
+    opensRole: (tend) => {
+      const own = tend.caller.kind === "tendy" ? roles.get(tend.caller.role) : undefined
+      return own !== undefined && own.programTools !== "none" && own.skills.some((skill) => String(skill.name) === "role")
+    },
     covered: (tend) => coveredFor(roster.roster(), tend.caller),
     told: (tendy) => words.told(tendy),
     refused: (tend) => {
