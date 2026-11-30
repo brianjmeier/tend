@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-29: filed from the lead's look at the installed 0.1.19. Waits on Brian's pick; it shapes how the pull-request test is set up.
 2026-11-29: Brian picked "Draw while proposed": a Tendy may draw on a card it proposed while it waits, the card is drawn as proposed with its real content, and Keep keeps what is seen. Being built on `brian/night-propdraw` from main.
+2026-11-29: built and reviewed. The review found that Drop could delete a drawing kept earlier on a card proposed again; a fix round is running (FD-R196).
