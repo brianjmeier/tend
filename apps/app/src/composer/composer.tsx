@@ -192,13 +192,15 @@ export const routeWords = (route: Omit<Route, "kind">): string => {
   return [route.program, model, ...(route.effort === null ? [] : [route.effort])].join(" · ")
 }
 
-type Pressed = { readonly words: string; readonly kind: string | null }
+type Drawn = { readonly model: string; readonly effort: string | null } | null
+
+type Pressed = { readonly words: string; readonly kind: string | null; readonly drawn: Drawn }
 
 const pressedOf = (shown: RouteShown): Pressed => {
-  if (shown.kind === "chosen" || shown.kind === "stale") return { words: `${CHOOSE_ROUTE} Runs on ${routeWords(shown.route)}.`, kind: shown.route.kind }
-  if (shown.kind === "reading") return { words: READING_ROUTE, kind: null }
-  if (shown.kind === "unread") return { words: UNREAD_ROUTE, kind: null }
-  return { words: CHOOSE_ROUTE, kind: null }
+  if (shown.kind === "chosen" || shown.kind === "stale") return { words: `${CHOOSE_ROUTE} Runs on ${routeWords(shown.route)}.`, kind: shown.route.kind, drawn: { model: shown.route.model === null ? PROGRAMS_OWN_CHOICE : shortModel(shown.route.model), effort: shown.route.effort } }
+  if (shown.kind === "reading") return { words: READING_ROUTE, kind: null, drawn: { model: "Reading…", effort: null } }
+  if (shown.kind === "unread") return { words: UNREAD_ROUTE, kind: null, drawn: null }
+  return { words: CHOOSE_ROUTE, kind: null, drawn: null }
 }
 
 const unreadWords = (shown: RouteShown): string | null => {
@@ -217,7 +219,7 @@ function RouteUnread({ route }: { readonly route: RouteShown }) {
 }
 
 function RoutePress({ route, open, onPress }: { readonly route: RouteShown; readonly open: boolean; readonly onPress: () => void }) {
-  const { words, kind } = pressedOf(route)
+  const { words, kind, drawn } = pressedOf(route)
   return (
     <Tip text={words}>
       <button
@@ -226,10 +228,20 @@ function RoutePress({ route, open, onPress }: { readonly route: RouteShown; read
         aria-haspopup="dialog"
         aria-expanded={open}
         data-route-press=""
-        className={cx("flex min-h-6 min-w-0 flex-none cursor-pointer items-center gap-1 rounded-press border-0 px-[6px] py-[2px] text-ui text-ink touch:min-h-11 touch:py-1", open ? "bg-selected" : "bg-transparent hover:bg-hover", FOCUS_RING)}
+        className={cx("flex min-h-6 min-w-0 cursor-pointer items-center gap-1 rounded-press border-0 px-[6px] py-[2px] text-ui text-ink touch:min-h-11 touch:py-1", open ? "bg-selected" : "bg-transparent hover:bg-hover", FOCUS_RING)}
         onClick={onPress}
       >
         <ProgramMark kind={kind} size={14} />
+        {drawn === null ? null : (
+          <span data-route-model="" className="min-w-0 max-w-36 truncate">
+            {drawn.model}
+          </span>
+        )}
+        {drawn === null || drawn.effort === null ? null : (
+          <span data-route-effort="" className="flex-none text-muted">
+            {drawn.effort}
+          </span>
+        )}
         <Icon name="chevron_d" size={10} />
       </button>
     </Tip>
@@ -339,7 +351,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
   return (
     <div className="relative mt-auto pb-[6px] pt-2" data-composer="">
       {menu === null ? null : <BoxMenu menu={menu} selected={chosen} onHover={setSelected} />}
-      <div className={cx("border-t border-line", BOX_FOCUS_RING)}>
+      <div className={cx("rounded-press border border-line-strong", BOX_FOCUS_RING)}>
         {stash.length === 0 ? null : <StashChips stash={stash} onRestore={onRestore} onDiscard={onDiscard} />}
         {files.length === 0 ? null : <BoxFiles files={files} onRemove={onRemove} />}
         <textarea
