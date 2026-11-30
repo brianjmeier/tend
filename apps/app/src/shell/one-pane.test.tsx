@@ -285,3 +285,22 @@ describe("the app's edges on a touch screen", () => {
     expect([box.length, document.body.innerHTML.includes("safe-area")]).toEqual([0, false])
   })
 })
+
+describe("the back and forward arrows when one pane shows at a time", () => {
+  const arrowsIn = (): readonly string[] => within(within(shellIn()).getByRole("group", { name: "Back and forward" })).getAllByRole("button").map((arrow) => `${arrow.getAttribute("aria-label")}${arrow.getAttribute("aria-disabled") === "true" ? " · unable" : ""}`)
+
+  for (const layout of ["one", "beside"] as const)
+    test(`on ${layout}, both arrows stand above what is shown and walk the trail as the keys do`, async () => {
+      await shell(layout, [], { kind: "home" }, fixture())
+      expect(arrowsIn()).toEqual(["Nothing to go back to (⌘[) · unable", "Nothing to go forward to (⌘]) · unable"])
+
+      fireEvent.click(growingLine("Moss")!)
+      await act(async () => frame())
+      expect(arrowsIn()).toEqual(["Back to Home (⌘[)", "Nothing to go forward to (⌘]) · unable"])
+
+      fireEvent.click(within(shellIn()).getByRole("button", { name: "Back to Home (⌘[)" }))
+      await act(async () => frame())
+      expect(arrowsIn()).toEqual(["Nothing to go back to (⌘[) · unable", "Forward to Moss (⌘])"])
+      expect(growingLine("Moss")).not.toBeNull()
+    })
+})

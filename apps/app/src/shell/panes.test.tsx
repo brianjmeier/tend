@@ -1043,3 +1043,104 @@ describe("dragging a tab to reorder, split, or open outside", () => {
     }
   })
 })
+
+const stepsOf = (pane: HTMLElement): HTMLElement => within(pane).getByRole("group", { name: "Back and forward" })
+const arrowsOf = (pane: HTMLElement): readonly HTMLElement[] => within(stepsOf(pane)).getAllByRole("button")
+const saidBy = (pane: HTMLElement): readonly (readonly [string | null, string | null, boolean, boolean])[] =>
+  arrowsOf(pane).map((arrow) => [arrow.getAttribute("aria-label"), arrow.getAttribute("title"), arrow.getAttribute("aria-disabled") === "true", arrow.querySelector("svg") !== null] as const)
+const pressArrow = (pane: HTMLElement, which: 0 | 1) => act(async () => void fireEvent.click(arrowsOf(pane)[which]!))
+const withoutMoss = (data: Data): Data => ({ ...data, tendies: data.tendies.filter((one) => one.id !== MOSS), descriptions: data.descriptions.filter((one) => one.tendy !== MOSS) })
+
+describe("the back and forward arrows", () => {
+  test("a pane with one tab and no strip still shows both arrows; at the trail's start both are there, unable, and say so with their key", async () => {
+    mounted(null)
+    await ready()
+
+    expect(document.querySelector("[data-pane-strip]")).toBeNull()
+    expect(saidBy(panes()[0]!)).toEqual([
+      ["Nothing to go back to (⌘[)", "Nothing to go back to (⌘[)", true, true],
+      ["Nothing to go forward to (⌘])", "Nothing to go forward to (⌘])", true, true],
+    ])
+    await pressArrow(panes()[0]!, 0)
+    expect(shownIn(panes()[0]!)).toBe("Home")
+  })
+
+  test("each arrow names where it lands by its tab's name, and a press lands there as its key does: start, middle and end of the trail", async () => {
+    mounted(null)
+    await ready()
+    fireEvent.click(gardenLine(MOSS))
+    fireEvent.click(gardenLine(FERN))
+    expect(shownIn(panes()[0]!)).toBe("Fern")
+    expect(saidBy(panes()[0]!).map(([label, , unable]) => [label, unable])).toEqual([
+      ["Back to Moss (⌘[)", false],
+      ["Nothing to go forward to (⌘])", true],
+    ])
+
+    await pressArrow(panes()[0]!, 0)
+    expect(shownIn(panes()[0]!)).toBe("Moss")
+    expect(saidBy(panes()[0]!).map(([label, , unable]) => [label, unable])).toEqual([
+      ["Back to Home (⌘[)", false],
+      ["Forward to Fern (⌘])", false],
+    ])
+
+    await pressArrow(panes()[0]!, 0)
+    expect(shownIn(panes()[0]!)).toBe("Home")
+    expect(saidBy(panes()[0]!).map(([label, , unable]) => [label, unable])).toEqual([
+      ["Nothing to go back to (⌘[)", true],
+      ["Forward to Moss (⌘])", false],
+    ])
+
+    await pressArrow(panes()[0]!, 1)
+    await press(document.body, cmd("]"))
+    expect(shownIn(panes()[0]!)).toBe("Fern")
+  })
+
+  test("with several tabs the arrows lead the tab strip, at the same place as without it", async () => {
+    mounted(withTabs(MOSS_TAB, FERN_TAB))
+    await ready()
+    const strip = panes()[0]!.querySelector<HTMLElement>("[data-pane-strip]")!
+    const steps = stepsOf(panes()[0]!)
+
+    expect(steps.parentElement).toBe(strip.parentElement)
+    expect(steps.nextElementSibling).toBe(strip)
+  })
+
+  test("two panes each walk their own trail, and an arrow in the pane not focused walks that pane", async () => {
+    mounted(null)
+    await ready()
+    fireEvent.click(gardenLine(MOSS))
+    await press(document.body, cmd("\\"))
+    expect(panes().map(shownIn)).toEqual(["Moss", "Moss"])
+    fireEvent.click(gardenLine(FERN))
+    expect(panes().map(shownIn)).toEqual(["Moss", "Fern"])
+
+    expect(saidBy(panes()[0]!).map(([label]) => label)).toEqual(["Back to Home (⌘[)", "Nothing to go forward to (⌘])"])
+    expect(saidBy(panes()[1]!).map(([label]) => label)).toEqual(["Back to Moss (⌘[)", "Nothing to go forward to (⌘])"])
+
+    await pressArrow(panes()[0]!, 0)
+    expect(panes().map(shownIn)).toEqual(["Home", "Fern"])
+    expect(focusedPane()).toBe(panes()[0]!)
+  })
+
+  test("a step over a Tendy that has ended is skipped, and the arrow names where it really lands", async () => {
+    const { client } = mounted(null)
+    await ready()
+    fireEvent.click(gardenLine(MOSS))
+    fireEvent.click(gardenLine(FERN))
+    await act(async () => {
+      client.show(withoutMoss(fixture()))
+      await frame()
+    })
+
+    expect(saidBy(panes()[0]!).map(([label, , unable]) => [label, unable])).toEqual([
+      ["Back to Home (⌘[)", false],
+      ["Nothing to go forward to (⌘])", true],
+    ])
+    await pressArrow(panes()[0]!, 0)
+    expect(shownIn(panes()[0]!)).toBe("Home")
+    expect(saidBy(panes()[0]!).map(([label, , unable]) => [label, unable])).toEqual([
+      ["Nothing to go back to (⌘[)", true],
+      ["Forward to Fern (⌘])", false],
+    ])
+  })
+})
