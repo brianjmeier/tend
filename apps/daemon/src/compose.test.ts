@@ -2668,6 +2668,10 @@ type Severable = Pair & {
   letListingsGo(): void
   holdCallBacks(): void
   letCallBacksGo(): void
+  holdTakes(): void
+  takesHeld(): number
+  letTakesGo(): void
+  heard(): readonly string[]
   restartHome(): Promise<Daemon>
   restartFar(): Promise<Daemon>
 }
@@ -2719,6 +2723,30 @@ const listingHeldIn = (channel: Channel, holding: ListingsHeld, asked: string): 
   return { incoming, outgoing: channel.outgoing }
 }
 
+const TAKE_ASKED = `"procedure":"${FAR_HOME}"`
+
+const takesHeldIn = (channel: Channel, holding: ListingsHeld, heard: string[]): Channel => {
+  const decoder = new TextDecoder()
+  let partial = ""
+  const incoming = channel.incoming.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform: (bytes, onward) => {
+        partial += decoder.decode(bytes, { stream: true })
+        const lines = partial.split("\n")
+        partial = lines.pop() ?? ""
+        heard.push(...lines)
+        onward.enqueue(bytes)
+      },
+    }),
+  )
+  const send = (bytes: Uint8Array): ReturnType<Channel["outgoing"]["send"]> => {
+    if (!holding.held || !new TextDecoder().decode(bytes).includes(TAKE_ASKED)) return channel.outgoing.send(bytes)
+    holding.waiting.push(() => void channel.outgoing.send(bytes))
+    return Promise.resolve({ kind: "sent" })
+  }
+  return { incoming, outgoing: { send, close: () => channel.outgoing.close() } }
+}
+
 const OLDER_TAKE = `${FAR_HOME}Unknown`
 
 const olderIn = (channel: Channel, older: () => boolean): Channel => {
@@ -2750,6 +2778,8 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
   let older = false
   const holding = listingsHeld()
   const callBacks = listingsHeld()
+  const takes = listingsHeld()
+  const heard: string[] = []
   const clock = leapingClock()
   const lanes = new Set<Channel>()
   const heardUnlessStalled = (channel: Channel): Channel => ({ outgoing: channel.outgoing, incoming: channel.incoming.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform: (bytes, onward) => { if (!stalled) onward.enqueue(bytes) } })) })
@@ -2760,7 +2790,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
       const opened = await socketPipe(installUnder(farUnder).linkSocket).open(machine, lane, signal)
       if (opened.kind !== "opened") return opened
       lanes.add(opened.channel)
-      return { kind: "opened", channel: olderIn(listingHeldIn(listingHeldIn(heardUnlessStalled(opened.channel), holding, LISTING_ASKED), callBacks, CALL_BACK_ASKED), () => older) }
+      return { kind: "opened", channel: takesHeldIn(olderIn(listingHeldIn(listingHeldIn(heardUnlessStalled(opened.channel), holding, LISTING_ASKED), callBacks, CALL_BACK_ASKED), () => older), takes, heard) }
     },
     run: async (_machine, script) => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
@@ -2828,6 +2858,12 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
       callBacks.held = true
     },
     letCallBacksGo: () => listingsLetGo(callBacks),
+    holdTakes: () => {
+      takes.held = true
+    },
+    takesHeld: () => takes.waiting.length,
+    letTakesGo: () => listingsLetGo(takes),
+    heard: () => heard,
     restartHome: async () => {
       await home.stop()
       home = await socketOf(await composedWith(code, build, repoOf, told, homeUnder, reports, clock), homeUnder)
@@ -5522,6 +5558,25 @@ export default defineToolkit({
     pair.letCallBacksGo()
     return answer
   }
+
+  test("a stop that reaches devbox before the take it stops is remembered there: the take arriving after it is refused, devbox never holds Home, and Home stays where it runs", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await rootSpoken(pair, root)
+    await homeIdle(pair.home, root)
+    pair.holdTakes()
+    const pressed = new AbortController()
+    const pressing = realWorld().http.send({ method: "POST", url: "http://tend/v1/rpc/tendies.moveHome", socket: pair.home.socket, headers: [["authorization", `Bearer ${pair.home.app}`]], body: new TextEncoder().encode(JSON.stringify({ machine: "devbox" })) }, pressed.signal).catch(() => null)
+    await until(async () => pair.takesHeld(), (held) => held === 1)
+    pressed.abort()
+    await pressing
+    const answer = await stopped(pair.home, "ask")
+    pair.letTakesGo()
+    const late = await until(async () => pair.heard().filter((line) => line.includes('"why":"behind"') || line.includes('"kind":"taken"')), (lines) => lines.length === 1)
+    const after = { held: [await holdsHome(pair.home, root), await holdsHome(pair.far(), root)], roots: await rootsOn(pair.far()) }
+    await pair.stop()
+    expect([answer, late[0]!.includes('"why":"behind"'), after]).toEqual([{ kind: "done", done: { stopped: "devbox" } }, true, { held: [[true, false], [false, false]], roots: [[root, "local"]] }])
+  })
 
   const homeState = async (daemon: Daemon, root: TendyId): Promise<unknown> => (await linesOf(daemon)).find((one) => one.id === root)?.state ?? null
 
