@@ -13,7 +13,7 @@ let says = 0
 const nextSay = (): string => `say-${(says += 1)}`
 
 const ROOT = resolve(import.meta.dir, "../..")
-const BUILDER_SKILLS = ["pull-requests", "fixing", "delegating"] as const
+const BUILDER_SKILLS = ["pull-requests", "fixing", "saving"] as const
 const FIXER_SKILLS = ["fixing"] as const
 
 type Builder = {
@@ -205,18 +205,18 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(["github.token", "tickets.linear.token"].filter((id) => !seen.settings.includes(id))).toEqual([])
   })
 
-  test("a Builder started from Home is listed under Home's Tendy, wearing the Builder, and is launched in its worktree with its three skills where its program reads them", () => {
+  test("a Builder started from Home is listed under Home's Tendy, wearing the Builder, and is launched in its worktree with its three skills, pull-requests, fixing and saving, where its program reads them", () => {
     expect(seen.builder.line).toMatchObject({ role: "builder", parent: seen.home.id })
     expect(seen.builder.launched).toBe(true)
     expect(seen.builder.worktree).toEndWith(`/u/worktrees/${seen.builder.line?.id}`)
-    expect(seen.builder.skills.map((body, at) => body.includes(["Your work ends when the pull request is open as a draft", "Treat every finding as a hypothesis", "Start a Tendy with `garden.start`"][at]!))).toEqual([true, true, true])
+    expect(seen.builder.skills.map((body, at) => body.includes(["Your work ends when your pull request is open as a draft", "Treat every finding as a hypothesis", "Generalise first."][at]!))).toEqual([true, true, true])
   })
 
   test("a Fixer started from Home is listed under Home's Tendy, wearing the Fixer, and is launched in its worktree of the garden's repository with its fixing skill where its program reads it", () => {
     expect(seen.fixer.line).toMatchObject({ role: "fixer", parent: seen.home.id })
     expect(seen.fixer.launched).toBe(true)
     expect(seen.fixer.worktree).toEndWith(`/u/worktrees/${seen.fixer.line?.id}`)
-    expect(seen.fixer.skills.map((body) => body.includes("You are handed one fix round on a pull request"))).toEqual([true])
+    expect(seen.fixer.skills.map((body) => body.includes("You are handed one fix round on a pull request."))).toEqual([true])
   })
 
   test("a Builder started from the app's procedure answers its brief with nothing said: the brief is the person's first words in its transcript", () => {

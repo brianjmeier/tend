@@ -5,6 +5,20 @@ The tree's tests load it through the real loader beside the shipped folder (`tes
 Each entry says what goes wrong when agents do it by prose, what code decides, what an agent still does, and how to put it on a role of a garden.
 Paths are from the root of the repository. To use an example, you copy it into your folder; Tend never loads `tests/own` itself.
 
+## What each part of what worked becomes
+
+Code decides what code can decide; only what needs reading and judgement stays words.
+
+- Something done the same way each time: a tool, as in `tests/own/toolkits/greeting/index.ts`.
+- Something that must happen when a thing changes, whether or not an agent remembers it: a listener, as in `tests/own/toolkits/follow-ups/index.ts`.
+- A rule no agent may talk its way past: a supervisor, reading a value the person sets, as in `tests/own/toolkits/holds/index.ts`.
+- Work only some Tendies do, handed to them by code: a part, as in `tests/own/toolkits/project/index.ts`.
+- Something only the person may do: a tool that refuses every other caller, as in `tests/own/toolkits/approval/index.ts`.
+- Rows a board shows: a source, and a component that shows it, as in `tests/own/toolkits/notes/index.ts`.
+- A press or a page that proved itself: a tool that draws it, as in `tests/own/toolkits/presses/kept.ts`.
+- A board the person locked: a component. `board.component` answers its text; write it under a name in the toolkit's components.
+- Judgement: words in a skill of a role, as Greeting's Greeter shows.
+
 ## Greeting: the smallest toolkit
 
 **The situation.** An agent asked in prose to greet someone words it a little differently each time, and its board is whatever its role happens to start with. A tool says the greeting once, and a component says the board once.

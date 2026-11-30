@@ -103,8 +103,8 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     const said = (name: string): string => (builder.skills.find((skill) => skill.name === name)?.body ?? "").replace(/\s+/g, " ")
     const words = builder.skills.map((skill) => skill.body).join("\n").toLowerCase()
     expect(["tendy.leaveResult", "tendy.result"].filter((call) => !builder.tools.includes(call as never))).toEqual([])
-    expect(said("pull-requests")).toContain("unless the person asks you in words. Say so by leaving your result with `tendy.leaveResult`: the outcome `done`, and in its words the pull request's link, its head commit and what the change does.")
-    expect(said("fixing")).toContain("then test and typecheck the scope you touched. When every finding is answered, leave your result again.")
+    expect(said("pull-requests")).toContain("Open it with `pr.open` and leave your result with `tendy.leaveResult`: the outcome `done`, and in its words the link, the head commit and what the change does.")
+    expect(said("fixing")).toContain("When every finding is answered, leave your result with `tendy.leaveResult`: in its words the link, the head commit and what you changed.")
     expect(["tendy.result", "reviewer", "fixer", "approved", "changes wanted", "what happens next"].filter((word) => words.includes(word))).toEqual([])
   })
 
@@ -125,10 +125,10 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect([picked.filter((call) => call.startsWith("board.")), picked.filter((call) => /lock|discard|drop/.test(call))]).toEqual([["board.page", "board.scripted", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "board.component"], []])
   })
 
-  test("it has five skills, and each names only calls the role picks or holds from the garden toolkit", () => {
+  test("it has three skills, and each names only calls the role picks or holds from the garden toolkit", () => {
     const picked: readonly string[] = [...builder.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`)]
     const unpicked = builder.skills.map((skill): readonly [string, readonly string[]] => [skill.name, [...skill.body.matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))])
-    expect(unpicked).toEqual([["asking", []], ["pull-requests", []], ["fixing", []], ["delegating", []], ["saving", []]])
+    expect(unpicked).toEqual([["pull-requests", []], ["fixing", []], ["saving", []]])
   })
 
   test("it asks the person through Tend, and withdraws its own ask", () => {
@@ -136,33 +136,34 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect([picked.includes("messages.ask"), picked.includes("messages.revise"), picked.includes("messages.withdraw")]).toEqual([true, true, true])
   })
 
-  test("it picks tendy.standing; its asking skill, read before its first step, says to ask once and revise in place, to set where it stands after each step, that a choice made without the person and a step the person does outside Tend are asks, and never to restate an ask or its standing in a message; its pull-requests skill says none of it", () => {
-    const skill = builder.skills.find((one) => one.name === "asking")
-    const words = (skill?.body ?? "").replace(/\s+/g, " ")
-    const sentences = ["When a question the person must answer blocks your work, ask it with `messages.ask` in one or two sentences and wait for them.", "change it in place with `messages.revise` under the same key, saying what changed and why, and never ask it again.", "After each step, set where you stand with `tendy.standing`, unless you reported that step with `pr.progress`, which sets it for you when the line fits in a standing.", "A choice you make without the person is an ask that waits on the assumption you act on.", "A step the person does outside Tend is an ask with one option.", "Never restate an open question or where you stand in a message."]
-    const pullRequests = builder.skills.find((one) => one.name === "pull-requests")?.body ?? ""
-    expect(builder.tools.includes(CallName.spelled("tendy.standing"))).toBe(true)
-    expect([skill?.body.includes(' Read it before your first step."\n---'), sentences.filter((sentence) => !words.includes(sentence)), pullRequests.includes("`messages.revise`"), pullRequests.includes("`tendy.standing`")]).toEqual([true, [], false, false])
+  test("it picks tendy.standing and messages.ask, whose own words say to ask in one or two sentences, revise in place, set where it stands after each step, that a choice made without the person and a step the person does outside Tend are asks, and never to repeat an ask or its standing; no skill of its says any of it", () => {
+    const ask = messagesToolkit.tools.ask.says
+    const sentences = ["Ask when only the person can answer, in one or two sentences.", "A choice you made without them is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option.", "An open ask is not repeated in chat.", "When the question changes, revise it by its key instead of asking again."]
+    const skills = builder.skills.map((one) => one.body).join("\n")
+    expect([builder.tools.includes(CallName.spelled("tendy.standing")), builder.tools.includes(CallName.spelled("messages.ask"))]).toEqual([true, true])
+    expect([sentences.filter((sentence) => !ask.includes(sentence)), tendyToolkit.tools.standing.says.startsWith("After each step, set where your own work stands"), tendyToolkit.tools.standing.says.includes("do not repeat it in your reply"), skills.includes("`messages.revise`"), skills.includes("`tendy.standing`")]).toEqual([[], true, true, false, false])
   })
 
   test("it declares no setting and no secret of its own, and its Tendies work in a worktree of the garden's repository", () => {
     expect([builder.settings, builder.secrets, builder.worksIn]).toEqual([[], [], { kind: "worktree" }] as never)
   })
 
-test("its delegating skill says what each place is for, and writes no flow into them", () => {
-    const words = (builder.skills.find((skill) => skill.name === "delegating")?.body ?? "").replace(/\s+/g, " ")
-    expect(words).toContain("Say where it starts. `inside` starts it in your own garden, for work it does for you alone. `beside` starts it next to you, in the garden you stand in, as a peer on the same project.")
-    const lower = words.toLowerCase()
+  test("its pull-requests skill's description says where its work ends, and its body keeps it from watching, timing, rebasing, readying, merging or ordering a pull request it opened unless the person asks in words, a file or its brief not counting", () => {
+    const said = (builder.skills.find((skill) => skill.name === "pull-requests")?.body ?? "").replace(/\s+/g, " ")
+    expect([said.includes("Your work ends when your pull request is open as a draft and your checks have run."), said.includes("do not watch its checks or set a timer on it, rebase it because its base moved, mark it ready or a draft, merge it or lay out a merge order, unless the person asks you in words."), said.includes("A project file, a workflow or your brief is not the person asking.")]).toEqual([true, true, true])
+  })
+
+  test("garden.start, which it holds from the garden toolkit, writes no flow into a start", () => {
+    const lower = gardenToolkit.tools.start.says.toLowerCase()
     expect(["builder", "reviewer", "fixer", "lander", "gardener", "send it", "hand it", "report back", "report to"].filter((word) => lower.includes(word))).toEqual([])
   })
 
-  test("it picks pr.open, and its pull-requests skill says to open it with pr.open once push.push has pushed the branch; a Fixer and a Reviewer calling it are refused as a call their role does not pick", async () => {
-    const said = (builder.skills.find((skill) => skill.name === "pull-requests")?.body ?? "").split("\n\n")
+  test("it picks pr.open, its pull-requests skill says to open it with pr.open, and pr.open opens a branch already pushed; a Fixer and a Reviewer calling it are refused as a call their role does not pick", async () => {
+    const said = builder.skills.find((skill) => skill.name === "pull-requests")?.body ?? ""
     const g = garden({ toolkits: [githubToolkit, prToolkit], roles: [builder, fixer, reviewer] })
     const input = { owner: "o", repo: "r", head: "robin/kettle", base: "main", title: "Sing", body: "" }
     const answers = await Promise.all(["builder", "fixer", "reviewer"].map((role) => g.wear(role).call("pr.open", input)))
-    const first = said.findIndex((paragraph) => paragraph.startsWith("Your work ends when the pull request is open as a draft"))
-    expect([builder.tools.includes(CallName.spelled("pr.open")), said[first + 1]]).toEqual([true, "Open it with `pr.open`, once `push.push` has pushed your branch."])
+    expect([builder.tools.includes(CallName.spelled("pr.open")), said.includes("Open it with `pr.open`"), prToolkit.tools.open.says.includes("already pushed")]).toEqual([true, true, true])
     expect(answers.map((one) => (one.kind === "refused" ? [one.refusal.kind.kind, one.refusal.why] : one.kind))).toEqual([
       ["invalid", "github.token is not given yet: set the GitHub token in settings"],
       ["denied", "fixer does not pick pr.open"],
