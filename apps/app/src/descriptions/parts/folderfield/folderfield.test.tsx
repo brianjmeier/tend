@@ -5,6 +5,7 @@ import { cleanup, fireEvent } from "@testing-library/react"
 
 import type { Done, Pressed } from "../../description"
 import { drawnPressing } from "../../../../test-support/descriptions/seen"
+import { breakSegmentsOf, computedStyleOf, DESKTOP_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -20,4 +21,12 @@ test("a FolderField shows its path, and choosing a folder is handed to the page 
   expect(view.getByText("No folder chosen")).toBeTruthy()
   fireEvent.click(view.getByRole("button", { name: "Choose a folder for Code" }))
   expect(heard).toEqual([["code-folder", { kind: "pressed" }]])
+})
+
+test("a FolderField path breaks after slashes rather than mid-word", () => {
+  const view = drawnPressing('root = Stack("stack", [FolderField("Code", "~/work/shop", @Do("code-folder"))])', () => {})
+  const path = view.getByText("~/work/shop")
+  const style = computedStyleOf(path, DESKTOP_LIGHT)
+  expect([style.get("word-break") === "break-all", style.get("overflow-wrap")]).toEqual([false, "break-word"])
+  expect(breakSegmentsOf(path)).toEqual(["~/", "work/", "shop"])
 })

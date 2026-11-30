@@ -9,7 +9,7 @@ import { SettingId, TendyId, type Control, type FoldersAsked, type Json, type Li
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "./timers"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
-import { boxHeightPx, DESKTOP_LIGHT, PHONE_LIGHT } from "../../test-support/drawn-style"
+import { boxHeightPx, breakSegmentsOf, computedStyleOf, DESKTOP_LIGHT, PHONE_LIGHT } from "../../test-support/drawn-style"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { SettingsPage, type FirstSection } from "../descriptions/parts/settings/settings-page"
 
@@ -252,5 +252,20 @@ describe("a folder is browsed, on the machine it is on", () => {
     const option = within(dialog).getByRole("option", { name: "code" })
     expect(boxHeightPx(option, DESKTOP_LIGHT)).toBe(32)
     expect([boxHeightPx(search, PHONE_LIGHT) >= 40, boxHeightPx(option, PHONE_LIGHT) >= 40]).toEqual([true, true])
+  })
+
+  test("paths in the folder field and folder picker break after slashes rather than mid-word", async () => {
+    const shown = page({ mac: TREE }, [{ ...OWN, value: `${ME}/code/tend-code` }], [], [])
+    await opened(shown.client, "machine")
+    const shownPath = (await rowOf(OWN.id)).querySelector("[data-folder-shown]")!
+    const shownStyle = computedStyleOf(shownPath, DESKTOP_LIGHT)
+    expect([shownStyle.get("word-break") === "break-all", shownStyle.get("overflow-wrap")]).toEqual([false, "break-word"])
+    expect(breakSegmentsOf(shownPath)).toEqual(["/Users/", "you/", "code/", "tend-", "code"])
+    const dialog = await browse(OWN.id)
+    await waitFor(() => expect(within(dialog).getByText(`${ME}/code/tend-code`)).toBeTruthy())
+    const heading = within(dialog).getByText(`${ME}/code/tend-code`)
+    const headingStyle = computedStyleOf(heading, DESKTOP_LIGHT)
+    expect([headingStyle.get("word-break") === "break-all", headingStyle.get("overflow-wrap")]).toEqual([false, "break-word"])
+    expect(breakSegmentsOf(heading)).toEqual(["/Users/", "you/", "code/", "tend-", "code"])
   })
 })
