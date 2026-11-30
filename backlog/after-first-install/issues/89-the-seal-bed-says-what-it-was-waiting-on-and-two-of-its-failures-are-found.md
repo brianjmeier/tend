@@ -1,5 +1,5 @@
 ID: AFTER-89
-Status: in-progress
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -19,3 +19,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: filed from two one-off failures seen by other lanes; started on `brian/night-sealbed` from main.
 2026-11-30: built on `brian/night-sealbed`, tests only: the bed times each step, names the step running when its watchdog fires, and ends each run with every step's time; the `kept` check waits on what WebKit's storage holds. The 45-second failure did not come back in 64 passes (slowest page 36.2 s, usual 19 to 26 s); the one lead is the kit's samples step, once 11.8 s. To main after a seal run on tonight's main.
 2026-11-30, 00:55: the 45 seconds came back on the rebased lane, and the bed's new row named it: "it was 18.8 s into the kit's samples", a step that usually takes 2 to 6 s; the words pages had taken 21.4 s before it. A green pass of the same run ended at 40.7 s, four seconds under the watchdog. A fixer is on it: every wait in the samples step gets a limit and its own red row, the cause of the 18.8 s is found, and the words pages wait on facts in place of fixed times. The watchdog is not raised. Target: under 25 s in ten runs back to back (FD-R211).
+2026-11-30, 02:13: on main at `0976de3713`, five commits, tests only. The bed loads the app's two fonts before it measures, and each wait on a font has a 5-second limit and its own red row. The words pages wait on the frame's size, the pin and the size reports in place of fixed times, and run while the other frames settle: 19.5 s down to 13 s. A second flake was found and fixed: a fixed 300 ms that missed a size report now waits on the report. The watchdog stays at 45 s and no limit was raised. Top page: 16 to 23 s in three runs on main's head (12 passes, no red row), 27.5 s once in the fixer's twelve runs, against 23 to 27 s before with one pass at 45. Not proved: that the 18.8 seconds were the fonts; in the slow pass the fonts were loaded and one drawing call paused 4.9 s. What still holds the time: about 13 s of waits that only time can prove, stretched because a hidden window's timers fire late.
