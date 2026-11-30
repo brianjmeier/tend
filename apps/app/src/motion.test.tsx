@@ -26,8 +26,6 @@ describe("motion has one set of curves and durations", () => {
   test("the design system holds every curve, duration and starting offset, and every movement a part names", () => {
     for (const token of ["--ease-out:", "--ease-in-out:", "--ease-drawer:", "--duration-press:", "--duration-pop:", "--duration-cover:", "--duration-glide:", "--duration-sheet:", "--press-scale:", "--pop-scale:", "--sheet-from:"]) expect(stylesheet).toContain(token)
     for (const move of MOVES) expect(stylesheet).toContain(`@utility ${move} {`)
-    expect(stylesheet).toContain("--default-transition-timing-function: var(--ease-out);")
-    expect(stylesheet).toContain("--default-transition-duration: var(--duration-pop);")
   })
 
   test("no part writes a curve or a duration of its own", () => {

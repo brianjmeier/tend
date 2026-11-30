@@ -33,8 +33,6 @@
   --press-scale: 0.97;
   --pop-scale: 0.97;
   --sheet-from: -100%;
-  --default-transition-timing-function: var(--ease-out);
-  --default-transition-duration: var(--duration-pop);
 }
 
 @utility press-feedback {
