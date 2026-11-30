@@ -13,6 +13,18 @@ export type HeldPress = { readonly glyph: PropsOf<typeof Press>["glyph"]; readon
 
 const NOTHING_BY_THAT_NAME = "Nothing by that name."
 
+const NARROW_HINT_LIMIT = 26
+
+const FALLBACK_HINT = "Search"
+
+const narrowHintOf = (name: string): string => {
+  const trimmed = name.trim()
+  if (trimmed.length <= NARROW_HINT_LIMIT) return trimmed
+  const clause = trimmed.split(/\s*[,;:\u2014–]\s*/)[0]!.trim()
+  if (clause.length > 0 && clause.length <= NARROW_HINT_LIMIT) return clause
+  return FALLBACK_HINT
+}
+
 type Shown = { readonly press: HeldPress; readonly match: SearchMatch }
 
 const narrowed = (presses: readonly HeldPress[], query: string): readonly Shown[] => {
@@ -83,32 +95,40 @@ export function ComboboxFace({ name, close, presses }: Pick<PropsOf<typeof Combo
     const chosen = at === null ? undefined : shown[at]
     if (chosen !== undefined) press(chosen.press)
   }
+  const narrowHint = narrowHintOf(name)
   return (
-    <Cover name={name} role="dialog" into="input" surface="mx-auto mb-auto mt-[8vh] max-h-[70vh] w-full max-w-[620px] overflow-hidden" onClose={close.act}>
-      <div className={cx("flex h-12 flex-none items-center gap-[10px] border-b border-line px-4 text-ink", UNDERLINE_FOCUS_RING)}>
+    <Cover name={name} role="dialog" into="input" surface="@container/combobox mx-auto mb-auto mt-[8vh] max-h-[70vh] w-full max-w-[620px] overflow-hidden" onClose={close.act}>
+      <div className={cx("flex min-h-12 flex-none items-center gap-[10px] border-b border-line px-4 py-1 text-ink", UNDERLINE_FOCUS_RING)}>
         <span className="text-muted">
           <Icon name="search" size={16} />
         </span>
-        <input
-          aria-label={name}
-          role="combobox"
-          aria-expanded="true"
-          aria-controls={list}
-          aria-autocomplete="list"
-          aria-activedescendant={at === null ? undefined : rowId(at)}
-          autoCorrect="off"
-          autoCapitalize="off"
-          autoComplete="off"
-          spellCheck={false}
-          className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-touch text-ink outline-none placeholder:text-faint"
-          value={query}
-          placeholder={name}
-          onChange={(event) => {
-            setQuery(event.target.value)
-            setAt(null)
-          }}
-          onKeyDown={onKeyDown}
-        />
+        <div className="grid min-w-0 flex-1 items-center">
+          <input
+            aria-label={name}
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={list}
+            aria-autocomplete="list"
+            aria-activedescendant={at === null ? undefined : rowId(at)}
+            autoCorrect="off"
+            autoCapitalize="off"
+            autoComplete="off"
+            spellCheck={false}
+            className="min-w-0 w-full border-0 bg-transparent p-0 font-sans text-touch text-ink outline-none [grid-area:1/1] touch:min-h-11"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setAt(null)
+            }}
+            onKeyDown={onKeyDown}
+          />
+          {query === "" ? (
+            <span aria-hidden="true" className="pointer-events-none min-w-0 break-words font-sans text-touch text-faint [grid-area:1/1]">
+              <span className="hidden @min-[360px]/combobox:inline">{name}</span>
+              <span className="@min-[360px]/combobox:hidden">{narrowHint}</span>
+            </span>
+          ) : null}
+        </div>
         <span aria-hidden="true">
           <Kbd>Esc</Kbd>
         </span>
