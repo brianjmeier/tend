@@ -2,7 +2,7 @@ import { closest, declaredIn, RoleId, type Answer, type CarryFault, type Carryin
 import { refused } from "./answers"
 import type { Listener } from "./declare"
 import { callName, toolkitOf, toolOf, type CallName, type PartName, type ToolkitId, type ToolName } from "./ids"
-import { getTendy, tendyCaller, type Caller, type Gated, type Roster, type RosterEntry } from "./ports"
+import { calledAs, getTendy, tendyCaller, type Caller, type Gated, type Roster, type RosterEntry } from "./ports"
 import type { Role } from "./role"
 import { withTend, type Opening, type Tend } from "./tend"
 import type { OpenTool, Tool } from "./tool"
@@ -202,8 +202,9 @@ export const programToolsFor = (code: Pick<Code, "role">, roster: Roster, tendy:
 export type RepositoryChosen = (garden: TendyId) => boolean
 
 const readerWords = (entry: RosterEntry, tool: string, chosen: RepositoryChosen): string => {
-  if (chosen(entry.id)) return `${entry.name} reads the code and does not change it, so its ${tool} did not run. Start a Tendy that works in a worktree for the change.`
-  return `${entry.name}'s folder becomes a checkout of its garden's repository once one is chosen, and what is written there does not stay, so its ${tool} did not run. Choose a repository on ${entry.name}'s board, then start a Tendy that works in a worktree for the change.`
+  const name = calledAs(entry, entry.name)
+  if (chosen(entry.id)) return `${name} reads the code and does not change it, so its ${tool} did not run. Start a Tendy that works in a worktree for the change.`
+  return `${name}'s folder becomes a checkout of its garden's repository once one is chosen, and what is written there does not stay, so its ${tool} did not run. Choose a repository on ${name}'s board, then start a Tendy that works in a worktree for the change.`
 }
 
 export const programToolRefusal = (code: Pick<Code, "role">, entry: RosterEntry, gated: Gated, chosen: RepositoryChosen): string | null => {

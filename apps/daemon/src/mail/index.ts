@@ -24,7 +24,7 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { tellWaitsWords } from "../../../../packages/tend/src/press"
-import { calledAs, findMailed, HOME_NAME, nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
+import { calledAs, findMailed, gardenCalled, nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { hexOf, nameOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import type { Woken } from "../tendies/index"
@@ -91,8 +91,6 @@ const answerOf = (to: TendyId, delivered: Delivered): Answer => {
   return done("mailed", to)
 }
 
-const gardenOf = (head: RosterEntry): string => (head.parent === null ? HOME_NAME : `${head.name}'s garden`)
-
 export type Relation =
   | { readonly kind: "above" }
   | { readonly kind: "started" }
@@ -105,7 +103,7 @@ export const relationOf = (sender: TendyId, receiver: RosterEntry, get: (tendy: 
   if (known === null || known.parent === null) return { kind: "other" }
   if (known.parent === receiver.id) return { kind: "started" }
   const head = known.parent === receiver.parent ? get(known.parent) : null
-  return head === null ? { kind: "other" } : { kind: "beside", garden: gardenOf(head) }
+  return head === null ? { kind: "other" } : { kind: "beside", garden: gardenCalled(head) }
 }
 
 const relationWords = (relation: Relation): string => {

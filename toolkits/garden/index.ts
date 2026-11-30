@@ -1,4 +1,4 @@
-import { actsFor, closest, defineToolkit, done, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type RosterEntry, type Tend, type TendyId } from "tend"
+import { actsFor, calledAs, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { WORDS } from "./words"
 
@@ -44,18 +44,26 @@ const runsOnWords = (entry: RosterEntry): string => {
   return `You run on ${entry.runsOn.program}${model}${effort}.`
 }
 
+const nameOf = (entry: RosterEntry): string => calledAs(entry, entry.name)
+
+const aboveName = (roster: Roster, id: TendyId): string => {
+  const one = getTendy(roster, id)
+  return one === null ? id : nameOf(one)
+}
+
 const standsWords = (tend: Tend, entry: RosterEntry): string => {
-  const roster = tend.roster()
-  const above = gardensAbove(roster, entry.id).map((id) => getTendy(roster, id)?.name ?? id)
   if (entry.parent === null) return "You head Home, the garden every other grows in. Nobody is above you."
-  return `You stand in ${above[0]}'s garden. Above you, nearest first: ${above.join(", ")}.`
+  const roster = tend.roster()
+  const head = getTendy(roster, entry.parent)
+  const garden = head === null ? `${entry.parent}'s garden` : gardenCalled(head)
+  return `You stand in ${garden}. Above you, nearest first: ${gardensAbove(roster, entry.id).map((id) => aboveName(roster, id)).join(", ")}.`
 }
 
 const youWords = (tend: Tend): Answer => {
   const own = getTendy(tend.roster(), actsFor(tend.caller))
   if (own === null) return refused("denied", "only a Tendy on the roster stands somewhere: you are not one")
   const works = own.worktree === null ? "You work in a folder of your own, not a worktree of a repository." : `You work in ${own.worktree}.`
-  return done("about", [`You are ${own.name} (${own.id}), a Tendy wearing the role ${own.role}.`, standsWords(tend, own), `You can start these roles: ${oneOf(tend.startable())}.`, `You run on the machine ${own.machine}.`, works, "A Tendy you start works in a folder of its own, not in yours.", runsOnWords(own)].join("\n"))
+  return done("about", [`You are ${nameOf(own)}, a Tendy wearing the role ${own.role}.`, standsWords(tend, own), `You can start these roles: ${oneOf(tend.startable())}.`, `You run on the machine ${own.machine}.`, works, "A Tendy you start works in a folder of its own, not in yours.", runsOnWords(own)].join("\n"))
 }
 
 const about = (tend: Tend, word: string): Answer => {
@@ -114,7 +122,7 @@ export default defineToolkit({
       call: async (tend) =>
         done(
           "peers",
-          inReach(tend.roster(), { kind: "tendy", tendy: actsFor(tend.caller) }).map((entry): Json => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, state: entry.state as Json, result: entry.result })),
+          inReach(tend.roster(), { kind: "tendy", tendy: actsFor(tend.caller) }).map((entry): Json => ({ id: entry.id, name: nameOf(entry), role: entry.role, parent: entry.parent, state: entry.state as Json, result: entry.result })),
         ),
     },
     end: {
