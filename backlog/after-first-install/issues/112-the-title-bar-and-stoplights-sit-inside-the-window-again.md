@@ -1,5 +1,5 @@
 ID: AFTER-112
-Status: todo
+Status: in-review
 Type: bug
 Created: 2026-11-30
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 
 - 30 Nov, 10:00: he added "the sidebar has a transition". Read: the old sidebar opened and folded with a movement of its width (160 ms, easing out, none under reduced motion); nothing was found on main that moves it. In this ticket: that movement comes back, and the stoplights' room holds through it.
+- 2026-11-30: built on brian/titlebar: every titled window lays its title bar over the page with the title hidden and the stoplights placed from native/shell/lights.json; the page keeps their room (sidebar head open, top band folded) at every zoom and none in full screen, drags by that strip, and a press on the sidebar glides the frame's column. A real window is looked at after the next install.
