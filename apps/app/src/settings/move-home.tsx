@@ -49,10 +49,14 @@ const toldOf = (answered: Parameters<typeof noticeOf>[0]): Notice | null => {
   return why === null ? null : { words: why, tone: "error" }
 }
 
-const stopToldOf = (answered: Parameters<typeof noticeOf>[0], name: string): Notice | null => {
+const keptUnansweredWords = (name: string): string => `Home stays where it runs. If ${name} took it, its copy there is dropped when ${name} is heard again.`
+
+const keptTakenWords = (name: string, from: string): string => `Home stays on ${from}, and ${name} drops its copy as soon as it is heard.`
+
+const stopToldOf = (answered: Parameters<typeof noticeOf>[0], name: string, kept: string): Notice | null => {
   const answer = answerOf(answered)
   if (answer !== null && doneOf(answer, "stopped") !== null) return { words: "Home was not moved, and stays awake where it runs.", tone: "info" }
-  if (answer !== null && doneOf(answer, "kept") !== null) return { words: `Home stays where it runs. If ${name} took it, its copy there is dropped when ${name} is heard again.`, tone: "info" }
+  if (answer !== null && doneOf(answer, "kept") !== null) return { words: kept, tone: "info" }
   if (answer !== null && doneOf(answer, "moved") !== null) return { words: `Home stays on ${name}.`, tone: "info" }
   const why = noticeOf(answered)
   if (why !== null && unreachableOf(answered)) return { words: why, tone: "info" }
@@ -109,11 +113,11 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
     setMoving(RESTING)
   }
 
-  const stopped = async (choice: MoveChoice): Promise<void> => {
+  const stopped = async (choice: MoveChoice, kept: string): Promise<void> => {
     setMoving({ kind: "stopping" })
     setTold(null)
     const answered = await call("tendies.stopMove", { choice })
-    setTold(stopToldOf(answered, name))
+    setTold(stopToldOf(answered, name, kept))
     setMoving(stoppedTo(answered))
   }
 
@@ -135,7 +139,7 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
           {moving.kind !== "running" && !waits ? <span className="text-meta text-muted">{restingWords(home, name)}</span> : null}
         </span>
         {waits && !took && choosing ? (
-          <Press kind="quiet" icon="square" onClick={() => void stopped("ask")}>
+          <Press kind="quiet" icon="square" onClick={() => void stopped("ask", keptUnansweredWords(name))}>
             Stop the move
           </Press>
         ) : null}
@@ -155,7 +159,7 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
       ) : null}
       {took && choosing ? (
         <div className="flex flex-wrap justify-end gap-2 pb-2">
-          <Press kind="quiet" icon="check" onClick={() => void stopped("leave")}>
+          <Press kind="quiet" icon="check" onClick={() => void stopped("leave", keptTakenWords(name, from))}>
             {`Leave Home on ${name}`}
           </Press>
           <Press kind="quiet" icon="undo" onClick={() => setMoving({ kind: "keeping", after: "took" })}>
@@ -169,12 +173,12 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
         </Confirm>
       ) : null}
       {waits && !took && moving.kind === "keeping" && moving.after === "unanswered" ? (
-        <Confirm title="Keep Home where it runs?" verb="Keep Home" icon="home" press="primary" onConfirm={() => void stopped("keep")} onCancel={() => setMoving({ kind: "unanswered" })}>
+        <Confirm title="Keep Home where it runs?" verb="Keep Home" icon="home" press="primary" onConfirm={() => void stopped("keep", keptUnansweredWords(name))} onCancel={() => setMoving({ kind: "unanswered" })}>
           <Lines lines={keepLines(name)} />
         </Confirm>
       ) : null}
       {took && moving.kind === "keeping" && moving.after === "took" ? (
-        <Confirm title={`Keep Home on ${from}?`} verb="Keep Home" icon="undo" press="primary" onConfirm={() => void stopped("keep")} onCancel={() => setMoving(RESTING)}>
+        <Confirm title={`Keep Home on ${from}?`} verb="Keep Home" icon="undo" press="primary" onConfirm={() => void stopped("keep", keptTakenWords(name, from))} onCancel={() => setMoving(RESTING)}>
           <Lines lines={keepTakenLines(name, from)} />
         </Confirm>
       ) : null}
