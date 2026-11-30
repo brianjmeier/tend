@@ -4,10 +4,12 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 
 import { manualClock } from "../../../../packages/world/src/fake"
+import { contrastOfElement } from "../../test-support/drawn-style"
 import { Banner } from "./banner"
 import { Confirm } from "./confirm"
 import { Icon } from "./icons"
 import { Loader } from "./loader"
+import { Kbd } from "./primitives"
 import { RefusalStrip } from "./refusal"
 import { Suggestion } from "./suggestion"
 import { TimersContext } from "./tip"
@@ -165,5 +167,16 @@ describe("the trouble banner", () => {
     expect(view.getByRole("progressbar", { name: "Time left" }).style.animationTimingFunction).toBe("steps(3, end)")
     fireEvent.click(view.getByRole("button", { name: "Dismiss" }))
     expect([gone, view.getByRole("status").dataset.phase]).toEqual([1, "standing"])
+  })
+})
+
+describe("keyboard chips", () => {
+  test("a keyboard chip meets 4.5:1 contrast across light theme surfaces while leaving dark theme unchanged", () => {
+    const view = render(<Kbd>Esc</Kbd>)
+    const chip = view.getByText("Esc")
+    const lightSurfaces = ["paper", "paper-deep", "surface", "card", "turn", "selected", "hover"] as const
+    expect(lightSurfaces.map((surface) => [surface, contrastOfElement(chip, surface, "muted", "light").ratio >= 4.5])).toEqual(lightSurfaces.map((surface) => [surface, true]))
+    const darkOnPaper = contrastOfElement(chip, "paper", "muted", "dark")
+    expect(darkOnPaper.ratio).toBeCloseTo(5.38, 1)
   })
 })

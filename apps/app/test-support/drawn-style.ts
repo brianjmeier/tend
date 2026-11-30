@@ -59,8 +59,20 @@ const matchingBrace = (text: string, openAt: number): number => {
   return at - 1
 }
 
+const unwrapSupports = (body: string): string => {
+  let out = body
+  for (;;) {
+    const match = /@supports\s*\([^)]*(?:\([^)]*\)[^)]*)*\)\s*\{/.exec(out)
+    if (match === null) break
+    const brace = out.indexOf("{", match.index)
+    const end = matchingBrace(out, brace)
+    out = out.slice(0, match.index) + out.slice(brace + 1, end) + out.slice(end + 1)
+  }
+  return out
+}
+
 const parseDeclarations = (body: string): readonly (readonly [string, string])[] =>
-  body
+  unwrapSupports(body)
     .split(";")
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && line.includes(":") && !line.startsWith("@"))
