@@ -183,6 +183,9 @@ What follows the install.
 | [AFTER-76 — A borderless field in a box of its own shows where the focus is](after-first-install/issues/76-a-borderless-field-in-a-box-shows-where-the-focus-is.md) | bug | needs-info |
 | [AFTER-77 — A page is never named by its id, while it loads or where it did not cross](after-first-install/issues/77-a-page-is-never-named-by-its-id.md) | bug | ready-for-agent |
 | [AFTER-78 — After Stop, a program that is still working reads Idle](after-first-install/issues/78-after-stop-a-program-still-working-reads-idle.md) | bug | in-progress |
+| [AFTER-79 — What the first look at the installed canvas found](after-first-install/issues/79-what-the-first-look-at-the-installed-canvas-found.md) | bug | in-progress |
+| [AFTER-80 — A proposed card shows what it will hold, and its Tendy goes on when it is kept](after-first-install/issues/80-a-proposed-card-shows-what-it-will-hold.md) | feature | needs-info |
+| [AFTER-81 — No test takes longer than 2 seconds](after-first-install/issues/81-no-test-takes-longer-than-two-seconds.md) | task | in-progress |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are

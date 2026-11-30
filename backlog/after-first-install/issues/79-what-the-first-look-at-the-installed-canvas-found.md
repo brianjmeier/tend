@@ -1,0 +1,27 @@
+ID: AFTER-79
+Status: in-progress
+Type: bug
+Created: 2026-11-29
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# What the first look at the installed canvas found
+
+**Why**: The canvas was installed as 0.1.19 on 29 Nov and looked at in the real window with computer use: a Tendy started on the Mac, its card kept, a comment on the whole card and one on a line sent, read and resolved, a turn on the linked machine, Settings and Health. It works end to end. These are the things that were wrong on the way.
+
+**What**:
+1. In Start a Tendy, with a role that asks for a repository and none chosen, Start is dim and nothing says why.
+2. After the person sends a message, the bubble's conversation does not follow to the newest row; the answer arrives out of view.
+3. The time beside a Tendy's state counts from when the Tendy was started: a Tendy that answered a minute ago read "Idle · 2d".
+4. "Nothing is drawn on this board yet." stands above a proposal that waits on that board.
+5. Fit puts a lone card in the middle of the pane, under the open bubble.
+6. The "1 comment not sent" bar covers the top edge of a card that stands at the top of the canvas.
+7. The program press in the bubble shows the program's name in Home's bubble and a glyph alone in a garden's.
+8. A card whose page could not be read says "the link to dev-brian is down, so boards.page got no answer", and Health says "so files.given got no answer": a procedure's name in words a person reads (the Upkeep ticket on Home's machine's words removes it from the fault sentence).
+
+**How it is proved**: A test per item at the fastest seam that shows it, and the next look in the real window.
+
+**Ref**: `/Users/brianmeier/dev/tend-worktrees/night-qa19-BUILD.md` (items 1 to 4). Items 5 and 6 wait for the second line to join, which changes Fit and the comment files. Item 7 is not started.
+
+## Comments
+2026-11-29: filed from the lead's look at the installed 0.1.19. Items 1 to 4 are being built on `brian/night-qa19` from main.

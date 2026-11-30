@@ -1,0 +1,19 @@
+ID: AFTER-81
+Status: in-progress
+Type: task
+Created: 2026-11-29
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# No test takes longer than 2 seconds
+
+**Why**: Brian, 29 Nov, after an install was not published because one test timed out and the lead blamed the machine's load: "I dont think we should blame tests timing out on the computer load. Tests should be inherently fast", then "if it timesout again I would just fix it. Tests are a big overhead of any change and it will be faster just ot fix it", then "make them all fast in that case. No test should take longer than 2s". Measured alone, that test took 4.9 s against a 5 s limit: it put 294 folders through the real bundler.
+
+**What**: Every test in the repository takes under 2 s when its file is run alone. The wide part of a slow test moves to the fast seam that is already there, and a few real cases stay for what only the real thing proves. When all are fast, the rule is held in code: the suite's default limit is 2 s and no test or hook carries a raised limit. Tests that are slow by construction (a packed app, a native build, the real web view) are brought to Brian with their measured time and the ways to split or fake them.
+
+**How it is proved**: The measured list before and after, each file run alone; the whole suite's time by group before and after; the default limit in code.
+
+**Ref**: `/Users/brianmeier/dev/tend-worktrees/night-fasttests-BUILD.md` and its report (the first test made fast, then the measured list by group).
+
+## Comments
+2026-11-29: ruled and started the same evening. The 294-case loader test is fast on `brian/night-fasttests`; the measured list is being made there. The lead's 30 s limit on main goes with it.
