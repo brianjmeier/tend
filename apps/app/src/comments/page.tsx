@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { useOffered } from "../kit/offered"
 import { onWords, type At, type On, type PageBody, type PageId, type TendyId, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
@@ -351,7 +351,7 @@ export function CommentablePage({
   const composerOf = useRef(spots.composer)
   composerOf.current = spots.composer
   const floating = composing !== null && composing.spot === WHOLE ? composing : null
-  useLayoutEffect(() => {
+  useEffect(() => {
     const instead = (): StandIn | null => {
       if (aiming) return { drawn: <Asking onWhole={() => whole.current()} />, bar: "instead" }
       return floating === null ? null : { drawn: composerOf.current(floating), bar: "with" }
