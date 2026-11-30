@@ -11,12 +11,12 @@ import { Confirm } from "./kit/confirm"
 import { POPUP } from "./kit/menu"
 import { pressClass } from "./kit/primitives"
 import { SURFACE } from "./descriptions/parts/overlay/covering"
+import { browserScroll } from "./browser-window"
+import { bedWith, lengthsOf, MOVES, type Bed } from "../test-support/motion-bed"
 
 afterEach(cleanup)
 
 const stylesheet = (await Bun.file(new URL("./design-system.css", import.meta.url)).text()).replaceAll(/\s+/g, " ")
-
-const MOVES = ["press-feedback", "pops-in", "covers-in", "dims-in", "slides-in"] as const
 
 const PARTS = [new URL("./", import.meta.url).pathname, new URL("../../../packages/kit/src/", import.meta.url).pathname]
 
@@ -28,10 +28,6 @@ describe("motion has one set of curves and durations", () => {
     for (const move of MOVES) expect(stylesheet).toContain(`@utility ${move} {`)
     expect(stylesheet).toContain("--default-transition-timing-function: var(--ease-out);")
     expect(stylesheet).toContain("--default-transition-duration: var(--duration-pop);")
-  })
-
-  test("for a person who asks for reduced motion nothing moves or scales, and what fades still fades", () => {
-    expect(stylesheet).toContain("@media (prefers-reduced-motion: reduce) { :root { --press-scale: 1; --pop-scale: 1; --sheet-from: 0px; } }")
   })
 
   test("no part writes a curve or a duration of its own", () => {
@@ -66,5 +62,34 @@ describe("what moves", () => {
     fireEvent.click(view.getByRole("button", { name: "Gardens" }))
     expect(within(view.container).getByRole("navigation", { name: "Gardens" }).className).toContain("@max-[720px]/shell:slides-in")
     expect(view.container.querySelector<HTMLElement>("[data-side-dim]")!.className).toContain("dims-in")
+  })
+})
+
+const animated = (bed: Bed): { readonly element: HTMLElement; readonly asked: KeyframeAnimationOptions[] } => {
+  const element = bed.drawn("")
+  const asked: KeyframeAnimationOptions[] = []
+  Object.assign(element, {
+    getAnimations: () => [],
+    animate: (_frames: Keyframe[], options: KeyframeAnimationOptions) => {
+      asked.push(options)
+      return { finished: Promise.resolve() }
+    },
+  })
+  return { element, asked }
+}
+
+describe("reduced motion, proved by what happens", () => {
+  for (const move of MOVES)
+    test(`${move} ends in one step when a person asks for reduced motion, and moves when they do not`, () => {
+      expect(lengthsOf(bedWith("reduce").drawn(move)).every((length) => length === 0)).toBe(true)
+      expect(lengthsOf(bedWith("no-preference").drawn(move)).some((length) => length > 0)).toBe(true)
+    })
+
+  test("the frame's glide ends in one step when a person asks for reduced motion, and moves when they do not", async () => {
+    const still = animated(bedWith("reduce"))
+    expect([await browserScroll.glide(still.element, { from: { x: 248, y: -46 }, to: { x: 0, y: 0 } }), still.asked.length]).toEqual(["ended", 0])
+    const moving = animated(bedWith("no-preference"))
+    await browserScroll.glide(moving.element, { from: { x: 248, y: -46 }, to: { x: 0, y: 0 } })
+    expect(moving.asked.map((one) => (Number(one.duration) > 0))).toEqual([true])
   })
 })
