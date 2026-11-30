@@ -352,6 +352,8 @@ function PanedShell() {
     ended: (_tendy, gone) => gone,
     onWindow: () => {},
     onNotice: () => {},
+    live: () => true,
+    onCommand: () => {},
   })
 }
 
@@ -652,6 +654,8 @@ function HomeShell() {
     ended: (_tendy, gone) => gone,
     onWindow: () => {},
     onNotice: () => {},
+    live: () => true,
+    onCommand: () => {},
   })
 }
 
@@ -724,6 +728,8 @@ function EdgedShell({ tab }: { readonly tab: "home" | "garden" }) {
     ended: (_tendy, gone) => gone,
     onWindow: () => {},
     onNotice: () => {},
+    live: () => true,
+    onCommand: () => {},
   })
 }
 

@@ -193,6 +193,15 @@ export const printedFor = (kind: ShellCommand["kind"], mods: Mods): string => {
   return named[0]!.keys.printed
 }
 
+export const printedForStep = (delta: -1 | 1): string => {
+  const named = SHORTCUTS.filter((each) => {
+    const command = each.command(each.keys.keys[0]!)
+    return command.kind === "history" && command.delta === delta
+  })
+  if (named.length !== 1) throw new Error(`${named.length} keys walk the trail by ${delta}, and an arrow names exactly one`)
+  return named[0]!.keys.printed
+}
+
 const boxCommandOf = (shortcut: Shortcut): ComposerCommand["kind"] | null => {
   const command = shortcut.command(shortcut.keys.keys[0]!)
   return command.kind === "composer" ? command.command.kind : null

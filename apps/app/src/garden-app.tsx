@@ -715,6 +715,8 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                   presses={presses}
                   onWindow={openWindow}
                   onNotice={setRefusal}
+                  live={live}
+                  onCommand={(order) => command(order, null)}
                   ended={(tendy, gone) => (
                     <EndedOr
                       key={tendy}

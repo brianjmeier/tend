@@ -6,11 +6,12 @@ import type { Presses, Send as Acts } from "../descriptions/acts"
 import type { Layout } from "../screen/screen"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { MenuButton, type MenuEntry, type MenuItem } from "../kit/menu"
-import { EmptyState, Press } from "../kit/primitives"
+import { EmptyState, iconButtonClass, Press } from "../kit/primitives"
 import { PaneTab } from "../kit/tab"
 import { ListingKept, useListing, type Listing } from "../descriptions/listing"
 import { dropWords, washRectOf, type Washed } from "./drag-target"
-import { printedFor } from "./keys"
+import { printedFor, printedForStep, type ShellCommand } from "./keys"
+import { stepped, type Trail } from "./history"
 import { PaneMoreContext, type PaneMore } from "./pane-more"
 import {
   activated,
@@ -61,6 +62,8 @@ export type ShellProps = {
   readonly ended: (tendy: TendyId, gone: ReactNode) => ReactNode
   readonly onWindow: (tab: Subject, from: PaneId) => void
   readonly onNotice: (words: string) => void
+  readonly live: (tab: Subject) => boolean
+  readonly onCommand: (order: ShellCommand) => void
 }
 
 type PaneProps = ShellProps & {
@@ -133,6 +136,54 @@ function Panel({ shownTab, held, drawnOf, presses, ended }: PanelProps) {
   return shownTab.kind === "tendy" && offers.readArchive ? ended(shownTab.tendy, gone) : gone
 }
 
+type StepWords = { readonly delta: -1 | 1; readonly toward: string; readonly none: string; readonly icon: IconName; readonly key: string }
+
+const STEPS: readonly StepWords[] = [
+  { delta: -1, toward: "Back to", none: "Nothing to go back to", icon: "left", key: printedForStep(-1) },
+  { delta: 1, toward: "Forward to", none: "Nothing to go forward to", icon: "right", key: printedForStep(1) },
+]
+
+const STEP_PRESS = "size-7 aria-disabled:cursor-default aria-disabled:opacity-40"
+
+type StepsProps = { readonly trail: Trail<Subject>; readonly live: (tab: Subject) => boolean; readonly labelOf: (tab: Subject) => string; readonly onStep: (delta: -1 | 1) => void }
+
+function PaneSteps({ trail, live, labelOf, onStep }: StepsProps) {
+  return (
+    <span role="group" aria-label="Back and forward" data-pane-steps="" className="mb-[6px] flex flex-none items-center gap-px">
+      {STEPS.map((words) => {
+        const step = stepped(trail, words.delta, live)
+        const said = step === null ? `${words.none} (${words.key})` : `${words.toward} ${labelOf(step.entry)} (${words.key})`
+        return (
+          <button
+            key={words.delta}
+            type="button"
+            aria-label={said}
+            title={said}
+            aria-disabled={step === null}
+            className={iconButtonClass(false, STEP_PRESS)}
+            onClick={() => {
+              if (step !== null) onStep(words.delta)
+            }}
+          >
+            <Icon name={words.icon} size={15} />
+          </button>
+        )
+      })}
+    </span>
+  )
+}
+
+const PANE_TOP = "flex min-h-10 flex-none items-end gap-x-1 bg-paper pl-[14px]"
+
+function StepsAbove(props: ShellProps) {
+  const { held, live, onCommand } = props
+  return (
+    <div data-pane-top="" className={cx(PANE_TOP, "pr-[14px]")}>
+      <PaneSteps trail={focusedLeaf(held.tabs.workspace).trail} live={live} labelOf={held.tabs.labelOf} onStep={(delta) => onCommand({ kind: "history", delta })} />
+    </div>
+  )
+}
+
 const tabMenu = (workspace: Workspace, leaf: Leaf, tab: Subject, change: HeldTabs["change"]): readonly MenuEntry[] => {
   const verb = (label: string, icon: IconName, keys: string | null, edit: (held: Workspace) => Workspace, allowed: boolean): MenuEntry => ({
     kind: "verb",
@@ -157,7 +208,7 @@ const STRIP_CHROME_WIDTH = 36
 type PanePress = Extract<MenuItem, { readonly kind: "verb" }>
 
 function Pane(props: PaneProps) {
-  const { leaf, many, focused, held, onWindow, onNotice, drag } = props
+  const { leaf, many, focused, held, onWindow, onNotice, drag, live, onCommand } = props
   const { tabs } = held
   const change = held.change
   const hasStrip = many || leaf.tabs.length > 1
@@ -226,44 +277,55 @@ function Pane(props: PaneProps) {
         if (!focused) change((held) => focusedOn(held, leaf.id))
       }}
     >
-      {hasStrip ? (
-        <div
-          ref={stripRef}
-          data-pane-strip=""
-          data-tauri-drag-region=""
-          className={cx("flex min-h-10 flex-none items-end justify-between gap-x-2 bg-paper px-[14px] shadow-[inset_0_-1px_0_var(--color-line)]", narrow ? "flex-nowrap" : "flex-wrap")}
-          onPointerDown={begin}
-        >
-          <div role="tablist" aria-label="Gardens and Tendies" data-tauri-drag-region="" className="flex min-w-24 flex-auto items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
-            {leaf.tabs.map((tab) => (
-              <PaneTab
-                key={tabKey(tab)}
-                tabId={tabKey(tab)}
-                label={tabs.labelOf(tab)}
-                icon={TAB_ICON[tab.kind]}
-                active={tabKey(tab) === tabKey(leaf.active)}
-                onSelect={() => change((held) => activated(held, leaf.id, tab))}
-                onClose={closable(tabs.workspace, tab) ? () => change((held) => closedIn(held, leaf.id, tab)) : null}
-                menu={tabMenu(tabs.workspace, leaf, tab, change)}
-              />
-            ))}
-          </div>
-          {narrow ? null : (
-            <span ref={pressesRef} className="mb-[6px] ml-auto flex max-w-full flex-none flex-wrap items-center justify-end gap-1">
-              {paneItems.map((item) => (
-                <Press key={item.label} kind="ghost" icon={item.icon} onClick={item.onSelect}>
-                  {item.label}
-                </Press>
+      <div data-pane-top="" className={cx(PANE_TOP, hasStrip ? "shadow-[inset_0_-1px_0_var(--color-line)]" : "pr-[14px]")}>
+        <PaneSteps
+          trail={leaf.trail}
+          live={live}
+          labelOf={tabs.labelOf}
+          onStep={(delta) => {
+            change((workspace) => focusedOn(workspace, leaf.id))
+            onCommand({ kind: "history", delta })
+          }}
+        />
+        {hasStrip ? (
+          <div
+            ref={stripRef}
+            data-pane-strip=""
+            data-tauri-drag-region=""
+            className={cx("flex min-h-10 min-w-0 flex-1 items-end justify-between gap-x-2 pr-[14px]", narrow ? "flex-nowrap" : "flex-wrap")}
+            onPointerDown={begin}
+          >
+            <div role="tablist" aria-label="Gardens and Tendies" data-tauri-drag-region="" className="flex min-w-24 flex-auto items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
+              {leaf.tabs.map((tab) => (
+                <PaneTab
+                  key={tabKey(tab)}
+                  tabId={tabKey(tab)}
+                  label={tabs.labelOf(tab)}
+                  icon={TAB_ICON[tab.kind]}
+                  active={tabKey(tab) === tabKey(leaf.active)}
+                  onSelect={() => change((held) => activated(held, leaf.id, tab))}
+                  onClose={closable(tabs.workspace, tab) ? () => change((held) => closedIn(held, leaf.id, tab)) : null}
+                  menu={tabMenu(tabs.workspace, leaf, tab, change)}
+                />
               ))}
-            </span>
-          )}
-          {narrow && claimed === 0 ? (
-            <span data-pane-more="" className="mb-[6px] flex flex-none items-center">
-              <MenuButton items={paneItems} label="More for this pane" size={14} box={24} width={240} disabled={false} />
-            </span>
-          ) : null}
-        </div>
-      ) : null}
+            </div>
+            {narrow ? null : (
+              <span ref={pressesRef} className="mb-[6px] ml-auto flex max-w-full flex-none flex-wrap items-center justify-end gap-1">
+                {paneItems.map((item) => (
+                  <Press key={item.label} kind="ghost" icon={item.icon} onClick={item.onSelect}>
+                    {item.label}
+                  </Press>
+                ))}
+              </span>
+            )}
+            {narrow && claimed === 0 ? (
+              <span data-pane-more="" className="mb-[6px] flex flex-none items-center">
+                <MenuButton items={paneItems} label="More for this pane" size={14} box={24} width={240} disabled={false} />
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
       <PaneMoreContext.Provider value={paneMore}>
         <Panel {...props} shownTab={leaf.active} />
       </PaneMoreContext.Provider>
@@ -378,6 +440,7 @@ function OnePane(props: ShellProps & { readonly shown: Subject }) {
   const { shown } = props
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col bg-paper text-ink" data-layout="one">
+      <StepsAbove {...props} />
       <Panel {...props} shownTab={shown} />
     </div>
   )
@@ -391,6 +454,7 @@ function Beside(props: ShellProps & { readonly shown: Subject | null }) {
         <Panel {...props} shownTab={HOME} />
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
+        <StepsAbove {...props} />
         {shown === null ? (
           <div className="flex min-h-0 flex-1 items-center justify-center">
             <EmptyState icon="sprout">Open a Tendy from the list.</EmptyState>
