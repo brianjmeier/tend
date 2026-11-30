@@ -30,7 +30,7 @@ const DRAWING_CHANGED = "The drawing changed after this comment."
 const AIMING = "Press the spot on the drawing you want to comment on."
 
 const escapeKey = (): string => {
-  const printed = printedFor("out")
+  const printed = printedFor("out", "none")
   if (printed === null) throw new Error("The keys table names the key that steps out.")
   return printed
 }

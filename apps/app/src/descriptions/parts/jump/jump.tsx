@@ -12,7 +12,7 @@ export const DrawnJump = drawn(Jump, ({ props }) => {
       {(live) => (
         <PressButton look="row" glyph="search" word={props.word} onPress={() => void live.act({ kind: "jump", tendy: live.here })}>
           <span className="ml-auto flex">
-            <KeyHint command="palette" />
+            <KeyHint command="palette" mods="⌘" />
           </span>
         </PressButton>
       )}

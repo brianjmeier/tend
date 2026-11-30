@@ -163,8 +163,8 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
     },
   })
   const step = stepOf(kept, pane)
-  const foldWords = escapeStops ? `Fold ${planted.name}'s bubble` : withKey(`Fold ${planted.name}'s bubble`, printedFor("out"))
-  const words = kept.open ? foldWords : withKey(`Say something to ${planted.name}`, printedFor("talk"))
+  const foldWords = escapeStops ? `Fold ${planted.name}'s bubble` : withKey(`Fold ${planted.name}'s bubble`, printedFor("out", "none"))
+  const words = kept.open ? foldWords : withKey(`Say something to ${planted.name}`, printedFor("talk", "none"))
   return (
     <div data-tendy-corner="" className="pointer-events-none absolute inset-0 z-[2]">
       <div className="absolute flex flex-col items-end justify-end" style={{ top: INSET_PX, right: INSET_PX, bottom: INSET_PX, left: INSET_PX, gap: GAP_PX }}>

@@ -2,7 +2,7 @@ import "../../test-support/dom"
 
 import { describe, expect, test } from "bun:test"
 
-import { COMPOSER_KEYS, escapesOwnedSurface, KEY_ROWS, ownsLetters, printedForBox, shellCommandOf, shortcutOf, SHORTCUTS, writesText, type KeyFacts, type Where } from "./keys"
+import { COMPOSER_KEYS, escapesOwnedSurface, KEY_ROWS, ownsLetters, printedFor, printedForBox, shellCommandOf, shortcutOf, SHORTCUTS, writesText, type KeyFacts, type Where } from "./keys"
 
 const press = (key: string, mods: Partial<KeyFacts> = {}): KeyFacts => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, repeat: false, ...mods })
 const cmd = (key: string, mods: Partial<KeyFacts> = {}) => press(key, { metaKey: true, ...mods })
@@ -202,4 +202,10 @@ describe("the shell's keys", () => {
 
 test("a box command's key is found by the command's name in the keys table, whatever its row", () => {
   expect([printedForBox("send"), printedForBox("follow-up"), printedForBox("queue"), printedForBox("stash"), printedForBox("abort")]).toEqual(["↵", "⌘↵", "Tab", "⌘S", "Esc"])
+})
+
+test("a press names its own chord, whatever the rows' order: Start a Tendy's press says ⌘N and the garden's says C; a chord two rows or none answer is no press's key", () => {
+  expect([printedFor("start", "⌘"), printedFor("start", "none"), printedFor("palette", "⌘"), printedFor("palette", "none")]).toEqual(["⌘N", "C", "⌘K", "/"])
+  expect(() => printedFor("history", "⌘")).toThrow()
+  expect(() => printedFor("start", "⌥")).toThrow()
 })

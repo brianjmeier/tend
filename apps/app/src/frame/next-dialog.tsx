@@ -17,11 +17,11 @@ export function NextDialog({ waiting, onGo, onStay }: { readonly waiting: Waitin
         <div className="mt-3 flex flex-wrap justify-end gap-2">
           {waiting === null ? null : (
             <PressButton look="primary" glyph="chevron_r" word="Go there" onPress={() => onGo(waiting)}>
-              <KeyHint command="open" />
+              <KeyHint command="open" mods="none" />
             </PressButton>
           )}
           <PressButton look="ghost" glyph="x" word="Stay here" onPress={onStay}>
-            <KeyHint command="out" />
+            <KeyHint command="out" mods="none" />
           </PressButton>
         </div>
       </div>

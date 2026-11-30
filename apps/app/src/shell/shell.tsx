@@ -143,7 +143,7 @@ const tabMenu = (workspace: Workspace, leaf: Leaf, tab: Subject, change: HeldTab
     onSelect: () => change(edit),
   })
   return [
-    verb("Close tab", "x", printedFor("close-tab"), (held) => closedIn(held, leaf.id, tab), true),
+    verb("Close tab", "x", printedFor("close-tab", "⌘"), (held) => closedIn(held, leaf.id, tab), true),
     verb("Close others", "close_others", null, (held) => othersClosed(held, leaf.id, tab), true),
     verb("Close to the right", "close_right", null, (held) => rightClosed(held, leaf.id, tab), true),
     verb("Close all", "close_all", null, (held) => allClosed(held, leaf.id), leaf.tabs.length > 1),
@@ -193,7 +193,7 @@ function Pane(props: PaneProps) {
     change(() => splitting.workspace)
   }, [tabs.workspace, leaf.id, leaf.active, onNotice, change])
   const paneItems = useMemo((): readonly PanePress[] => {
-    const items: PanePress[] = [{ kind: "verb", label: "Split right", icon: "split_right", keys: printedFor("split"), enabled: true, onSelect: splitRight }]
+    const items: PanePress[] = [{ kind: "verb", label: "Split right", icon: "split_right", keys: printedFor("split", "⌘"), enabled: true, onSelect: splitRight }]
     if (ownWindow) items.push({ kind: "verb", label: "Open in its own window", icon: "window", keys: null, enabled: true, onSelect: () => onWindow(leaf.active, leaf.id) })
     if (many) items.push({ kind: "verb", label: "Close pane", icon: "x", keys: null, enabled: true, onSelect: () => change((held) => paneClosed(held, leaf.id)) })
     return items

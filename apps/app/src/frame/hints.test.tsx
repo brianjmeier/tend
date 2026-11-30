@@ -25,11 +25,11 @@ test("each of the frame's presses shows its key as the keys' one table prints it
   cleanup()
   const line = drawnLiveAt(GARDEN_STRIP, fixture(), TendyId.spelled("t-moss")).view
   expect([...frameHints, within(line.container).getByRole("button", { name: "Out" }).getAttribute("title")]).toEqual([
-    printedFor("kit"),
-    printedFor("palette"),
-    `Out (${printedFor("out")})`,
+    printedFor("kit", "none"),
+    printedFor("palette", "⌘"),
+    `Out (${printedFor("out", "none")})`,
   ])
-  expect([printedFor("talk"), printedFor("next")]).toEqual(["S", "T"])
+  expect([printedFor("talk", "none"), printedFor("next", "none")]).toEqual(["S", "T"])
 })
 
 test("on a touch screen the frame's presses show no keys, since nothing there has them", () => {

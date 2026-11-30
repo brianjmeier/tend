@@ -24,7 +24,7 @@ test("Out steps from the garden in view to the garden around it", () => {
 test("Out drawn alone looks as the strip at a garden's head draws it: the ‹ glyph alone, named Out, with its key in its hover title", () => {
   const { view } = drawnLiveAt('root = Stack("row", [Out("Out")])', fixture(), TendyId.spelled("t-quiet-heron"))
   const out = view.getByRole("button", { name: "Out" })
-  expect([out.textContent, [...out.querySelectorAll("svg")].map((glyph) => glyph.dataset.glyph), out.getAttribute("title")]).toEqual(["", ["chevron_l"], `Out (${printedFor("out")})`])
+  expect([out.textContent, [...out.querySelectorAll("svg")].map((glyph) => glyph.dataset.glyph), out.getAttribute("title")]).toEqual(["", ["chevron_l"], `Out (${printedFor("out", "none")})`])
 })
 
 test("at Home there is nowhere out to go, so Out is not drawn at all, for the eye or a screen reader", () => {

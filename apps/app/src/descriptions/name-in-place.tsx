@@ -119,7 +119,7 @@ export function NamePress({ tendy, name, spot, act, children }: { readonly tendy
   const rename = () => void act({ kind: "rename", tendy, spot })
   const words = `Rename ${name}`
   return (
-    <Tip text={withKey(words, printedFor("rename"))}>
+    <Tip text={withKey(words, printedFor("rename", "none"))}>
       <button
         ref={press}
         type="button"

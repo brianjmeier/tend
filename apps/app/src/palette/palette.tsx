@@ -205,7 +205,7 @@ export function JumpPalette({
                 <Kbd>↵</Kbd> run
               </span>
               <span className="inline-flex items-center gap-1">
-                <Kbd>{printedFor("beside")}</Kbd> open beside
+                <Kbd>{printedFor("beside", "⌘")}</Kbd> open beside
               </span>
             </>
           }

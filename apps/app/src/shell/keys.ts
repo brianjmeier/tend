@@ -180,7 +180,11 @@ export const shellCommandOf = (event: KeyFacts, where: Where): ShellCommand | nu
   return event.repeat && !REPEATS.has(command.kind) ? null : command
 }
 
-export const printedFor = (kind: ShellCommand["kind"]): string | null => SHORTCUTS.find((each) => each.command(each.keys.keys[0]!).kind === kind)?.keys.printed ?? null
+export const printedFor = (kind: ShellCommand["kind"], mods: Mods): string => {
+  const named = SHORTCUTS.filter((each) => each.keys.mods === mods && each.command(each.keys.keys[0]!).kind === kind)
+  if (named.length !== 1) throw new Error(`${named.length} keys answer ${kind} with ${mods}, and a press names exactly one`)
+  return named[0]!.keys.printed
+}
 
 const boxCommandOf = (shortcut: Shortcut): ComposerCommand["kind"] | null => {
   const command = shortcut.command(shortcut.keys.keys[0]!)

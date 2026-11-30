@@ -8,7 +8,7 @@ import { drawn } from "../drawing"
 
 const NOT_HERE = { words: "The garden in view is not here.", id: null }
 
-const OUT_KEY = printedFor("out")
+const OUT_KEY = printedFor("out", "none")
 
 const aroundIn = (live: Live): { readonly around: GardenLine | null } | null => {
   const path = linesTo(live.data, live.here)

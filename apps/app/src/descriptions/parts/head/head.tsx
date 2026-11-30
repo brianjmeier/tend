@@ -59,7 +59,7 @@ function MoreFor({ live, tendy, name, home, opens }: { readonly live: Live; read
   const tends = offers.tendTendies
   const gardenItems: readonly MenuItem[] = [
     ...opens.map((one): MenuItem => ({ kind: "counted", label: one.word, icon: one.glyph, count: <WaitsCount waits={one.waits} />, onSelect: () => setOpen(one) })),
-    ...(tends ? [{ kind: "verb", label: RENAME, icon: "pencil", keys: printedFor("rename"), enabled: true, onSelect: () => void live.act({ kind: "rename", tendy, spot: HEAD_SPOT }) } as const] : []),
+    ...(tends ? [{ kind: "verb", label: RENAME, icon: "pencil", keys: printedFor("rename", "none"), enabled: true, onSelect: () => void live.act({ kind: "rename", tendy, spot: HEAD_SPOT }) } as const] : []),
     ...(tends ? [{ kind: "glyph", label: START_OVER, icon: "retry", onSelect: () => void live.act({ kind: "restart", tendy }) } as const] : []),
     ...(tends && !home ? [{ kind: "glyph", label: ARCHIVE, icon: "archive", onSelect: () => void live.act({ kind: "archive", tendy }) } as const] : []),
   ]

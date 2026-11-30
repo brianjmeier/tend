@@ -1,12 +1,10 @@
 import { Kbd } from "../kit/primitives"
-import { printedFor, type ShellCommand } from "./keys"
+import { printedFor, type Mods, type ShellCommand } from "./keys"
 
-export function KeyHint({ command }: { readonly command: ShellCommand["kind"] }) {
-  const printed = printedFor(command)
-  if (printed === null) return null
+export function KeyHint({ command, mods }: { readonly command: ShellCommand["kind"]; readonly mods: Mods }) {
   return (
     <span aria-hidden="true" className="touch:hidden">
-      <Kbd>{printed}</Kbd>
+      <Kbd>{printedFor(command, mods)}</Kbd>
     </span>
   )
 }
