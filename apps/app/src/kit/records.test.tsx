@@ -39,3 +39,9 @@ test("with no record it says so under its name", () => {
   const view = render(<Records name="MCP servers" mark={null} head={null} rows={[]} empty="No server yet." />)
   expect([view.getByText("No server yet.").textContent, view.queryAllByRole("listitem")]).toEqual(["No server yet.", []])
 })
+
+test("a record's title keeps room for its own words: when its presses would leave it narrower than 180px they go to the next line", () => {
+  const view = render(<Records name="Programs" mark={null} head={null} rows={[<RecordLine busy={false} key="one" marks={{ "data-one": "" }} title="one" from={null} ends={<button type="button">Remove</button>} under={null} />]} empty={null} />)
+  const title = view.container.querySelector("[data-record-title]") as HTMLElement
+  expect(title.className.split(" ").filter((name) => name.startsWith("min-w-"))).toEqual(["min-w-[180px]"])
+})
