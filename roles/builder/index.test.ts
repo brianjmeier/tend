@@ -138,7 +138,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
 
   test("it picks tendy.standing and messages.ask, whose own words say to ask in one or two sentences, revise in place, set where it stands after each step, that a choice made without the person and a step the person does outside Tend are asks, and never to repeat an ask or its standing; no skill of its says any of it", () => {
     const ask = messagesToolkit.tools.ask.says
-    const sentences = ["Ask when only the person can answer, in one or two sentences.", "A choice you made without them is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option.", "An open ask is not repeated in chat.", "When the question changes, revise it by its key instead of asking again."]
+    const sentences = ["Ask when only the person can answer, in one or two sentences.", "A choice you made that the person may want otherwise is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option.", "An open ask is not repeated in chat.", "When the question changes, revise it by its key instead of asking again."]
     const skills = builder.skills.map((one) => one.body).join("\n")
     expect([builder.tools.includes(CallName.spelled("tendy.standing")), builder.tools.includes(CallName.spelled("messages.ask"))]).toEqual([true, true])
     expect([sentences.filter((sentence) => !ask.includes(sentence)), tendyToolkit.tools.standing.says.startsWith("After each step, set where your own work stands"), tendyToolkit.tools.standing.says.includes("do not repeat it in your reply"), skills.includes("`messages.revise`"), skills.includes("`tendy.standing`")]).toEqual([[], true, true, false, false])

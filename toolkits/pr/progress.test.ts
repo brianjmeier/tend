@@ -4,6 +4,7 @@ import type { Garden } from "tend/testing"
 
 import { answer, detail, ok, status } from "../github/fixtures"
 import { call, doneOf, ONE, planted, REST, writesSent } from "./fixtures"
+import pr from "./index"
 import { CLOSING_VERBS, LEAVES, LOADING_PHRASES, SIGN_OFFS } from "./progress"
 
 const COMMENTS = `${REST}/issues/1/comments`
@@ -188,4 +189,8 @@ describe("a posted review", () => {
     expect(answered.kind === "refused" ? answered.refusal.why : answered.kind).toBe("a request-changes review needs a body or line comments saying what to change")
     expect(g.world.http.sent()).toEqual([])
   })
+})
+
+test("progress asks for a line when each step starts, not again when it ends", () => {
+  expect(pr.tools.progress.says).toEndWith("Say a line when each step starts.")
 })

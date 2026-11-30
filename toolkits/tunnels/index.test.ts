@@ -180,7 +180,7 @@ describe("where a tunnel opens", () => {
     const { g, builder, processes } = withRemote()
     g.roster.remove(g.home)
     const answers = [await builder.call("tunnels.tunnel", { port: 3000 }), await builder.call("tunnels.closeTunnel", { port: 3000 }), await builder.call("tunnels.list", {})]
-    expect(answers.map((one) => [kindOf(one), why(one)])).toEqual(answers.map(() => ["unknown", "no Tendy is the root yet, so a tunnel has no machine to open on: tunnels open on the machine Home's Tendy runs on, the person's Mac"]))
+    expect(answers.map((one) => [kindOf(one), why(one)])).toEqual(answers.map(() => ["unknown", "no Tendy is the root yet, so a tunnel has no machine to open on: tunnels open on the machine Home's Tendy runs on, the person's computer"]))
     expect([g.record().ranOn, processes.ran()]).toEqual([[], []])
   })
 
@@ -238,5 +238,12 @@ describe("when the Tendy that opened a tunnel ends", () => {
     const opener = builder.caller.who.kind === "tendy" ? builder.caller.who.tendy : g.home
     const left = await g.leave(opener, { kind: "person" }).then(() => "left", (error: unknown) => (error instanceof Error ? error.message : String(error)))
     expect(left).toBe(`the tunnels ${opener} opened stay up on mac: tunnel ls failed: ssh: connect to host work.example: Connection refused`)
+  })
+})
+
+describe("its words", () => {
+  test("tunnel says when to open one and which address to give, and no tool names a brand of computer", () => {
+    expect(tunnels.tools.tunnel.says).toBe("When the person should open a server you run on the remote machine, forward its port: it answers the http://localhost:<port> that works on the person's computer. Give them that address, never the machine's own.")
+    expect(Object.values(tunnels.tools).filter((tool) => tool.says.includes("Mac"))).toEqual([])
   })
 })

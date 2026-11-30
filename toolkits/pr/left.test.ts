@@ -8,7 +8,7 @@ import { answer, detailOf, pull, TEND, type Answered } from "../github/fixtures"
 import { opening, scriptOpen } from "./fixtures"
 import pr from "./index"
 import { LANDABLE } from "./bar"
-import { atBoundWords, byHeadWords, byHolderWords, byPersonWords, FIXERS_IN_A_ROW, leftByYouWords, leftLine, OWES_NOTHING, pickedUpWords, PICK_UP, toldHolderWords, unheldLeftWords } from "./left"
+import { LEAVE_SAYS, atBoundWords, byHeadWords, byHolderWords, byPersonWords, FIXERS_IN_A_ROW, leftByYouWords, leftLine, OWES_NOTHING, pickedUpWords, PICK_UP, toldHolderWords, unheldLeftWords } from "./left"
 import { ORPHAN_LOOK_MS, owesWords } from "./orphans"
 
 const ONE = { owner: "o", repo: "r", number: 1 }
@@ -286,4 +286,8 @@ describe(`the look starts at most ${FIXERS_IN_A_ROW} Fixers in a row for one pul
     await look(g, [owing()])
     expect(fixers(g)).toHaveLength(FIXERS_IN_A_ROW + 1)
   })
+})
+
+test("leave says a pull request is left before its holder ends only when it should not be fixed", () => {
+  expect(LEAVE_SAYS).toEndWith("Ending the Tendy that holds one hands it on to be fixed: leave it first only when it should not be fixed.")
 })

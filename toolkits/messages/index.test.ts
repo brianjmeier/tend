@@ -388,3 +388,13 @@ describe("admission", () => {
     expect(g.record().closes).toEqual([])
   })
 })
+
+describe("its words", () => {
+  test("mail names who garden.peers lists and that a Tendy above goes by its name", () => {
+    expect(messages.tools.mail.says).toContain("to is its name or id: `garden.peers` lists those beside and below you, and a Tendy above you goes by its name.")
+  })
+
+  test("ask makes an ask of a choice the person may want otherwise, not of every choice", () => {
+    expect([messages.tools.ask.says.startsWith("Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too"), messages.tools.ask.says.includes("A choice you made without them")]).toEqual([true, false])
+  })
+})
