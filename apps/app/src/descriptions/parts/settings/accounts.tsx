@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { Fragment, useEffect, useState, type ReactNode } from "react"
 
 import type { Call, Refused, Waits } from "../../../../../../packages/client/src/index"
 import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type AccountRow, type AccountSpent, type AccountsTaken, type Answer, type DailyReset, type ProgramAccounts, type ProgramName, type SignInAccount, type SignInStanding, type SignInStarted, type SignInUnderWay, type SignsIn } from "../../../../../../packages/protocol/src/index"
@@ -62,6 +62,21 @@ function Said({ words, className }: { readonly words: string; readonly className
   return (
     <span data-said="" className={className}>
       {words}
+    </span>
+  )
+}
+
+function HomeFolder({ home }: { readonly home: string }) {
+  const [first, ...rest] = home.split("/")
+  return (
+    <span data-said="" className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")}>
+      {first}
+      {rest.map((part, at) => (
+        <Fragment key={at}>
+          /<wbr />
+          {part}
+        </Fragment>
+      ))}
     </span>
   )
 }
@@ -383,7 +398,12 @@ function SignableAccount({ row, program, signs, underWay, spent, calls, act, rer
   return (
     <RecordLine busy={false}
       marks={{ "data-account-row": `${program}/${row.name}` }}
-      title={<Said words={row.name} className="min-w-[80px] font-mono" />}
+      title={
+        <>
+          <Said words={row.name} className="font-mono" />
+          <HomeFolder home={row.home} />
+        </>
+      }
       from={null}
       ends={
         <>
@@ -392,14 +412,7 @@ function SignableAccount({ row, program, signs, underWay, spent, calls, act, rer
           <RemovePress name={row.name} onRemove={() => void act(() => calls.remove(program, row.name))} />
         </>
       }
-      under={
-        <>
-          <Said words={row.home} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />
-          {spent}
-          {updateFirst}
-          {panel}
-        </>
-      }
+      under={under}
     />
   )
 }
