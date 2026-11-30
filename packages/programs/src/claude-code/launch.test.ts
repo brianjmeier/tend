@@ -13,7 +13,7 @@ const HOOK = { command: "/usr/local/bin/bun", args: ["/tend/helper/main.ts", "ho
 const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   cwd: "/work/tendy",
   folder: "/runs/run-1",
-  guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"], skills: [] }),
+  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" } }),
   skills: [],
   route: { program: ProgramName.spelled("claude-code"), credential: { kind: "own" }, model: null, effort: null },
   mcp: { command: "/usr/local/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },

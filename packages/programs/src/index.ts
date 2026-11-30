@@ -44,35 +44,25 @@ export const gated = (can: Capabilities): boolean => can.blockingHook || can.own
 export const FILES_GIVE =
   "Whenever you would point the person at a path on your machine, give them the file with `files.give` instead: the person is not on your machine."
 
-export type Stands = { readonly kind: "home" } | { readonly kind: "in"; readonly parent: string }
+export type Opening = { readonly kind: "open" } | { readonly kind: "inline"; readonly body: string } | { readonly kind: "none" }
 
-export type SkillLine = { readonly name: string; readonly description: string }
+export type Tending = { readonly tools: readonly string[]; readonly opening: Opening }
 
-export type Who = { readonly name: string; readonly role: string; readonly stands: Stands; readonly tools: readonly string[]; readonly skills: readonly SkillLine[] }
+const YOU_ARE = "You are a Tendy: one of the agents a person directs in Tend."
 
-const standsWords = (stands: Stands): string => (stands.kind === "home" ? "You head Home, the garden every other garden grows in." : `You stand in ${stands.parent}'s garden.`)
+const OPEN_YOUR_ROLE = "Before your first action, open your skill `role`: it says what your role is for and how you work, even when your program's list shows its name alone."
 
-const HELD_WORDS: readonly { readonly tool: string; readonly says: string }[] = [
-  { tool: "tendy.standing", says: "Set `tendy.standing` whenever where you stand changes, the end included: it is what the boards show of you." },
-  { tool: "tendy.leaveResult", says: "When you finish or cannot go on, leave your result with `tendy.leaveResult`, never only in this chat." },
-]
+const BOARDS_AND_ABOUT = "The person follows your work on Tend's boards, not in this chat: keep your replies here short. `garden.about` with \"you\" answers your name, your role and the garden you stand in; with a word of Tend, what that word asks of you."
 
-const heldWords = (who: Who): readonly string[] => HELD_WORDS.filter((one) => who.tools.includes(one.tool)).map((one) => one.says)
-
-const SKILLS_LEAD = "Your skills, each to open before the act it names, by its name in your program's own list of skills:"
-
-const skillsWords = (who: Who): readonly string[] => (who.skills.length === 0 ? [] : [SKILLS_LEAD, ...who.skills.map((skill) => `\`${skill.name}\`: ${skill.description}`)])
-
-const firstWords = (who: Who): string => {
-  const rest = [standsWords(who.stands), "The person follows your work on Tend's boards, not in this chat: keep your replies here short.", ...heldWords(who), "`garden.about` explains Tend's words and says where you stand."].join(" ")
-  const [lead, ...lines] = skillsWords(who)
-  const head = `You are ${who.name}, a Tendy: one of the agents a person directs in Tend. You wear the role ${who.role}.`
-  return lead === undefined ? `${head} ${rest}` : [`${head} ${lead}`, ...lines, rest].join("\n")
+const firstWords = (opening: Opening): readonly string[] => {
+  if (opening.kind === "open") return [`${YOU_ARE} ${OPEN_YOUR_ROLE} ${BOARDS_AND_ABOUT}`]
+  if (opening.kind === "inline") return [`${YOU_ARE} ${BOARDS_AND_ABOUT}`, opening.body]
+  return [`${YOU_ARE} ${BOARDS_AND_ABOUT}`]
 }
 
 export type Guidance = { readonly items: readonly string[] }
 
-export const tendGuidance = (who: Who): Guidance => ({ items: who.tools.includes("files.give") ? [firstWords(who), FILES_GIVE] : [firstWords(who)] })
+export const tendGuidance = (tending: Tending): Guidance => ({ items: tending.tools.includes("files.give") ? [...firstWords(tending.opening), FILES_GIVE] : firstWords(tending.opening) })
 
 export const renderGuidance = (guidance: Guidance, toolsAt: string): string => `${guidance.items.join("\n\n")}\n\nTend's tools are at ${toolsAt}.\n`
 

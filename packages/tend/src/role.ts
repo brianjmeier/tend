@@ -48,6 +48,11 @@ export type RoleDeclaration<Ls extends readonly unknown[] = readonly unknown[]> 
 
 const skillFile = (name: string, description: string, body: string): string => `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n${body}`
 
+export const skillText = (skill: Skill): string => {
+  const at = skill.body.indexOf("\n---\n\n")
+  return at < 0 ? skill.body : skill.body.slice(at + 6)
+}
+
 export const skillDescription = (skill: Skill): string => JSON.parse(/^description: (.*)$/m.exec(skill.body)?.[1] ?? '""') as string
 
 const BOARD_WORDS = 'must name the component the board starts from, with its toolkit, as board: "board.garden"'

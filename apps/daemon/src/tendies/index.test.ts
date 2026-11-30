@@ -911,22 +911,21 @@ describe("what a Tendy was handed is kept with it", () => {
     await again.stop()
   })
 
-  test("the first words name the skills a part handed with a start brings beside the role's own, on its first launch and on its launch after a restart", async () => {
+  test("the skills a part handed with a start brings are launched beside the role's own, on its first launch and on its launch after a restart", async () => {
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake, HANDED)
     const lead = await builderUnder(first, first.roster.root()!)
     const work = { toolkit: crew.id, part: PartName.spelled("work"), by: lead }
     const tendy = startedTendy(await first.roster.start({ name: null, role: BUILDER, parent: lead, brief: "build the shelf", machine: "local", route: null }, { kind: "tendy", tendy: lead }, null, [work]))
-    const firstWords = (b: Bench): string => b.program.launches().at(-1)!.guidance.items[0]!
-    const launched = firstWords(first)
+    const launched = skillNames(first)
     await named(first, tendy)
     await first.stop()
     const again = await bench(fake, HANDED)
     again.program.play([{ kind: "say", text: "on it" }])
     await again.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] }, [])
     await settle()
-    const relaunched = firstWords(again)
-    expect([launched, relaunched].map((words) => [words.includes("Your skills, each to open before the act it names"), words.includes("\n`building`: How a Builder works. Read it before you start.\n`working`: How to work the part.\n")])).toEqual([[true, true], [true, true]])
+    const relaunched = skillNames(again)
+    expect([launched, relaunched]).toEqual([["building", "working"], ["building", "working"]])
     await again.stop()
   })
 
@@ -3958,20 +3957,17 @@ describe("a start sends the brief as the Tendy's first words", () => {
     expect([texts(b), rows]).toEqual([[BRIEF], [{ kind: "mail", from: { kind: "tendy", tendy: lead }, words: BRIEF, about: { kind: "nothing" } }, { kind: "agent", words: "starting on the shelf", ended: { kind: "whole" } }]])
   })
 
-  test("a start's first words name the Tendy, the role it wears and the garden it stands in", async () => {
+  test("a start's first words are the same for every Tendy and name none of them nor the garden it stands in", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const root = b.roster.root()!
     const lead = await builderUnder(b, root)
     const under = await builderUnder(b, lead)
     await b.stop()
     const firsts = b.program.launches().map((plan) => plan.guidance.items[0])
-    expect(firsts).toEqual([
-      `You are ${nameIn(b, lead)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. Your skills, each to open before the act it names, by its name in your program's own list of skills:\n\`building\`: How a Builder works. Read it before you start.\nYou stand in ${nameIn(b, root)}'s garden. The person follows your work on Tend's boards, not in this chat: keep your replies here short. \`garden.about\` explains Tend's words and says where you stand.`,
-      `You are ${nameIn(b, under)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. Your skills, each to open before the act it names, by its name in your program's own list of skills:\n\`building\`: How a Builder works. Read it before you start.\nYou stand in ${nameIn(b, lead)}'s garden. The person follows your work on Tend's boards, not in this chat: keep your replies here short. \`garden.about\` explains Tend's words and says where you stand.`,
-    ])
+    expect([firsts[0] === firsts[1], [lead, under].filter((tendy) => firsts.some((first) => first!.includes(nameIn(b, tendy))))]).toEqual([true, []])
   })
 
-  test("a start's first words carry each of its role's skills by name and description, and a role with no skill reads none", async () => {
+  test("a start whose role carries a skill named role is pointed at it in its first words, and a role with none is not", async () => {
     const firstWordsAs = async (role: Role): Promise<string> => {
       const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry: changed(REGISTRY, BUILDER, (held) => ({ ...held, skills: role.skills })) })
       await builderUnder(b, b.roster.root()!)
@@ -3981,22 +3977,18 @@ describe("a start sends the brief as the Tendy's first words", () => {
     const gardener = await firstWordsAs(realGardener)
     const builder = await firstWordsAs(realBuilder)
     const reader = await firstWordsAs(realReader)
-    expect([
-      gardener.includes("`role`: You are a Gardener: the person's way in to the Tendies of the garden you head."),
-      ["pull-requests", "fixing", "saving"].map((name) => builder.includes(`\`${name}\`: `)),
-      ["Your work ends only when your pull request is open as a draft", "Findings on your pull request: check each against the code", "it becomes code in their folder: call saving.where first"].map((said) => builder.includes(said)),
-      reader.includes("skill"),
-    ]).toEqual([true, [true, true, true], [true, true, true], false])
+    const pointed = (words: string): boolean => words.includes("Before your first action, open your skill `role`")
+    expect([gardener, builder, reader].map(pointed)).toEqual([true, true, false])
   })
 
-  test("a start under a parent on the other machine names that parent in its first words, never its id", async () => {
+  test("a start under a parent on the other machine names neither that parent nor its id in its first words", async () => {
     const lead: RosterEntry = { id: TendyId.spelled("t-on-home"), name: "Sorrel", role: BUILDER, parent: TendyId.spelled("t-home"), machine: "local" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null}
     const setup = { ...worktreeSetup(), machine: "devbox" as MachineId, elsewhere: [lead] }
     const b = await bench(fakeWorld(FAKE_START), setup)
     choose(setup, lead.id, REMOTE)
     startedTendy(await b.roster.start({ name: null, role: BUILDER, parent: lead.id, brief: "", machine: "devbox", route: null }, PERSON, null, []))
     await b.stop()
-    expect(b.program.launches().map((plan) => plan.guidance.items.filter((item) => item.includes("You stand in")).map((item) => item.includes("You stand in Sorrel's garden.")))).toEqual([[true]])
+    expect(b.program.launches().map((plan) => plan.guidance.items.filter((item) => item.includes("Sorrel") || item.includes("t-on-home")))).toEqual([[]])
   })
 
   test("only a role that holds files.give is told to give the person files", async () => {

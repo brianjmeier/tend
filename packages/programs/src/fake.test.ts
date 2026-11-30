@@ -39,7 +39,7 @@ const hook = (): Hook => ({ command: HELPER, args: ["hook"], env: {} })
 const plan = (withHook: Hook | null): LaunchPlan => ({
   cwd: "/work/hours",
   folder: "/tend/runs/hours",
-  guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"], skills: [] }),
+  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" } }),
   skills: [],
   route: route("provider-a:large"),
   mcp: { command: HELPER, args: ["mcp"], env: {} },
@@ -128,7 +128,7 @@ describe("the fake program's launch", () => {
     await w.files.remove(read)
     await launched(program, plan(null))
 
-    expect(new TextDecoder().decode(first)).toBe(renderGuidance(tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"], skills: [] }), TOOLS_AT))
+    expect(new TextDecoder().decode(first)).toBe(renderGuidance(tendGuidance({ tools: ["files.give"], opening: { kind: "none" } }), TOOLS_AT))
     expect(await w.files.read(read)).toEqual(first)
   })
 
@@ -202,7 +202,7 @@ describe("the fake program's launch", () => {
 
     expect(await pull(events)).toEqual({
       kind: "launched",
-      launched: { guidance: renderGuidance(tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"], skills: [] }), TOOLS_AT), toolsAt: TOOLS_AT, mcp: plan(null).mcp, hook: hook() },
+      launched: { guidance: renderGuidance(tendGuidance({ tools: ["files.give"], opening: { kind: "none" } }), TOOLS_AT), toolsAt: TOOLS_AT, mcp: plan(null).mcp, hook: hook() },
     })
   })
 })

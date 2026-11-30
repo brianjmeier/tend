@@ -39,7 +39,7 @@ afterEach(async () => {
 const planIn = (folder: string, server: string): LaunchPlan => ({
   cwd: folder,
   folder: `${folder}-run`,
-  guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"], skills: [] }),
+  guidance: tendGuidance({ tools: ["files.give"], opening: { kind: "none" } }),
   skills: [],
   route: { program: CLAUDE_CODE, credential: { kind: "own" }, model: null, effort: null },
   mcp: { command: process.execPath, args: [server], env: { TEND_TENDY_TOKEN: TOKEN } },
