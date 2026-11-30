@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test"
+import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -46,7 +47,7 @@ const listing = (world: World, programs: readonly Program[], listed: readonly Pr
   const kept = runs({
     world,
     adapters: fakeAdapters((entry) => programs.find((one) => one.name === entry.name)!),
-    here: { machine: HERE, words: (one) => one },
+    here: { machine: HERE, words: (one) => one, called: (kind) => ADAPTERS[kind].called },
     entries: () => listed,
     scope: runtime.scope("runs"),
     report: (what, error) => reported.push(`${what}: ${String(error)}`),
@@ -377,7 +378,7 @@ describe("runs", () => {
     let listed: readonly ProgramEntry[] = [fakeEntry(program, HERE)]
     const owed: Owed[] = []
     const runtime = createDaemonRuntime()
-    const kept = runs({ world: fake.world, adapters: fakeAdapters(() => program), here: { machine: HERE, words: (one) => one }, entries: () => listed, scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: HELPER, opened: (_tendy, _run, running) => {
+    const kept = runs({ world: fake.world, adapters: fakeAdapters(() => program), here: { machine: HERE, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => listed, scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: HELPER, opened: (_tendy, _run, running) => {
       void (async () => {
         for await (const event of running.events()) void event
       })()
@@ -580,7 +581,7 @@ describe("runs", () => {
       },
     }
     const runtime = createDaemonRuntime()
-    const kept = runs({ world, adapters: fakeAdapters(() => sleeper), here: { machine: HERE, words: (one) => one }, entries: () => [fakeEntry(sleeper, HERE)], scope: runtime.scope("runs"), report: () => {}, under, socket: installUnder(under).socket, helper: HELPER, opened: (_tendy, _run, running) => {
+    const kept = runs({ world, adapters: fakeAdapters(() => sleeper), here: { machine: HERE, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => [fakeEntry(sleeper, HERE)], scope: runtime.scope("runs"), report: () => {}, under, socket: installUnder(under).socket, helper: HELPER, opened: (_tendy, _run, running) => {
       void (async () => {
         for await (const event of running.events()) void event
       })()

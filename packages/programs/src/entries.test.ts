@@ -69,19 +69,19 @@ describe("the person's list of programs", () => {
 describe("the entry chosen for a machine and a name", () => {
   const entries = read([claude, pi, { ...claude, name: "far-claude", machine: "devbox" }])
   const named = (name: string) => ProgramName.spelled(name)
-  const on = (machine: typeof LOCAL) => ({ machine, words: (one: typeof LOCAL): string => (one === LOCAL ? "Home's machine" : one) })
+  const on = (machine: typeof LOCAL) => ({ machine, words: (one: typeof LOCAL): string => (one === LOCAL ? "Home's machine" : one), called: (kind: ProgramEntry["kind"]): string => (kind === "pi" ? "Pi" : "Claude Code") })
 
   test("a listed entry that is on and on this machine is chosen", () => {
     expect(chosenEntry(entries, on(LOCAL), named("claude"))).toEqual({ kind: "chosen", entry: entries[0]! })
   })
 
   test("an entry that is off is refused on its own machine and elsewhere on any other", () => {
-    expect(chosenEntry(entries, on(DEVBOX), named("pi"))).toEqual({ kind: "refused", why: "the program pi is turned off: turn it on under Programs in the garden's settings" })
-    expect(chosenEntry(entries, on(LOCAL), named("pi"))).toEqual({ kind: "elsewhere", why: "the program pi is listed for devbox, not for Home's machine, where this Tendy runs" })
+    expect(chosenEntry(entries, on(DEVBOX), named("pi"))).toEqual({ kind: "refused", why: "Pi is turned off: turn it on under Programs in the garden's settings" })
+    expect(chosenEntry(entries, on(LOCAL), named("pi"))).toEqual({ kind: "elsewhere", why: "Pi is listed for devbox, not for Home's machine, where this Tendy runs" })
   })
 
   test("an entry listed for another machine is elsewhere, naming both machines as a person reads them", () => {
-    expect(chosenEntry(entries, on(LOCAL), named("far-claude"))).toEqual({ kind: "elsewhere", why: "the program far-claude is listed for devbox, not for Home's machine, where this Tendy runs" })
+    expect(chosenEntry(entries, on(LOCAL), named("far-claude"))).toEqual({ kind: "elsewhere", why: "Claude Code is listed for devbox, not for Home's machine, where this Tendy runs" })
     expect(chosenEntry(entries, on(DEVBOX), named("far-claude")).kind).toBe("chosen")
   })
 

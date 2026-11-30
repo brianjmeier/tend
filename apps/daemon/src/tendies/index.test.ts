@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
@@ -18,7 +19,7 @@ import { partKey } from "../runtime/stores"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter, type Writer } from "../state/index"
 import { CLOSES, OPENS } from "../turns/hand-off"
-import { BACK_NOT_YOURS, BACK_UNSETTLED, conversations, type Conversations, type TurnRow } from "../turns/index"
+import { BACK_NOT_YOURS, BACK_UNSETTLED, conversations, routeNamesOf, type Conversations, type TurnRow } from "../turns/index"
 import { followed } from "../turns/live"
 import { gardenFactsOf, gardenTreeOf } from "../../../../packages/view/src/fill"
 import type { TendyRowView } from "../../../../packages/view/src/index"
@@ -267,8 +268,8 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   }
   const life = new AbortController()
   runtime.scope("runs").own(() => life.abort())
-  const kept = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tendy) => (opened.kind === "opened" ? opened.tendies.ready(tendy) : Promise.resolve(null)), { forking: (tendy) => opened.kind === "opened" && opened.tendies.forking(tendy), waitsFor: (tendy, why) => (opened.kind === "opened" ? opened.tendies.waitsFor(tendy, why) : why) }, (tool) => tool, life.signal, touched, async () => "no move in this test", (tendy, waiting) => (opened.kind === "opened" ? opened.tendies.endRun(tendy, waiting) : Promise.resolve()), (what, error) => { throw new Error(`${what}: ${String(error)}`) })
-  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), here: { machine: setup.machine, words: (one) => one }, entries: () => [setup.name, ...setup.listed].map((name) => fakeEntry({ ...program, name }, setup.machine)), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits) => { kept.open(tendy, running, able, limits) }, fresh: (tendy, why, folder) => kept.handOff(tendy, why, folder), answer: (tendy) => (opened.kind === "opened" ? programToolsFor(setup.registry, opened.tendies.roster(), tendy) : "none") })
+  const kept = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, (tendy) => (opened.kind === "opened" ? opened.tendies.ready(tendy) : Promise.resolve(null)), { forking: (tendy) => opened.kind === "opened" && opened.tendies.forking(tendy), waitsFor: (tendy, why) => (opened.kind === "opened" ? opened.tendies.waitsFor(tendy, why) : why) }, (tool) => tool, life.signal, touched, async () => "no move in this test", (tendy, waiting) => (opened.kind === "opened" ? opened.tendies.endRun(tendy, waiting) : Promise.resolve()), (what, error) => { throw new Error(`${what}: ${String(error)}`) }, () => routeNamesOf((program) => program, () => null))
+  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), here: { machine: setup.machine, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => [setup.name, ...setup.listed].map((name) => fakeEntry({ ...program, name }, setup.machine)), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits) => { kept.open(tendy, running, able, limits) }, fresh: (tendy, why, folder) => kept.handOff(tendy, why, folder), answer: (tendy) => (opened.kind === "opened" ? programToolsFor(setup.registry, opened.tendies.roster(), tendy) : "none") })
   const choices = models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap(itemsOf), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role, name) => programToolsRefusal(programToolsOf(setup.registry, role), { ...program, name }), fenceOf: (role) => setup.fences.get(role) ?? setup.fence, credentials: () => setup.credentials, listings: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}` } })
   const forgotten: TendyId[] = []
   const repinned: TendyId[] = []

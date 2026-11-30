@@ -1,7 +1,7 @@
 import { afterAll } from "bun:test"
 
 import { ABOUT_NOTHING, BuildId, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
-import { shownNamesOf } from "../../../../../packages/programs/src/adapters"
+import { ADAPTERS, shownNamesOf } from "../../../../../packages/programs/src/adapters"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
@@ -40,7 +40,7 @@ import { createDaemonRuntime } from "../../scope/daemon-runtime"
 import { pulse } from "../../serve/pulse"
 import { openWriter } from "../../state/index"
 import { openTendies, type Tendies } from "../../tendies/index"
-import { conversations } from "../../turns/index"
+import { conversations, routeNamesOf } from "../../turns/index"
 import { attached } from "../../attached/index"
 import { worktrees } from "../../worktrees/index"
 import { runtime } from "../index"
@@ -211,9 +211,9 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const life = new AbortController()
   const changes = pulse()
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, holdsNone: true }, world)
-  const talks = conversations(world, `${UNDER}/conversations`, attached(world, `${UNDER}/conversations`).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, changes.touch, async () => "no move on the bench", (tendy, waiting) => roster.endRun(tendy, waiting), () => {})
+  const talks = conversations(world, `${UNDER}/conversations`, attached(world, `${UNDER}/conversations`).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, changes.touch, async () => "no move on the bench", (tendy, waiting) => roster.endRun(tendy, waiting), () => {}, () => routeNamesOf((program) => program, () => null))
   const programAsks = talks.events.subscribe(life.signal)
-  const ran = runs({ world, adapters: fakeAdapters(() => program), here: { machine, words: (one) => one }, entries: () => [fakeEntry(program, machine)], scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits) => talks.open(tendy, running, able, limits), fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder), answer: (tendy) => programToolsFor(registry, roster.roster(), tendy) })
+  const ran = runs({ world, adapters: fakeAdapters(() => program), here: { machine, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => [fakeEntry(program, machine)], scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits) => talks.open(tendy, running, able, limits), fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder), answer: (tendy) => programToolsFor(registry, roster.roster(), tendy) })
   const choices = models({ world, writer, ladders: () => itemsOf(SOLO), gardensAround: (garden) => [garden], gardenOf: (tendy) => tendy, usable: () => ({ kind: "here" }), toolsRefusal: (_garden, role) => programToolsRefusal(programToolsOf(registry, role), program), fenceOf: () => ANYTHING, credentials: () => [], listings: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}` } })
   const trees = worktrees(fakeRepo(), world.files, `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)

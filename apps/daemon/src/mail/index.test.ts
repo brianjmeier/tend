@@ -11,7 +11,7 @@ import { fakeLookup, fakeRoster, type FakeRoster } from "../../../../packages/te
 import { FAKE_START, fakeWorld, type FakeWorld, type MemFiles } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Woken } from "../tendies/index"
-import { conversations, type Conversations, type TurnRow } from "../turns/index"
+import { conversations, routeNamesOf, type Conversations, type TurnRow } from "../turns/index"
 import { PREVIEW_CHARS, mail, type Mail } from "./index"
 
 const HOME = parseMachineId("home") as MachineId
@@ -100,7 +100,7 @@ const machineOn = async (w: FakeWorld, id: MachineId, entries: readonly RosterEn
   const programs = new Map<TendyId, FakeProgram>()
   const opening = async (): Promise<{ readonly turns: Conversations; readonly life: AbortController; readonly mail: Mail }> => {
     const life = new AbortController()
-    const turns = conversations(world, "/tend/turns", attached(world, "/tend/turns").prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => undefined, async () => "no moves here", async () => {}, () => {})
+    const turns = conversations(world, "/tend/turns", attached(world, "/tend/turns").prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => undefined, async () => "no moves here", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null))
     const made = mail({
       world,
       lookup,

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { attached } from "../attached/index"
 
 import { ModelId, ProgramName, RoleId, TendyId, type Hand, type Until } from "../../../../packages/protocol/src/index"
@@ -11,7 +12,7 @@ import { runs, type Runs } from "../runs/index"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter } from "../state/index"
 import { CLOSES, HANDOFF_ASKED, NO_HANDOFF_WRITTEN, OPENS } from "../turns/hand-off"
-import { conversations, type Conversations, type TurnRow } from "../turns/index"
+import { conversations, routeNamesOf, type Conversations, type TurnRow } from "../turns/index"
 import { routing } from "./routing"
 import { installUnder } from "../../../../packages/world/src/install"
 
@@ -61,10 +62,10 @@ const listing = async (ladders: readonly Ladder[], credentials: readonly Credent
   const talks = conversations(fake.world, "/under/conversations", attached(fake.world, "/under/conversations").prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
-  }, async () => {}, () => {})
-  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), here: { machine: localMachine(), words: (one) => one }, entries: () => [STAND_IN, ...listed].map((name) => fakeEntry({ ...program, name }, localMachine())), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can, limits) => { talks.open(tendy, running, can, limits) }, fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder), answer: () => "all" })
+  }, async () => {}, () => {}, () => routeNamesOf((program) => program, () => null))
+  const ran = runs({ world: fake.world, adapters: fakeAdapters(() => program), here: { machine: localMachine(), words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => [STAND_IN, ...listed].map((name) => fakeEntry({ ...program, name }, localMachine())), scope: runtime.scope("runs"), report: () => {}, under: "/under", socket: installUnder("/under").socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, can, limits) => { talks.open(tendy, running, can, limits) }, fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder), answer: () => "all" })
   const reported: string[] = []
-  const routed = routing({ world: fake.world, models: choices, turns: talks.events, runs: ran, conversations: talks, roleOf: (tendy) => (tendy === TENDY ? BUILDER : null), touched: () => {}, report: (what, error) => reported.push(`${what}: ${String(error)}`) })
+  const routed = routing({ world: fake.world, models: choices, turns: talks.events, runs: ran, conversations: talks, roleOf: (tendy) => (tendy === TENDY ? BUILDER : null), touched: () => {}, report: (what, error) => reported.push(`${what}: ${String(error)}`), names: () => routeNamesOf((program) => program, () => null) })
   const following = routed.follow(life.signal)
   const spawn = choices.resolveSpawn(TENDY, BUILDER, null)
   if (spawn.kind === "refused") throw new Error(spawn.refusal.why)

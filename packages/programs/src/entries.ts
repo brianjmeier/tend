@@ -83,7 +83,7 @@ export type Chosen =
   | { readonly kind: "elsewhere"; readonly why: string }
   | { readonly kind: "refused"; readonly why: string }
 
-export type Here = { readonly machine: MachineId; readonly words: (machine: MachineId) => string }
+export type Here = { readonly machine: MachineId; readonly words: (machine: MachineId) => string; readonly called: (kind: AdapterKind) => string }
 
 export const chosenEntry = (entries: readonly ProgramEntry[], here: Here, name: ProgramName): Chosen => {
   const entry = entries.find((one) => one.name === name) ?? null

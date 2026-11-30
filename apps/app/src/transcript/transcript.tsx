@@ -7,7 +7,7 @@ import type { Transcript } from "../conversation/transcript"
 import { Loader } from "../kit/loader"
 import { ConversationDetail, type Detailed } from "./detail"
 import { DetailContext } from "./detail-context"
-import { DividerPress, Entry, Letter, PersonWords, Writing, type Carried, type KindOf, type NameOf } from "./rows"
+import { DividerPress, Entry, Letter, PersonWords, Writing, type Carried, type ProgramOf, type NameOf } from "./rows"
 import { useScroll, type Anchor } from "./scroll"
 import { useFollowedWhenShown } from "./visibility"
 import type { Caption } from "./turns"
@@ -50,7 +50,7 @@ const editOf = (back: Back, one: Row): (() => void) | null => {
   return row.kind === "person" && back.points.has(one.n) ? () => back.press(one.n, row.words) : null
 }
 
-function Rows({ rows, gaps, loading, onGap, nameOf, kindOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly gaps: readonly number[]; readonly loading: boolean; readonly onGap: (after: number) => void; readonly nameOf: NameOf; readonly kindOf: KindOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
+function Rows({ rows, gaps, loading, onGap, nameOf, programOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly gaps: readonly number[]; readonly loading: boolean; readonly onGap: (after: number) => void; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
   const times = turnTimesOf(rows)
   return (
     <>
@@ -60,7 +60,7 @@ function Rows({ rows, gaps, loading, onGap, nameOf, kindOf, now, viewer, back }:
           <div key={one.n}>
             <div data-entry-key={one.n} data-turn={one.row.kind === "agent" ? "agent" : undefined}>
               {at === undefined ? null : <TurnTime at={at} words={turnTimeWords(at, now, viewer)} side={one.row.kind === "person" ? "end" : "start"} />}
-              <Entry n={one.n} row={one.row} nameOf={nameOf} kindOf={kindOf} edit={editOf(back, one)} />
+              <Entry n={one.n} row={one.row} nameOf={nameOf} programOf={programOf} edit={editOf(back, one)} />
             </div>
             {gaps.includes(one.n) ? (
               <DividerPress icon="chevron_d" expanded={null} onPress={() => onGap(one.n)}>
@@ -74,7 +74,7 @@ function Rows({ rows, gaps, loading, onGap, nameOf, kindOf, now, viewer, back }:
   )
 }
 
-function Windowed({ rows, reveal, following, paging, moves, nameOf, kindOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly reveal: Reveal; readonly following: boolean; readonly paging: Paging; readonly moves: Moves; readonly nameOf: NameOf; readonly kindOf: KindOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
+function Windowed({ rows, reveal, following, paging, moves, nameOf, programOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly reveal: Reveal; readonly following: boolean; readonly paging: Paging; readonly moves: Moves; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
   const window = shownOf(rows, reveal, following)
   const history = paging.history
   const more = (count: number) => moves.reveal((held) => revealedMore(held, window.boundary, count))
@@ -110,7 +110,7 @@ function Windowed({ rows, reveal, following, paging, moves, nameOf, kindOf, now,
           {history.loading ? "Loading earlier…" : "Load earlier messages"}
         </DividerPress>
       ) : null}
-      <Rows rows={window.shown} gaps={history.gaps} loading={history.loading} onGap={loadGap} nameOf={nameOf} kindOf={kindOf} now={now} viewer={viewer} back={back} />
+      <Rows rows={window.shown} gaps={history.gaps} loading={history.loading} onGap={loadGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={back} />
       {window.below ? (
         <>
           <DividerPress
@@ -162,7 +162,7 @@ export function TranscriptView({
   interrupted,
   mine,
   nameOf,
-  kindOf,
+  programOf,
   now,
   viewer,
   paging,
@@ -174,7 +174,7 @@ export function TranscriptView({
   readonly interrupted: boolean
   readonly mine: readonly Mine[]
   readonly nameOf: NameOf
-  readonly kindOf: KindOf
+  readonly programOf: ProgramOf
   readonly now: number
   readonly viewer: ViewerClock
   readonly paging: Paging
@@ -259,7 +259,7 @@ export function TranscriptView({
     >
       <div className="mx-auto w-full max-w-[800px]" data-column="">
         <DetailContext.Provider value={setDetailed}>
-          {transcript.kind === "read" ? <Windowed rows={transcript.rows} reveal={reveal} following={following} paging={paging} moves={moves} nameOf={nameOf} kindOf={kindOf} now={now} viewer={viewer} back={back} /> : failedOf(transcript)}
+          {transcript.kind === "read" ? <Windowed rows={transcript.rows} reveal={reveal} following={following} paging={paging} moves={moves} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={back} /> : failedOf(transcript)}
           {detailed === null || scroller.current === null ? null : createPortal(<ConversationDetail detailed={detailed} onClose={() => setDetailed(null)} />, scroller.current.ownerDocument.body)}
           {open.map((item) => (
             <div key={item.item} data-open-item={item.kind}>

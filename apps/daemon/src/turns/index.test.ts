@@ -10,7 +10,7 @@ import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
 import { CLOSES, HISTORY_FILE, NO_NOTICE, OPENS, type HandOffWhy } from "./hand-off"
 import { readHeld, writeHeld } from "./held"
-import { BACK_CUT, BACK_NOT_YOURS, BACK_UNSETTLED, BACK_WORDS_WAIT, NO_LONGER_QUEUED, STALL_SILENCE_MS, noLongerAsked, conversations, type Conversation, type Conversations, type Delivery, type Ender, type Launcher, type TurnRow } from "./index"
+import { BACK_CUT, BACK_NOT_YOURS, BACK_UNSETTLED, BACK_WORDS_WAIT, NO_LONGER_QUEUED, STALL_SILENCE_MS, noLongerAsked, conversations, routeNamesOf, type Conversation, type Conversations, type Delivery, type Ender, type Launcher, type TurnRow } from "./index"
 import { DRAFT_FILE, SENT_BYTES, SENT_KEPT } from "./draft"
 import { followed } from "./live"
 import { KEPT_BYTES } from "./caps"
@@ -104,7 +104,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
   const end: Ender = async (_tendy, waiting) => {
     endings.push(waiting)
   }
-  const kept = conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, end, report)
+  const kept = conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, end, report, () => routeNamesOf((program) => program, () => null))
   const told: TurnEvent[] = []
   void (async () => {
     for await (const { event } of kept.events.subscribe(life.signal)) told.push(event)
@@ -124,7 +124,7 @@ const bench = (can: Capabilities, files: Files | null): Bench => {
       await settle()
       return { ...counted, conversation }
     },
-    again: () => conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, end, report),
+    again: () => conversations(world, UNDER, attached(world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, touched, launch, end, report, () => routeNamesOf((program) => program, () => null)),
     rows: async () => (await kept.pages(BUILDER).page(null)).rows.map((row) => row.row),
     holdCalls: () => { w.processes.script(HELPER, { kind: "runs" }) },
     freeCalls: () => { w.processes.scriptArgs(HELPER, [], ends(0)) },
@@ -753,7 +753,7 @@ describe("turn events", () => {
   test("a turn the daemon's stop cuts off is not told as ended: its program dies with the daemon, and the turn was never finished", async () => {
     const w = fakeWorld(FAKE_START)
     const life = new AbortController()
-    const kept = conversations(w.world, UNDER, attached(w.world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, () => {}, async () => "no launcher in this test", async () => {}, () => {})
+    const kept = conversations(w.world, UNDER, attached(w.world, UNDER).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, callOf, life.signal, () => {}, async () => "no launcher in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null))
     const told: string[] = []
     const watching = new AbortController()
     const heard = (async () => {

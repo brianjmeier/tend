@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react"
 
-import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, longMessageOf, NO_EDITS, onWords, receiptIn, roleNameOf, TendyId, type CardNaming, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type CommentAbout, type On, type OpenItem, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, aboutKept, decodeWith, fileEdits, GIVE_CALL, isImage, isRecord, letterFrom, letterFromWords, longMessageOf, NO_EDITS, onWords, receiptIn, roleNameOf, TendyId, type CardNaming, type KeptProgram, type Edits, type FileEdit, type GiveReceipt, type Cut, type FileFacts, type Ended, type Hand, type Json, type MailAbout, type CommentAbout, type On, type OpenItem, type ThreadAbout, type RunsOn, type Summary, type ToolInput, type ToolOutcome, type TranscriptRow, type WholePart } from "../../../../packages/protocol/src/index"
 import { routeWords } from "../composer/composer"
 import { ProgramMark } from "../kit/program-mark"
 import { cx, Icon, type IconName } from "../kit/icons"
@@ -23,7 +23,7 @@ const ASK_CALLS: readonly string[] = ["messages.ask", "asked"]
 
 export type NameOf = (hand: Extract<Hand, { kind: "tendy" }>) => string
 
-export type KindOf = (program: string) => string | null
+export type ProgramOf = (program: string) => KeptProgram | null
 
 const gistOf = (body: string): string => body.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
 
@@ -442,24 +442,24 @@ function SaidCompaction({ n, words, cut }: { readonly n: number; readonly words:
   )
 }
 
-function RouteSaid({ on, kind }: { readonly on: RunsOn; readonly kind: string | null }) {
+function RouteSaid({ on, kept }: { readonly on: RunsOn; readonly kept: KeptProgram | null }) {
   return (
     <span data-route-said="" className="inline-flex min-w-0 items-center gap-1">
-      <ProgramMark kind={kind} size={12} />
-      <span className="min-w-0">{routeWords(on)}</span>
+      <ProgramMark kind={kept?.kind ?? null} size={12} />
+      <span className="min-w-0">{routeWords({ ...on, program: kept?.shown ?? on.program })}</span>
     </span>
   )
 }
 
-function Switched({ from, to, caveats, kindOf }: { readonly from: RunsOn; readonly to: RunsOn; readonly caveats: readonly string[]; readonly kindOf: KindOf }) {
+function Switched({ from, to, caveats, programOf }: { readonly from: RunsOn; readonly to: RunsOn; readonly caveats: readonly string[]; readonly programOf: ProgramOf }) {
   return (
     <div className="my-2 text-meta text-muted" data-note="switch">
       <p className="m-0 inline-flex min-w-0 flex-wrap items-center gap-1 [overflow-wrap:anywhere]" data-switch-routes="">
-        <RouteSaid on={from} kind={kindOf(from.program)} />
+        <RouteSaid on={from} kept={programOf(from.program)} />
         <span className="px-[2px]" aria-label="to">
           →
         </span>
-        <RouteSaid on={to} kind={kindOf(to.program)} />
+        <RouteSaid on={to} kept={programOf(to.program)} />
       </p>
       {caveats.map((caveat) => (
         <p key={caveat} className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
@@ -580,7 +580,7 @@ function Asked({ question }: { readonly question: string }) {
 
 export const WENT_BACK = "Went back to an earlier point in the conversation"
 
-export function Entry({ n, row, nameOf, kindOf, edit }: { readonly n: number; readonly row: TranscriptRow; readonly nameOf: NameOf; readonly kindOf: KindOf; readonly edit: (() => void) | null }) {
+export function Entry({ n, row, nameOf, programOf, edit }: { readonly n: number; readonly row: TranscriptRow; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly edit: (() => void) | null }) {
   switch (row.kind) {
     case "person":
       return <PersonWords words={row.words} caption={NO_CAPTION} carried={{ kind: "sent", files: row.files }} edit={edit} />
@@ -612,7 +612,7 @@ export function Entry({ n, row, nameOf, kindOf, edit }: { readonly n: number; re
     case "wentBack":
       return <Divider kind="wentBack">{WENT_BACK}</Divider>
     case "switched":
-      return <Switched from={row.from} to={row.to} caveats={row.caveats} kindOf={kindOf} />
+      return <Switched from={row.from} to={row.to} caveats={row.caveats} programOf={programOf} />
     case "compacted":
       return <Compaction n={n} summary={row.summary} />
   }

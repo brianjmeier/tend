@@ -9,7 +9,7 @@ import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { tendGuidance, type LaunchPlan } from "../../../../packages/programs/src/index"
 import { localMachine } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
-import { conversations, type TurnRow } from "./index"
+import { conversations, routeNamesOf, type TurnRow } from "./index"
 
 const CLAUDE_CODE = ProgramName.spelled("claude-code")
 const STAND_IN = resolve(import.meta.dir, "../../../../tests/tracer/stand-in.ts")
@@ -61,7 +61,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
     const program = ADAPTERS["claude-code"].make({ world, homes: `${folder}/homes` }, { kind: "claude-code", name: CLAUDE_CODE, machine: localMachine(), executable: STAND_IN, on: true })
     const launch = await program.launch(plan, life.signal)
     if (launch.kind !== "running") throw new Error(JSON.stringify(launch))
-    const kept = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async () => "no move in this test", async () => {}, () => {})
+    const kept = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async () => "no move in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null))
     const ended = (async () => {
       for await (const { event } of kept.events.subscribe(life.signal)) if (event.kind === "ended") return
     })()
@@ -75,7 +75,7 @@ test("a conversation over the Claude Code stand-in writes its rows to disk, and 
       { kind: "agent", words: "I put jam on the shelf.", ended: { kind: "whole" } },
     ]
     expect((await conversation.page(null)).rows.map((row) => row.row)).toEqual(rows)
-    const reader = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async () => "no move in this test", async () => {}, () => {})
+    const reader = conversations(world, `${folder}/turns`, attached(world, `${folder}/turns`).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, () => {}, async () => "no move in this test", async () => {}, () => {}, () => routeNamesOf((program) => program, () => null))
     expect((await reader.pages(BUILDER).page(null)).rows.map((row) => row.row)).toEqual(rows)
   } finally {
     life.abort()

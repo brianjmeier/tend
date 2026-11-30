@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, TYPED, type Fact, type HowSaid, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, TYPED, type Fact, type HowSaid, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type AskAnswer,
   type AskedId,
@@ -288,6 +288,7 @@ type Parts = {
   readonly launch: Launcher
   readonly end: Ender
   readonly report: Report
+  readonly names: () => RouteNames
 }
 
 const STEERING: SayWaits = { kind: "steering" }
@@ -321,9 +322,13 @@ const credentialWords = (credential: Route["credential"]): string => {
   return `${credential.kind === "home" ? "the account" : "the key"} ${credential.name}`
 }
 
-export const routeWords = (route: Route): string => `${route.program} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${route.model})`}`
+export type RouteNames = { readonly program: (program: ProgramName) => string; readonly model: (program: ProgramName, model: ModelId) => string }
 
-const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, end, report }: Parts): Owned => {
+export const routeNamesOf = (shown: (program: ProgramName) => string, kept: (program: ProgramName) => KeptModels | null): RouteNames => ({ program: (program) => String(program), model: (_program, model) => String(model) })
+
+export const routeWords = (route: Route, names: RouteNames): string => `${route.program} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${route.model})`}`
+
+const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, end, report, names }: Parts): Owned => {
   const { clock, files } = world
   const items = assembler(callOf)
   let loaded = false
@@ -672,7 +677,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       owner.current?.carry()
       return
     }
-    await write([{ kind: "note", words: `Tend could not move this conversation to ${routeWords(asked.to)}, so it stays where it was: ${why}.`, detail: null }])
+    await write([{ kind: "note", words: `Tend could not move this conversation to ${routeWords(asked.to, names())}, so it stays where it was: ${why}.`, detail: null }])
     asked.answer({ kind: { kind: "unreachable" }, why })
     await dispatch()
   }
@@ -1135,6 +1140,7 @@ export const conversations = (
   launch: Launcher,
   end: Ender,
   report: Report,
+  names: (tendy: TendyId) => RouteNames,
 ): Conversations => {
   const listeners = new Set<Listener>()
   const owners = new Map<TendyId, Owner>()
@@ -1241,7 +1247,7 @@ export const conversations = (
       const owner = ownerOf(tendy)
       owner.current?.supersede()
       hub.reset(tendy)
-      const made = owned({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch, end, report })
+      const made = owned({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt: `${under}/${tendy}/held.json`, tell, touched, appended, grew: heard, launch, end, report, names: () => names(tendy) })
       owner.current = made
       return made.conversation
     },

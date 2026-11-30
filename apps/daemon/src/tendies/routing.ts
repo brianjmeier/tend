@@ -5,7 +5,7 @@ import { accountOf, RETRIES_PER_TURN, timer, type Decision, type Models, type Pl
 import type { RunRecord, Runs } from "../runs/index"
 import type { Report } from "../scope/task"
 import { HANDOFF_ASKED, NO_HANDOFF_WRITTEN } from "../turns/hand-off"
-import { routeWords, type Conversations, type Written } from "../turns/index"
+import { routeWords, type Conversations, type RouteNames, type Written } from "../turns/index"
 
 export type RoutingOptions = {
   readonly world: Pick<World, "clock">
@@ -16,6 +16,7 @@ export type RoutingOptions = {
   readonly roleOf: (tendy: TendyId) => RoleId | null
   readonly touched: () => void
   readonly report: Report
+  readonly names: (tendy: TendyId) => RouteNames
 }
 
 export type Routing = {
@@ -40,24 +41,24 @@ const REFUSED: Readonly<Record<ModelRefusal["kind"], string>> = {
 
 const LAUNCH_REFUSED: ModelRefusal = { kind: "rate-limited", resets: null }
 
-const because = (from: Route, to: Route, why: Why): string => {
-  if (why.kind === "left") return `${routeWords(from)} ${REFUSED[why.refusal.kind]}`
-  if (why.kind === "warned") return `${routeWords(from)} nearly reached its usage limit`
+const because = (from: Route, to: Route, why: Why, names: RouteNames): string => {
+  if (why.kind === "left") return `${routeWords(from, names)} ${REFUSED[why.refusal.kind]}`
+  if (why.kind === "warned") return `${routeWords(from, names)} nearly reached its usage limit`
   if (why.kind === "returned") return "it goes back after the refusal"
-  if (why.kind === "freed") return `${routeWords(to)} is free again`
+  if (why.kind === "freed") return `${routeWords(to, names)} is free again`
   return "its pin changed"
 }
 
 const stoppedWords = (refused: number): string => `Tend stopped moving this conversation: it was refused ${refused} times this turn. Your next message is asked where it is now.`
 
-const movedWords = (from: Route, to: Route, why: Why): string => `Tend moved this conversation from ${routeWords(from)} to ${routeWords(to)}: ${because(from, to, why)}.`
+const movedWords = (from: Route, to: Route, why: Why, names: RouteNames): string => `Tend moved this conversation from ${routeWords(from, names)} to ${routeWords(to, names)}: ${because(from, to, why, names)}.`
 
 const IDLE: RoutingEvent = { kind: "idle" }
 
 const WARNED: RoutingEvent = { kind: "warned" }
 
 export const routing = (options: RoutingOptions): Routing => {
-  const { world, models, turns, runs, conversations, roleOf, touched, report } = options
+  const { world, models, turns, runs, conversations, roleOf, touched, report, names } = options
   const pending = new Set<TendyId>()
   const refusedTurn = new Set<TendyId>()
   const handingOff = new Set<TendyId>()
@@ -107,7 +108,7 @@ export const routing = (options: RoutingOptions): Routing => {
     const { to, why } = move
     await models.moved(tendy, from, to, why, move.wanted)
     ticking.clear(tendy, "wake")
-    await conversations.of(tendy)?.switched(from, to, [movedWords(from, to, why)])
+    await conversations.of(tendy)?.switched(from, to, [movedWords(from, to, why, names(tendy))])
     const free = why.kind === "left" ? models.freeAt(accountOf(from)) : null
     if (free !== null) ticking.at(tendy, "wake", free)
     if (pending.has(tendy)) await again(tendy)

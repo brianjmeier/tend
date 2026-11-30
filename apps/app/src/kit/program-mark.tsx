@@ -15,6 +15,8 @@ type Named = { readonly name: string; readonly kind: string }
 
 export const kindIn = (entries: readonly Named[], program: string): string | null => entries.find((entry) => entry.name === program)?.kind ?? null
 
+export const shownIn = (entries: readonly { readonly name: string; readonly shown: string }[], program: string): string => entries.find((entry) => entry.name === program)?.shown ?? program
+
 export function ProgramMark({ kind, size }: { readonly kind: string | null; readonly size: number }) {
   const mark = kind === null ? undefined : MARKS.get(kind)
   if (mark === undefined) return <Icon name="program" size={size} />

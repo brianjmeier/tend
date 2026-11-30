@@ -3,7 +3,7 @@ import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent } from
 import { CREDENTIAL_WORDS, credentialWords, OWN_SIGN_IN, OWN_SIGN_IN_WORDS, PROGRAMS_OWN_CHOICE, sameCredential, type Effort, type KeptModels, type LadderName, type ModelId, type ModelOffer, type Pickable, type PickAccount, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RecentModel } from "../../../../packages/protocol/src/index"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { cx, Icon } from "./icons"
-import { ProgramMark } from "./program-mark"
+import { ProgramMark, shownIn } from "./program-mark"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./use-overlay-focus"
 import { UNDERLINE_FOCUS_RING, Press } from "./primitives"
 import { useRecentModels } from "./use-recent-models"
@@ -68,7 +68,7 @@ const modelWords = (picked: Picked, entries: readonly PickEntry[]): string => {
   return [offer?.name ?? picked.model, picked.effort ?? effortPreview(offer)].join(" · ")
 }
 
-export const pickedWords = (picked: Picked, entries: readonly PickEntry[]): string => [picked.program, ...(picked.credential.kind === "own" ? [] : [credentialWords(picked.credential)]), modelWords(picked, entries)].join(" · ")
+export const pickedWords = (picked: Picked, entries: readonly PickEntry[]): string => [shownIn(entries, picked.program), ...(picked.credential.kind === "own" ? [] : [credentialWords(picked.credential)]), modelWords(picked, entries)].join(" · ")
 
 export const routeChoiceWords = (choice: RouteChoice, picks: Picks): string => {
   if (choice.kind === "picked") return pickedWords(choice.picked, picks.kind === "read" ? picks.pickable.entries : [])
@@ -97,9 +97,9 @@ const programSub = (entry: PickEntry): string => {
 }
 
 const programNotes = (entry: PickEntry): readonly Note[] => {
-  if (entry.models === null) return [{ words: `${entry.name} has not been asked for its models yet.`, tone: "plain" }]
+  if (entry.models === null) return [{ words: `${entry.shown} has not been asked for its models yet.`, tone: "plain" }]
   const failed = entry.models.failed
-  return failed !== null && failedLast(entry.models) ? [{ words: `${entry.name}'s last ask for its models failed: ${failed.why}`, tone: "failed" }] : []
+  return failed !== null && failedLast(entry.models) ? [{ words: `${entry.shown}'s last ask for its models failed: ${failed.why}`, tone: "failed" }] : []
 }
 
 export const NO_MATCH = "No matching models"
@@ -190,7 +190,7 @@ const groupsOf = (pickable: Pickable, draft: Draft, chosen: RouteChoice | null, 
     label: "Programs",
     mark: null,
     notes: on.length === 0 ? [{ words: "No program is on for this machine.", tone: "plain" }] : [],
-    rows: on.map((one) => ({ key: `program-${one.name}`, mark: { kind: one.kind }, label: one.name, sub: programSub(one), facts: [], hover: null, chosen: was !== null && was.program === one.name, press: { kind: "program", program: one.name }, under: null })),
+    rows: on.map((one) => ({ key: `program-${one.name}`, mark: { kind: one.kind }, label: one.shown, sub: programSub(one), facts: [], hover: null, chosen: was !== null && was.program === one.name, press: { kind: "program", program: one.name }, under: null })),
   }
   const matching = (shown: PickEntry): readonly ModelOffer[] => recentFirst(modelsOf(shown), shown.name, seen.recent).filter((offer) => modelMatches(offer, shown.name, query))
   const efforts: Group | null =
@@ -217,8 +217,8 @@ const groupsOf = (pickable: Pickable, draft: Draft, chosen: RouteChoice | null, 
     ...matching(shown).map((offer): Row => ({ key: `model-${offer.id}`, mark: null, label: offer.name, sub: null, facts: offerFacts(offer), hover: offerHover(offer), chosen: was !== null && was.program === shown.name && was.model === offer.id, press: { kind: "model", model: offer }, under: offer === model ? efforts : null })),
   ]
   const unmatched = (shown: PickEntry): readonly Note[] => (query.trim() !== "" && matching(shown).length === 0 ? [{ words: NO_MATCH, tone: "plain" }] : [])
-  const accounts: readonly Group[] = entry === null || entry.accounts.length === 0 ? [] : [{ label: `Accounts of ${entry.name}`, mark: { kind: entry.kind }, notes: [], rows: [OWN_SIGN_IN, ...entry.accounts].map((credential) => accountRow(credential, draft)) }]
-  const models: readonly Group[] = entry === null ? [] : [{ label: `Models of ${entry.name}`, mark: { kind: entry.kind }, notes: [...ageNotes(entry, seen), ...programNotes(entry), ...unmatched(entry)], rows: modelRows(entry) }]
+  const accounts: readonly Group[] = entry === null || entry.accounts.length === 0 ? [] : [{ label: `Accounts of ${entry.shown}`, mark: { kind: entry.kind }, notes: [], rows: [OWN_SIGN_IN, ...entry.accounts].map((credential) => accountRow(credential, draft)) }]
+  const models: readonly Group[] = entry === null ? [] : [{ label: `Models of ${entry.shown}`, mark: { kind: entry.kind }, notes: [...ageNotes(entry, seen), ...programNotes(entry), ...unmatched(entry)], rows: modelRows(entry) }]
   const choose = (key: string, label: string, choice: RouteChoice): Row => ({ key, mark: null, label, sub: null, facts: [], hover: null, chosen: sameChoice(chosen, choice), press: { kind: "choose", choice }, under: null })
   const ladderRows: readonly Row[] =
     ladders === "each"

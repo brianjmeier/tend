@@ -10,7 +10,7 @@ import { fakeScroll } from "../../test-support/scroll"
 import { DetailContext } from "./detail-context"
 import { WordsContext, type Words } from "./markdown"
 import { PlacesContext, type Places } from "./places"
-import { Entry, STEER_NOW, WAITING, type KindOf, type NameOf } from "./rows"
+import { Entry, STEER_NOW, WAITING, type ProgramOf, type NameOf } from "./rows"
 import { ScrollContext } from "./scroll"
 import { NO_TENDY_REFS } from "./tendy-refs"
 import { NO_BACK, TranscriptView, type Mine, type Paging } from "./transcript"
@@ -28,7 +28,7 @@ const NOTES = PageId.spelled("notes")
 const FERN_HAND: Hand = { kind: "tendy", tendy: FERN }
 
 const nameOf: NameOf = (hand) => (hand.tendy === FERN ? "Fern" : "Thistle")
-const NO_KINDS: KindOf = () => null
+const NO_PROGRAMS: ProgramOf = () => null
 
 const WORDS: Words = { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
 
@@ -51,7 +51,7 @@ const FRIDAY: ThreadAbout = { id: ThreadId.spelled("th-friday"), about: { kind: 
 const SHORTER: ThreadAbout = { id: ThreadId.spelled("th-shorter"), about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Shorter, please." }
 const BARE: ThreadAbout = { id: ThreadId.spelled("th-bare"), about: { kind: "page", page: NOTES, on: { kind: "element", selector: "ul > li:nth-of-type(3)", quote: "  " } }, body: "This one?" }
 
-const letter = (from: TranscriptRow & { readonly kind: "mail" }) => held(<Entry n={0} row={from} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
+const letter = (from: TranscriptRow & { readonly kind: "mail" }) => held(<Entry n={0} row={from} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, null)
 
 const headings = (root: HTMLElement): readonly (string | null)[] => [...root.querySelectorAll("[aria-expanded]")].map((one) => one.textContent)
 
@@ -88,7 +88,7 @@ describe("a letter about comments", () => {
   const comments = (threads: readonly ThreadAbout[]): TranscriptRow => ({ kind: "mail", from: { kind: "tend" }, words: "The person left comments.", about: { kind: "comments", threads } })
 
   test("folds to how many comments on which page with the first comment as its line; opened, each place and its words", () => {
-    const view = held(<Entry n={0} row={comments([FRIDAY, SHORTER])} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
+    const view = held(<Entry n={0} row={comments([FRIDAY, SHORTER])} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, null)
     expect(headings(view.container)).toEqual(["2 comments onplanWhich Friday?"])
     fireEvent.click(view.getByRole("button", { name: /2 comments on/ }))
     const items = [...view.container.querySelectorAll("[data-letter-comments] li")].map((item) => [item.querySelector("[data-comment-place]")?.textContent, item.querySelector("[data-comment-place]")?.nextElementSibling?.textContent])
@@ -99,23 +99,23 @@ describe("a letter about comments", () => {
   })
 
   test("the folded line is whole: it wraps, and no part of it is cut short or capped", () => {
-    const view = held(<Entry n={0} row={comments([FRIDAY, SHORTER])} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
+    const view = held(<Entry n={0} row={comments([FRIDAY, SHORTER])} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, null)
     const line = view.getByRole("button", { name: /2 comments on/ })
     const cut = [line, ...line.querySelectorAll<HTMLElement>("*")].filter((one) => one.classList.contains("truncate") || [...one.classList].some((name) => /^(phone:)?max-w-\[/.test(name)))
     expect([line.classList.contains("flex-wrap"), cut.length]).toEqual([true, 0])
   })
 
   test("one comment reads in the singular, and a letter on two pages names both", () => {
-    const one = held(<Entry n={0} row={comments([BARE])} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
+    const one = held(<Entry n={0} row={comments([BARE])} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, null)
     expect(headings(one.container)).toEqual(["1 comment onnotesThis one?"])
     one.unmount()
-    const two = held(<Entry n={0} row={comments([FRIDAY, BARE])} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
+    const two = held(<Entry n={0} row={comments([FRIDAY, BARE])} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, null)
     expect(headings(two.container)).toEqual(["2 comments onplan, notesWhich Friday?"])
   })
 
   test("with the board at hand, the folded line names each page by its card's name, as a person reads it, never the page's id", () => {
     const { places } = placesSeeing([PLAN, NOTES])
-    const view = held(<Entry n={0} row={comments([FRIDAY, BARE])} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, places)
+    const view = held(<Entry n={0} row={comments([FRIDAY, BARE])} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, places)
     expect(headings(view.container)).toEqual(["2 comments onThe plan, Pond notesWhich Friday?"])
   })
 
@@ -125,7 +125,7 @@ describe("a letter about comments", () => {
       { id: ThreadId.spelled("th-region"), about: { kind: "region", region: RegionId.spelled("databases") }, body: "Drop one." },
       { id: ThreadId.spelled("th-ask"), about: { kind: "ask", ask: AskId.spelled("ask-7") }, body: "Not yet." },
     ]
-    const view = held(<Entry n={0} row={comments(cards)} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, placesSeeing([PLAN]).places)
+    const view = held(<Entry n={0} row={comments(cards)} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, placesSeeing([PLAN]).places)
     expect(headings(view.container)).toEqual(["3 comments onWorking here, Bean rows, Dig the east end deeper?Still needed?"])
     fireEvent.click(view.getByRole("button", { name: /3 comments on/ }))
     expect([...view.container.querySelectorAll<HTMLElement>("[data-comment-place]")].map((place) => [place.tagName, place.textContent])).toEqual([
@@ -136,28 +136,28 @@ describe("a letter about comments", () => {
   })
 
   test("a place whose quote is blank is named by its element", () => {
-    const view = held(<Entry n={0} row={comments([BARE])} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
+    const view = held(<Entry n={0} row={comments([BARE])} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, null)
     fireEvent.click(view.getByRole("button", { name: /1 comment on/ }))
     expect(view.container.querySelector("[data-comment-place]")?.textContent).toBe("ul > li:nth-of-type(3)")
   })
 
   test("a place on a spot of a drawing is named across and down, starting with a capital", () => {
     const door: ThreadAbout = { id: ThreadId.spelled("th-door"), about: { kind: "page", page: NOTES, on: { kind: "spot", x: 38.4, y: 51.6 } }, body: "Make the door blue." }
-    const view = held(<Entry n={0} row={comments([door])} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
+    const view = held(<Entry n={0} row={comments([door])} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, null)
     fireEvent.click(view.getByRole("button", { name: /1 comment on/ }))
     expect(view.container.querySelector("[data-comment-place]")?.textContent).toBe("The spot 38% across and 52% down")
   })
 
   test("a place on a page drawn beside is a press that opens that thread; on a page not drawn, or with nowhere to open it, it is words and no press", () => {
     const { places, opened } = placesSeeing([PLAN])
-    const view = held(<Entry n={0} row={comments([FRIDAY, BARE])} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, places)
+    const view = held(<Entry n={0} row={comments([FRIDAY, BARE])} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, places)
     fireEvent.click(view.getByRole("button", { name: /2 comments on/ }))
     const shown = [...view.container.querySelectorAll<HTMLElement>("[data-comment-place]")]
     expect(shown.map((place) => place.tagName)).toEqual(["BUTTON", "SPAN"])
     fireEvent.click(shown[0]!)
     expect(opened).toEqual([FRIDAY])
     view.unmount()
-    const nowhere = held(<Entry n={0} row={comments([FRIDAY])} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
+    const nowhere = held(<Entry n={0} row={comments([FRIDAY])} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, null)
     fireEvent.click(nowhere.getByRole("button", { name: /1 comment on/ }))
     expect(nowhere.container.querySelector("[data-comment-place]")?.tagName).toBe("SPAN")
   })
@@ -168,7 +168,7 @@ describe("a letter with a reply", () => {
 
   test("folds to the page it is on with the reply as its line; opened, the place, the comment recalled and the reply", () => {
     const { places, opened } = placesSeeing([PLAN])
-    const view = held(<Entry n={0} row={reply} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, places)
+    const view = held(<Entry n={0} row={reply} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, places)
     expect(headings(view.container)).toEqual(["Reply onThe planThe 27th, then."])
     fireEvent.click(view.getByRole("button", { name: /Reply on/ }))
     const body = view.container.querySelector("[data-folded-body]") as HTMLElement
@@ -183,14 +183,14 @@ describe("a letter a page's script wrote", () => {
 
   test("folds to the page whose script wrote it, never to the person, and opened shows its words as words", () => {
     const { places } = placesSeeing([PLAN])
-    const view = held(<Entry n={0} row={told} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, places)
+    const view = held(<Entry n={0} row={told} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, places)
     expect(headings(view.container)).toEqual(["Written by the script of the pageThe planThe person picked the second layout"])
     fireEvent.click(view.getByRole("button", { name: /Written by the script of the page/ }))
     expect([view.container.querySelector("[data-letter-page]")?.textContent, view.container.querySelector("[data-turn='person']")]).toEqual(["The person picked the second layout", null])
   })
 
   test("in any hand but Tend's, mail about a page is shown as that hand's message, never as the page's", () => {
-    const view = held(<Entry n={0} row={{ ...told, from: { kind: "tendy", tendy: FERN } }} nameOf={nameOf} kindOf={NO_KINDS} edit={null} />, null)
+    const view = held(<Entry n={0} row={{ ...told, from: { kind: "tendy", tendy: FERN } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, null)
     expect([headings(view.container), view.container.querySelector("[data-letter-page]") !== null]).toEqual([["Message fromFernThe person picked the second layout"], false])
   })
 })
@@ -201,7 +201,7 @@ const queuedWords = (key: string, words: string): Mine => ({ kind: "words", key,
 
 const EMPTY: Transcript = { kind: "read", rows: [] }
 
-const transcript = (mine: readonly Mine[]) => held(<TranscriptView label="Transcript with Moss" transcript={EMPTY} open={[]} interrupted={false} mine={mine} nameOf={nameOf} kindOf={NO_KINDS} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} paging={PAGING} back={NO_BACK} />, null)
+const transcript = (mine: readonly Mine[]) => held(<TranscriptView label="Transcript with Moss" transcript={EMPTY} open={[]} interrupted={false} mine={mine} nameOf={nameOf} programOf={NO_PROGRAMS} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} paging={PAGING} back={NO_BACK} />, null)
 
 describe("a letter waiting in the queue", () => {
   test("reads waiting with Steer now, which steers it; it offers no Take back", () => {

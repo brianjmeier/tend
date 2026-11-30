@@ -79,7 +79,7 @@ import { homeRunsWords, openTendies } from "./tendies/index"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
 import { owing } from "./owing/index"
 import { routing, type Routing } from "./tendies/routing"
-import { conversations } from "./turns/index"
+import { conversations, routeNamesOf, type RouteNames } from "./turns/index"
 import { fenced, holdDoor, updates } from "./update/index"
 import { attached, sweepEvery as sweepFilesEvery } from "./attached/index"
 import { downloads, localSource, whenEnded, remoteSource, type Asking, type Changed } from "./downloads/index"
@@ -350,11 +350,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   const machineWords = (one: MachineId): string => machineWordsOf(roster.homeOn(), one)
   const usable = (garden: TendyId, program: ProgramName): Usable => {
-    const chosen = chosenEntry(programsIn(garden), { machine, words: machineWords }, program)
+    const chosen = chosenEntry(programsIn(garden), { machine, words: machineWords, called: (kind) => adapters[kind].called }, program)
     return chosen.kind === "chosen" ? { kind: "here" } : chosen
   }
   const toolsRefusal = (garden: TendyId, role: RoleId, program: ProgramName): string | null => {
-    const chosen = chosenEntry(programsIn(garden), { machine, words: machineWords }, program)
+    const chosen = chosenEntry(programsIn(garden), { machine, words: machineWords, called: (kind) => adapters[kind].called }, program)
     return chosen.kind === "chosen" ? programToolsRefusal(programToolsOf(registry(), role), programOf(adapters, { world, homes: `${under}/homes` }, chosen.entry)) : null
   }
   const choices = models({ world, writer, ladders: laddersFor, gardensAround: (garden) => [garden, ...aboveOf(showing.roster(), garden)], gardenOf: standing, usable, toolsRefusal, listings: keptCatalogs.listings, words: { here: () => machineWords(machine), role: (role) => (role === SAFETY_REVIEWER ? "the reviewer" : `the role ${role}`) }, ...modelSettings })
@@ -368,6 +368,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   const accountsHere = accounts({ world, homes: `${under}/homes`, programs: listedHere, adapters, models: choices })
   const picked = recents(writer)
+  const routeNames = (tendy: TendyId): RouteNames => {
+    const garden = standing(tendy)
+    return routeNamesOf(shownNamesOf(adapters, programsIn(garden)), (program) => keptCatalogs.kept(garden, program))
+  }
   const handed = attached(world, `${under}/conversations`)
   const given = gives({ world, under: `${under}/conversations`, writer })
   const stored = storedOn(writer, world.clock)
@@ -375,14 +379,14 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const talks = conversations(world, `${under}/conversations`, handed.prepare, (tendy) => roster.ready(tendy), { forking: (tendy) => roster.forking(tendy), waitsFor: (tendy, why) => roster.waitsFor(tendy, why) }, callOf(registry), life.signal, changes.touch, async (tendy, to, handover) => {
     const moved = await ran.replace(tendy, to, handover)
     return moved.kind === "launched" ? null : moved.why
-  }, (tendy, waiting) => roster.endRun(tendy, waiting), report)
+  }, (tendy, waiting) => roster.endRun(tendy, waiting), report, routeNames)
   const updating = updates({ tendies: () => roster.atWork(), linked: () => applied.running(), placing: () => machines.links().find((one) => one.start.kind === "asking" || one.start.kind === "placing" || one.start.kind === "starting")?.machine ?? null }, world.clock, world.ids)
   const fencedTalks = fenced(talks, updating.fence)
   const programAsks = talks.events.subscribe(life.signal)
   const ran = runs({
     world,
     adapters,
-    here: { machine, words: machineWords },
+    here: { machine, words: machineWords, called: (kind) => adapters[kind].called },
     entries: (tendy) => programsIn(standing(tendy)),
     scope: runtime.scope("programs"),
     report,
@@ -521,6 +525,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     roleOf: (tendy) => roster.roster().entries.find((entry) => entry.id === tendy)?.role ?? null,
     touched: changes.touch,
     report,
+    names: routeNames,
   })
   routed = following
   const owed = owing({ world, turns: talks.events, roster: roster.roster, holding: held, handedTo: (tendy) => roster.handedTo(tendy), missed: (tendy) => roster.missed(tendy), keepMissed: (tendy, missed) => roster.keepMissed(tendy, missed), remind: toldByTend, raise: (tendy, trouble) => asks.raiseAs(tendy, trouble), note: (tendy, words) => talks.note(tendy, words), report })

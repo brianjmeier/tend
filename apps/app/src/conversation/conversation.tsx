@@ -44,14 +44,13 @@ import { NO_PRINT_LINE, printLineOf, type PrintLine } from "../composer/print-li
 import type { Notice } from "../kit/refusal"
 import { FileChip } from "../kit/file-chip"
 import { Icon } from "../kit/icons"
-import { kindIn } from "../kit/program-mark"
 import { Press } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
 import { OPENS_ON_ROUTE, RoutePicker, type PickerOpens, type Picks, type RouteChoice } from "../kit/route-picker"
 import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf } from "../outcome"
 import { fileMachineOf, WordsContext, type Outside } from "../transcript/markdown"
 import { tendyRefsOf } from "../transcript/tendy-refs"
-import type { Carried, KindOf, NameOf, SlotShown } from "../transcript/rows"
+import type { Carried, ProgramOf, NameOf, SlotShown } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
 import { NO_BACK, TranscriptView, type Back, type Mine } from "../transcript/transcript"
 import { WholesContext, type Wholes } from "../transcript/wholes"
@@ -157,10 +156,10 @@ type Stepped = { readonly on: RunsOn; readonly effort: Effort }
 
 const keptOf = (hosting: Hosting): readonly KeptProgram[] => lastRead(hosting)?.programs ?? []
 
-const shownRoute = (on: RunsOn | null, kind: string | null, stepped: Stepped | null): Route | null => {
+const shownRoute = (on: RunsOn | null, kept: KeptProgram | null, stepped: Stepped | null): Route | null => {
   if (on === null) return null
-  if (stepped === null || stepped.on !== on) return { ...on, kind }
-  return { ...on, kind, effort: stepped.effort }
+  const shown = { ...on, program: kept?.shown ?? on.program, kind: kept?.kind ?? null }
+  return stepped === null || stepped.on !== on ? shown : { ...shown, effort: stepped.effort }
 }
 
 const routeShownOf = (hosting: Hosting, route: Route | null): RouteShown => {
@@ -554,8 +553,8 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const [stepped, setStepped] = useState<Stepped | null>(null)
   const runsOn = runsOnOf(hosting)
   const kept = keptOf(hosting)
-  const kindOf: KindOf = (program) => kindIn(kept, program)
-  const route = shownRoute(runsOn, runsOn === null ? null : kindOf(runsOn.program), stepped)
+  const programOf: ProgramOf = (program) => kept.find((one) => one.name === program) ?? null
+  const route = shownRoute(runsOn, runsOn === null ? null : programOf(runsOn.program), stepped)
 
   const openPicker = (): void => {
     if (picking !== null) return setPicking(null)
@@ -754,7 +753,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
           <WholesContext.Provider value={wholes}>
             <NotesContext.Provider value={notes}>
               <PlacesContext.Provider value={places}>
-                {drawsTranscript === "hidden" ? null : <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} kindOf={kindOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} back={back} />}
+                {drawsTranscript === "hidden" ? null : <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} back={back} />}
               </PlacesContext.Provider>
             </NotesContext.Provider>
           </WholesContext.Provider>
