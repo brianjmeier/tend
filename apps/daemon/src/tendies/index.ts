@@ -1010,7 +1010,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       if (home.kind !== "live" || home.parent !== null) return { kind: "refused", why: `what was sent is not a Home that runs, so ${machine} took nothing` }
       if (hostedRoot === home.id) return { kind: "taken" }
       if (hostedRoot !== null) return { kind: "refused", why: `${machine} runs a Home of its own already, so it takes no other` }
-      if (find(home.id) !== null) return { kind: "refused", why: `${machine} already keeps a Tendy ${home.id}, so it took no Home under that id` }
+      if (find(home.id) !== null) return { kind: "refused", why: `${machine} already keeps another Tendy under the id Home has, so it took no Home` }
       await placed()
       const taken: Live = { ...home, machine, conversation: null, routes: null, worktree: null, turn: restingNow(), interrupted: false }
       const ids = [...order.filter((id) => id !== home.id), home.id]
