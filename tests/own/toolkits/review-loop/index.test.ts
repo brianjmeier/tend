@@ -423,7 +423,7 @@ describe("review.post, the Reviewer's verdict going back to the work it reviewed
     const posted = await post(reviewer, "approve", "abc1234: ran the shelf tests.")
     expect([held, kindOf(tried), sentBefore, posted.kind, mailsTo(built)]).toEqual([
       true,
-      "denied: nobody handed you o/r#1 to review on GitHub and no words of the person's came with this call, so nothing is posted: answer work handed to you to review with review.post; pr.review writes on GitHub for everyone, on a pull request pr.startReviewer handed you or one the person asked you to review there",
+      "denied: nothing was posted on o/r#1: work handed to you to review is answered with review.post, and pr.review is for a pull request you were handed to review on GitHub or one the person asked for",
       0,
       "done",
       [approvedLetter("abc1234: ran the shelf tests.")],

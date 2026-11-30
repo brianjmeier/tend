@@ -159,7 +159,7 @@ describe("a Reviewer started on a pull request, holding the pr toolkit's reviewe
   })
 })
 
-const NOT_HANDED = "nobody handed you o/r#2 to review on GitHub and no words of the person's came with this call, so nothing is posted: answer work handed to you to review with review.post; pr.review writes on GitHub for everyone, on a pull request pr.startReviewer handed you or one the person asked you to review there"
+const NOT_HANDED = "nothing was posted on o/r#2: work handed to you to review is answered with review.post, and pr.review is for a pull request you were handed to review on GitHub or one the person asked for"
 
 const movedWords = (read: string, now: string): string => `o/r#1's head is ${now.slice(0, 7)} now, not ${read.slice(0, 7)} that you read, so this review is not posted: read it again with pr.view and pr.diff, then review the head you read`
 
