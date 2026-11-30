@@ -43,6 +43,7 @@ const PROBED_AFTER: Duration = Duration::from_millis(1000);
 const ALIVE_WITHIN: Duration = Duration::from_secs(2);
 const STEP_WAIT: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(5);
+const NOTE_KEY: &[u8] = b"tend.page.starting.";
 const ALIVE_PROBE: &str = r#"window.__TAURI_INTERNALS__.invoke("daemon_call", { name: "kept.alive", body: "{}" })"#;
 
 #[derive(Deserialize)]
@@ -242,6 +243,35 @@ fn waited_for(path: &Path) -> Option<String> {
     None
 }
 
+fn walked(folder: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(folder)
+        .map(|entries| {
+            entries
+                .flatten()
+                .flat_map(|entry| {
+                    let path = entry.path();
+                    if path.is_dir() { walked(&path) } else { vec![path] }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn stored(home: &Path) -> bool {
+    walked(&home.join("Library")).iter().any(|path| std::fs::read(path).is_ok_and(|bytes| bytes.windows(NOTE_KEY.len()).any(|window| window == NOTE_KEY)))
+}
+
+fn landed(home: &Path) -> Option<Duration> {
+    let began = Instant::now();
+    while began.elapsed() < STEP_WAIT {
+        if stored(home) {
+            return Some(began.elapsed());
+        }
+        thread::sleep(POLL);
+    }
+    None
+}
+
 fn stopped(child: &mut Child) {
     drop(child.kill());
     drop(child.wait());
@@ -256,6 +286,7 @@ fn case(name: &str, probe: bool) -> bool {
     let marked = Instant::now();
     stopped(&mut freezing);
     let killed = marked.elapsed();
+    let on_disk = landed(&scratch.path().join("home"));
     let mut reading = started(scratch.path(), "read", probe);
     let read = waited_for(&scratch.path().join(READ));
     stopped(&mut reading);
@@ -274,6 +305,11 @@ fn case(name: &str, probe: bool) -> bool {
     };
     println!("1. {}: {}", froze_row.0, if froze_row.1 { "green" } else { "red" });
     println!("   the window was killed {} ms after the marker was seen", killed.as_millis());
+    let landed_row = match on_disk {
+        Some(after) => (format!("WebKit's storage under the home holds the note {} ms after the kill, before a new window reads it", after.as_millis()), true),
+        None => (format!("WebKit's storage under the home never held the note in the {} seconds after the kill, so the force quit lost it", STEP_WAIT.as_secs()), false),
+    };
+    println!("2. {}: {}", landed_row.0, if landed_row.1 { "green" } else { "red" });
     let kept_row = match report {
         Some(Ok(Report { phase, stopped: Some(true), keys, .. })) if phase == "read" => (format!("a new window on the same home reads the note back, so the page is shown without running (kept: {:?})", keys.unwrap_or_default()), true),
         Some(Ok(Report { phase, stopped: Some(false), keys, .. })) if phase == "read" => (format!("a new window on the same home does not find the note, so the page would run again (kept: {:?})", keys.unwrap_or_default()), false),
@@ -281,8 +317,8 @@ fn case(name: &str, probe: bool) -> bool {
         Some(Err(error)) => (format!("the reading window's report does not read: {error}"), false),
         None => ("the reading window never reported".to_owned(), false),
     };
-    println!("2. {}: {}", kept_row.0, if kept_row.1 { "green" } else { "red" });
-    froze_row.1 && kept_row.1
+    println!("3. {}: {}", kept_row.0, if kept_row.1 { "green" } else { "red" });
+    froze_row.1 && landed_row.1 && kept_row.1
 }
 
 fn main() -> ExitCode {
