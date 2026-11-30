@@ -288,10 +288,10 @@ const signedInNow = (change: Change, program: ProgramName, name: string): SignIn
 const waited = async (clock: ManualClock): Promise<void> => act(async () => clock.advance(2_000))
 
 describe("an account signs in from its row (from AccountSettings.tsx)", () => {
-  test("a signed-out account and a signed-out own sign-in offer Sign in; one signed in or unknown, a key tag and a program with no sign-in offer none", async () => {
+  test("a signed-out account, one that reads unknown and a signed-out own sign-in offer Sign in; one signed in, a key tag and a program with no sign-in offer none", async () => {
     await shown(kept(SIGNING_IN, NO_SIGN_IN).calls)
     const offered = [["claude-code", "own"], ["claude-code", "night"], ["claude-code", "day"], ["claude-code", "dusk"], ["work-pi", "own"], ["work-pi", "team"], ["work-codex", "own"], ["work-codex", "box"]].map(([program, name]) => signInPress(program!, name!) !== null)
-    expect(offered).toEqual([true, true, false, false, false, false, false, true])
+    expect(offered).toEqual([true, true, false, true, false, false, false, true])
     expect(signInPress("claude-code", "night")?.querySelector("svg")).not.toBeNull()
   })
 
@@ -308,14 +308,14 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     expect([fake.sent, panel.queryByRole("link"), signInPress("claude-code", "night")]).toEqual([["sign in claude-code night", "finish k-1 good-code"], null, null])
   })
 
-  test("a refused code is said in the program's words with Start over, which begins a new sign-in", async () => {
-    const fake = kept(SIGNING_IN, { started: pageCode({ kind: "asked" }), finish: () => ({ kind: "failed", why: "claude-code did not accept that code: OAuth error: Invalid code •••" }), status: () => ({ kind: "waiting" }) })
+  test("a refused code is said with the program's own lines and Start over, which begins a new sign-in", async () => {
+    const fake = kept(SIGNING_IN, { started: pageCode({ kind: "asked" }), finish: () => ({ kind: "failed", why: "claude-code did not accept that code. It printed: Trying ••• now · OAuth error: Invalid code •••" }), status: () => ({ kind: "waiting" }) })
     await shown(fake.calls)
     await press(signInPress("claude-code", "night")!)
     const panel = within(rowOf("claude-code", "night"))
     fireEvent.change(panel.getByLabelText("Code from the sign-in page"), { target: { value: "wrong-code" } })
     await press(panel.getByRole("button", { name: "Finish signing in" }))
-    await waitFor(() => expect(panel.getByRole("alert").textContent).toBe("claude-code did not accept that code: OAuth error: Invalid code •••"))
+    await waitFor(() => expect(panel.getByRole("alert").textContent).toBe("claude-code did not accept that code. It printed: Trying ••• now · OAuth error: Invalid code •••"))
     await press(panel.getByRole("button", { name: "Start over" }))
     expect([fake.sent, panel.queryByRole("alert"), panel.getByLabelText("Code from the sign-in page") !== null]).toEqual([["sign in claude-code night", "finish k-1 wrong-code", "sign in claude-code night"], null, true])
   })
@@ -365,6 +365,81 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     expect(panel.getByRole("button", { name: "Start over" })).toBeDefined()
     await press(panel.getByRole("button", { name: "Cancel" }))
     expect([panel.queryByRole("alert"), panel.queryByRole("link"), fake.sent]).toEqual([null, null, ["sign in claude-code own"]])
+  })
+
+  test("Cancel ends the sign-in under way at once and puts it away", async () => {
+    const fake = kept(SIGNING_IN, { started: pageCode({ kind: "asked" }), finish: () => ({ kind: "waiting" }), status: () => ({ kind: "waiting" }) })
+    await shown(fake.calls)
+    await press(signInPress("claude-code", "night")!)
+    const panel = within(rowOf("claude-code", "night"))
+    await press(panel.getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(fake.sent).toEqual(["sign in claude-code night", "cancel k-1"]))
+    expect([panel.queryByRole("link"), signInPress("claude-code", "night") !== null]).toEqual([null, true])
+  })
+
+  test("a sign-in still under way when Settings opens again is shown on its row with Cancel, and no second Sign in", async () => {
+    const underWay: ProgramAccounts["underWay"] = [{ account: { kind: "home", name: "night" }, started: { key: "k-7", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } }, standing: { step: 0, status: { kind: "waiting" } } }]
+    const listed = SIGNING_IN.map((one) => (one.program === CLAUDE ? { ...one, underWay } : one))
+    const fake = kept(listed, { ...NO_SIGN_IN, status: () => ({ kind: "waiting" }) })
+    await shown(fake.calls)
+    const panel = within(rowOf("claude-code", "night"))
+    expect([panel.getByRole("link", { name: "Open the sign-in page" }).getAttribute("href"), panel.getByLabelText("Code from the sign-in page") !== null, panel.getByRole("button", { name: "Cancel" }) !== null, signInPress("claude-code", "night")]).toEqual([PAGE, true, true, null])
+    await press(panel.getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(fake.sent).toEqual(["cancel k-7"]))
+  })
+
+  test("an account on a machine one build behind offers no Sign in and says that machine must be updated first", async () => {
+    const listed = SIGNING_IN.map((one) => (one.program === CLAUDE ? { ...one, signsIn: "afterUpdate" as const } : one))
+    await shown(kept(listed, NO_SIGN_IN).calls)
+    expect([signInPress("claude-code", "night"), within(rowOf("claude-code", "night")).getByText("devbox must be updated before this account can be signed in from here.") !== null, within(rowOf("claude-code", "day")).queryByText(/must be updated/)]).toEqual([null, true, null])
+  })
+
+  test("a page the program offers only on its own machine is not linked from another: the row says the sign-in must be finished on that machine and shows what the program printed", async () => {
+    const said = ["Listening on http://127.0.0.1:54545/callback", "Open http://localhost:54545/start in a browser on this machine."]
+    const fake = kept(SIGNING_IN, { ...NO_SIGN_IN, started: () => ({ key: "k-1", page: { kind: "onItsMachine", url: "http://127.0.0.1:54545/callback", said }, code: { kind: "asked" } }), status: () => ({ kind: "waiting" }) })
+    await shown(fake.calls)
+    await press(signInPress("claude-code", "night")!)
+    const panel = within(rowOf("claude-code", "night"))
+    expect([panel.queryByRole("link"), panel.getByText("claude-code offers its sign-in page only on devbox itself, so this sign-in must be finished on devbox. It printed:") !== null, said.map((line) => panel.getByText(line) !== null), panel.getByRole("button", { name: "Cancel" }) !== null]).toEqual([null, true, [true, true], true])
+  })
+
+  test("on the machine the account lives on, a page only that machine can open is linked as any other", async () => {
+    const fake = kept(SIGNING_IN, { ...NO_SIGN_IN, started: () => ({ key: "k-1", page: { kind: "onItsMachine", url: "http://127.0.0.1:54545/callback", said: [] }, code: { kind: "asked" } }), status: () => ({ kind: "waiting" }) })
+    await act(async () =>
+      render(
+        <TimersContext.Provider value={manualClock(0)}>
+          <AccountsSection calls={fake.calls} machine="devbox" where={{ kind: "here" }} now={NOW} viewer={TEST_VIEWER} />
+        </TimersContext.Provider>,
+      ),
+    )
+    await waitFor(() => expect(document.querySelector("[data-account-program]")).not.toBeNull())
+    await press(signInPress("claude-code", "night")!)
+    expect(within(rowOf("claude-code", "night")).getByRole("link", { name: "Open the sign-in page" }).getAttribute("href")).toBe("http://127.0.0.1:54545/callback")
+  })
+
+  test("Sign in says it is starting from the press until the page is offered", async () => {
+    const offered = Promise.withResolvers<SignInStarted>()
+    const fake = kept(SIGNING_IN, NO_SIGN_IN)
+    await shown({ ...fake.calls, signIn: () => offered.promise })
+    await press(signInPress("claude-code", "night")!)
+    const panel = within(rowOf("claude-code", "night"))
+    const starting = [panel.getByRole("status").textContent, signInPress("claude-code", "night")]
+    await act(async () => offered.resolve({ key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } }))
+    expect([starting, panel.getByRole("link", { name: "Open the sign-in page" }) !== null]).toEqual([["Starting the sign-in…", null], true])
+  })
+
+  test("an answer that comes late never takes the row back: a poll answered before the code was taken leaves Checking the code", async () => {
+    const polled = Promise.withResolvers<SignInStanding>()
+    const fake = kept(SIGNING_IN, { ...NO_SIGN_IN, started: pageCode({ kind: "asked" }) })
+    const clock = manualClock(0)
+    await shownOn({ ...fake.calls, signInStatus: () => polled.promise, finishSignIn: async () => ({ step: 1, status: { kind: "checking", startOver: false } }) }, clock)
+    await press(signInPress("claude-code", "night")!)
+    const panel = within(rowOf("claude-code", "night"))
+    await waited(clock)
+    fireEvent.change(panel.getByLabelText("Code from the sign-in page"), { target: { value: "good-code" } })
+    await press(panel.getByRole("button", { name: "Finish signing in" }))
+    await act(async () => polled.resolve({ step: 0, status: { kind: "waiting" } }))
+    expect([panel.getByRole("status").textContent, panel.queryByLabelText("Code from the sign-in page")]).toEqual(["Checking the code…", null])
   })
 
   test("a machine that does not answer is said in words and nothing opens", async () => {
