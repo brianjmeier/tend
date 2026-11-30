@@ -691,7 +691,7 @@ describe("databases.leases", () => {
     const { g, tend, tendy } = await withBuilder(PROJECT)
     const itemOf = (id: string): Row | null => (rowsOn(g, g.home) ?? []).find((one) => rowId(one) === id) ?? null
     const said = (): Row | null => itemOf(tendy)
-    const row = (end: string, word: string, tone: string, address: string | null, also: Json | null) => ({ id: tendy, title: "sprout 1", end, word, tone, address, opens: tendy, asks: askedOf("sprout 1"), press: releaseOf(tendy), also })
+    const row = (end: string, word: string, tone: string, address: string | null, also: Json | null) => ({ id: tendy, title: "sprout 1", end, word, tone, address, opens: tendy, asks: askedOf("sprout 1"), press: releaseOf(tendy), also, group: "Databases", tags: [], progress: null })
     notUpOnce(g, tendy)
     g.world.processes.scriptOnce("supabase", ["start"], RUNS)
     await tend.call("databases.lease", { needs: "db" })
@@ -707,7 +707,7 @@ describe("databases.leases", () => {
     await other.call("databases.lease", { needs: "auth" })
     await look(g, IDLE_LOOK_MS)
     const name = g.roster.roster().entries.find((one) => one.id === waiting)!.name
-    expect(itemOf(waiting)).toEqual({ id: waiting, title: name, end: "database, API and sign-in", word: "waiting for room: 1 of 1 are running", tone: "waits", address: null, opens: waiting, asks: askedOf(name), press: releaseOf(waiting), also: null })
+    expect(itemOf(waiting)).toEqual({ id: waiting, title: name, end: "database, API and sign-in", word: "waiting for room: 1 of 1 are running", tone: "waits", address: null, opens: waiting, asks: askedOf(name), press: releaseOf(waiting), also: null, group: "Databases", tags: [], progress: null })
     await other.call("databases.release", {})
     g.world.processes.scriptArgs("docker", ["exec"], ends(0, "42|0\n", ""))
     await look(g, 2 * 3_600_000 + 2 * IDLE_LOOK_MS)
@@ -752,7 +752,7 @@ describe("databases.leases", () => {
       const read = g.reading(tendy, "databases.leases", {})
       return read === null || read.kind !== "read" ? null : read.value
     }
-    expect([valueOn(g.home), valueOn(apart)]).toEqual([{ from: "Databases", items: [] }, { from: "Databases", kind: "not here" }])
+    expect([valueOn(g.home), valueOn(apart)]).toEqual([{ from: "Databases", groups: [{ name: "Databases", waits: false }], items: [] }, { from: "Databases", kind: "not here" }])
   })
 })
 

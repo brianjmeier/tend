@@ -32,7 +32,7 @@ const COMPONENTS = [
 
 const shows = (id: string, title: string | null, component: ComponentId, row: number): Region => ({ id, title, area: at(1, row, 12), component })
 
-const LEASE_ITEMS = { from: "databases", items: [{ id: "l1", title: "billing-db", end: "2 h", word: null, tone: "plain", press: null }] }
+const LEASE_ITEMS = { from: "databases", groups: [{ name: "databases", waits: false }], items: [{ id: "l1", title: "billing-db", end: "2 h", word: null, tone: "plain", press: null, group: "databases", tags: [], progress: null }] }
 
 const showing = (regions: readonly Region[], troubles: readonly { readonly region: string; readonly why: string }[]): Data => {
   const data = fixture()

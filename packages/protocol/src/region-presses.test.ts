@@ -12,7 +12,7 @@ const BOTH = "ledger.both" as ComponentId
 
 const SHELF = "ledger.shelf" as ComponentId
 
-const rows = (shelf: string): Json => ({ from: shelf, items: ["a", "b"].map((item) => ({ id: `${shelf}/${item}`, title: item, end: "", word: null, tone: "plain", press: { label: `Open ${shelf}/${item}`, tool: "ledger.open", input: { item: `${shelf}/${item}` }, open: [], glyph: null } })) })
+const rows = (shelf: string): Json => ({ from: shelf, groups: [{ name: "Rows", waits: false }], items: ["a", "b"].map((item) => ({ id: `${shelf}/${item}`, title: item, end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: { label: `Open ${shelf}/${item}`, tool: "ledger.open", input: { item: `${shelf}/${item}` }, open: [], glyph: null } })) })
 
 const shownWith = (troubles: readonly RegionTrouble[], inside: readonly RegionTrouble[]): BoardShown => ({
   board: lockedBoard({ id: "garden", regions: [{ id: "shelves", title: null, area: at(1), component: BOTH } as Region] }),
@@ -47,15 +47,15 @@ describe("the presses a board's region holds", () => {
   test("a row's second press is held right after its first, and a row with only a second holds that one", () => {
     const press = (label: string) => ({ label, tool: "ledger.open", input: { item: label }, open: [], glyph: null })
     const items: readonly Json[] = [
-      { id: "a", title: "a", end: "", word: null, tone: "plain", press: press("Release a"), also: press("Keep a") },
-      { id: "b", title: "b", end: "", word: null, tone: "plain", press: null, also: press("Keep b") },
-      { id: "c", title: "c", end: "", word: null, tone: "plain", press: press("Release c") },
+      { id: "a", title: "a", end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: press("Release a"), also: press("Keep a") },
+      { id: "b", title: "b", end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: null, also: press("Keep b") },
+      { id: "c", title: "c", end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: press("Release c") },
     ]
     const shown: BoardShown = {
       board: lockedBoard({ id: "garden", regions: [{ id: "shelves", title: null, area: at(1), component: "bound-list", source: { name: "ledger.items", params: {} } } as Region] }),
       troubles: [],
       components: [],
-      readings: [{ source: { name: "ledger.items", params: {} }, read: { kind: "read", value: { from: "ledger", items } } }],
+      readings: [{ source: { name: "ledger.items", params: {} }, read: { kind: "read", value: { from: "ledger", groups: [{ name: "Rows", waits: false }], items } } }],
     }
     expect(labels(shown)).toEqual(["Release a", "Keep a", "Keep b", "Release c"])
   })

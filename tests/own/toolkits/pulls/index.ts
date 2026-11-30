@@ -28,6 +28,9 @@ const rowOf = (pull: (typeof PULLS)[number]) => ({
   word: null,
   tone: "plain",
   press: { label: `Open #${pull.number}`, tool: "pulls.open", input: { pr: pull.number }, open: [], glyph: "play" },
+  group: MADE_UP,
+  tags: [],
+  progress: null,
 })
 
 const startingWith = (which: Which, title: string) => [
@@ -50,7 +53,7 @@ export default defineToolkit({
   },
   listens: [],
   publishes: {
-    waiting: { shape: "list", every: MINUTE, params: ["which"], read: async (_tend, params) => ({ from: MADE_UP, items: waitingOn(params.which ?? "").map(rowOf) }) },
+    waiting: { shape: "list", every: MINUTE, params: ["which"], read: async (_tend, params) => ({ from: MADE_UP, groups: [{ name: MADE_UP, waits: false }], items: waitingOn(params.which ?? "").map(rowOf) }) },
   },
   base: false,
   supervises: null,

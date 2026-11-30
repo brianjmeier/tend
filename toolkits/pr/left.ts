@@ -4,6 +4,8 @@ import type { PrRef } from "./reads"
 import type { Fixers } from "./record"
 import { named } from "./send"
 
+export const PULL_REQUESTS = "Pull requests"
+
 export const FIXERS_IN_A_ROW = 3
 
 export const LEFT_TITLE = "Left alone"
@@ -44,4 +46,7 @@ export const leftLine = (ref: PrRef, why: string, owes: string | null): Json => 
   word: `${why}; ${owes ?? OWES_NOT_READ}`,
   tone: "warn",
   press: { label: PICK_UP, tool: "pr.take", input: { owner: ref.owner, repo: ref.repo, number: ref.number }, open: [], glyph: "play" },
+  group: PULL_REQUESTS,
+  tags: [],
+  progress: null,
 })

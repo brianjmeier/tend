@@ -2,7 +2,7 @@ import type { Json, Tend } from "tend"
 
 import type { PrFacts } from "../github/facts"
 import { landBlocks } from "./gates"
-import { leftLine } from "./left"
+import { leftLine, PULL_REQUESTS } from "./left"
 import { allHeld } from "./holder"
 import { short } from "./landing"
 import type { PrRef } from "./reads"
@@ -12,7 +12,7 @@ import type { Rulings } from "./rulings"
 
 export const LANDABLE = "landable"
 
-export const PULL_REQUESTS = "Pull requests"
+export { PULL_REQUESTS }
 
 export const BAR_WORDS = "every gate and merge rule holds at this head: it may merge"
 
@@ -33,11 +33,11 @@ const lineOf = async (tend: Tend, key: string, held: ReadonlySet<string>): Promi
   const holding = read.record.holding
   if (holding !== null && holding.left !== null) return [leftLine(holding.pull, holding.left.why, holding.left.owes)]
   if (read.record.bar === null || !held.has(key)) return []
-  return [{ id: key.slice(RECORD_PREFIX.length), title: read.record.bar.title, end: short(read.record.bar.head), word: BAR_WORDS, tone: "ok" }]
+  return [{ id: key.slice(RECORD_PREFIX.length), title: read.record.bar.title, end: short(read.record.bar.head), word: BAR_WORDS, tone: "ok", group: PULL_REQUESTS, tags: [], progress: null }]
 }
 
 export const landable = async (tend: Tend): Promise<Json> => {
   const held = new Set((await allHeld(tend)).map((one) => keyOf(one.held)))
   const keys = (await tend.store.keys()).filter((key) => key.startsWith(RECORD_PREFIX)).sort()
-  return { from: PULL_REQUESTS, items: (await Promise.all(keys.map((key) => lineOf(tend, key, held)))).flat() }
+  return { from: PULL_REQUESTS, groups: [{ name: PULL_REQUESTS, waits: false }], items: (await Promise.all(keys.map((key) => lineOf(tend, key, held)))).flat() }
 }

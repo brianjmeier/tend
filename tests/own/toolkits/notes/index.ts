@@ -16,7 +16,7 @@ export default defineToolkit({
       shape: "list",
       every: MINUTE,
       params: ["kind"],
-      read: async (tend, params) => ({ from: "notes", items: [{ id: `${tend.caller.garden}:${params.kind}`, title: `${params.kind} in ${tend.caller.garden}`, end: "", word: null, tone: "plain" }] }),
+      read: async (tend, params) => ({ from: "notes", groups: [{ name: "notes", waits: false }], items: [{ id: `${tend.caller.garden}:${params.kind}`, title: `${params.kind} in ${tend.caller.garden}`, end: "", word: null, tone: "plain", group: "notes", tags: [], progress: null }] }),
     },
   },
   base: false,

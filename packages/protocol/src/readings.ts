@@ -1,4 +1,4 @@
-import { dict, isRecord, json, list, nullable, struct, text, union, words, type Decoder, type Json } from "./decode"
+import { dict, flag, isRecord, json, list, nullable, refined, struct, text, union, whole, words, type Decoder, type Json } from "./decode"
 import { shownRegions, troublesOf, type GardenBoard } from "./garden-board"
 import { coreSourceOf } from "./garden-starter-boards"
 import { TendyId } from "./ids"
@@ -35,6 +35,12 @@ export type RowTone = "plain" | "ok" | "warn" | "waits"
 
 export type RowAsks = { readonly question: string; readonly says: string }
 
+export type RowTag = { readonly word: string; readonly tone: RowTone }
+
+export type RowProgress = { readonly done: number; readonly of: number; readonly words: string }
+
+export type RowGroup = { readonly name: string; readonly waits: boolean }
+
 export type ListedRow = {
   readonly id: string
   readonly title: string
@@ -46,15 +52,29 @@ export type ListedRow = {
   readonly address: string | null
   readonly opens: TendyId | null
   readonly asks: RowAsks | null
+  readonly group: string
+  readonly tags: readonly RowTag[]
+  readonly progress: RowProgress | null
 }
 
-export type ListedRows = { readonly from: string; readonly items: readonly ListedRow[] }
+export type ListedRows = { readonly from: string; readonly groups: readonly RowGroup[]; readonly items: readonly ListedRow[] }
 
 export type Listed = ListedRows | { readonly from: string; readonly kind: "not here" }
 
 const rowAsks = struct<RowAsks>({ question: text, says: text })
 
-const rowStruct = struct<ListedRow>({ id: text, title: text, end: text, word: nullable(text), tone: words<RowTone>(["plain", "ok", "warn", "waits"]), press: nullable(press), also: nullable(press), address: nullable(text), opens: nullable(TendyId), asks: nullable(rowAsks) })
+const ROW_TONES: readonly RowTone[] = ["plain", "ok", "warn", "waits"]
+
+const rowTag = struct<RowTag>({ word: text, tone: words(ROW_TONES) })
+
+const rowProgress = refined(struct<RowProgress>({ done: whole, of: whole, words: text }), (one) => {
+  if (one.of === 0) return "a progress is of at least 1"
+  return one.done > one.of ? `a progress of ${one.of} cannot have ${one.done} done` : null
+})
+
+const rowGroup = struct<RowGroup>({ name: text, waits: flag })
+
+const rowStruct = struct<ListedRow>({ id: text, title: text, end: text, word: nullable(text), tone: words(ROW_TONES), press: nullable(press), also: nullable(press), address: nullable(text), opens: nullable(TendyId), asks: nullable(rowAsks), group: text, tags: list(rowTag), progress: nullable(rowProgress) })
 
 const LEFT_OUT = ["press", "also", "address", "opens", "asks"] as const
 
@@ -62,7 +82,18 @@ const withNoneLeftOut = (value: unknown): unknown => (isRecord(value) ? { ...Obj
 
 const listedRow: Decoder<ListedRow> = { decode: (value, where, refuse) => rowStruct.decode(withNoneLeftOut(value), where, refuse) }
 
-const listedRows = struct<ListedRows>({ from: text, items: list(listedRow) })
+const twiceIn = (names: readonly string[]): string | null => names.find((name, index) => names.indexOf(name) !== index) ?? null
+
+const groupsWrong = (rows: ListedRows): string | null => {
+  const names = rows.groups.map((one) => one.name)
+  const twice = twiceIn(names)
+  if (twice !== null) return `two groups are named "${twice}"`
+  if (rows.groups.filter((one) => one.waits).length > 1) return "only one group waits on the person"
+  const stray = rows.items.find((row) => !names.includes(row.group))
+  return stray === undefined ? null : `the row "${stray.title}" is in the group "${stray.group}", which the groups do not name`
+}
+
+const listedRows = refined(struct<ListedRows>({ from: text, groups: list(rowGroup), items: list(listedRow) }), groupsWrong)
 
 const notHere = struct<Extract<Listed, { readonly kind: "not here" }>>({ from: text, kind: words(["not here"]) })
 

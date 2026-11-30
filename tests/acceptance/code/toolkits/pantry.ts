@@ -43,7 +43,7 @@ export default defineToolkit({
     stocked: {
       shape: "list",
       every: 60_000,
-      read: async (tend) => ({ from: "pantry", items: (await jarsIn(tend)).map((jar, at) => ({ id: `jar-${at + 1}`, title: jar, end: "", word: null, tone: "plain" })) }),
+      read: async (tend) => ({ from: "pantry", groups: [{ name: "pantry", waits: false }], items: (await jarsIn(tend)).map((jar, at) => ({ id: `jar-${at + 1}`, title: jar, end: "", word: null, tone: "plain", group: "pantry", tags: [], progress: null })) }),
     },
   },
   base: false,

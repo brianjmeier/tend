@@ -62,7 +62,7 @@ describe("on the daemon, the real Gardener at Home looks for a pull request nobo
     await b.advance(60_000)
     expect([await b.started("fixer"), b.published(`pr.${LANDABLE}`), await b.letters(b.home)]).toEqual([
       0,
-      { from: "Pull requests", items: [leftLine({ owner: "o", repo: "r", number: 1 }, byPersonWords(name), "it owes this: CI fails at the head")] },
+      { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [leftLine({ owner: "o", repo: "r", number: 1 }, byPersonWords(name), "it owes this: CI fails at the head")] },
       [],
     ])
   })

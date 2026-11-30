@@ -75,7 +75,8 @@ export default defineToolkit({
       every: 60_000,
       read: async (tend) => ({
         from: "databases",
-        items: (await leasesIn(tend)).map((held) => ({ id: held.database, title: held.database, end: held.tendy, word: null, tone: "plain" })),
+        groups: [{ name: "databases", waits: false }],
+        items: (await leasesIn(tend)).map((held) => ({ id: held.database, title: held.database, end: held.tendy, word: null, tone: "plain", group: "databases", tags: [], progress: null })),
       }),
     },
   },

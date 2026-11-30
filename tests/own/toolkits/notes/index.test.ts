@@ -14,7 +14,7 @@ const tendyOf = (tend: Tend): TendyId => {
   return tend.caller.who.tendy
 }
 
-const row = (garden: TendyId, kind: string) => ({ kind: "read" as const, value: { from: "notes", items: [{ id: `${garden}:${kind}`, title: `${kind} in ${garden}`, end: "", word: null, tone: "plain" }] } })
+const row = (garden: TendyId, kind: string) => ({ kind: "read" as const, value: { from: "notes", groups: [{ name: "notes", waits: false }], items: [{ id: `${garden}:${kind}`, title: `${kind} in ${garden}`, end: "", word: null, tone: "plain", group: "notes", tags: [], progress: null }] } })
 
 describe("the Notes toolkit's kind, a component that takes the kind of note it lists", () => {
   test("shown by two regions of one board with different kinds, each region lists its own rows", async () => {

@@ -149,7 +149,7 @@ const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   )
 }
 
-const openList = async (tend: Tend): Promise<Json> => ({ from: "follow-ups", items: (await queueOf(tend)).open.map((one) => ({ id: one.id, title: one.why, end: one.pull, word: null, tone: "plain" })) })
+const openList = async (tend: Tend): Promise<Json> => ({ from: "follow-ups", groups: [{ name: "follow-ups", waits: false }], items: (await queueOf(tend)).open.map((one) => ({ id: one.id, title: one.why, end: one.pull, word: null, tone: "plain", group: "follow-ups", tags: [], progress: null })) })
 
 export default defineToolkit({
   id: "follow-ups",

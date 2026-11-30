@@ -466,10 +466,13 @@ const published = async (tend: Tend): Promise<Json> => {
         asks: releaseAsked(name),
         press: { label: "Release", tool: "databases.releaseFor", input: { tendy: one.tendy }, open: [], glyph: "trash" },
         also: held.kind === "ready" || held.kind === "stopped" ? keepPress(one.tendy, one.kept) : null,
+        group: DATABASES,
+        tags: [],
+        progress: null,
       }
     })
   if (items.length === 0 && !isHome(tend)) return { from: DATABASES, kind: "not here" }
-  return { from: DATABASES, items }
+  return { from: DATABASES, groups: [{ name: DATABASES, waits: false }], items }
 }
 
 const cliRefuses: Refuses = (value) => (typeof value === "string" && value.trim() !== "" ? null : "the Supabase program is a name found on the PATH, such as supabase, or a path to it; it cannot be empty")

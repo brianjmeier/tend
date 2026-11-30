@@ -37,6 +37,9 @@ const leaseRow = (tendy: TendyId, name: string, end: string, word: string, tone:
   asks: { question: `Release ${name}'s database?`, says: `It is stopped and removed with all its data, and nothing of it is left. ${name} is not told; it asks for a new one when it needs one.` },
   press: { label: "Release", tool: "databases.releaseFor", input: { tendy }, open: [], glyph: "trash" },
   also: null,
+  group: "Databases",
+  tags: [],
+  progress: null,
 })
 
 const SAFETY_RULES = ToolkitId.spelled("safety-rules")
@@ -132,7 +135,7 @@ export const standInName = (id: TendyId): string => {
   return name
 }
 
-export const LEASES_VALUE: Json = { from: "Databases", items: [leaseRow(MOSS, standInName(MOSS), "database only", "ready", "ok", "127.0.0.1:54322"), leaseRow(FERN, standInName(FERN), "database, API and sign-in", "waiting for room: 8 of 8 are running", "plain", null)] }
+export const LEASES_VALUE: Json = { from: "Databases", groups: [{ name: "Databases", waits: false }], items: [leaseRow(MOSS, standInName(MOSS), "database only", "ready", "ok", "127.0.0.1:54322"), leaseRow(FERN, standInName(FERN), "database, API and sign-in", "waiting for room: 8 of 8 are running", "plain", null)] }
 
 const tendyOf = (planted: Planted): Tendy => ({ ...planted, name: standInName(planted.id), startedAt: "2026-11-11T09:00:00.000Z" })
 
@@ -440,7 +443,7 @@ const FAILED_LISTENER: TendyHolds = {
   looking: { kind: "looks" },
 }
 
-const WAITING_FOR_ROOM: Json = { from: "Databases", items: [leaseRow(MOSS, standInName(MOSS), "database only", "ready", "ok", "127.0.0.1:54322"), leaseRow(FERN, standInName(FERN), "database, API and sign-in", "waiting for room: 8 of 8 are running", "waits", null)] }
+const WAITING_FOR_ROOM: Json = { from: "Databases", groups: [{ name: "Databases", waits: false }], items: [leaseRow(MOSS, standInName(MOSS), "database only", "ready", "ok", "127.0.0.1:54322"), leaseRow(FERN, standInName(FERN), "database, API and sign-in", "waiting for room: 8 of 8 are running", "waits", null)] }
 
 export const waitsBehindDetailsFixture = (): Data => {
   const base = fixture()

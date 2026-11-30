@@ -51,7 +51,7 @@ test("Home's board reads the leases the databases toolkit publishes by name", as
   expect(g.published("databases.leases")).toBeNull()
   await g.advance(60_000)
   const holder = tendyOf(builder.caller.who)
-  expect(g.published("databases.leases")).toEqual({ from: "databases", items: [{ id: "db-1", title: "db-1", end: holder, word: null, tone: "plain" }] })
+  expect(g.published("databases.leases")).toEqual({ from: "databases", groups: [{ name: "databases", waits: false }], items: [{ id: "db-1", title: "db-1", end: holder, word: null, tone: "plain", group: "databases", tags: [], progress: null }] })
   expect(g.sources()).toEqual({ "databases.leases": { shape: "list", params: [] } })
 })
 

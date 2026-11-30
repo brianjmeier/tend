@@ -35,8 +35,8 @@ export const refusedList = async (tend: Tend): Promise<Json> => {
     .flatMap((one, place) => {
       const entry = getTendy(roster, one.tendy)
       if (entry === null) return []
-      return [{ id: `${one.tendy}/${place}`, title: entry.name, end: agoWords(now - Date.parse(one.at)), word: one.reason, tone: "warn", address: one.call, opens: one.tendy, asks: null, press: null }]
+      return [{ id: `${one.tendy}/${place}`, title: entry.name, end: agoWords(now - Date.parse(one.at)), word: one.reason, tone: "warn", address: one.call, opens: one.tendy, asks: null, press: null, group: SAFETY, tags: [], progress: null }]
     })
   if (items.length === 0 && !isHome(tend)) return { from: SAFETY, kind: "not here" }
-  return { from: SAFETY, items }
+  return { from: SAFETY, groups: [{ name: SAFETY, waits: false }], items }
 }

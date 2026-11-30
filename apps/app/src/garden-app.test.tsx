@@ -3781,12 +3781,15 @@ describe("the Databases region", () => {
     opens: WREN,
     asks: { question: "Release Linden's database?", says: "It is stopped and removed with all its data, and nothing of it is left. Linden is not told; it asks for a new one when it needs one." },
     press: releaseOf(WREN),
+    group: "Databases",
+    tags: [],
+    progress: null,
   }
   const holding = (tendy: TendyId, value: unknown) => (one: Tendy): Tendy =>
     one.id === tendy ? { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, databasesOn(4)] }), readings: [{ source: leases, read: { kind: "read", value: value as never } }] } : one
   const data = (): Data => {
     const base = fixture()
-    return { ...base, tendies: base.tendies.map(holding(MOSS, { from: "Databases", items: [wrenRow] })).map(holding(FERN, { from: "Databases", kind: "not here" })), descriptions: [{ tendy: MOSS, text: GARDEN_TEMPLATE, kit: 1 }, { tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }] }
+    return { ...base, tendies: base.tendies.map(holding(MOSS, { from: "Databases", groups: [{ name: "Databases", waits: false }], items: [wrenRow] })).map(holding(FERN, { from: "Databases", kind: "not here" })), descriptions: [{ tendy: MOSS, text: GARDEN_TEMPLATE, kit: 1 }, { tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }] }
   }
   const databases = () => {
     const sheet = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Details"]')
@@ -3954,7 +3957,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     const LANDABLE = { id: "landable", title: "Pull requests", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: { name: "pr.landable", params: {} } } as const
     const fixerWith = (listed: boolean): Data => {
       const base = fixture()
-      return { ...base, drawn: base.drawn.filter((one) => one.by !== DUSK_OTTER), tendies: base.tendies.map((one) => (one.id === DUSK_OTTER && listed ? { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, LANDABLE] }), readings: [{ source: LANDABLE.source, read: { kind: "read" as const, value: { from: "Pull requests", items: [] } } }] } : one)) }
+      return { ...base, drawn: base.drawn.filter((one) => one.by !== DUSK_OTTER), tendies: base.tendies.map((one) => (one.id === DUSK_OTTER && listed ? { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, LANDABLE] }), readings: [{ source: LANDABLE.source, read: { kind: "read" as const, value: { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [] } } }] } : one)) }
     }
     const seen: unknown[] = []
     for (const listed of [false, true]) {
@@ -4131,8 +4134,8 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
   const WREN = TendyId.spelled("t-tidal-wren")
   const leases = { name: "databases.leases", params: {} }
   const refused = { name: "safety-rules.refused", params: {} }
-  const wrenRow = { id: WREN, title: "Linden", end: "database only", word: "ready", tone: "ok" as const, address: "127.0.0.1:54322", opens: WREN, asks: { question: "Release Linden's database?", says: "It is stopped and removed with all its data." }, press: { label: "Release", tool: "databases.releaseFor", input: { tendy: WREN }, open: [], glyph: "trash" as const } }
-  const refusedRow = { id: "refused-1", title: "make deploy-docs", end: "Linden", word: "refused", tone: "plain" as const, address: null, opens: WREN, asks: null, press: null }
+  const wrenRow = { id: WREN, title: "Linden", end: "database only", word: "ready", tone: "ok" as const, address: "127.0.0.1:54322", opens: WREN, asks: { question: "Release Linden's database?", says: "It is stopped and removed with all its data." }, press: { label: "Release", tool: "databases.releaseFor", input: { tendy: WREN }, open: [], glyph: "trash" as const }, group: "Databases", tags: [], progress: null }
+  const refusedRow = { id: "refused-1", title: "make deploy-docs", end: "Linden", word: "refused", tone: "plain" as const, address: null, opens: WREN, asks: null, press: null, group: "Safety", tags: [], progress: null }
   const detailed = (): Data => {
     const base = fixture()
     return {
@@ -4140,7 +4143,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
       tendies: base.tendies.map((one): Tendy => {
         if (one.id === WREN) return { ...one, holds: { toolkits: [{ toolkit: ToolkitId.spelled("follow-ups"), name: "Follow-ups", from: [{ kind: "garden", at: MOSS }] }], listeners: [], looking: { kind: "looks" } } }
         if (one.id !== MOSS) return one
-        const readings = [{ source: leases, read: { kind: "read", value: { from: "Databases", items: [wrenRow] } as never } }, { source: refused, read: { kind: "read", value: { from: "Safety", items: [refusedRow] } as never } }] as const
+        const readings = [{ source: leases, read: { kind: "read", value: { from: "Databases", groups: [{ name: "Databases", waits: false }], items: [wrenRow] } as never } }, { source: refused, read: { kind: "read", value: { from: "Safety", groups: [{ name: "Safety", waits: false }], items: [refusedRow] } as never } }] as const
         return { ...one, board: lockedBoard({ ...one.board.template, regions: [...one.board.template.regions, databasesOn(4), { ...SAFETY_ON, area: { ...SAFETY_ON.area, row: 5 } }] }), readings }
       }),
       descriptions: [{ tendy: MOSS, text: LEAD_TEMPLATE, kit: 1 }],

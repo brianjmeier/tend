@@ -15,13 +15,16 @@ afterEach(cleanup)
 
 const OTTER = TendyId.spelled("t-dusk-otter")
 
+const IN_ROWS = { group: "Rows", tags: [], progress: null }
+
 const opening = (pr: number): Press => ({ label: `Open #${pr}`, tool: "pulls.open", input: { pr }, open: [], glyph: "play" })
 
 const listOf = (rows: readonly { readonly id: string; readonly press: Press | null }[]): ListView => {
   const numbered = presser()
   return {
     from: "made up for the example",
-    items: rows.map((row) => ({ id: row.id, title: `Pull request ${row.id}`, end: "", word: null, tone: "plain", press: row.press === null ? null : numbered(row.press), also: null, address: null, opens: null, asks: null })),
+    groups: [{ name: "Rows", waits: false }],
+    items: rows.map((row) => ({ id: row.id, title: `Pull request ${row.id}`, end: "", word: null, tone: "plain", press: row.press === null ? null : numbered(row.press), also: null, address: null, opens: null, asks: null, ...IN_ROWS })),
     on: { board: { kind: "tendy", tendy: OTTER }, region: RegionId.spelled("waiting") },
     unpressed: null,
     here: true,
@@ -109,7 +112,7 @@ describe("a press on a row of a list a toolkit's source reads", () => {
     }
     const numbered = presser()
     const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
-    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks: null }] }
+    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks: null, ...IN_ROWS }] }
     const shownOn = listed(view, script)
     const labels = [...shownOn.querySelectorAll("[data-list-row='#12'] [data-press] bdi")].map((one) => one.textContent)
     fireEvent.click(buttonNamed(shownOn, "Keep #12"))
@@ -121,7 +124,7 @@ describe("a press on a row of a list a toolkit's source reads", () => {
     const numbered = presser()
     const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
     const asks = { question: "Close #12?", says: "It is closed on GitHub." }
-    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks }] }
+    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks, ...IN_ROWS }] }
     const row = listed(view, {}).querySelector("[data-list-row='#12']")!
     const [first, second] = [...row.querySelectorAll("[data-press]")]
     expect([first?.parentElement === second?.parentElement, first?.parentElement?.className.split(" ").includes("gap-2"), row.querySelectorAll("[data-runs]").length]).toEqual([true, true, 0])
@@ -130,14 +133,14 @@ describe("a press on a row of a list a toolkit's source reads", () => {
   test("a row's second press never spells out what it runs, even beside a first press that does", () => {
     const numbered = presser()
     const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
-    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks: null }] }
+    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks: null, ...IN_ROWS }] }
     const runs = [...listed(view, {}).querySelectorAll("[data-list-row='#12'] [data-runs]")].map((one) => one.textContent)
     expect(runs).toEqual(['Runs pulls.open with {"pr":12}'])
   })
 
   test("a row with only a second press draws it", () => {
     const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
-    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: null, also: presser()(keeping), address: null, opens: null, asks: null }] }
+    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: null, also: presser()(keeping), address: null, opens: null, asks: null, ...IN_ROWS }] }
     const labels = [...listed(view, {}).querySelectorAll("[data-list-row='#12'] [data-press] bdi")].map((one) => one.textContent)
     expect(labels).toEqual(["Keep #12"])
   })
@@ -146,7 +149,7 @@ describe("a press on a row of a list a toolkit's source reads", () => {
     const numbered = presser()
     const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
     const unkeeping: Press = { label: "Stop keeping #13", tool: "pulls.keep", input: { pr: 13 }, open: [], glyph: "off" }
-    const item = (id: string, also: Press) => ({ id, title: id, end: "", word: null, tone: "plain" as const, press: null, also: numbered(also), address: null, opens: null, asks: null })
+    const item = (id: string, also: Press) => ({ id, title: id, end: "", word: null, tone: "plain" as const, press: null, also: numbered(also), address: null, opens: null, asks: null, ...IN_ROWS })
     const shownOn = listed({ ...listOf([]), items: [item("#12", keeping), item("#13", unkeeping)] }, {})
     const drawn = (id: string) => shownOn.querySelector(`[data-list-row='${id}'] [data-press] svg`)?.getAttribute("class") ?? ""
     expect([drawn("#12").includes("lucide-pin "), drawn("#12").includes("check"), drawn("#13").includes("lucide-pin-off")]).toEqual([true, false, true])

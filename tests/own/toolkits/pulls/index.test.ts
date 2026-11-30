@@ -20,7 +20,7 @@ const tendyOf = (tend: Tend): TendyId => {
 
 const listed = (items: readonly (readonly [number, string])[]) => ({
   kind: "read" as const,
-  value: { from: MADE_UP, items: items.map(([pr, title]) => ({ id: `#${pr}`, title, end: "", word: null, tone: "plain", press: { label: `Open #${pr}`, tool: "pulls.open", input: { pr }, open: [], glyph: "play" } })) },
+  value: { from: MADE_UP, groups: [{ name: MADE_UP, waits: false }], items: items.map(([pr, title]) => ({ id: `#${pr}`, title, end: "", word: null, tone: "plain", press: { label: `Open #${pr}`, tool: "pulls.open", input: { pr }, open: [], glyph: "play" }, group: MADE_UP, tags: [], progress: null })) },
 })
 
 const WAITING_ON_A_REVIEW = listed([

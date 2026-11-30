@@ -146,6 +146,10 @@ const field = (answer: Answer, name: string): Json => (answer.kind === "done" ? 
 
 const MINUTE = 60_000
 
+const SHELF_GROUPS = [{ name: "Shelf", waits: false }]
+
+const ON_THE_SHELF = { group: "Shelf", tags: [], progress: null }
+
 type Declared = { readonly listens: readonly ListenerDeclaration<unknown>[] }
 
 const declaredRole = (id: string, tools: readonly string[], declared: Declared, helpers: readonly string[], carries: readonly string[]): Role =>
@@ -3436,12 +3440,12 @@ export const listedPresses = (make: MakeListingBench): void => {
       listens: [],
       publishes: { items: { shape: "list", every: MINUTE, params: ["shelf"], read: async (_tend, params) => {
         if (shelf.failing.includes(params.shelf ?? "")) throw new Error(`the ${params.shelf} shelf is locked`)
-        return { from: params.shelf ?? "", items: shelf.items.map((item) => `${params.shelf ?? ""}/${item}`).map((item) => ({ id: item, title: `Item ${item}`, end: "", word: null, tone: "plain", press: opening(item) })) }
+        return { from: params.shelf ?? "", groups: SHELF_GROUPS, items: shelf.items.map((item) => `${params.shelf ?? ""}/${item}`).map((item) => ({ id: item, title: `Item ${item}`, end: "", word: null, tone: "plain", press: opening(item), ...ON_THE_SHELF })) }
       } },
-        mine: { shape: "list", every: MINUTE, params: ["shelf"], read: async (tend) => ({ from: "mine", items: [{ id: tend.caller.garden, title: "Read for this garden", end: "", word: null, tone: "plain", press: opening(tend.caller.garden) }] }) },
+        mine: { shape: "list", every: MINUTE, params: ["shelf"], read: async (tend) => ({ from: "mine", groups: SHELF_GROUPS, items: [{ id: tend.caller.garden, title: "Read for this garden", end: "", word: null, tone: "plain", press: opening(tend.caller.garden), ...ON_THE_SHELF }] }) },
         all: { shape: "list", every: MINUTE, read: async () => {
           if (shelf.failing.includes("all")) throw new Error("the whole ledger is locked")
-          return { from: "all", items: shelf.items.map((item) => ({ id: `all/${item}`, title: `Item ${item}`, end: "", word: null, tone: "plain", press: opening(`all/${item}`) })) }
+          return { from: "all", groups: SHELF_GROUPS, items: shelf.items.map((item) => ({ id: `all/${item}`, title: `Item ${item}`, end: "", word: null, tone: "plain", press: opening(`all/${item}`), ...ON_THE_SHELF })) }
         } } },
       base: false,
       supervises: null,

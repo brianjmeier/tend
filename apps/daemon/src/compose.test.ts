@@ -882,7 +882,7 @@ const LEDGER = `import { defineToolkit, done, refused } from "tend"
 
 const shelf = { mode: "first" }
 
-const rowsOf = (items: readonly string[]) => ({ from: "ledger", items: items.map((item) => ({ id: item, title: item, end: "", word: null, tone: "plain", press: { label: \`Open \${item}\`, tool: "ledger.open", input: { item }, open: [], glyph: null } })) })
+const rowsOf = (items: readonly string[]) => ({ from: "ledger", groups: [{ name: "ledger", waits: false }], items: items.map((item) => ({ id: item, title: item, end: "", word: null, tone: "plain", press: { label: \`Open \${item}\`, tool: "ledger.open", input: { item }, open: [], glyph: null }, group: "ledger", tags: [], progress: null })) })
 
 export default defineToolkit({
   id: "ledger",

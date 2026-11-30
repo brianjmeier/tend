@@ -48,7 +48,7 @@ test("the refused calls are listed newest first, each by its Tendy's name, openi
 test("the list is named Safety, and with nothing refused it is an empty list, so the region shows its heading and an empty line", async () => {
   const g = planted()
   await g.advance(MINUTE)
-  expect(listed(g, g.home)).toEqual({ from: "Safety", items: [] })
+  expect(listed(g, g.home)).toEqual({ from: "Safety", groups: [{ name: "Safety", waits: false }], items: [] })
 })
 
 test("a garden lists only the refusals of the Tendies in its own tree and none where nothing in it was refused, and Home lists them all", async () => {

@@ -18,9 +18,9 @@ const JUNIPER = TendyId.spelled("t-juniper")
 const opening = (pr: number): Press => ({ label: `Open #${pr}`, tool: "pulls.open", input: { pr }, open: [], glyph: "play" })
 
 const reading = (rows: readonly { readonly id: string; readonly press: Press | null }[]): Data => {
-  const items = rows.map((row) => ({ id: row.id, title: `Pull request ${row.id}`, end: "", word: null, tone: "plain", press: row.press }))
+  const items = rows.map((row) => ({ id: row.id, title: `Pull request ${row.id}`, end: "", word: null, tone: "plain", press: row.press, group: "made up", tags: [], progress: null }))
   const data = fixture()
-  return { ...data, tendies: data.tendies.map((each) => (each.id === JUNIPER ? { ...each, readings: [{ source: { name: LEASES, params: {} }, read: { kind: "read", value: { from: "made up", items } } }] } : each)) } as Data
+  return { ...data, tendies: data.tendies.map((each) => (each.id === JUNIPER ? { ...each, readings: [{ source: { name: LEASES, params: {} }, read: { kind: "read", value: { from: "made up", groups: [{ name: "made up", waits: false }], items } } }] } : each)) } as Data
 }
 
 const listed = (text: string, data: Data, script: Script): HTMLElement => {

@@ -72,7 +72,7 @@ const lineOf = (n: number): string => lineIn(LINK, n)
 
 const linesOf = (from: number, to: number): readonly string[] => Array.from({ length: to - from + 1 }, (_, at) => lineOf(from + at))
 
-const itemOf = (n: number) => ({ id: `${LINK} thread:T${n}`, title: `@ana's thread is unresolved (thread:T${n})`, end: LINK, word: null, tone: "plain" })
+const itemOf = (n: number) => ({ id: `${LINK} thread:T${n}`, title: `@ana's thread is unresolved (thread:T${n})`, end: LINK, word: null, tone: "plain", group: "follow-ups", tags: [], progress: null })
 
 const itemsOf = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, at) => itemOf(from + at))
 
