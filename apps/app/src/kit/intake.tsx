@@ -1,10 +1,12 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu"
-import { useState, type KeyboardEvent, type ReactNode } from "react"
+import { useId, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import type { Choice } from "../../../../packages/view/src/index"
 import { cx, Icon, type IconName } from "./icons"
 import { FOCUS_RING, Kbd, pressClass } from "./primitives"
 import { NOTICE_LOOK, noticeRole, type Notice } from "./refusal"
+
+export type Submits = { readonly kind: "ready" } | { readonly kind: "waits"; readonly words: string }
 
 export function Intake({
   title,
@@ -12,7 +14,7 @@ export function Intake({
   submitLabel,
   submitIcon,
   hint,
-  canSubmit,
+  submits,
   busy,
   notice,
   onSubmit,
@@ -23,7 +25,7 @@ export function Intake({
   readonly submitLabel: string
   readonly submitIcon: IconName
   readonly hint: string
-  readonly canSubmit: boolean
+  readonly submits: Submits
   readonly busy: boolean
   readonly notice: Notice | null
   readonly onSubmit: () => void
@@ -32,8 +34,9 @@ export function Intake({
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return
     event.preventDefault()
-    if (canSubmit && !busy) onSubmit()
+    if (submits.kind === "ready" && !busy) onSubmit()
   }
+  const waitsId = useId()
   const verb = busy ? `${submitLabel}…` : submitLabel
   return (
     <div role="dialog" aria-modal="true" aria-label={title} className="w-[420px] max-w-[calc(100vw-32px)] rounded-palette bg-surface p-[14px] shadow-pop" onKeyDown={onKeyDown}>
@@ -46,11 +49,17 @@ export function Intake({
           </div>
         )}
         <div className="flex items-center gap-2">
-          <span className="flex flex-1 items-center gap-1 text-meta text-faint">
-            <Kbd>⌘↵</Kbd> {hint}
-          </span>
+          {submits.kind === "waits" ? (
+            <span id={waitsId} className="flex-1 text-meta text-muted">
+              {submits.words}
+            </span>
+          ) : (
+            <span className="flex flex-1 items-center gap-1 text-meta text-faint">
+              <Kbd>⌘↵</Kbd> {hint}
+            </span>
+          )}
           {foot}
-          <button type="button" aria-busy={busy || undefined} disabled={!canSubmit || busy} className={pressClass("primary")} onClick={onSubmit}>
+          <button type="button" aria-busy={busy || undefined} aria-describedby={submits.kind === "waits" ? waitsId : undefined} disabled={submits.kind === "waits" || busy} className={pressClass("primary")} onClick={onSubmit}>
             <Icon name={submitIcon} size={14} />
             {verb}
           </button>

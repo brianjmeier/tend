@@ -4,7 +4,7 @@ import type { Picked, RoleId } from "../../../../packages/protocol/src/index"
 import type { Choice, Offered } from "../../../../packages/view/src/index"
 import { repositoryName, repositoryNeeded, type SpawnRepository } from "../../../../packages/view/src/repository"
 import { cx } from "../kit/icons"
-import { Intake, IntakeChoice, IntakeField, IntakeLine, IntakeOneLine, IntakeText } from "../kit/intake"
+import { Intake, IntakeChoice, type Submits, IntakeField, IntakeLine, IntakeOneLine, IntakeText } from "../kit/intake"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "../kit/use-overlay-focus"
 import { FOCUS_RING, LABELLED_PRESS, Press } from "../kit/primitives"
 import { ChosenRoute, OPENS_ON_ROUTE, pickedWords, RoutePicker, type PickerHost, type Picks, type RouteChoice } from "../kit/route-picker"
@@ -29,6 +29,13 @@ const choiceWords = (choice: RouteChoice | null, picks: Picks): string => {
 const choiceKind = (choice: RouteChoice | null, picks: Picks): string | null => (choice !== null && choice.kind === "picked" && picks.kind === "read" ? kindIn(picks.pickable.entries, choice.picked.program) : null)
 
 const routeOf = (choice: RouteChoice | null): Picked | null => (choice !== null && choice.kind === "picked" ? choice.picked : null)
+
+const listed = (missing: readonly string[]): string => (missing.length === 1 ? missing.join("") : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`)
+
+const startWaits = (missing: readonly { readonly words: string; readonly is: boolean }[]): Submits => {
+  const named = missing.filter((each) => each.is).map((each) => each.words)
+  return named.length === 0 ? { kind: "ready" } : { kind: "waits", words: `Start waits for ${listed(named)}.` }
+}
 
 function RepositoryAsked({ asked, given, onChoose }: { readonly asked: Extract<SpawnRepository, { readonly kind: "asks" }>; readonly given: string; readonly onChoose: () => void }) {
   return (
@@ -102,9 +109,14 @@ export function SpawnTendyDialog({
   const asking = role?.value ?? null
   const { picks, choice, choose: setChoice } = useRoutePicks(readPicks, asking, on)
   const repository: SpawnRepository = role === null ? { kind: "folder" } : repositoryOf(role.value)
-  const startable = role !== null && purpose !== "" && choice !== null && !repositoryNeeded(repository, given)
+  const submits = startWaits([
+    { words: "a role", is: role === null },
+    { words: "a program to run on", is: role !== null && choice === null },
+    { words: "a repository", is: repositoryNeeded(repository, given) },
+    { words: "what it is for", is: purpose === "" },
+  ])
   const start = async () => {
-    if (busy || role === null || !startable) return
+    if (busy || role === null || submits.kind === "waits") return
     setBusy(true)
     setNotice(null)
     const spawned = await onStart(role.value, name.trim() === "" ? null : name, purpose, on, routeOf(choice), repository.kind === "asks" ? given.trim() : null)
@@ -137,7 +149,7 @@ export function SpawnTendyDialog({
           submitLabel="Start"
           submitIcon="plus"
           hint="start"
-          canSubmit={startable}
+          submits={submits}
           busy={busy}
           notice={notice}
           onSubmit={() => void start()}
