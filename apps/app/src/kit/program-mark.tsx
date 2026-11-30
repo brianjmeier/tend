@@ -1,4 +1,5 @@
 import { Icon } from "./icons"
+import type { Picks } from "./route-picker"
 
 type Shape = { readonly d: string; readonly evenOdd: boolean }
 
@@ -16,6 +17,10 @@ type Named = { readonly name: string; readonly kind: string }
 export const kindIn = (entries: readonly Named[], program: string): string | null => entries.find((entry) => entry.name === program)?.kind ?? null
 
 export const shownIn = (entries: readonly { readonly name: string; readonly shown: string }[], program: string): string => entries.find((entry) => entry.name === program)?.shown ?? program
+
+export const READING_NAME = "Reading its name…"
+
+export const listedShown = (picks: Picks | undefined, program: string): string | null => (picks?.kind === "read" ? (picks.pickable.entries.find((entry) => entry.name === program)?.shown ?? null) : null)
 
 export function ProgramMark({ kind, size }: { readonly kind: string | null; readonly size: number }) {
   const mark = kind === null ? undefined : MARKS.get(kind)

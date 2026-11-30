@@ -5,7 +5,7 @@ import { ageOf } from "../../../../packages/view/src/age"
 import { kindCalledOf } from "../../../../packages/view/src/item-fields"
 import { programOffersOf, type ProgramOffer, type ProgramsRead } from "../../../../packages/view/src/set-up"
 import { cx, Icon } from "../kit/icons"
-import { ProgramMark } from "../kit/program-mark"
+import { listedShown, ProgramMark, READING_NAME } from "../kit/program-mark"
 import { Press, pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { failedLast, type Picks } from "../kit/route-picker"
@@ -36,10 +36,6 @@ const stateWords = (picks: Picks | undefined, name: string, now: number): { read
 
 const machineName = (place: Place, machine: string): string => place.machines.find((one) => one.value === machine)?.label ?? machine
 
-const READING_NAME = "Reading its name…"
-
-const shownOf = (picks: Picks | undefined, name: string): string | null => (picks?.kind === "read" ? (picks.pickable.entries.find((entry) => entry.name === name)?.shown ?? null) : null)
-
 type Save = (own: readonly Json[]) => Promise<Notice | null>
 
 function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { readonly item: ListItem; readonly at: number | null; readonly own: readonly Json[]; readonly place: Place; readonly picks: MachinePicks; readonly found: ReadonlyMap<string, ProgramsRead>; readonly now: number; readonly words: string | null; readonly save: Save }) {
@@ -50,7 +46,7 @@ function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { 
   const on = isRecord(item.value) && item.value.on === true
   const state = stateWords(picks.get(machine), name, now)
   const called = kindCalledOf(found.get(machine), kind)
-  const shown = shownOf(picks.get(machine), name)
+  const shown = listedShown(picks.get(machine), name)
   const written = async (next: readonly Json[]): Promise<void> => setNotice(await save(next))
   const changed = (change: { readonly [field: string]: Json }): void => {
     if (at !== null) void written(own.map((one, index) => (index === at && isRecord(one) ? { ...one, ...change } : one)))
