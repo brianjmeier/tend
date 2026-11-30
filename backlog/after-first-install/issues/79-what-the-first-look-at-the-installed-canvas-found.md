@@ -31,3 +31,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: items 1, 2 and 4 are built on `brian/night-qa19` and in review. Item 3 was not built: the daemon fills the time it sends with when the Tendy started; the fix is the daemon keeping when each Tendy's state last changed, with no new field on the wire. It goes into this lane's fix round.
 2026-11-29: built and reviewed on `brian/night-frame19`; nothing blocks. A short fix round is running (FD-R197).
 2026-11-29: the fix round on `brian/night-frame19` is done and rebased onto main; the whole suite is next.
+2026-11-29: items 1 to 4 are on main (538fadb59c) after a green whole suite: the empty-board sentence, follow under zoom, time in state, Start by keyboard. The saved turn gained `since`, so the phone build goes with the install that carries it. Items 7 and 9 follow with the focus-ring lane. Not yet looked at by eye.
