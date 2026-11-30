@@ -1438,7 +1438,8 @@ describe("the garden shell on the daemon's data", () => {
       const SKIPPED = "Skipped, every call a Tendy makes runs unchecked. Safety can be turned on later in Settings › Home and gardens."
       const safetyQuestion = () => body().findByRole("heading", { name: SAFETY_QUESTION })
       const WRITTEN = (input: unknown) => answered({ kind: "done", done: { written: (input as { readonly id: string }).id } })
-      const found = (adapter: string, path: string) => ({ kind: "found", adapter, called: adapter, path })
+      const CALLED: Readonly<Record<string, string>> = { "claude-code": "Claude Code", codex: "Codex", pi: "Pi" }
+      const found = (adapter: string, path: string) => ({ kind: "found", adapter, called: CALLED[adapter] ?? adapter, path })
       const missing = (adapter: string) => ({ kind: "missing", adapter, called: adapter })
       const programRows = () => [...document.querySelectorAll("[data-program]")].map((row) => [row.getAttribute("data-program"), row.textContent])
       const startedThen = async (client: ReturnType<typeof fakeClient>, data: Data) => {
@@ -1460,7 +1461,7 @@ describe("the garden shell on the daemon's data", () => {
         await startedThen(client, homeOn("local"))
         await waitFor(() => expect(document.querySelectorAll("[data-program]").length).toBe(4))
         expect([...document.querySelectorAll("[data-program]")].map(markBeside)).toEqual(FOUR_KINDS.map(markOf))
-        expect(body().getByRole("button", { name: "Add pi on this machine" })).toBeDefined()
+        expect(body().getByRole("button", { name: "Add Pi on this machine" })).toBeDefined()
       })
 
       test("on two machines when Home runs elsewhere, Home's first; one already listed says so, and a press adds another with what every entry has", async () => {
@@ -1470,7 +1471,7 @@ describe("the garden shell on the daemon's data", () => {
         await startedThen(client, { ...homeOn("devbox"), machines: TWO.machines })
         await waitFor(() => expect(programRows().map(([key]) => key)).toEqual(["devbox:claude-code", "local:pi"]))
         expect(within(document.querySelector('[data-program="devbox:claude-code"]') as HTMLElement).getByText("Added")).toBeDefined()
-        const add = body().getByRole("button", { name: "Add pi on this machine" })
+        const add = body().getByRole("button", { name: "Add Pi on this machine" })
         expect(add.querySelector("svg")).not.toBeNull()
         await act(async () => void fireEvent.click(add))
         await waitFor(() => expect(inputsOf(client.calls, "settings.write")).toEqual([{ tendy: "t-juniper", id: "programs", path: [], value: [...listed, { name: "pi", kind: "pi", machine: "local", executable: "/usr/local/bin/pi", on: true }] }]))
@@ -1564,7 +1565,7 @@ describe("the garden shell on the daemon's data", () => {
       test("a press, where Home keeps no fallback map, adds the program and then the map main that serves every role on it", async () => {
         const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([], []), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]), "settings.write": WRITTEN } })
         await startedThen(client, homeOn("local"))
-        await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Add claude-code on this machine" })))
+        await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Add Claude Code on this machine" })))
         await waitFor(() =>
           expect(inputsOf(client.calls, "settings.write")).toEqual([
             { tendy: "t-juniper", id: "programs", path: [], value: [ON] },
@@ -1576,7 +1577,7 @@ describe("the garden shell on the daemon's data", () => {
       test("a program listed while no fallback map is kept is offered again, and its press adds the map alone", async () => {
         const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([ON], []), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]), "settings.write": WRITTEN } })
         await startedThen(client, homeOn("local"))
-        await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Add claude-code on this machine" })))
+        await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Add Claude Code on this machine" })))
         await waitFor(() => expect(inputsOf(client.calls, "settings.write")).toEqual([{ tendy: "t-juniper", id: "models.ladders", path: [], value: mainOn("claude-code") }]))
       })
 
@@ -1585,7 +1586,7 @@ describe("the garden shell on the daemon's data", () => {
         const write = (input: unknown) => ((input as { readonly id: string }).id === "models.ladders" ? answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } }) : WRITTEN(input))
         const { client } = mounted({ stream: [ALONE], script: { ...NO_TRANSCRIPT, ...listedAre([], []), "machines.programs": () => answered([found("claude-code", "/usr/local/bin/claude")]), "settings.write": write } })
         await startedThen(client, homeOn("local"))
-        await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Add claude-code on this machine" })))
+        await act(async () => void fireEvent.click(await body().findByRole("button", { name: "Add Claude Code on this machine" })))
         expect((await body().findByRole("alert")).textContent).toBe(why)
       })
 

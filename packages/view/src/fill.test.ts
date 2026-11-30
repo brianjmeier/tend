@@ -873,7 +873,8 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
 
   describe("once Home is started, the programs found", () => {
     const home = (machine: string): Data => ({ ...fixture(), machines: [LOCAL, { kind: "connected", machine: "devbox" }], tendies: fixture().tendies.map((one) => (one.parent === null ? { ...one, machine } : one)) })
-    const found = (adapter: string, path: string): ProgramFound => ({ kind: "found", adapter, called: adapter, path })
+    const CALLED: Readonly<Record<string, string>> = { "claude-code": "Claude Code", codex: "Codex", pi: "Pi" }
+    const found = (adapter: string, path: string): ProgramFound => ({ kind: "found", adapter, called: CALLED[adapter] ?? adapter, path })
     const programsIn = (shown: SetUp): Extract<SetUp, { readonly kind: "programs" }> => {
       if (shown.kind !== "programs") throw new Error(`the page is on ${shown.kind}`)
       return shown
@@ -885,8 +886,8 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
       expect(setUpMachinesOf(home("local"), shown.home)).toEqual(["local"])
       expect([shown.question, shown.reading, shown.notes, shown.later]).toEqual(["Which programs should Tendies use?", false, [], "Programs can be added later in settings."])
       expect(shown.lines).toEqual([
-        { key: "local:claude-code", name: "claude-code", adapter: "claude-code", machine: "local", where: "this machine", path: "/usr/local/bin/claude", added: false, programs: [{ name: "claude-code", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }], ladders: laddersFor([], "claude-code") },
-        { key: "local:codex", name: "codex", adapter: "codex", machine: "local", where: "this machine", path: "/opt/bin/codex", added: false, programs: [{ name: "codex", kind: "codex", machine: "local", executable: "/opt/bin/codex", on: true }], ladders: laddersFor([], "codex") },
+        { key: "local:claude-code", name: "Claude Code", adapter: "claude-code", machine: "local", where: "this machine", path: "/usr/local/bin/claude", added: false, programs: [{ name: "claude-code", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }], ladders: laddersFor([], "claude-code") },
+        { key: "local:codex", name: "Codex", adapter: "codex", machine: "local", where: "this machine", path: "/opt/bin/codex", added: false, programs: [{ name: "codex", kind: "codex", machine: "local", executable: "/opt/bin/codex", on: true }], ladders: laddersFor([], "codex") },
       ])
     })
 
