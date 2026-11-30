@@ -12,8 +12,6 @@ import type { Rulings } from "./rulings"
 
 export const LANDABLE = "landable"
 
-export { PULL_REQUESTS }
-
 export const BAR_WORDS = "every gate and merge rule holds at this head: it may merge"
 
 export const atBar = (facts: PrFacts, rulings: Rulings, record: PrRecord): boolean =>

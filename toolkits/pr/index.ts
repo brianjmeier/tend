@@ -1,9 +1,10 @@
 import { defineTool, defineToolkit, fill, own } from "tend"
 
-import { landable, LANDABLE, PULL_REQUESTS } from "./bar"
+import { landable, LANDABLE } from "./bar"
 import { endClaims } from "./claims"
 import { endHoldings } from "./holder"
 import { BOT_NUDGE_SETTING } from "./landing"
+import { PULL_REQUESTS } from "./left"
 import { NUDGE_AFTER_SETTING } from "./nudge"
 import { orphans } from "./orphans"
 import { endReading, judgeOf, judgeTool, READ_SAYS, readerLife, READING_SKILL, readOf, unreadOf, unreadTool } from "./reading"
