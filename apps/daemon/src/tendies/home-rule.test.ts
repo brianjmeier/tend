@@ -24,6 +24,7 @@ type World = {
   readonly machines: readonly Machine[]
   readonly own: Machine | null
   readonly turn: Machine | null
+  readonly chose: Machine | null
   readonly here: Readonly<Record<Machine, HomeHere>>
   readonly epoch: Readonly<Record<Machine, number>>
   readonly content: Readonly<Record<Machine, readonly string[] | null>>
@@ -62,6 +63,7 @@ const startOf = (machines: readonly Machine[], own: Machine | null): World => ({
   machines,
   own,
   turn: null,
+  chose: null,
   here: { mac: { kind: "holds", generation: 0, seen: 0, mark: RESTING }, box: { kind: "none", seen: 0 }, pod: { kind: "none", seen: 0 } },
   epoch: { mac: 0, box: 0, pod: 0 },
   content: { mac: [], box: null, pod: null },
@@ -97,7 +99,8 @@ const applied = (world: World, at: Machine, stepped: Stepped, carried: readonly 
     return { kind: "silent", at, about: to, asking: send.asking, message: send.message, epoch: world.epoch[at] }
   })
   const turn = stepped.effect === "dropped" && world.turn === at ? null : world.turn
-  return { world: { ...world, turn, here: { ...world.here, [at]: stepped.here }, content: { ...world.content, [at]: content } }, sent }
+  const chose = stepped.told === "took" ? at : world.chose
+  return { world: { ...world, turn, chose, here: { ...world.here, [at]: stepped.here }, content: { ...world.content, [at]: content } }, sent }
 }
 
 const factsAt = (world: World, at: Machine, carried: Carried) => ({ turn: world.turn === at, carried })
@@ -156,7 +159,8 @@ export const moved = (world: World, move: Move): World => {
   if (move.kind === "down") return { ...world, link: { ...world.link, [move.far]: false }, queue: world.queue.map((item) => (linkOf(item) === move.far ? failed(item) : item)) }
   if (move.kind === "up") return (["mac", move.far] as const).reduce((was, machine) => stepAt(was, machine, { kind: "follow", linked: linkedIn(was, machine) }, []), { ...world, link: { ...world.link, [move.far]: true } })
   if (move.kind === "timer") return stepAt(world, move.at, { kind: "follow", linked: linkedIn(world, move.at) }, [])
-  if (move.kind === "stop" || move.kind === "keep" || move.kind === "leave") return stepAt(world, move.at, { kind: move.kind }, [])
+  if (move.kind === "stop") return stepAt(world, move.at, { kind: move.kind }, [])
+  if (move.kind === "keep" || move.kind === "leave") return stepAt({ ...world, chose: world.chose === move.at ? null : world.chose }, move.at, { kind: move.kind }, [])
   if (move.kind === "restart") return stepAt({ ...world, epoch: { ...world.epoch, [move.at]: world.epoch[move.at] + 1 } }, move.at, { kind: "follow", linked: linkedIn(world, move.at) }, [])
   return written(world, move.at, move.what)
 }
@@ -229,6 +233,8 @@ export const brokenIn = (world: World): string | null => {
   if (!holders(world).some((machine) => everyWrite(world, machine))) return "a write answered as done is in no Home"
   if (!backed(world)) return "a generation is seen that no machine holds or sends"
   if (world.turn !== null && !actsHome(world.here[world.turn])) return "a turn runs on a copy of Home that does not act"
+  if (world.chose !== null && !holdsHome(world.here[world.chose])) return "the copy the person was asked to leave or keep is dropped before the person chose"
+  if (world.chose !== null && world.machines.some((machine) => actsHome(world.here[machine]))) return "a copy of Home takes turns before the person chose where Home stays"
   if (!atRest(world)) return null
   const rest = settledOf(world)
   const resting = holders(rest)
@@ -311,6 +317,16 @@ const FINDING_TWO: readonly Move[] = [
   { kind: "deliver", index: 1 },
 ]
 
+const TOOK: readonly Move[] = [
+  { kind: "press", at: "mac", to: "box" },
+  { kind: "deliver", index: 0 },
+  { kind: "lose", index: 0 },
+  { kind: "deliver", index: 0 },
+  { kind: "stop", at: "mac" },
+  { kind: "deliver", index: 0 },
+  { kind: "deliver", index: 0 },
+]
+
 const THIRD_MACHINE: readonly Move[] = [
   { kind: "press", at: "mac", to: "box" },
   { kind: "deliver", index: 0 },
@@ -331,6 +347,11 @@ test("the order of the second review's finding 2, a new move while the far machi
 
 test("the third review's order, a move to box whose answer is lost, kept where it runs, then a move to pod, keeps one Home at every step and at rest", () => {
   const order: readonly Move[] = [...THIRD_MACHINE, { kind: "press", at: "mac", to: "pod" }, { kind: "deliver", index: 0 }, { kind: "deliver", index: 0 }, { kind: "deliver", index: 0 }, { kind: "deliver", index: 0 }]
+  expect(replayed(order).filter((why) => why !== null)).toEqual([])
+})
+
+test("after a stop is answered that box took Home, the slow timer and the link coming back change nothing until the person chooses", () => {
+  const order: readonly Move[] = [...TOOK, { kind: "timer", at: "mac" }, { kind: "deliver", index: 0 }, { kind: "deliver", index: 0 }, { kind: "down", far: "box" }, { kind: "up", far: "box" }, { kind: "deliver", index: 0 }, { kind: "deliver", index: 0 }, { kind: "deliver", index: 0 }, { kind: "deliver", index: 0 }]
   expect(replayed(order).filter((why) => why !== null)).toEqual([])
 })
 
@@ -371,6 +392,8 @@ searchedFromEach("on two machines from the start to depth 7", ["mac", "box"], { 
 searchedFromEach("on three machines from the start to depth 6", MACHINES, { own: null, depth: 6, writes: 1, presses: 2, faults: 1, families: EVERY }, 2)
 
 searched("after the third review's move to box, its lost answer and the keep", { machines: MACHINES, own: null, depth: 5, writes: 1, presses: 2, faults: 1, families: EVERY, first: THIRD_MACHINE })
+
+searched("after a stop answered that box took Home", { machines: MACHINES, own: null, depth: 5, writes: 1, presses: 2, faults: 1, families: EVERY, first: TOOK })
 
 searched("after the first five events of finding 1", { machines: ["mac", "box"], own: null, depth: 6, writes: 1, presses: 2, faults: 0, families: EVERY, first: FINDING_ONE.slice(0, 5) })
 

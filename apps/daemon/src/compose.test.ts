@@ -59,7 +59,7 @@ import { cutOffWords } from "./machines/applied"
 import { notWritten } from "./machines/route"
 import { PLANT_NAMES } from "./tendies/names"
 import { skillDescription } from "../../../packages/tend/src/role"
-import { FAR_HOME, homeUnreadWords, MOVE_AGAIN_MS } from "./tendies/home-move"
+import { FAR_HOME, FAR_HOME_BACK, homeUnreadWords, MOVE_AGAIN_MS } from "./tendies/home-move"
 
 
 const BOARD_KIT = resolve(import.meta.dir, "../../../toolkits/board/index.ts")
@@ -2666,6 +2666,8 @@ type Severable = Pair & {
   older(on: boolean): void
   holdListings(): void
   letListingsGo(): void
+  holdCallBacks(): void
+  letCallBacksGo(): void
   restartHome(): Promise<Daemon>
   restartFar(): Promise<Daemon>
 }
@@ -2694,7 +2696,9 @@ const listingsLetGo = (holding: ListingsHeld): void => {
   for (const go of holding.waiting.splice(0)) go()
 }
 
-const listingHeldIn = (channel: Channel, holding: ListingsHeld): Channel => {
+const CALL_BACK_ASKED = `"procedure":"${FAR_HOME_BACK}"`
+
+const listingHeldIn = (channel: Channel, holding: ListingsHeld, asked: string = LISTING_ASKED): Channel => {
   const decoder = new TextDecoder()
   const encoder = new TextEncoder()
   let partial = ""
@@ -2706,7 +2710,7 @@ const listingHeldIn = (channel: Channel, holding: ListingsHeld): Channel => {
         partial = lines.pop() ?? ""
         for (const line of lines) {
           const whole = encoder.encode(`${line}\n`)
-          if (holding.held && line.includes(LISTING_ASKED)) holding.waiting.push(() => { try { onward.enqueue(whole) } catch { return } })
+          if (holding.held && line.includes(asked)) holding.waiting.push(() => { try { onward.enqueue(whole) } catch { return } })
           else onward.enqueue(whole)
         }
       },
@@ -2745,6 +2749,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
   let stalled = false
   let older = false
   const holding = listingsHeld()
+  const callBacks = listingsHeld()
   const clock = leapingClock()
   const lanes = new Set<Channel>()
   const heardUnlessStalled = (channel: Channel): Channel => ({ outgoing: channel.outgoing, incoming: channel.incoming.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform: (bytes, onward) => { if (!stalled) onward.enqueue(bytes) } })) })
@@ -2755,7 +2760,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
       const opened = await socketPipe(installUnder(farUnder).linkSocket).open(machine, lane, signal)
       if (opened.kind !== "opened") return opened
       lanes.add(opened.channel)
-      return { kind: "opened", channel: olderIn(listingHeldIn(heardUnlessStalled(opened.channel), holding), () => older) }
+      return { kind: "opened", channel: olderIn(listingHeldIn(listingHeldIn(heardUnlessStalled(opened.channel), holding), callBacks, CALL_BACK_ASKED), () => older) }
     },
     run: async (_machine, script) => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
@@ -2819,6 +2824,10 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
       holding.held = true
     },
     letListingsGo: () => listingsLetGo(holding),
+    holdCallBacks: () => {
+      callBacks.held = true
+    },
+    letCallBacksGo: () => listingsLetGo(callBacks),
     restartHome: async () => {
       await home.stop()
       home = await socketOf(await composedWith(code, build, repoOf, told, homeUnder, reports, clock), homeUnder)
@@ -5494,6 +5503,68 @@ export default defineToolkit({
       const roots = await homeOnly(took, took.home, "devbox")
       await took.stop()
       expect([refusalOfBody(stoppedTook), roots]).toEqual([["invalid", "Home is not moving: it runs on devbox, so there is nothing to stop."], [[[root, "devbox"]], [[root, "devbox"]]]])
+    })
+  })
+
+  const tookBeforeTheStop = async (pair: Severable, root: TendyId, failing: (on: boolean) => void): Promise<Json> => {
+    pair.stall()
+    const pressing = rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" }).catch(() => null)
+    await until(async () => (await holdsHome(pair.far(), root))[0], (held) => held === true)
+    failing(true)
+    pair.holdCallBacks()
+    await leapedUntil(pair.clock, () => linkKind(pair.home), (kind) => kind !== "connected")
+    await pressing
+    pair.mend()
+    await leapedUntil(pair.clock, () => linkKind(pair.home), (kind) => kind === "connected")
+    const answer = await stopped(pair.home, "ask")
+    failing(false)
+    pair.letCallBacksGo()
+    return answer
+  }
+
+  const homeState = async (daemon: Daemon, root: TendyId): Promise<unknown> => (await linesOf(daemon)).find((one) => one.id === root)?.state ?? null
+
+  const CHOOSES = { kind: "chooses", to: "devbox" }
+
+  test("a stop answered that devbox took Home waits for the person: the slow timer and the link cut and back move nothing, and after both daemons restart it still waits; Leave then ends the move with Home on devbox alone", async () => {
+    await readsFailingIn(async (failing) => {
+      const pair = await rootPair()
+      const root = await homeOf(pair.home)
+      await rootSpoken(pair, root)
+      await homeIdle(pair.home, root)
+      const took = await tookBeforeTheStop(pair, root, failing)
+      pair.clock.leap(MOVE_AGAIN_MS)
+      await leapedFor(pair.clock, 3 * LEAP_MS)
+      const afterTimer = await homeState(pair.home, root)
+      await pair.cut()
+      pair.mend()
+      await leapedUntil(pair.clock, () => linkKind(pair.home), (kind) => kind === "connected")
+      await leapedFor(pair.clock, 3 * LEAP_MS)
+      const afterLink = await homeState(pair.home, root)
+      await pair.restartFar()
+      const home = await pair.restartHome()
+      await leapedUntil(pair.clock, () => linkKind(home), (kind) => kind === "connected")
+      const afterRestart = await homeState(home, root)
+      const left = await stopped(home, "leave")
+      const roots = await homeOnly(pair, home, "devbox")
+      await pair.stop()
+      expect([took, afterTimer, afterLink, afterRestart]).toEqual([{ kind: "done", done: { took: "devbox" } }, CHOOSES, CHOOSES, CHOOSES])
+      expect([left, roots]).toEqual([{ kind: "done", done: { moved: "devbox" } }, [[[root, "devbox"]], [[root, "devbox"]]]])
+    })
+  })
+
+  test("a stop answered that devbox took Home, then Keep Home where it was: devbox drops its copy once heard, and Home runs where it was alone", async () => {
+    await readsFailingIn(async (failing) => {
+      const pair = await rootPair()
+      const root = await homeOf(pair.home)
+      await rootSpoken(pair, root)
+      await homeIdle(pair.home, root)
+      const took = await tookBeforeTheStop(pair, root, failing)
+      const kept = await stopped(pair.home, "keep")
+      const roots = await homeOnly(pair, pair.home, "local")
+      const held = [await holdsHome(pair.home, root), await holdsHome(pair.far(), root)]
+      await pair.stop()
+      expect([took, kept, roots, held]).toEqual([{ kind: "done", done: { took: "devbox" } }, { kind: "done", done: { kept: "devbox" } }, [[[root, "local"]], [[root, "local"]]], [[true, false], [false, false]]])
     })
   })
 
