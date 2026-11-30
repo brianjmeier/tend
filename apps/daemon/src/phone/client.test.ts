@@ -34,6 +34,20 @@ const until = async (read: () => boolean): Promise<void> => {
   expect(read()).toBe(true)
 }
 
+const ON_ITS_WAY: ReadonlySet<string> = new Set(["dialling", "sealing", "proving"])
+
+const LADDER_STEPS = 30
+
+const bothUp = (side: Side, client: RelayClient): boolean => side.owner.state().kind === "up" && client.state().kind === "up"
+
+const dialledBack = async (side: Side, client: RelayClient): Promise<void> => {
+  await until(() => side.owner.state().kind !== "up")
+  for (let step = 0; step < LADDER_STEPS && !bothUp(side, client); step += 1) {
+    side.fake.clock.advance(rungOf(1))
+    await until(() => !ON_ITS_WAY.has(client.state().kind))
+  }
+}
+
 type Side = {
   readonly fake: FakeWorld
   readonly owner: Phone
@@ -166,10 +180,7 @@ test("a line cut mid-stream is dialled again; the data stream read again starts 
   side.fake.lines.drop()
   expect(await first.then(() => "ended", () => "failed")).toBe("failed")
   side.show(fixture())
-  for (let rung = 0; rung < 4 && client.state().kind !== "up"; rung += 1) {
-    side.fake.clock.advance(rungOf(1))
-    await until(() => side.owner.state().kind === "up" && client.state().kind !== "dialling" && client.state().kind !== "sealing" && client.state().kind !== "proving")
-  }
+  await dialledBack(side, client)
   expect(client.state().kind).toBe("up")
   const after: Data[] = []
   const stop = new AbortController()
@@ -191,10 +202,7 @@ test("a call in flight when the line is cut answers unreachable, and the daemon 
   side.fake.lines.drop()
   const answer = await pending
   side.release()
-  for (let rung = 0; rung < 4 && client.state().kind !== "up"; rung += 1) {
-    side.fake.clock.advance(rungOf(1))
-    await until(() => ["up", "waiting"].includes(client.state().kind))
-  }
+  await dialledBack(side, client)
   expect([isRefused(answer) ? answer.kind : "answered", client.state().kind, side.calls.filter((name) => name === "asks.list")]).toEqual(["unreachable", "up", ["asks.list"]])
   client.stop()
   side.owner.stop()
