@@ -114,7 +114,7 @@ type Letter = { readonly from: Hand; readonly key: string; readonly body: string
 
 type State =
   | { readonly kind: "open" }
-  | { readonly kind: "answered"; readonly at: At; readonly values: readonly string[]; readonly typed: readonly string[]; readonly order: number; readonly letter: Letter }
+  | { readonly kind: "answered"; readonly at: At; readonly values: readonly string[]; readonly typed: readonly string[]; readonly replies: readonly KeptReply[]; readonly order: number; readonly letter: Letter }
   | { readonly kind: "withdrawn"; readonly at: At; readonly why: string; readonly order: number }
   | { readonly kind: "closed"; readonly at: At; readonly why: string; readonly closer: string; readonly order: number; readonly letter: Letter }
   | { readonly kind: "ended"; readonly at: At; readonly order: number }
@@ -132,7 +132,7 @@ const letterCodec = struct<Letter>({ from: handCodec, key: text, body: text, han
 
 const stateCodec = union<State>({
   open: {},
-  answered: { at: atCodec, values: list(text), typed: list(text), order: whole, letter: letterCodec },
+  answered: { at: atCodec, values: list(text), typed: list(text), replies: list(keptReply), order: whole, letter: letterCodec },
   withdrawn: { at: atCodec, why: text, order: whole },
   closed: { at: atCodec, why: text, closer: text, order: whole, letter: letterCodec },
   ended: { at: atCodec, order: whole },
@@ -141,9 +141,27 @@ const stateCodec = union<State>({
   settled: { at: atCodec, why: text, order: whole },
 })
 
-const answeredBefore = filledSince({ typed: [] }, stateCodec)
+const answeredBefore = filledSince({ typed: [], replies: [] }, stateCodec)
 
-const keptState: Decoder<State> = { decode: (value, where, refuse) => (isRecord(value) && value.kind === "answered" ? answeredBefore : stateCodec).decode(value, where, refuse) }
+const replyBefore = (value: string, typed: readonly string[]): KeptReply => {
+  if (value === KEPT_FROM_YOU) return { kind: "withheld" }
+  if (value !== IN_THEIR_WORDS) return { kind: "picked", labels: [value] }
+  const [words] = typed
+  return words === undefined ? { kind: "picked", labels: [] } : { kind: "words", words }
+}
+
+const repliesBefore = (values: readonly string[], typed: readonly string[]): readonly KeptReply[] =>
+  values.map((value, at) => replyBefore(value, typed.slice(values.slice(0, at).filter((one) => one === IN_THEIR_WORDS).length)))
+
+const withRepliesBefore = (state: State): State => (state.kind === "answered" ? { ...state, replies: repliesBefore(state.values, state.typed) } : state)
+
+const keptState: Decoder<State> = {
+  decode: (value, where, refuse) => {
+    if (!isRecord(value) || value.kind !== "answered") return stateCodec.decode(value, where, refuse)
+    const read = answeredBefore.decode(value, where, refuse)
+    return Object.hasOwn(value, "replies") ? read : withRepliesBefore(read)
+  },
+}
 
 const partCodec = filledSince({ raisedBy: "code" }, struct<Part>({ n: whole, asker: text, ask: filledSince({ argument: { kind: "none" } }, askCodec), raisedBy: words<RaisedBy>(["itself", "code"]), programId: nullable(text), state: keptState }))
 
@@ -156,6 +174,9 @@ const keyOf = (id: AskId): PartKey => {
   if (typeof key !== "string") throw new Error(`${id} cannot be kept on the state document`)
   return key
 }
+
+const answeredOf = (part: Part): readonly (AnsweredAsk & { readonly order: number })[] =>
+  part.state.kind === "answered" || part.state.kind === "handed" ? [{ ask: part.ask, at: part.state.at, replies: part.state.replies, order: part.state.order }] : []
 
 const orderOf = (part: Part): number => (part.state.kind === "open" ? 0 : part.state.order)
 
@@ -501,7 +522,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (held !== null) return { kind: "refused", refusal: held }
       const now = nowAt(world.clock)
       const letter: Letter = { from: TEND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, values), handed: false }
-      send(await settle(seen, { kind: "answered", at: now, values, typed, order: nextOrder(), letter }))
+      send(await settle(seen, { kind: "answered", at: now, values, typed, replies: keptOf(seen.ask, given.replies), order: nextOrder(), letter }))
       return { kind: "answered", answered: { ask: seen.ask.id, by: "person", at: now, replies: given.replies, undoUntil: now } }
     })
 
@@ -623,7 +644,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       withdraw,
       close,
       open: () => openParts().map((part) => part.ask),
-      answered: () => [],
+      answered: () => [...parts.values()].flatMap(answeredOf).sort((a, b) => b.order - a.order).map(({ order: _order, ...one }) => one),
       belongsTo: (id) => parts.get(id)?.ask.from ?? null,
       kept: (id) => {
         const part = parts.get(id)
