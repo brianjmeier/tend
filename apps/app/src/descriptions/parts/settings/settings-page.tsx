@@ -306,6 +306,7 @@ function EverySetting({
   const homePlace = placeOf(chosenAt(home), HOME_NAME, homePicks, keptIn(home, HOME_MACHINE_WORDS), SECRETS_HERE, LINKING_NONE)
   const thisMachine = machines.find((machine) => machine.value === here) ?? null
   const everyMachine = thisMachine === null ? linked : [thisMachine, ...linked]
+  const homeHere = (here === null ? UNHEARD : (daemons.get(here) ?? UNHEARD)).home
   const drawnOf = (kind: TabKind): ReactNode => {
     if (kind === "appearance")
       return (
@@ -338,6 +339,11 @@ function EverySetting({
               Health of every machine
             </Press>
           </p>
+          {here === null || homeHere.kind !== "elsewhere" ? null : (
+            <Group name={HOME_NAME}>
+              <MoveHome call={call} machine={here} name={THIS_MACHINE} home={homeHere} />
+            </Group>
+          )}
           <MachineSettings call={call} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere)} />
           {linked.map((machine) => (
             <LinkedMachine key={machine.value} call={call} links={links} ours={ours} machine={machine} place={linkedPlace(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
