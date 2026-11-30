@@ -8,6 +8,8 @@ import { answered, failed, fakeClient } from "../../../../packages/client/src/fa
 import { MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, SettingId, TendyId, type Json, type ListedSetting, type McpProxyServer } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
+import { WordsContext, type Words } from "../transcript/markdown"
+import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { LANDED_LABEL } from "./mcp-proxy"
@@ -73,12 +75,14 @@ const MANY = Array.from({ length: 20 }, (_, at) => ({ name: `shelf_${String(at).
 
 const NOTES: McpProxyServer = { name: "notes", url: "https://notes.example/mcp", pinned: [] }
 
+const settingsOf = (client: ReturnType<typeof daemon>["client"]) => (
+  <TimersContext.Provider value={manualClock(0)}>
+    <SettingsPage title="Settings" first="machine" onShown={() => {}} call={client.call} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "mac", label: "This machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
+  </TimersContext.Provider>
+)
+
 const opened = async (client: ReturnType<typeof daemon>["client"]) => {
-  const view = await act(async () => renderOnTheMac(
-      <TimersContext.Provider value={manualClock(0)}>
-        <SettingsPage title="Settings" first="machine" onShown={() => {}} call={client.call} here="mac" home={HOME} gardens={[]} appearance={RESTING_APPEARANCE} heard={null} secrets={{ given: "given", notGiven: "not given" }} machines={[{ value: "mac", label: "This machine" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
-      </TimersContext.Provider>,
-    ))
+  const view = await act(async () => renderOnTheMac(settingsOf(client)))
   return view
 }
 
@@ -99,6 +103,17 @@ describe("MCP servers in this machine's settings", () => {
     await opened(shown.client)
     await waitFor(() => expect(serverRow("boards")).not.toBeNull())
     expect([within(serverRow("boards")).getByText("https://boards.example/mcp").className.includes("truncate"), within(serverRow("boards")).queryByText("pinned list_boards, open_board") !== null, serverRow("notes").textContent?.includes("pinned")]).toEqual([false, true, false])
+  })
+
+  test("a server's Open the sign-in page hands the page to the person's browser by the app's own way out, and the window itself follows no link", async () => {
+    const handed: string[] = []
+    const words: Words = { open: (href) => void handed.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
+    const shown = daemon([NOTES], "answers")
+    await act(async () => renderOnTheMac(<WordsContext.Provider value={words}>{settingsOf(shown.client)}</WordsContext.Provider>))
+    await waitFor(() => expect(serverRow("notes")).not.toBeNull())
+    await press(within(serverRow("notes")).getByRole("button", { name: "Sign in" }))
+    const followed = fireEvent.click(await within(serverRow("notes")).findByRole("link", { name: /Open the sign-in page/ }))
+    expect([handed, followed]).toEqual([["https://notes.example.test/authorize?state=s-1"], false])
   })
 
   test("a server says whether it is signed in, and its Sign in press takes the address the sign-in landed on, asked of the machine named", async () => {

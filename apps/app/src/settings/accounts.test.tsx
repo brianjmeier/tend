@@ -9,9 +9,18 @@ import { TEST_VIEWER } from "../../test-support/picker"
 import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
 import { manualClock, type ManualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
+import { WordsContext, type Words } from "../transcript/markdown"
+import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 import { AccountsSection, type AccountCalls } from "../descriptions/parts/settings/accounts"
 
-afterEach(cleanup)
+const handed: string[] = []
+
+const WORDS: Words = { open: (href) => void handed.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
+
+afterEach(() => {
+  cleanup()
+  handed.length = 0
+})
 
 const NOW = Date.parse("2026-01-05T09:00:00.000Z")
 
@@ -117,9 +126,11 @@ const shown = (calls: AccountCalls) => shownOn(calls, manualClock(0))
 const shownOn = async (calls: AccountCalls, clock: ManualClock) => {
   const view = await act(async () =>
     render(
-      <TimersContext.Provider value={clock}>
-        <AccountsSection calls={calls} machine="devbox" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />
-      </TimersContext.Provider>,
+      <WordsContext.Provider value={WORDS}>
+        <TimersContext.Provider value={clock}>
+          <AccountsSection calls={calls} machine="devbox" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />
+        </TimersContext.Provider>
+      </WordsContext.Provider>,
     ),
   )
   await waitFor(() => expect(document.querySelector("[data-account-program]")).not.toBeNull())
@@ -315,6 +326,14 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     expect(signInPress("claude-code", "night")?.querySelector("svg")).not.toBeNull()
   })
 
+  test("Open the sign-in page hands the page to the person's browser by the app's own way out, and the window itself follows no link", async () => {
+    const fake = kept(SIGNING_IN, { started: pageCode({ kind: "asked" }), finish: (_code, change) => signedInNow(change, CLAUDE, "night"), status: () => ({ kind: "waiting" }) })
+    await shown(fake.calls)
+    await press(signInPress("claude-code", "night")!)
+    const followed = fireEvent.click(within(rowOf("claude-code", "night")).getByRole("link", { name: "Open the sign-in page" }))
+    expect([handed, followed]).toEqual([[PAGE], false])
+  })
+
   test("Sign in gives the page to open and a field for the code it shows; Finish signing in sends it, and the row reads signed in without a reload", async () => {
     const fake = kept(SIGNING_IN, { started: pageCode({ kind: "asked" }), finish: (_code, change) => signedInNow(change, CLAUDE, "night"), status: () => ({ kind: "waiting" }) })
     await shown(fake.calls)
@@ -427,9 +446,11 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     const fake = kept(SIGNING_IN, { ...NO_SIGN_IN, started: () => ({ key: "k-1", page: { kind: "onItsMachine", url: "http://127.0.0.1:54545/callback", said: [] }, code: { kind: "asked" } }), status: () => ({ kind: "waiting" }) })
     await act(async () =>
       render(
-        <TimersContext.Provider value={manualClock(0)}>
-          <AccountsSection calls={fake.calls} machine="devbox" where={{ kind: "here" }} now={NOW} viewer={TEST_VIEWER} />
-        </TimersContext.Provider>,
+        <WordsContext.Provider value={WORDS}>
+          <TimersContext.Provider value={manualClock(0)}>
+            <AccountsSection calls={fake.calls} machine="devbox" where={{ kind: "here" }} now={NOW} viewer={TEST_VIEWER} />
+          </TimersContext.Provider>
+        </WordsContext.Provider>,
       ),
     )
     await waitFor(() => expect(document.querySelector("[data-account-program]")).not.toBeNull())
