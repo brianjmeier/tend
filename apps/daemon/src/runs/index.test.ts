@@ -158,6 +158,25 @@ describe("runs", () => {
     await runtime.dispose()
   })
 
+  test("a Tendy's first words name each skill other than `role` with its description, and a role that holds none of its program's own tools reads them in full and no line naming them", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const holding = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, holdsNone: true }, fake.world)
+    const { runtime, kept, answers } = listing(fake.world, [holding], [fakeEntry(holding, HERE)], true)
+    const roleless = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, fake.world)
+    const other = composed(fake.world, roleless, true)
+    answers.set(BUILDER, "none")
+    const role = { name: SkillName.spelled("role"), body: "---\nname: role\ndescription: \"What a Reader is for.\"\n---\n\nYou are a Reader." }
+    const reading = { name: SkillName.spelled("reading"), body: "---\nname: reading\ndescription: \"How to read.\"\n---\n\nRead only the lines you are asked about." }
+    const handed = { name: SkillName.spelled("handing-in"), body: "---\nname: handing-in\ndescription: \"How to hand work in.\"\n---\n\nHand it in." }
+    await kept.launch({ tendy: BUILDER, tools: ["files.give"], worktree: null, skills: [role, reading, handed], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new" })
+    await kept.launch({ tendy: OTHER, tools: ["files.give"], worktree: null, skills: [role, reading, handed], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new" })
+    await other.kept.launch({ tendy: BUILDER, tools: ["files.give"], worktree: null, skills: [reading], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new" })
+    const [none, all, alone] = [...holding.launches(), ...roleless.launches()].map((plan) => plan.guidance.items.join("\n\n"))
+    expect([none!.includes("`reading`: How to read."), all!.includes("`reading`: How to read. `handing-in`: How to hand work in."), all!.includes("`role`: What"), alone!.includes("`reading`: How to read.")]).toEqual([false, true, false, true])
+    await runtime.dispose()
+    await other.runtime.dispose()
+  })
+
   test("a reopen and a move build their plan from what the launch was built from: its role's answer, its skills and its guidance are the launch's", async () => {
     const fake = fakeWorld(FAKE_START)
     const inner = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, holdsNone: true }, fake.world)
