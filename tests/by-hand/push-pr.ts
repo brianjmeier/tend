@@ -151,6 +151,7 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>, toke
     setting: (_tend, id) => settings.get(id) ?? null,
     items: () => [],
     roster: () => ({ entries: [entry] }),
+    startable: () => [],
     covered: absent("covered"),
     told: absent("told"),
     refused: absent("refused"),

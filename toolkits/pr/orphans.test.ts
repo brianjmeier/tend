@@ -146,7 +146,7 @@ describe("the look for an open pull request nobody holds", () => {
     await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     await look(g, [owing()])
     await look(g, [owing()])
-    expect([fixers(g), toHome(g)]).toEqual([[], [unstartedWords(ONE, CI_OWED, "no role is called fixer")]])
+    expect([fixers(g), toHome(g)]).toEqual([[], [unstartedWords(ONE, CI_OWED, "no role is called fixer: you can start builder or gardener")]])
   })
 
   test("a pull request opened by the person is held by nobody from the start: one Fixer, and no more on later looks", async () => {

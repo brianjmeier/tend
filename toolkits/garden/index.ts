@@ -1,4 +1,6 @@
-import { actsFor, closest, defineToolkit, done, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type Tend, type TendyId } from "tend"
+import { actsFor, closest, defineToolkit, done, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type RosterEntry, type Tend, type TendyId } from "tend"
+
+import { WORDS } from "./words"
 
 type Own = { readonly id: TendyId; readonly name: string }
 
@@ -31,6 +33,38 @@ const LIVE = "Tendies one level down in your garden"
 
 const ENDED = "ended Tendies one level down in your garden"
 
+const oneOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`)
+
+const KEYS = WORDS.map((one) => one.word)
+
+const runsOnWords = (entry: RosterEntry): string => {
+  if (entry.runsOn === null) return "Tend has not yet recorded what you run on."
+  const model = entry.runsOn.model === null ? "" : ` with the model ${entry.runsOn.model}`
+  const effort = entry.runsOn.effort === null ? "" : ` at the effort ${entry.runsOn.effort}`
+  return `You run on ${entry.runsOn.program}${model}${effort}.`
+}
+
+const standsWords = (tend: Tend, entry: RosterEntry): string => {
+  const roster = tend.roster()
+  const above = gardensAbove(roster, entry.id).map((id) => getTendy(roster, id)?.name ?? id)
+  if (entry.parent === null) return "You head Home, the garden every other grows in. Nobody is above you."
+  return `You stand in ${above[0]}'s garden. Above you, nearest first: ${above.join(", ")}.`
+}
+
+const youWords = (tend: Tend): Answer => {
+  const own = getTendy(tend.roster(), actsFor(tend.caller))
+  if (own === null) return refused("denied", "only a Tendy on the roster stands somewhere: you are not one")
+  const works = own.worktree === null ? "You work in a folder of your own, not a worktree of a repository." : `You work in ${own.worktree}.`
+  return done("about", [`You are ${own.name} (${own.id}), a Tendy wearing the role ${own.role}.`, standsWords(tend, own), `You can start these roles: ${oneOf(tend.startable())}.`, `You run on the machine ${own.machine}.`, works, runsOnWords(own)].join("\n"))
+}
+
+const about = (tend: Tend, word: string): Answer => {
+  const asked = word.trim().toLowerCase()
+  if (asked === "you") return youWords(tend)
+  const found = WORDS.find((one) => one.word.toLowerCase() === asked)
+  return found === undefined ? refused({ kind: "unknown", closest: closest(word.trim(), KEYS) }, `Tend has no word ${word.trim()}: the words are ${KEYS.join(", ")}, and you`) : done("about", found.says)
+}
+
 const onPicked = (picked: Picked, act: (id: TendyId) => Promise<Answer>): Promise<Answer> => (picked.kind === "picked" ? act(picked.id) : Promise.resolve(picked.answer))
 
 export default defineToolkit({
@@ -39,8 +73,14 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
+    about: {
+      says: `Explains one word of Tend in a few sentences you can act on: what it is, which tool does what with it, and what only the person can do. The words: ${KEYS.join(", ")}. Pass "you" for where you stand: your name and role, the garden you stand in and those above it, the roles you can start, and what else Tend knows of your place. A word that is not one of these answers with the list.`,
+      input: { word: "string" },
+      onlyReads: true,
+      call: async (tend, input) => about(tend, input.word),
+    },
     start: {
-      says: "Starts a Tendy wearing the role named, with the brief you give it, in the place you choose. inside starts it in your own garden: it works for you alone. beside starts it next to you in the garden you stand in: it is a peer on the same project.",
+      says: "Starts a Tendy wearing the role named, with the brief you write: what the work is for, and any words of the person quoted exactly and marked as theirs. Start one for each piece of work that should be seen as its own, never your program's own subagents, whose work runs where nobody sees it. inside starts it in your own garden: it works for you alone. beside starts it next to you in the garden you stand in: a peer on the same project. You are not woken when it finishes: its state and the result it leaves show in `garden.peers`.",
       input: { role: "string", brief: "string", place: "string" },
       onlyReads: false,
       call: async (tend, input) => {
@@ -68,7 +108,7 @@ export default defineToolkit({
       },
     },
     peers: {
-      says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state and result, the last result it left (its id, outcome, words and when) or null.",
+      says: "You, the Tendies beside you in your garden and those below you: each one's id, name, role, parent, state and result, the last result it left (its id, outcome, words and when) or null. The person sees this on the board: do not repeat it to them.",
       input: {},
       onlyReads: true,
       call: async (tend) =>

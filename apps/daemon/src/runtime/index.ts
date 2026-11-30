@@ -560,6 +560,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     setting: (tend, id) => setting(tend.caller.garden, id),
     items: (tend, id) => items(tend.caller.garden, id),
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),
+    startable: () => registry().roles().filter((info) => info.pickable).map((info) => info.id),
     covered: (tend) => coveredFor(lookup.now(), tend.caller),
     told: (tendy) => told(tendy),
     refused: (tend) => refusedSeen(judged.refusals(), seenBy(lookup.now(), tend.caller.who)),

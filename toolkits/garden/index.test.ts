@@ -4,11 +4,12 @@ import { defineRole, done, refused, type Answer, type Json, type RoleId, type Te
 import { contract, garden as planting } from "tend/testing"
 
 import gardenToolkit from "./index"
+import { WORDS } from "./words"
 
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const ALL = ["garden.start", "garden.startOnce", "garden.fork", "garden.peers", "garden.end", "garden.rename", "garden.changeRole", "garden.archived", "garden.proposeDeletion"]
+const ALL = ["garden.about", "garden.start", "garden.startOnce", "garden.fork", "garden.peers", "garden.end", "garden.rename", "garden.changeRole", "garden.archived", "garden.proposeDeletion"]
 
 const planted = () => planting({ toolkits: [gardenToolkit], roles: [role("builder", []), role("helper", []), role("bare", [])] })
 
@@ -25,14 +26,53 @@ const tendyOf = (tend: Tend): TendyId => {
 const startedOf = (answer: Answer): TendyId => (answer.kind === "done" ? (answer.done.started as TendyId) : ("" as TendyId))
 
 describe("a base toolkit", () => {
-  test("a role that picks nothing holds all nine of its tools, the three that moved among them, and one that picks garden.start does not load", () => {
+  test("a role that picks nothing holds all ten of its tools, the three that moved among them, and one that picks garden.start does not load", () => {
     expect([...(planted().role("bare" as RoleId)?.tools ?? [])].sort()).toEqual([...ALL].sort() as never)
     expect(() => planting({ toolkits: [gardenToolkit], roles: [role("prober", ["garden.start"])] })).toThrow("prober picks garden.start, and garden is a base toolkit: every role holds all of it without picking it")
   })
 
-  test("its tools are start, startOnce, fork, peers, end, rename, changeRole, archived and proposeDeletion, and only peers and archived only read", () => {
+  test("its tools are about, start, startOnce, fork, peers, end, rename, changeRole, archived and proposeDeletion, and only about, peers and archived only read", () => {
     const reads = Object.entries(gardenToolkit.tools).filter(([, tool]) => tool.onlyReads).map(([name]) => name)
-    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base]).toEqual([["archived", "changeRole", "end", "fork", "peers", "proposeDeletion", "rename", "start", "startOnce"], ["archived", "peers"], true])
+    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base]).toEqual([["about", "archived", "changeRole", "end", "fork", "peers", "proposeDeletion", "rename", "start", "startOnce"], ["about", "archived", "peers"], true])
+  })
+})
+
+const aboutOf = (answer: Answer): string => (answer.kind === "done" ? (answer.done.about as string) : whyOf(answer))
+
+describe("garden.about", () => {
+  test("its description lists every word the glossary holds", () => {
+    expect(WORDS.filter((one) => !gardenToolkit.tools.about.says.includes(one.word)).map((one) => one.word)).toEqual([])
+  })
+
+  test("a word answers its text, whatever its case", async () => {
+    const builder = planted().wear("builder")
+    const garden = WORDS.find((one) => one.word === "garden")!
+    expect([aboutOf(await builder.call("garden.about", { word: "garden" })), aboutOf(await builder.call("garden.about", { word: " Garden " }))]).toEqual([garden.says, garden.says])
+  })
+
+  test("you answers the caller's name, id and role, the Tendies above it nearest first, and the roles it can start", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const started = startedOf(await builder.call("garden.start", { role: "helper", brief: "read the shelf", place: "inside" }))
+    const helper = g.tendOf(started)
+    const name = (id: TendyId): string => g.roster.roster().entries.find((entry) => entry.id === id)!.name
+    const lines = aboutOf(await helper.call("garden.about", { word: "you" })).split("\n")
+    expect(lines.slice(0, 3)).toEqual([
+      `You are ${name(started)} (${started}), a Tendy wearing the role helper.`,
+      `You stand in ${name(tendyOf(builder))}'s garden. Above you, nearest first: ${name(tendyOf(builder))}, Tendy.`,
+      "You can start these roles: bare, builder, gardener or helper.",
+    ])
+  })
+
+  test("Home's Tendy is told it heads Home and that nobody is above it", async () => {
+    const g = planted()
+    const home = g.roster.roster().entries.find((entry) => entry.parent === null)!
+    expect(aboutOf(await g.tendOf(home.id).call("garden.about", { word: "YOU" })).split("\n")[1]).toBe("You head Home, the garden every other grows in. Nobody is above you.")
+  })
+
+  test("a word that is not one is refused with the list of words", async () => {
+    const answer = await planted().wear("builder").call("garden.about", { word: "orchard" })
+    expect([kindOf(answer), whyOf(answer)]).toEqual(["unknown", `Tend has no word orchard: the words are ${WORDS.map((one) => one.word).join(", ")}, and you`])
   })
 })
 
@@ -116,10 +156,11 @@ describe("garden.start", () => {
     expect(g.record().starts).toEqual([])
   })
 
-  test("a role the garden does not hold is refused by the owner, naming the closest", async () => {
+  test("a role the garden does not hold is refused by the owner, naming the closest and every role the caller can start", async () => {
     const g = planted()
     const answer = await g.wear("builder").call("garden.start", { role: "helpr", brief: "read it", place: "inside" })
     expect(answer.kind === "refused" ? answer.refusal.kind : null).toEqual({ kind: "unknown", closest: expect.arrayContaining(["helper"]) })
+    expect(whyOf(answer)).toBe("no role is called helpr: you can start bare, builder, gardener or helper")
     expect(g.record().starts).toEqual([])
   })
 

@@ -531,6 +531,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return done("takenBack", `${toolkit}.${part}`)
   }
 
+  const startable = (): readonly RoleId[] => [...roles.values()].filter((one) => startersOf(toolkits.values(), one.id).length === 0 && openPicksOf(code, one).length === 0).map((one) => one.id).sort()
+
+  const oneOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`)
+
   const plant = (role: RoleId, parent: TendyId, helping: ToolkitId | null): TendyId => {
     const n = mint()
     const tendy = TendyId.spelled(`t-${n}`)
@@ -575,7 +579,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const asked = onceOf(role, brief, place, handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
     const first = key === null ? undefined : keyed.get(key)
     if (first !== undefined && once !== null) return startedAgain(once, first, asked)
-    if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, `no role is called ${role}`)
+    if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, `no role is called ${role}: you can start ${oneOf(startable())}`)
     const helper = helperRefusal(tend.caller, role)
     if (helper !== null) return helper
     const unfilled = unfilledRefusal(code, roleOf(role), handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
@@ -673,7 +677,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (entry.parent === null) return refused("denied", "Home's Tendy is the Gardener and stays it")
     if (entry.helping !== null) return refused("denied", `${entry.name} is a helper of ${entry.helping} and keeps the role ${entry.helping} started it in`)
     if (role === entry.role) return done("role", role)
-    const can = [...roles.values()].filter((one) => startersOf(toolkits.values(), one.id).length === 0 && openPicksOf(code, one).length === 0).map((one) => one.id).sort()
+    const can = startable()
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, can) }, `no role is called ${role}: ${entry.name} can take ${can.join(", ")}`)
     if (!can.includes(role)) return refused("denied", `${role} cannot be worn: ${entry.name} can take ${can.join(", ")}`)
     roster.put({ ...entry, role })
@@ -1019,6 +1023,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return [...items(kept.items, { kind: "chosen", at: HOME }), ...items(fallen, { kind: "default" })]
     },
     roster: (tend) => seenBy(roster.roster(), tend.caller.who),
+    startable: () => startable(),
     covered: (tend) => coveredFor(roster.roster(), tend.caller),
     told: (tendy) => words.told(tendy),
     refused: (tend) => {

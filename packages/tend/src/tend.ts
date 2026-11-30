@@ -140,6 +140,7 @@ export type Tend = {
   squash(base: Branch, message: string): Promise<Answer>
   give(path: string, label: string | null): Promise<Answer>
   roster(): Roster
+  startable(): readonly RoleId[]
   covered(): readonly RosterEntry[]
   told(tendy: TendyId): Promise<Telling>
   step<T>(name: string, work: () => Promise<T>): Promise<T>
@@ -193,6 +194,7 @@ export type Host = {
   setting(tend: Tend, id: SettingId): SettingValue | null
   items(tend: Tend, id: SettingId): readonly ListItem[]
   roster(tend: Tend): Roster
+  startable(tend: Tend): readonly RoleId[]
   covered(tend: Tend): readonly RosterEntry[]
   told(tendy: TendyId): Promise<Telling>
   refused(tend: Tend): readonly RefusedCall[]
@@ -417,6 +419,7 @@ export const openTend = (opening: Opening): Opened => {
     squash: (base, message) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.squash(tend, base, message))),
     give: (path, label) => (caller.kind === "tendy" && madeBy.kind === "caller" ? act(() => host.give(tend, path, label)) : Promise.resolve(refused("denied", GIVEN_BY_A_TENDY))),
     roster: () => host.roster(tend),
+    startable: () => host.startable(tend),
     covered: () => host.covered(tend),
     told: (tendy) => host.told(tendy),
     step: (name, work) => host.step(tend, name, work),
