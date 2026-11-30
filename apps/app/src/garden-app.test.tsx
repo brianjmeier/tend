@@ -2841,6 +2841,25 @@ describe("the design's keys", () => {
     expect([afterEsc, callsTo(inBubble.client, "tendies.stop").length]).toEqual([1, 1])
   })
 
+  test("the person's Stop reads at rest in the sidebar and in the bubble's head as soon as the daemon answers, with no step that says stopping", async () => {
+    const withLinden = (state: Data["tendies"][number]["state"]): Data => ({ ...fixture(), tendies: fixture().tendies.map((one) => (one.id === WREN ? { ...one, state } : one)) })
+    const daemon: { show: (data: Data) => void } = { show: () => {} }
+    const { client } = mounted({ stream: [withLinden({ kind: "working", verb: "working" })], script: { ...NO_TRANSCRIPT, "tendies.stop": () => {
+      daemon.show(withLinden({ kind: "idle" }))
+      return answered({ kind: "stopped", withdrawn: [] })
+    } } })
+    daemon.show = client.show
+    fireEvent.click(within(await waitFor(sideTree)).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(await waitFor(() => within(sideTree()).getByRole("treeitem", { name: "Linden" })))
+    await waitFor(() => expect(selected()).toBe("Linden"))
+    const read = () => [within(sideTree()).getByRole("treeitem", { name: "Linden" }).textContent, talk().querySelector("[data-state-words]")?.textContent]
+    const before = read()
+    fireEvent.click(within(talk()).getByRole("button", { name: /^Stop Linden/ }))
+    await waitFor(() => expect(callsTo(client, "tendies.stop")).toEqual([{ tendy: WREN }]))
+    await act(async () => {})
+    expect([before, read(), /stopping/i.test(document.body.textContent ?? "")]).toEqual([["Linden", "Working · 3h"], ["Linden", "Idle · 3h"], false])
+  })
+
   test("Stop is offered while a Tendy's turn is held open by its program's ask, and sends the stop; a Tendy resting on its own ask offers none", async () => {
     const programAsked = { ...fixture(), asks: fixture().asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, askedBy: "program" as const, context: "Pi asks" } : ask)) }
     const stopIn = () => within(talk()).queryByRole("button", { name: "Stop Linden" })
