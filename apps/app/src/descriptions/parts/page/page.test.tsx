@@ -52,7 +52,10 @@ test("a Page draws the page the Tendy in view drew into that region, by its Tend
 })
 
 test("a Page of a region the Tendy has drawn nothing in says so, and one naming a region its garden lacks draws nothing", () => {
-  const reed = drawnPage('root = Stack("stack", [Page("canvas")])', TendyId.spelled("t-fern"), fixture()).view
+  const FERN = TendyId.spelled("t-fern")
+  const given = fixture()
+  const unproposed: Data = { ...given, tendies: given.tendies.map((one) => (one.id === FERN ? { ...one, board: { ...one.board, proposals: [] } } : one)) }
+  const reed = drawnPage('root = Stack("stack", [Page("canvas")])', FERN, unproposed).view
   expect(reed.getByText("Nothing is drawn on this board yet.")).toBeTruthy()
   expect(reed.container.querySelector("[data-canvas]")).toBeNull()
   cleanup()

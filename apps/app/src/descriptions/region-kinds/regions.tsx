@@ -39,6 +39,7 @@ import { DownloadsDialog, downloadsOf, useDownloads } from "../../files/download
 import { Loader } from "../../kit/loader"
 import { FOCUS_RING, IconButton, pressClass, StateDot } from "../../kit/primitives"
 import { useOffered } from "../../kit/offered"
+import { boardIn, useLive } from "../live"
 import type { Offered } from "../../../../../packages/view/src/offered"
 import { Tip } from "../../kit/tip"
 import { CommentablePage } from "../../comments/page"
@@ -926,6 +927,13 @@ function Canvas({ title, view }: { readonly title: string | null; readonly view:
   return <CanvasShown title={title} view={view} />
 }
 
+function NothingDrawn() {
+  const offered = useOffered()
+  const board = boardIn(useLive(), offered)
+  if (offered.arrangeBoards && board !== null && board.regions.some((shown) => shown.proposals.length > 0)) return null
+  return <p className="m-0 text-meta text-muted">{NOTHING_DRAWN}</p>
+}
+
 export function CanvasShown({ title, view }: { readonly title: string | null; readonly view: CanvasView }) {
   const holds = useHolds()
   if (view.drawn === null && title === null && holds === "a card") return null
@@ -936,7 +944,7 @@ export function CanvasShown({ title, view }: { readonly title: string | null; re
         <p className="m-0 text-meta text-muted">{NOTHING_ON_IT}</p>
       </article>
     )
-  if (view.drawn === null) return <p className="m-0 text-meta text-muted">{NOTHING_DRAWN}</p>
+  if (view.drawn === null) return <NothingDrawn />
   return (
     <div className="relative flex min-w-0 flex-col" data-canvas={view.tendy}>
       <DrawingCard title={title} view={view.drawn} />

@@ -9,7 +9,7 @@ import { piecesOf, type Drawing, type DrawingView } from "../../../../../package
 import type { Act } from "../acts"
 import { phoneWordsFor } from "../../../../../packages/view/src/phone-line"
 import { answered, failed, fakeClient, type Script } from "../../../../../packages/client/src/fake"
-import { FIXTURE_NOW } from "../../../../../packages/view/src/fake"
+import { fixture, FIXTURE_NOW } from "../../../../../packages/view/src/fake"
 import { FAKE_START, seqIds } from "../../../../../packages/world/src/fake"
 import { drawnWith } from "../../../test-support/boards"
 import { CommentsGiven } from "../../../test-support/comments"
@@ -20,6 +20,7 @@ import { relayReach, WINDOW_REACH, type GardenReach } from "../../kit/offered"
 import { recordedPresses } from "../../../test-support/descriptions/seen-live"
 import { PressesIn } from "../presses"
 import { pressPort, UNSCRIPTED } from "../../../test-support/descriptions/ports"
+import { GARDEN_IN_VIEW, LiveData } from "../live"
 import { RENDERS } from "./regions"
 
 afterEach(cleanup)
@@ -67,7 +68,12 @@ const shown = async (ui: ReactNode, body: PageBody | null) => {
 
 const canvas = (drawn: Shown | null) => {
   const Canvas = RENDERS.canvas
-  return shown(<Canvas title={null} view={{ tendy: OTTER, drawn: drawn === null ? null : drawn.view }} />, drawn === null ? null : drawn.body)
+  return shown(
+    <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: OTTER, inView: GARDEN_IN_VIEW, act: () => {} }}>
+      <Canvas title={null} view={{ tendy: OTTER, drawn: drawn === null ? null : drawn.view }} />
+    </LiveData>,
+    drawn === null ? null : drawn.body,
+  )
 }
 
 const region = (drawn: Shown) => {

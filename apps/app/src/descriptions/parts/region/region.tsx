@@ -3,7 +3,7 @@ import type { BoardRegion } from "../../../../../../packages/view/src/index"
 import { Proposed, RegionBody } from "../../region-kinds/region-body"
 import { CARD } from "../../region-kinds/regions"
 import { useOffered } from "../../../kit/offered"
-import { regionPlacedIn, tendyIn, useLive, type Live } from "../../live"
+import { regionPlacedIn, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { cx } from "../../../kit/icons"
 import { useCardLook } from "../../outlined"
@@ -18,10 +18,6 @@ export const cardNameOf = (shown: BoardRegion, named: DrawingNamer): string => {
   const title = shown.region.title?.trim() ?? ""
   return title === "" ? shown.region.id : title
 }
-
-const emptyCanvas = (shown: BoardRegion): boolean => shown.view?.shape === "canvas" && shown.view.view.drawn === null
-
-const proposalsWaitIn = (live: Live): boolean => (tendyIn(live.data, live.here)?.board.proposals.length ?? 0) > 0
 
 export function Changes({ shown }: { readonly shown: BoardRegion }) {
   const offers = useOffered()
@@ -40,7 +36,6 @@ export function Changes({ shown }: { readonly shown: BoardRegion }) {
 export function Shown({ shown, live, body }: { readonly shown: BoardRegion; readonly live: Live; readonly body: "drawn" | "not drawn" }) {
   const look = useCardLook(shown.region.id)
   const name = cardNameOf(shown, useDrawingNamer())
-  const proposed = useOffered().arrangeBoards && proposalsWaitIn(live)
   const framed = useCanvasSeat() !== null && body === "drawn" && shown.view !== null && shown.view.shape !== "drawing" && shown.view.shape !== "canvas"
   return (
     <Card
@@ -53,7 +48,7 @@ export function Shown({ shown, live, body }: { readonly shown: BoardRegion; read
       marks={body === "drawn" ? { "data-card": shown.region.id, "data-region-part": shown.region.id, "data-component": shown.region.component, ...(framed ? { "data-drawing-card": "" } : {}) } : { "data-card": shown.region.id, "data-changes-of": shown.region.id }}
     >
       <Changes shown={shown} />
-      {body === "not drawn" || (proposed && emptyCanvas(shown)) ? null : <RegionBody region={shown.region} view={shown.view} trouble={shown.trouble} />}
+      {body === "not drawn" ? null : <RegionBody region={shown.region} view={shown.view} trouble={shown.trouble} />}
     </Card>
   )
 }
