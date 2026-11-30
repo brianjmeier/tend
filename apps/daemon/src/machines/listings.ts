@@ -1,4 +1,4 @@
-import { type GardenDescription, type MachineRoles, type RoleInfo, roleInfo, archivedLine, ask, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { type GardenDescription, type MachineRoles, type RoleInfo, roleInfo, archivedLine, ask, answeredAsk, at, decodeGardenBoard, gardenDescription, listedComponent, reading, regionTrouble, standing, NO_STANDING, tendyHolds, decodeWith, filledSince, from, json, list, listItem, drawnFromBefore, maker, nullable, PageId, pageFormat, RegionId, RoleId, SettingId, struct, TendyId, text, thread, ToolkitId, tendyResult, view, whole, workState, type AnsweredAsk, type ArchivedLine, type Ask, type Decoder, type GardenBoard, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import { tendiesNamed, type RosterEntry } from "../../../../packages/tend/src/ports"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
 import { sleep, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
@@ -25,6 +25,7 @@ export type FarListing = {
   readonly archived: readonly FarArchived[]
   readonly settings: readonly GardenValues[]
   readonly asks: readonly Ask[]
+  readonly answered: readonly AnsweredAsk[]
   readonly drawn: readonly Drawn[]
   readonly pages: readonly DrawnPage[]
   readonly threads: readonly Thread[]
@@ -47,6 +48,7 @@ export type Listed = {
   endedNamed(ref: string): boolean
   settings(garden: TendyId): readonly GardenValue[] | null
   asks(): readonly Ask[]
+  answered(): readonly AnsweredAsk[]
   drawn(): readonly Drawn[]
   pages(): readonly DrawnPage[]
   threads(): readonly Thread[]
@@ -97,7 +99,7 @@ const farTendyLine = struct<FarTendy>({ ...lineFields, board: { decode: decodeGa
 
 const LISTED_SINCE = { troubles: [], components: [], holds: null, readings: null, standing: NO_STANDING } as const
 
-const LISTING_SINCE = { descriptions: [], roles: [] } as const
+const LISTING_SINCE = { descriptions: [], roles: [], answered: [] } as const
 
 export const farTendy: Decoder<FarTendy> = filledSince(LISTED_SINCE, farTendyLine)
 
@@ -111,7 +113,7 @@ const drawn = drawnFromBefore(struct<Drawn>({ by: TendyId, region: RegionId, vie
 
 const drawnPage = struct<DrawnPage>({ tendy: TendyId, page: PageId, format: pageFormat, revision: whole })
 
-const listingFields = { live: list(farTendy), archived: list(archivedLine), settings: list(gardenValues), asks: list(ask), drawn: list(drawn), pages: list(drawnPage), threads: list(thread), descriptions: list(gardenDescription), roles: list(roleInfo), relayed: nullable(relayed), listed: listedAt }
+const listingFields = { live: list(farTendy), archived: list(archivedLine), settings: list(gardenValues), asks: list(ask), answered: list(answeredAsk), drawn: list(drawn), pages: list(drawnPage), threads: list(thread), descriptions: list(gardenDescription), roles: list(roleInfo), relayed: nullable(relayed), listed: listedAt }
 
 export const farListing = filledSince(LISTING_SINCE, struct<FarListing>(listingFields))
 
@@ -124,6 +126,7 @@ export const listingOf = (listing: FarListing): FarListing => {
   return {
     ...listing,
     asks: listing.asks.filter((one) => lists(one.from)),
+    answered: listing.answered.filter((one) => lists(one.ask.from)),
     drawn: listing.drawn.filter((one) => lists(one.by)),
     pages: listing.pages.filter((one) => lists(one.tendy)),
     threads: listing.threads.filter((one) => lists(one.tendy)),
@@ -154,7 +157,7 @@ const keyOf = (machine: MachineId): PartKey => partKey([...LISTED, machine])
 
 const HOME_READS: Hand = { kind: "tend" }
 
-const UNREAD: FarListing = { live: [], archived: [], settings: [], asks: [], drawn: [], pages: [], threads: [], descriptions: [], roles: [], relayed: null, listed: { instance: "", revision: 0 } }
+const UNREAD: FarListing = { live: [], archived: [], settings: [], asks: [], answered: [], drawn: [], pages: [], threads: [], descriptions: [], roles: [], relayed: null, listed: { instance: "", revision: 0 } }
 
 export const listings = (options: ListingsOptions): Listings => {
   const { writer, clock, ids, report, touched, stopping, holdsRoot } = options
@@ -327,6 +330,7 @@ export const listings = (options: ListingsOptions): Listings => {
   return {
     tendies: () => all().flatMap(linesOf),
     asks: () => all().flatMap((listing) => listing.asks),
+    answered: () => all().flatMap((listing) => listing.answered),
     drawn: () => all().flatMap((listing) => listing.drawn),
     pages: () => all().flatMap((listing) => listing.pages),
     threads: () => all().flatMap((listing) => listing.threads),

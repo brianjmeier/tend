@@ -9,7 +9,7 @@ import { joined } from "./joined"
 import type { FarTendy, Listings } from "./listings"
 import type { Host } from "./route"
 
-export type Near = Pick<Data, "asks" | "drawn" | "pages" | "threads" | "waiting" | "machines" | "descriptions" | "appearances"> & {
+export type Near = Pick<Data, "asks" | "answered" | "drawn" | "pages" | "threads" | "waiting" | "machines" | "descriptions" | "appearances"> & {
   readonly automationsOf: (garden: TendyId) => Automations
   readonly repositoryOf: (garden: TendyId) => GardenRepository
 }
@@ -70,6 +70,7 @@ export const shown = ({ machine, tendies, far, elsewhere, report }: ShownOptions
         ...own,
         tendies: joinedOf(own.tendies, far.tendies().map(believedTendy)),
         asks: [...near.asks, ...shownFar(far.asks(), (one) => one.from)],
+        answered: [...near.answered, ...shownFar(far.answered(), (one) => one.ask.from)],
         drawn: [...near.drawn, ...shownFar(far.drawn(), (one) => one.by)],
         pages: [...near.pages, ...shownFar(far.pages(), (one) => one.tendy)],
         threads: [...near.threads, ...shownFar(far.threads(), (one) => one.tendy)],

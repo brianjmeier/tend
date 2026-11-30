@@ -465,6 +465,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const joinedData = (): Data =>
     showing.data({
       asks: asking === null ? [] : asking.open(),
+      answered: asking === null ? [] : asking.answered(),
       drawn: drawing.drawn(),
       pages: drawing.pages(),
       threads: commenting.shown(),
@@ -1038,7 +1039,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return entry === undefined ? [] : [farLine(one, entry)]
       })
       const values = settings.listing(roster.roster().entries.map((entry) => entry.id))
-      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(heldIds()), roles: registry().roles(), relayed: relayedTo(from), listed })
+      const listing = listingOf({ live, archived: roster.archived(), settings: values, asks: asks.open(), answered: asks.answered(), drawn: drawing.drawn(), pages: drawing.pages(), threads: commenting.shown(), descriptions: describing.shown(heldIds()), roles: registry().roles(), relayed: relayedTo(from), listed })
       return { kind: "answered", value: listing as unknown as Json }
     },
   }
