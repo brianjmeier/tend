@@ -243,7 +243,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
   })
 
   test("its launch carries the Gardener's skill, where the program reads skills from", () => {
-    expect(seen.skill).toContain("You are the Tendy at the head of a garden.")
+    expect(seen.skill).toContain("You are the Tendy at the head of a garden: the person's way in to everything running in it.")
   })
 
   test("with no rules chosen, Home's own command matches no rule and goes to the reviewer, which refuses it here, and it does not run", () => {

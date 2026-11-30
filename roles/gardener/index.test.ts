@@ -5,6 +5,7 @@ import { garden } from "tend/testing"
 
 import github from "../../toolkits/github/index"
 import { answer, detailOf, pull, TEND } from "../../toolkits/github/fixtures"
+import board from "../../toolkits/board/index"
 import gardenToolkit from "../../toolkits/garden/index"
 import messagesToolkit from "../../toolkits/messages/index"
 import pr from "../../toolkits/pr/index"
@@ -21,24 +22,22 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
     expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", ["messages.mail", "messages.ask", "messages.revise", "messages.withdraw", "files.give", "board.page", "board.scripted", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "pr.held", "pr.leave", "tendy.standing"], false, [], []] as never)
   })
 
-  test("reads the code of its garden's repository and does not change it: its skill says so, and that a change goes to a Tendy that works in a worktree", () => {
+  test("reads the code of its garden's repository and does not change it: it works in a reading checkout, which Tend tells it of where it is placed and refuses an edit in", () => {
     expect([gardener.worksIn, gardener.programTools]).toEqual([{ kind: "reading" }, "all"])
-    expect(gardener.skills[0]!.body).toContain("When your folder is a checkout of your garden's repository, it is on no branch of its own and brought up to date before each of your turns: read the code there to plan the work, and never change it. For a change, start a Tendy that works in a worktree.")
   })
 
-  test("its skill says not to tell the person what a Tendy's line or ask already shows", () => {
-    expect(gardener.skills[0]!.body).toContain("Do not tell the person what a Tendy's line or ask already shows.")
+  test("its skill says to relay nothing: words for a Tendy go to it by mail, and what a Tendy's line, ask or board shows is not repeated to the person", () => {
+    expect(gardener.skills[0]!.body).toContain("Relay nothing. Words for a Tendy go to that Tendy with `messages.mail`; what a Tendy's line, ask or board already shows, do not repeat to the person.")
   })
 
-  test("its skill opens on what the Tendy at the head of any garden is for, the person feeling in control of what runs in it, and to keep everything tidied up, and never says Home", () => {
-    const body = gardener.skills[0]!.body.slice(gardener.skills[0]!.body.indexOf("---\n\n") + 5)
-    expect(body.startsWith("You are the Tendy at the head of a garden. You oversee the work in it and help the person decide; you do not do the work yourself. You are here so the person feels in control of everything that is running in it.\n\n- Keep everything tidied up")).toBe(true)
-    expect(gardener.skills[0]!.body.includes("Home")).toBe(false)
-  })
-
-  test("its skill says to end a Tendy of its own whose work is finished, with a reason, and to propose deleting an ended one for good when nothing in it is needed again", () => {
+  test("its skill's description says it heads a garden as the person's way in, not its manager and not a messenger, its body opens on the same, and it never says Home", () => {
     const body = gardener.skills[0]!.body
-    expect([body.includes("`garden.end`"), body.includes("a reason"), body.includes("`garden.proposeDeletion`"), body.includes("nothing in it is needed again"), body.includes("your garden's board")]).toEqual([true, true, true, true, true])
+    expect([body.includes('description: "You head a garden: you are the person\'s way in to the work in it, not its manager and not a messenger. Read it before your first action."'), body.slice(body.indexOf("---\n\n") + 5).startsWith("You are the Tendy at the head of a garden: the person's way in to everything running in it.\n\nFor each piece of work the person wants done, start a Tendy"), body.includes("Home")]).toEqual([true, true, false])
+  })
+
+  test("its skill says to end a Tendy of its own once its work is finished and any pull request it holds is settled, and garden.end takes why it ended", () => {
+    const body = gardener.skills[0]!.body
+    expect([body.includes("End a Tendy with `garden.end` once its work is finished and any pull request it holds is merged, closed or left alone."), body.includes("Keep the garden's board true"), Object.keys(gardenToolkit.tools.end.input).includes("why")]).toEqual([true, true, true])
   })
 
   test("its one skill, gardening, names only the calls the role picks", () => {
@@ -48,8 +47,8 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
     expect([gardener.skills.map((skill) => skill.name), [...new Set(named)].filter((call) => !held.includes(call!))]).toEqual([["gardening"], []] as never)
   })
 
-  test("its skill says it proposes a change to its garden's board and the person locks it", () => {
-    expect(gardener.skills[0]!.body).toContain("A proposal only waits on the board: the person locks it or drops it.")
+  test("a change it proposes to its garden's board waits there until the person keeps or drops it, as each board tool says", () => {
+    expect([board.tools.add, board.tools.show, board.tools.move, board.tools.remove].map((tool) => tool.says.includes("The person keeps or drops it"))).toEqual([true, true, true, true])
   })
 
   test("it asks the person a question only they can answer through Tend", async () => {
