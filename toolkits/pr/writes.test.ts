@@ -249,7 +249,7 @@ describe("pr.requestReview", () => {
     const answered = await asFixer(g, "pr.requestReview", { ...ONE, reviewers: ["kim"] })
     expect([kindOf(answered), why(answered)]).toEqual([
       "denied",
-      'the person chooses reviewers, and no words of theirs came with this call: ask them with tend.ask ("Request review from kim on o/r#1?"); a request goes through on the person\'s own words naming them',
+      'the person chooses reviewers, and no words of theirs came with this call: ask them with messages.ask ("Request review from kim on o/r#1?"); a request goes through on the person\'s own words naming them',
     ])
     expect(g.world.http.sent()).toEqual([])
   })
