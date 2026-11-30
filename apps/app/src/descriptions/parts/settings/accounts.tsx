@@ -94,7 +94,7 @@ function Schedule({ name, reset, onSave, onCancel }: { readonly name: string; re
   )
 }
 
-function AddForm({ program, kind, onAdd, onClose }: { readonly program: ProgramName; readonly kind: string; readonly onAdd: (name: string) => Promise<string | null>; readonly onClose: () => void }) {
+function AddForm({ program, kind, onAdd, onClose }: { readonly program: string; readonly kind: string; readonly onAdd: (name: string) => Promise<string | null>; readonly onClose: () => void }) {
   const [name, setName] = useState("")
   const [why, setWhy] = useState<string | null>(null)
   const close = (): void => {
@@ -180,15 +180,14 @@ function Program({ accounts, clock, calls, reread }: { readonly accounts: Progra
     await reread()
     return refused
   }
-  const { program, adapter, takes } = accounts
+  const { program, shown, adapter, takes } = accounts
   return (
-    <section aria-label={`${program} accounts`} data-account-program={program}>
+    <section aria-label={`${shown} accounts`} data-account-program={program}>
       <Records
-        name={program}
+        name={shown}
         mark={<ProgramMark kind={adapter} size={14} />}
         head={
           <>
-            {adapter === program ? null : <span className={MARK}>{adapter}</span>}
             {takes === "none" || adding ? null : (
               <Press kind="quiet" icon="plus" onClick={() => setAdding(true)}>
                 {`Add ${CREDENTIAL_WORDS[takes]}`}
@@ -201,10 +200,10 @@ function Program({ accounts, clock, calls, reread }: { readonly accounts: Progra
         ))}
         empty="No account is added yet."
       />
-      {takes === "none" ? <p className="m-0 py-1 pl-3 text-meta text-muted">{`${program} takes no accounts: it runs on the machine's own sign-in.`}</p> : null}
+      {takes === "none" ? <p className="m-0 py-1 pl-3 text-meta text-muted">{`${shown} takes no accounts: it runs on the machine's own sign-in.`}</p> : null}
       {takes !== "none" && adding ? (
         <AddForm
-          program={program}
+          program={shown}
           kind={CREDENTIAL_WORDS[takes]}
           onAdd={async (name) => {
             const refused = noticeOf(await calls.add(program, name))

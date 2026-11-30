@@ -137,7 +137,7 @@ export type AddableRow = { readonly item: ListItem; readonly at: number | null; 
 
 export type Adding = { readonly starts: Json; readonly onSave: (entry: Json) => Promise<Notice | null>; readonly onCancel: () => void }
 
-export function AddableRows({ listed, state, place, addLabel, emptyWords, row, adding }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly addLabel: string; readonly emptyWords: string; readonly row: (shown: AddableRow) => ReactNode; readonly adding: (entry: Adding) => ReactNode }) {
+export function AddableRows({ listed, state, place, addLabel, emptyWords, groupOf, row, adding }: { readonly listed: ListedSetting; readonly state: DeclaredState; readonly place: Place; readonly addLabel: string; readonly emptyWords: string; readonly groupOf: (item: ListItem) => string; readonly row: (shown: AddableRow) => ReactNode; readonly adding: (entry: Adding) => ReactNode }) {
   const { setting } = listed
   const [open, setOpen] = useState(false)
   const { root, backTo } = useFocusBack()
@@ -147,6 +147,7 @@ export function AddableRows({ listed, state, place, addLabel, emptyWords, row, a
   }
   const items = shownItems(listed, state.edits.get(setting.id), place.here)
   const own = items.filter((item) => isHere(item.from, place.here)).map((item) => item.value)
+  const groups = [...new Set(items.map(groupOf))]
   const starts = setting.control.kind === "list" ? setting.control.starts : {}
   const save: SaveOwn = (next) => state.save(setting, next)
   const added = async (entry: Json): Promise<Notice | null> => {
@@ -168,9 +169,10 @@ export function AddableRows({ listed, state, place, addLabel, emptyWords, row, a
             </Opener>
           )
         }
-        rows={items.map((item, index) => (
-          <Fragment key={`${index}-${textOf(item.value, "name")}`}>{row({ item, at: isHere(item.from, place.here) ? index : null, own, save })}</Fragment>
-        ))}
+        rows={groups.flatMap((group) => [
+          ...(groups.length > 1 ? [<li key={`group-${group}`} data-group="" className="pt-3 pb-1 text-meta font-semibold text-muted">{group}</li>] : []),
+          ...items.flatMap((item, index) => (groupOf(item) === group ? [<Fragment key={`${index}-${textOf(item.value, "name")}`}>{row({ item, at: isHere(item.from, place.here) ? index : null, own, save })}</Fragment>] : [])),
+        ])}
         empty={emptyWords}
       />
       {open ? adding({ starts, onSave: added, onCancel: close }) : null}

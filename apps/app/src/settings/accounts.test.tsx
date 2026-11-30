@@ -115,8 +115,8 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
       within(program("claude-code")).getByRole("button", { name: "Add account" }),
       within(program("work-pi")).getByRole("button", { name: "Add key tag" }),
       within(program("opencode")).queryByRole("button", { name: /^Add/ }),
-      within(program("opencode")).getByText("opencode takes no accounts: it runs on the machine's own sign-in.").textContent,
-    ].map((one) => (one === null ? null : typeof one === "string" ? one : one.textContent))).toEqual(["Add account", "Add key tag", null, "opencode takes no accounts: it runs on the machine's own sign-in."])
+      within(program("opencode")).getByText("OpenCode takes no accounts: it runs on the machine's own sign-in.").textContent,
+    ].map((one) => (one === null ? null : typeof one === "string" ? one : one.textContent))).toEqual(["Add account", "Add key tag", null, "OpenCode takes no accounts: it runs on the machine's own sign-in."])
     expect(view.queryByRole("button", { name: "Remove The machine's own sign-in" })).toBeNull()
   })
 
@@ -124,18 +124,18 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     const fake = kept()
     await shown(fake.calls)
     await press(within(program("work-pi")).getByRole("button", { name: "Add key tag" }))
-    expect(ringOf(within(program("work-pi")).getByRole("textbox", { name: "New work-pi key tag name" }))).toEqual([[], false])
+    expect(ringOf(within(program("work-pi")).getByRole("textbox", { name: "New Pi key tag name" }))).toEqual([[], false])
   })
 
   test("Add opens a name field: Enter adds and closes it, Escape closes it and sends nothing", async () => {
     const fake = kept()
     await shown(fake.calls)
     await press(within(program("work-pi")).getByRole("button", { name: "Add key tag" }))
-    const field = within(program("work-pi")).getByRole("textbox", { name: "New work-pi key tag name" })
+    const field = within(program("work-pi")).getByRole("textbox", { name: "New Pi key tag name" })
     await key(field, "Escape")
     expect(within(program("work-pi")).queryByRole("textbox")).toBeNull()
     await press(within(program("work-pi")).getByRole("button", { name: "Add key tag" }))
-    const again = within(program("work-pi")).getByRole("textbox", { name: "New work-pi key tag name" })
+    const again = within(program("work-pi")).getByRole("textbox", { name: "New Pi key tag name" })
     fireEvent.change(again, { target: { value: "night-shift" } })
     await key(again, "Enter")
     await waitFor(() => expect(rowsOf("work-pi").at(-1)).toBe("night-shift | key tag | Set daily reset"))
@@ -145,7 +145,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
   test("a refused name is said in the daemon's words under the field, which stays open with what was typed", async () => {
     await shown(kept().calls)
     await press(within(program("claude-code")).getByRole("button", { name: "Add account" }))
-    const field = within(program("claude-code")).getByRole("textbox", { name: "New claude-code account name" }) as HTMLInputElement
+    const field = within(program("claude-code")).getByRole("textbox", { name: "New Claude Code account name" }) as HTMLInputElement
     fireEvent.change(field, { target: { value: "../away" } })
     await key(field, "Enter")
     await waitFor(() => expect(within(program("claude-code")).getByRole("alert").textContent).toBe('The account name "../away" must be letters, digits, hyphens or underscores.'))
@@ -201,6 +201,6 @@ describe("a machine's accounts draw each program's mark", () => {
     await shown({ ...kept().calls, list: async () => listed })
     const heads = ["claude-code", "work-pi", "opencode", "codex", "mine"].map((name) => program(name).firstElementChild!)
     expect(heads.map(markBeside)).toEqual([markOf("claude-code"), markOf("pi"), markOf("opencode"), markOf("codex"), PLAIN])
-    expect(within(program("work-pi")).getByText("work-pi")).toBeDefined()
+    expect(within(program("work-pi")).getByText("Pi")).toBeDefined()
   })
 })

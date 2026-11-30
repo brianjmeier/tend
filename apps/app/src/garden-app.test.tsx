@@ -1490,7 +1490,7 @@ describe("the garden shell on the daemon's data", () => {
 
       describe("then the Safety step", () => {
         const OFFER = { id: "fern-large", name: "Fern Large", efforts: [], defaultEffort: null, preferred: false, route: null, price: null, context: null, output: null, reasoning: null, images: null }
-        const PICKS = { entries: [{ name: "claude-code", kind: "claude-code", on: true, models: { listed: { models: [OFFER], at: "2026-11-11T11:00:00.000Z" }, failed: null }, accounts: [] }], ladders: [] }
+        const PICKS = { entries: [{ name: "claude-code", kind: "claude-code", shown: "Claude Code", on: true, models: { listed: { models: [OFFER], at: "2026-11-11T11:00:00.000Z" }, failed: null }, accounts: [] }], ladders: [] }
         const REVIEWER_MAPS = ["accounts", "models"].map((kind) => ({ kind, name: "safety-reviewer", applies: { kind: "roles", roles: ["safety-reviewer"] } }))
         const setUpPress = () => body().getByRole("button", { name: "Set up Safety" })
         const skipPress = () => body().getByRole("button", { name: "Skip Safety" })

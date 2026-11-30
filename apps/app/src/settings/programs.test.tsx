@@ -116,10 +116,10 @@ describe("Settings › Programs", () => {
     const { client } = daemon({ programs: [CLAUDE, PI, FAR], ladders: [] }, NOBODY)
     await opened(client)
     await waitFor(() => expect(programRow("far-pi").textContent).toContain("Not asked for its models yet"))
-    expect(within(programRow("claude")).getByText("claude")).toBeDefined()
-    await waitFor(() => expect(within(programRow("claude")).getByText("Claude Code · Home's machine · /opt/claude")).toBeDefined())
-    expect([within(programRow("work-pi")).getByText("Pi · Home's machine · /opt/pi"), within(programRow("far-pi")).getByText("Pi · devbox · /opt/pi")].length).toBe(2)
-    expect(within(programRow("claude")).getByRole("switch", { name: "claude is on" }).getAttribute("aria-checked")).toBe("true")
+    expect(within(programRow("claude")).getByText("Claude Code")).toBeDefined()
+    await waitFor(() => expect(within(programRow("claude")).getByText("/opt/claude")).toBeDefined())
+    expect([within(programRow("work-pi")).getByText("/opt/pi"), within(programRow("far-pi")).getByText("/opt/pi")].length).toBe(2)
+    expect(within(programRow("claude")).getByRole("switch", { name: "Claude Code is on" }).getAttribute("aria-checked")).toBe("true")
     expect(within(programRow("claude")).getByRole("status").textContent).toBe("Offers 2 models · checked 5m ago")
     expect(within(programRow("work-pi")).getByRole("status").textContent).toBe("Its last ask for models failed: pi is signed out")
     expect(within(programRow("far-pi")).getByRole("status").textContent).toBe("Not asked for its models yet")
@@ -135,9 +135,9 @@ describe("Settings › Programs", () => {
   test("the switch turns a program off by writing the garden's programs whole with that one off", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [] }, NOBODY)
     await opened(shown.client)
-    await press(within(programRow("claude")).getByRole("switch", { name: "claude is on" }))
+    await press(within(programRow("claude")).getByRole("switch", { name: "Claude Code is on" }))
     expect(shown.writes().map((write) => [write.id, write.value])).toEqual([["programs", [{ ...CLAUDE, on: false }, PI]]])
-    await waitFor(() => expect(within(programRow("claude")).getByRole("switch", { name: "claude is off" }).getAttribute("aria-checked")).toBe("false"))
+    await waitFor(() => expect(within(programRow("claude")).getByRole("switch", { name: "Claude Code is off" }).getAttribute("aria-checked")).toBe("false"))
   })
 
   const form = (): HTMLElement => document.querySelector('[role="group"][aria-label="New program"]') as HTMLElement
@@ -258,7 +258,7 @@ describe("Settings › Programs", () => {
     await press(within(form()).getByRole("button", { name: "Save" }))
     expect(within(form()).getByRole("alert").textContent).toBe("the program spare's executable /opt/other is not on Home's machine")
     expect((within(form()).getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe("spare")
-    await press(within(programRow("claude")).getByRole("switch", { name: "claude is on" }))
+    await press(within(programRow("claude")).getByRole("switch", { name: "Claude Code is on" }))
     expect(within(programRow("claude")).getByRole("alert").textContent).toBe("the program spare's executable /opt/other is not on Home's machine")
   })
 
@@ -351,7 +351,7 @@ describe("Settings › Programs", () => {
   test("Remove writes the programs without that one", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [] }, NOBODY)
     await opened(shown.client)
-    await press(within(programRow("claude")).getByRole("button", { name: "Remove claude" }))
+    await press(within(programRow("claude")).getByRole("button", { name: "Remove Claude Code" }))
     expect(shown.writes().map((write) => write.value)).toEqual([[PI]])
   })
 })
@@ -360,8 +360,8 @@ describe("Settings › Fallbacks", () => {
   const RUNG_ONE = { program: "claude", credential: { kind: "home", name: "work" }, model: "opus-x", effort: "high" }
   const RUNG_TWO = { program: "work-pi", credential: { kind: "own" }, model: null, effort: null }
   const AGENTS = { name: "agents", rungs: [RUNG_ONE, RUNG_TWO], onWarning: "stay", returnOnReset: false, onRefusal: null, serves: ["builder"] }
-  const ONE = "claude · account work"
-  const TWO = "work-pi · The machine's own sign-in"
+  const ONE = "Claude Code · account work"
+  const TWO = "Pi · The machine's own sign-in"
 
   const mapRow = (kind: string, name: string): HTMLElement => document.querySelector(`[data-fallback-map="${name}"][data-kind="${kind}"]`) as HTMLElement
   const cards = (row: HTMLElement): readonly string[] => within(row).getAllByRole("button").filter((one) => one.hasAttribute("aria-describedby")).map((one) => one.getAttribute("aria-label")!)
@@ -434,7 +434,7 @@ describe("Settings › Programs draws each program's mark", () => {
     const { client } = daemon({ programs: [CLAUDE, CODEX, PI, OPEN, MINE], ladders: [] }, NOBODY)
     await opened(client)
     expect(["claude", "my-codex", "work-pi", "oc", "mine"].map((name) => markBeside(programRow(name)))).toEqual([...FOUR_KINDS.map(markOf), PLAIN])
-    expect(within(programRow("claude")).getByRole("switch", { name: "claude is on" })).toBeDefined()
+    expect(within(programRow("claude")).getByRole("switch", { name: "Claude Code is on" })).toBeDefined()
   })
 
   test("each program Tend can run is offered with the mark of its kind", async () => {

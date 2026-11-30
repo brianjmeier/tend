@@ -376,7 +376,7 @@ describe("Home's settings, as they are declared", () => {
 describe("Safety that reviews each call where no reviewer is chosen", () => {
   const LADDERS_DECLARED: Declared = { id: "models.ladders", heading: "Tend", label: "Fallbacks", control: { kind: "list", titledBy: "name", shows: [], starts: {}, fields: [] }, default: [] }
   const OFFER = { id: "fern-large", name: "Fern Large", efforts: [], defaultEffort: null, preferred: false, route: null, price: null, context: null, output: null, reasoning: null, images: null }
-  const ENTRIES = [{ name: "pi", kind: "pi", on: true, models: { listed: { models: [OFFER], at: "2026-11-11T11:00:00.000Z" }, failed: null }, accounts: [] }]
+  const ENTRIES = [{ name: "pi", kind: "pi", shown: "Pi", on: true, models: { listed: { models: [OFFER], at: "2026-11-11T11:00:00.000Z" }, failed: null }, accounts: [] }]
   const NONE_STARTS = "Safety is off for Home because no reviewer is chosen, so every call runs unchecked."
   const servedWhen = (served: () => boolean) => (asked: unknown): Frame => answered({ entries: ENTRIES, ladders: (asked as { readonly kind: string }).kind === "start" && served() ? ["safety-reviewer"] : [] })
   const asked = (shown: Daemon) => shown.client.calls.filter((call) => call.name === "tendies.picks" && (call.input as { readonly kind: string }).kind === "start").map((call) => call.input)
@@ -404,7 +404,7 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
     await openHome(shown.client)
     await press(await within(row("gate.safety")).findByRole("button", { name: "Choose what the reviewer runs on" }))
     const picker = await within(document.body).findByRole("dialog", { name: "What the reviewer runs on" })
-    await press(within(picker).getByRole("option", { name: /^pi/ }))
+    await press(within(picker).getByRole("option", { name: /^Pi/ }))
     await press(within(picker).getByRole("option", { name: "Fern Large" }))
     await waitFor(() => expect(within(row("gate.safety")).queryByText(NONE_STARTS)).toBeNull())
     expect(shown.writes()).toEqual([{ tendy: HOME, id: SettingId.spelled("models.ladders"), path: [], value: ["accounts", "models"].map((kind) => expect.objectContaining({ kind, name: "safety-reviewer", applies: { kind: "roles", roles: ["safety-reviewer"] } })) }])
@@ -1383,7 +1383,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     default: declared.default,
     items: null,
   })
-  const ACCOUNTS = [{ program: "far-pi", adapter: "pi", takes: "tag", accounts: [{ kind: "own", spent: null }, { kind: "tag", name: "team", reset: null, spent: null }] }]
+  const ACCOUNTS = [{ program: "far-pi", shown: "Pi", adapter: "pi", takes: "tag", accounts: [{ kind: "own", spent: null }, { kind: "tag", name: "team", reset: null, spent: null }] }]
 
   const linked = (devbox: "answers" | "away") => {
     const kept = new Map<string, Json>()
@@ -1530,7 +1530,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     await go(view, "Programs and accounts")
     await waitFor(() => expect(document.querySelector('[data-account-program="far-pi"]')).not.toBeNull())
     await press(view.getByRole("button", { name: "Add key tag" }))
-    const field = view.getByRole("textbox", { name: "New far-pi key tag name" })
+    const field = view.getByRole("textbox", { name: "New Pi key tag name" })
     fireEvent.change(field, { target: { value: "night" } })
     await act(async () => void fireEvent.keyDown(field, { key: "Enter" }))
     expect([shown.called("settings.listOn")[0], shown.called("accounts.list").slice(0, 2), shown.called("accounts.add")]).toEqual([{ machine: "devbox" }, [{ machine: "local" }, { machine: "devbox" }], [{ machine: "devbox", program: "far-pi", name: "night" }]])

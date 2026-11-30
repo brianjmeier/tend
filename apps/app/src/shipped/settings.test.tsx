@@ -178,9 +178,9 @@ describe("what Settings keeps while it is open and when it opens again", () => {
     await go("Programs and accounts")
     const program = await waitFor(() => panel().querySelector<HTMLElement>('[data-account-program="work-pi"]')!)
     await press(within(program).getAllByRole("button", { name: "Add key tag" })[0]!)
-    fireEvent.change(within(program).getByRole("textbox", { name: "New work-pi key tag name" }), { target: { value: "night-shift" } })
+    fireEvent.change(within(program).getByRole("textbox", { name: "New Pi key tag name" }), { target: { value: "night-shift" } })
     await act(async () => void client.show({ ...fixture(), automations: [] }))
-    expect((within(program).getByRole("textbox", { name: "New work-pi key tag name" }) as HTMLInputElement).value).toBe("night-shift")
+    expect((within(program).getByRole("textbox", { name: "New Pi key tag name" }) as HTMLInputElement).value).toBe("night-shift")
   })
 
   test("Cancel in a list's opened item closes it, sends nothing, and puts focus back on the item that opened it", async () => {

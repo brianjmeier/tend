@@ -1664,13 +1664,13 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
     const fewer = (await rpc(daemon, "tendies.hosting", daemon.app, { tendy })).body as { readonly programs: Json }
     await daemon.stop()
     expect(four.programs).toEqual([
-      { name: "stand-in", kind: "claude-code" },
-      { name: "stand-in-devbox", kind: "claude-code" },
-      { name: "work-codex", kind: "codex" },
-      { name: "work-pi", kind: "pi" },
-      { name: "work-opencode", kind: "opencode" },
+      { name: "stand-in", kind: "claude-code", shown: "Claude Code" },
+      { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" },
+      { name: "work-codex", kind: "codex", shown: "Codex" },
+      { name: "work-pi", kind: "pi", shown: "Pi" },
+      { name: "work-opencode", kind: "opencode", shown: "OpenCode" },
     ])
-    expect(fewer.programs).toEqual([{ name: "stand-in", kind: "claude-code" }, { name: "stand-in-devbox", kind: "claude-code" }, { name: "work-pi", kind: "pi" }])
+    expect(fewer.programs).toEqual([{ name: "stand-in", kind: "claude-code", shown: "Claude Code" }, { name: "stand-in-devbox", kind: "claude-code", shown: "Claude Code" }, { name: "work-pi", kind: "pi", shown: "Pi" }])
   })
 
   test("going back to an earlier message of a Tendy on devbox, asked through Home, is answered by devbox: its program there starts fresh with the history before the point, and Home reads the rows that stand and the draft", async () => {

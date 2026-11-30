@@ -320,7 +320,7 @@ describe("what the new Tendy runs on", () => {
     expect(picker.queryByRole("group", { name: "Fallbacks" })).toBeNull()
     await act(async () => fireEvent.click(picker.getByRole("option", { name: "Opus X" })))
     await act(async () => fireEvent.click(picker.getByRole("option", { name: "high" })))
-    expect(within(dialog()).getByRole("button", { name: "Runs on: work-pi · Opus X · high" })).toBeDefined()
+    expect(within(dialog()).getByRole("button", { name: "Runs on: Pi · Opus X · high" })).toBeDefined()
     expect(within(dialog()).queryByText(/No Accounts map serves/)).toBeNull()
     await act(async () => fireEvent.click(spawnPress(dialog())))
     expect(routes).toEqual([{ program: ProgramName.spelled("work-pi"), credential: { kind: "own" }, model: ModelId.spelled("opus-x"), effort: Effort.spelled("high") }])
@@ -334,7 +334,7 @@ describe("what the new Tendy runs on", () => {
     const picker = within(view.getByRole("dialog", { name: "What the new Tendy runs on" }))
     await act(async () => fireEvent.click(picker.getByRole("option", { name: "Opus X" })))
     await act(async () => fireEvent.click(picker.getByRole("option", { name: "high" })))
-    expect(markBeside(within(dialog()).getByRole("button", { name: "Runs on: work-pi · Opus X · high" }))).toBe(markOf("pi"))
+    expect(markBeside(within(dialog()).getByRole("button", { name: "Runs on: Pi · Opus X · high" }))).toBe(markOf("pi"))
   })
 
   test("Escape in the picker closes the picker and leaves the dialog open", async () => {
@@ -363,7 +363,7 @@ describe("what the new Tendy runs on", () => {
     await act(async () => fireEvent.click(view.getByRole("option", { name: "the program's own choice" })))
     await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Fixer" })))
     await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Builder" })))
-    expect(await within(dialog()).findByRole("button", { name: "Runs on: work-pi · Opus X · effort preview unavailable" })).toBeDefined()
+    expect(await within(dialog()).findByRole("button", { name: "Runs on: Pi · Opus X · effort preview unavailable" })).toBeDefined()
   })
 
   test("a read that is refused says why, and nothing is chosen", async () => {
