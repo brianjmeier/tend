@@ -38,6 +38,7 @@ import {
   type View,
   type WaitingCall,
   type WorkState,
+  placeWordsOf,
 } from "../../protocol/src/index"
 import type { Piece, PressedOn, PressShown } from "./press"
 import type { RepositoryLine } from "./repository"
@@ -128,6 +129,8 @@ export const faceOf = (state: WorkState): Face => {
       return quiet(WAITING_FOR_AN_AGENT)
     case "stoppedByDaemon":
       return quiet("interrupted by a restart")
+    case "moving":
+      return quiet(`moving to ${placeWordsOf(state.to)}`)
   }
 }
 

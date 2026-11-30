@@ -641,6 +641,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     record !== null && record.kind === "live" && record.turn.kind === "running" && record.machine === machine
 
   const state = (tendy: TendyId): WorkState => {
+    const moving = handingOf(tendy)
+    if (moving !== null) return { kind: "moving", to: moving.to }
     const of = forkIn(writer.doc(), tendy)
     if (of !== null) return { kind: "waits", forStep: turnToEnd(starterName(of)) }
     const open = conversations.of(tendy)

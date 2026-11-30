@@ -12,6 +12,7 @@ export type WorkState =
   | { readonly kind: "idle" }
   | { readonly kind: "held"; readonly until: Until }
   | { readonly kind: "stoppedByDaemon" }
+  | { readonly kind: "moving"; readonly to: string }
 
 export const workState = union<WorkState>({
   working: { verb: text },
@@ -21,6 +22,7 @@ export const workState = union<WorkState>({
   idle: {},
   held: { until },
   stoppedByDaemon: {},
+  moving: { to: text },
 })
 
 export type LinkState =
