@@ -240,10 +240,13 @@ export const sourceOf = (tend: Tend): string | null => {
 
 const mayWords = (act: string): string => `only its holder, the person, or a call on the person's own words ${act} it`
 
+const recordedHolder = async (tend: Tend, ref: PrRef): Promise<TendyId | null> =>
+  (await known(tend)).filter((one) => sameRef(one.holding.pull, ref)).map((one) => holderOf(tend, one.holding)).find((one) => one !== null) ?? null
+
 export const actRefusal = async (tend: Tend, ref: PrRef, act: string): Promise<Refused | null> => {
   const me = callerOf(tend)
-  if (sourceOf(tend) !== null || (me !== null && (await holds(tend, me, ref)))) return null
-  const holder = [...(await holdersOf(tend, ref))][0] ?? null
+  const holder = await recordedHolder(tend, ref)
+  if (sourceOf(tend) !== null || (me !== null && holder === me)) return null
   if (holder === null) return denied(`nobody holds ${named(ref)}, and ${mayWords(act)}: hold it first with pr.take, or ask the person with messages.ask`)
   const name = nameOf(tend, holder)
   return denied(`${named(ref)} is held by ${name}, and ${mayWords(act)}: ask ${name} with messages.mail, or the person with messages.ask`)
