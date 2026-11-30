@@ -229,6 +229,26 @@ const tellHolder = async (tend: Tend, me: TendyId, holder: TendyId, ref: PrRef, 
   return wrote({ left: linkOf(ref), untold: `${nameOf(tend, holder)} was not told: ${mailed.kind === "refused" ? mailed.refusal.why : "the letter waits to be let through"}` })
 }
 
+export const sourceOf = (tend: Tend): string | null => {
+  if (tend.caller.kind === "person") return "the person's own press"
+  const words = tend.checked().find((allowed) => allowed.words !== null)?.words ?? null
+  if (words === null) return null
+  const name = tend.roster().entries.find((entry) => entry.id === words.tendy)?.name ?? words.tendy
+  if (words.kind === "pressed") return `the person, by a press on ${name}'s board that ran ${words.tool}`
+  return `the person, in words to ${name}: “${words.quote}”`
+}
+
+const mayWords = (act: string): string => `only its holder, the person, or a call on the person's own words ${act} it`
+
+export const actRefusal = async (tend: Tend, ref: PrRef, act: string): Promise<Refused | null> => {
+  const me = callerOf(tend)
+  if (sourceOf(tend) !== null || (me !== null && (await holds(tend, me, ref)))) return null
+  const holder = [...(await holdersOf(tend, ref))][0] ?? null
+  if (holder === null) return denied(`nobody holds ${named(ref)}, and ${mayWords(act)}: hold it first with pr.take, or ask the person with messages.ask`)
+  const name = nameOf(tend, holder)
+  return denied(`${named(ref)} is held by ${name}, and ${mayWords(act)}: ask ${name} with messages.mail, or the person with messages.ask`)
+}
+
 export const leave = async (tend: Tend, ref: PrRef, why: string): Promise<Wrote> => {
   const me = callerOf(tend)
   if (me === null) return invalid("only a Tendy calls pr.leave: you leave a pull request alone by ending the Tendy that holds it")

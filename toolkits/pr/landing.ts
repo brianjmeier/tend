@@ -4,6 +4,7 @@ import { client, type Client, type Read } from "../github/client"
 import { keptFacts, shape, tends, type PrFacts } from "../github/facts"
 import { draftBlocks, landBlocks } from "./gates"
 import { gateInputRefusal, gateRefusal, gatesView, gateWords, liftedFrom, liftedMail, passedGates, withGate, withoutGate, withoutLifted } from "./named-gates"
+import { actRefusal } from "./holder"
 import { madeSinceHead } from "./owes"
 import { handOf } from "./progress"
 import { fresh, notOpen, repoPath, type PrRef, type Refused } from "./reads"
@@ -27,7 +28,7 @@ import {
   type Note,
   type Write,
 } from "./rules"
-import { blank, commentsPath, invalid, named, pullPath, sentOnce, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
+import { blank, BODY_LIMIT, clipped, commentsPath, invalid, named, pullPath, sentOnce, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
 
 const TENDY = "tendy:"
 
@@ -308,6 +309,8 @@ const holding = async (tend: Tend, ref: PrRef, held: number | null): Promise<str
   return changed.kind === "refused" ? changed.why : null
 }
 
+const forgotten = (now: PrRecord): PrRecord => ({ ...now, rules: null, gates: [], held: null, nudged: null, nudgeRefused: null, verdicts: [], bar: null })
+
 export const merge = async (tend: Tend, ref: PrRef, how: MergeHow): Promise<Wrote> => {
   const github = client(tend)
   const press = await pressing(tend, github, ref)
@@ -322,8 +325,27 @@ export const merge = async (tend: Tend, ref: PrRef, how: MergeHow): Promise<Wrot
   if (refusal !== null) return denied(refusal)
   const sent = await sentOnce(tend, github, (within) => within.rest("PUT", `${pullPath(ref)}/merge`, { merge_method: how, sha: facts.head }))
   if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the merge")
-  const forgot = await change(tend, ref, (now) => ({ record: { ...now, rules: null, gates: [], held: null, nudged: null, nudgeRefused: null, verdicts: [], bar: null }, value: null }))
+  const forgot = await change(tend, ref, (now) => ({ record: forgotten(now), value: null }))
   return wrote({ merged: ref.number, head: facts.head, how, ...(forgot.kind === "refused" ? { troubles: [`merged, but what held it was not forgotten: ${forgot.why}`] } : {}) })
+}
+
+export const close = async (tend: Tend, ref: PrRef, comment: string | null): Promise<Wrote> => {
+  const who = await actRefusal(tend, ref, "closes")
+  if (who !== null) return who
+  const kept = await readRecord(tend, ref)
+  if (kept.kind === "refused") return kept
+  const refusal = firstOf([thePerson(tend) ? null : gateRefusal(ref.number, kept.record.gates), holdRefusal(tend, ref, kept.record)])
+  if (refusal !== null) return denied(refusal)
+  const github = client(tend)
+  const closed = await sentOnce(tend, github, (within) => within.rest("PATCH", pullPath(ref), { state: "closed" }))
+  if (closed.kind === "fault") return wroteRefusal(closed.fault, ref, "closing it")
+  const forgot = await change(tend, ref, (now) => ({ record: { ...forgotten(now), claim: null, holding: null }, value: null }))
+  const troubles: { readonly [field: string]: Json } = forgot.kind === "refused" ? { troubles: [`closed, but what held it was not forgotten: ${forgot.why}`] } : {}
+  const url = urlOf(closed.value)
+  if (comment === null || blank(comment)) return wrote({ closed: true, url, comment: null, ...troubles })
+  const said = await sentOnce(tend, github, (within) => within.rest("POST", commentsPath(ref), { body: clipped(comment, BODY_LIMIT) }))
+  if (said.kind === "fault") return wrote({ closed: true, url, comment: null, why: `it is closed, but its comment was not posted: ${wroteRefusal(said.fault, ref, "the comment").why}`, ...troubles })
+  return wrote({ closed: true, url, comment: urlOf(said.value), ...troubles })
 }
 
 export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {

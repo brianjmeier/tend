@@ -3,7 +3,8 @@ import { defineTool } from "tend"
 import { open } from "../open"
 import { progress } from "../progress"
 import { review, VERDICTS } from "../review"
-import { attach, close, dismiss, edit, reply, requestReview, resolve } from "../writes"
+import { close } from "../landing"
+import { attach, dismiss, edit, reply, requestReview, resolve } from "../writes"
 import { answered, PR, refOf } from "./answers"
 
 export const writeTools = {
@@ -43,7 +44,7 @@ export const writeTools = {
     call: async (tend, input) => answered(await review(tend, refOf(input), input.verdict, input.body ?? null, input.comments ?? [], null)),
   }),
   close: defineTool({
-    says: "Close a pull request without merging it, posting a comment as it closes when one is given.",
+    says: "Close a pull request without merging it, posting a comment as it closes when one is given. Only its holder (pr.held), the person, or a call on the person's own words closes it, never while the person's Draft press holds it or a named gate stands; a close forgets its merge rules, gates and holder.",
     input: { ...PR, comment: { type: "string", optional: true } },
     onlyReads: false,
     call: async (tend, input) => answered(await close(tend, refOf(input), input.comment ?? null)),

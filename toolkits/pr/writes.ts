@@ -4,6 +4,7 @@ import { decodeWith, list, nullable, succeeded, text, type Json, type Tend } fro
 
 import { client, faultWords, TOKEN, type Client } from "../github/client"
 import { shape, type PrFacts } from "../github/facts"
+import { sourceOf } from "./holder"
 import { fresh, type PrRef, type Refused } from "./reads"
 import { blank, BODY_LIMIT, clipped, commentsPath, invalid, named, pullPath, sentOnce, stops, TITLE_LIMIT, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
 
@@ -117,28 +118,8 @@ export const dismiss = async (tend: Tend, ref: PrRef, review: string, message: s
   return wrote({ dismissed: review, was: standing.state, by: standing.by.login })
 }
 
-export const close = async (tend: Tend, ref: PrRef, comment: string | null): Promise<Wrote> => {
-  const github = client(tend)
-  const closed = await sentOnce(tend, github, (within) => within.rest("PATCH", pullPath(ref), { state: "closed" }))
-  if (closed.kind === "fault") return wroteRefusal(closed.fault, ref, "closing it")
-  const url = urlOf(closed.value)
-  if (comment === null || blank(comment)) return wrote({ closed: true, url, comment: null })
-  const said = await sentOnce(tend, github, (within) => within.rest("POST", commentsPath(ref), { body: clipped(comment, BODY_LIMIT) }))
-  if (said.kind === "fault") return wrote({ closed: true, url, comment: null, why: `it is closed, but its comment was not posted: ${wroteRefusal(said.fault, ref, "the comment").why}` })
-  return wrote({ closed: true, url, comment: urlOf(said.value) })
-}
-
 const askRoute = (ref: PrRef, reviewers: readonly string[]): string =>
   `the person chooses reviewers, and no words of theirs came with this call: ask them with tend.ask ("Request review from ${reviewers.join(", ")} on ${named(ref)}?"); a request goes through on the person's own words naming them`
-
-const sourceOf = (tend: Tend): string | null => {
-  if (tend.caller.kind === "person") return "the person's own press"
-  const words = tend.checked().find((allowed) => allowed.words !== null)?.words ?? null
-  if (words === null) return null
-  const name = tend.roster().entries.find((entry) => entry.id === words.tendy)?.name ?? words.tendy
-  if (words.kind === "pressed") return `the person, by a press on ${name}'s board that ran ${words.tool}`
-  return `the person, in words to ${name}: “${words.quote}”`
-}
 
 export const requestReview = async (tend: Tend, ref: PrRef, asked: readonly string[]): Promise<Wrote> => {
   const reviewers = [...new Set(asked.map((one) => one.trim().replace(/^@/, "")).filter((one) => one !== ""))]
