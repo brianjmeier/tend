@@ -8,6 +8,7 @@ import {
   LIMIT_KINDS,
   limitsReportedBy,
   pickedCredential,
+  refusalTakes,
   samePicked,
   sameLine,
   type AccountCard,
@@ -46,13 +47,15 @@ export const readKept = keptFallbacksOf(pickedCredential, samePicked)
 
 const FREE_AGAIN = "Free again"
 
-export const restoreOf = (map: ShownItem, id: CardId): readonly string[] => (map.kind === "accounts" && map.cards.some((one) => one.id === id && one.restore) ? [FREE_AGAIN] : [])
+export const restoreOf = (chain: ShownItem, id: CardId): readonly string[] => (chain.kind === "accounts" && chain.cards.length > 1 && chain.cards.some((one) => one.id === id && one.restore) ? [FREE_AGAIN] : [])
 
 export const restoreSentence = (words: readonly string[]): string => (words.length === 1 && words[0] === FREE_AGAIN ? "Back here once free again" : `Back here on ${words.join(" or ")}`)
 
 const isLimit = (on: AccountCondition): boolean => (LIMIT_KINDS as readonly string[]).includes(on)
 
-export const accountConditions = (kind: string | null): readonly AccountCondition[] => ACCOUNT_CONDITIONS.filter((on) => on !== "any-refusal" && (!isLimit(on) || (limitsReportedBy(kind ?? "") as readonly string[]).includes(on)))
+const reportedBy = (kind: string | null): readonly string[] => (kind === null ? LIMIT_KINDS : limitsReportedBy(kind))
+
+export const accountConditions = (kind: string | null): readonly AccountCondition[] => ACCOUNT_CONDITIONS.filter((on) => on !== "any-refusal" && (!isLimit(on) || reportedBy(kind).includes(on)))
 
 type Placed = { readonly id: CardId; readonly at: Place }
 
@@ -192,26 +195,48 @@ const inPair = (line: ShownLine, from: CardId, to: CardId): boolean => line.from
 
 export const wholeOf = (offered: readonly Condition[]): readonly Condition[] => offered.filter((on) => on !== "warned")
 
-export const ticksOf = (map: ShownItem, from: CardId, to: CardId, offered: readonly Condition[]): readonly Condition[] => {
-  const kept = map.lines.filter((line) => inPair(line, from, to)).map((line) => line.on)
-  const ticked = kept.includes("any-refusal") ? [...kept, ...wholeOf(offered)] : kept
-  return offered.filter((on) => ticked.includes(on))
+const targetsOn = (map: ShownItem, from: CardId, on: Condition): readonly CardId[] => {
+  const takes = (line: ShownLine): boolean => {
+    if (map.kind === "models" || on === "warned" || on === "security-blocker" || line.on === "security-blocker") return line.on === on
+    return refusalTakes(map.lines, [on])({ ...line, on: line.on })
+  }
+  const all = map.lines.filter((line) => line.from === from && takes(line)).map((line) => line.to)
+  return all.filter((to, at) => all.indexOf(to) === at)
 }
 
-const keptOf = (ticks: readonly Condition[], offered: readonly Condition[]): readonly Condition[] => {
+const keptOn = (map: ShownItem, from: CardId, to: CardId): readonly Condition[] => map.lines.filter((line) => inPair(line, from, to)).map((line) => line.on)
+
+export const ticksOf = (map: ShownItem, from: CardId, to: CardId, offered: readonly Condition[]): readonly Condition[] => {
+  const kept = keptOn(map, from, to)
+  const caught = kept.includes("any-refusal") ? wholeOf(offered).filter((on) => targetsOn(map, from, on).includes(to)) : []
+  return offered.filter((on) => kept.includes(on) || caught.includes(on))
+}
+
+const refuses = (on: Condition): boolean => on !== "warned"
+
+const keptOf = (ticks: readonly Condition[], offered: readonly Condition[], alone: boolean): readonly Condition[] => {
   const whole = wholeOf(offered)
-  const full = whole.length > 0 && whole.every((on) => ticks.includes(on))
+  const full = alone && whole.length > 0 && whole.every((on) => ticks.includes(on))
   const inOrder = offered.filter((on) => ticks.includes(on))
   return full ? ["any-refusal", ...inOrder.filter((on) => !whole.includes(on))] : inOrder
 }
 
 export const withTicks = (map: ShownItem, from: CardId, to: CardId, ticks: readonly Condition[], offered: readonly Condition[]): ShownItem => {
-  const fresh = keptOf(ticks, offered).map((on) => ({ from, on, to }))
-  const first = map.lines.findIndex((line) => inPair(line, from, to))
-  const at = first < 0 ? map.lines.length : first
-  const others = map.lines.filter((line) => !inPair(line, from, to))
-  const before = map.lines.slice(0, at).filter((line) => !inPair(line, from, to)).length
-  return withLines(map, [...others.slice(0, before), ...fresh, ...others.slice(before)])
+  const beside = targetsOf(map, from).filter((other) => other !== to && keptOn(map, from, other).some(refuses))
+  const unoffered = keptOn(map, from, to).filter((on) => on !== "any-refusal" && !offered.includes(on))
+  const pairLines = (other: CardId, ons: readonly Condition[]): readonly ShownLine[] => ons.map((on) => ({ from, on, to: other }))
+  const linesFor = (other: CardId): readonly ShownLine[] => {
+    if (other === to) return pairLines(to, [...keptOf(ticks, offered, beside.length === 0), ...unoffered])
+    return keptOn(map, from, other).includes("any-refusal") ? pairLines(other, ticksOf(map, from, other, offered)) : map.lines.filter((line) => inPair(line, from, other))
+  }
+  const placed = new Set<CardId>()
+  const rewritten = map.lines.flatMap((line) => {
+    if (line.from !== from) return [line]
+    if (placed.has(line.to)) return []
+    placed.add(line.to)
+    return linesFor(line.to)
+  })
+  return withLines(map, placed.has(to) ? rewritten : [...rewritten, ...linesFor(to)])
 }
 
 export const removePair = (map: ShownItem, from: CardId, to: CardId): ShownItem => withLines(map, map.lines.filter((line) => !inPair(line, from, to)))
@@ -220,7 +245,7 @@ const TICK_WORDS: Readonly<Record<Condition, string>> = {
   "five-hour": "5h limit",
   weekly: "weekly limit",
   budget: "budget",
-  usage: "usage limit",
+  usage: "any other limit",
   "rate-limited": "too many requests",
   overloaded: "overloaded",
   "server-error": "server error",
@@ -232,13 +257,46 @@ const TICK_WORDS: Readonly<Record<Condition, string>> = {
 
 const ANY_LIMIT = "any limit reached"
 
-export const whenWords = (ticks: readonly Condition[], offered: readonly Condition[]): string => {
-  const kept = keptOf(ticks, offered)
-  const limits = wholeOf(offered).filter((on) => isLimit(on as AccountCondition))
-  const allLimits = limits.length > 0 && limits.every((on) => kept.includes(on))
-  const said = allLimits ? [ANY_LIMIT, ...kept.filter((on) => !limits.includes(on)).map((on) => TICK_WORDS[on])] : kept.map((on) => TICK_WORDS[on])
-  const words = said.join(" or ")
-  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`
+const ANY = "any limit or error"
+
+const casesWords = (cases: readonly Condition[], offered: readonly Condition[]): string => {
+  const whole = wholeOf(offered)
+  const refused = whole.filter((on) => cases.includes(on))
+  const missing = whole.filter((on) => !cases.includes(on))
+  if (cases.includes("security-blocker")) return TICK_WORDS["security-blocker"]
+  const nearly = cases.includes("warned") ? [TICK_WORDS.warned] : []
+  const limits = whole.filter((on) => isLimit(on as AccountCondition))
+  const allLimits = limits.length > 0 && limits.every((on) => refused.includes(on))
+  const said = (): readonly string[] => {
+    if (refused.length > 0 && missing.length === 0) return [ANY]
+    if (missing.length === 1 && refused.length > 1) return [`${ANY} but ${TICK_WORDS[missing[0]!]}`]
+    if (allLimits) return [ANY_LIMIT, ...refused.filter((on) => !limits.includes(on)).map((on) => TICK_WORDS[on])]
+    return refused.map((on) => TICK_WORDS[on])
+  }
+  return [...said(), ...nearly].join(" or ")
+}
+
+const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
+
+export const whenWords = (cases: readonly Condition[], offered: readonly Condition[]): string => capital(casesWords(cases, offered))
+
+const ORDINALS = ["first", "second", "third", "fourth", "fifth"]
+
+const ordinal = (rank: number): string => ORDINALS[rank] ?? `number ${rank + 1}`
+
+const NEVER = "Never taken: the card's other lines take every case first"
+
+export const pairWords = (map: ShownItem, from: CardId, to: CardId, offered: readonly Condition[]): string => {
+  const ranked = offered.flatMap((on) => {
+    const rank = targetsOn(map, from, on).indexOf(to)
+    return rank < 0 ? [] : [{ on, rank }]
+  })
+  const ranks = ranked.map((one) => one.rank).filter((rank, at, all) => all.indexOf(rank) === at)
+  const parts = ranks.map((rank) => {
+    const words = casesWords(ranked.filter((one) => one.rank === rank).map((one) => one.on), offered)
+    return rank === 0 ? words : `${words}, tried ${ordinal(rank)}`
+  })
+  return parts.length === 0 ? NEVER : capital(parts.join("; "))
 }
 
 export const pairMoved = (map: ShownItem, from: CardId, to: CardId, step: -1 | 1): ShownItem => {
@@ -282,5 +340,3 @@ export const tidy = (map: ShownItem, gutterOf: (id: CardId) => number): ShownIte
 
 export const keptPlace = (shown: Place): Place => ({ x: Math.max(0, Math.round(shown.x / SNAP) * SNAP), y: Math.max(0, Math.round(shown.y / SNAP) * SNAP) })
 
-
-export const pairWords = (_map: ShownItem, _from: CardId, _to: CardId, _offered: readonly Condition[]): string => ""

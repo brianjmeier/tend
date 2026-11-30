@@ -21,6 +21,7 @@ import {
   changeModel,
   idsInOrder,
   pairMoved,
+  pairWords,
   pairsOf,
   placeCard,
   readKept,
@@ -31,7 +32,6 @@ import {
   targetsOf,
   ticksOf,
   tidy,
-  whenWords,
   wholeOf,
   withinMachines,
   withTicks,
@@ -536,7 +536,7 @@ function NameField({ value, onCommit, onRefused }: { readonly value: string; rea
   )
 }
 
-type MapRowData = { readonly map: ShownItem; readonly at: number | null; readonly keptAbove: string | null; readonly inexact: string | null; readonly clash: string | null }
+type MapRowData = { readonly map: ShownItem; readonly at: number | null; readonly keptAbove: string | null; readonly inexact: string | null; readonly apart: number; readonly clash: string | null }
 
 type RowProps = { readonly row: MapRowData; readonly offers: MapOffers; readonly picker: PickerHost; readonly measure: Measure; readonly seen: Seen; readonly save: (at: number, next: ShownItem | null) => Promise<Notice | null> }
 
@@ -575,8 +575,6 @@ const chainsOf = (map: ShownItem, seen: Seen): readonly Chain[] => {
 }
 
 const chainOf = (map: ShownItem, chain: Chain): ShownItem => (map.kind === "accounts" ? chainOn(map, chain.there) : map)
-
-const ORDINALS = ["first", "second", "third", "fourth", "fifth"]
 
 const cardOfPanel = (panel: Panel): CardId | null => {
   if (panel.kind === "connect" || panel.kind === "pair") return panel.from
@@ -646,7 +644,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   const offered = (from: CardId): readonly Condition[] => {
     if (map.kind === "models") return ["security-blocker"]
     const card = map.cards.find((one) => one.id === from)
-    return card === undefined ? [] : accountConditions(kindIn(entries, card.program) ?? "")
+    return card === undefined ? [] : accountConditions(kindIn(entries, card.program))
   }
   const chains = chainsOf(map, seen)
   const chainOfCard = (id: CardId): Chain | null => {
@@ -701,7 +699,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
           starting(id),
           removing(id),
         )
-      return [{ id, at: { x: card.at.x, y: card.at.y - lift }, words: words(id), face: <AccountFace card={card} starts={chain.start === id} seen={seen} models={models} />, menu: editable ? menu : null, restore: restoreOf(accounts, id) }]
+      return [{ id, at: { x: card.at.x, y: card.at.y - lift }, words: words(id), face: <AccountFace card={card} starts={chain.start === id} seen={seen} models={models} />, menu: editable ? menu : null, restore: restoreOf(chain, id) }]
     })
   const modelCards = (chain: ShownModels): readonly CanvasCard[] =>
     idsInOrder(chain).flatMap((id) => {
@@ -712,10 +710,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
     })
   const linesOf = (chain: ShownItem): readonly CanvasLine[] =>
     pairsOf(chain).map(({ from, to }) => {
-      const targets = targetsOf(map, from)
-      const rank = targets.length < 2 ? null : (ORDINALS[targets.indexOf(to)] ?? `number ${targets.indexOf(to) + 1}`)
-      const when = map.kind === "accounts" ? whenWords(ticksOf(map, from, to, offered(from)), offered(from)) : CONDITION_WORDS["security-blocker"]
-      const said = rank === null ? when : `${when}, tried ${rank}`
+      const said = pairWords(map, from, to, offered(from))
       return { from, to, words: said, press: `${said}, from ${words(from)} to ${words(to)}`, sentence: `${said} goes to ${words(to)}`, open: editable ? () => setPanel({ kind: "pair", from, to }) : null }
     })
   const liftOf = (chain: ShownItem): number => (map.kind === "accounts" && chain.cards.length > 0 ? Math.min(...chain.cards.map((one) => one.at.y)) : 0)
@@ -801,6 +796,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
       {map.start === null && map.cards.length > 0 ? <p className="m-0 pt-1 text-meta text-red">No card starts this map</p> : null}
       {row.clash === null ? null : <Note notice={{ tone: "error", words: row.clash }} />}
       {row.inexact === null ? null : <Note notice={{ tone: "info", words: `Read from the old fallback list ${map.name}: ${row.inexact}. Check it.` }} />}
+      {row.apart === 0 ? null : <Note notice={{ tone: "info", words: apartWords(map.name, row.apart) }} />}
       {chains.map((chain) => {
         const sub = chainOf(map, chain)
         const lift = liftOf(sub)
@@ -818,6 +814,11 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
     </li>
   )
 }
+
+const apartWords = (name: LadderName, count: number): string =>
+  count === 1
+    ? `One line of ${name} joins cards on two machines. Routing never follows a line between machines, so it is left out the next time fallbacks are saved.`
+    : `${count} lines of ${name} join cards on two machines. Routing never follows a line between machines, so they are left out the next time fallbacks are saved.`
 
 function Unread({ why, onRemove }: { readonly why: string; readonly onRemove: (() => void) | null }) {
   return (
@@ -922,7 +923,7 @@ const readRows = (maps: readonly KeptMap[], machineOf: MachineOf): { readonly re
       rows: decoded.value.maps.map((read) => {
         const map = withinMachines(read, machineOf)
         if (mine) own.push(map)
-        return { map, at: mine ? own.length - 1 : null, keptAbove: kept.keptAbove, inexact: decoded.value.inexact, clash: null }
+        return { map, at: mine ? own.length - 1 : null, keptAbove: kept.keptAbove, inexact: decoded.value.inexact, apart: read.lines.length - map.lines.length, clash: null }
       }),
     }
   })
