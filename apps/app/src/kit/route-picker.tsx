@@ -5,7 +5,7 @@ import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { cx, Icon } from "./icons"
 import { ProgramMark } from "./program-mark"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./use-overlay-focus"
-import { Press } from "./primitives"
+import { BOX_FOCUS_RING, Press } from "./primitives"
 import { useRecentModels } from "./use-recent-models"
 
 export type RouteChoice = { readonly kind: "picked"; readonly picked: Picked } | { readonly kind: "ladder"; readonly ladder: LadderName } | { readonly kind: "garden" }
@@ -401,7 +401,7 @@ function Picker({ title, picks, chosen, ladders, opens, host, working, onModel, 
         </button>
       </div>
       {picks.kind === "read" && program.program !== null ? (
-        <div className="flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-muted">
+        <div className={cx("flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-muted", BOX_FOCUS_RING)}>
           <Icon name="search" size={14} />
           <input
             type="search"

@@ -102,7 +102,7 @@ export function IntakeLine({ label, children }: { readonly label: string; readon
 export function IntakeText({ value, placeholder, onInput }: { readonly value: string; readonly placeholder: string; readonly onInput: (value: string) => void }) {
   return (
     <textarea
-      className="h-[72px] min-h-[72px] w-full resize-none rounded-card border border-line-strong bg-card px-[10px] py-2 font-sans text-prose leading-[1.5] text-ink outline-none placeholder:text-faint"
+      className={cx("h-[72px] min-h-[72px] w-full resize-none rounded-card border border-line-strong bg-card px-[10px] py-2 font-sans text-prose leading-[1.5] text-ink outline-none placeholder:text-faint", FOCUS_RING)}
       value={value}
       placeholder={placeholder}
       onInput={(event) => onInput((event.target as HTMLTextAreaElement).value)}
@@ -114,7 +114,7 @@ export function IntakeOneLine({ value, placeholder, onInput }: { readonly value:
   return (
     <input
       type="text"
-      className="h-8 w-full rounded-card border border-line-strong bg-card px-[10px] font-sans text-prose text-ink outline-none placeholder:text-faint"
+      className={cx("h-8 w-full rounded-card border border-line-strong bg-card px-[10px] font-sans text-prose text-ink outline-none placeholder:text-faint", FOCUS_RING)}
       value={value}
       placeholder={placeholder}
       onInput={(event) => onInput((event.target as HTMLInputElement).value)}

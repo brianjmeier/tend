@@ -8,7 +8,7 @@ import { Banner } from "../../../kit/banner"
 import { Confirm } from "../../../kit/confirm"
 import { cx, Icon } from "../../../kit/icons"
 import { PressMenu } from "../../../kit/menu"
-import { EmptyState, FOCUS_RING, pressClass } from "../../../kit/primitives"
+import { BOX_FOCUS_RING, EmptyState, FOCUS_RING, pressClass } from "../../../kit/primitives"
 import { useLive } from "../../live"
 import { usePresses } from "../../presses"
 import { drawn, PageHead } from "../drawing"
@@ -81,7 +81,7 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
   return (
     <div className="flex min-h-0 flex-col">
       <PageHead title={title} sub={view === null ? "" : view.sub}>
-        <label className="flex h-7 w-[180px] items-center gap-[6px] rounded-press border border-line px-2 text-meta text-faint">
+        <label className={cx("flex h-7 w-[180px] items-center gap-[6px] rounded-press border border-line px-2 text-meta text-faint", BOX_FOCUS_RING)}>
           <Icon name="search" size={13} />
           <input
             aria-label="Search the archive"

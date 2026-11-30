@@ -3,7 +3,7 @@ import { Fragment, useId, useRef, type KeyboardEvent, type MouseEvent, type Reac
 import type { LabelPart } from "../../../../packages/view/src/search-match"
 import { cx, Icon, type IconName } from "./icons"
 import { useOverlayFocus } from "./use-overlay-focus"
-import { Kbd } from "./primitives"
+import { BOX_FOCUS_RING, Kbd } from "./primitives"
 
 export type PaletteRowProps = {
   readonly id: string
@@ -92,7 +92,7 @@ export function Palette({
       onKeyDown={trap}
     >
       <div className="border-b border-line px-4 py-2 text-meta font-semibold text-muted">{title}</div>
-      <div className="flex h-12 flex-none items-center gap-[10px] border-b border-line px-4 text-ink">
+      <div className={cx("flex h-12 flex-none items-center gap-[10px] border-b border-line px-4 text-ink", BOX_FOCUS_RING)}>
         <span className="text-muted">
           <Icon name="search" size={16} />
         </span>

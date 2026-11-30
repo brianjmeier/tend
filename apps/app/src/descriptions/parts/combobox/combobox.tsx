@@ -4,7 +4,7 @@ import { compareMatches, labelParts, searchScorer, type LabelPart, type SearchMa
 import { Press } from "../../../../../../packages/kit/src/parts/press/press"
 import { Combobox } from "../../../../../../packages/kit/src/parts/combobox/combobox"
 import { cx, Icon } from "../../../kit/icons"
-import { Kbd } from "../../../kit/primitives"
+import { BOX_FOCUS_RING, Kbd } from "../../../kit/primitives"
 import { drawn, type Acting, type PropsOf } from "../drawing"
 import { Sentence } from "../press/press"
 import { Cover } from "../../place"
@@ -85,7 +85,7 @@ export function ComboboxFace({ name, close, presses }: Pick<PropsOf<typeof Combo
   }
   return (
     <Cover name={name} role="dialog" into="input" surface="mx-auto mb-auto mt-[8vh] max-h-[70vh] w-full max-w-[620px] overflow-hidden" onClose={close.act}>
-      <div className="flex h-12 flex-none items-center gap-[10px] border-b border-line px-4 text-ink">
+      <div className={cx("flex h-12 flex-none items-center gap-[10px] border-b border-line px-4 text-ink", BOX_FOCUS_RING)}>
         <span className="text-muted">
           <Icon name="search" size={16} />
         </span>

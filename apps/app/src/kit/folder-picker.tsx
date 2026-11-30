@@ -4,7 +4,7 @@ import type { Call, Client, Refused, Waits } from "../../../../packages/client/s
 import { folderPathOf, type FolderListing, type FoldersAsked, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { folderAimOf, folderPickerView, NOTHING_CHOSEN, type FolderAnswer, type FolderGroup, type FolderRead, type FolderRow, type FolderTakes } from "../../../../packages/view/src/folder-picker"
 import { cx, Icon } from "./icons"
-import { IconButton, Kbd, LABELLED_PRESS, Press } from "./primitives"
+import { BOX_FOCUS_RING, IconButton, Kbd, LABELLED_PRESS, Press } from "./primitives"
 import { ALWAYS_RETURNS_FOCUS, useOverlayFocus } from "./use-overlay-focus"
 import { asked, FAILED } from "../asked"
 import { outcomeOf } from "../outcome"
@@ -128,7 +128,7 @@ export function FolderPicker({ title, value, takes, place, back, onTake, onClose
           <span className="min-w-0 flex-1 truncate">{title}</span>
           <IconButton name="x" label="Close" size={14} box={28} className="" onClick={onClose} />
         </div>
-        <div className="flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-muted">
+        <div className={cx("flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-muted", BOX_FOCUS_RING)}>
           <Icon name="search" size={14} />
           <input
             type="search"

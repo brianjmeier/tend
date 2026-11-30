@@ -7,7 +7,7 @@ import { ProgramMark } from "../kit/program-mark"
 import { Tip } from "../kit/tip"
 import { useScroll } from "../transcript/scroll"
 import { PaletteRow } from "../kit/palette"
-import { FOCUS_RING } from "../kit/primitives"
+import { BOX_FOCUS_RING, FOCUS_RING } from "../kit/primitives"
 import { GlyphPress, withKey } from "./glyph-press"
 import { printedFor, printedForBox } from "../shell/keys"
 import { UsageLimitMark } from "../kit/usage-limit"
@@ -380,7 +380,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
           {STOP_WORD[stop.kind]}
         </p>
       )}
-      <div className="border-t border-line">
+      <div className={cx("border-t border-line", BOX_FOCUS_RING)}>
         {stash.length === 0 ? null : <StashChips stash={stash} onRestore={onRestore} onDiscard={onDiscard} />}
         {files.length === 0 ? null : <BoxFiles files={files} onRemove={onRemove} />}
         <textarea

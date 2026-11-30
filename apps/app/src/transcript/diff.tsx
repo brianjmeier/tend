@@ -2,7 +2,7 @@ import { createContext, useContext, useRef, useState, type KeyboardEvent } from 
 
 import type { FileEdit } from "../../../../packages/protocol/src/index"
 import { cx, Icon, type IconName } from "../kit/icons"
-import { FOCUS_RING, pressClass, type PressKind } from "../kit/primitives"
+import { BOX_FOCUS_RING, FOCUS_RING, pressClass, type PressKind } from "../kit/primitives"
 
 export type DiffNote = { readonly file: string; readonly anchor: string | null; readonly quote: string; readonly note: string }
 
@@ -141,7 +141,7 @@ function NoteForm({ onCollect, onCancel }: { readonly onCollect: (note: string) 
   }
   return (
     <form
-      className="mx-[6px] mb-2 mt-1 grid gap-[6px] whitespace-normal rounded-tab border border-line bg-surface p-2 font-sans"
+      className={cx("mx-[6px] mb-2 mt-1 grid gap-[6px] whitespace-normal rounded-tab border border-line bg-surface p-2 font-sans", BOX_FOCUS_RING)}
       data-note-form=""
       onSubmit={(event) => {
         event.preventDefault()

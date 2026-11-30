@@ -2,7 +2,7 @@ import { NumberField as BaseNumberField } from "@base-ui/react/number-field"
 import { useState } from "react"
 
 import { cx, Icon } from "./icons"
-import { iconButtonClass } from "./primitives"
+import { BOX_FOCUS_RING, iconButtonClass } from "./primitives"
 
 export type NumberFieldProps = {
   readonly label: string
@@ -23,7 +23,7 @@ export function NumberField({ label, value, least, most, unit, onCommit }: Numbe
   }
   return (
     <BaseNumberField.Root value={draft ?? value} min={least} max={most} step={1} onValueChange={setDraft} onValueCommitted={committed} className="inline-flex items-center gap-1">
-      <BaseNumberField.Group className="inline-flex h-7 touch:min-h-11 items-center rounded-press border border-line-strong bg-card">
+      <BaseNumberField.Group className={cx("inline-flex h-7 touch:min-h-11 items-center rounded-press border border-line-strong bg-card", BOX_FOCUS_RING)}>
         <BaseNumberField.Decrement aria-label={`Less: ${label}`} title={`Less: ${label}`} className={iconButtonClass(false, STEP)}>
           <Icon name="minus" size={13} />
         </BaseNumberField.Decrement>

@@ -9,7 +9,7 @@ import { LongTextField } from "../kit/long-text"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import { PressMenu } from "../kit/menu"
-import { FOCUS_RING, Press, TYPED } from "../kit/primitives"
+import { BOX_FOCUS_RING, FOCUS_RING, Press, TYPED } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
 import { Switch } from "../kit/switch"
 import { kindItems, pickedField, pickItems, PickNotes, type FieldPlace } from "./kind-fields"
@@ -119,7 +119,7 @@ function ToolsField({ drawn, server }: { readonly drawn: Drawn; readonly server:
   return (
     <div className="flex basis-full flex-col">
       {picks.filters ? (
-        <span className="flex h-8 items-center gap-2 border-b border-line text-muted">
+        <span className={cx("flex h-8 items-center gap-2 border-b border-line text-muted", BOX_FOCUS_RING)}>
           <Icon name="search" size={14} />
           <input
             type="search"
