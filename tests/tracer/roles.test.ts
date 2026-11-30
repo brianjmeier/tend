@@ -13,8 +13,8 @@ let says = 0
 const nextSay = (): string => `say-${(says += 1)}`
 
 const ROOT = resolve(import.meta.dir, "../..")
-const BUILDER_SKILLS = ["pull-requests", "fixing", "saving"] as const
-const FIXER_SKILLS = ["fixing"] as const
+const BUILDER_SKILLS = ["role", "pull-requests", "fixing", "saving"] as const
+const FIXER_SKILLS = ["role"] as const
 
 type Builder = {
   readonly unchosen: Sent
@@ -152,7 +152,7 @@ const ran = async (root: string): Promise<Seen> => {
       asked,
       safety,
       launches: (await readFile(`${work}/conversations`, "utf8")).trim().split("\n"),
-      skill: args.includes("--plugin-dir") ? await readFile(`${plugin}/skills/gardening/SKILL.md`, "utf8") : "",
+      skill: args.includes("--plugin-dir") ? await readFile(`${plugin}/skills/role/SKILL.md`, "utf8") : "",
       builder: {
         unchosen,
         worktree: builderWork,
@@ -205,18 +205,18 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(["github.token", "tickets.linear.token"].filter((id) => !seen.settings.includes(id))).toEqual([])
   })
 
-  test("a Builder started from Home is listed under Home's Tendy, wearing the Builder, and is launched in its worktree with its three skills, pull-requests, fixing and saving, where its program reads them", () => {
+  test("a Builder started from Home is listed under Home's Tendy, wearing the Builder, and is launched in its worktree with its four skills, role, pull-requests, fixing and saving, where its program reads them", () => {
     expect(seen.builder.line).toMatchObject({ role: "builder", parent: seen.home.id })
     expect(seen.builder.launched).toBe(true)
     expect(seen.builder.worktree).toEndWith(`/u/worktrees/${seen.builder.line?.id}`)
-    expect(seen.builder.skills.map((body, at) => body.includes(["Your work ends only when your pull request is open as a draft", "Treat every finding as a hypothesis", "Generalise first."][at]!))).toEqual([true, true, true])
+    expect(seen.builder.skills.map((body, at) => body.includes(["You are a Builder. Your brief says what the work is for", "Your work ends only when your pull request is open as a draft", "Treat every finding as a hypothesis", "Generalise first."][at]!))).toEqual([true, true, true, true])
   })
 
-  test("a Fixer started from Home is listed under Home's Tendy, wearing the Fixer, and is launched in its worktree of the garden's repository with its fixing skill where its program reads it", () => {
+  test("a Fixer started from Home is listed under Home's Tendy, wearing the Fixer, and is launched in its worktree of the garden's repository with its skill role where its program reads it", () => {
     expect(seen.fixer.line).toMatchObject({ role: "fixer", parent: seen.home.id })
     expect(seen.fixer.launched).toBe(true)
     expect(seen.fixer.worktree).toEndWith(`/u/worktrees/${seen.fixer.line?.id}`)
-    expect(seen.fixer.skills.map((body) => body.includes("You are handed one fix round on a pull request."))).toEqual([true])
+    expect(seen.fixer.skills.map((body) => body.includes("You are a Fixer. You are handed one fix round on a pull request."))).toEqual([true])
   })
 
   test("a Builder started from the app's procedure answers its brief with nothing said: the brief is the person's first words in its transcript", () => {
@@ -242,8 +242,8 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.launches.length).toBe(1)
   })
 
-  test("its launch carries the Gardener's skill, where the program reads skills from", () => {
-    expect(seen.skill).toContain("You head a garden: you are the person's way in to everything running in it.")
+  test("its launch carries the Gardener's skill role, where the program reads skills from", () => {
+    expect(seen.skill).toContain("You are a Gardener: you head a garden, and the person reaches every Tendy in it through you.")
   })
 
   test("with no rules chosen, Home's own command matches no rule and goes to the reviewer, which refuses it here, and it does not run", () => {

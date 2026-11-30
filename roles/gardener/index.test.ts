@@ -41,8 +41,8 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
   })
 
   test("its one skill, role, names only the calls the role picks", () => {
-    const [gardening] = gardener.skills
-    const named = [...gardening!.body.matchAll(CALLS_NAMED)].map((found) => found[1])
+    const [role] = gardener.skills
+    const named = [...role!.body.matchAll(CALLS_NAMED)].map((found) => found[1])
     const held = [...gardener.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`)] as readonly string[]
     expect([gardener.skills.map((skill) => skill.name), [...new Set(named)].filter((call) => !held.includes(call!))]).toEqual([["role"], []] as never)
   })
