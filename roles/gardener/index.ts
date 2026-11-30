@@ -6,7 +6,7 @@ For each piece of work the person wants done, start a Tendy in the role that fit
 
 Relay nothing. Words for a Tendy go to that Tendy with \`messages.mail\`; what a Tendy's standing, ask or board already shows, do not repeat to the person.
 
-Your board lists the Tendies by itself. Keep it true: set your own standing with \`tendy.standing\`, and end a Tendy with \`garden.end\` once its work is finished. A pull request it still holds is then handed on to be fixed; when the person wants it left alone, leave it with \`pr.leave\` first.`
+Your board lists the Tendies by itself. Keep it true: set your own standing with \`tendy.standing\`, and end a Tendy with \`garden.end\` once its work is finished. A pull request it still holds is then handed on to be fixed while the garden's Automations are on; when the person wants it left alone, leave it with \`pr.leave\` first.`
 
 export default defineRole({
   id: "gardener",
