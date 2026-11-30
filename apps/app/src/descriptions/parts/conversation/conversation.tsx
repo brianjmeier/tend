@@ -325,6 +325,10 @@ function Canvas({ tendy, held, covers, crowds, uncover, over }: { readonly tendy
     const bubble = element.querySelector<HTMLElement>("[data-bubble]")
     const foot = [...element.querySelectorAll<HTMLElement>("[data-zoom], [data-tendy-press]")].map((one) => scroll.box(one, element))
     const head = [...element.querySelectorAll<HTMLElement>("[data-canvas-send]")].map((one) => scroll.box(one, element))
+    const tall = head.reduce((sum, one) => sum + one.height, 0)
+    const grew = lastStrip.current === null ? 0 : tall - lastStrip.current
+    lastStrip.current = tall
+    if (grew > 0 && onPhone(now.current.pane)) setViewed((was) => movedTo(was, { ...shownBy(was), y: shownBy(was).y + grew }))
     const next: Measured = { cards, asks, covered: bubble === null ? NO_BOX : scroll.box(bubble, element), foot, head }
     latest.current = next
     setMeasured((was) => (sameMeasured(was, next) ? was : next))
@@ -366,15 +370,12 @@ function Canvas({ tendy, held, covers, crowds, uncover, over }: { readonly tendy
   }, [wished, measured, covering])
   const [layer, setLayer] = useState<HTMLDivElement | null>(null)
   const [strip, setStrip] = useState<HTMLDivElement | null>(null)
+  const [asked, setAsked] = useState<HTMLElement | null>(null)
+  const [, setStripTall] = useState(0)
   const phone = onPhone(pane)
   useLayoutEffect(() => {
     if (strip === null) return
-    const read = (): void => {
-      const tall = scroll.box(strip, strip).height
-      const grew = lastStrip.current === null ? 0 : tall - lastStrip.current
-      lastStrip.current = tall
-      if (grew !== 0 && onPhone(now.current.pane)) setViewed((was) => movedTo(was, { ...shownBy(was), y: shownBy(was).y + grew }))
-    }
+    const read = (): void => setStripTall(scroll.box(strip, strip).height)
     read()
     return scroll.resized(strip, read)
   }, [strip, scroll])
@@ -384,6 +385,17 @@ function Canvas({ tendy, held, covers, crowds, uncover, over }: { readonly tendy
     if (whollyOut(shown, seen)) return null
     const placed = barBeside(shown, bar, open, measured.cards.map((one) => onScreen(one.box, camera)), BAR_GAP_PX)
     return { x: placed.left, y: placed.top, ...bar }
+  }
+  useLayoutEffect(() => {
+    if (asked === null || covering || world.current === null) return
+    const placed = scroll.box(asked, world.current)
+    const shown = onScreen(placed, camera)
+    const next = broughtIn(placed, camera, open)
+    const moves = next.x !== camera.x || next.y !== camera.y
+    if (moves && (shown.height <= open.height || whollyOut(shown, open))) moveTo(next)
+  }, [asked, open.y, open.height, camera.x, camera.y, camera.scale])
+  const makeRoom = (needed: Size): void => {
+    if (phone && crowds && !covering && needed.height > open.height - 2 * MARGIN_PX) uncover(pane)
   }
   const seat: CanvasSeat = {
     layer,
@@ -432,8 +444,13 @@ function Canvas({ tendy, held, covers, crowds, uncover, over }: { readonly tendy
     bring: (card) => {
       if (world.current !== null) moveTo(broughtIn(scroll.box(card, world.current), camera, open))
     },
-    makeRoom: (needed) => {
-      if (phone && crowds && !covering && needed.height > open.height - 2 * MARGIN_PX) uncover(pane)
+    makeRoom,
+    ask: (drawing) => {
+      if (covering || world.current === null) return () => {}
+      const shown = onScreen(scroll.box(drawing, world.current), camera)
+      makeRoom(shown)
+      if (phone) setAsked(drawing)
+      return () => setAsked(null)
     },
     land: () => ground.current?.focus({ preventScroll: true }),
   }

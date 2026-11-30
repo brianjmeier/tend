@@ -639,8 +639,14 @@ const atHalf = (shown: Mounted) => {
   return bubbleOn(shown).style.height
 }
 
-test("on the phone with the bubble at half, asking for a spot first steps the bubble down to its smallest step", async () => {
+test("on the phone with the bubble at half, asking for a spot on a drawing taller than the open part first steps the bubble down to its smallest step", async () => {
   const shown = await onThePhone(withThreads([]))
+  const boxed = shown.scroll.boxOf
+  shown.scroll.boxOf = (element) => {
+    if (element.hasAttribute("data-card")) return { x: 0, y: 0, width: 340, height: 1000 }
+    if (element.hasAttribute("data-drawing")) return { x: 0, y: 40, width: 340, height: 960 }
+    return boxed(element)
+  }
   const half = atHalf(shown)
   fireEvent.click(shown.card)
   fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
@@ -694,8 +700,8 @@ test("on the phone, asking for a spot on a drawing that lies wholly under the bu
   const shown = await onThePhone(withThreads([]))
   const boxed = shown.scroll.boxOf
   shown.scroll.boxOf = (element) => {
-    if (element.hasAttribute("data-card")) return { x: 0, y: 360, width: 340, height: 160 }
-    if (element.hasAttribute("data-drawing")) return { x: 0, y: 400, width: 340, height: 120 }
+    if (element.hasAttribute("data-card")) return { x: 0, y: 360, width: 340, height: 300 }
+    if (element.hasAttribute("data-drawing")) return { x: 0, y: 520, width: 340, height: 120 }
     return boxed(element)
   }
   atHalf(shown)
@@ -703,7 +709,7 @@ test("on the phone, asking for a spot on a drawing that lies wholly under the bu
   fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
   act(() => shown.scroll.resize())
   const camera = cameraOn(shown)
-  const top = camera.y + 400 * camera.scale
+  const top = camera.y + 520 * camera.scale
   expect([top >= 0, top + 120 * camera.scale <= 240]).toEqual([true, true])
 })
 

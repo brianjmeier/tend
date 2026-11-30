@@ -108,9 +108,7 @@ function SpotBox({ at, pin, opener, drawing, room, children }: { readonly at: { 
 function ClearLayer({ marks, drawing }: { readonly marks: Marks; readonly drawing: HTMLElement }) {
   const scroll = useScroll()
   const seat = useCanvasSeat()
-  useLayoutEffect(() => {
-    seat?.makeRoom(scroll.box(drawing, drawing))
-  }, [])
+  useLayoutEffect(() => (seat === null ? undefined : seat.ask(drawing)), [])
   const layer = useRef<HTMLDivElement | null>(null)
   const leave = useRef(marks.onLeave)
   leave.current = marks.onLeave
