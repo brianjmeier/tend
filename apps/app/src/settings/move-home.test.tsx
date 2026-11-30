@@ -168,6 +168,26 @@ describe("Home's row on a machine's group", () => {
     expect(stops(client)).toEqual([{ choice: "leave" }])
   })
 
+  test("devbox took Home and does not answer the Leave: the daemon's words show whole as waiting, never as an error, and Leave and Keep stay offered", async () => {
+    const why = "Home is not left on devbox yet, because devbox does not answer now: press Leave again once it is connected, or keep Home on the machine you sit at."
+    const client = stopping([{ kind: "refused", refusal: { kind: { kind: "unreachable" }, why } }])
+    const view = render(<MoveHome call={client.call} machine="devbox" name="devbox" home={TOOK} />)
+    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Leave Home on devbox" })))
+    await waitFor(() => expect(view.getByText(why)).toBeTruthy())
+    expect([view.getByText(why).closest("[role]")?.getAttribute("role"), view.queryByRole("alert"), pressesIn(view)]).toEqual(["status", null, ["Leave Home on devbox:glyph", "Keep Home on the machine you sit at:glyph"]])
+  })
+
+  test("devbox took Home but answers the Leave that it no longer holds it: the daemon's words show whole as news, never as an error, and once the data shows Home resting here the row offers no press", async () => {
+    const words = "Home stays on the machine you sit at and takes turns there again: devbox no longer holds it, so there is nothing to leave there."
+    const client = stopping([{ kind: "done", done: { stays: words } }])
+    const view = render(<MoveHome call={client.call} machine="devbox" name="devbox" home={TOOK} />)
+    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Leave Home on devbox" })))
+    await waitFor(() => expect(view.getByText(words)).toBeTruthy())
+    const role = view.getByText(words).closest("[role]")?.getAttribute("role")
+    view.rerender(<MoveHome call={client.call} machine="devbox" name="devbox" home={ELSEWHERE} />)
+    expect([role, view.queryByRole("alert"), view.queryByText(TOOK_WORDS), pressesIn(view)]).toEqual(["status", null, null, ["Move Home here:glyph"]])
+  })
+
   test("the choice stands only while the data shows it: once devbox holds Home alone, or Home is kept, the row offers neither press", () => {
     const view = render(<MoveHome call={stopping([]).call} machine="devbox" name="devbox" home={TOOK} />)
     const before = pressesIn(view)
