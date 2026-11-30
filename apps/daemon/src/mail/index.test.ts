@@ -171,9 +171,9 @@ describe("an address is read at the edge", () => {
     expect(home.mail.address("Soft-Moss")).toEqual({ kind: "address", tendy: MOSS.id })
   })
 
-  test("Home's Tendy is addressed as Home, the name a header gives it, while no Tendy is named Home", async () => {
-    const root = { ...FERN, id: TendyId.spelled("t-root"), name: "Tendy" }
-    const { home } = await oneMachine([root, MOSS])
+  test("Home's Tendy is addressed as Home, whatever it is named, while no Tendy is named Home", async () => {
+    const root = { ...FERN, id: TendyId.spelled("t-root"), name: "Yarrow" }
+    const { home } = await oneMachine([root, { ...MOSS, parent: root.id }])
     expect(home.mail.address("Home")).toEqual({ kind: "address", tendy: root.id })
     const named = await oneMachine([root, { ...MOSS, name: "Home" }])
     expect(named.home.mail.address("home")).toEqual({ kind: "address", tendy: MOSS.id })
@@ -225,9 +225,9 @@ describe("the header names the sender by name and by what it is to the receiver"
     return program.deliveries().map((one) => one.text.split("\n\n")[0]!)
   }
 
-  test("the Tendy above, one it started, one in the same garden and any other, and Home by the name Home", async () => {
+  test("the Tendy above, one it started, one in the same garden and any other, Home's Tendy by the name it is kept under and its garden as Home", async () => {
     expect(await headers(LEAD, [ROOT, BELOW, BESIDE, TWIG])).toEqual([
-      "Mail from Home, the Tendy above you; if you will not do what it asks, tell Home so with `messages.mail`:",
+      "Mail from Tendy, the Tendy above you; if you will not do what it asks, tell Tendy so with `messages.mail`:",
       "Mail from low sprout, a Tendy you started; if you will not do what it asks, tell low sprout so with `messages.mail`:",
       "Mail from near clover, another Tendy in Home; if you will not do what it asks, tell near clover so with `messages.mail`:",
       "Mail from small twig, another Tendy; if you will not do what it asks, tell small twig so with `messages.mail`:",

@@ -3070,7 +3070,7 @@ describe("a Tendy changes its own role", () => {
     expect(b.program.deliveries().map((one) => one.text)).toEqual([`${nameIn(b, lead)}, the Tendy above you, changed your role from builder to fixer. Your tools and skills are now the fixer's.\n\nfix it`])
   })
 
-  test("changed by Home's Tendy while it keeps the name Tendy, it is told Home did, the name its mail is signed with", async () => {
+  test("changed by Home's Tendy, it is told Home's Tendy did by the name it is kept under", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const home = b.roster.root()!
     const tendy = await unbriefedUnder(b, home)
@@ -3079,7 +3079,7 @@ describe("a Tendy changes its own role", () => {
     await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] }, [])
     while (b.program.deliveries().length === 0) await settle()
     await b.stop()
-    expect([nameIn(b, home), taken.kind, b.program.deliveries().map((one) => one.text)]).toEqual(["Tendy", "done", ["Home, the Tendy above you, changed your role from builder to fixer. Your tools and skills are now the fixer's.\n\nfix it"]])
+    expect([taken.kind, b.program.deliveries().map((one) => one.text)]).toEqual(["done", [`${nameIn(b, home)}, the Tendy above you, changed your role from builder to fixer. Your tools and skills are now the fixer's.\n\nfix it`]])
   })
 
   test("changed by the code of a part the Tendy above it handed, it is told Tend did, naming no Tendy; one beside is still refused", async () => {
@@ -5328,7 +5328,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await b.stop()
   })
 
-  test("a fork Home's Tendy starts while it keeps the name Tendy is told the conversation above was Home's", async () => {
+  test("a fork Home's Tendy starts is told the conversation above was Home's Tendy's, by the name it is kept under", async () => {
     const b = await bench(fakeWorld(FAKE_START), FORKS)
     const home = b.roster.root()!
     b.program.play([{ kind: "say", text: "the plan has three shelves" }, { kind: "pause" }])
@@ -5338,7 +5338,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     const forked = startedTendy(await forkUnder(b, home, home))
     await turnEnds(b, home)
     await until(() => texts(b).length === 2)
-    expect([nameIn(b, home), texts(b)[1]]).toEqual(["Tendy", `You are ${nameIn(b, forked)} now, wearing the role builder, and you work in /under/work/${forked}. Everything above this message was Home's conversation: Home started you as a fork of itself and goes on with its own work, so what was asked of Home there is not yours to do. Your brief: build the first shelf`])
+    expect(texts(b)[1]).toBe(`You are ${nameIn(b, forked)} now, wearing the role builder, and you work in /under/work/${forked}. Everything above this message was ${nameIn(b, home)}'s conversation: ${nameIn(b, home)} started you as a fork of itself and goes on with its own work, so what was asked of ${nameIn(b, home)} there is not yours to do. Your brief: build the first shelf`)
     await b.stop()
   })
 
