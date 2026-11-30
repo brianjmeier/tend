@@ -96,11 +96,18 @@ export const LIMITS_REPORTED = {
 
 export const limitsReportedBy = (kind: string): readonly LimitKind[] => (Object.hasOwn(LIMITS_REPORTED, kind) ? LIMITS_REPORTED[kind as keyof typeof LIMITS_REPORTED] : [])
 
-export const refusalTakes = (_lines: readonly AccountLine[], _exact: readonly AccountCondition[]) => (_line: AccountLine): boolean => false
-
 export const ACCOUNT_CONDITIONS = [...LIMIT_KINDS, "rate-limited", "overloaded", "server-error", "signed-out", "warned", "any-refusal"] as const
 
 export type AccountCondition = (typeof ACCOUNT_CONDITIONS)[number]
+
+const isLimit = (on: AccountCondition): boolean => (LIMIT_KINDS as readonly AccountCondition[]).includes(on)
+
+const tiersOf = (exact: readonly AccountCondition[]): readonly (readonly AccountCondition[])[] => [exact, ...(exact.some(isLimit) ? [["usage"] as const] : []), ["any-refusal"]]
+
+export const refusalTakes = (lines: readonly AccountLine[], exact: readonly AccountCondition[]) => {
+  const tiers = tiersOf(exact)
+  return (line: AccountLine): boolean => tiers.find((tier) => lines.some((one) => one.from === line.from && tier.includes(one.on)))?.includes(line.on) ?? false
+}
 
 export const MODEL_CONDITIONS = ["security-blocker"] as const
 
@@ -176,7 +183,7 @@ export const CONDITION_WORDS: Readonly<Record<AccountCondition | ModelCondition,
   "five-hour": "5h limit reached",
   weekly: "Weekly limit reached",
   budget: "Budget reached",
-  usage: "Usage limit reached",
+  usage: "Any other limit reached",
   "rate-limited": "Too many requests (429)",
   overloaded: "Overloaded (529)",
   "server-error": "Server error",

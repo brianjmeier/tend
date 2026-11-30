@@ -501,11 +501,11 @@ describe("a line", () => {
       return words
     }
     expect(await offered(`5h limit or weekly limit, from ${A} to ${B}`)).toEqual([
-      ["5h limit reached true", "Weekly limit reached true", "Usage limit reached false"],
+      ["5h limit reached true", "Weekly limit reached true", "Any other limit reached false"],
       ["Too many requests (429) false", "Overloaded (529) false", "Server error false", "Signed out false"],
       ["Nearly at a limit false"],
     ])
-    expect((await offered(`Budget, from ${C} to ${D}`))[0]).toEqual(["Budget reached true", "Usage limit reached false"])
+    expect((await offered(`Budget, from ${C} to ${D}`))[0]).toEqual(["Budget reached true", "Any other limit reached false"])
   })
 
   test("Connect… makes a line from the keyboard alone: which card, on every limit and error", async () => {
@@ -550,7 +550,7 @@ describe("a line", () => {
     const label = (words: string): HTMLElement => within(mapRow("accounts", "daily")).getByRole("button", { name: words })
     await press(label(`5h limit or weekly limit, from ${A} to ${B}`))
     const tick = async (words: string): Promise<void> => press(within(view.getByRole("group", { name: `The line from ${A} to ${B}` })).getByRole("button", { name: words }))
-    for (const words of ["Usage limit reached", "Too many requests (429)", "Overloaded (529)", "Server error", "Signed out"]) await tick(words)
+    for (const words of ["Any other limit reached", "Too many requests (429)", "Overloaded (529)", "Server error", "Signed out"]) await tick(words)
     expect([last(writes)[0]!["lines"], label(`Any limit or error, from ${A} to ${B}`) !== null]).toEqual([[{ from: "a", on: "any-refusal", to: "b" }, DAILY.lines[2], DAILY.lines[3]], true])
     await tick("Overloaded (529)")
     expect((last(writes)[0]!["lines"] as readonly { readonly on: string }[]).map((one) => one.on)).toEqual(["five-hour", "weekly", "usage", "rate-limited", "server-error", "signed-out", "weekly", "budget"])

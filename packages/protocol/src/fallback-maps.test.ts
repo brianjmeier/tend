@@ -284,7 +284,7 @@ describe("the lines a refusal takes from a card", () => {
 
   test("are the lines named for the refusal, else for any other limit when it is a limit, else for any limit or error", () => {
     const lines = [line("a", "any-refusal", "b"), line("a", "weekly", "c"), line("b", "usage", "c")]
-    expect([taken(lines, ["weekly"]), taken(lines, ["five-hour"]), taken(lines, ["overloaded"])]).toEqual([["a weekly c"], ["a any-refusal b", "b usage c"], ["a any-refusal b"]])
+    expect([taken(lines, ["weekly"]), taken(lines, ["five-hour"]), taken(lines, ["overloaded"])]).toEqual([["a weekly c", "b usage c"], ["a any-refusal b", "b usage c"], ["a any-refusal b"]])
   })
 
   test("a line for any other limit takes every limit no line from its card names, and no error", () => {

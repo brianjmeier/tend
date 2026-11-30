@@ -1,4 +1,4 @@
-import { accountCardWords, CardId, LadderName, LIMIT_KINDS, limitOf, machineStartOf, modelOfTarget, modelRunBy, securityMoveOf, type ModelWant, type TendyId, pairOfLadder, reachedFrom, REST, sameTarget, targetOf, type ModelTarget, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type At, type FallbackItem as KeptItem, type KeptLadder, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
+import { accountCardWords, CardId, LadderName, limitOf, machineStartOf, modelOfTarget, modelRunBy, securityMoveOf, type ModelWant, type TendyId, pairOfLadder, reachedFrom, refusalTakes, REST, sameTarget, targetOf, type ModelTarget, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type At, type FallbackItem as KeptItem, type KeptLadder, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
 import { sameRoute, type Credential, type Effort, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
 
@@ -216,10 +216,6 @@ const MARKED: Readonly<Record<string, AccountCondition>> = { signed_out: "signed
 
 const conditionOfMark = (mark: Mark): AccountCondition => MARKED[mark.window] ?? limitOf(mark.window)
 
-const isLimit = (on: AccountCondition): boolean => (LIMIT_KINDS as readonly AccountCondition[]).includes(on)
-
-const tiersOf = (exact: readonly AccountCondition[]): readonly (readonly AccountCondition[])[] => [exact, ...(exact.some(isLimit) ? [["usage"] as const] : []), ["any-refusal"]]
-
 export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledger: Ledger): Decision => {
   const current = standing.route
   const here = accountOf(current)
@@ -249,10 +245,7 @@ export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledg
   const hold: Decision = { kind: "hold", until: earliest(spentEnds) }
   const best = freeIn(routes)
   const move = (to: Route, why: Why): Decision => ({ kind: "move", to, wanted: wantedOf(walk.models, wanted), why })
-  const followed = (exact: readonly AccountCondition[]) => {
-    const tiers = tiersOf(exact)
-    return (line: AccountLine): boolean => tiers.find((tier) => walk.accounts.lines.some((one) => one.from === line.from && tier.includes(one.on)))?.includes(line.on) ?? false
-  }
+  const followed = (exact: readonly AccountCondition[]) => refusalTakes(walk.accounts.lines, exact)
   const live = ledger.marks.filter((mark) => sameAccount(mark.account, here) && (mark.until === null || Date.parse(mark.until) > Date.parse(ledger.at)))
   if (event.kind === "refused") {
     const why: Why = { kind: "left", refusal: event.refusal }
