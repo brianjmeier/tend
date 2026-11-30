@@ -5,7 +5,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, s
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { BuildId, howSaid, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
+import { BuildId, howSaid, isRecord, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
@@ -10203,6 +10203,131 @@ describe("a machine's accounts and its own settings are answered by that machine
     expect(done).toEqual({ kind: "done", done: { signedIn: "notes" } })
     expect([[...(kept.get("devbox")?.keys() ?? [])], [...(kept.get("home")?.keys() ?? [])]]).toEqual([["mcpProxy:devbox:notes"], []])
     expect(rows).toEqual([[{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signedIn: true }], []])
+  })
+})
+
+const SIGN_IN_PAGE = "https://sign-in.example.test/oauth/authorize?code=true&state=abc"
+
+const signingIn = (then: string): string => `#!/bin/sh
+[ "$1 $2" = "auth login" ] || { echo "unexpected: $*"; exit 64; }
+printf 'Opening browser to sign in\\n\\033[1mBrowser did not open? Use the url below to sign in:\\033[0m\\n${SIGN_IN_PAGE}\\n\\nPaste code here if prompted > '
+${then}
+`
+
+const TAKES_GOOD_CODE = signingIn(`IFS= read -r code
+if [ "$code" = "good-code" ]; then echo '{}' > "$CLAUDE_CONFIG_DIR/.credentials.json"; echo "Login successful."; exit 0; fi
+echo "OAuth error: Invalid code $code for ${SIGN_IN_PAGE}"
+exec sleep 30`)
+
+const SILENT_AFTER_CODE = signingIn(`IFS= read -r code
+exec sleep 30`)
+
+const GONE_AFTER_CODE = signingIn(`IFS= read -r code
+kill -9 $$`)
+
+const standInSignIn = (world: World, program: string): World => {
+  const pipe: World["processes"]["pipe"] = (cmd) => world.processes.pipe({ ...cmd, program: cmd.program === "/programs/stand-in" ? program : cmd.program, args: cmd.args.map((arg) => (arg === "/programs/stand-in" ? program : arg)) })
+  return { ...world, processes: { ...world.processes, pipe } }
+}
+
+const signInPair = async (script: string) => {
+  const folder = await scratch()
+  const program = `${folder}/claude`
+  await writeFile(program, script)
+  await chmod(program, 0o755)
+  const people = await scratch()
+  shaping.world = (world, machine) => {
+    const person = `${people}/${kindOf(machine)}`
+    const vars = { ...world.env.vars(), HOME: person, CLAUDE_CONFIG_DIR: `${person}/.claude` }
+    return standInSignIn({ ...world, env: { vars: () => vars, var: (name: string) => vars[name as keyof typeof vars] ?? null } }, program)
+  }
+  try {
+    await mkdir(`${people}/home/.claude`, { recursive: true })
+    await mkdir(`${people}/devbox/.claude`, { recursive: true })
+    return { pair: await linkedPair("yolo"), people }
+  } finally {
+    shaping.world = (world) => world
+  }
+}
+
+const signInOf = async (daemon: Daemon, procedure: string, input: Json): Promise<Json> => (await rpc(daemon, `accounts.signIn.${procedure}`, daemon.app, input)).body
+
+const ENDED = "That sign-in has ended: press Sign in again."
+
+const readWhy = (body: Json): string => {
+  const error = isRecord(body) ? body.error : null
+  return isRecord(error) && typeof error.why === "string" ? error.why : JSON.stringify(body)
+}
+
+describe("an account signs in from Settings, through the program's own sign-in, on the machine the account lives on", () => {
+  test("an account on devbox begun through Home offers the page to open and asks for its code; the code taken, the account reads signed in, its sign-in written into that account's own home", async () => {
+    const { pair } = await signInPair(TAKES_GOOD_CODE)
+    await rpc(pair.home, "accounts.add", pair.home.app, { machine: "devbox", program: "stand-in-devbox", name: "work" })
+    const begun = (await signInOf(pair.home, "begin", { machine: "devbox", program: "stand-in-devbox", account: { kind: "home", name: "work" } })) as { key: string; url: string; code: Json }
+    const waiting = await signInOf(pair.home, "status", { machine: "devbox", key: begun.key })
+    const done = await signInOf(pair.home, "complete", { machine: "devbox", key: begun.key, code: " good-code " })
+    const listed = await accountsOn(pair.home, "devbox")
+    const credentials = await stat(`${pair.far().under}/homes/stand-in-devbox/work/.credentials.json`).then(() => "there", () => "missing")
+    const after = await signInOf(pair.home, "complete", { machine: "devbox", key: begun.key, code: "good-code" })
+    await pair.stop()
+    expect([begun.url, begun.code, waiting, done, credentials]).toEqual([SIGN_IN_PAGE, { kind: "asked" }, { kind: "waiting" }, { kind: "signedIn" }, "there"])
+    expect(listed).toEqual([{ program: "stand-in-devbox", adapter: "claude-code", takes: "home", signsIn: true, accounts: [{ kind: "own", spent: null }, { kind: "home", name: "work", home: `${pair.far().under}/homes/stand-in-devbox/work`, state: "signedIn", spent: null }] }])
+    expect(readWhy(after)).toBe(ENDED)
+  })
+
+  test("the machine's own sign-in signs in the program's own home, never an account Tend added", async () => {
+    const { pair, people } = await signInPair(TAKES_GOOD_CODE)
+    const begun = (await signInOf(pair.home, "begin", { machine: "local", program: "stand-in", account: { kind: "own" } })) as { key: string }
+    const done = await signInOf(pair.home, "complete", { machine: "local", key: begun.key, code: "good-code" })
+    const credentials = await stat(`${people}/home/.claude/.credentials.json`).then(() => "there", () => "missing")
+    await pair.stop()
+    expect([done, credentials]).toEqual([{ kind: "signedIn" }, "there"])
+  })
+
+  test("a code the program refuses is answered at once in the program's words, with the code and every address hidden, and Sign in starts again", async () => {
+    const { pair } = await signInPair(TAKES_GOOD_CODE)
+    const begun = (await signInOf(pair.home, "begin", { machine: "local", program: "stand-in", account: { kind: "own" } })) as { key: string }
+    const refused = await signInOf(pair.home, "complete", { machine: "local", key: begun.key, code: "wrong-code" })
+    const again = (await signInOf(pair.home, "begin", { machine: "local", program: "stand-in", account: { kind: "own" } })) as { key: string; url: string }
+    const done = await signInOf(pair.home, "complete", { machine: "local", key: again.key, code: "good-code" })
+    await pair.stop()
+    expect(refused).toEqual({ kind: "failed", why: "stand-in did not accept that code: OAuth error: Invalid code ••• for •••" })
+    expect([again.key === begun.key, again.url, done]).toEqual([false, SIGN_IN_PAGE, { kind: "signedIn" }])
+  })
+
+  test("a code still being checked after twenty seconds offers Start over, a second code is refused, and Start over replaces the run with a new page", async () => {
+    const { pair } = await signInPair(SILENT_AFTER_CODE)
+    const on = { machine: "local", program: "stand-in", account: { kind: "own" } }
+    const begun = (await signInOf(pair.home, "begin", on)) as { key: string }
+    const checking = await leaping(pair.clock, signInOf(pair.home, "complete", { machine: "local", key: begun.key, code: "slow-code" }))
+    const status = await signInOf(pair.home, "status", { machine: "local", key: begun.key })
+    const second = await signInOf(pair.home, "complete", { machine: "local", key: begun.key, code: "other-code" })
+    const again = (await signInOf(pair.home, "begin", on)) as { key: string; url: string }
+    const replaced = await signInOf(pair.home, "status", { machine: "local", key: begun.key })
+    const fresh = await signInOf(pair.home, "status", { machine: "local", key: again.key })
+    await pair.stop()
+    expect([checking, status]).toEqual([{ kind: "checking", startOver: true }, { kind: "checking", startOver: true }])
+    expect(readWhy(second)).toBe("This sign-in is still checking its first code: press Start over for a new page.")
+    expect([again.url, replaced, fresh]).toEqual([SIGN_IN_PAGE, { kind: "failed", why: "A newer sign-in replaced this one." }, { kind: "waiting" }])
+  })
+
+  test("a program gone mid-way says it stopped before the sign-in finished", async () => {
+    const { pair } = await signInPair(GONE_AFTER_CODE)
+    const begun = (await signInOf(pair.home, "begin", { machine: "local", program: "stand-in", account: { kind: "own" } })) as { key: string }
+    const gone = await signInOf(pair.home, "complete", { machine: "local", key: begun.key, code: "good-code" })
+    await pair.stop()
+    expect(gone).toEqual({ kind: "failed", why: "stand-in stopped before the sign-in finished." })
+  })
+
+  test("an account Tend never added, a key nobody began, and devbox out of reach are refused in words", async () => {
+    const { pair } = await signInPair(TAKES_GOOD_CODE)
+    const unknown = await signInOf(pair.home, "begin", { machine: "devbox", program: "stand-in-devbox", account: { kind: "home", name: "nobody" } })
+    const nobody = await signInOf(pair.home, "status", { machine: "local", key: "k-nobody" })
+    await cutOff(pair)
+    const away = await signInOf(pair.home, "begin", { machine: "devbox", program: "stand-in-devbox", account: { kind: "own" } })
+    pair.mend()
+    await pair.stop()
+    expect([readWhy(unknown), readWhy(nobody), readWhy(away)]).toEqual(["stand-in-devbox has no account named nobody that Tend added.", ENDED, expect.stringContaining("the link to devbox is down, so it got no answer")])
   })
 })
 
