@@ -50,6 +50,10 @@ describe("the texts a Tendy reads about Tend", () => {
     expect(WORDS.find((one) => one.word === "tool")?.says).toEndWith("When your work is stopped for want of a tool, tell the person which.")
   })
 
+  test("the Gardener word says nothing of a Tendy's goes through it, not that nothing does", () => {
+    expect(WORDS.find((one) => one.word === "Gardener")?.says).toContain("Nothing of a Tendy's goes through it: `messages.mail` goes to the Tendy that needs the words")
+  })
+
   test("no two words of the glossary share a name, whatever its case", () => {
     const keys = WORDS.map((one) => one.word.toLowerCase())
     expect(keys.filter((key, at) => keys.indexOf(key) !== at)).toEqual([])
