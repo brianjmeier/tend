@@ -404,6 +404,16 @@ test("while a spot is asked for, the line and its press stand in the bar's place
   expect([during === before, aboveTheDrawing(shown) === before, bar]).toEqual([true, true, ["Press the spot on the drawing you want to comment on.", false]])
 })
 
+test("the line asking for a spot is placed by its own size in the same drawing that brings it in, so it ends inside the pane", async () => {
+  const shown = await mounted(withThreads([]), { card: { x: 20, y: 40, width: 960, height: 520 } }, MOUSE_PIN)
+  const asking = { width: 320, height: 104 }
+  const toolbar = shown.scroll.sizeOf
+  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-card-bar") && element.querySelector("[data-asking]") !== null ? asking : toolbar(element))
+  commentOn(shown)
+  const placed = barOf(shown).parentElement!
+  expect(parseFloat(placed.style.left) + asking.width <= shown.scroll.wide).toBe(true)
+})
+
 for (const pointerType of ["mouse", "touch"]) {
   test(`by ${pointerType}, while a spot is asked for, the press on the line opens the comment on the page as a whole and ends the asking`, async () => {
     const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
