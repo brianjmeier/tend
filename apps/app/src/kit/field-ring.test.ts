@@ -80,7 +80,12 @@ test("a box draws the one focus ring the kit's fields draw, on the box, for its 
   expect(BOX_FOCUS_RING).toBe(FOCUS_RING.replaceAll("focus-visible:", "has-[:is(input,textarea):focus-visible]:").replace("outline-offset-0", "-outline-offset-2"))
 })
 
-test("every field that turns its own outline off draws the kit's focus ring itself, or sits in a box that draws it", async () => {
+test("no field that draws its own focus ring turns its outline off, for the ring takes its style from where outline-none writes none", async () => {
+  const found = await fields()
+  expect(found.filter((one) => one.ring === "its own").map((one) => one.where)).toEqual([])
+})
+
+test("every field that turns its own outline off sits in a box that draws the kit's focus ring", async () => {
   const found = await fields()
   const boxes = [...new Set(found.filter((one) => one.ring === "its box").map((one) => one.where.split(":")[0]))].sort()
   expect({ unringed: found.filter((one) => one.ring === "none").map((one) => one.where), boxes }).toEqual({
