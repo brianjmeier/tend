@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: ruled and started the same evening. The 294-case loader test is fast on `brian/night-fasttests`; the measured list is being made there. The lead's 30 s limit on main goes with it.
+2026-11-29: the 294-case loader test is on main at 10 to 12 ms (was 4.6 to 4.9 s) and the 30 s limit is gone. Every one of the 760 test files was timed alone: 1025 s in all, of which `apps/daemon/src/compose.test.ts` is 503 s. The list by group is in `/Users/brianmeier/dev/tend-worktrees/night-fasttests-REPORT.md`. The compose file is being made fast on `brian/night-fastcompose`; the tracer's starts, the machines file and the two real waits follow. Slow by construction, his to say: the compiled daemon (five files, 5 to 16 s), the packed app (78 s), the seal and layout bed (202 s). To hold the rule: `--timeout=2000` on every `bun test` line and the 200 raised limits removed.
