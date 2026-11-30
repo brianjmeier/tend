@@ -272,7 +272,7 @@ describe("a daemon still starting", () => {
     heard.length = 0
     ran.length = 0
     let started = false
-    const served = onceStarted(farServed(procedures, socket, noFrames, nobodyClaims, freshApplied(), CAUGHT_UP), () => started)
+    const served = onceStarted(farServed(procedures, socket, noFrames, nobodyClaims, freshApplied(), CAUGHT_UP), () => started, {})
     const signal = new AbortController().signal
     const early = [await served.call("c-1", { kind: "person" }, "tendies.list", null, signal, home, LISTED), await served.call("c-2", { kind: "person" }, "tendies.state", { tendy: "t-ash" }, signal, home, LISTED)]
     const ranEarly = [heard.length, ran.length]
@@ -358,7 +358,7 @@ describe("a call whose entry says kept is applied once per id from each sending 
   test("a call that fails before it runs is not remembered: asked again under its id, it is judged again", async () => {
     const k = kept()
     let started = false
-    const early = onceStarted(k.served(), () => started)
+    const early = onceStarted(k.served(), () => started, {})
     const signal = new AbortController().signal
     const unread = await k.served().call("c-1", TEND, "mail.deliver", { to: ASH, body: "hello" }, signal, home, LISTED)
     const notStarted = await early.call("c-1", TEND, "mail.deliver", letter("hello"), signal, home, LISTED)

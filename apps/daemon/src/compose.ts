@@ -1006,15 +1006,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return { kind: "answered", value: listing as unknown as Json }
     },
   }
-  const ownProcedures: Readonly<Record<string, Procedure>> =
-    here.kind === "dialing"
-      ? servedBoth
-      : {
-          [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }),
-          ...servedBoth,
-        }
+  const readyAtOnce: Readonly<Record<string, Procedure>> = here.kind === "dialing" ? {} : { [FAR_BUILD]: async () => ({ kind: "answered", value: buildId }) }
   const applied = appliedOn({ files: world.files, under: `${under}/applied`, report, machine })
-  const peersServed = onceStarted(farServed(ownProcedures, forPeers(handlers, { ...peers, keptFor: keptHere }), ticksOf(changes), showing.runsOn, applied, { machine, at: listedAt, caughtUp: farListings.caughtUp }), () => started)
+  const peersServed = onceStarted(farServed(servedBoth, forPeers(handlers, { ...peers, keptFor: keptHere }), ticksOf(changes), showing.runsOn, applied, { machine, at: listedAt, caughtUp: farListings.caughtUp }), () => started, readyAtOnce)
 
   const farLife = new AbortController()
   runtime.scope("serve").own(() => farLife.abort())
