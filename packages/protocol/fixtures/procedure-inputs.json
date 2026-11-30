@@ -601,6 +601,10 @@
     "machine": "mac",
     "key": "k-sign-in"
   },
+  "accounts.signIn.cancel": {
+    "machine": "mac",
+    "key": "k-sign-in"
+  },
   "terminals.open": {
     "tendy": "t-builder-1",
     "lease": "lease-1",

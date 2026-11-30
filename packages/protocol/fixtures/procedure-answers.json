@@ -1320,7 +1320,32 @@
       "adapter": "claude-code",
       "shown": "Claude Code",
       "takes": "home",
-      "signsIn": true,
+      "signsIn": "here",
+      "underWay": [
+        {
+          "account": {
+            "kind": "home",
+            "name": "work"
+          },
+          "started": {
+            "key": "k-sign-in",
+            "page": {
+              "kind": "anywhere",
+              "url": "https://sign-in.example.test/authorize?state=abc"
+            },
+            "code": {
+              "kind": "asked"
+            }
+          },
+          "standing": {
+            "step": 1,
+            "status": {
+              "kind": "checking",
+              "startOver": false
+            }
+          }
+        }
+      ],
       "accounts": [
         {
           "kind": "own",
@@ -1345,7 +1370,8 @@
       "adapter": "pi",
       "shown": "Pi",
       "takes": "tag",
-      "signsIn": false,
+      "signsIn": "none",
+      "underWay": [],
       "accounts": [
         {
           "kind": "own",
@@ -1371,7 +1397,8 @@
       "adapter": "opencode",
       "shown": "OpenCode",
       "takes": "none",
-      "signsIn": false,
+      "signsIn": "none",
+      "underWay": [],
       "accounts": [
         {
           "kind": "own",
@@ -1403,18 +1430,37 @@
   },
   "accounts.signIn.begin": {
     "key": "k-sign-in",
-    "url": "https://sign-in.example.test/authorize?state=abc",
+    "page": {
+      "kind": "onItsMachine",
+      "url": "http://localhost:54545/callback",
+      "said": [
+        "Opening the browser to sign in."
+      ]
+    },
     "code": {
       "kind": "asked"
     }
   },
   "accounts.signIn.complete": {
-    "kind": "checking",
-    "startOver": false
+    "step": 1,
+    "status": {
+      "kind": "checking",
+      "startOver": false
+    }
   },
   "accounts.signIn.status": {
-    "kind": "failed",
-    "why": "Claude Code did not accept that code: Invalid code."
+    "step": 3,
+    "status": {
+      "kind": "failed",
+      "why": "Claude Code did not accept that code: Invalid code."
+    }
+  },
+  "accounts.signIn.cancel": {
+    "step": 2,
+    "status": {
+      "kind": "failed",
+      "why": "The sign-in was cancelled."
+    }
   },
   "terminals.open": {
     "machine": "mac"

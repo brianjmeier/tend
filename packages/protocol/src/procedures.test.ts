@@ -15,6 +15,14 @@ const region = {
   source: { name: "garden.running", params: {} },
 }
 
+describe("an account listing from a machine one build apart", () => {
+  test("a listing without the sign-in fields reads as accounts that cannot be signed in from here until that machine is updated, with no sign-in under way", () => {
+    const older = [{ program: "claude-code", adapter: "claude-code", takes: "home", accounts: [{ kind: "own", spent: null }, { kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedOut", spent: null }] }]
+    const decoded = decodeWith(PROCEDURES["accounts.list"].answer, older)
+    expect(decoded).toEqual({ kind: "decoded", value: [{ ...older[0], signsIn: "afterUpdate", underWay: [] }] } as never)
+  })
+})
+
 describe("the procedures the acceptance run drives", () => {
   test("a Tendy is started with a role under a parent Tendy on a machine, and it answers as every call does: done names the Tendy it started", () => {
     const start = PROCEDURES["tendies.start"]
