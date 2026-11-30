@@ -38,7 +38,7 @@ export type Mods = "⌘" | "⌘⇧" | "⌥" | "none"
 
 export type Chord = { readonly mods: Mods; readonly keys: readonly string[]; readonly printed: string }
 
-export type Reach = "anywhere" | "page" | "page-or-palette" | "no-text" | "row" | "box" | "conversation" | "garden" | "opens"
+export type Reach = "anywhere" | "page" | "page-held" | "page-or-palette" | "no-text" | "row" | "box" | "conversation" | "garden" | "opens"
 
 export type KeyGroup = "Shell" | "Garden" | "Composer"
 
@@ -88,8 +88,8 @@ const SHELL_KEYS: readonly Shortcut[] = [
   { keys: chord("⌘", "⌘B", ["b"]), group: "Shell", words: "Hide or show the sidebar", reach: "page", command: () => ({ kind: "sidebar" }) },
   { keys: chord("⌘", "⌘\\", ["\\"]), group: "Shell", words: "Split right", reach: "page", command: () => ({ kind: "split", edge: "right" }) },
   { keys: chord("⌘⇧", "⌘⇧\\", ["\\", "|"]), group: "Shell", words: "Split down", reach: "page", command: () => ({ kind: "split", edge: "bottom" }) },
-  { keys: chord("⌘", "⌘N", ["n"]), group: "Shell", words: "Start a Tendy", reach: "page", command: () => ({ kind: "start", noGarden: "home" }) },
-  { keys: chord("⌘", "⌘T", ["t"]), group: "Shell", words: "New tab on Home", reach: "page", command: () => ({ kind: "new-tab" }) },
+  { keys: chord("⌘", "⌘N", ["n"]), group: "Shell", words: "Start a Tendy", reach: "page-held", command: () => ({ kind: "start", noGarden: "home" }) },
+  { keys: chord("⌘", "⌘T", ["t"]), group: "Shell", words: "New tab on Home", reach: "page-held", command: () => ({ kind: "new-tab" }) },
   { keys: chord("⌘", "⌘W", ["w"]), group: "Shell", words: "Close tab", reach: "page", command: () => ({ kind: "close-tab" }) },
   { keys: chord("⌘", "⌘1…9", DIGITS), group: "Shell", words: "Focus pane", reach: "page", command: (key) => ({ kind: "focus-pane", index: Number(key) - 1 }) },
   { keys: chord("⌘⇧", "⌘⇧]", ["]", "}"]), group: "Shell", words: "Next tab", reach: "page", command: () => ({ kind: "tab", delta: 1 }) },
@@ -160,7 +160,7 @@ const reaches = (reach: Reach, where: Where): boolean => {
   if (reach === "anywhere") return true
   if (reach === "page-or-palette") return where.owner !== "dialog"
   if (where.owner !== "page") return false
-  if (reach === "page") return true
+  if (reach === "page" || reach === "page-held") return true
   if (reach === "garden") return where.garden && !where.letters
   if (reach === "opens") return where.garden && where.opens
   if (where.letters) return false
@@ -179,6 +179,8 @@ export const shellCommandOf = (event: KeyFacts, where: Where): ShellCommand | nu
   const command = shortcut.command(event.key.toLowerCase())
   return event.repeat && !REPEATS.has(command.kind) ? null : command
 }
+
+export const heldBack = (event: KeyFacts, where: Where): boolean => shortcutOf(event)?.reach === "page-held" && !reaches("page-held", where)
 
 export const printedFor = (kind: ShellCommand["kind"], mods: Mods): string => {
   const named = SHORTCUTS.filter((each) => each.keys.mods === mods && each.command(each.keys.keys[0]!).kind === kind)
