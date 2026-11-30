@@ -2582,7 +2582,7 @@ describe("the composed daemon and the machines Home links", () => {
       life.abort()
       held.resolve()
       await (await starting).runtime.dispose()
-      expect([asked.kind === "fault" ? asked.fault.reason : asked.value, listed.kind === "fault" ? listed.fault.reason : listed.value]).toEqual([BUILD, "tendies.list did not run: this machine's daemon has not finished starting, so it answers nothing over its link yet"])
+      expect([asked.kind === "fault" ? asked.fault.reason : asked.value, listed.kind === "fault" ? listed.fault.reason : listed.value]).toEqual([BUILD, "tendies.list did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet"])
     } finally {
       held.resolve()
       shaping.world = (world) => world

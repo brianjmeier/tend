@@ -279,8 +279,8 @@ describe("a daemon still starting", () => {
     started = true
     const later = await served.call("c-2", { kind: "person" }, "tendies.state", { tendy: "t-ash" }, signal, home, LISTED)
     expect([early, ranEarly]).toEqual([[
-      { kind: "failed", why: "tendies.list did not run: this machine's daemon has not finished starting, so it answers nothing over its link yet" },
-      { kind: "failed", why: "tendies.state did not run: this machine's daemon has not finished starting, so it answers nothing over its link yet" },
+      { kind: "failed", why: "tendies.list did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet" },
+      { kind: "failed", why: "tendies.state did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet" },
     ], [0, 0]])
     expect(later).toEqual({ kind: "answered", value: { kind: "read", answer: { kind: "idle" } } })
   })

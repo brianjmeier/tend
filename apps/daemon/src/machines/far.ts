@@ -76,7 +76,7 @@ export const onceStarted = (served: Served, started: () => boolean, ready: Reado
   call: (id, by, procedure, input, signal, from, listed) => {
     const early = Object.hasOwn(ready, procedure) ? ready[procedure] : undefined
     if (early !== undefined) return early(by, input, signal, from)
-    return started() ? served.call(id, by, procedure, input, signal, from, listed) : failed(`${procedure} did not run: this machine's daemon has not finished starting, so it answers nothing over its link yet`)
+    return started() ? served.call(id, by, procedure, input, signal, from, listed) : failed(`${procedure} did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet`)
   },
   frames: served.frames,
   listedAt: served.listedAt,
