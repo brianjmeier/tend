@@ -5,7 +5,7 @@ import { Columns } from "../../../../../../packages/kit/src/parts/columns/column
 import type { RowGroup, RowTone, TendyId } from "../../../../../../packages/protocol/src/index"
 import type { BoardRegion, ListItem, ListView, PressedOn } from "../../../../../../packages/view/src/index"
 import { cx } from "../../../kit/icons"
-import { Named, TONE } from "../../../kit/list-row"
+import { FACT, Named, TONE } from "../../../kit/list-row"
 import { AlsoPress, RowPress } from "../../../kit/press-card"
 import { useOffered } from "../../../kit/offered"
 import { regionIn, Unread, useLive, type Live } from "../../live"
@@ -35,6 +35,7 @@ function Card({ item, on, onOpen }: { readonly item: ListItem } & Opening) {
           <Named item={item} onOpen={onOpen} />
         </div>
         {item.word === null ? null : <p className={cx("m-0 min-w-0 text-meta [overflow-wrap:anywhere]", TONE[item.tone])}>{item.word}</p>}
+        {item.address === null ? null : <p className={cx(FACT, "m-0 min-w-0 [overflow-wrap:anywhere]")}>{item.address}</p>}
         {item.tags.length === 0 ? null : (
           <div className="flex min-w-0 flex-wrap gap-1.5">
             {item.tags.map((tag) => (

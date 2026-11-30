@@ -4,7 +4,7 @@ import { cx, Icon } from "./icons"
 import { AlsoPress, ROW_END, RowPress } from "./press-card"
 import { pressClass } from "./primitives"
 
-const FACT = "font-mono text-fact text-muted"
+export const FACT = "font-mono text-fact text-muted"
 
 export const TONE: Readonly<Record<LineTone, string>> = { plain: "text-muted", ok: "text-green", warn: "text-amber", waits: "text-waits-text" }
 
