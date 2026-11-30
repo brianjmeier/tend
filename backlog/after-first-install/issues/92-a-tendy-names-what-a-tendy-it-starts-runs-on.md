@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: `aware-MAP-REPORT.md` sections 8 and 9. AFTER-91.
 
 ## Comments
+2026-11-30, 03:10: seen in the trial: a Tendy that Home starts does not run on Home's model. It runs where the garden's Models map starts, which a first run sets to "The program's default"; on the trial's machine that was the dearest model, and nothing on the board said so. That is how the maps work, but it is the opposite of the cheap default he wants: this ticket's listing of what a garden offers should show it, and the map's first-run start should be a choice the person makes.

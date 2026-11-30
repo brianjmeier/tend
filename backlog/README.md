@@ -202,6 +202,7 @@ What follows the install.
 | [AFTER-95 — A model picked in the route picker is not kept until an effort is picked too, and nothing says so](after-first-install/issues/95-a-model-picked-without-an-effort-is-not-kept.md) | bug | todo |
 | [AFTER-96 — Home's Tendy is named "Tendy", so the word for every agent is drawn as its name](after-first-install/issues/96-homes-tendy-is-named-by-the-word-for-every-agent.md) | bug | todo |
 | [AFTER-97 — A Tendy on Claude Code reads the person's whole own set-up: their instructions, skills, agent types and hooks](after-first-install/issues/97-what-a-tendy-on-claude-code-loads-from-the-persons-own-folder.md) | decision | todo |
+| [AFTER-98 — Ending a Tendy strands work it never committed, and nothing says so](after-first-install/issues/98-ending-a-tendy-strands-work-it-never-committed.md) | bug | todo |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
