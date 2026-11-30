@@ -8,7 +8,7 @@ import { answered, PR, refOf } from "./answers"
 
 export const writeTools = {
   open: defineTool({
-    says: "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one.",
+    says: "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch.",
     input: { owner: "string", repo: "string", head: "string", base: "string", title: "string", body: "string" },
     onlyReads: false,
     call: async (tend, input) => answered(await open(tend, { owner: input.owner, repo: input.repo, head: input.head, base: input.base, title: input.title, body: input.body })),
@@ -67,7 +67,7 @@ export const writeTools = {
     call: async (tend, input) => answered(await attach(tend, refOf(input), input.files, input.to, input.caption ?? null)),
   }),
   progress: defineTool({
-    says: "Say where your work on a pull request stands, one plain line at a time: it keeps one comment of yours there, edited in place, and each line that fits in a standing becomes your standing too, as tendy.standing would set it; ended says how the work ended and finishes that comment.",
+    says: "Say where your work on a pull request stands, one plain line at a time: it keeps one comment of yours there, edited in place, and each line that fits in a standing becomes your standing too, as tendy.standing would set it; ended says how the work ended and finishes that comment. Say a line when each step starts and again when it ends.",
     input: { ...PR, line: "string", ended: { type: "string", optional: true } },
     onlyReads: false,
     call: async (tend, input) => answered(await progress(tend, refOf(input), input.line, input.ended ?? null)),

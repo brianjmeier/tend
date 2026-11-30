@@ -189,7 +189,7 @@ describe("pr.open", () => {
 
   test("its words say it opens a draft from a branch already pushed, and that asked again for that branch it names the one open", () => {
     expect((pr.tools as { readonly [name: string]: { readonly says: string } }).open?.says).toBe(
-      "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one.",
+      "Open a draft pull request from a branch of the same repository, already pushed, into base; asked again for a branch that has an open pull request, it opens nothing and names that one. For a stacked one, base is its parent's branch.",
     )
   })
 })

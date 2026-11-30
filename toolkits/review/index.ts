@@ -12,7 +12,7 @@ export const work = {
 } as const
 
 export const post = {
-  says: "Posts your review of the work you were handed: the verdict, approve or ask for changes, and your words.",
+  says: "Posts your review of the work you were handed. The verdict is approve when nothing must change before the work merges, and ask for changes otherwise. The words name the commit you reviewed, then your findings one per line, the most serious first; with approve, what you checked.",
   input: { verdict: { type: "string", enum: VERDICTS }, words: "string" },
   onlyReads: false,
   call: null,

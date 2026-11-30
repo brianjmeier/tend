@@ -318,7 +318,7 @@ describe("board.add, board.show, board.move and board.remove", () => {
 
   test("add says the Tendy may fill a canvas or drawing it added while the person decides, and never that it must at once", () => {
     const says = board.tools.add.says
-    expect([says.includes("The person keeps or drops it; you may fill a garden.canvas or garden.drawing region you added with board.page or board.draw while it waits."), says.includes("at once")]).toEqual([true, false])
+    expect([says.includes("The person keeps or drops it; you may fill a garden.canvas or garden.drawing region you added with board.page while it waits."), says.includes("at once")]).toEqual([true, false])
   })
 
   test("each says what a column, a row and a source may be, and the page tools which region takes a page", () => {

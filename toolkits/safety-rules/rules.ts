@@ -21,7 +21,7 @@ export const UNVOUCHED = "Substitution, redirection or words only the shell can 
 export const UNREAD = "The call names what it acts on in a way the rules cannot read."
 export const GIT_FILES = "Git's own files: a pattern cannot vouch for a change to them."
 export const WRAPPED = "A wrapper whose options the rules cannot read past: a pattern cannot vouch for what it runs."
-export const DELEGATE = "A program's own subagents run off the board, where nobody sees or judges them: hand the work to a Tendy with delegate instead, so it shows on the board and each of its calls is judged."
+export const DELEGATE = "A program's own subagents run off the board, where nobody sees or judges them: hand the work to a Tendy with garden.start instead, so it shows on the board and each of its calls is judged."
 export const CHAIN_ALLOWED = "Every link of the chain is allowed."
 export { PLANTED }
 

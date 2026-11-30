@@ -148,7 +148,7 @@ export default defineToolkit({
       call: async (tend) => tend.description(),
     },
     add: {
-      says: `Proposes adding a region to your board that a component Tend draws shows: an id, an optional title, the component (${COMPONENT_NAMES.join(", ")}), the source it shows, and its area on the 12-column grid. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. On the grid, ${PLACED}. ${SHOWS}. ${NEEDS}. A component a toolkit declares is shown with board.show instead. The person keeps or drops it; you may fill a garden.canvas or garden.drawing region you added with board.page or board.draw while it waits. ${RULE}`,
+      says: `Proposes adding a region to your board that a component Tend draws shows: an id, an optional title, the component (${COMPONENT_NAMES.join(", ")}), the source it shows, and its area on the 12-column grid. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. On the grid, ${PLACED}. ${SHOWS}. ${NEEDS}. A component a toolkit declares is shown with board.show instead. The person keeps or drops it; you may fill a garden.canvas or garden.drawing region you added with board.page while it waits. ${RULE}`,
       input: { region: "string", title: { type: "string", optional: true }, component: { type: "string", enum: COMPONENT_NAMES }, source: "string", params: { type: "string", optional: true }, ...AREA },
       onlyReads: false,
       call: async (tend, input) => {
@@ -159,7 +159,7 @@ export default defineToolkit({
       },
     },
     show: {
-      says: `Proposes adding a region to your board that shows a component a toolkit declares, by its name written <toolkit>.<name>, as board.garden: an id, an optional title, the component, the parameters it takes, and its area on the 12-column grid, and no source, since the component's own regions bind theirs. Write the parameters as name=value pairs joined by &, as in which=review. On the grid, ${PLACED}. A component Tend draws, with the source it shows, is added with board.add instead. The person locks or drops it. ${RULE}`,
+      says: `Proposes adding a region to your board that shows a component a toolkit declares, by its name written <toolkit>.<name>, as board.garden: an id, an optional title, the component, the parameters it takes, and its area on the 12-column grid, and no source, since the component's own regions bind theirs. Write the parameters as name=value pairs joined by &, as in which=review. On the grid, ${PLACED}. A component Tend draws, with the source it shows, is added with board.add instead. The person keeps or drops it. ${RULE}`,
       input: { region: "string", title: { type: "string", optional: true }, component: "string", params: { type: "string", optional: true }, ...AREA },
       onlyReads: false,
       call: async (tend, input) => {
@@ -173,13 +173,13 @@ export default defineToolkit({
       },
     },
     move: {
-      says: `Proposes moving a region of your board to a new area on the 12-column grid. On the grid, ${PLACED}. The person locks or drops it. ${RULE}`,
+      says: `Proposes moving a region of your board to a new area on the 12-column grid. On the grid, ${PLACED}. The person keeps or drops it. ${RULE}`,
       input: { region: "string", ...AREA },
       onlyReads: false,
       call: async (tend, input) => tend.propose({ kind: "move", region: input.region, area: { column: input.column, row: input.row, columns: input.columns, rows: input.rows } }),
     },
     remove: {
-      says: `Proposes taking a region off your board. The person locks or drops it. ${RULE}`,
+      says: `Proposes taking a region off your board. The person keeps or drops it. ${RULE}`,
       input: { region: "string" },
       onlyReads: false,
       call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }),
