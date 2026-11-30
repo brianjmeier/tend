@@ -1,0 +1,25 @@
+ID: AFTER-106
+Status: todo
+Type: feature
+Created: 2026-11-30
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# A Reviewers garden that posts by itself and holds only what it cannot stand behind
+
+**Why**: 30 Nov, on the plan page for the garden: "if the agent is going to request changes, it posts. It never holds. It can only hold an approval if it couldn't convince itself the pr is safe, or it touches very critical code and/or has deployment hazards or prework." and "I should not see the button, I should need to click inside to get informed". Then, with the open points ruled: "you are green to build this after home". The example toolkit in `tests/own/toolkits/reviewers` starts a Reviewer for every open pull request whatever its state and posts a comment.
+
+**What**: Built in this order, each part on invented pull requests on a scratch daemon before main.
+
+1. What code decides, with no agent turn: what comes in (other people's open pull requests, not drafts, where a review is wanted: he is asked, the author asks again, an approval is missing, his change request stands); one fixed line for conflicts or failing checks, and no Reviewer until it clears; one claim per head; a real approval or request for changes pinned to the commit that was read; nothing posted on a head that moved; a second read covers what changed.
+2. The hold: changes asked posts by itself. An approval is held for three reasons only (not shown safe, very critical code, a deploy hazard or a step needed first) or because the author is on the list, and code leaves the author one fixed line. A held card has one press, and it leads in. One "Auto Review" toggle, no limit on how many run.
+3. The review as a board of pictures: what it solves, how, how it is tested, what happens when it deploys, what was checked, numbered weak spots with the same number on the picture and its card, a remark on any picture, and the Tendy's composer.
+4. The list of authors who get the closer look, on the board and for the Gardener through the same two tools; adding picks among the repository's authors.
+
+One garden, one repository. It runs on its own Fallbacks map (his: Pi on the pull-requests key, Kimi K3.1 Pro high, never Claude Code), which is his setting and not in this ticket.
+
+**How it is proved**: Through the toolkit's tools on a daemon with a pretend GitHub holding invented pull requests: each case of part 1 by what is posted and whether a Reviewer started; each reason to hold and each case that must not hold; a listed author; the board drawn wide and narrow and looked at. Not proved by tests: a real pull request. Auto Review stays off on his install until he turns it on.
+
+**Ref**: FD-R236, FD-R238. The old station's rules, read from its code, are in `reviewers-OLD-RULES.md` beside the worktrees. The drawing is the plan page he commented on. Open: whether the list holds an approval or only brings the closer look.
+
+## Comments
