@@ -304,7 +304,7 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     expect([link.getAttribute("href"), link.getAttribute("target"), link.querySelector("svg") !== null]).toEqual([PAGE, "_blank", true])
     fireEvent.change(panel.getByLabelText("Code from the sign-in page"), { target: { value: "good-code" } })
     await press(panel.getByRole("button", { name: "Finish signing in" }))
-    await waitFor(() => expect(rowsOf("claude-code")[1]).toBe("night | /tend/homes/claude-code/night | signed in"))
+    await waitFor(() => expect(rowsOf("claude-code")[1]).toBe("night | signed in | /tend/homes/claude-code/night"))
     expect([fake.sent, panel.queryByRole("link"), signInPress("claude-code", "night")]).toEqual([["sign in claude-code night", "finish k-1 good-code"], null, null])
   })
 
@@ -348,7 +348,7 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     expect([said, panel.queryByRole("textbox"), panel.queryByLabelText("Code from the sign-in page"), panel.getByRole("link", { name: "Open the sign-in page" }).getAttribute("href")]).toEqual(["Enter the code ABCD-12345 on that page; this row reads signed in once you have.", null, null, DEVICE_PAGE])
     finished = true
     await waited(clock)
-    await waitFor(() => expect(rowsOf("work-codex")[1]).toBe("box | /tend/homes/work-codex/box | signed in"))
+    await waitFor(() => expect(rowsOf("work-codex")[1]).toBe("box | signed in | /tend/homes/work-codex/box"))
     expect(panel.queryByRole("link")).toBeNull()
   })
 
