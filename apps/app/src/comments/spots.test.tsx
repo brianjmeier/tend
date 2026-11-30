@@ -409,6 +409,27 @@ test("a box with no place clear of its card's bar and its pin stands in the room
   expect([crossing(box, { ...bar, x: 0, width: 400 }), crossing(box, pinSeenOn(shown)), Math.round(box.y + box.height) <= 600 - 8]).toEqual([false, false, true])
 })
 
+test("a box measured at the height its place allows keeps that place: what it holds, not its frame, says how tall it is", async () => {
+  const shown = await mounted(withThreads([]), { card: { x: 0, y: 0, width: 600, height: 940 }, drawing: { x: 0, y: 40, width: 600, height: 900 } }, MOUSE_PIN)
+  const tall = { width: 300, height: 450 }
+  const sized = shown.scroll.sizeOf
+  shown.scroll.sizeOf = (element) => {
+    const allowed = Number.parseFloat(element.parentElement?.style.maxHeight ?? "")
+    if (element.hasAttribute("data-spot-box")) return { width: tall.width, height: Number.isNaN(allowed) ? tall.height : Math.min(tall.height, allowed) }
+    return element.hasAttribute("data-spot-held") ? tall : sized(element)
+  }
+  shown.scroll.wide = 400
+  act(() => shown.scroll.resize())
+  commentOn(shown)
+  pressAt(shown, 100, 700)
+  const placed = () => boxOf(shown)!.parentElement!.getAttribute("style")
+  const first = placed()
+  act(() => shown.scroll.resize())
+  const second = placed()
+  act(() => shown.scroll.resize())
+  expect([second === first, placed() === first]).toEqual([true, true])
+})
+
 const cameraOn = (shown: Mounted) => {
   const world = shown.view.container.querySelector<HTMLElement>("[data-board-column]")!
   const [x, y, scale] = (world.style.transform.match(/-?[\d.]+(e-?\d+)?/g) ?? []).map(Number)
