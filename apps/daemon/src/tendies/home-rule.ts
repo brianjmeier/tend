@@ -91,11 +91,15 @@ const received = (here: HomeHere, from: string, message: Message, carried: Carri
   return { here: taken, effect: "took", sends: [], reply: saidOf(taken), told: "none" }
 }
 
+const leftAt = (here: HomeHere, message: Message): here is Extract<HomeHere, { readonly kind: "holds" }> =>
+  here.kind === "holds" && here.mark.kind !== "rests" && here.mark.kind !== "arriving" && message.kind === "hello" && message.said.kind === "holds" && message.said.generation === here.generation
+
 const answered = (here: HomeHere, to: string, asking: Asking, message: Message, reply: Said): Turned => {
   if (message.kind === "stop" && movingAt(here, message.generation)) return reply.kind === "holds" && reply.generation >= message.generation ? stays({ ...here, mark: { kind: "chooses", to, generation: message.generation } }, "took") : stays(raised(here), "stopped")
   const after = toldOnDrop(heard(here, to, reply, asking === "leave"), to, message.home)
   if (after.effect === "dropped") return after
-  if (message.kind !== "take" || !movingAt(after.here, message.generation)) return asking === "leave" ? { ...after, told: "stays" } : after
+  if (asking === "leave") return leftAt(after.here, message) ? stays(raised(after.here), "stays") : { ...after, told: "stays" }
+  if (message.kind !== "take" || !movingAt(after.here, message.generation)) return after
   return stays(raised(after.here), "ended")
 }
 

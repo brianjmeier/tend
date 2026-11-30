@@ -4,7 +4,7 @@ import { DIALING_MACHINE, TendyId, type Json } from "../../../../packages/protoc
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { partKey } from "../runtime/stores"
 import { openWriter, type PartKey } from "../state/index"
-import { crossesHome, homeGated, homeOlderWords, homeRefusedThereWords, homeStoppedThereWords, homeUnansweredWords, homeUnlinkedWords, homeUnreadWords, homeUntakenWords, homeWaitsWords, leftUnheldWords, secretsAgainWords, stopUnansweredWords, unlinkMovingWords } from "./home-move"
+import { crossesHome, homeGated, homeOlderWords, homeRefusedThereWords, homeStoppedThereWords, homeUnansweredWords, homeUnlinkedWords, homeUnreadWords, homeUntakenWords, homeWaitsWords, leaveUnansweredWords, leftUnheldWords, secretsAgainWords, stopUnansweredWords, unlinkMovingWords } from "./home-move"
 import { homeAlreadyMovingWords, homeArrivingWords, homeMovingWords, homeRunsWords, homeThereWords, homeWritesWaitWords } from "./index"
 
 type Said = (...said: readonly string[]) => string
@@ -15,7 +15,8 @@ const BUILT: readonly Said[] = [
   (to) => homeRefusedThereWords(to, "unread"),
   (to) => homeRefusedThereWords(to, "behind"),
   homeStoppedThereWords,
-  leftUnheldWords,
+  (to) => leftUnheldWords(to, "mac"),
+  (to) => leaveUnansweredWords(to, "mac"),
   homeArrivingWords,
   homeUnansweredWords,
   homeUnlinkedWords,

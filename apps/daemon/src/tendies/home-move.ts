@@ -28,7 +28,9 @@ export const homeNotMovingWords = (on: string): string => `Home is not moving: i
 
 export const stopUnansweredWords = (to: string): string => `The move still waits: ${placeWordsOf(to)} does not answer, so it cannot say whether it took Home.`
 
-export const leftUnheldWords = (to: string): string => `Home stays where it runs: ${placeWordsOf(to)} does not hold it, so there is nothing to leave there.`
+export const leftUnheldWords = (to: string, here: string): string => `Home stays on ${placeWordsOf(here)} and takes turns there again: ${placeWordsOf(to)} no longer holds it, so there is nothing to leave there.`
+
+export const leaveUnansweredWords = (to: string, here: string): string => `Home is not left on ${placeWordsOf(to)} yet, because ${placeWordsOf(to)} does not answer now: press Leave again once it is connected, or keep Home on ${placeWordsOf(here)}.`
 
 export const unlinkMovingWords = (to: string): string => `Home is moving to ${placeWordsOf(to)}, so it stays linked: stop the move on its row first, then unlink it.`
 
@@ -325,8 +327,8 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     if (ran.told === "stopped") return doneAll({ stopped: to })
     if (ran.told === "kept") return doneAll({ kept: to })
     if (ran.told === "moved") return doneAll({ moved: to })
-    if (ran.told === "unanswered") return refused("unreachable", stopUnansweredWords(to))
-    if (ran.told === "stays") return refused("invalid", leftUnheldWords(to))
+    if (ran.told === "unanswered") return refused("unreachable", choice === "leave" ? leaveUnansweredWords(to, machine) : stopUnansweredWords(to))
+    if (ran.told === "stays") return doneAll({ stays: leftUnheldWords(to, machine) })
     const now = roster.homeOn()
     return refused("invalid", now === null ? HOME_NOT_MOVING : homeNotMovingWords(now))
   }
