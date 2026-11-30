@@ -179,6 +179,17 @@ describe("an address is read at the edge", () => {
     expect(named.home.mail.address("home")).toEqual({ kind: "address", tendy: MOSS.id })
   })
 
+  test("Home's Tendy is addressed by its old default name Tendy too, so a garden that still writes to Tendy reaches it, while no Tendy carries that name", async () => {
+    const root = { ...FERN, id: TendyId.spelled("t-root"), name: "Yarrow" }
+    const { home } = await oneMachine([root, { ...MOSS, parent: root.id }])
+    const kept = await oneMachine([root, { ...MOSS, name: "Tendy" }])
+    expect([home.mail.address("Tendy"), home.mail.address("tendy"), kept.home.mail.address("Tendy")]).toEqual([
+      { kind: "address", tendy: root.id },
+      { kind: "address", tendy: root.id },
+      { kind: "address", tendy: MOSS.id },
+    ])
+  })
+
   test("only the word Home finds Home's Tendy by that name: an id another Tendy is named after is still refused as shared", async () => {
     const { home } = await oneMachine([FERN, { ...MOSS, name: FERN.id }])
     expect(home.mail.address(FERN.id)).toMatchObject({ kind: "refused", refusal: { kind: { kind: "invalid" } } })
