@@ -520,7 +520,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const asks = askOpening.asks
   asking = asks
   homeGate = homeWritesGate(roster, machine)
-  const moves = homeMoves({ machine, roster, writer: own, asks: () => asking, listed: farListings.readAfter, files: world.files, conversations: `${under}/conversations`, link: machines.link, linked: machines.reaches, secrets: () => settings.secretsGiven(), ids: world.ids, clock: world.clock, report })
+  const moves = homeMoves({ machine, roster, writer, asks: () => asking, listed: farListings.readAfter, files: world.files, conversations: `${under}/conversations`, link: machines.link, linked: machines.reaches, secrets: () => settings.secretsGiven(), ids: world.ids, clock: world.clock, report })
   const paletteRuns = openPaletteRuns(writer, world.clock)
   const following = routing({
     world,
