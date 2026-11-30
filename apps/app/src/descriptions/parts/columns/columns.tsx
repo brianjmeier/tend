@@ -58,6 +58,7 @@ function Card({ item, on, onOpen }: { readonly item: ListItem } & Opening) {
 function Group({ group, items, on, onOpen }: { readonly group: RowGroup; readonly items: readonly ListItem[] } & Opening) {
   const id = useId()
   const count = items.length
+  if (group.waits && count === 0) return null
   return (
     <section
       aria-labelledby={id}
@@ -85,11 +86,15 @@ function Group({ group, items, on, onOpen }: { readonly group: RowGroup; readonl
 function Grouped({ title, view, act }: { readonly title: string; readonly view: ListView; readonly act: Live["act"] }) {
   if (!view.here) return null
   const opening: Opening = { on: view.on, onOpen: (tendy) => act({ kind: "open", subject: { kind: "tendy", tendy } }) }
-  const groupOf = (group: RowGroup) => <Group key={group.name} group={group} items={view.items.filter((item) => item.group === group.name)} {...opening} />
+  const itemsOf = (name: string) => view.items.filter((item) => item.group === name)
+  const groupOf = (group: RowGroup) => <Group key={group.name} group={group} items={itemsOf(group.name)} {...opening} />
+  const waiting = view.groups.filter((group) => group.waits && itemsOf(group.name).length > 0)
+  const columns = view.groups.filter((group) => !group.waits)
+  const empty = waiting.length === 0 && columns.length === 0 && view.items.length === 0
   return (
     <section aria-label={title} className="@container/columns flex min-w-0 flex-col gap-2.5 self-stretch">
       <RowsHead title={title} view={view} count={null} />
-      {view.groups.length === 0 && view.items.length === 0 ? <p className="m-0 text-meta text-muted">{NOTHING_LISTED}</p> : null}
+      {empty ? <p className="m-0 text-meta text-muted">{NOTHING_LISTED}</p> : null}
       {view.groups.length === 0 && view.items.length > 0 ? (
         <div className={LAID_OUT.cards}>
           {view.items.map((item) => (
@@ -97,10 +102,12 @@ function Grouped({ title, view, act }: { readonly title: string; readonly view: 
           ))}
         </div>
       ) : null}
-      {view.groups.filter((group) => group.waits).map(groupOf)}
-      <div data-columns="" className="grid items-start gap-2.5 @min-[720px]/columns:auto-cols-fr @min-[720px]/columns:grid-flow-col">
-        {view.groups.filter((group) => !group.waits).map(groupOf)}
-      </div>
+      {waiting.map(groupOf)}
+      {columns.length === 0 ? null : (
+        <div data-columns="" className="grid items-start gap-2.5 @min-[720px]/columns:auto-cols-fr @min-[720px]/columns:grid-flow-col">
+          {columns.map(groupOf)}
+        </div>
+      )}
     </section>
   )
 }
