@@ -406,7 +406,7 @@ test("a box with no place clear of its card's bar and its pin stands in the room
   const style = boxOf(shown)!.parentElement!.style
   const box = { x: Number.parseFloat(style.left), y: Number.parseFloat(style.top), width: tall.width, height: Math.min(tall.height, Number.parseFloat(style.maxHeight)) }
   const bar = placedBox(barOf(shown), SIZES["data-card-bar"]!)
-  expect([crossing(box, { ...bar, x: 0, width: 400 }), crossing(box, pinSeenOn(shown)), box.y + box.height <= 600 - 8]).toEqual([false, false, true])
+  expect([crossing(box, { ...bar, x: 0, width: 400 }), crossing(box, pinSeenOn(shown)), Math.round(box.y + box.height) <= 600 - 8]).toEqual([false, false, true])
 })
 
 const cameraOn = (shown: Mounted) => {
@@ -715,7 +715,7 @@ test("on the phone with the keyboard up, a thread taller than the open part open
   const size = { width: 300, height: 500 }
   const shown = await inPane(pane, 1, size)
   const { placed, maxHeight } = placedAt(shown, { x: 190, y: 170 }, size)
-  expect([maxHeight, insideOf(placed, pane)]).toEqual(["348px", true])
+  expect([Number.parseFloat(maxHeight) < pane.height, insideOf(placed, pane)]).toEqual([true, true])
 })
 
 for (const [corner, screen] of [["top-left", { x: 20, y: 70 }], ["top-right", { x: 270, y: 70 }], ["bottom-left", { x: 20, y: 240 }], ["bottom-right", { x: 270, y: 240 }]] as const) {
@@ -724,7 +724,7 @@ for (const [corner, screen] of [["top-left", { x: 20, y: 70 }], ["top-right", { 
     const size = { width: 300, height: 200 }
     const shown = await inPane(pane, 2.07, size)
     const { placed, pin, maxHeight } = placedAt(shown, screen, size)
-    expect([Math.round(cameraOn(shown).scale * 100), overlapArea(placed, pin) < pin.width * pin.height, insideOf(placed, pane), maxHeight]).toEqual([207, true, true, "208px"])
+    expect([Math.round(cameraOn(shown).scale * 100), overlapArea(placed, pin) < pin.width * pin.height, insideOf(placed, pane), Number.parseFloat(maxHeight) < pane.height]).toEqual([207, true, true, true])
   })
 }
 

@@ -410,11 +410,16 @@ function Canvas({ tendy, held, covers, crowds, uncover, over }: { readonly tendy
         const placed = free ?? placeBeside(anchor, seenPin, sized, open, kept)
         return { left: open.x + placed.left, top: open.y + placed.top, maxWidth, maxHeight: tallest }
       }
-      const below = Math.max(0, barred.y + barred.height - open.y)
-      const under = { width: open.width, height: Math.max(0, open.height - below) }
-      const lower = Math.max(0, under.height - 2 * MARGIN_PX)
-      const placed = placeBeside({ left: anchor.left, top: anchor.top - below }, seenPin, { width: box.width, height: Math.min(box.height, lower) }, under, [])
-      return { left: open.x + placed.left, top: open.y + below + placed.top, maxWidth, maxHeight: lower }
+      const rowFoot = Math.max(0, barred.y + barred.height - open.y)
+      const pinFoot = Math.max(rowFoot, anchor.top)
+      const bands = [
+        { top: rowFoot, height: anchor.top - seenPin - rowFoot },
+        { top: pinFoot, height: open.height - pinFoot },
+      ]
+      const band = bands.reduce((most, one) => (one.height > most.height ? one : most))
+      const lower = Math.max(0, band.height - 2 * MARGIN_PX)
+      const placed = placeBeside({ left: anchor.left, top: anchor.top - band.top }, seenPin, { width: box.width, height: Math.min(box.height, lower) }, { width: open.width, height: Math.max(0, band.height) }, [])
+      return { left: open.x + placed.left, top: open.y + band.top + placed.top, maxWidth, maxHeight: lower }
     },
     composerOf: (card, bar, composer) => {
       const barred = barAt(card, bar)
