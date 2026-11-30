@@ -400,6 +400,67 @@ const FAR_PRESS = "Water the far bed"
 
 const FAR_DOWN = `root = Stack("stack", [Conversation("Talk", [${Array.from({ length: 60 }, (_, n) => `Title("Bed ${n}")`).join(", ")}, Press("${FAR_PRESS}", "play", @Do("water"))])])`
 
+const FITTING_PX = 80
+
+const WORD_FONT = document.createElement("canvas").getContext("2d")
+
+const widthOf = (word: string, element: HTMLElement): number => {
+  if (WORD_FONT === null) return 0
+  WORD_FONT.font = getComputedStyle(element).font
+  return WORD_FONT.measureText(word).width
+}
+
+const textsIn = (box: HTMLElement): readonly Text[] => {
+  const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
+  const found: Text[] = []
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) found.push(node as Text)
+  return found.filter((node) => node.parentElement !== null && node.textContent?.trim() !== "" && node.parentElement.getBoundingClientRect().width > 1 && getComputedStyle(node.parentElement).position !== "absolute")
+}
+
+const linesOf = (node: Text, from: number, to: number): number => {
+  const range = document.createRange()
+  range.setStart(node, from)
+  range.setEnd(node, to)
+  return new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top))).size
+}
+
+const brokenFitting = (box: HTMLElement, where: string): readonly string[] =>
+  textsIn(box).flatMap((node) =>
+    [...(node.textContent ?? "").matchAll(/\S{2,}/g)].filter((word) => widthOf(word[0], node.parentElement!) <= FITTING_PX && linesOf(node, word.index, word.index + word[0].length) > 1).map((word) => `${where}: ${JSON.stringify(word[0])} is broken over lines though it is ${Math.round(widthOf(word[0], node.parentElement!))} px wide`),
+  )
+
+const overlapping = (box: HTMLElement, where: string): readonly string[] => {
+  const lines = textsIn(box).flatMap((node) => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    return [...range.getClientRects()].filter((rect) => rect.width > 2 && rect.height > 2).map((rect) => ({ node, rect }))
+  })
+  return lines.flatMap((one, at) =>
+    lines
+      .slice(at + 1)
+      .filter((other) => other.node !== one.node && Math.min(one.rect.right, other.rect.right) - Math.max(one.rect.left, other.rect.left) > 3 && Math.min(one.rect.bottom, other.rect.bottom) - Math.max(one.rect.top, other.rect.top) > Math.min(one.rect.height, other.rect.height) * 0.35)
+      .map((other) => `${where}: ${JSON.stringify(one.node.textContent?.trim())} is drawn over ${JSON.stringify(other.node.textContent?.trim())}`),
+  )
+}
+
+const WORDS_WIDE = 360
+
+const measureWordsWhole = async (): Promise<readonly string[]> => {
+  const holder = document.createElement("div")
+  holder.style.cssText = "position: absolute; left: 0; top: 0; display: flex; flex-direction: column; gap: 24px"
+  document.body.append(holder)
+  const root = drawnInto(
+    holder,
+    KIT.map((part) => createElement("div", { key: part.name, "data-box": `${part.name} at ${WORDS_WIDE} px`, style: { width: `${WORDS_WIDE}px` } }, createElement(Surface, { text: part.sample.text, ports: portsIn(IN_THE_BOX, () => {}) }))),
+  )
+  await fontsSettled("the samples' words")
+  await nextTask()
+  const found = [...holder.querySelectorAll<HTMLElement>("[data-box]")].flatMap((box) => [...brokenFitting(box, box.dataset.box ?? ""), ...overlapping(box, box.dataset.box ?? "")])
+  root.unmount()
+  holder.remove()
+  return found
+}
+
 const measureCanvasStill = async (): Promise<readonly string[]> => {
   const holder = document.createElement("div")
   holder.style.cssText = "position: absolute; left: 0; top: 0; width: 900px"
@@ -622,4 +683,4 @@ const measureCardsAligned = async (): Promise<readonly string[]> => {
   return Math.abs(own.left - region.left) <= 0.5 ? [] : [`a card in the garden's own canvas starts at x ${Math.round(own.left)} and one in a region at x ${Math.round(region.left)}`]
 }
 
-Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ clock: timers, fontsLoaded, fontsSettled, measureWordsScheme, measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureHomeTendy, measureGardenEdges, measureLaidOut }) })
+Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ clock: timers, fontsLoaded, fontsSettled, measureWordsScheme, measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureWordsWhole, measureHomeTendy, measureGardenEdges, measureLaidOut }) })

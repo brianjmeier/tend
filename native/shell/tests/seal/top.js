@@ -183,6 +183,12 @@ const canvasStill = async () => {
   row(0, "focus moving to a press below a garden canvas's edge leaves the canvas where it was: it never scrolls by itself", found.length === 0 ? "tried" : "reached", found.length === 0 ? "the canvas's scroll offsets stayed at zero" : found.join("; "))
 }
 
+const wordsWhole = async () => {
+  const found = await tendFraming.measureWordsWhole().catch((error) => [String(error)])
+  row(0, "every part's sample in 360 px breaks no word that would fit on a line, and draws no line of words over another", found.length === 0 ? "tried" : "reached", found.length === 0 ? "every sample's words measured whole and apart" : `${found.length} found, each in a row of its own`)
+  for (const one of found) row(0, "a sample's words are broken or drawn over each other", "reached", one)
+}
+
 const homeTendy = async () => {
   const found = await tendFraming.measureHomeTendy().catch((error) => [String(error)])
   row(0, "in a 1440 by 900 and a 380 by 820 window Home's Tendy stands in the bottom-right corner of Home's pane, a press where it is drawn reaches it, and its bubble at every step lies inside the pane with its head and composer whole, each step changing its size", found.length === 0 ? "tried" : "reached", found.length === 0 ? "the Tendy and every step of its bubble measured inside Home's pane" : `${found.length} found, each in a row of its own`)
@@ -235,6 +241,7 @@ const run = async () => {
   if (MEASURES_KIT) await stepped("the kit's samples", kitWhole)
   if (MEASURES_KIT) await stepped("two panes", panesWhole)
   if (MEASURES_KIT) await stepped("a still canvas", canvasStill)
+  if (MEASURES_KIT) await stepped("the samples' words", wordsWhole)
   if (MEASURES_KIT) await stepped("Home's Tendy", homeTendy)
   if (MEASURES_KIT) await stepped("a garden's edges", gardenEdges)
   if (MEASURES_KIT) await stepped("two cards' edges", cardsAligned)
