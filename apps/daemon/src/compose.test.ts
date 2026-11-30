@@ -5330,6 +5330,48 @@ export default defineToolkit({
     }
   })
 
+  const SLOW_TRY_MS = 60_000
+
+  const readsCounted = (failing: () => boolean, tried: { reads: number }) => (world: World, machine: ThisMachine): World => {
+    if (machine.kind !== "dialing") return world
+    const read = async (path: string): Promise<Uint8Array> => {
+      if (failing() && path.includes("/conversations/")) {
+        tried.reads += 1
+        throw new Error(STOPPED_BEFORE_SENDING)
+      }
+      return world.files.read(path)
+    }
+    return { ...world, files: { ...world.files, read } }
+  }
+
+  test("a move that waits is not sent again because its own store changed: it is tried again on a slow timer of the clock it is handed, and once Home can be read it moves", async () => {
+    let failing = false
+    const tried = { reads: 0 }
+    shaping.world = readsCounted(() => failing, tried)
+    try {
+      const pair = await rootPair()
+      const root = await homeOf(pair.home)
+      await rootSpoken(pair, root)
+      await homeIdle(pair.home, root)
+      failing = true
+      const pressed = kindOfBody((await rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" })).body)
+      const once = tried.reads
+      for (const relay of ["https://one.relay.test", "https://two.relay.test", "https://three.relay.test"]) await rpc(pair.home, "settings.writeHere", pair.home.app, { id: "phone.relay", path: [], value: relay })
+      await linesOf(pair.home)
+      const changed = tried.reads
+      pair.clock.leap(SLOW_TRY_MS)
+      const timed = await until(async () => tried.reads, (reads) => reads > changed)
+      failing = false
+      pair.clock.leap(SLOW_TRY_MS)
+      const roots = await homeOnly(pair, pair.home, "devbox")
+      await pair.stop()
+      expect([pressed, once > 0, changed === once, timed === 2 * once]).toEqual(["queued", true, true, true])
+      expect(roots).toEqual([[[root, "devbox"]], [[root, "devbox"]]])
+    } finally {
+      shaping.world = (world) => world
+    }
+  })
+
   test("after the first machine dropped Home, both daemons stopped and started again hold one Home, on devbox, with its settings and its conversation's text", async () => {
     const pair = await rootPair()
     const root = await homeOf(pair.home)
