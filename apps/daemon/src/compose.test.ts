@@ -318,8 +318,10 @@ const leapingClock = (): LeapingClock => {
       ahead += ms
       const due = [...armed].filter(([, timer]) => timer.at <= now()).sort(([a, x], [b, y]) => x.at - y.at || a - b)
       for (const [id, timer] of due) {
-        drop(id, timer)
-        timer.fire()
+        if (armed.has(id)) {
+          drop(id, timer)
+          timer.fire()
+        }
       }
       for (const [id, timer] of armed) {
         real.clearTimeout(timer.handle)
