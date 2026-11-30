@@ -1445,22 +1445,34 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return refusedWith("denied", `${wanted} ${unworn(role)}: ${choices}`)
   }
 
-  const leave = async (tendy: TendyId, retired: Promise<readonly Delivery[]>, by: Hand): Promise<void> => {
+  const leave = async (tendy: TendyId, retired: Promise<readonly Delivery[]>, by: Hand, asleep: (entry: Live, why: string) => Promise<void>): Promise<void> => {
     const held = await retired
     await runs.end(tendy, by)
     const entry = live(tendy)
     if (held.length === 0 || !isLive(entry)) return
     const woken = await relaunch(entry, "kept")
-    if (woken.kind === "asleep") report(`launching ${entry.name} for its new role`, new Error(woken.why))
+    if (woken.kind === "asleep") await asleep(entry, woken.why)
     await conversations.of(tendy)?.carry()
   }
+
+  const forNewRole = async (entry: Live, why: string): Promise<void> => {
+    report(`launching ${entry.name} for its new role`, new Error(why))
+  }
+
+  const afterStop = async (entry: Live, why: string): Promise<void> => {
+    report(`starting ${entry.name} again after you stopped it; the words that wait go when you next send it something`, new Error(why))
+    await conversations.note(entry.id, `Tend could not start ${entry.name} again after you stopped it, so the words that wait go when you next send it something: ${why}`)
+  }
+
+  const endRun = (tendy: TendyId, waiting: readonly Delivery[]): Promise<void> =>
+    leave(tendy, Promise.resolve(waiting), TEND, afterStop).catch((error: unknown) => report(`ending the run of ${find(tendy)?.name ?? "a Tendy"}'s program, which went on after you stopped it`, error))
 
   const retire = async (tendy: TendyId): Promise<void> => {
     await relaunching.get(tendy)?.catch(() => undefined)
     const conversation = conversations.of(tendy)
     if (conversation === null) return
     const resting = conversation.state().kind === "idle"
-    const left = leave(tendy, conversation.retire(), TEND)
+    const left = leave(tendy, conversation.retire(), TEND, forNewRole)
       .catch((error: unknown) => report(`ending the run of ${tendy} for its new role`, error))
     if (resting) await left
   }
@@ -1469,7 +1481,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await relaunching.get(tendy)?.catch(() => undefined)
     const conversation = conversations.of(tendy)
     if (conversation === null) return
-    await leave(tendy, conversation.rest(by), by).catch((error: unknown) => report(`ending the run of ${tendy} for a role that holds none of its program's own tools`, error))
+    await leave(tendy, conversation.rest(by), by, forNewRole).catch((error: unknown) => report(`ending the run of ${tendy} for a role that holds none of its program's own tools`, error))
   }
 
   const toAnswer = async (tendy: TendyId, by: Hand): Promise<boolean> => {
@@ -1492,7 +1504,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const conversation = conversations.of(tendy)
     if (!isLive(entry) || conversation === null || launching.has(tendy) || relaunching.has(tendy) || ending.has(tendy) || changing.has(tendy)) return
     if (state(tendy).kind !== "idle" || !conversation.settled()) return
-    await leave(tendy, conversation.retire(), TEND)
+    await leave(tendy, conversation.retire(), TEND, forNewRole)
   }
 
   const changed = (tendy: TendyId, work: Promise<Answer>): Promise<Answer> => {
@@ -1973,7 +1985,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     boardPlace,
     template,
     stop,
-    endRun: (tendy, waiting) => leave(tendy, Promise.resolve(waiting), TEND),
+    endRun,
     withdraw,
     steer,
     compact,

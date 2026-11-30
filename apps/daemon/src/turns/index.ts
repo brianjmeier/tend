@@ -490,7 +490,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   }
 
   const endRun = (): void => {
-    void end(tendy, [...queue]).catch((error: unknown) => report(`ending the run of ${tendy}'s program, which went on after the person stopped it`, error))
+    void end(tendy, [...queue])
   }
 
   const outlasted = (was: Draining): void => {
