@@ -940,7 +940,7 @@ export function CanvasShown({ title, view }: { readonly title: string | null; re
   if (view.drawn === null && title !== null)
     return (
       <article data-drawing-card="" className={CARD}>
-        <CardHead name={title} line="" end={null} />
+        <CardHead name={title} line={view.emptyLine} end={null} />
         <p className="m-0 text-meta text-muted">{NOTHING_ON_IT}</p>
       </article>
     )

@@ -253,7 +253,7 @@ export type SurfaceView = { readonly tendy: TendyId }
 
 export type ConversationView = SurfaceView
 
-export type CanvasView = SurfaceView & { readonly drawn: DrawingView | null }
+export type CanvasView = SurfaceView & { readonly drawn: DrawingView | null; readonly emptyLine: string }
 
 export type HeldLine = { readonly key: string; readonly name: string; readonly why: string }
 

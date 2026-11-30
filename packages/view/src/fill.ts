@@ -258,8 +258,10 @@ const ENDED = "The Tendy that drew it has ended."
 
 const drewWords = (maker: string | null, proposer: string): readonly string[] => (maker === null || maker === proposer ? [] : [`${maker} drew this`])
 
+const proposedWords = (proposer: string): string => `Proposed by ${proposer}`
+
 const whoWords = (maker: string | null, proposer: string | null, when: readonly string[]): readonly string[] => {
-  if (proposer !== null) return [`Proposed by ${proposer}`, ...drewWords(maker, proposer), ...when]
+  if (proposer !== null) return [proposedWords(proposer), ...drewWords(maker, proposer), ...when]
   return maker === null ? when.map((one) => `Drawn ${one}`) : [`${maker} drew this`, ...when]
 }
 
@@ -369,12 +371,21 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     return `the ${named?.name ?? made.toolkit} toolkit`
   }
 
+  const addedBy = (region: Region): string | null => {
+    const proposed = board.proposals.find((proposal) => proposal.edit.kind === "add" && proposal.edit.region.id === region.id)
+    return proposed === undefined ? null : proposerOf(proposed.by)
+  }
+
+  const emptyLineOf = (region: Region): string => {
+    const proposer = addedBy(region)
+    return proposer === null ? "" : proposedWords(proposer)
+  }
+
   const drawnOn = (region: Region): DrawingView | null => {
     const drawn = data.drawn.find((each) => each.by === owner.id && each.region === region.id)
     if (drawn === undefined) return null
     const maker = makerOf(drawn.made)
-    const proposed = board.proposals.find((proposal) => proposal.edit.kind === "add" && proposal.edit.region.id === region.id)
-    return { by: owner.name, maker, line: drawnLineOf(maker, proposed === undefined ? null : proposerOf(proposed.by), drawn.made.kind === "tendy" && maker === null, drawn.at, now), drawing: drawingOf(drawn.view, region) }
+    return { by: owner.name, maker, line: drawnLineOf(maker, addedBy(region), drawn.made.kind === "tendy" && maker === null, drawn.at, now), drawing: drawingOf(drawn.view, region) }
   }
 
   const core = (region: BoundRegion): SourceView | null => {
@@ -394,7 +405,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
       case "conversation":
         return { shape: "conversation", view: { tendy: owner.id } }
       case "canvas":
-        return { shape: "canvas", view: { tendy: owner.id, drawn: drawnOn(region) } }
+        return { shape: "canvas", view: { tendy: owner.id, drawn: drawnOn(region), emptyLine: emptyLineOf(region) } }
       case "holds":
         return { shape: "holds", view: holds }
       case "list":

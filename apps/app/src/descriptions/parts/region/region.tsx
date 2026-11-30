@@ -19,6 +19,8 @@ export const cardNameOf = (shown: BoardRegion, named: DrawingNamer): string => {
   return title === "" ? shown.region.id : title
 }
 
+const emptyCanvas = (shown: BoardRegion): boolean => shown.view?.shape === "canvas" && shown.view.view.drawn === null
+
 const drawnOnIt = (shown: BoardRegion): boolean => shown.view?.shape === "drawing" || (shown.view?.shape === "canvas" && shown.view.view.drawn !== null)
 
 function Changes({ shown, proposals }: { readonly shown: BoardRegion; readonly proposals: readonly ProposalView[] }) {
@@ -38,7 +40,9 @@ function Changes({ shown, proposals }: { readonly shown: BoardRegion; readonly p
 export function Shown({ shown, live, body }: { readonly shown: BoardRegion; readonly live: Live; readonly body: "drawn" | "not drawn" }) {
   const look = useCardLook(shown.region.id)
   const name = cardNameOf(shown, useDrawingNamer())
-  const said = body === "drawn" && drawnOnIt(shown) ? shown.proposals.filter((proposal) => proposal.change !== "add") : shown.proposals
+  const added = shown.proposals.some((proposal) => proposal.change === "add")
+  const headed = body === "drawn" && (drawnOnIt(shown) || (added && emptyCanvas(shown) && shown.region.title !== null))
+  const said = headed ? shown.proposals.filter((proposal) => proposal.change !== "add") : shown.proposals
   const framed = useCanvasSeat() !== null && body === "drawn" && shown.view !== null && shown.view.shape !== "drawing" && shown.view.shape !== "canvas"
   return (
     <Card

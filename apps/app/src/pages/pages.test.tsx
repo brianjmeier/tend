@@ -49,7 +49,7 @@ const board = (frames: () => Frame) => {
   const Drawn = RENDERS.drawn
   const ui = ({ revision, regions, threads }: Shows) => (
     <CommentsGiven call={client.call} ids={seqIds()} threads={threads} waiting={[]} named={regions === "none" ? [] : named(revision)} now={FIXTURE_NOW}>
-      {regions === "none" ? null : <Canvas title={null} view={{ tendy: OTTER, drawn: drawing(revision) }} />}
+      {regions === "none" ? null : <Canvas title={null} view={{ tendy: OTTER, drawn: drawing(revision), emptyLine: "" }} />}
       {regions === "both" ? <Drawn title="Handoff" view={drawing(revision)} /> : null}
     </CommentsGiven>
   )
@@ -256,7 +256,7 @@ describe("an html page on a canvas, in its card", () => {
     const Canvas = RENDERS.canvas
     const { view } = drawnWith(
       <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={[{ tendy: OTTER, page: CHART, format: "html", revision: 1 }]} now={FIXTURE_NOW}>
-        <Canvas title={null} view={{ tendy: OTTER, drawn: { by: "Willow", maker: "Willow", line: "Willow drew this · just now", drawing: { kind: "page", tendy: OTTER, page: CHART, format: "html", revision: 1, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } } }} />
+        <Canvas title={null} view={{ tendy: OTTER, drawn: { by: "Willow", maker: "Willow", line: "Willow drew this · just now", drawing: { kind: "page", tendy: OTTER, page: CHART, format: "html", revision: 1, on: { board: { kind: "tendy", tendy: OTTER }, region: "canvas" as never } } }, emptyLine: "" }} />
       </CommentsGiven>,
     )
     return { client, view }

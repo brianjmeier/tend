@@ -445,7 +445,7 @@ const drawPageOn = async (body: FramedBody, page: string, face: Face) => {
   const opened: string[] = []
   const window = { ...WINDOW, face, words: { ...WINDOW.words, open: (href: string) => void opened.push(href) }, pages: pageBook(fakeClient({ live: [], reachable: true, script: { "boards.page": () => answered({ revision: 1, body }) }, stream: [] }).call) }
   const drawing = { kind: "page", tendy, page: PageId.spelled(page), format: body.kind, revision: 1, on: PAGED_ON } as const
-  const root = drawnInto(holder, createElement(WindowGiven, { window, children: createElement(PressesIn, { presses: PRESSES, children: createElement(CanvasShown, { title: null, view: { tendy, drawn: { by: "Reed", maker: "Reed", line: "Reed drew this", drawing } } }) }) }))
+  const root = drawnInto(holder, createElement(WindowGiven, { window, children: createElement(PressesIn, { presses: PRESSES, children: createElement(CanvasShown, { title: null, view: { tendy, drawn: { by: "Reed", maker: "Reed", line: "Reed drew this", drawing }, emptyLine: "" } }) }) }))
   await settled(ROUNDS, () => holder.querySelector("iframe") !== null)
   const frame = holder.querySelector("iframe")
   return {
@@ -624,7 +624,7 @@ const measureCardsAligned = async (): Promise<readonly string[]> => {
   document.body.append(holder)
   const tendy = PAGED_ON.board.tendy
   const window = { ...WINDOW, pages: pageBook(fakeClient({ live: [], reachable: true, script: { "boards.page": () => answered({ revision: 1, body: { kind: "html", html: "<p>The beds</p>" } }) }, stream: [] }).call) }
-  const view = { tendy, drawn: { by: "Reed", maker: "Reed", line: "Reed drew this", drawing: { kind: "page", tendy, page: PageId.spelled("beds"), format: "html", revision: 1, on: PAGED_ON } } } as const
+  const view = { tendy, drawn: { by: "Reed", maker: "Reed", line: "Reed drew this", drawing: { kind: "page", tendy, page: PageId.spelled("beds"), format: "html", revision: 1, on: PAGED_ON } }, emptyLine: "" } as const
   const root = drawnInto(holder, createElement(WindowGiven, { window, children: createElement(PressesIn, { presses: PRESSES, children: [createElement("div", { key: "own", "data-own": "" }, createElement(CanvasShown, { title: "The garden's own", view })), createElement("div", { key: "region", "data-in-region": "" }, RENDERS.canvas({ title: "A region", view }))] }) }))
   await settled(ROUNDS, () => holder.querySelectorAll("[data-drawing-card]").length === 2)
   const own = holder.querySelector<HTMLElement>("[data-own] [data-drawing-card]")?.getBoundingClientRect()

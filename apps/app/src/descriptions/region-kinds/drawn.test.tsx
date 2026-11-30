@@ -70,7 +70,7 @@ const canvas = (drawn: Shown | null) => {
   const Canvas = RENDERS.canvas
   return shown(
     <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: OTTER, inView: GARDEN_IN_VIEW, act: () => {} }}>
-      <Canvas title={null} view={{ tendy: OTTER, drawn: drawn === null ? null : drawn.view }} />
+      <Canvas title={null} view={{ tendy: OTTER, drawn: drawn === null ? null : drawn.view, emptyLine: "" }} />
     </LiveData>,
     drawn === null ? null : drawn.body,
   )

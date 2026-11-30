@@ -219,7 +219,7 @@ describe("the board filled for a Tendy", () => {
     expect(moss.regions.map(({ region }) => region.id)).toEqual(["canvas", "asks", "conversation", "plan"])
     expect(viewOf(moss, "conversation", "conversation").tendy).toBe(MOSS)
     expect(ids(startedRows(data, MOSS, FIXTURE_NOW))).toEqual([TIDAL_WREN, [QUIET_HERON, [CALM_MOTH]], DUSK_OTTER, REED])
-    expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: null })
+    expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: null, emptyLine: "" })
     expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "Moss", maker: "Moss", line: "Moss drew this · 12m ago", drawing: { kind: "view", pieces: piecesOf(data.drawn[0]!.view), on: { board: opened(MOSS), region: RegionId.spelled("plan") } } })
   })
 
@@ -321,8 +321,8 @@ describe("what a Tendy drew on its board", () => {
   test("a canvas shows the page its own Tendy paged into it by its format and revision, never its words, and a canvas nobody drew on stays empty", () => {
     const pages = [{ tendy: MOSS, page: NOTES, format: "markdown" as const, revision: 3 }]
     const moss = filled(drawnOn([paged(MOSS, CANVAS, NOTES)], pages), opened(MOSS))
-    expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: { by: "Moss", maker: "Moss", line: "Moss drew this · 2h ago", drawing: { kind: "page", tendy: MOSS, page: NOTES, format: "markdown", revision: 3, on: { board: opened(MOSS), region: RegionId.spelled("canvas") } } } })
-    expect(viewOf(filled(drawnOn([], pages), opened(MOSS)), "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: null })
+    expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: { by: "Moss", maker: "Moss", line: "Moss drew this · 2h ago", drawing: { kind: "page", tendy: MOSS, page: NOTES, format: "markdown", revision: 3, on: { board: opened(MOSS), region: RegionId.spelled("canvas") } } }, emptyLine: "" })
+    expect(viewOf(filled(drawnOn([], pages), opened(MOSS)), "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: null, emptyLine: "" })
   })
 
   test("a canvas and a drawing region show their owner's draw and nobody else's", () => {
