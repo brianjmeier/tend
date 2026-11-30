@@ -193,15 +193,17 @@ export const routeWords = (route: Omit<Route, "kind">): string => {
   return [route.program, model, ...(route.effort === null ? [] : [route.effort])].join(" · ")
 }
 
-type Drawn = { readonly model: string; readonly effort: string | null } | null
+type Drawn = { readonly model: string; readonly short: string | null; readonly effort: string | null } | null
+
+const OWN_CHOICE_SHORT = "default"
 
 type Pressed = { readonly words: string; readonly kind: string | null; readonly drawn: Drawn }
 
 const pressedOf = (shown: RouteShown): Pressed => {
-  if (shown.kind === "chosen" || shown.kind === "stale") return { words: `${CHOOSE_ROUTE} Runs on ${routeWords(shown.route)}.`, kind: shown.route.kind, drawn: { model: shown.route.model === null ? PROGRAMS_OWN_CHOICE : shortModel(shown.route.model), effort: shown.route.effort } }
-  if (shown.kind === "reading") return { words: READING_ROUTE, kind: null, drawn: { model: "Reading…", effort: null } }
+  if (shown.kind === "chosen" || shown.kind === "stale") return { words: `${CHOOSE_ROUTE} Runs on ${routeWords(shown.route)}.`, kind: shown.route.kind, drawn: shown.route.model === null ? { model: PROGRAMS_OWN_CHOICE, short: OWN_CHOICE_SHORT, effort: shown.route.effort } : { model: shortModel(shown.route.model), short: null, effort: shown.route.effort } }
+  if (shown.kind === "reading") return { words: READING_ROUTE, kind: null, drawn: { model: "Reading…", short: null, effort: null } }
   if (shown.kind === "unread") return { words: UNREAD_ROUTE, kind: null, drawn: null }
-  return { words: CHOOSE_ROUTE, kind: null, drawn: { model: NO_ROUTE, effort: null } }
+  return { words: CHOOSE_ROUTE, kind: null, drawn: { model: NO_ROUTE, short: null, effort: null } }
 }
 
 const unreadWords = (shown: RouteShown): string | null => {
@@ -234,8 +236,13 @@ function RoutePress({ route, open, onPress }: { readonly route: RouteShown; read
       >
         <ProgramMark kind={kind} size={14} />
         {drawn === null ? null : (
-          <span data-route-model="" className="min-w-0 truncate">
+          <span data-route-model="" className={cx("min-w-0 text-left leading-[1.2]", drawn.short === null ? "" : "@max-[400px]/presses:hidden")}>
             {drawn.model}
+          </span>
+        )}
+        {drawn === null || drawn.short === null ? null : (
+          <span data-route-short="" className="hidden whitespace-nowrap @max-[400px]/presses:inline">
+            {drawn.short}
           </span>
         )}
         {drawn === null || drawn.effort === null ? null : (
