@@ -10,7 +10,7 @@ const MOSS = TendyId.spelled("t-moss")
 const plan = (folder: string, resume: Resume | null): LaunchPlan => ({
   cwd: "/work/hours",
   folder,
-  guidance: tendGuidance(),
+  guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" } }),
   skills: [],
   route: { program: ProgramName.spelled("fake"), credential: { kind: "own" }, model: ModelId.spelled("provider-a:large"), effort: null },
   mcp: { command: "/tend/helper", args: ["mcp"], env: {} },

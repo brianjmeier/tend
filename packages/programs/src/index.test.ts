@@ -15,6 +15,7 @@ import {
   sharedTakes,
   tendGuidance,
   type CallTable,
+  type Who,
   type Route,
 } from "./index"
 
@@ -34,21 +35,38 @@ describe("capabilities", () => {
   })
 })
 
+const FERN: Who = { name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" } }
+
 describe("Tend's guidance", () => {
   test("it renders every item and then where the program's own setup puts Tend's tools", () => {
-    const rendered = renderGuidance(tendGuidance(), "PLACE")
-    for (const item of tendGuidance().items) expect(rendered).toContain(item)
+    const rendered = renderGuidance(tendGuidance(FERN), "PLACE")
+    for (const item of tendGuidance(FERN).items) expect(rendered).toContain(item)
     expect(rendered).toContain("Tend's tools are at PLACE.")
   })
 
+  test("its first words name the Tendy, the role it wears and the garden it stands in, and point at garden.about", () => {
+    expect(tendGuidance(FERN).items[0]).toBe(
+      "You are Fern, a Tendy: one of the agents a person directs in Tend. You wear the role builder. You stand in Moss's garden. The person follows your work on Tend's boards more than in this chat, so keep what Tend's tools show current and your replies here short. `garden.about` explains any word of Tend and says where you stand.",
+    )
+  })
+
+  test("Home's Tendy is told it heads Home, the garden every other grows in", () => {
+    expect(tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" } }).items[0]).toContain("You wear the role gardener. You head Home, the garden every other grows in.")
+  })
+
+  test("it names no tool that Tend does not have", () => {
+    const rendered = renderGuidance(tendGuidance(FERN), "PLACE")
+    for (const missing of ["code.save", "code.run"]) expect(rendered).not.toContain(missing)
+  })
+
   test("files.give names its trigger", () => {
-    expect(tendGuidance().items).toContain(FILES_GIVE)
+    expect(tendGuidance(FERN).items).toContain(FILES_GIVE)
     expect(FILES_GIVE).toContain("Whenever you would point the person at a path on your machine")
     expect(FILES_GIVE).toContain("`files.give`")
   })
 
   test("it names no tool or place of one program's setup", () => {
-    const rendered = renderGuidance(tendGuidance(), "PLACE").toLowerCase()
+    const rendered = renderGuidance(tendGuidance(FERN), "PLACE").toLowerCase()
     for (const particular of ["codemode", "code-mode", "code mode", "mcp__", "tool_code"]) expect(rendered).not.toContain(particular)
   })
 })

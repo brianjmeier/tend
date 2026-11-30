@@ -1,7 +1,7 @@
 import type { Hand, ProgramName, ProgramTools, Skill, TendyId } from "../../../../packages/protocol/src/index"
 import { programOf, type Adapters } from "../../../../packages/programs/src/adapters"
 import { chosenEntry, type Here, type ProgramEntry } from "../../../../packages/programs/src/entries"
-import { gated, programToolsRefusal, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits } from "../../../../packages/programs/src/index"
+import { gated, programToolsRefusal, sameRoute, tendGuidance, type Capabilities, type Handover, type Hook, type LaunchPlan, type McpServer, type Program, type ProgramEvent, type ResumeToken, type Route, type Running, type TurnLimits, type Who } from "../../../../packages/programs/src/index"
 import { liveRun, RunId, type Run, type RunEnd } from "../../../../packages/programs/src/run"
 import { nowAt, tokenOf, type World } from "../../../../packages/world/src/index"
 import type { DaemonScope } from "../scope/daemon-runtime"
@@ -29,6 +29,7 @@ export type Holding = { readonly token: ResumeToken; readonly program: ProgramNa
 
 export type Launching = {
   readonly tendy: TendyId
+  readonly who: Who
   readonly worktree: string | null
   readonly skills: readonly Skill[]
   readonly brief: string
@@ -129,7 +130,7 @@ export const runs = (options: RunsOptions): Runs => {
   const planFor = async (run: RunId, launching: Launching, programTools: ProgramTools, token: string, program: Program, resume: LaunchPlan["resume"]): Promise<LaunchPlan> => {
     const cwd = launching.worktree ?? `${under}/work/${launching.tendy}`
     if (launching.worktree === null) await world.files.createDirAll(cwd)
-    const guidance = tendGuidance()
+    const guidance = tendGuidance(launching.who)
     return {
       cwd,
       folder: await folderOf(run),

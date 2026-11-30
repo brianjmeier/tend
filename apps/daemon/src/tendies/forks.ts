@@ -18,10 +18,10 @@ export const forkIn = (doc: Doc, tendy: TendyId): TendyId | null => {
 export type Becoming = { readonly name: string; readonly role: RoleId; readonly folder: string; readonly starter: string; readonly brief: string }
 
 export const forkedWords = (to: Becoming): string =>
-  `You are ${to.name} now, a Tendy wearing the role ${to.role}, and you work in ${to.folder}. Everything above this message was ${to.starter}'s conversation: ${to.starter} started you as a fork of itself and goes on with its own work, so what was asked of ${to.starter} there is not yours to do. Your brief: ${to.brief}`
+  `You are ${to.name} now, and you work in ${to.folder}. Everything above this message was ${to.starter}'s conversation: ${to.starter} started you as a fork of itself and goes on with its own work, so what was asked of ${to.starter} there is not yours to do. Your brief: ${to.brief}`
 
 export const freshWords = (to: Becoming, why: string): string =>
-  `You are ${to.name}, a Tendy wearing the role ${to.role}, and you work in ${to.folder}. ${to.starter} started you as a fork of its conversation, but ${why}, so you start fresh and carry none of it. Your brief: ${to.brief}`
+  `You work in ${to.folder}. ${to.starter} started you as a fork of its conversation, but ${why}, so you start fresh and carry none of it. Your brief: ${to.brief}`
 
 export const STARTER_ENDED = "it ended before its turn did"
 

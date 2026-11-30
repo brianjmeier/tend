@@ -44,14 +44,18 @@ export const gated = (can: Capabilities): boolean => can.blockingHook || can.own
 export const FILES_GIVE =
   "Whenever you would point the person at a path on your machine, give them the file with `files.give` instead: the person is not on your machine."
 
-export const SAVE_CODE =
-  "Repeating Tend work? Save it once with `code.save` (a program `async (tools, args) => { … }`) and rerun it by name with `code.run`: each `tools.x(input)` calls Tend's tool x as you."
+export type Stands = { readonly kind: "home" } | { readonly kind: "in"; readonly parent: string }
 
-const PRESENCE = "This conversation runs in Tend, the workspace the person shares with their agents. Tend's operations are tools on its MCP server."
+export type Who = { readonly name: string; readonly role: string; readonly stands: Stands }
+
+const standsWords = (stands: Stands): string => (stands.kind === "home" ? "You head Home, the garden every other grows in." : `You stand in ${stands.parent}'s garden.`)
+
+const firstWords = (who: Who): string =>
+  `You are ${who.name}, a Tendy: one of the agents a person directs in Tend. You wear the role ${who.role}. ${standsWords(who.stands)} The person follows your work on Tend's boards more than in this chat, so keep what Tend's tools show current and your replies here short. \`garden.about\` explains any word of Tend and says where you stand.`
 
 export type Guidance = { readonly items: readonly string[] }
 
-export const tendGuidance = (): Guidance => ({ items: [PRESENCE, FILES_GIVE, SAVE_CODE] })
+export const tendGuidance = (who: Who): Guidance => ({ items: [firstWords(who), FILES_GIVE] })
 
 export const renderGuidance = (guidance: Guidance, toolsAt: string): string => `${guidance.items.join("\n\n")}\n\nTend's tools are at ${toolsAt}.\n`
 

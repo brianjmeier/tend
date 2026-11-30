@@ -3766,6 +3766,26 @@ describe("a start sends the brief as the Tendy's first words", () => {
     expect([texts(b), rows]).toEqual([[BRIEF], [{ kind: "mail", from: { kind: "tendy", tendy: lead }, words: BRIEF, about: { kind: "nothing" } }, { kind: "agent", words: "starting on the shelf", ended: { kind: "whole" } }]])
   })
 
+  test("a start's first words name the Tendy, the role it wears and the garden it stands in", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const root = b.roster.root()!
+    const lead = await builderUnder(b, root)
+    const under = await builderUnder(b, lead)
+    await b.stop()
+    const firsts = b.program.launches().map((plan) => plan.guidance.items[0])
+    expect(firsts).toEqual([
+      `You are ${nameIn(b, lead)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. You stand in ${nameIn(b, root)}'s garden. The person follows your work on Tend's boards more than in this chat, so keep what Tend's tools show current and your replies here short. \`garden.about\` explains any word of Tend and says where you stand.`,
+      `You are ${nameIn(b, under)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. You stand in ${nameIn(b, lead)}'s garden. The person follows your work on Tend's boards more than in this chat, so keep what Tend's tools show current and your replies here short. \`garden.about\` explains any word of Tend and says where you stand.`,
+    ])
+  })
+
+  test("a start in a role no one is called is refused with every role the starter can start", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const answer = await b.roster.start({ name: null, role: RoleId.spelled("fixr"), parent: b.roster.root()!, brief: "fix it", machine: "local", route: null }, PERSON, null, [])
+    await b.stop()
+    expect(refusalOf(answer)).toEqual(["unknown", "no role is called fixr: you can start builder, fixer, gardener or reviewer"])
+  })
+
   test("the brief also stays in the guidance it is launched with", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     await builderUnder(b, b.roster.root()!)
@@ -5039,7 +5059,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
   }
 
   const forkedWords = (b: Bench, forked: TendyId, starter: TendyId): string =>
-    `You are ${nameIn(b, forked)} now, a Tendy wearing the role builder, and you work in /under/work/${forked}. Everything above this message was ${nameIn(b, starter)}'s conversation: ${nameIn(b, starter)} started you as a fork of itself and goes on with its own work, so what was asked of ${nameIn(b, starter)} there is not yours to do. Your brief: build the first shelf`
+    `You are ${nameIn(b, forked)} now, and you work in /under/work/${forked}. Everything above this message was ${nameIn(b, starter)}'s conversation: ${nameIn(b, starter)} started you as a fork of itself and goes on with its own work, so what was asked of ${nameIn(b, starter)} there is not yours to do. Your brief: build the first shelf`
 
   test("it waits for its starter's turn to end, then launches as a fork of the starter's conversation and is told who it is now, while the starter keeps its own", async () => {
     const b = await bench(fakeWorld(FAKE_START), FORKS)
@@ -5084,12 +5104,12 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     const ended = await b.roster.end(starter, PERSON, "the plan is done")
     await until(() => texts(b).length === 2)
     const plan = b.program.launches().at(-1)!
-    expect([ended.kind, plan.resume, texts(b).at(-1)]).toEqual(["done", null, `You are ${nameIn(b, forked)}, a Tendy wearing the role builder, and you work in /under/work/${forked}. ${nameIn(b, starter)} started you as a fork of its conversation, but it ended before its turn did, so you start fresh and carry none of it. Your brief: build the first shelf`])
+    expect([ended.kind, plan.resume, texts(b).at(-1)]).toEqual(["done", null, `You work in /under/work/${forked}. ${nameIn(b, starter)} started you as a fork of its conversation, but it ended before its turn did, so you start fresh and carry none of it. Your brief: build the first shelf`])
     await b.stop()
   })
 
   const freshWords = (b: Bench, forked: TendyId, role: string, starter: TendyId, why: string): string =>
-    `You are ${nameIn(b, forked)}, a Tendy wearing the role ${role}, and you work in /under/work/${forked}. ${nameIn(b, starter)} started you as a fork of its conversation, but ${why}, so you start fresh and carry none of it. Your brief: build the first shelf`
+    `You work in /under/work/${forked}. ${nameIn(b, starter)} started you as a fork of its conversation, but ${why}, so you start fresh and carry none of it. Your brief: build the first shelf`
   const notesOf = async (b: Bench, tendy: TendyId): Promise<readonly Json[]> => (await b.rows(tendy)).filter((row) => (row as { kind: string }).kind === "note")
   const OTHER = { program: ProgramName.spelled("other-program"), credential: { kind: "own" }, model: null, effort: null } as const
   const fixingOn = (listed: readonly ProgramName[]): Setup => ({ ...FORKS, listed, ladders: [SOLO, { name: LadderName.spelled("fixing"), rungs: [OTHER], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [FIXER] }] })
