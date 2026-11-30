@@ -91,6 +91,16 @@ paths with that prefix.
 - Behavior-first TDD. The suite runs as plain `bun test`, never
   `--pass-with-no-tests`: an accidentally missing suite must not pass.
 
+## What a Tendy reads
+
+Every text an agent inside Tend reads follows the `writing-skills` skill. Put a fact on the first rung that fits:
+
+1. Nothing, when the agent can work it out.
+2. A tool's own `says`, its answer or its refusal, which arrive when the question is live.
+3. The glossary `toolkits/garden/words.ts`, which `garden.about` answers word by word.
+4. The first words every Tendy is launched with (`tendGuidance` in `packages/programs/src/index.ts`).
+5. Only last, a role's skill, and on Claude Code only its description is always read.
+
 ## Checks
 
 - `bun run check-types`
