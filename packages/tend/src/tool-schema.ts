@@ -145,7 +145,10 @@ const normalize = (node: SchemaNode): NormalizedNode => (typeof node === "string
 export const isRequiredNode = (node: SchemaNode): boolean => normalize(node).optional !== true
 
 export type ToolJsonSchema = {
-  readonly type: "object" | "array" | "string" | "number" | "boolean" | undefined
+  readonly type: "object" | "array" | "string" | "number" | "boolean" | "null" | undefined
+  readonly anyOf?: readonly ToolJsonSchema[]
+  readonly oneOf?: readonly ToolJsonSchema[]
+  readonly const?: string | number
   readonly description?: string
   readonly enum?: readonly (string | number)[]
   readonly items?: ToolJsonSchema
@@ -246,11 +249,19 @@ const renderObjectShape = (schema: ToolJsonSchema): string => {
 }
 
 const renderShape = (schema: ToolJsonSchema): string => {
-  if (schema.type === undefined) return JSON.stringify(schema)
+  const either = schema.anyOf ?? schema.oneOf
+  if (either !== undefined) return either.map(renderShape).join("|")
+  if (schema.const !== undefined) return quotedMember(schema.const)
+  if (schema.type === undefined) return "any JSON"
   if (schema.enum !== undefined) return schema.enum.map(quotedMember).join("|")
   if (schema.type === "array") return `[${schema.items === undefined ? "unknown" : renderShape(schema.items)}]`
   if (schema.type === "object") return renderObjectShape(schema)
   return schema.type
+}
+
+export const keyHintOf = (key: string, schema: Json): string => {
+  const shape = schema as ToolJsonSchema
+  return `${key} takes ${renderShape(shape)}${shape.description === undefined ? "" : `: ${shape.description}`}`
 }
 
 export const shapeHintOf = (schema: ToolInputSchema): string => cappedHint(renderShape(expandToJsonSchema(schema)))

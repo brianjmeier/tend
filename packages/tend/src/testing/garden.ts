@@ -1,7 +1,5 @@
 import {
   AUTOMATIONS_OPTIONS,
-  decodeWith,
-  PROCEDURES,
   type TendyStart,
   pageToldRefusal,
   type Automations,
@@ -350,10 +348,7 @@ export const garden = (planted: Planted): Garden => gardenDescribedBy(planted, N
 
 export const gardenDescribedBy = (planted: Planted, describer: Describer): Garden => {
   const fake = fakeWorld(FAKE_START)
-  const starts = derivedToolkit("tendies.start", "Garden", async (tend, input) => {
-    const read = decodeWith(PROCEDURES["tendies.start"].input, input)
-    return read.kind === "refused" ? refused("invalid", read.why) : startFrom(tend, read.value)
-  })
+  const starts = derivedToolkit("tendies.start", "Garden", async (tend, input) => startFrom(tend, input))
   const toolkits = unique("toolkit", withBoards(derivedIn(planted.toolkits, starts))) as Map<ToolkitId, Toolkit>
   const given = unique("role", planted.roles) as Map<RoleId, Role>
   if (!given.has(GARDENER)) given.set(GARDENER, BARE_GARDENER)

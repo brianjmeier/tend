@@ -48,7 +48,7 @@ export const idKind = <T extends string>(name: string, grammar: string, check: (
   return {
     name,
     grammar,
-    schema: { type: "string", description: `a ${name}: ${grammar}` },
+    schema: { type: "string", description: grammar },
     parse,
     spelled: (text) => {
       const parsed = parse(text)
