@@ -7,6 +7,8 @@ const SOURCE = new URL("../", import.meta.url).pathname
 
 const FIELD_TAGS = new Set(["input", "textarea", "BaseNumberField.Input"])
 
+const OUTLINE_OFF = /\boutline-(none|hidden|0)\b/
+
 type Ring = "its own" | "its box" | "none"
 
 type Field = { readonly where: string; readonly ring: Ring }
@@ -47,14 +49,16 @@ const ringOf = (look: string, inBox: boolean): Ring => {
   return "none"
 }
 
-const fieldsIn = (path: string, text: string): readonly Field[] => {
-  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-  const consts = constsOf(file)
+const parsed = (path: string, text: string): ts.SourceFile => ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+
+const fieldsIn = (path: string, text: string, shared: ReadonlyMap<string, string>): readonly Field[] => {
+  const file = parsed(path, text)
+  const consts = new Map([...shared, ...constsOf(file)])
   const found: Field[] = []
   const visit = (node: ts.Node): void => {
     const opening = openingOf(node)
     const look = opening === null ? "" : classOf(opening.attributes, file, consts)
-    if (opening !== null && FIELD_TAGS.has(opening.tagName.getText(file)) && /\boutline-none\b/.test(look)) {
+    if (opening !== null && FIELD_TAGS.has(opening.tagName.getText(file)) && OUTLINE_OFF.test(look)) {
       const line = file.getLineAndCharacterOfPosition(opening.getStart(file)).line + 1
       found.push({ where: `${path.slice(SOURCE.length)}:${line}`, ring: ringOf(look, boxed(node, file, consts)) })
     }
@@ -67,7 +71,9 @@ const fieldsIn = (path: string, text: string): readonly Field[] => {
 const fields = async (): Promise<readonly Field[]> => {
   const paths = [...new Bun.Glob("**/*.tsx").scanSync(SOURCE)].filter((path) => !path.includes(".test.")).map((path) => `${SOURCE}${path}`)
   const texts = await Promise.all(paths.map(async (path) => [path, await Bun.file(path).text()] as const))
-  return texts.filter(([, text]) => text.includes("outline-none")).flatMap(([path, text]) => fieldsIn(path, text))
+  const kitField = `${SOURCE}kit/field.ts`
+  const shared = constsOf(parsed(kitField, await Bun.file(kitField).text()))
+  return texts.flatMap(([path, text]) => fieldsIn(path, text, shared))
 }
 
 test("a box draws the one focus ring the kit's fields draw, on the box, for its field's keyboard and pointer focus alike", () => {
