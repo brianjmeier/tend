@@ -59,7 +59,7 @@ import { cutOffWords } from "./machines/applied"
 import { notWritten } from "./machines/route"
 import { PLANT_NAMES } from "./tendies/names"
 import { skillDescription } from "../../../packages/tend/src/role"
-import { FAR_HOME, FAR_HOME_BACK, homeUnreadWords, MOVE_AGAIN_MS } from "./tendies/home-move"
+import { ASK_DEADLINE_MS, FAR_HOME, FAR_HOME_BACK, homeUnreadWords, MOVE_AGAIN_MS } from "./tendies/home-move"
 
 
 const BOARD_KIT = resolve(import.meta.dir, "../../../toolkits/board/index.ts")
@@ -284,9 +284,9 @@ const PACE_MS = 25
 
 const paced = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, PACE_MS))
 
-type LeapingClock = Clock & { leap(ms: number): void }
+type LeapingClock = Clock & { leap(ms: number): void; armedFor(delayMs: number): number }
 
-type Leaping = { readonly at: number; readonly fire: () => void; handle: unknown }
+type Leaping = { readonly at: number; readonly delayMs: number; readonly fire: () => void; handle: unknown }
 
 const leapingClock = (): LeapingClock => {
   const real = realWorld().clock
@@ -309,7 +309,7 @@ const leapingClock = (): LeapingClock => {
     monotonic: () => real.monotonic() + ahead,
     setTimeout: (callback, delayMs) => {
       order += 1
-      const timer: Leaping = { at: now() + (Number.isFinite(delayMs) && delayMs > 0 ? delayMs : 0), fire: callback, handle: null }
+      const timer: Leaping = { at: now() + (Number.isFinite(delayMs) && delayMs > 0 ? delayMs : 0), delayMs, fire: callback, handle: null }
       armed.set(order, timer)
       arm(order, timer)
       return order
@@ -318,6 +318,7 @@ const leapingClock = (): LeapingClock => {
       const timer = typeof handle === "number" ? armed.get(handle) : undefined
       if (timer !== undefined) drop(handle as number, timer)
     },
+    armedFor: (delayMs) => [...armed.values()].filter((timer) => timer.delayMs === delayMs).length,
     leap: (ms) => {
       ahead += ms
       const due = [...armed].filter(([, timer]) => timer.at <= now()).sort(([a, x], [b, y]) => x.at - y.at || a - b)
@@ -2671,6 +2672,9 @@ type Severable = Pair & {
   holdTakes(): void
   takesHeld(): number
   letTakesGo(): void
+  holdCallBacksOut(): void
+  callBacksOutHeld(): number
+  refuseCallBacksOut(on: boolean): void
   heard(): readonly string[]
   restartHome(): Promise<Daemon>
   restartFar(): Promise<Daemon>
@@ -2725,7 +2729,9 @@ const listingHeldIn = (channel: Channel, holding: ListingsHeld, asked: string): 
 
 const TAKE_ASKED = `"procedure":"${FAR_HOME}"`
 
-const takesHeldIn = (channel: Channel, holding: ListingsHeld, heard: string[]): Channel => {
+const REFUSED_CALL_BACK = `"procedure":"${FAR_HOME_BACK}Unknown"`
+
+const heldOutIn = (channel: Channel, held: readonly (readonly [ListingsHeld, string])[], refusing: () => boolean, heard: string[]): Channel => {
   const decoder = new TextDecoder()
   let partial = ""
   const incoming = channel.incoming.pipeThrough(
@@ -2740,8 +2746,11 @@ const takesHeldIn = (channel: Channel, holding: ListingsHeld, heard: string[]): 
     }),
   )
   const send = (bytes: Uint8Array): ReturnType<Channel["outgoing"]["send"]> => {
-    if (!holding.held || !new TextDecoder().decode(bytes).includes(TAKE_ASKED)) return channel.outgoing.send(bytes)
-    holding.waiting.push(() => void channel.outgoing.send(bytes))
+    const line = new TextDecoder().decode(bytes)
+    const holding = held.find(([one, asked]) => one.held && line.includes(asked))?.[0]
+    const sent = refusing() ? new TextEncoder().encode(line.replaceAll(CALL_BACK_ASKED, REFUSED_CALL_BACK)) : bytes
+    if (holding === undefined) return channel.outgoing.send(sent)
+    holding.waiting.push(() => void channel.outgoing.send(sent))
     return Promise.resolve({ kind: "sent" })
   }
   return { incoming, outgoing: { send, close: () => channel.outgoing.close() } }
@@ -2779,6 +2788,8 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
   const holding = listingsHeld()
   const callBacks = listingsHeld()
   const takes = listingsHeld()
+  const callBacksOut = listingsHeld()
+  let refusingCallBacks = false
   const heard: string[] = []
   const clock = leapingClock()
   const lanes = new Set<Channel>()
@@ -2790,7 +2801,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
       const opened = await socketPipe(installUnder(farUnder).linkSocket).open(machine, lane, signal)
       if (opened.kind !== "opened") return opened
       lanes.add(opened.channel)
-      return { kind: "opened", channel: takesHeldIn(olderIn(listingHeldIn(listingHeldIn(heardUnlessStalled(opened.channel), holding, LISTING_ASKED), callBacks, CALL_BACK_ASKED), () => older), takes, heard) }
+      return { kind: "opened", channel: heldOutIn(olderIn(listingHeldIn(listingHeldIn(heardUnlessStalled(opened.channel), holding, LISTING_ASKED), callBacks, CALL_BACK_ASKED), () => older), [[takes, TAKE_ASKED], [callBacksOut, CALL_BACK_ASKED]], () => refusingCallBacks, heard) }
     },
     run: async (_machine, script) => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
@@ -2863,6 +2874,13 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
     },
     takesHeld: () => takes.waiting.length,
     letTakesGo: () => listingsLetGo(takes),
+    holdCallBacksOut: () => {
+      callBacksOut.held = true
+    },
+    callBacksOutHeld: () => callBacksOut.waiting.length,
+    refuseCallBacksOut: (on) => {
+      refusingCallBacks = on
+    },
     heard: () => heard,
     restartHome: async () => {
       await home.stop()
@@ -5592,6 +5610,44 @@ export default defineToolkit({
       pair.stall()
       await leapedUntil(pair.clock, () => linkKind(pair.home), (kind) => kind !== "connected")
       const left = refusalOfBody(await stopped(pair.home, "leave"))
+      const state = await homeState(pair.home, root)
+      await pair.stop()
+      expect([took, left, state]).toEqual([{ kind: "done", done: { took: "devbox" } }, ["unreachable", "Home is not left on devbox yet, because devbox does not answer now: press Leave again once it is connected, or keep Home on the machine you sit at."], CHOOSES])
+    })
+  })
+
+  test("in the choice after devbox took Home, a Leave pressed while an earlier Leave still waits on devbox is answered in the Leave's own words, and the choice stands", async () => {
+    await readsFailingIn(async (failing) => {
+      const pair = await rootPair()
+      const root = await homeOf(pair.home)
+      await rootSpoken(pair, root)
+      await homeIdle(pair.home, root)
+      const took = await tookBeforeTheStop(pair, root, failing)
+      pair.holdCallBacksOut()
+      const first = stopped(pair.home, "leave")
+      await until(async () => pair.callBacksOutHeld(), (held) => held === 1)
+      const second = stopped(pair.home, "leave")
+      await until(async () => pair.clock.armedFor(ASK_DEADLINE_MS), (armed) => armed === 2)
+      pair.clock.leap(ASK_DEADLINE_MS)
+      const left = [refusalOfBody(await second), refusalOfBody(await first)]
+      const state = await homeState(pair.home, root)
+      pair.letCallBacksGo()
+      await pair.stop()
+      const words = ["unreachable", "Home is not left on devbox yet, because devbox does not answer now: press Leave again once it is connected, or keep Home on the machine you sit at."]
+      expect([took, left, state]).toEqual([{ kind: "done", done: { took: "devbox" } }, [words, words], CHOOSES])
+    })
+  })
+
+  test("in the choice after devbox took Home, a Leave whose answer is refused does not say Home is not moving: the choice stands and the words say devbox did not answer the Leave", async () => {
+    await readsFailingIn(async (failing) => {
+      const pair = await rootPair()
+      const root = await homeOf(pair.home)
+      await rootSpoken(pair, root)
+      await homeIdle(pair.home, root)
+      const took = await tookBeforeTheStop(pair, root, failing)
+      pair.refuseCallBacksOut(true)
+      const left = refusalOfBody(await stopped(pair.home, "leave"))
+      pair.refuseCallBacksOut(false)
       const state = await homeState(pair.home, root)
       await pair.stop()
       expect([took, left, state]).toEqual([{ kind: "done", done: { took: "devbox" } }, ["unreachable", "Home is not left on devbox yet, because devbox does not answer now: press Leave again once it is connected, or keep Home on the machine you sit at."], CHOOSES])
