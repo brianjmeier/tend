@@ -5,7 +5,7 @@ import { RoleChip } from "../../../kit/role-chip"
 import { holdsIn, Reading } from "../../live"
 import { drawn, Named } from "../drawing"
 
-const NOT_HERE = { words: "The garden in view is not here.", id: null }
+const NOT_HERE = { words: "The garden in view is not here." }
 
 function Held({ held }: { readonly held: HeldView }) {
   if (held.kind === "only") return <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">{held.words}</p>

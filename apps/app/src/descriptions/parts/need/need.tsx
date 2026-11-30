@@ -1,6 +1,6 @@
 import { Need } from "../../../../../../packages/kit/src/parts/need/need"
 import { cx, Icon } from "../../../kit/icons"
-import { neededOfAsk, ownAskIn, Reading, type Live, type Missing, type Needed } from "../../live"
+import { askIn, neededOfAsk, ownAskIn, Reading, useLive, type Live, type Missing, type Needed } from "../../live"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
@@ -25,7 +25,10 @@ export function WaitsMark({ words }: { readonly words: string }) {
   )
 }
 
-export const noAsk = (ask: string): Missing => ({ words: "That question is not waiting on you.", id: ask })
+export const noAsk = (live: Live, ask: string): Missing => {
+  const known = askIn(live, ask)
+  return known === null ? { words: "That question is no longer there." } : { words: `The question “${known.title}” is not waiting on you.` }
+}
 
 export function NeedLine({ need, live }: { readonly need: Needed; readonly live: Live }) {
   const onYou = need.on === "you"
@@ -71,7 +74,7 @@ export function NeedBox({ need, own, live }: { readonly need: Needed; readonly o
 }
 
 export const DrawnNeed = drawn(Need, ({ props }) => (
-  <Reading find={(live) => ownAskIn(live, props.ask)} missing={noAsk(props.ask)}>
+  <Reading find={(live) => ownAskIn(live, props.ask)} missing={noAsk(useLive(), props.ask)}>
     {(ask, live) => <NeedBox need={neededOfAsk(ask)} own={null} live={live} />}
   </Reading>
 ))

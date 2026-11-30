@@ -126,7 +126,7 @@ test("a Decision whose description names a new ask starts afresh: what was answe
   expect(await view.findByText("You answered: Per endpoint.")).toBeTruthy()
   const planted = asking(withOwnWords)
   view.rerender(tree('root = Stack("stack", [Decision("ask-later")])', { ...planted, asks: planted.asks.filter((one) => one.id !== "ask-cap") }))
-  expect([view.queryByText("You answered: Per endpoint."), view.getByText("That question is not waiting on you.") !== null]).toEqual([null, true])
+  expect([view.queryByText("You answered: Per endpoint."), view.getByText("That question is no longer there.") !== null]).toEqual([null, true])
   view.rerender(tree(DECIDES, asking(withOwnWords)))
   fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
   view.rerender(tree(DECIDES, asking(withOwnWords)))
@@ -282,7 +282,7 @@ test("in the asker's own garden the Decision says nothing the head says: no face
 test("a Decision in a garden whose Tendy neither asked nor has the asker as its helper draws no question", () => {
   const { view } = drawnLiveAt(DECIDES, fixture(), MOSS_GARDEN)
   expect(view.queryByRole("radio")).toBeNull()
-  expect(view.getByText("That question is not waiting on you.")).toBeTruthy()
+  expect(view.getByText("The question “Cap per endpoint, or per plan?” is not waiting on you.")).toBeTruthy()
 })
 
 test("asked by a helper of the garden's own Tendy, the Decision says who asks", () => {

@@ -39,7 +39,7 @@ function Rows({ title, view, act }: { readonly title: string; readonly view: Lis
 
 function Shown({ shown, live }: { readonly shown: BoardRegion; readonly live: Live }) {
   const view = shown.view
-  if (view === null || view.shape !== "list") return <Unread missing={{ words: shown.trouble ?? WORDS.nothing, id: null }} />
+  if (view === null || view.shape !== "list") return <Unread missing={{ words: shown.trouble ?? WORDS.nothing }} />
   return <Rows title={shown.region.title ?? shown.region.id} view={view.view} act={live.act} />
 }
 

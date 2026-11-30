@@ -38,18 +38,12 @@ export function LiveData({ live, children }: { readonly live: Live; readonly chi
 
 export const NO_LIVE_DATA = "Nothing live reaches this part here."
 
-export type Missing = { readonly words: string; readonly id: string | null }
+export type Missing = { readonly words: string }
 
 export function Unread({ missing }: { readonly missing: Missing }) {
   return (
     <p data-unread="" className="m-0 text-meta text-muted">
-      <span>{missing.words}</span>
-      {missing.id === null ? null : (
-        <>
-          {" "}
-          <code className="rounded-chip bg-paper-deep px-1 font-mono text-fact text-muted">{missing.id}</code>
-        </>
-      )}
+      {missing.words}
     </p>
   )
 }

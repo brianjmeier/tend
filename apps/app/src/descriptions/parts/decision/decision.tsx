@@ -13,7 +13,7 @@ import { FIELD } from "../../../kit/field"
 import { Loader } from "../../../kit/loader"
 import { RoleChip } from "../../../kit/role-chip"
 import { cx, Icon } from "../../../kit/icons"
-import { ownAskIn, Reading, type Live } from "../../live"
+import { ownAskIn, Reading, useLive, type Live } from "../../live"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
@@ -253,7 +253,7 @@ const seenOf = (live: Live, ask: string, answered: Answered | null): Seen | null
 export function Decided({ ask }: { readonly ask: string }) {
   const [answered, setAnswered] = useState<Answered | null>(null)
   return (
-    <Reading find={(live) => seenOf(live, ask, answered)} missing={noAsk(ask)}>
+    <Reading find={(live) => seenOf(live, ask, answered)} missing={noAsk(useLive(), ask)}>
       {(seen, live) => {
         if (seen.kind === "answered") return <Done answered={seen.answered} gone={true} />
         return <Deciding asked={seen.asked} live={live} onAnswered={setAnswered} />

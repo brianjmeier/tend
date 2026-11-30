@@ -6,7 +6,7 @@ import { boardIn, Reading, type Live } from "../../live"
 import { drawn } from "../drawing"
 import { Shown } from "../region/region"
 
-const NOT_HERE = { words: "The garden in view is not here.", id: null }
+const NOT_HERE = { words: "The garden in view is not here." }
 
 const coveredHere = (covered: Covered, shown: Board["regions"][number]): boolean => covered.named.has(shown.region.id) || covered.kinds.has(shown.region.component)
 

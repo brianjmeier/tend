@@ -11,7 +11,7 @@ import { gardenInView, pathTo, Reading, waitsOnYou, type Live } from "../../live
 import { drawn } from "../drawing"
 import { NameInPlace, sideSpot } from "../../name-in-place"
 
-const NO_HOME = { words: "No garden is here yet.", id: null }
+const NO_HOME = { words: "No garden is here yet." }
 
 const WAITS = ", waits on you"
 

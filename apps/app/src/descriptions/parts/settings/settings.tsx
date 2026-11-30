@@ -17,7 +17,7 @@ import { openBubble } from "../tendy/tendy"
 
 export const SETTINGS_ELSEWHERE = "Tend's settings open from Settings in the frame."
 
-const NO_HOME = { words: "Settings appear once Home is here.", id: null }
+const NO_HOME = { words: "Settings appear once Home is here." }
 
 const homeIn = (live: Live): Tendy | null => homeOf(live.data)
 

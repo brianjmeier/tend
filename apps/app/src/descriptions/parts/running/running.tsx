@@ -4,7 +4,7 @@ import type { LineTone } from "../../../../../../packages/view/src/index"
 import { Reading, subjectOf, tendyIn, type Live } from "../../live"
 import { drawn, Named } from "../drawing"
 
-const NOT_HERE = { words: "The garden in view is not here.", id: null }
+const NOT_HERE = { words: "The garden in view is not here." }
 
 const NONE_HERE = "No Tendy grows in this garden."
 

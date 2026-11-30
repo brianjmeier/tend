@@ -14,7 +14,7 @@ const WORDS = { nothing: "Nothing is drawn here yet." } as const
 
 function Drawing({ shown }: { readonly shown: BoardRegion }) {
   const view = shown.view
-  if (view === null) return <Unread missing={{ words: shown.trouble ?? WORDS.nothing, id: null }} />
+  if (view === null) return <Unread missing={{ words: shown.trouble ?? WORDS.nothing }} />
   if (view.shape === "canvas") return <CanvasShown title={shown.region.title} view={view.view} />
   if (view.shape === "drawing") return <RENDERS.drawn title={shown.region.title} view={view.view} />
   return null

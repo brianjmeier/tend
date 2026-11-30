@@ -9,7 +9,7 @@ import { drawn } from "../drawing"
 
 const AUTOMATIONS_WORDS: Readonly<Record<Automations, string>> = { on: "Automations on", off: "Automations off" }
 
-const NOT_HERE = { words: "The garden in view is not here.", id: null }
+const NOT_HERE = { words: "The garden in view is not here." }
 
 function Lines({ board, live }: { readonly board: Board; readonly live: Live }) {
   const offers = useOffered()

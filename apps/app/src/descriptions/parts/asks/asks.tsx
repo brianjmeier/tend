@@ -16,7 +16,7 @@ type Reach = "own" | "inside"
 
 type Waiting = { readonly own: readonly AskView[]; readonly inside: readonly AskView[] }
 
-const NOT_HERE = { words: "The garden in view is not here.", id: null }
+const NOT_HERE = { words: "The garden in view is not here." }
 
 export const insideOf = (data: Data, tendy: TendyId, skip: ReadonlySet<TendyId>): readonly TendyId[] =>
   data.tendies.filter((one) => one.parent === tendy && !skip.has(one.id)).flatMap((one) => [one.id, ...insideOf(data, one.id, skip)])

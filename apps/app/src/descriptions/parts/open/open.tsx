@@ -6,7 +6,7 @@ import { NO_LIVE_DATA, Reading } from "../../live"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 
-const NOTHING = { words: NO_LIVE_DATA, id: null }
+const NOTHING = { words: NO_LIVE_DATA }
 
 const OPENED_BY: Readonly<Record<Subject["kind"], { readonly command: ShellCommand["kind"]; readonly mods: Mods } | null>> = { home: null, tendy: null, settings: { command: "settings", mods: "⌘" }, archive: null, health: null, kit: { command: "kit", mods: "none" }, terminal: null }
 

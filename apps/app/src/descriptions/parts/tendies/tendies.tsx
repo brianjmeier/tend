@@ -64,7 +64,7 @@ function Kanban({ name, live }: { readonly name: string; readonly live: Live }) 
 }
 
 export const DrawnTendies = drawn(Tendies, ({ props }) => (
-  <Reading find={(live) => live} missing={{ words: WORDS.away, id: null }}>
+  <Reading find={(live) => live} missing={{ words: WORDS.away }}>
     {(live) => <Kanban name={props.name} live={live} />}
   </Reading>
 ))

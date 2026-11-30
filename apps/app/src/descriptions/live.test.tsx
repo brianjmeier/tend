@@ -14,7 +14,7 @@ afterEach(cleanup)
 const liveOf = (acts: Act[]): Live => ({ data: fixture(), now: FIXTURE_NOW, here: TendyId.spelled("t-juniper"), inView: GARDEN_IN_VIEW, act: (act) => void acts.push(act) })
 
 const named = (id: string) => (
-  <Reading find={({ data }) => tendyIn(data, id)} missing={{ words: "That Tendy is not here.", id }}>
+  <Reading find={({ data }) => tendyIn(data, id)} missing={{ words: "That Tendy is not here." }}>
     {(tendy) => <b>{tendy.name}</b>}
   </Reading>
 )

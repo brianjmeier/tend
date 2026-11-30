@@ -26,7 +26,7 @@ import { gardenLineOf } from "../../../../../../packages/view/src/fill"
 import { drawn, Nothing } from "../drawing"
 import { HEAD_SPOT, NamePress } from "../../name-in-place"
 
-const NOT_HERE = { words: "The garden in view is not here.", id: null }
+const NOT_HERE = { words: "The garden in view is not here." }
 
 export function PageHead({ title }: { readonly title: ReactNode }) {
   return (

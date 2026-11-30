@@ -7,7 +7,7 @@ import { FOCUS_RING } from "../../../kit/primitives"
 import { BadgeChip } from "../badge/badge"
 import { drawn } from "../drawing"
 
-export const noGarden = (tendy: string): Missing => ({ words: "That garden is not here.", id: tendy })
+export const NO_GARDEN: Missing = { words: "That garden is no longer there." }
 
 function TiedTo({ tendy, live, words }: { readonly tendy: Planted; readonly live: Live; readonly words: string }) {
   const along = () => void openGarden(live, tendy.id)
@@ -30,7 +30,7 @@ function TiedTo({ tendy, live, words }: { readonly tendy: Planted; readonly live
 }
 
 export const DrawnTie = drawn(Tie, ({ props }) => (
-  <Reading find={({ data }) => tendyIn(data, props.to)} missing={noGarden(props.to)}>
+  <Reading find={({ data }) => tendyIn(data, props.to)} missing={NO_GARDEN}>
     {(tendy, live) => <TiedTo tendy={tendy} live={live} words={props.words} />}
   </Reading>
 ))

@@ -23,7 +23,7 @@ import { bubbleKey, bubbleStyleOf, draggedTo, GAP_PX, grippedAt, INSET_PX, keptB
 
 const NOTHING_MEASURED: Size = { width: 0, height: 0 }
 
-const NOT_HERE = { words: "The garden in view is not here.", id: null }
+const NOT_HERE = { words: "The garden in view is not here." }
 
 type Dragging = { readonly grip: Grip; readonly x: number; readonly y: number; readonly was: Kept; readonly gripped: Gripped }
 

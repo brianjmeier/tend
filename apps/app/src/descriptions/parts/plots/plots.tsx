@@ -37,7 +37,7 @@ function Planted({ name, starts, live }: { readonly name: string; readonly start
 }
 
 export const DrawnPlots = drawn(Plots, ({ props }) => (
-  <Reading find={(live) => live} missing={{ words: WORDS.away, id: null }}>
+  <Reading find={(live) => live} missing={{ words: WORDS.away }}>
     {(live) => <Planted name={props.name} starts={props.as} live={live} />}
   </Reading>
 ))

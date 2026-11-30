@@ -6,7 +6,7 @@ import { printedFor } from "../../../shell/keys"
 import { linesTo, Reading, stepInto, type Live } from "../../live"
 import { drawn } from "../drawing"
 
-const NOT_HERE = { words: "The garden in view is not here.", id: null }
+const NOT_HERE = { words: "The garden in view is not here." }
 
 const OUT_KEY = printedFor("out", "none")
 

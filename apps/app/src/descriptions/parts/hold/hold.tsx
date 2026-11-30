@@ -7,7 +7,7 @@ import { drawn, type Pressing, type PropsOf } from "../drawing"
 import { WaitsMark } from "../need/need"
 import { PressButton } from "../press/press"
 
-export const noTendy = (tendy: string): Missing => ({ words: "That Tendy is not here.", id: tendy })
+export const NO_TENDY: Missing = { words: "That Tendy is not here." }
 
 function Holding({ who, hold, press }: { readonly who: AskWho; readonly hold: PropsOf<typeof Hold>; readonly press: Pressing<typeof Hold.props> }) {
   return (
@@ -33,7 +33,7 @@ function Holding({ who, hold, press }: { readonly who: AskWho; readonly hold: Pr
 }
 
 export const DrawnHold = drawn(Hold, ({ props, press }) => (
-  <Reading find={({ data }) => whoIn(data, props.by)} missing={noTendy(props.by)}>
+  <Reading find={({ data }) => whoIn(data, props.by)} missing={NO_TENDY}>
     {(who) => <Holding who={who} hold={props} press={press} />}
   </Reading>
 ))

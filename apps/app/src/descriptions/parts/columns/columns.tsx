@@ -108,7 +108,7 @@ function Grouped({ title, view, act }: { readonly title: string; readonly view: 
 
 function Shown({ shown, live }: { readonly shown: BoardRegion; readonly live: Live }) {
   const view = shown.view
-  if (view === null || view.shape !== "list") return <Unread missing={{ words: shown.trouble ?? NOTHING_LISTED, id: null }} />
+  if (view === null || view.shape !== "list") return <Unread missing={{ words: shown.trouble ?? NOTHING_LISTED }} />
   return <Grouped title={shown.region.title ?? shown.region.id} view={view.view} act={live.act} />
 }
 

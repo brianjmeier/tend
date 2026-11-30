@@ -8,7 +8,7 @@ import { RoleChip } from "../../../kit/role-chip"
 import { openGarden, Reading, tendyIn, whoIn, type Live } from "../../live"
 import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
-import { noTendy } from "../hold/hold"
+import { NO_TENDY } from "../hold/hold"
 import { MeterBar } from "../meter/meter"
 import { PressButton } from "../press/press"
 import { OpensWith } from "../../frame-state"
@@ -46,7 +46,7 @@ function Worked({ name, holder, live, state, reference, passed, checks, held }: 
 }
 
 export const DrawnPiece = drawn(Piece, ({ props, held }) => (
-  <Reading find={(live) => holderOf(live, props.by)} missing={noTendy(props.by)}>
+  <Reading find={(live) => holderOf(live, props.by)} missing={NO_TENDY}>
     {(holder, live) => <Worked name={props.name} holder={holder} live={live} state={props.state} reference={props.ref} passed={props.passed} checks={props.checks} held={held(props.children)} />}
   </Reading>
 ))

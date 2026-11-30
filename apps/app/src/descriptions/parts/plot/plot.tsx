@@ -11,7 +11,7 @@ import { needsUnder, openGarden, Reading, tendyIn, whoIn, type Live, type Needed
 import { CardFace } from "../card/card"
 import { drawn } from "../drawing"
 import { NeedBox, NeedLine } from "../need/need"
-import { noGarden } from "../tie/tie"
+import { NO_GARDEN } from "../tie/tie"
 import { OpensWith } from "../../frame-state"
 import { SayTo } from "../../region-kinds/say"
 
@@ -95,7 +95,7 @@ export function Grows({ grown, live, ties, as, needs, column }: { readonly grown
 }
 
 export const DrawnPlot = drawn(Plot, ({ props, held }) => (
-  <Reading find={(live) => grownOf(live, props.tendy)} missing={noGarden(props.tendy)}>
+  <Reading find={(live) => grownOf(live, props.tendy)} missing={NO_GARDEN}>
     {(grown, live) => <Grows grown={grown} live={live} ties={held(props.children)} as="card" needs="lines" column={null} />}
   </Reading>
 ))

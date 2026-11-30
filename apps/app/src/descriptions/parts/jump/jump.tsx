@@ -4,7 +4,7 @@ import { NO_LIVE_DATA, Reading } from "../../live"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
 
-const NOTHING = { words: NO_LIVE_DATA, id: null }
+const NOTHING = { words: NO_LIVE_DATA }
 
 export const DrawnJump = drawn(Jump, ({ props }) => {
   return (

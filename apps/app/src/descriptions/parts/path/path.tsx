@@ -30,7 +30,7 @@ export function Steps({ name, live }: { readonly name: string; readonly live: Li
 }
 
 export const DrawnPath = drawn(Path, ({ props }) => (
-  <Reading find={aroundIn} missing={{ words: NOT_HERE, id: null }}>
+  <Reading find={aroundIn} missing={{ words: NOT_HERE }}>
     {(_, live) => <Steps name={props.name} live={live} />}
   </Reading>
 ))
