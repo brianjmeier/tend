@@ -705,7 +705,7 @@ describe("the garden shell on the daemon's data", () => {
       const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
       await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
       fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
-      const waited = (within(dialog).getByRole("button", { name: /^Start/ }) as HTMLButtonElement).disabled
+      const waited = within(dialog).getByRole("button", { name: /^Start/ }).getAttribute("aria-disabled") === "true"
       fireEvent.click(within(dialog).getByRole("button", { name: "Choose a repository" }))
       const picker = body().getByRole("dialog", { name: "The repository Home's Tendies work in" })
       fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: "git@github.com:you/shelf.git" } })
@@ -872,7 +872,7 @@ describe("the garden shell on the daemon's data", () => {
       fireEvent.click(within(phoneCard).getByRole("button", { name: "B · Per plan" }))
       await frame()
     })
-    expect([reading, wideAnswered, callsTo(narrow.client, "asks.answer").length]).toEqual([[null, "Answer, or steer…", "Needs you · 3h", true], 1, 1])
+    expect([reading, wideAnswered, callsTo(narrow.client, "asks.answer").length]).toEqual([[null, "Answer, or steer…", "Needs you · 10m", true], 1, 1])
   })
 
   test("an open ask is a card in its Tendy's conversation, whose lettered option answers it through asks.answer, and which leaves with the next frame", async () => {

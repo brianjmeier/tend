@@ -25,7 +25,7 @@ test("Start a Tendy opened from the bubble's row reads what the role may run on,
     runsOn: start.textContent,
     boxes: [shown.getByRole("textbox", { name: "Name" }).getAttribute("placeholder"), shown.getByRole("textbox", { name: "What it is for" }).getAttribute("placeholder")],
     presses: [glyphed(shown.getByRole("button", { name: /^Start/ })), glyphed(shown.getByRole("button", { name: "Cancel" }))],
-    held: (shown.getByRole("button", { name: /^Start/ }) as HTMLButtonElement).disabled,
+    held: shown.getByRole("button", { name: /^Start/ }).getAttribute("aria-disabled") === "true",
     picks: callsTo("tendies.picks"),
   }).toEqual({
     heading: true,
