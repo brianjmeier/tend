@@ -1,3 +1,2 @@
 
-
-- 30 Nov: third round built (the generation rule) and read by a third reviewer: sound between two machines, six findings, the worst needs a third linked machine. Fourth round running (FD-R281); nothing on main yet.
+- 30 Nov: fourth round built and read by a fourth reviewer: sound to press between his two machines; one fault before it lands (what is seen is kept per machine, not per Home). Fifth round running (FD-R285); nothing on main yet.

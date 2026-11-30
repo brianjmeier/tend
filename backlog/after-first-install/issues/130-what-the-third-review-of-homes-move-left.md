@@ -13,6 +13,7 @@ Spec: [After the first install](../spec.md)
 
 1. A commit of the daemon's store survives power loss. Each commit is atomic against the process dying (parts first, then the slots rotate by rename and the new index is written), but nothing is synced to disk, so after a power cut the system may have kept the renames and not the index, or the reverse. Decide where a sync belongs and what it costs per commit; a move of Home is the commit where it matters most.
 2. The key that says where Home moved from is not left behind on the machine Home leaves.
+3. A machine that holds a copy of Home that has not settled is not unlinked without a word: today, when the last message of a move is lost and the person then removes that machine under Machines, the copy there takes no turn and has no press, and this machine shows no Home and no row for it. Linking it again ends it. Either the unlink is refused in words while that copy has not settled, or the page says what to do. (Fourth review, finding 4, FD-R285.)
 
 **How it is proved**: For 1, a test on the store's own disk adapter with an injected disk that drops everything not synced: after any cut the store reads either the old commit whole or the new one whole. For 2, the two-daemon move test reads the leaving machine's keys after the drop and finds none of Home's.
 
