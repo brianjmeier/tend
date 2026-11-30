@@ -398,7 +398,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const plain = (parent: TendyId, role: RoleId, name: string | null, brief: string): TendyStart => ({ role, parent, name, brief, machine: null, route: null, once: null })
 
-  const gatedStart = async (by: Hand, begun: TendyStart, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null): Promise<Answer> => homeUnheard(begun.parent) ?? start(by, begun, helping, handed, pressed, claim)
+  const gatedStart = async (by: Hand, begun: TendyStart, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null): Promise<Answer> => (begun.route === null ? homeUnheard(begun.parent) : null) ?? start(by, begun, helping, handed, pressed, claim)
 
   const keyed = (once: string | null, scope: readonly string[], asked: Once, run: (claim: Claim | null) => Promise<Answer>): Promise<Answer> => (once === null ? run(null) : startOnce(scope, asked, once, run))
 
@@ -506,7 +506,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const startAs = async (by: Hand, input: TendyStart): Promise<Answer> => {
     const unkeyed = onceRefusal(input)
     if (unkeyed !== null) return unkeyed
-    if (by.kind === "person") return keyed(input.once, ["person", input.parent], onceOf(input.role, input.name, input.brief, "inside", []), (claim) => start(by, input, null, [], null, claim))
+    if (by.kind === "person") return keyed(input.once, ["person", input.parent], onceOf(input.role, input.name, input.brief, "inside", []), (claim) => gatedStart(by, input, null, [], null, claim))
     if (by.kind !== "tendy") return notWired("a start through tendies.start made by anyone but the person or a Tendy")
     const place = tendyStartRefusal(lookup.now(), registry(), by.tendy, input, (role, brief, parent) => briefed(role, brief, parent, []))
     if (typeof place !== "string") return place
