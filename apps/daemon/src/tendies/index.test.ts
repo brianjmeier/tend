@@ -3411,7 +3411,7 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     const held = heldNow()!
     expect([kindOf(said), plan.route, plan.resume, held.token === token]).toEqual(["done", elsewhere, null, false])
     expect(first.startsWith(`${OPENS}\n\nThis conversation moved from the program stand-in to the program other-program, and other-program starts it fresh.`)).toBe(true)
-    expect(first.endsWith(`${CLOSES}\n\n${roleChangedWords({ kind: "person" }, BUILDER, FIXER)}\n\nfix it`)).toBe(true)
+    expect(first.endsWith(`${CLOSES}\n\n${roleChangedWords({ kind: "person" }, BUILDER, FIXER, false)}\n\nfix it`)).toBe(true)
     expect(first.includes("The person: build it\n\nYou: on it")).toBe(true)
     expect((await b.rows(tendy)).filter((row) => (row as { kind: string }).kind === "note")).toEqual([{ kind: "note", words: "Moved from stand-in to other-program. other-program gets this conversation's history with the next message.", detail: null }])
     await b.stop()
@@ -5301,7 +5301,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
   }
 
   const forkedWords = (b: Bench, forked: TendyId, starter: TendyId): string =>
-    `You are ${nameIn(b, forked)} now, and you work in /under/work/${forked}. Everything above this message was ${nameIn(b, starter)}'s conversation: ${nameIn(b, starter)} started you as a fork of itself and goes on with its own work, so what was asked of ${nameIn(b, starter)} there is not yours to do. Your brief: build the first shelf`
+    `You are ${nameIn(b, forked)} now, wearing the role builder, and you work in /under/work/${forked}. Everything above this message was ${nameIn(b, starter)}'s conversation: ${nameIn(b, starter)} started you as a fork of itself and goes on with its own work, so what was asked of ${nameIn(b, starter)} there is not yours to do. Your brief: build the first shelf`
 
   test("a fork whose role carries a skill named role is told the role it wears and to open that skill again before its brief", async () => {
     const opening = { name: SkillName.spelled("role"), body: "---\nname: role\ndescription: \"You are a Builder.\"\n---\n\nYou are a Builder." }

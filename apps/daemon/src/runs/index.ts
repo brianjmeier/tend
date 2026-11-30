@@ -98,6 +98,8 @@ const openingOf = (skills: readonly Skill[], programTools: ProgramTools): Openin
   return programTools === "none" ? { kind: "inline", body: skillText(opening) } : { kind: "open" }
 }
 
+export const opensRole = (skills: readonly Skill[], programTools: ProgramTools): boolean => openingOf(skills, programTools).kind === "open"
+
 const skillInWords = (skill: Skill): string => `Your skill ${skill.name}, in full: your role holds none of your program's own tools, so the skill reaches you here instead of as a file to open.\n\n${skill.body}`
 
 export const runs = (options: RunsOptions): Runs => {

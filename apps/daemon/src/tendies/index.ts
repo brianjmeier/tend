@@ -94,8 +94,8 @@ import { listenerParts } from "../listeners/index"
 import { nowAt, parseBranch, parseRefName, sleep, thrownWords, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import type { Models, Spawn } from "../models/index"
 import { loadedCatalogue, type Registry } from "../registry/index"
-import type { History, Launched, Launching, RunRecord, Runs } from "../runs/index"
-import { cannotForkWords, forkedWords, forkIn, forkKey, freshFailedWords, freshWords, movedWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, waitingWords } from "./forks"
+import { opensRole, type History, type Launched, type Launching, type RunRecord, type Runs } from "../runs/index"
+import { cannotForkWords, forkedWords, openAgainWords, forkIn, forkKey, freshFailedWords, freshWords, movedWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, waitingWords } from "./forks"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import type { Claim, Doc, PartKey, Writer } from "../state/index"
@@ -397,7 +397,10 @@ const changerWords = (changer: RoleChanger): string => {
   return `Your listener ${changer.listener}`
 }
 
-export const roleChangedWords = (changer: RoleChanger, from: RoleId, to: RoleId): string => `${changerWords(changer)} changed your role from ${from} to ${to}. Your tools and skills are now the ${to}'s.`
+export const roleChangedWords = (changer: RoleChanger, from: RoleId, to: RoleId, opens: boolean): string => {
+  const said = `${changerWords(changer)} changed your role from ${from} to ${to}. Your tools and skills are now the ${to}'s.`
+  return opens ? `${said} ${openAgainWords(to)}` : said
+}
 
 const changerOf = (entry: Live, by: Hand, madeBy: MadeBy, above: string | null): RoleChanger | null => {
   if (by.kind === "person") return { kind: "person" }
@@ -825,7 +828,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       return { kind: "asleep", why }
     }
     await keepHeld(entry.id)
-    const becoming = { name: entry.name, role: entry.role, folder: run.plan.cwd, starter, brief: entry.brief }
+    const becoming = { name: entry.name, role: entry.role, opens: opensRole(run.plan.skills, run.plan.programTools), folder: run.plan.cwd, starter, brief: entry.brief }
     const words = source.kind === "fork" ? forkedWords(becoming) : freshWords(becoming, source.why)
     const conversation = conversations.of(entry.id)
     const delivered = conversation === null ? refusedWith("gone", "its program ended before it heard") : await conversation.deliver({ by: TEND, words, kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
@@ -1587,7 +1590,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       return refused("unreachable", `${entry.name}'s role was not changed: its record could not be kept (${thrownWords(error)})`)
     }
     if (dropped !== null) await conversations.note(entry.id, `Tend dropped ${entry.name}'s pin on ${pinWords(dropped)}: the role ${taking.role} may not take it.`)
-    await conversations.notify(entry.id, roleChangedWords(changer, entry.role, taking.role))
+    const next = registry().role(taking.role)
+    await conversations.notify(entry.id, roleChangedWords(changer, entry.role, taking.role, next !== null && opensRole(next.skills, next.programTools)))
     if (!(await toAnswer(entry.id, by))) await retire(entry.id)
     return done("role", taking.role)
   }
