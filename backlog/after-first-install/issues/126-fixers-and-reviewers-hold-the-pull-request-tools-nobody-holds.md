@@ -16,3 +16,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: FD-R276. `toolkits/pr/`, `roles/fixer/index.ts`, `roles/reviewer/index.ts`. His setup's `tend-prs` skill names these tools.
 
 ## Comments
+
+- 30 Nov: the read found nothing in code deciding a close. Ruled "2" (FD-R277): the one who holds a pull request may close or merge it, a Reviewer may review on GitHub the one it was handed, pinned to the commit it read; code checks who and on what.
