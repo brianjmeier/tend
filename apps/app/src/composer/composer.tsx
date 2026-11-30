@@ -182,11 +182,11 @@ const START = "Start a Tendy"
 
 const SEND = "Send"
 
-const NO_ROUTE = "Choose a program"
+const CHOOSE_ROUTE = "Choose the program and model."
 
-const READING_ROUTE = "Reading the program…"
+const READING_ROUTE = `${CHOOSE_ROUTE} Reading the program…`
 
-const UNREAD_ROUTE = "Unknown program"
+const UNREAD_ROUTE = `${CHOOSE_ROUTE} Runs on an unknown program.`
 
 const sentence = (why: string): string => (/[.!?…]$/.test(why) ? why : `${why}.`)
 
@@ -198,10 +198,10 @@ export const routeWords = (route: Omit<Route, "kind">): string => {
 type Pressed = { readonly words: string; readonly kind: string | null }
 
 const pressedOf = (shown: RouteShown): Pressed => {
-  if (shown.kind === "chosen" || shown.kind === "stale") return { words: routeWords(shown.route), kind: shown.route.kind }
+  if (shown.kind === "chosen" || shown.kind === "stale") return { words: `${CHOOSE_ROUTE} Runs on ${routeWords(shown.route)}.`, kind: shown.route.kind }
   if (shown.kind === "reading") return { words: READING_ROUTE, kind: null }
   if (shown.kind === "unread") return { words: UNREAD_ROUTE, kind: null }
-  return { words: NO_ROUTE, kind: null }
+  return { words: CHOOSE_ROUTE, kind: null }
 }
 
 const unreadWords = (shown: RouteShown): string | null => {
@@ -222,10 +222,10 @@ function RouteUnread({ route }: { readonly route: RouteShown }) {
 function RoutePress({ route, open, onPress }: { readonly route: RouteShown; readonly open: boolean; readonly onPress: () => void }) {
   const { words, kind } = pressedOf(route)
   return (
-    <Tip text={`Runs on: ${words}`}>
+    <Tip text={words}>
       <button
         type="button"
-        aria-label={`Runs on: ${words}`}
+        aria-label={words}
         aria-haspopup="dialog"
         aria-expanded={open}
         data-route-press=""
