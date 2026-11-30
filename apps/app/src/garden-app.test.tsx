@@ -2694,6 +2694,19 @@ describe("the design's keys", () => {
     expect([waiting, callsTo(client, "boards.keep").length, after.querySelector("[data-prose]")?.textContent ?? null, said("Proposed by Moss")]).toEqual([[["Pantry · Proposed by Moss", "Flour and oats on the top shelf."], true, 1, 1], 1, "Flour and oats on the top shelf.", 0])
   })
 
+  test("a card Moss proposed with nothing drawn on it yet has the same shape: its head saying who proposed it, that nothing is drawn on it under the head, Keep and Drop on its bar, and no proposal line beside it", async () => {
+    const attic = { id: "attic", title: "Attic", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } as const
+    const proposal = { id: "p-moss-1", edit: { kind: "add", region: attic }, by: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:10:00.000Z" } as const
+    const base = fixture()
+    mounted({ stream: [{ ...base, tendies: base.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, board: { ...tendy.board, proposals: [proposal] } } : tendy)) }], script: NO_TRANSCRIPT })
+    fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
+    const card = await waitFor(() => gardenOf().querySelector<HTMLElement>('[data-card="attic"]')!)
+    const said = (words: string) => gardenOf().textContent!.split(words).length - 1
+    fireEvent.click(card)
+    const presses = ['Keep what Moss proposed: adds "Attic"', 'Drop what Moss proposed: adds "Attic"'].map((name) => within(document.body).queryAllByRole("button", { name }).length)
+    expect([card.querySelector("header")?.textContent ?? null, said("Nothing is drawn on it yet."), gardenOf().querySelector("[data-proposals]") === null, said("Proposed by Moss"), presses]).toEqual(["Attic · Proposed by Moss", 1, true, 1, [1, 1]])
+  })
+
   test("a selected card that goes takes its selection with it: after Drop on Moss's proposed Pantry the next Esc stops Moss's run", async () => {
     const proposal = { id: "p-moss-1", edit: { kind: "add", region: { id: "pantry", title: "Pantry", area: { column: 1, row: 40, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } } }, by: { kind: "tendy", tendy: MOSS }, at: "2026-11-11T11:10:00.000Z" } as const
     const proposing = (data: Data, proposals: readonly (typeof proposal)[]): Data => ({ ...data, tendies: data.tendies.map((tendy) => (tendy.id === MOSS ? { ...tendy, board: { ...tendy.board, proposals } } : tendy)) })
