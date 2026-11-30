@@ -358,7 +358,22 @@ const leapedFor = async <T>(clock: LeapingClock, spanMs: number, look: () => Pro
   return look()
 }
 
-const EDGED = `${"a".repeat(SEGMENT_BYTES - 1)}é${"b\n".repeat(SEGMENT_BYTES)}`
+describe("the leaping clock the linked daemons share", () => {
+  test("a due timer cleared by another due timer's callback in the same leap does not fire", () => {
+    const clock = leapingClock()
+    const fired: string[] = []
+    let later: unknown = null
+    clock.setTimeout(() => {
+      fired.push("first")
+      clock.clearTimeout(later)
+    }, LEAP_MS / 4)
+    later = clock.setTimeout(() => { fired.push("cleared") }, LEAP_MS / 2)
+    clock.leap(LEAP_MS)
+    expect(fired).toEqual(["first"])
+  })
+})
+
+const EDGED =`${"a".repeat(SEGMENT_BYTES - 1)}é${"b\n".repeat(SEGMENT_BYTES)}`
 
 const wholeRead = async (daemon: Pick<Daemon, "socket" | "app">, tendy: TendyId): Promise<{ readonly text: string; readonly nexts: readonly (number | null)[] }> => {
   const page = await rpcAnswer(daemon, "tendies.transcript", daemon.app, { tendy, at: null })
