@@ -57,7 +57,7 @@ const built = async (): Promise<string> => {
 
 const CSS = await built()
 
-export type Bed = { readonly view: globalThis.Window; readonly root: HTMLElement; readonly drawn: (names: string) => HTMLElement }
+export type Bed = { readonly view: globalThis.Window; readonly root: HTMLElement; readonly drawn: (names: string) => HTMLElement; readonly happens: (kind: "keydown" | "pointerdown") => void }
 
 export const bedWith = (motion: Motion): Bed => {
   const made = new Window({ url: "http://localhost", settings: { device: { prefersReducedMotion: motion } } })
@@ -72,6 +72,7 @@ export const bedWith = (motion: Motion): Bed => {
       view.document.body.append(element)
       return element
     },
+    happens: (kind) => void made.dispatchEvent(new made.Event(kind, { bubbles: true })),
   }
 }
 

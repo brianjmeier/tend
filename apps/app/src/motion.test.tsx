@@ -13,6 +13,7 @@ import { pressClass } from "./kit/primitives"
 import { SURFACE } from "./descriptions/parts/overlay/covering"
 import { bedWith, curveOf, lengthsOf, MOVES, type Bed } from "../test-support/motion-bed"
 import { browserScroll, millisecondsOf } from "./browser-window"
+import { movedByIn } from "./screen/moved-by"
 
 afterEach(cleanup)
 
@@ -111,5 +112,30 @@ describe("transitions this branch does not name", () => {
       const element = bed.drawn(kept)
       expect([curveOf(element).replaceAll(" ", "").includes(said("--default-transition-timing-function").replaceAll(" ", "")), lengthsOf(element)]).toEqual([true, [millisecondsOf(said("--default-transition-duration"))]])
     }
+  })
+})
+
+describe("a key gives no movement", () => {
+  const keyed = (): Bed => {
+    const bed = bedWith("no-preference")
+    movedByIn(bed.view, bed.root)
+    return bed
+  }
+
+  for (const move of MOVES)
+    test(`${move} appears at once after a key, and moves as built after a pointer press`, () => {
+      const bed = keyed()
+      const element = bed.drawn(move)
+      bed.happens("keydown")
+      expect(lengthsOf(element).every((length) => length === 0)).toBe(true)
+      bed.happens("pointerdown")
+      expect(lengthsOf(element).some((length) => length > 0)).toBe(true)
+    })
+
+  test("the frame's glide does not move after a key", async () => {
+    const bed = keyed()
+    bed.happens("keydown")
+    const still = animated(bed)
+    expect([await browserScroll.glide(still.element, { from: { x: 0, y: 0 }, to: { x: 248, y: -46 } }), still.asked.length]).toEqual(["ended", 0])
   })
 })
