@@ -652,6 +652,19 @@ describe("the garden shell on the daemon's data", () => {
     await waitFor(() => expect(selected()).toBe("sprout"))
   })
 
+  test("a Tendy started from Home opens its garden in a new tab beside Home, and Home stays in its own tab", async () => {
+    const { client } = mounted({ stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
+    await waitFor(() => gardenLine(MOSS))
+    fireEvent.click(startPress())
+    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
+    await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
+    fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
+    act(() => client.show(planted(fixture(), [sprout])))
+    await waitFor(() => expect(selected()).toBe("sprout"))
+    expect(body().getAllByRole("tab").map((tab) => [tab.textContent!.trim(), tab.getAttribute("aria-selected")])).toEqual([["Home", "false"], ["sprout", "true"]])
+  })
+
   test("Start a Tendy does not offer a role that is not pickable, such as one a toolkit starts by handing it a part, and offers the same kind of role when it is", async () => {
     const data = fixture()
     const handedOnly = { id: RoleId.spelled("loop-worker"), name: "Loop worker", palette: "role-6", offeredFirst: false, pickable: false, worksIn: "folder" } as const
