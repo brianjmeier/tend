@@ -16,6 +16,7 @@ import type { Every } from "./conversation/transcript"
 import { GardenApp, HOME_OPENING, NOW_EVERY_MS } from "./garden-app"
 import { LINKS_EVERY_MS } from "./first-page"
 import { NOWHERE, openingOf, type Opening, type OpenTab } from "./shell/tabs"
+import type { Platform } from "./shell/keys"
 import { HOME, opened, split, workspaceOf, workspaceText } from "./shell/layout"
 import { TOAST_MS } from "./kit/refusal"
 import { FOCUS_RING } from "./kit/primitives"
@@ -125,9 +126,9 @@ const paletteKept = (kept: KeptRuns, now: () => number): Script => ({
   },
 })
 
-const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => mountedWith(scene, opening, kept, null)
+const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => mountedWith(scene, opening, kept, null, "other")
 
-const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns, updates: UpdatesPort | null) => {
+const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns, updates: UpdatesPort | null, platform: Platform) => {
   const clock = manualClock(FIXTURE_NOW)
   const client = fakeClient({ live: [], reachable: true, stream: [fixture()], ...scene, script: { ...paletteKept(kept, clock.now), ...(scene.script ?? NO_TRANSCRIPT) } })
   const ticks = manualEvery()
@@ -155,7 +156,7 @@ const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns, up
       updates={updates} overlay={null}
       screens={DESK_SCREENS}
       reach={WINDOW_REACH}
-      platform="other"
+      platform={platform}
     />,
   )
   return { view, client, clock, ticks, scroll, stored }
@@ -698,6 +699,18 @@ describe("the garden shell on the daemon's data", () => {
     const jump = body().getByRole("combobox", { name: "Jump to a garden or a Tendy" })
     const inJump = [fireEvent.keyDown(jump, { key: "n", metaKey: true }), fireEvent.keyDown(jump, { key: "t", metaKey: true })]
     expect([inSheet, sheets, inJump, body().queryByRole("dialog", { name: "Start a Tendy in Home" }), body().getAllByRole("tab").length]).toEqual([[false, false], ["Start a Tendy in Home"], [false, false], null, 2])
+  })
+
+  test("on a Mac ⌃N, ⌃T, ⌃B, ⌃K and ⌃W in a field are left to the field and open nothing, and ⌘N still starts a Tendy", async () => {
+    mountedWith({ stream: [fixture()] }, openingOf([{ kind: "archive" }], { kind: "archive" }), { runs: [] }, null, "mac")
+    const search = await body().findByRole("textbox", { name: "Search the archive" })
+    search.focus()
+    const tabs = body().getAllByRole("tab").length
+    const given: boolean[] = []
+    await act(async () => void ["n", "t", "b", "k", "w"].forEach((key) => given.push(fireEvent.keyDown(search, { key, ctrlKey: true }))))
+    const left = [given, body().queryAllByRole("dialog").length, body().queryByRole("combobox", { name: "Jump to a garden or a Tendy" }) !== null, body().queryAllByRole("tab").length, body().queryByRole("navigation", { name: "Gardens" }) !== null]
+    await act(async () => void fireEvent.keyDown(search, { key: "n", metaKey: true }))
+    expect([left, body().queryByRole("dialog", { name: "Start a Tendy in Home" }) !== null]).toEqual([[[true, true, true, true, true], 0, false, tabs, true], true])
   })
 
   test("⌘T shows Home in a tab: in a new tab beside the garden in view when no tab holds Home, by bringing its tab into view when one does, and with a notice when Home is already in view", async () => {
@@ -4136,7 +4149,7 @@ describe("a window whose page is older than its daemon", () => {
 
   test("left open with its board, says the app and the daemon run two builds once the daemon comes back with a part the page does not know", async () => {
     const daemon = answering({ kind: "same", build: "0.1.1+aaaaaaaaaaaa" })
-    const shown = mountedWith({}, HOME_OPENING, { runs: [] }, daemon.port)
+    const shown = mountedWith({}, HOME_OPENING, { runs: [] }, daemon.port, "other")
     await waitFor(() => gardenLine(MOSS))
     daemon.told.builds = { kind: "differ", window: "0.1.1+aaaaaaaaaaaa", daemon: "0.1.2+bbbbbbbbbbbb" }
     shown.client.reaches(false)
@@ -4152,7 +4165,7 @@ describe("a window whose page is older than its daemon", () => {
 
   test("with the builds the same, reads the refusal as it always has and goes on trying", async () => {
     const daemon = answering({ kind: "same", build: "0.1.1+aaaaaaaaaaaa" })
-    const { client, clock } = mountedWith({ stream: [newer()] }, HOME_OPENING, { runs: [] }, daemon.port)
+    const { client, clock } = mountedWith({ stream: [newer()] }, HOME_OPENING, { runs: [] }, daemon.port, "other")
     expect((await body().findByRole("alert")).textContent).toBe("a line of the data stream does not apply: the whole line names a part, almanacs, that the document does not have")
     await waited(clock, 1_000)
     expect([body().getByRole("heading", { name: "The daemon is not reachable" }) !== null, body().getByRole("button", { name: "Try now" }) !== null, body().queryByRole("button", { name: "Reload" }), client.dials()]).toEqual([true, true, null, 2])

@@ -65,3 +65,10 @@ describe("the composer's keys", () => {
     expect(new Set(chords).size).toBe(chords.length)
   })
 })
+
+describe("the composer's ⌘ keys on each platform", () => {
+  test("on a Mac ⌃↵ and ⌃S are left to the box, and ⌘↵ and ⌘S still act; where the platform has no ⌘, Ctrl acts as ⌘ does", () => {
+    const named = (platform: "mac" | "other", mods: Partial<{ meta: boolean; ctrl: boolean }>) => ["Enter", "s"].map((pressed) => composerShortcutOf(platform, key(pressed, mods))?.words ?? null)
+    expect([named("mac", { ctrl: true }), named("mac", { meta: true }), named("other", { ctrl: true })]).toEqual([[null, null], ["Send after the run", "Stash the draft, or bring the latest back"], ["Send after the run", "Stash the draft, or bring the latest back"]])
+  })
+})

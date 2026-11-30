@@ -2,7 +2,7 @@ import "../../test-support/dom"
 
 import { describe, expect, test } from "bun:test"
 
-import { COMPOSER_KEYS, escapesOwnedSurface, KEY_ROWS, ownsLetters, printedFor, printedForBox, shellCommandOf, shortcutOf, SHORTCUTS, writesText, type KeyFacts, type Where } from "./keys"
+import { COMPOSER_KEYS, escapesOwnedSurface, heldBack, KEY_ROWS, ownsLetters, platformOf, printedFor, printedForBox, shellCommandOf, shortcutOf, SHORTCUTS, writesText, type KeyFacts, type ShellCommand, type Where } from "./keys"
 
 const press = (key: string, mods: Partial<KeyFacts> = {}): KeyFacts => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, repeat: false, ...mods })
 const cmd = (key: string, mods: Partial<KeyFacts> = {}) => press(key, { metaKey: true, ...mods })
@@ -208,4 +208,23 @@ test("a press names its own chord, whatever the rows' order: Start a Tendy's pre
   expect([printedFor("start", "⌘"), printedFor("start", "none"), printedFor("palette", "⌘"), printedFor("palette", "none")]).toEqual(["⌘N", "C", "⌘K", "/"])
   expect(() => printedFor("history", "⌘")).toThrow()
   expect(() => printedFor("start", "⌥")).toThrow()
+})
+
+describe("a chord printed ⌘ on each platform", () => {
+  const FIELD_KEYS = ["n", "t", "b", "k", "w"]
+  const ACTS: (ShellCommand | null)[] = [{ kind: "start", noGarden: "home" }, { kind: "new-tab" }, { kind: "sidebar" }, { kind: "palette" }, { kind: "close-tab" }]
+  const ctrl = (key: string) => press(key, { ctrlKey: true })
+
+  test("on a Mac ⌃N, ⌃T, ⌃B, ⌃K and ⌃W in a field are no chord and are not held back, in a dialog too, and ⌘ with each still acts", () => {
+    expect([FIELD_KEYS.map((key) => shellCommandOf("mac", ctrl(key), TEXT)), FIELD_KEYS.map((key) => heldBack("mac", ctrl(key), TEXT) || heldBack("mac", ctrl(key), DIALOG))]).toEqual([FIELD_KEYS.map(() => null), FIELD_KEYS.map(() => false)])
+    expect(FIELD_KEYS.map((key) => shellCommandOf("mac", cmd(key), TEXT))).toEqual(ACTS)
+  })
+
+  test("where the platform has no ⌘, Ctrl with each acts as ⌘ does", () => {
+    expect([FIELD_KEYS.map((key) => shellCommandOf("other", ctrl(key), TEXT)), FIELD_KEYS.map((key) => shellCommandOf("other", cmd(key), TEXT))]).toEqual([ACTS, ACTS])
+  })
+
+  test("a Mac, an iPhone and an iPad are read as a Mac, and anything else as a platform with no ⌘", () => {
+    expect(["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", "Mozilla/5.0 (iPad; CPU OS 18_0)", "Mozilla/5.0 (X11; Linux x86_64)", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"].map(platformOf)).toEqual(["mac", "mac", "mac", "other", "other"])
+  })
 })
