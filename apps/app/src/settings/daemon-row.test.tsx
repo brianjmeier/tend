@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import type { ReactElement } from "react"
 
 import { answered, fakeClient, type FakeClient } from "../../../../packages/client/src/fake"
-import { type MachineEntry, type MachineLink, type MachineStart, type OwnHandOff, type WorkState } from "../../../../packages/protocol/src/index"
+import { BuildId, type DaemonReport, type MachineEntry, type MachineLink, type MachineStart, type OwnHandOff, type WorkState } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { manualClock } from "../../../../packages/world/src/fake"
@@ -29,6 +29,10 @@ const linkOf = (start: MachineStart): MachineLink => handingOf(start, { kind: "c
 
 const HANDED_NOT = "your folder /Users/ada/tend could not be put on devbox: the bulk lane to devbox closed while the archive was on its way"
 
+const HERE_REPORT: DaemonReport = { build: BuildId.spelled("0.1.19+bbbbbbbbbbbb"), startedAt: AT, phases: [], groups: [] }
+
+const onBuild = (build: string): MachineLink => ({ ...linkOf({ kind: "steady" }), build: BuildId.spelled(build) })
+
 const NOBODY: AtWork = { continues: [], waits: [] }
 
 const time = (at: string): string => new Intl.DateTimeFormat(TEST_VIEWER.locale, { timeZone: TEST_VIEWER.timeZone, hour: "numeric", minute: "2-digit" }).format(Date.parse(at))
@@ -36,15 +40,15 @@ const time = (at: string): string => new Intl.DateTimeFormat(TEST_VIEWER.locale,
 describe("what a linked machine's daemon row says, and the presses it offers", () => {
   test("each state reads in words, with the presses that fit it", () => {
     const views = [
-      daemonView("devbox", CONNECTED, linkOf({ kind: "steady" }), NOW, TEST_VIEWER),
-      daemonView("devbox", STOPPED, linkOf({ kind: "steady" }), NOW, TEST_VIEWER),
-      daemonView("devbox", CONNECTED, linkOf({ kind: "stopping" }), NOW, TEST_VIEWER),
-      daemonView("devbox", DOWN, linkOf({ kind: "placing", build: "b1d2" as never }), NOW, TEST_VIEWER),
-      daemonView("devbox", DOWN, linkOf({ kind: "failed", why: "the far ends socket is taken" }), NOW, TEST_VIEWER),
-      daemonView("devbox", CONNECTED, linkOf({ kind: "stillHeld", pid: 4242 }), NOW, TEST_VIEWER),
-      daemonView("devbox", DOWN, linkOf({ kind: "steady" }), NOW, TEST_VIEWER),
-      daemonView("devbox", CONNECTED, null, NOW, TEST_VIEWER),
-      daemonView("devbox", CONNECTED, handingOf({ kind: "steady" }, { kind: "failed", why: HANDED_NOT }), NOW, TEST_VIEWER),
+      daemonView("devbox", CONNECTED, linkOf({ kind: "steady" }), null, NOW, TEST_VIEWER),
+      daemonView("devbox", STOPPED, linkOf({ kind: "steady" }), null, NOW, TEST_VIEWER),
+      daemonView("devbox", CONNECTED, linkOf({ kind: "stopping" }), null, NOW, TEST_VIEWER),
+      daemonView("devbox", DOWN, linkOf({ kind: "placing", build: "b1d2" as never }), null, NOW, TEST_VIEWER),
+      daemonView("devbox", DOWN, linkOf({ kind: "failed", why: "the far ends socket is taken" }), null, NOW, TEST_VIEWER),
+      daemonView("devbox", CONNECTED, linkOf({ kind: "stillHeld", pid: 4242 }), null, NOW, TEST_VIEWER),
+      daemonView("devbox", DOWN, linkOf({ kind: "steady" }), null, NOW, TEST_VIEWER),
+      daemonView("devbox", CONNECTED, null, null, NOW, TEST_VIEWER),
+      daemonView("devbox", CONNECTED, handingOf({ kind: "steady" }, { kind: "failed", why: HANDED_NOT }), null, NOW, TEST_VIEWER),
     ]
     expect(views).toEqual([
       { words: `Running Tend b1d2, connected since ${time(AT)}`, presses: ["stop", "restart"], ownHandOff: null },
@@ -56,6 +60,16 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
       { words: `Out of reach since ${time(AT)}: no connection could be opened`, presses: ["stop", "restart"], ownHandOff: null },
       { words: "Running", presses: [], ownHandOff: null },
       { words: `Running Tend b1d2, connected since ${time(AT)}`, presses: ["stop", "restart"], ownHandOff: HANDED_NOT },
+    ])
+  })
+
+  test("a linked machine on another build than this computer says so once on its line, and one on the same build carries the build alone", () => {
+    const words = (far: string, here: BuildId | null): string => daemonView("devbox", CONNECTED, onBuild(far), here, NOW, TEST_VIEWER).words
+    expect([words("0.1.18+aaaaaaaaaaaa", HERE_REPORT.build), words("0.1.19+aaaaaaaaaaaa", HERE_REPORT.build), words("0.1.19+bbbbbbbbbbbb", HERE_REPORT.build), words("0.1.19+bbbbbbbbbbbb", null)]).toEqual([
+      `Running Tend 0.1.18, another build than this computer (0.1.19), connected since ${time(AT)}`,
+      `Running Tend 0.1.19, another build than this computer (also 0.1.19), connected since ${time(AT)}`,
+      `Running Tend 0.1.19, connected since ${time(AT)}`,
+      `Running Tend 0.1.19, connected since ${time(AT)}`,
     ])
   })
 
@@ -111,14 +125,20 @@ const pressesIn = (view: ReturnType<typeof render>): readonly string[] => [...vi
 describe("the daemon row on a linked machine's page", () => {
   test("it reads what the daemon is doing, and each press carries a glyph", async () => {
     const client = daemonOn(() => [linkOf({ kind: "steady" })], () => ({ kind: "done", done: { stopped: "devbox" } }))
-    const view = shown(<Watched call={client.call} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    const view = shown(<Watched call={client.call} here="local" machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
     await waitFor(() => expect(view.getByText(`Running Tend b1d2, connected since ${time(AT)}`)).toBeTruthy())
     expect(pressesIn(view)).toEqual(["Stop:glyph", "Restart:glyph"])
   })
 
+  test("it reads this computer's build from its own daemon and says when the linked machine runs another", async () => {
+    const client = fakeClient({ reachable: true, stream: [], live: [], script: { "machines.links": () => answered([onBuild("0.1.18+aaaaaaaaaaaa")]), "daemon.report": () => answered(HERE_REPORT) } })
+    const view = shown(<Watched call={client.call} here="local" machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    await waitFor(() => expect(view.getByText(`Running Tend 0.1.18, another build than this computer (0.1.19), connected since ${time(AT)}`)).toBeTruthy())
+  })
+
   test("Stop asks first, naming the Tendies at work, and acts only once confirmed", async () => {
     const client = daemonOn(() => [linkOf({ kind: "steady" })], () => ({ kind: "done", done: { stopped: "devbox" } }))
-    const view = shown(<Watched call={client.call} machine="devbox" name="devbox" entry={CONNECTED} atWork={{ continues: ["Ada"], waits: [] }} now={NOW} viewer={TEST_VIEWER} />)
+    const view = shown(<Watched call={client.call} here="local" machine="devbox" name="devbox" entry={CONNECTED} atWork={{ continues: ["Ada"], waits: [] }} now={NOW} viewer={TEST_VIEWER} />)
     await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeTruthy())
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Stop" })))
     const dialog = view.getByRole("alertdialog", { name: "Stop devbox's daemon?" })
@@ -135,7 +155,7 @@ describe("the daemon row on a linked machine's page", () => {
       if (verb === "stop") start = { kind: "stillHeld", pid: 4242 }
       return verb === "stop" ? { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "devbox's daemon, pid 4242, was asked to stop and still holds its folder after 30 s: Force stop ends it" } } : { kind: "done", done: { stopped: "devbox" } }
     })
-    const view = shown(<Watched call={client.call} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    const view = shown(<Watched call={client.call} here="local" machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
     await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeTruthy())
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Stop" })))
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Stop daemon" })))
@@ -149,7 +169,7 @@ describe("the daemon row on a linked machine's page", () => {
 
   test("a stopped machine offers Start alone, which acts at once", async () => {
     const client = daemonOn(() => [linkOf({ kind: "steady" })], () => ({ kind: "done", done: { started: "devbox" } }))
-    const view = shown(<Watched call={client.call} machine="devbox" name="devbox" entry={STOPPED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    const view = shown(<Watched call={client.call} here="local" machine="devbox" name="devbox" entry={STOPPED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
     await waitFor(() => expect(view.getByText(`Stopped by you at ${time(AT)}`)).toBeTruthy())
     expect(pressesIn(view)).toEqual(["Start:glyph"])
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Start" })))
@@ -159,7 +179,7 @@ describe("the daemon row on a linked machine's page", () => {
   test("a hand-off of your folder that fails shows on the row in its own words whole, and the next one that works clears it", async () => {
     let handOff: OwnHandOff = { kind: "clear" }
     const client = daemonOn(() => [handingOf({ kind: "steady" }, handOff)], () => ({ kind: "done", done: {} }))
-    const view = shown(<Watched call={client.call} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    const view = shown(<Watched call={client.call} here="local" machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
     await waitFor(() => expect(view.getByText(`Running Tend b1d2, connected since ${time(AT)}`)).toBeTruthy())
     const before = view.queryByRole("alert")
     handOff = { kind: "failed", why: HANDED_NOT }
@@ -174,7 +194,7 @@ describe("the daemon row on a linked machine's page", () => {
   test("the links it picks from are read again on each beat while it is shown, and no more once it leaves the page", async () => {
     const client = daemonOn(() => [linkOf({ kind: "steady" })], () => ({ kind: "done", done: {} }))
     const asked = (): number => client.calls.filter((one) => one.name === "machines.links").length
-    const view = shown(<Watched call={client.call} machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    const view = shown(<Watched call={client.call} here="local" machine="devbox" name="devbox" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
     await waitFor(() => expect(asked()).toBe(1))
     await act(async () => clock.advance(LINKS_EVERY_MS))
     await waitFor(() => expect(asked()).toBe(2))
@@ -185,7 +205,7 @@ describe("the daemon row on a linked machine's page", () => {
 
   test("on a second machine's own page, where Home's machine is no link this daemon keeps, the row reads its state and offers no press", async () => {
     const client = daemonOn(() => [], () => ({ kind: "done", done: {} }))
-    const view = shown(<Watched call={client.call} machine="local" name="Home's machine" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    const view = shown(<Watched call={client.call} here="devbox" machine="local" name="Home's machine" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
     await waitFor(() => expect(client.calls.some((one) => one.name === "machines.links")).toBe(true))
     expect([view.getByText("Running").textContent, pressesIn(view)]).toEqual(["Running", []])
   })

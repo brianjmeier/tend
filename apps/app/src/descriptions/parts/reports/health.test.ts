@@ -51,6 +51,17 @@ describe("the health page's words", () => {
     expect(NOTHING_WRONG).toBe("Nothing has gone wrong since it started.")
   })
 
+  test("a linked machine on another build than this computer says so once beside its build, and one on the same build carries the build alone", () => {
+    const on = (build: string): Reading => read({ ...report([]), build: BuildId.spelled(build) })
+    const builds = (local: string, devbox: string): readonly string[] =>
+      healthView([HERE, DEVBOX], [], new Map([["local", on(local)], ["devbox", on(devbox)]]), named, NOW, BERLIN).map((one) => (one.body.kind === "report" ? one.body.build : one.body.kind))
+    expect([builds("0.1.19+bbbbbbbbbbbb", "0.1.18+aaaaaaaaaaaa"), builds("0.1.19+bbbbbbbbbbbb", "0.1.19+aaaaaaaaaaaa"), builds("0.1.19+bbbbbbbbbbbb", "0.1.19+bbbbbbbbbbbb")]).toEqual([
+      ["0.1.19", "0.1.18, another build than this computer (0.1.19)"],
+      ["0.1.19", "0.1.19, another build than this computer (also 0.1.19)"],
+      ["0.1.19", "0.1.19"],
+    ])
+  })
+
   test("what went wrong reads newest first, each with its words, what it is about, how many times, and when first and last", () => {
     const groups = [group("carrying mail: the link is down", "carrying mail", 3, "2026-11-18T22:00:00.000Z", "2026-11-19T10:05:00.000Z"), group("reading the gauge failed", "the gauge", 1, "2026-11-19T12:40:00.000Z", "2026-11-19T12:40:00.000Z")]
     const [here] = healthView([HERE], [], new Map([["local", read(report(groups))]]), named, NOW, BERLIN)

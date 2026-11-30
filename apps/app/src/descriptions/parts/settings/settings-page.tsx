@@ -139,14 +139,14 @@ function Phone({ call, machine, now }: { readonly call: Call; readonly machine: 
   return <PhoneSection calls={calls} machine={machine} now={now} />
 }
 
-function LinkedMachine({ call, links, machine, place, facts }: { readonly call: Call; readonly links: MachineLinks; readonly machine: Choice<string>; readonly place: Place; readonly facts: DaemonFacts }) {
+function LinkedMachine({ call, links, here, machine, place, facts }: { readonly call: Call; readonly links: MachineLinks; readonly here: string | null; readonly machine: Choice<string>; readonly place: Place; readonly facts: DaemonFacts }) {
   const read = useCallback(async () => withoutShownApart(await call("settings.listOn", { machine: machine.value })), [call, machine.value])
   const write = useCallback<WriteSetting>((id, value) => call("settings.writeOn", { machine: machine.value, id, path: [], value }), [call, machine.value])
   const settings = useDeclared(call, write, machine.label, read)
   return (
     <div data-machine-group={machine.value} className="flex min-w-0 flex-col gap-4">
     <Group name={machine.label}>
-      <DaemonRow call={call} links={links} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
+      <DaemonRow call={call} links={links} here={here} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
       {settings.listing.kind === "refused" ? (
         <div aria-label={machine.label} data-machine-waiting={machine.value}>
           <div className={ROW}>
@@ -337,7 +337,7 @@ function EverySetting({
           </p>
           <MachineSettings call={call} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere)} />
           {linked.map((machine) => (
-            <LinkedMachine key={machine.value} call={call} links={links} machine={machine} place={linkedPlace(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
+            <LinkedMachine key={machine.value} call={call} links={links} here={here} machine={machine} place={linkedPlace(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
           ))}
         </>
       )

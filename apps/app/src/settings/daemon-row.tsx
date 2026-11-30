@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import type { Call } from "../../../../packages/client/src/index"
-import { machineStartWords, type MachineEntry, type MachineLink, type MachineVerb } from "../../../../packages/protocol/src/index"
+import { machineStartWords, type BuildId, type MachineEntry, type MachineLink, type MachineVerb } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { Confirm } from "../kit/confirm"
 import { Icon, type IconName } from "../kit/icons"
@@ -43,7 +43,7 @@ const stateView = (machine: string, entry: MachineEntry | null, link: MachineLin
   return { words: since === null ? `Running Tend ${build}` : `Running Tend ${build}, connected since ${at(since)}`, presses: offered(RUNNING) }
 }
 
-export const daemonView = (machine: string, entry: MachineEntry | null, link: MachineLink | null, now: number, viewer: ViewerClock): DaemonView => ({
+export const daemonView = (machine: string, entry: MachineEntry | null, link: MachineLink | null, here: BuildId | null, now: number, viewer: ViewerClock): DaemonView => ({
   ...stateView(machine, entry, link, now, viewer),
   ownHandOff: link?.ownHandOff.kind === "failed" ? link.ownHandOff.why : null,
 })
@@ -83,7 +83,7 @@ type Asking = { readonly kind: "none" } | { readonly kind: "stop" } | { readonly
 
 const ASKS_NOTHING: Asking = { kind: "none" }
 
-export function DaemonRow({ call, links, machine, name, entry, atWork, now, viewer }: { readonly call: Call; readonly links: MachineLinks; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock }) {
+export function DaemonRow({ call, links, here, machine, name, entry, atWork, now, viewer }: { readonly call: Call; readonly links: MachineLinks; readonly here: string | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock }) {
   const link = linkOn(links, machine)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [asking, setAsking] = useState<Asking>(ASKS_NOTHING)
@@ -103,7 +103,7 @@ export function DaemonRow({ call, links, machine, name, entry, atWork, now, view
     else void pressed(verb)
   }
 
-  const view = daemonView(name, entry, link, now, viewer)
+  const view = daemonView(name, entry, link, here === null ? null : null, now, viewer)
   return (
     <section aria-label={`${name}'s daemon`} data-daemon-row={machine} className="pb-2">
       <div className={ROW}>

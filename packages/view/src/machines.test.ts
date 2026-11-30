@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import { addRegion, lockedBoard, own, TendyId, type Subject } from "../../protocol/src/index"
+import { addRegion, BuildId, lockedBoard, own, TendyId, type Subject } from "../../protocol/src/index"
 import { CATALOGUE, FIXTURE_NOW, fixture, fromDevboxFixture, linkDownFixture } from "./fake"
 import { fillBoard, gardenFactsOf, heardWords, homeSettingsWords, machineChoices, machineWords, secretWords } from "./fill"
 import { boardOf, type Board, type Data, type TendyHeaderView, type TendyRowView } from "./index"
+import { buildWords } from "./machines"
 
 const EMBER = TendyId.spelled("t-ember")
 const FERN = TendyId.spelled("t-fern")
@@ -110,5 +111,18 @@ describe("the line above Home's settings", () => {
       null,
       null,
     ])
+  })
+})
+
+describe("the build a linked machine runs, beside this computer's", () => {
+  test("a build that differs from this computer's says so once, with this computer's, and the same version on another build says also", () => {
+    expect([buildWords(BuildId.spelled("0.1.18+aaaaaaaaaaaa"), BuildId.spelled("0.1.19+bbbbbbbbbbbb")), buildWords(BuildId.spelled("0.1.19+aaaaaaaaaaaa"), BuildId.spelled("0.1.19+bbbbbbbbbbbb"))]).toEqual([
+      "0.1.18, another build than this computer (0.1.19)",
+      "0.1.19, another build than this computer (also 0.1.19)",
+    ])
+  })
+
+  test("a build that matches this computer's, or one beside a build not read yet, is the build alone", () => {
+    expect([buildWords(BuildId.spelled("0.1.19+aaaaaaaaaaaa"), BuildId.spelled("0.1.19+aaaaaaaaaaaa")), buildWords(BuildId.spelled("0.1.19+aaaaaaaaaaaa"), null)]).toEqual(["0.1.19", "0.1.19"])
   })
 })
