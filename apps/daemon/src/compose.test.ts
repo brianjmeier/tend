@@ -12177,6 +12177,8 @@ export default defineToolkit({
 })
 `
 
+const ONCE_TAKEN = "the key shelf already stands for another start: give this start a key of its own, or ask again with the same role, parent, name, brief, machine and route"
+
 const SHELF_BRIEF = "\"Check the second shelf.\" Count what stands on it."
 
 const oneStart = (parent: TendyId, name: string | null, once: string | null, machine: string | null): Json => ({ role: "builder", parent, name, brief: SHELF_BRIEF, machine, route: null, once })
@@ -12239,6 +12241,20 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
     expect([first !== null, again === first, otherBrief.kind, byTendy !== null && byTendy !== first, byTendyAgain === byTendy, started]).toEqual([true, true, "refused", true, true, 3])
   })
 
+  test("a once key stands for one whole ask: the same ask on this machine named or not answers the first Tendy, and another name under the key is refused in words, for the person and a Tendy alike", async () => {
+    const daemon = await buildersAtHome()
+    const own = tendyToken(daemon, 0)
+    const asked = async (names: readonly [string, string], machine: string | null): Promise<readonly Answer[]> => [await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, names[0], "shelf", machine)), await mcpCalled(daemon, own, "garden_start", oneStart(daemon.home, names[1], "shelf", machine))]
+    const first = (await asked(["Moss", "Bramble"], null)).map(startedBy)
+    const named = (await asked(["Moss", "Bramble"], "local")).map(startedBy)
+    const renamed = await asked(["Fern", "Thorn"], null)
+    const started = (await linesOf(daemon)).filter((one) => one.parent === daemon.home).length
+    await daemon.stop()
+    expect([first.every((one) => one !== null), named]).toEqual([true, first])
+    expect(renamed).toEqual([refused("invalid", ONCE_TAKEN), refused("invalid", ONCE_TAKEN)])
+    expect(started).toBe(3)
+  })
+
   test("a role Tend does not know, and a helper's role, are refused alike for the person and a Tendy; an empty brief and a garden not its own are refused for a Tendy alone", async () => {
     const daemon = await buildersAtHome()
     const own = tendyToken(daemon, 0)
@@ -12265,6 +12281,19 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
     await pair.stop()
     expect(shapeOf(listed, there)).toEqual(["Bramble", "builder", starter, "devbox", null])
     expect(unlinked.kind === "refused" ? unlinked.refusal.kind : null).toEqual({ kind: "unknown", closest: ["devbox", "local"] })
+  })
+
+  test("a Tendy's once key is kept on its own machine, so the same key naming another machine starts no second Tendy, and the same ask answers the first", async () => {
+    const pair = await linkedPairOn(await gardenCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
+    const home = await homeOf(pair.home)
+    const starter = await startOn(pair.home, home, "local", "yolo")
+    const own = pair.home.program.launches()[0]!.mcp.env[TOKEN_VARIABLE]!
+    const there = startedBy(await mcpCalled(pair.home, own, "garden_start", oneStart(starter, null, "shelf", "devbox")))
+    const again = startedBy(await mcpCalled(pair.home, own, "garden_start", oneStart(starter, null, "shelf", "devbox")))
+    const here = await mcpCalled(pair.home, own, "garden_start", oneStart(starter, null, "shelf", null))
+    const under = (await linesOf(pair.home)).filter((one) => one.parent === starter).length
+    await pair.stop()
+    expect([there !== null, again === there, here, under]).toEqual([true, true, refused("invalid", ONCE_TAKEN), 1])
   })
 })
 
