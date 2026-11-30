@@ -246,6 +246,26 @@ describe("the transcript's page", () => {
     expect([scroll.bottoms.count, scroll.held.at(-1)]).toEqual([nudged, { row: 0, offset: -20 }])
   })
 
+  test("a log that grows at its end, as a composer that shrinks after a send makes it, is pulled back to the end by the page, not scrolled by the person, and the answer after it is followed", () => {
+    const scroll = fakeScroll()
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
+    const three: TranscriptRow = { kind: "agent", words: "three", ended: { kind: "whole" } }
+    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const log = view.getByRole("log", { name: "Transcript with Moss" })
+    scroll.top = -60
+    scroll.foot = -60
+    scroll.at = { row: 0, offset: -20 }
+    fireEvent.scroll(log)
+    const grown = scroll.bottoms.count
+    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    const answered = scroll.bottoms.count
+    scroll.top = -120
+    scroll.foot = -120
+    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two, three])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    expect([answered > grown, scroll.bottoms.count > answered, scroll.held]).toEqual([true, true, []])
+  })
+
   test("a nudge up of a few pixels the page has not been told of yet when an answer arrives stops following", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
