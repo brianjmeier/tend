@@ -63,6 +63,7 @@ import { JumpPalette, type Opens } from "./palette/palette"
 import { HEAD_SPOT, type Renaming } from "./descriptions/name-in-place"
 import { foldersOnMachine } from "./kit/folder-picker"
 import { FirstPage } from "./first-page"
+import { AboveTheFrame, WindowRoom } from "./window-room"
 import { homeNeedsSetUp } from "./use-set-up"
 import type { ShellCommand } from "./shell/keys"
 import { rowTendyOf, useShellCommands } from "./shell/use-shell-commands"
@@ -752,9 +753,11 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   })
 
   return (
-    <div className={cx("relative flex h-dvh flex-col", layout === "panes" ? "" : SAFE_EDGES)} data-app="">
-      {updates === null ? null : <UpdateSlot port={updates} daemon="up" />}
-      {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} signIn={offered.signInMachines ? (machine) => machineSignInCalls(client.call, machine) : null} onRefuse={setRefusal} /> : null}
+    <div className={cx("relative flex h-full flex-col", layout === "panes" ? "" : SAFE_EDGES)} data-app="">
+      <AboveTheFrame at={layout === "panes" ? "in the strip" : "in the page"}>
+        {updates === null ? null : <UpdateSlot port={updates} daemon="up" />}
+        {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} signIn={offered.signInMachines ? (machine) => machineSignInCalls(client.call, machine) : null} onRefuse={setRefusal} /> : null}
+      </AboveTheFrame>
             <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
               <Surface text={frame} ports={drawnOf("tend", { data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing)} />
             </div>
@@ -823,7 +826,7 @@ type SetUpShown = "unseen" | "shown" | "left"
 
 function HomeElsewhere({ shown }: { readonly shown: HomeElsewhereWords }) {
   return (
-    <main data-app="" data-home-elsewhere="" className="flex h-dvh flex-col justify-center gap-3 bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink">
+    <main data-app="" data-home-elsewhere="" className="flex h-full flex-col justify-center gap-3 bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink">
       <h1 className="m-0 text-page-heading font-semibold">{shown.title}</h1>
       <p className="m-0 text-ui">{shown.words}</p>
     </main>
@@ -868,7 +871,7 @@ export function GardenApp(props: GardenAppProps) {
   const page = (): ReactNode => {
     if (daemon.kind === "down")
       return (
-        <div className="flex h-dvh flex-col items-center justify-center gap-3 bg-paper text-ink" data-app="">
+        <div className="flex h-full flex-col items-center justify-center gap-3 bg-paper text-ink" data-app="">
           {props.updates === null ? null : (
             <div className="absolute inset-x-0 top-0">
               <UpdateSlot port={props.updates} daemon="down" />
@@ -889,7 +892,7 @@ export function GardenApp(props: GardenAppProps) {
       )
     if (data === null || screen === null)
       return (
-        <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
+        <div className="flex h-full items-center justify-center bg-paper text-ink" data-app="">
           <EmptyState icon="sprout">Connecting to Tend.</EmptyState>
         </div>
       )
@@ -900,7 +903,7 @@ export function GardenApp(props: GardenAppProps) {
     if (known.kind === "place" || (known.kind === "home" && setUp === "shown")) return <FirstPage client={props.client} data={data} now={now} viewer={props.viewer} every={props.every} onOpen={() => setSetUp("left")} />
     if (known.kind === "unheard")
       return (
-        <div className="flex h-dvh items-center justify-center bg-paper text-ink" data-app="">
+        <div className="flex h-full items-center justify-center bg-paper text-ink" data-app="">
           <EmptyState icon="sprout">This machine has not heard from Home yet.</EmptyState>
         </div>
       )
@@ -910,13 +913,15 @@ export function GardenApp(props: GardenAppProps) {
   return (
     <ReachContext.Provider value={props.reach}>
     <TimersContext.Provider value={props.clock}>
-          {props.updates === null ? (
-            page()
-          ) : (
-            <BuildsGate builds={props.updates.builds} restart={props.updates.restart} clock={props.clock} again={older}>
-              {page()}
-            </BuildsGate>
-          )}
+          <WindowRoom>
+            {props.updates === null ? (
+              page()
+            ) : (
+              <BuildsGate builds={props.updates.builds} restart={props.updates.restart} clock={props.clock} again={older}>
+                {page()}
+              </BuildsGate>
+            )}
+          </WindowRoom>
     </TimersContext.Provider>
     </ReachContext.Provider>
   )

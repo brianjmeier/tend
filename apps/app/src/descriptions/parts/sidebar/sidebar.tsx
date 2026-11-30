@@ -7,6 +7,7 @@ import { Jump } from "../../../../../../packages/kit/src/parts/jump/jump"
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar"
 import { Wordmark } from "../../../../../../packages/kit/src/parts/wordmark/wordmark"
 import { cx } from "../../../kit/icons"
+import { DRAGS, ROOM_DOWN, ROOM_START_IN_SIDE } from "../../../window-room"
 import { useFrame, type Side } from "../../frame-state"
 import { drawn, Nothing } from "../drawing"
 import { PressButton } from "../press/press"
@@ -19,8 +20,6 @@ const SHEET = "@max-[720px]/shell:absolute @max-[720px]/shell:inset-y-0 @max-[72
 const NAV_AT: Readonly<Record<Side, string>> = { "by width": "@max-[720px]/shell:hidden", turned: cx("hidden @max-[720px]/shell:flex", SHEET) }
 
 const UNDER_THE_GLIDE = "absolute inset-y-0 left-0"
-
-const HEAD_ROOM = "min-h-[max(var(--spacing-head),var(--lights-down,0px))] ps-[max(0px,calc(var(--lights-across,0px)-var(--spacing-side-in)))]"
 
 const FOLDED_AT: Readonly<Record<Side, string>> = { "by width": "hidden @max-[720px]/shell:flex", turned: "@max-[720px]/shell:hidden" }
 
@@ -70,7 +69,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
           if (shown === "turned" && goes(event)) restSide("press")
         }}
       >
-        <div data-side-head="" data-tauri-drag-region="deep" className={cx("flex min-w-0 flex-none items-center justify-between gap-2", HEAD_ROOM)}>
+        <div data-side-head="" data-tauri-drag-region={DRAGS} className={cx("flex min-w-0 flex-none items-center justify-between gap-2", ROOM_DOWN, ROOM_START_IN_SIDE)}>
           <div className="min-w-0">{held(props.children.filter(isMark))}</div>
           <div data-side-hide="" className="flex flex-none">
             <PressButton look="ghost" glyph="tree" word={HIDE} onPress={() => turnSide("press")} />

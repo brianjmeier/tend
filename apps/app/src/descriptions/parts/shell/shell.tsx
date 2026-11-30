@@ -7,6 +7,7 @@ import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sideba
 import { Shell } from "../../../../../../packages/kit/src/parts/shell/shell"
 import { cx } from "../../../kit/icons"
 import { useScroll, type Box } from "../../../transcript/scroll"
+import { DRAGS, ROOM_DOWN, ROOM_START } from "../../../window-room"
 import { useFrame, type Side } from "../../frame-state"
 import { footOf, useLive } from "../../live"
 import { drawn, drawnFrame, Nothing } from "../drawing"
@@ -25,8 +26,6 @@ const BAND_BESIDE_SIDE: Readonly<Record<Side, string>> = { "by width": "hidden @
 type Band = { readonly at: string; readonly bars: ReactNode }
 
 type Body = { readonly flush: boolean; readonly drawn: ReactNode }
-
-const TOP_ROOM = "min-h-[max(var(--spacing-head),var(--lights-down,0px))] ps-[max(--spacing(1.5),var(--lights-across,0px))]"
 
 type Stood = { readonly pane: Box; readonly wide: number }
 
@@ -74,7 +73,7 @@ function Framed({ side, top, body, foot, over, toast }: { readonly side: ReactNo
             </div>
           </ShellUnfold.Provider>
         <div ref={column} data-shell-column="" className="relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col bg-chrome">
-              <div data-shell-top="" data-ground="chrome" data-tauri-drag-region="deep" className={cx("min-w-0 items-center gap-2 pr-1.5 @max-[720px]/shell:flex-wrap @max-[720px]/shell:gap-1.5", TOP_ROOM, top.at)}>
+              <div data-shell-top="" data-ground="chrome" data-tauri-drag-region={DRAGS} className={cx("min-w-0 items-center gap-2 pr-1.5 @max-[720px]/shell:flex-wrap @max-[720px]/shell:gap-1.5", ROOM_DOWN, ROOM_START, top.at)}>
               <div ref={setUnfold} data-shell-unfold="" className="flex min-w-0 empty:hidden" />
               <div className="flex min-w-0 flex-1 flex-col gap-1 @max-[720px]/shell:contents">{top.bars}</div>
             </div>

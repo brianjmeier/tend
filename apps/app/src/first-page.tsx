@@ -327,7 +327,7 @@ export function FirstPage({ client, data, now, viewer, every, onOpen }: { readon
   }
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-paper py-10 text-ink" data-app="" data-first-page={onSafety ? "safety" : shown.kind}>
+    <div className="flex min-h-full items-center justify-center bg-paper py-10 text-ink" data-app="" data-first-page={onSafety ? "safety" : shown.kind}>
       <section aria-labelledby="first-page-question" className="flex w-full max-w-[460px] flex-col gap-4 px-6">
         <h1 id="first-page-question" className="m-0 text-pane-title font-semibold">
           {onSafety ? SAFETY_QUESTION : shown.question}

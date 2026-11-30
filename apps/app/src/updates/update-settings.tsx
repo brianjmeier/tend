@@ -103,7 +103,7 @@ export function BuildsGate({ builds, restart, clock, again, children }: { readon
     void restart().catch((error: unknown) => setRefused(`The window could not restart: ${error instanceof Error ? error.message : String(error)}.`))
   }
   return (
-    <div className="flex h-dvh flex-col bg-paper text-ink" data-app="" data-builds-differ="">
+    <div className="flex h-full flex-col bg-paper text-ink" data-app="" data-builds-differ="">
       <StandingBanner tone="lost" busy={false} title={null} presses={shown.restarts ? [{ label: "Restart", icon: "retry", onPress: restarting }] : []}>
         {refused === null ? shown.words : `${shown.words} ${refused}`}
       </StandingBanner>
