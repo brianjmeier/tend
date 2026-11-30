@@ -55,6 +55,7 @@ const AWAY_ANSWERS: Readonly<Record<string, Read<unknown>>> = {
   "tendies.forget": { kind: "read", answer: { kind: "done", done: { forgotten: "on devbox" } } },
   "tendies.dropDeletion": { kind: "read", answer: { kind: "done", done: { dropped: "on devbox" } } },
   "tools.run": { kind: "read", answer: { kind: "done", done: { ran: "on devbox" } } },
+  "accounts.list": { kind: "read", answer: [{ program: "claude-code", adapter: "claude-code", takes: "home", accounts: [{ kind: "own", spent: null }] }] },
 }
 
 const REFUSED_SETTING = "hours.never"
@@ -99,7 +100,7 @@ const bench = async (options: { readonly reachable: boolean }) => {
       return { kind: "read", answer: answer() as never }
     })
   const answering = (name: ProcedureName): unknown => HERE_ANSWERS[name] ?? done("here", name)
-  const names: readonly ProcedureName[] = ["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget", "tendies.dropDeletion"]
+  const names: readonly ProcedureName[] = ["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget", "tendies.dropDeletion", "accounts.list"]
   const routing: RouteOptions = {
     machine: home,
     host: (tendy) => {
@@ -346,6 +347,13 @@ describe("a procedure addressed to a machine runs on that machine", () => {
     expect([b.here.map((one) => [one.name, one.as]), b.away]).toEqual([[["tendies.start", APP]], [{ name: "tendies.start", by: { kind: "person" }, input: start }]])
   })
 
+  test("an account listing from devbox one build apart, without the sign-in fields, reads as accounts devbox must be updated to sign in, and nothing fails", async () => {
+    const b = await bench({ reachable: true })
+    const listed = await b.run("accounts.list", { machine: devbox })
+    b.life.abort()
+    expect(listed).toEqual({ kind: "read", answer: [{ program: "claude-code", adapter: "claude-code", takes: "home", signsIn: "afterUpdate", underWay: [], accounts: [{ kind: "own", spent: null }] }] })
+  })
+
   test("a toolkit's own tool named on this machine runs here in Tend's hand; named on a machine this daemon links it is sent there unchanged in Tend's hand, and its answer is the caller's; named on one it links none of it is refused as unknown with the closest names", async () => {
     const b = await bench({ reachable: true })
     const TEND = { kind: "runtime", hand: { kind: "tend" } } as const
@@ -427,7 +435,7 @@ describe("what is never sent", () => {
   test("a handler keeps its name and whom it opens to", async () => {
     const b = await bench({ reachable: true })
     b.life.abort()
-    expect(b.handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget", "tendies.dropDeletion"].map((name) => `${name} opens to the app`).concat("tendies.end opens to the runtime", "tools.run opens to the runtime"))
+    expect(b.handlers.map((one) => `${one.name} opens to the ${one.opens}`)).toEqual(["tendies.say", "tendies.state", "tendies.end", "tendies.takeRole", "tendies.list", "machines.press", "tools.call", "asks.answer", "boards.lock", "boards.page", "settings.write", "tendies.settings", "comments.reply", "tendies.start", "tendies.restore", "tendies.forget", "tendies.dropDeletion", "accounts.list"].map((name) => `${name} opens to the app`).concat("tendies.end opens to the runtime", "tools.run opens to the runtime"))
   })
 })
 
