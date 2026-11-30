@@ -11,6 +11,7 @@ import { PaneTab } from "../kit/tab"
 import { ListingKept, useListing, type Listing } from "../descriptions/listing"
 import { dropWords, washRectOf, type Washed } from "./drag-target"
 import { printedFor, printedForStep, type ShellCommand } from "./keys"
+import { GlyphPress, withKey } from "../composer/glyph-press"
 import { PaneMoreContext, type PaneMore } from "./pane-more"
 import {
   activated,
@@ -140,42 +141,28 @@ function Panel({ shownTab, held, drawnOf, presses, ended }: PanelProps) {
   return shownTab.kind === "tendy" && offers.readArchive ? ended(shownTab.tendy, gone) : gone
 }
 
-type StepWords = { readonly delta: -1 | 1; readonly toward: string; readonly none: string; readonly icon: IconName; readonly key: string }
+type StepWords = { readonly delta: -1 | 1; readonly toward: string; readonly none: string; readonly icon: IconName }
 
 const STEPS: readonly StepWords[] = [
-  { delta: -1, toward: "Back to", none: "Nothing to go back to", icon: "left", key: printedForStep(-1) },
-  { delta: 1, toward: "Forward to", none: "Nothing to go forward to", icon: "right", key: printedForStep(1) },
+  { delta: -1, toward: "Back to", none: "Nothing to go back to", icon: "left" },
+  { delta: 1, toward: "Forward to", none: "Nothing to go forward to", icon: "right" },
 ]
 
-const STEP_PRESS = cx("inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-press border-0 bg-transparent p-0 text-muted hover:bg-hover touch:size-10 aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent", FOCUS_RING)
+const STEP_KEYS: Readonly<Record<-1 | 1, string>> = { [-1]: printedForStep(-1), 1: printedForStep(1) }
 
-export type KeysSaid = "with the key" | "without a key"
+export const KEYED_STEPS = (delta: -1 | 1): string | null => STEP_KEYS[delta]
 
-const KEY_SAID: Readonly<Record<KeysSaid, (key: string) => string>> = { "with the key": (key) => ` (${key})`, "without a key": () => "" }
+export const UNKEYED_STEPS = (): string | null => null
 
-type StepsProps = { readonly stepTo: (delta: -1 | 1) => Subject | null; readonly labelOf: (tab: Subject) => string; readonly onStep: (delta: -1 | 1) => void; readonly keys: KeysSaid }
+type StepsProps = { readonly stepTo: (delta: -1 | 1) => Subject | null; readonly labelOf: (tab: Subject) => string; readonly onStep: (delta: -1 | 1) => void; readonly printed: (delta: -1 | 1) => string | null }
 
-export function PaneSteps({ stepTo, labelOf, onStep, keys }: StepsProps) {
+export function PaneSteps({ stepTo, labelOf, onStep, printed }: StepsProps) {
   return (
     <span data-pane-steps="" className="mb-[6px] flex flex-none items-center gap-px touch:mb-0">
       {STEPS.map((words) => {
         const step = stepTo(words.delta)
-        const said = `${step === null ? words.none : `${words.toward} ${labelOf(step)}`}${KEY_SAID[keys](words.key)}`
-        return (
-          <button
-            key={words.delta}
-            type="button"
-            aria-label={said}
-            title={said}
-            aria-disabled={step === null}
-            className={STEP_PRESS}
-            onClick={() => {
-              if (step !== null) onStep(words.delta)
-            }}
-          >
-            <Icon name={words.icon} size={15} />
-          </button>
-        )
+        const said = step === null ? words.none : `${words.toward} ${labelOf(step)}`
+        return <GlyphPress key={words.delta} glyph={words.icon} words={withKey(said, printed(words.delta))} look="quiet" disabled={step === null} onPress={() => onStep(words.delta)} />
       })}
     </span>
   )
@@ -183,17 +170,17 @@ export function PaneSteps({ stepTo, labelOf, onStep, keys }: StepsProps) {
 
 const PANE_TOP = "flex min-h-10 flex-none items-end gap-x-1 bg-paper pl-[14px]"
 
-type FocusedProps = { readonly held: HeldTabs; readonly stepOf: (leaf: Leaf, delta: -1 | 1) => Subject | null; readonly onCommand: (order: ShellCommand) => void; readonly keys: KeysSaid }
+type FocusedProps = { readonly held: HeldTabs; readonly stepOf: (leaf: Leaf, delta: -1 | 1) => Subject | null; readonly onCommand: (order: ShellCommand) => void; readonly printed: (delta: -1 | 1) => string | null }
 
-export function FocusedSteps({ held, stepOf, onCommand, keys }: FocusedProps) {
-  return <PaneSteps stepTo={(delta) => stepOf(focusedLeaf(held.tabs.workspace), delta)} labelOf={held.tabs.labelOf} onStep={(delta) => onCommand({ kind: "history", delta })} keys={keys} />
+export function FocusedSteps({ held, stepOf, onCommand, printed }: FocusedProps) {
+  return <PaneSteps stepTo={(delta) => stepOf(focusedLeaf(held.tabs.workspace), delta)} labelOf={held.tabs.labelOf} onStep={(delta) => onCommand({ kind: "history", delta })} printed={printed} />
 }
 
 function StepsAbove({ held, stepOf, onCommand, steps }: ShellProps) {
   if (steps === "in the bar") return null
   return (
     <div data-pane-top="" className={cx(PANE_TOP, OVER_THE_GAP_UNDER_THE_TABS)}>
-      <FocusedSteps held={held} stepOf={stepOf} onCommand={onCommand} keys="with the key" />
+      <FocusedSteps held={held} stepOf={stepOf} onCommand={onCommand} printed={KEYED_STEPS} />
     </div>
   )
 }
@@ -299,7 +286,7 @@ function Pane(props: PaneProps) {
             change((workspace) => focusedOn(workspace, leaf.id))
             onCommand({ kind: "history", delta })
           }}
-          keys="with the key"
+          printed={KEYED_STEPS}
         />
         {hasStrip ? (
           <div

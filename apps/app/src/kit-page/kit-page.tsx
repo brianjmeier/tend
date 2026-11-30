@@ -16,7 +16,7 @@ import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
 import { BuildId, LadderName, PageId, ProgramName, TendyId, ToolkitId, type DaemonReport, type Subject } from "../../../../packages/protocol/src/index"
 import type { PageBook, PageShown } from "../pages/book"
-import { PaneSteps } from "../shell/shell"
+import { PaneSteps, UNKEYED_STEPS } from "../shell/shell"
 import { IN_THE_BOX } from "./box"
 import type { FoldersOn } from "../kit/folder-picker"
 import type { RoutesOffered } from "../descriptions/parts/routefield/routefield"
@@ -99,7 +99,7 @@ export const KIT_SEATS: Seats = {
   ),
   toast: () => null,
   theme: () => <PressButton look="plain" glyph="moon" word="Dark" disabled={true} onPress={() => {}} />,
-  steps: () => <PaneSteps stepTo={KIT_STEP} labelOf={(tab) => (tab.kind === "home" ? "Home" : "The kit")} onStep={() => {}} keys="without a key" />,
+  steps: () => <PaneSteps stepTo={KIT_STEP} labelOf={(tab) => (tab.kind === "home" ? "Home" : "The kit")} onStep={() => {}} printed={UNKEYED_STEPS} />,
 }
 
 const KIT_FOLDERS: FoldersOn = {

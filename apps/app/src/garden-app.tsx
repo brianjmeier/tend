@@ -77,7 +77,7 @@ import { useNow } from "./use-now"
 import { usePaletteHistory } from "./palette/use-palette-history"
 import { useArchivedWhileOpen } from "./archive/use-archived-while-open"
 import { besideFocused, closedIn, focusedAt, focusedLeaf, HOME, leaves as panesOf, sameTab, split, tabKey, tabsOf, steppedFrom, tabStepped, walked, type BehindTheStart, type Leaf, type PaneId } from "./shell/layout"
-import { FocusedSteps, GardenShell, NARROW_WORDS, roomOf, SAFE_EDGES, type StepsPlace } from "./shell/shell"
+import { FocusedSteps, GardenShell, UNKEYED_STEPS, NARROW_WORDS, roomOf, SAFE_EDGES, type StepsPlace } from "./shell/shell"
 import { useLeaving, type Archiving } from "./shell/leaving"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
@@ -327,7 +327,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     beside: NOTHING_BESIDE,
     outlet: SEATS_NOTHING,
     theme: () => <ThemePress appearance={appearance} onRefused={setRefusal} />,
-    steps: () => (steps === "in the bar" ? <FocusedSteps held={tabs} stepOf={stepOf} onCommand={(order) => command(order, null)} keys="without a key" /> : null),
+    steps: () => (steps === "in the bar" ? <FocusedSteps held={tabs} stepOf={stepOf} onCommand={(order) => command(order, null)} printed={UNKEYED_STEPS} /> : null),
     toast: () => (
       <>
         <RefusalStrip notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOf(toast.undo)} onGone={() => setNotice(null)} />
