@@ -43,8 +43,8 @@ import { placeholderOf } from "../composer/placeholder"
 import { NO_PRINT_LINE, printLineOf, type PrintLine } from "../composer/print-line"
 import type { Notice } from "../kit/refusal"
 import { FileChip } from "../kit/file-chip"
-import { Icon } from "../kit/icons"
-import { Press } from "../kit/primitives"
+import { cx, Icon } from "../kit/icons"
+import { FOCUS_RING, Press } from "../kit/primitives"
 import { useTimers } from "../kit/timers"
 import { OPENS_ON_ROUTE, RoutePicker, type PickerOpens, type Picks, type RouteChoice } from "../kit/route-picker"
 import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf } from "../outcome"
@@ -57,6 +57,7 @@ import { WholesContext, type Wholes } from "../transcript/wholes"
 import { NotesContext, type DiffNote, type Notes } from "../transcript/diff"
 import { PlacesContext } from "../transcript/places"
 import { usePlaces } from "../comments/aim"
+import { useCardsBeside } from "../transcript/cards"
 import { ANSWER_FIRST, noted, notesIntoDraft, ReviewNotes, withoutNote } from "./notes"
 import type { Caption } from "../transcript/turns"
 import type { ViewerClock } from "../transcript/turn-time"
@@ -724,6 +725,16 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     return true
   })
   const { isDraggingFiles, dropHandlers } = useFileDrop(offers.attachFiles ? attach : () => {})
+  const cards = useCardsBeside()
+  const goToAsk = (ask: (typeof asks)[number]): void => {
+    if (cards !== null) return cards.goAsk(ask.ask)
+    const root = surface.current?.closest('[role="tabpanel"]') ?? document
+    const card = root.querySelector<HTMLElement>(`[data-ask="${ask.key}"]`)
+    if (card === null) return
+    card.tabIndex = -1
+    card.scrollIntoView?.({ block: "nearest" })
+    card.focus({ preventScroll: true })
+  }
   const tendyRefs = useMemo(() => tendyRefsOf(data.tendies, (opened) => void onAct({ kind: "open", subject: { kind: "tendy", tendy: opened } })), [data.tendies, onAct])
   const here = data.machines.some((one) => one.kind === "here" && one.machine === tendy.machine)
   const away = useMachineAway(data.machines, tendy.machine)
@@ -760,13 +771,31 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
         </div>
         <div className="row-span-2 grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid px-5" data-composer-column="">
           <div className="mx-auto min-h-0 w-full max-w-[800px] overflow-y-auto">
-            {asks.length === 0 || asked === "left to the garden" ? null : (
+            {asks.length > 0 && asked === "left to the garden" ? (
+              <div data-conversation-ask-links="" className="flex min-w-0 flex-col gap-1.5 pt-2">
+                {asks.map((ask) => (
+                  <button
+                    key={ask.key}
+                    type="button"
+                    data-ask-link={ask.key}
+                    className={cx("flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-press border-0 bg-waits-wash px-2.5 py-1.5 text-left text-ui font-medium text-waits-text hover:bg-hover", FOCUS_RING)}
+                    onClick={() => goToAsk(ask)}
+                  >
+                    <span className="mt-[2px] flex-none">
+                      <Icon name="arrow_ur" size={14} />
+                    </span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{ask.title}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {asks.length > 0 && asked === "shown" ? (
               <div data-conversation-asks="" className="min-h-0 divide-y divide-line overflow-y-auto pt-2">
                 {asks.map((ask) => (
                   <AskCard key={ask.key} ask={ask} onAct={onAct} opens={false} />
                 ))}
               </div>
-            )}
+            ) : null}
             {unheld.length > 0 ? <SaysWaiting count={unheld.length} machine={unheld[0]!.machine} /> : null}
             {working || queued.length > 0 ? (
               <div className="pt-2 @container">

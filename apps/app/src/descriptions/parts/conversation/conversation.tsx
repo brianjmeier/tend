@@ -3,7 +3,7 @@ import { CARDS, HoldsContext, type Holds } from "../../canvas-holds"
 import { cardsOn, OutlinedContext } from "../../outlined"
 
 import { Conversation } from "../../../../../../packages/kit/src/parts/conversation/conversation"
-import type { TendyId } from "../../../../../../packages/protocol/src/index"
+import type { AskId, TendyId } from "../../../../../../packages/protocol/src/index"
 import type { Board } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
 import { clamp, type Size } from "../../../kit/measure"
@@ -356,10 +356,25 @@ function Canvas({ tendy, held, covers, crowds, uncover, over }: { readonly tendy
     setFocused(region)
     element.addEventListener("blur", () => setFocused((was) => (was === region ? null : was)), { once: true })
   }
+  const goToAsk = (ask: AskId, from: Camera): void => {
+    const found = measured.asks.find((one) => one.region === ask)
+    const element = world.current === null ? null : world.current.querySelector<HTMLElement>(`[data-ask="${ask}"]`) ?? world.current.querySelector<HTMLElement>("[data-asks]")
+    const card = element === null ? null : element.closest<HTMLElement>("[data-card]")
+    if (element === null) return
+    element.tabIndex = -1
+    element.focus({ preventScroll: true })
+    const box = found?.box ?? (card === null || world.current === null ? null : scroll.box(card, world.current))
+    if (box !== null) moveTo(broughtIn(box, from, open))
+    if (card?.dataset.card === undefined) return
+    const region = card.dataset.card
+    setFocused(region)
+    element.addEventListener("blur", () => setFocused((was) => (was === region ? null : was)), { once: true })
+  }
   const beside: CardsBeside = {
     nameOf: (region) => (measured.cards.some((card) => card.region === region) ? nameOn(board, region, named) : null),
     light: setLit,
     go: (region) => goTo(region, camera),
+    goAsk: (ask) => goToAsk(ask, camera),
   }
   const wished = useSyncExternalStore(shows.watch, () => shows.wanted(tendy))
   useLayoutEffect(() => {

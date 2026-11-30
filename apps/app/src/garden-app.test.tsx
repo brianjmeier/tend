@@ -4082,7 +4082,7 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     const card = main().querySelector<HTMLElement>('[data-ask="ask-moss"]')!
     expect(document.activeElement).toBe(card)
     await act(async () => {
-      fireEvent.click(within(card).getByRole("button", { name: "B · Per plan" }))
+      fireEvent.click(within(card).getByRole("radio", { name: /^B Per plan/ }))
       await frame()
     })
     expect(callsTo(client, "asks.answer")).toEqual([{ ask: asked.id, version: asked.version, replies: [{ kind: "picked", labels: ["Per plan"] }] }])
