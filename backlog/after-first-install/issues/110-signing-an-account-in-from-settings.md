@@ -1,0 +1,18 @@
+ID: AFTER-110
+Status: todo
+Type: bug
+Created: 2026-11-30
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# Signing an account in from Settings
+
+**Why**: 30 Nov, showing the accounts on his other machine, both "signed out" with no press: "I should be able to sign in from here...on the old settings before gardens we had that feature. Look for it." The old app had it: a sign-in started from the account's row, for any program, on any linked machine. Main has only add, remove and schedule, so today he must type a command on that machine.
+
+**What**: Every signed-out account row, on this machine or a linked one, has a "Sign in" press. It starts that program's own sign-in for that account where the account lives and shows the page to open and the code to type or give back. The row says where the sign-in stands, lets him start over, and reads signed in when done. The person's press only; Tend never sees or keeps a password and writes nothing of the exchange down. One interface with an adapter per program.
+
+**How it is proved**: Against a stand-in program that prints what a real one prints, through the procedure and through the page: begin, a refused code, a taken code, start over, the program gone mid-way, the other machine not answering. Looked at in each state, wide and narrow. Not proved by tests: a real sign-in, which is his after the install.
+
+**Ref**: FD-R246. Old code on `backup/main-before-gardens`: `packages/renderer/src/shell/AccountSettings.tsx`, `apps/daemon/src/conversations/agent-accounts.ts`, `apps/daemon/src/agents/pi-sign-in.ts`.
+
+## Comments
