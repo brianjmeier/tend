@@ -5,7 +5,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, s
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { BuildId, isRecord, type MoveChoice, howSaid, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
+import { BuildId, isRecord, type MoveChoice, howSaid, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting, type Skill } from "../../../packages/protocol/src/index"
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
