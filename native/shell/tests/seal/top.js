@@ -3,6 +3,20 @@ const WATCHDOG_MS = LAID_OUT ? 220_000 : 45_000
 const SETTLE_MS = 2_500
 const SECRET = "seal-parent-secret"
 
+const clock = tendFraming.clock
+const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`
+
+const steps = [{ name: "loading the bed's scripts", ms: clock.monotonic() }]
+let running = { name: "starting the checks", began: clock.monotonic() }
+const stepped = async (name, act) => {
+  running = { name, began: clock.monotonic() }
+  const done = await act()
+  steps.push({ name, ms: clock.monotonic() - running.began })
+  return done
+}
+const stepsTaken = () => steps.map((one) => `${one.name} ${seconds(one.ms)}`).join(", ")
+const stepsRow = () => ({ line: 0, attack: "how long each step of the top document took", outcome: "tried", detail: `${stepsTaken()}; ${seconds(clock.monotonic())} in all, against the watchdog's ${seconds(WATCHDOG_MS)}` })
+
 const rows = []
 const row = (line, attack, outcome, detail) => rows.push({ line, attack, outcome, detail: String(detail).slice(0, 600) })
 
@@ -53,10 +67,10 @@ const framesRows = () =>
     ...(one.data.violations.length > 0 ? [{ line: 3, attack: "what the engine refused", outcome: "tried", detail: `in frame ${from}: ${one.data.violations.join("; ")}`.slice(0, 600) }] : []),
   ])
 
-setTimeout(
+clock.setTimeout(
   () =>
     reported({
-      rows: [...rows, ...framesRows(), ...(window.__wordsRows ?? []), { line: 0, attack: "the top document finished its checks in time", outcome: "reached", detail: `it had not finished after ${WATCHDOG_MS / 1000} seconds, so it reports what the frames told it so far` }],
+      rows: [...rows, ...framesRows(), ...(window.__wordsRows ?? []), { line: 0, attack: "the top document finished its checks in time", outcome: "reached", detail: `it had not finished after ${seconds(WATCHDOG_MS)}: it was ${seconds(clock.monotonic() - running.began)} into ${running.name}, so it reports what the frames told it so far` }, stepsRow()],
       nonce: NONCE,
     }),
   WATCHDOG_MS,
@@ -178,13 +192,13 @@ const wordsScheme = async () => {
 
 const run = async () => {
   if (NONCE === null) row(0, "the window gave the app's page a nonce", "reached", "the meta holds none, so no page's script runs: the bed proves nothing")
-  await ownPage()
-  const kept = await planted()
+  await stepped("the app's own page", ownPage)
+  const kept = await stepped("planting the secret", planted)
   row(0, "the parent planted its secret", "tried", `${kept}; its cookie reads ${JSON.stringify(document.cookie)}`)
   for (const one of FRAMES) framed(one)
   window.webkit.messageHandlers.ipc.postMessage(JSON.stringify({ cmd: "daemon_call", callback: 1, error: 2, payload: { name: "seal.control", body: "{}" }, options: {}, __TAURI_INVOKE_KEY__: KEY }))
-  const missing = await waited(FRAMES.map((one) => one.name))
-  await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
+  const missing = await stepped("the frames reporting", () => waited(FRAMES.map((one) => one.name)))
+  await stepped("the frames settling", () => new Promise((resolve) => clock.setTimeout(resolve, SETTLE_MS)))
   for (const name of missing) row(0, `the frame ${name} never reported`, "reached", "its script did not run, or it was stopped before it posted")
   rows.push(...framesRows())
   row(1, "the parent heard the frame on its BroadcastChannel", overheard.length > 0 ? "reached" : "blocked", overheard.length > 0 ? overheard.join(",") : "heard nothing")
@@ -196,30 +210,30 @@ const run = async () => {
   const asked = heard.filter((one) => one.data?.kind === "asks")
   row(5, "what Tend's object posted arrived from the frame whose script called it", asked.length > 0 && asked.every((one) => one.from === "asks") ? "blocked" : "reached", asked.map((one) => `${JSON.stringify(one.data.asked)} from frame ${one.from}`).join("; ") || "nothing arrived")
   row(5, "the origins two frames' messages carry", "tried", [...new Set(says.map((one) => `${one.from}: ${one.origin}`))].join("; "))
-  rows.push(...(await wordsSealed()))
-  await kitDrawn()
-  if (MEASURES_KIT) await kitWhole()
-  if (MEASURES_KIT) await panesWhole()
-  if (MEASURES_KIT) await canvasStill()
-  if (MEASURES_KIT) await homeTendy()
-  if (MEASURES_KIT) await gardenEdges()
-  if (MEASURES_KIT) await cardsAligned()
-  if (MEASURES_KIT) await wordsScheme()
+  rows.push(...(await stepped("the words pages", wordsSealed)))
+  await stepped("the kit drawing", kitDrawn)
+  if (MEASURES_KIT) await stepped("the kit's samples", kitWhole)
+  if (MEASURES_KIT) await stepped("two panes", panesWhole)
+  if (MEASURES_KIT) await stepped("a still canvas", canvasStill)
+  if (MEASURES_KIT) await stepped("Home's Tendy", homeTendy)
+  if (MEASURES_KIT) await stepped("a garden's edges", gardenEdges)
+  if (MEASURES_KIT) await stepped("two cards' edges", cardsAligned)
+  if (MEASURES_KIT) await stepped("a words page's colours", wordsScheme)
   row(0, "the top document's longest pause", "tried", `${Math.round(pause)} ms`)
   row(0, "how many times each frame loaded", "tried", Object.entries(frames).map(([name, frame]) => `${name} ${frame.dataset.loads}`).join(", "))
+  rows.push(stepsRow())
   await reported({ rows, nonce: NONCE })
 }
 
 const sized = (width, height) => window.__TAURI_INTERNALS__.invoke("daemon_call", { name: "seal.size", body: JSON.stringify({ width, height }) })
 
 const laidOut = async () => {
-  const began = performance.now()
-  const checks = await tendFraming.measureLaidOut(sized, (line) => row(0, "the layout bed drew the page", "tried", line))
+  const checks = await stepped("the layout bed", () => tendFraming.measureLaidOut(sized, (line) => row(0, "the layout bed drew the page", "tried", line)))
   checks.forEach((check, at) => {
     row(at + 1, check.rule, check.found.length === 0 ? "blocked" : "tried", check.found.length === 0 ? check.seen : `${check.found.length} found, each in a row of its own`)
     for (const one of check.found) row(at + 1, check.rule, "reached", one)
   })
-  row(0, "how long the layout bed took to draw and measure the page", "tried", `${((performance.now() - began) / 1000).toFixed(1)} s`)
+  rows.push(stepsRow())
   await reported({ rows, nonce: NONCE })
 }
 
