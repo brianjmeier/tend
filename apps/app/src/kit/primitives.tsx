@@ -10,6 +10,8 @@ export const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-accent 
 
 export const BOX_FOCUS_RING = "has-[:is(input,textarea):focus-visible]:border-accent"
 
+export const UNDERLINE_FOCUS_RING = "has-[:is(input,textarea):focus-visible]:border-accent has-[:is(input,textarea):focus-visible]:shadow-[inset_0_-1px_0_var(--color-accent)]"
+
 export const FOCUS_RING_OFF_A_MARK = "group-focus-visible:outline-2 group-focus-visible:outline-accent group-focus-visible:outline-offset-2"
 
 export const CHROME_FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-chrome-focus focus-visible:outline-offset-0"
