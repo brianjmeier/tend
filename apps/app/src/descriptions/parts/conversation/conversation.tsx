@@ -433,7 +433,7 @@ function Canvas({ tendy, held, covers, crowds, uncover, over }: { readonly tendy
       if (world.current !== null) moveTo(broughtIn(scroll.box(card, world.current), camera, open))
     },
     makeRoom: (needed) => {
-      if (phone && crowds && needed.height > open.height - 2 * MARGIN_PX) uncover(pane)
+      if (phone && crowds && !covering && needed.height > open.height - 2 * MARGIN_PX) uncover(pane)
     },
     land: () => ground.current?.focus({ preventScroll: true }),
   }

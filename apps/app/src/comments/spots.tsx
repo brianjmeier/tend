@@ -54,7 +54,11 @@ function SpotBox({ at, pin, opener, drawing, room, children }: { readonly at: { 
   const card = useCardSeat()
   const [own, setOwn] = useState<HTMLDivElement | null>(null)
   const size = useSizeOf(own, scroll.size)
+  const style = seat === null || seat.layer === null ? null : seat.besideOf(drawing, at, pin, size, card === null ? null : card.bar)
   const roomy = size.height > 0
+  useLayoutEffect(() => {
+    if (style === null) seat?.makeRoom(scroll.box(drawing, drawing))
+  }, [])
   useLayoutEffect(() => {
     if (roomy) seat?.makeRoom(size)
   }, [roomy])
@@ -89,7 +93,6 @@ function SpotBox({ at, pin, opener, drawing, room, children }: { readonly at: { 
       </div>
     )
   }
-  const style = seat.layer === null ? null : seat.besideOf(drawing, at, pin, size, card === null ? null : card.bar)
   if (style === null || seat.layer === null) return null
   return createPortal(
     <div className="pointer-events-auto absolute flex flex-col" style={style}>
