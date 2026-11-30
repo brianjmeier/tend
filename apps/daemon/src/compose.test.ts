@@ -6910,7 +6910,7 @@ export default defineRole({
   test("a Tendy that takes another role by its own call stops looking as the old role's listener, every 60 s, and looks as the new role's alone, every 45 s", async () => {
     const code = await watchCode()
     await cp(TENDY_TOOL, `${code}/toolkits/tendy.ts`)
-    await cp(GARDEN_TOOL, `${code}/toolkits/garden.ts`)
+    await cp(GARDEN_TOOL, `${code}/toolkits/garden`, { recursive: true })
     const taking = (id: string, listens: string): string => roleOf(id, listens).replace(`tools: ["seen.mark"]`, `tools: ["seen.mark", "tendy.takeRole"]`)
     await writeFile(`${code}/roles/watcher.ts`, taking("watcher", WATCH))
     await writeFile(`${code}/roles/minder.ts`, taking("minder", WATCH.replace(`id: "watch", every: 60000`, `id: "mind", every: 45000`)))
@@ -7129,7 +7129,7 @@ export default defineRole({
     await writeFile(`${code}/roles/idler.ts`, roleOf("idler", [], IDLE))
     await writeFile(`${code}/roles/drummer.ts`, roleOf("drummer", ["mark.here"], "[]"))
     await cp(TENDY_TOOL, `${code}/toolkits/tendy.ts`)
-    await cp(GARDEN_TOOL, `${code}/toolkits/garden.ts`)
+    await cp(GARDEN_TOOL, `${code}/toolkits/garden`, { recursive: true })
     await writeFile(`${code}/roles/lister.ts`, roleOf("lister", ["tendy.listen", "tendy.listeners"], "[]"))
     return code
   }
@@ -7336,14 +7336,14 @@ export default defineRole({
 })
 
 const TENDY_TOOL = resolve(import.meta.dir, "../../../toolkits/tendy/index.ts")
-const GARDEN_TOOL = resolve(import.meta.dir, "../../../toolkits/garden/index.ts")
+const GARDEN_TOOL = resolve(import.meta.dir, "../../../toolkits/garden")
 
 describe("work is not handed to a role, through the daemon's socket", () => {
   test("tendy.handOff from a Builder is refused as any tool no toolkit has", async () => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     await cp(TENDY_TOOL, `${code}/toolkits/tendy.ts`)
-    await cp(GARDEN_TOOL, `${code}/toolkits/garden.ts`)
+    await cp(GARDEN_TOOL, `${code}/toolkits/garden`, { recursive: true })
     const daemon = await askingOn(code, await scratch())
     await startUnder(daemon, "builder", await homeOf(daemon))
     const asked = async (call: string): Promise<Json> => (await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call, input: { role: "fixer", title: "Fix the shelf", brief: "The jam lid is loose." } })).body
@@ -7371,7 +7371,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     await cp(TENDY_TOOL, `${code}/toolkits/tendy.ts`)
-    await cp(GARDEN_TOOL, `${code}/toolkits/garden.ts`)
+    await cp(GARDEN_TOOL, `${code}/toolkits/garden`, { recursive: true })
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
     await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, PICKS))
     return code
@@ -7493,7 +7493,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     await cp(TENDY_TOOL, `${code}/toolkits/tendy.ts`)
-    await cp(GARDEN_TOOL, `${code}/toolkits/garden.ts`)
+    await cp(GARDEN_TOOL, `${code}/toolkits/garden`, { recursive: true })
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
     await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, `"shelf.put", "tendy.takeRole", "tendy.listen"]`))
     return code
@@ -7638,7 +7638,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     await cp(TENDY_TOOL, `${code}/toolkits/tendy.ts`)
-    await cp(GARDEN_TOOL, `${code}/toolkits/garden.ts`)
+    await cp(GARDEN_TOOL, `${code}/toolkits/garden`, { recursive: true })
     await cp(MESSAGES, `${code}/toolkits/messages.ts`)
     const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
     await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put"]`, PICKS))
