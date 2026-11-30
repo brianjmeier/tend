@@ -45,8 +45,8 @@ describe("the shell's keys", () => {
     expect([shellCommandOf(cmd("n"), DIALOG), shellCommandOf(press("n", { altKey: true }), PAGE)]).toEqual([null, null])
   })
 
-  test("⌘T opens a tab on Home, from a text box too, but not from inside a dialog; ⌥T is no chord", () => {
-    expect([shellCommandOf(cmd("t"), PAGE), shellCommandOf(cmd("t"), TEXT)].map((order) => JSON.stringify(order))).toEqual(['{"kind":"new-tab"}', '{"kind":"new-tab"}'])
+  test("⌘T shows Home in a tab, from a text box too, but not from inside a dialog; ⌥T is no chord", () => {
+    expect([shellCommandOf(cmd("t"), PAGE), shellCommandOf(cmd("t"), TEXT), KEY_ROWS.find((row) => row.keys.printed === "⌘T")?.words]).toEqual([{ kind: "new-tab" }, { kind: "new-tab" }, "Show Home in a tab"])
     expect([shellCommandOf(cmd("t"), DIALOG), shellCommandOf(press("t", { altKey: true }), PAGE)]).toEqual([null, null])
   })
 
