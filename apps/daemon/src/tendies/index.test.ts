@@ -3791,7 +3791,7 @@ describe("a turn cut off by a restart", () => {
     await until(() => (turnOf(b, tendy) as { kind: string }).kind === "resting")
     const after = turnOf(b, tendy)
     await b.stop()
-    expect([before, during, after]).toEqual([{ kind: "resting" }, { kind: "running", since: new Date(FAKE_START + 5_000).toISOString() }, { kind: "resting" }])
+    expect([before, during, after]).toEqual([{ kind: "resting", since: new Date(FAKE_START).toISOString() }, { kind: "running", since: new Date(FAKE_START + 5_000).toISOString() }, { kind: "resting", since: new Date(FAKE_START + 5_000).toISOString() }])
   })
 
   test("a stop by a hand clears it at once, while the stopped turn is still winding down, so a restart then does not carry it on", async () => {
@@ -3805,7 +3805,7 @@ describe("a turn cut off by a restart", () => {
     const again = await bench(fake)
     const later = [again.roster.cut(), await again.roster.revive(tendy)]
     await again.stop()
-    expect(seen).toEqual([{ kind: "resting" }, "working"])
+    expect(seen).toEqual([{ kind: "resting", since: new Date(FAKE_START).toISOString() }, "working"])
     expect(later).toEqual([[], { kind: "untouched" }])
   })
 

@@ -19,6 +19,7 @@ import {
   standingShown,
   tidiedStanding,
   filledSince,
+  isRecord,
   type Standing,
   nameRefusal,
   tidiedName,
@@ -207,9 +208,7 @@ type Routes = { readonly home: Route; readonly on: Route }
 
 type Held = { readonly token: string; readonly program: ProgramName }
 
-type Turn = { readonly kind: "resting" } | { readonly kind: "running"; readonly since: At }
-
-const RESTING: Turn = { kind: "resting" }
+type Turn = { readonly kind: "resting"; readonly since: At } | { readonly kind: "running"; readonly since: At }
 
 export const CONTINUE_WORDS = "Continue the interrupted work."
 
@@ -321,7 +320,7 @@ const kept: Decoder<Kept> = filledSince({ standing: NO_STANDING }, union<Kept>({
     routes: nullable(routes),
     worktree: nullable(text),
     helping: nullable(ToolkitId),
-    turn: union<Turn>({ resting: {}, running: { since: atCodec } }),
+    turn: union<Turn>({ resting: { since: atCodec }, running: { since: atCodec } }),
     turns: whole,
     interrupted: flag,
     result: nullable(tendyResult),
@@ -350,6 +349,11 @@ const kept: Decoder<Kept> = filledSince({ standing: NO_STANDING }, union<Kept>({
 }))
 
 const index = struct<Index>({ ids: list(TendyId) })
+
+const restingSince = (value: Json | null): Json | null => {
+  if (!isRecord(value) || !isRecord(value.turn) || Object.hasOwn(value.turn, "since")) return value
+  return { ...value, turn: { ...value.turn, since: value.startedAt } } as Json
+}
 
 const ROSTER = "roster"
 const INDEX = partKey([ROSTER, "index"])
@@ -423,7 +427,7 @@ const found = (writer: Writer): Found => {
   if (indexed.kind === "refused") return indexed
   const records: Kept[] = []
   for (const id of indexed.value.ids) {
-    const record = readPart(doc.part(keyOf(id)), kept, `the record of the Tendy ${id}, which the roster's index names,`)
+    const record = readPart(restingSince(doc.part(keyOf(id))), kept, `the record of the Tendy ${id}, which the roster's index names,`)
     if (record.kind === "refused") return record
     if (record.value.id !== id) return { kind: "refused", why: `the record kept for the Tendy ${id} names ${record.value.id}` }
     records.push(record.value)
@@ -477,6 +481,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const { world, writer, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, starts, waiting, held, dismissAsks, repinned } = options
   const elsewhere = (): readonly RosterEntry[] => options.elsewhere().filter((one) => find(one.id) === null)
   const at = (): At => nowAt(world.clock)
+  const resting = (): Turn => ({ kind: "resting", since: at() })
   const records = new Map<TendyId, Kept>(first.map((record) => [record.id, record]))
   const order: TendyId[] = first.map((record) => record.id)
   const launching = new Map<TendyId, Live>()
@@ -687,7 +692,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       routes: { home: spawn.route, on: spawn.route },
       worktree: null,
       helping: asked.helping,
-      turn: RESTING,
+      turn: resting(),
       turns: 0,
       interrupted: false,
       result: null,
@@ -874,7 +879,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       routes: null,
       worktree: null,
       helping: null,
-      turn: RESTING,
+      turn: resting(),
       turns: 0,
       interrupted: false,
       result: null,
@@ -1157,7 +1162,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const checkout = await checkedOut(record, place, notRestored(record))
     if (checkout.kind === "refused") return checkout
     const { kind: _kept, why: _why, ...was } = life
-    const back: Live = { kind: "live", id: record.id, name: record.name, role: record.role, parent: placed.parent, startedAt: record.startedAt, ...was, routes: { home: spawn.route, on: spawn.route }, worktree: checkout.at, turn: RESTING, turns: record.turns, interrupted: false, result: record.result, proposedName: record.proposedName, standing: record.standing }
+    const back: Live = { kind: "live", id: record.id, name: record.name, role: record.role, parent: placed.parent, startedAt: record.startedAt, ...was, routes: { home: spawn.route, on: spawn.route }, worktree: checkout.at, turn: resting(), turns: record.turns, interrupted: false, result: record.result, proposedName: record.proposedName, standing: record.standing }
     try {
       await write(back)
     } catch (error) {
@@ -1715,11 +1720,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
         const since = at()
         inOrder(() => keep(tendy, (was) => ({ ...was, turn: { kind: "running", since }, interrupted: false })))
       }
-      if (event.kind === "ended" && event.of === "work") inOrder(() => keep(tendy, (was) => ({ ...was, turn: RESTING, turns: was.turns + 1 })))
+      if (event.kind === "ended" && event.of === "work") inOrder(() => keep(tendy, (was) => ({ ...was, turn: resting(), turns: was.turns + 1 })))
       if (event.kind === "ended" && event.of === "work") inOrder(async () => waitForForks(tendy))
-      if (event.kind === "ended" && event.of === "compaction") inOrder(() => keep(tendy, (was) => (was.turn.kind === "resting" ? was : { ...was, turn: RESTING })))
+      if (event.kind === "ended" && event.of === "compaction") inOrder(() => keep(tendy, (was) => (was.turn.kind === "resting" ? was : { ...was, turn: resting() })))
       if (event.kind === "interrupted") inOrder(() => keep(tendy, (was) => (was.interrupted ? was : { ...was, interrupted: true })))
-      if (event.kind === "stopped") inOrder(() => keep(tendy, (was) => (was.turn.kind === "resting" ? was : { ...was, turn: RESTING })))
+      if (event.kind === "stopped") inOrder(() => keep(tendy, (was) => (was.turn.kind === "resting" ? was : { ...was, turn: resting() })))
     }
     await following
   }
@@ -1795,7 +1800,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const tendyOf = (entry: Live): Tendy => {
     const { result: _result, turns: _turns, ...shown } = line(entry)
-    return { ...shown, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: entry.startedAt, ...boardShown(entry), holds: options.holds(rosterEntry(entry)) }
+    return { ...shown, line: conversations.said(entry.id), standing: entry.standing, startedAt: entry.startedAt, activeAt: shown.state.kind === "waitingOnYou" ? shown.state.since : entry.turn.since, ...boardShown(entry), holds: options.holds(rosterEntry(entry)) }
   }
 
   const leaveResult = async (tendy: TendyId, outcome: string, words: string): Promise<Answer> => {

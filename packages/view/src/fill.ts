@@ -266,7 +266,7 @@ const capital = (words: string): string => words.charAt(0).toUpperCase() + words
 
 export const stateWordsOf = (tendy: Tendy, now: number): { readonly word: string; readonly age: readonly string[] } => {
   const face = faceOf(tendy.state)
-  return { word: capital(face.word), age: face.dot === "stall" ? [] : [ageOf(tendy.startedAt, now)] }
+  return { word: capital(face.word), age: face.dot === "stall" ? [] : [ageOf(tendy.activeAt, now)] }
 }
 
 export const listWaits = (list: ListView): number => list.items.filter((item) => item.tone === "waits").length
