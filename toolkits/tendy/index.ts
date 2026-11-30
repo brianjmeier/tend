@@ -1,13 +1,4 @@
-import { defineToolkit, done, doneAll, words, type Answer, type Tend } from "tend"
-
-const AUTOMATIONS_OFF = "Automations are off in this garden, so this listener does not look until the person turns them on in the garden's settings."
-
-const automationsOff = (tend: Tend): boolean => {
-  const automations = tend.setting("automations", words(["off", "on"]))
-  return automations.kind === "value" && automations.value === "off"
-}
-
-const listened = (tend: Tend, answer: Answer): Answer => (answer.kind === "done" && automationsOff(tend) ? doneAll({ ...answer.done, automations: AUTOMATIONS_OFF }) : answer)
+import { defineToolkit, done } from "tend"
 
 export default defineToolkit({
   id: "tendy",
@@ -49,7 +40,7 @@ export default defineToolkit({
       says: "Adds a listener as you, so something outside your conversation wakes you instead of you waiting in a turn. Every `every` milliseconds (1000 at least) it runs `when`, the source of a function `async (tend) => …`; while that answers anything but null or false it runs `then`, `async (tend, seen) => …`, with what it answered. Inside both, tend holds caller, call(name, input) for any call your role picks, mail(caller.who.tendy, body) to wake yourself, and store.get, put, remove and keys over a store of your own. It is yours alone, lasts until you remove it, replaces the one with the same id, and you hold 16 at most.",
       input: { id: "string", every: "number", when: "string", then: "string" },
       onlyReads: false,
-      call: async (tend, input) => listened(tend, await tend.listen({ id: input.id, every: input.every, when: input.when, then: input.then })),
+      call: async (tend, input) => tend.listen({ id: input.id, every: input.every, when: input.when, then: input.then }),
     },
     unlisten: {
       says: "Removes one of your listeners, by its id.",

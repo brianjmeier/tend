@@ -979,7 +979,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       sources.set(key, { by: who.tendy, listener })
       since.set(`source:${key}`, now())
       lastLook.delete(`source:${key}`)
-      return done("listening", listener.id)
+      return automationsIn(tend.caller.garden) === "on" ? done("listening", listener.id) : doneAll({ kept: listener.id, looks: "not until the person turns automations on in this garden's settings" })
     },
     unlisten: async (tend, listener) => {
       const own = ownSources(tend.caller.who)
