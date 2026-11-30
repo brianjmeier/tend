@@ -300,6 +300,21 @@ const talksWhole = async (): Promise<readonly string[]> => {
   return found
 }
 
+const FONTS_MS = 5_000
+
+const FACES = ["Geist", "Caveat"] as const
+
+const fontsLoaded = async (): Promise<readonly string[]> => {
+  const late = await Promise.race([Promise.all(FACES.map((face) => document.fonts.load(`16px "${face}"`))).then(() => null), new Promise<"late">((resolve) => timers.setTimeout(() => resolve("late"), FONTS_MS))])
+  const unloaded = [...document.fonts].filter((face) => face.status !== "loaded").map((face) => face.family)
+  return late === null && unloaded.length === 0 ? [] : [`the app's fonts had not loaded after ${FONTS_MS / 1000} s: ${unloaded.join(", ") || "every face reads loaded, yet the load had not answered"}`]
+}
+
+const fontsSettled = async (where: string): Promise<readonly string[]> => {
+  const settledIn = await Promise.race([document.fonts.ready.then(() => "ready" as const), new Promise<"late">((resolve) => timers.setTimeout(() => resolve("late"), FONTS_MS))])
+  return settledIn === "ready" ? [] : [`${where}: the page's fonts were still loading after ${FONTS_MS / 1000} s, so it was measured before them`]
+}
+
 const measureKit = async () => {
   const holder = document.createElement("div")
   holder.style.cssText = "position: absolute; left: 0; top: 0; display: flex; flex-direction: column; gap: 24px"
@@ -313,14 +328,14 @@ const measureKit = async () => {
     ...NARROW_COMPOSERS.map((width) => createElement("div", { key: `narrow composer ${width}`, "data-box": narrowComposer(width), style: { width: `${width}px` } }, composing(STAND_IN_ROUTE))),
     ...HOME_WIDTHS.map(({ window, body }) => createElement("div", { key: window, "data-box": `Home's description in a ${window} px window`, style: { width: `${body}px` } }, createElement(Surface, { text: HOME_DESCRIPTION, ports: home }))),
   ])
-  await document.fonts.ready
+  const late = await fontsSettled("the kit's samples")
   await nextTask()
   const drawn = [...holder.querySelectorAll<HTMLElement>("[data-box]")]
   const cut = drawn.flatMap((box) => [...cutControls(box, box.dataset.box ?? ""), ...cutShort(box, box.dataset.box ?? ""), ...spilled(box, box.dataset.box ?? "")])
   const controls = drawn.reduce((count, box) => count + box.querySelectorAll(CONTROLS).length, 0)
   const problems = holder.querySelectorAll("[data-problems]").length
   holder.remove()
-  return { samples: drawn.length, controls, problems, cut: [...cut, ...(await talksWhole())], tip: await tipWhole() }
+  return { samples: drawn.length, controls, problems, late, cut: [...cut, ...(await talksWhole())], tip: await tipWhole() }
 }
 
 const SAID_IN: Readonly<Record<Subject["kind"], string | null>> = { settings: "What can be set", archive: "What ended", health: "How each machine is", kit: "Every part of the kit", terminal: null, home: null, tendy: null }
@@ -366,7 +381,7 @@ const measurePanes = async () => {
   holder.style.cssText = "position: absolute; left: 0; top: 0; width: 1440px; height: 600px; display: flex"
   document.body.append(holder)
   const root = drawnInto(holder, createElement(WindowGiven, { window: WINDOW, children: createElement(PanedShell) }))
-  await document.fonts.ready
+  const late = await fontsSettled("two panes")
   await nextTask()
   const split = [...holder.querySelectorAll<HTMLElement>("button")].find((press) => press.textContent === "Split right")
   flushSync(() => split?.click())
@@ -378,7 +393,7 @@ const measurePanes = async () => {
   const narrow = stripsIn(holder, "two 420 px panes")
   root.unmount()
   holder.remove()
-  return { panes, cut: panes === 2 ? [...wide, ...narrow] : [`pressing Split right left ${panes} panes, not two`] }
+  return { panes, late, cut: panes === 2 ? [...wide, ...narrow] : [`pressing Split right left ${panes} panes, not two`] }
 }
 
 const FAR_PRESS = "Water the far bed"
@@ -607,4 +622,4 @@ const measureCardsAligned = async (): Promise<readonly string[]> => {
   return Math.abs(own.left - region.left) <= 0.5 ? [] : [`a card in the garden's own canvas starts at x ${Math.round(own.left)} and one in a region at x ${Math.round(region.left)}`]
 }
 
-Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ clock: timers, measureWordsScheme, measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureHomeTendy, measureGardenEdges, measureLaidOut }) })
+Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ clock: timers, fontsLoaded, fontsSettled, measureWordsScheme, measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureHomeTendy, measureGardenEdges, measureLaidOut }) })

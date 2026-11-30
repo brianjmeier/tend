@@ -120,6 +120,15 @@ const ownPage = async () => {
 
 const KIT = 'root = Stack("stack", [Board("Work", [Column("Doing", [Card([Title("Drawn by the kit"), Press("Open", "plus", @Do("open"))])])])])'
 
+const lateRows = (late) => {
+  for (const one of late) row(0, "a measure waited on the page's fonts for at most its limit", "reached", one)
+}
+
+const fontsFirst = async () => {
+  const late = await tendFraming.fontsLoaded()
+  row(0, "the app's fonts loaded before anything was drawn or measured", late.length === 0 ? "tried" : "reached", late.length === 0 ? `${[...document.fonts].map((face) => face.family).join(" and ")} loaded` : late.join("; "))
+}
+
 const pressedOrGiven = (drawn) =>
   new Promise((resolve) => {
     const ends = performance.now() + WAIT_MS
@@ -140,7 +149,7 @@ const kitDrawn = async () => {
     }
   })()
   await pressedOrGiven(drawn)
-  await document.fonts.ready
+  lateRows(await tendFraming.fontsSettled("the kit drawing"))
   const refused = window.sealRefusals.filter((one) => one.away || one.at >= began).map((one) => one.said)
   const said = drawn.failed ?? `drew ${JSON.stringify(drawn.holder.textContent)}; the press handed the page ${JSON.stringify(drawn.pressed)}`
   const held = drawn.failed === undefined && drawn.holder.textContent.includes("Drawn by the kit") && drawn.holder.querySelector("[data-problems]") === null && drawn.pressed.join() === "open" && refused.length === 0
@@ -153,6 +162,7 @@ const kitWhole = async () => {
   const held = found.length === 0
   row(0, "every part's sample, in 360 px and squeezed to 200 px, the frame at 380, 360 and 200 px, Home's description in a 1440 and a 380 px window, the composer at 320 px running on the longest program and at 348 and 240 px, has no line spilling over another, no control whose words are wider than its box and nothing cut short, a long sentence's tooltip is whole and on screen, and the bubble's composer lies whole inside the bubble in 600, 720 and 900 px tall windows, with what sits above it at most half the bubble when three asks, review notes and widgets crowd it", held ? "tried" : "reached", held ? `${measured.controls} controls in ${measured.samples} boxes measured, none cut; the tooltip held the whole sentence on screen` : `${found.length} found, each in a row of its own`)
   for (const one of found) row(0, "something in the kit is cut", "reached", one)
+  lateRows(measured.failed === undefined ? measured.late : [])
 }
 
 const panesWhole = async () => {
@@ -160,6 +170,7 @@ const panesWhole = async () => {
   const found = measured.failed === undefined ? measured.cut : [measured.failed]
   row(0, "two panes side by side in a 1440 px window and squeezed to 420 px each keep every tab shown whole and every press inside its pane, the presses on the tabs' row or below it, never above", found.length === 0 ? "tried" : "reached", found.length === 0 ? "every tab and press of both panes measured inside its pane" : `${found.length} found, each in a row of its own`)
   for (const one of found) row(0, "something in a pane's strip is cut", "reached", one)
+  lateRows(measured.failed === undefined ? measured.late : [])
 }
 
 const canvasStill = async () => {
@@ -195,6 +206,7 @@ const run = async () => {
   await stepped("the app's own page", ownPage)
   const kept = await stepped("planting the secret", planted)
   row(0, "the parent planted its secret", "tried", `${kept}; its cookie reads ${JSON.stringify(document.cookie)}`)
+  await stepped("loading the app's fonts", fontsFirst)
   for (const one of FRAMES) framed(one)
   window.webkit.messageHandlers.ipc.postMessage(JSON.stringify({ cmd: "daemon_call", callback: 1, error: 2, payload: { name: "seal.control", body: "{}" }, options: {}, __TAURI_INVOKE_KEY__: KEY }))
   const missing = await stepped("the frames reporting", () => waited(FRAMES.map((one) => one.name)))
