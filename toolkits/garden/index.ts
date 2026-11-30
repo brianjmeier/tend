@@ -54,8 +54,8 @@ const standsWords = (tend: Tend, entry: RosterEntry): string => {
 const youWords = (tend: Tend): Answer => {
   const own = getTendy(tend.roster(), actsFor(tend.caller))
   if (own === null) return refused("denied", "only a Tendy on the roster stands somewhere: you are not one")
-  const works = own.worktree === null ? "You work in a folder of your own, not a worktree of a repository; a Tendy you start works in its own folder, not in yours." : `You work in ${own.worktree}.`
-  return done("about", [`You are ${own.name} (${own.id}), a Tendy wearing the role ${own.role}.`, standsWords(tend, own), `You can start these roles: ${oneOf(tend.startable())}.`, `You run on the machine ${own.machine}.`, works, runsOnWords(own)].join("\n"))
+  const works = own.worktree === null ? "You work in a folder of your own, not a worktree of a repository." : `You work in ${own.worktree}.`
+  return done("about", [`You are ${own.name} (${own.id}), a Tendy wearing the role ${own.role}.`, standsWords(tend, own), `You can start these roles: ${oneOf(tend.startable())}.`, `You run on the machine ${own.machine}.`, works, "A Tendy you start works in a folder of its own, not in yours.", runsOnWords(own)].join("\n"))
 }
 
 const about = (tend: Tend, word: string): Answer => {
