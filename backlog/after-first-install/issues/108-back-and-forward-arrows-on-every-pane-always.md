@@ -1,0 +1,18 @@
+ID: AFTER-108
+Status: todo
+Type: bug
+Created: 2026-11-30
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# Back and forward arrows on every pane, always
+
+**Why**: 30 Nov, using 0.1.22: "another thing I noticed missing...back and forth history arrows. They are not always there like they were before Gardens. Check the old code." The old app drew two arrows leading every pane's tab strip, and in the page header on a phone. Today each pane still keeps its trail and ⌘[ and ⌘] walk it, but nothing was found on main that draws the arrows.
+
+**What**: Every pane shows its two arrows, always, in one place that is the same whatever the pane shows and whether or not its tab strip is drawn, wide, narrow and on the phone. A press does what its key does, through the same code. At an end of the trail the arrow stays, visibly unable. Each tells where it lands and its key.
+
+**How it is proved**: Tests on what is drawn and where a press lands, at a trail's start, middle and end, with a step that skips something gone. Looked at with one tab, several tabs, two panes and at 380 px, light and dark.
+
+**Ref**: FD-R242. Old code: `packages/kit/src/panes.tsx` on `backup/main-before-gardens`.
+
+## Comments
