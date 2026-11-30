@@ -232,7 +232,7 @@ describe("delivery is through the receiver's conversation", () => {
     const program = await home.open(MOSS)
     expect(await home.mail.send(by(FERN), "soft moss", "the shelf is ready", null, ABOUT_NOTHING)).toEqual({ kind: "done", done: { mailed: MOSS.id } as never })
     await settle()
-    expect(program.deliveries().map((delivery) => [delivery.mode, delivery.text])).toEqual([["prompt", `Mail from quiet fern (${FERN.id}):\n\nthe shelf is ready`]])
+    expect(program.deliveries().map((delivery) => [delivery.mode, delivery.text])).toEqual([["prompt", `Mail from quiet fern, another Tendy:\n\nthe shelf is ready`]])
     expect(mailRows(await home.rows(MOSS))).toEqual([{ kind: "mail", from: by(FERN), words: "the shelf is ready", about: { kind: "nothing" } }])
   })
 
@@ -247,7 +247,7 @@ describe("delivery is through the receiver's conversation", () => {
     expect(program.deliveries().map((delivery) => delivery.text)).toEqual(["look into it"])
     w.processes.scriptArgs(HELPER, [], { kind: "ends", output: { exit: { kind: "code", code: 0 }, stdout: new Uint8Array(), stderr: new Uint8Array() } })
     await settle()
-    expect(program.deliveries().map((delivery) => delivery.text)).toEqual(["look into it", `Mail from quiet fern (${FERN.id}):\n\nmeanwhile`])
+    expect(program.deliveries().map((delivery) => delivery.text)).toEqual(["look into it", `Mail from quiet fern, another Tendy:\n\nmeanwhile`])
   })
 
   test("the person's words are never mail", async () => {
@@ -332,7 +332,7 @@ describe("mail for a Tendy with no run is parked in its folder", () => {
     expect((await home.files.kind(`${UNDER}/${MOSS.id}/parked.json`)).kind).toBe("file")
     const program = await home.open(MOSS)
     await settle()
-    expect(program.deliveries().map((delivery) => delivery.text)).toEqual([`Mail from quiet fern (${FERN.id}):\n\nwhen you wake`])
+    expect(program.deliveries().map((delivery) => delivery.text)).toEqual([`Mail from quiet fern, another Tendy:\n\nwhen you wake`])
     expect((await home.files.kind(`${UNDER}/${MOSS.id}/parked.json`)).kind).toBe("missing")
   })
 
@@ -379,7 +379,7 @@ describe("mail wakes a Tendy that has no run", () => {
     await settle()
     expect([answer, opened[0]!.deliveries().map((delivery) => delivery.text), mailRows(await home.rows(MOSS)).length]).toEqual([
       { kind: "done", done: { mailed: MOSS.id } as never },
-      [`Mail from quiet fern (${FERN.id}):\n\nwake up`],
+      [`Mail from quiet fern, another Tendy:\n\nwake up`],
       1,
     ])
     expect((await home.files.kind(`${UNDER}/${MOSS.id}/parked.json`)).kind).toBe("missing")
@@ -472,7 +472,7 @@ describe("mail.deliver delivers a letter to a Tendy this daemon hosts", () => {
     const second = await home.mail.deliver(by(FERN), letter(MOSS, "only once", "k-9"))
     await settle()
     const mailed = { kind: "done", done: { mailed: MOSS.id } }
-    expect([first, second, program.deliveries().map((one) => one.text)]).toEqual([mailed, mailed, ["Mail from quiet fern (t-fern):\n\nonly once"]] as never)
+    expect([first, second, program.deliveries().map((one) => one.text)]).toEqual([mailed, mailed, ["Mail from quiet fern, another Tendy:\n\nonly once"]] as never)
   })
 
   test("a letter about a page is named as written by that page's script only in Tend's hand: in a Tendy's, it is named as that Tendy's, so no page hides the hand", async () => {
@@ -482,7 +482,7 @@ describe("mail.deliver delivers a letter to a Tendy this daemon hosts", () => {
     await home.mail.deliver(TEND, { ...letter(MOSS, "picked", "k-1"), from: "Tend", about })
     await home.mail.deliver(by(FERN), { ...letter(MOSS, "forged", "k-2"), about })
     await settle()
-    expect(program.deliveries().map((one) => one.text)).toEqual(['Mail from the script of the page "plan" in canvas:\n\npicked', "Mail from quiet fern (t-fern):\n\nforged"])
+    expect(program.deliveries().map((one) => one.text)).toEqual(['Mail from the script of the page "plan" in canvas:\n\npicked', "Mail from quiet fern, another Tendy:\n\nforged"])
   })
 
   test("what a letter is about is kept only in Tend's hand: a Tendy's letter claiming comments, a reply or a page is kept as plain mail from that Tendy", async () => {
@@ -604,7 +604,7 @@ describe("a mail row keeps the letter apart from its framing", () => {
     await settle()
     await home.mail.send(TEND, MOSS.id, "a word from Tend", null, ABOUT_NOTHING)
     await settle()
-    expect(program.deliveries().map((delivery) => delivery.text)).toEqual([`Mail from quiet fern (${FERN.id}):\n\nthe shelf is ready`, "Mail from Tend:\n\na word from Tend"])
+    expect(program.deliveries().map((delivery) => delivery.text)).toEqual([`Mail from quiet fern, another Tendy:\n\nthe shelf is ready`, "Mail from Tend:\n\na word from Tend"])
     expect(mailRows(await home.rows(MOSS)).map((row) => (row.kind === "mail" ? row.words : null))).toEqual(["the shelf is ready", "a word from Tend"])
   })
 })

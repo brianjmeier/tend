@@ -27,7 +27,7 @@ import { tellWaitsWords } from "../../../../packages/tend/src/press"
 import { nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { hexOf, nameOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
-import type { Woken } from "../tendies/index"
+import { HOME_TENDY_NAME, type Woken } from "../tendies/index"
 import type { Conversations, Delivered, LetterRow } from "../turns/index"
 
 
@@ -91,7 +91,33 @@ const answerOf = (to: TendyId, delivered: Delivered): Answer => {
   return done("mailed", to)
 }
 
-const senderWords = (by: Hand, name: string): string => (by.kind !== "tendy" || name === by.tendy ? name : `${name} (${by.tendy})`)
+const HOME_NAME = "Home"
+
+const calledAs = (entry: RosterEntry, name: string): string => (entry.parent === null && name === HOME_TENDY_NAME ? HOME_NAME : name)
+
+const gardenOf = (head: RosterEntry): string => (head.parent === null ? HOME_NAME : `${head.name}'s garden`)
+
+export type Relation =
+  | { readonly kind: "above" }
+  | { readonly kind: "started" }
+  | { readonly kind: "beside"; readonly garden: string }
+  | { readonly kind: "other" }
+
+export const relationOf = (sender: TendyId, receiver: RosterEntry, get: (tendy: TendyId) => RosterEntry | null): Relation => {
+  if (receiver.parent === sender) return { kind: "above" }
+  const known = get(sender)
+  if (known === null || known.parent === null) return { kind: "other" }
+  if (known.parent === receiver.id) return { kind: "started" }
+  const head = known.parent === receiver.parent ? get(known.parent) : null
+  return head === null ? { kind: "other" } : { kind: "beside", garden: gardenOf(head) }
+}
+
+const relationWords = (relation: Relation): string => {
+  if (relation.kind === "above") return "the Tendy above you"
+  if (relation.kind === "started") return "a Tendy you started"
+  if (relation.kind === "beside") return `another Tendy in ${relation.garden}`
+  return "another Tendy"
+}
 
 const PERSON = "the person"
 
@@ -262,7 +288,11 @@ export const mail = (options: MailOptions): Mail => {
     const entry = lookup.get(to)
     if (entry === null) return { kind: "refused", refusal: missing(to) }
     if (entry.machine !== machine) return refused("unreachable", `${to} is not hosted on ${machine}, so mail to it is not delivered here`)
-    const named = letterFromWords(letterFrom(by, about), { person: PERSON, tendy: () => senderWords(by, from) })
+    const senderOf = (tendy: TendyId): string => {
+      const known = lookup.get(tendy)
+      return `${known === null ? from : calledAs(known, from)}, ${relationWords(relationOf(tendy, entry, lookup.get))}`
+    }
+    const named = letterFromWords(letterFrom(by, about), { person: PERSON, tendy: senderOf })
     const delivering = (): Promise<Answer> => here(by, named, entry.id, body, aboutKept(by, about))
     return key === null ? delivering() : keyed(by, to, body, key, delivering)
   }
