@@ -40,6 +40,11 @@ describe("the shell's keys", () => {
     expect(shellCommandOf(cmd("w"), PALETTE)).toBeNull()
   })
 
+  test("⌘N starts a Tendy, from a text box too, but not from inside a dialog; ⌥N is no chord", () => {
+    expect([shellCommandOf(cmd("n"), PAGE), shellCommandOf(cmd("n"), TEXT), shellCommandOf(cmd("N"), TEXT)]).toEqual([{ kind: "start" }, { kind: "start" }, { kind: "start" }])
+    expect([shellCommandOf(cmd("n"), DIALOG), shellCommandOf(press("n", { altKey: true }), PAGE)]).toEqual([null, null])
+  })
+
   test("⌘K answers from the palette, to close it, but not while another dialog owns the keys", () => {
     expect(shellCommandOf(cmd("k"), PALETTE)).toEqual({ kind: "palette" })
     expect(shellCommandOf(cmd("k"), DIALOG)).toBeNull()

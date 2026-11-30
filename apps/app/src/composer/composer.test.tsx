@@ -107,7 +107,7 @@ describe("the composer box", () => {
     const { view } = composing(false)
     const row = view.container.querySelector("[data-composer] textarea + div")!
     const presses = [...row.querySelectorAll("button")]
-    expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Choose the program and model.", "Tend: go to what waits on you (T)", "Start a Tendy (C)", "Send (↵)"])
+    expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Choose the program and model.", "Tend: go to what waits on you (T)", "Start a Tendy (⌘N)", "Send (↵)"])
     expect(presses.every((button) => button.querySelector("svg") !== null)).toBe(true)
     expect(presses.map((button) => button.textContent)).toEqual(["", "", "", "", ""])
     expect(presses.filter((button) => button.className.includes("bg-ink")).map((button) => button.getAttribute("aria-label"))).toEqual(["Send (↵)"])
@@ -116,14 +116,14 @@ describe("the composer box", () => {
 
   test("a glyph press says its whole action and key in a tooltip on keyboard focus, the same words as its name", async () => {
     const { view } = composing(false)
-    fireEvent.focus(view.getByRole("button", { name: "Start a Tendy (C)" }))
-    expect((await view.findByRole("tooltip")).textContent).toBe("Start a Tendy (C)")
+    fireEvent.focus(view.getByRole("button", { name: "Start a Tendy (⌘N)" }))
+    expect((await view.findByRole("tooltip")).textContent).toBe("Start a Tendy (⌘N)")
   })
 
   test("Tend goes to what waits on you and Start a Tendy starts one, from the row", () => {
     const { view, gardened } = composing(false)
     fireEvent.click(view.getByRole("button", { name: "Tend: go to what waits on you (T)" }))
-    fireEvent.click(view.getByRole("button", { name: "Start a Tendy (C)" }))
+    fireEvent.click(view.getByRole("button", { name: "Start a Tendy (⌘N)" }))
     expect(gardened).toEqual(["tend", "start"])
   })
 

@@ -176,7 +176,7 @@ const talk = (): HTMLElement => {
   if (folded !== null) fireEvent.click(folded)
   return document.querySelector<HTMLElement>("[data-bubble]")!
 }
-const startPress = (): HTMLElement => within(talk()).getByRole("button", { name: "Start a Tendy (C)" })
+const startPress = (): HTMLElement => within(talk()).getByRole("button", { name: "Start a Tendy (⌘N)" })
 const clicked = async (press: HTMLElement) => act(async () => void fireEvent.click(press))
 const tendPress = (): HTMLElement => within(talk()).getByRole("button", { name: "Tend: go to what waits on you (T)" })
 const nameOf = (id: TendyId): string => fixture().tendies.find((one) => one.id === id)!.name
@@ -663,6 +663,19 @@ describe("the garden shell on the daemon's data", () => {
     act(() => client.show(planted(fixture(), [sprout])))
     await waitFor(() => expect(selected()).toBe("sprout"))
     expect(body().getAllByRole("tab").map((tab) => [tab.textContent!.trim(), tab.getAttribute("aria-selected")])).toEqual([["Home", "false"], ["sprout", "true"]])
+  })
+
+  test("⌘N opens Start a Tendy from a text box on Settings, in Home; a second ⌘N in the sheet's own field opens nothing more", async () => {
+    mountedOn({ stream: [fixture()] }, openingOf([{ kind: "settings" }], { kind: "settings" }), { runs: [] })
+    const field = document.body.appendChild(document.createElement("input"))
+    field.focus()
+    await act(async () => void fireEvent.keyDown(field, { key: "n", metaKey: true }))
+    const dialog = await body().findByRole("dialog", { name: "Start a Tendy in Home" })
+    const own = within(dialog).getByRole("textbox", { name: "What it is for" })
+    own.focus()
+    await act(async () => void fireEvent.keyDown(own, { key: "n", metaKey: true }))
+    expect([body().getAllByRole("dialog").map((one) => one.getAttribute("aria-label")), document.activeElement === own]).toEqual([["Start a Tendy in Home"], true])
+    field.remove()
   })
 
   test("Start a Tendy does not offer a role that is not pickable, such as one a toolkit starts by handing it a part, and offers the same kind of role when it is", async () => {
