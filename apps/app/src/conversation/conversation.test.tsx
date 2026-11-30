@@ -315,6 +315,48 @@ describe("a program's question in the conversation", () => {
     fireEvent.click(link)
     expect(document.activeElement).toBe(document.querySelector(`[data-ask="${GO_ON.id}"]`))
   })
+
+  test("when the bubble hides its transcript (composer alone), left-to-the-garden ask link lines are omitted too", async () => {
+    const data = asking([GO_ON])
+    const client = fakeClient({ live: [standOf([], [])], reachable: true, script: {}, stream: [] })
+    const clock = manualClock(0)
+    const scroll = fakeScroll()
+    const stops = stopsOf()
+    render(
+      <TimersContext.Provider value={clock}>
+        <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
+          <OnTheMac>
+            <Talk
+              platform="other"
+              asked="left to the garden"
+              transcript="hidden"
+              stops={stops}
+              client={client}
+              ids={seqIds()}
+              data={data}
+              tendy={data.tendies.find((each) => each.id === REED)!}
+              now={Date.parse("2026-11-11T12:00:00.000Z")}
+              viewer={{ timeZone: "UTC", locale: "en-US" }}
+              outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }}
+              leaves={{ random: () => 0, still: () => true }}
+              notice={() => {}}
+              held={NOTHING_HELD}
+              onHeld={() => {}}
+              onSettings={() => {}}
+              stashAt={NOWHERE}
+              sendsAt={NOWHERE}
+              boxes={NO_BOXES}
+              onAct={async () => {}}
+              files={pickingNothing}
+            />
+          </OnTheMac>
+        </VisibilityContext.Provider></ScrollContext.Provider>
+      </TimersContext.Provider>,
+    )
+    const talkRegion = await waitFor(() => body().getByRole("region", { name: "Conversation with Thistle" }))
+    expect(talkRegion.querySelector("[data-conversation-ask-links]")).toBeNull()
+    expect(talkRegion.querySelector("[data-conversation-asks]")).toBeNull()
+  })
 })
 
 describe("the conversation region", () => {
