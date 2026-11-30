@@ -35,8 +35,15 @@ export const skillSaid = (name: string, guidance: string, opened: string | null)
 export type Ran = { readonly stdout: ReadableStream<Uint8Array>; readonly stderr: ReadableStream<Uint8Array>; readonly exited: Promise<number>; kill(): void }
 
 export const runLine = (line: string): Ran => {
-  const child = Bun.spawn(["/bin/sh", "-c", line], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
-  return { stdout: child.stdout, stderr: child.stderr, exited: child.exited, kill: () => child.kill() }
+  const child = Bun.spawn(["/bin/sh", "-c", line], { stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: true })
+  const kill = (): void => {
+    try {
+      process.kill(-child.pid, "SIGKILL")
+    } catch {
+      return
+    }
+  }
+  return { stdout: child.stdout, stderr: child.stderr, exited: child.exited, kill }
 }
 
 export const refuserFor = (who: string) => (why: string): never => {

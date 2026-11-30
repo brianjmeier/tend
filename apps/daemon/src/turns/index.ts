@@ -17,6 +17,7 @@ import {
   type TurnEvents,
   type TurnLimits,
   type TurnOf,
+  STOP_GRACE_MS,
 } from "../../../../packages/programs/src/index"
 import type { World } from "../../../../packages/world/src/index"
 import type { Prepared } from "../attached/index"
@@ -136,9 +137,7 @@ export type Conversations = {
 
 export type Launcher = (tendy: TendyId, to: Route, handover: Handover) => Promise<string | null>
 
-export type Ender = (tendy: TendyId, waiting: readonly Delivery[]) => Promise<void>
-
-export const STOP_GRACE_MS = 5_000
+export type Ender = (tendy: TendyId, waiting: readonly Delivery[]) => void
 
 export const STALL_SILENCE_MS = 15 * 60_000
 
@@ -490,7 +489,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   }
 
   const endRun = (): void => {
-    void end(tendy, [...queue])
+    end(tendy, [...queue])
   }
 
   const outlasted = (was: Draining): void => {

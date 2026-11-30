@@ -25,6 +25,7 @@ import {
   type ProgramEvent,
   type Route,
   type Running,
+  STOP_GRACE_MS,
 } from "./index"
 import { received, sameJson, type Recording } from "./record"
 
@@ -43,8 +44,6 @@ export const ASK_THE_PERSON = "Ask the person whether to go on, before the hook,
 const STEERED_WORD = "marmalade"
 
 const STEERED = `Say ${STEERED_WORD}, then stop.`
-
-export const ENDS_WITHIN_MS = 10_000
 
 const HELPER = "/nonexistent/tend-contract-helper"
 
@@ -288,10 +287,10 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     }
     const stopped = await opened.running.stop()
     if (stopped.kind !== "accepted") fail(`a stop while the program waited on the person did not stop its turn: ${shown(stopped)}`)
-    event = await eventWithin(opened.events, world, ENDS_WITHIN_MS)
+    event = await eventWithin(opened.events, world, STOP_GRACE_MS)
     while (event.kind !== "turn-ended") {
       if (shown(event).includes(STEERED_WORD)) fail(`a message steered into the stopped run ran in it: ${shown(event)}`)
-      event = await eventWithin(opened.events, world, ENDS_WITHIN_MS)
+      event = await eventWithin(opened.events, world, STOP_GRACE_MS)
     }
     await prompted(opened, THEN_STOP)
     event = await nextEvent(opened.events, world)

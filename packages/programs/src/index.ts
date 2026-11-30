@@ -236,6 +236,8 @@ const ledBy = (head: string, words: string): string => (/[.?!:]$/.test(head) ? `
 
 export const headedBy = (head: string, questions: readonly AskedQuestion[]): readonly AskedQuestion[] => questions.map((one, at) => (at === 0 ? { ...one, words: ledBy(head, one.words) } : one))
 
+export const STOP_GRACE_MS = 5_000
+
 export type ProgramEvent =
   | { readonly kind: "launched"; readonly launched: Launched }
   | { readonly kind: "resumable"; readonly token: ResumeToken }

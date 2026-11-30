@@ -173,7 +173,7 @@ export type Tendies = {
   boardPlace(tendy: TendyId): BoardPlace
   template(tendy: TendyId): string | null
   stop(tendy: TendyId, by: Hand): Promise<Stopping>
-  endRun(tendy: TendyId, waiting: readonly Delivery[]): Promise<void>
+  endRun(tendy: TendyId, waiting: readonly Delivery[]): void
   withdraw(saying: SayOf): Promise<TakenBack>
   steer(saying: SayOf): Promise<Answer>
   compact(tendy: TendyId, by: Hand): Promise<Answer>
@@ -1464,8 +1464,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await conversations.note(entry.id, `Tend could not start ${entry.name} again after you stopped it, so the words that wait go when you next send it something: ${why}`)
   }
 
-  const endRun = (tendy: TendyId, waiting: readonly Delivery[]): Promise<void> =>
-    leave(tendy, Promise.resolve(waiting), TEND, afterStop).catch((error: unknown) => report(`ending the run of ${find(tendy)?.name ?? "a Tendy"}'s program, which went on after you stopped it`, error))
+  const endRun = (tendy: TendyId, waiting: readonly Delivery[]): void => {
+    void leave(tendy, Promise.resolve(waiting), TEND, afterStop).catch((error: unknown) => report(`ending the run of ${find(tendy)?.name ?? "a Tendy"}'s program, which went on after you stopped it`, error))
+  }
 
   const retire = async (tendy: TendyId): Promise<void> => {
     await relaunching.get(tendy)?.catch(() => undefined)
