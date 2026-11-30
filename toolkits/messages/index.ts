@@ -116,7 +116,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     mail: {
-      says: "Wakes another Tendy with your words, shown to it as \"Mail from\" and your name. to is its name or id: `garden.peers` lists those beside and below you, and a Tendy above you goes by its name. Write to the Tendy that needs the words, never through its Gardener, and quote the person's words exactly, marked as theirs. Nothing comes back unless it mails you.",
+      says: "Wakes another Tendy with your words, shown to it as \"Mail from\" and your name. When the words are the person's, begin with them in quotation marks, before anything of yours. to is its name or id: `garden.peers` lists those beside and below you, and a Tendy above you goes by its name. Write to the Tendy that needs the words, never through its Gardener. Nothing comes back unless it mails you.",
       input: { to: "string", body: "string" },
       onlyReads: false,
       call: async (tend, input) => mail(tend, input.to, input.body),

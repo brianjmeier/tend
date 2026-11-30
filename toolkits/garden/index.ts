@@ -54,7 +54,7 @@ const standsWords = (tend: Tend, entry: RosterEntry): string => {
 const youWords = (tend: Tend): Answer => {
   const own = getTendy(tend.roster(), actsFor(tend.caller))
   if (own === null) return refused("denied", "only a Tendy on the roster stands somewhere: you are not one")
-  const works = own.worktree === null ? "You work in a folder of your own, not a worktree of a repository." : `You work in ${own.worktree}.`
+  const works = own.worktree === null ? "You work in a folder of your own, not a worktree of a repository; a Tendy you start works in its own folder, not in yours." : `You work in ${own.worktree}.`
   return done("about", [`You are ${own.name} (${own.id}), a Tendy wearing the role ${own.role}.`, standsWords(tend, own), `You can start these roles: ${oneOf(tend.startable())}.`, `You run on the machine ${own.machine}.`, works, runsOnWords(own)].join("\n"))
 }
 
@@ -80,7 +80,7 @@ export default defineToolkit({
       call: async (tend, input) => about(tend, input.word),
     },
     start: {
-      says: "Starts a Tendy wearing the role named, with the brief you write yourself: what the work is for, and any words of the person quoted exactly and marked as theirs. When a piece of work should be seen as its own, start a Tendy for it, not your program's own subagents, whose work nobody sees. place is \"inside\" or \"beside\": inside starts it in your own garden, working for you alone; beside starts it next to you in the garden you stand in, a peer on the same project. You are not woken when it finishes: `garden.peers` shows its state and the result it leaves.",
+      says: "Starts a Tendy wearing the role named, with the brief you write yourself: what the work is for. Begin the brief with the person's own words in quotation marks, before anything of yours. The new Tendy works in a folder of its own that its role fixes: its own worktree of the repository chosen for the garden it starts in, when its role works in a worktree. Never name a folder or a path in the brief. When a piece of work should be seen as its own, start a Tendy for it, not your program's own subagents, whose work nobody sees. place is \"inside\" or \"beside\": inside starts it in your own garden, working for you alone; beside starts it next to you in the garden you stand in, a peer on the same project. You are not woken when it finishes: `garden.peers` shows its state and the result it leaves. Speak of a Tendy to the person by its name, as `garden.peers` gives it, never by its id.",
       input: { role: "string", brief: "string", place: "string" },
       onlyReads: false,
       call: async (tend, input) => {

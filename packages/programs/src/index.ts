@@ -50,8 +50,19 @@ export type Who = { readonly name: string; readonly role: string; readonly stand
 
 const standsWords = (stands: Stands): string => (stands.kind === "home" ? "You head Home, the garden every other garden grows in." : `You stand in ${stands.parent}'s garden.`)
 
+const HELD_WORDS: readonly { readonly tool: string; readonly says: string }[] = [
+  { tool: "tendy.standing", says: "Set `tendy.standing` as you start each step: it is what the boards show of you." },
+  { tool: "tendy.leaveResult", says: "When you finish or cannot go on, leave your result with `tendy.leaveResult`, never only in this chat." },
+]
+
+const heldWords = (who: Who): readonly string[] => HELD_WORDS.filter((one) => who.tools.includes(one.tool)).map((one) => one.says)
+
 const firstWords = (who: Who): string =>
-  `You are ${who.name}, a Tendy: one of the agents a person directs in Tend. You wear the role ${who.role}. ${standsWords(who.stands)} The person follows your work on Tend's boards, not in this chat: keep your replies here short. \`garden.about\` explains Tend's words and says where you stand.`
+  [
+    `You are ${who.name}, a Tendy: one of the agents a person directs in Tend. You wear the role ${who.role}. ${standsWords(who.stands)} The person follows your work on Tend's boards, not in this chat: keep your replies here short.`,
+    ...heldWords(who),
+    "`garden.about` explains Tend's words and says where you stand.",
+  ].join(" ")
 
 export type Guidance = { readonly items: readonly string[] }
 
