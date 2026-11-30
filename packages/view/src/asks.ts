@@ -1,7 +1,7 @@
-import { shownRegions, type Ask, type AskReply, type Question, type TendyId } from "../../protocol/src/index"
+import { shownRegions, type AnsweredAsk, type Ask, type AskReply, type KeptReply, type Question, type TendyId } from "../../protocol/src/index"
 import { HOME_NAME, homeOf, roleWordsIn, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type Data, type ShownPage, type Tendy } from "./index"
 import { partsIn } from "../../kit/src/presses"
-import { ageOf } from "./age"
+import { ageOf, whenWords } from "./age"
 import { isAboutKept, isWaiting } from "./waiting"
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -142,3 +142,41 @@ export const boxAnswerOf = (data: Data, tendy: TendyId): BoxAnswer | null => {
   if (only.questions.length !== 1 || question === undefined || question.ownWords !== "shown") return null
   return { ask: only.id, version: only.version, placeholder: `Enter answers “${question.question}”…` }
 }
+
+export const HIDDEN_WORDS = "your own words, kept hidden"
+
+export type AnsweredOptionView = { readonly key: string; readonly label: string; readonly consequence: string; readonly picked: boolean }
+
+export type AnsweredQuestionView = { readonly key: string; readonly words: string; readonly options: readonly AnsweredOptionView[]; readonly reply: string | null }
+
+export type AnsweredView = { readonly key: string; readonly who: AskWho; readonly title: string; readonly why: string | null; readonly answer: string; readonly at: string; readonly questions: readonly AnsweredQuestionView[] }
+
+const keptWords = (reply: KeptReply): string => {
+  if (reply.kind === "picked") return reply.labels.join(", ")
+  return reply.kind === "words" ? reply.words : HIDDEN_WORDS
+}
+
+const answeredQuestionOf = (ask: Ask, question: Question, index: number, reply: KeptReply | undefined): AnsweredQuestionView => ({
+  key: `${ask.id}-${index}`,
+  words: question.question,
+  options: question.options.map((option, at) => ({ key: letterOf(at), label: option.label, consequence: option.consequence, picked: reply?.kind === "picked" && reply.labels.includes(option.label) })),
+  reply: reply === undefined || reply.kind === "picked" ? null : keptWords(reply),
+})
+
+const answeredViewOf = (data: Data, tendy: Tendy, answered: AnsweredAsk, now: number): AnsweredView => ({
+  key: answered.ask.id,
+  who: askWhoOf(data, tendy),
+  title: titleOf(answered.ask),
+  why: whyOf(answered.ask),
+  answer: answered.replies.map(keptWords).filter((words) => words !== "").join("; "),
+  at: `answered ${whenWords(answered.at, now)}`,
+  questions: answered.ask.questions.map((question, index) => answeredQuestionOf(answered.ask, question, index, answered.replies[index])),
+})
+
+export const answeredBy = (data: Data, tendies: readonly TendyId[], now: number): readonly AnsweredView[] =>
+  [...data.answered]
+    .sort((one, other) => Date.parse(other.at) - Date.parse(one.at))
+    .flatMap((answered) => {
+      const tendy = tendies.includes(answered.ask.from) ? data.tendies.find((one) => one.id === answered.ask.from) : undefined
+      return tendy === undefined ? [] : [answeredViewOf(data, tendy, answered, now)]
+    })

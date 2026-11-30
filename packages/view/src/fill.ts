@@ -85,7 +85,7 @@ import {
   type TendyRowView,
   type WaitingLine,
 } from "./index"
-import { ageOf } from "./age"
+import { ageOf, whenWords } from "./age"
 import { piecesOf, presser, type PressedOn, type PressShown } from "./press"
 import { askLineOf, askViewOf, askWhoOf } from "./asks"
 import { holdsViewOf } from "./holds"
@@ -245,12 +245,6 @@ export const gardenTreeOf = (data: Data, now: number): GardenTree | null => {
   return { home: rowOf(home), gardens: startedOf(home.id).map(rowOf), lineOf: (row) => lineIn(home.id, row) }
 }
 
-const MINUTE_MS = 60_000
-
-const whenWords = (at: At | null, now: number): string => {
-  if (at === null) return "at a time Tend did not keep"
-  return now - Date.parse(at) < MINUTE_MS ? "just now" : `${ageOf(at, now)} ago`
-}
 
 export const standingOf = (standing: Standing, now: number): string => (standing.kind === "set" ? `${standing.line} · ${whenWords(standing.at, now)}` : "")
 

@@ -14,3 +14,10 @@ export const ageOf = (iso: string, now: number): string => {
   const then = Date.parse(iso)
   return Number.isNaN(then) ? "" : spanOf(now - then)
 }
+
+const MINUTE_MS = 60_000
+
+export const whenWords = (at: string | null, now: number): string => {
+  if (at === null) return "at a time Tend did not keep"
+  return now - Date.parse(at) < MINUTE_MS ? "just now" : `${ageOf(at, now)} ago`
+}

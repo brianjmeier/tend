@@ -90,6 +90,7 @@ import { DrawnRegion } from "./parts/region/region"
 import { DrawnProposals } from "./parts/proposals/proposals"
 import { DrawnStrips } from "./parts/strips/strips"
 import { DrawnAsks } from "./parts/asks/asks"
+import { DrawnAnswered } from "./parts/answered/answered"
 import { DrawnReports } from "./parts/reports/reports"
 import { DrawnArchived } from "./parts/archived/archived"
 import { DrawnSettings } from "./parts/settings/settings"
@@ -178,6 +179,7 @@ const DRAWINGS = {
   Proposals: DrawnProposals,
   Strips: DrawnStrips,
   Asks: DrawnAsks,
+  Answered: DrawnAnswered,
   Out: DrawnOut,
   Details: DrawnDetails,
   Holds: DrawnHolds,
