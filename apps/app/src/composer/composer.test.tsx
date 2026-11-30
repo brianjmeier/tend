@@ -161,7 +161,7 @@ describe("the composer box", () => {
     const whole = press.querySelector("[data-route-model]") as HTMLElement
     const short = press.querySelector("[data-route-short]") as HTMLElement
     const narrow = (element: HTMLElement): string[] => [...element.classList].filter((one) => one.includes("/presses"))
-    expect([whole.textContent, short.textContent, narrow(whole), narrow(short), short.classList.contains("hidden"), [whole, short].some((one) => one.classList.contains("truncate"))]).toEqual(["the program's own choice", "default", ["@max-[400px]/presses:hidden"], ["@max-[400px]/presses:inline"], true, false])
+    expect([whole.textContent, short.textContent, narrow(whole), narrow(short), short.classList.contains("hidden"), [whole, short].some((one) => one.classList.contains("truncate"))]).toEqual(["the program's own choice", "default", ["@max-[320px]/presses:hidden", "touch:@max-[360px]/presses:hidden"], ["@max-[320px]/presses:inline", "touch:@max-[360px]/presses:inline"], true, false])
     fireEvent.focus(press)
     expect((await view.findByRole("tooltip")).textContent).toBe("Choose the program and model. Runs on work-pi · the program's own choice.")
   })
