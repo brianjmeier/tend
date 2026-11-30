@@ -55,7 +55,7 @@ const AWAY_ANSWERS: Readonly<Record<string, Read<unknown>>> = {
   "tendies.forget": { kind: "read", answer: { kind: "done", done: { forgotten: "on devbox" } } },
   "tendies.dropDeletion": { kind: "read", answer: { kind: "done", done: { dropped: "on devbox" } } },
   "tools.run": { kind: "read", answer: { kind: "done", done: { ran: "on devbox" } } },
-  "accounts.list": { kind: "read", answer: [{ program: "claude-code", adapter: "claude-code", takes: "home", accounts: [{ kind: "own", spent: null }] }] },
+  "accounts.list": { kind: "read", answer: [{ program: "claude-code", shown: "Claude Code", adapter: "claude-code", takes: "home", accounts: [{ kind: "own", spent: null }, { kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedOut", signIn: { command: "CLAUDE_CONFIG_DIR=/tend/homes/claude-code/work /bin/claude", then: "/login" }, spent: null }] }] },
 }
 
 const REFUSED_SETTING = "hours.never"
@@ -351,7 +351,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
     const b = await bench({ reachable: true })
     const listed = await b.run("accounts.list", { machine: devbox })
     b.life.abort()
-    expect(listed).toEqual({ kind: "read", answer: [{ program: "claude-code", adapter: "claude-code", takes: "home", signsIn: "afterUpdate", underWay: [], accounts: [{ kind: "own", spent: null }] }] })
+    expect(listed).toEqual({ kind: "read", answer: [{ program: "claude-code", shown: "Claude Code", adapter: "claude-code", takes: "home", signsIn: "afterUpdate", underWay: [], accounts: [{ kind: "own", spent: null }, { kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedOut", spent: null }] }] })
   })
 
   test("a toolkit's own tool named on this machine runs here in Tend's hand; named on a machine this daemon links it is sent there unchanged in Tend's hand, and its answer is the caller's; named on one it links none of it is refused as unknown with the closest names", async () => {

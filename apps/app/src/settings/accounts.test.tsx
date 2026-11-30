@@ -188,14 +188,11 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     expect(field.value).toBe("../away")
   })
 
-  test("a signed-out account in a folder of its own says how to sign it in on its machine, with a press that copies the command; a key tag says nothing of it", async () => {
+  test("a signed-out account in a folder of its own offers Sign in on its row, and no command to copy or sentence to run it by hand", async () => {
     const view = await shown(kept(STARTING, NO_SIGN_IN).calls)
     const night = within(program("claude-code").querySelector(`[data-account-row="claude-code/night"]`) as HTMLElement)
-    expect(night.getByText("To sign night in on the box, run this, then type /login in it.")).toBeDefined()
-    expect(night.getByText("CLAUDE_CONFIG_DIR=/tend/homes/claude-code/night /bin/claude")).toBeDefined()
-    expect(night.getByRole("button", { name: "Copy" })).toBeDefined()
-    expect(within(program("work-pi")).queryByRole("button", { name: "Copy" })).toBeNull()
-    expect(within(view.container).queryAllByText(/^To sign /).length).toBe(1)
+    expect(night.getByRole("button", { name: "Sign in" })).toBeDefined()
+    expect([night.queryByRole("button", { name: "Copy" }), night.queryByText(/\/bin\/claude/), within(view.container).queryAllByText(/^To sign /).length]).toEqual([null, null, 0])
   })
 
   test("the trash press removes an account and the list is read again", async () => {

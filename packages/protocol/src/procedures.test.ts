@@ -17,9 +17,10 @@ const region = {
 
 describe("an account listing from a machine one build apart", () => {
   test("a listing without the sign-in fields reads as accounts that cannot be signed in from here until that machine is updated, with no sign-in under way", () => {
-    const older = [{ program: "claude-code", adapter: "claude-code", takes: "home", accounts: [{ kind: "own", spent: null }, { kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedOut", spent: null }] }]
+    const work = { kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedOut", spent: null }
+    const older = [{ program: "claude-code", shown: "Claude Code", adapter: "claude-code", takes: "home", accounts: [{ kind: "own", spent: null }, { ...work, signIn: { command: "CLAUDE_CONFIG_DIR=/tend/homes/claude-code/work /bin/claude", then: "/login" } }] }]
     const decoded = decodeWith(PROCEDURES["accounts.list"].answer, older)
-    expect(decoded).toEqual({ kind: "decoded", value: [{ ...older[0], signsIn: "afterUpdate", underWay: [] }] } as never)
+    expect(decoded).toEqual({ kind: "decoded", value: [{ ...older[0], accounts: [{ kind: "own", spent: null }, work], signsIn: "afterUpdate", underWay: [] }] } as never)
   })
 })
 
