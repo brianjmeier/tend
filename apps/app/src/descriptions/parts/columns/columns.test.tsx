@@ -60,6 +60,23 @@ const cardsIn = (column: HTMLElement): readonly string[] => [...column.querySele
 
 const columnNamed = (shownOn: HTMLElement, name: string): HTMLElement => shownOn.querySelector<HTMLElement>(`[data-group="${name}"]`)!
 
+const wordsRead = (root: Element): readonly string[] => {
+  const words: string[] = []
+  const visit = (node: Node): void => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const piece = (node.textContent ?? "").trim()
+      if (piece !== "") words.push(piece)
+      return
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return
+    const element = node as Element
+    if (element.getAttribute("aria-hidden") === "true") return
+    element.childNodes.forEach(visit)
+  }
+  visit(root)
+  return words
+}
+
 describe("Columns draws the rows a toolkit publishes as cards in the groups it gives", () => {
   test("each group a column in the order the toolkit gives, named with its count, holding its own cards", () => {
     const shownOn = drawn(PROJECT).container
@@ -117,11 +134,11 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
     expect(drawn({ from: "Orchard", kind: "not here" }).container.textContent).toBe("")
   })
 
-  test("the same rows Listed draws as a list", () => {
+  test("the same rows Listed draws as a list, showing every word a person reads on each row including its address", () => {
     const { view } = drawnLive('root = Stack("stack", [Listed("databases"), Columns("databases")])', fixture())
-    const listedIds = [...view.container.querySelectorAll("[data-list-row]")].map((one) => one.getAttribute("data-list-row"))
-    const cardIds = [...view.container.querySelectorAll("[data-card]")].map((one) => one.getAttribute("data-card"))
-    expect([listedIds, cardIds, (LEASES_VALUE as { readonly items: readonly unknown[] }).items.length]).toEqual([["t-moss", "t-fern"], ["t-moss", "t-fern"], 2])
+    const listedWords = [...view.container.querySelectorAll("[data-list-row]")].map(wordsRead)
+    const cardWords = [...view.container.querySelectorAll("[data-card]")].map(wordsRead)
+    expect([cardWords, listedWords[0]!.includes("127.0.0.1:54322"), (LEASES_VALUE as { readonly items: readonly unknown[] }).items.length]).toEqual([listedWords, true, 2])
   })
 })
 
