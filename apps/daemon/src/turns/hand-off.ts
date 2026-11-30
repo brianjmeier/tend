@@ -73,12 +73,12 @@ export const whyWords = (why: HandOffWhy): string => {
   return `The program ${why.on} could not reopen this conversation (${why.why}), so it starts it fresh.`
 }
 
-export const noteWords = (why: Exclude<HandOffWhy, { readonly kind: "wentBack" }>): string => {
+export const noteWords = (why: Exclude<HandOffWhy, { readonly kind: "wentBack" }>, shown: (program: ProgramName) => string): string => {
   const next = "gets this conversation's history with the next message."
-  if (why.kind === "moved") return `Moved from ${why.from} to ${why.to}. ${why.to} ${next}`
-  if (why.kind === "unnamed") return `${why.on} starts a new conversation, because it had not named this one yet. It ${next}`
-  if (why.kind === "written") return `Moved from ${why.from} to ${why.to}. ${why.to} gets the handoff ${why.from} wrote, not the whole history, with the next message.`
-  return `${why.on} could not reopen this conversation, so it starts a new one. It ${next}`
+  if (why.kind === "moved") return `Moved from ${shown(why.from)} to ${shown(why.to)}. ${shown(why.to)} ${next}`
+  if (why.kind === "unnamed") return `${shown(why.on)} starts a new conversation, because it had not named this one yet. It ${next}`
+  if (why.kind === "written") return `Moved from ${shown(why.from)} to ${shown(why.to)}. ${shown(why.to)} gets the handoff ${shown(why.from)} wrote, not the whole history, with the next message.`
+  return `${shown(why.on)} could not reopen this conversation, so it starts a new one. It ${next}`
 }
 
 const leftWords = (left: number, file: string): string =>

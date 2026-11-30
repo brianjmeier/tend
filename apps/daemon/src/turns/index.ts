@@ -204,10 +204,10 @@ const STARTED_OVER: TurnRow = { kind: "startedOver" }
 
 const ranOn = (route: Route): RunsOn => ({ program: route.program, model: route.model, effort: route.effort })
 
-const owedRows = async (kept: Transcript, why: HandOffWhy): Promise<readonly TurnRow[] | null> => {
+const owedRows = async (kept: Transcript, why: HandOffWhy, names: RouteNames): Promise<readonly TurnRow[] | null> => {
   if (sinceStartOver(await kept.rows()).length === 0) return null
   if (why.kind === "wentBack") return []
-  return [{ kind: "note", words: noteWords(why), detail: why.kind === "unreopened" ? why.why : null }]
+  return [{ kind: "note", words: noteWords(why, names.program), detail: why.kind === "unreopened" ? why.why : null }]
 }
 
 const backRefused = (why: string): GoneBack => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why } })
@@ -1068,7 +1068,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     },
     handOff: (why, folder) =>
       job(async () => {
-        const rows = await owedRows(owner.transcript, why)
+        const rows = await owedRows(owner.transcript, why, names())
         if (rows === null) return
         await write(rows)
         notice = { ...notice, handOff: { why, folder } }
@@ -1284,7 +1284,7 @@ export const conversations = (
       const open = openOwned(tendy)
       if (open !== null) return open.handOff(why, folder)
       return owedWhileResting(tendy, async (kept) => {
-        const rows = await owedRows(kept, why)
+        const rows = await owedRows(kept, why, names(tendy))
         return rows === null ? null : { rows, change: (now) => ({ ...now, handOff: { why, folder } }) }
       })
     },
