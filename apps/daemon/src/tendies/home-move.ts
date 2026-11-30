@@ -3,6 +3,7 @@ import { doneAll, queued, refusal, refused } from "../../../../packages/tend/src
 import type { Files, Ids, MachineId } from "../../../../packages/world/src/index"
 import type { Asks } from "../asks/index"
 import type { Link } from "../link/index"
+import { startingWords, unservedWords } from "../machines/far"
 import type { Report } from "../scope/task"
 import { HOME_PART, type SecretGiven } from "../settings/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
@@ -48,7 +49,7 @@ export type HomeMoves = {
   resend(signal: AbortSignal): Promise<void>
 }
 
-type Sending = { readonly kind: "took"; readonly took: Took } | { readonly kind: "silent" } | { readonly kind: "unread" }
+type Sending = { readonly kind: "took"; readonly took: Took } | { readonly kind: "ended"; readonly why: string } | { readonly kind: "silent" } | { readonly kind: "unread" }
 
 const allOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
 
@@ -63,6 +64,12 @@ export const homeWaitsWords = (to: string, from: string): string => `${to} to an
 
 export const homeUnreadWords = (to: string, from: string): string =>
   `${from} to read Home's conversation again, which it could not read to send: Home rests on ${from} without taking a turn, and is sent to ${to} on the next try`
+
+export const homeOlderWords = (to: string): string => `Home stays where it runs: ${to} runs an older Tend that cannot take Home, so update Tend on ${to} first, then move Home again.`
+
+export const homeUntakenWords = (to: string, why: string): string => `Home stays where it runs: ${to} could not take it, so nothing was moved: ${why}`
+
+const unservedBy = (why: string): boolean => why.startsWith(`${unservedWords(FAR_HOME)}:`)
 
 export const homeRefusedThereWords = (to: string, why: string): string => `${to} did not take Home, so it stays where it was: ${why}`
 
@@ -100,7 +107,9 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     })
     if (payload === null) return { kind: "unread" }
     const forwarded = await link.request(options.ids.mint(), { kind: "tend" }, FAR_HOME, payload as unknown as Json, signal).catch(() => null)
-    if (forwarded === null || forwarded.kind === "fault") return { kind: "silent" }
+    if (forwarded === null) return { kind: "silent" }
+    if (forwarded.kind === "fault" && (link.state().kind !== "connected" || forwarded.fault.reason === startingWords(FAR_HOME))) return { kind: "silent" }
+    if (forwarded.kind === "fault") return { kind: "ended", why: unservedBy(forwarded.fault.reason) ? homeOlderWords(handing.to) : homeUntakenWords(handing.to, forwarded.fault.reason) }
     const read = decodeWith(tookCodec, forwarded.value)
     return read.kind === "decoded" ? { kind: "took", took: read.value } : { kind: "took", took: { kind: "refused", why: `its answer does not read: ${read.why}` } }
   }
@@ -128,6 +137,10 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     const sending = await sent(link, handing.handing, handing.record, signal)
     if (sending.kind === "silent") return queued(homeWaitsWords(to, machine), "delivery")
     if (sending.kind === "unread") return queued(homeUnreadWords(to, machine), "delivery")
+    if (sending.kind === "ended") {
+      await roster.homeKept()
+      return refused("invalid", sending.why)
+    }
     return settled(handing.handing, sending.took, signal)
   }
 

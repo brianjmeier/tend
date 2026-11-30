@@ -52,11 +52,15 @@ export type ListedHere = {
 export const unreadWords = (here: MachineId, from: MachineId, procedure: string): string =>
   `${here} had not yet read what ${from} changed before it sent ${procedure}, so nothing was done: send it again`
 
+export const unservedWords = (procedure: string): string => `this machine serves no ${procedure} over its link`
+
+export const startingWords = (procedure: string): string => `${procedure} did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet`
+
 export const farServed = (procedures: Readonly<Record<string, Procedure>>, socket: readonly Handler[], frames: Served["frames"], runsOn: RunsOn, applied: Applied, listed: ListedHere): Served => ({
   call: async (id, by, procedure, input, signal, from, sent) => {
     const own = Object.hasOwn(procedures, procedure) ? procedures[procedure] : undefined
     if (own !== undefined) return own(by, input, signal, from)
-    const unserved = (): Answered => failed(`this machine serves no ${procedure} over its link: it serves ${Object.keys(procedures).join(", ")} and its socket's own procedures`)
+    const unserved = (): Answered => failed(`${unservedWords(procedure)}: it serves ${Object.keys(procedures).join(", ")} and its socket's own procedures`)
     const as = callerOf(by)
     const door = doorOf(socket, procedure, as)
     if (door.kind === "none") return unserved()
@@ -77,7 +81,7 @@ export const onceStarted = (served: Served, started: () => boolean, ready: Reado
   call: (id, by, procedure, input, signal, from, listed) => {
     const early = Object.hasOwn(ready, procedure) ? ready[procedure] : undefined
     if (early !== undefined) return early(by, input, signal, from)
-    return started() ? served.call(id, by, procedure, input, signal, from, listed) : failed(`${procedure} did not run: this machine's daemon has not finished starting, so it does not answer this over its link yet`)
+    return started() ? served.call(id, by, procedure, input, signal, from, listed) : failed(startingWords(procedure))
   },
   frames: served.frames,
   listedAt: served.listedAt,
