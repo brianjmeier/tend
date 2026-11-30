@@ -904,9 +904,9 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
       }
       const shown = programsIn(setUpOf(home("devbox"), FIXTURE_NOW, reads))
       expect(shown.lines.map((line) => [line.name, line.where, line.added, line.programs, line.ladders])).toEqual([
-        ["claude-code", "devbox", true, null, null],
-        ["claude-code", "this machine", false, [...(listed as readonly Json[]), { name: "claude-code-local", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }], null],
-        ["pi", "this machine", false, [...(listed as readonly Json[]), { name: "pi", kind: "pi", machine: "local", executable: "/usr/local/bin/pi", on: true }], null],
+        ["Claude Code", "devbox", true, null, null],
+        ["Claude Code", "this machine", false, [...(listed as readonly Json[]), { name: "claude-code-local", kind: "claude-code", machine: "local", executable: "/usr/local/bin/claude", on: true }], null],
+        ["Pi", "this machine", false, [...(listed as readonly Json[]), { name: "pi", kind: "pi", machine: "local", executable: "/usr/local/bin/pi", on: true }], null],
       ])
     })
 
@@ -916,8 +916,8 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
       const reads: SetUpReads = { ...READING, listed: [off, pi], ladders: laddersFor([], "pi")!, programs: new Map<string, ProgramsRead>([["local", { kind: "read", found: [found("claude-code", "/usr/local/bin/claude"), found("pi", "/usr/local/bin/pi")] }]]) }
       const shown = programsIn(setUpOf(home("local"), FIXTURE_NOW, reads))
       expect(shown.lines.map((line) => [line.name, line.added, line.programs, line.ladders])).toEqual([
-        ["claude-code", false, [{ ...off, on: true }, pi], null],
-        ["pi", true, null, null],
+        ["Claude Code", false, [{ ...off, on: true }, pi], null],
+        ["Pi", true, null, null],
       ])
     })
 

@@ -267,7 +267,7 @@ const programsOfStep = (data: Data, home: Tendy, reads: SetUpReads): SetUp => {
     if (read.kind !== "read") return []
     return read.found.flatMap((one): readonly ProgramLine[] =>
       one.kind === "found"
-        ? [{ key: `${machine}:${one.adapter}`, name: one.adapter, adapter: one.adapter, machine, where: machine === here ? "this machine" : machine, path: one.path, ...lineOf(reads, one.adapter, machine, one.path) }]
+        ? [{ key: `${machine}:${one.adapter}`, name: one.called, adapter: one.adapter, machine, where: machine === here ? "this machine" : machine, path: one.path, ...lineOf(reads, one.adapter, machine, one.path) }]
         : [],
     )
   })
