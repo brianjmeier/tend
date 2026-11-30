@@ -415,12 +415,12 @@ describe("only a region left to its Tendy is filled", () => {
 })
 
 describe("the limits", () => {
-  test("a page body of 131,072 characters is kept, and one more is refused saying to split the page", async () => {
+  test("a page body of 131,072 characters is kept, and one more is refused saying to keep on it only what is true now", async () => {
     const bench = await opened()
     const at = await bench.draws.page(FERN, CANVAS, NOTES, md("x".repeat(PAGE_CHARS)), byTendy(FERN))
     const over = await bench.draws.page(FERN, CANVAS, LATER, { kind: "html", html: "x".repeat(PAGE_CHARS + 1) }, byTendy(FERN))
     expect(at.kind).toBe("done")
-    expect(why(over)).toBe(`page later has 131073 characters, and a page holds at most 131072: split the page into smaller ones`)
+    expect(why(over)).toBe(`page later has 131073 characters, and a page holds at most 131072: keep on it only what is true now and what still runs or waits; an answered question is kept with its ask and a finished piece of work with its result, so neither is written on a page`)
     expect(bench.draws.pages().map((one) => one.page)).toEqual([NOTES])
   })
 
@@ -430,7 +430,7 @@ describe("the limits", () => {
     const at = await bench.draws.draw(FERN, CANVAS, sized(VIEW_CHARS), byTendy(FERN))
     const over = await bench.draws.draw(FERN, CANVAS, sized(VIEW_CHARS + 1), byTendy(FERN))
     expect(at.kind).toBe("done")
-    expect(why(over)).toBe(`the view for canvas has 131073 characters as JSON, and a view holds at most 131072: split it across regions, or into pages`)
+    expect(why(over)).toBe(`the view for canvas has 131073 characters as JSON, and a view holds at most 131072: keep in it only what is true now and what still runs or waits; an answered question is kept with its ask and a finished piece of work with its result, so neither is written in a view`)
   })
 
   test("2 MiB is all one Tendy keeps: a fill that lands on it is kept, and one character more is refused", async () => {
