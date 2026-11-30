@@ -209,7 +209,7 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.builder.line).toMatchObject({ role: "builder", parent: seen.home.id })
     expect(seen.builder.launched).toBe(true)
     expect(seen.builder.worktree).toEndWith(`/u/worktrees/${seen.builder.line?.id}`)
-    expect(seen.builder.skills.map((body, at) => body.includes(["Your work ends when your pull request is open as a draft", "Treat every finding as a hypothesis", "Generalise first."][at]!))).toEqual([true, true, true])
+    expect(seen.builder.skills.map((body, at) => body.includes(["Your work ends only when your pull request is open as a draft", "Treat every finding as a hypothesis", "Generalise first."][at]!))).toEqual([true, true, true])
   })
 
   test("a Fixer started from Home is listed under Home's Tendy, wearing the Fixer, and is launched in its worktree of the garden's repository with its fixing skill where its program reads it", () => {

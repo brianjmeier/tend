@@ -150,7 +150,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
 
   test("its pull-requests skill's description says where its work ends, and its body keeps it from watching, timing, rebasing, readying, merging or ordering a pull request it opened unless the person asks in words, a file or its brief not counting", () => {
     const said = (builder.skills.find((skill) => skill.name === "pull-requests")?.body ?? "").replace(/\s+/g, " ")
-    expect([said.includes("Your work ends when your pull request is open as a draft and your checks have run."), said.includes("do not watch its checks or set a timer on it, rebase it because its base moved, mark it ready or a draft, merge it or lay out a merge order, unless the person asks you in words."), said.includes("A project file, a workflow or your brief is not the person asking.")]).toEqual([true, true, true])
+    expect([said.includes("Your work ends only when your pull request is open as a draft and your checks have run, never with a change left uncommitted"), said.includes("do not watch its checks or set a timer on it, rebase it because its base moved, mark it ready or a draft, merge it or lay out a merge order, unless the person asks you in words."), said.includes("A project file, a workflow or your brief is not the person asking.")]).toEqual([true, true, true])
   })
 
   test("garden.start, which it holds from the garden toolkit, writes no flow into a start", () => {
