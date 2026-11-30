@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 
 import type { Call } from "../../../../packages/client/src/index"
 import { machineStartWords, type BuildId, type MachineEntry, type MachineLink, type MachineVerb } from "../../../../packages/protocol/src/index"
-import type { Data } from "../../../../packages/view/src/index"
+import { homeOf, type Data } from "../../../../packages/view/src/index"
 import { buildWords } from "../../../../packages/view/src/machines"
 import { Confirm } from "../kit/confirm"
 import { Icon, type IconName } from "../kit/icons"
@@ -73,7 +73,14 @@ export const atWorkOn = (data: Data, machine: string): AtWork => {
   }
 }
 
-export const daemonFactsOf = (data: Data, machine: string): DaemonFacts => ({ entry: data.machines.find((one) => one.machine === machine) ?? null, atWork: atWorkOn(data, machine), home: { kind: "unheard" } })
+const homeIsOn = (data: Data, machine: string): HomeIs => {
+  const on = homeOf(data)?.machine ?? null
+  if (on === null) return { kind: "unheard" }
+  if (on === machine) return { kind: "here" }
+  return { kind: "elsewhere", on: data.machines.some((one) => one.kind === "here" && one.machine === on) ? "this machine" : on }
+}
+
+export const daemonFactsOf = (data: Data, machine: string): DaemonFacts => ({ entry: data.machines.find((one) => one.machine === machine) ?? null, atWork: atWorkOn(data, machine), home: homeIsOn(data, machine) })
 
 const LOOK: Readonly<Record<DaemonPress, { readonly label: string; readonly icon: IconName; readonly kind: PressKind }>> = {
   stop: { label: "Stop", icon: "square", kind: "quiet" },

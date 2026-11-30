@@ -24,6 +24,7 @@ import { APPEARANCE_SETTING, type Appearances } from "../../../settings/appearan
 import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../../../packages/protocol/src/overlay"
 import { AppearanceSection } from "./appearance-section"
 import { DaemonRow, useBuildOn, type DaemonFacts } from "../../../settings/daemon-row"
+import { MoveHome } from "../../../settings/move-home"
 import { DeclaredSettings, SECRETS_HERE, TENDS_OWN, type Place, type SecretsOn } from "../../../settings/declared"
 import type { StartsRead } from "../../../settings/safety-row"
 import { only, useDeclared, type WriteSetting } from "../../../settings/use-declared"
@@ -147,6 +148,7 @@ function LinkedMachine({ call, links, ours, machine, place, facts }: { readonly 
     <div data-machine-group={machine.value} className="flex min-w-0 flex-col gap-4">
     <Group name={machine.label}>
       <DaemonRow call={call} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
+      <MoveHome call={call} machine={machine.value} name={machine.label} home={facts.home} />
       {settings.listing.kind === "refused" ? (
         <div aria-label={machine.label} data-machine-waiting={machine.value}>
           <div className={ROW}>
