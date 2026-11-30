@@ -183,6 +183,12 @@ const canvasStill = async () => {
   row(0, "focus moving to a press below a garden canvas's edge leaves the canvas where it was: it never scrolls by itself", found.length === 0 ? "tried" : "reached", found.length === 0 ? "the canvas's scroll offsets stayed at zero" : found.join("; "))
 }
 
+const headNarrow = async () => {
+  const found = await tendFraming.measureHeadNarrow().catch((error) => [String(error)])
+  row(0, "a garden's head at 360 and 320 px lies on at most two rows, its name on the first, and every row starts at its left edge", found.length === 0 ? "tried" : "reached", found.length === 0 ? "every narrow head measured on two rows, left-aligned" : `${found.length} found, each in a row of its own`)
+  for (const one of found) row(0, "a narrow head is ragged", "reached", one)
+}
+
 const boardSettles = async () => {
   const found = await tendFraming.measureBoardSettles().catch((error) => [String(error)])
   row(0, "a conversation's board in a parent with no height with more drawn below it settles: its height is the same each time its layout is read", found.length === 0 ? "tried" : "reached", found.length === 0 ? "the board's height read the same twice" : found.join("; "))
@@ -248,6 +254,7 @@ const run = async () => {
   if (MEASURES_KIT) await stepped("a still canvas", canvasStill)
   if (MEASURES_KIT) await stepped("the samples' words", wordsWhole)
   if (MEASURES_KIT) await stepped("a board with no ceiling", boardSettles)
+  if (MEASURES_KIT) await stepped("a narrow head", headNarrow)
   if (MEASURES_KIT) await stepped("Home's Tendy", homeTendy)
   if (MEASURES_KIT) await stepped("a garden's edges", gardenEdges)
   if (MEASURES_KIT) await stepped("two cards' edges", cardsAligned)

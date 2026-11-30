@@ -426,6 +426,48 @@ const measureBoardSettles = async (): Promise<readonly string[]> => {
   return Math.round(first) === Math.round(second) ? [] : [`the board in a parent with no height, with ${BELOW_PX} px drawn below it, was ${Math.round(first)} px tall, and ${Math.round(second)} px ${BOARD_MS} ms later`]
 }
 
+const HEADS = ['root = Stack("stack", [Head([Strips()])])', 'root = Stack("stack", [Head([Open("Settings", "settings", "settings")])])'] as const
+
+const HEAD_WIDTHS = [360, 320] as const
+
+type Placed = { readonly element: HTMLElement; readonly rect: DOMRect }
+
+const rowsOf = (placed: readonly Placed[]): readonly (readonly Placed[])[] =>
+  [...placed]
+    .sort((one, other) => one.rect.top - other.rect.top)
+    .reduce<Placed[][]>((rows, one) => {
+      const last = rows.at(-1)
+      if (last !== undefined && one.rect.top < Math.max(...last.map((each) => each.rect.bottom)) - 2) last.push(one)
+      else rows.push([one])
+      return rows
+    }, [])
+
+const headRows = (box: HTMLElement, where: string): readonly string[] => {
+  const strip = box.querySelector<HTMLElement>("[data-garden-strip]")
+  if (strip === null) return [`${where}: the head drew no strip`]
+  const edge = strip.getBoundingClientRect()
+  const placed = [...strip.querySelectorAll<HTMLElement>("h1, button, a")].map((element) => ({ element, rect: element.getBoundingClientRect() })).filter((one) => one.rect.width > 1 && one.rect.height > 1)
+  const rows = rowsOf(placed)
+  const many = rows.length <= 2 ? [] : [`${where}: the head lies on ${rows.length} rows: ${rows.map((row) => row.map((one) => saidBy(one.element)).join(" ")).join(" / ")}`]
+  const name = rows[0]?.some((one) => one.element.tagName === "H1") ? [] : [`${where}: the garden's name is not on the head's first row`]
+  const pushed = rows.slice(1).filter((row) => Math.min(...row.map((one) => one.rect.left)) > edge.left + 8).map((row) => `${where}: the row ${row.map((one) => saidBy(one.element)).join(" ")} starts ${Math.round(Math.min(...row.map((one) => one.rect.left)) - edge.left)} px from the head's left edge`)
+  return [...many, ...name, ...pushed]
+}
+
+const measureHeadNarrow = async (): Promise<readonly string[]> => {
+  const holder = document.createElement("div")
+  holder.style.cssText = "position: absolute; left: 0; top: 0; display: flex; flex-direction: column; gap: 24px"
+  document.body.append(holder)
+  const boxes = HEADS.flatMap((text) => HEAD_WIDTHS.map((width) => ({ text, width, where: `${text} at ${width} px` })))
+  const root = drawnInto(holder, boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px` } }, createElement(Surface, { text: box.text, ports: portsIn(IN_THE_BOX, () => {}) }))))
+  await fontsSettled("the narrow heads")
+  await nextTask()
+  const found = [...holder.querySelectorAll<HTMLElement>("[data-box]")].flatMap((box) => headRows(box, box.dataset.box ?? ""))
+  root.unmount()
+  holder.remove()
+  return found
+}
+
 const FITTING_PX = 80
 
 const WORD_FONT = document.createElement("canvas").getContext("2d")
@@ -709,4 +751,4 @@ const measureCardsAligned = async (): Promise<readonly string[]> => {
   return Math.abs(own.left - region.left) <= 0.5 ? [] : [`a card in the garden's own canvas starts at x ${Math.round(own.left)} and one in a region at x ${Math.round(region.left)}`]
 }
 
-Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ clock: timers, fontsLoaded, fontsSettled, measureWordsScheme, measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureWordsWhole, measureBoardSettles, measureHomeTendy, measureGardenEdges, measureLaidOut }) })
+Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ clock: timers, fontsLoaded, fontsSettled, measureWordsScheme, measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureWordsWhole, measureBoardSettles, measureHeadNarrow, measureHomeTendy, measureGardenEdges, measureLaidOut }) })
