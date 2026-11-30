@@ -2279,7 +2279,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     archived,
     archivedEntries,
     endedBy,
-    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], deletions: archived().filter((line) => line.deletion !== null), descriptions: [], appearances: [], machineRoles: [{ machine, roles: registry().roles() }] }),
+    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], deletions: archived().filter((line) => line.deletion !== null), descriptions: [], appearances: [], machineRoles: [{ machine, roles: registry().roles() }] }),
     follow,
     cut,
     revive,

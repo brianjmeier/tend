@@ -292,6 +292,7 @@ export const fixture = (): Data => ({
   roles: ROLES.map((role) => ({ ...role })),
   tendies: tendies(),
   asks: asks(),
+  answered: [],
   drawn: [
     {
       by: MOSS,

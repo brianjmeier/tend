@@ -4782,6 +4782,20 @@ describe("what a daemon keeps for the Tendies it hosts is shown by its peer", ()
     expect(pair.reports).toEqual([])
   })
 
+  test("an ask of a Tendy at Home answered on devbox is in both daemons' data as answered", async () => {
+    const pair = await keptPair()
+    const { near, token } = await atHome(pair)
+    const ask = await raised(pair.home, token)
+    await dataUntil(pair.far(), (data) => data.asks.length > 0)
+    await rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["No"] }] })
+    const far = await dataUntil(pair.far(), (data) => data.answered.length > 0)
+    const home = (await firstData(pair.home)).data
+    await pair.stop()
+    const answeredOf = (data: Data) => data.answered.map((one) => [String(one.ask.id), one.ask.from, one.replies])
+    expect([answeredOf(far), answeredOf(home)]).toEqual([[[ask, near, [{ kind: "picked", labels: ["No"] }]]], [[ask, near, [{ kind: "picked", labels: ["No"] }]]]])
+    expect(pair.reports).toEqual([])
+  })
+
   test("a question a Tendy at Home's program asks is in devbox's data as asked by the program; answered on devbox, the answer reaches the program at Home and never goes by mail, and a second one dismissed on devbox reaches it as a dismissal", async () => {
     const pair = await keptPair()
     const { near } = await atHome(pair)
@@ -6655,6 +6669,16 @@ describe("the composed daemon holds a Tendy's asks for the person", () => {
       { kind: "mail", from: { kind: "tend" }, words: `[tend answer] ${raised.id} — asked ${at.slice(11, 16)} UTC, while: shipping the shelf\n1. Ship the shelf tonight? → No`, about: { kind: "nothing" } },
     ])
     expect([again.status, errorOf(again.body).kind, undo.status, errorOf(undo.body).why]).toEqual([410, "gone", 410, `the answer has already gone to ${askerName}`])
+  })
+
+  test("an ask the person answered leaves the open asks and is in the data as answered, with when and what he answered", async () => {
+    const daemon = await asking()
+    const asker = await startUnder(daemon, "asker", await homeOf(daemon))
+    const raised = await raiseAsk(daemon, tendyToken(daemon, 0))
+    await rpc(daemon, "asks.answer", daemon.app, { ask: raised.id, version: 1, replies: [{ kind: "picked", labels: ["No"] }] })
+    const { data } = await firstData(daemon)
+    await daemon.stop()
+    expect([data.asks, data.answered.map((one) => [one.ask.id, one.ask.from, one.at, one.replies])]).toEqual([[], [[raised.id, asker, new Date(FAKE_START).toISOString(), [{ kind: "picked", labels: ["No"] }]]]])
   })
 
   test("a value that is not one of the labels is refused naming them and the ask stays listed; a Tendy's own credential is refused asks.answer and asks.list", async () => {

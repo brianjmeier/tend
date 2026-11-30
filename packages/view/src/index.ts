@@ -7,6 +7,7 @@ import {
   type RowTag,
   type At,
   type Ask,
+  type AnsweredAsk,
   type AskReply,
   type OwnWords,
   type AskId,
@@ -69,6 +70,7 @@ export type Data = {
   readonly roles: readonly RoleInfo[]
   readonly tendies: readonly Tendy[]
   readonly asks: readonly Ask[]
+  readonly answered: readonly AnsweredAsk[]
   readonly drawn: readonly Drawn[]
   readonly pages: readonly DrawnPage[]
   readonly threads: readonly Thread[]

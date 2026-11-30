@@ -12,7 +12,7 @@ import { openWriter, type Writer } from "../state/index"
 import { ticksOf } from "./far"
 import { partKey } from "../runtime/stores"
 import type { Drawn, DrawnPage, Tendy } from "../../../../packages/view/src/index"
-import { FAR_LISTED, LISTED_WAIT_MS, farLine, listings, READ_AGAIN_MS, type FarArchived, type FarListing, type FarTendy, type Listings } from "./listings"
+import { FAR_LISTED, LISTED_WAIT_MS, farLine, farListing, listings, READ_AGAIN_MS, type FarArchived, type FarListing, type FarTendy, type Listings } from "./listings"
 
 const devbox = "devbox" as MachineId
 const home = "local" as MachineId
@@ -599,6 +599,11 @@ describe("Home keeps the last listing of each linked machine", () => {
     await settle()
     b.life.abort()
     expect([reopened, ids(again)]).toEqual([[[], [`the last listing kept at ${partKey(["machines", "listed", devbox])} does not read, so it is not shown`]], ["t-a"]])
+  })
+
+  test("a listing from a daemon built before answered asks were listed reads with none answered", () => {
+    const { answered: _answered, ...older } = { answered: [], ...liveOnly([tendy("t-a")]) }
+    expect(decodeWith(farListing, older as unknown as Json)).toMatchObject({ kind: "decoded", value: { answered: [] } })
   })
 
   test("a listing carries the asks, drawn regions, pages and threads of the Tendies it lists, kept whole, and says which machine keeps an ask or a thread", async () => {

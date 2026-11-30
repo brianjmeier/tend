@@ -1,6 +1,7 @@
 import {
   archivedLine,
   ask,
+  answeredAsk,
   decodeWith,
   gardenDescription,
   machineAppearance,
@@ -131,6 +132,7 @@ export const PARTS: Parts<Data> = {
   roles: roleInfo,
   tendies: tendy,
   asks: ask,
+  answered: answeredAsk,
   drawn,
   pages: drawnPage,
   threads: thread,
