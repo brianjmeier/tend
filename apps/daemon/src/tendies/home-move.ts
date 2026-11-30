@@ -7,7 +7,7 @@ import { startingWords, unservedWords } from "../machines/far"
 import type { Report } from "../scope/task"
 import { HOME_PART, type SecretGiven } from "../settings/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
-import { homeThereWords, type HomeHanding, type Tendies } from "./index"
+import { homeAlreadyMovingWords, homeThereWords, type HomeHanding, type Tendies } from "./index"
 
 export const FAR_HOME = "tendies.takeHome"
 
@@ -32,7 +32,7 @@ const tookCodec = union<Took>({ taken: { missing: list(text) }, refused: { why: 
 
 export type HomeMoveOptions = {
   readonly machine: MachineId
-  readonly roster: Pick<Tendies, "handing" | "handHome" | "homeHanded" | "homeKept" | "takeHome">
+  readonly roster: Pick<Tendies, "handing" | "handHome" | "handingHome" | "homeHanded" | "homeKept" | "takeHome">
   readonly writer: Writer
   readonly asks: () => Pick<Asks, "keysOf" | "took" | "gave"> | null
   readonly files: Pick<Files, "list" | "kind" | "read" | "writePrivate" | "createDirAll">
@@ -130,21 +130,15 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     return took.missing.length === 0 ? doneAll(moved) : doneAll({ ...moved, secrets: secretsAgainWords(handing.to, machine, took.missing) })
   }
 
-  const handed = async (to: MachineId, signal: AbortSignal): Promise<Answer> => {
-    if (to === machine) return refused("invalid", homeThereWords(machine))
-    const link = options.link(to)
-    if (link === null) return { kind: "refused", refusal: refusal({ kind: "unknown", closest: closest(to, [machine, ...options.linked()]) }, homeUnlinkedWords(to, machine)) }
-    if (link.state().kind !== "connected") return refused("unreachable", homeUnansweredWords(to, machine))
-    const handing = await roster.handHome(to)
-    if (handing.kind === "refused") return handing
-    const sending = await sent(link, handing.handing, handing.record, signal)
-    if (sending.kind === "silent") return queued(homeWaitsWords(to, machine), "delivery")
-    if (sending.kind === "unread") return queued(homeUnreadWords(to, machine), "delivery")
+  const sendAndSettle = async (link: Link, handing: HomeHanding, record: Json, signal: AbortSignal): Promise<Answer> => {
+    const sending = await sent(link, handing, record, signal)
+    if (sending.kind === "silent") return queued(homeWaitsWords(handing.to, machine), "delivery")
+    if (sending.kind === "unread") return queued(homeUnreadWords(handing.to, machine), "delivery")
     if (sending.kind === "ended") {
       await roster.homeKept()
       return refused("invalid", sending.why)
     }
-    return settled(handing.handing, sending.took, signal)
+    return settled(handing, sending.took, signal)
   }
 
   const once = (work: () => Promise<Answer>): Promise<Answer> => {
@@ -156,15 +150,26 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     return running
   }
 
-  const move = (to: string, signal: AbortSignal): Promise<Answer> => once(() => handed(to as MachineId, signal))
+  const move = async (asked: string, signal: AbortSignal): Promise<Answer> => {
+    const to = asked as MachineId
+    const moving = roster.handing()
+    if (moving !== null) return refused("invalid", homeAlreadyMovingWords(moving.to))
+    if (to === machine) return refused("invalid", homeThereWords(machine))
+    const link = options.link(to)
+    if (link === null) return { kind: "refused", refusal: refusal({ kind: "unknown", closest: closest(to, [machine, ...options.linked()]) }, homeUnlinkedWords(to, machine)) }
+    if (link.state().kind !== "connected") return refused("unreachable", homeUnansweredWords(to, machine))
+    const handing = await roster.handHome(to)
+    if (handing.kind === "refused") return handing
+    return once(() => sendAndSettle(link, handing.handing, handing.record, signal))
+  }
 
   const resend = async (signal: AbortSignal): Promise<void> => {
-    const handing = roster.handing()
-    if (handing === null) return
-    const link = options.link(handing.to as MachineId)
+    const handing = roster.handingHome()
+    if (handing === null || handing.kind === "refused") return
+    const link = options.link(handing.handing.to as MachineId)
     if (link === null || link.state().kind !== "connected") return
-    const answer = await once(() => handed(handing.to as MachineId, signal))
-    if (answer.kind === "refused") report(`moving Home to ${handing.to} again after a stop`, new Error(answer.refusal.why))
+    const answer = await once(() => sendAndSettle(link, handing.handing, handing.record, signal))
+    if (answer.kind === "refused") report(`moving Home to ${handing.handing.to} again after a stop`, new Error(answer.refusal.why))
   }
 
   const tryAgain = (signal: AbortSignal): Promise<void> => resend(signal).catch((error: unknown) => report("moving Home on to the machine it moves to", error))

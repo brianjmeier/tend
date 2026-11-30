@@ -135,6 +135,7 @@ export type Tendies = {
   startHome(machine: string, by: Hand): Promise<Answer>
   handing(): HomeHanding | null
   handHome(to: string): Promise<HandingHome>
+  handingHome(): HandingHome | null
   homeHanded(handing: HomeHanding, parts: readonly PartKey[]): Promise<void>
   homeKept(): Promise<void>
   takeHome(sent: Json, parts: ReadonlyMap<PartKey, Json>, placed: () => Promise<void>): Promise<TakenHome>
@@ -508,7 +509,7 @@ export const homeThereWords = (machine: string): string => `Home already runs on
 
 export const homeMovingWords = (to: string): string => `Home is moving to ${to} and answers there once the move is done: say it again then.`
 
-export const homeMovingElsewhereWords = (to: string): string => `Home is being moved to ${to} already, so it moves nowhere else until ${to} answers.`
+export const homeAlreadyMovingWords = (to: string): string => `Home is already moving to ${to}: wait for it to answer, or press Stop the move on its row in Settings, under Machines.`
 
 const HANDING = partKey([ROSTER, "handing"])
 
@@ -959,9 +960,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const handing = (): HomeHanding | null => (hostedRoot === null ? null : handingOf(hostedRoot))
 
-  const handingRefusal = (home: TendyId, to: string): Refused | null => {
+  const handingRefusal = (home: TendyId): Refused | null => {
     const was = handingOf(home)
-    if (was !== null && was.to !== to) return refusedWith("invalid", homeMovingElsewhereWords(was.to))
+    if (was !== null) return refusedWith("invalid", homeAlreadyMovingWords(was.to))
     if (turnRuns(home) || state(home).kind === "held") return refusedWith("invalid", HOME_IN_A_TURN)
     return null
   }
@@ -970,7 +971,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const marked = await inTurn(async (): Promise<HomeHanding | Refused> => {
       const home = hostedRoot
       if (home === null) return refusedWith("invalid", `Home does not run on ${machine}, so ${machine} does not move it: the router sends a move to the machine Home runs on, so this is the router's fault, and nothing was moved`)
-      const refusing = handingRefusal(home, to)
+      const refusing = handingRefusal(home)
       if (refusing !== null) return refusing
       const handing: HomeHanding = { tendy: home, to }
       await writer.commit(() => new Map<PartKey, Json | null>([[HANDING, handing]]))
@@ -980,6 +981,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if ("kind" in marked) return marked
     if (runs.live(marked.tendy) !== null) await runs.end(marked.tendy, TEND)
     return { kind: "handing", handing: marked, record: records.get(marked.tendy) as Json }
+  }
+
+  const handingHome = (): HandingHome | null => {
+    const marked = handing()
+    return marked === null ? null : { kind: "handing", handing: marked, record: records.get(marked.tendy) as Json }
   }
 
   const homeHanded = async (handing: HomeHanding, parts: readonly PartKey[]): Promise<void> => {
@@ -2097,6 +2103,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     startHome,
     handing,
     handHome,
+    handingHome,
     homeHanded,
     homeKept,
     takeHome,
