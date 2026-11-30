@@ -4,7 +4,7 @@ import { attached } from "../attached/index"
 import { resolve } from "node:path"
 
 import { doneAll } from "../../../../packages/tend/src/answers"
-import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, NOT_DESCRIBED, ProgramName, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
+import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, NOT_DESCRIBED, ProgramName, RegionId, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type At, type PressKept, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
 import { CredentialName, FILES_GIVE, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
@@ -17,7 +17,8 @@ import { loadRegistry, type Registry } from "../registry/index"
 import { runs, type Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
-import { openWriter, type Writer } from "../state/index"
+import { openWriter, type PartKey, type Writer } from "../state/index"
+import { crossesHome, homeGated, homeRunsElsewhereWords } from "./home-move"
 import { CLOSES, OPENS } from "../turns/hand-off"
 import { BACK_NOT_YOURS, BACK_UNSETTLED, conversations, routeNamesOf, type Conversations, type TurnRow } from "../turns/index"
 import { followed } from "../turns/live"
@@ -133,11 +134,12 @@ type Setup = {
   readonly silent: readonly ProgramName[]
   readonly compactsInATurn: boolean
   readonly forksRead: "at-launch" | "when-released"
+  readonly gated: boolean
 }
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch" }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false }
 
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
@@ -254,6 +256,14 @@ const compactingInATurn = (program: FakeProgram): FakeProgram => ({
   },
 })
 
+const gateOn = (roster: Tendies, machine: string) => (key: PartKey, value: Json | null, was: Json | null): string | null => {
+  const root = roster.root()
+  if (root === null || !crossesHome(root, key, value ?? was)) return null
+  const on = roster.homeOn()
+  if (on === machine || on === null) return roster.homeStill(root)
+  return value === null ? null : homeRunsElsewhereWords(on)
+}
+
 const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened: OpenedTendies; readonly bench: Omit<Bench, "roster"> }> => {
   const played = fakeProgram("claude-code", setup.name, setup.can, fake.world)
   const named = unnamed(setup.compactsInATurn ? compactingInATurn(played) : played, (plan) => !setup.names || setup.silent.includes(plan.route.program))
@@ -261,7 +271,9 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const reads = setup.forksRead === "when-released" ? readsLate(named, reading.promise) : named
   const program: Program = launchesOf(setup.launches, reads)
   const runtime = createDaemonRuntime()
-  const writer = await stateWriter(fake.world)
+  const own = await stateWriter(fake.world)
+  let gate: (key: PartKey, value: Json | null, was: Json | null) => string | null = () => null
+  const writer = setup.gated ? homeGated(own, (key, value, was) => gate(key, value, was)) : own
   let touches = 0
   const touched = () => {
     touches += 1
@@ -282,7 +294,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const opened = await openTendies({
     world: fake.world,
     machine: setup.machine,
-    writer,
+    writer: own,
     registry: () => setup.registry,
     models: choices,
     runs: ran,
@@ -317,6 +329,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     },
   })
   const following = new AbortController()
+  if (opened.kind === "opened") gate = gateOn(opened.tendies, setup.machine)
   const followed = opened.kind === "opened" ? opened.tendies.follow(following.signal) : Promise.resolve()
   const rows = async (tendy: TendyId) => (await kept.pages(tendy).page(null)).rows.map((row) => row.row)
   const stop = async () => {
@@ -908,6 +921,45 @@ describe("what a Tendy was handed is kept with it", () => {
   })
   const HANDED: Setup = { ...OPEN, registry: { ...REGISTRY, toolkit: (id) => (id === crew.id ? crew : REGISTRY.toolkit(id)) } }
   const skillNames = (b: Bench): readonly string[] => (b.program.launches().at(-1)?.skills ?? []).map((one) => one.name)
+
+  const GATED: Setup = { ...HANDED, gated: true }
+  const PRESS_KEPT: PressKept = { pressed: { label: "Open", tool: "crew.open", input: {}, region: RegionId.spelled("list"), drawnBy: { kind: "unknown" }, at: "2026-11-30T10:00:00.000Z" as At }, ended: { kind: "ran" } }
+  const homeKeysOf = (b: Bench, home: TendyId): readonly (readonly [string, Json | null])[] => b.writer.doc().keys().filter((key) => crossesHome(home, key, b.writer.doc().part(key)) && key !== "roster/home").map((key) => [key, b.writer.doc().part(key)] as const)
+  const writesWhileMoving = async (b: Bench, home: TendyId): Promise<readonly string[]> => {
+    const work = { toolkit: crew.id, part: PartName.spelled("work"), by: home }
+    const closing = { toolkit: crew.id, part: PartName.spelled("closing"), by: home }
+    const told = (pending: Promise<unknown>): Promise<string> => pending.then((answer) => JSON.stringify(answer ?? "written"), (error: unknown) => (error instanceof Error ? error.message : String(error)))
+    return [await told(b.roster.hand(home, closing)), await told(b.roster.takeBack(home, crew.id, work.part)), await told(b.roster.keepPressed(home, PRESS_KEPT)), await told(b.roster.keepMissed(home, [{ call: CallName.spelled("crew.finish"), missed: 1 }]))]
+  }
+  const moveKeys = (b: Bench) => (tendy: TendyId): readonly PartKey[] => b.writer.doc().keys().filter((key) => crossesHome(tendy, key, b.writer.doc().part(key)))
+
+  test("while Home moves, the roster's own writes to Home's keys, a part handed or taken back, a press kept and a missed call kept, are refused by the one gate in its words; once the move completes nothing of Home is left here", async () => {
+    const b = await bench(fakeWorld(FAKE_START), GATED)
+    const home = b.roster.root()!
+    await b.roster.hand(home, { toolkit: crew.id, part: PartName.spelled("work"), by: home })
+    await b.roster.homeStep({ kind: "press", to: "devbox" }, null, null, moveKeys(b))
+    const refused = await writesWhileMoving(b, home)
+    await b.roster.homeStep({ kind: "answered", to: "devbox", asking: "move", message: { kind: "take", generation: 1 }, reply: { kind: "holds", generation: 1 } }, null, null, moveKeys(b))
+    const left = homeKeysOf(b, home)
+    await b.stop()
+    expect(refused).toEqual(Array.from({ length: 4 }, () => "Home is moving to devbox, so nothing is written to it here until it has arrived or the move is stopped: try again then."))
+    expect(left).toEqual([])
+  })
+
+  test("while Home moves, the roster's own writes to Home's keys are refused by the one gate; once the move is stopped Home holds here exactly what it held before the move", async () => {
+    const b = await bench(fakeWorld(FAKE_START), GATED)
+    const home = b.roster.root()!
+    await b.roster.hand(home, { toolkit: crew.id, part: PartName.spelled("work"), by: home })
+    const before = homeKeysOf(b, home)
+    await b.roster.homeStep({ kind: "press", to: "devbox" }, null, null, moveKeys(b))
+    const refused = await writesWhileMoving(b, home)
+    await b.roster.homeStep({ kind: "answered", to: "devbox", asking: "stop", message: { kind: "stop", generation: 1 }, reply: { kind: "none", seen: 1 } }, null, null, moveKeys(b))
+    const after = homeKeysOf(b, home)
+    const rests = b.roster.homeHere()
+    await b.stop()
+    expect(refused).toEqual(Array.from({ length: 4 }, () => "Home is moving to devbox, so nothing is written to it here until it has arrived or the move is stopped: try again then."))
+    expect([after, rests.kind === "holds" ? rests.mark.kind : "none"]).toEqual([before, "rests"])
+  })
 
   test("a part handed with a start rides its first launch as a skill and is kept through a restart; a part handed later rides the next launch; the parts end with the Tendy", async () => {
     const fake = fakeWorld(FAKE_START)
