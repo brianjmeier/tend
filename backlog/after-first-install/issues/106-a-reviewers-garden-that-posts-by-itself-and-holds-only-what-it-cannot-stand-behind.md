@@ -20,6 +20,6 @@ One garden, one repository. It runs on its own Fallbacks map (his: Pi on the pul
 
 **How it is proved**: Through the toolkit's tools on a daemon with a pretend GitHub holding invented pull requests: each case of part 1 by what is posted and whether a Reviewer started; each reason to hold and each case that must not hold; a listed author; the board drawn wide and narrow and looked at. Not proved by tests: a real pull request. Auto Review stays off on his install until he turns it on.
 
-**Ref**: FD-R236, FD-R238. The old station's rules, read from its code, are in `reviewers-OLD-RULES.md` beside the worktrees. The drawing is the plan page he commented on. Open: whether the list holds an approval or only brings the closer look.
+**Ref**: FD-R236, FD-R238. The old station's rules, read from its code, are in `reviewers-OLD-RULES.md` beside the worktrees. The drawing is the plan page he commented on. Ruled (FD-R243): the list holds an approval for every pull request of a listed author.
 
 ## Comments
