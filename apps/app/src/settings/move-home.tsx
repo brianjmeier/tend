@@ -53,13 +53,13 @@ const keptUnansweredWords = (name: string): string => `Home stays where it runs.
 
 const keptTakenWords = (name: string, from: string): string => `Home stays on ${from}, and ${name} drops its copy as soon as it is heard.`
 
-const stopToldOf = (answered: Parameters<typeof noticeOf>[0], name: string, kept: string): Notice | null => {
+const stopToldOf = (answered: Parameters<typeof noticeOf>[0], kept: string): Notice | null => {
   const answer = answerOf(answered)
   if (answer !== null && doneOf(answer, "stopped") !== null) return { words: "Home was not moved, and stays awake where it runs.", tone: "info" }
   if (answer !== null && doneOf(answer, "kept") !== null) return { words: kept, tone: "info" }
   const stays = answer === null ? null : doneOf(answer, "stays")
   if (stays !== null) return { words: stays, tone: "info" }
-  if (answer !== null && doneOf(answer, "moved") !== null) return { words: `Home stays on ${name}.`, tone: "info" }
+  if (answer !== null && doneOf(answer, "moved") !== null) return null
   const why = noticeOf(answered)
   if (why !== null && unreachableOf(answered)) return { words: why, tone: "info" }
   return toldOf(answered)
@@ -119,7 +119,7 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
     setMoving({ kind: "stopping" })
     setTold(null)
     const answered = await call("tendies.stopMove", { choice })
-    setTold(stopToldOf(answered, name, kept))
+    setTold(stopToldOf(answered, kept))
     setMoving(stoppedTo(answered))
   }
 
