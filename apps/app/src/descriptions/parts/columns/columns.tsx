@@ -6,7 +6,7 @@ import type { RowGroup, RowTone, TendyId } from "../../../../../../packages/prot
 import type { BoardRegion, ListItem, ListView, PressedOn } from "../../../../../../packages/view/src/index"
 import { cx } from "../../../kit/icons"
 import { FACT, Named, TONE } from "../../../kit/list-row"
-import { AlsoPress, RowPress } from "../../../kit/press-card"
+import { CardPresses } from "../../../kit/press-card"
 import { useOffered } from "../../../kit/offered"
 import { regionIn, Unread, useLive, type Live } from "../../live"
 import { COUNT_VOICE } from "../../region-kinds/regions"
@@ -21,11 +21,6 @@ const NOTHING_LISTED = "Nothing is listed here yet."
 const TAG_TONE: Readonly<Record<RowTone, (typeof TONES)[number]>> = { plain: "plain", ok: "good", warn: "warn", waits: "waits" }
 
 type Opening = { readonly on: PressedOn; readonly onOpen: (tendy: TendyId) => void }
-
-function Presses({ item, on }: { readonly item: ListItem; readonly on: PressedOn }) {
-  if (item.press !== null) return <RowPress press={item.press} also={item.also} on={on} asks={item.asks} before={null} />
-  return item.also === null ? null : <AlsoPress press={item.also} on={on} />
-}
 
 function Card({ item, on, onOpen }: { readonly item: ListItem } & Opening) {
   return (
@@ -45,11 +40,7 @@ function Card({ item, on, onOpen }: { readonly item: ListItem } & Opening) {
         )}
         {item.end === "" ? null : <p className="m-0 min-w-0 text-meta text-muted [overflow-wrap:anywhere]">{item.end}</p>}
         {item.progress === null ? null : <MeterBar words={item.progress.words} done={item.progress.done} of={item.progress.of} />}
-        {item.press === null && item.also === null ? null : (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 self-stretch">
-            <Presses item={item} on={on} />
-          </div>
-        )}
+        <CardPresses press={item.press} also={item.also} on={on} asks={item.asks} />
       </CardFace>
     </div>
   )
