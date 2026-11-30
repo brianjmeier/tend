@@ -181,6 +181,8 @@ const SEND = "Send"
 
 const CHOOSE_ROUTE = "Choose the program and model."
 
+const NO_ROUTE = "No model to run on"
+
 const READING_ROUTE = `${CHOOSE_ROUTE} Reading the program…`
 
 const UNREAD_ROUTE = `${CHOOSE_ROUTE} Runs on an unknown program.`
@@ -200,7 +202,7 @@ const pressedOf = (shown: RouteShown): Pressed => {
   if (shown.kind === "chosen" || shown.kind === "stale") return { words: `${CHOOSE_ROUTE} Runs on ${routeWords(shown.route)}.`, kind: shown.route.kind, drawn: { model: shown.route.model === null ? PROGRAMS_OWN_CHOICE : shortModel(shown.route.model), effort: shown.route.effort } }
   if (shown.kind === "reading") return { words: READING_ROUTE, kind: null, drawn: { model: "Reading…", effort: null } }
   if (shown.kind === "unread") return { words: UNREAD_ROUTE, kind: null, drawn: null }
-  return { words: CHOOSE_ROUTE, kind: null, drawn: null }
+  return { words: CHOOSE_ROUTE, kind: null, drawn: { model: NO_ROUTE, effort: null } }
 }
 
 const unreadWords = (shown: RouteShown): string | null => {
@@ -228,12 +230,12 @@ function RoutePress({ route, open, onPress }: { readonly route: RouteShown; read
         aria-haspopup="dialog"
         aria-expanded={open}
         data-route-press=""
-        className={cx("flex min-h-6 min-w-0 cursor-pointer items-center gap-1 rounded-press border-0 px-[6px] py-[2px] text-ui text-ink touch:min-h-11 touch:py-1", open ? "bg-selected" : "bg-transparent hover:bg-hover", FOCUS_RING)}
+        className={cx("flex min-h-6 min-w-0 cursor-pointer items-center gap-1 rounded-press border-0 px-[6px] py-[2px] text-ui text-ink touch:min-h-11 touch:py-1 @max-[288px]/presses:px-[2px]", open ? "bg-selected" : "bg-transparent hover:bg-hover", FOCUS_RING)}
         onClick={onPress}
       >
         <ProgramMark kind={kind} size={14} />
         {drawn === null ? null : (
-          <span data-route-model="" className="min-w-0 max-w-36 truncate">
+          <span data-route-model="" className="min-w-0 truncate">
             {drawn.model}
           </span>
         )}

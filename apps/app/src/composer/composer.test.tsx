@@ -116,7 +116,7 @@ describe("the composer box", () => {
     const presses = [...row.querySelectorAll("button")]
     expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Choose the program and model.", "Tend: go to what waits on you (T)", "Start a Tendy (⌘N)", "Send (↵)"])
     expect(presses.every((button) => button.querySelector("svg") !== null)).toBe(true)
-    expect(presses.map((button) => button.textContent)).toEqual(["", "", "", "", ""])
+    expect(presses.map((button) => button.textContent)).toEqual(["", "No model to run on", "", "", ""])
     expect(presses.filter((button) => button.className.includes("bg-ink")).map((button) => button.getAttribute("aria-label"))).toEqual(["Send (↵)"])
     expect(presses.some((button) => button.hasAttribute("title") && button.getAttribute("data-route-press") === null)).toBe(false)
   })
@@ -171,7 +171,7 @@ describe("the composer box", () => {
     const quiet = row.filter((one) => one !== press && !one.className.includes("bg-ink"))
     const send = view.getByRole("button", { name: "Send (↵)" })
     expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), [...model.classList].some((one) => one.startsWith("max-w-"))]).toEqual([false, true, true, false])
-    expect(quiet.map((one) => [one.classList.contains("flex-none"), one.classList.contains("shrink-[100]"), one.classList.contains("min-w-6")])).toEqual(quiet.map(() => [false, true, true]))
+    expect(quiet.map((one) => [one.classList.contains("flex-none"), one.classList.contains("shrink-[10000]"), one.classList.contains("min-w-6")])).toEqual(quiet.map(() => [false, true, true]))
     expect(send.classList.contains("flex-none")).toBe(true)
     expect(press.querySelector("[data-route-effort]")!.classList.contains("@max-[288px]/presses:hidden")).toBe(true)
     fireEvent.focus(press)
