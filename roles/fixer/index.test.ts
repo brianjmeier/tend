@@ -66,6 +66,9 @@ const PICKS = [
   "tendy.standing",
   "pr.gates",
   "pr.ready",
+  "pr.merge",
+  "pr.close",
+  "pr.requestReview",
 ]
 
 const NOT_PICKED = [
@@ -76,7 +79,6 @@ const NOT_PICKED = [
   "pr.setGate",
   "pr.liftGate",
   "pr.review",
-  "pr.merge",
   "pr.draft",
   "pr.autoMerge",
   "pr.claim",

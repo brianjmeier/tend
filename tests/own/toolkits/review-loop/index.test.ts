@@ -412,6 +412,24 @@ describe("review.post, the Reviewer's verdict going back to the work it reviewed
     expect([kindOf(tried), JSON.stringify(await work(reviewerOf(0))).includes(entry(built)!.name)]).toEqual(["denied: reviewer does not pick messages.mail", false])
   })
 
+  test("the loop's Reviewer holds pr.review, yet a review it writes there is refused in words that send it to review.post, nothing reaches GitHub, and its review still ends on review.post (AFTER-126)", async () => {
+    const { g, start, reviewerOf, handIn, post, mailsTo, calls } = loopGarden()
+    const built = await start("Build the shelf.")
+    await handIn(built, WORK)
+    const reviewer = reviewerOf(0)
+    const held = calls(reviewer).includes("pr.review" as never)
+    const tried = await g.tendOf(reviewer).call("pr.review", { owner: "o", repo: "r", number: 1, commit: "abc1234", verdict: "approve" })
+    const sentBefore = g.world.http.sent().length
+    const posted = await post(reviewer, "approve", "abc1234: ran the shelf tests.")
+    expect([held, kindOf(tried), sentBefore, posted.kind, mailsTo(built)]).toEqual([
+      true,
+      "denied: nobody handed you o/r#1 to review on GitHub and no words of the person's came with this call, so nothing is posted: answer work handed to you to review with review.post; pr.review writes on GitHub for everyone, on a pull request pr.startReviewer handed you or one the person asked you to review there",
+      0,
+      "done",
+      [approvedLetter("abc1234: ran the shelf tests.")],
+    ] as never)
+  })
+
   test("a Reviewer whose turn ends without review.post is reminded once; a second such turn raises one question on it; a turn that posted tells nobody", async () => {
     const { g, start, reviewerOf, handIn, post, mailsTo, asksOf } = loopGarden()
     const built = await start("Build the shelf.")

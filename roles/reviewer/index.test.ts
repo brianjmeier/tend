@@ -16,9 +16,9 @@ const REVIEWER = RoleId.spelled("reviewer")
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 const GITHUB_TOOLS: readonly string[] = ["pr", "push", "github"]
 
-const PICKS = ["review.work", "review.post", "pr.find", "pr.view", "pr.diff", "pr.logs", "tendy.proposeName", "files.give"]
+const PICKS = ["review.work", "review.post", "pr.find", "pr.view", "pr.diff", "pr.logs", "pr.review", "tendy.proposeName", "files.give"]
 
-const REVIEWING = `Read the change itself: the diff against its base, the code around it and its tests, and run the tests and typechecks of what it touches. Judge the change, not its description. A finding is something you checked: it names a file and a line and says what goes wrong and when. Leave out what a formatter or a linter settles. Never comment or review on GitHub yourself, and never push to the branch you review. When you are told the work changed, read it again with \`review.work\`, check each of your earlier findings again, and post again with \`review.post\`.`
+const REVIEWING = `Read the change itself: the diff against its base, the code around it and its tests, and run the tests and typechecks of what it touches. Judge the change, not its description. A finding is something you checked: it names a file and a line and says what goes wrong and when. Leave out what a formatter or a linter settles. Post your review with \`review.post\`: it answers whoever handed you the work. \`pr.review\` writes a review on GitHub for everyone, and is only for a pull request you were asked to review there. Never comment on GitHub otherwise, and never push to the branch you review. When you are told the work changed, read it again with \`review.work\`, check each of your earlier findings again, and post again with \`review.post\`.`
 
 const registry = async (): Promise<Registry> => {
   const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [])
@@ -53,10 +53,14 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
     expect([...reviewer.tools].map(String).sort()).toEqual([...PICKS].sort())
   })
 
-  test("of the calls that reach GitHub it picks only those that read: no review, reply, comment or push", async () => {
+  test("of the calls that reach GitHub it writes only pr.review: no reply, comment or push", async () => {
     const code = await registry()
     const writes = reviewer.tools.filter((call) => GITHUB_TOOLS.includes(toolkitOf(call)) && code.tool(call)?.onlyReads !== true)
-    expect([writes, reviewer.tools.filter((call) => ["pr.review", "pr.reply", "push.push", "push.squash"].includes(call))]).toEqual([[], []])
+    expect([writes, reviewer.tools.filter((call) => ["pr.reply", "pr.progress", "push.push", "push.squash"].includes(call))]).toEqual([["pr.review"], []] as never)
+  })
+
+  test("its skill's description says the review goes with review.post and does not say it again or forbid GitHub", () => {
+    expect(reviewer.skills.map((skill) => skill.body.split("\n")[2])).toEqual(['description: "You review one piece of work: judge the change itself, not its description, and post your review with review.post. Read it before you start."'])
   })
 
   test("it says nothing of who judges it, as the Builder does not, and has no listener and no helper", () => {
