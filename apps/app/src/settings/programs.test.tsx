@@ -132,6 +132,17 @@ describe("Settings › Programs", () => {
     )
   })
 
+  test("a program its machine's reading does not list yet shows that its name is being read, never a name the page guesses", async () => {
+    const north = { name: "north", kind: "claude-code", machine: "devbox", executable: "/opt/claude", on: true }
+    const { client } = daemon({ programs: [CLAUDE, north, { ...north, name: "south" }], ladders: [] }, NOBODY)
+    await opened(client)
+    await waitFor(() => expect(within(programRow("north")).getByText("Reading its name…")).toBeDefined())
+    expect([programRow("north"), programRow("south")].map((row) => [within(row).queryByText("Claude Code"), within(row).getByRole("switch").getAttribute("aria-label"), within(row).getByText("Reading its name…") !== null])).toEqual([
+      [null, "This program is on", true],
+      [null, "This program is on", true],
+    ])
+  })
+
   test("the switch turns a program off by writing the garden's programs whole with that one off", async () => {
     const shown = daemon({ programs: [CLAUDE, PI], ladders: [] }, NOBODY)
     await opened(shown.client)
