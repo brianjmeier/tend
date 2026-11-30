@@ -5123,7 +5123,7 @@ export default defineToolkit({
     await pair.stop()
     expect(inTurn).toEqual(["invalid", "Home is in a turn, so it was not moved: wait for the turn to end, or stop it, then move Home."])
     expect([byTendy.status, errorOf(byTendy.body).why]).toEqual([401, "tendies.moveHome is the app's to call, with its own credential"])
-    expect(fromDevbox).toEqual(["machine", "devbox sent a move of Home in the person's hand, and a move is the person's only when the machine they sit at relays it from their window: nothing was moved"])
+    expect(fromDevbox).toEqual(["machine", "Home's machine refused it: devbox sent a move of Home in the person's hand, and a move is the person's only when the machine they sit at relays it from their window: nothing was moved"])
     expect(unlinked).toEqual(["unknown", "Tend links no machine elsewhere, so Home stays on local."])
     expect(there).toEqual(["invalid", "Home already runs on local, so there is nothing to move."])
     expect(silent).toEqual(["unreachable", "devbox does not answer, so Home stays on local: move it once devbox is connected again."])
