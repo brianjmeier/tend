@@ -14,8 +14,10 @@ import { useWindowPorts } from "../descriptions/window"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
-import { BuildId, LadderName, PageId, ProgramName, TendyId, ToolkitId, type DaemonReport } from "../../../../packages/protocol/src/index"
+import { BuildId, LadderName, PageId, ProgramName, TendyId, ToolkitId, type DaemonReport, type Subject } from "../../../../packages/protocol/src/index"
 import type { PageBook, PageShown } from "../pages/book"
+import { PaneSteps } from "../shell/shell"
+import type { Trail } from "../shell/history"
 import { IN_THE_BOX } from "./box"
 import type { FoldersOn } from "../kit/folder-picker"
 import type { RoutesOffered } from "../descriptions/parts/routefield/routefield"
@@ -71,6 +73,7 @@ export const KIT_HERE = TendyId.spelled("t-juniper")
 const KIT_MOSS = TendyId.spelled("t-moss")
 const KIT_LINDEN = TendyId.spelled("t-tidal-wren")
 const KIT_WILLOW = TendyId.spelled("t-dusk-otter")
+const KIT_TRAIL: Trail<Subject> = { entries: [{ kind: "home" }, { kind: "kit" }], at: 1 }
 
 const KIT_TALK: Seat = (tendy) => (
   <p className="m-0 text-meta text-muted">
@@ -97,6 +100,7 @@ export const KIT_SEATS: Seats = {
   ),
   toast: () => null,
   theme: () => <PressButton look="plain" glyph="moon" word="Dark" disabled={true} onPress={() => {}} />,
+  steps: () => <PaneSteps trail={KIT_TRAIL} live={() => true} labelOf={(tab) => (tab.kind === "home" ? "Home" : "The kit")} onStep={() => {}} keys="without a key" />,
 }
 
 const KIT_FOLDERS: FoldersOn = {

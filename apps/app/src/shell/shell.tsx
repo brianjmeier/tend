@@ -64,7 +64,10 @@ export type ShellProps = {
   readonly onNotice: (words: string) => void
   readonly live: (tab: Subject) => boolean
   readonly onCommand: (order: ShellCommand) => void
+  readonly steps: StepsPlace
 }
+
+export type StepsPlace = "in each pane" | "in the bar"
 
 type PaneProps = ShellProps & {
   readonly leaf: Leaf
@@ -147,14 +150,18 @@ const STEPS: readonly StepWords[] = [
 
 const STEP_PRESS = cx("inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-press border-0 bg-transparent p-0 text-muted hover:bg-hover touch:size-10 aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent", FOCUS_RING)
 
-type StepsProps = { readonly trail: Trail<Subject>; readonly live: (tab: Subject) => boolean; readonly labelOf: (tab: Subject) => string; readonly onStep: (delta: -1 | 1) => void }
+export type KeysSaid = "with the key" | "without a key"
 
-function PaneSteps({ trail, live, labelOf, onStep }: StepsProps) {
+const KEY_SAID: Readonly<Record<KeysSaid, (key: string) => string>> = { "with the key": (key) => ` (${key})`, "without a key": () => "" }
+
+type StepsProps = { readonly trail: Trail<Subject>; readonly live: (tab: Subject) => boolean; readonly labelOf: (tab: Subject) => string; readonly onStep: (delta: -1 | 1) => void; readonly keys: KeysSaid }
+
+export function PaneSteps({ trail, live, labelOf, onStep, keys }: StepsProps) {
   return (
     <span data-pane-steps="" className="mb-[6px] flex flex-none items-center gap-px touch:mb-0">
       {STEPS.map((words) => {
         const step = stepped(trail, words.delta, live)
-        const said = step === null ? `${words.none} (${words.key})` : `${words.toward} ${labelOf(step.entry)} (${words.key})`
+        const said = `${step === null ? words.none : `${words.toward} ${labelOf(step.entry)}`}${KEY_SAID[keys](words.key)}`
         return (
           <button
             key={words.delta}
@@ -177,11 +184,17 @@ function PaneSteps({ trail, live, labelOf, onStep }: StepsProps) {
 
 const PANE_TOP = "flex min-h-10 flex-none items-end gap-x-1 bg-paper pl-[14px]"
 
-function StepsAbove(props: ShellProps) {
-  const { held, live, onCommand } = props
+type FocusedProps = { readonly held: HeldTabs; readonly live: (tab: Subject) => boolean; readonly onCommand: (order: ShellCommand) => void; readonly keys: KeysSaid }
+
+export function FocusedSteps({ held, live, onCommand, keys }: FocusedProps) {
+  return <PaneSteps trail={focusedLeaf(held.tabs.workspace).trail} live={live} labelOf={held.tabs.labelOf} onStep={(delta) => onCommand({ kind: "history", delta })} keys={keys} />
+}
+
+function StepsAbove({ held, live, onCommand, steps }: ShellProps) {
+  if (steps === "in the bar") return null
   return (
     <div data-pane-top="" className={cx(PANE_TOP, OVER_THE_GAP_UNDER_THE_TABS)}>
-      <PaneSteps trail={focusedLeaf(held.tabs.workspace).trail} live={live} labelOf={held.tabs.labelOf} onStep={(delta) => onCommand({ kind: "history", delta })} />
+      <FocusedSteps held={held} live={live} onCommand={onCommand} keys="with the key" />
     </div>
   )
 }
@@ -288,6 +301,7 @@ function Pane(props: PaneProps) {
             change((workspace) => focusedOn(workspace, leaf.id))
             onCommand({ kind: "history", delta })
           }}
+          keys="with the key"
         />
         {hasStrip ? (
           <div

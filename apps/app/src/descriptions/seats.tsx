@@ -16,7 +16,7 @@ export type Beside = { readonly talk: ((tendy: TendyId, shown: Shown) => ReactNo
 
 export const NOTHING_BESIDE: Beside = { talk: null, drawn: () => () => {} }
 
-export type Seats = { readonly beside: Beside; readonly outlet: () => ReactNode; readonly theme: () => ReactNode; readonly toast: () => ReactNode }
+export type Seats = { readonly beside: Beside; readonly outlet: () => ReactNode; readonly theme: () => ReactNode; readonly steps: () => ReactNode; readonly toast: () => ReactNode }
 
 const Seated = createContext<Seats | null>(null)
 

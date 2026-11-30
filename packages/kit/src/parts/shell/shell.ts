@@ -13,7 +13,7 @@ export const Shell = part({
     text: lines(
       'root = Stack("stack", [frame])',
       "frame = Shell([side, body])",
-      'side = Sidebar("Gardens", [Wordmark("Tend", "sprout", "initial"), Jump("Jump"), Gardens("Gardens"), sideFoot])',
+      'side = Sidebar("Gardens", [Wordmark("Tend", "sprout", "initial"), Jump("Jump"), Steps(), Gardens("Gardens"), sideFoot])',
       'sideFoot = Bar("foot", [Machines("line"), Open("Settings", "settings", "settings"), Open("The kit", "list", "kit")])',
       'body = Stack("stack", [Head([Open("Settings", "settings", "settings")]), Says("Two gardens growing."), Section("Growing here", "cards", [Plot("t-moss", []), Plot("t-fern", [])])])',
     ),

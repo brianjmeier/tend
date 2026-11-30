@@ -4,6 +4,7 @@ import { createPortal } from "react-dom"
 import { placedIn } from "../../../../../../packages/kit/src/index"
 import { Bar } from "../../../../../../packages/kit/src/parts/bar/bar"
 import { Jump } from "../../../../../../packages/kit/src/parts/jump/jump"
+import { Steps } from "../../../../../../packages/kit/src/parts/steps/steps"
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar"
 import { Wordmark } from "../../../../../../packages/kit/src/parts/wordmark/wordmark"
 import { cx } from "../../../kit/icons"
@@ -34,7 +35,9 @@ const isMark = isA(Wordmark.name)
 
 const isJump = isA(Jump.name)
 
-const inTheColumn = (child: unknown): boolean => !isBar(child) && !isMark(child) && !isJump(child)
+const isSteps = isA(Steps.name)
+
+const inTheColumn = (child: unknown): boolean => !isBar(child) && !isMark(child) && !isJump(child) && !isSteps(child)
 
 const goes = (event: MouseEvent<HTMLElement>): boolean => {
   const target = event.target as Element
@@ -54,6 +57,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   const press = (
     <div ref={folded} data-side-folded="" className={cx("flex min-w-0 flex-wrap items-center gap-1.5", unfold === null && "flex-none p-2", FOLDED_AT[laid])}>
       <PressButton look="ghost" glyph="tree" word={props.name} onPress={() => turnSide("press")} />
+      {unfold === null ? null : held(props.children.filter(isSteps))}
       {unfold === null ? null : <span className="flex">{held(props.children.filter(isJump))}</span>}
     </div>
   )

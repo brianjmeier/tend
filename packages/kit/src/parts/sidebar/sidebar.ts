@@ -5,12 +5,12 @@ import { SIGNED } from "./sidebar.signature"
 
 export const Sidebar = part({
   name: "Sidebar",
-  description: "A side column, named, holding any part from top to bottom. A Wordmark put in it heads it, in one row with Hide; a Jump sits under that row, the column's width; a Bar sits at its foot. The person can hide it and open it again, which tells no one.",
+  description: "A side column, named, holding any part from top to bottom. A Wordmark put in it heads it, in one row with Hide; a Jump sits under that row, the column's width; a Steps shows only in the bar that stands where it is folded away; a Bar sits at its foot. The person can hide it and open it again, which tells no one.",
   props: z.object({ name: words, children: holdsAny }),
   controls: {},
   signed: SIGNED,
   sample: {
-    text: lines('root = Stack("stack", [side])', 'side = Sidebar("Gardens", [Wordmark("Tend", "sprout", "initial"), Jump("Jump"), Gardens("Gardens"), foot])', 'foot = Bar("foot", [Open("Settings", "settings", "settings"), Open("The kit", "list", "kit")])'),
+    text: lines('root = Stack("stack", [side])', 'side = Sidebar("Gardens", [Wordmark("Tend", "sprout", "initial"), Jump("Jump"), Steps(), Gardens("Gardens"), foot])', 'foot = Bar("foot", [Open("Settings", "settings", "settings"), Open("The kit", "list", "kit")])'),
     narrow: false,
   },
 })

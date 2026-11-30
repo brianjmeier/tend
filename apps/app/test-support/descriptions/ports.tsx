@@ -29,7 +29,7 @@ import { showsOf } from "../../src/descriptions/shows"
 
 export const talkShownFor = (tendy: TendyId): ReactNode => <p data-talk-seat={tendy}>Talk with {tendy}</p>
 
-export const SEEN_SEATS: Seats = { beside: { ...NOTHING_BESIDE, talk: talkShownFor }, outlet: () => <p>The page's own</p>, theme: () => <p>The page's theme</p>, toast: () => null }
+export const SEEN_SEATS: Seats = { beside: { ...NOTHING_BESIDE, talk: talkShownFor }, outlet: () => <p>The page's own</p>, theme: () => <p>The page's theme</p>, steps: () => <p>The pane's steps</p>, toast: () => null }
 
 export const UNSCRIPTED: Call = fakeClient({ live: [], reachable: true, stream: [], script: {} }).call
 

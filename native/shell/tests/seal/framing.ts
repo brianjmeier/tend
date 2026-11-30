@@ -354,6 +354,7 @@ function PanedShell() {
     onNotice: () => {},
     live: () => true,
     onCommand: () => {},
+    steps: "in each pane",
   })
 }
 
@@ -656,6 +657,7 @@ function HomeShell() {
     onNotice: () => {},
     live: () => true,
     onCommand: () => {},
+    steps: "in each pane",
   })
 }
 
@@ -730,6 +732,7 @@ function EdgedShell({ tab }: { readonly tab: "home" | "garden" }) {
     onNotice: () => {},
     live: () => true,
     onCommand: () => {},
+    steps: "in each pane",
   })
 }
 

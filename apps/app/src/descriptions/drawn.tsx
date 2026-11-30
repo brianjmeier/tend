@@ -62,6 +62,7 @@ import { DrawnDetails } from "./parts/details/details"
 import { DrawnHolds } from "./parts/holds/holds"
 import { DrawnRunning } from "./parts/running/running"
 import { DrawnTheme } from "./parts/theme/theme"
+import { DrawnSteps } from "./parts/steps/steps"
 import { DrawnOpen } from "./parts/open/open"
 import { DrawnOutlet } from "./parts/outlet/outlet"
 import { DrawnSourceMark } from "./parts/sourcemark/sourcemark"
@@ -155,6 +156,7 @@ const DRAWINGS = {
   Head: DrawnHead,
   Tendy: DrawnTendy,
   Jump: DrawnJump,
+  Steps: DrawnSteps,
   Theme: DrawnTheme,
   Open: DrawnOpen,
   Outlet: DrawnOutlet,

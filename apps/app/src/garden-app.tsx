@@ -77,7 +77,7 @@ import { useNow } from "./use-now"
 import { usePaletteHistory } from "./palette/use-palette-history"
 import { useArchivedWhileOpen } from "./archive/use-archived-while-open"
 import { besideFocused, closedIn, focusedAt, focusedLeaf, HOME, leaves as panesOf, sameTab, split, tabKey, tabsOf, tabStepped, walked, type PaneId } from "./shell/layout"
-import { GardenShell, NARROW_WORDS, roomOf, SAFE_EDGES } from "./shell/shell"
+import { FocusedSteps, GardenShell, NARROW_WORDS, roomOf, SAFE_EDGES, type StepsPlace } from "./shell/shell"
 import { useLeaving, type Archiving } from "./shell/leaving"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
 import { SpawnTendyDialog, type ReadPicks, type Spawned } from "./spawn/spawn"
@@ -89,7 +89,7 @@ import type { Leaves } from "./transcript/tail-loader"
 import { instantWords, type ViewerClock } from "./transcript/turn-time"
 import type { Scroll } from "./transcript/scroll"
 import type { Visibility } from "./transcript/visibility"
-import type { Layout, Screens } from "./screen/screen"
+import type { Layout, ScreenKind, Screens } from "./screen/screen"
 import { BuildsGate, UpdateSlot } from "./updates/update-settings"
 import type { UpdatesPort } from "./updates/updates"
 import type { OverlaySwitch } from "./overlay/switch"
@@ -172,7 +172,7 @@ const SEATS_NOTHING = (): ReactNode => null
 
 const ASKS_REGION = "asks"
 
-const INERT_SEATS: Seats = { beside: NOTHING_BESIDE, outlet: SEATS_NOTHING, theme: SEATS_NOTHING, toast: SEATS_NOTHING }
+const INERT_SEATS: Seats = { beside: NOTHING_BESIDE, outlet: SEATS_NOTHING, theme: SEATS_NOTHING, steps: SEATS_NOTHING, toast: SEATS_NOTHING }
 
 const arrangeOf = (layout: Layout, shown: Subject): Arrange => ({ split: layout === "panes", window: layout === "panes" && (shown.kind === "home" || shown.kind === "tendy") })
 
@@ -191,6 +191,7 @@ type ShellProps = GardenAppProps & {
   readonly lost: Lost | null
   readonly archiving: Archiving
   readonly layout: Layout
+  readonly steps: StepsPlace
 }
 
 const whoIn =
@@ -229,7 +230,9 @@ const setAsideBy = (called: Answer | Refused | Waits): boolean => {
 
 const NEW_TENDY = "New Tendy"
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout, platform }: ShellProps) {
+const STEPS_ON: Readonly<Record<ScreenKind, StepsPlace>> = { phone: "in the bar", tablet: "in each pane", desktop: "in each pane" }
+
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout, steps, platform }: ShellProps) {
   const reach = useReach()
   const { offered, tellsTheLine } = reach
   const reached = lost === null
@@ -321,6 +324,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     beside: NOTHING_BESIDE,
     outlet: SEATS_NOTHING,
     theme: () => <ThemePress appearance={appearance} onRefused={setRefusal} />,
+    steps: () => (steps === "in the bar" ? <FocusedSteps held={tabs} live={live} onCommand={(order) => command(order, null)} keys="without a key" /> : null),
     toast: () => (
       <>
         <RefusalStrip notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOf(toast.undo)} onGone={() => setNotice(null)} />
@@ -717,6 +721,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                   onNotice={setRefusal}
                   live={live}
                   onCommand={(order) => command(order, null)}
+                  steps={steps}
                   ended={(tendy, gone) => (
                     <EndedOr
                       key={tendy}
@@ -910,7 +915,7 @@ export function GardenApp(props: GardenAppProps) {
         </div>
       )
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
-    return <Shell {...props} pages={pages} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} />
+    return <Shell {...props} pages={pages} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} steps={STEPS_ON[screen.kind]} />
   }
   return (
     <ReachContext.Provider value={props.reach}>
