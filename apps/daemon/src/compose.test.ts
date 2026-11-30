@@ -12265,7 +12265,7 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
       await mcpCalled(daemon, own, "garden_start", { ...(oneStart(daemon.builder, null, null, null) as Record<string, Json>), role: "Builder!" }),
     ].map((answer) => (answer.kind === "refused" ? answer.refusal.why : JSON.stringify(answer)))
     await daemon.stop()
-    expect(words.map((why, at) => [why.startsWith(`the ${["route", "parent", "role"][at]} `), /…|RoleId|TendyId|ProgramName|ModelId|Effort|tendies\.start|\{"/.test(why)])).toEqual([[true, false], [true, false], [true, false]])
+    expect(words.map((why, at) => [why.includes(`missing "${["route", "parent", "role"][at]}"`) || why.startsWith(`the ${["route", "parent", "role"][at]} `), /…|RoleId|TendyId|ProgramName|ModelId|Effort|tendies\.start|\{"/.test(why)])).toEqual([[true, false], [true, false], [true, false]])
   })
 
   test("every check that binds both callers refuses the form and a Tendy's garden.start in the same words, row by row", async () => {

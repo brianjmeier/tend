@@ -435,6 +435,13 @@ describe("Tendies", () => {
     expect(answer.kind === "refused" && answer.refusal.kind.kind === "unknown" && answer.refusal.kind.closest[0]).toBe("planner")
   })
 
+  test("a start written in the old role, brief and place, or missing a key, is refused in words that name the key, or the whole input when there is no key to name", async () => {
+    const planner = planted().wear("planner")
+    const old = await planner.start("planner" as never)
+    const unparented = await planner.start({ role: "planner", name: null, brief: "Plan.", machine: null, route: null, once: null } as never)
+    expect([old, unparented].map((answer) => (answer.kind === "refused" ? answer.refusal.why.split(":")[0] : answer.kind))).toEqual(["the input is not one tend.start takes", "the parent is missing"])
+  })
+
   test("mail reaches a live Tendy; one that ended is gone and one the roster never held is unknown", async () => {
     const g = planted()
     const lead = g.wear("planner")
