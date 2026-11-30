@@ -8,11 +8,11 @@ import type { ReactElement } from "react"
 import { answered, fakeClient, type FakeClient } from "../../../../packages/client/src/fake"
 import { BuildId, type DaemonReport, type MachineEntry, type MachineLink, type MachineStart, type OwnHandOff, type WorkState } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
-import { fixture } from "../../../../packages/view/src/fake"
+import { fixture, fromDevboxFixture } from "../../../../packages/view/src/fake"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext, useEvery } from "../kit/timers"
 import { TEST_VIEWER } from "../../test-support/picker"
-import { atWorkOn, daemonView, DaemonRow, stopLines, type AtWork } from "./daemon-row"
+import { atWorkOn, daemonFactsOf, daemonView, DaemonRow, stopLines, type AtWork } from "./daemon-row"
 import { LINKS_EVERY_MS, useMachineLinks } from "../use-machine-links"
 
 afterEach(cleanup)
@@ -95,6 +95,20 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
     }
     expect(atWorkOn(data, "devbox")).toEqual({ continues: [first!.name], waits: [] })
     expect(atWorkOn({ ...data, automations: [] }, "devbox")).toEqual({ continues: [], waits: [first!.name] })
+  })
+})
+
+describe("where each machine's facts put Home", () => {
+  test("Home's own machine holds it here; every other machine names where it runs, this machine in those words; with no Home heard, no machine says", () => {
+    const here = fixture()
+    const away = fromDevboxFixture()
+    const rootless: Data = { ...here, tendies: here.tendies.filter((tendy) => tendy.parent !== null) }
+    expect([daemonFactsOf(here, "local").home, daemonFactsOf(here, "devbox").home, daemonFactsOf(away, "devbox").home, daemonFactsOf(rootless, "devbox").home]).toEqual([
+      { kind: "here" },
+      { kind: "elsewhere", on: "this machine" },
+      { kind: "elsewhere", on: "local" },
+      { kind: "unheard" },
+    ])
   })
 })
 

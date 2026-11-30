@@ -88,7 +88,7 @@ const HOMES_PROGRAMS: ReadonlySet<string> = new Set([PROGRAMS, MODELS_LADDERS, R
 const THIS_MACHINE = "This machine"
 
 
-const UNHEARD: DaemonFacts = { entry: null, atWork: { continues: [], waits: [] } }
+const UNHEARD: DaemonFacts = { entry: null, atWork: { continues: [], waits: [] }, home: { kind: "unheard" } }
 
 const MACHINE: From = { kind: "machine" }
 

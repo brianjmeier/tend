@@ -11,6 +11,7 @@ import { noticeOf, outcomeOf } from "../outcome"
 import { stoppedWords } from "../reach/away"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { linkOn, type MachineLinks } from "../use-machine-links"
+import type { HomeIs } from "./move-home"
 import { Note } from "./note"
 import { ROW } from "./row"
 
@@ -20,7 +21,7 @@ export type DaemonView = { readonly words: string; readonly presses: readonly Da
 
 export type AtWork = { readonly continues: readonly string[]; readonly waits: readonly string[] }
 
-export type DaemonFacts = { readonly entry: MachineEntry | null; readonly atWork: AtWork }
+export type DaemonFacts = { readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly home: HomeIs }
 
 const RUNNING: readonly DaemonPress[] = ["stop", "restart"]
 
@@ -72,7 +73,7 @@ export const atWorkOn = (data: Data, machine: string): AtWork => {
   }
 }
 
-export const daemonFactsOf = (data: Data, machine: string): DaemonFacts => ({ entry: data.machines.find((one) => one.machine === machine) ?? null, atWork: atWorkOn(data, machine) })
+export const daemonFactsOf = (data: Data, machine: string): DaemonFacts => ({ entry: data.machines.find((one) => one.machine === machine) ?? null, atWork: atWorkOn(data, machine), home: { kind: "unheard" } })
 
 const LOOK: Readonly<Record<DaemonPress, { readonly label: string; readonly icon: IconName; readonly kind: PressKind }>> = {
   stop: { label: "Stop", icon: "square", kind: "quiet" },

@@ -17,6 +17,7 @@ import { TEST_VIEWER } from "../../test-support/picker"
 import { keptAppearance } from "./appearance"
 import type { SecretWords } from "../../../../packages/view/src/fill"
 import { LINKS_EVERY_MS } from "../use-machine-links"
+import type { DaemonFacts } from "./daemon-row"
 import { SettingsPage, type FirstSection } from "../descriptions/parts/settings/settings-page"
 import type { UpdatesPort } from "../updates/updates"
 
@@ -665,6 +666,28 @@ describe("each linked machine's daemon line", () => {
     await go(view, "devbox")
     await waitFor(() => expect(view.getAllByText("Running Tend 0.1.18, another build than this computer (0.1.19)").length).toBe(2))
     expect(client.calls.filter((call) => call.name === "daemon.report").map((call) => call.input)).toEqual([{ machine: "local" }])
+  })
+})
+
+describe("Home's row on each linked machine", () => {
+  test("a linked machine Home is not on offers Move Home here in its group, and one Home runs on says Home runs here", async () => {
+    const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]) } })
+    const facts = (home: DaemonFacts["home"]): DaemonFacts => ({ entry: null, atWork: { continues: [], waits: [] }, home })
+    const view = await act(async () =>
+      renderOnTheMac(
+        <TimersContext.Provider value={manualClock(0)}>
+          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }, { value: "studio", label: "Home's machine" }]} daemons={new Map([["devbox", facts({ kind: "elsewhere", on: "this machine" })], ["studio", facts({ kind: "here" })]])} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
+        </TimersContext.Provider>,
+      ),
+    )
+    await go(view, "devbox")
+    const group = (machine: string): HTMLElement => document.querySelector(`[data-machine-group="${machine}"]`) as HTMLElement
+    expect([within(group("devbox")).getByText("Home runs on this machine.").textContent, within(group("devbox")).getByRole("button", { name: "Move Home here" }).textContent, within(group("studio")).getByText("Home runs here.").textContent, within(group("studio")).queryByRole("button", { name: "Move Home here" })]).toEqual([
+      "Home runs on this machine.",
+      "Move Home here",
+      "Home runs here.",
+      null,
+    ])
   })
 })
 
