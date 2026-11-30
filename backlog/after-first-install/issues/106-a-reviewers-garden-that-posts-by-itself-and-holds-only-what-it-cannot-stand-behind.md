@@ -16,10 +16,12 @@ Spec: [After the first install](../spec.md)
 3. The review as a board of pictures: what it solves, how, how it is tested, what happens when it deploys, what was checked, numbered weak spots with the same number on the picture and its card, a remark on any picture, and the Tendy's composer.
 4. The list of authors who get the closer look, on the board and for the Gardener through the same two tools; adding picks among the repository's authors.
 
-One garden, one repository. It runs on its own Fallbacks map (his: Pi on the pull-requests key, Kimi K3.1 Pro high, never Claude Code), which is his setting and not in this ticket.
+One garden, one repository. It runs on its own Fallbacks map (his: Pi on the key tagged `theo-automations`, Kimi K3.1 Pro high, never Claude Code), which is his setting and not in this ticket.
 
 **How it is proved**: Through the toolkit's tools on a daemon with a pretend GitHub holding invented pull requests: each case of part 1 by what is posted and whether a Reviewer started; each reason to hold and each case that must not hold; a listed author; the board drawn wide and narrow and looked at. Not proved by tests: a real pull request. Auto Review stays off on his install until he turns it on.
 
 **Ref**: FD-R236, FD-R238. The old station's rules, read from its code, are in `reviewers-OLD-RULES.md` beside the worktrees. The drawing is the plan page he commented on. Ruled (FD-R243): the list holds an approval for every pull request of a listed author.
 
 ## Comments
+
+- 30 Nov: deadline 1 Dec (FD-R273): "I would love to prioritize it because others are going to need my review. What about tomorrow as a deadline?" First after the install; parts 1, 2 and 4 before part 3.
