@@ -146,7 +146,7 @@ describe("the tracer: Home is started on devbox from the machine you sit at, on 
   test("Home started from the dialing daemon's socket for devbox runs on devbox, and a second start is refused naming devbox", () => {
     expect(seen.started.kind).toBe("done")
     expect(seen.tree.find((one) => one[1] === null)).toEqual([seen.home, null, "devbox"])
-    expect(seen.again).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Home already runs on devbox. Moving it to another machine is not built." } })
+    expect(seen.again).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Home already runs on devbox. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines." } })
   })
 
   test("a Builder started under Home on each machine is listed under Home where it runs, and each takes one turn", () => {

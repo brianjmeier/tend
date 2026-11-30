@@ -420,7 +420,7 @@ describe("the roster", () => {
     const told: RosterEntry[] = [{ id: TendyId.spelled("t-home"), name: "home", role: GARDENER, parent: null, machine: "devbox" as MachineId, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null}]
     const far = await rootless(fakeWorld(FAKE_START), { ...OPEN, elsewhere: told })
     const there = await far.roster.startHome("local", PERSON)
-    expect([refusalOf(again), refusalOf(there), far.roster.lines(), far.roster.homeOn()]).toEqual([["invalid", homeRunsWords("local")], ["invalid", "Home already runs on devbox. Moving it to another machine is not built."], [], "devbox"])
+    expect([refusalOf(again), refusalOf(there), far.roster.lines(), far.roster.homeOn()]).toEqual([["invalid", homeRunsWords("local")], ["invalid", "Home already runs on devbox. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines."], [], "devbox"])
     await b.stop()
     await far.stop()
   })

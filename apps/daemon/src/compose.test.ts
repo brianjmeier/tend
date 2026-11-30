@@ -4945,7 +4945,7 @@ export default defineToolkit({
 
   const devboxPair = async (): Promise<Severable> => linkedPairOn(await rootCode(), BUILT, FAKE_REPO, "yolo", "devbox")
 
-  const ONE_ROOT = "Home already runs on devbox. Moving it to another machine is not built."
+  const ONE_ROOT = "Home already runs on devbox. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines."
 
   test("a fresh dialing daemon is rootless: its data holds no Tendy and it lists no Home settings; machines.linked is this machine's own, written and listed with no root known; opened again on that state it hosts none", async () => {
     const under = await scratch()
@@ -9843,7 +9843,7 @@ const linkedThreeOn = async (code: string, build: (under: string) => Build, home
   }
 }
 
-const ROOTED = (machine: string): string => `Home already runs on ${machine}. Moving it to another machine is not built.`
+const ROOTED = (machine: string): string => `Home already runs on ${machine}. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines.`
 
 const startedThere = async (daemon: Daemon, parent: TendyId, machine: string): Promise<Answer> => await rpcAnswer(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent, brief: "", machine, route: null })
 
