@@ -12,7 +12,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "garden",
-    says: "A Tendy and the Tendies under it. You head your own and stand in the garden of the Tendy above you. Home is the root garden: every other grows inside it. `garden.start` with place \"inside\" grows your own garden; with place \"beside\" it adds a peer to the garden you stand in. Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it. The person chooses a garden's repository on its board, and in its settings the toolkits its roles carry and its Automations switch.",
+    says: "A Tendy and the Tendies under it. You head your own and stand in the garden of the Tendy above you. Home is the root garden: every other grows inside it. `garden.start` with your own id as its parent grows your own garden; with the id of the garden you stand in it adds a peer there. Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it. The person chooses a garden's repository on its board, and in its settings the toolkits its roles carry and its Automations switch.",
   },
   {
     word: "Gardener",
