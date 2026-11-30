@@ -291,7 +291,7 @@ function MapList({ drawing }: { readonly drawing: Drawing }) {
                   {line.sentence}
                 </p>
               ) : (
-                <button key={at} type="button" data-line-sentence="" aria-label={line.press} className={cx("ml-3 flex cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1 text-left text-meta text-muted hover:bg-hover", FOCUS_RING)} onClick={line.open}>
+                <button key={at} type="button" data-line-sentence="" aria-label={line.press} className={cx("ml-3 flex min-h-10 cursor-pointer items-center gap-1 rounded-press border-0 bg-transparent px-1 text-left text-meta text-muted hover:bg-hover", FOCUS_RING)} onClick={line.open}>
                   <Icon name="pencil" size={10} />
                   {line.sentence}
                 </button>
