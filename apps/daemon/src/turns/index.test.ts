@@ -5,7 +5,7 @@ import { attached } from "../attached/index"
 import { ModelId, ProgramName, RegionId, SayId, TendyId, type Hand, type KeptFile, type LiveLine, type QueuedSay, type SayWaits } from "../../../../packages/protocol/src/index"
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import { fakeProgram, type FakeProgram } from "../../../../packages/programs/src/fake"
-import { askedId, CONVERSATION_HANDED, CredentialName, gated, NONE, nothingToPick, STOP_GRACE_MS, tendGuidance, type Capabilities, type LaunchPlan, type ProgramEvent, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
+import { askedId, CONVERSATION_HANDED, CredentialName, gated, itemRef, NONE, nothingToPick, STOP_GRACE_MS, tendGuidance, type Capabilities, type LaunchPlan, type ProgramEvent, type Route, type Running, type TurnEvent } from "../../../../packages/programs/src/index"
 import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
 import { CLOSES, HISTORY_FILE, NO_NOTICE, OPENS, type HandOffWhy } from "./hand-off"
@@ -504,6 +504,26 @@ describe("stop", () => {
     await settle()
     await settle()
     expect(b.told.filter((event) => event.kind === "asked" || event.kind === "ask-taken-back").map((event) => event.kind)).toEqual(["asked", "ask-taken-back"])
+  })
+
+  test("a helper agent at work inside the run the person stopped draws nothing after Stopped., and the turn ends at the press", async () => {
+    const b = bench(NONE, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, NONE, FOUR_IMAGES)
+    await settle()
+    const helper = itemRef("helper")
+    const found = itemRef("found")
+    for (const event of [{ kind: "turn-started" }, { kind: "item-opened", item: helper, what: { kind: "agent", name: "helper" } }] as const) fed.feed(event)
+    await settle()
+    await settle()
+    await conversation.stop(PERSON)
+    const atThePress = conversation.state()
+    const late: readonly ProgramEvent[] = [{ kind: "item-opened", item: found, what: { kind: "message" } }, { kind: "text-delta", item: found, text: "the helper's finding" }, { kind: "item-closed", item: found, outcome: { kind: "done" } }, { kind: "item-closed", item: helper, outcome: { kind: "done" } }, { kind: "turn-ended" }]
+    for (const event of late) fed.feed(event)
+    await settle()
+    await settle()
+    const rows = await b.rows()
+    expect([atThePress, rows.at(-1), rows.some((row) => JSON.stringify(row).includes("the helper's finding"))]).toEqual([{ kind: "idle" }, { kind: "note", words: "Stopped.", detail: null }, false])
   })
 
   test("only the person's Stop holds later turns; Tend's stop ends the turn and holds nothing", async () => {
