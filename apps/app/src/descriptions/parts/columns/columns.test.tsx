@@ -119,6 +119,31 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
     expect(drawn(PROJECT).container.querySelector("[data-waits]")).toBeNull()
   })
 
+  test("a group that waits on the person and has no rows is not drawn at all: no heading, no count, nothing in the waiting colour", () => {
+    const emptyWaits: Json = {
+      from: "Quills",
+      groups: [
+        { name: "Answered by code", waits: false },
+        { name: "Being read", waits: false },
+        { name: "Held for you", waits: true },
+      ],
+      items: [
+        card("#483", "Webhook signatures, second key", "Answered by code", {}),
+        card("#467", "Split the invoice mailer", "Being read", {}),
+      ],
+    }
+    const shownOn = drawn(emptyWaits).container
+    const onlyEmptyWaits = drawn({ from: "Quills", groups: [{ name: "Held for you", waits: true }], items: [] }).container
+    expect([
+      shownOn.querySelector("[data-waits]") === null,
+      shownOn.querySelector('[data-group="Held for you"]') === null,
+      (shownOn.textContent ?? "").includes("Held for you"),
+      [...shownOn.querySelectorAll("[data-group]")].map((one) => one.getAttribute("data-group")),
+      (onlyEmptyWaits.textContent ?? "").includes("Held for you"),
+      (onlyEmptyWaits.textContent ?? "").includes("Nothing is listed here yet."),
+    ]).toEqual([true, true, false, ["Answered by code", "Being read"], false, true])
+  })
+
   test("its columns stand side by side only where the part is wide enough, and stack where it is not", () => {
     const columns = drawn(PROJECT).container.querySelector<HTMLElement>("[data-columns]")!
     expect(columns.className.split(" ").filter((one) => one.includes("grid-flow-col") || one === "grid")).toEqual(["grid", "@min-[720px]/columns:grid-flow-col"])
