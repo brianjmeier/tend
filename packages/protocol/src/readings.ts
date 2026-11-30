@@ -1,4 +1,4 @@
-import { dict, flag, isRecord, json, list, nullable, refined, struct, text, union, whole, words, type Decoder, type Json } from "./decode"
+import { dict, filledSince, flag, isRecord, json, list, nullable, refined, struct, text, union, whole, words, type Decoder, type Json } from "./decode"
 import { shownRegions, troublesOf, type GardenBoard } from "./garden-board"
 import { coreSourceOf } from "./garden-starter-boards"
 import { TendyId } from "./ids"
@@ -52,7 +52,7 @@ export type ListedRow = {
   readonly address: string | null
   readonly opens: TendyId | null
   readonly asks: RowAsks | null
-  readonly group: string
+  readonly group: string | null
   readonly tags: readonly RowTag[]
   readonly progress: RowProgress | null
 }
@@ -74,13 +74,15 @@ const rowProgress = refined(struct<RowProgress>({ done: whole, of: whole, words:
 
 const rowGroup = struct<RowGroup>({ name: text, waits: flag })
 
-const rowStruct = struct<ListedRow>({ id: text, title: text, end: text, word: nullable(text), tone: words(ROW_TONES), press: nullable(press), also: nullable(press), address: nullable(text), opens: nullable(TendyId), asks: nullable(rowAsks), group: text, tags: list(rowTag), progress: nullable(rowProgress) })
+const rowStruct = struct<ListedRow>({ id: text, title: text, end: text, word: nullable(text), tone: words(ROW_TONES), press: nullable(press), also: nullable(press), address: nullable(text), opens: nullable(TendyId), asks: nullable(rowAsks), group: nullable(text), tags: list(rowTag), progress: nullable(rowProgress) })
 
-const LEFT_OUT = ["press", "also", "address", "opens", "asks"] as const
+const LEFT_OUT = { press: null, also: null, address: null, opens: null, asks: null } as const
 
-const withNoneLeftOut = (value: unknown): unknown => (isRecord(value) ? { ...Object.fromEntries(LEFT_OUT.map((key) => [key, null])), ...value } : value)
+const BEFORE_ROW = { group: null, tags: [], progress: null } as const
 
-const listedRow: Decoder<ListedRow> = { decode: (value, where, refuse) => rowStruct.decode(withNoneLeftOut(value), where, refuse) }
+const listedRow: Decoder<ListedRow> = filledSince(LEFT_OUT, rowStruct)
+
+const beforeRow: Decoder<ListedRow> = filledSince({ ...LEFT_OUT, ...BEFORE_ROW }, rowStruct)
 
 const twiceIn = (names: readonly string[]): string | null => names.find((name, index) => names.indexOf(name) !== index) ?? null
 
@@ -89,14 +91,27 @@ const groupsWrong = (rows: ListedRows): string | null => {
   const twice = twiceIn(names)
   if (twice !== null) return `two groups are named "${twice}"`
   if (rows.groups.filter((one) => one.waits).length > 1) return "only one group waits on the person"
-  const stray = rows.items.find((row) => !names.includes(row.group))
-  return stray === undefined ? null : `the row "${stray.title}" is in the group "${stray.group}", which the groups do not name`
+  if (rows.groups.length === 0) {
+    const stray = rows.items.find((row) => row.group !== null)
+    return stray === undefined ? null : `the row "${stray.title}" is in the group "${stray.group}", which the groups do not name`
+  }
+  const stray = rows.items.find((row) => row.group === null || !names.includes(row.group))
+  if (stray === undefined) return null
+  return stray.group === null ? `the row "${stray.title}" names no group` : `the row "${stray.title}" is in the group "${stray.group}", which the groups do not name`
 }
 
 const listedRows = refined(struct<ListedRows>({ from: text, groups: list(rowGroup), items: list(listedRow) }), groupsWrong)
 
+const beforeListedRows = filledSince({ groups: [] }, refined(struct<ListedRows>({ from: text, groups: list(rowGroup), items: list(beforeRow) }), groupsWrong))
+
 const notHere = struct<Extract<Listed, { readonly kind: "not here" }>>({ from: text, kind: words(["not here"]) })
 
-export const listed: Decoder<Listed> = { decode: (value, where, refuse) => (isRecord(value) && value.kind === "not here" ? notHere.decode(value, where, refuse) : listedRows.decode(value, where, refuse)) }
+export const listed: Decoder<Listed> = {
+  decode: (value, where, refuse) => {
+    if (isRecord(value) && value.kind === "not here") return notHere.decode(value, where, refuse)
+    if (isRecord(value) && !Object.hasOwn(value, "groups")) return beforeListedRows.decode(value, where, refuse)
+    return listedRows.decode(value, where, refuse)
+  },
+}
 
 export const rowsOf = (value: Listed): readonly ListedRow[] | null => ("items" in value ? value.items : null)

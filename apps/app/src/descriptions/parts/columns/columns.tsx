@@ -88,7 +88,14 @@ function Grouped({ title, view, act }: { readonly title: string; readonly view: 
   return (
     <section aria-label={title} className="@container/columns flex min-w-0 flex-col gap-2.5 self-stretch">
       <RowsHead title={title} view={view} count={null} />
-      {view.groups.length === 0 ? <p className="m-0 text-meta text-muted">{NOTHING_LISTED}</p> : null}
+      {view.groups.length === 0 && view.items.length === 0 ? <p className="m-0 text-meta text-muted">{NOTHING_LISTED}</p> : null}
+      {view.groups.length === 0 && view.items.length > 0 ? (
+        <div className={LAID_OUT.cards}>
+          {view.items.map((item) => (
+            <Card key={item.id} item={item} {...opening} />
+          ))}
+        </div>
+      ) : null}
       {view.groups.filter((group) => group.waits).map(groupOf)}
       <div data-columns="" className="grid items-start gap-2.5 @min-[720px]/columns:auto-cols-fr @min-[720px]/columns:grid-flow-col">
         {view.groups.filter((group) => !group.waits).map(groupOf)}
