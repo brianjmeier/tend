@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-29: ruled with the ask tool. Waits for a free builder.
 2026-11-29: started on `brian/night-machines19` from main.
+2026-11-29: built and reviewed on `brian/night-machines19`; a fix round is running (FD-R200).
