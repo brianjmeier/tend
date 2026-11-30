@@ -1080,9 +1080,10 @@ describe("the roster is kept on the state document", () => {
       const home = first.roster.root()!
       const drawn = nameOf(home, PLANT_NAMES, () => false)
       const other = await builderUnder(first, home)
-      await first.roster.rename({ tendy: other, name: drawn }, PERSON)
-      await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", home]) as never, { ...recordOf(first, home), name: old }]]))
       await first.stop()
+      const idle = await bench(fake)
+      await idle.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", home]) as never, { ...recordOf(idle, home), name: old }], [partKey(["roster", "tendies", other]) as never, { ...recordOf(idle, other), name: drawn }]]))
+      await idle.stop()
       const again = await bench(fake)
       const renamed = [nameIn(again, home), recordOf(again, home).name]
       await again.stop()
