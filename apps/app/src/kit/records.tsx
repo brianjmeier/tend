@@ -14,7 +14,11 @@ export function RecordLine({ marks, title, from, ends, under, busy }: { readonly
       <div className={LINE}>
         <span data-record-title="" className="flex min-w-[180px] flex-1 flex-wrap items-center gap-2 break-words">{title}</span>
         {from === null ? null : <Marked from={from}>{null}</Marked>}
-        {ends}
+        {ends === null ? null : (
+          <span data-record-ends="" className="flex min-w-0 flex-wrap items-center gap-3">
+            {ends}
+          </span>
+        )}
       </div>
       {under === null ? null : <div className="flex min-w-0 flex-col gap-1 pb-2">{under}</div>}
     </li>
