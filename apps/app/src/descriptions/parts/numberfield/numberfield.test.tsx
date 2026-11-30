@@ -5,6 +5,7 @@ import { cleanup, fireEvent } from "@testing-library/react"
 
 import type { Done, Pressed } from "../../description"
 import { drawnPressing, redrawnPressing } from "../../../../test-support/descriptions/seen"
+import { computedStyleOf, DESKTOP_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -34,4 +35,12 @@ test("a number typed and not yet handed on stays while the field is the same, an
   expect(box().value).toBe("60")
   fireEvent.blur(box())
   expect(heard).toEqual([])
+})
+
+test("a NumberField leaves breathing room after its unit so the unit is not flush against the right edge", () => {
+  const view = drawnPressing('root = Stack("stack", [NumberField("Stop starting Tendies after this much a day", 40, 0, 1000, "dollars", @Do("budget"))])', () => {})
+  const unit = view.getByText("dollars")
+  const wrapper = unit.closest("[role=group]")!.firstElementChild!
+  const rightInset = computedStyleOf(unit, DESKTOP_LIGHT).get("padding-right") ?? computedStyleOf(wrapper, DESKTOP_LIGHT).get("padding-right") ?? "0px"
+  expect(Number.parseFloat(rightInset)).toBeGreaterThan(0)
 })

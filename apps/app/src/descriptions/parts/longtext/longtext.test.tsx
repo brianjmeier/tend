@@ -5,6 +5,7 @@ import { cleanup, fireEvent } from "@testing-library/react"
 
 import type { Done } from "../../description"
 import { drawnPressing } from "../../../../test-support/descriptions/seen"
+import { computedStyleOf, DESKTOP_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -23,4 +24,13 @@ test("a LongText of JSON hands on nothing while its text does not parse", () => 
   fireEvent.change(view.getByRole("textbox", { name: "Rules" }), { target: { value: "{" } })
   fireEvent.click(view.getByRole("button", { name: "Save" }))
   expect([heard, view.getByRole("alert").textContent?.startsWith("This is not JSON, so nothing was sent: ")]).toEqual([[], true])
+})
+
+test("a LongText puts its wide textarea under its label instead of shrinking it to the far right", () => {
+  const view = drawnPressing('root = Stack("stack", [LongText("Checkout recipe", "git worktree add ../shop", false, @Do("Use the checkout recipe the person wrote."))])', () => {})
+  const label = view.getByText("Checkout recipe")
+  const group = view.getByRole("group", { name: "Checkout recipe" })
+  const fieldStyle = computedStyleOf(label.parentElement!, DESKTOP_LIGHT)
+  const groupStyle = computedStyleOf(group, DESKTOP_LIGHT)
+  expect([fieldStyle.get("flex-direction"), groupStyle.get("width")]).toEqual(["column", "100%"])
 })

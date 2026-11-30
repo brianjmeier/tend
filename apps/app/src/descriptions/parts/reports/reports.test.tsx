@@ -49,3 +49,21 @@ test("a machine build id breaks after hyphens and dots rather than mid-word", as
   expect([style.get("word-break") === "break-all", style.get("overflow-wrap")]).toEqual([false, "break-word"])
   expect(breakSegmentsOf(build)).toEqual(["tend-", "2026.", "11.", "11-", "b4"])
 })
+
+test("machine report cards align with the Health header on the left rather than centring on wide screens", async () => {
+  const data = linkDownFixture()
+  const client = fakeClient({
+    live: [],
+    reachable: true,
+    stream: [],
+    script: {
+      "machines.links": () => answered([]),
+      "daemon.report": () => answered({ build: BuildId.spelled("tend-2026.11.11-b4"), startedAt: "2026-11-11T09:15:00.000Z", phases: [], groups: [] }),
+    },
+  })
+  const presses = pressesOf(() => {}, answersOn(client.call), seqIds())
+  const view = render(<Surface text='root = Stack("stack", [Reports("Health")])' ports={{ ...portsFor({ data, now: FIXTURE_NOW, here: homeOf(data)!.id, inView: GARDEN_IN_VIEW }, presses, () => {}), writer: "tend" }} />)
+  const card = await view.findByRole("region", { name: "Home's machine" })
+  const listStyle = computedStyleOf(card.parentElement!, DESKTOP_LIGHT)
+  expect([listStyle.get("margin-inline") === "auto", listStyle.get("margin-left") === "auto"]).toEqual([false, false])
+})
