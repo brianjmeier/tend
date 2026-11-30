@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound, type TendyHolds } from "../../protocol/src/index"
 import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
 import { piecesOf, type Piece } from "./press"
-import { fillBoard, gardenFactsOf, holdsWaits, listWaits, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
+import { fillBoard, gardenFactsOf, holdsWaits, listWaits, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, stateWordsOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { laddersFor } from "./set-up"
 import { boardOf, type Board, type Data, type Drawn, type ShapeViews, type TendyRowView } from "./index"
 import { startingBoard } from "../../protocol/test-support/garden-boards"
@@ -1292,11 +1292,14 @@ test("a Tendy started 16 hours ago whose last turn ended a minute ago counts 1m 
     ...given,
     tendies: given.tendies.map((one) => (one.id === MOSS ? { ...one, state, startedAt: "2026-11-10T19:30:00.000Z", activeAt: "2026-11-11T11:29:00.000Z" } : one)),
   })
+  const mossOf = (data: Data) => data.tendies.find((one) => one.id === MOSS)!
   const mossRow = (data: Data) => gardenTreeOf(data, FIXTURE_NOW)!.gardens.find((one) => one.id === MOSS)!
   expect([
+    stateWordsOf(mossOf(aged({ kind: "idle" })), FIXTURE_NOW),
+    stateWordsOf(mossOf(aged({ kind: "working", verb: "Reading" })), FIXTURE_NOW),
     gardenFactsOf(opened(MOSS), aged({ kind: "idle" }), FIXTURE_NOW).details.state.split(" · ").slice(0, 2).join(" · "),
     gardenFactsOf(opened(MOSS), aged({ kind: "working", verb: "Reading" }), FIXTURE_NOW).details.state.split(" · ").slice(0, 2).join(" · "),
     mossRow(aged({ kind: "idle" })).age,
     mossRow(aged({ kind: "working", verb: "Reading" })).age,
-  ]).toEqual(["Idle · 1m", "Working · 1m", "1m", "1m"])
+  ]).toEqual([{ word: "Idle", age: ["1m"] }, { word: "Working", age: ["1m"] }, "Idle · 1m", "Working · 1m", "1m", "1m"])
 })

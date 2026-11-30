@@ -16,7 +16,7 @@ test("a Plot shows its garden's Tendy, role, how long it has grown and where, an
   const { view, seen } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', fixture())
   const plot = within(view.getByRole("article"))
   expect(plot.getByText("Builder")).toBeTruthy()
-  expect(plot.getByText("Working · 3h · the machine you sit at")).toBeTruthy()
+  expect(plot.getByText("Working · 10m · the machine you sit at")).toBeTruthy()
   expect(view.container.querySelector('[data-sprite="role-1"][data-pose="working"]')).not.toBeNull()
   expect(plot.getByRole("heading", { name: "Moss" })).toBeTruthy()
   expect(plot.queryByRole("button", { name: "Step in" })).toBeNull()
@@ -127,7 +127,7 @@ test("a Tendy with no standing shows its state words on its card and none of its
   const data: Data = { ...fixture(), tendies: fixture().tendies.map((tendy) => (tendy.id === "t-moss" ? { ...tendy, line: LONG_LAST_MESSAGE } : tendy)) }
   const card = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', data).view.getByRole("article")
   const text = card.textContent ?? ""
-  expect([within(card).getByText("Working · 3h · the machine you sit at").tagName, text.includes("Slice 4 is done"), text.includes("Bed 1"), text.includes("const beds")]).toEqual(["P", false, false, false])
+  expect([within(card).getByText("Working · 10m · the machine you sit at").tagName, text.includes("Slice 4 is done"), text.includes("Bed 1"), text.includes("const beds")]).toEqual(["P", false, false, false])
 })
 
 test("an 80-character standing with its age is whole on a card, wrapping at any width rather than cut", () => {
