@@ -57,6 +57,8 @@ const stopToldOf = (answered: Parameters<typeof noticeOf>[0], name: string, kept
   const answer = answerOf(answered)
   if (answer !== null && doneOf(answer, "stopped") !== null) return { words: "Home was not moved, and stays awake where it runs.", tone: "info" }
   if (answer !== null && doneOf(answer, "kept") !== null) return { words: kept, tone: "info" }
+  const stays = answer === null ? null : doneOf(answer, "stays")
+  if (stays !== null) return { words: stays, tone: "info" }
   if (answer !== null && doneOf(answer, "moved") !== null) return { words: `Home stays on ${name}.`, tone: "info" }
   const why = noticeOf(answered)
   if (why !== null && unreachableOf(answered)) return { words: why, tone: "info" }
