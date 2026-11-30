@@ -230,10 +230,11 @@ function Pane(props: PaneProps) {
         <div
           ref={stripRef}
           data-pane-strip=""
+          data-tauri-drag-region=""
           className={cx("flex min-h-10 flex-none items-end justify-between gap-x-2 bg-paper px-[14px] shadow-[inset_0_-1px_0_var(--color-line)]", narrow ? "flex-nowrap" : "flex-wrap")}
           onPointerDown={begin}
         >
-          <div role="tablist" aria-label="Gardens and Tendies" className="flex min-w-24 flex-auto items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
+          <div role="tablist" aria-label="Gardens and Tendies" data-tauri-drag-region="" className="flex min-w-24 flex-auto items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
             {leaf.tabs.map((tab) => (
               <PaneTab
                 key={tabKey(tab)}

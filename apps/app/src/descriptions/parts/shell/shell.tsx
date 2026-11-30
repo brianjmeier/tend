@@ -101,7 +101,7 @@ function Framed({ side, top, body, foot, over, toast }: { readonly side: ReactNo
               {side}
             </div>
           </ShellUnfold.Provider>
-        <div ref={column} data-shell-column="" className="relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col bg-chrome">
+        <div ref={column} data-shell-column="" data-tauri-drag-region="" className="relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col bg-chrome">
               <div data-shell-top="" data-ground="chrome" data-tauri-drag-region={DRAGS} className={cx("min-w-0 items-center gap-2 pr-1.5 @max-[720px]/shell:flex-wrap @max-[720px]/shell:gap-1.5", ROOM_DOWN, ROOM_START, top.at)}>
               <div ref={setUnfold} data-shell-unfold="" className="flex min-w-0 empty:hidden" />
               <div className="flex min-w-0 flex-1 flex-col gap-1 @max-[720px]/shell:contents">{top.bars}</div>
