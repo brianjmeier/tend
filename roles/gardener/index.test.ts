@@ -26,25 +26,25 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
     expect([gardener.worksIn, gardener.programTools]).toEqual([{ kind: "reading" }, "all"])
   })
 
-  test("its skill says to relay nothing: words for a Tendy go to it by mail, and what a Tendy's standing, ask or board shows is not repeated to the person", () => {
-    expect(gardener.skills[0]!.body).toContain("Relay nothing. Words for a Tendy go to that Tendy with `messages.mail`; what a Tendy's standing, ask or board already shows, do not repeat to the person.")
+  test("its skill hands the person's words for a Tendy at work to that Tendy, and says nothing comes back through it", () => {
+    expect(gardener.skills[0]!.body).toContain("What the person says for a Tendy that is already at work, hand to that Tendy at once, in their exact words. Nothing comes back through you:")
   })
 
-  test("its skill's description says to start a Tendy for each piece of work, do none of it and relay nothing, its body opens on the person's way in, and it never says Home", () => {
+  test("its skill's description says to start a Tendy for each piece of work and do none of it, its body opens on the person's way in, and it never says Home", () => {
     const body = gardener.skills[0]!.body
-    expect([body.includes('description: "You head a garden: start a Tendy for each piece of work, do none of it yourself and relay nothing. Read this before your first action."'), body.slice(body.indexOf("---\n\n") + 5).startsWith("You head a garden: you are the person's way in to everything running in it.\n\nFor each piece of work the person wants done, start a Tendy"), body.includes("Do none of it yourself."), body.includes("Home")]).toEqual([true, true, true, false])
+    expect([body.includes('description: "You are a Gardener: the person\'s way in to the Tendies of the garden you head. Start a Tendy for each piece of work and do none of it yourself. Open this before your first act."'), body.slice(body.indexOf("---\n\n") + 5).startsWith("You are a Gardener: you head a garden, and the person reaches every Tendy in it through you.\n\nFor each piece of work the person wants done, start a Tendy"), body.includes("Do none of it yourself."), body.includes("Home")]).toEqual([true, true, true, false])
   })
 
   test("its skill says to end a Tendy once its work is finished, a pull request it holds is then handed on unless left first, it keeps its own standing, and garden.end takes why it ended", () => {
     const body = gardener.skills[0]!.body
-    expect([body.includes("Your board lists the Tendies by itself. Keep it true: set your own standing with `tendy.standing`, and end a Tendy with `garden.end` once its work is finished."), body.includes("A pull request it still holds is then handed on to be fixed while the garden's Automations are on; when the person wants it left alone, leave it with `pr.leave` first."), body.includes("merged, closed or left alone"), Object.keys(gardenToolkit.tools.end.input).includes("why")]).toEqual([true, true, false, true])
+    expect([body.includes("Your board lists the Tendies by itself. Keep it true: set your own standing with `tendy.standing` whenever where you stand changes, the end included, and end a Tendy with `garden.end` once its work is finished."), body.includes("A pull request it still holds is then handed on to be fixed while the garden's Automations are on; when the person wants it left alone, leave it with `pr.leave` first."), body.includes("merged, closed or left alone"), Object.keys(gardenToolkit.tools.end.input).includes("why")]).toEqual([true, true, false, true])
   })
 
-  test("its one skill, gardening, names only the calls the role picks", () => {
+  test("its one skill, role, names only the calls the role picks", () => {
     const [gardening] = gardener.skills
     const named = [...gardening!.body.matchAll(CALLS_NAMED)].map((found) => found[1])
     const held = [...gardener.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`)] as readonly string[]
-    expect([gardener.skills.map((skill) => skill.name), [...new Set(named)].filter((call) => !held.includes(call!))]).toEqual([["gardening"], []] as never)
+    expect([gardener.skills.map((skill) => skill.name), [...new Set(named)].filter((call) => !held.includes(call!))]).toEqual([["role"], []] as never)
   })
 
   test("a change it proposes to its garden's board waits there until the person keeps or drops it, as each board tool says", () => {

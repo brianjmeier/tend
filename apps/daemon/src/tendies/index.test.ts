@@ -3982,7 +3982,7 @@ describe("a start sends the brief as the Tendy's first words", () => {
     const builder = await firstWordsAs(realBuilder)
     const reader = await firstWordsAs(realReader)
     expect([
-      gardener.includes("`gardening`: You head a garden: start a Tendy for each piece of work, do none of it yourself and relay nothing."),
+      gardener.includes("`role`: You are a Gardener: the person's way in to the Tendies of the garden you head."),
       ["pull-requests", "fixing", "saving"].map((name) => builder.includes(`\`${name}\`: `)),
       ["Your work ends only when your pull request is open as a draft", "Findings on your pull request: check each against the code", "it becomes code in their folder: call saving.where first"].map((said) => builder.includes(said)),
       reader.includes("skill"),

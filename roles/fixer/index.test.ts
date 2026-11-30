@@ -101,7 +101,7 @@ const callOf = (call: string): CallName => {
   return parsed.id
 }
 
-const fixing = (): string => fixer.skills.find((skill) => skill.name === "fixing")?.body ?? ""
+const fixing = (): string => fixer.skills.find((skill) => skill.name === "role")?.body ?? ""
 
 const said = (): string => fixing().replace(/\s+/g, " ")
 
@@ -116,9 +116,9 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect(fixer.tools.filter((call) => code.tool(callOf(call)) === null)).toEqual([])
   })
 
-  test("it picks tendy.standing and messages.ask, whose own words say to set its standing after each step and not to repeat an open ask in chat; its fixing skill says nothing of how to ask", () => {
+  test("it picks tendy.standing and messages.ask, whose own words say to set its standing after each step and not to repeat an open ask in chat; its opening says nothing of how to ask and says to keep its standing", () => {
     expect([fixer.tools.includes(CallName.spelled("tendy.standing")), fixer.tools.includes(CallName.spelled("messages.ask"))]).toEqual([true, true])
-    expect([tendyToolkit.tools.standing.says.startsWith("After each step, set where your own work stands"), messagesToolkit.tools.ask.says.includes("An open ask is not repeated in chat."), fixing().includes("`messages.revise`"), fixing().includes("`tendy.standing`")]).toEqual([true, true, false, false])
+    expect([tendyToolkit.tools.standing.says.startsWith("After each step, set where your own work stands"), messagesToolkit.tools.ask.says.includes("An open ask is not repeated in chat."), fixing().includes("`messages.revise`"), fixing().includes("`tendy.standing`")]).toEqual([true, true, false, true])
   })
 
   test("it picks what a fix round calls and nothing else", () => {
@@ -149,10 +149,10 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
     expect([fixer.settings, fixer.secrets, fixer.worksIn]).toEqual([[], [], { kind: "worktree" }] as never)
   })
 
-  test("it has one skill, fixing, and it names only calls the role picks or holds from the garden toolkit", () => {
+  test("it has one skill, role, and it names only calls the role picks or holds from the garden toolkit", () => {
     const picked: readonly string[] = [...fixer.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`)]
     const unpicked = fixer.skills.map((skill): readonly [string, readonly string[]] => [skill.name, [...skill.body.matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))])
-    expect(unpicked).toEqual([["fixing", []]])
+    expect(unpicked).toEqual([["role", []]])
   })
 
   test("its fixing skill ends with the Builder's own words about findings, after its lead for the round it is handed", () => {

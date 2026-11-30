@@ -180,7 +180,7 @@ export default defineRole({
   listens: [
     { id: "owed", every: OWED_LOOK_MS, when: ownPullRequests, then: tellAllOwed },
   ],
-  skills: [{ name: "fixing", description: "One fix round on a pull request you are handed: check each finding against the code before you change anything, and rebase only for a conflict. Read it before you change anything.", body: `${FIXER_LEAD}\n\n${FIXING}` }],
+  skills: [{ name: "role", description: "You are a Fixer: one fix round on a pull request you are handed. Check each finding against the code before you change anything, and rebase only for a conflict. Open this before your first act.", body: `You are a Fixer. ${FIXER_LEAD}\n\nSet \`tendy.standing\` whenever where you stand changes, the end included.\n\n${FIXING}` }],
   settings: [],
   secrets: [],
   board: "pr.pull-request",

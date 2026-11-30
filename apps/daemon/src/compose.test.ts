@@ -8006,7 +8006,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   const reviewerStarted = async (daemon: Loop): Promise<TendyLine> => {
     const listed = await stepped(daemon.clock, () => reviewersOn(daemon), (seen) => seen.length > 0, 2 * LOOK_MS / STEP_MS)
-    await until(async () => delivered(daemon, BRIEF).length > 0 && daemon.program.launches().some((plan) => plan.skills.some((one) => String(one.name) === "reviewing")), (seen) => seen)
+    await until(async () => delivered(daemon, BRIEF).length > 0 && daemon.program.launches().some((plan) => plan.skills.some((one) => one.body.includes("You are a Reviewer."))), (seen) => seen)
     return listed[0]!
   }
 
@@ -8191,7 +8191,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await first.stop()
     const second = { ...(await openLoop(first.code, under, first.clock, first.github)), clock: first.clock, code: first.code, home: first.home }
     await rpc(second, "tendies.say", second.app, { tendy: reviewer.id, words: "Post your review.", id: sayOf("Post your review."), goes: "now", files: [] })
-    await stepped(second.clock, async () => second.program.launches().some((plan) => plan.skills.some((one) => String(one.name) === "reviewing")), (seen) => seen, 3 * LOOK_MS / STEP_MS)
+    await stepped(second.clock, async () => second.program.launches().some((plan) => plan.skills.some((one) => one.body.includes("You are a Reviewer."))), (seen) => seen, 3 * LOOK_MS / STEP_MS)
     await act(second, "reviewing", "review.work", {})
     const answered = await act(second, "reviewing", "review.post", { verdict: "approve", words: approval })
     const isFixer = (lines: readonly TendyLine[]): boolean => lines.find((one) => one.id === builder)?.role === "fixer"

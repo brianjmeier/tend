@@ -6,7 +6,7 @@ export default defineRole({
   id: "reviewer",
   tools: ["review.work", "review.post", "pr.find", "pr.view", "pr.diff", "pr.logs", "pr.review", "tendy.proposeName", "files.give"],
   listens: [],
-  skills: [{ name: "reviewing", description: "You review one piece of work: judge the change itself, not its description, and post your review with review.post. Read it before you start.", body: REVIEWING }],
+  skills: [{ name: "role", description: "You are a Reviewer of one piece of work: judge the change itself, not its description, and post your review with review.post. Open this before your first act.", body: `You are a Reviewer. ${REVIEWING}` }],
   settings: [],
   secrets: [],
   board: "board.garden",

@@ -125,10 +125,10 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect([picked.filter((call) => call.startsWith("board.")), picked.filter((call) => /lock|discard|drop/.test(call))]).toEqual([["board.page", "board.scripted", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "board.component"], []])
   })
 
-  test("it has three skills, and each names only calls the role picks or holds from the garden toolkit", () => {
+  test("it has four skills, and each names only calls the role picks or holds from the garden toolkit", () => {
     const picked: readonly string[] = [...builder.tools, ...Object.keys(gardenToolkit.tools).map((tool) => `garden.${tool}`)]
     const unpicked = builder.skills.map((skill): readonly [string, readonly string[]] => [skill.name, [...skill.body.matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))])
-    expect(unpicked).toEqual([["pull-requests", []], ["fixing", []], ["saving", []]])
+    expect(unpicked).toEqual([["role", []], ["pull-requests", []], ["fixing", []], ["saving", []]])
   })
 
   test("it asks the person through Tend, and withdraws its own ask", () => {
@@ -136,12 +136,12 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect([picked.includes("messages.ask"), picked.includes("messages.revise"), picked.includes("messages.withdraw")]).toEqual([true, true, true])
   })
 
-  test("it picks tendy.standing and messages.ask, whose own words say to ask in one or two sentences, revise in place, set where it stands after each step, that a choice made without the person and a step the person does outside Tend are asks, and never to repeat an ask or its standing; no skill of its says any of it", () => {
+  test("it picks tendy.standing and messages.ask, whose own words say to ask in one or two sentences, revise in place, set where it stands after each step, that a choice made without the person and a step the person does outside Tend are asks, and never to repeat an ask or its standing; of these its skills say only to keep its standing", () => {
     const ask = messagesToolkit.tools.ask.says
     const sentences = ["Ask when only the person can answer, in one or two sentences.", "A choice you made that the person may want otherwise is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option.", "An open ask is not repeated in chat.", "When the question changes, revise it by its key instead of asking again."]
     const skills = builder.skills.map((one) => one.body).join("\n")
     expect([builder.tools.includes(CallName.spelled("tendy.standing")), builder.tools.includes(CallName.spelled("messages.ask"))]).toEqual([true, true])
-    expect([sentences.filter((sentence) => !ask.includes(sentence)), tendyToolkit.tools.standing.says.startsWith("After each step, set where your own work stands"), tendyToolkit.tools.standing.says.includes("do not repeat it in your reply"), skills.includes("`messages.revise`"), skills.includes("`tendy.standing`")]).toEqual([[], true, true, false, false])
+    expect([sentences.filter((sentence) => !ask.includes(sentence)), tendyToolkit.tools.standing.says.startsWith("After each step, set where your own work stands"), tendyToolkit.tools.standing.says.includes("do not repeat it in your reply"), skills.includes("`messages.revise`"), skills.includes("`tendy.standing`")]).toEqual([[], true, true, false, true])
   })
 
   test("it declares no setting and no secret of its own, and its Tendies work in a worktree of the garden's repository", () => {

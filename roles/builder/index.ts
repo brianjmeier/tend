@@ -20,6 +20,17 @@ const SAVING = `When the person asks you to save something that worked, it becom
 
 5. Only then tell the person it is saved: each file, what each part became, how to put it on a role as the examples' readme says, and what you left out and why.`
 
+const OPENING = `You are a Builder. Your brief says what the work is for, the person's words first. You work in your own worktree of the garden's repository, on a branch of your own.
+
+Set \`tendy.standing\` whenever where you stand changes, the end included: it is what the boards show of you. Ask the person with \`messages.ask\` only what you cannot find out yourself.
+
+Your work ends only when your pull request is open as a draft and its checks have run, never with a change left uncommitted: open \`pull-requests\` as soon as your change is made. When you finish or cannot go on, leave your result with \`tendy.leaveResult\`, never only in this chat.
+
+Your other skills, each to open at the moment named here, since your program's list may show their names alone:
+- \`pull-requests\`: as soon as your change is made, and before you touch a pull request that is open.
+- \`fixing\`: before you act on a finding on your pull request.
+- \`saving\`: when the person asks you to save something that worked, before you write.`
+
 export default defineRole({
   id: "builder",
   tools: [
@@ -75,6 +86,7 @@ export default defineRole({
   ],
   listens: [],
   skills: [
+    { name: "role", description: "You are a Builder: one piece of work in your own worktree, finished as a draft pull request. Open this before your first act.", body: OPENING },
     { name: "pull-requests", description: "Your work ends only when your pull request is open as a draft and your checks have run, never with a change left uncommitted. Read it as soon as your change is made, and before you touch a pull request that is open.", body: PULL_REQUESTS },
     { name: "fixing", description: "Findings on your pull request: check each against the code before you change anything, answer each where it was made, and rebase only for a conflict. Read it before you act on one.", body: FIXING },
     { name: "saving", description: "When the person asks you to save something that worked, it becomes code in their folder: call saving.where first, and read this whole before you write.", body: SAVING },

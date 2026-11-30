@@ -33,7 +33,7 @@ const callOf = (call: string): CallName => {
 }
 
 const reviewing = (): string => {
-  const body = reviewer.skills.find((skill) => skill.name === "reviewing")?.body ?? ""
+  const body = reviewer.skills.find((skill) => skill.name === "role")?.body ?? ""
   return body.slice(body.indexOf("---\n\n") + 5)
 }
 
@@ -75,9 +75,9 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
     expect(post.says).toBe("Posts your review of the work you were handed. The verdict is approve when nothing must change before the work merges, and ask for changes otherwise. The words name the commit you reviewed, then your findings one per line, the most serious first; with approve, what you checked.")
   })
 
-  test("it has one skill, reviewing, in exactly its words, naming only calls the role picks", () => {
+  test("it has one skill, role, in exactly its words, naming only calls the role picks", () => {
     const picked: readonly string[] = reviewer.tools
-    expect([reviewer.skills.map((skill) => skill.name), reviewing(), [...reviewing().matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))]).toEqual([["reviewing"], REVIEWING, []] as never)
+    expect([reviewer.skills.map((skill) => skill.name), reviewing(), [...reviewing().matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))]).toEqual([["role"], `You are a Reviewer. ${REVIEWING}`, []] as never)
   })
 
   test("its words name no Tendy and no role: whose work it reviews is the toolkit's that handed it, never the Reviewer's", () => {
