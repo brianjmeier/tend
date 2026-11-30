@@ -16,3 +16,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: FD-R234, FD-R235.
 
 ## Comments
+
+- 30 Nov, 09:46: scope grows (FD-R241). "Settings should be accessable tools. So we could build roles that manage everything on tend through them. Tend is agent first always for everything." The reads the map set aside (66 procedures: settings, machines, accounts, programs, lists, transcripts) get derived tools as well, so a role can be built that manages all of Tend. Only the transport that carries tool calls and mail stays out. No role holds a settings, accounts, secrets or pairing tool unless he grants it.
