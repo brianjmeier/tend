@@ -50,7 +50,7 @@ import type { World } from "../../../../packages/world/src/index"
 import type { Listing } from "../catalogs/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
-import { accountOf, freeAt as freeAtOn, markOf, sameAccount, stampOf, withMark, type Account, type CredentialSetup, type Ledger, type Mark, type Reset } from "./ledger"
+import { accountOf, freeAt as freeAtOn, markOf, sameAccount, SIGNED_OUT, stampOf, withMark, type Account, type CredentialSetup, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
 import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
@@ -127,6 +127,7 @@ export type Models = {
   startedAnew(tendy: TendyId): Promise<void>
   addAccount(program: ProgramName, credential: Added): Promise<Answer>
   removeAccount(account: Account): Promise<Answer>
+  signedIn(account: Account): Promise<void>
   schedule(account: Account, resets: readonly Reset[]): Promise<Answer>
   accounts(): readonly CredentialSetup[]
   marksOf(account: Account): readonly Mark[]
@@ -514,6 +515,10 @@ export const models = (options: ModelsOptions): Models => {
     return doneAll({ removed: credentialWords(gone.credential), program: gone.program })
   }
 
+  const signedIn = async (account: Account): Promise<void> => {
+    await writer.commit((doc) => new Map<PartKey, Json | null>([[MARKS, read(doc, MARKS, list(mark), []).filter((one) => !(sameAccount(one.account, account) && one.window === SIGNED_OUT))]]))
+  }
+
   const marksOf = (wanted: Account): readonly Mark[] =>
     marks().filter((one) => sameAccount(one.account, wanted) && (one.until === null || Date.parse(one.until) > world.clock.now()))
 
@@ -569,6 +574,7 @@ export const models = (options: ModelsOptions): Models => {
     schedule,
     accounts: added,
     marksOf,
+    signedIn,
     crossings,
   }
 }

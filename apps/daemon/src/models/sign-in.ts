@@ -32,6 +32,7 @@ export type SignInPlan = {
   readonly signIn: SignIn
   readonly env: Vars
   readonly slot: string
+  readonly signedIn: () => Promise<void>
 }
 
 export type SignIns = {
@@ -142,7 +143,11 @@ export const signIns = (options: SignInsOptions): SignIns => {
       const last = linesOf(output.slice(since)).at(-1) ?? null
       return { kind: "failed", why: last === null ? `${plan.program} stopped before the sign-in finished.` : `${plan.program} stopped: ${redacted(last, code)}` }
     }
-    const settled = Promise.all([piped.group.wait(), drained]).then(([exit]) => verdictOf(exit))
+    const settled = Promise.all([piped.group.wait(), drained]).then(async ([exit]) => {
+      const verdict = verdictOf(exit)
+      if (verdict.kind === "signedIn") await plan.signedIn()
+      return verdict
+    })
     const run: Run = {
       program: plan.program,
       device: plan.signIn.device,

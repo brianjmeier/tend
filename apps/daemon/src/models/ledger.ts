@@ -102,7 +102,7 @@ const declaredEnd = (window: WindowName, now: number, resets: readonly Reset[]):
   return resetOn(dayOf(last) + DAY_MS)
 }
 
-const SIGNED_OUT = WindowName.spelled("signed_out")
+export const SIGNED_OUT = WindowName.spelled("signed_out")
 const RATE_LIMITED = WindowName.spelled("rate_limited")
 const SPEND_LIMIT = WindowName.spelled("spend_limit")
 

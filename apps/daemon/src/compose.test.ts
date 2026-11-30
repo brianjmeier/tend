@@ -10227,7 +10227,8 @@ kill -9 $$`)
 
 const standInSignIn = (world: World, program: string): World => {
   const pipe: World["processes"]["pipe"] = (cmd) => world.processes.pipe({ ...cmd, program: cmd.program === "/programs/stand-in" ? program : cmd.program, args: cmd.args.map((arg) => (arg === "/programs/stand-in" ? program : arg)) })
-  return { ...world, processes: { ...world.processes, pipe } }
+  const isProgram: World["files"]["isProgram"] = (path) => (path === "/programs/stand-in" ? Promise.resolve(true) : world.files.isProgram(path))
+  return { ...world, processes: { ...world.processes, pipe }, files: { ...world.files, isProgram } }
 }
 
 const signInPair = async (script: string) => {

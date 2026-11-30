@@ -17,7 +17,7 @@ export type AccountsOptions = {
   readonly homes: string
   readonly programs: () => readonly ProgramEntry[]
   readonly adapters: Adapters
-  readonly models: Pick<Models, "accounts" | "addAccount" | "removeAccount" | "schedule" | "marksOf">
+  readonly models: Pick<Models, "accounts" | "addAccount" | "removeAccount" | "schedule" | "marksOf" | "signedIn">
   readonly scope: DaemonScope
   readonly report: Report
   readonly key: () => string
@@ -155,8 +155,10 @@ export const accounts = (options: AccountsOptions): Accounts => {
     if (takes.kind !== "home" || takes.home.signIn === null) return { kind: "refused", why: `${program} has no sign-in that Tend can start from here.` }
     const home = homeVars(program, account, takes.home)
     if (home.kind === "refused") return home
+    if (!(await world.files.isProgram(entry.executable).catch(() => false))) return { kind: "refused", why: `${program} is not installed where this machine's list of programs says.` }
+    const credential: Credential = account.kind === "own" ? { kind: "own" } : { kind: "home", name: CredentialName.spelled(account.name) }
     const slot = account.kind === "own" ? `${program}/own` : `${program}/home/${account.name}`
-    return signing.begin({ program, executable: entry.executable, signIn: takes.home.signIn, env: onDaemon(world.env.vars(), home.vars), slot })
+    return signing.begin({ program, executable: entry.executable, signIn: takes.home.signIn, env: onDaemon(world.env.vars(), home.vars), slot, signedIn: () => models.signedIn({ program, credential }) })
   }
 
   return {
