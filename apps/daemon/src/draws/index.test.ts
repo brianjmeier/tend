@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { boardShownOf, CORE_SOURCES, lockedBoard, PageId, RegionId, TendyId, ToolkitId, type Answer, type GardenBoard, type Json, type Maker, type PageBody, type Region, type View } from "../../../../packages/protocol/src/index"
+import { boardShownOf, CORE_SOURCES, lockedBoard, PageId, RegionId, TendyId, ToolkitId, type Answer, type GardenBoard, type Json, type Maker, type PageBody, type Proposer, type Region, type View } from "../../../../packages/protocol/src/index"
 import { drawnAnswer, pagedAnswer } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { boardKey, type Place } from "../boards/index"
@@ -321,6 +321,21 @@ describe("only a region left to its Tendy is filled", () => {
     const board: GardenBoard = { template: { id: "drawn", regions: [] }, proposals: [{ id: "p1", by: { kind: "person" }, at: new Date(FAKE_START).toISOString(), edit: { kind: "add", region: region("canvas", 1, "garden.canvas") } }] }
     await keepBoard(bench, FERN, board)
     expect(why(await bench.draws.draw(FERN, CANVAS, prose("x"), byTendy(FERN)))).toBe(`"canvas" is a change to fern's board that waits on the person, so it cannot be filled yet: it can once the person presses Keep on it, or "Lock layout" on the board`)
+  })
+
+  test("a card the Tendy proposed is filled while it waits on the person, and is drawn with its page; one the person or another Tendy proposed is refused as before", async () => {
+    const bench = await opened()
+    const pantry = RegionId.spelled("pantry")
+    const proposedBy = (by: Proposer, id: string): GardenBoard["proposals"][number] => ({ id, by, at: START, edit: { kind: "add", region: { ...region(id, 2, "garden.canvas"), title: "Pantry" } } })
+    await keepBoard(bench, FERN, { template: { id: "drawn", regions: [] }, proposals: [proposedBy({ kind: "tendy", tendy: FERN }, "pantry"), proposedBy({ kind: "tendy", tendy: MOSS }, "attic"), proposedBy({ kind: "person" }, "cellar")] })
+    const paged = await bench.draws.page(FERN, pantry, NOTES, md("Flour and oats."), byTendy(FERN))
+    const others = [await bench.draws.draw(FERN, RegionId.spelled("attic"), prose("x"), byTendy(FERN)), await bench.draws.draw(FERN, RegionId.spelled("cellar"), prose("x"), byTendy(FERN))]
+    expect([paged, bench.draws.drawn().map((one) => [one.by, one.region, one.view]), bench.draws.pages().map((one) => one.page), others.map(why)]).toEqual([
+      pagedAnswer(NOTES, pantry),
+      [[FERN, pantry, { kind: "page", tendy: FERN, page: NOTES }]],
+      [NOTES],
+      ["attic", "cellar"].map((id) => `"${id}" is a change to fern's board that waits on the person, so it cannot be filled yet: it can once the person presses Keep on it, or "Lock layout" on the board`),
+    ])
   })
 
   test("the regions a comment may be on are the ones the board shows, a proposed one with its title included, and a dropped one is gone", async () => {
