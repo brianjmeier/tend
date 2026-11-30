@@ -58,6 +58,6 @@ describe("what a call answered, read in one place", () => {
 describe("a call the phone's door refuses", () => {
   test("reads as one plain sentence, not the door's words", () => {
     const refused = refusal("unauthorized", "palette.history is not one a phone may call")
-    expect([outcomeOf(refused), noticeOf(refused)]).toEqual([{ kind: "refused", cause: "unauthorized", why: "This is done on the Mac." }, "This is done on the Mac."])
+    expect([outcomeOf(refused), noticeOf(refused)]).toEqual([{ kind: "refused", cause: "unauthorized", why: "This is done on the computer." }, "This is done on the computer."])
   })
 })

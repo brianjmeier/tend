@@ -176,7 +176,7 @@ type Replacing = { readonly kind: "first" } | { readonly kind: "instead"; readon
 const leftBefore = (old: RelayClient | null, clock: Clock): Promise<Unpaired> => (old === null ? Promise.resolve("unconfirmed") : unpairFrom(old, clock))
 
 const OFFER_PRESSES: Readonly<Record<OfferPress, { readonly label: string; readonly icon: IconName; readonly kind: PressKind }>> = {
-  pair: { label: "Pair with this Mac", icon: "machine", kind: "primary" },
+  pair: { label: "Pair with the computer", icon: "machine", kind: "primary" },
   replace: { label: "Pair with this instead", icon: "machine", kind: "primary" },
   keep: { label: "Keep this pairing", icon: "check", kind: "quiet" },
   close: { label: "Close", icon: "x", kind: "quiet" },

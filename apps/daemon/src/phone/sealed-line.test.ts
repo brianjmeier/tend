@@ -221,7 +221,7 @@ test("a pairing signed for another daemon's seal is refused and spends no try", 
   const other = (await sealFingerprint(side.fake.world.crypto, (await side.fake.world.crypto.mint("agree")).publicJwk))!
   const forOther = await client.pair(code, device, "mine", other)
   const forThis = await client.pair(code, device, "mine", fingerprint)
-  expect([forOther, forThis.kind]).toEqual([{ kind: "denied", why: "the pairing was not signed for this Mac" }, "admitted"])
+  expect([forOther, forThis.kind]).toEqual([{ kind: "denied", why: "the pairing was not signed for the computer" }, "admitted"])
   side.owner.stop()
 })
 

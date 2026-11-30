@@ -136,8 +136,8 @@ const offer = () => {
 const gardenShown = () => body().queryByRole("tabpanel", { name: "Home" }) !== null
 
 const pairPressed = async (): Promise<void> => {
-  await waitFor(() => expect(offer()?.queryByRole("button", { name: "Pair with this Mac" })).not.toBeNull())
-  fireEvent.click(offer()!.getByRole("button", { name: "Pair with this Mac" }))
+  await waitFor(() => expect(offer()?.queryByRole("button", { name: "Pair with the computer" })).not.toBeNull())
+  fireEvent.click(offer()!.getByRole("button", { name: "Pair with the computer" }))
 }
 
 const pasted = (link: string): void => {
@@ -147,10 +147,10 @@ const pasted = (link: string): void => {
 }
 
 describe("the phone with no pairing", () => {
-  test("shows the pairing screen: what to do on the Mac and with the camera, and a field for a link; nothing is dialled", async () => {
+  test("shows the pairing screen: what to do on the computer and with the camera, and a field for a link; nothing is dialled", async () => {
     const { fake } = await mounted(false)
     expect(body().getByRole("heading", { name: "Pair this phone with Tend" })).toBeDefined()
-    expect(body().getByText("On your Mac, open Settings, then Phone, find your Mac's name, and make a new pairing code.")).toBeDefined()
+    expect(body().getByText("On the computer, open Settings, then Phone, find the computer's name, and make a new pairing code.")).toBeDefined()
     expect(body().getByRole("textbox", { name: "Or paste the pairing link" })).toBeDefined()
     expect(fake.lines.dialed()).toEqual([])
   })
@@ -163,7 +163,7 @@ describe("the phone with no pairing", () => {
     expect([offer()?.getByRole("heading").textContent, offer()?.getByText(CODE).getAttribute("data-phone-code"), offer()?.getByRole("status").textContent, fake.lines.dialed(), keep.text()]).toEqual([
       "A pairing link arrived",
       "",
-      "It pairs this phone with the Mac that shows this code, through relay.test. If your Mac is not showing this code, close this.",
+      "It pairs this phone with the computer that shows this code, through relay.test. If the computer is not showing this code, close this.",
       [],
       null,
     ])
@@ -179,7 +179,7 @@ describe("the phone with no pairing", () => {
     expect([offer(), fake.lines.dialed(), keep.text(), body().queryByRole("status")]).toEqual([null, [], null, null])
   })
 
-  test("a link that arrives pairs on “Pair with this Mac”, keeps the pairing, and the garden opens", async () => {
+  test("a link that arrives pairs on “Pair with the computer”, keeps the pairing, and the garden opens", async () => {
     const { daemon, keep, links } = await mounted(false)
     links.hand(daemon.link)
     act(() => links.front())
@@ -209,7 +209,7 @@ describe("the phone with no pairing", () => {
     expect([offer()?.getByRole("heading").textContent, offer()?.getByText(CODE) !== undefined, offer()?.getByRole("status").textContent, fake.lines.dialed(), keep.text()]).toEqual([
       "A pairing link arrived",
       true,
-      "It pairs this phone with the Mac that shows this code, through relay.test. If your Mac is not showing this code, close this.",
+      "It pairs this phone with the computer that shows this code, through relay.test. If the computer is not showing this code, close this.",
       [],
       null,
     ])
@@ -223,7 +223,7 @@ describe("the phone with no pairing", () => {
     daemon.quiet("proof")
     pasted(daemon.link)
     await pairPressed()
-    await waitFor(() => expect(body().getByText("Pairing with the Mac through relay.test.")).toBeDefined())
+    await waitFor(() => expect(body().getByText("Pairing with the computer through relay.test.")).toBeDefined())
     await waitFor(() => expect(daemon.held()).toBe(1))
     links.hand(daemon.link)
     act(() => links.front())
@@ -239,7 +239,7 @@ describe("the phone with no pairing", () => {
     daemon.quiet("proof")
     pasted(daemon.link)
     await pairPressed()
-    await waitFor(() => expect(body().getByText("Pairing with the Mac through relay.test.")).toBeDefined())
+    await waitFor(() => expect(body().getByText("Pairing with the computer through relay.test.")).toBeDefined())
     await waitFor(() => expect(daemon.held()).toBe(1))
     links.hand(daemon.link)
     act(() => links.front())
@@ -248,7 +248,7 @@ describe("the phone with no pairing", () => {
     await waitFor(() => expect(fake.lines.dialed().length).toBe(2))
     await waitFor(() => expect(daemon.held()).toBe(2))
     act(() => daemon.quiet(null))
-    await waitFor(() => expect(body().getByRole("alert").textContent).toBe("The Mac refused the pairing: this pairing code no longer works. On your Mac, open Settings, then Phone, find your Mac's name, and make a new pairing code."))
+    await waitFor(() => expect(body().getByRole("alert").textContent).toBe("The computer refused the pairing: this pairing code no longer works. On the computer, open Settings, then Phone, find the computer's name, and make a new pairing code."))
     expect([offer(), keep.text(), gardenShown()]).toEqual([null, null, false])
   })
 
@@ -259,7 +259,7 @@ describe("the phone with no pairing", () => {
     keep.write(JSON.stringify({ ...daemon.sealed, relay: "https://relay.test/a/path", device: "d-1", name: "iPhone" }))
     const links = fakeLinks()
     render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPhone", device: "phone" }} links={links} clock={fake.clock} every={() => () => {}} garden={garden} />)
-    expect([body().getByRole("alert").textContent, fake.lines.dialed()]).toEqual([`The pairing this phone kept could not be read. On your Mac, open Settings, then Phone, find your Mac's name, make a new pairing code, and open its link on this phone. ${STAYS_LISTED}`, []])
+    expect([body().getByRole("alert").textContent, fake.lines.dialed()]).toEqual([`The pairing this phone kept could not be read. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone. ${STAYS_LISTED}`, []])
     links.hand(daemon.link)
     act(() => links.front())
     await pairPressed()
@@ -276,7 +276,7 @@ describe("the phone with no pairing", () => {
     links.hand(daemon.link)
     act(() => links.front())
     await pairPressed()
-    await waitFor(() => expect(body().queryByRole("alert")?.textContent).toBe(`This phone could not keep the pairing: the storage is full. On your Mac, open Settings, then Phone, find your Mac's name, make a new pairing code, and open its link on this phone. ${STAYS_LISTED}`))
+    await waitFor(() => expect(body().queryByRole("alert")?.textContent).toBe(`This phone could not keep the pairing: the storage is full. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone. ${STAYS_LISTED}`))
     expect([gardenShown(), body().getByRole("heading", { level: 1 }).textContent]).toEqual([false, "Pair this phone with Tend"])
   })
 
@@ -305,15 +305,15 @@ describe("the phone with no pairing", () => {
     await mounted(false)
     fireEvent.change(body().getByRole("textbox", { name: "Or paste the pairing link" }), { target: { value: "https://example.com" } })
     fireEvent.click(body().getByRole("button", { name: "Pair" }))
-    await waitFor(() => expect(body().getByRole("alert").textContent).toBe("That is not a pairing link. On your Mac, open Settings, then Phone, find your Mac's name, make a new pairing code, and open its link on this phone."))
+    await waitFor(() => expect(body().getByRole("alert").textContent).toBe("That is not a pairing link. On the computer, open Settings, then Phone, find the computer's name, make a new pairing code, and open its link on this phone."))
   })
 
-  test("a code the Mac refuses is said in the Mac's words, and the screen stays for another try", async () => {
+  test("a code the computer refuses is said in the computer's words, and the screen stays for another try", async () => {
     const { daemon, links } = await mounted(false)
     links.hand(daemon.link.replace("ABCD2345", "ZZZZ2345"))
     act(() => links.front())
     await pairPressed()
-    await waitFor(() => expect(body().getByRole("alert").textContent).toBe("The Mac refused the pairing: this pairing code no longer works. On your Mac, open Settings, then Phone, find your Mac's name, and make a new pairing code."))
+    await waitFor(() => expect(body().getByRole("alert").textContent).toBe("The computer refused the pairing: this pairing code no longer works. On the computer, open Settings, then Phone, find the computer's name, and make a new pairing code."))
     expect(body().getByRole("textbox", { name: "Or paste the pairing link" })).toBeDefined()
   })
 })
@@ -331,7 +331,7 @@ describe("the phone with a pairing", () => {
     act(() => void fake.lines.drop())
     await waitFor(() => expect(document.querySelector("[data-phone-line]")).not.toBeNull())
     const sheet = within(document.querySelector("[data-phone-line]") as HTMLElement)
-    expect([sheet.getByRole("heading").textContent, sheet.getByRole("status").textContent, gardenShown()]).toEqual(["The line to the Mac dropped", `Dialling again in ${rungOf(1) / 1_000} second.`, true])
+    expect([sheet.getByRole("heading").textContent, sheet.getByRole("status").textContent, gardenShown()]).toEqual(["The line to the computer dropped", `Dialling again in ${rungOf(1) / 1_000} second.`, true])
     expect([document.querySelector("[data-board-lost]"), body().queryByText("Reconnecting")]).toEqual([null, null])
     const dialled = fake.lines.dialed().length
     fireEvent.click(sheet.getByRole("button", { name: "Try now" }))
@@ -358,7 +358,7 @@ describe("the phone with a pairing", () => {
     links.hand(daemon.link)
     act(() => links.front())
     await waitFor(() => expect(offer()).not.toBeNull())
-    expect([offer()?.getByRole("heading").textContent, offer()?.getByRole("status").textContent, gardenShown(), keep.text() === kept, fake.lines.dialed().length]).toEqual(["A pairing link arrived", `It would pair this phone again, with the Mac that shows this code, through relay.test. ${REPLACES} If your Mac is not showing this code, close this.`, true, true, dialled])
+    expect([offer()?.getByRole("heading").textContent, offer()?.getByRole("status").textContent, gardenShown(), keep.text() === kept, fake.lines.dialed().length]).toEqual(["A pairing link arrived", `It would pair this phone again, with the computer that shows this code, through relay.test. ${REPLACES} If the computer is not showing this code, close this.`, true, true, dialled])
     expect(offer()?.getByText(CODE)).toBeDefined()
     fireEvent.click(offer()!.getByRole("button", { name: "Keep this pairing" }))
     expect([offer(), keep.text() === kept, fake.lines.dialed().length]).toEqual([null, true, dialled])
@@ -430,7 +430,7 @@ describe("the phone with a pairing", () => {
     expect([keep.text() === kept, fake.lines.dialed().length, gardenShown()]).toEqual([true, dialled, true])
   })
 
-  test("a phone the Mac no longer knows says so, and pairing again forgets the pairing and shows the pairing screen", async () => {
+  test("a phone the computer no longer knows says so, and pairing again forgets the pairing and shows the pairing screen", async () => {
     const fake = fakeWorld(FAKE_START)
     const daemon = await sceneDaemon(fake, { reachable: true, script: SCRIPT, stream: [fixture()], live: [] }, [])
     const keep = memoryKeep()
@@ -442,7 +442,7 @@ describe("the phone with a pairing", () => {
     expect(keep.text()).toBeNull()
   })
 
-  test("a kept pairing whose Mac never answers offers “Try now” first and “Forget this pairing” beside it, and forgetting ends on the pairing screen saying the Mac may still list it", async () => {
+  test("a kept pairing whose computer never answers offers “Try now” first and “Forget this pairing” beside it, and forgetting ends on the pairing screen saying the computer may still list it", async () => {
     const fake = fakeWorld(FAKE_START)
     const daemon = await sceneDaemon(fake, { reachable: false, script: SCRIPT, stream: [fixture()], live: [] }, [])
     const keep = memoryKeep()
@@ -457,16 +457,16 @@ describe("the phone with a pairing", () => {
     expect([keep.text(), body().getByRole("heading", { level: 1 }).textContent]).toEqual([null, "Pair this phone with Tend"])
   })
 
-  test("a Mac on another wire is the one sentence that says which side is behind", async () => {
+  test("a computer on another wire is the one sentence that says which side is behind", async () => {
     await mounted(true, { wire: "aaaaaaaaaaaaa", version: "0.1.0" })
-    await waitFor(() => expect(body().getByRole("heading", { name: "This phone and the Mac speak different versions" })).toBeDefined())
-    expect(body().getByText("This phone's app (0.1.0) is older than Tend on the Mac (0.1.1): install the phone's app again from the same Tend as the Mac.")).toBeDefined()
+    await waitFor(() => expect(body().getByRole("heading", { name: "This phone and the computer speak different versions" })).toBeDefined())
+    expect(body().getByText("This phone's app (0.1.0) is older than Tend on the computer (0.1.1): install the phone's app again from the same Tend as the computer.")).toBeDefined()
     expect(gardenShown()).toBe(false)
   })
 })
 
 describe("this phone in settings", () => {
-  test("names the phone and its relay, and forgetting the pairing is one press that says it is asking the Mac while it asks", async () => {
+  test("names the phone and its relay, and forgetting the pairing is one press that says it is asking the computer while it asks", async () => {
     const forgot: string[] = []
     const asked = Promise.withResolvers<void>()
     render(
@@ -485,7 +485,7 @@ describe("this phone in settings", () => {
     expect([body().getByText("iPhone"), body().getByText("https://relay.test")].length).toBe(2)
     expect(body().queryByText(STAYS_LISTED)).toBeNull()
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
-    expect([forgot, body().getByRole("status").textContent, (body().getByRole("button", { name: "Forget this pairing" }) as HTMLButtonElement).disabled]).toEqual([["forgot"], "Asking the Mac to remove this phone from its list.", true])
+    expect([forgot, body().getByRole("status").textContent, (body().getByRole("button", { name: "Forget this pairing" }) as HTMLButtonElement).disabled]).toEqual([["forgot"], "Asking the computer to remove this phone from its list.", true])
     await act(async () => asked.resolve())
   })
 })
@@ -505,16 +505,16 @@ const leaving = async (script: Script, held: readonly string[]) => {
 const UNPAIRED: Script = { "phone.unpair": () => answered({ kind: "done", done: { unpaired: "d-1" } }) }
 
 describe("an iPad", () => {
-  test("its pairing screen says iPad wherever a phone would say phone, and keeps the Mac's own names", async () => {
+  test("its pairing screen says iPad wherever a phone would say phone, and keeps the computer's own names", async () => {
     const fake = fakeWorld(FAKE_START)
     render(<PhoneApp keep={memoryKeep()} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPad", device: "iPad" }} links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={garden} />)
     expect([body().getByRole("heading", { level: 1 }).textContent, [...document.querySelectorAll("li")].map((step) => step.textContent)]).toEqual([
       "Pair this iPad with Tend",
-      ["On your Mac, open Settings, then Phone, find your Mac's name, and make a new pairing code.", "Point this iPad's camera at the code the Mac shows, and open the link it finds."],
+      ["On the computer, open Settings, then Phone, find the computer's name, and make a new pairing code.", "Point this iPad's camera at the code the computer shows, and open the link it finds."],
     ])
   })
 
-  test("its settings are headed This iPad, and forgetting says it asks the Mac to remove this iPad", async () => {
+  test("its settings are headed This iPad, and forgetting says it asks the computer to remove this iPad", async () => {
     const fake = fakeWorld(FAKE_START)
     const daemon = await sceneDaemon(fake, { reachable: true, script: { ...SCRIPT, "phone.unpair": () => answered({ kind: "done", done: { unpaired: "d-1" } }) }, stream: [fixture()], live: [] }, ["phone.unpair"])
     const keep = memoryKeep()
@@ -522,33 +522,33 @@ describe("an iPad", () => {
     render(<PhoneApp keep={keep} reach={{ lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }} ours={OURS} named={{ name: "iPad", device: "iPad" }} links={fakeLinks()} clock={fake.clock} every={() => () => {}} garden={thisPhoneGarden} />)
     await waitFor(() => expect(body().getByRole("button", { name: "Forget this pairing" })).toBeDefined())
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
-    expect([document.querySelector("[data-this-phone]")?.getAttribute("aria-label"), body().getByRole("status").textContent]).toEqual(["This iPad", "Asking the Mac to remove this iPad from its list."])
+    expect([document.querySelector("[data-this-phone]")?.getAttribute("aria-label"), body().getByRole("status").textContent]).toEqual(["This iPad", "Asking the computer to remove this iPad from its list."])
   })
 })
 
 describe("a phone that forgets its pairing", () => {
-  test("asks the Mac to remove it first; when the Mac answers, the phone forgets and the pairing screen says nothing of the Mac's list", async () => {
+  test("asks the computer to remove it first; when the computer answers, the phone forgets and the pairing screen says nothing of the computer's list", async () => {
     const { daemon, keep } = await leaving(UNPAIRED, [])
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
     await waitFor(() => expect(body().getByRole("heading", { name: "Pair this phone with Tend" })).toBeDefined())
     expect([daemon.asked.map((one) => one.path).filter((path) => path !== "/v1/health"), keep.text(), body().queryByRole("status"), body().queryByRole("alert")]).toEqual([["/v1/rpc/phone.unpair"], null, null, null])
   })
 
-  test("when the Mac says this phone's pairing was already revoked, the phone forgets and says nothing of the Mac's list", async () => {
+  test("when the computer says this phone's pairing was already revoked, the phone forgets and says nothing of the computer's list", async () => {
     const { keep } = await leaving({ "phone.unpair": () => failed(401, "unauthorized", PHONE_REVOKED) }, [])
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
     await waitFor(() => expect(body().getByRole("heading", { level: 1 }).textContent).toBe("Pair this phone with Tend"))
     expect([keep.text(), body().queryByRole("status"), body().queryByRole("alert")]).toEqual([null, null, null])
   })
 
-  test("when the Mac refuses for another reason, the phone still forgets, and says the Mac may still list it", async () => {
+  test("when the computer refuses for another reason, the phone still forgets, and says the computer may still list it", async () => {
     const { keep } = await leaving({ "phone.unpair": () => failed(500, "machine", "the disk is full") }, [])
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
     await waitFor(() => expect(body().getByRole("status").textContent).toBe(UNCONFIRMED))
     expect([keep.text(), body().getByRole("heading", { level: 1 }).textContent]).toEqual([null, "Pair this phone with Tend"])
   })
 
-  test("when the Mac does not answer, the phone forgets once the clock runs out, and says the Mac may still list it", async () => {
+  test("when the computer does not answer, the phone forgets once the clock runs out, and says the computer may still list it", async () => {
     const { fake, daemon, keep } = await leaving(UNPAIRED, ["phone.unpair"])
     fireEvent.click(body().getByRole("button", { name: "Forget this pairing" }))
     await waitFor(() => expect(daemon.asked.map((one) => one.path)).toContain("/v1/rpc/phone.unpair"))
@@ -587,7 +587,7 @@ const replacing = async (held: readonly string[]) => {
 const unpairAsked = (daemon: SceneDaemon): number => daemon.asked.filter((one) => one.path === "/v1/rpc/phone.unpair").length
 
 describe("a phone that pairs with a link in place of its kept pairing", () => {
-  test("asks the Mac it was paired with before to remove it only once the new pairing is kept, on the old line before it stops, and then says nothing of that Mac's list", async () => {
+  test("asks the computer it was paired with before to remove it only once the new pairing is kept, on the old line before it stops, and then says nothing of that computer's list", async () => {
     const { daemon, keep, unpairs, press } = await replacing([])
     daemon.quiet("proof")
     await press(daemon.link)
@@ -599,22 +599,22 @@ describe("a phone that pairs with a link in place of its kept pairing", () => {
     expect(unpairs).toEqual([{ kept: "d-2", dialled: 2 }])
   })
 
-  test("asks the Mac it was paired with before nothing when the new pairing fails, and the kept pairing stays whole", async () => {
+  test("asks the computer it was paired with before nothing when the new pairing fails, and the kept pairing stays whole", async () => {
     const { daemon, keep, press } = await replacing([])
     const kept = keep.text()
     await press(daemon.link.replace(CODE, "ZZZZ2345"))
-    await waitFor(() => expect(offer()?.getByRole("alert").textContent).toStartWith("The Mac refused the pairing"))
+    await waitFor(() => expect(offer()?.getByRole("alert").textContent).toStartWith("The computer refused the pairing"))
     expect([unpairAsked(daemon), keep.text() === kept, gardenShown()]).toEqual([0, true, true])
   })
 
-  test("waits for the Mac it was paired with before no longer than the clock allows, keeps the new pairing, and says that Mac may still list this phone", async () => {
+  test("waits for the computer it was paired with before no longer than the clock allows, keeps the new pairing, and says that computer may still list this phone", async () => {
     const { fake, daemon, keep, press } = await replacing(["phone.unpair"])
     await press(daemon.link)
     await waitFor(() => expect(unpairAsked(daemon)).toBe(1))
     expect(keptOf(keep)?.device).toBe("d-2")
     act(() => fake.clock.advance(UNPAIR_MS))
     await waitFor(() => expect(offer()?.getByRole("heading").textContent).toBe("Paired with the new link"))
-    expect([offer()?.getByRole("status").textContent, keptOf(keep)?.device]).toEqual(["The Mac this phone was paired with before did not confirm, so it may still list this phone: revoke it there if it does.", "d-2"])
+    expect([offer()?.getByRole("status").textContent, keptOf(keep)?.device]).toEqual(["The computer this phone was paired with before did not confirm, so it may still list this phone: revoke it there if it does.", "d-2"])
     await waitFor(() => expect(gardenShown()).toBe(true))
   })
 })
@@ -759,7 +759,7 @@ describe("settings on the phone", () => {
     return client
   }
 
-  test("through the relay, settings is this phone alone: its pairing is forgotten there, and nothing of the Mac's is drawn or read", () => {
+  test("through the relay, settings is this phone alone: its pairing is forgotten there, and nothing of the computer's is drawn or read", () => {
     const forgot: string[] = []
     const client = settingsAs(
       relayReach({

@@ -222,7 +222,7 @@ describe("the garden through the phone's door", () => {
     expect([document.querySelector('[role="treeitem"][aria-current="page"]')?.getAttribute("data-garden"), document.querySelector<HTMLElement>("[data-side]")!.dataset.side]).toEqual([fixture().tendies.find((one) => one.parent === null)!.id, "by width"])
   })
 
-  test("the list offers nothing a phone may not do: no row menu, no terminal, no deciding proposals, no dropping a waiting call, no way into the Mac's settings", async () => {
+  test("the list offers nothing a phone may not do: no row menu, no terminal, no deciding proposals, no dropping a waiting call, no way into the computer's settings", async () => {
     mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     await settled()
@@ -242,11 +242,11 @@ describe("the garden through the phone's door", () => {
 })
 
 describe("a daemon with no Home, through the phone's door", () => {
-  test("says Home is started on the Mac and how, never the Mac's set-up, and opens the garden by itself once Home is there", async () => {
+  test("says Home is started on the computer and how, never the computer's set-up, and opens the garden by itself once Home is there", async () => {
     const noHome: Data = { ...fixture(), tendies: [], asks: [], waiting: [], machines: [{ kind: "here", machine: "local" }] }
     const client = mountedOnPhone(noHome)
-    await waitFor(() => expect(body().getByRole("heading", { name: "Home is not started on the Mac yet" })).toBeDefined())
-    expect([body().getByText("Start it there: open Tend on the Mac and press “Start Home here”. This phone opens the garden by itself once Home is there.").tagName, body().queryByText("Where should Home run?")]).toEqual(["P", null])
+    await waitFor(() => expect(body().getByRole("heading", { name: "Home is not started on the computer yet" })).toBeDefined())
+    expect([body().getByText("Start it there: open Tend on the computer and press “Start Home here”. This phone opens the garden by itself once Home is there.").tagName, body().queryByText("Where should Home run?")]).toEqual(["P", null])
     await act(async () => client.show(fixture()))
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     expect([...new Set(outsideOf(client))]).toEqual([])
@@ -397,7 +397,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
     expect([rows.filter((row) => ["compact", "model", "effort", "fork"].some((name) => row.startsWith(`/${name}`))), [...new Set(outsideOf(client))], said]).toEqual([[], [], ["/compact", "/model", "/fork"]])
   })
 
-  test("R on an open Tendy opens no rename and says it is done on the Mac", async () => {
+  test("R on an open Tendy opens no rename and says it is done on the computer", async () => {
     const client = mountedOnPhone(fixture())
     await waitFor(() => expect(gardenLine(MOSS)).not.toBeNull())
     fireEvent.click(gardenLine(MOSS)!)
@@ -406,7 +406,7 @@ describe("what a phone may not do is neither asked nor drawn", () => {
       fireEvent.keyDown(document.body, { key: "r" })
       await frame()
     })
-    expect([body().queryByRole("dialog") === null, [...new Set(outsideOf(client))], document.body.textContent?.includes("This is done on the Mac.")]).toEqual([true, [], true])
+    expect([body().queryByRole("dialog") === null, [...new Set(outsideOf(client))], document.body.textContent?.includes("This is done on the computer.")]).toEqual([true, [], true])
   })
 
   test("a kept workspace with an archive, a health and a terminal tab brings none of them back", async () => {

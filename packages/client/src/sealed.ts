@@ -9,8 +9,8 @@ import { parsedJson } from "./index"
 
 export const DIAL_MS = 10_000
 export const SEAL_MS = 10_000
-export const LINE_DOWN = "the line to the Mac through the relay is down"
-export const UNANSWERED = "the Mac ended an answer before it said how it went"
+export const LINE_DOWN = "the line to the computer through the relay is down"
+export const UNANSWERED = "the computer ended an answer before it said how it went"
 
 export type Reach = { readonly lines: Lines; readonly crypto: Cryptography; readonly clock: Timers }
 

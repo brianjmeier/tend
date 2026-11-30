@@ -64,7 +64,7 @@ describe("the client over the relay", () => {
     const after: Data[] = []
     const stop = new AbortController()
     const second = side.client.data(stop.signal, (data) => after.push(data))
-    expect(await second.then(() => "ended", (error: unknown) => String(error))).toContain("the line to the Mac through the relay is down")
+    expect(await second.then(() => "ended", (error: unknown) => String(error))).toContain("the line to the computer through the relay is down")
     side.fake.clock.advance(rungOf(1))
     await until(() => side.client.state().kind === "up")
     const third = side.client.data(stop.signal, (data) => after.push(data))
@@ -236,20 +236,20 @@ describe("the client over the relay", () => {
     side.client.stop()
   })
 
-  test("a stream the Mac ends says the Mac ended it, in words a person on the phone reads", async () => {
+  test("a stream the computer ends says the computer ended it, in words a person on the phone reads", async () => {
     const side = await sideOf(sceneOf({ stream: [fixture()] }))
     const seen: Data[] = []
     const reading = side.client.data(new AbortController().signal, (data) => seen.push(data))
     await until(() => seen.length === 1)
     side.daemon.finish()
-    expect(await reading.then(() => "ended", (error: unknown) => String(error))).toBe("Error: the Mac ended the data stream")
+    expect(await reading.then(() => "ended", (error: unknown) => String(error))).toBe("Error: the computer ended the data stream")
     side.client.stop()
   })
 
-  test("an answer the Mac ends before it says its status is no answer, in words", async () => {
+  test("an answer the computer ends before it says its status is no answer, in words", async () => {
     const side = await sideOf(sceneOf({ script: { "tendies.list": () => answered([]) } }))
     side.daemon.bare("tendies.list")
-    expect(await side.client.call("tendies.list", {})).toEqual(expect.objectContaining({ kind: "unreachable", why: "the Mac ended an answer before it said how it went" }))
+    expect(await side.client.call("tendies.list", {})).toEqual(expect.objectContaining({ kind: "unreachable", why: "the computer ended an answer before it said how it went" }))
     side.client.stop()
   })
 

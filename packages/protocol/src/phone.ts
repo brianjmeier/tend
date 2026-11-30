@@ -25,7 +25,7 @@ export const mayNotCall = (name: string): string => `${name}${MAY_NOT_CALL}`
 
 export const refusedAtTheDoor = (why: string): boolean => why.length > MAY_NOT_CALL.length && why === mayNotCall(why.slice(0, why.length - MAY_NOT_CALL.length))
 
-export const PHONE_UNPAIRED = "it has not been paired with this Mac"
+export const PHONE_UNPAIRED = "it has not been paired with the computer"
 export const PHONE_REVOKED = "this pairing was revoked"
 export const PHONE_NOT_PAIRED = "this pairing was revoked or never made"
 

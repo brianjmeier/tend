@@ -161,7 +161,7 @@ export const relayClient = (sealed: Sealed, reach: RelayReach, ours: WireOurs, t
           if (status === null) return reject(new Error(UNANSWERED))
           if (status !== 200) return reject(new Error(refusedWords(what, status, held)))
           if (signal.aborted) return resolve()
-          reject(new Error(`the Mac ended ${what}`))
+          reject(new Error(`the computer ended ${what}`))
         },
         lost: (why) => {
           if (broken !== null) return

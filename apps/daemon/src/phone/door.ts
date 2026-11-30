@@ -49,9 +49,9 @@ const JSON_TYPE: readonly (readonly [string, string])[] = [["content-type", "app
 
 export const refusalServed = (status: number, kind: string, why: string): Served => ({ kind: "whole", status, headers: JSON_TYPE, body: new TextEncoder().encode(JSON.stringify({ error: { kind, why } })) })
 
-const NOT_SIGNED = "the pairing was not signed for this Mac"
+const NOT_SIGNED = "the pairing was not signed for the computer"
 const PROVED_ALREADY = "this line has proved its phone already"
-export const NOT_REMOVED = "the Mac could not remove this phone from its list, so it may still list it"
+export const NOT_REMOVED = "the computer could not remove this phone from its list, so it may still list it"
 const RPC = "/v1/rpc/"
 const UNPAIR = `${RPC}phone.unpair`
 
