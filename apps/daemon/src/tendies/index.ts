@@ -933,6 +933,14 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return keep(tendy, (was) => (sameHeld(was.conversation, conversation) ? was : { ...was, conversation }))
   }
 
+  const readingFolder = async (entry: Live, role: Role): Promise<string | null> => {
+    if (entry.worktree !== null || role.worksIn.kind !== "reading") return entry.worktree
+    const place = placeIn(role, entry.id)
+    const read = await worktrees.read(entry.id, place.kind === "reading" ? place.remote : null, null)
+    await keep(entry.id, (was) => ({ ...was, worktree: read.at }))
+    return read.at
+  }
+
   const launchAgain = async (asked: Live, history: History): Promise<Woken> => {
     await following
     const kept = find(asked.id)
@@ -941,10 +949,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (role === null) return { kind: "asleep", why: `${entry.name} wears the role ${entry.role}, which is no longer in the code folder` }
     const route = await routed(entry)
     if (route.kind !== "routed") return route
+    const worktree = await readingFolder(entry, role).catch((error: unknown) => ({ kind: "asleep", why: `${entry.name} was not launched: its folder could not be kept (${thrownWords(error)})` }) as const)
+    if (typeof worktree !== "string" && worktree !== null) return worktree
     const launched = await runs.launch({
       tendy: entry.id,
       who: whoOf(entry, role),
-      worktree: entry.worktree,
+      worktree,
       skills: [...role.skills, ...skillsHanded(registry(), handedIn(writer.doc(), entry.id))],
       brief: entry.brief,
       route: route.routes.on,
