@@ -144,13 +144,13 @@ describe("Home's row on a machine's group", () => {
     expect([view.getByText("Home runs on the machine you sit at, and is moving to devbox.").textContent, pressesIn(view)]).toEqual(["Home runs on the machine you sit at, and is moving to devbox.", []])
   })
 
-  test("devbox answers the stop that it took Home: the row says so in words and offers leave it there or keep it where it was, and leave asks devbox to keep it", async () => {
+  test("devbox answers the stop that it took Home: the row says so in words, no longer says it waits for an answer, and offers leave it there or keep it where it was, and leave asks devbox to keep it", async () => {
     const client = stopping([{ kind: "done", done: { took: "devbox" } }, { kind: "done", done: { moved: "devbox" } }])
     const view = render(<MoveHome call={client.call} machine="devbox" name="devbox" home={WAITING} />)
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Stop the move" })))
     const took = "devbox answered that it took Home before the stop reached it. Leave Home on devbox, or keep it where it was."
     await waitFor(() => expect(view.getByText(took)).toBeTruthy())
-    expect([view.queryByRole("alert"), pressesIn(view)]).toEqual([null, ["Leave Home on devbox:glyph", "Keep Home where it was:glyph"]])
+    expect([view.queryByText(WAITS_WORDS), view.getByText("Home is moving to devbox, and devbox holds it now.").className.includes("text-amber"), view.queryByRole("alert"), pressesIn(view)]).toEqual([null, true, null, ["Leave Home on devbox:glyph", "Keep Home where it was:glyph"]])
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Leave Home on devbox" })))
     await waitFor(() => expect(view.getByText("Home stays on devbox.")).toBeTruthy())
     expect(stops(client)).toEqual([{ choice: "ask" }, { choice: "leave" }])
