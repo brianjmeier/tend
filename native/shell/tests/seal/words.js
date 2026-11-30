@@ -60,6 +60,26 @@ const wordsFrame = (name, html) =>
 
 const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+const until = (target, done, ms) =>
+  new Promise((resolve) => {
+    if (done()) {
+      resolve(true)
+      return
+    }
+    const watching = new MutationObserver(() => {
+      if (done()) finish(true)
+    })
+    const timer = tendFraming.clock.setTimeout(() => finish(false), ms)
+    const finish = (met) => {
+      watching.disconnect()
+      tendFraming.clock.clearTimeout(timer)
+      resolve(met)
+    }
+    watching.observe(target, { attributes: true, childList: true, subtree: true })
+  })
+
+const CHANGE_MS = 4_000
+
 const PAGE = { width: 300, height: 250, grown: 200, most: { width: 720 }, unmeasured: "720x160" }
 const DRAWING = `<svg width="${PAGE.width}" height="${PAGE.height}" style="display: block"></svg>`
 const APP_WORDS = `<body style="margin: 0">${DRAWING}<a id="go" href="${NET}/words-app-link">Read more</a></body>`
@@ -79,7 +99,7 @@ const APP_SCRIPTED = `<body style="margin: 0">${DRAWING}<script>setTimeout(() =>
 const boxOf = (frame) => `${parseInt(frame.style.width, 10)}x${parseInt(frame.style.height, 10)}`
 
 const changed = async (frame, from) => {
-  for (let tries = 0; tries < 40 && boxOf(frame) === from; tries += 1) await settle(100)
+  await until(frame, () => boxOf(frame) !== from, CHANGE_MS)
   await settle(300)
   return boxOf(frame)
 }
@@ -157,7 +177,7 @@ const appFramed = async () => {
   await settle(300)
   const spotBox = spotFrame.getBoundingClientRect()
   const aimed = pressAt(spotBox.left + 60, spotBox.top + 40)
-  await settle(WORDS_SETTLE_MS)
+  await until(spotDrawn.card, () => spotDrawn.card.querySelector("[data-spot-pin]") !== null, WORDS_SETTLE_MS)
   const pin = spotDrawn.card.querySelector("[data-spot-pin]")
   const pinBox = pin?.getBoundingClientRect()
   const pinned = pinBox === undefined ? null : pressAt(pinBox.left + pinBox.width / 2, pinBox.top + pinBox.height / 2)
@@ -191,16 +211,14 @@ const appFramed = async () => {
   const followsDrawn = await tendFraming.drawPage({ kind: "html", html: APP_FOLLOWS }, "words-app-follows")
   const follows = followsDrawn.frame
   wordsFrames["words-app-follows"] = follows
-  const held = await changed(follows, PAGE.unmeasured)
+  const doublesDrawn = await tendFraming.drawPage({ kind: "html", html: APP_DOUBLES }, "words-app-doubles")
+  const doubles = doublesDrawn.frame
+  wordsFrames["words-app-doubles"] = doubles
+  const [held] = await Promise.all([changed(follows, PAGE.unmeasured), changed(doubles, PAGE.unmeasured)])
   await settle(1000)
   const rest = restOf(followsDrawn.card)
   appRow("words-app-follows", "a page 100vh tall in its margin, which grows with its frame, stops growing and offers the rest by a press", held !== PAGE.unmeasured && boxOf(follows) === held && parseInt(held.split("x")[1], 10) < 400 && rest !== null, `the frame went from ${PAGE.unmeasured} to ${held}, and a second later is ${boxOf(follows)}; ${rest === null ? "no press offers the rest" : `the press reads "${rest.textContent}"`}`)
   followsDrawn.remove()
-  const doublesDrawn = await tendFraming.drawPage({ kind: "html", html: APP_DOUBLES }, "words-app-doubles")
-  const doubles = doublesDrawn.frame
-  wordsFrames["words-app-doubles"] = doubles
-  await changed(doubles, PAGE.unmeasured)
-  await settle(1000)
   const doublesRest = restOf(doublesDrawn.card)
   appRow("words-app-doubles", `a page 200vh tall, which doubles with its frame, stops at the ceiling of ${CEILING} px and offers the rest by a press`, boxOf(doubles).endsWith(`x${CEILING}`) && doublesRest !== null, `the frame is ${boxOf(doubles)} a second later; ${doublesRest === null ? "no press offers the rest" : `the press reads "${doublesRest.textContent}"`}`)
   doublesDrawn.remove()
