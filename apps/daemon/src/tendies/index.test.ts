@@ -1073,35 +1073,43 @@ describe("the roster is kept on the state document", () => {
     await again.stop()
   })
 
-  test("a Home kept under the old default name home is called Tendy after a restart, and keeps that across the next one", async () => {
-    const fake = fakeWorld(FAKE_START)
-    const first = await bench(fake)
-    const home = first.roster.root()!
-    await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", home]) as never, { ...recordOf(first, home), name: "home" }]]))
-    await first.stop()
-    const again = await bench(fake)
-    const renamed = [nameIn(again, home), recordOf(again, home).name]
-    await again.stop()
-    const third = await bench(fake)
-    expect([...renamed, nameIn(third, home)]).toEqual(["Tendy", "Tendy", "Tendy"])
-    await third.stop()
+  test("a Home kept under an old default name, Tendy or home, is called after a restart by the plant word its id draws that no other Tendy holds, and keeps that name across the next one", async () => {
+    const renamedFrom = async (old: string): Promise<readonly unknown[]> => {
+      const fake = fakeWorld(FAKE_START)
+      const first = await bench(fake)
+      const home = first.roster.root()!
+      const drawn = nameOf(home, PLANT_NAMES, () => false)
+      const other = await builderUnder(first, home)
+      await first.roster.rename({ tendy: other, name: drawn }, PERSON)
+      await first.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", home]) as never, { ...recordOf(first, home), name: old }]]))
+      await first.stop()
+      const again = await bench(fake)
+      const renamed = [nameIn(again, home), recordOf(again, home).name]
+      await again.stop()
+      const third = await bench(fake)
+      const kept = nameIn(third, home)
+      await third.stop()
+      const expected = nameOf(home, PLANT_NAMES, (name) => name === drawn)
+      return [...renamed, kept, nameIn(third, other)].map((name) => (name === expected ? "drawn" : name === drawn ? "the other's" : name))
+    }
+    expect([await renamedFrom("Tendy"), await renamedFrom("home")]).toEqual([
+      ["drawn", "drawn", "drawn", "the other's"],
+      ["drawn", "drawn", "drawn", "the other's"],
+    ])
   })
 
-  test("a Home the person renamed keeps their name after a restart, and so does a Home called home while another Tendy goes by Tendy", async () => {
+  test("a Home the person renamed keeps their name after a restart, and so does a Tendy that is not Home's and goes by Tendy", async () => {
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake)
     const home = first.roster.root()!
     await first.roster.rename({ tendy: home, name: "Gardener" }, PERSON)
+    const other = await builderUnder(first, home)
+    await first.roster.rename({ tendy: other, name: "Tendy" }, PERSON)
     await first.stop()
     const again = await bench(fake)
-    const kept = nameIn(again, home)
-    const other = await builderUnder(again, home)
-    await again.roster.rename({ tendy: other, name: "Tendy" }, PERSON)
-    await again.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", home]) as never, { ...recordOf(again, home), name: "home" }]]))
+    const kept = [nameIn(again, home), nameIn(again, other)]
     await again.stop()
-    const third = await bench(fake)
-    expect([kept, nameIn(third, home), nameIn(third, other)]).toEqual(["Gardener", "home", "Tendy"])
-    await third.stop()
+    expect(kept).toEqual(["Gardener", "Tendy"])
   })
 
   test("each Tendy is kept in its own part beside an index of ids in arrival order", async () => {
