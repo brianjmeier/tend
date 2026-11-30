@@ -400,6 +400,32 @@ const FAR_PRESS = "Water the far bed"
 
 const FAR_DOWN = `root = Stack("stack", [Conversation("Talk", [${Array.from({ length: 60 }, (_, n) => `Title("Bed ${n}")`).join(", ")}, Press("${FAR_PRESS}", "play", @Do("water"))])])`
 
+const waitedFor = (ms: number): Promise<void> => new Promise<void>((resolve) => timers.setTimeout(resolve, ms))
+
+const BOARD_MS = 400
+
+const BELOW_PX = 300
+
+const measureBoardSettles = async (): Promise<readonly string[]> => {
+  const holder = document.createElement("div")
+  holder.style.cssText = "position: absolute; left: 0; top: 0; width: 640px; display: flex; flex-direction: column"
+  const scroller = document.createElement("div")
+  scroller.style.cssText = "flex: 1 1 0%; overflow-y: auto"
+  holder.append(scroller)
+  document.body.append(holder)
+  const sample = KIT.find((part) => part.name === "Conversation")!.sample.text
+  const root = drawnInto(scroller, [createElement(Surface, { key: "sample", text: sample, ports: portsIn(IN_THE_WINDOW, () => {}) }), createElement("div", { key: "below", style: { height: `${BELOW_PX}px` } })])
+  await waitedFor(BOARD_MS)
+  const board = scroller.querySelector<HTMLElement>("[data-conversation]")
+  const first = board?.getBoundingClientRect().height ?? 0
+  await waitedFor(BOARD_MS)
+  const second = board?.getBoundingClientRect().height ?? 0
+  root.unmount()
+  holder.remove()
+  if (board === null || board === undefined) return ["the Conversation sample drew no board"]
+  return Math.round(first) === Math.round(second) ? [] : [`the board in a parent with no height, with ${BELOW_PX} px drawn below it, was ${Math.round(first)} px tall, and ${Math.round(second)} px ${BOARD_MS} ms later`]
+}
+
 const FITTING_PX = 80
 
 const WORD_FONT = document.createElement("canvas").getContext("2d")
@@ -683,4 +709,4 @@ const measureCardsAligned = async (): Promise<readonly string[]> => {
   return Math.abs(own.left - region.left) <= 0.5 ? [] : [`a card in the garden's own canvas starts at x ${Math.round(own.left)} and one in a region at x ${Math.round(region.left)}`]
 }
 
-Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ clock: timers, fontsLoaded, fontsSettled, measureWordsScheme, measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureWordsWhole, measureHomeTendy, measureGardenEdges, measureLaidOut }) })
+Object.defineProperty(globalThis, "tendFraming", { value: Object.freeze({ clock: timers, fontsLoaded, fontsSettled, measureWordsScheme, measureCardsAligned,  scriptedFraming, windowNonce, wordsFraming, contractedWords: PAGE_CONTRACT.words.sandbox, drawKit, drawPage, measureKit, measurePanes, measureCanvasStill, measureWordsWhole, measureBoardSettles, measureHomeTendy, measureGardenEdges, measureLaidOut }) })
