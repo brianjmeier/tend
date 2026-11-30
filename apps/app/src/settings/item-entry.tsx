@@ -119,7 +119,7 @@ function ToolsField({ drawn, server }: { readonly drawn: Drawn; readonly server:
   return (
     <div className="flex basis-full flex-col">
       {picks.filters ? (
-        <span className={cx("flex h-8 items-center gap-2 border-b border-line text-muted", BOX_FOCUS_RING)}>
+        <span className={cx("flex h-8 items-center gap-2 border-b border-line px-1 text-muted", BOX_FOCUS_RING)}>
           <Icon name="search" size={14} />
           <input
             type="search"
