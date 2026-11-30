@@ -370,7 +370,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     if (holding.forking(tendy)) return "forking"
     if (compacting) return "compacting"
     if (switching !== null) return "switching"
-    if (turn !== null && turn.aborted) return "stopping"
+    if (draining !== null || (turn !== null && turn.aborted)) return "stopping"
     if (turn === null && stopped) return "stopped"
     return null
   }
