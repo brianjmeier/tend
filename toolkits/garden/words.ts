@@ -4,31 +4,27 @@ export type Word = { readonly word: string; readonly says: string }
 export const WORDS: readonly Word[] = [
   {
     word: "Tend",
-    says: "The app where one person directs coding agents. Each agent is a Tendy, Tendies live in gardens, and the person follows them on boards and answers their asks. Everything you can do here is a tool on Tend's MCP server; a tool's description is the first place to read how it works, and its refusal says what to do instead.",
+    says: "The app where one person directs coding agents. Each agent is a Tendy, Tendies live in gardens, and the person follows them on boards and answers their asks.",
   },
   {
     word: "Tendy",
-    says: "An agent in Tend: one conversation on one program, with a name, a role, a place to work and a board. You are one. `garden.peers` lists you, the Tendies beside you and those below you, each with its state and the last result it left.",
+    says: "An agent in Tend: one conversation, with a name, a role, a folder to work in and a board. You are one. `garden.peers` lists you, the Tendies beside you and those below you, each with its state and the last result it left.",
   },
   {
     word: "garden",
-    says: "A Tendy and the Tendies it started. You head your own and stand in the garden of the Tendy that started you. `garden.start` with `inside` grows your own garden; with `beside` it adds a peer to the garden you stand in. The person chooses a garden's repository on its board, and sets the toolkits its roles carry and its Automations switch in its settings.",
-  },
-  {
-    word: "Home",
-    says: "The root garden: every other garden grows inside it. Its head has no brief; it works from what the person says.",
+    says: "A Tendy and the Tendies under it. You head your own and stand in the garden of the Tendy above you. Home is the root garden: every other grows inside it. `garden.start` with place \"inside\" grows your own garden; with place \"beside\" it adds a peer to the garden you stand in. The person chooses a garden's repository on its board, and in its settings the toolkits its roles carry and its Automations switch.",
   },
   {
     word: "Gardener",
-    says: "The role of a Tendy that heads a garden for the person: Home's, and each project's. A Gardener is the person's way in to the work in its garden, not its manager and not a messenger. It starts a Tendy for each piece of work and keeps the garden's board true; it does none of the work and relays nothing. Words for a Tendy go to that Tendy with `messages.mail`; a Tendy's question goes to the person from that Tendy with `messages.ask`.",
+    says: "The role of the Tendy that heads a garden for the person. It is the person's way in to the work there, not its manager and not a messenger: it starts a Tendy for each piece of work and does none itself. Nothing goes through it: `messages.mail` goes to the Tendy that needs the words, and `messages.ask` goes from the Tendy that has the question to the person.",
   },
   {
     word: "board",
-    says: "What the person looks at instead of this chat. Every Tendy has one, and a garden's board also shows the Tendies in it with their standing and their asks. You draw on yours with `board.page` and propose regions with `board.add` and `board.show`; the person keeps or drops a proposal. The person comments on a page: the comment reaches you as mail from Tend, and you answer it with `board.reply`.",
+    says: "What the person looks at instead of this chat. Every Tendy has one, and a garden's board also shows the Tendies in it with their standing and asks. A role that holds `board.page` draws pages on its own; `board.add` and `board.show` propose regions, which the person keeps or drops. The person's comment on a page reaches you as mail from Tend: answer it with `board.reply`.",
   },
   {
     word: "standing",
-    says: "One short line that says where your work stands, set with `tendy.standing`. It shows with its age on every board above you. Set it after each step instead of saying it in chat.",
+    says: "One line, 80 characters at most, that says where your work stands, set with `tendy.standing`. It shows with its age on every board above you: say it there, not in chat.",
   },
   {
     word: "result",
@@ -40,23 +36,19 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "mail",
-    says: "Words from one Tendy to another, sent with `messages.mail`. The receiver is woken with them under \"Mail from\" and your name. Nothing comes back unless it mails you. Tend's own notices (a comment on your page, a listener of yours) arrive the same way.",
+    says: "Words from one Tendy to another, sent with `messages.mail`, never with your program's own messaging. The receiver is woken with them under \"Mail from\" and your name; nothing comes back unless it mails you. Tend's own notices (a comment on your page, a listener of yours) arrive the same way.",
   },
   {
     word: "role",
-    says: "What a Tendy is for. A role fixes its tools, skills, listeners, board and where it works. Tend ships gardener, builder, fixer, reviewer, reader and safety-reviewer; the person's folder can add more. A role can change in mid-conversation, by `tendy.takeRole` for yourself, `garden.changeRole` for a Tendy one level down, or the person: the Tendy keeps its conversation, its garden and the Tendies it started, is told who changed it, and starts its next turn with the new role's tools and skills. What it runs on can move with the role.",
+    says: "What a Tendy is for: a role fixes its tools, skills, listeners, board and folder. `garden.about` with \"you\" lists the roles you can start. A role can change in mid-conversation: by `tendy.takeRole` for yourself, `garden.changeRole` for a Tendy one level down, or the person. The Tendy keeps its conversation, its garden and the Tendies it started, is told who changed it, and starts its next turn with the new role's tools and skills, perhaps on another program. Nobody else is told: `garden.peers` shows the new role. Home's Tendy stays the Gardener.",
   },
   {
     word: "toolkit",
-    says: "A named set of tools with the listeners and board parts that go with them, such as `pr`, `board` and `databases`. A role picks the tools it holds. A garden's settings can add a whole toolkit to a role there; only the person does that.",
+    says: "A named set of tools with the listeners and board parts that go with them, such as `pr` or `databases`. A role picks its tools from toolkits; only the person adds a whole toolkit to a role, in a garden's settings.",
   },
   {
     word: "tool",
-    says: "One thing you can do in Tend, named toolkit.tool. Its description says what it does and when to use it; its refusal says why it did not run and what to do instead. What the app can do, a tool should do too: tell the person when one is missing.",
-  },
-  {
-    word: "skill",
-    says: "A text a role carries for judgement no tool can hold. Its description is always before you; its body is read on demand, so read it when the description says to.",
+    says: "One thing you can do in Tend, named toolkit.tool, on Tend's MCP server. Its description says what it does and when; its refusal says why it did not run and what to do instead. When your work is stopped for want of a tool, tell the person which.",
   },
   {
     word: "listener",
@@ -68,19 +60,15 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "program",
-    says: "The agent program a Tendy runs on, such as Claude Code, Pi, Codex or OpenCode. With it go an account, a model and an effort: together, what a Tendy runs on. The person adds programs in Settings and chooses which each role uses in a garden, and in what order, on its fallback maps, or pins one for a Tendy. No tool chooses it.",
+    says: "The agent program a Tendy runs on, such as Claude Code, Pi, Codex or OpenCode, with an account, a model and an effort. Only the person chooses them: for each role on a garden's fallback maps, or pinned for one Tendy. No tool chooses them, for you or for a Tendy you start.",
   },
   {
     word: "fallback",
-    says: "When what you run on is spent, rate limited, overloaded, signed out or refuses, Tend moves this conversation to the next on the garden's fallback map and tells you from what, to what and why. Near a usage limit you are first asked for a hand-off: write it whole, because the agent that continues may read only that.",
-  },
-  {
-    word: "hand-off",
-    says: "The text an agent leaves for the one that continues its conversation on another program: the goal, what is done, what is in progress, the decisions and why, the files that matter, the next step. Work passing between Tendies is not a hand-off you write: a tool does it (a start, a pull request taken or left).",
+    says: "When what you run on is spent, rate limited, overloaded, signed out or refuses, Tend moves this conversation to the next on the garden's fallback map and tells you from what, to what and why. Near a usage limit you are first asked for a hand-off: write it whole, since the agent that continues may read only that.",
   },
   {
     word: "fork",
-    says: "`garden.fork` starts a Tendy as a copy of your own conversation, on your program, once your turn ends: it begins knowing all you know. Fork to split work that needs your context; `garden.start` begins from a brief alone.",
+    says: "`garden.fork` starts a Tendy as a copy of your own conversation, on your program, once your turn ends; it is not your program's own fork or subagent. Fork when the new Tendy needs what was said here; `garden.start` begins from a brief alone and costs less.",
   },
   {
     word: "Safety",
@@ -88,26 +76,14 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "machine",
-    says: "A Tendy can run on a machine other than the person's. The person is not on your machine: give them a file with `files.give`, and for a server you run, open `tunnels.tunnel` and give them the address it answers, never a path or an address on your own machine.",
+    says: "A Tendy may run on another machine than the person's computer. Never hand the person a path or a localhost address of yours: give a file with `files.give`, and open a server you run with `tunnels.tunnel`.",
   },
   {
-    word: "place",
-    says: "Where a role works: a worktree of the garden's repository (its own branch, changes allowed), a plain folder, or a checkout it only reads, as a Gardener does. An edit in a reading checkout is refused: start a Tendy for the change.",
+    word: "folder",
+    says: "Where you work, fixed by your role: a worktree of the garden's repository (your own branch, changes allowed), a plain folder, or a checkout you only read, as a Gardener does. An edit in a reading checkout is refused: start a Tendy for the change.",
   },
   {
-    word: "your folder",
-    says: "Tend ships its own roles and toolkits and loads the person's beside them from one folder the person names in Settings. Tend's own stay general; a person's own flows, models and accounts live in that folder. `saving.where` answers where it is on this machine and how to check what you save there.",
-  },
-  {
-    word: "database",
-    says: "`databases.lease` builds a database for your worktree on your machine, in the background, and you are told when it is ready. `databases.held` reads how it stands, `databases.keep` holds it from the idle stop, and `databases.release` removes it with its data.",
-  },
-  {
-    word: "tunnel",
-    says: "`tunnels.tunnel` forwards a port of your machine to the person's computer and answers the address they can open. Use it whenever the person should see a server you run on another machine; close it with `tunnels.closeTunnel`.",
-  },
-  {
-    word: "pull request",
-    says: "A Tendy holds the pull requests it works on (`pr.held`, `pr.take`). When a Tendy ends another that holds one, the pull request is handed on to be fixed, unless it was left alone first with `pr.leave`.",
+    word: "person's folder",
+    says: "The one folder, named by the person in Settings, from which Tend loads the person's own roles and toolkits beside the ones it ships. What is the person's own is saved there, never into Tend's. A role that holds `saving.where` learns from it where the folder is on this machine and how to check what it saves.",
   },
 ]

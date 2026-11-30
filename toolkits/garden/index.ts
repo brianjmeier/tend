@@ -74,13 +74,13 @@ export default defineToolkit({
   secrets: [],
   tools: {
     about: {
-      says: `Explains one word of Tend in a few sentences you can act on: what it is, which tool does what with it, and what only the person can do. The words: ${KEYS.join(", ")}. Pass "you" for where you stand: your name and role, the garden you stand in and those above it, the roles you can start, and what else Tend knows of your place. A word that is not one of these answers with the list.`,
+      says: `Explains one word of Tend: what it is, the tool for it, and what only the person does. Call it when a word below meets you in a brief, a mail or a refusal and you are unsure what it asks of you. The words: ${KEYS.join(", ")}. Pass "you" for your own name and role, the garden you stand in and those above it, and the roles you can start. It names tools as toolkit.tool: one that is not among your tools is not yours to call.`,
       input: { word: "string" },
       onlyReads: true,
       call: async (tend, input) => about(tend, input.word),
     },
     start: {
-      says: "Starts a Tendy wearing the role named, with the brief you write: what the work is for, and any words of the person quoted exactly and marked as theirs. Start one for each piece of work that should be seen as its own, never your program's own subagents, whose work runs where nobody sees it. inside starts it in your own garden: it works for you alone. beside starts it next to you in the garden you stand in: a peer on the same project. You are not woken when it finishes: its state and the result it leaves show in `garden.peers`.",
+      says: "Starts a Tendy wearing the role named, with the brief you write yourself: what the work is for, and any words of the person quoted exactly and marked as theirs. When a piece of work should be seen as its own, start a Tendy for it, not your program's own subagents, whose work nobody sees. place is \"inside\" or \"beside\": inside starts it in your own garden, working for you alone; beside starts it next to you in the garden you stand in, a peer on the same project. You are not woken when it finishes: `garden.peers` shows its state and the result it leaves.",
       input: { role: "string", brief: "string", place: "string" },
       onlyReads: false,
       call: async (tend, input) => {
