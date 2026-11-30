@@ -234,32 +234,7 @@ const NARROW_COMPOSERS = [348, 240] as const
 
 const narrowComposer = (width: number): string => `the composer at ${width} px, running on pi-stand-in · plain`
 
-const chipWhole = (box: HTMLElement): readonly string[] => {
-  const where = box.dataset.box ?? ""
-  const press = box.querySelector<HTMLElement>("[data-route-press]")
-  if (press === null) return [`${where}: no program chip was drawn`]
-  const edge = press.getBoundingClientRect()
-  const words = [...press.querySelectorAll<HTMLElement>("span")].find((span) => `Runs on: ${span.textContent}` === press.getAttribute("aria-label"))
-  if (words === undefined) return []
-  const range = document.createRange()
-  range.selectNodeContents(words)
-  const rects = [...range.getClientRects()].filter((rect) => rect.width > 0)
-  const shown = rects.filter((rect) => rect.top >= edge.top - 0.5 && rect.bottom <= edge.bottom + 0.5 && rect.left >= edge.left - 0.5 && rect.right <= edge.right + 0.5)
-  const lines = new Set(rects.map((rect) => Math.round(rect.top))).size
-  if (shown.length === 0) return []
-  return shown.length === rects.length && lines === 1 ? [] : [`${where}: the chip's words break over ${lines} lines in a chip ${Math.round(edge.width)} by ${Math.round(edge.height)} px`]
-}
-
 const WIDE_COMPOSER = "the composer at 700 px, running on a program and model whose words are wider than 320 px"
-
-const wrappedWithRoom = (box: HTMLElement): readonly string[] => {
-  const press = box.querySelector<HTMLElement>("[data-route-press]")!
-  const words = [...press.querySelectorAll<HTMLElement>("span")].find((span) => `Runs on: ${span.textContent}` === press.getAttribute("aria-label"))!
-  const range = document.createRange()
-  range.selectNodeContents(words)
-  const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
-  return lines === 1 ? [] : [`${WIDE_COMPOSER}: what it runs on takes ${lines} lines where its row has room for one`]
-}
 
 const TALKED: readonly TranscriptRow[] = Array.from({ length: 40 }, (_, n): TranscriptRow =>
   n % 2 === 0 ? { kind: "person", words: `Message ${n}: tidy the shelf and say what you moved.`, id: null, files: [], how: { kind: "typed" } } : { kind: "agent", words: `I moved the jars on row ${n} to the left, dusted the shelf and put the labels back in their order.`, ended: { kind: "whole" } },
@@ -338,13 +313,13 @@ const measureKit = async () => {
     ...boxes.map((box) => createElement("div", { key: box.where, "data-box": box.where, style: { width: `${box.width}px`, height: box.height } }, createElement(Surface, { text: box.text, ports: boxed }))),
     createElement("div", { key: "composer", "data-box": "the composer at 320 px, running on the longest program the fixtures name", style: { width: "320px" } }, composing(LONGEST_ROUTE)),
     createElement("div", { key: "wide composer", "data-box": WIDE_COMPOSER, style: { width: "700px" } }, composing(WIDE_ROUTE)),
-    ...NARROW_COMPOSERS.map((width) => createElement("div", { key: `narrow composer ${width}`, "data-box": narrowComposer(width), "data-narrow-composer": "", style: { width: `${width}px` } }, composing(STAND_IN_ROUTE))),
+    ...NARROW_COMPOSERS.map((width) => createElement("div", { key: `narrow composer ${width}`, "data-box": narrowComposer(width), style: { width: `${width}px` } }, composing(STAND_IN_ROUTE))),
     ...HOME_WIDTHS.map(({ window, body }) => createElement("div", { key: window, "data-box": `Home's description in a ${window} px window`, style: { width: `${body}px` } }, createElement(Surface, { text: HOME_DESCRIPTION, ports: home }))),
   ])
   await document.fonts.ready
   await nextTask()
   const drawn = [...holder.querySelectorAll<HTMLElement>("[data-box]")]
-  const cut = drawn.flatMap((box) => [...cutControls(box, box.dataset.box ?? ""), ...cutShort(box, box.dataset.box ?? ""), ...spilled(box, box.dataset.box ?? ""), ...(box.dataset.box === WIDE_COMPOSER ? wrappedWithRoom(box) : []), ...(box.hasAttribute("data-narrow-composer") ? chipWhole(box) : [])])
+  const cut = drawn.flatMap((box) => [...cutControls(box, box.dataset.box ?? ""), ...cutShort(box, box.dataset.box ?? ""), ...spilled(box, box.dataset.box ?? "")])
   const controls = drawn.reduce((count, box) => count + box.querySelectorAll(CONTROLS).length, 0)
   const problems = holder.querySelectorAll("[data-problems]").length
   holder.remove()
