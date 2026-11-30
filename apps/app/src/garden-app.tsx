@@ -6,7 +6,7 @@ import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, typ
 import { fillBoard } from "../../../packages/view/src/fill"
 import { machineChoices, machineWords } from "../../../packages/view/src/machines"
 import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
-import { actOffered, boardOffered, DONE_ON_THE_MAC } from "../../../packages/view/src/offered"
+import { actOffered, boardOffered, DONE_ON_THE_COMPUTER } from "../../../packages/view/src/offered"
 import { boardOf, HOME_NAME, homeOf, offeredOn, type Act, type Board, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/waiting"
 import { paletteView, type Arrange, type PaletteRow } from "../../../packages/view/src/palette"
@@ -392,7 +392,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     }
 
   const doing = (act: Act): Promise<void> | void => {
-    if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_MAC)
+    if (!actOffered(act, offered)) return setRefusal(DONE_ON_THE_COMPUTER)
     if (act.kind === "open") return tabs.open(act.subject)
     if (act.kind === "close") return tabs.close(act.subject)
     if (act.kind === "readEnded") return tabs.openNamed(act.tendy, act.name)
@@ -435,7 +435,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   }
 
   const programsOf = (garden: TendyId): void => {
-    if (!actOffered({ kind: "settings", garden }, offered)) return setRefusal(DONE_ON_THE_MAC)
+    if (!actOffered({ kind: "settings", garden }, offered)) return setRefusal(DONE_ON_THE_COMPUTER)
     settingsOn(garden === home.id ? "programs" : garden)
   }
 

@@ -5,7 +5,7 @@ import { AskId, RegionId, TendyId, type Subject, type View } from "../../protoco
 import { FIXTURE_NOW, fixture } from "./fake"
 import { fillBoard } from "./fill"
 import { boardOf, type Act, type Board, type Drawing } from "./index"
-import { actOffered, boardOffered, DONE_ON_THE_MAC, EVERY_CALL, offeredBy, OFFERS, refusalShown, type Offer, type Offered } from "./offered"
+import { actOffered, boardOffered, DONE_ON_THE_COMPUTER, EVERY_CALL, offeredBy, OFFERS, refusalShown, type Offer, type Offered } from "./offered"
 import { piecesOf } from "./press"
 
 const offers = Object.keys(OFFERS) as Offer[]
@@ -102,7 +102,7 @@ test("an act is let through only when what it needs is offered; opening, answeri
 })
 
 test("a refusal from the phone's door reads as one plain sentence; any other refusal keeps its words", () => {
-  expect([refusalShown("unauthorized", "palette.history is not one a phone may call"), refusalShown("unauthorized", "the credential is not the app's"), refusalShown("invalid", "is not one a phone may call")]).toEqual([DONE_ON_THE_MAC, "the credential is not the app's", "is not one a phone may call"])
+  expect([refusalShown("unauthorized", "palette.history is not one a phone may call"), refusalShown("unauthorized", "the credential is not the app's"), refusalShown("invalid", "is not one a phone may call")]).toEqual([DONE_ON_THE_COMPUTER, "the credential is not the app's", "is not one a phone may call"])
 })
 
 const pressOf = (label: string): View => ({ kind: "press", label, tool: `t.${label}`, input: {}, open: [], glyph: null })

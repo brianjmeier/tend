@@ -189,6 +189,6 @@ const regionOffered = (region: BoardRegion, offered: Offered): readonly BoardReg
 
 export const boardOffered = (board: Board, offered: Offered): Board => ({ ...board, regions: board.regions.flatMap((region) => regionOffered(region, offered)) })
 
-export const DONE_ON_THE_MAC = "This is done on the computer."
+export const DONE_ON_THE_COMPUTER = "This is done on the computer."
 
-export const refusalShown = (kind: string, why: string): string => (kind === "unauthorized" && refusedAtTheDoor(why) ? DONE_ON_THE_MAC : why)
+export const refusalShown = (kind: string, why: string): string => (kind === "unauthorized" && refusedAtTheDoor(why) ? DONE_ON_THE_COMPUTER : why)
