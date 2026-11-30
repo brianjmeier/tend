@@ -32,3 +32,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: built and reviewed on `brian/night-frame19`; nothing blocks. A short fix round is running (FD-R197).
 2026-11-29: the fix round on `brian/night-frame19` is done and rebased onto main; the whole suite is next.
 2026-11-29: items 1 to 4 are on main (538fadb59c) after a green whole suite: the empty-board sentence, follow under zoom, time in state, Start by keyboard. The saved turn gained `since`, so the phone build goes with the install that carries it. Items 7 and 9 follow with the focus-ring lane. Not yet looked at by eye.
+2026-11-29: items 7 and 9 are on main (eb0bd0ff7b): the program press is the mark alone with the tooltip "Choose the program and model. Runs on <program> · <model>.", and a garden's head has 20 px above it. Not yet looked at by eye.

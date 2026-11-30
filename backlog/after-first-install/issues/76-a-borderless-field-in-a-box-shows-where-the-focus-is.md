@@ -1,5 +1,5 @@
 ID: AFTER-76
-Status: in-progress
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -24,3 +24,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: Brian picked "The box draws the ring", the composer's box in the bubble too. Being built on `brian/night-frame19` from main.
 2026-11-29: built and reviewed on `brian/night-frame19`; nothing blocks. A short fix round is running (FD-R197).
 2026-11-29: the fix round on `brian/night-frame19` is done and rebased onto main; the whole suite is next.
+2026-11-29: on main (eb0bd0ff7b) after a green whole suite: nine borderless fields' boxes draw the one ring, and a test reads every field. Not yet looked at by eye, the composer in the Tendy's bubble above all.
