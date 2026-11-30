@@ -163,7 +163,7 @@ describe("garden.start", () => {
 
   test("its words open on the brief, then say to begin it with the person's own words quoted, then that the new Tendy's folder is its role's to fix and never named in the brief", () => {
     expect(gardenToolkit.tools.start.says).toStartWith(
-      "Starts a Tendy wearing the role named, with the brief you write yourself: what the work is for. Begin the brief with the person's own words in quotation marks, before anything of yours. The new Tendy works in a folder of its own that its role fixes: its own worktree of the repository chosen for the garden it starts in, when its role works in a worktree. Never name a folder or a path in the brief.",
+      "Starts a Tendy wearing the role named, with the brief you write yourself: what the work is for. Begin the brief with the person's own words in quotation marks, before anything of yours. The new Tendy works in a folder of its own that its role fixes: its own worktree of the repository chosen for the garden it starts in, when its role works in a worktree. Never name a folder or a path in the brief, and never say there where the work must stop unless the person said so: its role knows when its work ends.",
     )
     expect(gardenToolkit.tools.start.says).not.toContain("marked as theirs")
   })
