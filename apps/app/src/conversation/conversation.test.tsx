@@ -744,7 +744,7 @@ describe("the conversation region", () => {
   test("a hosting that was never read says under the press that the program could not be read, and why, and says nothing else", async () => {
     const { notices } = talking({ "tendies.hosting": () => failed(410, "gone", "Thistle has ended") }, REED, fixture(), [])
     const press = await body().findByRole("button", { name: "Runs on: Unknown program" })
-    expect([press.textContent, press.getAttribute("title")]).toEqual(["Unknown program", null])
+    expect([press.getAttribute("aria-label"), press.getAttribute("title")]).toEqual(["Runs on: Unknown program", null])
     expect(document.querySelector("[data-route-unread]")?.textContent).toBe("The program could not be read: Thistle has ended.")
     expect(body().queryByRole("alert")).toBeNull()
     expect(notices).toEqual([])
@@ -753,7 +753,7 @@ describe("the conversation region", () => {
   test("while the first read of the hosting has not answered, the route press says it is reading, not Choose a program", async () => {
     talkingThrough({}, (call) => (name, input) => (name === "tendies.hosting" ? new Promise(() => {}) : call(name, input)), REED, fixture(), [], [], NOWHERE)
     const press = await body().findByRole("button", { name: "Runs on: Reading the program…" })
-    expect(press.textContent).toBe("Reading the program…")
+    expect(press.getAttribute("aria-label")).toBe("Runs on: Reading the program…")
     expect(body().queryByRole("button", { name: "Runs on: Choose a program" })).toBeNull()
   })
 
@@ -765,7 +765,7 @@ describe("the conversation region", () => {
     reading.current = "unreachable"
     show(fixture())
     await waitFor(() => expect(document.querySelector("[data-route-unread]")?.textContent).toBe("The program was not read again: nothing answers at the daemon's address."))
-    expect([press.textContent, press.getAttribute("title")]).toEqual(["pi-stand-in · the program's own choice", null])
+    expect([press.getAttribute("aria-label"), press.getAttribute("title")]).toEqual(["Runs on: pi-stand-in · the program's own choice", null])
   })
 
   test("two reads that answer out of order leave the press on the newer one", async () => {
