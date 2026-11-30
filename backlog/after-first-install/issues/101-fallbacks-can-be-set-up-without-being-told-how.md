@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: `/Users/brianmeier/dev/tend-worktrees/fallbacks-READ.md`. FD-R224, FD-R228.
 
 ## Comments
+- 2026-11-30: the daemon half is built on brian/fb-routing: each machine walks the Accounts map from its own first card (start, going back, first route), lines between machines are never followed, and an account runs the wanted model then the Models map's cards in order, the security line only after a block; `modelRunBy`, `securityMoveOf` and `machineStartOf` in the protocol's fallback-maps.ts for the page. Stays todo until the editor half lands.
