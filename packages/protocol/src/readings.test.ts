@@ -80,12 +80,30 @@ describe("rows a toolkit publishes in named groups", () => {
     return read.kind === "refused" ? read.why : "decoded"
   }
 
-  test("a row without its group, its tags or its progress is refused, so a toolkit says none of them by a value and never by leaving one out", () => {
+  test("a row without its group, its tags or its progress in a grouped list is refused, so a toolkit says none of them by a value and never by leaving one out", () => {
     const { group: _group, ...noGroup } = card("a", "Not started")
     const { tags: _tags, ...noTags } = card("a", "Not started")
     const { progress: _progress, ...noProgress } = card("a", "Not started")
-    expect([noGroup, noTags, noProgress].map((row) => refusedWith({ from: "Workshop", groups: GROUPS, items: [row] })).every((why) => why !== "decoded")).toBe(true)
-    expect(refusedWith({ from: "Workshop", items: [] })).not.toBe("decoded")
+    const ungrouped = { ...card("a", "Not started"), group: null }
+    expect([noGroup, noTags, noProgress, ungrouped].map((row) => refusedWith({ from: "Workshop", groups: GROUPS, items: [row] })).every((why) => why !== "decoded")).toBe(true)
+  })
+
+  test("a listing in the shape before groups, tags and progress still reads, filled with no groups, no tags and no progress", () => {
+    const release = { label: "Release", tool: "databases.releaseFor", input: { tendy: "t-moss" }, open: [], glyph: "trash" }
+    const lease = { id: "t-moss", title: "Moss", end: "database only", word: "ready", tone: "ok", address: "127.0.0.1:54322", opens: "t-moss", asks: null, press: release, also: null }
+    const sparse = { id: "42", title: "Fix rounding", end: "a1b2c3d", word: "may merge", tone: "ok" }
+    expect(readAs({ from: "Databases", items: [lease] })).toEqual({
+      kind: "decoded",
+      value: { from: "Databases", groups: [], items: [{ ...lease, group: null, tags: [], progress: null }] },
+    })
+    expect(readAs({ from: "Pull requests", items: [sparse] })).toEqual({
+      kind: "decoded",
+      value: { from: "Pull requests", groups: [], items: [{ ...sparse, press: null, also: null, address: null, opens: null, asks: null, group: null, tags: [], progress: null }] },
+    })
+    expect(readAs({ from: "Workshop", items: [] })).toEqual({
+      kind: "decoded",
+      value: { from: "Workshop", groups: [], items: [] },
+    })
   })
 
   test("a row naming a group the toolkit did not give is refused, and says which group", () => {

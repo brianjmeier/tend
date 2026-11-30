@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
-import { AskId, HOLDS_NOTHING, PageId, ProgramName, RegionId, ResultId, RoleId, SettingId, TendyId, ThreadId, ToolkitId, at, decodeGardenBoard, decodeWith, list, listedComponent, nullable, reading, regionTrouble, standing, struct, tendyHolds, tendyResult, text, whole, workState, type Ask, type Decoder, type GardenBoard, type GardenDescription, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
+import { AskId, HOLDS_NOTHING, PageId, ProgramName, RegionId, ResultId, RoleId, SettingId, TendyId, ThreadId, ToolkitId, at, decodeGardenBoard, decodeWith, list, listed, listedComponent, nullable, pressesIn, reading, regionTrouble, standing, struct, tendyHolds, tendyResult, text, whole, workState, type Ask, type Decoder, type GardenBoard, type GardenDescription, type Hand, type Json, type TendyResult, type Thread } from "../../../../packages/protocol/src/index"
 import type { RosterEntry } from "../../../../packages/tend/src/ports"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import { FAKE_START, fakeWorld, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
@@ -263,6 +263,23 @@ describe("Home keeps the last listing of each linked machine", () => {
     await settle()
     b.life.abort()
     expect(b.listings.tendies().map((one) => one.readings)).toEqual([read.readings])
+  })
+
+  test("a linked machine one version behind sends a garden's readings without groups, tags or progress, and the rows and presses read both live and after a reopen", async () => {
+    const b = await bench()
+    const release = { label: "Release", tool: "databases.releaseFor", input: { tendy: "t-a" }, open: [], glyph: "trash" }
+    const oldReading: Json = { from: "Databases", items: [{ id: "t-a", title: "Alder", end: "database only", word: "ready", tone: "ok", address: "127.0.0.1:54322", opens: "t-a", asks: null, press: release, also: null }] }
+    const board: GardenBoard = { template: { id: "garden", regions: [{ id: RegionId.spelled("databases"), title: "Databases", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "databases.leases", params: {} } }] }, proposals: [] }
+    const far = { ...tendy("t-a"), board, readings: [{ source: { name: "databases.leases", params: {} }, read: { kind: "read", value: oldReading } }] } as FarTendy
+    b.far.listed = liveLines([far as unknown as Json])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    const reopened = listings({ writer: b.writer, clock: b.clock, ids: seqIds(), report, touched: () => {}, stopping: b.stopping.signal, holdsRoot: () => true })
+    const kept = reopened.tendies()[0]!
+    const decoded = decodeWith(listed, kept.readings![0]!.read.kind === "read" ? kept.readings![0]!.read.value : null)
+    const held = pressesIn({ board: kept.board, troubles: kept.troubles, components: kept.components, readings: kept.readings ?? [] }, "databases")
+    expect([decoded.kind, decoded.kind === "decoded" && "groups" in decoded.value ? decoded.value.groups : null, held.kind === "listed" ? held.presses.map((one) => one.press.label) : []]).toEqual(["decoded", [], ["Release"]])
   })
 
   test("an ask revised on the machine is listed once under its id with its key, version, holds-up line and change; one from a daemon built before asks had keys reads as its first version, unsaid", async () => {

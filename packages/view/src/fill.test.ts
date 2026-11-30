@@ -1102,6 +1102,32 @@ describe("a region of a source or a component that takes parameters", () => {
     ])
   })
 
+  test("a garden on a linked machine one version behind, whose readings hold rows without groups, tags or progress, draws every row and keeps its presses", () => {
+    const release = { label: "Release", tool: "databases.releaseFor", input: { tendy: "t-moss" }, open: [], glyph: "trash" }
+    const keep = { label: "Keep", tool: "databases.keep", input: { tendy: "t-moss" }, open: [], glyph: "on" }
+    const beforeShape: Json = {
+      from: "Databases",
+      items: [{ id: "t-moss", title: "Moss", end: "database only", word: "ready", tone: "ok", address: "127.0.0.1:54322", opens: "t-moss", asks: null, press: release, also: keep }],
+    }
+    const far = mossWith([regionAt("leases", 4, "bound-list", LEASES)], [{ source: { name: LEASES, params: {} }, read: { kind: "read", value: beforeShape } }], "devbox")
+    const moss = filled(far, opened(MOSS))
+    const region = pairedOf(moss, "leases")
+    const view = region.view?.shape === "list" ? region.view.view : null
+    const owner = far.tendies.find((each) => each.id === MOSS)!
+    const held = regionPresses({ board: owner.board, troubles: owner.troubles, components: owner.components, readings: owner.readings ?? [] }, RegionId.spelled("leases"), null)
+    expect([
+      region.trouble,
+      view?.groups,
+      view?.items.map((item) => [item.id, item.title, item.address, item.group, item.tags, item.progress, item.press?.at, item.also?.at]),
+      held.kind === "placed" ? held.placed.map((one) => one.press.label) : [],
+    ]).toEqual([
+      null,
+      [],
+      [["t-moss", "Moss", "127.0.0.1:54322", null, [], null, 0, 1]],
+      ["Release", "Keep"],
+    ])
+  })
+
   test("a reading that does not read as a list is that region in trouble, in the words of what it could not read", () => {
     const value: Json = { from: "todo", groups: [{ name: "Rows", waits: false }], items: [{ id: 3, title: "a", end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null }] }
     const unread = decodeWith(listed, value)
