@@ -327,4 +327,36 @@ describe("the back and forward arrows when one pane shows at a time", () => {
     expect(barArrows()).toEqual(["Back to Home", "Nothing to go forward to · unable"])
     expect(shellIn().querySelector("[data-pane-steps]")).toBeNull()
   })
+
+  const shownNow = (): string | null => shellIn().querySelector('[role="tabpanel"]')?.getAttribute("aria-label") ?? null
+
+  test("on a phone at the trail's start away from Home, Back says it goes Home and goes there, by the bar and by the key alike; at Home it is unable", async () => {
+    await shell("one", [{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }, fixture())
+    fireEvent.click(within(topBar()).getByRole("button", { name: "Back to Moss" }))
+    await act(async () => frame())
+    expect([shownNow(), barArrows()]).toEqual(["Moss", ["Back to Home", "Forward to Home"]])
+
+    fireEvent.click(within(topBar()).getByRole("button", { name: "Back to Home" }))
+    await act(async () => frame())
+    expect([shownNow(), barArrows()]).toEqual(["Home", ["Nothing to go back to · unable", "Forward to Moss"]])
+
+    cleanup()
+    await shell("one", [{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }, fixture())
+    await act(async () => void fireEvent.keyDown(document.body, { key: "[", metaKey: true }))
+    await act(async () => void fireEvent.keyDown(document.body, { key: "[", metaKey: true }))
+    await act(async () => frame())
+    expect([shownNow(), barArrows()]).toEqual(["Home", ["Nothing to go back to · unable", "Forward to Moss"]])
+  })
+
+  test("off a phone, at the trail's start away from Home, Back is unable and goes nowhere, by the arrow and by the key", async () => {
+    await shell("beside", [], { kind: "home" }, fixture())
+    fireEvent.click(growingLine("Moss")!)
+    await act(async () => frame())
+    await act(async () => void fireEvent.keyDown(document.body, { key: "[", metaKey: true }))
+    await act(async () => frame())
+    expect(arrowsIn()).toEqual(["Nothing to go back to (⌘[) · unable", "Forward to Moss (⌘])"])
+    await act(async () => void fireEvent.keyDown(document.body, { key: "]", metaKey: true }))
+    await act(async () => frame())
+    expect(arrowsIn()).toEqual(["Back to Home (⌘[)", "Nothing to go forward to (⌘]) · unable"])
+  })
 })
