@@ -1,0 +1,19 @@
+ID: AFTER-83
+Status: in-progress
+Type: feature
+Created: 2026-11-29
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# A new Tendy's garden opens in a new tab, and ⌘N and ⌘T act while typing
+
+**Why**: Seen in the installed 0.1.19: a Tendy started from Home opened in the tab in view and replaced Home. And neither Start a Tendy nor a new tab has a key that acts while the caret is in a field. Brian picked, 29 Nov: "In a new tab" and "⌘N starts a Tendy, ⌘T opens a tab".
+
+**What**: 1. Starting a Tendy opens its garden in a new tab beside the one in view and brings it into view; the tab the person was on stays as it was. 2. ⌘N opens Start a Tendy from anywhere, also with the caret in a field. 3. ⌘T opens a new tab on Home, also with the caret in a field. Each press that has a key says it in its tooltip.
+
+**How it is proved**: Tests through the window's tabs on the fake: a start adds a tab and leaves the first as it was; each chord acts with the caret in a field. A look in the real window.
+
+**Ref**: `/Users/brianmeier/dev/tend-worktrees/night-nav19-BUILD.md`. FD-R189, FD-R191.
+
+## Comments
+2026-11-29: ruled with the ask tool and started on `brian/night-nav19` from main.

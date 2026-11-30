@@ -27,3 +27,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-29: filed from the lead's look at the installed 0.1.19. Items 1 to 4 are being built on `brian/night-qa19` from main.
 2026-11-29: item 9 added from Brian's marked screenshot; it is his concern, so it is fixed with the first four.
+2026-11-29: ruled with the ask tool. Item 3: "Time in that state". Item 7: "Glyph alone in both", the program's mark with a tooltip naming the program and model. Items 7 and 9 are being built on `brian/night-frame19` from main with the focus ring (AFTER-76).

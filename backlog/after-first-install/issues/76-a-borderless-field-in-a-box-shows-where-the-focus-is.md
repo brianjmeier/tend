@@ -1,5 +1,5 @@
 ID: AFTER-76
-Status: needs-info
+Status: in-progress
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -21,3 +21,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from the fix round of AFTER-72; not checked by eye whether any of the eight boxes already shows a mark another way.
+2026-11-29: Brian picked "The box draws the ring", the composer's box in the bubble too. Being built on `brian/night-frame19` from main.
