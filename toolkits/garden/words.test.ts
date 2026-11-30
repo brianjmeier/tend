@@ -24,9 +24,9 @@ const TOOLS = new Set(SHIPPED.flatMap((toolkit) => Object.keys(toolkit.tools).ma
 
 const named = (text: string): readonly string[] => [...text.matchAll(/`([a-z][a-z-]*)\.([a-zA-Z]+)`/g)].map((match) => `${match[1]}.${match[2]}`)
 
-const FIRST_WORDS = [tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"] }), tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" }, tools: ["files.give"] })].flatMap((guidance) => guidance.items).join("\n")
+const FIRST_WORDS = [tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give", "tendy.standing", "tendy.leaveResult"] }), tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" }, tools: ["files.give", "tendy.standing"] })].flatMap((guidance) => guidance.items).join("\n")
 
-const TEXTS = [FIRST_WORDS, ...WORDS.map((one) => one.says), garden.tools.about.says, garden.tools.start.says, garden.tools.peers.says]
+const TEXTS = [FIRST_WORDS, ...WORDS.map((one) => one.says), garden.tools.about.says, garden.tools.start.says, garden.tools.peers.says, messages.tools.mail.says]
 
 describe("the texts a Tendy reads about Tend", () => {
   test("every toolkit.tool they name in backticks is a tool a shipped toolkit has", () => {

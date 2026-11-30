@@ -69,6 +69,22 @@ describe("Tend's guidance", () => {
     expect(tendGuidance({ ...FERN, role: "reader", tools: [] }).items).not.toContain(FILES_GIVE)
   })
 
+  test("a role that holds tendy.standing and tendy.leaveResult is told, after keeping its replies short, to set its standing at each step and to leave its result, never only in this chat", () => {
+    expect(tendGuidance({ ...FERN, tools: ["tendy.standing", "tendy.leaveResult"] }).items[0]).toContain(
+      "keep your replies here short. Set `tendy.standing` as you start each step: it is what the boards show of you. When you finish or cannot go on, leave your result with `tendy.leaveResult`, never only in this chat. `garden.about` explains",
+    )
+  })
+
+  test("a role that holds tendy.standing alone is told of its standing and not of a result", () => {
+    const first = tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" }, tools: ["files.give", "tendy.standing"] }).items[0]!
+    expect([first.includes("Set `tendy.standing` as you start each step: it is what the boards show of you."), first.includes("`tendy.leaveResult`")]).toEqual([true, false])
+  })
+
+  test("a role that holds neither is told of neither", () => {
+    const first = tendGuidance({ ...FERN, role: "reader", tools: ["pr.unread", "pr.judge"] }).items[0]!
+    expect([first.includes("`tendy.standing`"), first.includes("`tendy.leaveResult`")]).toEqual([false, false])
+  })
+
   test("it names no tool or place of one program's setup", () => {
     const rendered = renderGuidance(tendGuidance(FERN), "PLACE").toLowerCase()
     for (const particular of ["codemode", "code-mode", "code mode", "mcp__", "tool_code"]) expect(rendered).not.toContain(particular)

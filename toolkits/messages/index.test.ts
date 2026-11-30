@@ -394,6 +394,10 @@ describe("its words", () => {
     expect(messages.tools.mail.says).toContain("to is its name or id: `garden.peers` lists those beside and below you, and a Tendy above you goes by its name.")
   })
 
+  test("mail says to begin with the person's own words quoted, before anything of the caller's, and says it once", () => {
+    expect([messages.tools.mail.says.includes("When the words are the person's, begin with them in quotation marks, before anything of yours."), messages.tools.mail.says.includes("marked as theirs")]).toEqual([true, false])
+  })
+
   test("ask makes an ask of a choice the person may want otherwise, not of every choice", () => {
     expect([messages.tools.ask.says.startsWith("Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too"), messages.tools.ask.says.includes("A choice you made without them")]).toEqual([true, false])
   })

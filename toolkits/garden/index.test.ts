@@ -64,6 +64,12 @@ describe("garden.about", () => {
     ])
   })
 
+  test("a Tendy with no worktree is told it works in a folder of its own and that a Tendy it starts works in its own folder, not in the caller's", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    expect(aboutOf(await builder.call("garden.about", { word: "you" })).split("\n")).toContain("You work in a folder of your own, not a worktree of a repository; a Tendy you start works in its own folder, not in yours.")
+  })
+
   test("Home's Tendy is told it heads Home and that nobody is above it", async () => {
     const g = planted()
     const home = g.roster.roster().entries.find((entry) => entry.parent === null)!
@@ -147,6 +153,17 @@ describe("garden.start", () => {
   test("its words name both places and what each is for", () => {
     const says = gardenToolkit.tools.start.says
     expect(['place is "inside" or "beside"', "your own garden", "working for you alone", "the garden you stand in", "a peer on the same project"].filter((words) => !says.includes(words))).toEqual([])
+  })
+
+  test("its words open on the brief, then say to begin it with the person's own words quoted, then that the new Tendy's folder is its role's to fix and never named in the brief", () => {
+    expect(gardenToolkit.tools.start.says).toStartWith(
+      "Starts a Tendy wearing the role named, with the brief you write yourself: what the work is for. Begin the brief with the person's own words in quotation marks, before anything of yours. The new Tendy works in a folder of its own that its role fixes: its own worktree of the repository chosen for the garden it starts in, when its role works in a worktree. Never name a folder or a path in the brief.",
+    )
+    expect(gardenToolkit.tools.start.says).not.toContain("marked as theirs")
+  })
+
+  test("its words end on speaking of a Tendy to the person by its name, never its id", () => {
+    expect(gardenToolkit.tools.start.says).toEndWith("Speak of a Tendy to the person by its name, as `garden.peers` gives it, never by its id.")
   })
 
   test("its words start a Tendy for work that should be seen as its own, never one for each piece of the caller's own work", () => {
