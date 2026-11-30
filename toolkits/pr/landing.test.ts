@@ -718,3 +718,37 @@ describe("a Tendy that no longer holds a pull request, or never held it, neither
     expect([await acts(elsewhere), g.world.http.sent()]).toEqual([refusedFor(nameOf(holder)), []] as never)
   })
 })
+
+describe("only a holding pr recorded decides a merge or a close, never a pull-request link in a Tendy's result (AFTER-126)", () => {
+  const LINKED = "https://github.com/o/r/pull/1"
+  const NOBODY = (act: string): readonly [string, string] => [
+    "denied",
+    `nobody holds o/r#1, and only its holder, the person, or a call on the person's own words ${act} it: hold it first with pr.take, or ask the person with messages.ask`,
+  ]
+  const acts = async (tend: Tend): Promise<readonly (readonly [string, string])[]> => {
+    const merged = await call(tend, "pr.merge", { ...ONE, how: "squash" })
+    const closed = await call(tend, "pr.close", ONE)
+    return [
+      [kindOf(merged), why(merged)],
+      [kindOf(closed), why(closed)],
+    ]
+  }
+
+  test("a Tendy alive before pr first kept who holds what, whose result names a link it never took, is refused its merge and its close, and GitHub is not called", async () => {
+    const { g } = planted()
+    const old = g.wear("fixer")
+    await old.leaveResult("fixed", `${LINKED} at abc1234.`)
+    expect([await acts(old), g.world.http.sent()]).toEqual([[NOBODY("merges"), NOBODY("closes")], []] as never)
+  })
+
+  test("after its holder closes it, the holder's result naming its link does not make it the holder again", async () => {
+    const { g } = planted()
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    g.world.http.respond("PATCH", `${REST}/pulls/1`, ok({ html_url: LINKED }))
+    await call(fixer, "pr.close", ONE)
+    await fixer.leaveResult("closed", `${LINKED} is closed.`)
+    const sent = g.world.http.sent().length
+    expect([await acts(fixer), g.world.http.sent().length]).toEqual([[NOBODY("merges"), NOBODY("closes")], sent] as never)
+  })
+})
