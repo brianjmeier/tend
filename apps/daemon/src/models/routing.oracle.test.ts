@@ -110,7 +110,7 @@ const hasOf = (draw: Draw): ((account: Account) => boolean) => {
   return (account) => !missing.some((one) => sameAccount(one, account))
 }
 
-const keptRead = keptFallbacksOf(credentialCodec, sameRoute)
+const keptRead = keptFallbacksOf(credentialCodec, sameRoute, String)
 const fromKept = (item: unknown): Pair => {
   const read = keptRead(item)
   if (read.kind === "refused") throw new Error(read.why)

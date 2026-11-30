@@ -25,13 +25,26 @@ export const providerOf = (model: ModelId): string | null => {
   return slash < 0 ? null : model.slice(0, slash)
 }
 
-export const fenceRefuses = (fence: Fence, route: Route): string | null => {
-  if (fence.programs !== null && !fence.programs.includes(route.program)) return `the program ${route.program} is outside its fence`
+type Fenced = { readonly kind: "program" } | { readonly kind: "credential" } | { readonly kind: "provider"; readonly provider: string }
+
+export const fencedBy = (fence: Fence, route: Route): Fenced | null => {
+  if (fence.programs !== null && !fence.programs.includes(route.program)) return { kind: "program" }
   const kinds = fence.kinds.find((fenced) => fenced.program === route.program)?.kinds ?? null
-  if (kinds !== null && !kinds.includes(route.credential.kind)) return `${route.program} on ${KIND_WORDS[route.credential.kind]} is outside its fence`
+  if (kinds !== null && !kinds.includes(route.credential.kind)) return { kind: "credential" }
   const provider = route.model === null ? null : providerOf(route.model)
-  if (provider !== null && fence.denyProviders.includes(provider)) return `the provider ${provider} is outside its fence`
+  if (provider !== null && fence.denyProviders.includes(provider)) return { kind: "provider", provider }
   return null
+}
+
+const fencedWords = (fenced: Fenced, route: Route, shown: (program: ProgramName) => string): string => {
+  if (fenced.kind === "program") return `the program ${shown(route.program)} is outside its fence`
+  if (fenced.kind === "credential") return `${shown(route.program)} on ${KIND_WORDS[route.credential.kind]} is outside its fence`
+  return `the provider ${fenced.provider} is outside its fence`
+}
+
+export const fenceRefuses = (fence: Fence, route: Route, shown: (program: ProgramName) => string): string | null => {
+  const fenced = fencedBy(fence, route)
+  return fenced === null ? null : fencedWords(fenced, route, shown)
 }
 
 export type AccountsMap = KeptAccountsMap<Credential>
@@ -62,14 +75,20 @@ const accountOfCard = (card: AccountCard): Account => ({ program: card.program, 
 
 const servedRoute = (card: AccountCard, model: ModelId | null, effort: Effort | null): Route => ({ program: card.program, credential: card.credential, model, effort })
 
-export const crossingOfAccounts = (accounts: AccountsMap, fence: Fence): string | null => {
-  const crossings = accounts.cards.flatMap((card) =>
+const crossingIn = (accounts: AccountsMap, fence: Fence): { readonly card: AccountCard; readonly route: Route; readonly fenced: Fenced } | null =>
+  accounts.cards.flatMap((card) =>
     card.serves.flatMap((target) => {
-      const why = fenceRefuses(fence, servedRoute(card, modelOfTarget(target), null))
-      return why === null ? [] : [`the card ${accountCardWords(card, card.program)}: ${why}`]
+      const route = servedRoute(card, modelOfTarget(target), null)
+      const fenced = fencedBy(fence, route)
+      return fenced === null ? [] : [{ card, route, fenced }]
     }),
-  )
-  return crossings[0] ?? null
+  )[0] ?? null
+
+export const crossesFence = (accounts: AccountsMap, fence: Fence): boolean => crossingIn(accounts, fence) !== null
+
+export const crossingOfAccounts = (accounts: AccountsMap, fence: Fence, shown: (program: ProgramName) => string): string | null => {
+  const crossing = crossingIn(accounts, fence)
+  return crossing === null ? null : `the card ${accountCardWords(crossing.card, shown(crossing.card.program))}: ${fencedWords(crossing.fenced, crossing.route, shown)}`
 }
 
 export const malformed = (ladder: Ladder): string | null => {
@@ -92,7 +111,7 @@ export type Serving = { readonly accounts: AccountsMap | null; readonly models: 
 export const servingOf = (items: readonly FallbackItem[], role: RoleId, around: readonly TendyId[], fence: Fence): Serving => {
   const accounts = items.filter(isAccounts)
   const models = items.filter(isModels)
-  const uncrossed = (map: AccountsMap): boolean => crossingOfAccounts(map, fence) === null
+  const uncrossed = (map: AccountsMap): boolean => !crossesFence(map, fence)
   return {
     accounts: accounts.find((map) => appliesToRole(map, role)) ?? nearest(accounts, around, uncrossed) ?? accounts.find((map) => appliesToEverything(map) && uncrossed(map)) ?? null,
     models: models.find((map) => appliesToRole(map, role)) ?? nearest(models, around, () => true) ?? models.find(appliesToEverything) ?? null,
@@ -176,11 +195,11 @@ const wantedOf = (models: Walk["models"], want: ModelWant | null): Wanted | null
 const fencedFor =
   (walk: Walk, card: WalkAccount) =>
   (model: ModelCard): boolean =>
-    fenceRefuses(walk.fence, servedRoute(card, modelOfTarget(model.target), model.effort)) === null
+    fencedBy(walk.fence, servedRoute(card, modelOfTarget(model.target), model.effort)) === null
 
 const runner = (walk: Walk) => {
   const models = walk.models
-  const allowed = (route: Route): boolean => fenceRefuses(walk.fence, route) === null
+  const allowed = (route: Route): boolean => fencedBy(walk.fence, route) === null
   return (card: WalkAccount, want: ModelWant | null): Route | null => {
     if (!card.usable) return null
     if (models.cards.length === 0 || want === null) {

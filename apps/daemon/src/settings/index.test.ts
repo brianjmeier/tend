@@ -861,7 +861,7 @@ describe("what a garden's roles carry", () => {
     const found = declarationsOf(registry, [ROLES_CARRY_SETTING])
     if (found.kind !== "declared") throw new Error(found.why)
     const settings = await settingsWith(await writerOn(fake), fakeSecretStore(), () => found.declarations, ALL_HERE)
-    const write = gardenWrite({ settings, registry: () => registry, programsIn: () => [], root: () => HOME })
+    const write = gardenWrite({ settings, registry: () => registry, programsIn: () => [], shown: () => String, root: () => HOME })
     expect([kindOf(await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "hours" }])), kindOf(await write(OUTER, id("hours.zone"), [], "local"))]).toEqual(["done", "done"])
   })
 
@@ -871,7 +871,7 @@ describe("what a garden's roles carry", () => {
     const found = declarationsOf(registry, [ROLES_CARRY_SETTING])
     if (found.kind !== "declared") throw new Error(found.why)
     const settings = await settingsWith(await writerOn(fake), fakeSecretStore(), () => found.declarations, ALL_HERE)
-    return { settings, write: gardenWrite({ settings, registry: () => registry, programsIn: () => [], root: () => HOME }) }
+    return { settings, write: gardenWrite({ settings, registry: () => registry, programsIn: () => [], shown: () => String, root: () => HOME }) }
   }
 
   test("pairs of a role and a toolkit are kept per garden, read down the gardens and adding up, and a garden beside reads none of another's", async () => {
@@ -904,7 +904,7 @@ describe("which component a garden's boards start from", () => {
     const found = declarationsOf(loaded(), [ROLES_BOARD_SETTING])
     if (found.kind !== "declared") throw new Error(found.why)
     const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
-    return { settings, write: gardenWrite({ settings, registry: loaded, programsIn: () => [], root: () => HOME }) }
+    return { settings, write: gardenWrite({ settings, registry: loaded, programsIn: () => [], shown: () => String, root: () => HOME }) }
   }
   const from = (settings: Settings, at: TendyId, name: string): string | null => startedFrom(now, RoleId.spelled(name), keptStarts(settings.items(at, ROLES_BOARD)))
   const why = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
@@ -1014,7 +1014,7 @@ describe("the board each role starts from, as the page picks it", () => {
     const found = declarationsOf(loaded, [ROLES_BOARD_SETTING])
     if (found.kind !== "declared") throw new Error(found.why)
     const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
-    const write = gardenWrite({ settings, registry: () => loaded, programsIn: () => [], root: () => HOME })
+    const write = gardenWrite({ settings, registry: () => loaded, programsIn: () => [], shown: () => String, root: () => HOME })
     const written = [
       await write(OUTER, ROLES_BOARD, [], [{ role: "builder", component: "greeting.desk" }, { role: "greeter", component: "board.blank" }]),
       await write(HOME, ROLES_BOARD, [], [{ role: "builder", component: "board.home" }]),
@@ -1054,7 +1054,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const found = declarationsOf(then, [ROLES_CARRY_SETTING])
     if (found.kind !== "declared") throw new Error(found.why)
     const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
-    const write = gardenWrite({ settings, registry: () => then, programsIn: () => [], root: () => HOME })
+    const write = gardenWrite({ settings, registry: () => then, programsIn: () => [], shown: () => String, root: () => HOME })
     const written = [
       await write(HOME, ROLES_CARRY, [], [{ role: GARDENER, toolkit: "hours" }, { role: "builder", toolkit: "hours" }]),
       await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "hours" }, { role: "builder", toolkit: "tally" }, { role: "builder", toolkit: "dusk" }, { role: "keeper", toolkit: "hours" }, { role: "night-owl", toolkit: "hours" }]),
@@ -1096,7 +1096,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const found = declarationsOf(now, [ROLES_CARRY_SETTING])
     if (found.kind !== "declared") throw new Error(found.why)
     const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
-    const write = gardenWrite({ settings, registry: () => now, programsIn: () => [], root: () => HOME })
+    const write = gardenWrite({ settings, registry: () => now, programsIn: () => [], shown: () => String, root: () => HOME })
     const again = await write(OUTER, ROLES_CARRY, [], [{ role: "keeper", toolkit: "hours" }])
     expect([again.kind === "refused" ? again.refusal.why : again.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["Toolkits each role carries here cannot take that value: keeper always carries Working hours, so a garden does not add it.", null])
   })
@@ -1106,7 +1106,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
     if (found.kind !== "declared") throw new Error(found.why)
     const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
     let loaded = then
-    const write = gardenWrite({ settings, registry: () => loaded, programsIn: () => [], root: () => HOME })
+    const write = gardenWrite({ settings, registry: () => loaded, programsIn: () => [], shown: () => String, root: () => HOME })
     const stale = [{ role: "builder", toolkit: "dusk" }, { role: "builder", toolkit: "tally" }, { role: "night-owl", toolkit: "hours" }]
     const first = await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "hours" }, ...stale])
     await write(HOME, ROLES_CARRY, [], [{ role: GARDENER, toolkit: "dusk" }])
@@ -1128,7 +1128,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const found = declarationsOf(now, [ROLES_CARRY_SETTING])
     if (found.kind !== "declared") throw new Error(found.why)
     const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
-    const write = gardenWrite({ settings, registry: () => now, programsIn: () => [], root: () => HOME })
+    const write = gardenWrite({ settings, registry: () => now, programsIn: () => [], shown: () => String, root: () => HOME })
     const based = await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "clock" }])
     expect([based.kind === "refused" ? based.refusal.why : based.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["Toolkits each role carries here cannot take that value: every role has Clock already, so a garden does not add it to builder.", null])
   })
@@ -1154,7 +1154,7 @@ describe("the garden's repository", () => {
     const found = declarationsOf(registry, [REPOSITORY_SETTING])
     if (found.kind !== "declared") throw new Error(found.why)
     const settings = await settingsWith(await writerOn(fake), fakeSecretStore(), () => found.declarations, ALL_HERE)
-    return { settings, write: gardenWrite({ settings, registry: () => registry, programsIn: () => [], root: () => HOME }) }
+    return { settings, write: gardenWrite({ settings, registry: () => registry, programsIn: () => [], shown: () => String, root: () => HOME }) }
   }
 
   test("is one of Tend's own, listed under Tend in plain words, empty until chosen, and read down the gardens from Home", async () => {

@@ -626,7 +626,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   loaded.code.watch(() => void roster.reloaded().catch((error: unknown) => report("holding each live run to its role's answer after the code was loaded again", error)), loading.signal)
   loaded.code.watch(() => changes.touch(), loading.signal)
 
-  const writeSetting = gardenWrite({ settings, registry, programsIn, root: roster.root })
+  const writeSetting = gardenWrite({ settings, registry, programsIn, shown: (garden) => shownNamesOf(adapters, programsIn(garden)), root: roster.root })
   const atHome = (write: (home: TendyId) => Promise<Answer>): Promise<Answer> => {
     const home = roster.root()
     return home === null ? Promise.resolve(refused("unreachable", "this daemon holds no Home, where the person's decisions are kept")) : write(home)

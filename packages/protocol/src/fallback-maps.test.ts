@@ -164,7 +164,7 @@ const modelsItem = (change: Record<string, unknown>) => ({
   lines: [{ from: "m", on: "security-blocker", to: "n" }],
   ...change,
 })
-const codec = fallbackItemCodec(pickedCredential, samePicked)
+const codec = fallbackItemCodec(pickedCredential, samePicked, String)
 const refusal = (item: unknown): string | null => {
   const read = decodeWith(codec, item)
   return read.kind === "refused" ? read.why : null
@@ -226,7 +226,7 @@ describe("two maps of one kind applying to the same Tendies", () => {
 })
 
 describe("a kept item", () => {
-  const read = keptFallbacksOf(pickedCredential, samePicked)
+  const read = keptFallbacksOf(pickedCredential, samePicked, String)
 
   test("of the new shape reads as itself; a ladder reads as its two maps", () => {
     const mine = read(accountsItem({}))

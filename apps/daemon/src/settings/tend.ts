@@ -1,4 +1,4 @@
-import { APPEARANCE_CHOICES, ComponentId, isRecord, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Appearance, type Automations, type From, type GardenRepository, type Json, type ListControl, type ListedSetting, type ListItem, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
+import { APPEARANCE_CHOICES, ComponentId, isRecord, REPOSITORY, RoleId, SettingId, writeAt, type Answer, type Appearance, type Automations, type From, type GardenRepository, type ProgramName, type Json, type ListControl, type ListedSetting, type ListItem, type CarryRole, type RolesCarried, type RolesStarted, type TendyId, type ToolkitFrom } from "../../../../packages/protocol/src/index"
 import { keysRefusal, OVERLAY_KEYS_DEFAULT, OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING, overlayOnRefusal, spelledKeys } from "../../../../packages/protocol/src/overlay"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseRemote } from "../../../../packages/repo/src/index"
@@ -9,7 +9,7 @@ import { ToolkitId } from "../../../../packages/tend/src/ids"
 import { declaredComponents, ROLES_BOARD_TITLE, startOf, startRefusal, type KeptStart, type Starts } from "../../../../packages/tend/src/starts"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Safety } from "../gate/index"
-import { LADDERS_LIST, laddersIn, laddersRefusal, unlistedRefusal } from "../models/index"
+import { LADDERS_LIST, laddersIn, laddersRefusal, laddersRefusalIn, unlistedRefusal } from "../models/index"
 import type { Registry } from "../registry/index"
 import type { Scope, Settings } from "./index"
 
@@ -241,11 +241,12 @@ export type GardenWriteOptions = {
   readonly settings: Pick<Settings, "read" | "items" | "write">
   readonly registry: () => Registry
   readonly programsIn: (garden: TendyId) => readonly ProgramEntry[]
+  readonly shown: (garden: TendyId) => (program: ProgramName) => string
   readonly root: () => TendyId | null
 }
 
 export const gardenWrite =
-  ({ settings, registry, programsIn, root }: GardenWriteOptions): ((garden: TendyId, id: SettingId, path: readonly string[], value: Json | null) => Promise<Answer>) =>
+  ({ settings, registry, programsIn, shown, root }: GardenWriteOptions): ((garden: TendyId, id: SettingId, path: readonly string[], value: Json | null) => Promise<Answer>) =>
   async (garden, id, path, value) => {
     const at: Scope = garden === root() ? { kind: "home" } : { kind: "garden", garden }
     if (id === REPOSITORY) {
@@ -264,6 +265,8 @@ export const gardenWrite =
     }
     if (id === MODELS_LADDERS) {
       const whole = writtenValue(settings.read(garden, id), path, value)
+      const unread = Array.isArray(whole) ? laddersRefusalIn(whole, shown(garden)) : null
+      if (unread !== null) return refused("invalid", cannotTake(id, MODELS_LADDERS_SETTING, unread))
       const unlisted = whole === null ? null : unlistedRefusal(laddersIn(whole), programsIn(garden).map((entry) => entry.name))
       if (unlisted !== null) return refused("invalid", cannotTake(id, MODELS_LADDERS_SETTING, unlisted))
     }

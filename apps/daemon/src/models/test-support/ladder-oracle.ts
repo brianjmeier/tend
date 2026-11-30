@@ -1,6 +1,6 @@
 import { sameRoute, type Credential, type Route } from "../../../../../packages/programs/src/index"
 import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger } from "../ledger"
-import { fenceRefuses, type Fence, type Ladder, type RoutingEvent, type Standing as WalkStanding, type Why } from "../routing"
+import { fencedBy, type Fence, type Ladder, type RoutingEvent, type Standing as WalkStanding, type Why } from "../routing"
 import type { At, KeptRefusal } from "../../../../../packages/protocol/src/index"
 
 type Standing = Omit<WalkStanding, "wanted">
@@ -27,7 +27,7 @@ export type LadderWalk = {
 export const ladderWalkOf = (ladder: Ladder, fence: Fence, has: (account: Account) => boolean): LadderWalk => {
   const reachable = (onRefusal: OnRefusal): boolean => onRefusal.credential === null || has({ program: onRefusal.program, credential: onRefusal.credential })
   return {
-    rungs: ladder.rungs.filter((rung) => fenceRefuses(fence, rung) === null && has(accountOf(rung))),
+    rungs: ladder.rungs.filter((rung) => fencedBy(fence, rung) === null && has(accountOf(rung))),
     onWarning: ladder.onWarning,
     returnOnReset: ladder.returnOnReset,
     onRefusal: ladder.onRefusal !== null && reachable(ladder.onRefusal) ? ladder.onRefusal : null,
@@ -65,7 +65,7 @@ export const decideOnLadder = (standing: Standing, event: RoutingEvent, walk: La
   const other = walk.rungs.find((rung) => !sameAccount(accountOf(rung), here) && free(rung)) ?? null
   if (event.kind === "refused") {
     const refused = event.refusal.kind === "content-refused" && walk.onRefusal !== null ? refusalRoute(walk.onRefusal, current) : null
-    if (refused !== null && free(refused) && fenceRefuses(walk.fence, refused) === null) return { kind: "move", to: refused, why: { kind: "left", refusal: event.refusal } }
+    if (refused !== null && free(refused) && fencedBy(walk.fence, refused) === null) return { kind: "move", to: refused, why: { kind: "left", refusal: event.refusal } }
     if (other !== null) return { kind: "move", to: other, why: { kind: "left", refusal: event.refusal } }
     return free(current) ? STAY : hold
   }

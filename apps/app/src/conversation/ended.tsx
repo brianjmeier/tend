@@ -1,11 +1,11 @@
-import { useMemo, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import type { ArchivedLine, TendyId } from "../../../../packages/protocol/src/index"
 import { endedWords, NOT_KEPT } from "../../../../packages/view/src/archive"
 import type { Data } from "../../../../packages/view/src/index"
 import { Press } from "../kit/primitives"
-import { outcomeOf } from "../outcome"
+import { outcomeOf, picksOf } from "../outcome"
 import { NO_BACK, TranscriptView } from "../transcript/transcript"
 import type { ProgramOf, NameOf } from "../transcript/rows"
 import type { ViewerClock } from "../transcript/turn-time"
@@ -13,7 +13,27 @@ import { WholesContext, type Wholes } from "../transcript/wholes"
 import { useArchivedLine } from "../archive/use-archived-line"
 import { useEndedTranscript } from "./use-ended-transcript"
 
-const NO_PROGRAMS_READ: ProgramOf = () => null
+type Programs = { readonly kind: "reading" } | { readonly kind: "read"; readonly programOf: ProgramOf }
+
+const READING_PROGRAMS: Programs = { kind: "reading" }
+
+const useProgramsOf = (client: Client, line: ArchivedLine): Programs => {
+  const [programs, setPrograms] = useState<Programs>(READING_PROGRAMS)
+  const garden = line.parent ?? line.id
+  useEffect(() => {
+    let current = true
+    setPrograms(READING_PROGRAMS)
+    void client.call("tendies.picks", { kind: "garden", garden, machine: line.machine }).then((called) => {
+      const picks = picksOf(called)
+      const entries = picks.kind === "read" ? picks.pickable.entries : []
+      if (current) setPrograms({ kind: "read", programOf: (program) => entries.find((entry) => entry.name === program) ?? null })
+    })
+    return () => {
+      current = false
+    }
+  }, [client, garden, line.machine])
+  return programs
+}
 
 export type EndedTalkProps = {
   readonly client: Client
@@ -25,7 +45,9 @@ export type EndedTalkProps = {
 }
 
 export function EndedTalk({ client, line, data, now, viewer, onRestore }: EndedTalkProps) {
-  const { transcript, history: paged, earlier, gap, pin } = useEndedTranscript(client, line.id)
+  const { transcript: kept, history: paged, earlier, gap, pin } = useEndedTranscript(client, line.id)
+  const programs = useProgramsOf(client, line)
+  const transcript = programs.kind === "reading" ? { kind: "reading" as const } : kept
   const wholes = useMemo((): Wholes => ({
     read: async (row, part, from) => {
       const outcome = outcomeOf(await client.call("tendies.whole", { tendy: line.id, row, part, from }))
@@ -36,7 +58,7 @@ export function EndedTalk({ client, line, data, now, viewer, onRestore }: EndedT
   return (
     <section aria-label={`Conversation with ${line.name}, ended`} className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-conversation-surface="" data-ended="">
       <WholesContext.Provider value={wholes}>
-        <TranscriptView label={`Transcript with ${line.name}`} transcript={transcript} open={[]} interrupted={false} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS_READ} now={now} viewer={viewer} paging={{ history: paged, earlier, gap, pin }} back={NO_BACK} />
+        <TranscriptView label={`Transcript with ${line.name}`} transcript={transcript} open={[]} interrupted={false} mine={[]} nameOf={nameOf} programOf={programs.kind === "read" ? programs.programOf : () => null} now={now} viewer={viewer} paging={{ history: paged, earlier, gap, pin }} back={NO_BACK} />
       </WholesContext.Provider>
       <div className="flex-none px-5 pb-4" data-composer-column="">
         <div className="mx-auto flex w-full max-w-[800px] items-center gap-3 border-t border-line pt-3" data-ended-line="">

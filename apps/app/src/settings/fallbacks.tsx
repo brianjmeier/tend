@@ -24,7 +24,8 @@ import {
   pairWords,
   pairsOf,
   placeCard,
-  readKept,
+  readKeptAs,
+  type ReadKept,
   removeCard,
   removePair,
   restoreOf,
@@ -909,7 +910,7 @@ function NewMap({ kind, offers, picker, seen, everythingTaken, onSave, onCancel 
 
 type Read = { readonly kind: "unread"; readonly value: Json; readonly why: string; readonly at: number | null } | { readonly kind: "maps"; readonly rows: readonly MapRowData[] }
 
-const readRows = (maps: readonly KeptMap[], machineOf: MachineOf): { readonly read: readonly Read[]; readonly own: readonly Json[] } => {
+const readRows = (maps: readonly KeptMap[], machineOf: MachineOf, readKept: ReadKept): { readonly read: readonly Read[]; readonly own: readonly Json[] } => {
   const own: Json[] = []
   const read = maps.map((kept): Read => {
     const decoded = readKept(kept.value)
@@ -943,22 +944,22 @@ const withClashes = (read: readonly Read[]): readonly Read[] => {
   })
 }
 
-const changedRefusal = (next: readonly Json[], own: readonly Json[]): string | null => {
+const changedRefusal = (next: readonly Json[], own: readonly Json[], readKept: ReadKept): string | null => {
   const was = new Set(own.map((one) => JSON.stringify(one)))
   const refused = next.filter((one) => !was.has(JSON.stringify(one))).map(readKept).find((one) => one.kind === "refused")
   return refused === undefined || refused.kind !== "refused" ? null : refused.why.replace(/^value: /, "")
 }
 
-const refusalIn = (next: readonly Json[], own: readonly Json[]): string | null => {
-  const changed = changedRefusal(next, own)
+const refusalIn = (next: readonly Json[], own: readonly Json[], readKept: ReadKept): string | null => {
+  const changed = changedRefusal(next, own, readKept)
   if (changed !== null) return changed
-  const maps = mapsIn(next)
+  const maps = mapsIn(next, readKept)
   const twice = duplicateMap([], maps)
   if (twice !== null) return duplicateWords(twice, "another")
   return appliesClash(maps)
 }
 
-const mapsIn = (items: readonly Json[]): readonly ShownItem[] =>
+const mapsIn = (items: readonly Json[], readKept: ReadKept): readonly ShownItem[] =>
   items.flatMap((item) => {
     const read = readKept(item)
     return read.kind === "decoded" ? read.value.maps : []
@@ -1025,7 +1026,8 @@ export function FallbackMaps({ maps, offers, picker, measure, write }: FallbackM
   const offered = allPicks(offers.picks)
   const entries = entriesOf(offered)
   const machineOf = machineIn(offers.picks)
-  const { read, own } = readRows(maps, machineOf)
+  const readKept = readKeptAs((program) => shownIn(entries, program))
+  const { read, own } = readRows(maps, machineOf, readKept)
   const rows = read.flatMap((one) => (one.kind === "maps" ? one.rows : []))
   const accountMaps = rows.flatMap((row) => (row.map.kind === "accounts" ? [row.map] : []))
   const servedBy = (target: ModelTarget): readonly string[] => {
@@ -1036,7 +1038,7 @@ export function FallbackMaps({ maps, offers, picker, measure, write }: FallbackM
   const modelsFor = (applies: MapApplies): ShownModels | null => modelMaps.find((one) => overlaps(one.applies, applies)) ?? modelMaps.find((one) => one.applies.kind === "everything") ?? null
   const seen: Seen = { entries, picks: offered, held: offers.picks, machines: offers.machines, machineOf, servedBy, modelsFor }
   const written = async (next: readonly Json[]): Promise<Notice | null> => {
-    const refused = refusalIn(next, own)
+    const refused = refusalIn(next, own, readKept)
     if (refused !== null) return { tone: "error", words: capital(refused) }
     return write(next)
   }

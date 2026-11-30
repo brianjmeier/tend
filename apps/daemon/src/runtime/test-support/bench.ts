@@ -291,7 +291,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     report,
   })
   const owedFollowing = owed.follow(life.signal)
-  const writeSetting = gardenWrite({ settings, registry: () => registry, programsIn: () => [], root: roster.root })
+  const writeSetting = gardenWrite({ settings, registry: () => registry, programsIn: () => [], shown: () => String, root: roster.root })
   const calls = runtime({
     world,
     machine,

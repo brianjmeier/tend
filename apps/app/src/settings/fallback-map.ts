@@ -18,6 +18,7 @@ import {
   type FallbackItem,
   type Json,
   type LineOn,
+  type ProgramName,
   type ModelCondition,
   type ModelsMap,
   type ModelTarget,
@@ -43,7 +44,9 @@ export const CARD_WIDTH = 216
 export const CARD_HEIGHT = 104
 const LANE = 48
 
-export const readKept = keptFallbacksOf(pickedCredential, samePicked)
+export type ReadKept = ReturnType<typeof readKeptAs>
+
+export const readKeptAs = (shown: (program: ProgramName) => string) => keptFallbacksOf(pickedCredential, samePicked, shown)
 
 const FREE_AGAIN = "Free again"
 

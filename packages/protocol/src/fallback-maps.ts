@@ -324,15 +324,15 @@ export const accountCardWords = (card: { readonly program: ProgramName; readonly
 const modelCardWords = (card: ModelCard): string => `${card.target.kind === "default" ? "the program's default" : card.target.model} · ${card.effort ?? "default effort"}`
 
 const accountsRefusal =
-  <C extends PickedCredential>(same: SameRoute<C>) =>
+  <C extends PickedCredential>(same: SameRoute<C>, shown: (program: ProgramName) => string) =>
   (map: AccountsMap<C>): string | null => {
-    const shape = shapeRefusal({ ...map, cards: map.cards.map((card) => ({ id: card.id, words: accountCardWords(card, card.program) })) })
+    const shape = shapeRefusal({ ...map, cards: map.cards.map((card) => ({ id: card.id, words: accountCardWords(card, shown(card.program)) })) })
     if (shape !== null) return shape
     const route = (card: AccountCard<C>): RouteOf<C> => ({ program: card.program, credential: card.credential, model: null, effort: null })
     for (const [at, card] of map.cards.entries()) {
       const other = map.cards.slice(0, at).find((one) => same(route(one), route(card)))
-      if (other !== undefined) return `the Accounts map ${map.name} has two cards on ${accountCardWords(card, card.program)}`
-      if (card.serves.length === 0) return `the card ${accountCardWords(card, card.program)} of the Accounts map ${map.name} serves no model: tick at least one`
+      if (other !== undefined) return `the Accounts map ${map.name} has two cards on ${accountCardWords(card, shown(card.program))}`
+      if (card.serves.length === 0) return `the card ${accountCardWords(card, shown(card.program))} of the Accounts map ${map.name} serves no model: tick at least one`
     }
     return null
   }
@@ -353,7 +353,7 @@ const applies = union<MapApplies>({ everything: {}, roles: { roles: list(RoleId)
 
 export const modelTarget = union<ModelTarget>({ model: { model: ModelId }, default: {} })
 
-export const fallbackItemCodec = <C extends PickedCredential>(credential: Decoder<C>, same: SameRoute<C>): Decoder<FallbackItem<C>> => {
+export const fallbackItemCodec = <C extends PickedCredential>(credential: Decoder<C>, same: SameRoute<C>, shown: (program: ProgramName) => string): Decoder<FallbackItem<C>> => {
   const accountCard = struct<AccountCard<C>>({ id: CardId, program: ProgramName, credential, serves: list(modelTarget), restore: flag, at: place })
   const modelCard = struct<ModelCard>({ id: CardId, target: modelTarget, effort: nullable(Effort), at: place })
   const accountLine = struct<AccountLine>({ from: CardId, on: words(ACCOUNT_CONDITIONS), to: CardId })
@@ -362,7 +362,7 @@ export const fallbackItemCodec = <C extends PickedCredential>(credential: Decode
     accounts: { name: LadderName, applies, start: nullable(CardId), cards: list(accountCard), lines: list(accountLine) },
     models: { name: LadderName, applies, start: nullable(CardId), cards: list(modelCard), lines: list(modelLine) },
   })
-  return refined(item, (map) => (map.kind === "accounts" ? accountsRefusal(same)(map) : modelsRefusal(map)))
+  return refined(item, (map) => (map.kind === "accounts" ? accountsRefusal(same, shown)(map) : modelsRefusal(map)))
 }
 
 const APPLIES_WORDS = { role: "a role takes one", garden: "a garden takes one", everything: "one map of a kind applies to everything" }
@@ -396,10 +396,10 @@ export const isMapOfAKind = (item: unknown): boolean => isRecord(item) && "kind"
 const NEITHER = "it is neither an old fallback list nor an Accounts map or a Models map"
 
 export const keptFallbacksOf =
-  <C extends PickedCredential>(credential: Decoder<C>, same: SameRoute<C>) =>
+  <C extends PickedCredential>(credential: Decoder<C>, same: SameRoute<C>, shown: (program: ProgramName) => string) =>
   (item: unknown): Decoded<Read<C>> => {
     if (isMapOfAKind(item)) {
-      const read = decodeWith(fallbackItemCodec(credential, same), item)
+      const read = decodeWith(fallbackItemCodec(credential, same, shown), item)
       return read.kind === "refused" ? read : { kind: "decoded", value: { maps: [read.value], inexact: null } }
     }
     if (isKeptLadder(item)) {

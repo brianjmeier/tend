@@ -6,9 +6,8 @@ export const credential = union<Credential>({ home: { name: CredentialName }, ta
 
 const ladder: Decoder<Ladder> = keptLadderCodec(credential)
 
-const kept = keptFallbacksOf(credential, sameRoute)
-
-const itemIn = (item: Json): Decoded<Read<Credential>> => {
+const itemIn = (item: Json, shown: (program: ProgramName) => string): Decoded<Read<Credential>> => {
+  const kept = keptFallbacksOf(credential, sameRoute, shown)
   if (!isKeptLadder(item)) return kept(item)
   const read = decodeWith(ladder, item)
   if (read.kind === "refused") return read
@@ -20,11 +19,11 @@ export type ReadLadders = { readonly kind: "read"; readonly maps: readonly Fallb
 
 const SHAPE = "models.ladders is a list of fallback maps, each an Accounts map or a Models map with its name, what it applies to, the card it starts on, its cards and its lines"
 
-export const readLadders = (value: Json): ReadLadders => {
+export const readLadders = (value: Json, shown: (program: ProgramName) => string): ReadLadders => {
   if (!Array.isArray(value)) return { kind: "refused", why: SHAPE }
   const maps: FallbackItem[] = []
   for (const [index, item] of value.entries()) {
-    const read = itemIn(item)
+    const read = itemIn(item, shown)
     if (read.kind === "refused") return { kind: "refused", why: `fallback map ${index + 1} does not read: ${read.why}` }
     const twice = duplicateMap(maps, read.value.maps)
     if (twice !== null) return { kind: "refused", why: duplicateWords(twice, "two") }
@@ -49,17 +48,19 @@ export const LADDERS_LIST: ListControl = {
   ],
 }
 
-export const laddersRefusal = (value: Json): string | null => {
+export const laddersRefusal = (value: Json): string | null => laddersRefusalIn(value, String)
+
+export const laddersRefusalIn = (value: Json, shown: (program: ProgramName) => string): string | null => {
   const old = Array.isArray(value) ? value.findIndex((item) => !isMapOfAKind(item)) : -1
   if (old !== -1) return `fallback map ${old + 1} is not an Accounts map or a Models map: write each as one`
-  const read = readLadders(value)
+  const read = readLadders(value, shown)
   return read.kind === "refused" ? read.why : null
 }
 
 export const laddersIn = (value: Json): readonly FallbackItem[] => {
   const items = Array.isArray(value) ? value : []
   const maps = items.flatMap((item) => {
-    const read = itemIn(item)
+    const read = itemIn(item, String)
     return read.kind === "decoded" ? read.value.maps : []
   })
   return maps.filter((one, index) => maps.findIndex((other) => other.kind === one.kind && mapNameKey(other.name) === mapNameKey(one.name)) === index)

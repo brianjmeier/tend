@@ -19,7 +19,7 @@ const third = route(PI, tag("three"), "acme/large")
 const offLadder = route(CLAUDE, home("elsewhere"), null)
 
 const walkOf = (ladder: Ladder, fence: Fence, has: (account: Account) => boolean): Walk => walkOfPair(pairOf(ladder), fence, has)
-const crossingOf = (ladder: Ladder, fence: Fence): string | null => crossingOfAccounts(pairOf(ladder).accounts, fence)
+const crossingOf = (ladder: Ladder, fence: Fence): string | null => crossingOfAccounts(pairOf(ladder).accounts, fence, String)
 const itemsOf = (ladders: readonly Ladder[]) => ladders.flatMap((one) => { const pair = pairOf(one); return [pair.accounts, pair.models] })
 const servingOf = (ladders: readonly Ladder[], role: RoleId, fence: Fence): Ladder | null => ladders.find((one) => one.name === servingOfPairs(itemsOf(ladders), role, [], fence).accounts?.name) ?? null
 const routed = (decision: Decision): unknown => (decision.kind === "move" ? { kind: "move", to: decision.to, why: decision.why } : decision)
@@ -142,10 +142,10 @@ describe("fences", () => {
   const fence: Fence = { programs: [CLAUDE, PI], kinds: [{ program: PI, kinds: ["tag"] }], denyProviders: ["acme"] }
 
   test("refuse a program, a kind of credential and a denied provider, each saying why", () => {
-    expect(fenceRefuses({ ...ANYTHING, programs: [PI] }, first)).toBe("the program claude-code is outside its fence")
-    expect(fenceRefuses(fence, route(PI, { kind: "own" }, null))).toBe("pi on its own sign-in is outside its fence")
-    expect(fenceRefuses(fence, third)).toBe("the provider acme is outside its fence")
-    expect(fenceRefuses(fence, route(PI, tag("three"), "other/large"))).toBeNull()
+    expect(fenceRefuses({ ...ANYTHING, programs: [PI] }, first, String)).toBe("the program claude-code is outside its fence")
+    expect(fenceRefuses(fence, route(PI, { kind: "own" }, null), String)).toBe("pi on its own sign-in is outside its fence")
+    expect(fenceRefuses(fence, third, String)).toBe("the provider acme is outside its fence")
+    expect(fenceRefuses(fence, route(PI, tag("three"), "other/large"), String)).toBeNull()
   })
 
   test("no rung outside the fence is walked", () => {

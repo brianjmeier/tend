@@ -52,7 +52,7 @@ import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
 import { accountOf, freeAt as freeAtOn, markOf, sameAccount, stampOf, withMark, type Account, type CredentialSetup, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
-import { ANYTHING, crossingOfAccounts, decide as decideOn, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
+import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
 export * from "./ledger"
 export * from "./retry"
@@ -276,7 +276,7 @@ export const models = (options: ModelsOptions): Models => {
       const added: Added = { kind: credential.kind, name: named.id }
       if (!has({ program: picked.program, credential: added })) return refusal("invalid", `${picking}: ${missingAccountWords(shown, added)}.`)
     }
-    const fenced = fenceRefuses(fenceOf(role), pickedRoute(picked))
+    const fenced = fenceRefuses(fenceOf(role), pickedRoute(picked), (program) => words.program(garden, program))
     return fenced === null ? null : refusal("denied", `Picking ${shown} was refused: for ${words.role(role)}, ${fenced}.`)
   }
 
@@ -301,13 +301,13 @@ export const models = (options: ModelsOptions): Models => {
     const served = orderOf(walkOf(pair, ANYTHING, () => true), null)
     const servesNone = pair.accounts.cards.filter((card) => !served.some((route) => sameAccount(accountOf(route), card)))
     if (servesNone.length === 0) return `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: the role's fence refuses them. Change the map under Fallbacks, or the fence.`
-    const fenced = pair.accounts.cards.filter((card) => !servesNone.includes(card) || pair.models.cards.every((asked) => fenceRefuses(fence, { program: card.program, credential: card.credential, model: modelOfTarget(asked.target), effort: null }) !== null))
+    const fenced = pair.accounts.cards.filter((card) => !servesNone.includes(card) || pair.models.cards.every((asked) => fencedBy(fence, { program: card.program, credential: card.credential, model: modelOfTarget(asked.target), effort: null }) !== null))
     const names = uniqueOf(pair.models.cards.map((card) => targetWords(card.target)))
     const unlisted = uniqueOf(pair.models.cards.filter((card) => card.target.kind === "model" && nameOf(card.target.model) === null).map((card) => targetWords(card.target)))
     const asked = `${names.length === 1 ? `${names.join("")}, the model` : `any of ${allOf(names)}, the models`} the Models map ${pair.models.name} asks for${unlistedWords(unlisted, names.length)}`
     const ticked = servesNone.filter((card) => !fenced.includes(card))
     const certain = (card: AccountsMap["cards"][number], target: ModelTarget): boolean =>
-      here.some((one) => one.program === card.program && listsTarget(one, target)) && fenceRefuses(fence, { program: card.program, credential: card.credential, model: modelOfTarget(target), effort: null }) === null
+      here.some((one) => one.program === card.program && listsTarget(one, target)) && fencedBy(fence, { program: card.program, credential: card.credential, model: modelOfTarget(target), effort: null }) === null
     const tick = servesNone.flatMap((card) => pair.models.cards.filter((asked) => certain(card, asked.target)).map((asked) => ({ card, target: asked.target })))[0]
     const step = tick === undefined ? "Change which models a card serves, or the Models map, under Fallbacks" : `Tick ${targetWords(tick.target)} under "Models served…" on ${cardsWords([tick.card], (program) => words.program(garden, program))}, or change the Models map, under Fallbacks`
     if (fenced.length === 0) return `No card of the Accounts map ${map} serves ${asked}, so ${words.role(role)} cannot start. ${step}.`
@@ -400,7 +400,7 @@ export const models = (options: ModelsOptions): Models => {
     const all = maps(gardenOf(tendy)).filter(isAccounts)
     const found = all.find((ladder) => ladder.name === name) ?? null
     if (found === null) return refused({ kind: "unknown", closest: closest(name, all.map((ladder) => ladder.name)) }, `There is no Accounts map named ${name}.`)
-    const why = crossingOfAccounts(found, fenceOf(role))
+    const why = crossingOfAccounts(found, fenceOf(role), (program) => words.program(gardenOf(tendy), program))
     return why === null ? null : refused("denied", crossingWords({ role, ladder: name, why }))
   }
 
@@ -431,7 +431,7 @@ export const models = (options: ModelsOptions): Models => {
 
   const pinnable = (garden: TendyId, role: RoleId): readonly LadderName[] => {
     const fence = fenceOf(role)
-    return maps(garden).flatMap((map) => (map.kind === "accounts" && crossingOfAccounts(map, fence) === null ? [map.name] : []))
+    return maps(garden).flatMap((map) => (map.kind === "accounts" && !crossesFence(map, fence) ? [map.name] : []))
   }
 
   const startsOn = (garden: TendyId, role: RoleId): StartsOn => {
@@ -528,15 +528,15 @@ export const models = (options: ModelsOptions): Models => {
     return doneAll({ scheduled: credentialWords(scheduled.credential), program: scheduled.program })
   }
 
-  const crossingsOf = (ladder: FallbackItem): readonly Crossing[] => {
+  const crossingsOf = (garden: TendyId, ladder: FallbackItem): readonly Crossing[] => {
     if (ladder.kind !== "accounts" || ladder.applies.kind !== "roles") return []
     return ladder.applies.roles.flatMap((role) => {
-      const why = crossingOfAccounts(ladder, fenceOf(role))
+      const why = crossingOfAccounts(ladder, fenceOf(role), (program) => words.program(garden, program))
       return why === null ? [] : [{ role, ladder: ladder.name, why }]
     })
   }
 
-  const crossings = (garden: TendyId): readonly Crossing[] => maps(garden).flatMap(crossingsOf)
+  const crossings = (garden: TendyId): readonly Crossing[] => maps(garden).flatMap((ladder) => crossingsOf(garden, ladder))
 
   return {
     resolveSpawn,

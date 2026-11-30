@@ -5,7 +5,7 @@ export const REVIEWER_ROLE = RoleId.spelled("safety-reviewer")
 const REVIEWER_MAP = LadderName.spelled("safety-reviewer")
 
 const asMaps = (item: Json): readonly Json[] => {
-  const read = keptFallbacksOf(pickedCredential, samePicked)(item)
+  const read = keptFallbacksOf(pickedCredential, samePicked, String)(item)
   return read.kind === "decoded" ? (read.value.maps as unknown as readonly Json[]) : [item]
 }
 

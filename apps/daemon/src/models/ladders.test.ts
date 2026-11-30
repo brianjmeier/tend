@@ -26,7 +26,7 @@ const NOT_A_MAP = "fallback map 3 is not an Accounts map or a Models map: write 
 const without = (field: string): Json => Object.fromEntries(Object.entries(WHOLE).filter(([key]) => key !== field)) as Json
 
 const whyOf = (value: Json): string => {
-  const read = readLadders(value)
+  const read = readLadders(value, String)
   return read.kind === "refused" ? read.why : "read"
 }
 
@@ -36,7 +36,7 @@ const PAIR = [
 ]
 
 const named = (value: Json): unknown => {
-  const read = readLadders(value)
+  const read = readLadders(value, String)
   return read.kind === "read" ? read.maps.map((one) => `${one.kind} ${one.name}`) : read.why
 }
 
@@ -50,7 +50,7 @@ describe("a kept ladder", () => {
   })
 
   test("is refused when a rule is not chosen: the warning, the return, or where a refusal route goes after", () => {
-    const refusals = [without("onWarning"), without("returnOnReset"), { ...WHOLE, onRefusal: { ...RUNG, credential: null } }, { ...WHOLE, onWarning: "compact" }].map((one) => readLadders([one]).kind)
+    const refusals = [without("onWarning"), without("returnOnReset"), { ...WHOLE, onRefusal: { ...RUNG, credential: null } }, { ...WHOLE, onWarning: "compact" }].map((one) => readLadders([one], String).kind)
     expect(refusals).toEqual(["refused", "refused", "refused", "refused"])
   })
 })
@@ -99,7 +99,7 @@ describe("the maps as Settings writes them today", () => {
     const first = PAIR[0]!
     const accounts = { ...first, applies: { kind: "everything" }, cards: [...first.cards, { ...first.cards[0]!, id: "b", program: "pi", at: { x: 184, y: 160 } }], lines: [{ from: "a", on: "overloaded", to: "b" }] }
     const drawn = [accounts, { ...PAIR[1]!, applies: { kind: "everything" } }]
-    const read = readLadders(drawn)
+    const read = readLadders(drawn, String)
     if (read.kind === "refused") throw new Error(read.why)
     const walk = walkOf(pairIn(read.maps), ANYTHING, () => true)
     const refusal = { kind: "overloaded" } as const

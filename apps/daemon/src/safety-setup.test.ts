@@ -60,7 +60,7 @@ const openedOn = async (under: string): Promise<Daemon> => {
 const own = (program: string): Json => ({ program, credential: { kind: "own" }, model: null, effort: null })
 
 const asMaps = (ladder: Json): readonly Json[] => {
-  const read = keptFallbacksOf(pickedCredential, (a, b) => JSON.stringify(a) === JSON.stringify(b))(ladder)
+  const read = keptFallbacksOf(pickedCredential, (a, b) => JSON.stringify(a) === JSON.stringify(b), String)(ladder)
   if (read.kind === "refused") throw new Error(read.why)
   return read.value.maps as unknown as readonly Json[]
 }

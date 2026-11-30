@@ -223,7 +223,7 @@ export const programOffersOf = (machines: readonly MachineChoice[], reads: Reado
 const hasRung = (ladder: { readonly [key: string]: Json }): boolean => listOf(ladder["rungs"]).length > 0 || listOf(ladder["cards"]).length > 0
 
 const asMaps = (item: Json): readonly Json[] => {
-  const read = keptFallbacksOf(pickedCredential, samePicked)(item)
+  const read = keptFallbacksOf(pickedCredential, samePicked, String)(item)
   return read.kind === "decoded" ? read.value.maps : [item]
 }
 
