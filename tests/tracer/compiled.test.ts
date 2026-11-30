@@ -125,7 +125,7 @@ const ran = async (root: string): Promise<Seen> => {
     const before = await agentRows()
     await rpc("tendies.say", app, { tendy: gardener.id, words: "run `touch hooked`", id: "say-123", goes: "now", files: [] })
     const said = lastWords(await waits.until("the Gardener's answer", () => rowsOf(gardener.id), (seen) => seen.filter((row) => row.kind === "agent").length !== before))
-    const args = (await readFile(`${under}/work/${gardener.id}/args`, "utf8")).split("\n")
+    const args = (await readFile(`${under}/worktrees/${gardener.id}/args`, "utf8")).split("\n")
     const roles = ((await rpc("roles.list", app, {})).body as readonly RoleInfo[]).map((role) => role.id)
 
     await rpc("settings.write", app, { tendy: gardener.id, id: "gate.safety", path: [], value: "yolo" })

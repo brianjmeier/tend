@@ -119,7 +119,7 @@ const ran = async (root: string): Promise<Seen> => {
     const reviewer = (await linesOf(first)).find((tendy) => tendy.role === "safety-reviewer") ?? null
     if (reviewer === null) throw new Error(`no reviewer started; the Builder said: ${allowedSaid}`)
     await turn(first, home, "hello")
-    const peers = await first.asTendy(await readFile(`${under}/work/${home}/token`, "utf8"), "garden.peers", {})
+    const peers = await first.asTendy(await readFile(`${under}/worktrees/${home}/token`, "utf8"), "garden.peers", {})
     const reviewerRows = await rowsOf(first, reviewer.id)
     const restartExit = await stopped(first)
     const second = await daemonOn(under, program)
