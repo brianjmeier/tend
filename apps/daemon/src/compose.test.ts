@@ -5626,8 +5626,9 @@ export default defineToolkit({
       pair.holdCallBacksOut()
       const first = stopped(pair.home, "leave")
       await until(async () => pair.callBacksOutHeld(), (held) => held === 1)
+      const armed = pair.clock.armedFor(ASK_DEADLINE_MS)
       const second = stopped(pair.home, "leave")
-      await until(async () => pair.clock.armedFor(ASK_DEADLINE_MS), (armed) => armed === 2)
+      await until(async () => pair.clock.armedFor(ASK_DEADLINE_MS), (now) => now === armed + 1)
       pair.clock.leap(ASK_DEADLINE_MS)
       const left = [refusalOfBody(await second), refusalOfBody(await first)]
       const state = await homeState(pair.home, root)
