@@ -403,6 +403,27 @@ const PLANT = `(?:${PLANT_NAMES.join("|")})`
 
 const upcoming = (fake: FakeWorld): TendyId => TendyId.spelled(`t-id-${Number(fake.world.ids.mint().slice("id-".length)) + 1}`)
 
+describe("Home's step on the roster", () => {
+  test("a take that says it took Home with no payload is refused as unread: nothing is written, and its answer says no generation is held here, so the sender drops nothing", async () => {
+    const b = await rootless(fakeWorld(FAKE_START), OPEN)
+    const stepped = await b.roster.homeStep({ kind: "received", from: "devbox", message: { kind: "take", generation: 1 } }, TendyId.spelled("t-home"), null, () => [])
+    const kept = b.writer.doc().part(partKey(["roster", "home"]))
+    await b.stop()
+    expect<readonly unknown[]>([stepped, kept, b.roster.root()]).toEqual([{ kind: "refused", why: "unread", said: { kind: "none", seen: 0 } }, null, null])
+  })
+
+  test("a step about a Home that is not the one held here is refused as another, and its answer speaks of none held, never of the generation of the Home this machine runs", async () => {
+    const b = await bench(fakeWorld(FAKE_START))
+    const keys = () => []
+    await b.roster.homeStep({ kind: "press", to: "devbox" }, null, null, keys)
+    await b.roster.homeStep({ kind: "keep" }, null, null, keys)
+    const stepped = await b.roster.homeStep({ kind: "received", from: "devbox", message: { kind: "take", generation: 1 } }, TendyId.spelled("t-other"), null, keys)
+    const held = b.roster.homeHere()
+    await b.stop()
+    expect<readonly unknown[]>([stepped, held.kind === "holds" ? held.generation : null]).toEqual([{ kind: "refused", why: "another", said: { kind: "none", seen: 0 } }, 2])
+  })
+})
+
 describe("the roster", () => {
   test("a fresh, rootless roster opens with an empty index and no root; Home started by the person is its own parentless Gardener, kept, and the root", async () => {
     const b = await rootless(fakeWorld(FAKE_START), OPEN)
