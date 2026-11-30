@@ -11,8 +11,8 @@ import { Confirm } from "./kit/confirm"
 import { POPUP } from "./kit/menu"
 import { pressClass } from "./kit/primitives"
 import { SURFACE } from "./descriptions/parts/overlay/covering"
-import { browserScroll } from "./browser-window"
-import { bedWith, lengthsOf, MOVES, type Bed } from "../test-support/motion-bed"
+import { bedWith, curveOf, lengthsOf, MOVES, type Bed } from "../test-support/motion-bed"
+import { browserScroll, millisecondsOf } from "./browser-window"
 
 afterEach(cleanup)
 
@@ -100,5 +100,18 @@ describe("the glide's curve", () => {
     const moving = animated(bed)
     await browserScroll.glide(moving.element, { from: { x: 0, y: 0 }, to: { x: 248, y: -46 } })
     expect(moving.asked.map((one) => one.easing)).toEqual([bed.view.getComputedStyle(bed.root).getPropertyValue("--ease-in-out").trim()])
+  })
+})
+
+describe("transitions this branch does not name", () => {
+  const tailwind = readFileSync(Bun.resolveSync("tailwindcss/theme.css", import.meta.dir), "utf8")
+  const said = (token: string): string => new RegExp(`${token}:\\s*([^;]+);`).exec(tailwind)![1]!.trim()
+
+  test("keep the curve and the length they had before: Tailwind's own", () => {
+    const bed = bedWith("no-preference")
+    for (const kept of ["transition-colors", "transition-transform"]) {
+      const element = bed.drawn(kept)
+      expect([curveOf(element).replaceAll(" ", "").includes(said("--default-transition-timing-function").replaceAll(" ", "")), lengthsOf(element)]).toEqual([true, [millisecondsOf(said("--default-transition-duration"))]])
+    }
   })
 })
