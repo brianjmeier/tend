@@ -78,12 +78,12 @@ describe("a ladder read as an Accounts map and a Models map", () => {
     ]).toEqual([{ kind: "roles", roles: [builder] }, { kind: "everything" }, { kind: "roles", roles: [] }])
   })
 
-  test("that served roles and every other role reads as a map for those roles and a map for everything, named after it, and says so", () => {
+  test("that served roles and every other role reads as a map for those roles and a map for every other role, named in plain words after it, and says so", () => {
     const builder = RoleId.spelled("builder")
     const read = pairOfLadder(ladder([oak], { serves: [builder, REST] }), samePicked)
     expect([read.maps.map((one) => `${one.kind} ${one.name} ${one.applies.kind === "roles" ? one.applies.roles.join(",") : one.applies.kind}`), read.inexact]).toEqual([
-      ["accounts main builder", "models main builder", "accounts main-everything everything", "models main-everything everything"],
-      "the old fallback list main served the role builder and every other role, so it reads as the map main for builder and the map main-everything for everything else",
+      ["accounts main builder", "models main builder", "accounts main for every other role everything", "models main for every other role everything"],
+      "the old fallback list main served the role builder and every other role, so it reads as two maps: main, for builder, and main for every other role",
     ])
   })
 
