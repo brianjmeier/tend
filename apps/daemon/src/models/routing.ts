@@ -66,7 +66,7 @@ export const crossingOfAccounts = (accounts: AccountsMap, fence: Fence): string 
   const crossings = accounts.cards.flatMap((card) =>
     card.serves.flatMap((target) => {
       const why = fenceRefuses(fence, servedRoute(card, modelOfTarget(target), null))
-      return why === null ? [] : [`the card ${accountCardWords(card)}: ${why}`]
+      return why === null ? [] : [`the card ${accountCardWords(card, card.program)}: ${why}`]
     }),
   )
   return crossings[0] ?? null

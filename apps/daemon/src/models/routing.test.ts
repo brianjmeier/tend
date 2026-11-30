@@ -468,7 +468,7 @@ describe("one map across two machines", () => {
       { name: box, kind: "claude-code", machine: "box", executable: "/opt/claude", on: true },
       { name: piBox, kind: "pi", machine: "box", executable: "/opt/pi", on: true },
     ])
-    const runsOnBox = (card: AccountCard): boolean => chosenEntry(entries, { machine: machineOf("box"), words: (one) => one }, card.program).kind !== "elsewhere"
+    const runsOnBox = (card: AccountCard): boolean => chosenEntry(entries, { machine: machineOf("box"), words: (one) => one, called: (kind) => kind }, card.program).kind !== "elsewhere"
     const walked = machineWalk(mapWith([{ from: id("b2"), on: "any-refusal", to: id("b3") }, { from: id("m"), on: "any-refusal", to: id("b2") }, { from: id("b1"), on: "any-refusal", to: id("m") }]), runsOnBox)
     expect(walked.accounts.start).toEqual(id("b1"))
     expect(orderOf(walked, null)[0]).toEqual(routeOf("b1"))

@@ -42,7 +42,7 @@ const bench = async (setup: Setup) => {
   }
   let writer = await open()
   const make = (): Models =>
-    models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap((one) => ("rungs" in one ? itemsOf(one) : [one])), gardensAround: (garden) => [garden], gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, credentials: () => setup.credentials, listings: () => setup.listings, words: { here: () => "birchwood", role: (role) => `the role ${role}` } })
+    models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap((one) => ("rungs" in one ? itemsOf(one) : [one])), gardensAround: (garden) => [garden], gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, credentials: () => setup.credentials, listings: () => setup.listings, words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
   let current = make()
   return {
     fake,
@@ -135,7 +135,7 @@ describe("spawn resolution", () => {
       fenceOf: () => ANYTHING,
       credentials: () => setupOf(home("one"), tag("two")),
       listings: () => [],
-      words: { here: () => "birchwood", role: (role) => `the role ${role}` },
+      words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program },
     })
     expect([routeOf(choices.resolveSpawn(GARDEN, BUILDER, null)), routeOf(choices.resolveSpawn(other, BUILDER, null)), asked]).toEqual([first, second, [GARDEN, other]])
   })

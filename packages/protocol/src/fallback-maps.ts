@@ -319,20 +319,20 @@ const shapeRefusal = (map: Shaped): string | null => {
   return null
 }
 
-export const accountCardWords = (card: { readonly program: ProgramName; readonly credential: PickedCredential }): string => `${card.program} · ${credentialWords(card.credential)}`
+export const accountCardWords = (card: { readonly program: ProgramName; readonly credential: PickedCredential }, shown: string): string => `${shown} · ${credentialWords(card.credential)}`
 
 const modelCardWords = (card: ModelCard): string => `${card.target.kind === "default" ? "the program's default" : card.target.model} · ${card.effort ?? "default effort"}`
 
 const accountsRefusal =
   <C extends PickedCredential>(same: SameRoute<C>) =>
   (map: AccountsMap<C>): string | null => {
-    const shape = shapeRefusal({ ...map, cards: map.cards.map((card) => ({ id: card.id, words: accountCardWords(card) })) })
+    const shape = shapeRefusal({ ...map, cards: map.cards.map((card) => ({ id: card.id, words: accountCardWords(card, card.program) })) })
     if (shape !== null) return shape
     const route = (card: AccountCard<C>): RouteOf<C> => ({ program: card.program, credential: card.credential, model: null, effort: null })
     for (const [at, card] of map.cards.entries()) {
       const other = map.cards.slice(0, at).find((one) => same(route(one), route(card)))
-      if (other !== undefined) return `the Accounts map ${map.name} has two cards on ${accountCardWords(card)}`
-      if (card.serves.length === 0) return `the card ${accountCardWords(card)} of the Accounts map ${map.name} serves no model: tick at least one`
+      if (other !== undefined) return `the Accounts map ${map.name} has two cards on ${accountCardWords(card, card.program)}`
+      if (card.serves.length === 0) return `the card ${accountCardWords(card, card.program)} of the Accounts map ${map.name} serves no model: tick at least one`
     }
     return null
   }

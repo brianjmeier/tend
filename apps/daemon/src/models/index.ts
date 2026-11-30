@@ -74,7 +74,7 @@ export type ModelsOptions = {
   readonly words: ModelWords
 }
 
-export type ModelWords = { readonly here: () => string; readonly role: (role: RoleId) => string }
+export type ModelWords = { readonly here: () => string; readonly role: (role: RoleId) => string; readonly program: (garden: TendyId, program: ProgramName) => string }
 
 export type Usable = { readonly kind: "here" } | { readonly kind: "elsewhere"; readonly why: string } | { readonly kind: "refused"; readonly why: string }
 
@@ -101,7 +101,7 @@ export const pickedRoute = (picked: Picked): Route => ({ program: picked.program
 
 export type Added = Exclude<Credential, { readonly kind: "own" }>
 
-export const missingAccountWords = (program: ProgramName, credential: Added): string =>
+export const missingAccountWords = (program: string, credential: Added): string =>
   `this machine has no ${program} ${CREDENTIAL_WORDS[credential.kind]} named ${credential.name}: add it under Accounts in this machine's settings`
 
 export type Models = {
@@ -210,7 +210,7 @@ const heldKey = (garden: TendyId, role: RoleId): string => `${garden}\n${role}`
 
 const allOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`)
 
-const cardsWords = (cards: readonly AccountsMap["cards"][number][]): string => `${cards.length === 1 ? "the card" : "the cards"} ${allOf(cards.map(accountCardWords))}`
+const cardsWords = (cards: readonly AccountsMap["cards"][number][], shown: (program: ProgramName) => string): string => `${cards.length === 1 ? "the card" : "the cards"} ${allOf(cards.map((card) => accountCardWords(card, shown(card.program))))}`
 
 const unlistedWords = (unlisted: readonly string[], asked: number): string => {
   if (unlisted.length === 0) return ""
@@ -263,20 +263,21 @@ export const models = (options: ModelsOptions): Models => {
   }
 
   const pickRefusal = (garden: TendyId, role: RoleId, picked: Picked): Refusal | null => {
+    const shown = words.program(garden, picked.program)
     const use = usable(garden, picked.program)
-    if (use.kind !== "here") return refusal("invalid", `Picking ${picked.program} was refused: ${use.why}.`)
+    if (use.kind !== "here") return refusal("invalid", `Picking ${shown} was refused: ${use.why}.`)
     const unfit = toolsRefusal(garden, role, picked.program)
-    if (unfit !== null) return refusal("invalid", `Picking ${picked.program} was refused: ${unfit}.`)
+    if (unfit !== null) return refusal("invalid", `Picking ${shown} was refused: ${unfit}.`)
     const credential = picked.credential
     if (credential.kind !== "own") {
       const named = CredentialName.parse(credential.name)
-      const picking = `Picking ${picked.program} with the ${CREDENTIAL_WORDS[credential.kind]} ${credential.name} was refused`
+      const picking = `Picking ${shown} with the ${CREDENTIAL_WORDS[credential.kind]} ${credential.name} was refused`
       if (named.kind === "refused") return refusal("invalid", `${picking}: ${idRefusalWords(named.refusal)}.`)
       const added: Added = { kind: credential.kind, name: named.id }
-      if (!has({ program: picked.program, credential: added })) return refusal("invalid", `${picking}: ${missingAccountWords(picked.program, added)}.`)
+      if (!has({ program: picked.program, credential: added })) return refusal("invalid", `${picking}: ${missingAccountWords(shown, added)}.`)
     }
     const fenced = fenceRefuses(fenceOf(role), pickedRoute(picked))
-    return fenced === null ? null : refusal("denied", `Picking ${picked.program} was refused: for ${words.role(role)}, ${fenced}.`)
+    return fenced === null ? null : refusal("denied", `Picking ${shown} was refused: for ${words.role(role)}, ${fenced}.`)
   }
 
   const accountsNamed = (garden: TendyId, name: LadderName): AccountsMap | null => maps(garden).filter(isAccounts).find((one) => one.name === name) ?? null
@@ -308,9 +309,9 @@ export const models = (options: ModelsOptions): Models => {
     const certain = (card: AccountsMap["cards"][number], target: ModelTarget): boolean =>
       here.some((one) => one.program === card.program && listsTarget(one, target)) && fenceRefuses(fence, { program: card.program, credential: card.credential, model: modelOfTarget(target), effort: null }) === null
     const tick = servesNone.flatMap((card) => pair.models.cards.filter((asked) => certain(card, asked.target)).map((asked) => ({ card, target: asked.target })))[0]
-    const step = tick === undefined ? "Change which models a card serves, or the Models map, under Fallbacks" : `Tick ${targetWords(tick.target)} under "Models served…" on ${cardsWords([tick.card])}, or change the Models map, under Fallbacks`
+    const step = tick === undefined ? "Change which models a card serves, or the Models map, under Fallbacks" : `Tick ${targetWords(tick.target)} under "Models served…" on ${cardsWords([tick.card], (program) => words.program(garden, program))}, or change the Models map, under Fallbacks`
     if (fenced.length === 0) return `No card of the Accounts map ${map} serves ${asked}, so ${words.role(role)} cannot start. ${step}.`
-    const facts = `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: ${cardsWords(servesNone)} ${servesNone.length === 1 ? "does" : "do"} not serve ${asked}, and the role's fence refuses ${cardsWords(fenced)}.`
+    const facts = `Every card of the Accounts map ${map} is refused on this machine for ${words.role(role)}: ${cardsWords(servesNone, (program) => words.program(garden, program))} ${servesNone.length === 1 ? "does" : "do"} not serve ${asked}, and the role's fence refuses ${cardsWords(fenced, (program) => words.program(garden, program))}.`
     return `${facts} ${fenceStep(step, ticked.length, fenced.filter((card) => !servesNone.includes(card)).length)}`
   }
 
@@ -346,10 +347,10 @@ export const models = (options: ModelsOptions): Models => {
     if (start.kind === "none") return { kind: "refused", refusal: refusal("invalid", start.why) }
     const first = start.route
     const use = usable(garden, first.program)
-    if (use.kind !== "here") return { kind: "refused", refusal: refusal("invalid", `The Accounts map ${start.map} starts ${words.role(role)} on ${first.program}, and ${use.why}.`) }
+    if (use.kind !== "here") return { kind: "refused", refusal: refusal("invalid", `The Accounts map ${start.map} starts ${words.role(role)} on ${words.program(garden, first.program)}, and ${use.why}.`) }
     const credential = first.credential
     if (credential.kind !== "own" && !has(accountOf(first))) {
-      return { kind: "refused", refusal: refusal("invalid", `The Accounts map ${start.map} starts ${words.role(role)} on ${first.program} with the ${CREDENTIAL_WORDS[credential.kind]} ${credential.name}, and ${missingAccountWords(first.program, credential)}, or change the card.`) }
+      return { kind: "refused", refusal: refusal("invalid", `The Accounts map ${start.map} starts ${words.role(role)} on ${words.program(garden, first.program)} with the ${CREDENTIAL_WORDS[credential.kind]} ${credential.name}, and ${missingAccountWords(words.program(garden, first.program), credential)}, or change the card.`) }
     }
     return { kind: "route", route: first }
   }
@@ -487,11 +488,11 @@ export const models = (options: ModelsOptions): Models => {
     const until: Until = found.until === null ? { kind: "checking" } : { kind: "at", at: found.until }
     return {
       kind: "spent",
-      account: heard.account.credential.kind === "own" ? heard.account.program : heard.account.credential.name,
+      account: heard.account.credential.kind === "own" ? words.program(gardenOf(tendy), heard.account.program) : heard.account.credential.name,
       limit: limitKindWords(window, reason),
       frees: found.until,
       reason,
-      then: sameAccount(heard.account, accountOf(on)) ? { kind: "held", until } : { kind: "moved", to: modelChoiceWords({ program: on.program, model: on.model }) },
+      then: sameAccount(heard.account, accountOf(on)) ? { kind: "held", until } : { kind: "moved", to: modelChoiceWords({ program: on.program, model: on.model }, words.program(gardenOf(tendy), on.program)) },
     }
   }
 

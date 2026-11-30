@@ -88,8 +88,9 @@ export type Here = { readonly machine: MachineId; readonly words: (machine: Mach
 export const chosenEntry = (entries: readonly ProgramEntry[], here: Here, name: ProgramName): Chosen => {
   const entry = entries.find((one) => one.name === name) ?? null
   if (entry === null) return { kind: "refused", why: `the program ${name} is not listed: list it under Programs in the garden's settings` }
-  if (entry.machine !== here.machine) return { kind: "elsewhere", why: `the program ${name} is listed for ${here.words(entry.machine)}, not for ${here.words(here.machine)}, where this Tendy runs` }
-  if (!entry.on) return { kind: "refused", why: `the program ${name} is turned off: turn it on under Programs in the garden's settings` }
+  const shown = shownNameOf(entries, here.called)(name)
+  if (entry.machine !== here.machine) return { kind: "elsewhere", why: `${shown} is listed for ${here.words(entry.machine)}, not for ${here.words(here.machine)}, where this Tendy runs` }
+  if (!entry.on) return { kind: "refused", why: `${shown} is turned off: turn it on under Programs in the garden's settings` }
   return { kind: "chosen", entry }
 }
 

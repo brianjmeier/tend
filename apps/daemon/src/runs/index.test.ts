@@ -344,8 +344,8 @@ describe("runs", () => {
     const refused = await Promise.all(["pi", "resting", "devbox-pi"].map((name) => kept.launch({ tendy: BUILDER, who: { name: "Fern", role: "builder", stands: { kind: "home" }, tools: ["files.give"], skills: [] }, worktree: null, skills: [], brief: "", route: on(name), home: on(name), resume: null, history: "new" })))
     expect(refused).toEqual([
       { kind: "refused", why: "the program pi is not listed: list it under Programs in the garden's settings" },
-      { kind: "refused", why: "the program resting is turned off: turn it on under Programs in the garden's settings" },
-      { kind: "refused", why: "the program devbox-pi is listed for devbox, not for local, where this Tendy runs" },
+      { kind: "refused", why: "resting is turned off: turn it on under Programs in the garden's settings" },
+      { kind: "refused", why: "Pi is listed for devbox, not for local, where this Tendy runs" },
     ])
     expect([program.launches().length, off.launches().length, far.launches().length]).toEqual([0, 0, 0])
     await runtime.dispose()
@@ -389,7 +389,7 @@ describe("runs", () => {
     listed = [{ ...fakeEntry(program, HERE), on: false }]
     const turnedOff = await kept.replace(BUILDER, TWO, CONVERSATION_HANDED)
     expect([turnedOff, kept.live(BUILDER), program.launches().length, owed]).toEqual([
-      { kind: "refused", why: "the program stand-in is turned off: turn it on under Programs in the garden's settings" },
+      { kind: "refused", why: "Claude Code is turned off: turn it on under Programs in the garden's settings" },
       before,
       1,
       [],

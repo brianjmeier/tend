@@ -324,9 +324,12 @@ const credentialWords = (credential: Route["credential"]): string => {
 
 export type RouteNames = { readonly program: (program: ProgramName) => string; readonly model: (program: ProgramName, model: ModelId) => string }
 
-export const routeNamesOf = (shown: (program: ProgramName) => string, kept: (program: ProgramName) => KeptModels | null): RouteNames => ({ program: (program) => String(program), model: (_program, model) => String(model) })
+export const routeNamesOf = (shown: (program: ProgramName) => string, kept: (program: ProgramName) => KeptModels | null): RouteNames => ({
+  program: shown,
+  model: (program, model) => kept(program)?.listed?.models.find((offer) => offer.id === model)?.name ?? String(model),
+})
 
-export const routeWords = (route: Route, names: RouteNames): string => `${route.program} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${route.model})`}`
+export const routeWords = (route: Route, names: RouteNames): string => `${names.program(route.program)} on ${credentialWords(route.credential)}${route.model === null ? "" : ` (${names.model(route.program, route.model)})`}`
 
 const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, callOf, life, owner, heldAt, tell, touched, appended, grew, launch, end, report, names }: Parts): Owned => {
   const { clock, files } = world

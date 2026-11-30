@@ -33,7 +33,7 @@ describe("where a model choice landed", () => {
 
   test("a choice that names no model is the program's own choice, in its words and in the record; no model name stands in for it", () => {
     const own = choice("pi", null)
-    expect([PROGRAMS_OWN_CHOICE, modelChoiceWords(own)]).toEqual(["the program's own choice", "pi (the program's own choice)"])
+    expect([PROGRAMS_OWN_CHOICE, modelChoiceWords(own, "Pi")]).toEqual(["the program's own choice", "Pi (the program's own choice)"])
     const moved: Landing = { requested: choice("claude-code", null), landed: own, reason: "rateLimited", until: { kind: "checking" } }
     expect(landingWords(moved, NOW, "UTC")).toBe("on pi (the program's own choice) because claude-code (the program's own choice) is rate limited, checking until it answers")
     expect(decodeWith(landing, moved)).toEqual({ kind: "decoded", value: moved })

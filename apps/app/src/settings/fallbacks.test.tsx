@@ -346,7 +346,7 @@ describe("an account card", () => {
 
 describe("an Accounts map on two machines", () => {
   const read = (entries: readonly PickEntry[]) => ({ kind: "read", pickable: { entries, ladders: [] } }) as const
-  const CX: PickEntry = { name: ProgramName.spelled("cx"), kind: "codex", on: true, models: { listed: { models: [OAK], at: CHECKED }, failed: null }, accounts: [] }
+  const CX: PickEntry = { name: ProgramName.spelled("cx"), kind: "codex", shown: "Codex", on: true, models: { listed: { models: [OAK], at: CHECKED }, failed: null }, accounts: [] }
   const TWO: MapOffers = { ...OFFERS, picks: new Map([["local", read([CLAUDE])], ["box", read([PI])], ["spare", read([CX])]]), machines: [{ value: "local", label: "Home's machine" }, { value: "box", label: "box" }, { value: "spare", label: "spare" }] }
   const hostedOnTwo = async (maps: readonly KeptMap[]) => {
     const writes: Writes = []

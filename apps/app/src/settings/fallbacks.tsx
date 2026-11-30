@@ -6,7 +6,7 @@ import { cx, Icon } from "../kit/icons"
 import type { Measure } from "../kit/measure"
 import type { MenuEntry } from "../kit/menu"
 import { IconButton, Press, pressClass, TYPED } from "../kit/primitives"
-import { kindIn, ProgramMark } from "../kit/program-mark"
+import { kindIn, ProgramMark, shownIn } from "../kit/program-mark"
 import type { Notice } from "../kit/refusal"
 import { OPENS_ON_ROUTE, RoutePicker, type PickerHost, type Picks } from "../kit/route-picker"
 import { Segmented } from "../kit/segmented"
@@ -136,14 +136,14 @@ function StartsHere() {
 }
 
 function AccountFace({ card, starts, seen, models }: { readonly card: ShownAccount; readonly starts: boolean; readonly seen: Seen; readonly models: ShownModels | null }) {
-  const unlisted = seen.picks.kind === "read" && !seen.entries.some((one) => one.name === card.program) ? [`${card.program} is not listed under Programs for this garden`] : []
+  const unlisted = seen.picks.kind === "read" && !seen.entries.some((one) => one.name === card.program) ? [`${shownIn(seen.entries, card.program)} is not listed under Programs for this garden`] : []
   const missing = missingAccounts(card.program, card.credential, seen.held, seen.machines)
   const runs = runsOf(card, models, seen.entries)
   return (
     <span className="flex min-w-0 flex-col items-start gap-0.5 text-left">
       <span className="flex w-full items-center gap-1 pr-3 text-ui font-medium text-ink">
         <ProgramMark kind={kindIn(seen.entries, card.program)} size={14} />
-        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{card.program}</span>
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{shownIn(seen.entries, card.program)}</span>
       </span>
       {starts ? <StartsHere /> : null}
       <span className="text-meta text-muted [overflow-wrap:anywhere]">{credentialWords(card.credential)}</span>
@@ -275,9 +275,9 @@ function AccountButtons({ seen, taken, onChoose }: { readonly seen: Seen; readon
     <>
       {accountChoices(seen.entries).filter((choice) => !taken.some((one) => sameChoice(one, choice))).map((choice) => {
         return (
-          <button key={accountCardWords(choice)} type="button" aria-label={accountCardWords(choice)} className={pressedClass(false)} onClick={() => onChoose(choice)}>
+          <button key={accountCardWords(choice, choice.program)} type="button" aria-label={accountCardWords(choice, shownIn(seen.entries, choice.program))} className={pressedClass(false)} onClick={() => onChoose(choice)}>
             <ProgramMark kind={kindIn(seen.entries, choice.program)} size={12} />
-            {choice.program}
+            {shownIn(seen.entries, choice.program)}
             <span className="text-muted">{credentialWords(choice.credential)}</span>
           </button>
         )
@@ -318,7 +318,7 @@ function ServedPanel({ card, seen, picker, onServe, onDone, onEscape }: { readon
     seen.entries.find((one) => one.name === card.program),
     card.program,
   )
-  const words = accountCardWords(card)
+  const words = accountCardWords(card, shownIn(seen.entries, card.program))
   const chooser = picking ? (
     <ModelPicker
       title={`A model ${words} serves`}
@@ -639,7 +639,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   }
   const entries = seen.entries
   const models = seen.modelsFor(map.applies)
-  const cardWords = new Map<CardId, string>(map.kind === "accounts" ? map.cards.map((card) => [card.id, accountCardWords(card)]) : map.cards.map((card) => [card.id, modelCardWords(card, entries)]))
+  const cardWords = new Map<CardId, string>(map.kind === "accounts" ? map.cards.map((card) => [card.id, accountCardWords(card, shownIn(entries, card.program))]) : map.cards.map((card) => [card.id, modelCardWords(card, entries)]))
   const words = (id: CardId): string => cardWords.get(id) ?? id
   const offered = (from: CardId): readonly Condition[] => {
     if (map.kind === "models") return ["security-blocker"]
