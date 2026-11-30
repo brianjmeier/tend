@@ -1632,7 +1632,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
 
   const stateOf = async (daemon: Daemon, tendy: TendyId): Promise<string> => ((await rpc(daemon, "tendies.state", daemon.app, { tendy })).body as { kind: string }).kind
 
-  test("tendies.hosting names a Builder's role, its live run, its pin, the ladders its role may take and the model and effort of the route it is on now; Home never launched has no run and no model", async () => {
+  test("tendies.hosting names a Builder's role, its live run, its pin, the ladders its role may take and the model and effort of the route it is on now; Home never launched has no run and lists the route its first turn takes", async () => {
     const daemon = await onModels(modeled)
     const tendy = await startBuilder(daemon)
     const started = await rpc(daemon, "tendies.hosting", daemon.app, { tendy })
@@ -1650,7 +1650,7 @@ describe("the composed daemon serves what a Tendy's conversation asks of it", ()
       status: 200,
       body: { displayName: name, alive: true, role: "builder", pinned: { kind: "ladder", ladder: "agents" }, ladders: ["agents"], worktree: false, runsOn: { program: "stand-in", model: "opus-x", effort: "high" }, programs: [{ name: "stand-in", kind: "claude-code" }, { name: "stand-in-devbox", kind: "claude-code" }], can: { steer: false, compact: false }, commands: [], widgets: [], interrupted: false, facts: [], limit: { kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + 60_000), reason: null, then: { kind: "moved", to: "stand-in opus-x" } } },
     })
-    expect(home.body).toMatchObject({ displayName: "Tendy", role: GARDENER, alive: false, runsOn: null, programs: [{ name: "stand-in", kind: "claude-code" }, { name: "stand-in-devbox", kind: "claude-code" }] })
+    expect(home.body).toMatchObject({ displayName: "Tendy", role: GARDENER, alive: false, runsOn: { program: "stand-in", model: null, effort: null }, programs: [{ name: "stand-in", kind: "claude-code" }, { name: "stand-in-devbox", kind: "claude-code" }] })
   })
 
   test("tendies.hosting lists the garden's programs by name and kind as its programs setting keeps them now, for each of the four adapters", async () => {
