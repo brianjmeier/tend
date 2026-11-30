@@ -1,3 +1,5 @@
+import { LIGHTS } from "./lights"
+
 export type ScreenKind = "phone" | "tablet" | "desktop"
 
 export type Layout = "panes" | "one" | "beside"
@@ -48,18 +50,26 @@ const screenOf = ({ width, touch }: Measured): Screen => {
 
 const keyboardUp = (measured: Measured): boolean => measured.touch && measured.seen.height < measured.height - KEYBOARD_LEAST
 
-type Marked = { readonly kind: ScreenKind; readonly height: string | null; readonly top: string | null; readonly bottom: string | null }
+type Room = { readonly across: string | null; readonly down: string | null }
 
-const UNMARKED: Marked = { kind: "desktop", height: null, top: null, bottom: null }
+type Marked = Room & { readonly kind: ScreenKind; readonly height: string | null; readonly top: string | null; readonly bottom: string | null }
+
+const NO_ROOM: Room = { across: null, down: null }
+
+const UNMARKED: Marked = { kind: "desktop", height: null, top: null, bottom: null, ...NO_ROOM }
 
 const SPACE = [
   ["--screen-height", "height"],
   ["--screen-top", "top"],
   ["--screen-bottom", "bottom"],
+  ["--lights-across", "across"],
+  ["--lights-down", "down"],
 ] as const
 
+const roomOf = (lights: LightsSeen): Room => (lights.kind === "none" ? NO_ROOM : { across: `${LIGHTS.clear / lights.zoom}px`, down: `${(LIGHTS.middle * 2) / lights.zoom}px` })
+
 const markOf = (screen: Screen, measured: Measured, keyboard: boolean): Marked =>
-  screen.kind === "desktop" ? UNMARKED : { kind: screen.kind, height: `${measured.seen.height}px`, top: `${measured.seen.top}px`, bottom: keyboard ? "0px" : null }
+  screen.kind === "desktop" ? { ...UNMARKED, ...roomOf(measured.lights) } : { kind: screen.kind, height: `${measured.seen.height}px`, top: `${measured.seen.top}px`, bottom: keyboard ? "0px" : null, ...roomOf(measured.lights) }
 
 const written = (root: HTMLElement, was: Marked, now: Marked): Marked => {
   if (was.kind !== now.kind && was.kind !== "desktop") delete root.dataset[was.kind]

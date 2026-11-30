@@ -42,8 +42,8 @@ import { updatesPortOf } from "./updates/updates"
 import { keptOverlay, overlayKept, overlayShellOf, type OverlaySwitch } from "./overlay/switch"
 import { OverlayApp } from "./overlay/overlay-app"
 import { browserScroll as scroll, browserVisibility as visibility } from "./browser-window"
-import { screensOf } from "./screen/screen"
-import { browserScreen } from "./browser-screen"
+import { screensOf, type Screens } from "./screen/screen"
+import { browserScreenUnder } from "./browser-screen"
 import type { Leaves } from "./transcript/tail-loader"
 import type { ViewerClock } from "./transcript/turn-time"
 
@@ -60,7 +60,7 @@ const every: Every = (ms, act) => {
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
 
-const screens = screensOf(browserScreen, document.documentElement)
+const screensUnder = (lit: boolean): Screens => screensOf(browserScreenUnder(lit), document.documentElement)
 
 const leaves: Leaves = { random: () => Math.random(), still: () => reducedMotion.matches }
 
@@ -140,7 +140,7 @@ const paintedOn = {
 
 const openingFor = (windows: BoardWindows): Opening => ownWindowOpening(window.location.search, { keptAt, windows, reload: () => window.location.reload() })
 
-const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, updates: UpdatesPort | null, overlay: OverlaySwitch | null, reach: GardenReach) => (
+const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, updates: UpdatesPort | null, overlay: OverlaySwitch | null, reach: GardenReach, screens: Screens) => (
   <GardenApp
     stashes={stashes}
     stored={storedOf(bindings.client)}
@@ -183,7 +183,7 @@ const startWindow = async (shell: Shell | null, reach: GardenReach): Promise<voi
   const updates = commands === null || !main ? null : updatesPortOf(commands)
   const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...paintedOn })
   const overlay = shell === null || !main ? null : await keptOverlay({ ...overlayKept(bindings.client.call), ...overlayShellOf(shell), onShown: (shown) => void shownIn(window, WINDOW_SHOWN)(shown) })
-  drawn(garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, updates, overlay, reach))
+  drawn(garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, updates, overlay, reach, screensUnder(shell !== null)))
 }
 
 const startOverlay = async (shell: Shell): Promise<void> => {
@@ -201,6 +201,7 @@ const startPhone = async (links: Links): Promise<void> => {
   const { appearance: followed } = phoneWordsFor(named.device)
   const appearance = await keptAppearance({ read: async () => null, write: async () => followed, ...paintedOn })
   const opening = openingFor(browserWindows)
+  const screens = screensUnder(false)
   drawn(
     <PhoneApp
       keep={storageKeep(window.localStorage, PAIRING_KEY)}
@@ -210,7 +211,7 @@ const startPhone = async (links: Links): Promise<void> => {
       links={links}
       clock={clock}
       every={every}
-      garden={(client, reach) => garden(browserBindings(client), opening, appearance, null, null, reach)}
+      garden={(client, reach) => garden(browserBindings(client), opening, appearance, null, null, reach, screens)}
     />,
   )
 }

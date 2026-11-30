@@ -18,6 +18,10 @@ const SHEET = "@max-[720px]/shell:absolute @max-[720px]/shell:inset-y-0 @max-[72
 
 const NAV_AT: Readonly<Record<Side, string>> = { "by width": "@max-[720px]/shell:hidden", turned: cx("hidden @max-[720px]/shell:flex", SHEET) }
 
+const UNDER_THE_GLIDE = "absolute inset-y-0 left-0"
+
+const HEAD_ROOM = "min-h-[max(var(--spacing-head),var(--lights-down,0px))] ps-[max(0px,calc(var(--lights-across,0px)-var(--spacing-side-in)))]"
+
 const FOLDED_AT: Readonly<Record<Side, string>> = { "by width": "hidden @max-[720px]/shell:flex", turned: "@max-[720px]/shell:hidden" }
 
 const isA =
@@ -39,37 +43,37 @@ const goes = (event: MouseEvent<HTMLElement>): boolean => {
 }
 
 export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
-  const { side: shown, turnSide, restSide: away } = useFrame()
+  const { side: shown, gliding, turnSide, restSide } = useFrame()
   const unfold = useShellUnfold()
   const folded = useRef<HTMLDivElement | null>(null)
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (shown !== "turned" || event.key !== "Escape") return
     event.preventDefault()
-    away()
+    restSide("keys")
     folded.current?.querySelector("button")?.focus()
   }
   const press = (
     <div ref={folded} data-side-folded="" className={cx("flex min-w-0 flex-wrap items-center gap-1.5", unfold === null && "flex-none p-2", FOLDED_AT[shown])}>
-      <PressButton look="ghost" glyph="tree" word={props.name} onPress={turnSide} />
+      <PressButton look="ghost" glyph="tree" word={props.name} onPress={() => turnSide("press")} />
       {unfold === null ? null : <span className="flex">{held(props.children.filter(isJump))}</span>}
     </div>
   )
   return (
     <div data-side={shown} className="flex min-h-0 min-w-0 max-w-full flex-none">
       {unfold === null ? press : createPortal(press, unfold)}
-      {shown === "turned" ? <div data-side-dim="" aria-hidden="true" className="absolute inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block" onClick={away} /> : null}
+      {shown === "turned" ? <div data-side-dim="" aria-hidden="true" className="absolute inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block" onClick={() => restSide("press")} /> : null}
       <nav
         aria-label={props.name}
-        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-2.5 pr-2", "text-ink", NAV_AT[shown])}
+        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in pr-2", "text-ink", gliding && shown === "turned" ? UNDER_THE_GLIDE : NAV_AT[shown])}
         onKeyDown={onKeyDown}
         onClick={(event) => {
-          if (shown === "turned" && goes(event)) away()
+          if (shown === "turned" && goes(event)) restSide("press")
         }}
       >
-        <div data-side-head="" className="flex h-[46px] min-w-0 flex-none items-center justify-between gap-2">
+        <div data-side-head="" data-tauri-drag-region="deep" className={cx("flex min-w-0 flex-none items-center justify-between gap-2", HEAD_ROOM)}>
           <div className="min-w-0">{held(props.children.filter(isMark))}</div>
           <div data-side-hide="" className="flex flex-none">
-            <PressButton look="ghost" glyph="tree" word={HIDE} onPress={turnSide} />
+            <PressButton look="ghost" glyph="tree" word={HIDE} onPress={() => turnSide("press")} />
           </div>
         </div>
         {props.children.some(isJump) ? <div data-side-jump="" className="flex min-w-0 flex-none flex-col">{held(props.children.filter(isJump))}</div> : null}

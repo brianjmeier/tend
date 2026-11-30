@@ -530,7 +530,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (order.kind === "talk") return foot === null ? undefined : talkTo(foot)
     if (order.kind === "start") return startFrom(order.noGarden)
     if (order.kind === "kit") return tabs.open({ kind: "kit" })
-    if (order.kind === "sidebar") return frameState.turnSide()
+    if (order.kind === "sidebar") return frameState.turnSide("keys")
     if (order.kind === "move") return moveFrom(target, order.direction)
     if (order.kind === "open") return openStop(target, frameActs)
     if (order.kind === "along") return alongFrom(target, frameActs)

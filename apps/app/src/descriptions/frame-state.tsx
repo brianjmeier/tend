@@ -7,10 +7,15 @@ export type FrameActs = {
   readonly ties: WeakMap<Element, () => void>
 }
 
+export type Turn = "press" | "keys" | "width"
+
 export type FrameState = {
   readonly side: Side
-  readonly turnSide: () => void
-  readonly restSide: () => void
+  readonly by: Turn
+  readonly gliding: boolean
+  readonly turnSide: (by: Turn) => void
+  readonly restSide: (by: Turn) => void
+  readonly glides: (gliding: boolean) => void
 }
 
 const Held = createContext<FrameState | null>(null)
@@ -29,9 +34,24 @@ const useHeldActs = (): FrameActs => {
   return held
 }
 
+type Turned = { readonly side: Side; readonly by: Turn }
+
+const turned = (side: Side): Side => (side === "by width" ? "turned" : "by width")
+
 export const useFrameState = (): FrameState => {
-  const [side, setSide] = useState<Side>("by width")
-  return useMemo(() => ({ side, turnSide: () => setSide((was) => (was === "by width" ? "turned" : "by width")), restSide: () => setSide("by width") }), [side])
+  const [{ side, by }, setTurned] = useState<Turned>({ side: "by width", by: "width" })
+  const [gliding, glides] = useState(false)
+  return useMemo(
+    () => ({
+      side,
+      by,
+      gliding,
+      turnSide: (how: Turn) => setTurned((was) => ({ side: turned(was.side), by: how })),
+      restSide: (how: Turn) => setTurned({ side: "by width", by: how }),
+      glides,
+    }),
+    [side, by, gliding],
+  )
 }
 
 export function FrameStateIn({ state, children }: { readonly state: FrameState; readonly children: ReactNode }) {

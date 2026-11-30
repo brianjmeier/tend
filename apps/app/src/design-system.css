@@ -21,8 +21,15 @@
   src: url("/fonts/geist-latin.woff2") format("woff2");
 }
 
+@theme static {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --duration-glide: 200ms;
+}
+
 @theme {
   --spacing: 4px;
+  --spacing-head: 46px;
+  --spacing-side-in: calc(var(--spacing) * 2.5);
 
   --text-pane-title: 14.5px;
   --text-prose: 14.5px;
@@ -459,6 +466,11 @@
   @media (prefers-reduced-motion: reduce) {
     :root {
       --animate-working: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --duration-glide: 0ms;
     }
   }
   [data-ground="chrome"] {

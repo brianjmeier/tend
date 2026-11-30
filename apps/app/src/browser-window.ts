@@ -67,7 +67,18 @@ export const browserScroll: Scroll = {
     if (scroller !== null) observer.observe(scroller)
     return () => observer.disconnect()
   },
-  glide: async () => {},
+  glide: (element, from) => {
+    const style = getComputedStyle(element)
+    const duration = parseFloat(style.getPropertyValue("--duration-glide"))
+    if (!(duration > 0)) return Promise.resolve()
+    const now = new DOMMatrixReadOnly(style.transform === "none" ? undefined : style.transform)
+    element.getAnimations().forEach((running) => running.cancel())
+    const moving = element.animate([{ transform: `translate(${from.x + now.m41}px, ${from.y + now.m42}px)` }, { transform: "none" }], { duration, easing: style.getPropertyValue("--ease-out").trim() })
+    return moving.finished.then(
+      () => undefined,
+      () => undefined,
+    )
+  },
 }
 
 export const browserVisibility: Visibility = {
