@@ -28,6 +28,7 @@ import { PhoneApp, type Links } from "./phone/phone-app"
 import type { GardenReach } from "./kit/offered"
 import { pageFor, PHONE_SHOWN, shownIn, startOf, WINDOW_SHOWN } from "./phone/start"
 import type { Opening } from "./shell/tabs"
+import { platformOf } from "./shell/keys"
 import type { Appearances } from "./settings/appearance"
 import type { UpdatesPort } from "./updates/updates"
 import { appearanceKept, hearing, keptAppearance } from "./settings/appearance"
@@ -44,6 +45,8 @@ import type { Leaves } from "./transcript/tail-loader"
 import type { ViewerClock } from "./transcript/turn-time"
 
 const clock = browserClock
+
+const platform = platformOf(navigator.userAgent)
 
 const ids: Ids = { mint: () => crypto.randomUUID() }
 
@@ -185,6 +188,7 @@ const garden = (bindings: Bindings, opening: Opening, appearance: Appearances, u
     overlay={overlay}
     screens={screens}
     reach={reach}
+    platform={platform}
   />
 )
 
@@ -207,7 +211,7 @@ const startOverlay = async (shell: Shell): Promise<void> => {
   const appearance = await keptAppearance({ ...appearanceKept(client.call), ...paintedOn })
   if (tray === null) return
   document.documentElement.dataset.overlay = ""
-  drawn(<OverlayApp client={hearing(client, appearance)} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} stored={storedOf(client)} tray={tray} appearance={appearance} />)
+  drawn(<OverlayApp client={hearing(client, appearance)} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} stored={storedOf(client)} tray={tray} appearance={appearance} platform={platform} />)
 }
 
 const startPhone = async (links: Links): Promise<void> => {

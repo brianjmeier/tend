@@ -19,6 +19,8 @@ import type { Stashes } from "../composer/stash"
 import type { Stored } from "../stored/stored"
 import type { Stops } from "../conversation/stop"
 import { SelectionIn } from "./selection"
+import type { Platform } from "../shell/keys"
+import { PlatformContext } from "../shell/platform"
 
 export type WindowPorts = {
   readonly granted: GardenReach
@@ -35,6 +37,7 @@ export type WindowPorts = {
   readonly stored: Stored
   readonly face: Face
   readonly stops: Stops
+  readonly platform: Platform
 }
 
 export type Aims = { readonly kind: "kept"; readonly aim: Aim | null; readonly keep: Dispatch<SetStateAction<Aim | null>> } | { readonly kind: "none" }
@@ -56,6 +59,7 @@ export type WindowFacts = {
   readonly stored: Stored
   readonly face: Face
   readonly stops: Stops
+  readonly platform: Platform
 }
 
 const aimsOf = (aims: Aims): Pick<Commenting, "aim" | "aimAt" | "spend"> => {
@@ -78,6 +82,7 @@ export const windowOf = (facts: WindowFacts): WindowPorts => ({
   stored: facts.stored,
   face: facts.face,
   stops: facts.stops,
+  platform: facts.platform,
 })
 
 const Windowed = createContext<WindowPorts | null>(null)
@@ -95,7 +100,9 @@ export function WindowGiven({ window, children }: { readonly window: WindowPorts
                     <PagesContext.Provider value={window.pages}>
                       <StartNotesContext.Provider value={window.startNotes}>
                         <FaceContext.Provider value={window.face}>
-                          <SelectionIn>{children}</SelectionIn>
+                          <PlatformContext.Provider value={window.platform}>
+                            <SelectionIn>{children}</SelectionIn>
+                          </PlatformContext.Provider>
                         </FaceContext.Provider>
                       </StartNotesContext.Provider>
                     </PagesContext.Provider>

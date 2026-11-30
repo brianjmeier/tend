@@ -353,6 +353,7 @@ describe("the words held, across the app", () => {
         updates={null} overlay={null}
         screens={DESK_SCREENS}
         reach={reach}
+        platform="other"
       />,
     )
 

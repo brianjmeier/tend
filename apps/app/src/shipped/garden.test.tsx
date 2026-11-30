@@ -62,6 +62,7 @@ const mountedIn = (tendy: TendyId, data: Data) => {
       overlay={null}
       screens={DESK_SCREENS}
       reach={WINDOW_REACH}
+      platform="other"
     />,
   )
 }

@@ -15,53 +15,53 @@ const PALETTE: Where = { letters: true, owner: "palette", row: false, garden: fa
 
 describe("the shell's keys", () => {
   test("⌘ chords map to their verbs, and Ctrl stands for ⌘", () => {
-    expect(shellCommandOf(cmd("k"), PAGE)).toEqual({ kind: "palette" })
-    expect(shellCommandOf(cmd("b"), PAGE)).toEqual({ kind: "sidebar" })
-    expect(shellCommandOf(cmd("\\"), PAGE)).toEqual({ kind: "split", edge: "right" })
-    expect(shellCommandOf(cmd("\\", { shiftKey: true }), PAGE)).toEqual({ kind: "split", edge: "bottom" })
-    expect(shellCommandOf(cmd("|", { shiftKey: true }), PAGE)).toEqual({ kind: "split", edge: "bottom" })
-    expect(shellCommandOf(cmd("w"), PAGE)).toEqual({ kind: "close-tab" })
-    expect(shellCommandOf(cmd("e"), PAGE)).toEqual({ kind: "archive" })
-    expect(shellCommandOf(cmd("3"), PAGE)).toEqual({ kind: "focus-pane", index: 2 })
-    expect(shellCommandOf(cmd("9"), PAGE)).toEqual({ kind: "focus-pane", index: 8 })
-    expect(shellCommandOf(cmd("]", { shiftKey: true }), PAGE)).toEqual({ kind: "tab", delta: 1 })
-    expect(shellCommandOf(cmd("}", { shiftKey: true }), PAGE)).toEqual({ kind: "tab", delta: 1 })
-    expect(shellCommandOf(cmd("[", { shiftKey: true }), PAGE)).toEqual({ kind: "tab", delta: -1 })
-    expect(shellCommandOf(cmd("["), PAGE)).toEqual({ kind: "history", delta: -1 })
-    expect(shellCommandOf(cmd("]"), PAGE)).toEqual({ kind: "history", delta: 1 })
-    expect(shellCommandOf(press("w", { ctrlKey: true }), PAGE)).toEqual({ kind: "close-tab" })
+    expect(shellCommandOf("other", cmd("k"), PAGE)).toEqual({ kind: "palette" })
+    expect(shellCommandOf("other", cmd("b"), PAGE)).toEqual({ kind: "sidebar" })
+    expect(shellCommandOf("other", cmd("\\"), PAGE)).toEqual({ kind: "split", edge: "right" })
+    expect(shellCommandOf("other", cmd("\\", { shiftKey: true }), PAGE)).toEqual({ kind: "split", edge: "bottom" })
+    expect(shellCommandOf("other", cmd("|", { shiftKey: true }), PAGE)).toEqual({ kind: "split", edge: "bottom" })
+    expect(shellCommandOf("other", cmd("w"), PAGE)).toEqual({ kind: "close-tab" })
+    expect(shellCommandOf("other", cmd("e"), PAGE)).toEqual({ kind: "archive" })
+    expect(shellCommandOf("other", cmd("3"), PAGE)).toEqual({ kind: "focus-pane", index: 2 })
+    expect(shellCommandOf("other", cmd("9"), PAGE)).toEqual({ kind: "focus-pane", index: 8 })
+    expect(shellCommandOf("other", cmd("]", { shiftKey: true }), PAGE)).toEqual({ kind: "tab", delta: 1 })
+    expect(shellCommandOf("other", cmd("}", { shiftKey: true }), PAGE)).toEqual({ kind: "tab", delta: 1 })
+    expect(shellCommandOf("other", cmd("[", { shiftKey: true }), PAGE)).toEqual({ kind: "tab", delta: -1 })
+    expect(shellCommandOf("other", cmd("["), PAGE)).toEqual({ kind: "history", delta: -1 })
+    expect(shellCommandOf("other", cmd("]"), PAGE)).toEqual({ kind: "history", delta: 1 })
+    expect(shellCommandOf("other", press("w", { ctrlKey: true }), PAGE)).toEqual({ kind: "close-tab" })
   })
 
   test("⌘ chords work from a text box, but not from inside a dialog", () => {
-    expect(shellCommandOf(cmd("w"), TEXT)).toEqual({ kind: "close-tab" })
-    expect(shellCommandOf(cmd("\\"), TEXT)).toEqual({ kind: "split", edge: "right" })
-    expect(shellCommandOf(cmd("w"), DIALOG)).toBeNull()
-    expect(shellCommandOf(cmd("b"), DIALOG)).toBeNull()
-    expect(shellCommandOf(cmd("w"), PALETTE)).toBeNull()
+    expect(shellCommandOf("other", cmd("w"), TEXT)).toEqual({ kind: "close-tab" })
+    expect(shellCommandOf("other", cmd("\\"), TEXT)).toEqual({ kind: "split", edge: "right" })
+    expect(shellCommandOf("other", cmd("w"), DIALOG)).toBeNull()
+    expect(shellCommandOf("other", cmd("b"), DIALOG)).toBeNull()
+    expect(shellCommandOf("other", cmd("w"), PALETTE)).toBeNull()
   })
 
   test("⌘N starts a Tendy, from a text box too, but not from inside a dialog; ⌥N is no chord", () => {
-    expect([shellCommandOf(cmd("n"), PAGE), shellCommandOf(cmd("n"), TEXT), shellCommandOf(cmd("N"), TEXT)]).toEqual([{ kind: "start", noGarden: "home" }, { kind: "start", noGarden: "home" }, { kind: "start", noGarden: "home" }])
-    expect([shellCommandOf(cmd("n"), DIALOG), shellCommandOf(press("n", { altKey: true }), PAGE)]).toEqual([null, null])
+    expect([shellCommandOf("other", cmd("n"), PAGE), shellCommandOf("other", cmd("n"), TEXT), shellCommandOf("other", cmd("N"), TEXT)]).toEqual([{ kind: "start", noGarden: "home" }, { kind: "start", noGarden: "home" }, { kind: "start", noGarden: "home" }])
+    expect([shellCommandOf("other", cmd("n"), DIALOG), shellCommandOf("other", press("n", { altKey: true }), PAGE)]).toEqual([null, null])
   })
 
   test("⌘T shows Home in a tab, from a text box too, but not from inside a dialog; ⌥T is no chord", () => {
-    expect([shellCommandOf(cmd("t"), PAGE), shellCommandOf(cmd("t"), TEXT), KEY_ROWS.find((row) => row.keys.printed === "⌘T")?.words]).toEqual([{ kind: "new-tab" }, { kind: "new-tab" }, "Show Home in a tab"])
-    expect([shellCommandOf(cmd("t"), DIALOG), shellCommandOf(press("t", { altKey: true }), PAGE)]).toEqual([null, null])
+    expect([shellCommandOf("other", cmd("t"), PAGE), shellCommandOf("other", cmd("t"), TEXT), KEY_ROWS.find((row) => row.keys.printed === "⌘T")?.words]).toEqual([{ kind: "new-tab" }, { kind: "new-tab" }, "Show Home in a tab"])
+    expect([shellCommandOf("other", cmd("t"), DIALOG), shellCommandOf("other", press("t", { altKey: true }), PAGE)]).toEqual([null, null])
   })
 
   test("⌘K answers from the palette, to close it, but not while another dialog owns the keys", () => {
-    expect(shellCommandOf(cmd("k"), PALETTE)).toEqual({ kind: "palette" })
-    expect(shellCommandOf(cmd("k"), DIALOG)).toBeNull()
+    expect(shellCommandOf("other", cmd("k"), PALETTE)).toEqual({ kind: "palette" })
+    expect(shellCommandOf("other", cmd("k"), DIALOG)).toBeNull()
   })
 
   test("⌘, opens Settings and ⌘⇧R reloads, from anywhere, a dialog too; bare , and ⌘R do nothing", () => {
-    expect(shellCommandOf(cmd(","), DIALOG)).toEqual({ kind: "settings" })
-    expect(shellCommandOf(cmd("r", { shiftKey: true }), DIALOG)).toEqual({ kind: "reload" })
-    expect(shellCommandOf(cmd("R", { shiftKey: true }), PAGE)).toEqual({ kind: "reload" })
-    expect(shellCommandOf(press(","), PAGE)).toBeNull()
-    expect(shellCommandOf(cmd("r"), PAGE)).toBeNull()
-    expect(shellCommandOf(cmd(",", { shiftKey: true }), PAGE)).toBeNull()
+    expect(shellCommandOf("other", cmd(","), DIALOG)).toEqual({ kind: "settings" })
+    expect(shellCommandOf("other", cmd("r", { shiftKey: true }), DIALOG)).toEqual({ kind: "reload" })
+    expect(shellCommandOf("other", cmd("R", { shiftKey: true }), PAGE)).toEqual({ kind: "reload" })
+    expect(shellCommandOf("other", press(","), PAGE)).toBeNull()
+    expect(shellCommandOf("other", cmd("r"), PAGE)).toBeNull()
+    expect(shellCommandOf("other", cmd(",", { shiftKey: true }), PAGE)).toBeNull()
   })
 
   test("only ⌘, and ⌘⇧R escape a surface that owns its keys", () => {
@@ -70,47 +70,47 @@ describe("the shell's keys", () => {
   })
 
   test("bare R renames, only outside a text box or an ask, and never shifted", () => {
-    expect(shellCommandOf(press("r"), PAGE)).toEqual({ kind: "rename" })
-    expect(shellCommandOf(press("R"), PAGE)).toEqual({ kind: "rename" })
-    expect(shellCommandOf(press("r"), TEXT)).toBeNull()
-    expect(shellCommandOf(press("R", { shiftKey: true }), PAGE)).toBeNull()
-    expect(shellCommandOf(press("r"), DIALOG)).toBeNull()
+    expect(shellCommandOf("other", press("r"), PAGE)).toEqual({ kind: "rename" })
+    expect(shellCommandOf("other", press("R"), PAGE)).toEqual({ kind: "rename" })
+    expect(shellCommandOf("other", press("r"), TEXT)).toBeNull()
+    expect(shellCommandOf("other", press("R", { shiftKey: true }), PAGE)).toBeNull()
+    expect(shellCommandOf("other", press("r"), DIALOG)).toBeNull()
   })
 
   test("⌫ / ⌦ archive and ⌘↵ opens beside only while a row holds focus, never from a field; ⌘E stays ⌘E", () => {
-    expect(shellCommandOf(press("Backspace"), ROW)).toEqual({ kind: "archive" })
-    expect(shellCommandOf(press("Delete"), ROW)).toEqual({ kind: "archive" })
-    expect(shellCommandOf(press("Backspace"), PAGE)).toBeNull()
-    expect(shellCommandOf(press("Backspace"), { ...ROW, letters: true })).toBeNull()
-    expect(shellCommandOf(press("Backspace", { shiftKey: true }), ROW)).toBeNull()
-    expect(shellCommandOf(press("Backspace", { metaKey: true }), ROW)).toBeNull()
-    expect(shellCommandOf(cmd("Enter"), ROW)).toEqual({ kind: "beside" })
-    expect(shellCommandOf(cmd("Enter"), PAGE)).toBeNull()
-    expect(shellCommandOf(cmd("e"), ROW)).toEqual({ kind: "archive" })
+    expect(shellCommandOf("other", press("Backspace"), ROW)).toEqual({ kind: "archive" })
+    expect(shellCommandOf("other", press("Delete"), ROW)).toEqual({ kind: "archive" })
+    expect(shellCommandOf("other", press("Backspace"), PAGE)).toBeNull()
+    expect(shellCommandOf("other", press("Backspace"), { ...ROW, letters: true })).toBeNull()
+    expect(shellCommandOf("other", press("Backspace", { shiftKey: true }), ROW)).toBeNull()
+    expect(shellCommandOf("other", press("Backspace", { metaKey: true }), ROW)).toBeNull()
+    expect(shellCommandOf("other", cmd("Enter"), ROW)).toEqual({ kind: "beside" })
+    expect(shellCommandOf("other", cmd("Enter"), PAGE)).toBeNull()
+    expect(shellCommandOf("other", cmd("e"), ROW)).toEqual({ kind: "archive" })
   })
 
   test("a held key repeats only stepping tabs and history", () => {
-    expect(shellCommandOf(cmd("k", { repeat: true }), PAGE)).toBeNull()
-    expect(shellCommandOf(cmd("w", { repeat: true }), PAGE)).toBeNull()
-    expect(shellCommandOf(cmd("]", { shiftKey: true, repeat: true }), PAGE)).toEqual({ kind: "tab", delta: 1 })
-    expect(shellCommandOf(cmd("[", { repeat: true }), PAGE)).toEqual({ kind: "history", delta: -1 })
+    expect(shellCommandOf("other", cmd("k", { repeat: true }), PAGE)).toBeNull()
+    expect(shellCommandOf("other", cmd("w", { repeat: true }), PAGE)).toBeNull()
+    expect(shellCommandOf("other", cmd("]", { shiftKey: true, repeat: true }), PAGE)).toEqual({ kind: "tab", delta: 1 })
+    expect(shellCommandOf("other", cmd("[", { repeat: true }), PAGE)).toEqual({ kind: "history", delta: -1 })
   })
 
   test("nothing else is a chord: ⌥ with anything, ⌘0, ⌘Z, a bare letter that is not R", () => {
-    expect(shellCommandOf(cmd("z"), PAGE)).toBeNull()
-    expect(shellCommandOf(cmd("k", { altKey: true }), PAGE)).toBeNull()
-    expect(shellCommandOf(cmd("k", { shiftKey: true }), PAGE)).toBeNull()
-    expect(shellCommandOf(press("ArrowLeft", { altKey: true }), PAGE)).toBeNull()
-    expect(shellCommandOf(press("x"), PAGE)).toBeNull()
-    expect(shellCommandOf(press("b"), PAGE)).toBeNull()
-    expect(shellCommandOf(cmd("0"), PAGE)).toBeNull()
+    expect(shellCommandOf("other", cmd("z"), PAGE)).toBeNull()
+    expect(shellCommandOf("other", cmd("k", { altKey: true }), PAGE)).toBeNull()
+    expect(shellCommandOf("other", cmd("k", { shiftKey: true }), PAGE)).toBeNull()
+    expect(shellCommandOf("other", press("ArrowLeft", { altKey: true }), PAGE)).toBeNull()
+    expect(shellCommandOf("other", press("x"), PAGE)).toBeNull()
+    expect(shellCommandOf("other", press("b"), PAGE)).toBeNull()
+    expect(shellCommandOf("other", cmd("0"), PAGE)).toBeNull()
   })
 
   test("every shell shortcut in the table is answered by the key it prints, and no two shell shortcuts share a key", () => {
     const shell = SHORTCUTS.filter((each) => !COMPOSER_KEYS.includes(each))
     const pressOf = (mods: string, key: string): KeyFacts => press(key, { metaKey: mods !== "none", shiftKey: mods === "⌘⇧" })
     for (const shortcut of shell) {
-      for (const key of shortcut.keys.keys) expect(shortcutOf(pressOf(shortcut.keys.mods, key))).toBe(shortcut)
+      for (const key of shortcut.keys.keys) expect(shortcutOf("other", pressOf(shortcut.keys.mods, key))).toBe(shortcut)
     }
     const chords = shell.flatMap((each) => each.keys.keys.map((key) => `${each.keys.mods}+${key}`))
     expect(new Set(chords).size).toBe(chords.length)
@@ -119,15 +119,15 @@ describe("the shell's keys", () => {
   test("the composer's keys are in the one table but the shell never answers them: they belong to the box and the conversation", () => {
     expect(COMPOSER_KEYS.every((each) => SHORTCUTS.includes(each) && each.group === "Composer")).toBe(true)
     for (const where of [PAGE, TEXT, ROW]) {
-      expect([press("Enter"), cmd("s"), press("Tab"), press("ArrowUp"), press("ArrowUp", { altKey: true }), press("Escape")].map((key) => shellCommandOf(key, where))).toEqual([null, null, null, null, null, null])
+      expect([press("Enter"), cmd("s"), press("Tab"), press("ArrowUp"), press("ArrowUp", { altKey: true }), press("Escape")].map((key) => shellCommandOf("other", key, where))).toEqual([null, null, null, null, null, null])
     }
-    expect(shellCommandOf(cmd("Enter"), ROW)).toEqual({ kind: "beside" })
+    expect(shellCommandOf("other", cmd("Enter"), ROW)).toEqual({ kind: "beside" })
   })
 
   test("in the garden's body the design's single keys act: talk on S, start, the kit, the sidebar, the jump, along a tie, Tend on T, out, and the arrows; N does nothing", () => {
     const GARDEN: Where = { letters: false, owner: "page", row: false, garden: true, opens: false }
-    expect(shellCommandOf(press("n"), GARDEN)).toBeNull()
-    expect(["s", "c", "k", "[", "/", "l", "t", "Escape"].map((key) => shellCommandOf(press(key), GARDEN))).toEqual([
+    expect(shellCommandOf("other", press("n"), GARDEN)).toBeNull()
+    expect(["s", "c", "k", "[", "/", "l", "t", "Escape"].map((key) => shellCommandOf("other", press(key), GARDEN))).toEqual([
       { kind: "talk" },
       { kind: "start", noGarden: "nothing" },
       { kind: "kit" },
@@ -137,29 +137,29 @@ describe("the shell's keys", () => {
       { kind: "next" },
       { kind: "out" },
     ])
-    expect(["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].map((key) => shellCommandOf(press(key), GARDEN))).toEqual([
+    expect(["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].map((key) => shellCommandOf("other", press(key), GARDEN))).toEqual([
       { kind: "move", direction: "left" },
       { kind: "move", direction: "up" },
       { kind: "move", direction: "right" },
       { kind: "move", direction: "down" },
     ])
-    expect(shellCommandOf(press("ArrowDown", { repeat: true }), GARDEN)).toEqual({ kind: "move", direction: "down" })
-    expect(shellCommandOf(press("Enter"), GARDEN)).toBeNull()
+    expect(shellCommandOf("other", press("ArrowDown", { repeat: true }), GARDEN)).toEqual({ kind: "move", direction: "down" })
+    expect(shellCommandOf("other", press("Enter"), GARDEN)).toBeNull()
   })
 
   test("the single keys act only in the garden's body: never in a text box, a row of the tree, a dialog or anywhere else on the page", () => {
     const TYPING: Where = { letters: true, owner: "page", row: false, garden: true, opens: false }
     const HELD: Where = { letters: false, owner: "dialog", row: false, garden: true, opens: false }
     for (const where of [PAGE, TEXT, ROW, DIALOG, PALETTE, TYPING, HELD]) {
-      expect(["s", "c", "k", "[", "/", "l", "t", "Escape", "ArrowDown"].map((key) => shellCommandOf(press(key), where))).toEqual([null, null, null, null, null, null, null, null, null])
+      expect(["s", "c", "k", "[", "/", "l", "t", "Escape", "ArrowDown"].map((key) => shellCommandOf("other", press(key), where))).toEqual([null, null, null, null, null, null, null, null, null])
     }
   })
 
   test("Enter or Space opens a stop that is not a press itself, and Enter on a picked option answers", () => {
     const OPENS: Where = { letters: false, owner: "page", row: false, garden: true, opens: true }
-    expect(shellCommandOf(press("Enter"), OPENS)).toEqual({ kind: "open" })
-    expect(shellCommandOf(press(" "), OPENS)).toEqual({ kind: "open" })
-    expect(shellCommandOf(press("Enter"), { ...OPENS, owner: "dialog" })).toBeNull()
+    expect(shellCommandOf("other", press("Enter"), OPENS)).toEqual({ kind: "open" })
+    expect(shellCommandOf("other", press(" "), OPENS)).toEqual({ kind: "open" })
+    expect(shellCommandOf("other", press("Enter"), { ...OPENS, owner: "dialog" })).toBeNull()
   })
 
   test("Settings lists the garden's keys with the rest, commenting on what is selected among them under M", () => {

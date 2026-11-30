@@ -81,6 +81,7 @@ const WINDOW = windowOf({
   stored: fakeStored(),
   face: "light",
   stops: stopsOf(),
+  platform: "mac",
 })
 
 const FOLDERS: FoldersOn = {

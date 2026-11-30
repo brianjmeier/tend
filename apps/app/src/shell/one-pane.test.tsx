@@ -243,6 +243,7 @@ describe("the app's edges on a touch screen", () => {
         updates={null} overlay={null}
         screens={heldScreens(layout === "panes" ? "desktop" : "phone", layout)}
         reach={WINDOW_REACH}
+        platform="other"
       />,
     )
     await act(async () => frame())

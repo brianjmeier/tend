@@ -30,6 +30,7 @@ import type { Visibility } from "../transcript/visibility"
 import { dataOf, useDaemon } from "../use-daemon"
 import { useNow } from "../use-now"
 import type { TrayPort, TrayShown } from "./tray"
+import type { Platform } from "../shell/keys"
 import { stopsOf } from "../conversation/stop"
 import type { Stored } from "../stored/stored"
 
@@ -63,6 +64,7 @@ export type OverlayProps = {
   readonly stored: Stored
   readonly tray: TrayPort
   readonly appearance: Appearances
+  readonly platform: Platform
 }
 
 const useTray = (tray: TrayPort): TrayShown => {
@@ -103,7 +105,7 @@ const OUTSIDE_FROM_HERE = (notice: (notice: Notice) => void): Outside => ({
   file: async () => ({ kind: "refused", why: FROM_TEND }),
 })
 
-export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibility, starts, files, stashes, stored, tray, appearance }: OverlayProps) {
+export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibility, starts, files, stashes, stored, tray, appearance, platform }: OverlayProps) {
   const face = useSyncExternalStore(appearance.watch, appearance.face)
   const { daemon } = useDaemon(client, clock)
   const data = dataOf(daemon)
@@ -143,6 +145,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
     stored,
     face,
     stops,
+    platform,
   })
 
   useEffect(() => tray.holds(holds), [tray, holds])

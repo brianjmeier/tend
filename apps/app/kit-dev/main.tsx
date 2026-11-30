@@ -10,6 +10,7 @@ import { browserClock } from "../src/browser-clock"
 import { browserScroll, browserVisibility } from "../src/browser-window"
 import { useDrafting } from "../src/comments/book"
 import { NOWHERE } from "../src/shell/tabs"
+import { platformOf } from "../src/shell/keys"
 import { startNotes, storageKeeps } from "../src/descriptions/starts"
 import { windowOf, WindowGiven } from "../src/descriptions/window"
 import { WINDOW_REACH } from "../src/kit/offered"
@@ -49,6 +50,7 @@ function KitWindow({ children }: { readonly children: ReactNode }) {
         stored: fakeStored(),
         face: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
         stops,
+        platform: platformOf(navigator.userAgent),
       })}
     >
       {children}

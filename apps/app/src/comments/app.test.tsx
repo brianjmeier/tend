@@ -60,6 +60,7 @@ const mountedWith = (live: readonly LiveLine[], data: Data, stashes: Stashes = (
       updates={null} overlay={null}
       screens={DESK_SCREENS}
       reach={WINDOW_REACH}
+      platform="other"
     />,
   )
   return { client, sent: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input) }

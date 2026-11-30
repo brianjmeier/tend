@@ -36,6 +36,8 @@ export type KeyFacts = {
 
 export type Mods = "⌘" | "⌘⇧" | "⌥" | "none"
 
+export type Platform = "mac" | "other"
+
 export type Chord = { readonly mods: Mods; readonly keys: readonly string[]; readonly printed: string }
 
 export type Reach = "anywhere" | "page" | "page-held" | "page-or-palette" | "no-text" | "row" | "box" | "conversation" | "garden" | "opens"
@@ -149,7 +151,9 @@ export type Owner = "page" | "palette" | "dialog"
 
 export type Where = { readonly letters: boolean; readonly owner: Owner; readonly row: boolean; readonly garden: boolean; readonly opens: boolean }
 
-export const modsOf = (event: Pick<KeyFacts, "metaKey" | "ctrlKey" | "shiftKey" | "altKey">): Mods | null => {
+export const platformOf = (userAgent: string): Platform => (/Mac|iPhone|iPad/.test(userAgent) ? "mac" : "other")
+
+export const modsOf = (platform: Platform, event: Pick<KeyFacts, "metaKey" | "ctrlKey" | "shiftKey" | "altKey">): Mods | null => {
   if (event.altKey) return event.metaKey || event.ctrlKey || event.shiftKey ? null : "⌥"
   if (event.metaKey || event.ctrlKey) return event.shiftKey ? "⌘⇧" : "⌘"
   return event.shiftKey ? null : "none"
@@ -167,20 +171,20 @@ const reaches = (reach: Reach, where: Where): boolean => {
   return reach === "no-text" || where.row
 }
 
-export const shortcutOf = (event: KeyFacts): Shortcut | null => {
-  const mods = modsOf(event)
+export const shortcutOf = (platform: Platform, event: KeyFacts): Shortcut | null => {
+  const mods = modsOf(platform, event)
   const key = event.key.toLowerCase()
   return mods === null ? null : (SHELL_KEYS.find((each) => each.keys.mods === mods && each.keys.keys.includes(key)) ?? null)
 }
 
-export const shellCommandOf = (event: KeyFacts, where: Where): ShellCommand | null => {
-  const shortcut = shortcutOf(event)
+export const shellCommandOf = (platform: Platform, event: KeyFacts, where: Where): ShellCommand | null => {
+  const shortcut = shortcutOf(platform, event)
   if (shortcut === null || !reaches(shortcut.reach, where)) return null
   const command = shortcut.command(event.key.toLowerCase())
   return event.repeat && !REPEATS.has(command.kind) ? null : command
 }
 
-export const heldBack = (event: KeyFacts, where: Where): boolean => shortcutOf(event)?.reach === "page-held" && !reaches("page-held", where)
+export const heldBack = (platform: Platform, event: KeyFacts, where: Where): boolean => shortcutOf(platform, event)?.reach === "page-held" && !reaches("page-held", where)
 
 export const printedFor = (kind: ShellCommand["kind"], mods: Mods): string => {
   const named = SHORTCUTS.filter((each) => each.keys.mods === mods && each.command(each.keys.keys[0]!).kind === kind)

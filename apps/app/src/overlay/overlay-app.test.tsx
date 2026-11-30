@@ -68,6 +68,7 @@ const mountedWith = (data: Data | null, stashes: Stashes) => {
       stashes={stashes}
       tray={tray}
       appearance={RESTING_APPEARANCE}
+      platform="other"
     />,
   )
   return { view, client, asked, told }

@@ -70,6 +70,7 @@ const mountedOn = (screens: Screens, opening: Opening, data: Data) => {
       updates={null} overlay={null}
       screens={screens}
       reach={WINDOW_REACH}
+      platform="other"
     />,
   )
   return { view, client, clock }

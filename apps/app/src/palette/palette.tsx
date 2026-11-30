@@ -5,7 +5,7 @@ import { labelParts, searchScorer, type LabelPart } from "../../../../packages/v
 import type { IconName } from "../kit/icons"
 import { Palette } from "../kit/palette"
 import { Kbd } from "../kit/primitives"
-import { printedFor, shortcutOf, SHORTCUTS, type ShellCommand } from "../shell/keys"
+import { printedFor, shortcutOf, SHORTCUTS, type Platform, type ShellCommand } from "../shell/keys"
 
 export type CommandRow = { readonly id: string; readonly label: string; readonly parts: readonly LabelPart[]; readonly keys: string; readonly command: ShellCommand }
 
@@ -39,8 +39,8 @@ const commandIcon = (command: ShellCommand): IconName => {
   return COMMAND_ICON[command.kind] ?? "chevron_r"
 }
 
-const opensBeside = (event: KeyboardEvent<HTMLInputElement>): boolean => {
-  const shortcut = shortcutOf({ key: event.key, metaKey: event.metaKey, ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey, repeat: false })
+const opensBeside = (platform: Platform, event: KeyboardEvent<HTMLInputElement>): boolean => {
+  const shortcut = shortcutOf(platform, { key: event.key, metaKey: event.metaKey, ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey, repeat: false })
   return shortcut !== null && shortcut.command(event.key.toLowerCase()).kind === "beside"
 }
 
@@ -79,6 +79,7 @@ const optionId = (id: string): string => `palette-${id}`
 type Entry = { readonly kind: "row"; readonly row: PaletteRow } | { readonly kind: "command"; readonly row: CommandRow }
 
 export function JumpPalette({
+  platform,
   view,
   query,
   onQuery,
@@ -86,6 +87,7 @@ export function JumpPalette({
   onCommand,
   onClose,
 }: {
+  readonly platform: Platform
   readonly view: PaletteView
   readonly query: string
   readonly onQuery: (query: string) => void
@@ -131,7 +133,7 @@ export function JumpPalette({
     if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return
     event.preventDefault()
     const entry = flat[selected]
-    if (entry !== undefined) run(entry, opensBeside(event) ? "beside" : "here")
+    if (entry !== undefined) run(entry, opensBeside(platform, event) ? "beside" : "here")
   }
   useEffect(() => {
     const queryChanged = revealedQuery.current !== query

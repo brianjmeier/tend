@@ -11,6 +11,7 @@ import { fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import type { Notice } from "../kit/refusal"
 import { TimersContext } from "../kit/tip"
+import { PlatformContext } from "../shell/platform"
 import { NOWHERE, type Place } from "../shell/tabs"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
@@ -103,7 +104,7 @@ const talking = (given: { readonly tendy: TendyId; readonly script: Script; read
     const [held, setHeld] = useState<Held>(NOTHING_HELD)
     const data = fixture()
     return (
-      <TimersContext.Provider value={clock}>
+      <TimersContext.Provider value={clock}><PlatformContext.Provider value="other">
         <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
           <OnTheMac><Talk asked="shown" transcript="shown" stops={stops}
             client={client}
@@ -126,7 +127,7 @@ const talking = (given: { readonly tendy: TendyId; readonly script: Script; read
             onAct={() => {}}
           /></OnTheMac>
         </VisibilityContext.Provider></ScrollContext.Provider>
-      </TimersContext.Provider>
+      </PlatformContext.Provider></TimersContext.Provider>
     )
   }
   render(<Held />)

@@ -75,6 +75,7 @@ const mounted = ({ data, script, reach, updates, opening, screens, scroll, seen 
       overlay={null}
       screens={screens}
       reach={reach}
+      platform="other"
     />,
   )
   const tick = (ms: number) => act(async () => [...ticks].filter((entry) => entry.ms === ms).forEach((entry) => entry.act()))

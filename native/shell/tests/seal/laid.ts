@@ -250,6 +250,7 @@ const drawnOn = (scene: Scene, named: Named, face: Face, stashed: Map<string, st
       overlay: null,
       screens,
       reach: named.reach,
+      platform: "mac",
     }),
   )
   return {

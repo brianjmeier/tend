@@ -155,6 +155,7 @@ const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns, up
       updates={updates} overlay={null}
       screens={DESK_SCREENS}
       reach={WINDOW_REACH}
+      platform="other"
     />,
   )
   return { view, client, clock, ticks, scroll, stored }
@@ -230,6 +231,7 @@ describe("the Settings tab", () => {
         updates={null} overlay={null}
         screens={DESK_SCREENS}
         reach={WINDOW_REACH}
+        platform="other"
       />,
     )
     const panel = await body().findByRole("tabpanel", { name: "Settings" })
@@ -400,6 +402,7 @@ describe("the Archive tab", () => {
         updates={null} overlay={null}
         screens={DESK_SCREENS}
         reach={WINDOW_REACH}
+        platform="other"
       />,
     )
     const row = (await body().findByText("Clover")).closest("[data-archive-row]") as HTMLElement
@@ -1882,6 +1885,7 @@ describe("a question from a Tendy you are not looking at", () => {
         updates={null} overlay={null}
         screens={DESK_SCREENS}
         reach={WINDOW_REACH}
+        platform="other"
       />,
     )
     const show = (data: Data) => act(async () => client.show(data))
@@ -2025,6 +2029,7 @@ describe("an ended Tendy's conversation", () => {
         updates={null} overlay={null}
         screens={DESK_SCREENS}
         reach={WINDOW_REACH}
+        platform="other"
       />,
     )
     await waitFor(() => expect(document.querySelector('[data-archive-row="t-yarrow"]')).not.toBeNull())

@@ -1,4 +1,4 @@
-import { COMPOSER_KEYS, modsOf, type Shortcut } from "../shell/keys"
+import { COMPOSER_KEYS, modsOf, type Platform, type Shortcut } from "../shell/keys"
 
 export type ComposerKeyFacts = {
   readonly key: string
@@ -26,8 +26,8 @@ export type ComposerFacts = {
   readonly menuOpen: boolean
 }
 
-export const composerShortcutOf = (event: Omit<ComposerKeyFacts, "composing">): Shortcut | null => {
-  const mods = modsOf(event)
+export const composerShortcutOf = (platform: Platform, event: Omit<ComposerKeyFacts, "composing">): Shortcut | null => {
+  const mods = modsOf(platform, event)
   const key = event.key.toLowerCase()
   return mods === null ? null : (COMPOSER_KEYS.find((each) => each.keys.mods === mods && each.keys.keys.includes(key)) ?? null)
 }
@@ -41,9 +41,9 @@ const answers = (command: ComposerCommand, facts: ComposerFacts): ComposerComman
   return command
 }
 
-export const composerCommandOf = (event: ComposerKeyFacts, facts: ComposerFacts): ComposerCommand | null => {
+export const composerCommandOf = (platform: Platform, event: ComposerKeyFacts, facts: ComposerFacts): ComposerCommand | null => {
   if (event.composing) return null
-  const shortcut = composerShortcutOf(event)
+  const shortcut = composerShortcutOf(platform, event)
   if (shortcut === null) return null
   const order = shortcut.command(event.key.toLowerCase())
   return order.kind === "composer" ? answers(order.command, facts) : null

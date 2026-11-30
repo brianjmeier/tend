@@ -12,6 +12,7 @@ import { fixture } from "../../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import type { Notice } from "../kit/refusal"
 import { TimersContext } from "../kit/tip"
+import { PlatformContext } from "../shell/platform"
 import { NOWHERE } from "../shell/tabs"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
@@ -76,7 +77,7 @@ const noting = (first: Data, seeded: Held) => {
       switched.current = setTendy
     }, [])
     return (
-      <TimersContext.Provider value={manualClock(0)}>
+      <TimersContext.Provider value={manualClock(0)}><PlatformContext.Provider value="other">
         <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
           <OnTheMac><Talk asked="shown" transcript="shown" stops={stops}
             key={tendy}
@@ -100,7 +101,7 @@ const noting = (first: Data, seeded: Held) => {
             files={pickingNothing}
           /></OnTheMac>
         </VisibilityContext.Provider></ScrollContext.Provider>
-      </TimersContext.Provider>
+      </PlatformContext.Provider></TimersContext.Provider>
     )
   }
   render(<Page />)

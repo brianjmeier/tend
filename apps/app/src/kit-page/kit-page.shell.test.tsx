@@ -60,6 +60,7 @@ const mountedOn = (opening: Opening) =>
       overlay={null}
       screens={DESK_SCREENS}
       reach={WINDOW_REACH}
+      platform="other"
     />,
     { wrapper: Timed },
   )

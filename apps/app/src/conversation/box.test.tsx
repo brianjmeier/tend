@@ -13,6 +13,7 @@ import { manualClock, seqIds, type ManualClock } from "../../../../packages/worl
 import { stashKey } from "../composer/stash"
 import type { Notice } from "../kit/refusal"
 import { TimersContext } from "../kit/tip"
+import { PlatformContext } from "../shell/platform"
 import { NOWHERE, type Place } from "../shell/tabs"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
@@ -122,7 +123,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
   const Page = () => {
     const [held, setHeld] = useState<Held>(NOTHING_HELD)
     return (
-      <TimersContext.Provider value={clock}>
+      <TimersContext.Provider value={clock}><PlatformContext.Provider value="other">
         <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={seen}>
           <OnTheMac><Talk asked="shown" transcript="shown" stops={stops}
             client={client}
@@ -145,7 +146,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
             files={pickingNothing}
           /></OnTheMac>
         </VisibilityContext.Provider></ScrollContext.Provider>
-      </TimersContext.Provider>
+      </PlatformContext.Provider></TimersContext.Provider>
     )
   }
   const view = render(<Page />)

@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react"
 import { FileId, SENT_AS_FILE } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
+import { PlatformContext } from "../shell/platform"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
 import type { Slot } from "./attachments"
@@ -20,7 +21,7 @@ afterEach(cleanup)
 
 const Timed = ({ children }: { readonly children: ReactNode }) => (
   <ScrollContext.Provider value={fakeScroll()}>
-    <TimersContext.Provider value={manualClock(0)}>{children}</TimersContext.Provider>
+    <TimersContext.Provider value={manualClock(0)}><PlatformContext.Provider value="other">{children}</PlatformContext.Provider></TimersContext.Provider>
   </ScrollContext.Provider>
 )
 

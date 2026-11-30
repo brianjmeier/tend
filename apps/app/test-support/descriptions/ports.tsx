@@ -58,6 +58,7 @@ export const windowFactsOn = (call: Call, named: readonly DrawnPage[]): WindowFa
     stored: fakeStored(),
     face: "light",
     stops: stopsOf(),
+    platform: "other",
   }
 }
 

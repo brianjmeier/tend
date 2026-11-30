@@ -76,6 +76,7 @@ const openedOn = async (client: ReturnType<typeof fakeClient>): Promise<HTMLElem
       overlay={null}
       screens={DESK_SCREENS}
       reach={WINDOW_REACH}
+      platform="other"
     />,
   )
   fireEvent.click(await waitFor(() => willow()))

@@ -14,6 +14,7 @@ import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import type { Ids } from "../../../../packages/world/src/index"
 import type { Notice } from "../kit/refusal"
 import { TimersContext } from "../kit/tip"
+import { PlatformContext } from "../shell/platform"
 import { NOWHERE, type Place } from "../shell/tabs"
 import { LOST_WORDS, NOTHING_HELD, Talk, type Boxes, type Held, ANSWER_TAKES_WORDS } from "./conversation"
 import { LOST_AFTER_MS } from "./live"
@@ -108,7 +109,7 @@ const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Da
       mounts.current = () => setMount((now) => now + 1)
     }, [])
     return (
-      <TimersContext.Provider value={clock}>
+      <TimersContext.Provider value={clock}><PlatformContext.Provider value="other">
         <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
           <OnTheMac><Talk asked="shown" transcript="shown" stops={stops}
             key={mount}
@@ -134,7 +135,7 @@ const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Da
             files={pickingNothing}
           /></OnTheMac>
         </VisibilityContext.Provider></ScrollContext.Provider>
-      </TimersContext.Provider>
+      </PlatformContext.Provider></TimersContext.Provider>
     )
   }
   const view = render(<Held />)
@@ -1039,11 +1040,11 @@ describe("the conversation region", () => {
   test("a line that cannot be followed before anything stands says why", async () => {
     const client = fakeClient({ live: [], reachable: true, script: {}, stream: [] })
     render(
-      <TimersContext.Provider value={manualClock(0)}>
+      <TimersContext.Provider value={manualClock(0)}><PlatformContext.Provider value="other">
         <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
           <OnTheMac><Talk asked="shown" transcript="shown" stops={stopsOf()} client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} sendsAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} /></OnTheMac>
         </VisibilityContext.Provider></ScrollContext.Provider>
-      </TimersContext.Provider>,
+      </PlatformContext.Provider></TimersContext.Provider>,
     )
     await box()
     act(() => client.cuts("Thistle has ended"))

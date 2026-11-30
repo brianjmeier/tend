@@ -56,6 +56,7 @@ const windowOn = async (client: FakeClient) => {
       overlay={null}
       screens={DESK_SCREENS}
       reach={WINDOW_REACH}
+      platform="other"
     />,
   )
   return { edge, view }

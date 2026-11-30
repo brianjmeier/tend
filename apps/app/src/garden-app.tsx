@@ -54,6 +54,7 @@ import { RefusalStrip, type Notice, type ToastPress } from "./kit/refusal"
 import { asked, FAILED } from "./asked"
 import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf, waitsForOf } from "./outcome"
 import { TimersContext } from "./kit/timers"
+import type { Platform } from "./shell/keys"
 import { ReachContext, useReach, type GardenReach } from "./kit/offered"
 import type { Appearances } from "./settings/appearance"
 import { JumpPalette, type Opens } from "./palette/palette"
@@ -137,6 +138,7 @@ export type GardenAppProps = {
   readonly overlay: OverlaySwitch | null
   readonly screens: Screens
   readonly reach: GardenReach
+  readonly platform: Platform
 }
 
 type Holds = ReadonlyMap<TendyId, Held>
@@ -224,7 +226,7 @@ const setAsideBy = (called: Answer | Refused | Waits): boolean => {
 
 const NEW_TENDY = "New Tendy"
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout }: ShellProps) {
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout, platform }: ShellProps) {
   const reach = useReach()
   const { offered, tellsTheLine } = reach
   const reached = lost === null
@@ -562,7 +564,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const around = data.tendies.find((one) => one.id === onScreen)?.parent ?? null
     if (around !== null) gardenOpened(around)
   }
-  useShellCommands(command)
+  useShellCommands(platform, command)
 
   const openFrom = (subject: Subject, opens: Opens): void => (opens === "beside" ? openBeside(subject) : tabs.open(subject))
 
@@ -735,6 +737,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     stored,
     face,
     stops,
+    platform,
   })
 
   return (
@@ -747,6 +750,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
             <TerminalKeep hosts={terminalHosts} open={terminalsOpen(tabsOf(tabs.tabs.workspace))} panel={(tendy) => <TendyTerminal client={client} ids={ids} data={data} tendy={tendy} appearance={appearance} still={leaves.still()} />} />
       {jumping === null ? null : (
         <JumpPalette
+          platform={platform}
           view={paletteView(jumping.query, { data, home, onScreen, history: remembered.history, archived, now, offered, arrange: arrangeOf(layout, focusedLeaf(tabs.tabs.workspace).active) })}
           query={jumping.query}
           onQuery={(query) => setJumping({ query })}

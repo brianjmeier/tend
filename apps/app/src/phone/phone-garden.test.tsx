@@ -77,6 +77,7 @@ const mountedAs = ({ data, opening, screens, script, scroll }: OnPhone) => {
       updates={null} overlay={null}
       screens={screens}
       reach={RELAY}
+      platform="other"
     />,
   )
   return client
@@ -494,6 +495,7 @@ describe("the garden's opening", () => {
         updates={null} overlay={null}
         screens={heldScreens("phone", "one")}
         reach={RELAY}
+        platform="other"
       />
     )
     const { rerender } = render(page(openingNow()))

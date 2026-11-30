@@ -101,6 +101,7 @@ const garden = (client: Client, reach: GardenReach) => (
     updates={null} overlay={null}
     screens={heldScreens("phone", "one")}
     reach={reach}
+    platform="other"
   />
 )
 

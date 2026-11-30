@@ -16,50 +16,50 @@ const facts = (running: boolean, draft: string, more: Partial<ComposerFacts> = {
 
 describe("the composer's keys", () => {
   test("Enter sends, ⇧Enter is the line break, ⌘Enter is a follow-up only while a run is live", () => {
-    expect(composerCommandOf(key("Enter"), facts(false, "hi"))).toEqual({ kind: "send" })
-    expect(composerCommandOf(key("Enter"), facts(true, "hi"))).toEqual({ kind: "send" })
-    expect(composerCommandOf(key("Enter", { shift: true }), facts(true, "hi"))).toBeNull()
-    expect(composerCommandOf(key("Enter", { meta: true }), facts(true, "hi"))).toEqual({ kind: "follow-up" })
-    expect(composerCommandOf(key("Enter", { ctrl: true }), facts(true, "hi"))).toEqual({ kind: "follow-up" })
-    expect(composerCommandOf(key("Enter", { meta: true }), facts(false, "hi"))).toEqual({ kind: "send" })
+    expect(composerCommandOf("other", key("Enter"), facts(false, "hi"))).toEqual({ kind: "send" })
+    expect(composerCommandOf("other", key("Enter"), facts(true, "hi"))).toEqual({ kind: "send" })
+    expect(composerCommandOf("other", key("Enter", { shift: true }), facts(true, "hi"))).toBeNull()
+    expect(composerCommandOf("other", key("Enter", { meta: true }), facts(true, "hi"))).toEqual({ kind: "follow-up" })
+    expect(composerCommandOf("other", key("Enter", { ctrl: true }), facts(true, "hi"))).toEqual({ kind: "follow-up" })
+    expect(composerCommandOf("other", key("Enter", { meta: true }), facts(false, "hi"))).toEqual({ kind: "send" })
   })
 
   test("Tab queues the draft only while a run is live and no menu is open; idle it is ordinary traversal", () => {
-    expect(composerCommandOf(key("Tab"), facts(true, "later"))).toEqual({ kind: "queue" })
-    expect(composerCommandOf(key("Tab"), facts(true, "  "))).toBeNull()
-    expect(composerCommandOf(key("Tab"), facts(false, "later"))).toBeNull()
-    expect(composerCommandOf(key("Tab"), facts(true, "later", { menuOpen: true }))).toBeNull()
-    expect(composerCommandOf(key("Tab", { shift: true }), facts(true, "later"))).toBeNull()
+    expect(composerCommandOf("other", key("Tab"), facts(true, "later"))).toEqual({ kind: "queue" })
+    expect(composerCommandOf("other", key("Tab"), facts(true, "  "))).toBeNull()
+    expect(composerCommandOf("other", key("Tab"), facts(false, "later"))).toBeNull()
+    expect(composerCommandOf("other", key("Tab"), facts(true, "later", { menuOpen: true }))).toBeNull()
+    expect(composerCommandOf("other", key("Tab", { shift: true }), facts(true, "later"))).toBeNull()
   })
 
   test("⌥↑ / ⌥↓ step the effort level; ⌘S stashes; Esc aborts a live run and nothing else", () => {
-    expect(composerCommandOf(key("ArrowUp", { alt: true }), facts(false, ""))).toEqual({ kind: "effort", delta: 1 })
-    expect(composerCommandOf(key("ArrowDown", { alt: true }), facts(false, ""))).toEqual({ kind: "effort", delta: -1 })
-    expect(composerCommandOf(key("ArrowUp", { alt: true, shift: true }), facts(false, ""))).toBeNull()
-    expect(composerCommandOf(key("s", { meta: true }), facts(false, "park"))).toEqual({ kind: "stash" })
-    expect(composerCommandOf(key("s", { meta: true, shift: true }), facts(false, "park"))).toBeNull()
-    expect(composerCommandOf(key("Escape"), facts(true, ""))).toEqual({ kind: "abort" })
-    expect(composerCommandOf(key("Escape"), facts(false, ""))).toBeNull()
+    expect(composerCommandOf("other", key("ArrowUp", { alt: true }), facts(false, ""))).toEqual({ kind: "effort", delta: 1 })
+    expect(composerCommandOf("other", key("ArrowDown", { alt: true }), facts(false, ""))).toEqual({ kind: "effort", delta: -1 })
+    expect(composerCommandOf("other", key("ArrowUp", { alt: true, shift: true }), facts(false, ""))).toBeNull()
+    expect(composerCommandOf("other", key("s", { meta: true }), facts(false, "park"))).toEqual({ kind: "stash" })
+    expect(composerCommandOf("other", key("s", { meta: true, shift: true }), facts(false, "park"))).toBeNull()
+    expect(composerCommandOf("other", key("Escape"), facts(true, ""))).toEqual({ kind: "abort" })
+    expect(composerCommandOf("other", key("Escape"), facts(false, ""))).toBeNull()
   })
 
   test("↑ / ↓ walk the history only from the draft's very start / end", () => {
-    expect(composerCommandOf(key("ArrowUp"), facts(false, "", { caretAtStart: true }))).toEqual({ kind: "history", delta: -1 })
-    expect(composerCommandOf(key("ArrowDown"), facts(true, "", { caretAtEnd: true }))).toEqual({ kind: "history", delta: 1 })
-    expect(composerCommandOf(key("ArrowUp"), facts(false, "a\nb", { caretAtStart: false }))).toBeNull()
-    expect(composerCommandOf(key("ArrowDown"), facts(false, "a\nb", { caretAtEnd: false }))).toBeNull()
-    expect(composerCommandOf(key("ArrowUp"), facts(false, "a", { caretAtEnd: true }))).toBeNull()
-    expect(composerCommandOf(key("ArrowUp", { shift: true }), facts(false, "", { caretAtStart: true }))).toBeNull()
-    expect(composerCommandOf(key("ArrowUp", { meta: true }), facts(false, "", { caretAtStart: true }))).toBeNull()
+    expect(composerCommandOf("other", key("ArrowUp"), facts(false, "", { caretAtStart: true }))).toEqual({ kind: "history", delta: -1 })
+    expect(composerCommandOf("other", key("ArrowDown"), facts(true, "", { caretAtEnd: true }))).toEqual({ kind: "history", delta: 1 })
+    expect(composerCommandOf("other", key("ArrowUp"), facts(false, "a\nb", { caretAtStart: false }))).toBeNull()
+    expect(composerCommandOf("other", key("ArrowDown"), facts(false, "a\nb", { caretAtEnd: false }))).toBeNull()
+    expect(composerCommandOf("other", key("ArrowUp"), facts(false, "a", { caretAtEnd: true }))).toBeNull()
+    expect(composerCommandOf("other", key("ArrowUp", { shift: true }), facts(false, "", { caretAtStart: true }))).toBeNull()
+    expect(composerCommandOf("other", key("ArrowUp", { meta: true }), facts(false, "", { caretAtStart: true }))).toBeNull()
   })
 
   test("a key mid-composition is never a verb", () => {
-    expect(composerCommandOf({ ...key("Enter"), composing: true }, facts(false, "日本"))).toBeNull()
+    expect(composerCommandOf("other", { ...key("Enter"), composing: true }, facts(false, "日本"))).toBeNull()
   })
 
   test("every composer key in the one table is answered by the key it prints, and no two of them share a key", () => {
     const pressOf = (mods: string, pressed: string) => key(pressed, { meta: mods === "⌘" || mods === "⌘⇧", shift: mods === "⌘⇧", alt: mods === "⌥" })
     for (const shortcut of COMPOSER_KEYS) {
-      for (const pressed of shortcut.keys.keys) expect(composerShortcutOf(pressOf(shortcut.keys.mods, pressed))).toBe(shortcut)
+      for (const pressed of shortcut.keys.keys) expect(composerShortcutOf("other", pressOf(shortcut.keys.mods, pressed))).toBe(shortcut)
     }
     const chords = COMPOSER_KEYS.flatMap((each) => each.keys.keys.map((pressed) => `${each.keys.mods}+${pressed}`))
     expect(new Set(chords).size).toBe(chords.length)
