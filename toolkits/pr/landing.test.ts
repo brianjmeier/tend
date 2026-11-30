@@ -319,9 +319,10 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     expect(did(g)).toEqual(["comment"])
   })
 
-  test("at the head the keep judged, every rule holding, a Tendy's merge goes through at that head", async () => {
+  test("at the head the keep judged, every rule holding, its holder's merge goes through at that head", async () => {
     const { g } = planted()
     const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
     await metAtFirstHead(g, fixer)
     shows(g)
     g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }))
@@ -347,6 +348,7 @@ describe("the presses that land (53bec6d78, eeb329f39)", () => {
     const { g } = planted()
     const person = g.press(g.home)
     const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
     shows(g, AUTO)
     mergedState(g, 4, false)
     mutates(g, 2)
@@ -466,6 +468,7 @@ describe("gates a Tendy sets (39699bf6d, 2d029d9d8)", () => {
   test("a gated pull request that left draft with auto-merge on is put back and refused a merge or a ready press naming the gate; once its check passes the gate lifts and its setter is told", async () => {
     const { g } = planted()
     const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
     expect(doneOf(await gateAs(fixer, "preview", "deploy"))).toEqual({ gated: 1, gate: "preview (until its deploy check passes)" })
     shows(g, AUTO)
     mutates(g, 2)
@@ -533,6 +536,29 @@ describe("gates a Tendy sets (39699bf6d, 2d029d9d8)", () => {
       gates: [{ name: "preview", until: "its deploy check passes at the head", setBy: "the person", at: "2026-01-05T09:00:00.000Z", releases: "its deploy check passing at the head, or the person's pr.liftGate" }],
       held: { by: "the person", at: "2026-01-05T09:00:00.000Z", releases: "the person's own pr.merge press" },
     })
+  })
+})
+
+describe("who merges a pull request (AFTER-126)", () => {
+  test("a Tendy that does not hold it is refused its merge in words naming its holder and how to ask, and GitHub is not called", async () => {
+    const { g } = planted()
+    const holder = g.wear("fixer")
+    const other = g.wear("fixer")
+    await call(holder, "pr.take", ONE)
+    const merged = await call(other, "pr.merge", { ...ONE, how: "squash" })
+    expect([kindOf(merged), why(merged), g.world.http.sent()]).toEqual([
+      "denied",
+      `o/r#1 is held by ${nameOf(holder)}, and only its holder, the person, or a call on the person's own words merges it: ask ${nameOf(holder)} with messages.mail, or the person with messages.ask`,
+      [],
+    ] as never)
+  })
+
+  test("a Tendy's merge on the person's own words goes through at the head its gates judged, holding it or not", async () => {
+    const { g } = plantedWith([onWords])
+    shows(g)
+    g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }))
+    expect(doneOf(await call(g.wear("fixer"), "pr.merge", { ...ONE, how: "squash" }))).toEqual({ merged: 1, head: head(1, 1), how: "squash" })
+    expect(allSent(g).at(-1)).toEqual({ method: "PUT", url: MERGE, body: { merge_method: "squash", sha: head(1, 1) } })
   })
 })
 
