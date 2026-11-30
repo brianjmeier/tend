@@ -33,6 +33,7 @@ type World = {
   readonly link: Readonly<Record<Far, boolean>>
   readonly queue: readonly Item[]
   readonly accepted: readonly { readonly home: string; readonly write: string }[]
+  readonly stopped: readonly { readonly home: string; readonly generation: number; readonly mover: Machine }[]
   readonly writes: number
   readonly presses: number
   readonly faults: number
@@ -73,6 +74,7 @@ const startOf = (machines: readonly Machine[], pod: number | null): World => ({
   link: { box: true, pod: true },
   queue: [],
   accepted: [],
+  stopped: [],
   writes: 0,
   presses: 0,
   faults: 0,
@@ -103,7 +105,9 @@ const applied = (world: World, at: Machine, stepped: Stepped, carried: readonly 
   })
   const turn = stepped.effect === "dropped" && world.turn === at ? null : world.turn
   const chose = stepped.told === "took" && !world.chose.includes(at) ? [...world.chose, at] : world.chose
-  return { world: { ...world, turn, chose, here: { ...world.here, [at]: stepped.homes }, content: { ...world.content, [at]: content } }, sent }
+  const was = stepped.home === null ? undefined : world.here[at][stepped.home]
+  const stopped = stepped.told === "stopped" && stepped.home !== null && was?.kind === "holds" && was.mark.kind === "moving" ? [...world.stopped, { home: stepped.home, generation: was.mark.generation, mover: at }] : world.stopped
+  return { world: { ...world, turn, chose, stopped, here: { ...world.here, [at]: stepped.homes }, content: { ...world.content, [at]: content } }, sent }
 }
 
 const factsAt = (world: World, at: Machine, carried: Carried) => ({ turn: world.turn === at, carried })
@@ -269,9 +273,16 @@ const homeBroken = (world: World, home: string): string | null => {
   return null
 }
 
+const takenAfterStop = (world: World, stopped: World["stopped"][number]): boolean =>
+  MACHINES.some((machine) => {
+    const here = world.here[machine][stopped.home]
+    return machine !== stopped.mover && here?.kind === "holds" && here.generation === stopped.generation
+  })
+
 export const brokenIn = (world: World): string | null => {
   const found = world.homes.map((home) => homeBroken(world, home)).find((why) => why !== null)
   if (found !== undefined) return found
+  if (world.stopped.some((one) => takenAfterStop(world, one))) return "a machine other than the mover took Home at a generation the person was told stopped"
   if (world.turn !== null && !actsAt(world, world.turn)) return "a turn runs on a copy of Home that does not act"
   if (world.chose.some((one) => heldAt(world, one) === null)) return "the copy the person was asked to leave or keep is dropped before the person chose"
   if (world.chose.map((one) => heldOf(world.here[one])).some((home) => home !== null && actors(world, home).length > 0)) return "a copy of Home takes turns before the person chose where Home stays"
@@ -376,6 +387,14 @@ const OWNER_MOVE: readonly Move[] = [
   { kind: "deliver", index: 0 },
 ]
 
+const STOP_BEFORE_TAKE: readonly Move[] = [
+  { kind: "press", at: "mac", to: "box" },
+  { kind: "stop", at: "mac" },
+  { kind: "deliver", index: 1 },
+  { kind: "deliver", index: 1 },
+  { kind: "deliver", index: 0 },
+]
+
 const CASE_A: readonly Move[] = [...OWNER_MOVE, { kind: "timer", at: "pod" }, { kind: "deliver", index: 0 }, { kind: "deliver", index: 0 }, { kind: "timer", at: "box" }, { kind: "deliver", index: 0 }, { kind: "deliver", index: 0 }]
 
 const CASE_B: readonly Move[] = [...OWNER_MOVE, { kind: "timer", at: "pod" }, { kind: "deliver", index: 0 }, { kind: "deliver", index: 0 }]
@@ -386,6 +405,10 @@ test("the fourth review's case A, pod's own Home at a higher generation says hel
 
 test("the fourth review's case B, pod's own Home at a lower generation says hello to mac after the owner's move to box, leaves pod its own Home at every step", () => {
   expect(replayed(startOf(MACHINES, 0), CASE_B).filter((why) => why !== null)).toEqual([])
+})
+
+test("a stop that reaches box before its take, answered to the person as stopped, leaves the late take refused at every step", () => {
+  expect(replayed(START, STOP_BEFORE_TAKE).filter((why) => why !== null)).toEqual([])
 })
 
 test("the order of the second review's finding 1, keep Home where it runs while a send waits for the link, keeps one Home at every step", () => {
