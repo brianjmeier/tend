@@ -5254,6 +5254,21 @@ export default defineToolkit({
     expect([roots, existsSync(join(daemon.under, "climbed.txt")), existsSync(join(daemon.under, "conversations", root))]).toEqual([[[root, "local"]], false, false])
   })
 
+  test("a call-back about Home that names a machine other than the one the link is with is refused, and one that names it is answered", async () => {
+    const pair = await linkedPair("yolo")
+    const root = await homeOf(pair.home)
+    await pair.home.stop()
+    const daemon = pair.far()
+    const life = new AbortController()
+    const near = listingNear(socketPipe(installUnder(daemon.under).linkSocket), pair.credential(), life.signal)
+    const hello = (from: string): Json => ({ from, message: { kind: "hello", home: root, said: { kind: "holds", generation: 0 } } })
+    const named = await near.request("r-1", { kind: "tend" }, FAR_HOME_BACK, hello("pod"), null)
+    const own = await near.request("r-2", { kind: "tend" }, FAR_HOME_BACK, hello("local"), null)
+    life.abort()
+    await pair.stopFar()
+    expect([named.kind, own]).toEqual(["fault", { kind: "answered", value: { home: root, said: { kind: "none", seen: 0 } } }])
+  })
+
   const holdsHome = async (daemon: Daemon, root: TendyId): Promise<readonly boolean[]> => {
     const parts = await partsOf(daemon)
     const kept = parts.includes("roster/home") ? await partValue(daemon, "roster/home") : null
