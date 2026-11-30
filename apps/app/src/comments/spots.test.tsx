@@ -614,6 +614,15 @@ test("on the phone with the bubble at half, opening a pin's box that the open pa
   expect([half !== "", bubbleOn(shown).style.height, boxOf(shown) !== null]).toEqual([true, "", true])
 })
 
+test("on the phone with the bubble at half, opening the box of a pin under the bubble first steps the bubble down to its smallest step, and the box stands by its pin", async () => {
+  const shown = await onThePhone(withThreads([threadAt("t-low", 50, 80, "2026-11-11T11:30:00.000Z")]))
+  const half = atHalf(shown)
+  fireEvent.click(shown.card)
+  fireEvent.click(shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!, { detail: 0 })
+  act(() => shown.scroll.resize())
+  expect([half !== "", bubbleOn(shown).style.height, boxOf(shown) !== null]).toEqual([true, "", true])
+})
+
 test("on the phone with the bubble at half, a pin's box the open part holds leaves the bubble where it is", async () => {
   const shown = await onThePhone(withThreads([threadAt("t-mid", 50, 20, "2026-11-11T11:30:00.000Z")]))
   const sized = shown.scroll.sizeOf
