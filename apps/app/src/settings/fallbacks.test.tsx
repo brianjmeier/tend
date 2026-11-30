@@ -398,6 +398,18 @@ describe("an Accounts map on two machines", () => {
     expect(within(chain("box")).getByRole("button", { name: `Any limit or error, from ${D} to pi · The machine's own sign-in` }) !== null).toBe(true)
   })
 
+  test("a map read with lines between two machines says so once, with how many, before the next save leaves them out", async () => {
+    await hostedOnTwo(kept(DAILY))
+    expect([...mapRow("accounts", "daily").querySelectorAll("[role='status'],[data-notice]")].map((one) => one.textContent).filter((words) => words!.includes("two machines"))).toEqual([
+      "One line of daily joins cards on two machines. Routing never follows a line between machines, so it is left out the next time fallbacks are saved.",
+    ])
+  })
+
+  test("a machine's only card has no restore mark; a machine's start with cards behind it keeps it", async () => {
+    await hostedOnTwo(kept({ ...DAILY, cards: [DAILY.cards[0], DAILY.cards[1], DAILY.cards[2]], lines: [DAILY.lines[0]] }))
+    expect(["a", "b", "c"].map((id) => restoreWords(mapRow("accounts", "daily"), id))).toEqual([["Free again"], ["Free again"], []])
+  })
+
   test("Start here on the second machine makes the card its machine's start and leaves the first machine's", async () => {
     const { writes } = await hostedOnTwo(kept(DAILY))
     await fromMenu(card(chain("box"), D), "Start here")
@@ -554,6 +566,27 @@ describe("a line", () => {
     await press(within(mapRow("accounts", "daily")).getByRole("button", { name: `Weekly limit, tried second, from ${A} to ${C}` }))
     await press(within(view.getByRole("group", { name: /^The line from/ })).getByRole("button", { name: "Try it earlier" }))
     expect(last(writes)[0]!["lines"]).toEqual([twice.lines[1], twice.lines[0]])
+  })
+})
+
+describe("a line's words are what routing does", () => {
+  const label = (words: string): HTMLElement => within(mapRow("accounts", "daily")).getByRole("button", { name: words })
+
+  test("a catch-all beside a line for the weekly limit reads every case but the weekly limit, and its panel leaves the weekly limit unticked", async () => {
+    const { view } = await hosted({ ...DAILY, lines: [{ from: "a", on: "any-refusal", to: "b" }, { from: "a", on: "weekly", to: "c" }] })
+    expect([label(`Weekly limit, from ${A} to ${C}`) !== null]).toEqual([true])
+    await press(label(`Any limit or error but weekly limit, from ${A} to ${B}`))
+    const limits = within(within(view.getByRole("group", { name: `The line from ${A} to ${B}` })).getByRole("group", { name: "Limits" }))
+    expect(limits.getAllByRole("button").map((one) => `${one.textContent} ${one.getAttribute("aria-pressed")}`)).toEqual(["5h limit reached true", "Weekly limit reached false", "Any other limit reached true"])
+  })
+
+  test("a 5h line between two cards whose program is not listed reads its case, and a tick pressed writes only that tick", async () => {
+    const GA = "gone · account north"
+    const GB = "gone · account south"
+    const { view, writes } = await hosted({ ...DAILY, cards: [{ ...DAILY.cards[0], program: "gone" }, { ...DAILY.cards[1], program: "gone" }], lines: [{ from: "a", on: "five-hour", to: "b" }] })
+    await press(label(`5h limit, from ${GA} to ${GB}`))
+    await press(within(view.getByRole("group", { name: `The line from ${GA} to ${GB}` })).getByRole("button", { name: "Overloaded (529)" }))
+    expect(last(writes)[0]!["lines"]).toEqual([{ from: "a", on: "five-hour", to: "b" }, { from: "a", on: "overloaded", to: "b" }])
   })
 })
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { CardId, LadderName, machineStartOf, ProgramName, type AccountCondition, type Place } from "../../../../packages/protocol/src/index"
-import { accountConditions, addAccount, pairMoved, restoreOf, restoreSentence, startHere, ticksOf, tidy, whenWords, withinMachines, withTicks, type ShownAccounts } from "./fallback-map"
+import { accountConditions, addAccount, pairMoved, pairWords, restoreOf, restoreSentence, startHere, ticksOf, tidy, whenWords, withinMachines, withTicks, type ShownAccounts } from "./fallback-map"
 
 const id = (one: string): CardId => CardId.spelled(one)
 const at = (x: number, y: number): Place => ({ x, y })
@@ -34,6 +34,10 @@ describe("an account card's restore mark", () => {
     const map: ShownAccounts = { ...TEN, lines: [line("c1", "weekly", "c2"), line("c1", "budget", "c3")] }
     expect([restoreOf(map, id("c1")), restoreSentence(restoreOf(map, id("c1")))]).toEqual([["Free again"], "Back here once free again"])
   })
+
+  test("is not on a machine's only card, where there is nowhere to come back from", () => {
+    expect(restoreOf({ ...TEN, cards: [account("c1")], lines: [] }, id("c1"))).toEqual([])
+  })
 })
 
 describe("the conditions offered on an account card", () => {
@@ -42,6 +46,10 @@ describe("the conditions offered on an account card", () => {
       ["budget", "usage", "rate-limited", "overloaded", "server-error", "signed-out", "warned"],
       ["rate-limited", "overloaded", "server-error", "signed-out", "warned"],
     ])
+  })
+
+  test("are every limit and error when the card's program cannot be read, so a kept line still reads its cases", () => {
+    expect(accountConditions(null)).toEqual(["five-hour", "weekly", "budget", "usage", "rate-limited", "overloaded", "server-error", "signed-out", "warned"])
   })
 })
 
@@ -129,5 +137,51 @@ describe("Try it earlier or later", () => {
     const map: ShownAccounts = { ...empty, start: id("a"), cards: [ran("a", "claude", "first"), ran("b", "claude", "second"), ran("c", "claude", "third")], lines: [line("a", "weekly", "b"), line("a", "five-hour", "b"), line("a", "weekly", "c"), line("b", "weekly", "c")] }
     expect(linesOf(pairMoved(map, id("a"), id("c"), -1) as ShownAccounts)).toEqual(["a weekly c", "a weekly b", "a five-hour b", "b weekly c"])
     expect(pairMoved(map, id("a"), id("b"), -1)).toBe(map)
+  })
+})
+
+describe("what a line reads, asked of the rule routing follows", () => {
+  const three = (...lines: readonly ReturnType<typeof line>[]): ShownAccounts => ({ ...empty, start: id("a"), cards: [ran("a", "claude", "first"), ran("b", "claude", "second"), ran("c", "claude", "third")], lines })
+  const ALL = ["five-hour", "weekly", "usage", "rate-limited", "overloaded", "server-error", "signed-out"] as const
+  const words = (map: ShownAccounts, to: string): string => pairWords(map, id("a"), id(to), CLAUDE_KIND)
+  const ticked = (map: ShownAccounts, to: string) => ticksOf(map, id("a"), id(to), CLAUDE_KIND)
+
+  test("a catch-all line beside a line for the weekly limit reads every case but the weekly limit, and is not ticked on it", () => {
+    const map = three(line("a", "any-refusal", "b"), line("a", "weekly", "c"))
+    expect([words(map, "b"), words(map, "c")]).toEqual(["Any limit or error but weekly limit", "Weekly limit"])
+    expect(ticked(map, "b")).toEqual(ALL.filter((one) => one !== "weekly"))
+  })
+
+  test("a line for any other limit reads every limit no other line from its card names", () => {
+    expect(words(three(line("a", "usage", "b")), "b")).toBe("Any limit reached")
+    expect(words(three(line("a", "usage", "b"), line("a", "five-hour", "c")), "b")).toBe("Weekly limit or any other limit")
+  })
+
+  test("says tried second only on the cases another card is tried before it", () => {
+    const both = three(line("a", "any-refusal", "b"), line("a", "any-refusal", "c"))
+    expect([words(both, "b"), words(both, "c")]).toEqual(["Any limit or error", "Any limit or error, tried second"])
+    const some = three(line("a", "five-hour", "b"), line("a", "five-hour", "c"), line("a", "weekly", "c"))
+    expect(words(some, "c")).toBe("5h limit, tried second; weekly limit")
+  })
+
+  test("a tick pressed beside another card's catch-all changes only that tick: the catch-all keeps what it read as a line each", () => {
+    const map = three(line("a", "any-refusal", "b"), line("a", "weekly", "c"))
+    const next = withTicks(map, id("a"), id("c"), ["five-hour", "weekly"], CLAUDE_KIND) as ShownAccounts
+    expect([ticked(next, "b"), ticked(next, "c")]).toEqual([ALL.filter((one) => one !== "weekly"), ["five-hour", "weekly"]])
+    expect([words(next, "b"), words(next, "c")]).toEqual(["Any limit or error but weekly limit", "5h limit, tried second; weekly limit"])
+  })
+
+  test("every case ticked on a card's one line keeps the catch-all; beside another line it is kept a line each", () => {
+    const alone = withTicks(three(line("a", "weekly", "b")), id("a"), id("b"), ALL, CLAUDE_KIND) as ShownAccounts
+    expect(linesOf(alone)).toEqual(["a any-refusal b"])
+    const beside = withTicks(three(line("a", "weekly", "b"), line("a", "weekly", "c")), id("a"), id("b"), ALL, CLAUDE_KIND) as ShownAccounts
+    expect(linesOf(beside)).toEqual([...ALL.map((one) => `a ${one} b`), "a weekly c"])
+  })
+
+  test("a 5h line between two cards whose program is not listed reads its case, and a tick pressed changes only that tick", () => {
+    const unread = accountConditions(null)
+    const map: ShownAccounts = { ...empty, start: id("a"), cards: [ran("a", "gone", "first"), ran("b", "gone", "second")], lines: [line("a", "five-hour", "b")] }
+    expect([pairWords(map, id("a"), id("b"), unread), ticksOf(map, id("a"), id("b"), unread)]).toEqual(["5h limit", ["five-hour"]])
+    expect(linesOf(withTicks(map, id("a"), id("b"), ["five-hour", "overloaded"], unread) as ShownAccounts)).toEqual(["a five-hour b", "a overloaded b"])
   })
 })

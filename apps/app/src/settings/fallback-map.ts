@@ -52,7 +52,7 @@ export const restoreSentence = (words: readonly string[]): string => (words.leng
 
 const isLimit = (on: AccountCondition): boolean => (LIMIT_KINDS as readonly string[]).includes(on)
 
-export const accountConditions = (kind: string): readonly AccountCondition[] => ACCOUNT_CONDITIONS.filter((on) => on !== "any-refusal" && (!isLimit(on) || (limitsReportedBy(kind) as readonly string[]).includes(on)))
+export const accountConditions = (kind: string | null): readonly AccountCondition[] => ACCOUNT_CONDITIONS.filter((on) => on !== "any-refusal" && (!isLimit(on) || (limitsReportedBy(kind ?? "") as readonly string[]).includes(on)))
 
 type Placed = { readonly id: CardId; readonly at: Place }
 
@@ -282,3 +282,5 @@ export const tidy = (map: ShownItem, gutterOf: (id: CardId) => number): ShownIte
 
 export const keptPlace = (shown: Place): Place => ({ x: Math.max(0, Math.round(shown.x / SNAP) * SNAP), y: Math.max(0, Math.round(shown.y / SNAP) * SNAP) })
 
+
+export const pairWords = (_map: ShownItem, _from: CardId, _to: CardId, _offered: readonly Condition[]): string => ""

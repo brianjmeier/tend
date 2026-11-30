@@ -96,6 +96,8 @@ export const LIMITS_REPORTED = {
 
 export const limitsReportedBy = (kind: string): readonly LimitKind[] => (Object.hasOwn(LIMITS_REPORTED, kind) ? LIMITS_REPORTED[kind as keyof typeof LIMITS_REPORTED] : [])
 
+export const refusalTakes = (_lines: readonly AccountLine[], _exact: readonly AccountCondition[]) => (_line: AccountLine): boolean => false
+
 export const ACCOUNT_CONDITIONS = [...LIMIT_KINDS, "rate-limited", "overloaded", "server-error", "signed-out", "warned", "any-refusal"] as const
 
 export type AccountCondition = (typeof ACCOUNT_CONDITIONS)[number]

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { appliesClash, fallbackItemCodec, isMapOfAKind, keptFallbacksOf, limitOf, limitsReportedBy, machineStartOf, modelRunBy, pairOfChain, pairOfLadder, securityMoveOf, type AccountsMap, type FallbackItem, type KeptLadder, type ModelsMap } from "./fallback-maps"
+import { appliesClash, fallbackItemCodec, isMapOfAKind, keptFallbacksOf, limitOf, limitsReportedBy, machineStartOf, modelRunBy, pairOfChain, pairOfLadder, refusalTakes, securityMoveOf, type AccountCondition, type AccountsMap, type FallbackItem, type KeptLadder, type ModelsMap } from "./fallback-maps"
 import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
 import { pickedCredential, REST, samePicked, type Picked, type PickedCredential } from "./picks"
 
@@ -274,5 +274,21 @@ describe("what a machine and an account run", () => {
 
   test("a security block moves an account to the card its line leads to, when the account serves it", () => {
     expect([securityMoveOf(models, [target("big"), target("safe")], id("big"), every)?.id ?? null, securityMoveOf(models, [target("big")], id("big"), every), securityMoveOf(models, [target("deep"), target("safe")], id("deep"), every)]).toEqual([id("safe"), null, null])
+  })
+})
+
+describe("the lines a refusal takes from a card", () => {
+  const id = (name: string) => CardId.spelled(name)
+  const line = (from: string, on: AccountCondition, to: string) => ({ from: id(from), on, to: id(to) })
+  const taken = (lines: readonly ReturnType<typeof line>[], exact: readonly AccountCondition[]): readonly string[] => lines.filter(refusalTakes(lines, exact)).map((one) => `${one.from} ${one.on} ${one.to}`)
+
+  test("are the lines named for the refusal, else for any other limit when it is a limit, else for any limit or error", () => {
+    const lines = [line("a", "any-refusal", "b"), line("a", "weekly", "c"), line("b", "usage", "c")]
+    expect([taken(lines, ["weekly"]), taken(lines, ["five-hour"]), taken(lines, ["overloaded"])]).toEqual([["a weekly c"], ["a any-refusal b", "b usage c"], ["a any-refusal b"]])
+  })
+
+  test("a line for any other limit takes every limit no line from its card names, and no error", () => {
+    const lines = [line("a", "usage", "b"), line("a", "five-hour", "c")]
+    expect([taken(lines, ["weekly"]), taken(lines, ["five-hour"]), taken(lines, ["overloaded"])]).toEqual([["a usage b"], ["a five-hour c"], []])
   })
 })
