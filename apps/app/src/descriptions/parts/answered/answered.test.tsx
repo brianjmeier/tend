@@ -1,0 +1,103 @@
+import "../../../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, fireEvent, within } from "@testing-library/react"
+
+import { AskId, TendyId, type AnsweredAsk, type Ask, type KeptReply, type Question } from "../../../../../../packages/protocol/src/index"
+import { fixture, standInName } from "../../../../../../packages/view/src/fake"
+import type { Data } from "../../../../../../packages/view/src/index"
+import { drawnLiveAt, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
+
+afterEach(cleanup)
+
+const WREN = TendyId.spelled("t-tidal-wren")
+const MOSS = TendyId.spelled("t-moss")
+
+const CHOICES: Question["options"] = [
+  { label: "Per endpoint", consequence: "Each endpoint gets its own limit.", lean: false, whole: null },
+  { label: "Per plan", consequence: "One limit covers every call a plan makes.", lean: false, whole: null },
+]
+
+const asked = (id: string, words: string, change: Partial<Question>): Ask => ({
+  id: AskId.spelled(id),
+  from: WREN,
+  askedBy: "tendy",
+  key: null,
+  holdsUp: null,
+  version: 1,
+  changes: [],
+  overdue: false,
+  argument: { kind: "none" },
+  context: `Why ${words}`,
+  questions: [{ question: words, options: CHOICES, several: false, ownWords: "none", ...change }],
+  wait: { kind: "blocks" },
+  raisedAt: "2026-11-11T10:50:00Z",
+  answerBy: "2026-11-11T13:00:00Z",
+  field: { kind: "choice" },
+})
+
+const answered = (ask: Ask, at: string, replies: readonly KeptReply[]): AnsweredAsk => ({ ask, at, replies })
+
+const THREE: readonly AnsweredAsk[] = [
+  answered(asked("ask-key", "The rate limiter's key?", { options: [], ownWords: "masked" }), "2026-11-11T11:25:00Z", [{ kind: "withheld" }]),
+  answered(asked("ask-words", "How many a minute?", { options: [], ownWords: "shown" }), "2026-11-11T11:10:00Z", [{ kind: "words", words: "Ten, and twenty at night" }]),
+  answered(asked("ask-cap", "One cap?", {}), "2026-11-11T09:30:00Z", [{ kind: "picked", labels: ["Per plan"] }]),
+]
+
+const withAnswered = (data: Data, answers: readonly AnsweredAsk[]): Data => ({ ...data, answered: answers })
+
+const linesIn = (container: HTMLElement): readonly string[] => [...container.querySelectorAll<HTMLElement>("[data-answered-line]")].map((line) => line.textContent ?? "")
+
+test("each question the person answered is a line of its title, what he answered and when, newest first, a hidden answer in the words the decision uses", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Answered("own")])', withAnswered(fixture(), THREE), WREN)
+  expect(linesIn(view.container)).toEqual([
+    "The rate limiter's key?You answered: your own words, kept hiddenanswered 5m agoOpen",
+    "How many a minute?You answered: Ten, and twenty at nightanswered 20m agoOpen",
+    "One cap?You answered: Per plananswered 2h agoOpen",
+  ])
+})
+
+test("a line opens in place to the question as it stood, each option with its consequence and his answer marked, and nothing in it can be answered", () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Answered("own")])', withAnswered(fixture(), THREE), WREN)
+  const line = view.container.querySelector<HTMLElement>('[data-answered-line="One cap?"]')!
+  fireEvent.click(within(line).getByRole("button", { name: /Open/ }))
+  const options = [...line.querySelectorAll<HTMLElement>("[data-answered-option]")].map((one) => [one.textContent, one.dataset.answeredOption])
+  expect([line.textContent?.includes("Why One cap?"), options]).toEqual([
+    true,
+    [
+      ["Per endpointEach endpoint gets its own limit.", "other"],
+      ["Your answerPer planOne limit covers every call a plan makes.", "picked"],
+    ],
+  ])
+  expect([line.textContent?.includes("You answered: Per plan"), within(line).queryAllByRole("radio"), within(line).queryAllByRole("checkbox"), within(line).queryAllByRole("textbox"), within(line).getAllByRole("button").map((one) => one.textContent)]).toEqual([false, [], [], [], ["Close"]])
+  fireEvent.click(within(line).getByRole("button", { name: /Close/ }))
+  expect([line.querySelector("[data-answered-option]"), seen.acts]).toEqual([null, []])
+})
+
+test("opened, an answer in his own words shows them as his answer, and a hidden one says it is kept hidden", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Answered("own")])', withAnswered(fixture(), THREE), WREN)
+  const opened = (title: string) => {
+    const line = view.container.querySelector<HTMLElement>(`[data-answered-line="${title}"]`)!
+    fireEvent.click(within(line).getByRole("button", { name: /Open/ }))
+    return line.querySelector<HTMLElement>("[data-answered-reply]")?.textContent
+  }
+  expect([opened("How many a minute?"), opened("The rate limiter's key?")]).toEqual(["Your answerTen, and twenty at night", "Your answeryour own words, kept hidden"])
+})
+
+test("with own, a question a helper asked names who asked it, and one asked further in is not drawn; with inside it is, naming who asked it", () => {
+  const data = withAnswered(fixture(), THREE.slice(2))
+  const own = drawnLiveAt('root = Stack("stack", [Answered("own")])', data, MOSS)
+  const ownLines = linesIn(own.view.container)
+  cleanup()
+  const helped = drawnLiveAt('root = Stack("stack", [Answered("own")])', wrenHelpsMoss(data), MOSS)
+  const helpedLines = linesIn(helped.view.container)
+  cleanup()
+  const inside = drawnLiveAt('root = Stack("stack", [Answered("inside")])', data, MOSS)
+  const asker = `${standInName(WREN)} asked`
+  expect([ownLines, helpedLines, linesIn(inside.view.container)]).toEqual([[], [`One cap?You answered: Per plan${asker}answered 2h agoOpen`], [`One cap?You answered: Per plan${asker}answered 2h agoOpen`]])
+})
+
+test("a garden with nothing answered draws nothing", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Answered("inside")])', withAnswered(fixture(), []), MOSS)
+  expect(view.container.querySelector("[data-answered]")).toBeNull()
+})
