@@ -108,7 +108,9 @@ export const updatesPortOf = (shell: ShellCommands): UpdatesPort => {
     switchNow: () => command("native_update_switch_now", {}),
     retry: () => command("native_update_check", {}),
     builds: async () => decodeBuilds(await shell.invoke("native_builds", {})),
-    restart: async () => {},
+    restart: async () => {
+      await shell.invoke("native_restart", {})
+    },
     subscribe: async (listener) => {
       let active = true
       let delivered = -1
@@ -257,20 +259,23 @@ const compared = (one: Version, other: Version): number => {
 }
 
 const REMEDY = {
-  daemonNewer: "Update this app, then open it again.",
+  daemonNewer: "Restart this app to open the build that is installed.",
   daemonOlder: "Update Tend there, then open this app again.",
   neither: "Install the same Tend build on both, then open this app again.",
 } as const
 
-const remedyOf = (window: string, daemon: string): string => {
+const remedyOf = (window: string, daemon: string): keyof typeof REMEDY => {
   const ours = versionOf(window)
   const theirs = versionOf(daemon)
-  if (ours === null || theirs === null) return REMEDY.neither
+  if (ours === null || theirs === null) return "neither"
   const order = compared(ours, theirs)
-  if (order < 0) return REMEDY.daemonNewer
-  return order > 0 ? REMEDY.daemonOlder : REMEDY.neither
+  if (order < 0) return "daemonNewer"
+  return order > 0 ? "daemonOlder" : "neither"
 }
 
 export type BuildsShown = { readonly words: string; readonly restarts: boolean }
 
-export const buildsShown = (window: string, daemon: string): BuildsShown => ({ words: `This app runs Tend ${window}; the daemon it reached runs ${daemon}. ${remedyOf(window, daemon)}`, restarts: false })
+export const buildsShown = (window: string, daemon: string): BuildsShown => {
+  const remedy = remedyOf(window, daemon)
+  return { words: `This app runs Tend ${window}; the daemon it reached runs ${daemon}. ${REMEDY[remedy]}`, restarts: remedy === "daemonNewer" }
+}

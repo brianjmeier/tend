@@ -274,6 +274,11 @@ pub async fn native_builds(app: AppHandle) -> Result<Builds, String> {
 }
 
 #[tauri::command]
+pub fn native_restart(app: AppHandle) {
+    app.request_restart();
+}
+
+#[tauri::command]
 pub fn native_update_state(app: AppHandle) -> Result<Snapshot, String> {
     owner(&app).read()
 }

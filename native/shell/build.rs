@@ -10,6 +10,7 @@ const DESKTOP: &[&str] = &[
     "own_window",
     "reveal_download",
     "native_builds",
+    "native_restart",
     "native_update_state",
     "native_update_check",
     "native_update_install",

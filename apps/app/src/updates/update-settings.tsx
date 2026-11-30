@@ -95,11 +95,17 @@ export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
 
 export function BuildsGate({ builds, restart, clock, again, children }: { readonly builds: () => Promise<Builds>; readonly restart: () => Promise<void>; readonly clock: Clock; readonly again: number; readonly children: ReactNode }) {
   const standing = useBuildStanding(builds, clock, again)
+  const [refused, setRefused] = useState<string | null>(null)
   if (standing.kind !== "differ") return children
+  const shown = buildsShown(standing.window, standing.daemon)
+  const restarting = (): void => {
+    setRefused(null)
+    void restart().catch((error: unknown) => setRefused(`The window could not restart: ${error instanceof Error ? error.message : String(error)}.`))
+  }
   return (
     <div className="flex h-dvh flex-col bg-paper text-ink" data-app="" data-builds-differ="">
-      <StandingBanner tone="lost" busy={false} title={null} press={null}>
-        {buildsShown(standing.window, standing.daemon).words}
+      <StandingBanner tone="lost" busy={false} title={null} press={shown.restarts ? { label: "Restart", icon: "retry", onPress: restarting } : null}>
+        {refused === null ? shown.words : `${shown.words} ${refused}`}
       </StandingBanner>
       <div className="flex flex-1 items-center justify-center">
         <EmptyState icon="sprout">The garden opens once this app and the daemon run the same build.</EmptyState>

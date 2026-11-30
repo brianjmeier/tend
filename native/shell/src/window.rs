@@ -228,6 +228,7 @@ pub fn app(shell: Arc<Shell>) -> Builder<Wry> {
             reveal_download,
             notify,
             updates::native_builds,
+            updates::native_restart,
             updates::native_update_state,
             updates::native_update_check,
             updates::native_update_install,
