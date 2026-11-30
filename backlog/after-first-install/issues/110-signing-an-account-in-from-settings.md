@@ -1,5 +1,5 @@
 ID: AFTER-110
-Status: todo
+Status: in-review
 Type: bug
 Created: 2026-11-30
 Project: upkeep
@@ -16,3 +16,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: FD-R246. Old code on `backup/main-before-gardens`: `packages/renderer/src/shell/AccountSettings.tsx`, `apps/daemon/src/conversations/agent-accounts.ts`, `apps/daemon/src/agents/pi-sign-in.ts`.
 
 ## Comments
+
+- 2026-11-30: built on brian/sign-in: a signed-out account row, and a signed-out own sign-in, offer Sign in; Claude Code (code pasted back) and Codex (code shown) run their own sign-in in the account's home on its machine; refused, checking, Start over, gone mid-way and out of reach proved against stand-ins, through the procedures and the page; a real sign-in is the owner's after the install.
