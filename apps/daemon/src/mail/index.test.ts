@@ -196,6 +196,36 @@ describe("an address is read at the edge", () => {
   })
 })
 
+describe("the header names the sender by name and by what it is to the receiver", () => {
+  const ROOT = { ...tendy("t-root", "Tendy", HOME), role: RoleId.spelled("gardener") }
+  const LEAD = { ...tendy("t-lead", "tall lead", HOME), parent: ROOT.id }
+  const BELOW = { ...tendy("t-below", "low sprout", HOME), parent: LEAD.id }
+  const NEXT = { ...tendy("t-next", "next sprout", HOME), parent: LEAD.id }
+  const BESIDE = { ...tendy("t-beside", "near clover", HOME), parent: ROOT.id }
+  const TWIG = { ...tendy("t-twig", "small twig", HOME), parent: BESIDE.id }
+
+  const headers = async (to: RosterEntry, from: readonly RosterEntry[]): Promise<readonly string[]> => {
+    const { home } = await oneMachine([ROOT, LEAD, BELOW, NEXT, BESIDE, TWIG])
+    const program = await home.open(to)
+    for (const sender of from) await home.mail.send(by(sender), to.id, "hello", null, ABOUT_NOTHING)
+    await settle()
+    return program.deliveries().map((one) => one.text.split("\n\n")[0]!)
+  }
+
+  test("the Tendy above, one it started, one in the same garden and any other, and Home by the name Home", async () => {
+    expect(await headers(LEAD, [ROOT, BELOW, BESIDE, TWIG])).toEqual([
+      "Mail from Home, the Tendy above you:",
+      "Mail from low sprout, a Tendy you started:",
+      "Mail from near clover, another Tendy in Home:",
+      "Mail from small twig, another Tendy:",
+    ])
+  })
+
+  test("a garden that is not Home is named by the Tendy that heads it", async () => {
+    expect(await headers(BELOW, [LEAD, NEXT])).toEqual(["Mail from tall lead, the Tendy above you:", "Mail from next sprout, another Tendy in tall lead's garden:"])
+  })
+})
+
 describe("delivery is through the receiver's conversation", () => {
   test("mail to an idle Tendy starts its turn, shown as mail from the sender, and lives only in its transcript", async () => {
     const { home } = await oneMachine([FERN, MOSS])
@@ -465,7 +495,7 @@ describe("mail.deliver delivers a letter to a Tendy this daemon hosts", () => {
     expect(mailRows(await home.rows(MOSS)).map((row) => (row.kind === "mail" ? [row.from, row.about] : null))).toEqual(claims.map(() => [by(FERN), ABOUT_NOTHING]))
   })
 
-  test("a letter's sender is the name it carries, written as given with the id of the hand that sent it: a sender this daemon has not learnt is named as its own daemon named it, and no name hides the hand", async () => {
+  test("a letter's sender is the name it carries, written as given with what the hand that sent it is to the receiver: a sender this daemon has not learnt is named as its own daemon named it, and no name hides the hand", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     const program = await home.open(MOSS)
     const stranger = { kind: "tendy", tendy: TendyId.spelled("t-stranger") } as const
@@ -476,11 +506,11 @@ describe("mail.deliver delivers a letter to a Tendy this daemon hosts", () => {
     await home.mail.deliver(stranger, { ...letter(MOSS, "five", "k-5"), from: "t-stranger" })
     await settle()
     expect(program.deliveries().map((one) => one.text.split("\n\n")[0])).toEqual([
-      "Mail from far sorrel (t-stranger):",
-      "Mail from renamed fern (t-fern):",
+      "Mail from far sorrel, another Tendy:",
+      "Mail from renamed fern, another Tendy:",
       "Mail from Tend:",
-      "Mail from Tend (t-stranger):",
-      "Mail from t-stranger:",
+      "Mail from Tend, another Tendy:",
+      "Mail from t-stranger, another Tendy:",
     ])
   })
 
