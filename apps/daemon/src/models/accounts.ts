@@ -150,13 +150,14 @@ export const accounts = (options: AccountsOptions): Accounts => {
     const entry = entryOf(program)
     if (entry === null) return { kind: "refused", why: `This machine lists no program named ${program}.` }
     const takes = takesOf(entry)
-    if (takes.kind !== "home" || takes.home.signIn === null) return { kind: "refused", why: `${program} has no sign-in that Tend can start from here.` }
+    const shown = shownNamesOf(adapters, programs())(program)
+    if (takes.kind !== "home" || takes.home.signIn === null) return { kind: "refused", why: `${shown} has no sign-in that Tend can start from here.` }
     const home = homeVars(program, account, takes.home)
     if (home.kind === "refused") return home
-    if (!(await world.files.isProgram(entry.executable).catch(() => false))) return { kind: "refused", why: `${program} is not installed where this machine's list of programs says.` }
+    if (!(await world.files.isProgram(entry.executable).catch(() => false))) return { kind: "refused", why: `${shown} is not installed where this machine's list of programs says.` }
     const credential: Credential = account.kind === "own" ? { kind: "own" } : { kind: "home", name: CredentialName.spelled(account.name) }
     const slot = account.kind === "own" ? `${program}/own` : `${program}/home/${account.name}`
-    return signing.begin({ program, account, executable: entry.executable, signIn: takes.home.signIn, env: onDaemon(world.env.vars(), home.vars), slot, signedIn: () => models.signedIn({ program, credential }) })
+    return signing.begin({ program, shown, account, executable: entry.executable, signIn: takes.home.signIn, env: onDaemon(world.env.vars(), home.vars), slot, signedIn: () => models.signedIn({ program, credential }) })
   }
 
   return {

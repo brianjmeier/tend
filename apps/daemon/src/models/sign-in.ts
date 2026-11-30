@@ -36,6 +36,7 @@ export type Signing<A> = { readonly kind: "answered"; readonly value: A } | { re
 
 export type SignInPlan = {
   readonly program: string
+  readonly shown: string
   readonly account: SignInAccount
   readonly executable: string
   readonly signIn: SignIn
@@ -67,6 +68,7 @@ type Offer = { readonly page: SignInPage; readonly code: SignInCode }
 
 type Run = {
   readonly program: string
+  readonly shown: string
   readonly account: SignInAccount
   readonly device: boolean
   standing: SignInStanding
@@ -216,9 +218,9 @@ export const signIns = (options: SignInsOptions): SignIns => {
     const verdictOf = (exit: Exit): SignInStatus => {
       flushed()
       if (exit.kind === "code" && exit.code === 0) return { kind: "signedIn" }
-      if (rejected && afterCode !== null) return { kind: "failed", why: withLines(`${plan.program} did not accept that code.`, shown(afterCode)) }
+      if (rejected && afterCode !== null) return { kind: "failed", why: withLines(`${plan.shown} did not accept that code.`, shown(afterCode)) }
       if (stopped !== null) return { kind: "failed", why: stopped }
-      return { kind: "failed", why: withLines(`${plan.program} stopped before the sign-in finished.`, shown(since)) }
+      return { kind: "failed", why: withLines(`${plan.shown} stopped before the sign-in finished.`, shown(since)) }
     }
     const settled = Promise.all([piped.group.wait(), drained]).then(async ([exit]) => {
       const verdict = verdictOf(exit)
@@ -227,6 +229,7 @@ export const signIns = (options: SignInsOptions): SignIns => {
     })
     const run: Run = {
       program: plan.program,
+      shown: plan.shown,
       account: plan.account,
       device: plan.signIn.device,
       standing: { step: 0, status: { kind: "waiting" } },
@@ -289,14 +292,14 @@ export const signIns = (options: SignInsOptions): SignIns => {
     const before = runs.get(pending.get(plan.slot) ?? "")
     if (before !== undefined) await before.stop(REPLACED)
     const opened = await processes.pipe({ program: "/bin/sh", args: ["-c", MERGED, plan.executable, ...plan.signIn.login], cwd: "/", env: plan.env, stdin: new Uint8Array() })
-    if (opened.kind !== "started") return refusedWith(`${plan.program} could not be started on this machine: ${faultWords(opened)}.`)
+    if (opened.kind !== "started") return refusedWith(`${plan.shown} could not be started on this machine: ${faultWords(opened)}.`)
     const key = options.key()
     const run = started(plan, opened.piped, key)
     runs.set(key, run)
     pending.set(plan.slot, key)
     const offer = await withinTime(run)
     if (offer === "late") {
-      const late = withLines(`${plan.program} did not offer a sign-in page within ${OFFER_WITHIN_MS / 1000} seconds.`, run.said())
+      const late = withLines(`${plan.shown} did not offer a sign-in page within ${OFFER_WITHIN_MS / 1000} seconds.`, run.said())
       await run.stop(late)
       runs.delete(key)
       return refusedWith(late)
@@ -304,7 +307,7 @@ export const signIns = (options: SignInsOptions): SignIns => {
     if (offer === null) {
       const status = await run.settled
       runs.delete(key)
-      return refusedWith(status.kind === "failed" ? status.why : `${plan.program} ended without offering a sign-in page.`)
+      return refusedWith(status.kind === "failed" ? status.why : `${plan.shown} ended without offering a sign-in page.`)
     }
     run.started = { key, page: offer.page, code: offer.code }
     return answered(run.started)
@@ -313,7 +316,7 @@ export const signIns = (options: SignInsOptions): SignIns => {
   const complete = async (key: string, code: string): Promise<Signing<SignInStanding>> => {
     const run = runs.get(key)
     if (run === undefined || ended(run.standing.status)) return refusedWith(SIGN_IN_ENDED)
-    if (run.device) return refusedWith(`${run.program} finishes this sign-in on its own once the code is entered on its page.`)
+    if (run.device) return refusedWith(`${run.shown} finishes this sign-in on its own once the code is entered on its page.`)
     if (run.standing.status.kind === "checking") return refusedWith(STILL_CHECKING)
     const trimmed = code.trim()
     if (trimmed === "" || trimmed.length > CODE_AT_MOST) return refusedWith("Paste the code the sign-in page shows.")
