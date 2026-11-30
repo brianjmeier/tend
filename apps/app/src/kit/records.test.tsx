@@ -45,3 +45,9 @@ test("a record's title keeps room for its own words: when its presses would leav
   const title = view.container.querySelector("[data-record-title]") as HTMLElement
   expect(title.className.split(" ").filter((name) => name.startsWith("min-w-"))).toEqual(["min-w-[180px]"])
 })
+
+test("a record's own presses are one group, so when there is no room they go to the next line together", () => {
+  const view = render(<Records name="Programs" mark={null} head={null} rows={[<RecordLine busy={false} key="one" marks={{ "data-one": "" }} title="one" from={null} ends={<><button type="button">On</button><button type="button">Remove</button></>} under={null} />]} empty={null} />)
+  const [on, remove] = view.getAllByRole("button")
+  expect([on!.parentElement === remove!.parentElement, on!.parentElement!.hasAttribute("data-record-ends")]).toEqual([true, true])
+})
