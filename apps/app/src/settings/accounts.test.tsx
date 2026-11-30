@@ -187,6 +187,16 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     expect(field.value).toBe("../away")
   })
 
+  test("a home's folder stands beside its name in the row's title, a gap between them, and breaks only after a slash when it goes under the name", async () => {
+    await shown(kept(STARTING, NO_SIGN_IN).calls)
+    const title = rowOf("claude-code", "night").querySelector("[data-record-title]") as HTMLElement
+    const parts = [...title.querySelectorAll("[data-said]")]
+    const folder = parts[1] as HTMLElement
+    const breaks = [...folder.childNodes].flatMap((node, at, all) => (node.nodeName === "WBR" ? [all[at - 1]?.textContent ?? ""] : []))
+    expect([parts.map((part) => part.textContent), title.className.includes("gap-"), title.className.includes("flex-wrap")]).toEqual([["night", "/tend/homes/claude-code/night"], true, true])
+    expect(breaks.map((before) => before.endsWith("/"))).toEqual([true, true, true, true])
+  })
+
   test("a home marked signed out says it once, with what it waits for; a home signed out with no mark says signed out once", async () => {
     const start = STARTING.map((one) => (one.program === CLAUDE ? { ...one, accounts: [...one.accounts, { kind: "home" as const, name: "dawn", home: "/tend/homes/claude-code/dawn", state: "signedOut" as const, spent: null }] } : one))
     await shown(kept(start, NO_SIGN_IN).calls)
@@ -307,7 +317,7 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     expect([link.getAttribute("href"), link.getAttribute("target"), link.querySelector("svg") !== null]).toEqual([PAGE, "_blank", true])
     fireEvent.change(panel.getByLabelText("Code from the sign-in page"), { target: { value: "good-code" } })
     await press(panel.getByRole("button", { name: "Finish signing in" }))
-    await waitFor(() => expect(rowsOf("claude-code")[1]).toBe("night | signed in | /tend/homes/claude-code/night"))
+    await waitFor(() => expect(rowsOf("claude-code")[1]).toBe("night | /tend/homes/claude-code/night | signed in"))
     expect([fake.sent, panel.queryByRole("link"), signInPress("claude-code", "night")]).toEqual([["sign in claude-code night", "finish k-1 good-code"], null, null])
   })
 
@@ -351,7 +361,7 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     expect([said, panel.queryByRole("textbox"), panel.queryByLabelText("Code from the sign-in page"), panel.getByRole("link", { name: "Open the sign-in page" }).getAttribute("href")]).toEqual(["Enter the code ABCD-12345 on that page; this row reads signed in once you have.", null, null, DEVICE_PAGE])
     finished = true
     await waited(clock)
-    await waitFor(() => expect(rowsOf("work-codex")[1]).toBe("box | signed in | /tend/homes/work-codex/box"))
+    await waitFor(() => expect(rowsOf("work-codex")[1]).toBe("box | /tend/homes/work-codex/box | signed in"))
     expect(panel.queryByRole("link")).toBeNull()
   })
 
