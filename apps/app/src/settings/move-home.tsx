@@ -128,11 +128,6 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
             Stop the move
           </Press>
         ) : null}
-        {waits && moving.kind === "unanswered" ? (
-          <Press kind="quiet" icon="home" onClick={() => setMoving({ kind: "keeping" })}>
-            Keep Home where it runs
-          </Press>
-        ) : null}
         {!waits && home.kind === "elsewhere" && moving.kind !== "running" ? (
           <Press kind="quiet" icon="home" onClick={() => setMoving({ kind: "asking" })}>
             Move Home here
@@ -140,6 +135,13 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
         ) : null}
       </div>
       <Note notice={told} />
+      {waits && moving.kind === "unanswered" ? (
+        <div className="flex justify-end pb-2">
+          <Press kind="quiet" icon="home" onClick={() => setMoving({ kind: "keeping" })}>
+            Keep Home where it runs
+          </Press>
+        </div>
+      ) : null}
       {moving.kind === "asking" ? (
         <Confirm title={`Move Home to ${name}?`} verb="Move Home" icon="home" onConfirm={() => void moved()} onCancel={() => setMoving(RESTING)}>
           <Lines lines={moveLines(name)} />
