@@ -149,7 +149,7 @@ const freshId = (map: ShownItem, prefix: string): CardId => {
   }
 }
 
-export const addAccount = (map: ShownAccounts, program: ShownAccount["program"], credential: PickedCredential, serves: readonly ModelTarget[]): ShownAccounts => {
+export const addAccount = (map: ShownAccounts, program: ShownAccount["program"], credential: PickedCredential, serves: readonly ModelTarget[], _there: (card: ShownAccount) => boolean): ShownAccounts => {
   const id = freshId(map, "account")
   return { ...map, start: map.start ?? id, cards: [...map.cards, { id, program, credential, serves, restore: true, at: freeSpot(map) }] }
 }
@@ -216,3 +216,17 @@ export const tidy = (map: ShownItem, gutterOf: (id: CardId) => number): ShownIte
 }
 
 export const keptPlace = (shown: Place): Place => ({ x: Math.max(0, Math.round(shown.x / SNAP) * SNAP), y: Math.max(0, Math.round(shown.y / SNAP) * SNAP) })
+
+export type MachineOf = (card: { readonly program: ShownAccount["program"] }) => string | null
+
+export const startHere = (map: ShownAccounts, _id: CardId, _there: (card: ShownAccount) => boolean): ShownAccounts => map
+
+export const withinMachines = (map: ShownItem, _machineOf: MachineOf): ShownItem => map
+
+export const ticksOf = (_map: ShownItem, _from: CardId, _to: CardId, _offered: readonly Condition[]): readonly Condition[] => []
+
+export const withTicks = (map: ShownItem, _from: CardId, _to: CardId, _ticks: readonly Condition[], _offered: readonly Condition[]): ShownItem => map
+
+export const whenWords = (_ticks: readonly Condition[], _offered: readonly Condition[]): string => ""
+
+export const pairMoved = (map: ShownItem, _from: CardId, _to: CardId, _step: -1 | 1): ShownItem => map

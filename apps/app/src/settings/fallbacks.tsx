@@ -615,7 +615,7 @@ function MapRow({ row, offers, picker, measure, seen, save }: RowProps) {
   }
   const accountPicked = (card: CardId | null, choice: AccountChoice): void => {
     if (map.kind !== "accounts") return
-    void written(card === null ? addAccount(map, choice.program, choice.credential, everyModel(choice.program, entries)) : changeAccount(map, card, (one) => ({ ...one, program: choice.program, credential: choice.credential, serves: one.program === choice.program ? one.serves : [{ kind: "default" }] })))
+    void written(card === null ? addAccount(map, choice.program, choice.credential, everyModel(choice.program, entries), () => true) : changeAccount(map, card, (one) => ({ ...one, program: choice.program, credential: choice.credential, serves: one.program === choice.program ? one.serves : [{ kind: "default" }] })))
   }
   const pickedPanel = panel?.kind === "model" ? panel : null
   const changing = pickedPanel?.card ?? null
@@ -688,7 +688,7 @@ const firstOf = (kind: Kind): Start => (kind === "accounts" ? { kind, account: n
 
 const newMap = (name: LadderName, applies: MapApplies, start: Start, entries: readonly PickEntry[]): ShownItem | null => {
   const empty = { name, applies, start: null, lines: [] }
-  if (start.kind === "accounts") return start.account === null ? null : addAccount({ ...empty, kind: "accounts", cards: [] }, start.account.program, start.account.credential, everyModel(start.account.program, entries))
+  if (start.kind === "accounts") return start.account === null ? null : addAccount({ ...empty, kind: "accounts", cards: [] }, start.account.program, start.account.credential, everyModel(start.account.program, entries), () => true)
   return start.target === null ? null : addModel({ ...empty, kind: "models", cards: [] }, start.target, start.effort)
 }
 
