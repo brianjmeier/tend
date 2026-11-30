@@ -934,7 +934,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const readingFolder = async (entry: Live, role: Role): Promise<string | null> => {
-    if (entry.worktree !== null || role.worksIn.kind !== "reading") return entry.worktree
+    if (entry.worktree !== null || entry.conversation !== null || role.worksIn.kind !== "reading") return entry.worktree
     const place = placeIn(role, entry.id)
     const read = await worktrees.read(entry.id, place.kind === "reading" ? place.remote : null, null)
     await keep(entry.id, (was) => ({ ...was, worktree: read.at }))
