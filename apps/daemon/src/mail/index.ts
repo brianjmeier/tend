@@ -24,7 +24,7 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { tellWaitsWords } from "../../../../packages/tend/src/press"
-import { calledAs, findMailed, gardenCalled, nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
+import { findMailed, gardenCalled, nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { hexOf, nameOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import type { Woken } from "../tendies/index"
@@ -282,11 +282,7 @@ export const mail = (options: MailOptions): Mail => {
     const entry = lookup.get(to)
     if (entry === null) return { kind: "refused", refusal: missing(to) }
     if (entry.machine !== machine) return refused("unreachable", `${to} is not hosted on ${machine}, so mail to it is not delivered here`)
-    const senderOf = (tendy: TendyId): string => {
-      const known = lookup.get(tendy)
-      const name = known === null ? from : calledAs(known, from)
-      return `${name}, ${relationWords(relationOf(tendy, entry, lookup.get))}; if you will not do what it asks, tell ${name} so with \`messages.mail\``
-    }
+    const senderOf = (tendy: TendyId): string => `${from}, ${relationWords(relationOf(tendy, entry, lookup.get))}; if you will not do what it asks, tell ${from} so with \`messages.mail\``
     const named = letterFromWords(letterFrom(by, about), { person: PERSON, tendy: senderOf })
     const delivering = (): Promise<Answer> => here(by, named, entry.id, body, aboutKept(by, about))
     return key === null ? delivering() : keyed(by, to, body, key, delivering)

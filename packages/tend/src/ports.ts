@@ -101,14 +101,12 @@ export const HOME_TENDY_NAME = "Tendy"
 
 export const HOME_NAME = "Home"
 
-export const calledAs = (entry: Pick<RosterEntry, "parent">, name: string): string => (entry.parent === null && name === HOME_TENDY_NAME ? HOME_NAME : name)
-
 export const gardenCalled = (head: RosterEntry): string => (head.parent === null ? HOME_NAME : `${head.name}'s garden`)
 
 export const findMailed = (roster: Roster, ref: TendyRef): RosterEntry | null => {
   const found = findTendy(roster, ref)
   if (found !== null || nameKey(ref) !== nameKey(HOME_NAME) || ambiguousTendy(roster, ref) !== null) return found
-  const home = roster.entries.filter((entry) => calledAs(entry, entry.name) === HOME_NAME)
+  const home = roster.entries.filter((entry) => entry.parent === null)
   return home.length === 1 ? home[0]! : null
 }
 

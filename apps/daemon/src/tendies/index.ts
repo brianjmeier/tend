@@ -82,7 +82,7 @@ import { handedIn, handedKey, handedWith, handedWithout, missedIn, missedKey, mi
 import { pressedIn, pressedKey, pressedWith } from "./pressed"
 import type { Missed } from "../../../../packages/tend/src/owing"
 import { startedBoard, startedFrom, startsOf, templateOf, type KeptStart } from "../../../../packages/tend/src/starts"
-import { calledAs, HOME_TENDY_NAME, tendiesNamed, voiceOf, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
+import { HOME_TENDY_NAME, tendiesNamed, voiceOf, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
@@ -805,11 +805,6 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const starterName = (of: TendyId): string => find(of)?.name ?? "its starter"
 
-  const starterCalled = (of: TendyId): string => {
-    const starter = find(of)
-    return starter === null ? "its starter" : calledAs(starter, starter.name)
-  }
-
   const forkLaunched = (launching: Omit<Launching, "resume" | "history">, source: Source): Promise<Launched> =>
     runs.launch(source.kind === "fork" ? { ...launching, resume: { token: resumeToken(source.held.token), program: source.held.program }, history: "forked" } : { ...launching, resume: null, history: "new" })
 
@@ -832,7 +827,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       return { kind: "asleep", why }
     }
     await keepHeld(entry.id)
-    const becoming = { name: entry.name, role: entry.role, opens: opensRole(run.plan.skills, run.plan.programTools), folder: run.plan.cwd, starter: starterCalled(of), brief: entry.brief }
+    const becoming = { name: entry.name, role: entry.role, opens: opensRole(run.plan.skills, run.plan.programTools), folder: run.plan.cwd, starter, brief: entry.brief }
     const words = source.kind === "fork" ? forkedWords(becoming) : freshWords(becoming, source.why)
     const conversation = conversations.of(entry.id)
     const delivered = conversation === null ? refusedWith("gone", "its program ended before it heard") : await conversation.deliver({ by: TEND, words, kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
@@ -1569,8 +1564,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const nameAbove = (entry: Live): string | null => {
     const parent = entry.parent
     if (parent === null) return null
-    const above = find(parent) ?? elsewhere().find((one) => one.id === parent) ?? null
-    return above === null ? null : calledAs(above, above.name)
+    return find(parent)?.name ?? elsewhere().find((one) => one.id === parent)?.name ?? null
   }
 
   const roleTaken = async (taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer> => {
