@@ -11,7 +11,6 @@ import {
   readOwnCall,
   renderGuidance,
   sameRoute,
-  saysSignedOut,
   sharedTakes,
   tendGuidance,
   type CallTable,
@@ -179,9 +178,4 @@ describe("account homes", () => {
     expect(sharedTakes({ kind: "only", names: ["sessions"] }, "auth.json")).toBe(false)
   })
 
-  test("a status reads as signed out whatever its spacing", () => {
-    const signIn = { login: ["login"], device: false, status: ["status"], signedOut: "Not logged in" }
-    expect(saysSignedOut(signIn, "Status:\n  Not   logged\nin\n")).toBe(true)
-    expect(saysSignedOut(signIn, "Logged in as someone")).toBe(false)
-  })
 })

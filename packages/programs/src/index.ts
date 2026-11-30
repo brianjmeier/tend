@@ -337,13 +337,7 @@ export const sharedTakes = (shared: Shared, entry: string): boolean => {
 export type SignIn = {
   readonly login: readonly string[]
   readonly device: boolean
-  readonly status: readonly string[]
-  readonly signedOut: string
 }
-
-const squeezed = (text: string): string => text.split(/\s+/).join("")
-
-export const saysSignedOut = (signIn: SignIn, printed: string): boolean => squeezed(printed).includes(squeezed(signIn.signedOut))
 
 export type SignedInFile = { readonly file: string; readonly elsewhere: { readonly file: string; readonly key: string } | null }
 

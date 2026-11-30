@@ -9,7 +9,7 @@ export const HOME: HomeKind = {
   shared: { kind: "only", names: ["config.toml", "skills"] },
   threads: ["sessions", "archived_sessions"],
   merged: null,
-  signIn: { login: ["login", "--device-auth"], device: true, status: ["login", "status"], signedOut: "Not logged in" },
+  signIn: { login: ["login", "--device-auth"], device: true },
   signedIn: { file: "auth.json", elsewhere: null },
 }
 
