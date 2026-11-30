@@ -193,6 +193,7 @@ What follows the install.
 | [AFTER-86 — Home's row for an ask carries Show, and Home's own pages get the same press](after-first-install/issues/86-homes-row-for-an-ask-carries-show.md) | feature | todo |
 | [AFTER-87 — The seal bed's row for a comment's spot line fails one run in three](after-first-install/issues/87-the-seal-beds-row-for-a-comments-spot-line-fails-one-run-in-three.md) | bug | in-progress |
 | [AFTER-88 — The linked-pair tests run on a fake pipe and the fake world, with no real-time pace](after-first-install/issues/88-the-linked-pair-tests-run-on-a-fake-pipe-and-the-fake-world.md) | chore | todo |
+| [AFTER-89 — The seal bed says what it was waiting on, and two of its one-off failures are found](after-first-install/issues/89-the-seal-bed-says-what-it-was-waiting-on-and-two-of-its-failures-are-found.md) | bug | in-progress |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
