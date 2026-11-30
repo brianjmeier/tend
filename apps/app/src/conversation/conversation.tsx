@@ -771,7 +771,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
         </div>
         <div className="row-span-2 grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid px-5" data-composer-column="">
           <div className="mx-auto min-h-0 w-full max-w-[800px] overflow-y-auto">
-            {asks.length > 0 && asked === "left to the garden" ? (
+            {asks.length > 0 && asked === "left to the garden" && drawsTranscript !== "hidden" ? (
               <div data-conversation-ask-links="" className="flex min-w-0 flex-col gap-1.5 pt-2">
                 {asks.map((ask) => (
                   <button
