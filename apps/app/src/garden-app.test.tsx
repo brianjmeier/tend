@@ -665,6 +665,21 @@ describe("the garden shell on the daemon's data", () => {
     expect(body().getAllByRole("tab").map((tab) => [tab.textContent!.trim(), tab.getAttribute("aria-selected")])).toEqual([["Home", "false"], ["sprout", "true"]])
   })
 
+  test.each([
+    ["Basil", "Basil"],
+    ["", "New Tendy"],
+  ])("a Tendy started with the name %p typed shows %p on its new tab before the daemon's data names it, never its id", async (typed, shown) => {
+    mounted({ stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.start": () => answered({ kind: "done", done: { started: SPROUT } }) } })
+    await waitFor(() => gardenLine(MOSS))
+    fireEvent.click(startPress())
+    const dialog = body().getByRole("dialog", { name: "Start a Tendy in Home" })
+    await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
+    fireEvent.input(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: typed } })
+    fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
+    expect(body().getAllByRole("tab").map((tab) => tab.textContent!.trim())).toEqual(["Home", shown])
+  })
+
   test("⌘N opens Start a Tendy from the archive's search field, in Home; in the sheet and in Jump ⌘N and ⌘T are swallowed and open nothing more", async () => {
     mountedOn({ stream: [fixture()] }, openingOf([{ kind: "archive" }], { kind: "archive" }), { runs: [] })
     const search = await body().findByRole("textbox", { name: "Search the archive" })
