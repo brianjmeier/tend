@@ -43,20 +43,6 @@ export const untilWords = (when: Until, now: At, zone: string): string => {
   return sameDay ? `free again at ${clock}` : `free again ${then.month} ${then.day} at ${clock}`
 }
 
-const WHY: Readonly<Record<LandingReason, string>> = {
-  asAsked: "is not available",
-  unavailable: "is not available",
-  budgetSpent: "has spent its usage limit",
-  rateLimited: "is rate limited",
-  signedOut: "is signed out",
-  contentRefused: "refused the request",
-}
-
-export const landingWords = (record: Landing, now: At, zone: string): string => {
-  if (record.reason === "asAsked") return `on ${modelChoiceWords(record.landed, record.landed.program, [])}`
-  return `on ${modelChoiceWords(record.landed, record.landed.program, [])} because ${modelChoiceWords(record.requested, record.requested.program, [])} ${WHY[record.reason]}, ${untilWords(record.until, now, zone)}`
-}
-
 export type LimitThen = { readonly kind: "moved"; readonly to: string } | { readonly kind: "held"; readonly until: Until }
 
 export const limitThen = union<LimitThen>({ moved: { to: text }, held: { until } })

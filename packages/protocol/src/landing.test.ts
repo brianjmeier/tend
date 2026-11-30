@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
 import { ModelId, ProgramName } from "./ids"
-import { landing, landingWords, modelChoiceWords, PROGRAMS_OWN_CHOICE, untilWords, USAGE_LIMIT_DETAIL, usageLimitNote, usageLimitWords, type Landing } from "./landing"
+import { landing, modelChoiceWords, PROGRAMS_OWN_CHOICE, untilWords, USAGE_LIMIT_DETAIL, usageLimitNote, usageLimitWords, type Landing } from "./landing"
 
 const choice = (program: string, model: string | null) => ({ program: ProgramName.spelled(program), model: model === null ? null : ModelId.spelled(model) })
 const NOW = "2026-10-28T13:00:00Z"
@@ -25,17 +25,10 @@ describe("where a model choice landed", () => {
     expect(decodeWith(landing, { requested: choice("pi", "kimi-k3"), landed: choice("pi", "kimi-k3"), reason: "asAsked", until: { kind: "at", at: "half past two" } }).kind).toBe("refused")
   })
 
-  test("one wording names where it landed, what it asked for and why", () => {
-    const moved: Landing = { requested: choice("claude-code", "opus"), landed: choice("pi", "deepseek-v4.1-flash"), reason: "budgetSpent", until: { kind: "at", at: "2026-10-28T14:10:00Z" } }
-    expect(landingWords(moved, NOW, "UTC")).toBe("on pi deepseek-v4.1-flash because claude-code opus has spent its usage limit, free again at 14:10")
-    expect(landingWords({ ...moved, reason: "asAsked", landed: moved.requested }, NOW, "UTC")).toBe("on claude-code opus")
-  })
-
   test("a choice that names no model is the program's own choice, in its words and in the record; no model name stands in for it", () => {
     const own = choice("pi", null)
     expect([PROGRAMS_OWN_CHOICE, modelChoiceWords(own, "Pi", [])]).toEqual(["the program's own choice", "Pi (the program's own choice)"])
     const moved: Landing = { requested: choice("claude-code", null), landed: own, reason: "rateLimited", until: { kind: "checking" } }
-    expect(landingWords(moved, NOW, "UTC")).toBe("on pi (the program's own choice) because claude-code (the program's own choice) is rate limited, checking until it answers")
     expect(decodeWith(landing, moved)).toEqual({ kind: "decoded", value: moved })
     expect(decodeWith(landing, { ...moved, landed: { program: "pi" } }).kind).toBe("refused")
   })
