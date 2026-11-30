@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: `/Users/brianmeier/dev/tend-worktrees/night-aware-TRIAL-REPORT.md`, "A third time". AFTER-91.
 
 ## Comments
+2026-11-30, 04:12: seen again, with a commit this time. The Builder had committed and pushed nothing. `garden.end` answered only `{"ended": …}`; Tend archived the commit under `refs/tend/archive/` and removed the worktree, as it is built to. The Gardener, told nothing, wrote that the commit was "on this worktree's branch". The board read "Nothing grows here yet." So the work is not lost, and nothing says where it went: what became of the folder is known when the end is made (removed, archived under a ref, or kept with a reason) and is kept on the ended record, but it reaches neither the tool's answer nor a tool's view of an ended Tendy. The smallest first part is that `garden.end` answers it in words.
