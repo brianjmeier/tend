@@ -162,9 +162,10 @@ export const stepHome = (homes: Homes, event: HomeEvent, facts: Facts): Stepped 
   if (home === null) return untouched(homes, null, event.kind === "follow" ? "none" : "notHere", null)
   const here = homes[home] ?? null
   const taking = event.kind === "received" && event.message.kind === "take"
+  const stopping = event.kind === "received" && event.message.kind === "stop"
   if (taking && held !== null && held !== home) return untouched(homes, home, "another", { home, said: here === null ? NONE_HELD : saidOf(here) })
-  if (here === null && !taking) return untouched(homes, home, "none", event.kind === "received" ? { home, said: NONE_HELD } : null)
+  if (here === null && !taking && !stopping) return untouched(homes, home, "none", event.kind === "received" ? { home, said: NONE_HELD } : null)
   const one = turned(here ?? { kind: "none", seen: 0 }, home, event, facts)
-  const kept = here === null && one.effect !== "took" ? homes : { ...homes, [home]: one.here }
+  const kept = here === null && one.effect !== "took" && !stopping ? homes : { ...homes, [home]: one.here }
   return { homes: kept, home, effect: one.effect, sends: one.sends, reply: one.reply === null ? null : { home, said: one.reply }, told: one.told }
 }
