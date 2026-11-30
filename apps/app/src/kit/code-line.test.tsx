@@ -43,8 +43,8 @@ test("a code line breaks at spaces and after /, -, . and :, never mid-word unles
   expect(breakSegmentsOf(local.getByText("bun run rollback:local"))).toEqual(["bun run rollback:", "local"])
 })
 
-test("a code line keeps leading-hyphen flags like --public together instead of stranding -- at a line end", () => {
+test("a narrow code line gives its code room to wrap between words before squeezing beside a long copy press", () => {
   const view = render(<CodeLine code={RUNS} word="Copy the line" copy={async () => {}} />)
-  const flag = view.getByText("--public")
-  expect(computedStyleOf(flag, DESKTOP_LIGHT).get("white-space")).toBe("nowrap")
+  const code = view.getByText(RUNS)
+  expect(Number.parseFloat(computedStyleOf(code, DESKTOP_LIGHT).get("flex-basis") ?? "0px")).toBeGreaterThanOrEqual(240)
 })
