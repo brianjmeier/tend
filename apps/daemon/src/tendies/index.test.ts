@@ -713,6 +713,48 @@ describe("the roster", () => {
     expect([before, ...idle, busy, after]).toEqual([{ kind: "idle" }, { kind: "waitingOnYou", ...waiting }, { kind: "waitingOnYou", ...waiting }, { kind: "waitingOnYou", ...waiting }, "working", { kind: "waitingOnYou", ...waiting }])
   })
 
+  test("a Tendy's time in its state is since its turn began while it works, since its turn ended while it rests, and since the ask opened while it waits on the person, whatever its age, and so after a restart", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const b = await bench(fake)
+    b.fake.processes.script("/bun", { kind: "runs" })
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    const minutes = (count: number): string => new Date(FAKE_START + count * 60_000).toISOString()
+    const activeIn = (bench: Bench): string => bench.roster.data().tendies.find((one) => one.id === tendy)!.activeAt
+    const started = activeIn(b)
+    fake.clock.advance(60 * 60_000)
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await b.roster.say({ tendy, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now", files: [] }, [])
+    await working(b.roster, tendy)
+    const busy = activeIn(b)
+    fake.clock.advance(5 * 60_000)
+    b.fake.processes.scriptArgs("/bun", [], ENDS)
+    await rested(b, tendy)
+    const ended = activeIn(b)
+    fake.clock.advance(60_000)
+    b.waits.set(tendy, { ask: AskId.spelled("ask-1"), since: minutes(66), program: false })
+    const waiting = activeIn(b)
+    b.waits.delete(tendy)
+    await b.stop()
+    const again = await bench(fake)
+    const restarted = activeIn(again)
+    await again.stop()
+    expect([started, busy, ended, waiting, restarted]).toEqual([minutes(0), minutes(60), minutes(65), minutes(66), minutes(65)])
+  })
+
+  test("a resting record kept before a Tendy's turn said since when reads as resting since the Tendy started", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake)
+    const tendy = await builderUnder(first, first.roster.root()!)
+    const startedAt = recordOf(first, tendy).startedAt
+    await first.writer.commit(() => new Map([[partKey(["roster", "tendies", tendy]), { ...recordOf(first, tendy), turn: { kind: "resting" } } as Json]]))
+    await first.stop()
+    fake.clock.advance(60 * 60_000)
+    const again = await bench(fake)
+    const activeAt = again.roster.data().tendies.find((one) => one.id === tendy)?.activeAt ?? null
+    await again.stop()
+    expect(activeAt).toBe(startedAt as string)
+  })
+
   test("a Tendy whose every rung is spent reads held with when it is free again, on its line and in the roster; an open ask still reads first, and a working Tendy reads working", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     b.fake.processes.script("/bun", { kind: "runs" })

@@ -311,6 +311,16 @@ describe("Home keeps the last listing of each linked machine", () => {
     b.life.abort()
   })
 
+  test("a Tendy on a linked machine reads the time in its state its own daemon sends, not the time it started", async () => {
+    const b = await bench()
+    const since = new Date(FAKE_START + 60_000).toISOString()
+    b.far.listed = liveOnly([{ ...tendy("t-a"), activeAt: since }])
+    b.listings.follow(devbox, b.link, b.life.signal)
+    await settle()
+    b.life.abort()
+    expect(b.listings.tendies().map((one) => [one.startedAt, one.activeAt])).toEqual([[new Date(FAKE_START).toISOString(), since]])
+  })
+
   test("a line the machine says runs elsewhere is not kept: a machine lists only what it runs", async () => {
     const b = await bench()
     b.far.listed = liveOnly([tendy("t-a"), tendy("t-c", "other")])

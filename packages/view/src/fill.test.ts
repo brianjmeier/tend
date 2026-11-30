@@ -1234,3 +1234,12 @@ describe("a Tendy on a linked machine, by the roles that machine lists", () => {
     expect(gardenFactsOf(opened(EMBER), data, FIXTURE_NOW).running.items).toEqual([{ name: "Loam sifter", line: "2 Tendies", tone: "plain" }])
   })
 })
+
+test("the time beside a Tendy's state in its head is how long it has been in that state, not how long since it started", () => {
+  const given = fixture()
+  const stated = (state: Data["tendies"][number]["state"]): string => {
+    const data: Data = { ...given, tendies: given.tendies.map((one) => (one.id === MOSS ? { ...one, state, startedAt: "2026-11-09T11:30:00.000Z", activeAt: "2026-11-11T11:29:00.000Z" } : one)) }
+    return gardenFactsOf(opened(MOSS), data, FIXTURE_NOW).details.state.split(" · ").slice(0, 2).join(" · ")
+  }
+  expect([stated({ kind: "idle" }), stated({ kind: "working", verb: "Reading" })]).toEqual(["Idle · 1m", "Working · 1m"])
+})
