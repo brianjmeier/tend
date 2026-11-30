@@ -18,7 +18,7 @@ import { runs, type Runs } from "../runs/index"
 import { partKey } from "../runtime/stores"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter, type PartKey, type Writer } from "../state/index"
-import { crossesHome, homeGated, homeRunsElsewhereWords } from "./home-move"
+import { crossesHome, homeGated, homeWritesGate } from "./home-move"
 import { CLOSES, OPENS } from "../turns/hand-off"
 import { BACK_NOT_YOURS, BACK_UNSETTLED, conversations, routeNamesOf, type Conversations, type TurnRow } from "../turns/index"
 import { followed } from "../turns/live"
@@ -256,14 +256,6 @@ const compactingInATurn = (program: FakeProgram): FakeProgram => ({
   },
 })
 
-const gateOn = (roster: Tendies, machine: string) => (key: PartKey, value: Json | null, was: Json | null): string | null => {
-  const root = roster.root()
-  if (root === null || !crossesHome(root, key, value ?? was)) return null
-  const on = roster.homeOn()
-  if (on === machine || on === null) return roster.homeStill(root)
-  return value === null ? null : homeRunsElsewhereWords(on)
-}
-
 const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened: OpenedTendies; readonly bench: Omit<Bench, "roster"> }> => {
   const played = fakeProgram("claude-code", setup.name, setup.can, fake.world)
   const named = unnamed(setup.compactsInATurn ? compactingInATurn(played) : played, (plan) => !setup.names || setup.silent.includes(plan.route.program))
@@ -294,7 +286,8 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
   const opened = await openTendies({
     world: fake.world,
     machine: setup.machine,
-    writer: own,
+    writer,
+    own,
     registry: () => setup.registry,
     models: choices,
     runs: ran,
@@ -329,7 +322,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     },
   })
   const following = new AbortController()
-  if (opened.kind === "opened") gate = gateOn(opened.tendies, setup.machine)
+  if (opened.kind === "opened") gate = homeWritesGate(opened.tendies, setup.machine)
   const followed = opened.kind === "opened" ? opened.tendies.follow(following.signal) : Promise.resolve()
   const rows = async (tendy: TendyId) => (await kept.pages(tendy).page(null)).rows.map((row) => row.row)
   const stop = async () => {

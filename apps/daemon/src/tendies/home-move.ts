@@ -132,6 +132,14 @@ export const crossesHome = (tendy: TendyId, key: string, value: Json | null): bo
 
 export const homeRunsElsewhereWords = (on: string): string => `Home runs on ${placeWordsOf(on)}, so nothing of it is written here.`
 
+export const homeWritesGate = (roster: Pick<Tendies, "root" | "homeOn" | "homeStill">, machine: string) => (key: PartKey, value: Json | null, was: Json | null): string | null => {
+  const root = roster.root()
+  if (root === null || !crossesHome(root, key, value ?? was)) return null
+  const on = roster.homeOn()
+  if (on === machine || on === null) return roster.homeStill(root)
+  return value === null ? null : homeRunsElsewhereWords(on)
+}
+
 export const homeGated = (writer: Writer, refusal: (key: PartKey, value: Json | null, was: Json | null) => string | null): Writer => ({
   ...writer,
   commit: (change) =>

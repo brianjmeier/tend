@@ -223,6 +223,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     world,
     machine,
     writer,
+    own: writer,
     registry: () => registry,
     models: choices,
     runs: ran,

@@ -113,6 +113,7 @@ export type TendiesOptions = {
   readonly world: Pick<World, "clock" | "ids">
   readonly machine: MachineId
   readonly writer: Writer
+  readonly own: Writer
   readonly registry: () => Registry
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "startedAnew">
   readonly repinned: (tendy: TendyId) => void
@@ -551,7 +552,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], report: Report): Tendies => {
-  const { world, writer, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, starts, waiting, held, dismissAsks, repinned } = options
+  const { world, writer, own, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, starts, waiting, held, dismissAsks, repinned } = options
   const elsewhere = (): readonly RosterEntry[] => options.elsewhere().filter((one) => find(one.id) === null)
   const at = (): At => nowAt(world.clock)
   const restingNow = (): Turn => ({ kind: "resting", since: at() })
@@ -1025,7 +1026,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const taken: Live = { ...home, machine, generation: after.generation, conversation: null, routes: null, worktree: null, turn: restingNow(), interrupted: false }
     const ids = [...order.filter((id) => id !== home.id), home.id]
     const kept: KeptHome = { seen: after.seen, mark: { kind: "arriving", from } }
-    await writer.commit(() => new Map<PartKey, Json | null>([...gone.map((key) => [key, null] as const), ...taking.parts, [INDEX, { ids }], [keyOf(home.id), taken], [movedKey(home.id), true], [HOME, kept]]))
+    await own.commit(() => new Map<PartKey, Json | null>([...gone.map((key) => [key, null] as const), ...taking.parts, [INDEX, { ids }], [keyOf(home.id), taken], [movedKey(home.id), true], [HOME, kept]]))
     records.set(home.id, taken)
     order.splice(0, order.length, ...ids)
     hostedRoot = home.id
@@ -1035,7 +1036,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const droppedHome = async (entry: Live, seen: number, was: KeptMark, keys: () => readonly PartKey[]): Promise<void> => {
     const parts = was.kind === "moving" || was.kind === "chooses" ? was.keys.flatMap((key) => keyIn(key)) : keys()
     const kept: KeptHome = { seen, mark: { kind: "rests" } }
-    await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== entry.id) }], [keyOf(entry.id), null], ...parts.map((part) => [part, null] as const), [HOME, kept]]))
+    await own.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== entry.id) }], [keyOf(entry.id), null], ...parts.map((part) => [part, null] as const), [HOME, kept]]))
     records.delete(entry.id)
     order.splice(order.indexOf(entry.id), 1)
     hostedRoot = null
@@ -1046,7 +1047,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const kept: KeptHome = after.kind === "holds" ? { seen: after.seen, mark: markKept(after.mark, was.mark, keys) } : { seen: after.seen, mark: { kind: "rests" } }
     const raised = home !== null && after.kind === "holds" && after.generation !== home.generation ? { ...home, generation: after.generation } : null
     if (raised === null && JSON.stringify(kept) === JSON.stringify(was)) return false
-    await writer.commit(() => new Map<PartKey, Json | null>([[HOME, kept], ...(raised === null ? [] : [[keyOf(raised.id), raised] as const])]))
+    await own.commit(() => new Map<PartKey, Json | null>([[HOME, kept], ...(raised === null ? [] : [[keyOf(raised.id), raised] as const])]))
     if (raised !== null) records.set(raised.id, raised)
     return true
   }

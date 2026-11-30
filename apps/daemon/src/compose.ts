@@ -76,7 +76,7 @@ import { pluginsToolkit } from "./plugins/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { keptWords, openBuildWriter, type PartKey } from "./state/index"
 import { homeRunsWords, homeWritesWaitWords, openTendies } from "./tendies/index"
-import { crossesHome, FAR_HOME, FAR_HOME_BACK, homeGated, homeMoves, homeRunsElsewhereWords, unlinkMovingWords } from "./tendies/home-move"
+import { FAR_HOME, FAR_HOME_BACK, homeGated, homeMoves, homeWritesGate, unlinkMovingWords } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
 import { owing } from "./owing/index"
 import { routing, type Routing } from "./tendies/routing"
@@ -407,7 +407,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const opening = await openTendies({
     world,
     machine,
-    writer: own,
+    writer,
+    own,
     registry,
     models: choices,
     runs: ran,
@@ -518,13 +519,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (askOpening.kind === "refused") return { kind: "refused", why: `${state}: ${askOpening.why}` }
   const asks = askOpening.asks
   asking = asks
-  homeGate = (key, value, was) => {
-    const root = roster.root()
-    if (root === null || !crossesHome(root, key, value ?? was)) return null
-    const on = roster.homeOn()
-    if (on === machine || on === null) return roster.homeStill(root)
-    return value === null ? null : homeRunsElsewhereWords(on)
-  }
+  homeGate = homeWritesGate(roster, machine)
   const moves = homeMoves({ machine, roster, writer: own, asks: () => asking, listed: farListings.readAfter, files: world.files, conversations: `${under}/conversations`, link: machines.link, linked: machines.reaches, secrets: () => settings.secretsGiven(), ids: world.ids, clock: world.clock, report })
   const paletteRuns = openPaletteRuns(writer, world.clock)
   const following = routing({
