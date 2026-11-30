@@ -789,9 +789,9 @@ describe("the conversation region", () => {
     const { client, show } = talking({ "tendies.hosting": () => answered(hosted.current) }, REED, fixture(), [])
     expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · Claude Opus 5 · high." })).toBeDefined()
     expect(client.calls.filter((call) => call.name === "tendies.hosting").map((call) => call.input)).toContainEqual({ tendy: REED })
-    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), model: "moonshot/Kimi K3", effort: null } }
+    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), model: "moonshot/Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }
     show(fixture())
-    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on work-pi · Kimi K3." })).toBeDefined()
+    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." })).toBeDefined()
     hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), model: null, effort: null } }
     show(fixture())
     expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · the program's own choice." })).toBeDefined()
@@ -804,10 +804,10 @@ describe("the conversation region", () => {
     const hosted: { current: TendyHosting } = { current: HOSTING }
     const { show } = talking({ "tendies.hosting": () => answered(hosted.current) }, REED, fixture(), [])
     const drawn = (press: HTMLElement): readonly (string | null)[] => [press.querySelector("[data-route-model]")?.textContent ?? null, press.querySelector("[data-route-effort]")?.textContent ?? null]
-    expect(drawn(await body().findByRole("button", { name: "Choose the program and model. Runs on claude-code · Claude Opus 5 · high." }))).toEqual(["Claude Opus 5", "high"])
-    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), model: "moonshot/Kimi K3", effort: null } }
+    expect(drawn(await body().findByRole("button", { name: "Choose the program and model. Runs on Claude Code · Claude Opus 5 · high." }))).toEqual(["Claude Opus 5", "high"])
+    hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), model: "moonshot/Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }
     show(fixture())
-    expect(drawn(await body().findByRole("button", { name: "Choose the program and model. Runs on work-pi · Kimi K3." }))).toEqual(["Kimi K3", null])
+    expect(drawn(await body().findByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." }))).toEqual(["Kimi K3", null])
   })
 
   test("a hosting that was never read says under the press that the program could not be read, and why, and says nothing else", async () => {
@@ -851,10 +851,10 @@ describe("the conversation region", () => {
     await waitFor(() => expect(answers.length).toBe(1))
     show(fixture())
     await waitFor(() => expect(answers.length).toBe(2))
-    await act(async () => answers[1]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), model: "moonshot/Kimi K3", effort: null } }))
-    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on work-pi · Kimi K3." })).toBeDefined()
+    await act(async () => answers[1]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), model: "moonshot/Kimi K3", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("work-pi"), kind: "pi", shown: "Pi" }] }))
+    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." })).toBeDefined()
     await act(async () => answers[0]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), model: null, effort: null } }))
-    expect(body().getByRole("button", { name: "Choose the program and model. Runs on work-pi · Kimi K3." })).toBeDefined()
+    expect(body().getByRole("button", { name: "Choose the program and model. Runs on Pi · Kimi K3." })).toBeDefined()
   })
 
   const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
