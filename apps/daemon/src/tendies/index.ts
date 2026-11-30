@@ -92,7 +92,7 @@ import { commentsKey } from "../comments/index"
 import { drawsKey } from "../draws/index"
 import { listenerParts } from "../listeners/index"
 import { nowAt, parseBranch, parseRefName, sleep, thrownWords, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
-import type { Models } from "../models/index"
+import type { Models, Spawn } from "../models/index"
 import { loadedCatalogue, type Registry } from "../registry/index"
 import type { History, Launched, Launching, RunRecord, Runs } from "../runs/index"
 import { cannotForkWords, forkedWords, forkIn, forkKey, freshFailedWords, freshWords, movedWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, waitingWords } from "./forks"
@@ -928,9 +928,17 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return inTurn(() => homeStarted(by))
   }
 
+  const spawnOf = (entry: Live): Spawn => models.resolveSpawn(gardenOf(entry), entry.role, models.pinned(entry.id)?.on ?? null)
+
+  const nextOn = (entry: Live): Route | null => {
+    if (entry.routes !== null) return entry.routes.on
+    const spawn = spawnOf(entry)
+    return spawn.kind === "route" ? spawn.route : null
+  }
+
   const routed = async (entry: Live): Promise<{ readonly kind: "routed"; readonly routes: Routes } | Woken> => {
     if (entry.routes !== null) return { kind: "routed", routes: entry.routes }
-    const spawn = models.resolveSpawn(gardenOf(entry), entry.role, models.pinned(entry.id)?.on ?? null)
+    const spawn = spawnOf(entry)
     if (spawn.kind === "refused") return { kind: "asleep", why: spawn.refusal.why }
     const routes: Routes = { home: spawn.route, on: spawn.route }
     try {
@@ -1629,7 +1637,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       repinned(entry.id)
       return answer
     }
-    const spawn = models.resolveSpawn(gardenOf(entry), entry.role, models.pinned(entry.id)?.on ?? null)
+    const spawn = spawnOf(entry)
     const routes = spawn.kind === "route" ? { home: spawn.route, on: spawn.route } : null
     try {
       await keep(entry.id, (was) => ({ ...was, routes }))
@@ -1654,7 +1662,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const hosting = (tendy: TendyId): Hosted => {
     const entry = live(tendy)
     if (!isLive(entry)) return entry
-    const on = entry.routes?.on ?? null
+    const on = nextOn(entry)
     const offers = conversations.of(entry.id)?.offers() ?? NOTHING_OFFERED
     return {
       kind: "hosting",
