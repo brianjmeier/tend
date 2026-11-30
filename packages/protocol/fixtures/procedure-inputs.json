@@ -196,6 +196,9 @@
   "tendies.startHome": {
     "machine": "mac"
   },
+  "tendies.moveHome": {
+    "machine": "box"
+  },
   "tendies.end": {
     "tendy": "t-builder-1",
     "why": "the checkout shipped"

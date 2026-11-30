@@ -133,6 +133,11 @@ export type Tendies = {
   root(): TendyId | null
   homeOn(): string | null
   startHome(machine: string, by: Hand): Promise<Answer>
+  handing(): HomeHanding | null
+  handHome(to: string): Promise<HandingHome>
+  homeHanded(handing: HomeHanding, parts: readonly PartKey[]): Promise<void>
+  homeKept(): Promise<void>
+  takeHome(sent: Json, parts: ReadonlyMap<PartKey, Json>): Promise<TakenHome>
   start(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer>
   startWith(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null): Promise<Answer>
   startForked(start: TendyStart, starter: TendyId): Promise<Answer>
@@ -354,6 +359,8 @@ const kept: Decoder<Kept> = filledSince({ standing: NO_STANDING }, union<Kept>({
 
 const index = struct<Index>({ ids: list(TendyId) })
 
+const sentHome = kept
+
 const restingSince = (value: Json | null): Json | null => {
   if (!isRecord(value) || !isRecord(value.turn) || Object.hasOwn(value.turn, "since")) return value
   return { ...value, turn: { ...value.turn, since: value.startedAt } } as Json
@@ -488,6 +495,26 @@ const keptAnew = async (writer: Writer, records: readonly Kept[]): Promise<reado
 }
 
 export const homeRunsWords = (machine: string): string => `Home already runs on ${machine}. Moving it to another machine is not built.`
+
+export type HomeHanding = { readonly tendy: TendyId; readonly to: string }
+
+export type HandingHome = { readonly kind: "handing"; readonly handing: HomeHanding; readonly record: Json } | Refused
+
+export type TakenHome = { readonly kind: "taken" } | { readonly kind: "refused"; readonly why: string }
+
+export const HOME_IN_A_TURN = "Home is in a turn, so it was not moved: wait for the turn to end, or stop it, then move Home."
+
+export const homeThereWords = (machine: string): string => `Home already runs on ${machine}, so there is nothing to move.`
+
+export const homeMovingWords = (to: string): string => `Home is moving to ${to} and answers there once the move is done: say it again then.`
+
+export const homeMovingElsewhereWords = (to: string): string => `Home is being moved to ${to} already, so it moves nowhere else until ${to} answers.`
+
+const HANDING = partKey([ROSTER, "handing"])
+
+const movedKey = (tendy: TendyId): PartKey => partKey(["moved", tendy])
+
+const handingCodec = struct<HomeHanding>({ tendy: TendyId, to: text })
 
 export const openTendies = async (options: TendiesOptions): Promise<OpenedTendies> => {
   const { writer, report } = options
@@ -924,6 +951,75 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return done("started", home.id)
   }
 
+  const handingOf = (tendy: TendyId): HomeHanding | null => {
+    const read = writer.doc().part(HANDING)
+    const decoded = read === null ? null : decodeWith(handingCodec, read)
+    return decoded?.kind === "decoded" && decoded.value.tendy === tendy ? decoded.value : null
+  }
+
+  const handing = (): HomeHanding | null => (hostedRoot === null ? null : handingOf(hostedRoot))
+
+  const handingRefusal = (home: TendyId, to: string): Refused | null => {
+    const was = handingOf(home)
+    if (was !== null && was.to !== to) return refusedWith("invalid", homeMovingElsewhereWords(was.to))
+    if (turnRuns(home) || state(home).kind === "held") return refusedWith("invalid", HOME_IN_A_TURN)
+    return null
+  }
+
+  const handHome = async (to: string): Promise<HandingHome> => {
+    const marked = await inTurn(async (): Promise<HomeHanding | Refused> => {
+      const home = hostedRoot
+      if (home === null) return refusedWith("invalid", `Home does not run on ${machine}, so ${machine} does not move it: the router sends a move to the machine Home runs on, so this is the router's fault, and nothing was moved`)
+      const refusing = handingRefusal(home, to)
+      if (refusing !== null) return refusing
+      const handing: HomeHanding = { tendy: home, to }
+      await writer.commit(() => new Map<PartKey, Json | null>([[HANDING, handing]]))
+      touched()
+      return handing
+    })
+    if ("kind" in marked) return marked
+    if (runs.live(marked.tendy) !== null) await runs.end(marked.tendy, TEND)
+    return { kind: "handing", handing: marked, record: records.get(marked.tendy) as Json }
+  }
+
+  const homeHanded = async (handing: HomeHanding, parts: readonly PartKey[]): Promise<void> => {
+    const entry = records.get(handing.tendy)
+    if (entry?.kind !== "live" || hostedRoot !== handing.tendy) return
+    await inTurn(async () => {
+      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== handing.tendy) }], [keyOf(handing.tendy), null], [HANDING, null], ...parts.map((part) => [part, null] as const)]))
+      records.delete(handing.tendy)
+      order.splice(order.indexOf(handing.tendy), 1)
+      hostedRoot = null
+    })
+    touched()
+    await releasing(entry)
+    await conversations.forget(handing.tendy).catch((error: unknown) => report(`forgetting ${entry.name}'s conversation on ${machine} after it moved to ${handing.to}`, error))
+    await forget(handing.tendy)
+  }
+
+  const homeKept = async (): Promise<void> => {
+    await inTurn(() => writer.commit(() => new Map<PartKey, Json | null>([[HANDING, null]])))
+    touched()
+  }
+
+  const takeHome = (sent: Json, parts: ReadonlyMap<PartKey, Json>): Promise<TakenHome> =>
+    inTurn(async (): Promise<TakenHome> => {
+      const read = readPart(sent, sentHome, "the Home that was sent")
+      if (read.kind === "refused") return read
+      const home = read.value
+      if (home.kind !== "live" || home.parent !== null) return { kind: "refused", why: `what was sent is not a Home that runs, so ${machine} took nothing` }
+      if (hostedRoot === home.id) return { kind: "taken" }
+      if (hostedRoot !== null) return { kind: "refused", why: `${machine} runs a Home of its own already, so it takes no other` }
+      const taken: Live = { ...home, machine, conversation: null, routes: null, worktree: null, turn: restingNow(), interrupted: false }
+      const ids = [...order.filter((id) => id !== home.id), home.id]
+      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids }], [keyOf(home.id), taken], [movedKey(home.id), true], ...parts]))
+      records.set(home.id, taken)
+      order.splice(0, order.length, ...ids)
+      hostedRoot = home.id
+      touched()
+      return { kind: "taken" }
+    })
+
   const startHome = (on: string, by: Hand): Promise<Answer> => {
     if (by.kind !== "person") return Promise.resolve(refused("denied", "Home is started by the person alone"))
     if (on !== machine) return Promise.resolve(refused("invalid", `this start of Home names ${on}, and it reached ${machine}, which starts Home only on itself: the router sends a start to the machine it names, so this is the router's fault, and nothing was started`))
@@ -970,6 +1066,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return read.at
   }
 
+  const movedHere = (entry: Live): boolean => entry.conversation === null && writer.doc().part(movedKey(entry.id)) !== null
+
   const launchAgain = async (asked: Live, history: History): Promise<Woken> => {
     await following
     const kept = find(asked.id)
@@ -990,9 +1088,10 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       route: route.routes.on,
       home: route.routes.home,
       resume: entry.conversation === null ? null : { token: resumeToken(entry.conversation.token), program: entry.conversation.program },
-      history,
+      history: movedHere(entry) ? "moved" : history,
     })
     if (launched.kind === "refused") return { kind: "asleep", why: `${entry.name} could not be launched again: ${launched.why}` }
+    if (writer.doc().part(movedKey(entry.id)) !== null) await writer.commit(() => new Map<PartKey, Json | null>([[movedKey(entry.id), null]]))
     await keepHeld(entry.id)
     if (owed.delete(entry.id)) await continued(entry)
     return { kind: "awake" }
@@ -1032,6 +1131,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (change !== undefined) await change
     const entry = live(tendy)
     if (!isLive(entry)) return { kind: "asleep", why: entry.refusal.why }
+    const moving = handingOf(entry.id)
+    if (moving !== null) return { kind: "asleep", why: homeMovingWords(moving.to) }
     const forkOf = forkIn(writer.doc(), entry.id)
     if (forkOf !== null) return { kind: "asleep", why: waitingWords(entry.name, starterName(forkOf)) }
     if (runs.live(entry.id) !== null && conversations.of(entry.id) !== null) return { kind: "awake" }
@@ -1992,6 +2093,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     root,
     homeOn,
     startHome,
+    handing,
+    handHome,
+    homeHanded,
+    homeKept,
+    takeHome,
     start,
     startWith,
     startForked,

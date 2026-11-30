@@ -5049,7 +5049,7 @@ export default defineToolkit({
 
   const movedTo = async (daemon: Daemon, machine: string): Promise<Answer> => decoded(answerCodec, (await rpc(daemon, "tendies.moveHome", daemon.app, { machine })).body)
 
-  const homePartsOf = (parts: readonly string[], root: TendyId, ask: string): readonly string[] => parts.filter((part) => part.split("/").includes(root) || part === "settings/home" || part === `asks/${ask}`).sort()
+  const homePartsOf = (parts: readonly string[], root: TendyId, ask: string): readonly string[] => parts.filter((part) => (part.split("/").includes(root) && !part.startsWith("moved/")) || part === "settings/home" || part === `asks/${ask}`).sort()
 
   const homeSettingsOf = async (daemon: Daemon): Promise<readonly (readonly [string, Json])[]> => (await rpcAnswer(daemon, "settings.list", daemon.app, {})).filter((one) => one.chosen).map((one) => [one.setting.id, one.setting.value] as const)
 
@@ -5090,7 +5090,7 @@ export default defineToolkit({
     expect(there).toEqual({ ...before, parts: before.parts })
     expect(left).toEqual({ parts: [], conversation: false })
     expect([nearReads, tree]).toEqual([["automations", "on", false], [[near, root, "local"], [far, root, "devbox"]].sort()])
-    expect([kindOfBody(said.body), pair.far().program.launches().length > launched, heard.includes("hello Home, from devbox")]).toEqual(["done", true, true])
+    expect([kindOfBody(said.body), pair.far().program.launches().length > launched, heard.includes("hello Home, from devbox"), heard.includes("This conversation moved here from another machine")]).toEqual(["done", true, true, true])
     expect([back.kind, rootsBack]).toEqual(["done", [[[root, "local"]], [[root, "local"]]]])
     expect(home).toEqual({ parts: before.parts, settings: before.settings, farParts: [], words: [...before.words, "hello Home, now on devbox"] })
     expect(pair.reports).toEqual([])

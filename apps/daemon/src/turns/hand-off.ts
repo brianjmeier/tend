@@ -11,6 +11,7 @@ export type HandOffWhy =
   | { readonly kind: "unreopened"; readonly on: ProgramName; readonly why: string }
   | { readonly kind: "written"; readonly from: ProgramName; readonly to: ProgramName; readonly words: string }
   | { readonly kind: "wentBack" }
+  | { readonly kind: "rehomed"; readonly on: ProgramName }
 
 export type HandOff = { readonly why: HandOffWhy; readonly folder: string }
 
@@ -24,6 +25,7 @@ const handOffWhy = union<HandOffWhy>({
   unreopened: { on: ProgramName, why: text },
   written: { from: ProgramName, to: ProgramName, words: text },
   wentBack: {},
+  rehomed: { on: ProgramName },
 })
 
 export const notice = struct<Notice>({ handOff: nullable(struct<HandOff>({ why: handOffWhy, folder: text })), words: nullable(text) })
@@ -70,6 +72,7 @@ export const whyWords = (why: HandOffWhy): string => {
   if (why.kind === "written") return `This conversation moved from the program ${why.from} to the program ${why.to}, which starts it from ${why.from}'s handoff.`
   if (why.kind === "moved") return `This conversation moved from the program ${why.from} to the program ${why.to}, and ${why.to} starts it fresh.`
   if (why.kind === "unnamed") return `The program ${why.on} had not named this conversation yet, so it starts it fresh.`
+  if (why.kind === "rehomed") return `This conversation moved here from another machine, and the program ${why.on} on this machine starts it fresh.`
   return `The program ${why.on} could not reopen this conversation (${why.why}), so it starts it fresh.`
 }
 
@@ -78,6 +81,7 @@ export const noteWords = (why: Exclude<HandOffWhy, { readonly kind: "wentBack" }
   if (why.kind === "moved") return `Moved from ${shown(why.from)} to ${shown(why.to)}. ${shown(why.to)} ${next}`
   if (why.kind === "unnamed") return `${shown(why.on)} starts a new conversation, because it had not named this one yet. It ${next}`
   if (why.kind === "written") return `Moved from ${shown(why.from)} to ${shown(why.to)}. ${shown(why.to)} gets the handoff ${shown(why.from)} wrote, not the whole history, with the next message.`
+  if (why.kind === "rehomed") return `Moved here from another machine. ${shown(why.on)} on this machine starts a new conversation and ${next}`
   return `${shown(why.on)} could not reopen this conversation, so it starts a new one. It ${next}`
 }
 

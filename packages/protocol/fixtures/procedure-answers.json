@@ -339,6 +339,12 @@
       "started": "t-home-1"
     }
   },
+  "tendies.moveHome": {
+    "kind": "done",
+    "done": {
+      "moved": "box"
+    }
+  },
   "tendies.end": {
     "kind": "done",
     "done": {

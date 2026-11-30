@@ -76,6 +76,7 @@ import { pluginsToolkit } from "./plugins/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { keptWords, openBuildWriter } from "./state/index"
 import { homeRunsWords, openTendies } from "./tendies/index"
+import { FAR_HOME, homeMoves } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
 import { owing } from "./owing/index"
 import { routing, type Routing } from "./tendies/routing"
@@ -321,7 +322,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const farListings = listings({ writer, clock: world.clock, ids: world.ids, report, touched: () => {
     changes.touch()
     catalogued?.heard()
-  }, stopping: unrouting.signal, holdsRoot: () => roster.homeOn() === machine })
+  }, stopping: unrouting.signal, holdsRoot: (listed) => roster.homeOn() === machine && roster.root() !== listed })
   const farEntries = farEntriesOf(farListings)
   const judged = async (tendy: TendyId, call: ProgramCall, signal: AbortSignal): Promise<GateAnswer> => {
     const read = gatedOf(call)
@@ -515,6 +516,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (askOpening.kind === "refused") return { kind: "refused", why: `${state}: ${askOpening.why}` }
   const asks = askOpening.asks
   asking = asks
+  const moves = homeMoves({ machine, roster, writer, asks: () => asking, listed: farListings.readAfter, files: world.files, conversations: `${under}/conversations`, link: machines.link, linked: machines.reaches, secrets: () => settings.secretsGiven(), ids: world.ids, report })
   const paletteRuns = openPaletteRuns(writer, world.clock)
   const following = routing({
     world,
@@ -892,6 +894,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("comments.reply", "app", async (input) => doneRead(await commenting.reply(PERSON, input.thread, input.body))),
       reading("comments.resolve", "app", async (input) => doneRead(await commenting.resolve(PERSON, input.thread, input.resolved))),
       procedure("tendies.start", "app", (input, as) => fencedStart(() => roster.start(input, handOf(as), null, []))),
+      procedure("tendies.moveHome", "app", (input, _as, signal) => moves.move(input.machine, signal)),
       procedure("tendies.startHome", "app", (input, as) => fencedStart(async () => {
         const started = await roster.startHome(input.machine, handOf(as))
         return started.kind === "done" ? lettingThrough(started) : started
@@ -1012,6 +1015,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const liveHere = (tendy: TendyId): LiveNext | null => (roster.known(tendy) ? talks.live(tendy) : null)
   const servedBoth: Readonly<Record<string, Procedure>> = {
     [FAR_LIVE]: farLive(liveHere),
+    [FAR_HOME]: async (_by, input) => ({ kind: "answered", value: await moves.take(input) }),
     [FAR_LISTED]: async (_by, _input, _signal, from) => {
       const listed = listedAt()
       const entries = new Map(roster.roster().entries.map((entry) => [entry.id, entry]))

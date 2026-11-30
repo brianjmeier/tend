@@ -62,7 +62,10 @@ export type Settings = {
   write(at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer>
   keepSecret(id: SettingId, value: string | null): Promise<Answer>
   forget(garden: TendyId): Promise<void>
+  secretsGiven(): readonly SecretGiven[]
 }
+
+export type SecretGiven = { readonly id: SettingId; readonly label: string }
 
 export type SettingsOpening = { readonly kind: "opened"; readonly settings: Settings } | { readonly kind: "refused"; readonly why: string }
 
@@ -108,7 +111,7 @@ type Seen = { readonly value: Json; readonly from: From; readonly items: readonl
 
 type Choices = { readonly [id: string]: Json }
 
-const HOME_PART = partKey(["settings", "home"])
+export const HOME_PART = partKey(["settings", "home"])
 const MACHINE_PART = partKey(["settings", "machine"])
 const GIVEN_PART = partKey(["settings", "secrets"])
 
@@ -378,6 +381,10 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       })
       return failed ?? done(value === null ? "cleared" : "kept", id)
     },
+    secretsGiven: () => given().flatMap((one) => {
+      const declared = declarationsNow().get(SettingId.spelled(one))
+      return declared === undefined ? [] : [{ id: SettingId.spelled(one), label: declared.label }]
+    }),
     forget: async (garden) => {
       if (garden === root()) return
       const part = partOf(garden)

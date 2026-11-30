@@ -40,7 +40,7 @@ export type Launching = {
   readonly history: History
 }
 
-export type History = "new" | "kept" | "wentBack" | "forked"
+export type History = "new" | "kept" | "wentBack" | "forked" | "moved"
 
 export type RunRecord = Run & { readonly built: Launching; readonly leftFrom: Route | null }
 
@@ -76,9 +76,10 @@ const forkRefusal = (holding: Holding | null, to: ProgramName): string =>
 
 const whyOf = (going: Continuing): HandOffWhy | null => (going.kind === "fresh" ? going.why : null)
 
-const owedOf = (history: History, going: Continuing): HandOffWhy | null => {
+const owedOf = (history: History, going: Continuing, on: ProgramName): HandOffWhy | null => {
   if (history === "new") return null
   if (history === "wentBack" && going.kind === "fresh") return { kind: "wentBack" }
+  if (history === "moved" && going.kind === "fresh") return { kind: "rehomed", on }
   return whyOf(going)
 }
 
@@ -184,7 +185,7 @@ export const runs = (options: RunsOptions): Runs => {
     return held(tendy, async () => {
       const id = RunId.spelled(`run-${world.ids.mint()}`)
       const token = credential()
-      return opening(id, program, launching, plannedOf(launching.history, going), token, sameRoute(launching.route, launching.home) ? null : launching.home, owedOf(launching.history, going))
+      return opening(id, program, launching, plannedOf(launching.history, going), token, sameRoute(launching.route, launching.home) ? null : launching.home, owedOf(launching.history, going, launching.route.program))
     })
   }
 

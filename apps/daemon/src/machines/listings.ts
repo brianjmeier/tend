@@ -70,7 +70,7 @@ export type ListingsOptions = {
   readonly report: Report
   readonly touched: () => void
   readonly stopping: AbortSignal
-  readonly holdsRoot: () => boolean
+  readonly holdsRoot: (listed: TendyId) => boolean
 }
 
 type Kept = FarListing & { readonly machine: string }
@@ -235,8 +235,9 @@ export const listings = (options: ListingsOptions): Listings => {
       return false
     }
     const listed = listedBy(machine, read.value)
-    const rooted = holdsRoot()
-    const roots = rooted ? linesOf(listed).filter((one) => one.parent === null && !toldRoots.has(one.id)) : []
+    const others = linesOf(listed).filter((one) => one.parent === null && holdsRoot(one.id))
+    const rooted = others.length > 0
+    const roots = others.filter((one) => !toldRoots.has(one.id))
     roots.forEach((one) => toldRoots.add(one.id))
     roots.forEach((one) => report(`${machine} listed ${one.id}, which stands under nothing, and the root runs on this machine, so it is not kept`, new Error("there is one root")))
     await keep(machine, rooted ? rootless(listed) : listed)

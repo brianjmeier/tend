@@ -99,6 +99,9 @@ export type Asks = {
   belongsTo(ask: AskId): TendyId | null
   kept(ask: AskId): AskKept | null
   waiting(tendy: TendyId): Waiting | null
+  keysOf(tendy: TendyId): readonly PartKey[]
+  took(tendy: TendyId): void
+  gave(tendy: TendyId): void
   resume(): void
   stop(): Promise<void>
 }
@@ -627,6 +630,24 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
         const mine = openParts().filter((part) => part.ask.from === tendy && part.ask.wait.kind === "blocks")
         const first = mine.find((part) => part.ask.askedBy === "program") ?? mine[0]
         return first === undefined ? null : { ask: first.ask.id, since: first.ask.raisedAt, program: first.ask.askedBy === "program" }
+      },
+      keysOf: (tendy) => [...parts.values()].filter((part) => part.ask.from === tendy).map((part) => keyOf(part.ask.id)),
+      took: (tendy) => {
+        partsOf(writer.doc()).filter((part) => part.ask.from === tendy).forEach((part) => {
+          parts.set(part.ask.id, part)
+          timed(part)
+        })
+        touched()
+      },
+      gave: (tendy) => {
+        const given = [...parts.values()].filter((part) => part.ask.from === tendy)
+        given.forEach((part) => {
+          const deadline = deadlines.get(part.ask.id)
+          if (deadline !== undefined) world.clock.clearTimeout(deadline)
+          deadlines.delete(part.ask.id)
+          parts.delete(part.ask.id)
+        })
+        touched()
       },
       resume: () => parts.forEach(send),
       stop: async () => {
