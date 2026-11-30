@@ -97,8 +97,6 @@ export const ambiguousTendy = (roster: Roster, ref: TendyRef): string | null => 
   return `${ref} names ${found.length} Tendies: ${each.join(", ")}. Name one by its full id.`
 }
 
-export const HOME_TENDY_NAME = "Tendy"
-
 export const HOME_NAME = "Home"
 
 export const gardenCalled = (head: RosterEntry): string => (head.parent === null ? HOME_NAME : `${head.name}'s garden`)

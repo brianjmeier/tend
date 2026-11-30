@@ -82,7 +82,7 @@ import { handedIn, handedKey, handedWith, handedWithout, missedIn, missedKey, mi
 import { pressedIn, pressedKey, pressedWith } from "./pressed"
 import type { Missed } from "../../../../packages/tend/src/owing"
 import { startedBoard, startedFrom, startsOf, templateOf, type KeptStart } from "../../../../packages/tend/src/starts"
-import { HOME_TENDY_NAME, tendiesNamed, voiceOf, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
+import { tendiesNamed, voiceOf, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
@@ -470,12 +470,13 @@ const leavesOf = (given: GivenUp | null): Leaves => {
 export const DELETION_PROPOSED_BY_A_TENDY = "a deletion is proposed by a Tendy, for one of its own: the person deletes an archived Tendy from the archive"
 
 
-const OLD_HOME_NAME = "home"
+const OLD_HOME_NAMES: readonly string[] = ["home", "Tendy"]
 
 const homeNamedAnew = (records: readonly Kept[]): readonly Kept[] => {
-  const home = records.find((record) => record.kind === "live" && record.parent === null && record.name === OLD_HOME_NAME)
-  const taken = tendiesNamed(HOME_TENDY_NAME, records).length > 0
-  return home === undefined || taken ? [] : [{ ...home, name: HOME_TENDY_NAME }]
+  const home = records.find((record) => record.kind === "live" && record.parent === null && OLD_HOME_NAMES.includes(record.name))
+  if (home === undefined) return []
+  const others = records.filter((record) => record.id !== home.id)
+  return [{ ...home, name: nameOf(home.id, PLANT_NAMES, (name) => tendiesNamed(name, others).length > 0) }]
 }
 
 const keptAnew = async (writer: Writer, records: readonly Kept[]): Promise<readonly Kept[]> => {
