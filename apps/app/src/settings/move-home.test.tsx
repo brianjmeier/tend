@@ -104,12 +104,14 @@ describe("Home's row on a machine's group", () => {
     expect([view.getByText("Home runs on devbox.").textContent, view.getByText(secrets).textContent, pressesIn(view)]).toEqual(["Home runs on devbox.", secrets, []])
   })
 
-  test("a move answered as waiting is drawn as waiting, in the waiting colour and never as an error, with one press to stop it", async () => {
+  test("a move answered as waiting adds no words of its own, and once the data shows it waiting it is drawn in the waiting colour and never as an error, with one press to stop it", async () => {
     const client = moving(() => ({ kind: "queued", condition: { waitsFor: "devbox to answer: Home rests where it runs without taking a turn until then, and moves as soon as it answers", on: { kind: "delivery" } } }))
     const view = render(<MoveHome call={client.call} machine="devbox" name="devbox" home={ELSEWHERE} />)
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Move Home here" })))
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Move Home" })))
-    const waiting = await waitFor(() => view.getByText(WAITS_WORDS))
+    await waitFor(() => expect(view.queryByText("Moving Home to devbox.")).toBeNull())
+    view.rerender(<MoveHome call={client.call} machine="devbox" name="devbox" home={WAITING} />)
+    const waiting = view.getByText(WAITS_WORDS)
     expect([waiting.getAttribute("role"), waiting.className.includes("text-amber"), view.queryByRole("alert"), pressesIn(view)]).toEqual(["status", true, null, ["Stop the move:glyph"]])
   })
 

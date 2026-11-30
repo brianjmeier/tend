@@ -72,7 +72,7 @@ const tabOf = (first: FirstSection): TabKind => (isNamed(first) ? TAB_OF[first] 
 
 const homeMachineOf = (home: HomeIs, here: string): string => {
   if (home.kind === "elsewhere") return home.on
-  return home.kind === "moving" ? home.from : here
+  return home.kind === "moving" || home.kind === "took" ? home.from : here
 }
 
 const gardenOf = (first: FirstSection, home: TendyId): TendyId => (isNamed(first) ? home : first)
@@ -94,7 +94,7 @@ const HOMES_PROGRAMS: ReadonlySet<string> = new Set([PROGRAMS, MODELS_LADDERS, R
 const THIS_MACHINE = "This machine"
 
 
-const movesHere = (home: HomeIs, here: string): boolean => home.kind === "elsewhere" || (home.kind === "moving" && home.to === here)
+const movesHere = (home: HomeIs, here: string): boolean => home.kind === "elsewhere" || ((home.kind === "moving" || home.kind === "took") && home.to === here)
 
 const UNHEARD: DaemonFacts = { entry: null, atWork: { continues: [], waits: [] }, home: { kind: "unheard" } }
 

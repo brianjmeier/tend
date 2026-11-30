@@ -77,6 +77,7 @@ const homeIsOn = (data: Data, machine: string): HomeIs => {
   const home = homeOf(data)
   if (home === null) return { kind: "unheard" }
   if (home.state.kind === "moving") return { kind: "moving", from: home.machine, to: home.state.to }
+  if (home.state.kind === "chooses") return { kind: "took", from: home.machine, to: home.state.to }
   return home.machine === machine ? { kind: "here" } : { kind: "elsewhere", on: home.machine }
 }
 
