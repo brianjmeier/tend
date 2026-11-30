@@ -6,7 +6,7 @@ import type { Presses, Send as Acts } from "../descriptions/acts"
 import type { Layout } from "../screen/screen"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { MenuButton, type MenuEntry, type MenuItem } from "../kit/menu"
-import { EmptyState, iconButtonClass, Press } from "../kit/primitives"
+import { EmptyState, FOCUS_RING, Press } from "../kit/primitives"
 import { PaneTab } from "../kit/tab"
 import { ListingKept, useListing, type Listing } from "../descriptions/listing"
 import { dropWords, washRectOf, type Washed } from "./drag-target"
@@ -81,6 +81,8 @@ const PLACEMENT: Readonly<Record<Subject["kind"], Placement>> = { settings: "scr
 
 const UNDER_THE_TABS = "pt-5"
 
+const OVER_THE_GAP_UNDER_THE_TABS = "relative z-[1] -mb-5 pr-[14px]"
+
 const PAGE_PADDING = cx("px-6 pb-5 @max-[560px]/shell:px-4", UNDER_THE_TABS)
 
 const SHIPPED_FILLS = "[&_div:has([data-page-header],[data-settings])]:h-full"
@@ -143,13 +145,13 @@ const STEPS: readonly StepWords[] = [
   { delta: 1, toward: "Forward to", none: "Nothing to go forward to", icon: "right", key: printedForStep(1) },
 ]
 
-const STEP_PRESS = "size-7 aria-disabled:cursor-default aria-disabled:opacity-40"
+const STEP_PRESS = cx("inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-press border-0 bg-transparent p-0 text-muted hover:bg-hover touch:size-10 aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent", FOCUS_RING)
 
 type StepsProps = { readonly trail: Trail<Subject>; readonly live: (tab: Subject) => boolean; readonly labelOf: (tab: Subject) => string; readonly onStep: (delta: -1 | 1) => void }
 
 function PaneSteps({ trail, live, labelOf, onStep }: StepsProps) {
   return (
-    <span data-pane-steps="" className="mb-[6px] flex flex-none items-center gap-px">
+    <span data-pane-steps="" className="mb-[6px] flex flex-none items-center gap-px touch:mb-0">
       {STEPS.map((words) => {
         const step = stepped(trail, words.delta, live)
         const said = step === null ? `${words.none} (${words.key})` : `${words.toward} ${labelOf(step.entry)} (${words.key})`
@@ -160,7 +162,7 @@ function PaneSteps({ trail, live, labelOf, onStep }: StepsProps) {
             aria-label={said}
             title={said}
             aria-disabled={step === null}
-            className={iconButtonClass(false, STEP_PRESS)}
+            className={STEP_PRESS}
             onClick={() => {
               if (step !== null) onStep(words.delta)
             }}
@@ -178,7 +180,7 @@ const PANE_TOP = "flex min-h-10 flex-none items-end gap-x-1 bg-paper pl-[14px]"
 function StepsAbove(props: ShellProps) {
   const { held, live, onCommand } = props
   return (
-    <div data-pane-top="" className={cx(PANE_TOP, "pr-[14px]")}>
+    <div data-pane-top="" className={cx(PANE_TOP, OVER_THE_GAP_UNDER_THE_TABS)}>
       <PaneSteps trail={focusedLeaf(held.tabs.workspace).trail} live={live} labelOf={held.tabs.labelOf} onStep={(delta) => onCommand({ kind: "history", delta })} />
     </div>
   )
@@ -277,7 +279,7 @@ function Pane(props: PaneProps) {
         if (!focused) change((held) => focusedOn(held, leaf.id))
       }}
     >
-      <div data-pane-top="" className={cx(PANE_TOP, hasStrip ? "shadow-[inset_0_-1px_0_var(--color-line)]" : "pr-[14px]")}>
+      <div data-pane-top="" className={cx(PANE_TOP, hasStrip ? "shadow-[inset_0_-1px_0_var(--color-line)]" : OVER_THE_GAP_UNDER_THE_TABS)}>
         <PaneSteps
           trail={leaf.trail}
           live={live}
