@@ -3,8 +3,8 @@ import { ringOf } from "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { refusal } from "../../../../packages/client/src/index"
-import { ProgramName, type AccountRow, type Answer, type DailyReset, type ProgramAccounts } from "../../../../packages/protocol/src/index"
+import { refusal, type Refused } from "../../../../packages/client/src/index"
+import { ProgramName, type AccountRow, type Answer, type DailyReset, type ProgramAccounts, type SignInAccount, type SignInStarted, type SignInStatus } from "../../../../packages/protocol/src/index"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
 import { manualClock } from "../../../../packages/world/src/fake"
@@ -50,8 +50,20 @@ const STARTING: readonly ProgramAccounts[] = [
   { program: OPENCODE, shown: "OpenCode", adapter: "opencode", takes: "none", signsIn: false, accounts: [{ kind: "own", spent: null }] },
 ]
 
-const kept = () => {
-  let held: readonly ProgramAccounts[] = STARTING
+type Signing = {
+  readonly started: (program: ProgramName, account: SignInAccount) => SignInStarted | Refused
+  readonly finish: (code: string) => SignInStatus | Refused
+  readonly status: () => SignInStatus | Refused
+}
+
+const NO_SIGN_IN: Signing = {
+  started: () => refusal("invalid", "No sign-in is offered here."),
+  finish: () => refusal("invalid", "No sign-in is offered here."),
+  status: () => refusal("invalid", "No sign-in is offered here."),
+}
+
+const kept = (start: readonly ProgramAccounts[], signing: Signing) => {
+  let held: readonly ProgramAccounts[] = start
   const sent: string[] = []
   const change = (program: ProgramName, rows: (was: readonly AccountRow[]) => readonly AccountRow[]): void => {
     held = held.map((one) => (one.program === program ? { ...one, accounts: rows(one.accounts) } : one))
@@ -78,8 +90,17 @@ const kept = () => {
       change(program, (was) => was.map((one) => (one.kind === "tag" && one.name === name ? { ...one, reset } : one)))
       return done("scheduled")
     },
+    signIn: async (program, account) => {
+      sent.push(`sign in ${program} ${account.kind === "own" ? "own" : account.name}`)
+      return signing.started(program, account)
+    },
+    finishSignIn: async (key, code) => {
+      sent.push(`finish ${key} ${code}`)
+      return signing.finish(code)
+    },
+    signInStatus: async () => signing.status(),
   }
-  return { calls, sent }
+  return { calls, sent, change }
 }
 
 const shown = async (calls: AccountCalls) => {
@@ -104,7 +125,7 @@ const key = (element: HTMLElement, name: string): Promise<void> => act(async () 
 
 describe("a machine's accounts (from AccountSettings.tsx)", () => {
   test("one part per program the machine lists, the machine's own sign-in first on each; a home says its state, a key tag its daily reset, a spent one what it is under, in the person's zone", async () => {
-    await shown(kept().calls)
+    await shown(kept(STARTING, NO_SIGN_IN).calls)
     expect([rowsOf("claude-code"), rowsOf("work-pi"), rowsOf("opencode")]).toEqual([
       ["The machine's own sign-in", "night | signed out | /tend/homes/claude-code/night | Signed out · until you sign in"],
       ["The machine's own sign-in", "team | key tag | Resets daily 09:00 Europe/Berlin", "spare | key tag | Set daily reset | budget · frees at 11:00 AM · budget exceeded"],
@@ -113,7 +134,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
   })
 
   test("a program that takes a home offers Add account, one that takes a key tag Add key tag, and one that takes none offers nothing and says it runs on its own sign-in", async () => {
-    const view = await shown(kept().calls)
+    const view = await shown(kept(STARTING, NO_SIGN_IN).calls)
     expect([
       within(program("claude-code")).getByRole("button", { name: "Add account" }),
       within(program("work-pi")).getByRole("button", { name: "Add key tag" }),
@@ -124,14 +145,14 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
   })
 
   test("Add's name field draws the app's one focus ring and nothing takes it off", async () => {
-    const fake = kept()
+    const fake = kept(STARTING, NO_SIGN_IN)
     await shown(fake.calls)
     await press(within(program("work-pi")).getByRole("button", { name: "Add key tag" }))
     expect(ringOf(within(program("work-pi")).getByRole("textbox", { name: "New Pi key tag name" }))).toEqual([[], false])
   })
 
   test("Add opens a name field: Enter adds and closes it, Escape closes it and sends nothing", async () => {
-    const fake = kept()
+    const fake = kept(STARTING, NO_SIGN_IN)
     await shown(fake.calls)
     await press(within(program("work-pi")).getByRole("button", { name: "Add key tag" }))
     const field = within(program("work-pi")).getByRole("textbox", { name: "New Pi key tag name" })
@@ -146,7 +167,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
   })
 
   test("a refused name is said in the daemon's words under the field, which stays open with what was typed", async () => {
-    await shown(kept().calls)
+    await shown(kept(STARTING, NO_SIGN_IN).calls)
     await press(within(program("claude-code")).getByRole("button", { name: "Add account" }))
     const field = within(program("claude-code")).getByRole("textbox", { name: "New Claude Code account name" }) as HTMLInputElement
     fireEvent.change(field, { target: { value: "../away" } })
@@ -156,7 +177,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
   })
 
   test("a signed-out account in a folder of its own says how to sign it in on its machine, with a press that copies the command; a key tag says nothing of it", async () => {
-    const view = await shown(kept().calls)
+    const view = await shown(kept(STARTING, NO_SIGN_IN).calls)
     const night = within(program("claude-code").querySelector(`[data-account-row="claude-code/night"]`) as HTMLElement)
     expect(night.getByText("To sign night in on the box, run this, then type /login in it.")).toBeDefined()
     expect(night.getByText("CLAUDE_CONFIG_DIR=/tend/homes/claude-code/night /bin/claude")).toBeDefined()
@@ -166,7 +187,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
   })
 
   test("the trash press removes an account and the list is read again", async () => {
-    const fake = kept()
+    const fake = kept(STARTING, NO_SIGN_IN)
     await shown(fake.calls)
     await press(within(program("claude-code").querySelector(`[data-account-row="claude-code/night"]`) as HTMLElement).getByRole("button", { name: "Remove night" }))
     await waitFor(() => expect(rowsOf("claude-code")).toEqual(["The machine's own sign-in"]))
@@ -174,7 +195,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
   })
 
   test("a key tag's daily reset opens with its time and zone, Save sets it, No daily reset clears it, the time is picked as a time of day and the zone from the platform's zones, never typed", async () => {
-    const fake = kept()
+    const fake = kept(STARTING, NO_SIGN_IN)
     await shown(fake.calls)
     await press(within(program("work-pi")).getByRole("button", { name: "Set daily reset" }))
     const panel = within(program("work-pi").querySelector("[data-account-schedule]") as HTMLElement)
@@ -198,7 +219,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
   })
 
   test("a list the machine does not answer says why", async () => {
-    const calls: AccountCalls = { ...kept().calls, list: async () => refusal("machine", "the link to devbox is down, so accounts.list got no answer") }
+    const calls: AccountCalls = { ...kept(STARTING, NO_SIGN_IN).calls, list: async () => refusal("machine", "the link to devbox is down, so accounts.list got no answer") }
     const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" named="the box" now={NOW} viewer={TEST_VIEWER} />))
     await waitFor(() => expect(view.getByRole("alert").textContent).toBe("the link to devbox is down, so accounts.list got no answer"))
   })
@@ -211,7 +232,7 @@ describe("a machine's accounts draw each program's mark", () => {
       { program: ProgramName.spelled("codex"), shown: "Codex", adapter: "codex", takes: "none", signsIn: false, accounts: [{ kind: "own", spent: null }] },
       { program: ProgramName.spelled("mine"), shown: "mine", adapter: "my-own-agent", takes: "none", signsIn: false, accounts: [{ kind: "own", spent: null }] },
     ]
-    await shown({ ...kept().calls, list: async () => listed })
+    await shown({ ...kept(STARTING, NO_SIGN_IN).calls, list: async () => listed })
     const heads = ["claude-code", "work-pi", "opencode", "codex", "mine"].map((name) => program(name).firstElementChild!)
     expect(heads.map(markBeside)).toEqual([markOf("claude-code"), markOf("pi"), markOf("opencode"), markOf("codex"), PLAIN])
     expect(within(program("work-pi")).getByText("Pi")).toBeDefined()

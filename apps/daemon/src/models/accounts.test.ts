@@ -176,7 +176,7 @@ describe("an account's sign-in", () => {
     const env = fake.processes.ran().at(-1)?.env ?? []
     expect([started, sent, finished]).toEqual([{ kind: "answered", value: { key: "k-1", url: PAGE, code: { kind: "asked" } } }, "good-code\n", { kind: "answered", value: { kind: "signedIn" } }])
     expect(env.filter(([name]) => name === "CLAUDE_CONFIG_DIR")).toEqual([["CLAUDE_CONFIG_DIR", "/tend/homes/claude-code/work"]])
-    expect(rowsOf(await kept.list(), CLAUDE)[1]).toEqual({ kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedIn", spent: null })
+    expect(rowsOf(await kept.list(), CLAUDE)[1]).toEqual({ kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedIn", signIn: null, spent: null })
   })
 
   test("Codex shows its code for the page and finishes on its own: a code handed to it is refused, and its status reads signed in once it ends well", async () => {

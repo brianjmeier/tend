@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import type { Call, Refused, Waits } from "../../../../../../packages/client/src/index"
-import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type AccountRow, type AccountSpent, type AccountsTaken, type Answer, type DailyReset, type ProgramAccounts, type ProgramName, type SignInSaid } from "../../../../../../packages/protocol/src/index"
+import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type AccountRow, type AccountSpent, type AccountsTaken, type Answer, type DailyReset, type ProgramAccounts, type ProgramName, type SignInSaid, type SignInAccount, type SignInStarted, type SignInStatus } from "../../../../../../packages/protocol/src/index"
 import { TimeOfDay } from "../../../kit/time-field"
 import { cx } from "../../../kit/icons"
 import { FOCUS_RING, IconButton, Press, TYPED } from "../../../kit/primitives"
@@ -22,6 +22,9 @@ export type AccountCalls = {
   readonly remove: (program: ProgramName, name: string) => Promise<Answer | Refused | Waits>
   readonly schedule: (program: ProgramName, name: string, reset: DailyReset | null) => Promise<Answer | Refused | Waits>
   readonly copy: (text: string) => Promise<void>
+  readonly signIn: (program: ProgramName, account: SignInAccount) => Promise<SignInStarted | Refused | Waits>
+  readonly finishSignIn: (key: string, code: string) => Promise<SignInStatus | Refused | Waits>
+  readonly signInStatus: (key: string) => Promise<SignInStatus | Refused | Waits>
 }
 
 export const accountCalls = (call: Call, machine: string, copy: (text: string) => Promise<void>): AccountCalls => ({
@@ -30,6 +33,9 @@ export const accountCalls = (call: Call, machine: string, copy: (text: string) =
   remove: (program, name) => call("accounts.remove", { machine, program, name }),
   schedule: (program, name, reset) => call("accounts.schedule", { machine, program, name, reset }),
   copy,
+  signIn: (program, account) => call("accounts.signIn.begin", { machine, program, account }),
+  finishSignIn: (key, code) => call("accounts.signIn.complete", { machine, key, code }),
+  signInStatus: (key) => call("accounts.signIn.status", { machine, key }),
 })
 
 const SIGNED_OUT = "signed_out"
