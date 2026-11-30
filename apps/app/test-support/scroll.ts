@@ -21,10 +21,20 @@ export type FakeScroll = Scroll & {
   placeOf: (element: HTMLElement) => Size | null
   extent: Size
   boxOf: (element: HTMLElement) => Box
-  readonly glided: { readonly element: HTMLElement; readonly from: Point }[]
+  readonly glided: { readonly element: HTMLElement; readonly from: Point; readonly to: Point }[]
+  holdsGlides: boolean
+  readonly endGlide: (at: number) => Promise<void>
+  readonly cutGlide: (at: number) => Promise<void>
 }
 
+const STILL: Point = { x: 0, y: 0 }
+
 export const fakeScroll = (): FakeScroll => {
+  const gliding: (() => void)[] = []
+  const settled = (at: number): Promise<void> => {
+    gliding[at]!()
+    return Promise.resolve()
+  }
   const watchers = new Set<() => void>()
   const on = new Map<() => void, HTMLElement>()
   const fake: FakeScroll = {
@@ -74,7 +84,13 @@ export const fakeScroll = (): FakeScroll => {
       return () => watchers.delete(told)
     },
     glided: [],
-    glide: async (element, from) => void fake.glided.push({ element, from }),
+    holdsGlides: false,
+    glide: (element, from) => {
+      fake.glided.push({ element, from, to: STILL })
+      return fake.holdsGlides ? new Promise<void>((resolve) => void gliding.push(resolve)) : Promise.resolve()
+    },
+    endGlide: settled,
+    cutGlide: settled,
     resize: () => watchers.forEach((changed) => changed()),
     watched: () => watchers.size,
     watchedOn: () => [...on.values()],

@@ -231,20 +231,42 @@ describe("the frame's top strip in the desktop window", () => {
     }
   })
 
-  test("a press on Hide or on Gardens glides the frame's column from where its pane stood to where it stands, and a key turns the sidebar without moving anything", async () => {
+  const sideOf = (): string => document.querySelector<HTMLElement>("[data-side]")!.dataset.side!
+  const band = (): HTMLElement => document.querySelector<HTMLElement>("[data-shell-top]")!
+  const press = (where: HTMLElement, name: string) => act(async () => void fireEvent.click(within(where).getByRole("button", { name })))
+  const gliding = async () => {
     const scroll = fakeScroll()
     scroll.sizeOf = stripsUnlaid
     columnBox(scroll, { x: 248, y: 6 }, { x: 0, y: 52 })
     pageAt("panes", openingOf([MOSS_TAB], MOSS_TAB), fixture(), scroll, {})
     await act(async () => frame())
-    await act(async () => void fireEvent.click(within(sideNav()).getByRole("button", { name: "Hide" })))
-    await act(async () => void fireEvent.click(within(document.querySelector<HTMLElement>("[data-shell-top]")!).getByRole("button", { name: "Gardens" })))
-    expect(scroll.glided.map((one) => [one.element.dataset.shellColumn, one.from])).toEqual([
-      ["", { x: 248, y: -46 }],
-      ["", { x: -248, y: 46 }],
+    return scroll
+  }
+  const ended = (scroll: ReturnType<typeof fakeScroll>, at: number) => act(async () => scroll.endGlide(at))
+  const cut = (scroll: ReturnType<typeof fakeScroll>, at: number) => act(async () => scroll.cutGlide(at))
+  const underTheGlide = (): readonly boolean[] => [sideNav().classList.contains("absolute"), sideNav().classList.contains("hidden")]
+
+  test("a press on Hide glides the frame's column back from where its pane stood, a press on Gardens plays the glide forward to where the pane will stand, and a key turns the sidebar without moving anything", async () => {
+    const scroll = await gliding()
+    await press(sideNav(), "Hide")
+    await press(band(), "Gardens")
+    expect(scroll.glided.map((one) => [one.element.dataset.shellColumn, one.from, one.to])).toEqual([
+      ["", { x: 248, y: -46 }, { x: 0, y: 0 }],
+      ["", { x: 0, y: 0 }, { x: 248, y: -46 }],
     ])
     await act(async () => void fireEvent.keyDown(document.body, { key: "b", metaKey: true }))
-    expect(document.querySelector<HTMLElement>("[data-side]")!.dataset.side).toBe("turned")
+    expect(sideOf()).toBe("turned")
     expect(scroll.glided.length).toBe(2)
+  })
+
+  test("while the sidebar opens it stays under the glide and the frame keeps its folded layout, so no strip of frame shows and the pane rewraps once, at the end", async () => {
+    const scroll = await gliding()
+    await press(sideNav(), "Hide")
+    await ended(scroll, 0)
+    scroll.holdsGlides = true
+    await press(band(), "Gardens")
+    expect([sideOf(), ...underTheGlide(), band().classList.contains("hidden")]).toEqual(["by width", true, false, false])
+    await ended(scroll, 1)
+    expect([sideOf(), ...underTheGlide(), band().classList.contains("hidden")]).toEqual(["by width", false, false, true])
   })
 })
