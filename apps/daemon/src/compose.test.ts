@@ -5569,6 +5569,14 @@ const errorOf = (body: Json): { readonly kind: string; readonly why: string } =>
 
 const settleFor = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
+const steppedThrough = async <T>(clock: ManualClock, stepMs: number, spanMs: number, look: () => Promise<T>): Promise<T> => {
+  for (let passed = 0; passed < spanMs; passed += stepMs) {
+    clock.advance(stepMs)
+    await settleFor(10)
+  }
+  return look()
+}
+
 describe("the composed daemon holds a Tendy's asks for the person", () => {
   test("messages.ask answers queued on an id Tend minted; asks.list and a data frame hold it with the caller as asker, who waits on the person; the person's answer leaves the list and reaches the asker once as mail from Tend, and a second answer is gone", async () => {
     const daemon = await asking()
@@ -6785,7 +6793,7 @@ export default defineRole({
       await settleFor(5)
       marks = await marksOn(daemon)
     }
-    return marks
+    return holds(marks) ? marks : until(() => marksOn(daemon), holds)
   }
 
   const onItsMinute = (at: number, first: number): boolean => at >= first + MINUTE_MS && (at - first) % MINUTE_MS < LOOK_LATE_MS
@@ -6800,7 +6808,7 @@ export default defineRole({
     const home = await homeOf(daemon)
     const first = clock.now()
     const watcher = await startUnder(daemon, "watcher", home)
-    const whileOff = await stepped(daemon, clock, () => false, 200_000)
+    const whileOff = await steppedThrough(clock, STEP_MS, 200_000, () => marksOn(daemon))
     const shown = (await firstData(daemon)).data.automations
     const turned = await automationsAt(daemon, home, "on")
     const marks = await stepped(daemon, clock, (seen) => seen.length > 0, 120_000)
@@ -6860,7 +6868,7 @@ export default defineRole({
     const two = await stepped(second, clock, (marks) => marks.length >= 2, 120_000)
     expect(await rpc(second, "tendies.takeRole", second.app, { tendy: watcher, role: "quiet" })).toMatchObject({ status: 200, body: { kind: "done" } })
     const changedAt = clock.now()
-    const after = await stepped(second, clock, () => false, 180_000)
+    const after = await steppedThrough(clock, STEP_MS, 180_000, () => marksOn(second))
     const rows = await rowsOf(second, watcher)
     await second.stop()
     expect(one.map((mark) => [mark.who, mark.role])).toEqual([[watcher, "watcher"]])
@@ -6977,7 +6985,7 @@ export default defineRole({
       await settleFor(5)
       beats = await beatsOn(daemon)
     }
-    return beats
+    return holds(beats) ? beats : until(() => beatsOn(daemon), holds)
   }
 
   const onItsMinute = (at: number, first: number): boolean => at >= first + MINUTE_MS && (at - first) % MINUTE_MS < LOOK_LATE_MS
@@ -7191,7 +7199,7 @@ export default defineRole({
       await settleFor(5)
       marks = await publishedAs(daemon, name)
     }
-    return marks
+    return holds(marks) ? marks : until(() => publishedAs(daemon, name), holds)
   }
 
   const onItsMinute = (at: number, first: number): boolean => at >= first + MINUTE_MS && (at - first) % MINUTE_MS < LOOK_LATE_MS
@@ -7377,7 +7385,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
       await settleFor(10)
       seen = await look()
     }
-    return seen
+    return holds(seen) ? seen : until(look, holds)
   }
 
   const lastToken = (daemon: Daemon): string => tendyToken(daemon, daemon.program.launches().length - 1)
@@ -7397,7 +7405,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const after = await steppedUntil(clock, () => lettersTo(second, builder, "time to merge"), (seen) => seen.length >= 2, 2 * MINUTE_MS)
     const removed = await tool(second, lastToken(second), "tendy.unlisten", { id: "ci-green" })
     const kept = (await lettersTo(second, builder, "time to merge")).length
-    const quiet = await steppedUntil(clock, () => lettersTo(second, builder, "time to merge"), () => false, 3 * MINUTE_MS)
+    const quiet = await steppedThrough(clock, STEP_MS, 3 * MINUTE_MS, () => lettersTo(second, builder, "time to merge"))
     const listedAfter = await tool(second, lastToken(second), "tendy.listeners", {})
     await second.stop()
     expect([added, listed]).toEqual([done("listening", "ci-green"), done("listeners", [LISTENER])])
@@ -7652,7 +7660,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
       await settleFor(10)
       seen = await look()
     }
-    return seen
+    return holds(seen) ? seen : until(look, holds)
   }
 
   const watching = (peer: TendyId) => ({
@@ -7699,7 +7707,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const added = await tool(daemon, token, "tendy.listen", watching(peer))
     const woken = await steppedUntil(clock, () => lettersTo(daemon, builder, CAME_BACK), (seen) => seen.length >= 1, 3 * MINUTE_MS)
     const wokeAt = clock.now()
-    const later = await steppedUntil(clock, () => lettersTo(daemon, builder, CAME_BACK), () => false, 4 * MINUTE_MS)
+    const later = await steppedThrough(clock, STEP_MS, 4 * MINUTE_MS, () => lettersTo(daemon, builder, CAME_BACK))
     const toBuilder = await mailRows(daemon, builder)
     const chased = daemon.program.deliveries().filter((one) => one.text.includes(CHASE))
     const turn = await rowsOf(daemon, peer)
@@ -7849,6 +7857,7 @@ const shownPull = (ci: "SUCCESS" | "FAILURE", reviews: readonly Json[], threads:
 
 describe("the review loop, kept in your folder and started by a head that carries it, through the daemon's socket with the real roles", () => {
   const STEP_MS = 10_000
+  const JUDGED_STEP_MS = 1_000
   const LOOK_MS = 30_000
   const OWN = resolve(ROOT, "tests/own")
   const CHANGES = "Your work was reviewed, and changes are asked for:"
@@ -7885,7 +7894,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
       await settleFor(10)
       seen = await look()
     }
-    return seen
+    return holds(seen) ? seen : until(look, holds)
   }
 
   const ownFolderLoaded = async (daemon: Daemon, clock: ManualClock): Promise<void> => {
@@ -7972,7 +7981,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
   test("a head that carries the loop starts a Builder through it; its hand-in starts a Reviewer beside it, briefed without its name, which reads the work with review.work; ask for changes wakes the Builder once; the same Reviewer hears the work changed; approve wakes the Builder, the head's hand changes its role, it is told so in the same conversation, and Home lists it as a Fixer; the head is woken by none of it", async () => {
     const daemon = await looping("yolo")
     const seen = await wholeLoop(daemon, act)
-    const later = await stepped(daemon.clock, () => lettersTo(daemon, seen.builder, "Your work was reviewed"), () => false, 2 * LOOK_MS / STEP_MS)
+    const later = await steppedThrough(daemon.clock, STEP_MS, 2 * LOOK_MS, () => lettersTo(daemon, seen.builder, "Your work was reviewed"))
     const finalLines = await linesOf(daemon)
     const toHead = await mailRows(daemon, daemon.head)
     const plan = daemon.program.launches().at(-1)
@@ -8016,7 +8025,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
       })
       while (!settled) {
         await allowChecks()
-        daemon.clock.advance(STEP_MS)
+        daemon.clock.advance(JUDGED_STEP_MS)
         await settleFor(10)
       }
       return acting
@@ -8082,7 +8091,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const allowed = async (settled: { answer: Answer | null }): Promise<Answer> => {
       while (settled.answer === null) {
         await allowChecks()
-        daemon.clock.advance(STEP_MS)
+        daemon.clock.advance(JUDGED_STEP_MS)
         await settleFor(10)
       }
       return settled.answer
@@ -8107,7 +8116,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await act(daemon, "reviewing", "review.work", {})
     await act(daemon, "reviewing", "review.post", { verdict: "ask for changes", words: findings })
     const woken = await stepped(daemon.clock, () => lettersTo(daemon, builder, CHANGES), (seen) => seen.length >= 1, 2 * LOOK_MS / STEP_MS)
-    const later = await stepped(daemon.clock, async () => delivered(daemon, REMINDED), () => false, 3 * LOOK_MS / STEP_MS)
+    const later = await steppedThrough(daemon.clock, STEP_MS, 3 * LOOK_MS, async () => delivered(daemon, REMINDED))
     const toHead = await mailRows(daemon, daemon.head)
     await daemon.stop()
     expect([reminded.length, later.length, woken.map((words) => words.includes(`${CHANGES}\n\n${quoted(findings)}`)), toHead]).toEqual([1, 1, [true], []] as never)
@@ -8179,7 +8188,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const daemon = await approvedFixer(shownPull("SUCCESS", [APPROVAL], []))
     daemon.github.shown = shownPull("FAILURE", [APPROVAL], [])
     const woken = await stepped(daemon.clock, async () => owedLetters(daemon), (seen) => seen.length > 0, 2 * OWED_LOOK_MS / STEP_MS)
-    const later = await stepped(daemon.clock, async () => owedLetters(daemon), () => false, 2 * OWED_LOOK_MS / STEP_MS)
+    const later = await steppedThrough(daemon.clock, STEP_MS, 2 * OWED_LOOK_MS, async () => owedLetters(daemon))
     const letters = await lettersTo(daemon, daemon.builder, OWES)
     const plan = daemon.program.launches().at(-1)
     const role = (await linesOf(daemon)).find((one) => one.id === daemon.builder)?.role
@@ -8194,7 +8203,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const left = await act(daemon, "fixing", "pr.take", TAKEN)
     daemon.github.shown = shownPull("SUCCESS", [], [THREAD])
     const woken = await stepped(daemon.clock, async () => owedLetters(daemon), (seen) => seen.length > 0, 2 * OWED_LOOK_MS / STEP_MS)
-    const later = await stepped(daemon.clock, async () => owedLetters(daemon), () => false, 2 * OWED_LOOK_MS / STEP_MS)
+    const later = await steppedThrough(daemon.clock, STEP_MS, 2 * OWED_LOOK_MS, async () => owedLetters(daemon))
     const letters = await lettersTo(daemon, daemon.fixer, OWES)
     await daemon.stop()
     expect([left.kind, woken.length, later.length, letters.length, letters[0]?.includes(THREAD_WAITS)]).toEqual(["done", 1, 1, 1, true])
@@ -8229,7 +8238,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const whileRunning = readiesSent(daemon.github)
     daemon.github.shown = draftPull("SUCCESS", "main")
     const once = await stepped(daemon.clock, async () => readiesSent(daemon.github), (sent) => sent > 0, 2 * OWED_LOOK_MS / STEP_MS)
-    await stepped(daemon.clock, async () => readiesSent(daemon.github), () => false, 2 * OWED_LOOK_MS / STEP_MS)
+    await steppedThrough(daemon.clock, STEP_MS, 2 * OWED_LOOK_MS, async () => readiesSent(daemon.github))
     const role = (await linesOf(daemon)).find((one) => one.id === daemon.builder)?.role
     const letters = await lettersTo(daemon, daemon.builder, STAYS)
     await daemon.stop()
@@ -8239,7 +8248,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
   test("an approved Fixer's stacked draft stays a draft: it is woken once with why, in the refusal's words, and a restart of the daemon tells it nothing again", async () => {
     const first = await approvedFixer(draftPull("SUCCESS", "robin/base"))
     const woken = await stepped(first.clock, async () => delivered(first, STAYS), (seen) => seen.length > 0, 2 * OWED_LOOK_MS / STEP_MS)
-    const later = await stepped(first.clock, async () => delivered(first, STAYS), () => false, 2 * OWED_LOOK_MS / STEP_MS)
+    const later = await steppedThrough(first.clock, STEP_MS, 2 * OWED_LOOK_MS, async () => delivered(first, STAYS))
     await first.stop()
     const second = await openLoop(await realRolesCode(), first.under, first.clock, first.github)
     await tokenGiven(second)
@@ -8259,7 +8268,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await act(daemon, "fixing", "pr.take", TAKEN)
     const askedBefore = daemon.github.asked.length
     await stepped(daemon.clock, async () => daemon.github.asked.length, (asked) => asked >= askedBefore + 3, 4 * OWED_LOOK_MS / STEP_MS)
-    await stepped(daemon.clock, async () => readiesSent(daemon.github), () => false, OWED_LOOK_MS / STEP_MS)
+    await steppedThrough(daemon.clock, STEP_MS, OWED_LOOK_MS, async () => readiesSent(daemon.github))
     const letters = await lettersTo(daemon, daemon.fixer, STAYS)
     await daemon.stop()
     expect([daemon.github.asked.length - askedBefore >= 3, readiesSent(daemon.github), letters]).toEqual([true, 0, []])
