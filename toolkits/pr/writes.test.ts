@@ -372,9 +372,10 @@ describe("pr.attach", () => {
 describe("text limits", () => {
   test("text clipped to a limit cuts at a char boundary: a finding with an emoji across the cut posts whole (UPK-192)", async () => {
     const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
     g.world.http.respond("POST", `${PULL}/reviews`, ok({ id: 3, html_url: "https://github.com/o/r/pull/1#r3" }))
     const finding = `${"x".repeat(BODY_LIMIT - 2)}🌱 and more`
-    await asFixer(g, "pr.review", { ...ONE, verdict: "comment", comments: [{ path: "src/kettle.ts", line: 3, body: finding }] })
+    await call(g.press(g.home), "pr.review", { ...ONE, commit: head(1, 1), verdict: "comment", comments: [{ path: "src/kettle.ts", line: 3, body: finding }] })
     const [sent] = writesSent(g)
     const [posted] = (sent?.body as { readonly comments: readonly { readonly body: string }[] }).comments
     expect(posted?.body).toBe(`${"x".repeat(BODY_LIMIT - 2)}🌱…`)

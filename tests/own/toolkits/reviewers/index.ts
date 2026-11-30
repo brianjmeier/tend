@@ -212,7 +212,7 @@ const postOf = async (tend: Tend, input: { readonly verdict: "approve" | "ask fo
   if (view.kind !== "facts") return view
   if (view.facts.state !== "open") return refused("gone", NOT_OPEN)
   if (view.facts.head !== found.kept.shown) return refused("invalid", HEAD_MOVED)
-  const posted = await owner.call("pr.review", { ...refOf(found.kept), verdict: "comment", body: reviewBody(input.verdict, input.words) })
+  const posted = await owner.call("pr.review", { ...refOf(found.kept), commit: view.facts.head, verdict: "comment", body: reviewBody(input.verdict, input.words) })
   return posted.kind === "done" ? done("posted", input.verdict) : posted
 }
 

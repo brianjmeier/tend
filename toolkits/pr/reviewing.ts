@@ -2,8 +2,11 @@ import { decodeWith, defineTool, doneAll, fill, nullable, refused, REPOSITORY, s
 
 import { client } from "../github/client"
 import { post, work, type Verdict } from "../review/index"
+import { sameRef, sourceOf } from "./holder"
+import { short } from "./landing"
 import { diff, fresh } from "./reads"
-import { review } from "./review"
+import { inputRefusal, review, type LineComment, type Verdict as GitHubVerdict } from "./review"
+import { invalid, named, type Wrote } from "./send"
 import { passedEnv } from "./writes"
 import { answered, PR, refOf as refOfInput, refusing } from "./tools/answers"
 import type { PrRef } from "./reads"
@@ -111,6 +114,29 @@ export const startReviewer = defineTool({
     return kept.kind === "written" ? started : refused("unreachable", `the Reviewer ${reviewer.value} started, but which pull request it reviews was not kept: end it and start it again`)
   },
 })
+
+const notHanded = (ref: PrRef): string =>
+  `nobody handed you ${named(ref)} to review on GitHub and no words of the person's came with this call, so nothing is posted: answer work handed to you to review with review.post; pr.review writes on GitHub for everyone, on a pull request pr.startReviewer handed you or one the person asked you to review there`
+
+const handedHere = async (tend: Tend, ref: PrRef): Promise<boolean> => {
+  const me = whoOf(tend)
+  if (me === null) return false
+  const keys = (await tend.store.keys()).filter((key) => key.startsWith("reviewing/") && key.endsWith(`/${me}`))
+  const kept = await Promise.all(keys.map(async (key) => decodeWith(pulled, await tend.store.get(key))))
+  return kept.some((one) => one.kind === "decoded" && sameRef(refOf(one.value), ref))
+}
+
+const mayReview = async (tend: Tend, ref: PrRef): Promise<boolean> => sourceOf(tend) !== null || tend.madeBy.kind === "handed" || (await handedHere(tend, ref))
+
+export const reviewOnGitHub = async (tend: Tend, ref: PrRef, verdict: GitHubVerdict, body: string | null, comments: readonly LineComment[], commit: string): Promise<Wrote> => {
+  const unfit = inputRefusal(verdict, body, comments)
+  if (unfit !== null) return unfit
+  if (!(await mayReview(tend, ref))) return { kind: "refused", refusing: "denied", why: notHanded(ref) }
+  const found = await fresh(client(tend), ref)
+  if (found.kind !== "found") return found
+  if (found.facts.head !== commit) return invalid(`${named(ref)}'s head is ${short(found.facts.head)} now, not ${short(commit)} that you read, so this review is not posted: read it again with pr.view and pr.diff, then review the head you read`)
+  return review(tend, ref, verdict, body, comments, commit)
+}
 
 export const endReviewing = async (tend: Tend, tendy: TendyId): Promise<void> => {
   const spent = (await tend.store.keys()).filter((key) => {

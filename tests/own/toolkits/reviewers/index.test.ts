@@ -146,7 +146,9 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
     g.world.http.respond("POST", REVIEWS, ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }))
     shownAt(g, 1, "OPEN")
+    shownAt(g, 1, "OPEN")
     const approved = await as.call("review.post", { verdict: "approve", words: "abc1234: ran the kettle tests." })
+    shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
     const asked = await as.call("review.post", { verdict: "ask for changes", words: "src/kettle.ts:1 boils dry." })
     const done = work.kind === "done" ? (work.done as { readonly [field: string]: Json }) : {}

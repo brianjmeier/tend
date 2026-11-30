@@ -18,10 +18,16 @@ const said = (body: string | null, goodbye: string): string => {
   return body === null || blank(body) ? goodbye : `${clipped(body, room)}\n\n${goodbye}`
 }
 
-export const review = async (tend: Tend, ref: PrRef, verdict: Verdict, body: string | null, comments: readonly LineComment[], commit: string | null): Promise<Wrote> => {
+export const inputRefusal = (verdict: Verdict, body: string | null, comments: readonly LineComment[]): Wrote | null => {
   if (comments.some((one) => !Number.isInteger(one.line) || one.line < 1)) return invalid("each line comment's line is a whole number from 1, on the new side of the diff")
   if (comments.some((one) => blank(one.path) || blank(one.body))) return invalid("each line comment needs its file's path and a body")
   if (verdict !== "approve" && (body === null || blank(body)) && comments.length === 0) return invalid(`a ${verdict} review needs a body or line comments saying what to change`)
+  return null
+}
+
+export const review = async (tend: Tend, ref: PrRef, verdict: Verdict, body: string | null, comments: readonly LineComment[], commit: string | null): Promise<Wrote> => {
+  const unfit = inputRefusal(verdict, body, comments)
+  if (unfit !== null) return unfit
   const standing = await standingOf(tend, ref)
   if (standing.kind === "refused") return standing
   const github = client(tend)
