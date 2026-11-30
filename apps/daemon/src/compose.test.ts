@@ -2673,6 +2673,8 @@ type Severable = Pair & {
   takesHeld(): number
   letTakesGo(): void
   holdCallBacksOut(): void
+  holdListingsOut(): void
+  listingsOutHeld(): number
   callBacksOutHeld(): number
   refuseCallBacksOut(on: boolean): void
   heard(): readonly string[]
@@ -2789,6 +2791,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
   const callBacks = listingsHeld()
   const takes = listingsHeld()
   const callBacksOut = listingsHeld()
+  const listingsOut = listingsHeld()
   let refusingCallBacks = false
   const heard: string[] = []
   const clock = leapingClock()
@@ -2801,7 +2804,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
       const opened = await socketPipe(installUnder(farUnder).linkSocket).open(machine, lane, signal)
       if (opened.kind !== "opened") return opened
       lanes.add(opened.channel)
-      return { kind: "opened", channel: heldOutIn(olderIn(listingHeldIn(listingHeldIn(heardUnlessStalled(opened.channel), holding, LISTING_ASKED), callBacks, CALL_BACK_ASKED), () => older), [[takes, TAKE_ASKED], [callBacksOut, CALL_BACK_ASKED]], () => refusingCallBacks, heard) }
+      return { kind: "opened", channel: heldOutIn(olderIn(listingHeldIn(listingHeldIn(heardUnlessStalled(opened.channel), holding, LISTING_ASKED), callBacks, CALL_BACK_ASKED), () => older), [[takes, TAKE_ASKED], [callBacksOut, CALL_BACK_ASKED], [listingsOut, LISTING_ASKED]], () => refusingCallBacks, heard) }
     },
     run: async (_machine, script) => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
@@ -2878,6 +2881,10 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
       callBacksOut.held = true
     },
     callBacksOutHeld: () => callBacksOut.waiting.length,
+    holdListingsOut: () => {
+      listingsOut.held = true
+    },
+    listingsOutHeld: () => listingsOut.waiting.length,
     refuseCallBacksOut: (on) => {
       refusingCallBacks = on
     },
@@ -5578,6 +5585,20 @@ export default defineToolkit({
     pair.letCallBacksGo()
     return answer
   }
+
+  test("from the moment Home's drop commits, before the machine you sit at has read devbox's listing again, Home is known to run on devbox and a call to Home's board is routed there", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await rootSpoken(pair, root)
+    await homeIdle(pair.home, root)
+    pair.holdListingsOut()
+    const moved = await leaping(pair.clock, movedTo(pair.home, "devbox"))
+    const unread = pair.listingsOutHeld()
+    const roots = await rootsOn(pair.home)
+    const stoppedNow = refusalOfBody(await stopped(pair.home, "ask"))
+    await pair.stop()
+    expect([moved.kind, unread > 0, roots, stoppedNow]).toEqual(["done", true, [[root, "devbox"]], ["invalid", "Home is not moving: it runs on devbox, so there is nothing to stop."]])
+  })
 
   test("a stop that reaches devbox before the take it stops is remembered there: the take arriving after it is refused, devbox never holds Home, and Home stays where it runs", async () => {
     const pair = await rootPair()
