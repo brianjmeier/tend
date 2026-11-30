@@ -3357,9 +3357,9 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     fake.clock.advance(MINUTE)
     const before = b.writer.doc().revision
     await b.roster.end(tendy, PERSON, "the shelf is built")
-    const { id, name, role, parent, startedAt, turns, result, proposedName, standing, ...life } = held
+    const { id, name, role, parent, startedAt, turns, result, proposedName, standing, generation, ...life } = held
     expect([recordOf(b, tendy), b.writer.doc().revision - before]).toEqual([
-      { kind: "ended", id, name, role, parent, startedAt, endedAt: new Date(FAKE_START + MINUTE).toISOString(), endedBy: PERSON, worktree: null, life: { kind: "kept", why: "the shelf is built", ...life }, turns, result, proposedName, standing, deletion: null } as never,
+      { kind: "ended", id, name, role, parent, startedAt, endedAt: new Date(FAKE_START + MINUTE).toISOString(), endedBy: PERSON, worktree: null, life: { kind: "kept", why: "the shelf is built", ...life }, turns, result, proposedName, standing, deletion: null, generation } as never,
       1,
     ])
     expect([life.brief, life.conversation === null, life.routes === null]).toEqual(["build the shelf", false, false])

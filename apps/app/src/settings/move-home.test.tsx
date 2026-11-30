@@ -112,7 +112,7 @@ describe("Home's row on a machine's group", () => {
     expect([view.getByText(WAITS_WORDS).className.includes("text-amber"), pressesIn(view)]).toEqual([true, ["Stop the move:glyph"]])
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Stop the move" })))
     await waitFor(() => expect(view.getByText("Home was not moved, and stays awake where it runs.")).toBeTruthy())
-    expect(stops(client)).toEqual([{ anyway: false }])
+    expect(stops(client)).toEqual([{ choice: "ask" }])
   })
 
   test("devbox does not answer the stop: its words show whole, and Keep Home where it runs asks once more with what can be lost before it keeps Home", async () => {
@@ -129,10 +129,10 @@ describe("Home's row on a machine's group", () => {
       "If it did, its copy of Home there is dropped as soon as devbox is heard again, with anything said to Home or changed on its board there since.",
       "Home goes on where it runs now, from where it was when the move began.",
     ])
-    expect(stops(client)).toEqual([{ anyway: false }])
+    expect(stops(client)).toEqual([{ choice: "ask" }])
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Keep Home" })))
     await waitFor(() => expect(view.getByText("Home stays where it runs. If devbox took it, its copy there is dropped when devbox is heard again.")).toBeTruthy())
-    expect(stops(client)).toEqual([{ anyway: false }, { anyway: true }])
+    expect(stops(client)).toEqual([{ choice: "ask" }, { choice: "keep" }])
   })
 
   test("under the machine Home moves from, the row says Home runs here and is moving, and offers no press", () => {

@@ -1,21 +1,25 @@
 import { expect, test } from "bun:test"
 
 import { DIALING_MACHINE } from "../../../../packages/protocol/src/index"
-import { homeOlderWords, homeRefusedThereWords, homeUnansweredWords, homeUnlinkedWords, homeUnreadWords, homeUntakenWords, homeWaitsWords, secretsAgainWords, stopUnansweredWords, stopUnreadWords, unlinkMovingWords } from "./home-move"
-import { homeAlreadyMovingWords, homeMovingWords, homeRunsWords, homeThereWords, homeWritesWaitWords } from "./index"
+import { homeOlderWords, homeRefusedThereWords, homeStoppedThereWords, homeUnansweredWords, homeUnlinkedWords, homeUnreadWords, homeUntakenWords, homeWaitsWords, leftUnheldWords, secretsAgainWords, stopUnansweredWords, unlinkMovingWords } from "./home-move"
+import { homeAlreadyMovingWords, homeArrivingWords, homeMovingWords, homeRunsWords, homeThereWords, homeWritesWaitWords } from "./index"
 
 type Said = (...said: readonly string[]) => string
 
 const BUILT: readonly Said[] = [
   homeOlderWords,
-  homeRefusedThereWords,
+  (to) => homeRefusedThereWords(to, "another"),
+  (to) => homeRefusedThereWords(to, "unread"),
+  (to) => homeRefusedThereWords(to, "behind"),
+  homeStoppedThereWords,
+  leftUnheldWords,
+  homeArrivingWords,
   homeUnansweredWords,
   homeUnlinkedWords,
   homeUnreadWords,
   homeUntakenWords,
   homeWaitsWords,
   stopUnansweredWords,
-  stopUnreadWords,
   unlinkMovingWords,
   homeAlreadyMovingWords,
   homeMovingWords,

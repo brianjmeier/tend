@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import type { Call } from "../../../../packages/client/src/index"
-import { placeWordsOf, type Answer } from "../../../../packages/protocol/src/index"
+import { placeWordsOf, type Answer, type MoveChoice } from "../../../../packages/protocol/src/index"
 import { Confirm } from "../kit/confirm"
 import { Icon } from "../kit/icons"
 import { Press } from "../kit/primitives"
@@ -100,10 +100,10 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
     setMoving(queuedOf(answered) ? WAITING : RESTING)
   }
 
-  const stopped = async (anyway: boolean): Promise<void> => {
+  const stopped = async (choice: MoveChoice): Promise<void> => {
     setMoving({ kind: "stopping" })
     setTold(null)
-    const answered = await call("tendies.stopMove", { anyway })
+    const answered = await call("tendies.stopMove", { choice })
     setTold(stopToldOf(answered, name))
     if (answerOf(answered)?.kind === "done") setMoving(RESTING)
     else setMoving(unreachableOf(answered) ? { kind: "unanswered" } : WAITING)
@@ -124,7 +124,7 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
           {moving.kind !== "running" && !waits ? <span className="text-meta text-muted">{restingWords(home, machine)}</span> : null}
         </span>
         {waits && moving.kind !== "stopping" ? (
-          <Press kind="quiet" icon="square" onClick={() => void stopped(false)}>
+          <Press kind="quiet" icon="square" onClick={() => void stopped("ask")}>
             Stop the move
           </Press>
         ) : null}
@@ -148,7 +148,7 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
         </Confirm>
       ) : null}
       {moving.kind === "keeping" ? (
-        <Confirm title="Keep Home where it runs?" verb="Keep Home" icon="home" onConfirm={() => void stopped(true)} onCancel={() => setMoving({ kind: "unanswered" })}>
+        <Confirm title="Keep Home where it runs?" verb="Keep Home" icon="home" onConfirm={() => void stopped("keep")} onCancel={() => setMoving({ kind: "unanswered" })}>
           <Lines lines={keepLines(name)} />
         </Confirm>
       ) : null}

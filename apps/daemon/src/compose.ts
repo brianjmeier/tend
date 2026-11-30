@@ -74,9 +74,9 @@ import { gitFetch, GIT_TRANSPORTS } from "./plugins/git"
 import { linesKept, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, type HeldId, type Serving, type YourPlace } from "./plugins/index"
 import { pluginsToolkit } from "./plugins/toolkit"
 import { holderLine, holderWords, type Holder } from "./state/holder"
-import { keptWords, openBuildWriter } from "./state/index"
+import { keptWords, openBuildWriter, type PartKey } from "./state/index"
 import { homeRunsWords, homeWritesWaitWords, openTendies } from "./tendies/index"
-import { FAR_HOME, FAR_HOME_BACK, homeMoves, unlinkMovingWords } from "./tendies/home-move"
+import { crossesHome, FAR_HOME, FAR_HOME_BACK, homeGated, homeMoves, homeRunsElsewhereWords, unlinkMovingWords } from "./tendies/home-move"
 import { releaseMinutes, RELEASE_OPTIONS, releasing, NEVER_RELEASED } from "./tendies/release"
 import { owing } from "./owing/index"
 import { routing, type Routing } from "./tendies/routing"
@@ -240,7 +240,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (opened.kind === "held") return { kind: "refused", why: `${state} is held by ${holderWords(opened.holder)}: another daemon runs on this folder` }
   if (opened.kind === "still-held") return { kind: "refused", why: `${state} is still held by ${holderWords(opened.holder)}, which was asked to stop and did not let go` }
   if (opened.kind === "newer") return { kind: "refused", why: `${state} was written by a newer daemon (state version ${opened.version})` }
-  const writer = opened.writer
+  const own = opened.writer
+  let homeGate: (key: PartKey, value: Json | null, was: Json | null) => string | null = () => null
+  const writer = homeGated(own, (key, value, was) => homeGate(key, value, was))
   await forgetSavedTemplates(writer, report)
   if (opened.kept !== null) diagnostics.log({ kind: "start", reason: "kept the state document", subject: state, words: keptWords(opened.kept) })
   let calls: Runtime | null = null
@@ -405,7 +407,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const opening = await openTendies({
     world,
     machine,
-    writer,
+    writer: own,
     registry,
     models: choices,
     runs: ran,
@@ -516,7 +518,14 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (askOpening.kind === "refused") return { kind: "refused", why: `${state}: ${askOpening.why}` }
   const asks = askOpening.asks
   asking = asks
-  const moves = homeMoves({ machine, roster, writer, asks: () => asking, listed: farListings.readAfter, files: world.files, conversations: `${under}/conversations`, link: machines.link, linked: machines.reaches, secrets: () => settings.secretsGiven(), ids: world.ids, clock: world.clock, report })
+  homeGate = (key, value, was) => {
+    const root = roster.root()
+    if (root === null || !crossesHome(root, key, value ?? was)) return null
+    const on = roster.homeOn()
+    if (on === machine || on === null) return roster.homeStill(root)
+    return value === null ? null : homeRunsElsewhereWords(on)
+  }
+  const moves = homeMoves({ machine, roster, writer: own, asks: () => asking, listed: farListings.readAfter, files: world.files, conversations: `${under}/conversations`, link: machines.link, linked: machines.reaches, secrets: () => settings.secretsGiven(), ids: world.ids, clock: world.clock, report })
   const paletteRuns = openPaletteRuns(writer, world.clock)
   const following = routing({
     world,
@@ -670,7 +679,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const whole = writtenValue(settings.here(id), path, value)
     const refusal = whole === null ? null : machines.refusal(whole)
     if (refusal !== null) return refused("invalid", refusal)
-    const moving = roster.handing()
+    const moving = roster.homeMoving()
     if (moving !== null && !(isRecord(whole) && Object.hasOwn(whole, moving.to))) return refused("invalid", unlinkMovingWords(moving.to))
     const written = await settings.write({ kind: "machine" }, id, path, value)
     if (written.kind !== "done") return written
@@ -897,7 +906,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("comments.resolve", "app", async (input) => doneRead(await commenting.resolve(PERSON, input.thread, input.resolved))),
       procedure("tendies.start", "app", (input, as) => fencedStart(() => roster.start(input, handOf(as), null, []))),
       procedure("tendies.moveHome", "app", (input, _as, signal) => moves.move(input.machine, signal)),
-      procedure("tendies.stopMove", "app", (input, _as, signal) => moves.stop(input.anyway, signal)),
+      procedure("tendies.stopMove", "app", (input, _as, signal) => moves.stop(input.choice, signal)),
       procedure("tendies.startHome", "app", (input, as) => fencedStart(async () => {
         const started = await roster.startHome(input.machine, handOf(as))
         return started.kind === "done" ? lettingThrough(started) : started
@@ -945,10 +954,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("downloads.again", "app", async (input) => (shelf === null ? noShelf() : changedRead(await shelf.again(input.id)))),
   ]
   const neverWritten = (name: KeptName, input: unknown): string | null => (name === "asks.answer" && hiddenAnswer(farListings.asks(), input as Answering) ? HIDDEN_ANSWER : null)
-  const tableRoute: RouteOptions = { machine, host: showing.host, keeps, root: roster.root, link: machines.link, linked: machines.reaches, clock: world.clock, ids: world.ids, waits, neverWritten, readAfter: farListings.readAfter, keptFor: keptHere, moving: (tendy) => {
-    const handing = roster.handing()
-    return handing !== null && handing.tendy === tendy ? homeWritesWaitWords(handing.to) : null
-  } }
+  const tableRoute: RouteOptions = { machine, host: showing.host, keeps, root: roster.root, link: machines.link, linked: machines.reaches, clock: world.clock, ids: world.ids, waits, neverWritten, readAfter: farListings.readAfter, keptFor: keptHere, moving: (tendy) => roster.homeStill(tendy) }
   const homeKnownFirst = (handler: Handler): Handler => {
     if (handler.name !== "tendies.startHome") return handler
     return {

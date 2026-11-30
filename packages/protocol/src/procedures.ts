@@ -152,9 +152,11 @@ export type HomeMove = { readonly machine: string }
 
 export const homeMove = struct<HomeMove>({ machine: text })
 
-export type HomeMoveStop = { readonly anyway: boolean }
+export type MoveChoice = "ask" | "keep" | "leave"
 
-export const homeMoveStop = struct<HomeMoveStop>({ anyway: flag })
+export type HomeMoveStop = { readonly choice: MoveChoice }
+
+export const homeMoveStop = struct<HomeMoveStop>({ choice: words<MoveChoice>(["ask", "keep", "leave"]) })
 
 export const startedBy = (answer: Answer): TendyId | null => {
   if (answer.kind !== "done") return null

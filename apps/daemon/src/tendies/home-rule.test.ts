@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { actsHome, holdsHome, homeAt, stepHome, type Asking, type HomeEvent, type HomeHere, type Message, type Reply, type Stepped } from "./home-rule"
+import { actsHome, holdsHome, RESTING, stepHome, type Asking, type HomeEvent, type HomeHere, type Message, type Reply, type Stepped } from "./home-rule"
 
 const MACHINES = ["mac", "box"] as const
 
@@ -38,7 +38,7 @@ export type Move =
 const other = (machine: Machine): Machine => (machine === "mac" ? "box" : "mac")
 
 const START: World = {
-  here: { mac: homeAt("mac", true), box: homeAt("box", false) },
+  here: { mac: { kind: "holds", generation: 0, seen: 0, mark: RESTING }, box: { kind: "none", seen: 0 } },
   epoch: { mac: 0, box: 0 },
   content: { mac: [], box: null },
   link: true,
@@ -141,6 +141,8 @@ export const brokenIn = (world: World): string | null => {
   if (resting.length !== 1) return `at rest ${resting.length} machines hold Home`
   if (!actsHome(rest.here[resting[0]!])) return "at rest the one Home does not take turns"
   if (!everyWrite(rest, resting[0]!)) return "at rest a write answered as done is lost"
+  const holder = rest.here[resting[0]!]
+  if (holder.kind === "holds" && rest.here[other(resting[0]!)].seen < holder.generation) return "at rest the machines disagree on which Home stands"
   return null
 }
 

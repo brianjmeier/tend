@@ -5,7 +5,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, s
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { BuildId, isRecord, howSaid, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
+import { BuildId, isRecord, type MoveChoice, howSaid, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
@@ -5169,22 +5169,23 @@ export default defineToolkit({
     const daemon = pair.far()
     const life = new AbortController()
     const near = listingNear(socketPipe(installUnder(daemon.under).linkSocket), pair.credential(), life.signal)
-    const sent = (parts: Json, files: Json): Json => ({ record, move: "move-crafted", parts, files, secrets: [] })
+    const sent = (parts: Json, files: Json): Json => ({ record, from: "local", generation: 1, parts, files, secrets: [] })
     const climbing = await near.request("r-1", { kind: "tend" }, FAR_HOME, sent([], [{ path: "../../climbed.txt", bytes: btoa("out") }]), null)
     const foreign = await near.request("r-2", { kind: "tend" }, FAR_HOME, sent([{ key: "settings/machine", value: { "machines.linked": {} } }], []), null)
     const roots = await rootsOn(daemon)
     life.abort()
     await pair.stopFar()
     expect([climbing, foreign]).toEqual([
-      { kind: "answered", value: { kind: "refused", why: "the file ../../climbed.txt is not one of Home's conversation" } },
-      { kind: "answered", value: { kind: "refused", why: "the part settings/machine is not one of Home's" } },
+      { kind: "answered", value: { kind: "refused", said: { kind: "none", seen: 0 }, why: "unread" } },
+      { kind: "answered", value: { kind: "refused", said: { kind: "none", seen: 0 }, why: "unread" } },
     ])
     expect([roots, existsSync(join(daemon.under, "climbed.txt")), existsSync(join(daemon.under, "conversations", root))]).toEqual([[[root, "local"]], false, false])
   })
 
   const holdsHome = async (daemon: Daemon, root: TendyId): Promise<readonly boolean[]> => {
     const parts = await partsOf(daemon)
-    return [parts.includes(`roster/tendies/${root}`), parts.includes("roster/handing")]
+    const kept = parts.includes("roster/home") ? await partValue(daemon, "roster/home") : null
+    return [parts.includes(`roster/tendies/${root}`), isRecord(kept) && isRecord(kept.mark) && kept.mark.kind === "moving"]
   }
 
   const homeOnly = (pair: Severable, home: Daemon, machine: string): Promise<readonly (readonly (readonly [TendyId, string])[])[]> =>
@@ -5322,7 +5323,7 @@ export default defineToolkit({
       const roots = await rootsOn(pair.home)
       await pair.stop()
       expect(older).toEqual(["invalid", "Home stays where it runs: devbox runs an older Tend that cannot take Home, so update Tend there first, then move Home again."])
-      expect([unwritten[0], unwritten[1].startsWith("Home stays where it runs: devbox could not take it, so nothing was moved: "), unwritten[1].includes(DISK_FULL)]).toEqual(["invalid", true, true])
+      expect([unwritten, pair.reports.some((one) => one.includes(DISK_FULL))]).toEqual([["invalid", "Home stays where it runs: devbox could not take it, so nothing was moved. What it answered is in Tend's report."], true])
       expect([afterOlder, afterUnwritten]).toEqual([[[true, false], [false, false]], [[true, false], [false, false]]])
       expect([awake, roots]).toEqual([true, [[root, "local"]]])
     } finally {
@@ -5441,7 +5442,7 @@ export default defineToolkit({
     expect([roots, there, draft]).toEqual([[[[root, "devbox"]], [[root, "devbox"]]], before, ""])
   })
 
-  const stopped = async (daemon: Daemon, anyway: boolean): Promise<Json> => (await rpc(daemon, "tendies.stopMove", daemon.app, { anyway })).body
+  const stopped = async (daemon: Daemon, choice: MoveChoice): Promise<Json> => (await rpc(daemon, "tendies.stopMove", daemon.app, { choice })).body
 
   const readsFailingIn = async (work: (failing: (on: boolean) => void) => Promise<void>): Promise<void> => {
     let failing = false
@@ -5465,16 +5466,16 @@ export default defineToolkit({
       const waits = kindOfBody((await rpc(never.home, "tendies.moveHome", never.home.app, { machine: "devbox" })).body)
       const unlinked = refusalOfBody((await rpc(never.home, "settings.writeHere", never.home.app, { id: "machines.linked", path: [], value: {} })).body)
       const shown = JSON.stringify((await linesOf(never.home)).find((one) => one.id === root)?.state)
-      const stoppedNever = await stopped(never.home, false)
+      const stoppedNever = await stopped(never.home, "ask")
       failing(false)
-      const after = { held: [await holdsHome(never.home, root), await holdsHome(never.far(), root)], awake: await heardHere(never.home, root, "you stayed"), again: refusalOfBody(await stopped(never.home, false)) }
+      const after = { held: [await holdsHome(never.home, root), await holdsHome(never.far(), root)], awake: await heardHere(never.home, root, "you stayed"), again: refusalOfBody(await stopped(never.home, "ask")) }
       await never.stop()
       expect([waits, unlinked, shown]).toEqual(["queued", ["invalid", "Home is moving to devbox, so it stays linked: stop the move on its row first, then unlink it."], JSON.stringify({ kind: "moving", to: "devbox" })])
-      expect([stoppedNever, after]).toEqual([{ kind: "done", done: { stopped: "devbox" } }, { held: [[true, false], [false, false]], awake: true, again: ["invalid", "Home is not moving, so there is nothing to stop."] }])
+      expect([stoppedNever, after]).toEqual([{ kind: "done", done: { stopped: "devbox" } }, { held: [[true, false], [false, false]], awake: true, again: ["invalid", "Home is not moving: it runs on the machine you sit at, so there is nothing to stop."] }])
     })
   })
 
-  test("a waiting move that devbox took completes when the person presses stop: Home runs on devbox alone", async () => {
+  test("a waiting move that devbox took completes as soon as devbox is heard again, and a stop pressed then is answered by devbox, which says Home runs there: Home runs on devbox alone", async () => {
     await readsFailingIn(async (failing) => {
       const took = await rootPair()
       const root = await homeOf(took.home)
@@ -5488,11 +5489,11 @@ export default defineToolkit({
       await pressing
       took.mend()
       await leapedUntil(took.clock, () => linkKind(took.home), (kind) => kind === "connected")
-      const stoppedTook = await stopped(took.home, false)
+      const stoppedTook = await stopped(took.home, "ask")
       failing(false)
       const roots = await homeOnly(took, took.home, "devbox")
       await took.stop()
-      expect([stoppedTook, roots]).toEqual([{ kind: "done", done: { moved: "devbox" } }, [[[root, "devbox"]], [[root, "devbox"]]]])
+      expect([refusalOfBody(stoppedTook), roots]).toEqual([["invalid", "Home is not moving: it runs on devbox, so there is nothing to stop."], [[[root, "devbox"]], [[root, "devbox"]]]])
     })
   })
 
@@ -5506,8 +5507,8 @@ export default defineToolkit({
     await until(async () => (await holdsHome(silent.far(), root))[0], (held) => held === true)
     await leapedUntil(silent.clock, () => linkKind(silent.home), (kind) => kind !== "connected")
     await pressing
-    const unanswered = refusalOfBody(await stopped(silent.home, false))
-    const kept = await stopped(silent.home, true)
+    const unanswered = refusalOfBody(await stopped(silent.home, "ask"))
+    const kept = await stopped(silent.home, "keep")
     const awake = await heardHere(silent.home, root, "still with me")
     silent.mend()
     await leapedUntil(silent.clock, async () => (await holdsHome(silent.far(), root))[0], (held) => held === false)

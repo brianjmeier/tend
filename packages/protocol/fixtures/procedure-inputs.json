@@ -200,7 +200,7 @@
     "machine": "box"
   },
   "tendies.stopMove": {
-    "anyway": false
+    "choice": "ask"
   },
   "tendies.end": {
     "tendy": "t-builder-1",
