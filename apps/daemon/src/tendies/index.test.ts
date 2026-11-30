@@ -3371,6 +3371,26 @@ describe("an ended Tendy is kept whole, with why it ended, and is listed", () =>
     await b.stop()
   })
 
+  test("a Tendy whose new role carries a skill named role is told to open it again, and one whose new role has none is not", async () => {
+    const opening = { name: SkillName.spelled("role"), body: "---\nname: role\ndescription: \"You are a Fixer.\"\n---\n\nYou are a Fixer." }
+    const toldAs = async (setup: Setup): Promise<string> => {
+      const b = await bench(fakeWorld(FAKE_START), setup)
+      const tendy = await unbriefedUnder(b, b.roster.root()!)
+      b.program.play([{ kind: "say", text: "on it" }])
+      await b.roster.say({ tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [] }, [])
+      await idle(b, tendy, 1)
+      await b.roster.takeRole({ tendy, role: FIXER }, PERSON, CALLER)
+      b.program.play([{ kind: "say", text: "fixing" }])
+      await b.roster.say({ tendy, words: "fix it", id: sayOf("fix it"), goes: "now", files: [] }, [])
+      await idle(b, tendy, 2)
+      await b.stop()
+      return b.program.deliveries().at(-1)!.text
+    }
+    const cue = "The person changed your role from builder to fixer. Your tools and skills are now the fixer's. Open your skill `role` again: it is now the fixer's."
+    const [carrying, without] = [await toldAs({ ...OPEN, registry: changed(REGISTRY, FIXER, (held) => ({ ...held, skills: [opening] })) }), await toldAs(OPEN)]
+    expect([carrying.includes(cue), without.includes("Open your skill `role` again")]).toEqual([true, false])
+  })
+
   test("a change of role whose route names another program launches that program fresh, a note says so, its first words hold the history, and the record then holds the new program's conversation", async () => {
     const elsewhere = { program: ProgramName.spelled("other-program"), credential: { kind: "own" }, model: null, effort: null } as const
     const routed: Setup = { ...OPEN, listed: [elsewhere.program], ladders: [SOLO, { name: LadderName.spelled("fixing"), rungs: [elsewhere], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [FIXER] }] }
@@ -5282,6 +5302,19 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
 
   const forkedWords = (b: Bench, forked: TendyId, starter: TendyId): string =>
     `You are ${nameIn(b, forked)} now, and you work in /under/work/${forked}. Everything above this message was ${nameIn(b, starter)}'s conversation: ${nameIn(b, starter)} started you as a fork of itself and goes on with its own work, so what was asked of ${nameIn(b, starter)} there is not yours to do. Your brief: build the first shelf`
+
+  test("a fork whose role carries a skill named role is told the role it wears and to open that skill again before its brief", async () => {
+    const opening = { name: SkillName.spelled("role"), body: "---\nname: role\ndescription: \"You are a Builder.\"\n---\n\nYou are a Builder." }
+    const b = await bench(fakeWorld(FAKE_START), { ...FORKS, registry: changed(REGISTRY, BUILDER, (held) => ({ ...held, skills: [opening] })) })
+    const { starter } = await planning(b)
+    const forked = startedTendy(await forkUnder(b, starter, starter))
+    await turnEnds(b, starter)
+    await until(() => texts(b).length === 2)
+    const name = nameIn(b, forked)
+    const by = nameIn(b, starter)
+    expect(texts(b)[1]).toBe(`You are ${name} now, wearing the role builder, and you work in /under/work/${forked}. Everything above this message was ${by}'s conversation: ${by} started you as a fork of itself and goes on with its own work, so what was asked of ${by} there is not yours to do. Open your skill \`role\` again: it is now the builder's. Your brief: build the first shelf`)
+    await b.stop()
+  })
 
   test("it waits for its starter's turn to end, then launches as a fork of the starter's conversation and is told who it is now, while the starter keeps its own", async () => {
     const b = await bench(fakeWorld(FAKE_START), FORKS)
