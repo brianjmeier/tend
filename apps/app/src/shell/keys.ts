@@ -151,7 +151,7 @@ export type Owner = "page" | "palette" | "dialog"
 
 export type Where = { readonly letters: boolean; readonly owner: Owner; readonly row: boolean; readonly garden: boolean; readonly opens: boolean }
 
-export const platformOf = (userAgent: string): Platform => (/Mac|iPhone|iPad/.test(userAgent) ? "mac" : "other")
+export const platformOf = (userAgent: string): Platform => (/Macintosh|iPhone|iPad/.test(userAgent) ? "mac" : "other")
 
 export const modsOf = (platform: Platform, event: Pick<KeyFacts, "metaKey" | "ctrlKey" | "shiftKey" | "altKey">): Mods | null => {
   if (platform === "mac" && event.ctrlKey) return null
