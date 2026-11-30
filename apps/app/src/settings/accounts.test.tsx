@@ -104,7 +104,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
   test("one part per program the machine lists, the machine's own sign-in first on each; a home says its state, a key tag its daily reset, a spent one what it is under, in the person's zone", async () => {
     await shown(kept().calls)
     expect([rowsOf("claude-code"), rowsOf("work-pi"), rowsOf("opencode")]).toEqual([
-      ["The machine's own sign-in", "night | /tend/homes/claude-code/night | signed out | Signed out · until you sign in"],
+      ["The machine's own sign-in", "night | signed out | /tend/homes/claude-code/night | Signed out · until you sign in"],
       ["The machine's own sign-in", "team | key tag | Resets daily 09:00 Europe/Berlin", "spare | key tag | Set daily reset | budget · frees at 11:00 AM · budget exceeded"],
       ["The machine's own sign-in"],
     ])

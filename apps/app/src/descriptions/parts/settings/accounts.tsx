@@ -161,7 +161,6 @@ function Account({ row, program, named, clock, calls, act }: { readonly row: Acc
       from={null}
       ends={
         <>
-          {row.kind === "home" ? <Said words={row.home} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} /> : null}
           <Said words={row.kind === "home" ? STATE_WORDS[row.state] : CREDENTIAL_WORDS.tag} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />
           {row.kind === "tag" ? (
             <Press kind="ghost" icon="clock" onClick={() => setScheduling(!scheduling)}>
@@ -172,8 +171,9 @@ function Account({ row, program, named, clock, calls, act }: { readonly row: Acc
         </>
       }
       under={
-        spent === null && !(row.kind === "tag" && scheduling) && !(row.kind === "home" && row.signIn !== null) ? null : (
+        spent === null && row.kind === "tag" && !scheduling ? null : (
           <>
+            {row.kind === "home" ? <Said words={row.home} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} /> : null}
             {row.kind === "home" && row.signIn !== null ? <SignInWords name={row.name} named={named} said={row.signIn} copy={calls.copy} /> : null}
             {spent}
             {row.kind === "tag" && scheduling ? <Schedule name={row.name} reset={row.reset} onSave={(reset) => void scheduled(reset)} onCancel={() => setScheduling(false)} /> : null}
