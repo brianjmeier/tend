@@ -158,14 +158,15 @@ describe("Home's row on a machine's group", () => {
     expect([view.queryByRole("note"), view.queryByRole("alert"), pressesIn(view)]).toEqual([null, null, ["Stop the move:glyph"]])
   })
 
-  test("the data shows devbox took Home: the row says once, in the waiting colour, that Home takes no turn on either machine until you choose, offers Leave and Keep each naming its machine, and Leave asks devbox to keep it", async () => {
+  test("the data shows devbox took Home: the row says once, in the waiting colour, that Home takes no turn on either machine until you choose, offers Leave and Keep each naming its machine, and Leave asks devbox to keep it, adding no words the data then says itself", async () => {
     const client = stopping([{ kind: "done", done: { moved: "devbox" } }])
     const view = render(<MoveHome call={client.call} machine="devbox" name="devbox" home={TOOK} />)
     const line = view.getByText(TOOK_WORDS)
     expect([line.className.includes("text-amber"), view.getAllByText(/took Home/).length, view.queryByText(/where it was/), pressesIn(view)]).toEqual([true, 1, null, ["Leave Home on devbox:glyph", "Keep Home on the machine you sit at:glyph"]])
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Leave Home on devbox" })))
-    await waitFor(() => expect(view.getByText("Home stays on devbox.")).toBeTruthy())
-    expect(stops(client)).toEqual([{ choice: "leave" }])
+    await waitFor(() => expect(stops(client)).toEqual([{ choice: "leave" }]))
+    view.rerender(<MoveHome call={client.call} machine="devbox" name="devbox" home={{ kind: "here" }} />)
+    expect([view.container.textContent, pressesIn(view)]).toEqual(["HomeHome runs on devbox.", []])
   })
 
   test("devbox took Home and does not answer the Leave: the daemon's words show whole as waiting, never as an error, and Leave and Keep stay offered", async () => {
