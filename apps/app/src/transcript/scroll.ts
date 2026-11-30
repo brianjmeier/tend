@@ -34,14 +34,12 @@ const NOTHING: Size = { width: 0, height: 0 }
 export const useSizeOf = (element: HTMLElement | null, read: (element: HTMLElement) => Size): Size => {
   const scroll = useScroll()
   const [size, setSize] = useState<Size>(NOTHING)
-  useLayoutEffect(() => {
+  const measured = (): void => {
     if (element === null) return
-    const measured = (): void => {
-      const next = read(element)
-      setSize((was) => (was.width === next.width && was.height === next.height ? was : next))
-    }
-    measured()
-    return scroll.resized(element, measured)
-  }, [element, scroll])
+    const next = read(element)
+    setSize((was) => (was.width === next.width && was.height === next.height ? was : next))
+  }
+  useLayoutEffect(measured)
+  useLayoutEffect(() => (element === null ? undefined : scroll.resized(element, measured)), [element, scroll])
   return size
 }
