@@ -2185,6 +2185,41 @@ describe("carrying an interrupted turn on", () => {
     expect(rows.some((row) => row.kind === "agent" && row.words === "never shown")).toBe(false)
   })
 
+  const windingDown = async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }, { kind: "say", text: "never shown" }])
+    await conversation.deliver(person("build the shelf"))
+    await settle()
+    b.program.refuseStop("it winds down in its own time")
+    await conversation.stop(PERSON)
+    return { b, conversation }
+  }
+
+  test("pressed twice while the program winds the stopped run down, it wakes the program once", async () => {
+    const { b, conversation } = await windingDown()
+    const answers = [await conversation.carryOn(CONTINUE), await conversation.carryOn(CONTINUE)]
+    b.program.play([{ kind: "say", text: "carrying on" }])
+    b.program.play([{ kind: "say", text: "again" }])
+    b.program.carryOn()
+    while (b.program.deliveries().length < 2 || conversation.state().kind !== "idle") await settle()
+    for (let turns = 0; turns < 5; turns += 1) await settle()
+    expect([answers, b.program.deliveries().map((one) => one.text)]).toEqual([[{ kind: "held", why: "stopping" }, { kind: "held", why: "stopping" }], ["build the shelf", CONTINUE]])
+  })
+
+  test("queued while the program winds the stopped run down, it is dropped by a second Stop, and the person's next words go alone", async () => {
+    const { b, conversation } = await windingDown()
+    await conversation.carryOn(CONTINUE)
+    await conversation.stop(PERSON)
+    b.program.play([{ kind: "say", text: "read it" }])
+    b.program.carryOn()
+    for (let turns = 0; turns < 5; turns += 1) await settle()
+    await conversation.deliver(person("go on"))
+    while (b.program.deliveries().length < 2 || conversation.state().kind !== "idle") await settle()
+    for (let turns = 0; turns < 5; turns += 1) await settle()
+    expect(b.program.deliveries().map((one) => one.text)).toEqual(["build the shelf", "go on"])
+  })
+
   test("is refused while a turn runs, and once the program has ended", async () => {
     const b = bench(NONE, null)
     const { conversation } = await b.open(b.program)
