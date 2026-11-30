@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 
 import { Icon, type IconName } from "./icons"
 import { FOCUS_RING } from "./primitives"
@@ -58,7 +58,7 @@ export function RefusalStrip({ notice, press, onGone }: { readonly notice: Notic
   const timers = useTimers()
   const gone = useRef(onGone)
   gone.current = onGone
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (notice === null) return
     const expiry = timers.setTimeout(() => gone.current(), TOAST_MS)
     const closeOnEscape = (event: KeyboardEvent) => {
