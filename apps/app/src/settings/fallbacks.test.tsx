@@ -233,6 +233,18 @@ describe("an account card", () => {
     ])
   })
 
+  test("while its programs are still being read a card names its program as Programs does, Reading its name…, never by the kept name", async () => {
+    renderOnTheMac(
+      <TimersContext.Provider value={manualClock(0)}>
+        <FallbackMaps maps={kept(DAILY)} offers={{ ...OFFERS, picks: new Map([["local", { kind: "reading" }]]) }} picker={pickerHost(0, heldRecents([], []))} measure={sized(AS_ESTIMATED)} write={async () => null} />
+      </TimersContext.Provider>,
+    )
+    await waitFor(() => expect(document.querySelector("[data-fallback-map]")).not.toBeNull())
+    const row = mapRow("accounts", "daily")
+    expect(cards(row).slice(0, 2)).toEqual(["Starts here: Reading its name… · account north", "Reading its name… · account south"])
+    expect(within(row).queryAllByText("claude")).toEqual([])
+  })
+
   test("with no Models map beside it reads the first model it serves, and serving no card of the Models map beside it says so as the thing to fix", async () => {
     await hosted(DAILY)
     expect(card(mapRow("accounts", "daily"), B).textContent).toBe("claudeaccount southRuns Oak · default effort")
