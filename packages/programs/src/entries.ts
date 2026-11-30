@@ -92,3 +92,8 @@ export const chosenEntry = (entries: readonly ProgramEntry[], here: Here, name: 
   if (!entry.on) return { kind: "refused", why: `the program ${name} is turned off: turn it on under Programs in the garden's settings` }
   return { kind: "chosen", entry }
 }
+
+export const shownNameOf =
+  (entries: readonly ProgramEntry[], called: (kind: AdapterKind) => string) =>
+  (name: ProgramName): string =>
+    String(name)

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { fieldsRefusal, kindRefusal, ProgramName, type Json } from "../../protocol/src/index"
 import { parseMachineId, type MachineId } from "../../world/src/index"
-import { chosenEntry, entriesIn, KINDS, programsRefusal, PROGRAMS_LIST, readPrograms, type ProgramEntry } from "./entries"
+import { chosenEntry, entriesIn, KINDS, programsRefusal, PROGRAMS_LIST, readPrograms, shownNameOf, type ProgramEntry } from "./entries"
 
 const machine = (name: string): MachineId => parseMachineId(name) as MachineId
 
@@ -110,5 +110,34 @@ describe("a program's fields", () => {
 
   test("refuse a name that is not one word by its field, in plain words, before the programs' own check", () => {
     expect(kindRefusal(PROGRAMS_LIST, [{ ...claude, name: "Claude Code" }])).toBe(`item 1's Name: a program's name is one word of letters, digits, '.', '_', ':' or '-', like claude-code, and "Claude Code" is not one`)
+  })
+})
+
+describe("the name a person reads for a program", () => {
+  const CALLED = { "claude-code": "Claude Code", pi: "Pi", codex: "Codex", opencode: "OpenCode" } as const
+  const entry = (name: string, kind: ProgramEntry["kind"], on: string): ProgramEntry => ({ name: ProgramName.spelled(name), kind, machine: machine(on), executable: "/opt/bin/program", on: true })
+  const shown = (entries: readonly ProgramEntry[], name: string): string => shownNameOf(entries, (kind) => CALLED[kind])(ProgramName.spelled(name))
+
+  test("is its kind's own name when it is the only one of its kind on its machine", () => {
+    const entries = [entry("claude-code", "claude-code", "mac"), entry("pi", "pi", "mac")]
+    expect(shown(entries, "claude-code")).toBe("Claude Code")
+    expect(shown(entries, "pi")).toBe("Pi")
+  })
+
+  test("is the kept name for each of two of one kind on one machine, the only thing that tells them apart", () => {
+    const entries = [entry("pi", "pi", "mac"), entry("pi-lab", "pi", "mac"), entry("claude-code", "claude-code", "mac")]
+    expect(shown(entries, "pi")).toBe("pi")
+    expect(shown(entries, "pi-lab")).toBe("pi-lab")
+    expect(shown(entries, "claude-code")).toBe("Claude Code")
+  })
+
+  test("is its kind's own name on each machine when two machines hold one of a kind each", () => {
+    const entries = [entry("claude-code", "claude-code", "mac"), entry("claude-code-box", "claude-code", "box")]
+    expect(shown(entries, "claude-code")).toBe("Claude Code")
+    expect(shown(entries, "claude-code-box")).toBe("Claude Code")
+  })
+
+  test("is the name as given when no program is listed by it", () => {
+    expect(shown([entry("pi", "pi", "mac")], "gone")).toBe("gone")
   })
 })
