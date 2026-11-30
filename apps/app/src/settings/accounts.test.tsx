@@ -3,8 +3,8 @@ import { ringOf } from "../../test-support/dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { refusal, type Refused } from "../../../../packages/client/src/index"
-import { ProgramName, type AccountRow, type Answer, type DailyReset, type ProgramAccounts, type SignInAccount, type SignInStarted, type SignInStatus } from "../../../../packages/protocol/src/index"
+import { isRefused, refusal, type Refused } from "../../../../packages/client/src/index"
+import { ProgramName, type AccountRow, type Answer, type DailyReset, type ProgramAccounts, type SignInAccount, type SignInStanding, type SignInStarted, type SignInStatus } from "../../../../packages/protocol/src/index"
 import { TEST_VIEWER } from "../../test-support/picker"
 import { markBeside, markOf, PLAIN } from "../../test-support/program-marks"
 import { manualClock, type ManualClock } from "../../../../packages/world/src/fake"
@@ -30,7 +30,8 @@ const STARTING: readonly ProgramAccounts[] = [
     program: CLAUDE,
     shown: "Claude Code", adapter: "claude-code",
     takes: "home",
-    signsIn: true,
+    signsIn: "here",
+    underWay: [],
     accounts: [
       { kind: "own", spent: null },
       { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", signIn: { command: "CLAUDE_CONFIG_DIR=/tend/homes/claude-code/night /bin/claude", then: "/login" }, spent: { window: "signed_out", until: null, reason: null } },
@@ -40,14 +41,15 @@ const STARTING: readonly ProgramAccounts[] = [
     program: PI,
     shown: "Pi", adapter: "pi",
     takes: "tag",
-    signsIn: false,
+    signsIn: "none",
+    underWay: [],
     accounts: [
       { kind: "own", spent: null },
       { kind: "tag", name: "team", reset: { at: "09:00", zone: "Europe/Berlin" }, spent: null },
       { kind: "tag", name: "spare", reset: null, spent: { window: "budget", until: "2026-01-05T11:00:00.000Z", reason: "budget exceeded" } },
     ],
   },
-  { program: OPENCODE, shown: "OpenCode", adapter: "opencode", takes: "none", signsIn: false, accounts: [{ kind: "own", spent: null }] },
+  { program: OPENCODE, shown: "OpenCode", adapter: "opencode", takes: "none", underWay: [], signsIn: "none", accounts: [{ kind: "own", spent: null }] },
 ]
 
 type Change = (program: ProgramName, rows: (was: readonly AccountRow[]) => readonly AccountRow[]) => void
@@ -66,6 +68,8 @@ const NO_SIGN_IN: Signing = {
 
 const kept = (start: readonly ProgramAccounts[], signing: Signing) => {
   let held: readonly ProgramAccounts[] = start
+  let steps = 0
+  const stood = (answer: SignInStatus | Refused): SignInStanding | Refused => (isRefused(answer) ? answer : { step: (steps += 1), status: answer })
   const sent: string[] = []
   const change: Change = (program, rows) => {
     held = held.map((one) => (one.program === program ? { ...one, accounts: rows(one.accounts) } : one))
@@ -98,9 +102,13 @@ const kept = (start: readonly ProgramAccounts[], signing: Signing) => {
     },
     finishSignIn: async (key, code) => {
       sent.push(`finish ${key} ${code}`)
-      return signing.finish(code, change)
+      return stood(signing.finish(code, change))
     },
-    signInStatus: async () => signing.status(change),
+    signInStatus: async () => stood(signing.status(change)),
+    cancelSignIn: async (key) => {
+      sent.push(`cancel ${key}`)
+      return { step: 9, status: { kind: "failed", why: "The sign-in was cancelled." } }
+    },
   }
   return { calls, sent }
 }
@@ -111,7 +119,7 @@ const shownOn = async (calls: AccountCalls, clock: ManualClock) => {
   const view = await act(async () =>
     render(
       <TimersContext.Provider value={clock}>
-        <AccountsSection calls={calls} machine="devbox" named="the box" now={NOW} viewer={TEST_VIEWER} />
+        <AccountsSection calls={calls} machine="devbox" named="the box" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />
       </TimersContext.Provider>,
     ),
   )
@@ -224,7 +232,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
 
   test("a list the machine does not answer says why", async () => {
     const calls: AccountCalls = { ...kept(STARTING, NO_SIGN_IN).calls, list: async () => refusal("machine", "the link to devbox is down, so accounts.list got no answer") }
-    const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" named="the box" now={NOW} viewer={TEST_VIEWER} />))
+    const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" named="the box" where={{ kind: "away", name: "devbox" }} now={NOW} viewer={TEST_VIEWER} />))
     await waitFor(() => expect(view.getByRole("alert").textContent).toBe("the link to devbox is down, so accounts.list got no answer"))
   })
 })
@@ -233,8 +241,8 @@ describe("a machine's accounts draw each program's mark", () => {
   test("each program's part is headed by its name with the mark of its kind, and a kind Tend has no mark for the plain glyph", async () => {
     const listed: readonly ProgramAccounts[] = [
       ...STARTING,
-      { program: ProgramName.spelled("codex"), shown: "Codex", adapter: "codex", takes: "none", signsIn: false, accounts: [{ kind: "own", spent: null }] },
-      { program: ProgramName.spelled("mine"), shown: "mine", adapter: "my-own-agent", takes: "none", signsIn: false, accounts: [{ kind: "own", spent: null }] },
+      { program: ProgramName.spelled("codex"), shown: "Codex", adapter: "codex", takes: "none", underWay: [], signsIn: "none", accounts: [{ kind: "own", spent: null }] },
+      { program: ProgramName.spelled("mine"), shown: "mine", adapter: "my-own-agent", takes: "none", underWay: [], signsIn: "none", accounts: [{ kind: "own", spent: null }] },
     ]
     await shown({ ...kept(STARTING, NO_SIGN_IN).calls, list: async () => listed })
     const heads = ["claude-code", "work-pi", "opencode", "codex", "mine"].map((name) => program(name).firstElementChild!)
@@ -253,7 +261,8 @@ const SIGNING_IN: readonly ProgramAccounts[] = [
     program: CLAUDE,
     shown: "Claude Code", adapter: "claude-code",
     takes: "home",
-    signsIn: true,
+    signsIn: "here",
+    underWay: [],
     accounts: [
       { kind: "own", spent: SIGNED_OUT },
       { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", signIn: null, spent: null },
@@ -261,15 +270,15 @@ const SIGNING_IN: readonly ProgramAccounts[] = [
       { kind: "home", name: "dusk", home: "/tend/homes/claude-code/dusk", state: "unknown", signIn: null, spent: null },
     ],
   },
-  { program: PI, shown: "Pi", adapter: "pi", takes: "tag", signsIn: false, accounts: [{ kind: "own", spent: SIGNED_OUT }, { kind: "tag", name: "team", reset: null, spent: SIGNED_OUT }] },
-  { program: CODEX, shown: "Codex", adapter: "codex", takes: "home", signsIn: true, accounts: [{ kind: "own", spent: null }, { kind: "home", name: "box", home: "/tend/homes/work-codex/box", state: "signedOut", signIn: null, spent: null }] },
+  { program: PI, shown: "Pi", adapter: "pi", takes: "tag", underWay: [], signsIn: "none", accounts: [{ kind: "own", spent: SIGNED_OUT }, { kind: "tag", name: "team", reset: null, spent: SIGNED_OUT }] },
+  { program: CODEX, shown: "Codex", adapter: "codex", takes: "home", underWay: [], signsIn: "here", accounts: [{ kind: "own", spent: null }, { kind: "home", name: "box", home: "/tend/homes/work-codex/box", state: "signedOut", signIn: null, spent: null }] },
 ]
 
 const rowOf = (program: string, name: string): HTMLElement => document.querySelector(`[data-account-row="${program}/${name}"]`) as HTMLElement
 
 const signInPress = (program: string, name: string): HTMLElement | null => within(rowOf(program, name)).queryByRole("button", { name: "Sign in" })
 
-const pageCode = (started: SignInStarted["code"]): Signing["started"] => () => ({ key: "k-1", url: started.kind === "shown" ? DEVICE_PAGE : PAGE, code: started })
+const pageCode = (started: SignInStarted["code"]): Signing["started"] => () => ({ key: "k-1", page: { kind: "anywhere", url: started.kind === "shown" ? DEVICE_PAGE : PAGE }, code: started })
 
 const signedInNow = (change: Change, program: ProgramName, name: string): SignInStatus => {
   change(program, (was) => was.map((one) => (one.kind === "home" && one.name === name ? { ...one, state: "signedIn", spent: null } : one)))

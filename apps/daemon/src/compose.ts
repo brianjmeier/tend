@@ -836,6 +836,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("accounts.signIn.begin", "app", async (input) => answeredRead(await accountsHere.signIn(input.program, input.account))),
       reading("accounts.signIn.complete", "app", async (input) => answeredRead(await accountsHere.finishSignIn(input.key, input.code))),
       reading("accounts.signIn.status", "app", async (input) => answeredRead(accountsHere.signInStatus(input.key))),
+      reading("accounts.signIn.cancel", "app", async (input) => answeredRead(await accountsHere.cancelSignIn(input.key))),
       reading("mcpProxy.list", "app", async () => answeredRead(await proxying.rows())),
       reading("mcpProxy.tools", "app", async (input) => answeredRead(await proxying.listing(input.server))),
       reading("mcpProxy.signIn.begin", "app", async (input) => answeredRead(await proxying.beginSignIn(input.server))),

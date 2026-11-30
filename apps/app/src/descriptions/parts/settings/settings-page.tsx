@@ -19,7 +19,7 @@ import { FieldRow } from "../fields"
 import { Group, GroupHeading, SettingsCard } from "../../../settings/group"
 import { PROGRAMS } from "../../../settings/programs"
 import { MODELS_LADDERS } from "../../../settings/fallbacks"
-import { accountCalls, AccountsSection } from "./accounts"
+import { accountCalls, AccountsSection, type AccountsWhere } from "./accounts"
 import { APPEARANCE_SETTING, type Appearances } from "../../../settings/appearance"
 import { OVERLAY_KEYS_SETTING, OVERLAY_ON_SETTING } from "../../../../../../packages/protocol/src/overlay"
 import { AppearanceSection } from "./appearance-section"
@@ -128,10 +128,10 @@ function MachineSettings({ call, place }: { readonly call: Call; readonly place:
   )
 }
 
-function Accounts({ call, machine, named, now, viewer }: { readonly call: Call; readonly machine: string; readonly named: string; readonly now: number; readonly viewer: ViewerClock }) {
+function Accounts({ call, machine, named, where, now, viewer }: { readonly call: Call; readonly machine: string; readonly named: string; readonly where: AccountsWhere; readonly now: number; readonly viewer: ViewerClock }) {
   const { copy } = useWords()
   const calls = useMemo(() => accountCalls(call, machine, copy), [call, machine, copy])
-  return <AccountsSection calls={calls} machine={machine} named={named} now={now} viewer={viewer} />
+  return <AccountsSection calls={calls} machine={machine} named={named} where={where} now={now} viewer={viewer} />
 }
 
 function Phone({ call, machine, now }: { readonly call: Call; readonly machine: string; readonly now: number }) {
@@ -324,7 +324,7 @@ function EverySetting({
           <DeclaredSettings settings={only(homeSettings, (id) => HOMES_PROGRAMS.has(id))} place={homePlace} tendIs="Programs and models" />
           {everyMachine.map((machine) => (
             <Group key={machine.value} name={`Accounts on ${machine.label}`}>
-              <Accounts call={call} machine={machine.value} named={machine.label} now={now} viewer={viewer} />
+              <Accounts call={call} machine={machine.value} named={machine.label} where={machine.value === here ? { kind: "here" } : { kind: "away", name: machine.label }} now={now} viewer={viewer} />
             </Group>
           ))}
         </>

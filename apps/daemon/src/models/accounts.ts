@@ -1,4 +1,4 @@
-import { isRecord, RESET_WINDOW, type SignInSaid, type AccountRow, type AccountSpent, type Answer, type DailyReset, type HomeState, type ProgramAccounts, type ProgramName, type SignInAccount, type SignInStarted, type SignInStatus } from "../../../../packages/protocol/src/index"
+import { isRecord, RESET_WINDOW, type SignInSaid, type AccountRow, type AccountSpent, type Answer, type DailyReset, type HomeState, type ProgramAccounts, type ProgramName, type SignInAccount, type SignInStanding, type SignInStarted, type SignsIn } from "../../../../packages/protocol/src/index"
 import { shownNamesOf, type Adapters } from "../../../../packages/programs/src/adapters"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { onDaemon } from "../../../../packages/programs/src/environment"
@@ -29,8 +29,9 @@ export type Accounts = {
   remove(program: ProgramName, name: string): Promise<Answer>
   schedule(program: ProgramName, name: string, reset: DailyReset | null): Promise<Answer>
   signIn(program: ProgramName, account: SignInAccount): Promise<Signing<SignInStarted>>
-  finishSignIn(key: string, code: string): Promise<Signing<SignInStatus>>
-  signInStatus(key: string): Signing<SignInStatus>
+  finishSignIn(key: string, code: string): Promise<Signing<SignInStanding>>
+  signInStatus(key: string): Signing<SignInStanding>
+  cancelSignIn(key: string): Promise<Signing<SignInStanding>>
 }
 
 const shellWord = (word: string): string => (/^[A-Za-z0-9/._-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`)
@@ -53,7 +54,7 @@ const spentOf = (marks: readonly Mark[]): AccountSpent | null => {
 
 export const accounts = (options: AccountsOptions): Accounts => {
   const { world, homes, programs, adapters, models } = options
-  const signing = signIns({ processes: world.processes, clock: world.clock, scope: options.scope, report: options.report, key: options.key })
+  const signing = signIns({ processes: world.processes, clock: world.clock, scope: options.scope, report: options.report, key: options.key, home: world.env.var("HOME") })
 
   const entryOf = (program: ProgramName): ProgramEntry | null => programs().find((entry) => entry.name === program) ?? null
   const takesOf = (entry: ProgramEntry): Takes => adapters[entry.kind].takes
@@ -99,7 +100,8 @@ export const accounts = (options: AccountsOptions): Accounts => {
     const takes = takesOf(entry)
     const added = models.accounts().filter((setup) => setup.account.program === entry.name).map((setup) => setup.account)
     const rows = await Promise.all([{ program: entry.name, credential: { kind: "own" } as const }, ...added].map((account) => rowOf(account, takes, entry.executable)))
-    return { program: entry.name, shown: shownNamesOf(adapters, programs())(entry.name), adapter: entry.kind, takes: takes.kind, signsIn: takes.kind === "home" && takes.home.signIn !== null, accounts: rows }
+    const signsIn: SignsIn = takes.kind === "home" && takes.home.signIn !== null ? "here" : "none"
+    return { program: entry.name, shown: shownNamesOf(adapters, programs())(entry.name), adapter: entry.kind, takes: takes.kind, signsIn, underWay: signing.underWay(entry.name), accounts: rows }
   }
 
   const named = (program: ProgramName, name: string): { readonly kind: "found"; readonly account: Account } | { readonly kind: "refused"; readonly why: string } => {
@@ -158,7 +160,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
     if (!(await world.files.isProgram(entry.executable).catch(() => false))) return { kind: "refused", why: `${program} is not installed where this machine's list of programs says.` }
     const credential: Credential = account.kind === "own" ? { kind: "own" } : { kind: "home", name: CredentialName.spelled(account.name) }
     const slot = account.kind === "own" ? `${program}/own` : `${program}/home/${account.name}`
-    return signing.begin({ program, executable: entry.executable, signIn: takes.home.signIn, env: onDaemon(world.env.vars(), home.vars), slot, signedIn: () => models.signedIn({ program, credential }) })
+    return signing.begin({ program, account, executable: entry.executable, signIn: takes.home.signIn, env: onDaemon(world.env.vars(), home.vars), slot, signedIn: () => models.signedIn({ program, credential }) })
   }
 
   return {
@@ -169,5 +171,6 @@ export const accounts = (options: AccountsOptions): Accounts => {
     signIn,
     finishSignIn: signing.complete,
     signInStatus: signing.status,
+    cancelSignIn: signing.cancel,
   }
 }

@@ -323,6 +323,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "accounts.signIn.begin": machine("mac"),
   "accounts.signIn.complete": machine("mac"),
   "accounts.signIn.status": machine("mac"),
+  "accounts.signIn.cancel": machine("mac"),
   "mcpProxy.list": machine("mac"),
   "mcpProxy.tools": machine("mac"),
   "mcpProxy.signIn.begin": machine("mac"),

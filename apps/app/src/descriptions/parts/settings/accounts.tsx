@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 
 import type { Call, Refused, Waits } from "../../../../../../packages/client/src/index"
-import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type AccountRow, type AccountSpent, type AccountsTaken, type Answer, type DailyReset, type ProgramAccounts, type ProgramName, type SignInSaid, type SignInAccount, type SignInStarted, type SignInStatus } from "../../../../../../packages/protocol/src/index"
+import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type SignInSaid, type AccountRow, type AccountSpent, type AccountsTaken, type Answer, type DailyReset, type ProgramAccounts, type ProgramName, type SignInAccount, type SignInStanding, type SignInStarted, type SignInStatus } from "../../../../../../packages/protocol/src/index"
 import { TimeOfDay } from "../../../kit/time-field"
 import { cx } from "../../../kit/icons"
 import { FIELD } from "../../../kit/field"
@@ -26,8 +26,9 @@ export type AccountCalls = {
   readonly schedule: (program: ProgramName, name: string, reset: DailyReset | null) => Promise<Answer | Refused | Waits>
   readonly copy: (text: string) => Promise<void>
   readonly signIn: (program: ProgramName, account: SignInAccount) => Promise<SignInStarted | Refused | Waits>
-  readonly finishSignIn: (key: string, code: string) => Promise<SignInStatus | Refused | Waits>
-  readonly signInStatus: (key: string) => Promise<SignInStatus | Refused | Waits>
+  readonly finishSignIn: (key: string, code: string) => Promise<SignInStanding | Refused | Waits>
+  readonly signInStatus: (key: string) => Promise<SignInStanding | Refused | Waits>
+  readonly cancelSignIn: (key: string) => Promise<SignInStanding | Refused | Waits>
 }
 
 export const accountCalls = (call: Call, machine: string, copy: (text: string) => Promise<void>): AccountCalls => ({
@@ -39,6 +40,7 @@ export const accountCalls = (call: Call, machine: string, copy: (text: string) =
   signIn: (program, account) => call("accounts.signIn.begin", { machine, program, account }),
   finishSignIn: (key, code) => call("accounts.signIn.complete", { machine, key, code }),
   signInStatus: (key) => call("accounts.signIn.status", { machine, key }),
+  cancelSignIn: (key) => call("accounts.signIn.cancel", { machine, key }),
 })
 
 const SIGNED_OUT = "signed_out"
@@ -191,7 +193,7 @@ const useSignIn = (calls: AccountCalls, program: ProgramName, account: SignInAcc
   const finish = async (started: SignInStarted, code: string): Promise<void> => {
     setSigning({ kind: "open", started, status: { kind: "checking", startOver: false } })
     const outcome = outcomeOf(await calls.finishSignIn(started.key, code))
-    await settled(started, outcome.kind === "answer" ? outcome.answer : { kind: "failed", why: outcome.why })
+    await settled(started, outcome.kind === "answer" ? outcome.answer.status : { kind: "failed", why: outcome.why })
   }
   const watched = watchedKey(signing)
   const started = signing.kind === "open" ? signing.started : null
@@ -200,7 +202,7 @@ const useSignIn = (calls: AccountCalls, program: ProgramName, account: SignInAcc
     return every(SIGN_IN_POLL_MS, () => {
       void calls.signInStatus(watched).then((called) => {
         const outcome = outcomeOf(called)
-        return settled(started, outcome.kind === "answer" ? outcome.answer : { kind: "failed", why: outcome.why })
+        return settled(started, outcome.kind === "answer" ? outcome.answer.status : { kind: "failed", why: outcome.why })
       })
     })
   }, [watched, every])
@@ -267,7 +269,7 @@ function StartOver({ onStartOver }: { readonly onStartOver: () => void }) {
 function Waiting({ started, onFinish, onCancel }: { readonly started: SignInStarted; readonly onFinish: (code: string) => void; readonly onCancel: () => void }) {
   return (
     <>
-      <PageLink url={started.url} />
+      <PageLink url={started.page.url} />
       {started.code.kind === "asked" ? (
         <CodeEntry onFinish={onFinish} onCancel={onCancel} />
       ) : (
@@ -420,7 +422,7 @@ function Program({ accounts, named, clock, calls, reread }: { readonly accounts:
           </>
         }
         rows={accounts.accounts.map((row) => (
-          <Account key={row.kind === "own" ? "own" : row.name} row={row} program={program} named={named} signsIn={accounts.signsIn} clock={clock} calls={calls} act={act} reread={reread} />
+          <Account key={row.kind === "own" ? "own" : row.name} row={row} program={program} named={named} signsIn={accounts.signsIn === "here"} clock={clock} calls={calls} act={act} reread={reread} />
         ))}
         empty="No account is added yet."
       />
@@ -444,7 +446,9 @@ function Program({ accounts, named, clock, calls, reread }: { readonly accounts:
   )
 }
 
-export function AccountsSection({ calls, machine, named, now, viewer }: { readonly calls: AccountCalls; readonly machine: string; readonly named: string; readonly now: number; readonly viewer: ViewerClock }) {
+export type AccountsWhere = { readonly kind: "here" } | { readonly kind: "away"; readonly name: string }
+
+export function AccountsSection({ calls, machine, named, where, now, viewer }: { readonly calls: AccountCalls; readonly machine: string; readonly named: string; readonly where: AccountsWhere; readonly now: number; readonly viewer: ViewerClock }) {
   const { listing, read } = useAccounts(calls)
   return (
     <section aria-label="Accounts" data-accounts={machine}>

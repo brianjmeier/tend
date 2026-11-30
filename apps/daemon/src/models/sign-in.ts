@@ -1,4 +1,4 @@
-import type { SignInStarted, SignInStatus } from "../../../../packages/protocol/src/index"
+import type { SignInAccount, SignInCode, SignInPage, SignInStanding, SignInStarted, SignInStatus, SignInUnderWay } from "../../../../packages/protocol/src/index"
 import type { Vars } from "../../../../packages/programs/src/environment"
 import type { SignIn } from "../../../../packages/programs/src/index"
 import type { Clock, Exit, Piped, Processes, SpawnFault } from "../../../../packages/world/src/index"
@@ -8,26 +8,35 @@ import type { Report } from "../scope/task"
 export const SIGN_IN_DEADLINE_MS = 10 * 60_000
 export const START_OVER_MS = 20_000
 export const OFFER_WITHIN_MS = 30_000
+export const LOOPBACK_SETTLES_MS = 3_000
+export const FORGET_AFTER_MS = 10 * 60_000
 
-export const SIGN_IN_ENDED = "That sign-in has ended: press Sign in again."
+export const SIGN_IN_ENDED = "That sign-in has ended: press Start over for a new one."
 export const STILL_CHECKING = "This sign-in is still checking its first code: press Start over for a new page."
 export const REPLACED = "A newer sign-in replaced this one."
+export const CANCELLED = "The sign-in was cancelled."
 
 const OUTPUT_LIMIT = 64 * 1024
+const LAST_LINES = 5
 const CODE_AT_MOST = 4096
+const PART_AT_LEAST = 8
 const MERGED = 'exec "$0" "$@" 2>&1'
-const ADDRESS = /https:\/\/[^\s"'<>]+/
+const ADDRESS = /https?:\/\/[^\s"'<>]+/g
 const USER_CODE = /\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b/
 const TERMINAL_CONTROL = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-z]/g
 const REJECTION = /\b(?:invalid|expired|error|failed|denied|rejected|not accepted|unauthori[sz]ed)\b/i
-const ANY_ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/[^\s)\]'"<>]+/gi
-const JWT = /\beyJ[\w-]+\.[\w-]+\.[\w-]*/g
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"])
+const WORD = /[A-Za-z0-9_-]+/g
+const TOKEN = /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{24,}(?![A-Za-z0-9_-])/g
+const AFTER_NAME = /\b(code|token|key)=\S+/gi
+const BEARER = /\bBearer\s+\S+/gi
 const REDACTION = "•••"
 
 export type Signing<A> = { readonly kind: "answered"; readonly value: A } | { readonly kind: "refused"; readonly why: string }
 
 export type SignInPlan = {
   readonly program: string
+  readonly account: SignInAccount
   readonly executable: string
   readonly signIn: SignIn
   readonly env: Vars
@@ -37,8 +46,10 @@ export type SignInPlan = {
 
 export type SignIns = {
   begin(plan: SignInPlan): Promise<Signing<SignInStarted>>
-  complete(key: string, code: string): Promise<Signing<SignInStatus>>
-  status(key: string): Signing<SignInStatus>
+  complete(key: string, code: string): Promise<Signing<SignInStanding>>
+  status(key: string): Signing<SignInStanding>
+  cancel(key: string): Promise<Signing<SignInStanding>>
+  underWay(program: string): readonly SignInUnderWay[]
 }
 
 export type SignInsOptions = {
@@ -47,17 +58,23 @@ export type SignInsOptions = {
   readonly scope: DaemonScope
   readonly report: Report
   readonly key: () => string
+  readonly home: string | null
 }
 
-type Offer = { readonly url: string; readonly code: SignInStarted["code"] }
+export type Hiding = { readonly code: string; readonly home: string | null }
+
+type Offer = { readonly page: SignInPage; readonly code: SignInCode }
 
 type Run = {
   readonly program: string
+  readonly account: SignInAccount
   readonly device: boolean
-  status: SignInStatus
+  standing: SignInStanding
+  started: SignInStarted | null
   readonly offered: Promise<Offer | null>
   readonly settled: Promise<SignInStatus>
-  answer(code: string): Promise<SignInStatus>
+  said(): readonly string[]
+  answer(code: string): Promise<void>
   stop(why: string): Promise<SignInStatus>
 }
 
@@ -65,23 +82,45 @@ const answered = <A>(value: A): Signing<A> => ({ kind: "answered", value })
 
 const refusedWith = <A>(why: string): Signing<A> => ({ kind: "refused", why })
 
-const linesOf = (output: string): readonly string[] =>
-  output.replace(TERMINAL_CONTROL, "").split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "")
+const ended = (status: SignInStatus): boolean => status.kind === "signedIn" || status.kind === "failed"
 
-const rejectionIn = (output: string): string | null => (output.endsWith("\n") ? (linesOf(output).find((line) => REJECTION.test(line)) ?? null) : null)
+const lineOf = (raw: string): string => raw.replace(TERMINAL_CONTROL, "").trim()
 
-export const redacted = (text: string, code: string): string => {
-  const withoutCode = code === "" ? text : text.split(code).join(REDACTION)
-  return withoutCode.replace(ANY_ADDRESS, REDACTION).replace(JWT, REDACTION)
+const partsHidden = (text: string, code: string): string => (code === "" ? text : text.replace(WORD, (word) => (word.length >= PART_AT_LEAST && code.includes(word) ? REDACTION : word)))
+
+export const hidden = (text: string, known: Hiding): string => {
+  const homeShown = known.home === null || known.home === "" ? text : text.split(known.home).join("~")
+  const codeHidden = known.code === "" ? homeShown : homeShown.split(known.code).join(REDACTION)
+  return partsHidden(codeHidden, known.code).replace(AFTER_NAME, `$1=${REDACTION}`).replace(BEARER, `Bearer ${REDACTION}`).replace(TOKEN, REDACTION)
 }
 
-const offerIn = (output: string, device: boolean): Offer | null => {
-  const plain = output.replace(TERMINAL_CONTROL, "")
-  const address = ADDRESS.exec(plain)
-  if (address === null) return null
-  if (!device) return { url: address[0], code: { kind: "asked" } }
-  const shown = USER_CODE.exec(plain.replace(ADDRESS, ""))
-  return shown === null ? null : { url: address[0], code: { kind: "shown", code: shown[0] } }
+const withLines = (sentence: string, lines: readonly string[]): string => (lines.length === 0 ? sentence : `${sentence} It printed: ${lines.join(" · ")}`)
+
+const pointsHome = (address: string): boolean => {
+  const parsed = URL.parse(address)
+  return parsed !== null && LOOPBACK.has(parsed.hostname)
+}
+
+const leadsToLoopback = (address: string): boolean => {
+  const parsed = URL.parse(address)
+  return parsed !== null && (pointsHome(address) || [...parsed.searchParams.values()].some(pointsHome))
+}
+
+const shownCode = (lines: readonly string[]): string | null => {
+  const found = lines.map((line) => USER_CODE.exec(line.replace(ADDRESS, ""))).find((match) => match !== null) ?? null
+  return found === null ? null : found[0]
+}
+
+const offerIn = (lines: readonly string[], device: boolean, loopbackSettled: boolean, said: () => readonly string[]): Offer | null => {
+  const addresses = lines.flatMap((line) => line.match(ADDRESS) ?? [])
+  const shown = device ? shownCode(lines) : null
+  if (device && shown === null) return null
+  const code: SignInCode = shown === null ? { kind: "asked" } : { kind: "shown", code: shown }
+  const open = addresses.find((address) => !leadsToLoopback(address))
+  if (open !== undefined) return { page: { kind: "anywhere", url: open }, code }
+  const local = addresses[0]
+  if (local === undefined || !loopbackSettled) return null
+  return { page: { kind: "onItsMachine", url: local, said: said() }, code }
 }
 
 const faultWords = (fault: SpawnFault): string => {
@@ -94,42 +133,80 @@ export const signIns = (options: SignInsOptions): SignIns => {
   const { processes, clock, report } = options
   const runs = new Map<string, Run>()
   const pending = new Map<string, string>()
+  const forgetting = new Set<unknown>()
+  options.scope.own(async () => forgetting.forEach((timer) => clock.clearTimeout(timer)))
+
+  const forgetLater = (key: string, run: Run): void => {
+    const timer = clock.setTimeout(() => {
+      forgetting.delete(timer)
+      if (runs.get(key) === run) runs.delete(key)
+    }, FORGET_AFTER_MS)
+    forgetting.add(timer)
+  }
 
   const started = (plan: SignInPlan, piped: Piped, key: string): Run => {
     const work = options.scope.child(null)
-    let output = ""
+    const lines: string[] = []
+    let partial = ""
+    let size = 0
     let since = 0
     let afterCode: number | null = null
     let code = ""
-    let rejected: string | null = null
+    let rejected = false
     let stopped: string | null = null
+    let loopbackSettled = false
+    let loopbackTimer: unknown = null
+    let offeredYet = false
     const offer = Promise.withResolvers<Offer | null>()
-    const startOver = Promise.withResolvers<SignInStatus>()
+    const startOver = Promise.withResolvers<void>()
+    const shown = (from: number): readonly string[] =>
+      [...lines.slice(from), lineOf(partial)]
+        .filter((line) => line !== "")
+        .map((line) => hidden(line, { code, home: options.home }))
+        .slice(-LAST_LINES)
     const kill = (): Promise<Exit> => piped.group.kill()
     const killed = (why: string): void => {
       void kill().catch((error: unknown) => report(`the ${plan.program} sign-in could not be stopped after ${why}`, error))
     }
-    const heard = (): void => {
-      const found = offerIn(output, plan.signIn.device)
-      if (found !== null && since === 0) {
-        since = output.length
-        offer.resolve(found)
-      }
-      if (afterCode === null || rejected !== null) return
-      rejected = rejectionIn(output.slice(afterCode))
-      if (rejected !== null) killed("its code was refused")
+    const flushed = (): void => {
+      if (lineOf(partial) !== "") lines.push(lineOf(partial))
+      partial = ""
+    }
+    const waitForLoopback = (): void => {
+      if (loopbackTimer !== null || !lines.some((line) => (line.match(ADDRESS) ?? []).some(leadsToLoopback))) return
+      loopbackTimer = clock.setTimeout(() => {
+        loopbackSettled = true
+        offerHeard()
+      }, LOOPBACK_SETTLES_MS)
+    }
+    const offerHeard = (): void => {
+      if (offeredYet) return
+      const found = offerIn(lines, plan.signIn.device, loopbackSettled, () => shown(0))
+      if (found === null) return waitForLoopback()
+      offeredYet = true
+      since = lines.length
+      offer.resolve(found)
+    }
+    const heard = (text: string): void => {
+      const parts = (partial + text).split("\n")
+      partial = parts.pop() ?? ""
+      lines.push(...parts.map(lineOf).filter((line) => line !== ""))
+      offerHeard()
+      if (afterCode === null || rejected) return
+      rejected = lines.slice(afterCode).some((line) => REJECTION.test(line))
+      if (rejected) killed("its code was refused")
     }
     const read = async (): Promise<void> => {
       const decoder = new TextDecoder()
       const reader = piped.output.getReader()
       for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-        if (output.length < OUTPUT_LIMIT) output += decoder.decode(chunk.value, { stream: true })
-        heard()
+        size += chunk.value.length
+        if (size <= OUTPUT_LIMIT) heard(decoder.decode(chunk.value, { stream: true }))
       }
     }
     const drained = read().catch((error: unknown) => report(`the ${plan.program} sign-in's output could not be read`, error))
     const deadline = clock.setTimeout(() => {
-      stopped ??= `The sign-in was not finished within ${SIGN_IN_DEADLINE_MS / 60_000} minutes.`
+      stopped ??= withLines(`The sign-in was not finished within ${SIGN_IN_DEADLINE_MS / 60_000} minutes.`, shown(since))
       killed("its deadline")
     }, SIGN_IN_DEADLINE_MS)
     work.own(async () => {
@@ -137,11 +214,11 @@ export const signIns = (options: SignInsOptions): SignIns => {
       await kill()
     })
     const verdictOf = (exit: Exit): SignInStatus => {
+      flushed()
       if (exit.kind === "code" && exit.code === 0) return { kind: "signedIn" }
-      if (rejected !== null) return { kind: "failed", why: `${plan.program} did not accept that code: ${redacted(rejected, code)}` }
+      if (rejected && afterCode !== null) return { kind: "failed", why: withLines(`${plan.program} did not accept that code.`, shown(afterCode)) }
       if (stopped !== null) return { kind: "failed", why: stopped }
-      const last = linesOf(output.slice(since)).at(-1) ?? null
-      return { kind: "failed", why: last === null ? `${plan.program} stopped before the sign-in finished.` : `${plan.program} stopped: ${redacted(last, code)}` }
+      return { kind: "failed", why: withLines(`${plan.program} stopped before the sign-in finished.`, shown(since)) }
     }
     const settled = Promise.all([piped.group.wait(), drained]).then(async ([exit]) => {
       const verdict = verdictOf(exit)
@@ -150,25 +227,29 @@ export const signIns = (options: SignInsOptions): SignIns => {
     })
     const run: Run = {
       program: plan.program,
+      account: plan.account,
       device: plan.signIn.device,
-      status: { kind: "waiting" },
+      standing: { step: 0, status: { kind: "waiting" } },
+      started: null,
       offered: Promise.race([offer.promise, settled.then(() => null)]),
       settled,
+      said: () => shown(0),
       answer: async (given) => {
         code = given
-        afterCode = output.length
-        since = output.length
-        run.status = { kind: "checking", startOver: false }
+        flushed()
+        afterCode = lines.length
+        since = lines.length
+        moved({ kind: "checking", startOver: false })
         clock.setTimeout(() => {
-          if (run.status.kind !== "checking") return
-          run.status = { kind: "checking", startOver: true }
-          startOver.resolve(run.status)
+          if (run.standing.status.kind !== "checking") return
+          moved({ kind: "checking", startOver: true })
+          startOver.resolve()
         }, START_OVER_MS)
         await piped.input
           .write(new TextEncoder().encode(`${given}\n`))
           .then(() => piped.input.close())
           .catch((error: unknown) => report(`the code could not be handed to the ${plan.program} sign-in`, error))
-        return Promise.race([settled, startOver.promise])
+        await Promise.race([settled, startOver.promise])
       },
       stop: async (why) => {
         stopped ??= why
@@ -176,18 +257,26 @@ export const signIns = (options: SignInsOptions): SignIns => {
         return settled
       },
     }
+    const moved = (status: SignInStatus): void => {
+      run.standing = { step: run.standing.step + 1, status }
+    }
     void settled
       .then((status) => {
-        run.status = status
+        moved(status)
         clock.clearTimeout(deadline)
+        if (loopbackTimer !== null) clock.clearTimeout(loopbackTimer)
         if (pending.get(plan.slot) === key) pending.delete(plan.slot)
+        forgetLater(key, run)
         return work.close()
       })
       .catch((error: unknown) => report(`the ${plan.program} sign-in did not close cleanly`, error))
     return run
   }
 
-  const endedWords = (program: string, status: SignInStatus): string => (status.kind === "failed" ? status.why : `${program} ended without offering a sign-in page.`)
+  const told = (key: string, run: Run): Signing<SignInStanding> => {
+    if (ended(run.standing.status)) runs.delete(key)
+    return answered(run.standing)
+  }
 
   const withinTime = (run: Run): Promise<Offer | null | "late"> => {
     const late = Promise.withResolvers<"late">()
@@ -207,27 +296,45 @@ export const signIns = (options: SignInsOptions): SignIns => {
     pending.set(plan.slot, key)
     const offer = await withinTime(run)
     if (offer === "late") {
-      await run.stop(`${plan.program} did not offer a sign-in page within ${OFFER_WITHIN_MS / 1000} seconds.`)
-      return refusedWith(`${plan.program} did not offer a sign-in page within ${OFFER_WITHIN_MS / 1000} seconds.`)
+      const late = withLines(`${plan.program} did not offer a sign-in page within ${OFFER_WITHIN_MS / 1000} seconds.`, run.said())
+      await run.stop(late)
+      runs.delete(key)
+      return refusedWith(late)
     }
-    if (offer === null) return refusedWith(endedWords(plan.program, await run.settled))
-    return answered({ key, url: offer.url, code: offer.code })
+    if (offer === null) {
+      const status = await run.settled
+      runs.delete(key)
+      return refusedWith(status.kind === "failed" ? status.why : `${plan.program} ended without offering a sign-in page.`)
+    }
+    run.started = { key, page: offer.page, code: offer.code }
+    return answered(run.started)
   }
 
-  const complete = async (key: string, code: string): Promise<Signing<SignInStatus>> => {
+  const complete = async (key: string, code: string): Promise<Signing<SignInStanding>> => {
     const run = runs.get(key)
-    if (run === undefined || run.status.kind === "signedIn" || run.status.kind === "failed") return refusedWith(SIGN_IN_ENDED)
+    if (run === undefined || ended(run.standing.status)) return refusedWith(SIGN_IN_ENDED)
     if (run.device) return refusedWith(`${run.program} finishes this sign-in on its own once the code is entered on its page.`)
-    if (run.status.kind === "checking") return refusedWith(STILL_CHECKING)
+    if (run.standing.status.kind === "checking") return refusedWith(STILL_CHECKING)
     const trimmed = code.trim()
     if (trimmed === "" || trimmed.length > CODE_AT_MOST) return refusedWith("Paste the code the sign-in page shows.")
-    return answered(await run.answer(trimmed))
+    await run.answer(trimmed)
+    return told(key, run)
   }
 
-  const status = (key: string): Signing<SignInStatus> => {
+  const status = (key: string): Signing<SignInStanding> => {
     const run = runs.get(key)
-    return run === undefined ? refusedWith(SIGN_IN_ENDED) : answered(run.status)
+    return run === undefined ? refusedWith(SIGN_IN_ENDED) : told(key, run)
   }
 
-  return { begin, complete, status }
+  const cancel = async (key: string): Promise<Signing<SignInStanding>> => {
+    const run = runs.get(key)
+    if (run === undefined) return refusedWith(SIGN_IN_ENDED)
+    if (!ended(run.standing.status)) await run.stop(CANCELLED)
+    return told(key, run)
+  }
+
+  const underWay = (program: string): readonly SignInUnderWay[] =>
+    [...runs.values()].flatMap((run) => (run.program !== program || run.started === null || ended(run.standing.status) ? [] : [{ account: run.account, started: run.started, standing: run.standing }]))
+
+  return { begin, complete, status, cancel, underWay }
 }
