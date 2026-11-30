@@ -83,7 +83,7 @@ export const browserScroll: Scroll = {
     const style = view.getComputedStyle(element)
     const now = new view.DOMMatrixReadOnly(style.transform === "none" || style.transform === "" ? undefined : style.transform)
     element.getAnimations().forEach((running) => running.cancel())
-    const moving = element.animate([{ transform: `translate(${from.x + now.m41}px, ${from.y + now.m42}px)` }, { transform: `translate(${to.x}px, ${to.y}px)` }], { duration, easing: tokens.getPropertyValue("--ease-out").trim(), fill: "forwards" })
+    const moving = element.animate([{ transform: `translate(${from.x + now.m41}px, ${from.y + now.m42}px)` }, { transform: `translate(${to.x}px, ${to.y}px)` }], { duration, easing: tokens.getPropertyValue("--ease-in-out").trim(), fill: "forwards" })
     return moving.finished.then(
       () => "ended",
       () => "cut",
