@@ -18,3 +18,5 @@ Spec: [After the first install](../spec.md)
 ## Comments
 
 - 30 Nov: the read found nothing in code deciding a close. Ruled "2" (FD-R277): the one who holds a pull request may close or merge it, a Reviewer may review on GitHub the one it was handed, pinned to the commit it read; code checks who and on what.
+
+- 30 Nov: built in eleven commits; the isolated review found three things to close before it lands (FD-R279); the fix round is running. Until the Reviewers garden (AFTER-106) builds the rules that hold an approval, only his press or his words approve on GitHub.

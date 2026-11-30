@@ -25,3 +25,5 @@ One garden, one repository. It runs on its own Fallbacks map (his: Pi on the key
 ## Comments
 
 - 30 Nov: deadline 1 Dec (FD-R273): "I would love to prioritize it because others are going to need my review. What about tomorrow as a deadline?" First after the install; parts 1, 2 and 4 before part 3.
+
+- 30 Nov: `pr.review` now refuses an approval that is not his press or his words (AFTER-126, FD-R279). This ticket's hold rules are what opens an approval to the garden's own code; a change request and a comment already post from a toolkit's handing code.
