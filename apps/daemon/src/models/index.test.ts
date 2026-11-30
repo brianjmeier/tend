@@ -27,7 +27,7 @@ const ladder = (name: string, rungs: readonly Route[], serves: readonly RoleId[]
 const setupOf = (...credentials: readonly Credential[]): CredentialSetup[] =>
   credentials.map((credential) => ({ account: { program: credential.kind === "home" ? CLAUDE : PI, credential }, resets: [] }))
 
-type Setup = { ladders: readonly (Ladder | FallbackItem)[]; fences: Map<RoleId, Fence>; credentials: readonly CredentialSetup[]; refusing: Map<ProgramName, Usable>; cannotRun: Map<ProgramName, string>; listings: readonly Listing[] }
+type Setup = { ladders: readonly (Ladder | FallbackItem)[]; fences: Map<RoleId, Fence>; credentials: readonly CredentialSetup[]; refusing: Map<ProgramName, Usable>; cannotRun: Map<ProgramName, string>; listings: readonly Listing[]; shown: (program: ProgramName) => string }
 
 const GARDEN = TendyId.spelled("t-home")
 
@@ -42,7 +42,7 @@ const bench = async (setup: Setup) => {
   }
   let writer = await open()
   const make = (): Models =>
-    models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap((one) => ("rungs" in one ? itemsOf(one) : [one])), gardensAround: (garden) => [garden], gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, credentials: () => setup.credentials, listings: () => setup.listings, words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
+    models({ world: fake.world, writer, ladders: () => setup.ladders.flatMap((one) => ("rungs" in one ? itemsOf(one) : [one])), gardensAround: (garden) => [garden], gardenOf: () => GARDEN, usable: (_garden, program) => setup.refusing.get(program) ?? { kind: "here" }, toolsRefusal: (_garden, _role, program) => setup.cannotRun.get(program) ?? null, fenceOf: (role) => setup.fences.get(role) ?? ANYTHING, credentials: () => setup.credentials, listings: () => setup.listings, words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => setup.shown(program) } })
   let current = make()
   return {
     fake,
@@ -57,7 +57,7 @@ const bench = async (setup: Setup) => {
   }
 }
 
-const standard = (): Setup => ({ ladders: [ladder("main", [first, second, third], [BUILDER])], fences: new Map(), credentials: setupOf(home("one"), tag("two"), tag("three")), refusing: new Map(), cannotRun: new Map(), listings: [] })
+const standard = (): Setup => ({ ladders: [ladder("main", [first, second, third], [BUILDER])], fences: new Map(), credentials: setupOf(home("one"), tag("two"), tag("three")), refusing: new Map(), cannotRun: new Map(), listings: [], shown: String })
 
 const routeOf = (spawn: ReturnType<Models["resolveSpawn"]>): Route => {
   if (spawn.kind === "refused") throw new Error(spawn.refusal.why)
@@ -517,6 +517,21 @@ describe("pins", () => {
     )
     const unknown = await models().pin(tendy("builder-1"), BUILDER, onLadder("nowhere"), PERSON)
     expect(unknown.kind === "refused" && unknown.refusal.kind).toEqual({ kind: "unknown", closest: ["main", "us-only"] })
+  })
+
+  test("a fence's refusals and crossings name each program as a person reads it, never by its kept name", async () => {
+    const setup: Setup = { ...pinned(), shown: (program) => (program === PI ? "Pi" : "Claude Code") }
+    setup.fences.set(BUILDER, { ...ANYTHING, programs: [CLAUDE] })
+    setup.fences.set(REVIEWER, { programs: [CLAUDE, PI], kinds: [{ program: CLAUDE, kinds: ["home"] }], denyProviders: [] })
+    const { models } = await bench(setup)
+    const builder = tendy("builder-1")
+    const answers = [await models().pin(builder, BUILDER, onLadder("us-only"), PERSON), await models().pin(builder, BUILDER, picked(PI, null), PERSON), await models().pin(builder, REVIEWER, picked(CLAUDE, null), PERSON)]
+    expect(answers.map((one) => one.kind === "refused" && one.refusal.why)).toEqual([
+      "The Accounts map us-only crosses the fence of the role builder: the card Pi · key tag three: the program Pi is outside its fence. Take the role off the map or change the card.",
+      "Picking Pi was refused: for the role builder, the program Pi is outside its fence.",
+      "Picking Claude Code was refused: for the role reviewer, Claude Code on its own sign-in is outside its fence.",
+    ])
+    expect(models().crossings(GARDEN)).toEqual([{ role: BUILDER, ladder: LadderName.spelled("main"), why: "the card Pi · key tag two: the program Pi is outside its fence" }])
   })
 
   test("a pick outside the role's fence is refused in the fence's words, by program, by its own sign-in and by provider, and nothing is kept", async () => {

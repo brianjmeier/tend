@@ -1432,6 +1432,16 @@ describe("a start is pinned to nothing: the programs and the ladders are the per
       "done",
     ])
   })
+
+  test("models.ladders names a card's program as a person reads it when it refuses an Accounts map with two cards on one account", async () => {
+    const daemon = await unprogrammed()
+    await write(daemon, "programs", STAND_IN_PROGRAMS)
+    const map = (STAND_IN_LADDERS as readonly { readonly [key: string]: Json }[])[0]!
+    const cards = map["cards"] as readonly { readonly [key: string]: Json }[]
+    const answer = await write(daemon, "models.ladders", [{ ...map, cards: [cards[0]!, { ...cards[1]!, program: cards[0]!["program"]! }] }])
+    await daemon.stop()
+    expect(answer.join(": ")).toBe("refused invalid: Fallbacks cannot take that value: fallback map 1 does not read: value: the Accounts map stand-in has two cards on Claude Code · The machine's own sign-in.")
+  })
 })
 
 describe("what may be picked is read from the daemon that would run the Tendy", () => {

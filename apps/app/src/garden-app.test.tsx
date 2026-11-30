@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
 import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
-import { addRegion, AskId, GIVE_CALL, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, RegionId, RoleId, TendyId, type ArchivedLine, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { addRegion, AskId, GIVE_CALL, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, ProgramName, RegionId, RoleId, TendyId, type ArchivedLine, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -2094,6 +2094,19 @@ describe("an ended Tendy's conversation", () => {
     expect(callsTo(client, "tendies.transcript")).toEqual([{ tendy: YARROW, at: null }, { tendy: YARROW, at: { kind: "before", row: 50 } }])
     await act(async () => fireEvent.click(within(surface.querySelector("[data-ended-line]") as HTMLElement).getByRole("button", { name: "Restore" })))
     expect(callsTo(client, "tendies.restore")).toEqual([{ tendy: YARROW }])
+  })
+
+  test("a switch in its rows names each program as its garden's list shows it, read from the machine it ran on", async () => {
+    const switched: Row = { n: 3, at, row: { kind: "switched", from: { program: ProgramName.spelled("claude-box"), model: "opus-x", effort: null }, to: { program: ProgramName.spelled("pi-box"), model: null, effort: null }, caveats: [] } }
+    const entry = (name: string, kind: string, shown: string) => ({ name, kind, shown, on: true, models: null, accounts: [] })
+    const client = await archiveOpen({
+      "tendies.transcript": () => answered({ rows: [switched], older: null, newer: null }),
+      "tendies.picks": () => answered({ entries: [entry("claude-box", "claude-code", "Claude Code"), entry("pi-box", "pi", "Pi")], ladders: [] }),
+    })
+    await read(YARROW)
+    const surface = document.querySelector("[data-ended]") as HTMLElement
+    await waitFor(() => expect(surface.querySelector("[data-switch-routes]")?.textContent).toBe("Claude Code · opus-x→Pi · the program's own choice"))
+    expect(callsTo(client, "tendies.picks")).toContainEqual({ kind: "garden", garden: "t-fern", machine: "devbox" })
   })
 
   test("a Tendy whose earlier life was not kept is read with no Restore, and one neither live nor archived keeps today's words", async () => {
