@@ -12122,6 +12122,109 @@ describe("the update hold on the real daemon (from apps/daemon/src/transport/dae
     await (far as Daemon | null)?.stop()
     expect([starting[0]?.start.kind, waiting, /^ready \S+$/.test(ready)]).toEqual(["starting", "waiting 0 0 devbox", true])
   })
+
+  test("while the lease stands the form's start and a Tendy's garden.start are refused in the same sentence", async () => {
+    const daemon = await buildersAtHome()
+    const own = tendyToken(daemon, 0)
+    const hold = await holdOn(daemon, "/v1/update/hold-when-idle")
+    await until(() => hold.line(), (line) => line.startsWith("ready"))
+    const byPerson = await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, null, null, "local"))
+    const byTendy = await mcpCalled(daemon, own, "garden_start", oneStart(daemon.home, null, null, "local"))
+    hold.close()
+    await daemon.stop()
+    expect([byPerson, byTendy]).toEqual([refused("invalid", FENCED), refused("invalid", FENCED)])
+  })
+})
+
+const SHELF_BRIEF = "\"Check the second shelf.\" Count what stands on it."
+
+const oneStart = (parent: TendyId, name: string | null, once: string | null, machine: string | null): Json => ({ role: "builder", parent, name, brief: SHELF_BRIEF, machine, route: null, once })
+
+const mcpCalled = async (daemon: Pick<Daemon, "socket">, token: string, name: string, input: Json): Promise<Answer> => {
+  const reply = (await send(daemon, "POST", "/v1/mcp", token, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: input } })).body as { readonly result: { readonly structuredContent: Answer } }
+  return reply.result.structuredContent
+}
+
+type ListedTool = { readonly name: string; readonly inputSchema: { readonly properties: Readonly<Record<string, Json>>; readonly required: readonly string[] } }
+
+const mcpListed = async (daemon: Pick<Daemon, "socket">, token: string): Promise<readonly ListedTool[]> =>
+  ((await send(daemon, "POST", "/v1/mcp", token, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body as { readonly result: { readonly tools: readonly ListedTool[] } }).result.tools
+
+const shapeOf = (lines: readonly TendyLine[], tendy: TendyId | null): Json => {
+  const line = lines.find((one) => one.id === tendy)
+  return line === undefined ? null : [line.name, line.role, line.parent, line.machine, line.helping]
+}
+
+const gardenCode = async (): Promise<string> => {
+  const code = await reachCode()
+  await cp(resolve(ROOT, "toolkits/garden"), `${code}/toolkits/garden`, { recursive: true, filter: (path) => !path.endsWith(".test.ts") })
+  return code
+}
+
+describe("starting a Tendy is one procedure: the form calls it as the person, and a Tendy calls garden.start, the tool derived from it", () => {
+  test("the form and a Tendy's garden.start take one input, and start the same Tendy but for its name", async () => {
+    const daemon = await buildersAtHome()
+    const own = tendyToken(daemon, 0)
+    const byPerson = startedBy(await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, "Moss", null, "local")))
+    const byTendy = startedBy(await mcpCalled(daemon, own, "garden_start", oneStart(daemon.home, "Fern", null, "local")))
+    const lines = await linesOf(daemon)
+    await daemon.stop()
+    expect([shapeOf(lines, byPerson), shapeOf(lines, byTendy)]).toEqual([["Moss", "builder", daemon.home, "local", null], ["Fern", "builder", daemon.home, "local", null]])
+  })
+
+  test("garden.start lists the form's input, and a Tendy that names no machine, name or route starts on its own machine under a name Tend gives", async () => {
+    const daemon = await buildersAtHome()
+    const own = tendyToken(daemon, 0)
+    const tool = (await mcpListed(daemon, own)).find((one) => one.name === "garden_start")
+    const inside = startedBy(await mcpCalled(daemon, own, "garden_start", oneStart(daemon.builder, null, null, null)))
+    const line = (await linesOf(daemon)).find((one) => one.id === inside)
+    await daemon.stop()
+    expect([Object.keys(tool?.inputSchema.properties ?? {}).sort(), [...(tool?.inputSchema.required ?? [])].sort()]).toEqual([["brief", "machine", "name", "once", "parent", "role", "route"], ["brief", "machine", "name", "once", "parent", "role", "route"]])
+    expect(tool?.inputSchema.properties.name).toEqual({ anyOf: [{ type: "string" }, { type: "null" }] })
+    expect([line?.parent, line?.machine, (line?.name.length ?? 0) > 0]).toEqual([daemon.builder, "local", true])
+  })
+
+  test("once by key holds for either caller: the same key and input answer the first Tendy, another brief under it is refused, and garden.startOnce is the same tool", async () => {
+    const daemon = await buildersAtHome()
+    const own = tendyToken(daemon, 0)
+    const keyed = oneStart(daemon.home, null, "second shelf", "local")
+    const first = startedBy(await rpcAnswer(daemon, "tendies.start", daemon.app, keyed))
+    const again = startedBy(await rpcAnswer(daemon, "tendies.start", daemon.app, keyed))
+    const otherBrief = await rpcAnswer(daemon, "tendies.start", daemon.app, { ...(keyed as Record<string, Json>), brief: "Sweep the floor." })
+    const byTendy = startedBy(await mcpCalled(daemon, own, "garden_start", keyed))
+    const byTendyAgain = startedBy(await mcpCalled(daemon, own, "garden_startOnce", keyed))
+    const started = (await linesOf(daemon)).filter((one) => one.parent === daemon.home).length
+    await daemon.stop()
+    expect([first !== null, again === first, otherBrief.kind, byTendy !== null && byTendy !== first, byTendyAgain === byTendy, started]).toEqual([true, true, "refused", true, true, 3])
+  })
+
+  test("a role Tend does not know, and a helper's role, are refused alike for the person and a Tendy; an empty brief and a garden not its own are refused for a Tendy alone", async () => {
+    const daemon = await buildersAtHome()
+    const own = tendyToken(daemon, 0)
+    const asked = async (input: Json): Promise<readonly Answer[]> => [await rpcAnswer(daemon, "tendies.start", daemon.app, input), await mcpCalled(daemon, own, "garden_start", input)]
+    const unknownRole = await asked({ ...(oneStart(daemon.home, null, null, "local") as Record<string, Json>), role: "buildr" })
+    const helper = await asked({ ...(oneStart(daemon.home, null, null, "local") as Record<string, Json>), role: "safety-reviewer" })
+    const peer = startedBy(await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, null, null, "local")))!
+    const unbriefed = await asked({ ...(oneStart(daemon.home, null, null, "local") as Record<string, Json>), brief: "" })
+    const notItsOwn = await asked(oneStart(peer, null, null, "local"))
+    await daemon.stop()
+    expect([unknownRole[0], helper[0]]).toEqual([unknownRole[1], helper[1]])
+    expect([unknownRole[0]!.kind, helper[0]!.kind]).toEqual(["refused", "refused"])
+    expect([unbriefed.map((one) => one.kind), notItsOwn.map((one) => one.kind)]).toEqual([["done", "refused"], ["done", "refused"]])
+  })
+
+  test("a Tendy that names a linked machine starts its Tendy there, and one Tend does not link is refused with the names it could mean", async () => {
+    const pair = await linkedPairOn(await gardenCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
+    const home = await homeOf(pair.home)
+    const starter = await startOn(pair.home, home, "local", "yolo")
+    const own = pair.home.program.launches()[0]!.mcp.env[TOKEN_VARIABLE]!
+    const there = startedBy(await mcpCalled(pair.home, own, "garden_start", oneStart(starter, "Bramble", null, "devbox")))
+    const listed = there === null ? [] : await listedOn(pair.home, there)
+    const unlinked = await mcpCalled(pair.home, own, "garden_start", oneStart(starter, null, null, "devbx"))
+    await pair.stop()
+    expect(shapeOf(listed, there)).toEqual(["Bramble", "builder", starter, "devbox", null])
+    expect(unlinked.kind === "refused" ? unlinked.refusal.kind : null).toEqual({ kind: "unknown", closest: ["devbox"] })
+  })
 })
 
 describe("a toolkit's code reads the facts of the daemon it runs in, and runs its own tool on the machine keeping Home", () => {
