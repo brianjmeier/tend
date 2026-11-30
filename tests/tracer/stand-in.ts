@@ -2,7 +2,7 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
 
 import { lines } from "../../packages/programs/src/lines"
-import { SKILL_ASKED, skillFile, skillSaid } from "../../packages/programs/src/stand-in-kit"
+import { runLine, SKILL_ASKED, skillFile, skillSaid } from "../../packages/programs/src/stand-in-kit"
 
 type Flags = {
   readonly listing: boolean
@@ -277,7 +277,7 @@ const main = async (): Promise<void> => {
       rejected(id, judgment.why)
       return `I could not run \`${line}\`: ${judgment.why}`
     }
-    const child = Bun.spawn(["/bin/sh", "-c", line], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    const child = runLine(line)
     shell.running = child
     const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
     shell.running = null

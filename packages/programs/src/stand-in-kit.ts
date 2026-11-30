@@ -32,6 +32,13 @@ export const skillSaid = (name: string, guidance: string, opened: string | null)
   return text === null ? `I hold no tool that opens skills, so I did not read my skill ${name}.` : `My skill ${name} says: ${lastLineOf(text)}`
 }
 
+export type Ran = { readonly stdout: ReadableStream<Uint8Array>; readonly stderr: ReadableStream<Uint8Array>; readonly exited: Promise<number>; kill(): void }
+
+export const runLine = (line: string): Ran => {
+  const child = Bun.spawn(["/bin/sh", "-c", line], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+  return { stdout: child.stdout, stderr: child.stderr, exited: child.exited, kill: () => child.kill() }
+}
+
 export const refuserFor = (who: string) => (why: string): never => {
   process.stderr.write(`stand-in ${who}: ${why}\n`)
   process.exit(2)

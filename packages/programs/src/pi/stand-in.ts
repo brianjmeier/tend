@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { lines } from "../lines"
-import { ASKS, COMMAND, isFields, refuserFor, SKILL_ASKED, skillFile, skillSaid, UNOFFERED, type Fields } from "../stand-in-kit"
+import { ASKS, COMMAND, isFields, refuserFor, runLine, SKILL_ASKED, skillFile, skillSaid, UNOFFERED, type Fields } from "../stand-in-kit"
 
 const VALUED = new Set(["--mode", "--append-system-prompt", "--extension", "--skill", "--model", "--thinking", "--fork", "--session-id"])
 const REQUIRED = ["--mode", "--append-system-prompt", "--extension", "--session-id"]
@@ -137,7 +137,7 @@ const main = async (): Promise<void> => {
   const shell: { running: { kill(): void } | null } = { running: null }
   const ran = async (line: string): Promise<{ readonly said: string; readonly failed: boolean }> => {
     if (halted) return { said: "Command aborted", failed: true }
-    const child = Bun.spawn(["/bin/sh", "-c", line], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    const child = runLine(line)
     shell.running = child
     const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
     shell.running = null

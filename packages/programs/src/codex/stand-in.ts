@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 
 import { lines } from "../lines"
-import { ASKS, COMMAND, fieldsOf, LINGER_MS, mcpServer, paused, refuserFor, SHELF, type Fields, type Server } from "../stand-in-kit"
+import { ASKS, COMMAND, fieldsOf, LINGER_MS, mcpServer, paused, refuserFor, runLine, SHELF, type Fields, type Server } from "../stand-in-kit"
 
 const APP_SERVER = "app-server"
 const GATED = { approval_policy: "untrusted", sandbox_mode: "read-only" }
@@ -102,7 +102,7 @@ const main = async (): Promise<void> => {
       note("item/completed", { turnId: turn, item: { ...item, status: "declined" } })
       return `I could not run \`${line}\`: Tend's gate declined it.`
     }
-    const child = Bun.spawn(["/bin/sh", "-c", line], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    const child = runLine(line)
     shell.running = child
     let output = ""
     const decoder = new TextDecoder()

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 
 import { lines } from "../lines"
-import { ASKS, COMMAND, fieldsOf, LINGER_MS, mcpServer, paused, refuserFor, SHELF, type Fields, type Server } from "../stand-in-kit"
+import { ASKS, COMMAND, fieldsOf, LINGER_MS, mcpServer, paused, refuserFor, runLine, SHELF, type Fields, type Server } from "../stand-in-kit"
 
 const COMMANDS = [
   { name: "init", description: "guided AGENTS.md setup" },
@@ -101,7 +101,7 @@ const main = async (): Promise<void> => {
       update({ sessionUpdate: "tool_call_update", toolCallId, status: "failed", kind: "execute", title: line, rawInput, content: [{ type: "content", content: { type: "text", text: REJECTED } }], rawOutput: { error: REJECTED } })
       return `I could not run \`${line}\`: Tend's gate declined it.`
     }
-    const child = Bun.spawn(["/bin/sh", "-c", line], { stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+    const child = runLine(line)
     shell.running = child
     let output = ""
     const decoder = new TextDecoder()
