@@ -18,6 +18,12 @@ export const visited = <T>(trail: Trail<T>, entry: T, same: (a: T, b: T) => bool
   return trail
 }
 
+export const without = <T>(trail: Trail<T>, gone: (entry: T) => boolean, same: (a: T, b: T) => boolean): Trail<T> => {
+  const kept = trail.entries.map((entry, index) => ({ entry, index })).filter(({ entry }) => !gone(entry))
+  const joined = kept.filter((one, at) => at === 0 || !same(kept[at - 1]!.entry, one.entry))
+  return { entries: joined.map(({ entry }) => entry), at: joined.filter(({ index }) => index <= trail.at).length - 1 }
+}
+
 export type Step<T> = { readonly trail: Trail<T>; readonly entry: T }
 
 export const stepped = <T>(trail: Trail<T>, delta: -1 | 1, live: (entry: T) => boolean): Step<T> | null => {

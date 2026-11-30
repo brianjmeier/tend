@@ -1,5 +1,5 @@
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
-import { EMPTY_TRAIL, parseTrail, stepped, TRAIL_CAP, visited, type Step, type Trail } from "./history"
+import { EMPTY_TRAIL, parseTrail, stepped, TRAIL_CAP, visited, without, type Step, type Trail } from "./history"
 
 export type PaneId = number
 
@@ -151,9 +151,10 @@ export const closedEverywhere = (workspace: Workspace, tab: Subject): Workspace 
 
 const afterArchiveIn = (leaf: Leaf, archived: Subject, terminal: Subject, above: Subject): Leaf => {
   const gone = (tab: Subject): boolean => sameTab(tab, archived) || sameTab(tab, terminal)
-  if (!gone(leaf.active)) return { ...leaf, tabs: leaf.tabs.filter((each) => !gone(each)) }
+  const trail = without(leaf.trail, gone, sameTab)
+  if (!gone(leaf.active)) return { ...leaf, tabs: leaf.tabs.filter((each) => !gone(each)), trail }
   const placedAbove = holds(leaf, above) ? leaf.tabs : leaf.tabs.map((each) => (sameTab(each, leaf.active) ? above : each))
-  return visit({ ...leaf, tabs: placedAbove.filter((each) => !gone(each)) }, above)
+  return visit({ ...leaf, tabs: placedAbove.filter((each) => !gone(each)), trail }, above)
 }
 
 export const archivedEverywhere = (workspace: Workspace, tendy: TendyId, above: Subject): Workspace =>
