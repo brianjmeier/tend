@@ -5464,11 +5464,12 @@ export default defineToolkit({
       failing(true)
       const waits = kindOfBody((await rpc(never.home, "tendies.moveHome", never.home.app, { machine: "devbox" })).body)
       const unlinked = refusalOfBody((await rpc(never.home, "settings.writeHere", never.home.app, { id: "machines.linked", path: [], value: {} })).body)
+      const shown = JSON.stringify((await linesOf(never.home)).find((one) => one.id === root)?.state)
       const stoppedNever = await stopped(never.home, false)
       failing(false)
       const after = { held: [await holdsHome(never.home, root), await holdsHome(never.far(), root)], awake: await heardHere(never.home, root, "you stayed"), again: refusalOfBody(await stopped(never.home, false)) }
       await never.stop()
-      expect([waits, unlinked]).toEqual(["queued", ["invalid", "Home is moving to devbox, so it stays linked: stop the move on its row first, then unlink it."]])
+      expect([waits, unlinked, shown]).toEqual(["queued", ["invalid", "Home is moving to devbox, so it stays linked: stop the move on its row first, then unlink it."], JSON.stringify({ kind: "moving", to: "devbox" })])
       expect([stoppedNever, after]).toEqual([{ kind: "done", done: { stopped: "devbox" } }, { held: [[true, false], [false, false]], awake: true, again: ["invalid", "Home is not moving, so there is nothing to stop."] }])
     })
   })
