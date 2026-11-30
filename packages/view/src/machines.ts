@@ -10,7 +10,8 @@ export const buildWords = (runs: BuildId, here: BuildId | null): string => {
   const version = versionOfBuild(runs)
   if (here === null || here === runs) return version
   const ours = versionOfBuild(here)
-  return `${version}, another build than this computer (${ours === version ? `also ${ours}` : ours})`
+  if (ours === version) return `${version}, the same version as this computer but another build`
+  return `${version}, another build than this computer (${ours})`
 }
 
 type NotConnected = Extract<MachineEntry, { readonly kind: "notConnected" }>
