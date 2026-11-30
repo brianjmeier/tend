@@ -105,7 +105,7 @@ import { faultWords, givenOf, type GaveUp, type GivenUp, type Reading as Reading
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing } from "./place"
 
-import { RESTING, saidOf, stepHome, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Mark, type Said, type Stepped } from "./home-rule"
+import { heldOf, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Stepped } from "./home-rule"
 
 export type { HomeRefusal } from "./home-rule"
 
@@ -139,7 +139,7 @@ export type Tendies = {
   root(): TendyId | null
   homeOn(): string | null
   startHome(machine: string, by: Hand): Promise<Answer>
-  homeHere(): HomeHere
+  homes(): Homes
   homeMoving(): HomeMoving | null
   homeStill(tendy: TendyId): string | null
   homeStep(event: HomeEvent, taking: HomeTaking | null, keys: (tendy: TendyId) => readonly PartKey[]): Promise<HomeStepped>
@@ -509,13 +509,23 @@ export type HomeMoving = { readonly tendy: TendyId; readonly mark: "moving" | "c
 
 export type HomeTaking = { readonly sent: Json; readonly parts: ReadonlyMap<PartKey, Json>; readonly placed: () => Promise<void> }
 
-export type HomeStepped = { readonly kind: "stepped"; readonly stepped: Stepped; readonly tendy: TendyId | null } | { readonly kind: "refused"; readonly why: HomeRefusal; readonly said: Said }
+export type HomeStepped = { readonly kind: "stepped"; readonly stepped: Stepped; readonly tendy: TendyId | null } | { readonly kind: "refused"; readonly why: HomeRefusal; readonly reply: About | null }
 
 type KeptMark = { readonly kind: "rests" } | { readonly kind: "moving"; readonly to: string; readonly generation: number; readonly keys: readonly string[] } | { readonly kind: "chooses"; readonly to: string; readonly generation: number; readonly keys: readonly string[] } | { readonly kind: "arriving"; readonly from: string }
 
 type KeptHome = { readonly seen: number; readonly mark: KeptMark }
 
-const keptHomeCodec = struct<KeptHome>({ seen: whole, mark: union<KeptMark>({ rests: {}, moving: { to: text, generation: whole, keys: list(text) }, chooses: { to: text, generation: whole, keys: list(text) }, arriving: { from: text } }) })
+type KeptOne = { readonly home: TendyId; readonly seen: number; readonly mark: KeptMark }
+
+type KeptHomes = { readonly homes: readonly KeptOne[] }
+
+const keptMarkCodec = union<KeptMark>({ rests: {}, moving: { to: text, generation: whole, keys: list(text) }, chooses: { to: text, generation: whole, keys: list(text) }, arriving: { from: text } })
+
+const KEPT_RESTING: KeptMark = { kind: "rests" }
+
+const keptHomeCodec = struct<KeptHome>({ seen: whole, mark: keptMarkCodec })
+
+const keptHomesCodec = struct<KeptHomes>({ homes: list(struct<KeptOne>({ home: TendyId, seen: whole, mark: keptMarkCodec })) })
 
 export const HOME_IN_A_TURN = "Home is in a turn, so it was not moved: wait for the turn to end, or stop it, then move Home."
 
@@ -651,7 +661,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     record !== null && record.kind === "live" && record.turn.kind === "running" && record.machine === machine
 
   const state = (tendy: TendyId): WorkState => {
-    const mark = tendy === hostedRoot ? keptHome().mark : RESTING
+    const mark = tendy === hostedRoot ? heldMark() : RESTING
     if (mark.kind === "moving") return { kind: "moving", to: mark.to }
     if (mark.kind === "chooses") return { kind: "chooses", to: mark.to }
     if (mark.kind === "arriving") return { kind: "moving", to: machine }
@@ -981,35 +991,41 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return done("started", home.id)
   }
 
-  const keptHome = (): KeptHome => {
+  const keptHomes = (): readonly KeptOne[] => {
     const read = writer.doc().part(HOME)
-    const decoded = read === null ? null : decodeWith(keptHomeCodec, read)
-    return decoded?.kind === "decoded" ? decoded.value : { seen: 0, mark: { kind: "rests" } }
+    const each = read === null ? null : decodeWith(keptHomesCodec, read)
+    if (each?.kind === "decoded") return each.value.homes
+    const one = read === null ? null : decodeWith(keptHomeCodec, read)
+    return one?.kind === "decoded" && hostedRoot !== null ? [{ home: hostedRoot, ...one.value }] : []
   }
+
+  const heldMark = (): KeptMark => keptHomes().find((one) => one.home === hostedRoot)?.mark ?? KEPT_RESTING
 
   const hostedHome = (): Live | null => {
     const record = hostedRoot === null ? null : (records.get(hostedRoot) ?? null)
     return record?.kind === "live" ? record : null
   }
 
-  const homeHere = (): HomeHere => {
-    const kept = keptHome()
+  const markFrom = (mark: KeptMark): Mark => (mark.kind === "moving" || mark.kind === "chooses" ? { kind: mark.kind, to: mark.to, generation: mark.generation } : mark)
+
+  const homes = (): Homes => {
     const home = hostedHome()
-    if (home === null) return { kind: "none", seen: kept.seen }
-    const mark: Mark = kept.mark.kind === "moving" || kept.mark.kind === "chooses" ? { kind: kept.mark.kind, to: kept.mark.to, generation: kept.mark.generation } : kept.mark
-    return { kind: "holds", generation: home.generation, seen: Math.max(kept.seen, home.generation), mark }
+    const remembered = Object.fromEntries(keptHomes().filter((one) => one.home !== home?.id).map((one): [string, HomeHere] => [one.home, { kind: "none", seen: one.seen }]))
+    if (home === null) return remembered
+    const kept = keptHomes().find((one) => one.home === home.id) ?? { home: home.id, seen: 0, mark: KEPT_RESTING }
+    return { ...remembered, [home.id]: { kind: "holds", generation: home.generation, seen: Math.max(kept.seen, home.generation), mark: markFrom(kept.mark) } }
   }
 
   const homeMoving = (): HomeMoving | null => {
     const home = hostedHome()
-    const mark = keptHome().mark
+    const mark = heldMark()
     if (home === null || (mark.kind !== "moving" && mark.kind !== "chooses")) return null
     return { tendy: home.id, mark: mark.kind, to: mark.to, generation: mark.generation, keys: mark.keys, record: { ...home, generation: mark.generation } as Json }
   }
 
   const homeStill = (tendy: TendyId): string | null => {
     if (tendy !== hostedRoot) return null
-    const mark = keptHome().mark
+    const mark = heldMark()
     if (mark.kind === "moving") return homeWritesWaitWords(mark.to)
     if (mark.kind === "chooses") return homeChoosesWords(mark.to, machine)
     return mark.kind === "arriving" ? homeArrivingWords(mark.from) : null
@@ -1020,33 +1036,42 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return (was.kind === "moving" || was.kind === "chooses") && was.generation === mark.generation ? { ...mark, keys: was.keys } : { ...mark, keys: [...keys()] }
   }
 
-  const tookHome = async (home: Live, taking: HomeTaking, after: Extract<HomeHere, { readonly kind: "holds" }>, from: string, keys: () => readonly PartKey[]): Promise<TendyId> => {
+  const keptOf = (after: Homes, was: readonly KeptOne[], keys: () => readonly PartKey[]): KeptHomes => ({
+    homes: Object.keys(after).map((home): KeptOne => {
+      const here = after[home]!
+      const before = was.find((one) => one.home === home)?.mark ?? KEPT_RESTING
+      return { home: home as TendyId, seen: here.seen, mark: here.kind === "holds" ? markKept(here.mark, before, keys) : KEPT_RESTING }
+    }),
+  })
+
+  const tookHome = async (home: Live, taking: HomeTaking, after: Homes, was: readonly KeptOne[], keys: () => readonly PartKey[]): Promise<TendyId> => {
     const gone = hostedRoot === home.id ? keys().filter((key) => !taking.parts.has(key)) : []
+    const held = after[home.id]
     await taking.placed()
-    const taken: Live = { ...home, machine, generation: after.generation, conversation: null, routes: null, worktree: null, turn: restingNow(), interrupted: false }
+    const taken: Live = { ...home, machine, generation: held?.kind === "holds" ? held.generation : home.generation, conversation: null, routes: null, worktree: null, turn: restingNow(), interrupted: false }
     const ids = [...order.filter((id) => id !== home.id), home.id]
-    const kept: KeptHome = { seen: after.seen, mark: { kind: "arriving", from } }
-    await own.commit(() => new Map<PartKey, Json | null>([...gone.map((key) => [key, null] as const), ...taking.parts, [INDEX, { ids }], [keyOf(home.id), taken], [movedKey(home.id), true], [HOME, kept]]))
+    await own.commit(() => new Map<PartKey, Json | null>([...gone.map((key) => [key, null] as const), ...taking.parts, [INDEX, { ids }], [keyOf(home.id), taken], [movedKey(home.id), true], [HOME, keptOf(after, was, keys)]]))
     records.set(home.id, taken)
     order.splice(0, order.length, ...ids)
     hostedRoot = home.id
     return home.id
   }
 
-  const droppedHome = async (entry: Live, seen: number, was: KeptMark, keys: () => readonly PartKey[]): Promise<void> => {
-    const parts = was.kind === "moving" || was.kind === "chooses" ? was.keys.flatMap((key) => keyIn(key)) : keys()
-    const kept: KeptHome = { seen, mark: { kind: "rests" } }
-    await own.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== entry.id) }], [keyOf(entry.id), null], ...parts.map((part) => [part, null] as const), [HOME, kept]]))
+  const droppedHome = async (entry: Live, after: Homes, was: readonly KeptOne[], keys: () => readonly PartKey[]): Promise<void> => {
+    const mark = was.find((one) => one.home === entry.id)?.mark ?? KEPT_RESTING
+    const parts = mark.kind === "moving" || mark.kind === "chooses" ? mark.keys.flatMap((key) => keyIn(key)) : keys()
+    await own.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== entry.id) }], [keyOf(entry.id), null], ...parts.map((part) => [part, null] as const), [HOME, keptOf(after, was, keys)]]))
     records.delete(entry.id)
     order.splice(order.indexOf(entry.id), 1)
     hostedRoot = null
   }
 
-  const keptAfter = async (after: HomeHere, was: KeptHome, keys: () => readonly PartKey[]): Promise<boolean> => {
+  const keptAfter = async (after: Homes, was: readonly KeptOne[], keys: () => readonly PartKey[]): Promise<boolean> => {
     const home = hostedHome()
-    const kept: KeptHome = after.kind === "holds" ? { seen: after.seen, mark: markKept(after.mark, was.mark, keys) } : { seen: after.seen, mark: { kind: "rests" } }
-    const raised = home !== null && after.kind === "holds" && after.generation !== home.generation ? { ...home, generation: after.generation } : null
-    if (raised === null && JSON.stringify(kept) === JSON.stringify(was)) return false
+    const kept = keptOf(after, was, keys)
+    const held = home === null ? null : (after[home.id] ?? null)
+    const raised = home !== null && held?.kind === "holds" && held.generation !== home.generation ? { ...home, generation: held.generation } : null
+    if (raised === null && JSON.stringify(kept) === JSON.stringify(writer.doc().part(HOME))) return false
     await own.commit(() => new Map<PartKey, Json | null>([[HOME, kept], ...(raised === null ? [] : [[keyOf(raised.id), raised] as const])]))
     if (raised !== null) records.set(raised.id, raised)
     return true
@@ -1073,21 +1098,20 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const homeStep = async (event: HomeEvent, taking: HomeTaking | null, keysOf: (tendy: TendyId) => readonly PartKey[]): Promise<HomeStepped> => {
     const keys = (): readonly PartKey[] => (hostedRoot === null ? [] : keysOf(hostedRoot))
     const decided = await inTurn(async (): Promise<HomeStepped | { readonly kind: "left"; readonly stepped: Stepped; readonly left: Live } | { readonly kind: "kept"; readonly stepped: Stepped; readonly tendy: TendyId | null; readonly changed: boolean }> => {
-      const before = homeHere()
       const home = hostedHome()
-      const stepped = stepHome(before, event, { held: home?.id ?? null, turn: home !== null && (turnRuns(home.id) || state(home.id).kind === "held"), carried: carriedOf(taking) })
-      if (stepped.told === "turn" || stepped.told === "another" || stepped.told === "unread") return { kind: "refused", why: stepped.told, said: stepped.reply ?? saidOf(before) }
-      const was = keptHome()
+      const stepped = stepHome(homes(), event, { turn: home !== null && (turnRuns(home.id) || state(home.id).kind === "held"), carried: carriedOf(taking) })
+      if (stepped.told === "turn" || stepped.told === "another" || stepped.told === "unread") return { kind: "refused", why: stepped.told, reply: stepped.reply }
+      const was = keptHomes()
       const sent = taking === null ? null : sentLive(taking)
-      if (stepped.effect === "took" && sent !== null && taking !== null && stepped.here.kind === "holds" && event.kind === "received") {
-        const tendy = await tookHome(sent, taking, stepped.here, event.from, keys)
+      if (stepped.effect === "took" && sent !== null && taking !== null && sent.id === stepped.home) {
+        const tendy = await tookHome(sent, taking, stepped.homes, was, keys)
         return { kind: "stepped", stepped, tendy }
       }
-      if (stepped.effect === "dropped" && home !== null) {
-        await droppedHome(home, stepped.here.seen, was.mark, keys)
+      if (stepped.effect === "dropped" && home !== null && home.id === stepped.home) {
+        await droppedHome(home, stepped.homes, was, keys)
         return { kind: "left", stepped, left: home }
       }
-      const changed = await keptAfter(stepped.here, was, keys)
+      const changed = await keptAfter(stepped.homes, was, keys)
       return { kind: "kept", stepped, tendy: hostedRoot, changed }
     })
     if (decided.kind === "refused") return decided
@@ -1221,7 +1245,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (change !== undefined) await change
     const entry = live(tendy)
     if (!isLive(entry)) return { kind: "asleep", why: entry.refusal.why }
-    const mark = entry.id === hostedRoot ? keptHome().mark : RESTING
+    const mark = entry.id === hostedRoot ? heldMark() : RESTING
     if (mark.kind === "moving") return { kind: "asleep", why: homeMovingWords(mark.to) }
     if (mark.kind === "chooses") return { kind: "asleep", why: homeChoosesWords(mark.to, machine) }
     if (mark.kind === "arriving") return { kind: "asleep", why: homeArrivingWords(mark.from) }
@@ -2185,7 +2209,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     root,
     homeOn,
     startHome,
-    homeHere,
+    homes,
     homeMoving,
     homeStill,
     homeStep,

@@ -410,12 +410,51 @@ const PLANT = `(?:${PLANT_NAMES.join("|")})`
 const upcoming = (fake: FakeWorld): TendyId => TendyId.spelled(`t-id-${Number(fake.world.ids.mint().slice("id-".length)) + 1}`)
 
 describe("Home's step on the roster", () => {
+  const POD_HOME = TendyId.spelled("t-pods-own-home")
+
+  test("after its Home moved to devbox, a hello about pod's own Home changes nothing here and is answered none held, nothing seen, and devbox is still answered from what this machine remembers of the Home it let go", async () => {
+    const b = await bench(fakeWorld(FAKE_START), OPEN)
+    const home = b.roster.root()!
+    await b.roster.homeStep({ kind: "press", to: "devbox" }, null, () => [])
+    await b.roster.homeStep({ kind: "answered", to: "devbox", asking: "move", message: { kind: "take", home, generation: 1 }, reply: { home, said: { kind: "holds", generation: 1 } } }, null, () => [])
+    const fromPod = await b.roster.homeStep({ kind: "received", from: "pod", message: { kind: "hello", home: POD_HOME, said: { kind: "holds", generation: 5 } } }, null, () => [])
+    const fromDevbox = await b.roster.homeStep({ kind: "received", from: "devbox", message: { kind: "hello", home, said: { kind: "holds", generation: 1 } } }, null, () => [])
+    const homes = b.roster.homes()
+    await b.stop()
+    expect([fromPod.kind === "stepped" ? fromPod.stepped.reply : null, fromDevbox.kind === "stepped" ? fromDevbox.stepped.reply : null, homes]).toEqual([
+      { home: POD_HOME, said: { kind: "none", seen: 0 } },
+      { home, said: { kind: "none", seen: 1 } },
+      { [home]: { kind: "none", seen: 1 } },
+    ])
+  })
+
+  test("a machine that holds Home drops nothing on an answer about another Home, however high, and still holds its own", async () => {
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, machine: "devbox" as MachineId })
+    const home = b.roster.root()!
+    const stepped = await b.roster.homeStep({ kind: "answered", to: "local", asking: "follow", message: { kind: "hello", home, said: { kind: "holds", generation: 0 } }, reply: { home: POD_HOME, said: { kind: "none", seen: 5 } } }, null, () => [])
+    const root = b.roster.root()
+    await b.stop()
+    expect([stepped.kind === "stepped" ? stepped.stepped.effect : null, root]).toEqual(["none", home])
+  })
+
+  test("what a machine remembered of Home before it was kept per Home reads as the Home it holds, and on a machine that holds none it reads as nothing remembered", async () => {
+    const held = await bench(fakeWorld(FAKE_START), OPEN)
+    const none = await rootless(fakeWorld(FAKE_START), OPEN)
+    const old = { seen: 3, mark: { kind: "rests" } }
+    for (const one of [held, none]) await one.writer.commit(() => new Map([[partKey(["roster", "home"]), old]]))
+    const read = [held.roster.homes(), none.roster.homes()]
+    const home = held.roster.root()!
+    await held.stop()
+    await none.stop()
+    expect(read).toEqual([{ [home]: { kind: "holds", generation: 0, seen: 3, mark: { kind: "rests" } } }, {}])
+  })
+
   test("a take that says it took Home with no payload is refused as unread: nothing is written, and its answer says no generation is held here, so the sender drops nothing", async () => {
     const b = await rootless(fakeWorld(FAKE_START), OPEN)
     const stepped = await b.roster.homeStep({ kind: "received", from: "devbox", message: { kind: "take", home: TendyId.spelled("t-home"), generation: 1 } }, null, () => [])
     const kept = b.writer.doc().part(partKey(["roster", "home"]))
     await b.stop()
-    expect<readonly unknown[]>([stepped, kept, b.roster.root()]).toEqual([{ kind: "refused", why: "unread", said: { kind: "none", seen: 0 } }, null, null])
+    expect<readonly unknown[]>([stepped, kept, b.roster.root()]).toEqual([{ kind: "refused", why: "unread", reply: { home: "t-home", said: { kind: "none", seen: 0 } } }, null, null])
   })
 
   test("a step about a Home that is not the one held here is refused as another, and its answer speaks of none held, never of the generation of the Home this machine runs", async () => {
@@ -424,9 +463,9 @@ describe("Home's step on the roster", () => {
     await b.roster.homeStep({ kind: "press", to: "devbox" }, null, keys)
     await b.roster.homeStep({ kind: "keep" }, null, keys)
     const stepped = await b.roster.homeStep({ kind: "received", from: "devbox", message: { kind: "take", home: TendyId.spelled("t-other"), generation: 1 } }, null, keys)
-    const held = b.roster.homeHere()
+    const held = b.roster.homes()[b.roster.root()!]
     await b.stop()
-    expect<readonly unknown[]>([stepped, held.kind === "holds" ? held.generation : null]).toEqual([{ kind: "refused", why: "another", said: { kind: "none", seen: 0 } }, 2])
+    expect<readonly unknown[]>([stepped, held?.kind === "holds" ? held.generation : null]).toEqual([{ kind: "refused", why: "another", reply: { home: "t-other", said: { kind: "none", seen: 0 } } }, 2])
   })
 })
 
@@ -932,7 +971,7 @@ describe("what a Tendy was handed is kept with it", () => {
     await b.roster.hand(home, { toolkit: crew.id, part: PartName.spelled("work"), by: home })
     await b.roster.homeStep({ kind: "press", to: "devbox" }, null, moveKeys(b))
     const refused = await writesWhileMoving(b, home)
-    await b.roster.homeStep({ kind: "answered", to: "devbox", asking: "move", message: { kind: "take", home, generation: 1 }, reply: { kind: "holds", generation: 1 } }, null, moveKeys(b))
+    await b.roster.homeStep({ kind: "answered", to: "devbox", asking: "move", message: { kind: "take", home, generation: 1 }, reply: { home, said: { kind: "holds", generation: 1 } } }, null, moveKeys(b))
     const left = homeKeysOf(b, home)
     await b.stop()
     expect(refused).toEqual(Array.from({ length: 4 }, () => "Home is moving to devbox, so nothing is written to it here until it has arrived or the move is stopped: try again then."))
@@ -946,9 +985,9 @@ describe("what a Tendy was handed is kept with it", () => {
     const before = homeKeysOf(b, home)
     await b.roster.homeStep({ kind: "press", to: "devbox" }, null, moveKeys(b))
     const refused = await writesWhileMoving(b, home)
-    await b.roster.homeStep({ kind: "answered", to: "devbox", asking: "stop", message: { kind: "stop", home, generation: 1 }, reply: { kind: "none", seen: 1 } }, null, moveKeys(b))
+    await b.roster.homeStep({ kind: "answered", to: "devbox", asking: "stop", message: { kind: "stop", home, generation: 1 }, reply: { home, said: { kind: "none", seen: 1 } } }, null, moveKeys(b))
     const after = homeKeysOf(b, home)
-    const rests = b.roster.homeHere()
+    const rests = b.roster.homes()[home]!
     await b.stop()
     expect(refused).toEqual(Array.from({ length: 4 }, () => "Home is moving to devbox, so nothing is written to it here until it has arrived or the move is stopped: try again then."))
     expect([after, rests.kind === "holds" ? rests.mark.kind : "none"]).toEqual([before, "rests"])

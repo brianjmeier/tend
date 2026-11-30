@@ -7,7 +7,7 @@ import { startingWords, unservedWords } from "../machines/far"
 import type { Report } from "../scope/task"
 import { HOME_PART, type SecretGiven } from "../settings/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
-import { NONE_HELD, type HomeEvent, type Message, type Outgoing, type Said, type Told } from "./home-rule"
+import { NONE_HELD, type About, type HomeEvent, type Message, type Outgoing, type Said, type Told } from "./home-rule"
 import { HOME_IN_A_TURN, homeAlreadyMovingWords, homeChoosesWords, homeThereWords, type HomeMoving, type HomeRefusal, type HomeTaking, type Tendies } from "./index"
 
 export const FAR_HOME = "tendies.takeHome"
@@ -38,6 +38,8 @@ type CallBack = { readonly from: string; readonly message: Message }
 
 const saidCodec = union<Said>({ holds: { generation: whole }, none: { seen: whole } })
 
+const aboutCodec = struct<About>({ home: TendyId, said: saidCodec })
+
 const messageCodec = union<Message>({ take: { home: TendyId, generation: whole }, stop: { home: TendyId, generation: whole }, hello: { home: TendyId, said: saidCodec } })
 
 const callBackCodec = struct<CallBack>({ from: text, message: messageCodec })
@@ -48,7 +50,7 @@ type SentFile = { readonly path: string; readonly bytes: string }
 
 type Sent = { readonly record: Json; readonly from: string; readonly generation: number; readonly parts: readonly SentPart[]; readonly files: readonly SentFile[]; readonly secrets: readonly SecretGiven[] }
 
-type Took = { readonly kind: "taken"; readonly said: Said; readonly missing: readonly string[] } | { readonly kind: "refused"; readonly said: Said; readonly why: TakeRefusal }
+type Took = { readonly kind: "taken"; readonly about: About; readonly missing: readonly string[] } | { readonly kind: "refused"; readonly about: About; readonly why: TakeRefusal }
 
 const sentCodec = struct<Sent>({
   record: json,
@@ -59,7 +61,7 @@ const sentCodec = struct<Sent>({
   secrets: list(struct<SecretGiven>({ id: SettingId, label: text })),
 })
 
-const tookCodec = union<Took>({ taken: { said: saidCodec, missing: list(text) }, refused: { said: saidCodec, why: words<TakeRefusal>(["another", "unread", "turn", "behind"]) } })
+const tookCodec = union<Took>({ taken: { about: aboutCodec, missing: list(text) }, refused: { about: aboutCodec, why: words<TakeRefusal>(["another", "unread", "turn", "behind"]) } })
 
 export type HomeMoveOptions = {
   readonly machine: MachineId
@@ -90,7 +92,7 @@ type Ran = { readonly told: Told; readonly why: string | null; readonly missing:
 type Refusing = { readonly told: "refused"; readonly why: HomeRefusal }
 
 type Heard =
-  | { readonly kind: "answered"; readonly reply: Said; readonly why: string | null; readonly missing: readonly string[] }
+  | { readonly kind: "answered"; readonly reply: About; readonly why: string | null; readonly missing: readonly string[] }
   | { readonly kind: "refused"; readonly why: string }
   | { readonly kind: "silent" }
   | { readonly kind: "unsent"; readonly why: string | null }
@@ -219,8 +221,8 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
       return { kind: "refused", why: homeUntakenWords(to) }
     }
     const took = read.value
-    if (took.kind === "taken") return { kind: "answered", reply: took.said, why: null, missing: took.missing }
-    return { kind: "answered", reply: took.said, why: homeRefusedThereWords(to, took.why), missing: [] }
+    if (took.kind === "taken") return { kind: "answered", reply: took.about, why: null, missing: took.missing }
+    return { kind: "answered", reply: took.about, why: homeRefusedThereWords(to, took.why), missing: [] }
   }
 
   const sentTake = async (link: Link, to: string, generation: number, signal: AbortSignal): Promise<Heard> => {
@@ -241,11 +243,11 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
   const sentBack = async (link: Link, send: Outgoing, signal: AbortSignal): Promise<Heard> => {
     const input: CallBack = { from: machine, message: send.message }
     const heard = await asked(link, FAR_HOME_BACK, input as unknown as Json, ASK_DEADLINE_MS, signal)
-    if (heard.kind === "refused" && unservedBy(FAR_HOME_BACK, heard.why)) return send.message.kind === "stop" ? { kind: "answered", reply: { kind: "none", seen: send.message.generation }, why: null, missing: [] } : heard
+    if (heard.kind === "refused" && unservedBy(FAR_HOME_BACK, heard.why)) return send.message.kind === "stop" ? { kind: "answered", reply: { home: send.message.home, said: { kind: "none", seen: send.message.generation } }, why: null, missing: [] } : heard
     const told = send.asking !== "follow"
     if (heard.kind === "refused" && told) report(`asking ${placeWordsOf(send.to)} where Home stands`, new Error(heard.why))
     if (heard.kind !== "value") return heard
-    const read = decodeWith(saidCodec, heard.value)
+    const read = decodeWith(aboutCodec, heard.value)
     if (read.kind === "decoded") return { kind: "answered", reply: read.value, why: null, missing: [] }
     if (told) report(`reading what ${placeWordsOf(send.to)} answered about Home`, new Error(read.why))
     return { kind: "refused", why: read.why }
@@ -270,7 +272,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     if (heard.kind === "unsent") return heard.why === null ? NOTHING : { told: "waits", why: heard.why, missing: [] }
     if (heard.kind === "silent") return ranOf(await run({ kind: "silent", ...base }, null, signal))
     if (heard.kind === "refused") return { ...ranOf(await run({ kind: "refused", ...base }, null, signal)), why: heard.why }
-    if (heard.reply.kind === "holds") await options.listed(send.to as MachineId, signal)
+    if (heard.reply.said.kind === "holds") await options.listed(send.to as MachineId, signal)
     const ran = ranOf(await run({ kind: "answered", ...base, reply: heard.reply }, null, signal))
     if (ran.told === "ended") return { ...ran, why: heard.why ?? homeStoppedThereWords(send.to) }
     return { ...ran, missing: heard.missing }
@@ -334,9 +336,8 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     if (read.kind === "refused") throw new Error(`what was sent does not read: ${read.why}`)
     const { from, message } = read.value
     const result = await roster.homeStep({ kind: "received", from, message }, null, keysOf)
-    if (result.kind === "refused") return result.said as unknown as Json
-    if (result.stepped.effect === "dropped" && result.tendy !== null) options.asks()?.gave(result.tendy)
-    return result.stepped.reply as unknown as Json
+    if (result.kind === "stepped" && result.stepped.effect === "dropped" && result.tendy !== null) options.asks()?.gave(result.tendy)
+    return (result.kind === "refused" ? result.reply : result.stepped.reply) ?? { home: message.home, said: NONE_HELD }
   }
 
   const follow = async (connected: (heard: () => void, signal: AbortSignal) => void, signal: AbortSignal): Promise<void> => {
@@ -382,21 +383,22 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
 
   const taking = async (input: Json): Promise<Took> => {
     const read = decodeWith(sentCodec, input)
-    if (read.kind === "refused") return { kind: "refused", said: NONE_HELD, why: "unread" }
+    if (read.kind === "refused") throw new Error(`what was sent does not read: ${read.why}`)
     const sent = read.value
     const named = decodeWith(TendyId, isRecord(sent.record) ? sent.record.id : null)
-    if (named.kind === "refused" || sent.files.some((file) => climbs(file.path))) return { kind: "refused", said: NONE_HELD, why: "unread" }
+    if (named.kind === "refused") throw new Error(`what was sent names no Home: ${named.why}`)
     const tendy = named.value
+    const nothing: About = { home: tendy, said: NONE_HELD }
     const parts = partsOf(tendy, sent.parts)
-    if (parts === null) return { kind: "refused", said: NONE_HELD, why: "unread" }
+    if (parts === null || sent.files.some((file) => climbs(file.path))) return { kind: "refused", about: nothing, why: "unread" }
     const event: HomeEvent = { kind: "received", from: sent.from, message: { kind: "take", home: tendy, generation: sent.generation } }
     const result = await roster.homeStep(event, { sent: sent.record, parts, placed: placed(tendy, sent.files) }, keysOf)
-    if (result.kind === "refused") return { kind: "refused", said: result.said, why: result.why }
-    const said = result.stepped.reply ?? NONE_HELD
-    if (result.stepped.effect !== "took") return { kind: "refused", said, why: "behind" }
+    if (result.kind === "refused") return { kind: "refused", about: result.reply ?? nothing, why: result.why }
+    const about = result.stepped.reply ?? nothing
+    if (result.stepped.effect !== "took") return { kind: "refused", about, why: "behind" }
     options.asks()?.took(tendy)
     const given = new Set<string>(options.secrets().map((one) => one.id))
-    return { kind: "taken", said, missing: sent.secrets.filter((one) => !given.has(one.id)).map((one) => one.label) }
+    return { kind: "taken", about, missing: sent.secrets.filter((one) => !given.has(one.id)).map((one) => one.label) }
   }
 
   const take = async (input: Json): Promise<Json> => (await taking(input)) as unknown as Json

@@ -5185,8 +5185,8 @@ export default defineToolkit({
     life.abort()
     await pair.stopFar()
     expect([climbing, foreign]).toEqual([
-      { kind: "answered", value: { kind: "refused", said: { kind: "none", seen: 0 }, why: "unread" } },
-      { kind: "answered", value: { kind: "refused", said: { kind: "none", seen: 0 }, why: "unread" } },
+      { kind: "answered", value: { kind: "refused", about: { home: root, said: { kind: "none", seen: 0 } }, why: "unread" } },
+      { kind: "answered", value: { kind: "refused", about: { home: root, said: { kind: "none", seen: 0 } }, why: "unread" } },
     ])
     expect([roots, existsSync(join(daemon.under, "climbed.txt")), existsSync(join(daemon.under, "conversations", root))]).toEqual([[[root, "local"]], false, false])
   })
@@ -5194,7 +5194,8 @@ export default defineToolkit({
   const holdsHome = async (daemon: Daemon, root: TendyId): Promise<readonly boolean[]> => {
     const parts = await partsOf(daemon)
     const kept = parts.includes("roster/home") ? await partValue(daemon, "roster/home") : null
-    return [parts.includes(`roster/tendies/${root}`), isRecord(kept) && isRecord(kept.mark) && kept.mark.kind === "moving"]
+    const mine = isRecord(kept) && Array.isArray(kept.homes) ? kept.homes.find((one) => isRecord(one) && one.home === root) : null
+    return [parts.includes(`roster/tendies/${root}`), isRecord(mine) && isRecord(mine.mark) && mine.mark.kind === "moving"]
   }
 
   const homeOnly = (pair: Severable, home: Daemon, machine: string): Promise<readonly (readonly (readonly [TendyId, string])[])[]> =>
