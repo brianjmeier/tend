@@ -1,5 +1,5 @@
 ID: AFTER-37
-Status: ready-for-agent
+Status: in-review
 Type: feature
 Created: 2026-11-28
 Project: upkeep
@@ -20,3 +20,4 @@ Spec: [After the first install](../spec.md)
 2026-11-28: a build for a real phone: "Not yet" (FD-R129). Slice 1 (words pages) can be built; slice 2 (scripted pages) waits for a real phone.
 2026-11-29: slice 1 built (FD-R176): words pages cross to the phone through one new call the phone may make (`boards.phonePage`) and draw in the desktop's own frame, so no script runs, nothing loads from the network and a link opens only through the phone's opener. A scripted page's place says "This page is drawn on the computer only: it runs a script, and scripts do not run on this phone." Its head still names it by its region or by its id spelled as a name, not by the title the computer shows (AFTER-77). The proof that nothing in a words page runs is on the Mac's web view; the phone's own web view and the simulator are not looked at yet. Slice 2 waits for a real phone. On `brian/next-line`, not on main and in no install.
 2026-11-30: on main (65488b8928) with the second line, joined onto the night's other lanes: whole suite green, the seal bed green with its 29 layout rules, and looked at in a browser at the Mac's size and at 380 px (Home, the Start sheet, a started Tendy with a real ask, the bubble). In the next install.
+2026-11-30: status set to match: its commits are on main with the second line.

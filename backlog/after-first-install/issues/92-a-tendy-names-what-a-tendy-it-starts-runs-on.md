@@ -1,0 +1,18 @@
+ID: AFTER-92
+Status: todo
+Type: feature
+Created: 2026-11-30
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# A Tendy names the program, model and effort of a Tendy it starts
+
+**Why**: He wants agents to know "how to spawn a sbuagent with a specific model, effort and program" and that "price and model efficiency matters". On main no start tool takes a program, a model or an effort (`toolkits/garden/index.ts:42-68`), no tool lists the programs and models a garden offers, and a Tendy cannot read what it runs on itself. Only the person can choose, in the Start sheet or on a fallback map.
+
+**What**: `garden.start`, `garden.startOnce` and `garden.fork` take what the new Tendy runs on: the garden's own choice, or a program, model and effort named, as the Start sheet does for the person. A read tool lists what this garden offers, with what each costs where Tend knows it. `garden.about` with `you` says what the caller runs on. The start's description says to take the cheapest that can do the work. His own routing rules stay in his folder.
+
+**How it is proved**: Tests at the garden toolkit: a start with a named route runs on it; a route the garden does not offer is refused with what it offers. A real start from Home on Claude Code with a named model.
+
+**Ref**: `aware-MAP-REPORT.md` sections 8 and 9. AFTER-91.
+
+## Comments

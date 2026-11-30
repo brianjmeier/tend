@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: filed from two one-off failures seen by other lanes; started on `brian/night-sealbed` from main.
+2026-11-30: built on `brian/night-sealbed`, tests only: the bed times each step, names the step running when its watchdog fires, and ends each run with every step's time; the `kept` check waits on what WebKit's storage holds. The 45-second failure did not come back in 64 passes (slowest page 36.2 s, usual 19 to 26 s); the one lead is the kit's samples step, once 11.8 s. To main after a seal run on tonight's main.
