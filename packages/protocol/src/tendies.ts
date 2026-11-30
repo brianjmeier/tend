@@ -82,12 +82,15 @@ export const NAME_AT_MOST = 64
 
 export const tidiedName = (name: string): string => name.trim().replace(/\s+/g, " ")
 
+const KIND_WORD = "Tendy"
+
 export type NameHolder = { readonly name: string; readonly ended: boolean }
 
 export const nameRefusal = (name: string, goesBy: string, holder: NameHolder | null): string | null => {
   if (name === "") return `A name cannot be empty: type the name ${goesBy} should go by.`
   const length = [...name].length
   if (length > NAME_AT_MOST) return `A name is at most ${NAME_AT_MOST} characters, and this one has ${length}: type a shorter one.`
+  if (name.toLowerCase() === KIND_WORD.toLowerCase()) return `${name} is the word for what every Tendy is, not a name: type the name ${goesBy} should go by.`
   if (holder === null) return null
   return `${name} is taken by ${holder.name}${holder.ended ? ", which has ended" : ""}: type a name no other Tendy here goes by.`
 }
