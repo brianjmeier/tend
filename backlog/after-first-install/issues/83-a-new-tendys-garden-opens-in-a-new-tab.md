@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-29: ruled with the ask tool and started on `brian/night-nav19` from main.
+2026-11-29: the fix round is done and rebased onto main. A second round is running for ⌃ chords on a Mac (FD-R198).
