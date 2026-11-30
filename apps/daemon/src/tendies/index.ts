@@ -494,7 +494,7 @@ const keptAnew = async (writer: Writer, records: readonly Kept[]): Promise<reado
   return records.map((record) => byId.get(record.id) ?? record)
 }
 
-export const homeRunsWords = (machine: string): string => `Home already runs on ${machine}. Moving it to another machine is not built.`
+export const homeRunsWords = (machine: string): string => `Home already runs on ${machine}. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines.`
 
 export type HomeHanding = { readonly tendy: TendyId; readonly to: string }
 
