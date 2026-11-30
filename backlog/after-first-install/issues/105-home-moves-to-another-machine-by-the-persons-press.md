@@ -1,5 +1,5 @@
 ID: AFTER-105
-Status: doing
+Status: done
 Type: improvement
 Created: 2026-11-30
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 - 30 Nov: third round built (the generation rule) and read by a third reviewer: sound between two machines, six findings, the worst needs a third linked machine. Fourth round running (FD-R281); nothing on main yet.
 - 30 Nov: fourth round built and read by a fourth reviewer: sound to press between his two machines; one fault before it lands (what is seen is kept per machine, not per Home). Fifth round running (FD-R285); nothing on main yet.
+- 30 Nov, 16:30: fifth review (sound to press, one fix before landing) and a sixth round: a Stop that arrives before its take is remembered; a Leave never ends on words that contradict "took Home"; the notice says nothing the row says; the listing gap after the drop is closed (FD-R288, FD-R290). On main at `3b5d74c76f`, whole suite green, seal included. What is left is his one press between his two machines, both on this build.
