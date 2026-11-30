@@ -2663,6 +2663,7 @@ type Severable = Pair & {
   cut(): Promise<void>
   mend(): void
   stall(): void
+  older(on: boolean): void
   holdListings(): void
   letListingsGo(): void
   restartHome(): Promise<Daemon>
@@ -2714,6 +2715,26 @@ const listingHeldIn = (channel: Channel, holding: ListingsHeld): Channel => {
   return { incoming, outgoing: channel.outgoing }
 }
 
+const OLDER_TAKE = `${FAR_HOME}Unknown`
+
+const olderIn = (channel: Channel, older: () => boolean): Channel => {
+  const decoder = new TextDecoder()
+  const encoder = new TextEncoder()
+  let partial = ""
+  const incoming = channel.incoming.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform: (bytes, onward) => {
+        partial += decoder.decode(bytes, { stream: true })
+        const lines = partial.split("\n")
+        partial = lines.pop() ?? ""
+        for (const line of lines) onward.enqueue(encoder.encode(`${older() ? line.replaceAll(`serves no ${OLDER_TAKE} `, `serves no ${FAR_HOME} `) : line}\n`))
+      },
+    }),
+  )
+  const send = (bytes: Uint8Array) => channel.outgoing.send(older() ? encoder.encode(new TextDecoder().decode(bytes).replaceAll(`"procedure":"${FAR_HOME}"`, `"procedure":"${OLDER_TAKE}"`)) : bytes)
+  return { incoming, outgoing: { send, close: () => channel.outgoing.close() } }
+}
+
 const linkedPairOn = async (code: string, build: (under: string) => Build, repoOf: RepoOf, safety: Safety, homeOn: HomeOn): Promise<Severable> => {
   const homeUnder = await scratch()
   const reports: string[] = []
@@ -2722,6 +2743,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
   let farDaemon: Daemon | null = null
   let severed = false
   let stalled = false
+  let older = false
   const holding = listingsHeld()
   const clock = leapingClock()
   const lanes = new Set<Channel>()
@@ -2733,7 +2755,7 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
       const opened = await socketPipe(installUnder(farUnder).linkSocket).open(machine, lane, signal)
       if (opened.kind !== "opened") return opened
       lanes.add(opened.channel)
-      return { kind: "opened", channel: listingHeldIn(heardUnlessStalled(opened.channel), holding) }
+      return { kind: "opened", channel: olderIn(listingHeldIn(heardUnlessStalled(opened.channel), holding), () => older) }
     },
     run: async (_machine, script) => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
@@ -2789,6 +2811,9 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
     },
     stall: () => {
       stalled = true
+    },
+    older: (on) => {
+      older = on
     },
     holdListings: () => {
       holding.held = true
@@ -5257,6 +5282,52 @@ export default defineToolkit({
     const there = personWords(await rowsOf(far, root))
     await pair.stop()
     expect([roots, after, there]).toEqual([[[[root, "devbox"]], [[root, "devbox"]]], [[false, false], [true, false]], words])
+  })
+
+  const DISK_FULL = "the disk on devbox is full"
+
+  const writesFailing = (failing: () => boolean) => (world: World, machine: ThisMachine): World => {
+    if (machine.kind !== "linked") return world
+    const writePrivate = async (path: string, bytes: Uint8Array): Promise<void> => {
+      if (failing() && path.includes("/conversations/")) throw new Error(DISK_FULL)
+      return world.files.writePrivate(path, bytes)
+    }
+    return { ...world, files: { ...world.files, writePrivate } }
+  }
+
+  const heardHere = async (daemon: Daemon, root: TendyId, words: string): Promise<boolean> => {
+    const said = await rpc(daemon, "tendies.say", daemon.app, { tendy: root, words, id: sayOf(words), goes: "now", files: [] })
+    if (kindOfBody(said.body) !== "done") return false
+    await until(async () => daemon.program.deliveries().map((one) => one.text).join("\n"), (texts) => texts.includes(words))
+    return true
+  }
+
+  test("an answer that is not taken ends the move: devbox on an older Tend that serves no move, and devbox failing to write what it was sent, each end it in whole words; Home stays on the first machine awake, no move waits, and devbox holds no Home", async () => {
+    let failing = false
+    shaping.world = writesFailing(() => failing)
+    try {
+      const pair = await rootPair()
+      const root = await homeOf(pair.home)
+      await rootSpoken(pair, root)
+      await homeIdle(pair.home, root)
+      pair.older(true)
+      const older = refusalOfBody((await rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" })).body)
+      pair.older(false)
+      const afterOlder = [await holdsHome(pair.home, root), await holdsHome(pair.far(), root)]
+      failing = true
+      const unwritten = refusalOfBody((await rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" })).body)
+      failing = false
+      const afterUnwritten = [await holdsHome(pair.home, root), await holdsHome(pair.far(), root)]
+      const awake = await heardHere(pair.home, root, "still here, Home?")
+      const roots = await rootsOn(pair.home)
+      await pair.stop()
+      expect(older).toEqual(["invalid", "Home stays where it runs: devbox runs an older Tend that cannot take Home, so update Tend on devbox first, then move Home again."])
+      expect([unwritten[0], unwritten[1].startsWith("Home stays where it runs: devbox could not take it, so nothing was moved: "), unwritten[1].includes(DISK_FULL)]).toEqual(["invalid", true, true])
+      expect([afterOlder, afterUnwritten]).toEqual([[[true, false], [false, false]], [[true, false], [false, false]]])
+      expect([awake, roots]).toEqual([true, [[root, "local"]]])
+    } finally {
+      shaping.world = (world) => world
+    }
   })
 
   test("after the first machine dropped Home, both daemons stopped and started again hold one Home, on devbox, with its settings and its conversation's text", async () => {
