@@ -72,7 +72,7 @@ import { dataOf, useDaemon } from "./use-daemon"
 import { useNow } from "./use-now"
 import { usePaletteHistory } from "./palette/use-palette-history"
 import { useArchivedWhileOpen } from "./archive/use-archived-while-open"
-import { besideFocused, closedIn, focusedAt, focusedLeaf, HOME, leaves as panesOf, openedNext, split, tabKey, tabsOf, tabStepped, walked, type PaneId } from "./shell/layout"
+import { besideFocused, closedIn, focusedAt, focusedLeaf, HOME, leaves as panesOf, split, tabKey, tabsOf, tabStepped, walked, type PaneId } from "./shell/layout"
 import { GardenShell, NARROW_WORDS, roomOf, SAFE_EDGES } from "./shell/shell"
 import { useLeaving, type Archiving } from "./shell/leaving"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
@@ -502,7 +502,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const leaf = focusedLeaf(workspace)
     if (order.kind === "palette") return void onAct({ kind: "jump", tendy: onScreen })
     if (order.kind === "close-tab") return tabs.change((held) => closedIn(held, leaf.id, leaf.active))
-    if (order.kind === "new-tab") return tabs.change((held) => openedNext(held, HOME))
+    if (order.kind === "new-tab") return tabs.openNew(HOME)
     if (order.kind === "focus-pane") return tabs.change((held) => focusedAt(held, order.index))
     if (order.kind === "tab") return tabs.change((held) => tabStepped(held, order.delta))
     if (order.kind === "history") return tabs.change((held) => walked(held, order.delta, live))
@@ -622,7 +622,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       setRefusal("The daemon did not name the Tendy it started.")
       return { kind: "started" }
     }
-    tabs.change((held) => openedNext(held, { kind: "tendy", tendy: started }))
+    tabs.openNew({ kind: "tendy", tendy: started })
     const where = nameIn(data, parent.id)
     offer({ words: name === null ? `Started a Tendy in ${where}.` : `Started ${name} in ${where}.`, tone: "info" }, { kind: "callBack", tendy: started })
     return { kind: "started" }

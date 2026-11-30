@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import type { Subject, TendyId } from "../../../../packages/protocol/src/index"
 import type { IconName } from "../kit/icons"
 import type { Layout } from "../screen/screen"
-import { archivedEverywhere, closedEverywhere, focusedLeaf, HOME, pruned, steppedTo, tabsOf, workspaceOf, workspaceRead, workspaceText, type Workspace } from "./layout"
+import { archivedEverywhere, closedEverywhere, focusedLeaf, HOME, openedNext, pruned, steppedTo, tabsOf, workspaceOf, workspaceRead, workspaceText, type Workspace } from "./layout"
 import { startedIn } from "./shown"
 import { tabOffered, type Offered } from "../../../../packages/view/src/offered"
 
@@ -41,6 +41,7 @@ export type HeldTabs = {
   readonly tabs: Tabs
   readonly change: (edit: (workspace: Workspace) => Workspace) => void
   readonly open: (tab: Subject) => void
+  readonly openNew: (tab: Subject) => void
   readonly openNamed: (tendy: TendyId, name: string) => void
   readonly close: (tab: Subject) => void
   readonly archived: (tendy: TendyId, parent: TendyId | null) => void
@@ -104,10 +105,12 @@ export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | n
   }
   const change = (edit: (workspace: Workspace) => Workspace): void => setWorkspace(edit)
   const open = (tab: Subject): void => change((held) => steppedTo(held, tab))
+  const openNew = (tab: Subject): void => (layout === "panes" ? change((held) => openedNext(held, tab)) : open(tab))
   return {
     tabs: { workspace, active: focusedLeaf(workspace).active, seen, labelOf },
     change,
     open,
+    openNew,
     openNamed: (tendy, name) => {
       setGiven((held) => new Map(held).set(tendy, name))
       open({ kind: "tendy", tendy })
