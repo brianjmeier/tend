@@ -3,7 +3,7 @@ import type { Json } from "tend"
 import type { Garden } from "tend/testing"
 
 import { WRITE_STALL_MS } from "../github/client"
-import { answer, detail, detailOf, drive, kindOf, ok, pull, status, TEND, why } from "../github/fixtures"
+import { answer, detail, detailOf, drive, head, kindOf, ok, pull, status, TEND, why } from "../github/fixtures"
 import pr from "./index"
 import { allSent, call, doneOf, graphqlOk, lostAnswer, missingPull, lookalikeSafety, ONE, planted, QUOTE, REST, supervisedBy, wordsSafety, writesSent } from "./fixtures"
 import { BODY_LIMIT } from "./send"
@@ -21,7 +21,7 @@ const WRITES: readonly Write[] = [
   { name: "pr.edit", input: { ...ONE, title: "Teach the kettle to sing" }, reads: false, method: "PATCH", url: PULL, by: "fixer" },
   { name: "pr.reply", input: { ...ONE, replies: [{ body: "Thanks" }] }, reads: true, method: "POST", url: COMMENTS, by: "fixer" },
   { name: "pr.resolve", input: { ...ONE, threads: ["T1"] }, reads: true, method: "POST", url: GRAPHQL_URL, by: "fixer" },
-  { name: "pr.review", input: { ...ONE, verdict: "approve" }, reads: false, method: "POST", url: `${PULL}/reviews`, by: "fixer" },
+  { name: "pr.review", input: { ...ONE, commit: head(1, 1), verdict: "approve" }, reads: true, method: "POST", url: `${PULL}/reviews`, by: "person" },
   { name: "pr.close", input: ONE, reads: false, method: "PATCH", url: PULL, by: "person" },
   { name: "pr.dismiss", input: { ...ONE, review: "R1", message: "Stale" }, reads: true, method: "POST", url: GRAPHQL_URL, by: "fixer" },
   { name: "pr.progress", input: { ...ONE, line: "reading the diff" }, reads: true, method: "POST", url: COMMENTS, by: "fixer" },
@@ -87,8 +87,9 @@ describe("every write", () => {
 
   test("a write GitHub never answers stops after the write stall and is not sent again", async () => {
     const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
     g.world.http.respondNever("POST", `${PULL}/reviews`)
-    const { answer: answered } = await drive(g, asFixer(g, "pr.review", { ...ONE, verdict: "approve" }), 1_000, WRITE_STALL_MS * 3)
+    const { answer: answered } = await drive(g, call(g.press(g.home), "pr.review", { ...ONE, commit: head(1, 1), verdict: "approve" }), 1_000, WRITE_STALL_MS * 3)
     expect([kindOf(answered), why(answered)]).toEqual(["unreachable", "GitHub did not answer in time, so the review may have landed: read o/r#1 with pr.view before you repeat it"])
     expect(writesSent(g)).toHaveLength(1)
   })

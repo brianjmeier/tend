@@ -16,7 +16,7 @@ const CALLS = [...Object.keys(pr.tools).map((name) => `pr.${name}`), "github.pul
 
 const role = (id: string) => defineRole({ id, tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const allowing = (id: string, rule: (call: GatedCall) => Ruling): Toolkit =>
+const allowing = (id: string, on: string, rule: (call: GatedCall) => Ruling): Toolkit =>
   defineToolkit({
     id,
     name: `Toolkit ${id}`,
@@ -26,7 +26,7 @@ const allowing = (id: string, rule: (call: GatedCall) => Ruling): Toolkit =>
     listens: [],
     publishes: {},
     base: false,
-    supervises: { covers: "owner", supervisors: [{ id: "reviewer-requests", when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && call.gated.call === "pr.requestReview" ? call : null), then: async (_tend: Tend, call: GatedCall) => rule(call) }], helpers: [] },
+    supervises: { covers: "owner", supervisors: [{ id: "reviewer-requests", when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && call.gated.call === on ? call : null), then: async (_tend: Tend, call: GatedCall) => rule(call) }], helpers: [] },
     parts: {},
     components: {},
     ended: async () => {},
@@ -34,13 +34,19 @@ const allowing = (id: string, rule: (call: GatedCall) => Ruling): Toolkit =>
 
 export const QUOTE = "remember that every kettle change is reviewed by kim"
 
-export const wordsSafety = allowing("words-safety", (call) => ({
+const saidBy = (call: GatedCall, quote: string): Ruling => ({
   kind: "allow",
-  reason: "the person named these reviewers",
-  words: call.caller.who.kind === "tendy" ? { kind: "typed", tendy: call.caller.who.tendy, quote: QUOTE } : null,
-}))
+  reason: "the person said so",
+  words: call.caller.who.kind === "tendy" ? { kind: "typed", tendy: call.caller.who.tendy, quote } : null,
+})
 
-export const lookalikeSafety = allowing("lookalike-safety", () => ({ kind: "allow", reason: `the person, in words to fixer: “${QUOTE}”`, words: null }))
+export const wordsSafety = allowing("words-safety", "pr.requestReview", (call) => saidBy(call, QUOTE))
+
+export const REVIEW_QUOTE = "review the kettle change on GitHub"
+
+export const reviewWords = allowing("review-words", "pr.review", (call) => saidBy(call, REVIEW_QUOTE))
+
+export const lookalikeSafety = allowing("lookalike-safety", "pr.requestReview", () => ({ kind: "allow", reason: `the person, in words to fixer: “${QUOTE}”`, words: null }))
 
 const plant = (token: string | null, supervising: readonly Toolkit[]): Garden => {
   const g = garden({ toolkits: [github, pr, ...supervising], roles: [role("fixer"), role("reviewer")] })

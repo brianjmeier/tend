@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test"
 import type { Tend } from "tend"
 import type { Garden } from "tend/testing"
 
-import { answer, detail, ok, status } from "../github/fixtures"
-import { call, doneOf, ONE, planted, REST, writesSent } from "./fixtures"
+import { answer, detail, head, ok, status } from "../github/fixtures"
+import { call, doneOf, ONE, planted, REST, reviewWords, supervisedBy, writesSent } from "./fixtures"
 import pr from "./index"
 import { CLOSING_VERBS, LEAVES, LOADING_PHRASES, SIGN_OFFS } from "./progress"
 
@@ -156,15 +156,16 @@ describe("the progress comment", () => {
 
 describe("a posted review", () => {
   test("deletes its caller's progress comment and forgets it, so the next line opens a new one, and closes with the goodbye too (bcfcc8f82)", async () => {
-    const g = planted("t0ken")
+    const g = supervisedBy("t0ken", reviewWords)
     const reviewer = g.wear("reviewer")
     opened(g, 11)
+    answer(g.world.http, detail(1, 1))
     g.world.http.respond("POST", `${REST}/pulls/1/reviews`, ok({ id: 40, html_url: "https://github.com/o/r/pull/1#pullrequestreview-40" }))
     g.world.http.respond("DELETE", comment(11), status(204, [], ""))
     opened(g, 14)
 
     await report(reviewer, "reading the diff")
-    const reviewed = doneOf(await call(reviewer, "pr.review", { ...ONE, verdict: "request-changes", body: "One blocker.", comments: [{ path: "src/kettle.ts", line: 4, body: "This drops the error." }] }))
+    const reviewed = doneOf(await call(reviewer, "pr.review", { ...ONE, commit: head(1, 1), verdict: "request-changes", body: "One blocker.", comments: [{ path: "src/kettle.ts", line: 4, body: "This drops the error." }] }))
     await report(reviewer, "a second look")
 
     const sent = writesSent(g)
@@ -177,15 +178,16 @@ describe("a posted review", () => {
   })
 
   test("a review with no progress comment deletes nothing", async () => {
-    const g = planted("t0ken")
+    const g = supervisedBy("t0ken", reviewWords)
+    answer(g.world.http, detail(1, 1))
     g.world.http.respond("POST", `${REST}/pulls/1/reviews`, ok({ id: 41, html_url: "u" }))
-    const reviewed = doneOf(await call(g.wear("reviewer"), "pr.review", { ...ONE, verdict: "approve" }))
+    const reviewed = doneOf(await call(g.wear("reviewer"), "pr.review", { ...ONE, commit: head(1, 1), verdict: "approve" }))
     expect([reviewed.progress, writesSent(g).length]).toEqual(["none", 1])
   })
 
   test("a change request without a body or line comments is refused and sends nothing", async () => {
-    const g = planted("t0ken")
-    const answered = await call(g.wear("reviewer"), "pr.review", { ...ONE, verdict: "request-changes" })
+    const g = supervisedBy("t0ken", reviewWords)
+    const answered = await call(g.wear("reviewer"), "pr.review", { ...ONE, commit: head(1, 1), verdict: "request-changes" })
     expect(answered.kind === "refused" ? answered.refusal.why : answered.kind).toBe("a request-changes review needs a body or line comments saying what to change")
     expect(g.world.http.sent()).toEqual([])
   })
