@@ -1046,8 +1046,8 @@ describe("dragging a tab to reorder, split, or open outside", () => {
 
 const stepsOf = (pane: HTMLElement): HTMLElement => pane.querySelector<HTMLElement>("[data-pane-steps]")!
 const arrowsOf = (pane: HTMLElement): readonly HTMLElement[] => within(stepsOf(pane)).getAllByRole("button")
-const saidBy = (pane: HTMLElement): readonly (readonly [string | null, string | null, boolean, boolean])[] =>
-  arrowsOf(pane).map((arrow) => [arrow.getAttribute("aria-label"), arrow.getAttribute("title"), arrow.getAttribute("aria-disabled") === "true", arrow.querySelector("svg") !== null] as const)
+const saidBy = (pane: HTMLElement): readonly (readonly [string | null, boolean, boolean])[] =>
+  arrowsOf(pane).map((arrow) => [arrow.getAttribute("aria-label"), arrow.getAttribute("aria-disabled") === "true", arrow.querySelector("svg") !== null] as const)
 const pressArrow = (pane: HTMLElement, which: 0 | 1) => act(async () => void fireEvent.click(arrowsOf(pane)[which]!))
 const withoutMoss = (data: Data): Data => ({ ...data, tendies: data.tendies.filter((one) => one.id !== MOSS), descriptions: data.descriptions.filter((one) => one.tendy !== MOSS) })
 
@@ -1058,8 +1058,8 @@ describe("the back and forward arrows", () => {
 
     expect(document.querySelector("[data-pane-strip]")).toBeNull()
     expect(saidBy(panes()[0]!)).toEqual([
-      ["Nothing to go back to (⌘[)", "Nothing to go back to (⌘[)", true, true],
-      ["Nothing to go forward to (⌘])", "Nothing to go forward to (⌘])", true, true],
+      ["Nothing to go back to (⌘[)", true, true],
+      ["Nothing to go forward to (⌘])", true, true],
     ])
     await pressArrow(panes()[0]!, 0)
     expect(shownIn(panes()[0]!)).toBe("Home")
@@ -1071,21 +1071,21 @@ describe("the back and forward arrows", () => {
     fireEvent.click(gardenLine(MOSS))
     fireEvent.click(gardenLine(FERN))
     expect(shownIn(panes()[0]!)).toBe("Fern")
-    expect(saidBy(panes()[0]!).map(([label, , unable]) => [label, unable])).toEqual([
+    expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
       ["Back to Moss (⌘[)", false],
       ["Nothing to go forward to (⌘])", true],
     ])
 
     await pressArrow(panes()[0]!, 0)
     expect(shownIn(panes()[0]!)).toBe("Moss")
-    expect(saidBy(panes()[0]!).map(([label, , unable]) => [label, unable])).toEqual([
+    expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
       ["Back to Home (⌘[)", false],
       ["Forward to Fern (⌘])", false],
     ])
 
     await pressArrow(panes()[0]!, 0)
     expect(shownIn(panes()[0]!)).toBe("Home")
-    expect(saidBy(panes()[0]!).map(([label, , unable]) => [label, unable])).toEqual([
+    expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
       ["Nothing to go back to (⌘[)", true],
       ["Forward to Moss (⌘])", false],
     ])
@@ -1093,6 +1093,15 @@ describe("the back and forward arrows", () => {
     await pressArrow(panes()[0]!, 1)
     await press(document.body, cmd("]"))
     expect(shownIn(panes()[0]!)).toBe("Fern")
+  })
+
+  test("an arrow says its whole sentence in the app's own tip on keyboard focus, and carries no system tip", async () => {
+    mounted(null)
+    await ready()
+    fireEvent.click(gardenLine(MOSS))
+    const back = arrowsOf(panes()[0]!)[0]!
+    fireEvent.focus(back)
+    expect([(await body().findByRole("tooltip")).textContent, back.hasAttribute("title")]).toEqual(["Back to Home (⌘[)", false])
   })
 
   test("with several tabs the arrows lead the tab strip, at the same place as without it", async () => {
@@ -1132,13 +1141,13 @@ describe("the back and forward arrows", () => {
       await frame()
     })
 
-    expect(saidBy(panes()[0]!).map(([label, , unable]) => [label, unable])).toEqual([
+    expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
       ["Back to Home (⌘[)", false],
       ["Nothing to go forward to (⌘])", true],
     ])
     await pressArrow(panes()[0]!, 0)
     expect(shownIn(panes()[0]!)).toBe("Home")
-    expect(saidBy(panes()[0]!).map(([label, , unable]) => [label, unable])).toEqual([
+    expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
       ["Nothing to go back to (⌘[)", true],
       ["Forward to Fern (⌘])", false],
     ])
