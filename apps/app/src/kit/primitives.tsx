@@ -8,6 +8,8 @@ export const CARRY_SLOP = 8
 
 export const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-0"
 
+export const BOX_FOCUS_RING = "has-[:is(input,textarea):focus-visible]:outline-2 has-[:is(input,textarea):focus-visible]:outline-accent has-[:is(input,textarea):focus-visible]:-outline-offset-2"
+
 export const FOCUS_RING_OFF_A_MARK = "group-focus-visible:outline-2 group-focus-visible:outline-accent group-focus-visible:outline-offset-2"
 
 export const CHROME_FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-chrome-focus focus-visible:outline-offset-0"
