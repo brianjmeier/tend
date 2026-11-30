@@ -949,7 +949,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (role === null) return { kind: "asleep", why: `${entry.name} wears the role ${entry.role}, which is no longer in the code folder` }
     const route = await routed(entry)
     if (route.kind !== "routed") return route
-    const worktree = await readingFolder(entry, role).catch((error: unknown) => ({ kind: "asleep", why: `${entry.name} was not launched: its folder could not be kept (${thrownWords(error)})` }) as const)
+    const worktree = await readingFolder(entry, role).catch((error: unknown) => ({ kind: "asleep", why: `${entry.name} was not launched: Tend could not make its folder or record it (${thrownWords(error)})` }) as const)
     if (typeof worktree !== "string" && worktree !== null) return worktree
     const launched = await runs.launch({
       tendy: entry.id,
