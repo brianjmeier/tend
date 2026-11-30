@@ -20,6 +20,14 @@ describe("a model's short name", () => {
     expect(shortModel("GPT-5.5 ap-southeast-2")).toBe("GPT-5.5")
   })
 
+  test("a model drops a date stamp at its end, written whole or with dashes", () => {
+    expect(shortModel("anthropic/claude-sonnet-4-5-20250929")).toBe("claude-sonnet-4-5")
+    expect(shortModel("gpt-5.6-sol-2026-03-14")).toBe("gpt-5.6-sol")
+    expect(shortModel("Claude Sonnet 4.5 20250929")).toBe("Claude Sonnet 4.5")
+    expect(shortModel("Llama 4 70B")).toBe("Llama 4 70B")
+    expect(shortModel("model-2026")).toBe("model-2026")
+  })
+
   test("a word that only looks like a region is not one", () => {
     expect(shortModel("Kimi K3 in Modal")).toBe("Kimi K3 in Modal")
     expect(shortModel("Llama 4 70B Instruct")).toBe("Llama 4 70B Instruct")

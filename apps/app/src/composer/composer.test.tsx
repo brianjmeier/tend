@@ -155,6 +155,23 @@ describe("the composer box", () => {
     expect(drawn(bare.view.getByRole("button", { name: "Choose the program and model." }))).toEqual(["No model to run on", null])
   })
 
+  test("the program's own choice is drawn whole, and where the presses are narrow it is drawn as default beside the program's mark; neither is cut, and the name and tip keep the whole sentence", async () => {
+    const { view } = composing(false, chosen({ program: "work-pi", model: null, effort: null, kind: "pi" }))
+    const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the program's own choice." })
+    const whole = press.querySelector("[data-route-model]") as HTMLElement
+    const short = press.querySelector("[data-route-short]") as HTMLElement
+    const narrow = (element: HTMLElement): string[] => [...element.classList].filter((one) => one.includes("/presses"))
+    expect([whole.textContent, short.textContent, narrow(whole), narrow(short), short.classList.contains("hidden"), [whole, short].some((one) => one.classList.contains("truncate"))]).toEqual(["the program's own choice", "default", ["@max-[400px]/presses:hidden"], ["@max-[400px]/presses:inline"], true, false])
+    fireEvent.focus(press)
+    expect((await view.findByRole("tooltip")).textContent).toBe("Choose the program and model. Runs on work-pi · the program's own choice.")
+  })
+
+  test("a chosen model is drawn by the one short-name rule, its date stamp dropped, and has no short phrase of its own", () => {
+    const { view } = composing(false, chosen({ program: "work-pi", model: "anthropic/claude-sonnet-4-5-20250929", effort: null, kind: "pi" }))
+    const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · claude-sonnet-4-5." })
+    expect([drawn(press), press.querySelector("[data-route-short]")]).toEqual([["claude-sonnet-4-5", null], null])
+  })
+
   test("a route still being read draws that it is reading, and one that could not be read draws no words, for the line under it says why", () => {
     const reading = composing(false, { kind: "reading" })
     expect(drawn(reading.view.getByRole("button", { name: "Choose the program and model. Reading the program…" }))).toEqual(["Reading…", null])
@@ -163,14 +180,14 @@ describe("the composer box", () => {
     expect(unread.view.getByRole("button", { name: "Choose the program and model. Runs on an unknown program." }).textContent).toBe("")
   })
 
-  test("in a narrow row the quiet presses give way before the route press, which takes the room left with no width of its own and cuts the name only when that room is gone; Send never gives way; the tip carries the name whole", async () => {
+  test("in a narrow row the quiet presses give way before the route press, which takes the room left with no width of its own and never cuts the name, which goes on between its words; Send never gives way; the tip carries the name whole", async () => {
     const { view } = composing(false, chosen({ program: "work-pi", model: "lab/A Very Long Model Name That Goes On And On", effort: "high", kind: "pi" }))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · A Very Long Model Name That Goes On And On · high." })
     const model = press.querySelector("[data-route-model]")!
     const row = [...press.parentElement!.querySelectorAll("button")]
     const quiet = row.filter((one) => one !== press && !one.className.includes("bg-ink"))
     const send = view.getByRole("button", { name: "Send (↵)" })
-    expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), [...model.classList].some((one) => one.startsWith("max-w-"))]).toEqual([false, true, true, false])
+    expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), [...model.classList].some((one) => one.startsWith("max-w-")), model.textContent]).toEqual([false, true, false, false, "A Very Long Model Name That Goes On And On"])
     expect(quiet.map((one) => [one.classList.contains("flex-none"), one.classList.contains("shrink-[10000]"), one.classList.contains("min-w-6")])).toEqual(quiet.map(() => [false, true, true]))
     expect(send.classList.contains("flex-none")).toBe(true)
     expect(press.querySelector("[data-route-effort]")!.classList.contains("@max-[288px]/presses:hidden")).toBe(true)
