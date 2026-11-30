@@ -62,7 +62,7 @@ export const homeUnansweredWords = (to: string, from: string): string => `${to} 
 export const homeWaitsWords = (to: string, from: string): string => `${to} to answer: Home rests on ${from} without taking a turn until then, and moves to ${to} as soon as it answers`
 
 export const homeUnreadWords = (to: string, from: string): string =>
-  `${from} could not read Home's conversation to send it: Home rests on ${from} without taking a turn, and is sent to ${to} on the next try`
+  `${from} to read Home's conversation again, which it could not read to send: Home rests on ${from} without taking a turn, and is sent to ${to} on the next try`
 
 export const homeRefusedThereWords = (to: string, why: string): string => `${to} did not take Home, so it stays where it was: ${why}`
 
