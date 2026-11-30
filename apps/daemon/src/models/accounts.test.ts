@@ -3,7 +3,7 @@ import { ProgramName, TendyId, type ProgramAccounts } from "../../../../packages
 import { ADAPTERS } from "../../../../packages/programs/src/adapters"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { CredentialName, WindowName } from "../../../../packages/programs/src/index"
-import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
+import { FAKE_START, fakeWorld, type PipedProgram } from "../../../../packages/world/src/fake"
 import { localMachine } from "../../../../packages/world/src/index"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter } from "../state/index"
@@ -13,6 +13,7 @@ import { ANYTHING, models } from "./index"
 const CLAUDE = ProgramName.spelled("claude-code")
 const PI = ProgramName.spelled("pi")
 const OPENCODE = ProgramName.spelled("opencode")
+const CODEX = ProgramName.spelled("codex")
 const HOMES = "/tend/homes"
 
 const ENTRIES: readonly ProgramEntry[] = [
@@ -21,14 +22,14 @@ const ENTRIES: readonly ProgramEntry[] = [
   { kind: "opencode", name: OPENCODE, machine: localMachine(), executable: "/bin/opencode", on: false },
 ]
 
-const bench = async () => {
+const bench = async (entries: readonly ProgramEntry[]) => {
   const fake = fakeWorld(FAKE_START)
   fake.env.set("HOME", "/Users/person")
   const opened = await openWriter(fake.world, "/state", "the accounts test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const choices = models({ world: fake.world, writer: opened.writer, ladders: () => [], gardensAround: (garden) => [garden], gardenOf: () => TendyId.spelled("t-home"), usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, credentials: () => [], listings: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
   let keys = 0
-  const kept = accounts({ world: fake.world, homes: HOMES, programs: () => ENTRIES, adapters: ADAPTERS, models: choices, scope: createDaemonRuntime().scope("programs"), report: () => {}, key: () => `k-${(keys += 1)}` })
+  const kept = accounts({ world: fake.world, homes: HOMES, programs: () => entries, adapters: ADAPTERS, models: choices, scope: createDaemonRuntime().scope("programs"), report: () => {}, key: () => `k-${(keys += 1)}` })
   return { fake, models: choices, accounts: kept }
 }
 
@@ -38,7 +39,7 @@ const write = (fake: ReturnType<typeof fakeWorld>, path: string, text: string) =
 
 describe("a machine's accounts", () => {
   test("are listed per program the machine lists, each saying which kind it takes, with the machine's own sign-in first and on every program", async () => {
-    const { accounts: kept } = await bench()
+    const { accounts: kept } = await bench(ENTRIES)
     expect(await kept.list()).toEqual([
       { program: CLAUDE, shown: "Claude Code", adapter: "claude-code", takes: "home", signsIn: true, accounts: [{ kind: "own", spent: null }] },
       { program: PI, shown: "Pi", adapter: "pi", takes: "tag", signsIn: false, accounts: [{ kind: "own", spent: null }] },
@@ -47,7 +48,7 @@ describe("a machine's accounts", () => {
   })
 
   test("an added home is made under the program's own folder and linked to what its primary home shares; its state is read from its sign-in file", async () => {
-    const { fake, accounts: kept } = await bench()
+    const { fake, accounts: kept } = await bench(ENTRIES)
     await write(fake, "/Users/person/.claude/settings.json", "{}")
     expect(await kept.add(CLAUDE, "work")).toEqual({ kind: "done", done: { added: "work", program: "claude-code" } as never })
     expect(await fake.files.kind("/tend/homes/claude-code/work/settings.json")).toEqual({ kind: "symlink", to: "/Users/person/.claude/settings.json" })
@@ -61,14 +62,14 @@ describe("a machine's accounts", () => {
   })
 
   test("a Claude Code home whose sign-in is kept elsewhere, as its own settings name an account, is unknown, never guessed signed in", async () => {
-    const { fake, accounts: kept } = await bench()
+    const { fake, accounts: kept } = await bench(ENTRIES)
     await kept.add(CLAUDE, "work")
     await write(fake, "/tend/homes/claude-code/work/.claude.json", JSON.stringify({ oauthAccount: { emailAddress: "someone@example.com" } }))
     expect(rowsOf(await kept.list(), CLAUDE)[1]).toEqual({ kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "unknown", signIn: null, spent: null })
   })
 
   test("a key tag is added on Pi with no folder, and its daily reset is set, read back and cleared", async () => {
-    const { fake, accounts: kept } = await bench()
+    const { fake, accounts: kept } = await bench(ENTRIES)
     await kept.add(PI, "team")
     expect(await fake.files.kind("/tend/homes/pi/team")).toEqual({ kind: "missing" })
     expect(await kept.schedule(PI, "team", { at: "09:00", zone: "Europe/Berlin" })).toEqual({ kind: "done", done: { scheduled: "team", program: "pi" } as never })
@@ -82,14 +83,14 @@ describe("a machine's accounts", () => {
   })
 
   test("a daily reset with a time that is not HH:MM or a zone that is not one is refused in words", async () => {
-    const { accounts: kept } = await bench()
+    const { accounts: kept } = await bench(ENTRIES)
     await kept.add(PI, "team")
     const refusals = [await kept.schedule(PI, "team", { at: "9am", zone: "UTC" }), await kept.schedule(PI, "team", { at: "09:00", zone: "Mars/Olympus" })]
     expect(refusals.map((one) => one.kind === "refused" && one.refusal.why)).toEqual(['The reset time "9am" must be HH:MM, 00:00 to 23:59.', '"Mars/Olympus" is not a time zone.'])
   })
 
   test("a name that is not letters, digits, hyphens or underscores, the name own, or one the program already has, is refused in words and nothing is made", async () => {
-    const { fake, accounts: kept } = await bench()
+    const { fake, accounts: kept } = await bench(ENTRIES)
     await kept.add(CLAUDE, "work")
     const names = ["a/b", "..", ".hidden", "two words", "own", "work"]
     const refused = await Promise.all(names.map(async (name) => {
@@ -108,7 +109,7 @@ describe("a machine's accounts", () => {
   })
 
   test("a program that takes no accounts, or one this machine does not list, is refused in words", async () => {
-    const { accounts: kept } = await bench()
+    const { accounts: kept } = await bench(ENTRIES)
     const refusals = [await kept.add(OPENCODE, "work"), await kept.add(ProgramName.spelled("nowhere"), "work")]
     expect(refusals.map((one) => one.kind === "refused" && one.refusal.why)).toEqual([
       "opencode takes no accounts: it runs on its own sign-in.",
@@ -117,7 +118,7 @@ describe("a machine's accounts", () => {
   })
 
   test("removing an account takes its home folder and its marks with it, and leaves the primary home alone", async () => {
-    const { fake, models: choices, accounts: kept } = await bench()
+    const { fake, models: choices, accounts: kept } = await bench(ENTRIES)
     await write(fake, "/Users/person/.claude/settings.json", "{}")
     await kept.add(CLAUDE, "work")
     await choices.mark({ program: CLAUDE, credential: { kind: "home", name: CredentialName.spelled("work") } }, { kind: "signed-out" })
@@ -127,13 +128,84 @@ describe("a machine's accounts", () => {
   })
 
   test("a spent account says the limit it is under, when it frees and the reason, and a signed-out one says so; the machine's own sign-in too", async () => {
-    const { models: choices, accounts: kept } = await bench()
+    const { models: choices, accounts: kept } = await bench(ENTRIES)
     await kept.add(PI, "team")
     await choices.mark({ program: PI, credential: { kind: "tag", name: CredentialName.spelled("team") } }, { kind: "spent", window: WindowName.spelled("budget"), resets: "2026-01-05T11:00:00.000Z", reason: "budget exceeded" })
     await choices.mark({ program: PI, credential: { kind: "own" } }, { kind: "signed-out" })
     expect(rowsOf(await kept.list(), PI)).toEqual([
       { kind: "own", spent: { window: "signed_out", until: null, reason: null } },
       { kind: "tag", name: "team", reset: null, spent: { window: "budget", until: "2026-01-05T11:00:00.000Z", reason: "budget exceeded" } },
+    ])
+  })
+})
+
+const MERGED = 'exec "$0" "$@" 2>&1'
+const PAGE = "https://sign-in.example.test/oauth/authorize?code=true&state=abc"
+const DEVICE_PAGE = "https://sign-in.example.test/codex/device"
+const WITH_CODEX: readonly ProgramEntry[] = [...ENTRIES, { kind: "codex", name: CODEX, machine: localMachine(), executable: "/bin/codex", on: true }]
+
+const printed = (program: PipedProgram, text: string): Promise<void> => program.says.write(new TextEncoder().encode(text))
+
+const firstSent = async (program: PipedProgram): Promise<string> => {
+  const read = await program.sent.getReader().read()
+  return read.done ? "" : new TextDecoder().decode(read.value)
+}
+
+const turned = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+const installed = async (fake: ReturnType<typeof fakeWorld>, path: string): Promise<void> => {
+  await fake.files.writeProgram(path, new TextEncoder().encode("#!/bin/sh\n"))
+}
+
+describe("an account's sign-in", () => {
+  test("a finished sign-in runs in the account's own home and clears its signed-out mark, so the row reads signed in and waits on nothing", async () => {
+    const { fake, models: choices, accounts: kept } = await bench(ENTRIES)
+    await installed(fake, "/bin/claude")
+    await kept.add(CLAUDE, "work")
+    await choices.mark({ program: CLAUDE, credential: { kind: "home", name: CredentialName.spelled("work") } }, { kind: "signed-out" })
+    fake.processes.scriptArgs("/bin/sh", ["-c", MERGED, "/bin/claude", "auth", "login"], { kind: "runs" })
+    const begun = kept.signIn(CLAUDE, { kind: "home", name: "work" })
+    const program = await fake.processes.piped()
+    await printed(program, `Browser did not open? Use the url below to sign in:\n${PAGE}\n\nPaste code here if prompted > `)
+    const started = await begun
+    const finishing = kept.finishSignIn("k-1", "good-code")
+    const sent = await firstSent(program)
+    await write(fake, "/tend/homes/claude-code/work/.credentials.json", "{}")
+    fake.processes.end(program.group, { kind: "code", code: 0 })
+    const finished = await finishing
+    const env = fake.processes.ran().at(-1)?.env ?? []
+    expect([started, sent, finished]).toEqual([{ kind: "answered", value: { key: "k-1", url: PAGE, code: { kind: "asked" } } }, "good-code\n", { kind: "answered", value: { kind: "signedIn" } }])
+    expect(env.filter(([name]) => name === "CLAUDE_CONFIG_DIR")).toEqual([["CLAUDE_CONFIG_DIR", "/tend/homes/claude-code/work"]])
+    expect(rowsOf(await kept.list(), CLAUDE)[1]).toEqual({ kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedIn", spent: null })
+  })
+
+  test("Codex shows its code for the page and finishes on its own: a code handed to it is refused, and its status reads signed in once it ends well", async () => {
+    const { fake, accounts: kept } = await bench(WITH_CODEX)
+    await installed(fake, "/bin/codex")
+    await kept.add(CODEX, "work")
+    fake.processes.scriptArgs("/bin/sh", ["-c", MERGED, "/bin/codex", "login", "--device-auth"], { kind: "runs" })
+    const begun = kept.signIn(CODEX, { kind: "home", name: "work" })
+    const program = await fake.processes.piped()
+    await printed(program, `Follow these steps to sign in:\n\n1. Open this link in your browser\n   ${DEVICE_PAGE}\n\n2. Enter this one-time code (expires in 15 minutes)\n   ABCD-12345\n`)
+    const started = await begun
+    const handed = await kept.finishSignIn("k-1", "ABCD-12345")
+    const waiting = kept.signInStatus("k-1")
+    fake.processes.end(program.group, { kind: "code", code: 0 })
+    await turned()
+    expect(started).toEqual({ kind: "answered", value: { key: "k-1", url: DEVICE_PAGE, code: { kind: "shown", code: "ABCD-12345" } } })
+    expect([handed, waiting, kept.signInStatus("k-1")]).toEqual([{ kind: "refused", why: "codex finishes this sign-in on its own once the code is entered on its page." }, { kind: "answered", value: { kind: "waiting" } }, { kind: "answered", value: { kind: "signedIn" } }])
+  })
+
+  test("a program that takes key tags, one that takes no accounts, one this machine does not list, and one not installed where its entry says offer no sign-in, in words", async () => {
+    const { accounts: kept } = await bench(ENTRIES)
+    const listed = (await kept.list()).map((one) => [one.program, one.signsIn])
+    const refusals = await Promise.all([PI, OPENCODE, ProgramName.spelled("nowhere"), CLAUDE].map((program) => kept.signIn(program, { kind: "own" })))
+    expect(listed).toEqual([[CLAUDE, true], [PI, false], [OPENCODE, false]])
+    expect(refusals).toEqual([
+      { kind: "refused", why: "pi has no sign-in that Tend can start from here." },
+      { kind: "refused", why: "opencode has no sign-in that Tend can start from here." },
+      { kind: "refused", why: "This machine lists no program named nowhere." },
+      { kind: "refused", why: "claude-code is not installed where this machine's list of programs says." },
     ])
   })
 })
