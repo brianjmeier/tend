@@ -24,7 +24,7 @@ const TOOLS = new Set(SHIPPED.flatMap((toolkit) => Object.keys(toolkit.tools).ma
 
 const named = (text: string): readonly string[] => [...text.matchAll(/`([a-z][a-z-]*)\.([a-zA-Z]+)`/g)].map((match) => `${match[1]}.${match[2]}`)
 
-const FIRST_WORDS = tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" } }).items.join("\n")
+const FIRST_WORDS = [tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, givesFiles: true }), tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" }, givesFiles: true })].flatMap((guidance) => guidance.items).join("\n")
 
 const TEXTS = [FIRST_WORDS, ...WORDS.map((one) => one.says), garden.tools.about.says, garden.tools.start.says, garden.tools.peers.says]
 

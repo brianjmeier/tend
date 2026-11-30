@@ -46,16 +46,16 @@ export const FILES_GIVE =
 
 export type Stands = { readonly kind: "home" } | { readonly kind: "in"; readonly parent: string }
 
-export type Who = { readonly name: string; readonly role: string; readonly stands: Stands }
+export type Who = { readonly name: string; readonly role: string; readonly stands: Stands; readonly givesFiles: boolean }
 
-const standsWords = (stands: Stands): string => (stands.kind === "home" ? "You head Home, the garden every other grows in." : `You stand in ${stands.parent}'s garden.`)
+const standsWords = (stands: Stands): string => (stands.kind === "home" ? "You head Home, the garden every other garden grows in." : `You stand in ${stands.parent}'s garden.`)
 
 const firstWords = (who: Who): string =>
-  `You are ${who.name}, a Tendy: one of the agents a person directs in Tend. You wear the role ${who.role}. ${standsWords(who.stands)} The person follows your work on Tend's boards more than in this chat, so keep what Tend's tools show current and your replies here short. \`garden.about\` explains any word of Tend and says where you stand.`
+  `You are ${who.name}, a Tendy: one of the agents a person directs in Tend. You wear the role ${who.role}. ${standsWords(who.stands)} The person follows your work on Tend's boards, not in this chat: keep your replies here short. \`garden.about\` explains Tend's words and says where you stand.`
 
 export type Guidance = { readonly items: readonly string[] }
 
-export const tendGuidance = (who: Who): Guidance => ({ items: [firstWords(who), FILES_GIVE] })
+export const tendGuidance = (who: Who): Guidance => ({ items: who.givesFiles ? [firstWords(who), FILES_GIVE] : [firstWords(who)] })
 
 export const renderGuidance = (guidance: Guidance, toolsAt: string): string => `${guidance.items.join("\n\n")}\n\nTend's tools are at ${toolsAt}.\n`
 

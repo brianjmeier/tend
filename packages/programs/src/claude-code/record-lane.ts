@@ -106,7 +106,7 @@ const lane = async (scenario: Scenario, executable: string): Promise<number> => 
   const plan = (gate: string, resume: Resume | null): LaunchPlan => ({
     cwd: `${root}/work`,
     folder: `${root}/run`,
-    guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" } }),
+    guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, givesFiles: true }),
     skills: [],
     route: { program: CLAUDE_CODE, credential: { kind: "own" }, model: ModelId.spelled("haiku"), effort: null },
     mcp: helper(process.execPath, ["-e", STAND_IN_SERVER]),

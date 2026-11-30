@@ -34,7 +34,7 @@ const skill = (name: string): Skill => ({ name: SkillName.spelled(name), body: `
 const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   cwd: "/work/tendy",
   folder: "/runs/run-1",
-  guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" } }),
+  guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, givesFiles: true }),
   skills: [skill("review")],
   route: route("stand-in/large"),
   mcp: { command: BUN, args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },
@@ -362,7 +362,7 @@ describe("what a launch writes", () => {
     expect(await w.files.list("/runs/run-1")).toEqual(["/runs/run-1/skills", "/runs/run-1/tend-opencode.md"])
     expect(await w.files.list("/runs/run-1/skills")).toEqual(["/runs/run-1/skills/a.b_c-2", "/runs/run-1/skills/review"])
     const guidance = new TextDecoder().decode(await w.files.read("/runs/run-1/tend-opencode.md"))
-    for (const item of tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" } }).items) expect(guidance).toContain(item)
+    for (const item of tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, givesFiles: true }).items) expect(guidance).toContain(item)
     const first = await nextEvent(bench)
     expect(first.kind === "launched" ? first.launched.guidance : null).toBe(guidance)
   })

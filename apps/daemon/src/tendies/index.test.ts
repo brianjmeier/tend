@@ -4,7 +4,7 @@ import { resolve } from "node:path"
 
 import { AskId, ComponentId, CORE_SOURCES, Effort, GARDENER, HOLDS_NOTHING, ModelId, NOT_DESCRIBED, ProgramName, REPOSITORY, RoleId, SettingId, SkillName, startedBy, TendyId, type Answer, type Hand, type Json, type LiveLine, type Picked, type QueuedSay, type Region, type SayWaits, type Until, SayId } from "../../../../packages/protocol/src/index"
 import { fakeAdapters, fakeEntry, fakeProgram, type FakeProgram, type Step } from "../../../../packages/programs/src/fake"
-import { CredentialName, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
+import { CredentialName, FILES_GIVE, NONE, programToolsRefusal, STOP_GRACE_MS, type Capabilities, type LaunchPlan, type Program, type ProgramEvent, type ResumeToken, type Route } from "../../../../packages/programs/src/index"
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -3774,9 +3774,19 @@ describe("a start sends the brief as the Tendy's first words", () => {
     await b.stop()
     const firsts = b.program.launches().map((plan) => plan.guidance.items[0])
     expect(firsts).toEqual([
-      `You are ${nameIn(b, lead)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. You stand in ${nameIn(b, root)}'s garden. The person follows your work on Tend's boards more than in this chat, so keep what Tend's tools show current and your replies here short. \`garden.about\` explains any word of Tend and says where you stand.`,
-      `You are ${nameIn(b, under)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. You stand in ${nameIn(b, lead)}'s garden. The person follows your work on Tend's boards more than in this chat, so keep what Tend's tools show current and your replies here short. \`garden.about\` explains any word of Tend and says where you stand.`,
+      `You are ${nameIn(b, lead)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. You stand in ${nameIn(b, root)}'s garden. The person follows your work on Tend's boards, not in this chat: keep your replies here short. \`garden.about\` explains Tend's words and says where you stand.`,
+      `You are ${nameIn(b, under)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. You stand in ${nameIn(b, lead)}'s garden. The person follows your work on Tend's boards, not in this chat: keep your replies here short. \`garden.about\` explains Tend's words and says where you stand.`,
     ])
+  })
+
+  test("only a role that holds files.give is told to give the person files", async () => {
+    const registry = changed(REGISTRY, REVIEWER, (role) => ({ ...role, tools: role.tools.filter((tool) => tool !== "files.give") }))
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry })
+    const root = b.roster.root()!
+    await builderUnder(b, root)
+    startedTendy(await b.roster.start({ name: null, role: REVIEWER, parent: root, brief: "read the shelf", machine: "local", route: null }, PERSON, null, []))
+    await b.stop()
+    expect(b.program.launches().map((plan) => plan.guidance.items.includes(FILES_GIVE))).toEqual([true, false])
   })
 
   test("a start in a role no one is called is refused with every role the starter can start", async () => {

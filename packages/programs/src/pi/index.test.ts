@@ -27,7 +27,7 @@ const skill = (name: string): Skill => ({ name: SkillName.spelled(name), body: `
 const plan = (change: Partial<LaunchPlan>): LaunchPlan => ({
   cwd: "/work/tendy",
   folder: "/runs/run-1",
-  guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" } }),
+  guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, givesFiles: true }),
   skills: [skill("review")],
   route: route("high"),
   mcp: { command: "/tend/bin/bun", args: ["/tend/helper/main.ts", "mcp", "--socket", installUnder("/under").socket], env: { TEND_TENDY_TOKEN: SECRET } },
@@ -270,7 +270,7 @@ describe("Pi launched through the world", () => {
     const bench = await launched(plan({ route: { ...route("high"), model: null } }))
     expect(flag(bench.args, "--mode")).toEqual(["rpc"])
     const system = flag(bench.args, "--append-system-prompt")[0] ?? ""
-    for (const item of tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" } }).items) expect(system).toContain(item)
+    for (const item of tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, givesFiles: true }).items) expect(system).toContain(item)
     expect(system).toMatch(/`mcp__tend_[0-9a-f]{16}__<tool>`/)
     expect(flag(bench.args, "--thinking")).toEqual(["high"])
     expect(flag(bench.args, "--model")).toEqual([])

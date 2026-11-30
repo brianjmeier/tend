@@ -35,7 +35,7 @@ describe("capabilities", () => {
   })
 })
 
-const FERN: Who = { name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" } }
+const FERN: Who = { name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, givesFiles: true }
 
 describe("Tend's guidance", () => {
   test("it renders every item and then where the program's own setup puts Tend's tools", () => {
@@ -46,12 +46,12 @@ describe("Tend's guidance", () => {
 
   test("its first words name the Tendy, the role it wears and the garden it stands in, and point at garden.about", () => {
     expect(tendGuidance(FERN).items[0]).toBe(
-      "You are Fern, a Tendy: one of the agents a person directs in Tend. You wear the role builder. You stand in Moss's garden. The person follows your work on Tend's boards more than in this chat, so keep what Tend's tools show current and your replies here short. `garden.about` explains any word of Tend and says where you stand.",
+      "You are Fern, a Tendy: one of the agents a person directs in Tend. You wear the role builder. You stand in Moss's garden. The person follows your work on Tend's boards, not in this chat: keep your replies here short. `garden.about` explains Tend's words and says where you stand.",
     )
   })
 
   test("Home's Tendy is told it heads Home, the garden every other grows in", () => {
-    expect(tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" } }).items[0]).toContain("You wear the role gardener. You head Home, the garden every other grows in.")
+    expect(tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" }, givesFiles: true }).items[0]).toContain("You wear the role gardener. You head Home, the garden every other garden grows in.")
   })
 
   test("it names no tool that Tend does not have", () => {
@@ -63,6 +63,10 @@ describe("Tend's guidance", () => {
     expect(tendGuidance(FERN).items).toContain(FILES_GIVE)
     expect(FILES_GIVE).toContain("Whenever you would point the person at a path on your machine")
     expect(FILES_GIVE).toContain("`files.give`")
+  })
+
+  test("files.give is told only to a role that holds it", () => {
+    expect(tendGuidance({ ...FERN, role: "reader", givesFiles: false }).items).not.toContain(FILES_GIVE)
   })
 
   test("it names no tool or place of one program's setup", () => {

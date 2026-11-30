@@ -711,7 +711,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     const placed = { ...launching.get(entry.id)!, worktree: checkout.at }
     launching.set(entry.id, placed)
-    const launched = asked.fork === null ? await runs.launch({ tendy: entry.id, who: whoOf(entry), worktree: placed.worktree, skills: [...role.skills, ...skillsHanded(registry(), asked.handed)], brief: entry.brief, route: spawn.route, home: spawn.route, resume: null, history: "new" }) : null
+    const launched = asked.fork === null ? await runs.launch({ tendy: entry.id, who: whoOf(entry, role), worktree: placed.worktree, skills: [...role.skills, ...skillsHanded(registry(), asked.handed)], brief: entry.brief, route: spawn.route, home: spawn.route, resume: null, history: "new" }) : null
     if (launched !== null && launched.kind === "refused") {
       await releasing(placed)
       launching.delete(entry.id)
@@ -784,7 +784,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const starterName = (of: TendyId): string => find(of)?.name ?? "its starter"
 
-  const whoOf = (entry: Live): Who => ({ name: entry.name, role: entry.role, stands: entry.parent === null ? { kind: "home" } : { kind: "in", parent: find(entry.parent)?.name ?? entry.parent } })
+  const whoOf = (entry: Live, role: Role): Who => ({ name: entry.name, role: entry.role, stands: entry.parent === null ? { kind: "home" } : { kind: "in", parent: find(entry.parent)?.name ?? entry.parent }, givesFiles: role.tools.some((tool) => tool === "files.give") })
 
   const forkLaunched = (launching: Omit<Launching, "resume" | "history">, source: Source): Promise<Launched> =>
     runs.launch(source.kind === "fork" ? { ...launching, resume: { token: resumeToken(source.held.token), program: source.held.program }, history: "forked" } : { ...launching, resume: null, history: "new" })
@@ -799,7 +799,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (route.kind !== "routed") return route
     const starter = starterName(of)
     const source = sourceOf(of, route.routes.on, entry.role)
-    const launched = await forkLaunched({ tendy: entry.id, who: whoOf(entry), worktree: entry.worktree, skills: [...role.skills, ...skillsHanded(registry(), handedIn(writer.doc(), entry.id))], brief: entry.brief, route: route.routes.on, home: route.routes.home }, source)
+    const launched = await forkLaunched({ tendy: entry.id, who: whoOf(entry, role), worktree: entry.worktree, skills: [...role.skills, ...skillsHanded(registry(), handedIn(writer.doc(), entry.id))], brief: entry.brief, route: route.routes.on, home: route.routes.home }, source)
     const run = runs.live(entry.id)
     if (launched.kind === "refused" || run === null) {
       const why = launched.kind === "refused" ? launched.why : "its run ended at once"
@@ -942,7 +942,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (route.kind !== "routed") return route
     const launched = await runs.launch({
       tendy: entry.id,
-      who: whoOf(entry),
+      who: whoOf(entry, role),
       worktree: entry.worktree,
       skills: [...role.skills, ...skillsHanded(registry(), handedIn(writer.doc(), entry.id))],
       brief: entry.brief,
