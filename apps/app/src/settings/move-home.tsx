@@ -49,16 +49,17 @@ const toldOf = (answered: Parameters<typeof noticeOf>[0]): Notice | null => {
   return why === null ? null : { words: why, tone: "error" }
 }
 
-const keptUnansweredWords = (name: string): string => `Home stays where it runs. If ${name} took it, its copy there is dropped when ${name} is heard again.`
+const keptUnansweredWords = (name: string): string => `If ${name} took Home, its copy there is dropped when ${name} is heard again.`
 
-const keptTakenWords = (name: string, from: string): string => `Home stays on ${from}, and ${name} drops its copy as soon as it is heard.`
+const keptTakenWords = (name: string): string => `${name} drops its copy of Home as soon as it is heard.`
 
-const stopToldOf = (answered: Parameters<typeof noticeOf>[0], kept: string): Notice | null => {
+const leftUnheldWords = (name: string): string => `${name} no longer holds Home, so there is nothing to leave there.`
+
+const stopToldOf = (answered: Parameters<typeof noticeOf>[0], name: string, kept: string): Notice | null => {
   const answer = answerOf(answered)
   if (answer !== null && doneOf(answer, "stopped") !== null) return { words: "Home was not moved, and stays awake where it runs.", tone: "info" }
   if (answer !== null && doneOf(answer, "kept") !== null) return { words: kept, tone: "info" }
-  const stays = answer === null ? null : doneOf(answer, "stays")
-  if (stays !== null) return { words: stays, tone: "info" }
+  if (answer !== null && doneOf(answer, "stays") !== null) return { words: leftUnheldWords(name), tone: "info" }
   if (answer !== null && doneOf(answer, "moved") !== null) return null
   const why = noticeOf(answered)
   if (why !== null && unreachableOf(answered)) return { words: why, tone: "info" }
@@ -119,7 +120,7 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
     setMoving({ kind: "stopping" })
     setTold(null)
     const answered = await call("tendies.stopMove", { choice })
-    setTold(stopToldOf(answered, kept))
+    setTold(stopToldOf(answered, name, kept))
     setMoving(stoppedTo(answered))
   }
 
@@ -161,7 +162,7 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
       ) : null}
       {took && choosing ? (
         <div className="flex flex-wrap justify-end gap-2 pb-2">
-          <Press kind="quiet" icon="check" onClick={() => void stopped("leave", keptTakenWords(name, from))}>
+          <Press kind="quiet" icon="check" onClick={() => void stopped("leave", keptTakenWords(name))}>
             {`Leave Home on ${name}`}
           </Press>
           <Press kind="quiet" icon="undo" onClick={() => setMoving({ kind: "keeping", after: "took" })}>
@@ -180,7 +181,7 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
         </Confirm>
       ) : null}
       {took && moving.kind === "keeping" && moving.after === "took" ? (
-        <Confirm title={`Keep Home on ${from}?`} verb="Keep Home" icon="undo" press="primary" onConfirm={() => void stopped("keep", keptTakenWords(name, from))} onCancel={() => setMoving(RESTING)}>
+        <Confirm title={`Keep Home on ${from}?`} verb="Keep Home" icon="undo" press="primary" onConfirm={() => void stopped("keep", keptTakenWords(name))} onCancel={() => setMoving(RESTING)}>
           <Lines lines={keepTakenLines(name, from)} />
         </Confirm>
       ) : null}
