@@ -389,7 +389,7 @@ test("off the canvas, a pin by its card's top-right corner opens its comment's b
   const { region, scroll } = await mounted(html, [], DONE)
   const bar = { x: 500, y: -8, width: 80, height: 32 }
   scroll.extent = { width: 600, height: 400 }
-  scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") ? { width: 300, height: 200 } : null)
+  scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") || element.hasAttribute("data-spot-held") ? { width: 300, height: 200 } : null)
   scroll.placeOf = (element) => (element.hasAttribute("data-pin-seen") ? { width: 24, height: 24 } : null)
   scroll.boxOf = (element) => (element.hasAttribute("data-card-bar") ? bar : { x: 0, y: 0, width: 0, height: 0 })
   fireEvent.click(cardOf(region()))

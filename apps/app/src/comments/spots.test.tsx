@@ -36,7 +36,7 @@ const PREVIEW = PageId.spelled("invoice-preview")
 
 const DRAWN_AT = "2026-11-11T11:25:00.000Z"
 
-const SIZES: Readonly<Record<string, { readonly width: number; readonly height: number }>> = { "data-card-bar": { width: 80, height: 32 }, "data-spot-box": { width: 300, height: 200 }, "data-composer-at": { width: 320, height: 140 } }
+const SIZES: Readonly<Record<string, { readonly width: number; readonly height: number }>> = { "data-card-bar": { width: 80, height: 32 }, "data-spot-box": { width: 300, height: 200 }, "data-spot-held": { width: 300, height: 200 }, "data-composer-at": { width: 320, height: 140 } }
 
 const drawnAt = (data: Data, at: string): Data => ({ ...data, drawn: data.drawn.map((one) => (one.by === REED ? { ...one, at } : one)) })
 
@@ -383,7 +383,7 @@ test("a thread too tall for any place clear of its card's bar stands below the b
   const shown = await mounted(withThreads([]), { card: { x: 0, y: 0, width: 600, height: 940 }, drawing: { x: 0, y: 40, width: 600, height: 900 } }, MOUSE_PIN)
   const tall = { width: 300, height: 700 }
   const sized = shown.scroll.sizeOf
-  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") ? tall : sized(element))
+  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") || element.hasAttribute("data-spot-held") ? tall : sized(element))
   shown.scroll.wide = 400
   act(() => shown.scroll.resize())
   commentOn(shown)
@@ -398,7 +398,7 @@ test("a box with no place clear of its card's bar and its pin stands in the room
   const shown = await mounted(withThreads([]), { card: { x: 0, y: 0, width: 600, height: 940 }, drawing: { x: 0, y: 40, width: 600, height: 900 } }, MOUSE_PIN)
   const tall = { width: 300, height: 450 }
   const sized = shown.scroll.sizeOf
-  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") ? tall : sized(element))
+  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") || element.hasAttribute("data-spot-held") ? tall : sized(element))
   shown.scroll.wide = 400
   act(() => shown.scroll.resize())
   commentOn(shown)
@@ -632,7 +632,7 @@ test("on the phone with the bubble at half, asking for a spot first steps the bu
 test("on the phone with the bubble at half, opening a pin's box that the open part cannot hold first steps the bubble down to its smallest step", async () => {
   const shown = await onThePhone(withThreads([threadAt("t-mid", 50, 20, "2026-11-11T11:30:00.000Z")]))
   const sized = shown.scroll.sizeOf
-  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") ? { width: 300, height: 300 } : sized(element))
+  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") || element.hasAttribute("data-spot-held") ? { width: 300, height: 300 } : sized(element))
   const half = atHalf(shown)
   fireEvent.click(shown.card)
   fireEvent.click(shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!, { detail: 0 })
@@ -652,7 +652,7 @@ test("on the phone with the bubble at half, opening the box of a pin under the b
 test("on the phone with the bubble at half, a pin's box the open part holds leaves the bubble where it is", async () => {
   const shown = await onThePhone(withThreads([threadAt("t-mid", 50, 20, "2026-11-11T11:30:00.000Z")]))
   const sized = shown.scroll.sizeOf
-  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") ? { width: 300, height: 120 } : sized(element))
+  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") || element.hasAttribute("data-spot-held") ? { width: 300, height: 120 } : sized(element))
   const half = atHalf(shown)
   fireEvent.click(shown.card)
   fireEvent.click(shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!, { detail: 0 })
@@ -718,7 +718,7 @@ const overlapArea = (one: Box, other: Box): number => Math.max(0, Math.min(one.x
 const inPane = async (pane: { readonly width: number; readonly height: number }, zoom: number, box: { readonly width: number; readonly height: number }) => {
   const shown = await mounted(withThreads([]), { drawing: { x: 0, y: 0, width: 600, height: 900 }, card: { x: 0, y: 0, width: 600, height: 900 } }, TOUCH_PIN)
   const sized = shown.scroll.sizeOf
-  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") ? box : sized(element))
+  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") || element.hasAttribute("data-spot-held") ? box : sized(element))
   shown.scroll.wide = pane.width
   shown.scroll.tall = pane.height
   act(() => shown.scroll.resize())

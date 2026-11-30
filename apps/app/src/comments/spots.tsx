@@ -53,7 +53,8 @@ function SpotBox({ at, pin, opener, drawing, room, children }: { readonly at: { 
   const seat = useCanvasSeat()
   const card = useCardSeat()
   const [own, setOwn] = useState<HTMLDivElement | null>(null)
-  const size = useSizeOf(own, scroll.size)
+  const [held, setHeld] = useState<HTMLDivElement | null>(null)
+  const size = { width: useSizeOf(own, scroll.size).width, height: useSizeOf(held, scroll.size).height }
   const style = seat === null || seat.layer === null ? null : seat.besideOf(drawing, at, pin, size, card === null ? null : card.bar)
   const roomy = size.height > 0
   useLayoutEffect(() => {
@@ -81,7 +82,9 @@ function SpotBox({ at, pin, opener, drawing, room, children }: { readonly at: { 
   }, [own, drawing, opener])
   const drawn = (
     <div ref={setOwn} data-spot-box="" className="flex max-h-full min-h-0 w-80 max-w-[min(100%,calc(100vw-32px))] flex-col overflow-y-auto rounded-card border border-line bg-paper px-2 shadow-card">
-      <BoxedContext.Provider value={true}>{children}</BoxedContext.Provider>
+      <div ref={setHeld} data-spot-held="" className="flex flex-none flex-col">
+        <BoxedContext.Provider value={true}>{children}</BoxedContext.Provider>
+      </div>
     </div>
   )
   if (seat === null) {
