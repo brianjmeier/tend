@@ -526,3 +526,52 @@ describe("the list of earlier messages /fork opens over the box (from SessionSur
     expect([hovered, box.chosen]).toEqual(["one", ["two"]])
   })
 })
+
+describe("the composer drawn with no window around it, as the seal bed draws it", () => {
+  test("draws its box, and ⏎ sends", () => {
+    const sent: string[] = []
+    const Bare = ({ children }: { readonly children: ReactNode }) => (
+      <ScrollContext.Provider value={fakeScroll()}>
+        <TimersContext.Provider value={manualClock(0)}>{children}</TimersContext.Provider>
+      </ScrollContext.Provider>
+    )
+    const Held = () => {
+      const [draft, setDraft] = useState("")
+      return (
+        <Composer
+          placeholder="Message…"
+          draft={draft}
+          onDraft={setDraft}
+          working={false}
+          route={NO_ROUTE}
+          onRoute={() => {}}
+          picker={null}
+          routeRefusal={null}
+          stop={NOT_STOPPING}
+          carryOn={NO_CARRY_ON}
+          commands={{ tend: [], program: [], foot: null }}
+          tendies={[]}
+          own="t-own"
+          onSend={() => sent.push(draft)}
+          onBox={() => false}
+          stash={[]}
+          onRestore={() => {}}
+          onDiscard={() => {}}
+          onStop={null}
+          files={NO_FILES}
+          onAttach={() => {}}
+          onFiles={() => {}}
+          onRemove={() => {}}
+          printLine={NO_PRINT_LINE}
+          forks={FORKS_CLOSED}
+          garden={{ name: "Moss", tend: () => {}, start: null, escStops: true }}
+        />
+      )
+    }
+    const view = render(<Held />, { wrapper: Bare })
+    const field = view.getByRole("textbox", { name: "Message" })
+    fireEvent.change(field, { target: { value: "dust the shelf" } })
+    fireEvent.keyDown(field, { key: "Enter" })
+    expect(sent).toEqual(["dust the shelf"])
+  })
+})
