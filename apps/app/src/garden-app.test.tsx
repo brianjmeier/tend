@@ -1,5 +1,5 @@
 import "../test-support/dom"
-import { WINDOW_REACH } from "./kit/offered"
+import { WINDOW_REACH, type GardenReach } from "./kit/offered"
 import { CARDS } from "./descriptions/canvas-holds"
 
 import { afterEach, describe, expect, test } from "bun:test"
@@ -37,6 +37,7 @@ import { HOME_RUNS } from "../test-support/home-runs"
 import { memoryNotes } from "../test-support/starts"
 import { fakeStored } from "./stored/fake"
 import type { Builds, UpdateSnapshot, UpdatesPort } from "./updates/updates"
+import { BUILDS_EVERY_MS } from "./updates/update-settings"
 
 afterEach(cleanup)
 
@@ -126,9 +127,9 @@ const paletteKept = (kept: KeptRuns, now: () => number): Script => ({
   },
 })
 
-const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => mountedWith(scene, opening, kept, null, "other")
+const mountedOn = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns) => mountedWith(scene, opening, kept, null, "other", WINDOW_REACH)
 
-const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns, updates: UpdatesPort | null, platform: Platform) => {
+const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns, updates: UpdatesPort | null, platform: Platform, reach: GardenReach) => {
   const clock = manualClock(FIXTURE_NOW)
   const client = fakeClient({ live: [], reachable: true, stream: [fixture()], ...scene, script: { ...paletteKept(kept, clock.now), ...(scene.script ?? NO_TRANSCRIPT) } })
   const ticks = manualEvery()
@@ -155,7 +156,7 @@ const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns, up
       alerts={NO_ALERTS}
       updates={updates} overlay={null}
       screens={DESK_SCREENS}
-      reach={WINDOW_REACH}
+      reach={reach}
       platform={platform}
     />,
   )
@@ -702,7 +703,7 @@ describe("the garden shell on the daemon's data", () => {
   })
 
   test("on a Mac ⌃N, ⌃T, ⌃B, ⌃K and ⌃W in a field are left to the field and open nothing, and ⌘N still starts a Tendy", async () => {
-    mountedWith({ stream: [fixture()] }, openingOf([{ kind: "archive" }], { kind: "archive" }), { runs: [] }, null, "mac")
+    mountedWith({ stream: [fixture()] }, openingOf([{ kind: "archive" }], { kind: "archive" }), { runs: [] }, null, "mac", WINDOW_REACH)
     const search = await body().findByRole("textbox", { name: "Search the archive" })
     search.focus()
     const tabs = body().getAllByRole("tab").length
@@ -4260,7 +4261,7 @@ describe("a window whose page is older than its daemon", () => {
 
   test("left open with its board, says the app and the daemon run two builds once the daemon comes back with a part the page does not know", async () => {
     const daemon = answering({ kind: "same", build: "0.1.1+aaaaaaaaaaaa" })
-    const shown = mountedWith({}, HOME_OPENING, { runs: [] }, daemon.port, "other")
+    const shown = mountedWith({}, HOME_OPENING, { runs: [] }, daemon.port, "other", WINDOW_REACH)
     await waitFor(() => gardenLine(MOSS))
     daemon.told.builds = { kind: "differ", window: "0.1.1+aaaaaaaaaaaa", daemon: "0.1.2+bbbbbbbbbbbb" }
     shown.client.reaches(false)
@@ -4276,7 +4277,7 @@ describe("a window whose page is older than its daemon", () => {
 
   test("with the builds the same, reads the refusal as it always has and goes on trying", async () => {
     const daemon = answering({ kind: "same", build: "0.1.1+aaaaaaaaaaaa" })
-    const { client, clock } = mountedWith({ stream: [newer()] }, HOME_OPENING, { runs: [] }, daemon.port, "other")
+    const { client, clock } = mountedWith({ stream: [newer()] }, HOME_OPENING, { runs: [] }, daemon.port, "other", WINDOW_REACH)
     expect((await body().findByRole("alert")).textContent).toBe("a line of the data stream does not apply: the whole line names a part, almanacs, that the document does not have")
     await waited(clock, 1_000)
     expect([body().getByRole("heading", { name: "The daemon is not reachable" }) !== null, body().getByRole("button", { name: "Try now" }) !== null, body().queryByRole("button", { name: "Reload" }), client.dials()]).toEqual([true, true, null, 2])
@@ -4519,5 +4520,58 @@ describe("a row that cannot draw, in the bubble", () => {
     for (const _ of Array.from({ length: 10 })) await act(async () => clock.advance(1_000))
 
     expect([read, callsTo(client, "tendies.hosting").length, bubble.querySelector("[data-transcript]") === transcript, transcript?.isConnected]).toEqual([1, 1, true, true])
+  })
+})
+
+describe("the top strip of every page the desktop window shows", () => {
+  const strip = (): HTMLElement => document.querySelector<HTMLElement>("[data-window-strip]")!
+  const above = (page: Element) => {
+    const top = strip()
+    expect([top.dataset.tauriDragRegion, top.className.includes("var(--lights-down"), top.contains(page), (top.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0]).toEqual(["deep", true, false, true])
+  }
+  const NO_HOME: Data = { ...fixture(), tendies: [] }
+  const ALONE: Data = { ...NO_HOME, machines: [{ kind: "here", machine: "local" }] }
+  const idle: UpdateSnapshot = { revision: 1, phase: "idle", currentVersion: "0.1.1", version: null, token: null, downloaded: null, total: null, message: null, notes: null, staged: null, waiting: null, kept: null }
+  const differing: UpdatesPort = { state: async () => idle, install: async () => idle, switchNow: async () => idle, retry: async () => idle, subscribe: async () => () => {}, builds: async () => ({ kind: "differ", window: "0.1.1+aaaaaaaaaaaa", daemon: "0.1.2+bbbbbbbbbbbb" }), restart: async () => {} }
+
+  test("the daemon down: the window drags by a strip above the page that keeps the stoplights' room, and the update line sits under it", async () => {
+    mounted({ reachable: false })
+    above(await body().findByRole("heading", { name: "The daemon is not reachable" }))
+  })
+
+  test("connecting: the strip stands above the words", () => {
+    mounted({ stream: [] })
+    above(body().getByRole("status"))
+  })
+
+  test("Home not heard: the strip stands above the words", async () => {
+    mounted({ stream: [{ ...fromDevboxFixture(), tendies: [] }] })
+    above(await body().findByText("This machine has not heard from Home yet."))
+  })
+
+  test("the first run: the strip stands above its question", async () => {
+    mounted({ stream: [ALONE] })
+    above(await body().findByRole("heading", { name: "Where should Home run?" }))
+  })
+
+  test("Home elsewhere: the strip stands above its words", async () => {
+    mountedWith({ stream: [NO_HOME] }, HOME_OPENING, { runs: [] }, null, "other", { ...WINDOW_REACH, homeElsewhere: { title: "Home runs on another machine", words: "Open Tend there to start it." } })
+    above(await body().findByRole("heading", { name: "Home runs on another machine" }))
+  })
+
+  test("two builds: the strip stands above the line that says so", async () => {
+    const { clock } = mountedWith({ stream: [fixture()] }, HOME_OPENING, { runs: [] }, differing, "other", WINDOW_REACH)
+    for (const _ of [0, 1, 2, 3, 4, 5]) await waited(clock, BUILDS_EVERY_MS)
+    above(await body().findByText("The garden opens once this app and the daemon run the same build."))
+  })
+
+  test("the frame takes the strip's place: nothing stands above it, and a machine out of reach stands in the strip, after the stoplights' room", async () => {
+    mounted({})
+    await waitFor(() => gardenLine(MOSS))
+    expect([strip().childElementCount, strip().contains(document.querySelector("[data-shell]"))]).toEqual([0, false])
+    cleanup()
+    mounted({ stream: [linkDownFixture()] })
+    await waitFor(() => expect(document.querySelector("[data-out-of-reach]")).not.toBeNull())
+    expect([strip().contains(document.querySelector("[data-out-of-reach]")), strip().className.includes("var(--lights-across")]).toEqual([true, true])
   })
 })
