@@ -87,7 +87,7 @@ describe("Tend's guidance", () => {
     ]
     expect(tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" }, tools: ["tendy.standing"], skills }).items[0]).toBe(
       [
-        "You are Tendy, a Tendy: one of the agents a person directs in Tend. You wear the role gardener. Your role's skills, each to open before the act it names, by its name in your program's own list of skills:",
+        "You are Tendy, a Tendy: one of the agents a person directs in Tend. You wear the role gardener. Your skills, each to open before the act it names, by its name in your program's own list of skills:",
         "`gardening`: You head a garden: start a Tendy for each piece of work, do none of it yourself and relay nothing.",
         "`saving`: Call saving.where first.",
         "You head Home, the garden every other garden grows in. The person follows your work on Tend's boards, not in this chat: keep your replies here short. Set `tendy.standing` whenever where you stand changes, the end included: it is what the boards show of you. `garden.about` explains Tend's words and says where you stand.",

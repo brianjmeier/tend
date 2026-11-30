@@ -167,7 +167,7 @@ describe("runs", () => {
     await kept.launch({ tendy: BUILDER, who, worktree: null, skills: [reading], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new" })
     await kept.launch({ tendy: OTHER, who, worktree: null, skills: [reading], brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new" })
     const [none, all] = holding.launches()
-    expect([none!.guidance.items[0]!.includes("Your role's skills"), all!.guidance.items[0]!.includes("`reading`: How to read.")]).toEqual([false, true])
+    expect([none!.guidance.items[0]!.includes("Your skills"), all!.guidance.items[0]!.includes("`reading`: How to read.")]).toEqual([false, true])
     await runtime.dispose()
   })
 

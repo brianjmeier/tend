@@ -909,6 +909,25 @@ describe("what a Tendy was handed is kept with it", () => {
     await again.stop()
   })
 
+  test("the first words name the skills a part handed with a start brings beside the role's own, on its first launch and on its launch after a restart", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake, HANDED)
+    const lead = await builderUnder(first, first.roster.root()!)
+    const work = { toolkit: crew.id, part: PartName.spelled("work"), by: lead }
+    const tendy = startedTendy(await first.roster.start({ name: null, role: BUILDER, parent: lead, brief: "build the shelf", machine: "local", route: null }, { kind: "tendy", tendy: lead }, null, [work]))
+    const firstWords = (b: Bench): string => b.program.launches().at(-1)!.guidance.items[0]!
+    const launched = firstWords(first)
+    await named(first, tendy)
+    await first.stop()
+    const again = await bench(fake, HANDED)
+    again.program.play([{ kind: "say", text: "on it" }])
+    await again.roster.say({ tendy, words: "go on", id: sayOf("go on"), goes: "now", files: [] }, [])
+    await settle()
+    const relaunched = firstWords(again)
+    expect([launched, relaunched].map((words) => [words.includes("Your skills, each to open before the act it names"), words.includes("\n`building`: How a Builder works. Read it before you start.\n`working`: How to work the part.\n")])).toEqual([[true, true], [true, true]])
+    await again.stop()
+  })
+
   test("the turns a Tendy has ended without a call its work owes are kept with it through a restart, and end with it", async () => {
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake, HANDED)
@@ -3833,8 +3852,8 @@ describe("a start sends the brief as the Tendy's first words", () => {
     await b.stop()
     const firsts = b.program.launches().map((plan) => plan.guidance.items[0])
     expect(firsts).toEqual([
-      `You are ${nameIn(b, lead)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. Your role's skills, each to open before the act it names, by its name in your program's own list of skills:\n\`building\`: How a Builder works. Read it before you start.\nYou stand in ${nameIn(b, root)}'s garden. The person follows your work on Tend's boards, not in this chat: keep your replies here short. \`garden.about\` explains Tend's words and says where you stand.`,
-      `You are ${nameIn(b, under)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. Your role's skills, each to open before the act it names, by its name in your program's own list of skills:\n\`building\`: How a Builder works. Read it before you start.\nYou stand in ${nameIn(b, lead)}'s garden. The person follows your work on Tend's boards, not in this chat: keep your replies here short. \`garden.about\` explains Tend's words and says where you stand.`,
+      `You are ${nameIn(b, lead)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. Your skills, each to open before the act it names, by its name in your program's own list of skills:\n\`building\`: How a Builder works. Read it before you start.\nYou stand in ${nameIn(b, root)}'s garden. The person follows your work on Tend's boards, not in this chat: keep your replies here short. \`garden.about\` explains Tend's words and says where you stand.`,
+      `You are ${nameIn(b, under)}, a Tendy: one of the agents a person directs in Tend. You wear the role builder. Your skills, each to open before the act it names, by its name in your program's own list of skills:\n\`building\`: How a Builder works. Read it before you start.\nYou stand in ${nameIn(b, lead)}'s garden. The person follows your work on Tend's boards, not in this chat: keep your replies here short. \`garden.about\` explains Tend's words and says where you stand.`,
     ])
   })
 
