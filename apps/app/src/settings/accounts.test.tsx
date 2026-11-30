@@ -197,6 +197,13 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     expect(breaks.map((before) => before.endsWith("/"))).toEqual([true, true, true, true])
   })
 
+  test("a home's folder never breaks inside a part between two slashes, at a hyphen or anywhere else", async () => {
+    await shown(kept(STARTING, NO_SIGN_IN).calls)
+    const folder = rowOf("claude-code", "night").querySelectorAll("[data-record-title] [data-said]")[1] as HTMLElement
+    const parts = [...folder.querySelectorAll("[data-folder-part]")]
+    expect([parts.map((part) => part.textContent), parts.every((part) => part.className.includes("whitespace-nowrap")), folder.className.includes("overflow-wrap:anywhere")]).toEqual([["tend", "homes", "claude-code", "night"], true, false])
+  })
+
   test("a home marked signed out says it once, with what it waits for; a home signed out with no mark says signed out once", async () => {
     const start = STARTING.map((one) => (one.program === CLAUDE ? { ...one, accounts: [...one.accounts, { kind: "home" as const, name: "dawn", home: "/tend/homes/claude-code/dawn", state: "signedOut" as const, spent: null }] } : one))
     await shown(kept(start, NO_SIGN_IN).calls)
