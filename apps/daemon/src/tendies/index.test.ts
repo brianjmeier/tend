@@ -1646,7 +1646,7 @@ describe("a compaction the person asks of a Tendy (from conversation-host.ts's c
 })
 
 describe("what hosts a Tendy is read whole", () => {
-  test("a Builder names its role, its live run, the route's model, its pin, the ladders its role may take; Home never launched has no run and no model", async () => {
+  test("a Builder names its role, its live run, the route's model, its pin, the ladders its role may take; Home never launched has no run and lists the route its first turn takes", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const home = b.roster.root()!
     const tendy = await builderUnder(b, home)
@@ -1660,7 +1660,23 @@ describe("what hosts a Tendy is read whole", () => {
       hosting: { displayName: nameIn(b, tendy), alive: true, role: BUILDER, pinned: null, ladders: [SOLO.name], worktree: false, runsOn: { program: STAND_IN, model: null, effort: null }, programs: [{ name: STAND_IN, kind: "claude-code" }], facts: [], limit: null, can: { steer: true, compact: false }, commands: [], widgets: [], interrupted: false },
     })
     expect(after.kind === "hosting" && after.hosting.pinned).toEqual({ kind: "ladder", ladder: LadderName.spelled("solo") })
-    expect(resting.kind === "hosting" && [resting.hosting.displayName, resting.hosting.role, resting.hosting.alive, resting.hosting.runsOn]).toEqual(["Tendy", GARDENER, false, null])
+    expect(resting.kind === "hosting" && [resting.hosting.displayName, resting.hosting.role, resting.hosting.alive, resting.hosting.runsOn]).toEqual(["Tendy", GARDENER, false, { program: STAND_IN, model: null, effort: null }])
+  })
+
+  test("a Tendy started and never run lists the route its first turn then really takes, and still lists it after that turn", async () => {
+    const first: Route = { program: STAND_IN, credential: { kind: "own" }, model: ModelId.spelled("deep-x"), effort: Effort.spelled("low") }
+    const b = await bench(fakeWorld(FAKE_START), { ...OPEN, ladders: [{ ...SOLO, rungs: [first] }] })
+    const home = b.roster.root()!
+    const before = b.roster.hosting(home)
+    b.program.play([{ kind: "say", text: "here" }])
+    await b.roster.say({ tendy: home, words: "start", id: sayOf("start"), goes: "now", files: [] }, [])
+    await settle()
+    await rested(b, home)
+    const after = b.roster.hosting(home)
+    const launched = b.program.launches().map((plan) => plan.route)
+    await b.stop()
+    const listed = { program: STAND_IN, model: first.model, effort: first.effort }
+    expect([before.kind === "hosting" && [before.hosting.alive, before.hosting.runsOn], launched, after.kind === "hosting" && after.hosting.runsOn]).toEqual([[false, listed], [first], listed])
   })
 
   test("an unknown Tendy is refused naming the closest, and an ended one is gone", async () => {
