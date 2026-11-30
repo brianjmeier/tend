@@ -180,7 +180,7 @@ export const CONDITION_WORDS: Readonly<Record<AccountCondition | ModelCondition,
   "server-error": "Server error",
   "signed-out": "Signed out",
   warned: "Nearly at a limit",
-  "any-refusal": "Any refusal",
+  "any-refusal": "Any limit or error",
   "security-blocker": "Security blocker",
 }
 

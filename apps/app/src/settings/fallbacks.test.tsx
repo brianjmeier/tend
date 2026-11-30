@@ -214,30 +214,39 @@ describe("the fallback editor hosted on its own", () => {
   test("a write refused says its words under the map", async () => {
     hostedWith(kept(DAILY), { tone: "error", words: "the daemon refused it" }, sized(AS_ESTIMATED))
     await waitFor(() => expect(mapRow("accounts", "daily")).not.toBeNull())
-    await fromMenu(card(mapRow("accounts", "daily"), D), "Make it the start")
+    await fromMenu(card(mapRow("accounts", "daily"), D), "Start here")
     await waitFor(() => expect(within(mapRow("accounts", "daily")).getByRole("alert").textContent).toBe("the daemon refused it"))
   })
 })
 
 describe("an account card", () => {
-  test("draws its program's mark, its account, its machine, the models it serves and where the map starts", async () => {
-    await hosted(DAILY, CAREFUL)
+  test("draws its program's mark, its account, the model and effort it runs under the Models map beside it, what a security block moves it to, and where the map starts", async () => {
+    const GUARDED = { ...DAILY, cards: [{ ...DAILY.cards[0], serves: [model("oak"), model("elm"), model("acme/large")] }, DAILY.cards[1], DAILY.cards[2], DAILY.cards[3]] }
+    await hosted(GUARDED, CAREFUL)
     const row = mapRow("accounts", "daily")
     expect(cards(row)).toEqual([`Starts here: ${A}`, B, C, D])
     expect([markBeside(card(row, `Starts here: ${A}`)), markBeside(card(row, C))]).toEqual([markOf("claude-code"), markOf("pi")])
     expect([card(row, `Starts here: ${A}`).textContent, card(row, B).textContent, card(row, C).textContent]).toEqual([
-      "claudeStarts hereaccount northRuns on This MacServes Oak and Elm",
-      "claudeaccount southRuns on This MacServes Oak",
-      "pikey tag baseRuns on This MacServes the program's default",
+      "claudeStarts hereaccount northRuns Oak · highOn a security block, runs acme/large · default effort",
+      "claudeaccount southRuns Oak · high",
+      "pikey tag baseRuns the program's default · default effort",
     ])
   })
 
-  test("carries its restore mark as arrows in, worded from its own lines out; with the mark off it has none", async () => {
+  test("with no Models map beside it reads the first model it serves, and serving no card of the Models map beside it says so as the thing to fix", async () => {
+    await hosted(DAILY)
+    expect(card(mapRow("accounts", "daily"), B).textContent).toBe("claudeaccount southRuns Oak · default effort")
+    cleanup()
+    await hosted(DAILY, { ...CAREFUL, cards: [CAREFUL.cards[1]], start: "n", lines: [] })
+    expect(within(card(mapRow("accounts", "daily"), B)).getByText("Serves no model on the Models map careful: tick one under Models served").hasAttribute("data-card-refused")).toBe(true)
+  })
+
+  test("carries its restore mark as an arrow in that says it comes back once free again, whatever its lines out fire on; with the mark off it has none", async () => {
     await hosted(DAILY)
     const row = mapRow("accounts", "daily")
-    expect(["a", "b", "c", "d"].map((id) => restoreWords(row, id))).toEqual([["Weekly limit restored", "5h limit restored"], ["Weekly limit restored"], ["Budget reset"], []])
-    expect(["a", "b", "c", "d"].map((id) => row.querySelectorAll(`[data-restore="${id}"]`).length)).toEqual([2, 1, 1, 0])
-    expect(described(row, B)).toBe(`Weekly limit reached goes to ${C}. Back here on Weekly limit restored.`)
+    expect(["a", "b", "c", "d"].map((id) => restoreWords(row, id))).toEqual([["Free again"], ["Free again"], ["Free again"], []])
+    expect(["a", "b", "c", "d"].map((id) => row.querySelectorAll(`[data-restore="${id}"]`).length)).toEqual([1, 1, 1, 0])
+    expect(described(row, B)).toBe(`Weekly limit goes to ${C}. Back here once free again.`)
   })
 
   test("its menu turns the restore mark on or off", async () => {
@@ -331,21 +340,68 @@ describe("an account card", () => {
 
   test("a card on a program not listed, or on an account its machine lacks, says so on the card", async () => {
     await hosted({ ...DAILY, cards: [{ ...DAILY.cards[0], program: "gone" }, { ...DAILY.cards[1], credential: { kind: "home", name: "away" } }, DAILY.cards[2], DAILY.cards[3]] })
-    expect([...mapRow("accounts", "daily").querySelectorAll("[data-card-refused]")].map((one) => one.textContent)).toEqual(["gone is not listed under Programs for this garden", "Not on This Mac. Tendies pass it over."])
+    expect([...mapRow("accounts", "daily").querySelectorAll("[data-card-refused]")].map((one) => one.textContent)).toEqual(["Not on This Mac. Tendies pass it over.", "gone is not listed under Programs for this garden"])
   })
 })
 
-describe("an account card's machine", () => {
-  test("says where its program runs, in the words the page uses for that machine", async () => {
-    const read = (entries: readonly PickEntry[]) => ({ kind: "read", pickable: { entries, ladders: [] } }) as const
-    const offers: MapOffers = { ...OFFERS, picks: new Map([["local", read([CLAUDE])], ["oakbank", read([PI])]]), machines: [{ value: "local", label: "Home's machine" }, { value: "oakbank", label: "oakbank" }] }
-    renderOnTheMac(
-      <TimersContext.Provider value={manualClock(0)}>
-        <FallbackMaps maps={kept(DAILY)} offers={offers} picker={pickerHost(0, heldRecents([], []))} measure={sized(AS_ESTIMATED)} write={async () => null} />
-      </TimersContext.Provider>,
-    )
+describe("an Accounts map on two machines", () => {
+  const read = (entries: readonly PickEntry[]) => ({ kind: "read", pickable: { entries, ladders: [] } }) as const
+  const CX: PickEntry = { name: ProgramName.spelled("cx"), kind: "codex", on: true, models: { listed: { models: [OAK], at: CHECKED }, failed: null }, accounts: [] }
+  const TWO: MapOffers = { ...OFFERS, picks: new Map([["local", read([CLAUDE])], ["box", read([PI])], ["spare", read([CX])]]), machines: [{ value: "local", label: "Home's machine" }, { value: "box", label: "box" }, { value: "spare", label: "spare" }] }
+  const hostedOnTwo = async (maps: readonly KeptMap[]) => {
+    const writes: Writes = []
+    function Fed() {
+      const [shown, setShown] = useState(maps)
+      return (
+        <TimersContext.Provider value={manualClock(0)}>
+          <FallbackMaps
+            maps={shown}
+            offers={TWO}
+            picker={pickerHost(0, heldRecents([], []))}
+            measure={sized(AS_ESTIMATED)}
+            write={async (own) => {
+              writes.push(own)
+              setShown(kept(...own))
+              return null
+            }}
+          />
+        </TimersContext.Provider>
+      )
+    }
+    const view = renderOnTheMac(<Fed />)
     await waitFor(() => expect(document.querySelector("[data-fallback-map]")).not.toBeNull())
-    expect([...mapRow("accounts", "daily").querySelectorAll("[data-card-machine]")].map((one) => one.textContent)).toEqual(["Runs on Home's machine", "Runs on Home's machine", "Runs on oakbank", "Runs on oakbank"])
+    return { view, writes }
+  }
+  const chain = (name: string): HTMLElement => within(mapRow("accounts", "daily")).getByRole("region", { name })
+
+  test("draws one chain per machine under its name, each with its own start and its own Add an account, and a machine with programs and no card yet gets the press alone", async () => {
+    await hostedOnTwo(kept(DAILY))
+    expect([...mapRow("accounts", "daily").querySelectorAll("[data-chain]")].map((one) => one.getAttribute("aria-label"))).toEqual(["Home's machine", "box", "spare"])
+    expect([cards(chain("Home's machine")), cards(chain("box")), chain("spare").querySelector("[data-canvas]")]).toEqual([[`Starts here: ${A}`, B], [`Starts here: ${C}`, D], null])
+    expect(["Home's machine", "box", "spare"].map((name) => within(chain(name)).getAllByRole("button", { name: "Add an account" }).length)).toEqual([1, 1, 1])
+  })
+
+  test("a line between two machines is dropped when read, so the next save keeps none", async () => {
+    const { writes } = await hostedOnTwo(kept(DAILY))
+    expect(chain("Home's machine").querySelectorAll("[data-line-label]").length + chain("box").querySelectorAll("[data-line-label]").length).toBe(2)
+    await fromMenu(card(mapRow("accounts", "daily"), D), "Restore here")
+    expect(last(writes)[0]!["lines"]).toEqual([DAILY.lines[0], DAILY.lines[1], DAILY.lines[3]])
+  })
+
+  test("Add an account offers only its machine's programs and joins the new card from that machine's last card on every limit and error", async () => {
+    const { view, writes } = await hostedOnTwo(kept(DAILY))
+    await press(within(chain("box")).getByRole("button", { name: "Add an account" }))
+    const offered = within(view.getByRole("group", { name: "Which account daily adds on box" }))
+    expect(offered.getAllByRole("button").map((one) => one.getAttribute("aria-label") ?? one.textContent)).toEqual(["pi · The machine's own sign-in", "Cancel"])
+    await press(offered.getByRole("button", { name: "pi · The machine's own sign-in" }))
+    expect([(last(writes)[0]!["lines"] as readonly Json[]).at(-1), (last(writes)[0]!["cards"] as readonly { readonly id: string }[]).at(-1)!.id]).toEqual([{ from: "d", on: "any-refusal", to: "account-1" }, "account-1"])
+    expect(within(chain("box")).getByRole("button", { name: `Any limit or error, from ${D} to pi · The machine's own sign-in` }) !== null).toBe(true)
+  })
+
+  test("Start here on the second machine makes the card its machine's start and leaves the first machine's", async () => {
+    const { writes } = await hostedOnTwo(kept(DAILY))
+    await fromMenu(card(chain("box"), D), "Start here")
+    expect([last(writes)[0]!["start"], cards(chain("Home's machine"))[0], cards(chain("box"))[0]]).toEqual(["a", `Starts here: ${A}`, `Starts here: ${D}`])
   })
 })
 
@@ -423,75 +479,79 @@ describe("a model card", () => {
 })
 
 describe("a line", () => {
-  test("on an Accounts map is offered only on what the card's program reports, in his words", async () => {
+  test("on an Accounts map ticks only what the card's program reports, in his words, the limits, then the errors, then nearly at a limit", async () => {
     const { view } = await hosted(DAILY)
-    const offered = async (name: string): Promise<readonly string[]> => {
-      await fromMenu(card(mapRow("accounts", "daily"), name), "Connect…")
-      const asked = within(view.getByRole("group", { name: `Connect ${name.replace("Starts here: ", "")}` }))
-      const words = within(asked.getByRole("group", { name: "When" }))
-        .getAllByRole("button")
-        .map((one) => one.textContent!)
-      await press(asked.getByRole("button", { name: "Cancel" }))
+    const offered = async (label: string): Promise<readonly (readonly string[])[]> => {
+      await press(within(mapRow("accounts", "daily")).getByRole("button", { name: label }))
+      const asked = within(view.getByRole("group", { name: /^The line from/ }))
+      const words = ["Limits", "Errors", "Nearly at a limit"].map((group) => within(asked.getByRole("group", { name: group })).getAllByRole("button").map((one) => `${one.textContent} ${one.getAttribute("aria-pressed")}`))
+      await press(asked.getByRole("button", { name: "Done" }))
       return words
     }
-    expect(await offered(`Starts here: ${A}`)).toEqual(["5h limit reached", "Weekly limit reached", "Usage limit reached", "Too many requests (429)", "Overloaded (529)", "Server error", "Signed out", "Nearly at a limit", "Any refusal"])
-    expect(await offered(C)).toEqual(["Budget reached", "Usage limit reached", "Too many requests (429)", "Overloaded (529)", "Server error", "Signed out", "Nearly at a limit", "Any refusal"])
+    expect(await offered(`5h limit or weekly limit, from ${A} to ${B}`)).toEqual([
+      ["5h limit reached true", "Weekly limit reached true", "Usage limit reached false"],
+      ["Too many requests (429) false", "Overloaded (529) false", "Server error false", "Signed out false"],
+      ["Nearly at a limit false"],
+    ])
+    expect((await offered(`Budget, from ${C} to ${D}`))[0]).toEqual(["Budget reached true", "Usage limit reached false"])
   })
 
-  test("Connect… makes a line from the keyboard alone: when, then which card", async () => {
+  test("Connect… makes a line from the keyboard alone: which card, on every limit and error", async () => {
     const { view, writes } = await hosted(DAILY)
     await fromMenu(card(mapRow("accounts", "daily"), D), "Connect…")
     const asked = within(view.getByRole("group", { name: `Connect ${D}` }))
-    await press(asked.getByRole("button", { name: "Signed out" }))
     await press(asked.getByRole("button", { name: A }))
-    expect(last(writes)[0]!["lines"]).toEqual([...DAILY.lines, { from: "d", on: "signed-out", to: "a" }])
+    expect(last(writes)[0]!["lines"]).toEqual([...DAILY.lines, { from: "d", on: "any-refusal", to: "a" }])
   })
 
   test("on a Models map is only a security blocker, so Connect… asks only which card", async () => {
     const { view, writes } = await hosted(CAREFUL)
     await fromMenu(card(mapRow("models", "careful"), `Starts here: ${M}`), "Connect…")
     const asked = within(view.getByRole("group", { name: `Connect ${M}` }))
-    expect([asked.queryByRole("group", { name: "When" }), within(asked.getByRole("group", { name: "Which card it goes to" })).getAllByRole("button").map((one) => one.textContent)]).toEqual([null, [N, P]])
+    expect(within(asked.getByRole("group", { name: "Which card it goes to" })).getAllByRole("button").map((one) => one.textContent)).toEqual([N, P])
     await press(asked.getByRole("button", { name: P }))
     expect(last(writes)[0]!["lines"]).toEqual([...CAREFUL.lines, { from: "m", on: "security-blocker", to: "p" }])
   })
 
-  test("drawn from a card's connect arrow onto another card asks when and writes it; let go elsewhere, nothing is made; on a Models map it is written at once", async () => {
+  test("drawn from a card's connect arrow onto another card is written at once, on every limit and error; let go elsewhere, nothing is made", async () => {
     const { view, writes } = await hosted(DAILY, CAREFUL)
     const arrow = (kind: "accounts" | "models", name: string, id: string): HTMLElement => mapRow(kind, name).querySelector(`[data-card-at="${id}"] [data-connect]`) as HTMLElement
     await drag(arrow("accounts", "daily", "d"), { x: 264, y: 584 }, { x: 900, y: 900 })
-    expect(view.queryByRole("group", { name: /^Connect / })).toBeNull()
+    expect([view.queryByRole("group", { name: /^Connect / }), writes]).toEqual([null, []])
     await drag(arrow("accounts", "daily", "d"), { x: 264, y: 584 }, { x: 260, y: 40 })
-    await press(within(view.getByRole("group", { name: `Connect ${D} to ${A}` })).getByRole("button", { name: "Overloaded (529)" }))
-    expect(last(writes)[0]!["lines"]).toEqual([...DAILY.lines, { from: "d", on: "overloaded", to: "a" }])
+    expect(last(writes)[0]!["lines"]).toEqual([...DAILY.lines, { from: "d", on: "any-refusal", to: "a" }])
     await drag(arrow("models", "careful", "n"), { x: 356, y: 104 }, { x: 260, y: 360 })
     expect(last(writes)[1]!["lines"]).toEqual([...CAREFUL.lines, { from: "n", on: "security-blocker", to: "p" }])
   })
 
-  test("drawn onto a card it already goes to on every condition it can take, says so and writes nothing", async () => {
-    const { writes } = await hosted(CAREFUL)
+  test("drawn onto a card it already goes to opens that line and writes nothing", async () => {
+    const { view, writes } = await hosted(CAREFUL)
     const arrow = mapRow("models", "careful").querySelector('[data-card-at="m"] [data-connect]') as HTMLElement
     await drag(arrow, { x: 172, y: 104 }, { x: 264, y: 210 })
-    expect([within(mapRow("models", "careful")).getByRole("alert").textContent, writes]).toEqual([`${M} already goes to ${O} on Security blocker`, []])
+    expect([view.getByRole("group", { name: `The line from ${M} to ${O}` }) !== null, writes]).toEqual([true, []])
   })
 
-  test("its label opens its choices: its condition is changed, and it is removed", async () => {
-    const { view, writes } = await hosted(DAILY)
+  test("its label opens its ticks: every limit and error ticked keeps one catch-all line, unticking one keeps the rest, and it is removed", async () => {
+    const writes: Writes = []
+    const view = renderOnTheMac(<FedBack first={kept(DAILY)} writes={writes} />)
+    await waitFor(() => expect(mapRow("accounts", "daily")).not.toBeNull())
     const label = (words: string): HTMLElement => within(mapRow("accounts", "daily")).getByRole("button", { name: words })
-    await press(label(`5h limit reached, from ${A} to ${B}`))
-    const choices = within(view.getByRole("group", { name: `The line from ${A} on 5h limit reached to ${B}` }))
-    expect(within(choices.getByRole("group", { name: "When" })).queryByRole("button", { name: "Weekly limit reached" })).toBeNull()
-    await press(choices.getByRole("button", { name: "Signed out" }))
-    expect(last(writes)[0]!["lines"]).toEqual([DAILY.lines[0], { ...DAILY.lines[1], on: "signed-out" }, DAILY.lines[2], DAILY.lines[3]])
-    await press(label(`Weekly limit reached, from ${B} to ${C}`))
+    await press(label(`5h limit or weekly limit, from ${A} to ${B}`))
+    const tick = async (words: string): Promise<void> => press(within(view.getByRole("group", { name: `The line from ${A} to ${B}` })).getByRole("button", { name: words }))
+    for (const words of ["Usage limit reached", "Too many requests (429)", "Overloaded (529)", "Server error", "Signed out"]) await tick(words)
+    expect([last(writes)[0]!["lines"], label(`Any limit or error, from ${A} to ${B}`) !== null]).toEqual([[{ from: "a", on: "any-refusal", to: "b" }, DAILY.lines[2], DAILY.lines[3]], true])
+    await tick("Overloaded (529)")
+    expect((last(writes)[0]!["lines"] as readonly { readonly on: string }[]).map((one) => one.on)).toEqual(["five-hour", "weekly", "usage", "rate-limited", "server-error", "signed-out", "weekly", "budget"])
+    await press(within(view.getByRole("group", { name: `The line from ${A} to ${B}` })).getByRole("button", { name: "Done" }))
+    await press(label(`Weekly limit, from ${B} to ${C}`))
     await press(within(view.getByRole("group", { name: /^The line from/ })).getByRole("button", { name: "Remove this line" }))
-    expect(last(writes)[0]!["lines"]).toEqual([DAILY.lines[0], DAILY.lines[1], DAILY.lines[3]])
+    expect((last(writes)[0]!["lines"] as readonly { readonly from: string }[]).map((one) => one.from)).toEqual(["a", "a", "a", "a", "a", "a", "c"])
   })
 
-  test("two on one condition from one card are tried in turn, and the second can be tried first", async () => {
+  test("two cards one card leads to are tried in turn, and the second can be tried first", async () => {
     const twice = { ...DAILY, lines: [{ from: "a", on: "weekly", to: "b" }, { from: "a", on: "weekly", to: "c" }] }
     const { view, writes } = await hosted(twice)
-    await press(within(mapRow("accounts", "daily")).getByRole("button", { name: `Weekly limit reached, tried second, from ${A} to ${C}` }))
+    await press(within(mapRow("accounts", "daily")).getByRole("button", { name: `Weekly limit, tried second, from ${A} to ${C}` }))
     await press(within(view.getByRole("group", { name: /^The line from/ })).getByRole("button", { name: "Try it earlier" }))
     expect(last(writes)[0]!["lines"]).toEqual([twice.lines[1], twice.lines[0]])
   })
@@ -559,7 +619,7 @@ describe("a card's place", () => {
   test("Tidy keeps room on each card's left for its restore words: a chain stays in one column, and a layer's cards are spaced by card width and the next one's words", async () => {
     const { writes } = await hosted({ ...DAILY, cards: DAILY.cards.map((one) => ({ ...one, at: { x: 0, y: 0 } })) })
     await press(within(mapRow("accounts", "daily")).getByRole("button", { name: "Tidy daily" }))
-    expect((last(writes)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 184, y: 0 }, { x: 184, y: 160 }, { x: 184, y: 320 }, { x: 184, y: 480 }])
+    expect((last(writes)[0]!["cards"] as readonly { readonly at: unknown }[]).map((one) => one.at)).toEqual([{ x: 112, y: 0 }, { x: 112, y: 160 }, { x: 112, y: 320 }, { x: 112, y: 480 }])
     cleanup()
     const fork = { ...DAILY, name: "fork", cards: [{ ...DAILY.cards[0]!, restore: false }, DAILY.cards[1]!, DAILY.cards[2]!], lines: [{ from: "a", on: "weekly", to: "b" }, { from: "a", on: "usage", to: "c" }] }
     const forked = await hosted(fork)
@@ -653,7 +713,7 @@ describe("what is kept", () => {
   test("a kept ladder draws as its Accounts map and its Models map, and any write writes both in the new shape", async () => {
     const { writes } = await hosted(LADDER)
     expect([cards(mapRow("accounts", "old")), cards(mapRow("models", "old"))]).toEqual([[`Starts here: ${A}`, "pi · The machine's own sign-in"], [`Starts here: Oak · default effort`, P]])
-    await fromMenu(card(mapRow("accounts", "old"), "pi · The machine's own sign-in"), "Make it the start")
+    await fromMenu(card(mapRow("accounts", "old"), "pi · The machine's own sign-in"), "Start here")
     expect(last(writes).map((one) => [one["kind"], one["name"], one["start"]])).toEqual([
       ["accounts", "old", "account-2"],
       ["models", "old", "model-1"],
@@ -674,14 +734,15 @@ describe("what is kept", () => {
 })
 
 describe("a new map", () => {
-  test("of accounts asks its name, the account it starts on and what it applies to, and writes one card serving every model its program lists", async () => {
+  test("of accounts asks its name and what it applies to, and writes a map with no card, each machine then adding its own", async () => {
     const { view, writes } = await hosted(CAREFUL)
     await press(within(view.getByRole("group", { name: "Accounts" })).getByRole("button", { name: "Add an Accounts map" }))
     const form = within(view.getByRole("group", { name: "New Accounts map" }))
+    const save = form.getByRole("button", { name: "Save" })
+    expect([save.hasAttribute("disabled"), save.parentElement!.querySelector("[data-save-why]")?.textContent]).toEqual([true, "Give it a name."])
     fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "solo" } })
-    await press(form.getByRole("button", { name: "claude · account south" }))
-    await press(form.getByRole("button", { name: "Save" }))
-    expect(last(writes)).toEqual([CAREFUL, { kind: "accounts", name: "solo", applies: EVERYTHING, start: "account-1", cards: [account("account-1", "claude", SOUTH, [DEFAULT, model("oak"), model("elm")], true, 184, 0)], lines: [] }])
+    await press(save)
+    expect(last(writes)).toEqual([CAREFUL, { kind: "accounts", name: "solo", applies: EVERYTHING, start: null, cards: [], lines: [] }])
   })
 
   test("an Accounts map may hold spaces in its name, shows as typed, and refuses a second map differing only by spaces", async () => {
@@ -689,10 +750,9 @@ describe("a new map", () => {
     await press(within(view.getByRole("group", { name: "Accounts" })).getByRole("button", { name: "Add an Accounts map" }))
     const first = within(view.getByRole("group", { name: "New Accounts map" }))
     fireEvent.change(first.getByRole("textbox", { name: "Name" }), { target: { value: "Meadow accounts" } })
-    await press(first.getByRole("button", { name: "claude · account south" }))
     await press(first.getByRole("button", { name: "Save" }))
     const created = last(writes)[1]!
-    expect(created).toEqual({ kind: "accounts", name: "Meadow accounts", applies: EVERYTHING, start: "account-1", cards: [account("account-1", "claude", SOUTH, [DEFAULT, model("oak"), model("elm")], true, 184, 0)], lines: [] })
+    expect(created).toEqual({ kind: "accounts", name: "Meadow accounts", applies: EVERYTHING, start: null, cards: [], lines: [] })
     view.unmount()
 
     const reopened = await hosted(created)
@@ -701,7 +761,6 @@ describe("a new map", () => {
     await press(within(reopened.view.getByRole("group", { name: "Accounts" })).getByRole("button", { name: "Add an Accounts map" }))
     const second = within(reopened.view.getByRole("group", { name: "New Accounts map" }))
     fireEvent.change(second.getByRole("textbox", { name: "Name" }), { target: { value: "Meadow  accounts" } })
-    await press(second.getByRole("button", { name: "claude · account south" }))
     await press(second.getByRole("button", { name: "Save" }))
     const doubled = second.getByRole("alert")
     expect([doubled.textContent, doubled.className.split(/\s+/).includes("whitespace-pre-wrap")]).toEqual([
@@ -712,20 +771,6 @@ describe("a new map", () => {
     fireEvent.change(second.getByRole("textbox", { name: "Name" }), { target: { value: "Meadowaccounts" } })
     await press(second.getByRole("button", { name: "Save" }))
     expect([second.getByRole("alert").textContent, reopened.writes]).toEqual(["Another Accounts map is named Meadow accounts, which differs only by spacing: give each its own name", []])
-  })
-
-  test("of accounts offers each account as a choice not yet pressed, and while Save cannot be pressed says beside it what is missing", async () => {
-    const { view } = await hosted(CAREFUL)
-    await press(within(view.getByRole("group", { name: "Accounts" })).getByRole("button", { name: "Add an Accounts map" }))
-    const form = within(view.getByRole("group", { name: "New Accounts map" }))
-    const south = form.getByRole("button", { name: "claude · account south" })
-    const save = form.getByRole("button", { name: "Save" })
-    const why = (): string | null => save.parentElement!.querySelector("[data-save-why]")?.textContent ?? null
-    expect([south.getAttribute("aria-pressed"), south.className.includes("bg-selected"), save.hasAttribute("disabled"), why()]).toEqual(["false", false, true, "Give it a name and choose the account it starts on."])
-    fireEvent.change(form.getByRole("textbox", { name: "Name" }), { target: { value: "solo" } })
-    expect(why()).toBe("Choose the account it starts on.")
-    await press(south)
-    expect([south.getAttribute("aria-pressed"), south.className.includes("bg-selected"), save.hasAttribute("disabled"), why()]).toEqual(["true", true, false, null])
   })
 
   test("of models says beside its Save that it needs the model it starts on", async () => {
@@ -747,11 +792,11 @@ describe("a new map", () => {
     expect(last(writes)).toEqual([CAREFUL, { kind: "models", name: "quick", applies: { kind: "roles", roles: [] }, start: "model-1", cards: [modelCard("model-1", model("elm"), null, 184, 0)], lines: [] }])
   })
 
-  test("an account added to a map takes the first free place under the cards and serves every model its program lists", async () => {
+  test("an account added to a map takes the first free place under its machine's cards, serves every model its program lists, and is joined from the chain's last card", async () => {
     const { view, writes } = await hosted(DAILY)
     await press(within(mapRow("accounts", "daily")).getByRole("button", { name: "Add an account" }))
-    await press(within(view.getByRole("group", { name: "Which account daily adds" })).getByRole("button", { name: "claude · The machine's own sign-in" }))
-    expect((last(writes)[0]!["cards"] as readonly Json[])[4]).toEqual(account("account-1", "claude", { kind: "own" }, [DEFAULT, model("oak"), model("elm")], true, 184, 640))
+    await press(within(view.getByRole("group", { name: "Which account daily adds on This Mac" })).getByRole("button", { name: "claude · The machine's own sign-in" }))
+    expect([(last(writes)[0]!["cards"] as readonly Json[])[4], (last(writes)[0]!["lines"] as readonly Json[]).at(-1)]).toEqual([account("account-1", "claude", { kind: "own" }, [DEFAULT, model("oak"), model("elm")], true, 184, 640), { from: "d", on: "any-refusal", to: "account-1" }])
   })
 
   test("the start removed asks which card starts instead, and its lines go with it", async () => {
@@ -769,18 +814,10 @@ describe("under 400 wide", () => {
     const sentences = (row: HTMLElement): readonly string[] => [...row.querySelectorAll("[data-line-sentence],[data-restore-sentence]")].map((one) => one.textContent!)
     expect([mapRow("accounts", "daily").querySelector("[data-canvas]"), sentences(mapRow("accounts", "daily")), sentences(mapRow("models", "careful"))]).toEqual([
       null,
-      [
-        `Weekly limit reached goes to ${B}`,
-        `5h limit reached goes to ${B}`,
-        "Back here on Weekly limit restored or 5h limit restored",
-        `Weekly limit reached goes to ${C}`,
-        "Back here on Weekly limit restored",
-        `Budget reached goes to ${D}`,
-        "Back here on Budget reset",
-      ],
+      [`5h limit or weekly limit goes to ${B}`, "Back here once free again", `Weekly limit goes to ${C}`, "Back here once free again", `Budget goes to ${D}`, "Back here once free again"],
       [`Security blocker goes to ${O}`, `Security blocker goes to ${O}`, `Security blocker goes to ${P}`],
     ])
-    await fromMenu(card(mapRow("accounts", "daily"), B), "Make it the start")
+    await fromMenu(card(mapRow("accounts", "daily"), B), "Start here")
     expect(last(writes)[0]!["start"]).toBe("b")
   })
 })
@@ -814,30 +851,30 @@ describe("every press", () => {
 
   test("on a condition, on a line's words and on a line's sentence shows a glyph beside its word", async () => {
     const { view } = await hosted(DAILY)
-    await fromMenu(card(mapRow("accounts", "daily"), D), "Connect…")
-    const conditions = within(within(view.getByRole("group", { name: `Connect ${D}` })).getByRole("group", { name: "When" })).getAllByRole("button")
+    await press(within(mapRow("accounts", "daily")).getByRole("button", { name: `Budget, from ${C} to ${D}` }))
+    const conditions = within(view.getByRole("group", { name: `The line from ${C} to ${D}` })).getAllByRole("button")
     const labels = [...mapRow("accounts", "daily").querySelectorAll("button[data-line-label]")]
-    expect([bare(conditions), bare(labels), labels.length]).toEqual([[], [], 4])
+    expect([bare(conditions), bare(labels), labels.length]).toEqual([[], [], 3])
     cleanup()
     hostedWith(kept(DAILY), null, sized({ ...AS_ESTIMATED, wide: 380 }))
     await waitFor(() => expect(mapRow("accounts", "daily")).not.toBeNull())
     const sentences = [...mapRow("accounts", "daily").querySelectorAll("button[data-line-sentence]")]
-    expect([bare(sentences), sentences.length]).toEqual([[], 4])
+    expect([bare(sentences), sentences.length]).toEqual([[], 3])
   })
 })
 
 describe("a card's restore mark", () => {
-  test("comes in from the card's left as one arrow for each of its words, the words on one line at the arrow's tail", async () => {
+  test("comes in from the card's left as one arrow, its words on one line at the arrow's tail", async () => {
     await hosted(DAILY)
     const row = mapRow("accounts", "daily")
     const left = Number.parseFloat((row.querySelector('[data-card-at="a"]') as HTMLElement).style.left)
     const arrows = [...row.querySelectorAll('[data-restore="a"]')].map((one) => one.getAttribute("d")!.match(/-?[0-9.]+/g)!.map(Number))
     const labels = [...row.querySelectorAll<HTMLElement>('[data-restore-label="a"]')].map((one) => boxOf(one, Number.parseFloat(one.style.height)))
-    expect(arrows.length).toBe(2)
+    expect(arrows.length).toBe(1)
     expect(arrows.map(([tailX, tailY, edgeX, edgeY], at) => {
       const label = labels[at]!
       return [edgeX === left, tailX! < edgeX!, tailY === edgeY, label.left + label.width <= tailX! && label.left + label.width >= tailX! - 8, label.top < tailY! && tailY! < label.top + label.height, label.height <= 22]
-    })).toEqual([[true, true, true, true, true, true], [true, true, true, true, true, true]])
+    })).toEqual([[true, true, true, true, true, true]])
   })
 })
 
@@ -922,8 +959,9 @@ describe("no words cover a card's words or each other", () => {
     const wide = Number.parseFloat(canvas.style.width)
     const tall = Number.parseFloat(canvas.style.height)
     const boxAt = (id: string): Box => boxOf(canvas.querySelector(`[data-card-at="${id}"]`) as HTMLElement, tallOf(id))
+    const pairs = map.lines.filter((one, at) => map.lines.findIndex((other) => other.from === one.from && other.to === one.to) === at)
     const under = [...canvas.querySelectorAll<SVGPathElement>("[data-line]")].flatMap((path) => {
-      const line = map.lines[Number(path.getAttribute("data-line"))]!
+      const line = pairs[Number(path.getAttribute("data-line"))]!
       const others = map.cards.filter((one) => one.id !== line.from && one.id !== line.to).map((one) => ({ id: one.id, box: boxAt(one.id) }))
       const points = pointsOf(path.getAttribute("d")!)
       return others.filter(({ box }) => points.some((point) => point.x > box.left + 1 && point.x < box.left + box.width - 1 && point.y > box.top + 1 && point.y < box.top + box.height - 1)).map(({ id }) => `${line.from} to ${line.to} under ${id}`)
@@ -937,7 +975,7 @@ describe("no words cover a card's words or each other", () => {
       under,
     }
   }
-  const CLEAR = { count: 15 + 9, outside: [], onCards: [], onLabels: [], cut: [], under: [] }
+  const CLEAR = { count: 14 + 7, outside: [], onCards: [], onLabels: [], cut: [], under: [] }
   const SHORT = (): number => CARD_HEIGHT
 
   test("on a ten-card map as kept, every line's words and every restore mark's words sit inside the canvas, off every card and off each other, and no line passes under a card it does not join", async () => {
@@ -962,12 +1000,12 @@ describe("no words cover a card's words or each other", () => {
   test("the same holds on cards measured taller than one another and a line whose words measure long, and the canvas is tall enough for its last row", async () => {
     const tall: Readonly<Record<string, number>> = { c1: 212, c2: 136, c5: 180, c9: 248, c10: 196 }
     const tallOf = (id: string): number => tall[id] ?? CARD_HEIGHT
-    const long = (text: string): Size => (text === "Too many requests (429)" ? { width: 168, height: 66 } : ESTIMATED(text))
+    const long = (text: string): Size => (text === "Too many requests" ? { width: 168, height: 66 } : ESTIMATED(text))
     hostedWith(kept(TEN), null, sized({ wide: 640, cardTall: tallOf, words: long }))
     await waitFor(() => expect(mapRow("accounts", "dense")).not.toBeNull())
     await act(async () => frame())
     expect(drawnClear(TEN, tallOf)).toEqual(CLEAR)
-    const label = [...mapRow("accounts", "dense").querySelectorAll<HTMLElement>("[data-label-at]")].find((one) => one.textContent === "Too many requests (429)")!
+    const label = [...mapRow("accounts", "dense").querySelectorAll<HTMLElement>("[data-label-at]")].find((one) => one.textContent === "Too many requests")!
     expect([label.style.width, label.style.height]).toEqual(["168px", "66px"])
   })
 
@@ -1001,6 +1039,51 @@ describe("no words cover a card's words or each other", () => {
   test("at 380 the same map is sentences under each card, none drawn over another", async () => {
     hostedWith(kept(TEN), null, sized({ ...AS_ESTIMATED, wide: 380 }))
     await waitFor(() => expect(mapRow("accounts", "dense")).not.toBeNull())
-    expect([mapRow("accounts", "dense").querySelector("[data-canvas]"), mapRow("accounts", "dense").querySelectorAll("[data-line-sentence]").length]).toEqual([null, 15])
+    expect([mapRow("accounts", "dense").querySelector("[data-canvas]"), mapRow("accounts", "dense").querySelectorAll("[data-line-sentence]").length]).toEqual([null, 14])
+  })
+})
+
+describe("a panel that asks", () => {
+  test("is scrolled into view with focus moved into it, and Escape closes it and gives focus back to what opened it", async () => {
+    const scrolled: string[] = []
+    const had = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled.push(this.getAttribute("aria-label") ?? "")
+    }
+    const escape = async (): Promise<void> =>
+      act(async () => {
+        fireEvent.keyDown(document.activeElement!, { key: "Escape" })
+        await frame()
+      })
+    try {
+      const { view } = await hosted(DAILY)
+      await fromMenu(card(mapRow("accounts", "daily"), B), "Models served…")
+      expect([scrolled, view.getByRole("group", { name: `Models ${B} serves` }).contains(document.activeElement)]).toEqual([[`Models ${B} serves`], true])
+      await escape()
+      expect([view.queryByRole("group", { name: `Models ${B} serves` }), document.activeElement === card(mapRow("accounts", "daily"), B)]).toEqual([null, true])
+      const add = within(mapRow("accounts", "daily")).getByRole("button", { name: "Add an account" })
+      await press(add)
+      expect(view.getByRole("group", { name: "Which account daily adds on This Mac" }).contains(document.activeElement)).toBe(true)
+      await escape()
+      expect([view.queryByRole("group", { name: "Which account daily adds on This Mac" }), document.activeElement === add]).toEqual([null, true])
+    } finally {
+      HTMLElement.prototype.scrollIntoView = had
+    }
+  })
+})
+
+describe("removing a map", () => {
+  test("asks once more in place and Keep it keeps it; a map with no card is removed at once", async () => {
+    const BARE = { ...CAREFUL, name: "bare", applies: { kind: "roles", roles: ["builder"] }, start: null, cards: [], lines: [] }
+    const { writes } = await hosted(DAILY, BARE)
+    const row = within(mapRow("accounts", "daily"))
+    await press(row.getByRole("button", { name: "Remove daily" }))
+    await press(row.getByRole("button", { name: "Keep it" }))
+    expect([row.queryByRole("button", { name: "Remove this map" }), writes]).toEqual([null, []])
+    await press(row.getByRole("button", { name: "Remove daily" }))
+    await press(row.getByRole("button", { name: "Remove this map" }))
+    expect(last(writes)).toEqual([BARE])
+    await press(within(mapRow("models", "bare")).getByRole("button", { name: "Remove bare" }))
+    expect(last(writes)).toEqual([DAILY])
   })
 })

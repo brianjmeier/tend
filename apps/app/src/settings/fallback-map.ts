@@ -4,6 +4,7 @@ import {
   CARD_STEP_Y,
   CardId,
   keptFallbacksOf,
+  machineStartOf,
   LIMIT_KINDS,
   limitsReportedBy,
   pickedCredential,
@@ -11,6 +12,7 @@ import {
   sameLine,
   type AccountCard,
   type AccountCondition,
+  type AccountLine,
   type AccountsMap,
   type FallbackItem,
   type Json,
@@ -42,37 +44,15 @@ const LANE = 48
 
 export const readKept = keptFallbacksOf(pickedCredential, samePicked)
 
-const RESTORED_WORDS: Readonly<Record<AccountCondition, string | null>> = {
-  "five-hour": "5h limit restored",
-  weekly: "Weekly limit restored",
-  budget: "Budget reset",
-  usage: "Usage limit restored",
-  "rate-limited": "Requests allowed again",
-  "signed-out": "Signed in again",
-  overloaded: null,
-  "server-error": null,
-  warned: null,
-  "any-refusal": null,
-}
-
 const FREE_AGAIN = "Free again"
 
-const restoredWords = (map: ShownAccounts, id: CardId): readonly string[] => {
-  const said = map.lines.flatMap((line) => {
-    const words = line.from === id ? RESTORED_WORDS[line.on] : null
-    return words === null ? [] : [words]
-  })
-  const words = said.filter((one, at) => said.indexOf(one) === at)
-  return words.length === 0 ? [FREE_AGAIN] : words
-}
-
-export const restoreOf = (map: ShownItem, id: CardId): readonly string[] => (map.kind === "accounts" && map.cards.some((one) => one.id === id && one.restore) ? restoredWords(map, id) : [])
+export const restoreOf = (map: ShownItem, id: CardId): readonly string[] => (map.kind === "accounts" && map.cards.some((one) => one.id === id && one.restore) ? [FREE_AGAIN] : [])
 
 export const restoreSentence = (words: readonly string[]): string => (words.length === 1 && words[0] === FREE_AGAIN ? "Back here once free again" : `Back here on ${words.join(" or ")}`)
 
 const isLimit = (on: AccountCondition): boolean => (LIMIT_KINDS as readonly string[]).includes(on)
 
-export const accountConditions = (kind: string): readonly AccountCondition[] => ACCOUNT_CONDITIONS.filter((on) => !isLimit(on) || (limitsReportedBy(kind) as readonly string[]).includes(on))
+export const accountConditions = (kind: string): readonly AccountCondition[] => ACCOUNT_CONDITIONS.filter((on) => on !== "any-refusal" && (!isLimit(on) || (limitsReportedBy(kind) as readonly string[]).includes(on)))
 
 type Placed = { readonly id: CardId; readonly at: Place }
 
@@ -126,21 +106,7 @@ export const idsInOrder = (map: ShownItem): readonly CardId[] => {
   return [...reached, ...map.cards.map((one) => one.id).filter((id) => !reached.includes(id))]
 }
 
-const ORDINALS = ["first", "second", "third", "fourth", "fifth"]
-
-const sameTurn = (map: ShownItem, at: number): readonly number[] => {
-  const line = map.lines[at]!
-  return map.lines.flatMap((one, index) => (one.from === line.from && one.on === line.on ? [index] : []))
-}
-
-export const rankOf = (map: ShownItem, at: number): string | null => {
-  const same = sameTurn(map, at)
-  return same.length < 2 ? null : (ORDINALS[same.indexOf(at)] ?? `number ${same.indexOf(at) + 1}`)
-}
-
-export const lineAt = (map: ShownItem, at: number): ShownLine => map.lines[at]!
-
-const freeSpot = (map: ShownItem): Place => ({ x: CARD_STEP_X, y: map.cards.length === 0 ? 0 : Math.max(...map.cards.map((one) => one.at.y)) + CARD_STEP_Y })
+const freeSpot = (cards: readonly Placed[]): Place => ({ x: CARD_STEP_X, y: cards.length === 0 ? 0 : Math.max(...cards.map((one) => one.at.y)) + CARD_STEP_Y })
 
 const freshId = (map: ShownItem, prefix: string): CardId => {
   for (let n = 1; ; n += 1) {
@@ -149,14 +115,51 @@ const freshId = (map: ShownItem, prefix: string): CardId => {
   }
 }
 
-export const addAccount = (map: ShownAccounts, program: ShownAccount["program"], credential: PickedCredential, serves: readonly ModelTarget[], _there: (card: ShownAccount) => boolean): ShownAccounts => {
+export type There = (card: ShownAccount) => boolean
+
+export const chainOn = (map: ShownAccounts, there: There): ShownAccounts => {
+  const cards = map.cards.filter(there)
+  const on = (id: CardId): boolean => cards.some((one) => one.id === id)
+  return { ...map, start: machineStartOf(map, there), cards, lines: map.lines.filter((line) => on(line.from) && on(line.to)) }
+}
+
+const lastOf = (chain: ShownAccounts): CardId | null => {
+  const ends = chain.cards.filter((card) => !chain.lines.some((line) => line.from === card.id))
+  return (ends.at(-1) ?? chain.cards.at(-1))?.id ?? null
+}
+
+export const addAccount = (map: ShownAccounts, program: ShownAccount["program"], credential: PickedCredential, serves: readonly ModelTarget[], there: There): ShownAccounts => {
   const id = freshId(map, "account")
-  return { ...map, start: map.start ?? id, cards: [...map.cards, { id, program, credential, serves, restore: true, at: freeSpot(map) }] }
+  const chain = chainOn(map, there)
+  const last = lastOf(chain)
+  const joined: readonly AccountLine[] = last === null ? [] : [{ from: last, on: "any-refusal", to: id }]
+  return { ...map, start: map.start ?? id, cards: [...map.cards, { id, program, credential, serves, restore: true, at: freeSpot(chain.cards) }], lines: [...map.lines, ...joined] }
+}
+
+export const startHere = (map: ShownAccounts, id: CardId, there: There): ShownAccounts => {
+  const startThere = map.cards.some((one) => one.id === map.start && there(one))
+  return { ...map, start: map.start === null || startThere ? id : map.start, cards: [...map.cards.filter((one) => one.id === id), ...map.cards.filter((one) => one.id !== id)] }
+}
+
+export type MachineOf = (card: { readonly program: ShownAccount["program"] }) => string | null
+
+export const withinMachines = (map: ShownItem, machineOf: MachineOf): ShownItem => {
+  if (map.kind === "models") return map
+  const machine = (id: CardId): string | null => {
+    const card = map.cards.find((one) => one.id === id)
+    return card === undefined ? null : machineOf(card)
+  }
+  const apart = (line: ShownLine): boolean => {
+    const from = machine(line.from)
+    const to = machine(line.to)
+    return from !== null && to !== null && from !== to
+  }
+  return { ...map, lines: map.lines.filter((line) => !apart(line)) }
 }
 
 export const addModel = (map: ShownModels, target: ModelTarget, effort: ShownModel["effort"]): ShownModels => {
   const id = freshId(map, "model")
-  return { ...map, start: map.start ?? id, cards: [...map.cards, { id, target, effort, at: freeSpot(map) }] }
+  return { ...map, start: map.start ?? id, cards: [...map.cards, { id, target, effort, at: freeSpot(map.cards) }] }
 }
 
 export const changeAccount = (map: ShownAccounts, id: CardId, change: (card: ShownAccount) => ShownAccount): ShownAccounts => ({ ...map, cards: map.cards.map((one) => (one.id === id ? { ...change(one), id: one.id, at: one.at } : one)) })
@@ -173,26 +176,88 @@ export const removeCard = (map: ShownItem, id: CardId, nextStart: CardId | null)
 
 export const addLine = (map: ShownItem, line: ShownLine): ShownItem => withLines(map, [...map.lines, line])
 
-export const withLine = (map: ShownItem, at: number, line: ShownLine): ShownItem => withLines(map, map.lines.map((one, index) => (index === at ? line : one)))
-
-export const removeLine = (map: ShownItem, at: number): ShownItem => withLines(map, map.lines.filter((_, index) => index !== at))
-
-export const retimed = (map: ShownItem, at: number, step: -1 | 1): ShownItem => {
-  const line = lineAt(map, at)
-  const same = sameTurn(map, at)
-  const other = same[same.indexOf(at) + step]
-  if (other === undefined) return map
-  const swapped: Readonly<Record<number, ShownLine>> = { [at]: map.lines[other]!, [other]: line }
-  return withLines(map, map.lines.map((one, index) => swapped[index] ?? one))
+export const targetsOf = (map: ShownItem, from: CardId): readonly CardId[] => {
+  const all = map.lines.filter((line) => line.from === from).map((line) => line.to)
+  return all.filter((to, at) => all.indexOf(to) === at)
 }
 
-const hasLine = (map: ShownItem, line: ShownLine): boolean => map.lines.some((one) => sameLine<Condition>(one, line))
+export type Pair = { readonly from: CardId; readonly to: CardId }
 
-export const offeredTargets = (map: ShownItem, from: CardId, on: Condition): readonly CardId[] => idsInOrder(map).filter((to) => to !== from && !hasLine(map, { from, on, to }))
+export const pairsOf = (map: ShownItem): readonly Pair[] => {
+  const all = map.lines.map((line) => ({ from: line.from, to: line.to }))
+  return all.filter((pair, at) => all.findIndex((one) => one.from === pair.from && one.to === pair.to) === at)
+}
 
-export const conditionsBetween = (map: ShownItem, at: number, offered: readonly Condition[]): readonly Condition[] => {
-  const line = lineAt(map, at)
-  return offered.filter((on) => on === line.on || !hasLine(map, { ...line, on }))
+const inPair = (line: ShownLine, from: CardId, to: CardId): boolean => line.from === from && line.to === to
+
+export const wholeOf = (offered: readonly Condition[]): readonly Condition[] => offered.filter((on) => on !== "warned")
+
+export const ticksOf = (map: ShownItem, from: CardId, to: CardId, offered: readonly Condition[]): readonly Condition[] => {
+  const kept = map.lines.filter((line) => inPair(line, from, to)).map((line) => line.on)
+  const ticked = kept.includes("any-refusal") ? [...kept, ...wholeOf(offered)] : kept
+  return offered.filter((on) => ticked.includes(on))
+}
+
+const keptOf = (ticks: readonly Condition[], offered: readonly Condition[]): readonly Condition[] => {
+  const whole = wholeOf(offered)
+  const full = whole.length > 0 && whole.every((on) => ticks.includes(on))
+  const inOrder = offered.filter((on) => ticks.includes(on))
+  return full ? ["any-refusal", ...inOrder.filter((on) => !whole.includes(on))] : inOrder
+}
+
+export const withTicks = (map: ShownItem, from: CardId, to: CardId, ticks: readonly Condition[], offered: readonly Condition[]): ShownItem => {
+  const fresh = keptOf(ticks, offered).map((on) => ({ from, on, to }))
+  const first = map.lines.findIndex((line) => inPair(line, from, to))
+  const at = first < 0 ? map.lines.length : first
+  const others = map.lines.filter((line) => !inPair(line, from, to))
+  const before = map.lines.slice(0, at).filter((line) => !inPair(line, from, to)).length
+  return withLines(map, [...others.slice(0, before), ...fresh, ...others.slice(before)])
+}
+
+export const removePair = (map: ShownItem, from: CardId, to: CardId): ShownItem => withLines(map, map.lines.filter((line) => !inPair(line, from, to)))
+
+const TICK_WORDS: Readonly<Record<Condition, string>> = {
+  "five-hour": "5h limit",
+  weekly: "weekly limit",
+  budget: "budget",
+  usage: "usage limit",
+  "rate-limited": "too many requests",
+  overloaded: "overloaded",
+  "server-error": "server error",
+  "signed-out": "signed out",
+  warned: "nearly at a limit",
+  "any-refusal": "any limit or error",
+  "security-blocker": "security blocker",
+}
+
+const ANY_LIMIT = "any limit reached"
+
+export const whenWords = (ticks: readonly Condition[], offered: readonly Condition[]): string => {
+  const kept = keptOf(ticks, offered)
+  const limits = wholeOf(offered).filter((on) => isLimit(on as AccountCondition))
+  const allLimits = limits.length > 0 && limits.every((on) => kept.includes(on))
+  const said = allLimits ? [ANY_LIMIT, ...kept.filter((on) => !limits.includes(on)).map((on) => TICK_WORDS[on])] : kept.map((on) => TICK_WORDS[on])
+  const words = said.join(" or ")
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`
+}
+
+export const pairMoved = (map: ShownItem, from: CardId, to: CardId, step: -1 | 1): ShownItem => {
+  const targets = targetsOf(map, from)
+  const at = targets.indexOf(to)
+  const other = targets[at + step]
+  if (other === undefined) return map
+  const swapped = (one: CardId): CardId => {
+    if (one === to) return other
+    if (one === other) return to
+    return one
+  }
+  const order = targets.map(swapped)
+  const leaving = map.lines.filter((line) => line.from === from).sort((a, b) => order.indexOf(a.to) - order.indexOf(b.to))
+  const slots = map.lines.flatMap((line, index) => (line.from === from ? [index] : []))
+  return withLines(
+    map,
+    map.lines.map((line, index) => (line.from === from ? leaving[slots.indexOf(index)]! : line)),
+  )
 }
 
 const SNAP = 8
@@ -217,16 +282,3 @@ export const tidy = (map: ShownItem, gutterOf: (id: CardId) => number): ShownIte
 
 export const keptPlace = (shown: Place): Place => ({ x: Math.max(0, Math.round(shown.x / SNAP) * SNAP), y: Math.max(0, Math.round(shown.y / SNAP) * SNAP) })
 
-export type MachineOf = (card: { readonly program: ShownAccount["program"] }) => string | null
-
-export const startHere = (map: ShownAccounts, _id: CardId, _there: (card: ShownAccount) => boolean): ShownAccounts => map
-
-export const withinMachines = (map: ShownItem, _machineOf: MachineOf): ShownItem => map
-
-export const ticksOf = (_map: ShownItem, _from: CardId, _to: CardId, _offered: readonly Condition[]): readonly Condition[] => []
-
-export const withTicks = (map: ShownItem, _from: CardId, _to: CardId, _ticks: readonly Condition[], _offered: readonly Condition[]): ShownItem => map
-
-export const whenWords = (_ticks: readonly Condition[], _offered: readonly Condition[]): string => ""
-
-export const pairMoved = (map: ShownItem, _from: CardId, _to: CardId, _step: -1 | 1): ShownItem => map
