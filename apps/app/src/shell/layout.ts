@@ -1,5 +1,5 @@
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
-import { EMPTY_TRAIL, parseTrail, stepped, visited, type Trail } from "./history"
+import { EMPTY_TRAIL, parseTrail, stepped, TRAIL_CAP, visited, type Step, type Trail } from "./history"
 
 export type PaneId = number
 
@@ -216,9 +216,17 @@ const walkedTabs = (leaf: Leaf, entry: Subject): readonly Subject[] => {
   return [...leaf.tabs, entry]
 }
 
-export const walked = (workspace: Workspace, delta: -1 | 1, live: (tab: Subject) => boolean): Workspace => {
-  const leaf = focusedLeaf(workspace)
+export type BehindTheStart = "Home" | "nothing"
+
+export const steppedFrom = (leaf: Leaf, delta: -1 | 1, live: (tab: Subject) => boolean, behind: BehindTheStart): Step<Subject> | null => {
   const step = stepped(leaf.trail, delta, live)
+  if (step !== null || delta === 1 || behind === "nothing" || sameTab(leaf.active, HOME)) return step
+  return { trail: { entries: [HOME, ...leaf.trail.entries].slice(0, TRAIL_CAP), at: 0 }, entry: HOME }
+}
+
+export const walked = (workspace: Workspace, delta: -1 | 1, live: (tab: Subject) => boolean, behind: BehindTheStart): Workspace => {
+  const leaf = focusedLeaf(workspace)
+  const step = steppedFrom(leaf, delta, live, behind)
   if (step === null) return workspace
   return editing(
     workspace,

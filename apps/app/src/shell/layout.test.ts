@@ -328,31 +328,31 @@ describe("back and forward", () => {
   test("walk the focused pane's trail across its tabs, reopening one that was closed, and each pane keeps its own", () => {
     const one = opened(opened(opened(workspaceOf([HOME], HOME), MOSS), FERN), SETTINGS)
     const closed = closedIn(one, one.focus, FERN)
-    const back = walked(closed, -1, always)
+    const back = walked(closed, -1, always, "nothing")
     expect(focus(back)).toBe("tendy:fern")
     expect(shown(back)[0]).toContain("tendy:fern")
-    expect(focus(walked(back, -1, always))).toBe("tendy:moss")
-    expect(focus(walked(walked(back, -1, always), 1, always))).toBe("tendy:fern")
+    expect(focus(walked(back, -1, always, "nothing"))).toBe("tendy:moss")
+    expect(focus(walked(walked(back, -1, always, "nothing"), 1, always, "nothing"))).toBe("tendy:fern")
     const panes = splitDone(split(back, "right", ROOMY))
-    expect(walked(panes, -1, always)).toBe(panes)
-    expect(focus(walked(focusedAt(panes, 0), -1, always))).toBe("tendy:moss")
+    expect(walked(panes, -1, always, "nothing")).toBe(panes)
+    expect(focus(walked(focusedAt(panes, 0), -1, always, "nothing"))).toBe("tendy:moss")
   })
 
   test("between gardens, back and forward step in place, the mirror of stepping in: no tab is added", () => {
     const into = steppedTo(steppedTo(workspaceOf([HOME], HOME), MOSS), FERN)
     expect(shown(into)).toEqual([["tendy:fern"]])
-    const back = walked(into, -1, always)
+    const back = walked(into, -1, always, "nothing")
     expect([shown(back), focus(back)]).toEqual([[["tendy:moss"]], "tendy:moss"])
-    const home = walked(back, -1, always)
+    const home = walked(back, -1, always, "nothing")
     expect([shown(home), focus(home)]).toEqual([[["home"]], "home"])
-    const forward = walked(home, 1, always)
+    const forward = walked(home, 1, always, "nothing")
     expect([shown(forward), focus(forward)]).toEqual([[["tendy:moss"]], "tendy:moss"])
   })
 
   test("a Tendy that is gone is walked past", () => {
     const one = opened(opened(opened(workspaceOf([HOME], HOME), MOSS), FERN), REED)
     const live = (tab: Subject) => !sameTab(tab, FERN)
-    expect(focus(walked(one, -1, live))).toBe("tendy:moss")
+    expect(focus(walked(one, -1, live, "nothing"))).toBe("tendy:moss")
   })
 
   test("the trail: a visit after back drops the forward entries, and it is capped", () => {

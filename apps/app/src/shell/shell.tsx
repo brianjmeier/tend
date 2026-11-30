@@ -11,7 +11,6 @@ import { PaneTab } from "../kit/tab"
 import { ListingKept, useListing, type Listing } from "../descriptions/listing"
 import { dropWords, washRectOf, type Washed } from "./drag-target"
 import { printedFor, printedForStep, type ShellCommand } from "./keys"
-import { stepped, type Trail } from "./history"
 import { PaneMoreContext, type PaneMore } from "./pane-more"
 import {
   activated,
@@ -62,7 +61,7 @@ export type ShellProps = {
   readonly ended: (tendy: TendyId, gone: ReactNode) => ReactNode
   readonly onWindow: (tab: Subject, from: PaneId) => void
   readonly onNotice: (words: string) => void
-  readonly live: (tab: Subject) => boolean
+  readonly stepOf: (leaf: Leaf, delta: -1 | 1) => Subject | null
   readonly onCommand: (order: ShellCommand) => void
   readonly steps: StepsPlace
 }
@@ -154,14 +153,14 @@ export type KeysSaid = "with the key" | "without a key"
 
 const KEY_SAID: Readonly<Record<KeysSaid, (key: string) => string>> = { "with the key": (key) => ` (${key})`, "without a key": () => "" }
 
-type StepsProps = { readonly trail: Trail<Subject>; readonly live: (tab: Subject) => boolean; readonly labelOf: (tab: Subject) => string; readonly onStep: (delta: -1 | 1) => void; readonly keys: KeysSaid }
+type StepsProps = { readonly stepTo: (delta: -1 | 1) => Subject | null; readonly labelOf: (tab: Subject) => string; readonly onStep: (delta: -1 | 1) => void; readonly keys: KeysSaid }
 
-export function PaneSteps({ trail, live, labelOf, onStep, keys }: StepsProps) {
+export function PaneSteps({ stepTo, labelOf, onStep, keys }: StepsProps) {
   return (
     <span data-pane-steps="" className="mb-[6px] flex flex-none items-center gap-px touch:mb-0">
       {STEPS.map((words) => {
-        const step = stepped(trail, words.delta, live)
-        const said = `${step === null ? words.none : `${words.toward} ${labelOf(step.entry)}`}${KEY_SAID[keys](words.key)}`
+        const step = stepTo(words.delta)
+        const said = `${step === null ? words.none : `${words.toward} ${labelOf(step)}`}${KEY_SAID[keys](words.key)}`
         return (
           <button
             key={words.delta}
@@ -184,17 +183,17 @@ export function PaneSteps({ trail, live, labelOf, onStep, keys }: StepsProps) {
 
 const PANE_TOP = "flex min-h-10 flex-none items-end gap-x-1 bg-paper pl-[14px]"
 
-type FocusedProps = { readonly held: HeldTabs; readonly live: (tab: Subject) => boolean; readonly onCommand: (order: ShellCommand) => void; readonly keys: KeysSaid }
+type FocusedProps = { readonly held: HeldTabs; readonly stepOf: (leaf: Leaf, delta: -1 | 1) => Subject | null; readonly onCommand: (order: ShellCommand) => void; readonly keys: KeysSaid }
 
-export function FocusedSteps({ held, live, onCommand, keys }: FocusedProps) {
-  return <PaneSteps trail={focusedLeaf(held.tabs.workspace).trail} live={live} labelOf={held.tabs.labelOf} onStep={(delta) => onCommand({ kind: "history", delta })} keys={keys} />
+export function FocusedSteps({ held, stepOf, onCommand, keys }: FocusedProps) {
+  return <PaneSteps stepTo={(delta) => stepOf(focusedLeaf(held.tabs.workspace), delta)} labelOf={held.tabs.labelOf} onStep={(delta) => onCommand({ kind: "history", delta })} keys={keys} />
 }
 
-function StepsAbove({ held, live, onCommand, steps }: ShellProps) {
+function StepsAbove({ held, stepOf, onCommand, steps }: ShellProps) {
   if (steps === "in the bar") return null
   return (
     <div data-pane-top="" className={cx(PANE_TOP, OVER_THE_GAP_UNDER_THE_TABS)}>
-      <FocusedSteps held={held} live={live} onCommand={onCommand} keys="with the key" />
+      <FocusedSteps held={held} stepOf={stepOf} onCommand={onCommand} keys="with the key" />
     </div>
   )
 }
@@ -223,7 +222,7 @@ const STRIP_CHROME_WIDTH = 36
 type PanePress = Extract<MenuItem, { readonly kind: "verb" }>
 
 function Pane(props: PaneProps) {
-  const { leaf, many, focused, held, onWindow, onNotice, drag, live, onCommand } = props
+  const { leaf, many, focused, held, onWindow, onNotice, drag, stepOf, onCommand } = props
   const { tabs } = held
   const change = held.change
   const hasStrip = many || leaf.tabs.length > 1
@@ -294,8 +293,7 @@ function Pane(props: PaneProps) {
     >
       <div data-pane-top="" className={cx(PANE_TOP, hasStrip ? "shadow-[inset_0_-1px_0_var(--color-line)]" : OVER_THE_GAP_UNDER_THE_TABS)}>
         <PaneSteps
-          trail={leaf.trail}
-          live={live}
+          stepTo={(delta) => stepOf(leaf, delta)}
           labelOf={tabs.labelOf}
           onStep={(delta) => {
             change((workspace) => focusedOn(workspace, leaf.id))

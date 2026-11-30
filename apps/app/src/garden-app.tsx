@@ -76,7 +76,7 @@ import { dataOf, useDaemon } from "./use-daemon"
 import { useNow } from "./use-now"
 import { usePaletteHistory } from "./palette/use-palette-history"
 import { useArchivedWhileOpen } from "./archive/use-archived-while-open"
-import { besideFocused, closedIn, focusedAt, focusedLeaf, HOME, leaves as panesOf, sameTab, split, tabKey, tabsOf, tabStepped, walked, type PaneId } from "./shell/layout"
+import { besideFocused, closedIn, focusedAt, focusedLeaf, HOME, leaves as panesOf, sameTab, split, tabKey, tabsOf, steppedFrom, tabStepped, walked, type BehindTheStart, type Leaf, type PaneId } from "./shell/layout"
 import { FocusedSteps, GardenShell, NARROW_WORDS, roomOf, SAFE_EDGES, type StepsPlace } from "./shell/shell"
 import { useLeaving, type Archiving } from "./shell/leaving"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
@@ -192,6 +192,7 @@ type ShellProps = GardenAppProps & {
   readonly archiving: Archiving
   readonly layout: Layout
   readonly steps: StepsPlace
+  readonly behind: BehindTheStart
 }
 
 const whoIn =
@@ -232,7 +233,9 @@ const NEW_TENDY = "New Tendy"
 
 const STEPS_ON: Readonly<Record<ScreenKind, StepsPlace>> = { phone: "in the bar", tablet: "in each pane", desktop: "in each pane" }
 
-function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout, steps, platform }: ShellProps) {
+const BEHIND_ON: Readonly<Record<ScreenKind, BehindTheStart>> = { phone: "Home", tablet: "nothing", desktop: "nothing" }
+
+function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout, steps, behind, platform }: ShellProps) {
   const reach = useReach()
   const { offered, tellsTheLine } = reach
   const reached = lost === null
@@ -324,7 +327,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     beside: NOTHING_BESIDE,
     outlet: SEATS_NOTHING,
     theme: () => <ThemePress appearance={appearance} onRefused={setRefusal} />,
-    steps: () => (steps === "in the bar" ? <FocusedSteps held={tabs} live={live} onCommand={(order) => command(order, null)} keys="without a key" /> : null),
+    steps: () => (steps === "in the bar" ? <FocusedSteps held={tabs} stepOf={stepOf} onCommand={(order) => command(order, null)} keys="without a key" /> : null),
     toast: () => (
       <>
         <RefusalStrip notice={toast === null ? null : toast.notice} press={toast === null || toast.undo === null ? null : pressOf(toast.undo)} onGone={() => setNotice(null)} />
@@ -505,6 +508,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   toggle.current = () => setJumping((was) => (was === null ? { query: "" } : null))
 
   const live = (tab: Subject): boolean => (tab.kind !== "tendy" && tab.kind !== "terminal") || data.tendies.some((each) => each.id === tab.tendy)
+  const stepOf = (leaf: Leaf, delta: -1 | 1): Subject | null => steppedFrom(leaf, delta, live, behind)?.entry ?? null
   const tendyHere = (target: EventTarget | null): TendyId | null => {
     const row = rowTendyOf(target)
     if (row !== null) return row
@@ -524,7 +528,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (order.kind === "new-tab") return sameTab(leaf.active, HOME) ? setNotice({ words: "Home is already open in this tab.", tone: "info" }) : tabs.openNew(HOME)
     if (order.kind === "focus-pane") return tabs.change((held) => focusedAt(held, order.index))
     if (order.kind === "tab") return tabs.change((held) => tabStepped(held, order.delta))
-    if (order.kind === "history") return tabs.change((held) => walked(held, order.delta, live))
+    if (order.kind === "history") return tabs.change((held) => walked(held, order.delta, live, behind))
     if (order.kind === "settings") return tabs.open({ kind: "settings" })
     if (order.kind === "reload") return opening.reload()
     if (order.kind === "split") {
@@ -719,7 +723,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
                   presses={presses}
                   onWindow={openWindow}
                   onNotice={setRefusal}
-                  live={live}
+                  stepOf={stepOf}
                   onCommand={(order) => command(order, null)}
                   steps={steps}
                   ended={(tendy, gone) => (
@@ -915,7 +919,7 @@ export function GardenApp(props: GardenAppProps) {
         </div>
       )
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
-    return <Shell {...props} pages={pages} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} steps={STEPS_ON[screen.kind]} />
+    return <Shell {...props} pages={pages} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} steps={STEPS_ON[screen.kind]} behind={BEHIND_ON[screen.kind]} />
   }
   return (
     <ReachContext.Provider value={props.reach}>

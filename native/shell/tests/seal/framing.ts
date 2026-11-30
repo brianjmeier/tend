@@ -34,6 +34,7 @@ import { PressesIn } from "../../../../apps/app/src/descriptions/presses"
 import { AskId, PageId, ProgramName as Program, RegionId, RoleId, TendyId, type LiveLine, type Subject, type ProgramWidget, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
+import { steppedFrom, type Leaf } from "../../../../apps/app/src/shell/layout"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type Route } from "../../../../apps/app/src/composer/composer"
 import { NO_PRINT_LINE } from "../../../../apps/app/src/composer/print-line"
 import { NOTHING_HELD, Talk } from "../../../../apps/app/src/conversation/conversation"
@@ -342,6 +343,8 @@ const SAID_IN: Readonly<Record<Subject["kind"], string | null>> = { settings: "W
 
 const PANE_OPENING = openingOf([{ kind: "settings" }, { kind: "kit" }], { kind: "kit" })
 
+const SEALED_STEP = (leaf: Leaf, delta: -1 | 1): Subject | null => steppedFrom(leaf, delta, () => true, "nothing")?.entry ?? null
+
 function PanedShell() {
   const held = useTabs(PANE_OPENING, () => null, KIT_HERE, true, "panes", WINDOW_REACH.offered)
   return createElement(GardenShell, {
@@ -352,7 +355,7 @@ function PanedShell() {
     ended: (_tendy, gone) => gone,
     onWindow: () => {},
     onNotice: () => {},
-    live: () => true,
+    stepOf: SEALED_STEP,
     onCommand: () => {},
     steps: "in each pane",
   })
@@ -655,7 +658,7 @@ function HomeShell() {
     ended: (_tendy, gone) => gone,
     onWindow: () => {},
     onNotice: () => {},
-    live: () => true,
+    stepOf: SEALED_STEP,
     onCommand: () => {},
     steps: "in each pane",
   })
@@ -730,7 +733,7 @@ function EdgedShell({ tab }: { readonly tab: "home" | "garden" }) {
     ended: (_tendy, gone) => gone,
     onWindow: () => {},
     onNotice: () => {},
-    live: () => true,
+    stepOf: SEALED_STEP,
     onCommand: () => {},
     steps: "in each pane",
   })
