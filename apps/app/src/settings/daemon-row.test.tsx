@@ -67,7 +67,7 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
     const words = (far: string, here: BuildId | null): string => daemonView("devbox", CONNECTED, onBuild(far), here, NOW, TEST_VIEWER).words
     expect([words("0.1.18+aaaaaaaaaaaa", HERE_REPORT.build), words("0.1.19+aaaaaaaaaaaa", HERE_REPORT.build), words("0.1.19+bbbbbbbbbbbb", HERE_REPORT.build), words("0.1.19+bbbbbbbbbbbb", null)]).toEqual([
       `Running Tend 0.1.18, another build than this computer (0.1.19), connected since ${time(AT)}`,
-      `Running Tend 0.1.19, another build than this computer (also 0.1.19), connected since ${time(AT)}`,
+      `Running Tend 0.1.19, the same version as this computer but another build, connected since ${time(AT)}`,
       `Running Tend 0.1.19, connected since ${time(AT)}`,
       `Running Tend 0.1.19, connected since ${time(AT)}`,
     ])

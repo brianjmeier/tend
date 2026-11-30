@@ -115,10 +115,10 @@ describe("the line above Home's settings", () => {
 })
 
 describe("the build a linked machine runs, beside this computer's", () => {
-  test("a build that differs from this computer's says so once, with this computer's, and the same version on another build says also", () => {
+  test("a build that differs from this computer's says so once, with this computer's, and the same version on another build says it is the same version", () => {
     expect([buildWords(BuildId.spelled("0.1.18+aaaaaaaaaaaa"), BuildId.spelled("0.1.19+bbbbbbbbbbbb")), buildWords(BuildId.spelled("0.1.19+aaaaaaaaaaaa"), BuildId.spelled("0.1.19+bbbbbbbbbbbb"))]).toEqual([
       "0.1.18, another build than this computer (0.1.19)",
-      "0.1.19, another build than this computer (also 0.1.19)",
+      "0.1.19, the same version as this computer but another build",
     ])
   })
 

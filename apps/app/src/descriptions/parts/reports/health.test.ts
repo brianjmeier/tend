@@ -57,7 +57,7 @@ describe("the health page's words", () => {
       healthView([HERE, DEVBOX], [], new Map([["local", on(local)], ["devbox", on(devbox)]]), named, NOW, BERLIN).map((one) => (one.body.kind === "report" ? one.body.build : one.body.kind))
     expect([builds("0.1.19+bbbbbbbbbbbb", "0.1.18+aaaaaaaaaaaa"), builds("0.1.19+bbbbbbbbbbbb", "0.1.19+aaaaaaaaaaaa"), builds("0.1.19+bbbbbbbbbbbb", "0.1.19+bbbbbbbbbbbb")]).toEqual([
       ["0.1.19", "0.1.18, another build than this computer (0.1.19)"],
-      ["0.1.19", "0.1.19, another build than this computer (also 0.1.19)"],
+      ["0.1.19", "0.1.19, the same version as this computer but another build"],
       ["0.1.19", "0.1.19"],
     ])
   })
