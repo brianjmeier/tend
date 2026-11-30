@@ -157,7 +157,7 @@ function Account({ row, program, named, clock, calls, act }: { readonly row: Acc
   return (
     <RecordLine busy={false}
       marks={{ "data-account-row": `${program}/${row.name}` }}
-      title={<Said words={row.name} className="min-w-[80px] whitespace-nowrap font-mono" />}
+      title={<Said words={row.name} className="min-w-[80px] font-mono" />}
       from={null}
       ends={
         <>
