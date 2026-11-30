@@ -21,3 +21,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: being built on `brian/night-stopnow` from main, as decided in FD-R184. Not on main and in no install.
 2026-11-29: the isolated review found two regressions, both from one cause (after a Stop every event of the run was dropped, so a compaction never cleared and an open ask was never taken back), and smaller things. A fixer has them on `brian/night-stopnow` (FD-R192). Then a real run with Pi and Claude Code, the whole suite, and main.
 2026-11-29: whole suite green; real stops on Pi and Claude Code pass at the press; the kill at 5 s and the relaunch get a second real round with a command that runs (FD-R201). Rebased onto main.
+2026-11-29: second real round. Three of five stops on a real Claude Code acted about 20 s late (20.2, 20.5, 20.5 s); the cause is being found on the branch before it lands (FD-R203). A helper the program started was stopped by the program and drew nothing after "Stopped.".
