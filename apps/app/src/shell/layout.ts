@@ -113,6 +113,13 @@ export const opened = (workspace: Workspace, tab: Subject): Workspace => {
   return openedIn(workspace, here.id, tab, null)
 }
 
+export const openedNext = (workspace: Workspace, tab: Subject): Workspace => {
+  const here = focusedLeaf(workspace)
+  if (leaves(workspace.panes).some((leaf) => holds(leaf, tab))) return opened(workspace, tab)
+  const after = here.tabs[here.tabs.findIndex((each) => sameTab(each, here.active)) + 1] ?? null
+  return openedIn(workspace, here.id, tab, after)
+}
+
 const isGarden = (tab: Subject): boolean => tab.kind === "home" || tab.kind === "tendy"
 
 export const steppedTo = (workspace: Workspace, tab: Subject): Workspace => {

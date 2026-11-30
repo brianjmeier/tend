@@ -72,7 +72,7 @@ import { dataOf, useDaemon } from "./use-daemon"
 import { useNow } from "./use-now"
 import { usePaletteHistory } from "./palette/use-palette-history"
 import { useArchivedWhileOpen } from "./archive/use-archived-while-open"
-import { besideFocused, closedIn, focusedAt, focusedLeaf, leaves as panesOf, split, tabKey, tabsOf, tabStepped, walked, type PaneId } from "./shell/layout"
+import { besideFocused, closedIn, focusedAt, focusedLeaf, leaves as panesOf, openedNext, split, tabKey, tabsOf, tabStepped, walked, type PaneId } from "./shell/layout"
 import { GardenShell, NARROW_WORDS, roomOf, SAFE_EDGES } from "./shell/shell"
 import { useLeaving, type Archiving } from "./shell/leaving"
 import { openingOf, useTabs, type HeldTabs, type Opening } from "./shell/tabs"
@@ -617,7 +617,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
       setRefusal("The daemon did not name the Tendy it started.")
       return { kind: "started" }
     }
-    tabs.open({ kind: "tendy", tendy: started })
+    tabs.change((held) => openedNext(held, { kind: "tendy", tendy: started }))
     const where = nameIn(data, parent.id)
     offer({ words: name === null ? `Started a Tendy in ${where}.` : `Started ${name} in ${where}.`, tone: "info" }, { kind: "callBack", tendy: started })
     return { kind: "started" }
