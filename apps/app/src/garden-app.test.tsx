@@ -3447,10 +3447,28 @@ describe("each pane says where it is, under its tabs", () => {
         strips: strips.length,
         lines: document.querySelectorAll('nav[aria-label="Where you are"]').length,
         first: strips[0]!.contains(panel.querySelector("button, h1, h2, h3, nav, p, section")),
-        tight: [scroller.className.split(" ").includes("pt-0"), /\bfirst:pt-/.test(scroller.className), strips[0]!.className.split(" ").includes("min-h-7")],
-      }).toEqual({ strips: 1, lines: 1, first: true, tight: [true, false, true] })
+        tight: [/\bfirst:pt-/.test(scroller.className), strips[0]!.className.split(" ").includes("min-h-7")],
+      }).toEqual({ strips: 1, lines: 1, first: true, tight: [false, true] })
       cleanup()
     }
+  })
+
+  test("a garden's strip and Home's have the room above them under the tabs that a Settings page's first row has", async () => {
+    const topOf = (element: HTMLElement) => element.className.split(" ").filter((one) => one.startsWith("pt-") || one.startsWith("py-")).join(" ")
+    mountedIn(LINDEN, { stream: [templated(fixture())], script: NO_TRANSCRIPT })
+    await waitFor(() => expect(selected()).toBe("Linden"))
+    await act(async () => {})
+    const garden = topOf(stripsIn(panelOf("Linden"))[0]!.closest<HTMLElement>(".overflow-y-auto")!)
+    cleanup()
+    mountedOn(described, HOME_OPENING, { runs: [] })
+    await waitFor(() => expect(selected()).toBe("Home"))
+    await act(async () => {})
+    const home = topOf(stripsIn(panelOf("Home"))[0]!.closest<HTMLElement>(".overflow-y-auto")!)
+    cleanup()
+    mountedOn(described, openingOf([LINDEN_TAB, { kind: "settings" }], { kind: "settings" }), { runs: [] })
+    await waitFor(() => expect(selected()).toBe("Settings"))
+    const settings = topOf(panelOf("Settings"))
+    expect({ garden, home }).toEqual({ garden: settings, home: settings })
   })
 
   test("Home has the same strip: its name and its Tendy, no back and no path", async () => {
