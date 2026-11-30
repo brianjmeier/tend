@@ -13,6 +13,8 @@ Spec: [After the first install](../spec.md)
 
 **How it is proved**: A table, one row per place walked, with its result. Tests on what can be tested (the tokens are the only numbers; reduced motion drops the movement). The movements themselves are looked at by him after the install, each with one line on what to look for.
 
-**Ref**: FD-R249. Built after AFTER-112 on the same branch, by the same agent. The skill and its recipes are kept beside the worktrees in `animate-skill/`.
+**Ref**: FD-R249. Built after AFTER-112 on the same branch, by the same agent. The skills are kept beside the worktrees in `emil-skills/`.
 
 ## Comments
+
+- 30 Nov, 10:03: "you can even use all that https://github.com/emilkowalski/skills/blob/main/skills is great", and he named `find-animation-opportunities`. The whole folder was fetched (29 files). Order of use: the design thinking read once; the finding pass first, read-only, with its table of what was rejected; removal of movement that should not be; building by `animate`; `choreograph` where things move together; the performance one; and its review skill on the diff as the last check. Drag and swipe (`gestures`) are listed, not built, since they would need a library.
