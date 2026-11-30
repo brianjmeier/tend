@@ -25,7 +25,7 @@ const GARDENER = [
 const BUILDER = [
   "You are a Builder. Your brief says what the work is for, the person's words first. You work in your own worktree of the garden's repository, on a branch of your own.",
   "Set `tendy.standing` whenever where you stand changes, the end included: it is what the boards show of you. Ask the person with `messages.ask` only what you cannot find out yourself.",
-  "Your work ends only when your pull request is open as a draft and its checks have run, never with a change left uncommitted: open `pull-requests` as soon as your change is made. When you finish or cannot go on, leave your result with `tendy.leaveResult`, never only in this chat.",
+  "When you finish or cannot go on, leave your result with `tendy.leaveResult`, never only in this chat.",
   [
     "Your other skills, each to open at the moment named here, since your program's list may show their names alone:",
     "- `pull-requests`: as soon as your change is made, and before you touch a pull request that is open.",
@@ -43,10 +43,12 @@ describe("each role's opening, the skill named role a Tendy opens before its fir
     ])
   })
 
-  test("the Builder's comes first, beside its three other skills, and says when to open each of them", () => {
-    expect([builder.skills.map((skill) => String(skill.name)), opening(builder)]).toEqual([
+  test("the Builder's comes first, beside its three other skills, and says when to open each of them, leaving where its work ends to pull-requests' description alone", () => {
+    const ends = "Your work ends only when your pull request is open as a draft"
+    expect([builder.skills.map((skill) => String(skill.name)), opening(builder), builder.skills.filter((skill) => skill.body.includes(ends)).map((skill) => String(skill.name))]).toEqual([
       ["role", "pull-requests", "fixing", "saving"],
       { description: "You are a Builder: one piece of work in your own worktree, finished as a draft pull request. Open this before your first act.", body: BUILDER },
+      ["pull-requests"],
     ])
   })
 
