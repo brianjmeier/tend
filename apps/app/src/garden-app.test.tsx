@@ -4574,5 +4574,6 @@ describe("the top strip of every page the desktop window shows", () => {
     mounted({ stream: [{ ...down, machines: down.machines.map((one) => (one.kind === "notConnected" && one.reach.kind === "down" ? { ...one, reach: { ...one.reach, alerting: true } } : one)) }] })
     await waitFor(() => expect(document.querySelector("[data-out-of-reach]")).not.toBeNull())
     expect([strip().contains(document.querySelector("[data-out-of-reach]")), strip().className.includes("var(--lights-across")]).toEqual([true, true])
+    expect([...strip().classList].filter((name) => name.startsWith("bg-"))).toEqual(["bg-chrome"])
   })
 })

@@ -300,4 +300,16 @@ describe("the frame's top strip in the desktop window", () => {
     const never = [...within(row).getAllByRole("tab"), ...within(row).getAllByRole("button"), document.querySelector<HTMLElement>("[data-shell-pane]")!]
     expect(never.filter((one) => one.closest("[data-tauri-drag-region='deep']") !== null || one.hasAttribute("data-tauri-drag-region"))).toEqual([])
   })
+
+  test("the sidebar's head and the folded frame's top band are painted by the frame's own colour token, never a written colour", async () => {
+    await shell([MOSS_TAB], MOSS_TAB, fixture())
+    const paintOf = (element: HTMLElement): readonly string[] => {
+      const painted = element.closest<HTMLElement>("[class*='bg-']")!
+      return [...painted.classList].filter((name) => name.startsWith("bg-"))
+    }
+    const written = (element: HTMLElement): boolean => /(bg|text|border)-\[|#[0-9a-f]{3,8}\b|rgb\(/i.test(element.className)
+    const head = sideNav().querySelector<HTMLElement>("[data-side-head]")!
+    expect([paintOf(head), paintOf(band()), written(head), written(band())]).toEqual([["bg-chrome"], ["bg-chrome"], false, false])
+  })
 })
+
