@@ -9,7 +9,7 @@ import { CredentialName, FILES_GIVE, NONE, programToolsRefusal, STOP_GRACE_MS, t
 import { fakeRepo, type FakeRepo } from "../../../../packages/repo/src/fake"
 import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld } from "../../../../packages/world/src/fake"
-import { parseBranch, parseRefName, type Branch, type Files, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
+import { parseBranch, parseRefName, type Branch, type CommitId, type Files, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import { realWorld } from "../../../../packages/world/src/real"
 import { ANYTHING, LadderName, itemsOf, models, NO_PROGRAM_CHOSEN, REST, type CredentialSetup, type Fence, type Ladder, type Models } from "../models/index"
 import { loadRegistry, type Registry } from "../registry/index"
@@ -3639,18 +3639,23 @@ describe("a restore brings its worktree back by what its end left", () => {
 })
 
 describe("an end answers what became of the ended Tendy's work, in words an agent can repeat", () => {
-  const endedIn = async (prepare: (setup: Setup, at: string) => void) => {
-    const setup = worktreeSetup()
+  const endedOver = async (setup: Setup, prepare: (setup: Setup, at: string) => unknown) => {
     const b = await bench(fakeWorld(FAKE_START), setup)
     choose(setup, b.roster.root()!, REMOTE)
     const tendy = await builderUnder(b, b.roster.root()!)
     const at = `${TREES}/${tendy}`
-    prepare(setup, at)
+    await prepare(setup, at)
     const answer = await b.roster.end(tendy, PERSON, "done with it")
     const name = nameIn(b, tendy)
     await b.stop()
     return { answer, tendy, name, at }
   }
+  const endedIn = (prepare: (setup: Setup, at: string) => unknown) => endedOver(worktreeSetup(), prepare)
+  const keptWords = (answer: Answer): string => {
+    const work = answer.kind === "done" ? answer.done.work : null
+    return typeof work === "string" ? work : ""
+  }
+  const archiveOf = (tendy: TendyId): RefName => parseRefName(`refs/tend/archive/${tendy}/${tendy}`) as RefName
 
   test("a folder that held nothing off a pushed branch is gone, and the answer says so", async () => {
     const { answer, tendy, name } = await endedIn(() => undefined)
@@ -3668,7 +3673,56 @@ describe("an end answers what became of the ended Tendy's work, in words an agen
     const { answer, tendy, name, at } = await endedIn((setup, folder) => {
       setup.repo.touch(folder)
     })
-    expect(answer).toEqual(doneAll({ ended: tendy, work: `${name}'s folder is kept, since it has changes that are not committed.`, folder: at }))
+    expect(answer).toEqual(doneAll({ ended: tendy, work: `${name}'s folder is kept, since it holds changes that are not committed.`, folder: at, why: `${at} has changes that are not committed` }))
+  })
+
+  test("a folder already gone says Tend could not check it, and never that it held nothing unpushed", async () => {
+    const { answer, tendy, name } = await endedIn((setup, at) => setup.repo.removeWorktree(at))
+    expect(answer).toEqual(doneAll({ ended: tendy, work: `${name}'s folder was already gone, so Tend could not check it for commits that were not pushed.` }))
+  })
+
+  test("a Tendy whose role reads the code answers that its reading copy is gone", async () => {
+    const repo = fakeRepo()
+    repo.serve(REMOTE)
+    const reading: Setup = { ...OPEN, registry: changed(REGISTRY, BUILDER, (role) => ({ ...role, worksIn: { kind: "reading" }, programTools: "all", palette: "role-1", offeredFirst: false })), repo, chosen: new Map() }
+    const { answer, tendy, name } = await endedOver(reading, () => undefined)
+    expect(answer).toEqual(doneAll({ ended: tendy, work: `${name}'s reading copy of the repository is gone.` }))
+  })
+
+  test("commits still unpushed after the archive keep the folder, saying so in fixed words", async () => {
+    const setup = worktreeSetup()
+    const fake = setup.repo
+    const made: CommitId[] = []
+    const stays: Setup = { ...setup, repo: { ...fake, unpushed: async (at, signal) => (made.length === 0 ? fake.unpushed(at, signal) : { kind: "unpushed", commits: made }) } }
+    const { answer, tendy, name, at } = await endedOver(stays, (_setup, folder) => {
+      const committed = fake.commit(folder)
+      if (committed.kind === "committed") made.push(committed.commit)
+    })
+    expect(answer).toEqual(doneAll({ ended: tendy, work: `${name}'s folder is kept, since it holds commits that are not pushed.`, folder: at, why: "1 commit is still not pushed" }))
+  })
+
+  test("an archive the remote refuses keeps the folder, and the remote's words go in why, never in the sentence", async () => {
+    const setup = worktreeSetup()
+    const refusing: Setup = { ...setup, repo: { ...setup.repo, push: async (_at, push) => ({ kind: "rejected", to: push.to, why: "the remote is read-only" }) } }
+    const { answer, tendy, name, at } = await endedOver(refusing, (_setup, folder) => setup.repo.commit(folder))
+    expect(answer).toEqual(doneAll({ ended: tendy, work: `${name}'s folder is kept, since its commits that are not pushed could not be archived.`, folder: at, why: `its commits could not be archived: the remote refused ${archiveOf(tendy)}: the remote is read-only` }))
+  })
+
+  test("any other fault keeps the folder, saying only that Tend could not remove it", async () => {
+    const setup = worktreeSetup()
+    const busy: Setup = { ...setup, repo: { ...setup.repo, removeWorktree: async () => ({ kind: "refused", why: "/under/worktrees is busy" }) } }
+    const { answer, tendy, name, at } = await endedOver(busy, () => undefined)
+    expect(answer).toEqual(doneAll({ ended: tendy, work: `${name}'s folder is kept, since Tend could not remove it.`, folder: at, why: "/under/worktrees is busy" }))
+  })
+
+  test("no kept sentence names a path or a ref", async () => {
+    const dirty = await endedIn((setup, at) => setup.repo.touch(at))
+    const setup = worktreeSetup()
+    const refused = await endedOver({ ...setup, repo: { ...setup.repo, push: async (_at, push) => ({ kind: "rejected", to: push.to, why: "refs/heads/x at /srv/git is read-only" }) } }, (_setup, at) => setup.repo.commit(at))
+    const other = worktreeSetup()
+    const thrown = await endedOver({ ...other, repo: { ...other.repo, unpushed: async () => { throw new Error("git died in /usr/bin/git on refs/tend/x") } } }, () => undefined)
+    const said = [dirty, refused, thrown].map((one) => keptWords(one.answer))
+    expect([said.every((words) => words.includes("is kept")), said.some((words) => words.includes("/") || words.includes("refs/"))]).toEqual([true, false])
   })
 
   test("a Tendy that had no folder answers that it ended, and nothing more", async () => {
