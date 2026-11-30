@@ -287,7 +287,7 @@ export const mail = (options: MailOptions): Mail => {
     const senderOf = (tendy: TendyId): string => {
       const known = lookup.get(tendy)
       const name = known === null ? from : calledAs(known, from)
-      return `${name}, ${relationWords(relationOf(tendy, entry, lookup.get))}; answer ${name} with \`messages.mail\`, also when you will not do what it asks`
+      return `${name}, ${relationWords(relationOf(tendy, entry, lookup.get))}; if you will not do what it asks, tell ${name} so with \`messages.mail\``
     }
     const named = letterFromWords(letterFrom(by, about), { person: PERSON, tendy: senderOf })
     const delivering = (): Promise<Answer> => here(by, named, entry.id, body, aboutKept(by, about))

@@ -2201,7 +2201,7 @@ describe("the composed daemon carries mail", () => {
     await rpc(daemon, "tendies.end", daemon.app, { tendy: receiver, why: "done" })
     const late = await rpc(daemon, "tools.call", token, { call: "post.send", input: { to: receiver, body: "still there?" } })
     await daemon.stop()
-    expect([mailed.body, delivered]).toEqual([{ kind: "done", done: { mailed: receiver } }, [`Mail from ${poster}, another Tendy in Home; answer ${poster} with \`messages.mail\`, also when you will not do what it asks:\n\nthe shelf is ready`]])
+    expect([mailed.body, delivered]).toEqual([{ kind: "done", done: { mailed: receiver } }, [`Mail from ${poster}, another Tendy in Home; if you will not do what it asks, tell ${poster} so with \`messages.mail\`:\n\nthe shelf is ready`]])
     expect(kindOfBody(late.body)).toBe("refused gone")
   })
 })
@@ -2307,7 +2307,7 @@ describe("a Tendy starts another inside its own garden or beside itself, through
     expect([data.tendies.find((one) => one.id === daemon.builder)?.parent, data.tendies.find((one) => one.id === beside)?.parent]).toEqual([daemon.home, daemon.home])
     expect([peers[0]!.includes(beside), peers[1]!.includes(daemon.builder)]).toEqual([true, true])
     expect(mailed.map(kindOfBody)).toEqual(["done", "done"])
-    expect(heard).toEqual(expect.arrayContaining([`Mail from ${builderName}, another Tendy in Home; answer ${builderName} with \`messages.mail\`, also when you will not do what it asks:\n\nThe first shelf is stocked.`, `Mail from ${besideName}, another Tendy in Home; answer ${besideName} with \`messages.mail\`, also when you will not do what it asks:\n\nThe second shelf is checked.`]))
+    expect(heard).toEqual(expect.arrayContaining([`Mail from ${builderName}, another Tendy in Home; if you will not do what it asks, tell ${builderName} so with \`messages.mail\`:\n\nThe first shelf is stocked.`, `Mail from ${besideName}, another Tendy in Home; if you will not do what it asks, tell ${besideName} so with \`messages.mail\`:\n\nThe second shelf is checked.`]))
     expect([kindOfBody(ended), whyOfBody(ended), left.some((one) => one.id === beside)]).toEqual(["refused denied", `${besideName} may be ended by the person or by ${homeName}, the Tendy whose garden it grows in`, true])
   })
 
@@ -3028,7 +3028,7 @@ describe("a Tendy on another machine, started and worked with through Home", () 
     const mailed = await rpc(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "crew.mail", input: { to: far, body: "the shelf is ready" } })
     const delivered = await until(async () => pair.far().program.deliveries().map((one) => one.text), (texts) => texts.length > 0)
     await pair.stop()
-    expect([mailed.body, delivered]).toEqual([{ kind: "done", done: { mailed: far } }, [`Mail from ${nearName}, another Tendy in Home; answer ${nearName} with \`messages.mail\`, also when you will not do what it asks:\n\nthe shelf is ready`]])
+    expect([mailed.body, delivered]).toEqual([{ kind: "done", done: { mailed: far } }, [`Mail from ${nearName}, another Tendy in Home; if you will not do what it asks, tell ${nearName} so with \`messages.mail\`:\n\nthe shelf is ready`]])
   })
 
   test("a Tendy on Home with a Tendy under it on devbox is not ended; ended through Home, the far one reads gone and leaves the list", async () => {
@@ -4106,7 +4106,7 @@ describe("a linked daemon knows Home's root by the listing Home gives of it", ()
     const delivered = await leapedUntil(pair.clock, async () => pair.home.program.deliveries().map((one) => one.text), (texts) => texts.length > 0)
     await pair.stop()
     expect(mailed).toEqual({ kind: "done", done: { mailed: home } })
-    expect(delivered).toEqual([`Mail from ${farName}, a Tendy you started; answer ${farName} with \`messages.mail\`, also when you will not do what it asks:\n\nthe devbox shelf is stocked`])
+    expect(delivered).toEqual([`Mail from ${farName}, a Tendy you started; if you will not do what it asks, tell ${farName} so with \`messages.mail\`:\n\nthe devbox shelf is stocked`])
     expect(pair.reports).toEqual([])
   })
 })
@@ -4827,7 +4827,7 @@ export default defineToolkit({
     const named = [(await linesOf(pair.home)).filter((one) => one.name === "Tendy").length, (await linesOf(pair.far())).filter((one) => one.name === "Tendy").length]
     await pair.stop()
     expect([mailed, named]).toEqual([{ kind: "done", done: { mailed: root } }, [1, 1]])
-    expect(delivered).toEqual([`Mail from ${farName}, a Tendy you started; answer ${farName} with \`messages.mail\`, also when you will not do what it asks:\n\nthe devbox shelf is stocked`])
+    expect(delivered).toEqual([`Mail from ${farName}, a Tendy you started; if you will not do what it asks, tell ${farName} so with \`messages.mail\`:\n\nthe devbox shelf is stocked`])
   })
 
   test("from devbox's socket in the person's hand, words said to the root arrive, an ask the root raised is answered, and a proposal on Home's board lands on the root's board", async () => {
@@ -5846,7 +5846,7 @@ describe("the person renames a Tendy and starts one over, through the daemon's s
     const minted = await namesOf(again)
     await again.stop()
     expect([renamed.body, listed, data.tendies.find((one) => one.id === tendy)?.name, (hosting.body as { displayName: string }).displayName]).toEqual([{ kind: "done", done: { name: "shelf keeper" } }, ["Tendy", senderName, "shelf keeper"], "shelf keeper", "shelf keeper"])
-    expect([kindOfBody(toNew.body), kindOfBody(toOld.body), delivered]).toEqual(["done", "refused unknown", [`Mail from ${senderName}, another Tendy in Home; answer ${senderName} with \`messages.mail\`, also when you will not do what it asks:\n\nthe shelf is ready`]])
+    expect([kindOfBody(toNew.body), kindOfBody(toOld.body), delivered]).toEqual(["done", "refused unknown", [`Mail from ${senderName}, another Tendy in Home; if you will not do what it asks, tell ${senderName} so with \`messages.mail\`:\n\nthe shelf is ready`]])
     expect(refusals).toEqual([
       ["invalid", `${senderName.toUpperCase()} is taken by ${senderName}: type a name no other Tendy here goes by.`],
       ["invalid", "A name cannot be empty: type the name shelf keeper should go by."],
