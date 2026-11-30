@@ -1258,15 +1258,24 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     credentials: () => [FIRST, SECOND].map((route) => ({ account: { program: route.program, credential: route.credential }, resets: [] })),
   }
 
-  const laddered = async (): Promise<Daemon & { readonly clock: ManualClock }> => {
+  const ladderedOn = async (shaped: (world: World) => World): Promise<Daemon & { readonly clock: ManualClock }> => {
     const under = await scratch()
     const clock = manualClock(FAKE_START)
-    const world = { ...helperStandIn(realWorld()), clock }
+    const world = shaped({ ...helperStandIn(realWorld()), clock })
     const runtime = createDaemonRuntime()
     const program = fakeProgram("claude-code", STAND_IN, NONE, world)
     const composed = running(await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: settings, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return yolo({ under, socket: composed.socket, app, program, clock, stop: () => runtime.dispose() }, LADDERS)
+  }
+
+  const laddered = (): Promise<Daemon & { readonly clock: ManualClock }> => ladderedOn((world) => world)
+
+  const signingLaddered = async (): Promise<Daemon & { readonly clock: ManualClock }> => {
+    const script = `${await scratch()}/claude`
+    await writeFile(script, TAKES_GOOD_CODE)
+    await chmod(script, 0o755)
+    return ladderedOn((world) => standInSignIn(world, script))
   }
 
   const spentFirst = async (daemon: Daemon): Promise<TendyId> => {
@@ -1347,6 +1356,25 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     expect([(pinned.body as { kind: string }).kind, held, routes]).toEqual(["done", [1, 1], [FIRST]])
     expect(holding).toEqual({ kind: "spent", account: "first", limit: "five-hour window", frees: stampOf(FAKE_START + RESET_MS), reason: null, then: { kind: "held", until: { kind: "at", at: stampOf(FAKE_START + RESET_MS) } } })
     expect([rows.at(-1), daemon.program.deliveries().map((one) => one.text), unpinned.body]).toEqual([{ kind: "agent", words: "after the reset", ended: { kind: "whole" } }, ["build it", "build it"], { kind: "done", done: { unpinned: "solo", by: { kind: "person" } } }])
+  })
+
+  test("a Tendy held until its only account is signed in takes its turn once that account is signed in from Settings, and nobody speaks to it", async () => {
+    const daemon = await signingLaddered()
+    const added = (await rpc(daemon, "accounts.add", daemon.app, { machine: "local", program: "stand-in", name: "first" })).body
+    const tendy = await startBuilder(daemon)
+    await rpc(daemon, "tendies.pin", daemon.app, { tendy, on: { kind: "ladder", ladder: "solo" } })
+    daemon.program.play([{ kind: "refused", refusal: { kind: "signed-out" } }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [] })
+    await until(() => linesOf(daemon), (lines) => lines.some((one) => one.id === tendy && one.state.kind === "held"))
+    const holding = (await linesOf(daemon)).find((one) => one.id === tendy)?.state ?? null
+    daemon.program.play([{ kind: "say", text: "after the sign-in" }])
+    const begun = (await rpc(daemon, "accounts.signIn.begin", daemon.app, { machine: "local", program: "stand-in", account: { kind: "home", name: "first" } })).body as { key: string }
+    const done = (await rpc(daemon, "accounts.signIn.complete", daemon.app, { machine: "local", key: begun.key, code: "good-code" })).body
+    const rows = await until(() => rowsOf(daemon, tendy), (seen) => seen.some((row) => row.kind === "agent"))
+    const routes = daemon.program.launches().map((plan) => plan.route)
+    await daemon.stop()
+    expect([added, holding, done, routes]).toEqual([{ kind: "done", done: { added: "first", program: "stand-in" } }, { kind: "held", until: { kind: "signIn" } }, { kind: "signedIn" }, [FIRST]])
+    expect([rows.at(-1), daemon.program.deliveries().map((one) => one.text)]).toEqual([{ kind: "agent", words: "after the sign-in", ended: { kind: "whole" } }, ["build it", "build it"]])
   })
 })
 
