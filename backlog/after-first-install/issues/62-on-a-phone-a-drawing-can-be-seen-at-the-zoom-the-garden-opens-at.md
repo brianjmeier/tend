@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-29: filed from the fix round of the second look by eye at the canvas line; so before that round too.
 2026-11-29: built (FD-R177): a changed card counts as seen after a second at half size or the zoom the garden opens at on this device, whichever is lower; the floor is still stated once. Page tests at 380 px and a rule in the layout bed on the phone's size. Reviewed: nothing to fix; no lower bound is set, which is a question for Brian. On `brian/next-line`, not on main and in no install.
+2026-11-30: on main (65488b8928) with the second line, joined onto the night's other lanes: whole suite green, the seal bed green with its 29 layout rules, and looked at in a browser at the Mac's size and at 380 px (Home, the Start sheet, a started Tendy with a real ask, the bubble). In the next install.
