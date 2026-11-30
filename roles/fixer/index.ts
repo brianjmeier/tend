@@ -173,6 +173,9 @@ export default defineRole({
     "tendy.standing",
     "pr.gates",
     "pr.ready",
+    "pr.merge",
+    "pr.close",
+    "pr.requestReview",
   ],
   listens: [
     { id: "owed", every: OWED_LOOK_MS, when: ownPullRequests, then: tellAllOwed },
