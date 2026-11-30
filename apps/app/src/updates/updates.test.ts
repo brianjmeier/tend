@@ -230,16 +230,16 @@ describe("the window's build and the daemon's", () => {
     expect(buildStandingOf({ kind: "unknown", why: "no answer" }, 60_000)).toEqual({ kind: "settling" })
   })
 
-  test("the banner's words name both builds and what to do, by which one is newer, and only a window older than its daemon offers to restart onto the installed build", () => {
+  test("the banner's words name both versions a person reads, never a build's digest, and what to do, by which one is newer, and only a window older than its daemon offers to restart onto the installed build", () => {
     expect([
       buildsShown("0.1.1+aaaaaaaaaaaa", "0.1.2+bbbbbbbbbbbb"),
       buildsShown("0.1.2+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb"),
       buildsShown("0.1.1+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb"),
       buildsShown("abc1234", "def5678-dirty"),
     ]).toEqual([
-      { words: "This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.2+bbbbbbbbbbbb. Restart this app to open the build that is installed.", restarts: true },
-      { words: "This app runs Tend 0.1.2+aaaaaaaaaaaa; the daemon it reached runs 0.1.1+bbbbbbbbbbbb. Update Tend there, then open this app again.", restarts: false },
-      { words: "This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.1+bbbbbbbbbbbb. Install the same Tend build on both, then open this app again.", restarts: false },
+      { words: "This app runs Tend 0.1.1; the daemon it reached runs 0.1.2. Restart this app to open the build that is installed.", restarts: true },
+      { words: "This app runs Tend 0.1.2; the daemon it reached runs 0.1.1. Update Tend there, then open this app again.", restarts: false },
+      { words: "This app runs Tend 0.1.1; the daemon it reached runs 0.1.1, the same version as this app but another build. Install the same Tend build on both, then open this app again.", restarts: false },
       { words: "This app runs Tend abc1234; the daemon it reached runs def5678-dirty. Install the same Tend build on both, then open this app again.", restarts: false },
     ])
   })

@@ -4159,7 +4159,7 @@ describe("a window whose page is older than its daemon", () => {
     await waited(shown.clock, 1_000)
     await waited(shown.clock, 2_000)
     await waited(shown.clock, 2_000)
-    expect((await body().findByRole("alert")).textContent).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.2+bbbbbbbbbbbb. Restart this app to open the build that is installed.Restart")
+    expect((await body().findByRole("alert")).textContent).toBe("This app runs Tend 0.1.1; the daemon it reached runs 0.1.2. Restart this app to open the build that is installed.Restart")
     expect([document.body.textContent?.includes("almanacs"), body().queryByRole("button", { name: "Reload" }), lostLine()]).toEqual([false, null, null])
   })
 

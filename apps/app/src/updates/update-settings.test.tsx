@@ -207,7 +207,7 @@ test("a late subscription is released after unmount", async () => {
 
 const STAYS = async (): Promise<void> => {}
 
-const OLDER_WORDS = "This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.2+bbbbbbbbbbbb. Restart this app to open the build that is installed."
+const OLDER_WORDS = "This app runs Tend 0.1.1; the daemon it reached runs 0.1.2. Restart this app to open the build that is installed."
 
 const answering = (answers: Builds[]) => {
   const asked: number[] = []
