@@ -130,7 +130,7 @@ export default defineToolkit({
       call: async (tend, input) => onPicked(pick(input.of, ownLive(tend), LIVE), (id) => tend.rename(id, input.name)),
     },
     changeRole: {
-      says: "Changes the role of a Tendy one level down in your garden to the role named, and that Tendy is told you changed it. of is its id or its name. Its next turn starts with the new role's tools and skills.",
+      says: "Changes the role of a Tendy one level down in your garden to the role named, and that Tendy is told you changed it. of is its id or its name. Its next turn starts with the new role's tools and skills. Nobody else is told: `garden.peers` shows its new role. It may move to another program.",
       input: { of: "string", role: "string" },
       onlyReads: false,
       call: async (tend, input) => onPicked(pick(input.of, ownLive(tend), LIVE), (id) => tend.changeRole(id, input.role)),
