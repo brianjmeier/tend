@@ -10,10 +10,12 @@ export const inputSchemaOf = (name: ToolProcedureName): ToolInputSchema => Objec
 
 const keyWords = (why: string, name: ToolProcedureName, taker: string): string => {
   const properties = propertiesOf(PROCEDURES[name].input.schema)
-  const key = /^value\.([A-Za-z]+)/.exec(why)?.[1]
+  const wrong = /^value\.([A-Za-z]+)/.exec(why)?.[1]
+  const missing = /^value is missing "([A-Za-z]+)"/.exec(why)?.[1]
+  const key = wrong ?? missing
   const schema = key === undefined ? undefined : properties[key]
   if (key === undefined || schema === undefined) return `the input is not one ${taker} takes: it takes ${shapeHintOf(inputSchemaOf(name))}`
-  return `the ${key} given is not one it takes: ${keyHintOf(key, schema)}`
+  return `the ${key} ${wrong === undefined ? "is missing" : "given is not one it takes"}: ${keyHintOf(key, schema)}`
 }
 
 export const procedureInput = <N extends ToolProcedureName>(name: N, given: unknown, taker: string): ProcedureInput<N> => {
