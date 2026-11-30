@@ -3346,10 +3346,12 @@ const keptListingOf = async (daemon: Daemon): Promise<string | null> => {
   return (JSON.parse(document ?? "{\"parts\":{}}") as { readonly parts: Readonly<Record<string, string>> }).parts["machines/listed/devbox"] ?? null
 }
 
-const partsOf = async (daemon: Daemon): Promise<readonly string[]> => {
+const stateIndexOf = async (daemon: Daemon): Promise<Readonly<Record<string, string>>> => {
   const document = await until(() => readFile(join(daemon.under, "state/state.json"), "utf8").catch(() => null), (read) => read !== null)
-  return Object.keys((JSON.parse(document ?? "{}") as { readonly parts: Readonly<Record<string, string>> }).parts)
+  return (JSON.parse(document ?? "{}") as { readonly parts: Readonly<Record<string, string>> }).parts
 }
+
+const partsOf = async (daemon: Daemon): Promise<readonly string[]> => Object.keys(await stateIndexOf(daemon))
 
 const farBuilder = async (pair: Pair, safety: Safety): Promise<{ readonly home: TendyId; readonly far: TendyId; readonly token: string }> => {
   const home = await homeOf(pair.home)
@@ -5220,8 +5222,8 @@ export default defineToolkit({
   })
 
   const partValue = async (daemon: Daemon, key: string): Promise<Json> => {
-    const index = JSON.parse(await readFile(join(daemon.under, "state/state.json"), "utf8")) as { readonly parts: Readonly<Record<string, string>> }
-    return JSON.parse(await readFile(join(daemon.under, `state/parts/${index.parts[key]}.json`), "utf8")) as Json
+    const parts = await stateIndexOf(daemon)
+    return JSON.parse(await readFile(join(daemon.under, `state/parts/${parts[key]}.json`), "utf8")) as Json
   }
 
   test("a Home sent over the link that names a file outside its conversation, or a part that is not Home's, is refused before anything is written, and the machine takes no Home", async () => {
