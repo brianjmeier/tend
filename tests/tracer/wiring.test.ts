@@ -163,7 +163,7 @@ describe("the tracer: settings and mail, wired into a real daemon", () => {
   })
 
   test("a Builder mails a Builder that has had no run since the restart: it is launched again, resuming its conversation, and hears the mail once, as mail from the first", () => {
-    const heard = `Mail from ${mailed.firstName}, another Tendy in Home:\n\nthe shelf is ready`
+    const heard = `Mail from ${mailed.firstName}, another Tendy in Home; answer ${mailed.firstName} with \`messages.mail\`, also when you will not do what it asks:\n\nthe shelf is ready`
     expect(mailed.sent).toEqual({ status: 200, body: { kind: "done", done: { mailed: mailed.second } } })
     expect(mailed.rows.filter((row) => row.kind !== "thinking").slice(-2)).toEqual([
       { kind: "mail", from: { kind: "tendy", tendy: TendyId.spelled(mailed.first) }, words: "the shelf is ready", about: { kind: "nothing" } },

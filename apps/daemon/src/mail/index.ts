@@ -292,7 +292,8 @@ export const mail = (options: MailOptions): Mail => {
     if (entry.machine !== machine) return refused("unreachable", `${to} is not hosted on ${machine}, so mail to it is not delivered here`)
     const senderOf = (tendy: TendyId): string => {
       const known = lookup.get(tendy)
-      return `${known === null ? from : calledAs(known, from)}, ${relationWords(relationOf(tendy, entry, lookup.get))}`
+      const name = known === null ? from : calledAs(known, from)
+      return `${name}, ${relationWords(relationOf(tendy, entry, lookup.get))}; answer ${name} with \`messages.mail\`, also when you will not do what it asks`
     }
     const named = letterFromWords(letterFrom(by, about), { person: PERSON, tendy: senderOf })
     const delivering = (): Promise<Answer> => here(by, named, entry.id, body, aboutKept(by, about))
