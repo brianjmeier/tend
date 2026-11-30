@@ -12297,6 +12297,56 @@ export default defineToolkit({
 })
 `
 
+const START_DRAWER = `import { defineToolkit } from "tend"
+
+export default defineToolkit({
+  id: "drawer",
+  name: "Drawer",
+  settings: [],
+  secrets: [],
+  tools: {
+    draw: {
+      says: "Draws a press that starts a Builder with the brief given.",
+      input: { label: "string", parent: "string", brief: "string" },
+      onlyReads: false,
+      call: async (tend, input) => tend.draw("canvas", { kind: "press", label: input.label, tool: "garden.start", input: { role: "builder", parent: input.parent, name: null, brief: input.brief, machine: null, route: null, once: null }, open: [], glyph: null }),
+    },
+  },
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: null,
+  parts: {},
+  components: {},
+  ended: async () => {},
+})
+`
+
+describe("a board press of garden.start is the person's press of the tool", () => {
+  test("the started Tendy's brief is kept as pressed, and a drawn brief naming a tool its role does not pick is refused as it is for a Tendy", async () => {
+    const code = await realRolesCode()
+    await mkdir(`${code}/toolkits/drawer`)
+    await writeFile(`${code}/toolkits/drawer/index.ts`, START_DRAWER)
+    const builder = await readFile(`${code}/roles/builder/index.ts`, "utf8")
+    await writeFile(`${code}/roles/builder/index.ts`, builder.replace(`"push.push",`, `"push.push",\n    "drawer.draw",`))
+    const daemon = await buildersOn(await scratch(), NONE, code)
+    const token = tendyToken(daemon, 0)
+    const pressOf = async (label: string, brief: string): Promise<Answer> => {
+      await rpcAnswer(daemon, "tools.call", token, { call: "drawer.draw", input: { label, parent: daemon.builder, brief } })
+      const drawn = { role: "builder", parent: daemon.builder, name: null, brief, machine: null, route: null, once: null }
+      return await rpcAnswer(daemon, "boards.press", daemon.app, { board: { kind: "tendy", tendy: daemon.builder }, region: "canvas", at: 0, label, tool: "garden.start", input: drawn })
+    }
+    const started = startedBy(await pressOf("Start a shelf check", SHELF_BRIEF))
+    const rows = started === null ? [] : await until(() => rowsOf(daemon, started), (seen) => seen.some((row) => row.kind === "person"))
+    const foreign = await pressOf("Start a poster", "\"Post it.\" Use `review.post` when done.")
+    await daemon.stop()
+    const first = rows.find((row) => row.kind === "person")
+    const how = first?.kind === "person" ? first.how : null
+    expect([started !== null, how?.kind, how?.kind === "pressed" ? how.pressed.label : null]).toEqual([true, "pressed", "Start a shelf check"])
+    expect(foreign).toEqual(refused("invalid", "the brief names `review.post`, which builder does not pick"))
+  })
+})
+
 describe("only garden.start reaches a start from a toolkit's code", () => {
   test("a toolkit tool that names the start procedure on the tend it is handed starts nothing", async () => {
     const code = await realRolesCode()
