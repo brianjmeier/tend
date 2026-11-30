@@ -96,6 +96,16 @@ describe("garden.about", () => {
     expect([lines[1], lines[1]!.includes(far)]).toEqual(["You stand in the garden of a Tendy on another machine. Above you, nearest first: a Tendy on another machine.", false])
   })
 
+  test("you ends by sending a Tendy whose role has a skill role to open it before it acts, and says nothing of it to one whose role has none or reads it in its first words", async () => {
+    const opening = [{ name: "role", description: "What a Reader is for.", body: "You are a Reader." }]
+    const reader = defineRole({ id: "reader", tools: [], listens: [], skills: opening, settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+    const inline = defineRole({ id: "inline", tools: [], listens: [], skills: opening, settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "none", palette: "role-1", offeredFirst: false })
+    const g = planting({ toolkits: [gardenToolkit], roles: [reader, inline, role("builder", [])] })
+    const ends = "What your role asks of you is in your skill `role`: open it before you act."
+    const last = async (tend: Tend): Promise<boolean> => aboutOf(await tend.call("garden.about", { word: "you" })).split("\n").at(-1) === ends
+    expect([await last(g.wear("reader")), await last(g.wear("inline")), await last(g.wear("builder"))]).toEqual([true, false, false])
+  })
+
   test("Home's Tendy is told it heads Home and that nobody is above it", async () => {
     const g = planted()
     const home = g.roster.roster().entries.find((entry) => entry.parent === null)!
