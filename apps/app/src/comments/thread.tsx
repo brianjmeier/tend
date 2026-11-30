@@ -97,8 +97,13 @@ const onLine = (thread: Thread): string => {
 
 export function ThreadShown({ thread, named, changed }: { readonly thread: Thread; readonly named: string | null; readonly changed: string | null }) {
   const commenting = useCommenting()
-  const [reply, setReply] = useState("")
-  const replying = useAttempt(thread.id, () => setReply(""))
+  const unsent = `reply:${thread.id}`
+  const [reply, setReply] = useState(() => commenting.drafting.book.unsent.get(unsent)?.words ?? "")
+  const typed = (words: string): void => {
+    setReply(words)
+    commenting.drafting.keepUnsent(unsent, { tendy: thread.tendy, about: thread.about, words })
+  }
+  const replying = useAttempt(thread.id, () => typed(""))
   const resolving = useAttempt(thread.id, () => {})
   const frame = useFramed("rounded-card border border-line bg-card px-3 py-2")
   const sendReply = (): void => {
@@ -118,7 +123,7 @@ export function ThreadShown({ thread, named, changed }: { readonly thread: Threa
         rows={1}
         value={reply}
         className="w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink"
-        onChange={(event) => setReply(event.target.value)}
+        onChange={(event) => typed(event.target.value)}
         onKeyDown={(event) => {
           if (!isCommit(event)) return
           event.preventDefault()
