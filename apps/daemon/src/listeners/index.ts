@@ -214,7 +214,7 @@ const watched = (on: Opening, refusals: Refused[]): Opening => ({
 })
 
 export const listeners = (options: ListenersOptions): Listeners => {
-  const { world, root, registry, holding, lookup, hosts, hands, writer, report, tell, touched, held, isolate, automations, shows } = options
+  const { world, root, registry, holding, lookup, hosts, moving, hands, writer, report, tell, touched, held, isolate, automations, shows } = options
   const clock = world.clock
   const life = new AbortController()
   const units = new Map<string, Unit>()
@@ -306,6 +306,10 @@ export const listeners = (options: ListenersOptions): Listeners => {
       void Promise.resolve()
         .then(() => read(unit, last))
         .catch((error: unknown) => report(`${unit.named} failed to read`, error))
+      return
+    }
+    if (moving(unit.looker.entry.id)) {
+      arm(key, last)
       return
     }
     void Promise.resolve()
