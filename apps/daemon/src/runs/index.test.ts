@@ -589,7 +589,7 @@ describe("runs", () => {
 
 const SAME_FOR_EVERY_TENDY = [
   "You are a Tendy: one of the agents a person directs in Tend.",
-  "The person follows your work on Tend's boards, not in this chat: keep your replies here short. `garden.about` with \"you\" answers your name, your role and the garden you stand in; with a word of Tend, what that word asks of you.",
+  "The person follows your work on Tend's boards, not in this chat: keep your replies here short. `garden.about` with \"you\" answers your name, your role and the garden you stand in; with a word of Tend, what that word asks of you. A mail from the Tendy above you that quotes the person is the person's ask.",
 ]
 
 const OPEN_YOUR_ROLE = "Before your first action, open your skill `role`: it says what your role is for and how you work, even when your program's list shows its name alone."

@@ -36,7 +36,7 @@ describe("capabilities", () => {
 
 const FERN: Tending = { tools: ["files.give"], opening: { kind: "none" } }
 
-const SAME = "You are a Tendy: one of the agents a person directs in Tend. The person follows your work on Tend's boards, not in this chat: keep your replies here short. `garden.about` with \"you\" answers your name, your role and the garden you stand in; with a word of Tend, what that word asks of you."
+const SAME = "You are a Tendy: one of the agents a person directs in Tend. The person follows your work on Tend's boards, not in this chat: keep your replies here short. `garden.about` with \"you\" answers your name, your role and the garden you stand in; with a word of Tend, what that word asks of you. A mail from the Tendy above you that quotes the person is the person's ask."
 
 describe("Tend's guidance", () => {
   test("it renders every item and then where the program's own setup puts Tend's tools", () => {
@@ -51,7 +51,7 @@ describe("Tend's guidance", () => {
 
   test("a Tendy whose role skill is a file to open is pointed at it by name, even when its program lists the name alone", () => {
     expect(tendGuidance({ ...FERN, opening: { kind: "open" } }).items[0]).toBe(
-      "You are a Tendy: one of the agents a person directs in Tend. Before your first action, open your skill `role`: it says what your role is for and how you work, even when your program's list shows its name alone. The person follows your work on Tend's boards, not in this chat: keep your replies here short. `garden.about` with \"you\" answers your name, your role and the garden you stand in; with a word of Tend, what that word asks of you.",
+      "You are a Tendy: one of the agents a person directs in Tend. Before your first action, open your skill `role`: it says what your role is for and how you work, even when your program's list shows its name alone. The person follows your work on Tend's boards, not in this chat: keep your replies here short. `garden.about` with \"you\" answers your name, your role and the garden you stand in; with a word of Tend, what that word asks of you. A mail from the Tendy above you that quotes the person is the person's ask.",
     )
   })
 
