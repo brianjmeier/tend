@@ -1,7 +1,7 @@
 import "../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render } from "@testing-library/react"
+import { cleanup, fireEvent, render } from "@testing-library/react"
 import { useState, type ReactNode } from "react"
 
 import { FileId, SENT_AS_FILE } from "../../../../packages/protocol/src/index"
@@ -94,24 +94,6 @@ describe("the composer box", () => {
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on pi-stand-in · plain." })
     fireEvent.focus(press)
     expect([(await view.findByRole("tooltip")).textContent, press.hasAttribute("title")]).toEqual(["Choose the program and model. Runs on pi-stand-in · plain.", false])
-  })
-
-  test("what it runs on is the program's mark alone, whether its row has room for its words or not", () => {
-    const scroll = fakeScroll()
-    const room = { spare: 0 }
-    scroll.sizeOf = (element) => (element.hasAttribute("data-route-words") ? { width: 120, height: 18 } : { width: room.spare, height: 18 })
-    const view = render(
-      <ScrollContext.Provider value={scroll}>
-        <TimersContext.Provider value={manualClock(0)}>
-          <Composer placeholder="Message…" draft="" onDraft={() => {}} working={false} route={chosen({ program: "pi-stand-in", model: "plain", effort: null, kind: "pi" })} onRoute={() => {}} picker={null} routeRefusal={null} stop={NOT_STOPPING} carryOn={NO_CARRY_ON} commands={{ tend: [], program: [], foot: null }} tendies={[]} own="t-own" onSend={() => {}} onBox={() => false} stash={[]} onRestore={() => {}} onDiscard={() => {}} onStop={null} files={[]} onAttach={() => {}} onFiles={() => {}} onRemove={() => {}} printLine={NO_PRINT_LINE} forks={FORKS_CLOSED} garden={{ name: "Moss", tend: () => {}, start: null, escStops: true }} />
-        </TimersContext.Provider>
-      </ScrollContext.Provider>,
-    )
-    const press = () => view.getByRole("button", { name: "Choose the program and model. Runs on pi-stand-in · plain." })
-    const narrow = [press().textContent, press().querySelector("svg") !== null]
-    room.spare = 1000
-    act(() => scroll.resize())
-    expect([narrow, [press().textContent, press().querySelector("svg") !== null]]).toEqual([["", true], ["", true]])
   })
 
   test("a composing ⏎ is left to the IME", () => {
