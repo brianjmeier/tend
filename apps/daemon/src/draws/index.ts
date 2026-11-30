@@ -1,4 +1,4 @@
-import { at as atCodec, decodeWith, drawnFromBefore, list, maker, nullable, PageId, pageBody, pressesOf, RegionId, regionNameOf, shownRegions, struct, view as viewCodec, decodeView, whole, type Answer, type At, type BoardShown, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Press, type Refusal, type TendyId, type Titled, type View } from "../../../../packages/protocol/src/index"
+import { at as atCodec, decodeWith, drawnFromBefore, isRecord, list, maker, nullable, PageId, pageBody, pressesOf, RegionId, regionNameOf, shownRegions, struct, view as viewCodec, decodeView, whole, type Answer, type At, type BoardShown, type Decoder, type GardenBoard, type Json, type Maker, type PageBody, type PageRead, type Press, type Refusal, type TendyId, type Titled, type View } from "../../../../packages/protocol/src/index"
 import { drawnAnswer, pagedAnswer, refusal, refused } from "../../../../packages/tend/src/answers"
 import { fillable, heldPress, pagePresses, regionPresses, regionRefusal, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
@@ -40,7 +40,7 @@ export type PageTold = { readonly kind: "page"; readonly page: PageId } | { read
 
 export type PageHeld = { readonly kind: "held"; readonly read: PageRead } | { readonly kind: "refused"; readonly refusal: Refusal }
 
-type Fill = { readonly region: RegionId; readonly view: View; readonly made: Maker; readonly at: At | null }
+type Fill = { readonly region: RegionId; readonly view: View; readonly made: Maker; readonly at: At | null; readonly since: At | null }
 
 type Kept = { readonly page: PageId; readonly body: PageBody; readonly revision: number }
 
@@ -50,7 +50,13 @@ type Held = { readonly kind: "kept"; readonly part: Part } | { readonly kind: "u
 
 type Change = (part: Part) => Part | Answer
 
-const partCodec: Decoder<Part> = struct<Part>({ revision: whole, draws: list(drawnFromBefore(struct<Fill>({ region: RegionId, view: viewCodec, made: maker, at: nullable(atCodec) }))), pages: list(struct<Kept>({ page: PageId, body: pageBody, revision: whole })) })
+const fillCodec = struct<Fill>({ region: RegionId, view: viewCodec, made: maker, at: nullable(atCodec), since: nullable(atCodec) })
+
+const sinceItsTime: Decoder<Fill> = {
+  decode: (value, where, refuse) => fillCodec.decode(isRecord(value) && !Object.hasOwn(value, "since") ? { ...value, since: value.at } : value, where, refuse),
+}
+
+const partCodec: Decoder<Part> = struct<Part>({ revision: whole, draws: list(drawnFromBefore(sinceItsTime)), pages: list(struct<Kept>({ page: PageId, body: pageBody, revision: whole })) })
 
 const EMPTY: Part = { revision: 0, draws: [], pages: [] }
 
@@ -68,7 +74,7 @@ const pointsAt = (view: View, tendy: TendyId, page: PageId): boolean => view.kin
 const shows = (one: Fill, fill: Fill): boolean => one.at !== null && JSON.stringify([one.view, one.made]) === JSON.stringify([fill.view, fill.made])
 
 const filled = (part: Part, fill: Fill, fresh: boolean): readonly Fill[] =>
-  part.draws.some((one) => one.region === fill.region) ? part.draws.map((one) => (one.region === fill.region && (fresh || !shows(one, fill)) ? fill : one)) : [...part.draws, fill]
+  part.draws.some((one) => one.region === fill.region) ? part.draws.map((one) => (one.region === fill.region && (fresh || !shows(one, fill)) ? { ...fill, since: one.since } : one)) : [...part.draws, fill]
 
 const pruned = (tendy: TendyId, part: Part): Part => ({ ...part, pages: part.pages.filter((kept) => part.draws.some((one) => pointsAt(one.view, tendy, kept.page))) })
 
@@ -90,8 +96,13 @@ export const forgotten = (doc: Doc, tendy: TendyId, before: GardenBoard, after: 
   const held = heldAt(doc, tendy)
   const shown = shownRegions(after).map((one) => one.id)
   const gone = fillable(before, tendy).filter((region) => !before.template.regions.some((one) => one.id === region) && !shown.includes(region))
-  if (held.kind === "unread" || !held.part.draws.some((one) => gone.includes(one.region))) return new Map()
-  return new Map([[drawsKey(tendy), pruned(tendy, { ...held.part, draws: held.part.draws.filter((one) => !gone.includes(one.region)) }) as unknown as Json]])
+  const proposedAt = (region: RegionId): At | null => before.proposals.find((one) => one.edit.kind === "add" && one.edit.region.id === region && one.by.kind === "tendy" && one.by.tendy === tendy)?.at ?? null
+  const sinceProposed = (one: Fill): boolean => {
+    const at = proposedAt(one.region)
+    return gone.includes(one.region) && at !== null && one.since !== null && one.since >= at
+  }
+  if (held.kind === "unread" || !held.part.draws.some(sinceProposed)) return new Map()
+  return new Map([[drawsKey(tendy), pruned(tendy, { ...held.part, draws: held.part.draws.filter((one) => !sinceProposed(one)) }) as unknown as Json]])
 }
 
 const unreadWords = (name: string): string => `${name}'s board keeps what it drew in a shape this version cannot read, so it is left as it is`
@@ -183,7 +194,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
   return {
     draw: async (tendy, region, drawn, made) => {
       const view = decodeView(drawn)
-      return fill(tendy, region, (part) => viewRefusal(region, view) ?? { ...part, draws: filled(part, { region, view, made, at: nowAt(clock) }, false) }, drawnAnswer(region))
+      return fill(tendy, region, (part) => viewRefusal(region, view) ?? { ...part, draws: filled(part, { region, view, made, at: nowAt(clock), since: nowAt(clock) }, false) }, drawnAnswer(region))
     },
     page: async (tendy, region, page, given, made) => {
       const read = decodeWith(pageBody, given)
@@ -197,7 +208,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
         region,
         (part) => {
           const kept = written(part, page, body)
-          return { ...kept, draws: filled(part, { region, view, made, at: nowAt(clock) }, kept !== part) }
+          return { ...kept, draws: filled(part, { region, view, made, at: nowAt(clock), since: nowAt(clock) }, kept !== part) }
         },
         pagedAnswer(page, region),
       )
