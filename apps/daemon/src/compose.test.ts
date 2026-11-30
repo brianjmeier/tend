@@ -7846,7 +7846,7 @@ const shownPull = (ci: "SUCCESS" | "FAILURE", reviews: readonly Json[], threads:
 })
 
 describe("the review loop, kept in your folder and started by a head that carries it, through the daemon's socket with the real roles", () => {
-  const STEP_MS = 1_000
+  const STEP_MS = 10_000
   const LOOK_MS = 30_000
   const OWN = resolve(ROOT, "tests/own")
   const CHANGES = "Your work was reviewed, and changes are asked for:"
