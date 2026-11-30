@@ -8,7 +8,7 @@ import type { Report } from "../scope/task"
 import { HOME_PART, type SecretGiven } from "../settings/index"
 import { parsePartKey, type PartKey, type Writer } from "../state/index"
 import { NONE_HELD, type HomeEvent, type Message, type Outgoing, type Said, type Told } from "./home-rule"
-import { HOME_IN_A_TURN, homeAlreadyMovingWords, homeThereWords, type HomeRefusal, type HomeTaking, type Tendies } from "./index"
+import { HOME_IN_A_TURN, homeAlreadyMovingWords, homeChoosesWords, homeThereWords, type HomeMoving, type HomeRefusal, type HomeTaking, type Tendies } from "./index"
 
 export const FAR_HOME = "tendies.takeHome"
 
@@ -273,10 +273,12 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     return (root === null ? null : roster.homeStill(root)) ?? HOME_NOT_HERE
   }
 
+  const movingWords = (moving: HomeMoving): string => (moving.mark === "chooses" ? homeChoosesWords(moving.to, machine) : homeAlreadyMovingWords(moving.to))
+
   const move = async (asked: string, signal: AbortSignal): Promise<Answer> => {
     const to = asked as MachineId
     const moving = roster.homeMoving()
-    if (moving !== null) return refused("invalid", homeAlreadyMovingWords(moving.to))
+    if (moving !== null) return refused("invalid", movingWords(moving))
     if (to === machine) return refused("invalid", homeThereWords(machine))
     const link = options.link(to)
     if (link === null) return { kind: "refused", refusal: refusal({ kind: "unknown", closest: closest(to, [machine, ...options.linked()]) }, homeUnlinkedWords(to)) }
@@ -286,7 +288,8 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     if (ran.told === "moved") return ran.missing.length === 0 ? doneAll({ moved: to }) : doneAll({ moved: to, secrets: secretsAgainWords(to, ran.missing) })
     if (ran.told === "waits") return queued(ran.why ?? homeWaitsWords(to), "delivery")
     if (ran.told === "ended") return refused("invalid", ran.why ?? homeStoppedThereWords(to))
-    if (ran.told === "moving") return refused("invalid", homeAlreadyMovingWords(roster.homeMoving()?.to ?? to))
+    const now = roster.homeMoving()
+    if ((ran.told === "moving" || ran.told === "chooses") && now !== null) return refused("invalid", movingWords(now))
     if (ran.told === "notHere") return refused("invalid", HOME_NOT_HERE)
     return refused("invalid", stillWords())
   }
@@ -308,7 +311,7 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     if (!free && choice !== "keep") return refused("unreachable", stopUnansweredWords(to))
     const work = (): Promise<Ran | Refusing> => run({ kind: choice === "ask" ? "stop" : choice }, null, null, signal)
     const ran = ranOf(free ? await serial(work) : await work())
-    if (ran.told === "took") return doneAll({ took: to })
+    if (ran.told === "took" || ran.told === "chooses") return doneAll({ took: to })
     if (ran.told === "stopped") return doneAll({ stopped: to })
     if (ran.told === "kept") return doneAll({ kept: to })
     if (ran.told === "moved") return doneAll({ moved: to })

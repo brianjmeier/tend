@@ -504,17 +504,17 @@ const keptAnew = async (writer: Writer, records: readonly Kept[]): Promise<reado
 
 export const homeRunsWords = (machine: string): string => `Home already runs on ${placeWordsOf(machine)}. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines.`
 
-export type HomeMoving = { readonly tendy: TendyId; readonly to: string; readonly generation: number; readonly keys: readonly string[]; readonly record: Json }
+export type HomeMoving = { readonly tendy: TendyId; readonly mark: "moving" | "chooses"; readonly to: string; readonly generation: number; readonly keys: readonly string[]; readonly record: Json }
 
 export type HomeTaking = { readonly sent: Json; readonly parts: ReadonlyMap<PartKey, Json>; readonly placed: () => Promise<void> }
 
 export type HomeStepped = { readonly kind: "stepped"; readonly stepped: Stepped; readonly tendy: TendyId | null } | { readonly kind: "refused"; readonly why: HomeRefusal; readonly said: Said }
 
-type KeptMark = { readonly kind: "rests" } | { readonly kind: "moving"; readonly to: string; readonly generation: number; readonly keys: readonly string[] } | { readonly kind: "arriving"; readonly from: string }
+type KeptMark = { readonly kind: "rests" } | { readonly kind: "moving"; readonly to: string; readonly generation: number; readonly keys: readonly string[] } | { readonly kind: "chooses"; readonly to: string; readonly generation: number; readonly keys: readonly string[] } | { readonly kind: "arriving"; readonly from: string }
 
 type KeptHome = { readonly seen: number; readonly mark: KeptMark }
 
-const keptHomeCodec = struct<KeptHome>({ seen: whole, mark: union<KeptMark>({ rests: {}, moving: { to: text, generation: whole, keys: list(text) }, arriving: { from: text } }) })
+const keptHomeCodec = struct<KeptHome>({ seen: whole, mark: union<KeptMark>({ rests: {}, moving: { to: text, generation: whole, keys: list(text) }, chooses: { to: text, generation: whole, keys: list(text) }, arriving: { from: text } }) })
 
 export const HOME_IN_A_TURN = "Home is in a turn, so it was not moved: wait for the turn to end, or stop it, then move Home."
 
@@ -523,6 +523,8 @@ export const homeThereWords = (machine: string): string => `Home already runs on
 export const homeMovingWords = (to: string): string => `Home is moving to ${placeWordsOf(to)} and answers there once the move is done: say it again then.`
 
 export const homeWritesWaitWords = (to: string): string => `Home is moving to ${placeWordsOf(to)}, so nothing is written to it here until it has arrived or the move is stopped: try again then.`
+
+export const homeChoosesWords = (to: string, here: string): string => `Home waits for you to leave it on ${placeWordsOf(to)} or keep it on ${placeWordsOf(here)}: until you choose on its row in Settings, under Machines, it takes no turn on either machine and nothing is written to it.`
 
 export const homeArrivingWords = (from: string): string => `Home is arriving here from ${placeWordsOf(from)}, so nothing is written to it until ${placeWordsOf(from)} has let it go: try again then.`
 
@@ -650,6 +652,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const state = (tendy: TendyId): WorkState => {
     const mark = tendy === hostedRoot ? keptHome().mark : RESTING
     if (mark.kind === "moving") return { kind: "moving", to: mark.to }
+    if (mark.kind === "chooses") return { kind: "chooses", to: mark.to }
     if (mark.kind === "arriving") return { kind: "moving", to: machine }
     const of = forkIn(writer.doc(), tendy)
     if (of !== null) return { kind: "waits", forStep: turnToEnd(starterName(of)) }
@@ -992,27 +995,28 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const kept = keptHome()
     const home = hostedHome()
     if (home === null) return { kind: "none", seen: kept.seen }
-    const mark: Mark = kept.mark.kind === "moving" ? { kind: "moving", to: kept.mark.to, generation: kept.mark.generation } : kept.mark
+    const mark: Mark = kept.mark.kind === "moving" || kept.mark.kind === "chooses" ? { kind: kept.mark.kind, to: kept.mark.to, generation: kept.mark.generation } : kept.mark
     return { kind: "holds", generation: home.generation, seen: Math.max(kept.seen, home.generation), mark }
   }
 
   const homeMoving = (): HomeMoving | null => {
     const home = hostedHome()
     const mark = keptHome().mark
-    if (home === null || mark.kind !== "moving") return null
-    return { tendy: home.id, to: mark.to, generation: mark.generation, keys: mark.keys, record: { ...home, generation: mark.generation } as Json }
+    if (home === null || (mark.kind !== "moving" && mark.kind !== "chooses")) return null
+    return { tendy: home.id, mark: mark.kind, to: mark.to, generation: mark.generation, keys: mark.keys, record: { ...home, generation: mark.generation } as Json }
   }
 
   const homeStill = (tendy: TendyId): string | null => {
     if (tendy !== hostedRoot) return null
     const mark = keptHome().mark
     if (mark.kind === "moving") return homeWritesWaitWords(mark.to)
+    if (mark.kind === "chooses") return homeChoosesWords(mark.to, machine)
     return mark.kind === "arriving" ? homeArrivingWords(mark.from) : null
   }
 
   const markKept = (mark: Mark, was: KeptMark, keys: () => readonly PartKey[]): KeptMark => {
-    if (mark.kind !== "moving") return mark
-    return was.kind === "moving" && was.generation === mark.generation ? was : { ...mark, keys: [...keys()] }
+    if (mark.kind !== "moving" && mark.kind !== "chooses") return mark
+    return (was.kind === "moving" || was.kind === "chooses") && was.generation === mark.generation ? { ...mark, keys: was.keys } : { ...mark, keys: [...keys()] }
   }
 
   const tookHome = async (home: Live, taking: HomeTaking, after: Extract<HomeHere, { readonly kind: "holds" }>, from: string, keys: () => readonly PartKey[]): Promise<TendyId> => {
@@ -1029,7 +1033,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const droppedHome = async (entry: Live, seen: number, was: KeptMark, keys: () => readonly PartKey[]): Promise<void> => {
-    const parts = was.kind === "moving" ? was.keys.flatMap((key) => keyIn(key)) : keys()
+    const parts = was.kind === "moving" || was.kind === "chooses" ? was.keys.flatMap((key) => keyIn(key)) : keys()
     const kept: KeptHome = { seen, mark: { kind: "rests" } }
     await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== entry.id) }], [keyOf(entry.id), null], ...parts.map((part) => [part, null] as const), [HOME, kept]]))
     records.delete(entry.id)
@@ -1219,6 +1223,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (!isLive(entry)) return { kind: "asleep", why: entry.refusal.why }
     const mark = entry.id === hostedRoot ? keptHome().mark : RESTING
     if (mark.kind === "moving") return { kind: "asleep", why: homeMovingWords(mark.to) }
+    if (mark.kind === "chooses") return { kind: "asleep", why: homeChoosesWords(mark.to, machine) }
     if (mark.kind === "arriving") return { kind: "asleep", why: homeArrivingWords(mark.from) }
     const forkOf = forkIn(writer.doc(), entry.id)
     if (forkOf !== null) return { kind: "asleep", why: waitingWords(entry.name, starterName(forkOf)) }

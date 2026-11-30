@@ -131,6 +131,8 @@ export const faceOf = (state: WorkState): Face => {
       return quiet("interrupted by a restart")
     case "moving":
       return quiet(`moving to ${placeWordsOf(state.to)}`)
+    case "chooses":
+      return { state: "needs", dot: "you", pose: "attentive", word: "needs you" }
   }
 }
 

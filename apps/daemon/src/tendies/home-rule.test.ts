@@ -171,7 +171,7 @@ const movesOf = (world: World, bounds: Bounds): readonly Move[] => {
   const has = (family: Family): boolean => bounds.families.includes(family)
   const each = (make: (at: Machine) => Move): readonly Move[] => world.machines.map(make)
   const holding = world.machines.filter((at) => holdsHome(world.here[at]))
-  const moving = holding.filter((at) => { const here = world.here[at]; return here.kind === "holds" && here.mark.kind === "moving" })
+  const moving = holding.filter((at) => { const here = world.here[at]; return here.kind === "holds" && (here.mark.kind === "moving" || here.mark.kind === "chooses") })
   const items = world.queue.map((_, index) => index)
   const live = items.filter((index) => world.queue[index]!.kind !== "silent" && world.queue[index]!.kind !== "refused" && world.link[linkOf(world.queue[index]!)])
   const requests = live.filter((index) => world.queue[index]!.kind === "request")
@@ -227,16 +227,12 @@ const backed = (world: World): boolean => {
 
 const atRest = (world: World): boolean => FARS.every((far) => world.link[far]) && world.queue.length === 0
 
-export const brokenIn = (world: World): string | null => {
-  if (holders(world).length === 0) return "no machine holds Home"
-  if (MACHINES.filter((machine) => actsHome(world.here[machine])).length > 1) return "two copies of Home take turns"
-  if (!holders(world).some((machine) => everyWrite(world, machine))) return "a write answered as done is in no Home"
-  if (!backed(world)) return "a generation is seen that no machine holds or sends"
-  if (world.turn !== null && !actsHome(world.here[world.turn])) return "a turn runs on a copy of Home that does not act"
-  if (world.chose !== null && !holdsHome(world.here[world.chose])) return "the copy the person was asked to leave or keep is dropped before the person chose"
-  if (world.chose !== null && world.machines.some((machine) => actsHome(world.here[machine]))) return "a copy of Home takes turns before the person chose where Home stays"
-  if (!atRest(world)) return null
+const choosing = (world: World): Machine | null => world.machines.find((machine) => { const here = world.here[machine]; return here.kind === "holds" && here.mark.kind === "chooses" }) ?? null
+
+const restBroken = (world: World, chosen: number): string | null => {
   const rest = settledOf(world)
+  const chooser = choosing(rest)
+  if (chooser !== null && chosen < 2) return restBroken(moved(rest, { kind: "leave", at: chooser }), chosen + 1) ?? restBroken(moved(rest, { kind: "keep", at: chooser }), chosen + 1)
   const resting = holders(rest)
   if (resting.length !== 1) return `at rest ${resting.length} machines hold Home`
   const holder = resting[0]!
@@ -245,6 +241,17 @@ export const brokenIn = (world: World): string | null => {
   const held = rest.here[holder]
   if (held.kind === "holds" && linkedIn(rest, holder).some((machine) => machine !== rest.own && rest.here[machine].seen < held.generation)) return "at rest the machines disagree on which Home stands"
   return null
+}
+
+export const brokenIn = (world: World): string | null => {
+  if (holders(world).length === 0) return "no machine holds Home"
+  if (MACHINES.filter((machine) => actsHome(world.here[machine])).length > 1) return "two copies of Home take turns"
+  if (!holders(world).some((machine) => everyWrite(world, machine))) return "a write answered as done is in no Home"
+  if (!backed(world)) return "a generation is seen that no machine holds or sends"
+  if (world.turn !== null && !actsHome(world.here[world.turn])) return "a turn runs on a copy of Home that does not act"
+  if (world.chose !== null && !holdsHome(world.here[world.chose])) return "the copy the person was asked to leave or keep is dropped before the person chose"
+  if (world.chose !== null && world.machines.some((machine) => actsHome(world.here[machine]))) return "a copy of Home takes turns before the person chose where Home stays"
+  return atRest(world) ? restBroken(world, 0) : null
 }
 
 const shown = (move: Move): string => [move.kind, "at" in move ? move.at : "", "to" in move ? `to ${move.to}` : "", "far" in move ? move.far : "", "index" in move ? String(move.index) : "", "what" in move ? move.what : ""].filter((one) => one !== "").join(" ")
@@ -351,8 +358,18 @@ test("the third review's order, a move to box whose answer is lost, kept where i
 })
 
 test("after a stop is answered that box took Home, the slow timer and the link coming back change nothing until the person chooses", () => {
-  const order: readonly Move[] = [...TOOK, { kind: "timer", at: "mac" }, { kind: "deliver", index: 0 }, { kind: "deliver", index: 0 }, { kind: "down", far: "box" }, { kind: "up", far: "box" }, { kind: "deliver", index: 0 }, { kind: "deliver", index: 0 }, { kind: "deliver", index: 0 }, { kind: "deliver", index: 0 }]
-  expect(replayed(order).filter((why) => why !== null)).toEqual([])
+  const moves: readonly Move[] = [...TOOK, { kind: "timer", at: "mac" }, { kind: "timer", at: "box" }, { kind: "deliver", index: 0 }, { kind: "deliver", index: 0 }, { kind: "down", far: "box" }, { kind: "up", far: "box" }]
+  let world = START
+  const found: (string | null)[] = []
+  for (const move of moves) {
+    world = moved(world, move)
+    found.push(brokenIn(world))
+  }
+  while (world.queue.length > 0) {
+    world = moved(world, { kind: "deliver", index: 0 })
+    found.push(brokenIn(world))
+  }
+  expect([found.filter((why) => why !== null), world.here.mac.kind, world.here.box.kind]).toEqual([[], "holds", "holds"])
 })
 
 const searched = (name: string, bounds: Bounds): void => {
