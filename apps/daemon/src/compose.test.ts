@@ -5712,6 +5712,51 @@ export default defineToolkit({
     expect([held, roots]).toEqual([[[false, false], [false, false], [true, false]], [[[root, "box2"]], [[root, "box2"]], [[root, "box2"]]]])
   })
 
+  const twoHomes = async (): Promise<{ readonly three: Three; readonly root: TendyId; readonly own: TendyId }> => {
+    const three = await linkedThree(await rootCode(), BUILT)
+    three.holdListings()
+    await homePlacedOn(three.home(), DIALING_HOME)
+    const box2 = three.far(BOX2)
+    const started = await rpcAnswer(box2, "tendies.startHome", box2.app, { machine: BOX2 })
+    if (started.kind !== "done") throw new Error(`box2 started no Home of its own: ${JSON.stringify(started)}`)
+    three.letListingsGo()
+    const root = await homeOf(three.home())
+    const own = (await until(() => rootsOn(box2), (roots) => roots.length === 1))[0]![0]
+    await homeIdle(three.home(), root)
+    return { three, root, own }
+  }
+
+  const followed = async (three: Three, rounds: number): Promise<void> => {
+    for (let round = 0; round < rounds; round += 1) {
+      three.clock.leap(MOVE_AGAIN_MS)
+      await leapedFor(three.clock, 3 * LEAP_MS)
+    }
+  }
+
+  test("the fourth review's case B on three machines: box2 runs a Home of its own at a lower generation; Home moves to devbox, and box2 says hello to the machine you sit at; box2 keeps its own Home, and devbox keeps the one moved there", async () => {
+    const { three, root, own } = await twoHomes()
+    const home = three.home()
+    const moved = await movedTo(home, "devbox")
+    await followed(three, 3)
+    const roots = [await rootsOn(three.far(DEVBOX)), await rootsOn(three.far(BOX2))]
+    await three.stop()
+    expect<readonly unknown[]>([moved, roots]).toEqual([{ kind: "done", done: { moved: "devbox" } }, [[[root, "devbox"]], [[own, "box2"]]]])
+  })
+
+  test("the fourth review's case A on three machines: box2 runs a Home of its own; Home moves to devbox, then box2's own Home is moved to the machine you sit at and back, so its generation is above the one on devbox; both say hello to the machine you sit at, and each keeps its own Home", async () => {
+    const { three, root, own } = await twoHomes()
+    const home = three.home()
+    const moved = await movedTo(home, "devbox")
+    const there = await movedTo(three.far(BOX2), "local")
+    await until(() => rootsOn(home), (roots) => roots.some(([one, machine]) => one === own && machine === "local"))
+    const back = await movedTo(home, "box2")
+    await followed(three, 3)
+    const roots = [await rootsOn(three.far(DEVBOX)), await rootsOn(three.far(BOX2))]
+    await three.stop()
+    expect<readonly unknown[]>([moved, there, back]).toEqual([{ kind: "done", done: { moved: "devbox" } }, { kind: "done", done: { moved: "local" } }, { kind: "done", done: { moved: "box2" } }])
+    expect(roots).toEqual([[[root, "devbox"]], [[own, "box2"]]])
+  })
+
   test("after the first machine dropped Home, both daemons stopped and started again hold one Home, on devbox, with its settings and its conversation's text", async () => {
     const pair = await rootPair()
     const root = await homeOf(pair.home)
@@ -10220,7 +10265,7 @@ const writtenAtHome = async (daemon: Daemon, id: string, value: Json): Promise<v
   if (written.kind !== "done") throw new Error(`${id} was not written: ${JSON.stringify(written)}`)
 }
 
-const linkedThreeOn = async (code: string, build: (under: string) => Build, homeOn: MachineId): Promise<Three> => {
+const linkedThree = async (code: string, build: (under: string) => Build): Promise<Three> => {
   const reports: string[] = []
   const homeUnder = await scratch()
   const unders = new Map<MachineId, string>([[DEVBOX, await scratch()], [BOX2, await scratch()]])
@@ -10266,8 +10311,6 @@ const linkedThreeOn = async (code: string, build: (under: string) => Build, home
   }
   await rpc(home, "settings.writeHere", home.app, { id: "machines.linked", path: [], value: { devbox: "devbox-host", box2: "box2-host" } })
   await bothConnected()
-  await homePlacedOn(home, homeOn)
-  for (const [id, value] of [["programs", THREE_PROGRAMS], ["models.ladders", THREE_LADDERS], ["gate.safety", "yolo"]] as const) await writtenAtHome(home, id, value)
   const far = (machine: MachineId): Daemon => {
     const daemon = daemons.get(machine)
     if (daemon === undefined) throw new Error(`${machine} was never started`)
@@ -10304,6 +10347,13 @@ const linkedThreeOn = async (code: string, build: (under: string) => Build, home
       for (const daemon of daemons.values()) await daemon.stop()
     },
   }
+}
+
+const linkedThreeOn = async (code: string, build: (under: string) => Build, homeOn: MachineId): Promise<Three> => {
+  const three = await linkedThree(code, build)
+  await homePlacedOn(three.home(), homeOn)
+  for (const [id, value] of [["programs", THREE_PROGRAMS], ["models.ladders", THREE_LADDERS], ["gate.safety", "yolo"]] as const) await writtenAtHome(three.home(), id, value)
+  return three
 }
 
 const ROOTED = (machine: string): string => `Home already runs on ${machine}. To have it run on another machine, press Move Home here on that machine's row in Settings, under Machines.`
