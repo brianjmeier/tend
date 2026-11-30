@@ -4,6 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, within } from "@testing-library/react"
 
 import { drawnFrom, drawnPressing } from "../../../../test-support/descriptions/seen"
+import { computedStyleOf, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -38,4 +39,12 @@ test("the keyboard cannot leave an open Sheet", () => {
   expect(document.activeElement).toBe(presses[0]!)
   fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey: true })
   expect(document.activeElement).toBe(presses[presses.length - 1]!)
+})
+
+test("a Sheet balances its name and heading lines so no orphan word is left alone", () => {
+  const view = drawnFrom('root = Stack("stack", [Sheet("Opened in place, in Billing rewrite", @Do("close"), [Title("Which ledger do invoices move to?"), Press("The new ledger", "check", @Do("new ledger"))])])')
+  const sheet = view.getByRole("dialog")
+  const name = within(sheet).getByText("Opened in place, in Billing rewrite")
+  const heading = within(sheet).getByRole("heading", { name: "Which ledger do invoices move to?" })
+  expect([computedStyleOf(name, PHONE_LIGHT).get("text-wrap"), computedStyleOf(heading, PHONE_LIGHT).get("text-wrap")]).toEqual(["balance", "balance"])
 })

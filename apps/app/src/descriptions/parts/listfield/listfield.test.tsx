@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react"
 import { frame, openMenu } from "../../../../test-support/dom"
 import type { Done, Pressed } from "../../description"
 import { drawnPressing } from "../../../../test-support/descriptions/seen"
-import { boxHeightPx, boxWidthPx, DESKTOP_LIGHT, PHONE_LIGHT } from "../../../../test-support/drawn-style"
+import { boxHeightPx, boxWidthPx, computedStyleOf, DESKTOP_LIGHT, PHONE_LIGHT, type DrawnEnv } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -38,4 +38,14 @@ test("each ListField chip grows to at least 40px on touch while keeping its 24px
   const chips = [view.getByRole("button", { name: "Take out Claude Code" }), view.getByRole("button", { name: "Take out Pi" })]
   expect(chips.map((chip) => boxHeightPx(chip, DESKTOP_LIGHT))).toEqual([24, 24])
   expect(chips.every((chip) => boxHeightPx(chip, PHONE_LIGHT) >= 40 && boxWidthPx(chip, PHONE_LIGHT) >= 40)).toBe(true)
+})
+
+test("a narrow ListField wraps label above controls whole and balances its label when wrapping", () => {
+  const pane: DrawnEnv = { appearance: "light", touch: false, containerWidth: 448 }
+  const view = drawnPressing('root = Stack("stack", [ListField("Programs Tendies may run on", ["Claude Code", "Pi"], ["Claude Code", "Pi", "Codex"], @Do("programs"))])', () => {})
+  const label = view.getByText("Programs Tendies may run on")
+  const row = label.parentElement!
+  const rowStyle = computedStyleOf(row, pane)
+  const labelStyle = computedStyleOf(label, pane)
+  expect([rowStyle.get("flex-wrap"), labelStyle.get("text-wrap")]).toEqual(["wrap", "balance"])
 })
