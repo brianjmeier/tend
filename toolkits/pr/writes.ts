@@ -119,7 +119,7 @@ export const dismiss = async (tend: Tend, ref: PrRef, review: string, message: s
 }
 
 const askRoute = (ref: PrRef, reviewers: readonly string[]): string =>
-  `the person chooses reviewers, and no words of theirs came with this call: ask them with tend.ask ("Request review from ${reviewers.join(", ")} on ${named(ref)}?"); a request goes through on the person's own words naming them`
+  `the person chooses reviewers, and no words of theirs came with this call: ask them with messages.ask ("Request review from ${reviewers.join(", ")} on ${named(ref)}?"); a request goes through on the person's own words naming them`
 
 export const requestReview = async (tend: Tend, ref: PrRef, asked: readonly string[]): Promise<Wrote> => {
   const reviewers = [...new Set(asked.map((one) => one.trim().replace(/^@/, "")).filter((one) => one !== ""))]
