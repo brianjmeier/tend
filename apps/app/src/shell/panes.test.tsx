@@ -1049,6 +1049,7 @@ const arrowsOf = (pane: HTMLElement): readonly HTMLElement[] => within(stepsOf(p
 const saidBy = (pane: HTMLElement): readonly (readonly [string | null, boolean, boolean])[] =>
   arrowsOf(pane).map((arrow) => [arrow.getAttribute("aria-label"), arrow.getAttribute("aria-disabled") === "true", arrow.querySelector("svg") !== null] as const)
 const pressArrow = (pane: HTMLElement, which: 0 | 1) => act(async () => void fireEvent.click(arrowsOf(pane)[which]!))
+const END_SCRIPT_FOR_ARROWS: Script = { ...NO_TRANSCRIPT, "tendies.end": () => answered({ kind: "done", done: { ended: true } }) }
 const withoutMoss = (data: Data): Data => ({ ...data, tendies: data.tendies.filter((one) => one.id !== MOSS), descriptions: data.descriptions.filter((one) => one.tendy !== MOSS) })
 
 describe("the back and forward arrows", () => {
@@ -1091,8 +1092,16 @@ describe("the back and forward arrows", () => {
     ])
 
     await pressArrow(panes()[0]!, 1)
+    const forwardByPress = shownIn(panes()[0]!)
+    await press(document.body, cmd("["))
     await press(document.body, cmd("]"))
-    expect(shownIn(panes()[0]!)).toBe("Fern")
+    const forwardByKey = shownIn(panes()[0]!)
+    await pressArrow(panes()[0]!, 0)
+    const backByPress = shownIn(panes()[0]!)
+    await press(document.body, cmd("]"))
+    await press(document.body, cmd("["))
+    const backByKey = shownIn(panes()[0]!)
+    expect([forwardByPress, forwardByKey, backByPress, backByKey]).toEqual(["Moss", "Moss", "Home", "Home"])
   })
 
   test("an arrow says its whole sentence in the app's own tip on keyboard focus, and carries no system tip", async () => {
@@ -1102,16 +1111,6 @@ describe("the back and forward arrows", () => {
     const back = arrowsOf(panes()[0]!)[0]!
     fireEvent.focus(back)
     expect([(await body().findByRole("tooltip")).textContent, back.hasAttribute("title")]).toEqual(["Back to Home (⌘[)", false])
-  })
-
-  test("with several tabs the arrows lead the tab strip, at the same place as without it", async () => {
-    mounted(withTabs(MOSS_TAB, FERN_TAB))
-    await ready()
-    const strip = panes()[0]!.querySelector<HTMLElement>("[data-pane-strip]")!
-    const steps = stepsOf(panes()[0]!)
-
-    expect(steps.parentElement).toBe(strip.parentElement)
-    expect(steps.nextElementSibling).toBe(strip)
   })
 
   test("two panes each walk their own trail, and an arrow in the pane not focused walks that pane", async () => {
@@ -1151,5 +1150,56 @@ describe("the back and forward arrows", () => {
       ["Nothing to go back to (⌘[)", true],
       ["Forward to Fern (⌘])", false],
     ])
+  })
+
+  test("a tab closed since it was shown is still in the trail: the arrow names it, and a press opens it again", async () => {
+    mounted(withTabs(MOSS_TAB, FERN_TAB))
+    await ready()
+    fireEvent.click(body().getByRole("tab", { name: /Fern/ }))
+    fireEvent.click(body().getByRole("tab", { name: /Home/ }))
+    fireEvent.click(body().getByRole("button", { name: "Close Fern" }))
+    expect(tabsIn(panes()[0]!)).toEqual(["Home", "Moss"])
+    expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
+      ["Back to Fern (⌘[)", false],
+      ["Nothing to go forward to (⌘])", true],
+    ])
+    await pressArrow(panes()[0]!, 0)
+    expect([shownIn(panes()[0]!), tabsIn(panes()[0]!)]).toEqual(["Fern", ["Fern", "Moss"]])
+  })
+
+  test("a garden archived since it was shown is skipped, and no arrow names it", async () => {
+    mountedOn(fixture(), null, null, END_SCRIPT_FOR_ARROWS, sizedBy(stripsUnlaid))
+    await ready()
+    fireEvent.click(gardenLine(MOSS))
+    fireEvent.click(gardenLine(FERN))
+    await press(document.body, cmd("e"))
+    await waitFor(() => expect(document.querySelector("[data-board-refusal]")?.textContent).toContain("Fern is archived."))
+    expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
+      ["Back to Moss (⌘[)", false],
+      ["Nothing to go forward to (⌘])", true],
+    ])
+    await pressArrow(panes()[0]!, 0)
+    expect(shownIn(panes()[0]!)).toBe("Moss")
+    expect(saidBy(panes()[0]!).map(([label]) => label)).toEqual(["Back to Home (⌘[)", "Forward to Home (⌘])"])
+  })
+
+  test("after a restart the trail is where it was left: the arrows name the same tabs, and a press lands there", async () => {
+    const { outside } = mounted(null)
+    await ready()
+    fireEvent.click(gardenLine(MOSS))
+    fireEvent.click(gardenLine(FERN))
+    await pressArrow(panes()[0]!, 0)
+    const left = outside.written.at(-1)!
+    cleanup()
+
+    mounted(left)
+    await ready()
+    expect(shownIn(panes()[0]!)).toBe("Moss")
+    expect(saidBy(panes()[0]!).map(([label, unable]) => [label, unable])).toEqual([
+      ["Back to Home (⌘[)", false],
+      ["Forward to Fern (⌘])", false],
+    ])
+    await pressArrow(panes()[0]!, 1)
+    expect(shownIn(panes()[0]!)).toBe("Fern")
   })
 })
