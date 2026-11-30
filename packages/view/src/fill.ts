@@ -256,9 +256,16 @@ export const standingOf = (standing: Standing, now: number): string => (standing
 
 const ENDED = "The Tendy that drew it has ended."
 
-const drawnLineOf = (maker: string | null, ended: boolean, at: At | null, now: number): string => {
+const drewWords = (maker: string | null, proposer: string): readonly string[] => (maker === null || maker === proposer ? [] : [`${maker} drew this`])
+
+const whoWords = (maker: string | null, proposer: string | null, when: readonly string[]): readonly string[] => {
+  if (proposer !== null) return [`Proposed by ${proposer}`, ...drewWords(maker, proposer), ...when]
+  return maker === null ? when.map((one) => `Drawn ${one}`) : [`${maker} drew this`, ...when]
+}
+
+const drawnLineOf = (maker: string | null, proposer: string | null, ended: boolean, at: At | null, now: number): string => {
   const when = at === null ? [] : [whenWords(at, now)]
-  const who = maker === null ? when.map((one) => `Drawn ${one}`) : [`${maker} drew this`, ...when]
+  const who = whoWords(maker, proposer, when)
   return capital([who.join(" · "), ...(ended ? [ENDED] : [])].filter((one) => one !== "").join(". "))
 }
 
@@ -366,7 +373,8 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     const drawn = data.drawn.find((each) => each.by === owner.id && each.region === region.id)
     if (drawn === undefined) return null
     const maker = makerOf(drawn.made)
-    return { by: owner.name, maker, line: drawnLineOf(maker, drawn.made.kind === "tendy" && maker === null, drawn.at, now), drawing: drawingOf(drawn.view, region) }
+    const proposed = board.proposals.find((proposal) => proposal.edit.kind === "add" && proposal.edit.region.id === region.id)
+    return { by: owner.name, maker, line: drawnLineOf(maker, proposed === undefined ? null : proposerOf(proposed.by), drawn.made.kind === "tendy" && maker === null, drawn.at, now), drawing: drawingOf(drawn.view, region) }
   }
 
   const core = (region: BoundRegion): SourceView | null => {

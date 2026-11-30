@@ -1,5 +1,5 @@
 import { Region } from "../../../../../../packages/kit/src/parts/region/region"
-import type { BoardRegion } from "../../../../../../packages/view/src/index"
+import type { BoardRegion, ProposalView } from "../../../../../../packages/view/src/index"
 import { Proposed, RegionBody } from "../../region-kinds/region-body"
 import { CARD } from "../../region-kinds/regions"
 import { useOffered } from "../../../kit/offered"
@@ -19,14 +19,16 @@ export const cardNameOf = (shown: BoardRegion, named: DrawingNamer): string => {
   return title === "" ? shown.region.id : title
 }
 
-export function Changes({ shown }: { readonly shown: BoardRegion }) {
+const drawnOnIt = (shown: BoardRegion): boolean => shown.view?.shape === "drawing" || (shown.view?.shape === "canvas" && shown.view.view.drawn !== null)
+
+function Changes({ shown, proposals }: { readonly shown: BoardRegion; readonly proposals: readonly ProposalView[] }) {
   const offers = useOffered()
   const named = useDrawingNamer()
-  if (shown.proposals.length === 0 || !offers.arrangeBoards) return null
+  if (proposals.length === 0 || !offers.arrangeBoards) return null
   const name = cardNameOf(shown, named)
   return (
     <div className="flex flex-col gap-1 rounded-card bg-accent-wash px-4 py-[6px]" data-proposals={shown.region.id}>
-      {shown.proposals.map((proposal) => (
+      {proposals.map((proposal) => (
         <Proposed key={proposal.id} proposal={proposal} name={name} />
       ))}
     </div>
@@ -36,6 +38,7 @@ export function Changes({ shown }: { readonly shown: BoardRegion }) {
 export function Shown({ shown, live, body }: { readonly shown: BoardRegion; readonly live: Live; readonly body: "drawn" | "not drawn" }) {
   const look = useCardLook(shown.region.id)
   const name = cardNameOf(shown, useDrawingNamer())
+  const said = body === "drawn" && drawnOnIt(shown) ? shown.proposals.filter((proposal) => proposal.change !== "add") : shown.proposals
   const framed = useCanvasSeat() !== null && body === "drawn" && shown.view !== null && shown.view.shape !== "drawing" && shown.view.shape !== "canvas"
   return (
     <Card
@@ -47,7 +50,7 @@ export function Shown({ shown, live, body }: { readonly shown: BoardRegion; read
       look={cx("flex min-w-0 flex-col gap-2 empty:hidden", look, framed ? CARD : "")}
       marks={body === "drawn" ? { "data-card": shown.region.id, "data-region-part": shown.region.id, "data-component": shown.region.component, ...(framed ? { "data-drawing-card": "" } : {}) } : { "data-card": shown.region.id, "data-changes-of": shown.region.id }}
     >
-      <Changes shown={shown} />
+      <Changes shown={shown} proposals={said} />
       {body === "not drawn" ? null : <RegionBody region={shown.region} view={shown.view} trouble={shown.trouble} />}
     </Card>
   )
