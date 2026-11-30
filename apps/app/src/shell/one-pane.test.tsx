@@ -287,20 +287,44 @@ describe("the app's edges on a touch screen", () => {
 })
 
 describe("the back and forward arrows when one pane shows at a time", () => {
-  const arrowsIn = (): readonly string[] => within(shellIn().querySelector<HTMLElement>("[data-pane-steps]")!).getAllByRole("button").map((arrow) => `${arrow.getAttribute("aria-label")}${arrow.getAttribute("aria-disabled") === "true" ? " · unable" : ""}`)
+  const sayingOf = (arrow: HTMLElement): string => `${arrow.getAttribute("aria-label")}${arrow.getAttribute("aria-disabled") === "true" ? " · unable" : ""}`
+  const arrowsIn = (): readonly string[] => within(shellIn().querySelector<HTMLElement>("[data-pane-steps]")!).getAllByRole("button").map(sayingOf)
+  const topBar = (): HTMLElement => document.querySelector<HTMLElement>("[data-shell-top]")!
+  const barArrows = (): readonly string[] => within(topBar().querySelector<HTMLElement>("[data-pane-steps]")!).getAllByRole("button").map(sayingOf)
 
-  for (const layout of ["one", "beside"] as const)
-    test(`on ${layout}, both arrows stand above what is shown and walk the trail as the keys do`, async () => {
-      await shell(layout, [], { kind: "home" }, fixture())
-      expect(arrowsIn()).toEqual(["Nothing to go back to (⌘[) · unable", "Nothing to go forward to (⌘]) · unable"])
+  test("on a tablet beside its list, both arrows stand above what is shown and walk the trail as the keys do", async () => {
+    await shell("beside", [], { kind: "home" }, fixture())
+    expect(arrowsIn()).toEqual(["Nothing to go back to (⌘[) · unable", "Nothing to go forward to (⌘]) · unable"])
 
-      fireEvent.click(growingLine("Moss")!)
-      await act(async () => frame())
-      expect(arrowsIn()).toEqual(["Back to Home (⌘[)", "Nothing to go forward to (⌘]) · unable"])
+    fireEvent.click(growingLine("Moss")!)
+    await act(async () => frame())
+    expect(arrowsIn()).toEqual(["Back to Home (⌘[)", "Nothing to go forward to (⌘]) · unable"])
 
-      fireEvent.click(within(shellIn()).getByRole("button", { name: "Back to Home (⌘[)" }))
-      await act(async () => frame())
-      expect(arrowsIn()).toEqual(["Nothing to go back to (⌘[) · unable", "Forward to Moss (⌘])"])
-      expect(growingLine("Moss")).not.toBeNull()
-    })
+    fireEvent.click(within(shellIn()).getByRole("button", { name: "Back to Home (⌘[)" }))
+    await act(async () => frame())
+    expect(arrowsIn()).toEqual(["Nothing to go back to (⌘[) · unable", "Forward to Moss (⌘])"])
+    expect(growingLine("Moss")).not.toBeNull()
+  })
+
+  test("on a phone, both arrows stand in the top bar beside Gardens and Jump, say no key, and walk the trail as the keys do", async () => {
+    await shell("one", [], { kind: "home" }, fixture())
+    expect(shellIn().querySelector("[data-pane-steps]")).toBeNull()
+    expect(within(topBar()).getByRole("button", { name: "Gardens" })).not.toBeNull()
+    expect(within(topBar()).getByRole("button", { name: /^Jump/ })).not.toBeNull()
+    expect(barArrows()).toEqual(["Nothing to go back to · unable", "Nothing to go forward to · unable"])
+
+    fireEvent.click(growingLine("Moss")!)
+    await act(async () => frame())
+    expect(barArrows()).toEqual(["Back to Home", "Nothing to go forward to · unable"])
+
+    fireEvent.click(within(topBar()).getByRole("button", { name: "Back to Home" }))
+    await act(async () => frame())
+    expect(barArrows()).toEqual(["Nothing to go back to · unable", "Forward to Moss"])
+    expect(growingLine("Moss")).not.toBeNull()
+
+    fireEvent.click(within(topBar()).getByRole("button", { name: "Forward to Moss" }))
+    await act(async () => frame())
+    expect(barArrows()).toEqual(["Back to Home", "Nothing to go forward to · unable"])
+    expect(shellIn().querySelector("[data-pane-steps]")).toBeNull()
+  })
 })

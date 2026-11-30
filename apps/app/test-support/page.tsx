@@ -11,7 +11,7 @@ import { GardenApp, HOME_OPENING } from "../src/garden-app"
 import { WINDOW_REACH, type GardenReach } from "../src/kit/offered"
 import type { UpdatesPort } from "../src/updates/updates"
 import { NOWHERE, type Opening } from "../src/shell/tabs"
-import type { Layout, Screens } from "../src/screen/screen"
+import type { Layout, ScreenKind, Screens } from "../src/screen/screen"
 import { RESTING_APPEARANCE } from "./appearance"
 import { pickingNothing } from "./files"
 import { HOME_RUNS } from "./home-runs"
@@ -88,9 +88,11 @@ export const pageOn = (data: Data, script: Script) => pageAs(data, script, WINDO
 export const pageAs = (data: Data, script: Script, reach: GardenReach, updates: UpdatesPort | null) =>
   mounted({ data, script, reach, updates, opening: HOME_OPENING, screens: DESK_SCREENS, scroll: fakeScroll(), seen: fakeVisibility() })
 
+const SCREEN_OF: Readonly<Record<Layout, ScreenKind>> = { panes: "desktop", one: "phone", beside: "tablet" }
+
 export const pageAt = (layout: Layout, opening: Opening, data: Data, scroll: FakeScroll, script: Script) => {
   const seen = fakeVisibility()
-  const screens = heldScreens(layout === "panes" ? "desktop" : "phone", layout)
+  const screens = heldScreens(SCREEN_OF[layout], layout)
   return { ...mounted({ data, script, reach: WINDOW_REACH, updates: null, opening, screens, scroll, seen }), scroll, seen }
 }
 
