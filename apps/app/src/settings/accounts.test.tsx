@@ -30,6 +30,7 @@ const STARTING: readonly ProgramAccounts[] = [
     program: CLAUDE,
     shown: "Claude Code", adapter: "claude-code",
     takes: "home",
+    signsIn: true,
     accounts: [
       { kind: "own", spent: null },
       { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", signIn: { command: "CLAUDE_CONFIG_DIR=/tend/homes/claude-code/night /bin/claude", then: "/login" }, spent: { window: "signed_out", until: null, reason: null } },
@@ -39,13 +40,14 @@ const STARTING: readonly ProgramAccounts[] = [
     program: PI,
     shown: "Pi", adapter: "pi",
     takes: "tag",
+    signsIn: false,
     accounts: [
       { kind: "own", spent: null },
       { kind: "tag", name: "team", reset: { at: "09:00", zone: "Europe/Berlin" }, spent: null },
       { kind: "tag", name: "spare", reset: null, spent: { window: "budget", until: "2026-01-05T11:00:00.000Z", reason: "budget exceeded" } },
     ],
   },
-  { program: OPENCODE, shown: "OpenCode", adapter: "opencode", takes: "none", accounts: [{ kind: "own", spent: null }] },
+  { program: OPENCODE, shown: "OpenCode", adapter: "opencode", takes: "none", signsIn: false, accounts: [{ kind: "own", spent: null }] },
 ]
 
 const kept = () => {
@@ -206,8 +208,8 @@ describe("a machine's accounts draw each program's mark", () => {
   test("each program's part is headed by its name with the mark of its kind, and a kind Tend has no mark for the plain glyph", async () => {
     const listed: readonly ProgramAccounts[] = [
       ...STARTING,
-      { program: ProgramName.spelled("codex"), shown: "Codex", adapter: "codex", takes: "none", accounts: [{ kind: "own", spent: null }] },
-      { program: ProgramName.spelled("mine"), shown: "mine", adapter: "my-own-agent", takes: "none", accounts: [{ kind: "own", spent: null }] },
+      { program: ProgramName.spelled("codex"), shown: "Codex", adapter: "codex", takes: "none", signsIn: false, accounts: [{ kind: "own", spent: null }] },
+      { program: ProgramName.spelled("mine"), shown: "mine", adapter: "my-own-agent", takes: "none", signsIn: false, accounts: [{ kind: "own", spent: null }] },
     ]
     await shown({ ...kept().calls, list: async () => listed })
     const heads = ["claude-code", "work-pi", "opencode", "codex", "mine"].map((name) => program(name).firstElementChild!)

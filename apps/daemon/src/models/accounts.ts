@@ -88,7 +88,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
     const takes = takesOf(entry)
     const added = models.accounts().filter((setup) => setup.account.program === entry.name).map((setup) => setup.account)
     const rows = await Promise.all([{ program: entry.name, credential: { kind: "own" } as const }, ...added].map((account) => rowOf(account, takes, entry.executable)))
-    return { program: entry.name, shown: shownNamesOf(adapters, programs())(entry.name), adapter: entry.kind, takes: takes.kind, accounts: rows }
+    return { program: entry.name, shown: shownNamesOf(adapters, programs())(entry.name), adapter: entry.kind, takes: takes.kind, signsIn: takes.kind === "home" && takes.home.signIn !== null, accounts: rows }
   }
 
   const named = (program: ProgramName, name: string): { readonly kind: "found"; readonly account: Account } | { readonly kind: "refused"; readonly answer: Answer } => {

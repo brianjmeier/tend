@@ -25,7 +25,7 @@ const SAFETY = declared("gate.safety", "Tend", "Safety", { kind: "select", optio
 const DECISIONS: ListedSetting = { ...declared("safety-rules.decisions", "Safety rules", "What Safety allows or refuses", { kind: "list", titledBy: "says", shows: [], starts: { says: "" }, fields: [{ path: ["says"], label: "Says", control: { kind: "text", trims: false }, when: null }] }, [{ says: "dawn" }]), chosen: true, from: { kind: "chosen", at: JUNIPER }, items: [{ value: { says: "dawn" }, from: { kind: "chosen", at: JUNIPER } }] }
 const TOKEN = declared("github.token", "GitHub", "GitHub token", { kind: "secret" }, null)
 
-const ACCOUNTS: readonly ProgramAccounts[] = [{ program: ProgramName.spelled("work-pi"), shown: "Pi", adapter: "pi", takes: "tag", accounts: [{ kind: "own", spent: null }, { kind: "tag", name: "spare", reset: null, spent: null }] }]
+const ACCOUNTS: readonly ProgramAccounts[] = [{ program: ProgramName.spelled("work-pi"), shown: "Pi", adapter: "pi", takes: "tag", signsIn: false, accounts: [{ kind: "own", spent: null }, { kind: "tag", name: "spare", reset: null, spent: null }] }]
 
 const NEVER = new Promise<never>(() => {})
 

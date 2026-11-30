@@ -1383,7 +1383,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     default: declared.default,
     items: null,
   })
-  const ACCOUNTS = [{ program: "far-pi", shown: "Pi", adapter: "pi", takes: "tag", accounts: [{ kind: "own", spent: null }, { kind: "tag", name: "team", reset: null, spent: null }] }]
+  const ACCOUNTS = [{ program: "far-pi", shown: "Pi", adapter: "pi", takes: "tag", signsIn: false, accounts: [{ kind: "own", spent: null }, { kind: "tag", name: "team", reset: null, spent: null }] }]
 
   const linked = (devbox: "answers" | "away") => {
     const kept = new Map<string, Json>()
