@@ -950,9 +950,15 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       }),
     carryOn: (words) =>
       job(async () => {
+        const wake: Delivery = { by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null }
         if (rested || gone) return refused({ kind: "gone" }, "the conversation's program has ended")
-        if (turn !== null || draining !== null || closing || compacting || switching !== null || delivering > 0) return refused({ kind: "invalid" }, UNSETTLED_CONTINUE)
-        const answer = await begin({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null }, stops)
+        if (draining !== null) {
+          queue.unshift(wake)
+          stopped = false
+          return held("stopping")
+        }
+        if (turn !== null || closing || compacting || switching !== null || delivering > 0) return refused({ kind: "invalid" }, UNSETTLED_CONTINUE)
+        const answer = await begin(wake, stops)
         if (answer.kind === "refused") return answer
         stopped = false
         await dispatch()
