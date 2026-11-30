@@ -1,0 +1,18 @@
+ID: AFTER-126
+Status: doing
+Type: improvement
+Created: 2026-11-30
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# Fixers and Reviewers hold the pull-request tools nobody holds
+
+**Why**: 30 Nov, told that the pull-request toolkit declares `pr.merge`, `pr.close`, `pr.review` and `pr.requestReview` and no role holds them: "fixers and reviewers should have those pr tools". Without them a Fixer cannot ask for a review, merge or close, and a Reviewer cannot write a review on GitHub; his pull-request run starts on these roles.
+
+**What**: The Fixer holds request review, merge and close; the Reviewer holds the review on GitHub. Inside a review loop a Reviewer still says its review with `review.post`. Each tool's own words say when it is used and what stands in its way; the roles' texts follow and say nothing twice. First it is written down, per tool, what code stands between an agent's call and the act (merge rules, gates, Automations, the person's approval); a merge or a close that a model's word alone could carry out stops the work and comes back to him.
+
+**How it is proved**: Tests on the toolkit's pretend GitHub: each role holds its tools; a rule's refusal reaches the caller in words; what happens with Automations off; a loop's Reviewer still ends with `review.post`. Not proved by tests: a real pull request.
+
+**Ref**: FD-R276. `toolkits/pr/`, `roles/fixer/index.ts`, `roles/reviewer/index.ts`. His setup's `tend-prs` skill names these tools.
+
+## Comments
