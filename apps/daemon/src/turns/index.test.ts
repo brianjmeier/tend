@@ -2132,6 +2132,26 @@ describe("carrying an interrupted turn on", () => {
     expect(rows.filter((row) => row.kind === "mail")).toEqual([{ kind: "mail", from: TEND, words: CONTINUE, about: { kind: "nothing" } }, { kind: "mail", from: PEER, words: "the jars are in", about: { kind: "nothing" } }])
   })
 
+  test("pressed while the program still winds the stopped run down, it waits for that run to end, then goes first and what the Stop held after it", async () => {
+    const b = bench(NONE, null)
+    const { conversation } = await b.open(b.program)
+    b.program.play([{ kind: "say", text: "on it" }, { kind: "pause" }, { kind: "say", text: "never shown" }])
+    await conversation.deliver(person("build the shelf"))
+    await settle()
+    b.program.refuseStop("it winds down in its own time")
+    await conversation.stop(PERSON)
+    const carried = await conversation.carryOn(CONTINUE)
+    const held = await conversation.deliver(mail("the jars are in"))
+    const waiting = b.program.deliveries().length
+    b.program.play([{ kind: "say", text: "carrying on" }])
+    b.program.play([{ kind: "say", text: "read it" }])
+    b.program.carryOn()
+    while (b.program.deliveries().length < 3 || conversation.state().kind !== "idle") await settle()
+    const rows = await b.rows()
+    expect([carried, held, waiting, b.program.deliveries().map((one) => one.text)]).toEqual([{ kind: "held", why: "stopping" }, { kind: "held", why: "stopping" }, 1, ["build the shelf", CONTINUE, "the jars are in"]])
+    expect(rows.some((row) => row.kind === "agent" && row.words === "never shown")).toBe(false)
+  })
+
   test("is refused while a turn runs, and once the program has ended", async () => {
     const b = bench(NONE, null)
     const { conversation } = await b.open(b.program)
