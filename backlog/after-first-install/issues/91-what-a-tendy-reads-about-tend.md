@@ -1,5 +1,5 @@
 ID: AFTER-91
-Status: in-progress
+Status: in-review
 Type: feature
 Created: 2026-11-30
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-30, 01:05: both lanes are built, each green on its own checks: the first words, `garden.about` with its glossary and `you`, the role refusal that lists the roles, the tools' own words, the Gardener's asks, `asking` and `delegating` gone and the other skills cut. A fresh challenger on Fable then read every text against main and found faults: the glossary named tools most roles do not hold, two of its words collided with words Tend already uses (`place`, `your folder`), three tools' words prompted acts nobody asked for, and `gardening`'s ending rule asked for a check a Gardener cannot make. All twelve of its changes are taken (FD-R210); one fixer joins the lanes and applies them. The glossary goes from 27 words to 21.
+2026-11-30, 01:58: on main at `5dd5b1a5cb` (30 commits), after a whole suite green on main's head (daemon 2939, shared 3930, app 2720, the tracer's six parts, the seal bed). An isolated reviewer on Opus read the code and each sentence against it: one defect (a Tendy whose parent is on the other machine read that parent's raw id in its first words; fixed, test first), one false sentence in two places (an ended Tendy's pull request is handed on only while the garden's Automations are on; both now say so), one list written twice (now once). Left: the `files.give` line follows the role's own tools, not a toolkit the person adds to a role in a garden's settings; no shipped role is affected, and knowing it at a start needs a new read. The glossary has 21 words; the skills go from 2,566 words to 1,183. Not yet installed, and not yet read by a real agent on a cheap model: both are next.
