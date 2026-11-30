@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 
 import { repositoryName, type RepositoryLine as Line } from "../../../../../packages/view/src/repository"
 import { waitsWords } from "../../../../../packages/view/src/waiting"
@@ -7,6 +7,7 @@ import { cx, Icon } from "../../kit/icons"
 import { pressClass } from "../../kit/primitives"
 import { NOTICE_LOOK, noticeRole, type Notice } from "../../kit/refusal"
 import { FolderPicker } from "../../kit/folder-picker"
+import type { MenuItem } from "../../kit/menu"
 
 const noticeOf = (answer: RepositoryAnswer): Notice | null => {
   if (answer.kind === "set") return null
@@ -24,9 +25,12 @@ const saidOf = (line: Line, name: string): string => {
   return `Repository: ${name}${at}${from}. Choose another.`
 }
 
-export function RepositoryPresses({ line, presses }: { readonly line: Line; readonly presses: Presses }) {
+export type RepositoryPress = { readonly press: ReactNode; readonly item: MenuItem; readonly held: ReactNode }
+
+export function useRepositoryPress(line: Line | null, presses: Presses): RepositoryPress | null {
   const [picking, setPicking] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
+  if (line === null) return null
   const write = async (value: string | null): Promise<void> => {
     setNotice(null)
     setNotice(noticeOf(await presses.ask({ kind: "setRepository", garden: line.garden, value })))
@@ -34,14 +38,16 @@ export function RepositoryPresses({ line, presses }: { readonly line: Line; read
   const name = line.value === "" ? NONE : repositoryName(line.value)
   const said = saidOf(line, name)
   const back = line.back
-  return (
+  const press = (
+    <button type="button" aria-label={said} title={said} className={cx(pressClass("quiet"), "min-w-0 max-w-full")} onClick={() => setPicking(true)}>
+      <Icon name="folder" size={14} />
+      <span data-repository-name="" className="min-w-[6ch] max-w-[24ch] truncate">
+        {name}
+      </span>
+    </button>
+  )
+  const held = (
     <>
-      <button type="button" aria-label={said} title={said} className={cx(pressClass("quiet"), "min-w-0 max-w-full")} onClick={() => setPicking(true)}>
-        <Icon name="folder" size={14} />
-        <span data-repository-name="" className="min-w-[6ch] max-w-[24ch] truncate">
-          {name}
-        </span>
-      </button>
       {notice === null ? null : (
         <p role={noticeRole(notice.tone)} data-tone={notice.tone} className={cx("m-0 basis-full break-words text-meta", NOTICE_LOOK[notice.tone])}>
           {notice.words}
@@ -73,4 +79,5 @@ export function RepositoryPresses({ line, presses }: { readonly line: Line; read
       ) : null}
     </>
   )
+  return { press, item: { kind: "glyph", label: said, icon: "folder", onSelect: () => setPicking(true) }, held }
 }
