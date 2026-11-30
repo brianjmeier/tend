@@ -113,6 +113,7 @@ export type RuntimeOptions = {
   readonly listened: () => void
   readonly automations: (tendy: TendyId) => Automations
   readonly root: () => TendyId | null
+  readonly takeable: () => readonly RoleId[]
   readonly onMachine: (machine: string, call: CallName, input: Json, signal: AbortSignal) => Promise<Answer>
   readonly give: (tendy: TendyId, path: string, label: string | null) => Promise<Answer>
   readonly owing: Pick<Owing, "made" | "trouble">
@@ -203,7 +204,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, build, registry, lookup, admit, turns, safety, refusing, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, leaveResult, resultOf, proposeName, stand, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
+  const { world, machine, build, registry, lookup, admit, turns, safety, refusing, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, takeable, leaveResult, resultOf, proposeName, stand, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -560,7 +561,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     setting: (tend, id) => setting(tend.caller.garden, id),
     items: (tend, id) => items(tend.caller.garden, id),
     roster: (tend) => seenBy(lookup.now(), tend.caller.who),
-    startable: () => registry().roles().filter((info) => info.pickable).map((info) => info.id),
+    startable: () => takeable(),
     covered: (tend) => coveredFor(lookup.now(), tend.caller),
     told: (tendy) => told(tendy),
     refused: (tend) => refusedSeen(judged.refusals(), seenBy(lookup.now(), tend.caller.who)),

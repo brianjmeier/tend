@@ -342,6 +342,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       return done("ended", tendy)
     },
     takeRole: async () => refused("unreachable", "no role is taken on this bench"),
+    takeable: () => [],
     leaveResult: async () => refused("unreachable", "no result is left on this bench"),
     proposeName: async () => refused("unreachable", "no name is proposed on this bench"),
     stand: async () => refused("unreachable", "no standing is set on this bench"),

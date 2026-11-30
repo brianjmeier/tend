@@ -163,6 +163,7 @@ export type Tendies = {
   goBack(tendy: TendyId, row: number, by: Hand): Promise<Answer>
   bringBack(tendy: TendyId, by: Hand): Promise<Answer>
   takeRole(taking: RoleTaking, by: Hand, madeBy: MadeBy): Promise<Answer>
+  takeable(): readonly RoleId[]
   leaveResult(tendy: TendyId, outcome: string, words: string): Promise<Answer>
   resultOf(tendy: TendyId): Answer
   adopt(adopting: Adopting, by: Hand): Promise<Answer>
@@ -1978,6 +1979,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     goBack,
     bringBack,
     takeRole,
+    takeable,
     reloaded,
     leaveResult,
     resultOf,
