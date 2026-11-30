@@ -290,4 +290,14 @@ describe("the frame's top strip in the desktop window", () => {
     await ended(scroll, 5)
     expect([sideOf(), ...underTheGlide()]).toEqual(["by width", false, false])
   })
+
+  test("the empty part of each pane's tab row and the frame's gaps around its panes drag the window, while a tab, a press and the pane's page never do", async () => {
+    await shell([MOSS_TAB], MOSS_TAB, fixture())
+    const row = document.querySelector<HTMLElement>("[data-pane-strip]")!
+    const list = within(row).getByRole("tablist")
+    const column = document.querySelector<HTMLElement>("[data-shell-column]")!
+    expect([row.dataset.tauriDragRegion, list.dataset.tauriDragRegion, column.dataset.tauriDragRegion]).toEqual(["", "", ""])
+    const never = [...within(row).getAllByRole("tab"), ...within(row).getAllByRole("button"), document.querySelector<HTMLElement>("[data-shell-pane]")!]
+    expect(never.filter((one) => one.closest("[data-tauri-drag-region='deep']") !== null || one.hasAttribute("data-tauri-drag-region"))).toEqual([])
+  })
 })
