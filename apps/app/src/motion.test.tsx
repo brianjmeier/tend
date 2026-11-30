@@ -93,3 +93,12 @@ describe("reduced motion, proved by what happens", () => {
     expect(moving.asked.map((one) => (Number(one.duration) > 0))).toEqual([true])
   })
 })
+
+describe("the glide's curve", () => {
+  test("the frame's column moves on the curve for something already on screen moving to a new place", async () => {
+    const bed = bedWith("no-preference")
+    const moving = animated(bed)
+    await browserScroll.glide(moving.element, { from: { x: 0, y: 0 }, to: { x: 248, y: -46 } })
+    expect(moving.asked.map((one) => one.easing)).toEqual([bed.view.getComputedStyle(bed.root).getPropertyValue("--ease-in-out").trim()])
+  })
+})
