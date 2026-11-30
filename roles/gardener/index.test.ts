@@ -26,18 +26,18 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
     expect([gardener.worksIn, gardener.programTools]).toEqual([{ kind: "reading" }, "all"])
   })
 
-  test("its skill says to relay nothing: words for a Tendy go to it by mail, and what a Tendy's line, ask or board shows is not repeated to the person", () => {
-    expect(gardener.skills[0]!.body).toContain("Relay nothing. Words for a Tendy go to that Tendy with `messages.mail`; what a Tendy's line, ask or board already shows, do not repeat to the person.")
+  test("its skill says to relay nothing: words for a Tendy go to it by mail, and what a Tendy's standing, ask or board shows is not repeated to the person", () => {
+    expect(gardener.skills[0]!.body).toContain("Relay nothing. Words for a Tendy go to that Tendy with `messages.mail`; what a Tendy's standing, ask or board already shows, do not repeat to the person.")
   })
 
-  test("its skill's description says it heads a garden as the person's way in, not its manager and not a messenger, its body opens on the same, and it never says Home", () => {
+  test("its skill's description says to start a Tendy for each piece of work, do none of it and relay nothing, its body opens on the person's way in, and it never says Home", () => {
     const body = gardener.skills[0]!.body
-    expect([body.includes('description: "You head a garden: you are the person\'s way in to the work in it, not its manager and not a messenger. Read it before your first action."'), body.slice(body.indexOf("---\n\n") + 5).startsWith("You are the Tendy at the head of a garden: the person's way in to everything running in it.\n\nFor each piece of work the person wants done, start a Tendy"), body.includes("Home")]).toEqual([true, true, false])
+    expect([body.includes('description: "You head a garden: start a Tendy for each piece of work, do none of it yourself and relay nothing. Read this before your first action."'), body.slice(body.indexOf("---\n\n") + 5).startsWith("You head a garden: you are the person's way in to everything running in it.\n\nFor each piece of work the person wants done, start a Tendy"), body.includes("Do none of it yourself."), body.includes("Home")]).toEqual([true, true, true, false])
   })
 
-  test("its skill says to end a Tendy of its own once its work is finished and any pull request it holds is settled, and garden.end takes why it ended", () => {
+  test("its skill says to end a Tendy once its work is finished, a pull request it holds is then handed on unless left first, it keeps its own standing, and garden.end takes why it ended", () => {
     const body = gardener.skills[0]!.body
-    expect([body.includes("End a Tendy with `garden.end` once its work is finished and any pull request it holds is merged, closed or left alone."), body.includes("Keep the garden's board true"), Object.keys(gardenToolkit.tools.end.input).includes("why")]).toEqual([true, true, true])
+    expect([body.includes("Your board lists the Tendies by itself. Keep it true: set your own standing with `tendy.standing`, and end a Tendy with `garden.end` once its work is finished."), body.includes("A pull request it still holds is then handed on to be fixed; when the person wants it left alone, leave it with `pr.leave` first."), body.includes("merged, closed or left alone"), Object.keys(gardenToolkit.tools.end.input).includes("why")]).toEqual([true, true, false, true])
   })
 
   test("its one skill, gardening, names only the calls the role picks", () => {
