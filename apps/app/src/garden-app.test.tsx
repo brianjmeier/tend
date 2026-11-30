@@ -678,6 +678,22 @@ describe("the garden shell on the daemon's data", () => {
     field.remove()
   })
 
+  test("⌘T from a text box opens Home in a new tab beside the garden in view and brings it into view; a tab already on Home comes into view instead", async () => {
+    mounted({})
+    await waitFor(() => gardenLine(MOSS))
+    fireEvent.click(gardenLine(MOSS))
+    await waitFor(() => expect(selected()).toBe("Moss"))
+    const field = document.body.appendChild(document.createElement("input"))
+    field.focus()
+    const tabsShown = () => body().getAllByRole("tab").map((tab) => [tab.textContent!.trim(), tab.getAttribute("aria-selected")])
+    await act(async () => void fireEvent.keyDown(field, { key: "t", metaKey: true }))
+    const opened = tabsShown()
+    fireEvent.click(body().getByRole("tab", { name: /^Moss/ }))
+    await act(async () => void fireEvent.keyDown(field, { key: "t", metaKey: true }))
+    expect([opened, tabsShown()]).toEqual([[["Moss", "false"], ["Home", "true"]], [["Moss", "false"], ["Home", "true"]]])
+    field.remove()
+  })
+
   test("Start a Tendy does not offer a role that is not pickable, such as one a toolkit starts by handing it a part, and offers the same kind of role when it is", async () => {
     const data = fixture()
     const handedOnly = { id: RoleId.spelled("loop-worker"), name: "Loop worker", palette: "role-6", offeredFirst: false, pickable: false, worksIn: "folder" } as const

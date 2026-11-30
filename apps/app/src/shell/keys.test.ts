@@ -45,6 +45,11 @@ describe("the shell's keys", () => {
     expect([shellCommandOf(cmd("n"), DIALOG), shellCommandOf(press("n", { altKey: true }), PAGE)]).toEqual([null, null])
   })
 
+  test("⌘T opens a tab on Home, from a text box too, but not from inside a dialog; ⌥T is no chord", () => {
+    expect([shellCommandOf(cmd("t"), PAGE), shellCommandOf(cmd("t"), TEXT)].map((order) => JSON.stringify(order))).toEqual(['{"kind":"new-tab"}', '{"kind":"new-tab"}'])
+    expect([shellCommandOf(cmd("t"), DIALOG), shellCommandOf(press("t", { altKey: true }), PAGE)]).toEqual([null, null])
+  })
+
   test("⌘K answers from the palette, to close it, but not while another dialog owns the keys", () => {
     expect(shellCommandOf(cmd("k"), PALETTE)).toEqual({ kind: "palette" })
     expect(shellCommandOf(cmd("k"), DIALOG)).toBeNull()
