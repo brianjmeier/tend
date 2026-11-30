@@ -234,7 +234,9 @@ type Live = {
   grace: unknown
 }
 
-type Draining = { grace: unknown }
+type Draining = { readonly kind: "waiting"; readonly grace: unknown } | { readonly kind: "ending" }
+
+const ENDING: Draining = { kind: "ending" }
 
 type Owner = {
   chain: Promise<unknown>
@@ -493,17 +495,17 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   }
 
   const outlasted = (was: Draining): void => {
-    if (rested || draining !== was || was.grace === null) return
-    was.grace = null
+    if (rested || draining !== was) return
+    draining = ENDING
     endRun()
   }
 
   const drain = (): void => {
     if (draining !== null || items.programIdle()) return
-    const was: Draining = { grace: null }
-    was.grace = clock.setTimeout(() => {
+    const grace = clock.setTimeout(() => {
       void job(async () => outlasted(was)).catch(noted)
     }, STOP_GRACE_MS)
+    const was: Draining = { kind: "waiting", grace }
     draining = was
     if (!compacting) return
     compacting = false
@@ -515,10 +517,10 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     if (was === null) return
     minded(event)
     if (event.kind === "context-reset") await keepRows([compacted(event.summary)], [null])
-    if (event.kind !== "exited" && (event.kind !== "turn-ended" || was.grace === null)) return
+    if (event.kind !== "exited" && (event.kind !== "turn-ended" || was.kind === "ending")) return
     draining = null
-    if (was.grace !== null) clock.clearTimeout(was.grace)
-    if (was.grace !== null && gone) endRun()
+    if (was.kind === "waiting") clock.clearTimeout(was.grace)
+    if (was.kind === "waiting" && gone) endRun()
     await dispatch()
   }
 
@@ -916,7 +918,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   life.addEventListener("abort", () => {
     quiet()
     if (turn !== null) ungrace(turn)
-    if (draining !== null && draining.grace !== null) clock.clearTimeout(draining.grace)
+    if (draining?.kind === "waiting") clock.clearTimeout(draining.grace)
   }, { once: true })
 
   const conversation: Conversation = {
