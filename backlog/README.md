@@ -198,6 +198,7 @@ What follows the install.
 | [AFTER-91 — What a Tendy reads about Tend: first words, a glossary tool, tools that explain themselves, fewer skills](after-first-install/issues/91-what-a-tendy-reads-about-tend.md) | feature | in-progress |
 | [AFTER-92 — A Tendy names the program, model and effort of a Tendy it starts](after-first-install/issues/92-a-tendy-names-what-a-tendy-it-starts-runs-on.md) | feature | todo |
 | [AFTER-93 — A Gardener sets up a garden with tools: its repository, its Automations, the toolkits its roles carry](after-first-install/issues/93-a-gardener-sets-up-a-garden-with-tools.md) | feature | todo |
+| [AFTER-94 — Tend's documentation is written for agents first, drawn from the texts a Tendy reads](after-first-install/issues/94-tends-documentation-is-written-for-agents-first.md) | feature | todo |
 
 [What is Tend's, and what is yours](concepts.md) — the vocabulary a ticket
 should be written in: a worker, a context, the conversation and the board are
