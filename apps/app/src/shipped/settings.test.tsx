@@ -97,7 +97,7 @@ describe("Settings opened from the frame", () => {
       appearance: ["Light", "Dark", "System", "Every part of the kit"],
       keyboard: ["Shell17", "Garden12", "Composer11"],
       programs: ["Programs and models", "Accounts on Home's machine", "Accounts on devbox"],
-      machines: ["Health of every machine", "devbox"],
+      machines: ["Health of every machine", "devbox", "Move Home here"],
       phone: ["Home's machine", "devbox"],
       gardens: ["Home"],
       listed: 1,
