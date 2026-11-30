@@ -1,4 +1,4 @@
-import { decodeWith, PROCEDURES, type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding, isRecord } from "../../../packages/protocol/src/index"
+import { type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding, isRecord } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, shownNamesOf, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { onDaemon } from "../../../packages/programs/src/environment"
@@ -77,6 +77,7 @@ import { carriersIn } from "./plugins/carriers"
 import { gitFetch, GIT_TRANSPORTS } from "./plugins/git"
 import { linesKept, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, type HeldId, type Serving, type YourPlace } from "./plugins/index"
 import { pluginsToolkit } from "./plugins/toolkit"
+import { derivedToolkit } from "../../../packages/tend/src/derived"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { keptWords, openBuildWriter, type PartKey } from "./state/index"
 import { homeRunsWords, homeWritesWaitWords, openTendies } from "./tendies/index"
@@ -295,7 +296,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return line.kind === "refused" ? { kind: "refused", why: line.why } : { kind: "served", toolkits: line.toolkits, roles: line.holds.roles, refused: line.refused }
   }
   const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env), GIT_TRANSPORTS), place: pluginPlace, held: pluginIdsHeld, carriers: (line) => carriersIn(registry(), roster.roster().entries.map((entry) => ({ entry, kept: keptIn(settings.items(entry.id, ROLES_CARRY)) })), line), served: pluginServed })
-  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins)], loading.signal)
+  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), derivedToolkit("tendies.start", "Garden", (tend, input) => running.startBy(tend, input))], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginLines = linesKept(hashing)
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : pluginLines(folders[0]))
@@ -591,10 +592,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     start: (by, begun, helping, handed, pressed, claim) => roster.startWith(begun, by, helping, handed, pressed, claim),
     homeUnheard: (garden) => gating.started(garden),
     fenced: () => updating.fence(),
-    procedure: async (by, name, input, signal) => {
-      const read = decodeWith(PROCEDURES[name].input, input)
-      return read.kind === "refused" ? refused("invalid", `${name}: ${read.why}`) : linkWaited(outcomeIn(await askedIn(name, read.value, by, signal)))
-    },
+    startIn: async (by, input, signal) => linkWaited(outcomeIn(await askedIn("tendies.start", input, by, signal))),
     fork: async (starter, parent, role, name, brief) => gating.started(parent) ?? roster.startForked({ name, role, parent, brief, machine, route: null, once: null }, starter),
     hand: (tendy, handed) => roster.hand(tendy, handed),
     takeBack: (tendy, toolkit, part) => roster.takeBack(tendy, toolkit, part),

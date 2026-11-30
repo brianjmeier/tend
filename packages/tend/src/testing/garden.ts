@@ -87,6 +87,7 @@ import { branchRef, parseMachineId, stampOf, type Branch, type MachineId, type P
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
 import { onceRefusal, tendyStartRefusal } from "../starting"
+import { derivedClash, derivedToolkit, withDerived } from "../derived"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
@@ -246,6 +247,14 @@ export const FAKE_SDK = "/opt/tend/code"
 
 const BOARD_TOOLKIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: BOARD_COMPONENTS, ended: async () => {} })
 
+const derivedIn = (toolkits: readonly Toolkit[], derived: Toolkit): readonly Toolkit[] => {
+  const held = toolkits.find((toolkit) => toolkit.id === derived.id)
+  if (held === undefined) return [...toolkits, derived]
+  const clash = derivedClash(held, derived)
+  if (clash !== null) throw new Error(clash)
+  return toolkits.map((toolkit) => (toolkit === held ? withDerived(held, derived) : toolkit))
+}
+
 export const withBoards = (toolkits: readonly Toolkit[]): readonly Toolkit[] => (toolkits.some((toolkit) => toolkit.id === BOARD_TOOLKIT.id) ? toolkits : [...toolkits, BOARD_TOOLKIT])
 
 const BARE_GARDENER = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })
@@ -341,7 +350,11 @@ export const garden = (planted: Planted): Garden => gardenDescribedBy(planted, N
 
 export const gardenDescribedBy = (planted: Planted, describer: Describer): Garden => {
   const fake = fakeWorld(FAKE_START)
-  const toolkits = unique("toolkit", withBoards(planted.toolkits)) as Map<ToolkitId, Toolkit>
+  const starts = derivedToolkit("tendies.start", "Garden", async (tend, input) => {
+    const read = decodeWith(PROCEDURES["tendies.start"].input, input)
+    return read.kind === "refused" ? refused("invalid", read.why) : startFrom(tend, read.value)
+  })
+  const toolkits = unique("toolkit", withBoards(derivedIn(planted.toolkits, starts))) as Map<ToolkitId, Toolkit>
   const given = unique("role", planted.roles) as Map<RoleId, Role>
   if (!given.has(GARDENER)) given.set(GARDENER, BARE_GARDENER)
   given.forEach((role) =>
@@ -881,10 +894,6 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.ranOn.push({ machine, call, input })
       const on = machine as MachineId
       return runTool(opening(toolkitCaller(HOME), { kind: "caller" }, toolkitStore(toolkitOf(call), on), [], toolkitOf(call), on), call, tool, input)
-    },
-    procedure: async (tend, name, input) => {
-      const read = decodeWith(PROCEDURES[name].input, input)
-      return read.kind === "refused" ? refused("invalid", `${name}: ${read.why}`) : startFrom(tend, read.value)
     },
     start: async (tend, role, brief, place, name, once, handing) => startNow(tend, role, brief, place, name, once, handing),
     fork: async (tend, role, brief, place, name) => {

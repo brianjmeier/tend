@@ -3,6 +3,7 @@ import { expandToJsonSchema, sameSchema, type ToolJsonSchema } from "../../../..
 import { shownWorksIn, type Role } from "../../../../packages/tend/src/role"
 import type { Tool } from "../../../../packages/tend/src/tool"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
+import { derivedClash, isDerived, withDerived } from "../../../../packages/tend/src/derived"
 import { baseCarryWords, basePicks, holdingBase, startersOf } from "../../../../packages/tend/src/helpers"
 import { openOfCall, openPicksOf, roleHeld, toolOfCall, toolsHeld, type Held as Holds, type Holding } from "../../../../packages/tend/src/holding"
 import { boardRefusal, componentCatalogue, toolkitSources } from "../../../../packages/tend/src/starts"
@@ -246,8 +247,10 @@ const withProvided = (found: ReadonlyMap<string, Found<Toolkit>>, provided: read
   const toolkits = valuesOf(found)
   for (const toolkit of provided) {
     const clash = found.get(toolkit.id)
-    if (clash !== undefined) throw new Refused(`${clash.path} is the toolkit ${toolkit.id}, and the daemon provides a toolkit ${toolkit.id} of its own: rename the one in ${clash.path}`)
-    toolkits.set(toolkit.id, toolkit)
+    if (clash !== undefined && (clash.yours || !isDerived(toolkit))) throw new Refused(`${clash.path} is the toolkit ${toolkit.id}, and the daemon provides a toolkit ${toolkit.id} of its own: rename the one in ${clash.path}`)
+    const derived = clash === undefined ? null : derivedClash(clash.value, toolkit)
+    if (derived !== null) throw new Refused(derived)
+    toolkits.set(toolkit.id, clash === undefined ? toolkit : withDerived(clash.value, toolkit))
   }
   return toolkits
 }

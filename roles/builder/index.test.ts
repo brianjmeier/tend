@@ -5,7 +5,7 @@ import { actsFor } from "tend"
 import { garden } from "tend/testing"
 
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
-import { RoleId } from "../../packages/protocol/src/index"
+import { PROCEDURES, RoleId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
 import databasesToolkit from "../../toolkits/databases/index"
@@ -173,7 +173,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
   })
 
   test("garden.start, which it holds from the garden toolkit, writes no flow into a start", () => {
-    const lower = gardenToolkit.tools.start.says.toLowerCase()
+    const lower = PROCEDURES["tendies.start"].tool.says.toLowerCase()
     expect(["builder", "reviewer", "fixer", "lander", "gardener", "send it", "hand it", "report back", "report to"].filter((word) => lower.includes(word))).toEqual([])
   })
 

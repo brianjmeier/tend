@@ -4,7 +4,7 @@ import { resolve } from "node:path"
 import { garden } from "tend/testing"
 
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
-import { RoleId, type Answer, type Json, type TendyId } from "../../packages/protocol/src/index"
+import { PROCEDURES, RoleId, type Answer, type Json, type TendyId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
 import { defineToolkit, done } from "../../packages/tend/src/index"
 import { realWorld } from "../../packages/world/src/real"
@@ -163,7 +163,7 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
   })
 
   test("garden.start, which it holds from the garden toolkit, writes no flow into a start", () => {
-    const lower = gardenToolkit.tools.start.says.toLowerCase()
+    const lower = PROCEDURES["tendies.start"].tool.says.toLowerCase()
     expect(["builder", "reviewer", "fixer", "lander", "gardener", "send it", "hand it", "report back", "report to"].filter((word) => lower.includes(word))).toEqual([])
   })
 })

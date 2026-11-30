@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, done, doneAll, getTendy, refused, type Answer, type Json, type RoleId, type Tend, type TendyId, type ToolkitId } from "tend"
 import { contract, garden as planting } from "tend/testing"
 
+import { PROCEDURES } from "../../packages/protocol/src/index"
 import gardenToolkit from "./index"
 import { WORDS } from "./words"
 
@@ -39,9 +40,9 @@ describe("a base toolkit", () => {
     expect(() => planting({ toolkits: [gardenToolkit], roles: [role("prober", ["garden.start"])] })).toThrow("prober picks garden.start, and garden is a base toolkit: every role holds all of it without picking it")
   })
 
-  test("its tools are about, start, startOnce, fork, peers, end, rename, changeRole, archived, proposeDeletion, repositories and chooseRepository, and only about, peers, archived and repositories only read", () => {
+  test("its own tools are about, fork, peers, end, rename, changeRole, archived, proposeDeletion, repositories and chooseRepository, and only about, peers, archived and repositories only read; start and startOnce are Tend's, derived from tendies.start", () => {
     const reads = Object.entries(gardenToolkit.tools).filter(([, tool]) => tool.onlyReads).map(([name]) => name)
-    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base]).toEqual([["about", "archived", "changeRole", "chooseRepository", "end", "fork", "peers", "proposeDeletion", "rename", "repositories", "start", "startOnce"], ["about", "archived", "peers", "repositories"], true])
+    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base, PROCEDURES["tendies.start"].tool.calls]).toEqual([["about", "archived", "changeRole", "chooseRepository", "end", "fork", "peers", "proposeDeletion", "rename", "repositories"], ["about", "archived", "peers", "repositories"], true, ["garden.start", "garden.startOnce"]])
   })
 })
 
@@ -155,8 +156,8 @@ describe("garden.startOnce", () => {
   })
 
   test("it is garden.start under the name roles already know, and its words say what the key is for", () => {
-    const says = gardenToolkit.tools.startOnce.says
-    expect([says === gardenToolkit.tools.start.says, ["once", "key", "answers the Tendy it started", "inside", "beside"].filter((words) => !says.includes(words))]).toEqual([true, []])
+    const { says, calls } = PROCEDURES["tendies.start"].tool
+    expect([calls, ["once", "key", "answers the Tendy it started", "inside", "beside"].filter((words) => !says.includes(words))]).toEqual([["garden.start", "garden.startOnce"], []])
   })
 })
 
@@ -194,23 +195,23 @@ describe("garden.start", () => {
   })
 
   test("its words name both places and what each is for", () => {
-    const says = gardenToolkit.tools.start.says
+    const says = PROCEDURES["tendies.start"].tool.says
     expect(["parent is the id of the garden it starts in", "your own id starts it inside your garden", "working for you alone", "the garden you stand in", "a peer on the same project"].filter((words) => !says.includes(words))).toEqual([])
   })
 
   test("its words open on the brief, then say to begin it with the person's own words quoted, then that the new Tendy's folder is its role's to fix and never named in the brief", () => {
-    expect(gardenToolkit.tools.start.says).toStartWith(
+    expect(PROCEDURES["tendies.start"].tool.says).toStartWith(
       "Starts a Tendy wearing the role named, with the brief you write yourself: what the work is for. Begin the brief with the person's own words in quotation marks, before anything of yours. The new Tendy works in a folder of its own that its role fixes: its own worktree of the repository chosen for the garden it starts in, when its role works in a worktree. Never name a folder or a path in the brief, and never say there where the work must stop unless the person said so: its role knows when its work ends.",
     )
-    expect(gardenToolkit.tools.start.says).not.toContain("marked as theirs")
+    expect(PROCEDURES["tendies.start"].tool.says).not.toContain("marked as theirs")
   })
 
   test("its words end on speaking of a Tendy to the person by its name, never its id", () => {
-    expect(gardenToolkit.tools.start.says).toEndWith("Speak of a Tendy to the person by its name, as `garden.peers` gives it, never by its id.")
+    expect(PROCEDURES["tendies.start"].tool.says).toEndWith("Speak of a Tendy to the person by its name, as `garden.peers` gives it, never by its id.")
   })
 
   test("its words start a Tendy for work that should be seen as its own, never one for each piece of the caller's own work", () => {
-    const says = gardenToolkit.tools.start.says
+    const says = PROCEDURES["tendies.start"].tool.says
     expect([says.includes("When a piece of work should be seen as its own, start a Tendy for it"), says.includes("Start one for each piece of work")]).toEqual([true, false])
   })
 
@@ -259,7 +260,7 @@ describe("garden.start", () => {
   })
 
   test("its words say to name a start for the work it is for", () => {
-    expect(gardenToolkit.tools.start.says).toContain("name is what the person will know it by, and its garden too: the project or the piece of work it is for, in 1 to 64 characters no other Tendy goes by.")
+    expect(PROCEDURES["tendies.start"].tool.says).toContain("name is what the person will know it by, and its garden too: the project or the piece of work it is for, in 1 to 64 characters no other Tendy goes by.")
   })
 
   test("the Gardener is started inside a garden as any role is", async () => {

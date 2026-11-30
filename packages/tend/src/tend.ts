@@ -10,7 +10,6 @@ import {
   SettingId,
   type Answer,
   type AskId,
-  type ToolProcedureName,
   type Raising,
   type Revision,
   type BuildId,
@@ -109,7 +108,6 @@ export type Tend = {
   readonly signal: AbortSignal
   call(call: string, input: Json): Promise<Answer>
   onMachine(machine: string, call: string, input: Json): Promise<Answer>
-  procedure(name: ToolProcedureName, input: Json): Promise<Answer>
   start(role: string, brief: string, place: Place, name: string | null): Promise<Answer>
   startOnce(key: string, role: string, brief: string, place: Place, name: string | null): Promise<Answer>
   startForked(role: string, brief: string, place: Place, name: string | null): Promise<Answer>
@@ -175,7 +173,6 @@ export type Tend = {
 export type Host = {
   call(tend: Tend, call: CallName, input: Json): Promise<Answer>
   onMachine(tend: Tend, machine: string, call: CallName, input: Json): Promise<Answer>
-  procedure(tend: Tend, name: ToolProcedureName, input: Json): Promise<Answer>
   start(tend: Tend, role: RoleId, brief: string, place: Place, name: string | null, once: string | null, handing: Handing): Promise<Answer>
   fork(tend: Tend, role: RoleId, brief: string, place: Place, name: string | null): Promise<Answer>
   hand(tend: Tend, toolkit: ToolkitId, tendy: TendyId, part: PartName): Promise<Answer>
@@ -404,7 +401,6 @@ export const openTend = (opening: Opening): Opened => {
         if (toolkitOf(name) !== toolkit) return Promise.resolve(refused("denied", notItsOwnWords(toolkit, name)))
         return host.onMachine(tend, machine, name, input)
       }),
-    procedure: (name, input) => act(() => host.procedure(tend, name, input)),
     start: (role, brief, place, name) => named(name, () => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, name, null, null)))),
     startOnce: (key, role, brief, place, name) => named(name, () => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, name, key, null)))),
     startForked: (role, brief, place, name) => (caller.kind === "tendy" && madeBy.kind === "caller" ? named(name, () => spelled(RoleId, role, (id) => placed(place, () => host.fork(tend, id, brief, place, name)))) : Promise.resolve(refused("denied", FORKED_BY_ITS_TENDY))),

@@ -1,4 +1,4 @@
-import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, tendiesNamed, toolsOf, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
+import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { WORDS } from "./words"
 
@@ -86,7 +86,6 @@ export default defineToolkit({
       onlyReads: true,
       call: async (tend, input) => about(tend, input.word),
     },
-    ...toolsOf("tendies.start"),
     fork: {
       says: "Starts a Tendy as garden.start does, inside or beside, with the role and brief you give it, but as a fork of your own conversation: it is launched once your turn ends and begins with the whole of it, your last words included. Fork when the new Tendy needs what was said here so far; it costs that whole conversation again in the new Tendy's own, so start fresh when the brief says enough. The role must run on your program, since a conversation is one program's, and a program that cannot carry a conversation over refuses the fork.",
       input: { name: "string", role: "string", brief: "string", place: "string" },

@@ -1,4 +1,4 @@
-import { CheckId, closest, decodeWith, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type ToolProcedureName, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, decodeWith, PROCEDURES, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -36,7 +36,7 @@ import {
   voiceOf,
   actsFor,
 } from "../../../../packages/tend/src/ports"
-import { AUTOMATIONS_OFF, awayCallsWords, GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { AUTOMATIONS_OFF, awayCallsWords, GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -81,7 +81,7 @@ export type RuntimeOptions = {
   readonly start: (by: Hand, start: TendyStart, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null) => Promise<Answer>
   readonly homeUnheard: (garden: TendyId) => Answer | null
   readonly fenced: () => string | null
-  readonly procedure: (by: Hand, name: ToolProcedureName, input: Json, signal: AbortSignal) => Promise<Answer>
+  readonly startIn: (by: Hand, input: TendyStart, signal: AbortSignal) => Promise<Answer>
   readonly fork: (starter: TendyId, parent: TendyId, role: RoleId, name: string | null, brief: string) => Promise<Answer>
   readonly hand: (tendy: TendyId, handed: Handed) => Promise<Answer>
   readonly takeBack: (tendy: TendyId, toolkit: ToolkitId, part: PartName) => Promise<Answer>
@@ -136,6 +136,7 @@ export type LiveCall = { readonly check: CheckId; readonly caller: Caller; reado
 
 export type Runtime = {
   start(by: Hand, input: TendyStart): Promise<Answer>
+  startBy(tend: Tend, input: Json): Promise<Answer>
   call(tendy: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   press(garden: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   pressOn(board: Subject, sent: Sent, signal: AbortSignal | null): Promise<Answer>
@@ -515,10 +516,14 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return keyed(input.once, [by.tendy], onceOf(input.role, input.name, input.brief, place, []), (claim) => gatedStart(by, input, null, [], null, claim))
   }
 
+  const startBy = async (tend: Tend, given: Json): Promise<Answer> => {
+    const read = decodeWith(PROCEDURES["tendies.start"].input, given)
+    return read.kind === "refused" ? refused("invalid", read.why) : options.startIn(tend.caller.who, read.value, tend.signal)
+  }
+
   const host: Host = {
     call: (tend, call, input) => called(tend.caller, call, input, tend.madeBy, tend.signal),
     onMachine: (tend, machine, call, input) => onMachine(machine, call, input, tend.signal),
-    procedure: (tend, name, input) => options.procedure(tend.caller.who, name, input, tend.signal),
     start: async (tend, role, brief, place, name, once, handing) => {
       const caller = tend.caller
       const refusing = briefed(role, brief, startsUnder(caller, place, handing), handedAtStart(caller, handing))
@@ -759,6 +764,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   return {
     start: startAs,
+    startBy,
     call: (tendy, call, input, signal) => {
       const entry = getTendy(lookup.now(), tendy)
       const claimed: Caller = entry === null ? { kind: "tendy", who: { kind: "tendy", tendy }, role: UNWORN, garden: tendy } : tendyCaller(entry)
