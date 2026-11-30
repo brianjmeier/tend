@@ -121,4 +121,5 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["CORE_SOURCES", 2],
   ["GRID_COLUMNS", 2],
   ["GRID_ROWS", 2],
+  ["findMailed", 3],
 ]

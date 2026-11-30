@@ -1,4 +1,4 @@
-import { ambiguousTendy, closest, defineToolkit, findTendy, refused, seenBy, stampOf, type Answer, type Ask, type AskId, type Raising, type RegionId, type Tend, type TendyId } from "tend"
+import { ambiguousTendy, closest, defineToolkit, findMailed, refused, seenBy, stampOf, type Answer, type Ask, type AskId, type Raising, type RegionId, type Tend, type TendyId } from "tend"
 
 const FLOOR_MINUTES = 10
 
@@ -13,7 +13,7 @@ type WaitInput = { readonly kind: "blocks" | "assumption"; readonly assumption?:
 const mail = async (tend: Tend, to: string, body: string): Promise<Answer> => {
   if (body.trim() === "") return refused("invalid", "a mail needs a body: say what the Tendy should hear")
   const roster = seenBy(tend.roster(), tend.caller.who)
-  const found = findTendy(roster, to)
+  const found = findMailed(roster, to)
   if (found !== null) return tend.mail(found.id, body)
   const ambiguous = ambiguousTendy(roster, to)
   if (ambiguous !== null) return refused("invalid", ambiguous)

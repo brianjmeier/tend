@@ -24,10 +24,10 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { tellWaitsWords } from "../../../../packages/tend/src/press"
-import { nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
+import { calledAs, findMailed, HOME_NAME, nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { hexOf, nameOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
-import { HOME_TENDY_NAME, type Woken } from "../tendies/index"
+import type { Woken } from "../tendies/index"
 import type { Conversations, Delivered, LetterRow } from "../turns/index"
 
 
@@ -91,10 +91,6 @@ const answerOf = (to: TendyId, delivered: Delivered): Answer => {
   return done("mailed", to)
 }
 
-const HOME_NAME = "Home"
-
-const calledAs = (entry: RosterEntry, name: string): string => (entry.parent === null && name === HOME_TENDY_NAME ? HOME_NAME : name)
-
 const gardenOf = (head: RosterEntry): string => (head.parent === null ? HOME_NAME : `${head.name}'s garden`)
 
 export type Relation =
@@ -156,10 +152,8 @@ export const mail = (options: MailOptions): Mail => {
 
   const resolve = (to: string): { readonly kind: "entry"; readonly entry: RosterEntry } | { readonly kind: "refused"; readonly refusal: Refusal } => {
     if (PERSON_WORDS.has(nameKey(to))) return { kind: "refused", refusal: refusal("invalid", "the person is not mailed: raise an ask, and the person answers it") }
-    const found = lookup.find(to)
+    const found = lookup.find(to) ?? findMailed(lookup.now(), to)
     if (found !== null) return { kind: "entry", entry: found }
-    const home = nameKey(to) === nameKey(HOME_NAME) && lookup.ambiguous(to) === null ? lookup.now().entries.filter((entry) => calledAs(entry, entry.name) === HOME_NAME) : []
-    if (home.length === 1) return { kind: "entry", entry: home[0]! }
     if (roles.roles().some((role) => nameKey(role) === nameKey(to))) {
       return { kind: "refused", refusal: refusal("invalid", `${to} is a role, not a Tendy: mail a Tendy by its name, as garden.peers lists them`) }
     }

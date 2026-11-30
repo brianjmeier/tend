@@ -97,6 +97,19 @@ export const ambiguousTendy = (roster: Roster, ref: TendyRef): string | null => 
   return `${ref} names ${found.length} Tendies: ${each.join(", ")}. Name one by its full id.`
 }
 
+export const HOME_TENDY_NAME = "Tendy"
+
+export const HOME_NAME = "Home"
+
+export const calledAs = (entry: RosterEntry, name: string): string => (entry.parent === null && name === HOME_TENDY_NAME ? HOME_NAME : name)
+
+export const findMailed = (roster: Roster, ref: TendyRef): RosterEntry | null => {
+  const found = findTendy(roster, ref)
+  if (found !== null || nameKey(ref) !== nameKey(HOME_NAME) || ambiguousTendy(roster, ref) !== null) return found
+  const home = roster.entries.filter((entry) => calledAs(entry, entry.name) === HOME_NAME)
+  return home.length === 1 ? home[0]! : null
+}
+
 export const treeBelow = (roster: Roster, root: TendyId): RosterEntry[] => {
   const children = new Map<TendyId | null, RosterEntry[]>()
   roster.entries.forEach((entry) => children.set(entry.parent, [...(children.get(entry.parent) ?? []), entry]))

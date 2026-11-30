@@ -82,7 +82,7 @@ import { handedIn, handedKey, handedWith, handedWithout, missedIn, missedKey, mi
 import { pressedIn, pressedKey, pressedWith } from "./pressed"
 import type { Missed } from "../../../../packages/tend/src/owing"
 import { startedBoard, startedFrom, startsOf, templateOf, type KeptStart } from "../../../../packages/tend/src/starts"
-import { tendiesNamed, voiceOf, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
+import { HOME_TENDY_NAME, tendiesNamed, voiceOf, type ArchivedEntry, type MadeBy, type Roster, type RosterEntry, type Telling } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Remote, Worktree } from "../../../../packages/repo/src/index"
 import type { Data, Tendy } from "../../../../packages/view/src/index"
@@ -469,7 +469,6 @@ const leavesOf = (given: GivenUp | null): Leaves => {
 
 export const DELETION_PROPOSED_BY_A_TENDY = "a deletion is proposed by a Tendy, for one of its own: the person deletes an archived Tendy from the archive"
 
-export const HOME_TENDY_NAME = "Tendy"
 
 const OLD_HOME_NAME = "home"
 
