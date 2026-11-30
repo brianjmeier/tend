@@ -138,7 +138,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
   test("one part per program the machine lists, the machine's own sign-in first on each; a home says its state, a key tag its daily reset, a spent one what it is under, in the person's zone", async () => {
     await shown(kept(STARTING, NO_SIGN_IN).calls)
     expect([rowsOf("claude-code"), rowsOf("work-pi"), rowsOf("opencode")]).toEqual([
-      ["The machine's own sign-in", "night | signed out | /tend/homes/claude-code/night | Signed out · until you sign in"],
+      ["The machine's own sign-in", "night | /tend/homes/claude-code/night | Signed out · until you sign in"],
       ["The machine's own sign-in", "team | key tag | Resets daily 09:00 Europe/Berlin", "spare | key tag | Set daily reset | budget · frees at 11:00 AM · budget exceeded"],
       ["The machine's own sign-in"],
     ])
@@ -185,6 +185,13 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     await key(field, "Enter")
     await waitFor(() => expect(within(program("claude-code")).getByRole("alert").textContent).toBe('The account name "../away" must be letters, digits, hyphens or underscores.'))
     expect(field.value).toBe("../away")
+  })
+
+  test("a home marked signed out says it once, with what it waits for; a home signed out with no mark says signed out once", async () => {
+    const start = STARTING.map((one) => (one.program === CLAUDE ? { ...one, accounts: [...one.accounts, { kind: "home" as const, name: "dawn", home: "/tend/homes/claude-code/dawn", state: "signedOut" as const, spent: null }] } : one))
+    await shown(kept(start, NO_SIGN_IN).calls)
+    const said = (row: HTMLElement) => [...row.querySelectorAll("[data-said]")].map((part) => part.textContent ?? "").filter((words) => /signed out/i.test(words))
+    expect([said(rowOf("claude-code", "night")), said(rowOf("claude-code", "dawn"))]).toEqual([["Signed out · until you sign in"], ["signed out"]])
   })
 
   test("a signed-out account in a folder of its own offers Sign in on its row, and no command to copy or sentence to run it by hand", async () => {
