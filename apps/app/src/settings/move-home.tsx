@@ -47,7 +47,8 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
     setMoving(RESTING)
   }
 
-  const words = home.kind === "elsewhere" ? `Home runs on ${home.on}.` : `Home runs on ${name}.`
+  if (home.kind === "unheard") return null
+  const words = home.kind === "here" ? "Home runs here." : `Home runs on ${home.on}.`
   return (
     <div data-move-home={machine}>
       <div className={ROW}>
