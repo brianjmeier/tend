@@ -8,7 +8,7 @@ import type { ReactElement } from "react"
 
 import type { Client } from "../../../../packages/client/src/index"
 import { answered, failed, fakeClient, waiting, type FakeClient, type Frame } from "../../../../packages/client/src/fake"
-import { MCP_PROXY_SERVERS_LIST, RoleId, SettingId, TendyId, type Control, type ItemField, type From, type Json, type ListedSetting, type ListItem, type MachineLink, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
+import { BuildId, MCP_PROXY_SERVERS_LIST, RoleId, SettingId, TendyId, type Control, type ItemField, type From, type Json, type ListedSetting, type ListItem, type MachineLink, type SecretGiving, type SettingChoice } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { DAEMON_HOLDS_NOTHING, fakeAppearanceEdge } from "../../test-support/appearance"
 import { pressClass } from "../kit/primitives"
@@ -645,6 +645,26 @@ describe("this machine's settings", () => {
     await press(view.getByRole("switch", { name: SOUND.label }))
     await waitFor(() => expect(mark(SOUND.id)).toBe("Set here"))
     expect(shown.writes()).toEqual([["settings.writeHere", { id: SOUND.id, path: [], value: false }]])
+  })
+})
+
+describe("each linked machine's daemon line", () => {
+  test("this computer's build is read once for the whole page, and every linked machine's line says it runs another", async () => {
+    const onBuild = (machine: string): MachineLink => ({ ...linkOf(machine, machine, { kind: "connected" }, { kind: "steady" }), build: BuildId.spelled("0.1.18+aaaaaaaaaaaa") })
+    const client = fakeClient({
+      live: [],
+      reachable: true,
+      stream: [],
+      script: {
+        "settings.list": () => answered([]),
+        "machines.links": () => answered([onBuild("devbox"), onBuild("studio")]),
+        "daemon.report": () => answered({ build: BuildId.spelled("0.1.19+bbbbbbbbbbbb"), startedAt: "2026-11-11T11:00:00.000Z", phases: [], groups: [] }),
+      },
+    })
+    const view = await pageOn(client, [{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }, { value: "studio", label: "studio" }])
+    await go(view, "devbox")
+    await waitFor(() => expect(view.getAllByText("Running Tend 0.1.18, another build than this computer (0.1.19)").length).toBe(2))
+    expect(client.calls.filter((call) => call.name === "daemon.report").map((call) => call.input)).toEqual([{ machine: "local" }])
   })
 })
 
