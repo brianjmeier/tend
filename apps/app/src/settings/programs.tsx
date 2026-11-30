@@ -36,7 +36,9 @@ const stateWords = (picks: Picks | undefined, name: string, now: number): { read
 
 const machineName = (place: Place, machine: string): string => place.machines.find((one) => one.value === machine)?.label ?? machine
 
-const shownOf = (picks: Picks | undefined, name: string, called: string): string => (picks?.kind === "read" ? (picks.pickable.entries.find((entry) => entry.name === name)?.shown ?? called) : called)
+const READING_NAME = "Reading its name…"
+
+const shownOf = (picks: Picks | undefined, name: string): string | null => (picks?.kind === "read" ? (picks.pickable.entries.find((entry) => entry.name === name)?.shown ?? null) : null)
 
 type Save = (own: readonly Json[]) => Promise<Notice | null>
 
@@ -48,7 +50,7 @@ function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { 
   const on = isRecord(item.value) && item.value.on === true
   const state = stateWords(picks.get(machine), name, now)
   const called = kindCalledOf(found.get(machine), kind)
-  const shown = shownOf(picks.get(machine), name, called)
+  const shown = shownOf(picks.get(machine), name)
   const written = async (next: readonly Json[]): Promise<void> => setNotice(await save(next))
   const changed = (change: { readonly [field: string]: Json }): void => {
     if (at !== null) void written(own.map((one, index) => (index === at && isRecord(one) ? { ...one, ...change } : one)))
@@ -59,7 +61,7 @@ function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { 
       title={
         <>
           <ProgramMark kind={kind} size={14} />
-          <span className="font-medium">{shown}</span>
+          <span className="font-medium">{shown ?? READING_NAME}</span>
         </>
       }
       from={at === null ? words : null}
@@ -68,8 +70,8 @@ function ProgramRow({ item, at, own, place, picks, found, now, words, save }: { 
           <span className={MARK}>{on ? "on" : "off"}</span>
         ) : (
           <>
-            <Switch label={`${shown} is ${on ? "on" : "off"}`} on={on} onFlip={(next) => changed({ on: next })} />
-            <RemovePress name={shown} onRemove={() => void written(own.filter((_, index) => index !== at))} />
+            <Switch label={`${shown ?? "This program"} is ${on ? "on" : "off"}`} on={on} onFlip={(next) => changed({ on: next })} />
+            <RemovePress name={shown ?? "this program"} onRemove={() => void written(own.filter((_, index) => index !== at))} />
           </>
         )
       }
