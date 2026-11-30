@@ -12377,6 +12377,55 @@ export default defineToolkit({
 })
 `
 
+const OWN_STARTS = `import { defineToolkit, type Json } from "tend"
+
+export default defineToolkit({
+  id: "own",
+  name: "Own",
+  settings: [],
+  secrets: [],
+  tools: {
+    start: { says: "Starts a Tendy from the toolkit's own code.", input: { asked: "string" }, onlyReads: false, call: async (tend, input) => tend.start(JSON.parse(input.asked) as never) },
+  },
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: null,
+  parts: {},
+  components: {},
+  ended: async () => {},
+})
+`
+
+describe("a toolkit's own code starts a Tendy through the one start", () => {
+  test("tend.start takes the form's input: the same start through the page's door and a toolkit's code makes the same roster entry but for who started it, and every check that binds both refuses them in the same words", async () => {
+    const code = await realRolesCode()
+    await mkdir(`${code}/toolkits/own`)
+    await writeFile(`${code}/toolkits/own/index.ts`, OWN_STARTS)
+    const builder = await readFile(`${code}/roles/builder/index.ts`, "utf8")
+    await writeFile(`${code}/roles/builder/index.ts`, builder.replace(`"push.push",`, `"push.push",\n    "own.start",`))
+    const daemon = await buildersOn(await scratch(), NONE, code)
+    const own = tendyToken(daemon, 0)
+    const byCode = async (input: Json): Promise<Answer> => await rpcAnswer(daemon, "tools.call", own, { call: "own.start", input: { asked: JSON.stringify(input) } })
+    const byPage = startedBy(await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, "Moss", null, "local")))
+    const fromCode = startedBy(await byCode(oneStart(daemon.home, "Fern", null, "local")))
+    const base = oneStart(daemon.home, null, null, "local") as Record<string, Json>
+    const rows: readonly (readonly [string, Json])[] = [
+      ["a role Tend does not know", { ...base, role: "buildr" }],
+      ["a helper's role", { ...base, role: "safety-reviewer" }],
+      ["a name Tend does not take", { ...base, name: "   " }],
+      ["a machine Tend does not link", { ...base, machine: "devbx" }],
+      ["an empty once key", { ...base, once: " " }],
+    ]
+    const answered = []
+    for (const [row, input] of rows) answered.push([row, await rpcAnswer(daemon, "tendies.start", daemon.app, input), await byCode(input)] as const)
+    const lines = await linesOf(daemon)
+    await daemon.stop()
+    expect([shapeOf(lines, byPage), shapeOf(lines, fromCode)]).toEqual([["Moss", "builder", daemon.home, "local", null], ["Fern", "builder", daemon.home, "local", null]])
+    expect(answered.filter(([, byPerson, fromOwn]) => byPerson.kind !== "refused" || JSON.stringify(byPerson) !== JSON.stringify(fromOwn)).map(([row]) => row)).toEqual([])
+  })
+})
+
 describe("a board press of garden.start is the person's press of the tool", () => {
   test("the started Tendy's brief is kept as pressed, and a drawn brief naming a tool its role does not pick is refused as it is for a Tendy", async () => {
     const code = await realRolesCode()
