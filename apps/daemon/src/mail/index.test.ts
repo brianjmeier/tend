@@ -179,6 +179,11 @@ describe("an address is read at the edge", () => {
     expect(named.home.mail.address("home")).toEqual({ kind: "address", tendy: MOSS.id })
   })
 
+  test("only the word Home finds Home's Tendy by that name: an id another Tendy is named after is still refused as shared", async () => {
+    const { home } = await oneMachine([FERN, { ...MOSS, name: FERN.id }])
+    expect(home.mail.address(FERN.id)).toMatchObject({ kind: "refused", refusal: { kind: { kind: "invalid" } } })
+  })
+
   test("an address no live Tendy holds is gone once it ended, else unknown with the closest live ids", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     home.roster.remove(MOSS.id)
