@@ -394,6 +394,21 @@ test("a thread too tall for any place clear of its card's bar stands below the b
   expect([crossing(box, { ...bar, x: 0, width: 400 }), box.y + box.height <= 600 - 8]).toEqual([false, true])
 })
 
+test("a box with no place clear of its card's bar and its pin stands in the room left beside the pin below the bar's row, covering neither, and scrolls inside itself", async () => {
+  const shown = await mounted(withThreads([]), { card: { x: 0, y: 0, width: 600, height: 940 }, drawing: { x: 0, y: 40, width: 600, height: 900 } }, MOUSE_PIN)
+  const tall = { width: 300, height: 450 }
+  const sized = shown.scroll.sizeOf
+  shown.scroll.sizeOf = (element) => (element.hasAttribute("data-spot-box") ? tall : sized(element))
+  shown.scroll.wide = 400
+  act(() => shown.scroll.resize())
+  commentOn(shown)
+  pressAt(shown, 100, 240)
+  const style = boxOf(shown)!.parentElement!.style
+  const box = { x: Number.parseFloat(style.left), y: Number.parseFloat(style.top), width: tall.width, height: Math.min(tall.height, Number.parseFloat(style.maxHeight)) }
+  const bar = placedBox(barOf(shown), SIZES["data-card-bar"]!)
+  expect([crossing(box, { ...bar, x: 0, width: 400 }), crossing(box, pinSeenOn(shown)), box.y + box.height <= 600 - 8]).toEqual([false, false, true])
+})
+
 const cameraOn = (shown: Mounted) => {
   const world = shown.view.container.querySelector<HTMLElement>("[data-board-column]")!
   const [x, y, scale] = (world.style.transform.match(/-?[\d.]+(e-?\d+)?/g) ?? []).map(Number)
