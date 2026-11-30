@@ -469,7 +469,6 @@ const leavesOf = (given: GivenUp | null): Leaves => {
 
 export const DELETION_PROPOSED_BY_A_TENDY = "a deletion is proposed by a Tendy, for one of its own: the person deletes an archived Tendy from the archive"
 
-
 const OLD_HOME_NAMES: readonly string[] = ["home", "Tendy"]
 
 const homeNamedAnew = (records: readonly Kept[]): readonly Kept[] => {

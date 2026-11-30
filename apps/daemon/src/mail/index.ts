@@ -150,7 +150,7 @@ export const mail = (options: MailOptions): Mail => {
 
   const resolve = (to: string): { readonly kind: "entry"; readonly entry: RosterEntry } | { readonly kind: "refused"; readonly refusal: Refusal } => {
     if (PERSON_WORDS.has(nameKey(to))) return { kind: "refused", refusal: refusal("invalid", "the person is not mailed: raise an ask, and the person answers it") }
-    const found = lookup.find(to) ?? findMailed(lookup.now(), to)
+    const found = findMailed(lookup.now(), to)
     if (found !== null) return { kind: "entry", entry: found }
     if (roles.roles().some((role) => nameKey(role) === nameKey(to))) {
       return { kind: "refused", refusal: refusal("invalid", `${to} is a role, not a Tendy: mail a Tendy by its name, as garden.peers lists them`) }
