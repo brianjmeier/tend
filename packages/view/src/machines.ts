@@ -1,4 +1,4 @@
-import { HOME_MACHINE_WORDS, machineWordsOf, type At, type BuildId, type MachineEntry } from "../../protocol/src/index"
+import { HOME_MACHINE_WORDS, machineWordsOf, versionOfBuild, type At, type BuildId, type MachineEntry } from "../../protocol/src/index"
 import { homeOf, type Choice, type Data } from "./index"
 import { ageOf } from "./age"
 
@@ -6,7 +6,12 @@ const rootMachine = (data: Data): string | null => homeOf(data)?.machine ?? null
 
 export const machineWords = (data: Data, machine: string): string => machineWordsOf(rootMachine(data), machine)
 
-export const buildWords = (runs: BuildId, here: BuildId | null): string => (here === runs ? runs : runs)
+export const buildWords = (runs: BuildId, here: BuildId | null): string => {
+  const version = versionOfBuild(runs)
+  if (here === null || here === runs) return version
+  const ours = versionOfBuild(here)
+  return `${version}, another build than this computer (${ours === version ? `also ${ours}` : ours})`
+}
 
 type NotConnected = Extract<MachineEntry, { readonly kind: "notConnected" }>
 

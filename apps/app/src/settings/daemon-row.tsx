@@ -1,12 +1,13 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
 import type { Call } from "../../../../packages/client/src/index"
 import { machineStartWords, type BuildId, type MachineEntry, type MachineLink, type MachineVerb } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
+import { buildWords } from "../../../../packages/view/src/machines"
 import { Confirm } from "../kit/confirm"
 import { Icon, type IconName } from "../kit/icons"
 import { Press, type PressKind } from "../kit/primitives"
-import { noticeOf } from "../outcome"
+import { noticeOf, outcomeOf } from "../outcome"
 import { stoppedWords } from "../reach/away"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { linkOn, type MachineLinks } from "../use-machine-links"
@@ -25,7 +26,7 @@ const RUNNING: readonly DaemonPress[] = ["stop", "restart"]
 
 const STARTING = new Set(["asking", "placing", "starting"])
 
-const stateView = (machine: string, entry: MachineEntry | null, link: MachineLink | null, now: number, viewer: ViewerClock): Omit<DaemonView, "ownHandOff"> => {
+const stateView = (machine: string, entry: MachineEntry | null, link: MachineLink | null, here: BuildId | null, now: number, viewer: ViewerClock): Omit<DaemonView, "ownHandOff"> => {
   const at = (instant: string): string => instantWords(Date.parse(instant), now, viewer)
   const offered = (presses: readonly DaemonPress[]): readonly DaemonPress[] => (link === null ? [] : presses)
   const start = link?.start ?? null
@@ -40,11 +41,12 @@ const stateView = (machine: string, entry: MachineEntry | null, link: MachineLin
   const build = link?.build ?? null
   const since = link?.seen ?? null
   if (build === null) return { words: "Running", presses: offered(RUNNING) }
-  return { words: since === null ? `Running Tend ${build}` : `Running Tend ${build}, connected since ${at(since)}`, presses: offered(RUNNING) }
+  const runs = `Running Tend ${buildWords(build, here)}`
+  return { words: since === null ? runs : `${runs}, connected since ${at(since)}`, presses: offered(RUNNING) }
 }
 
 export const daemonView = (machine: string, entry: MachineEntry | null, link: MachineLink | null, here: BuildId | null, now: number, viewer: ViewerClock): DaemonView => ({
-  ...stateView(machine, entry, link, now, viewer),
+  ...stateView(machine, entry, link, here, now, viewer),
   ownHandOff: link?.ownHandOff.kind === "failed" ? link.ownHandOff.why : null,
 })
 
@@ -83,10 +85,27 @@ type Asking = { readonly kind: "none" } | { readonly kind: "stop" } | { readonly
 
 const ASKS_NOTHING: Asking = { kind: "none" }
 
+const useBuildOn = (call: Call, machine: string | null): BuildId | null => {
+  const [build, setBuild] = useState<BuildId | null>(null)
+  useEffect(() => {
+    if (machine === null) return
+    let gone = false
+    void call("daemon.report", { machine }).then((answer) => {
+      const outcome = outcomeOf(answer)
+      if (!gone && outcome.kind === "answer") setBuild(outcome.answer.build)
+    })
+    return () => {
+      gone = true
+    }
+  }, [call, machine])
+  return build
+}
+
 export function DaemonRow({ call, links, here, machine, name, entry, atWork, now, viewer }: { readonly call: Call; readonly links: MachineLinks; readonly here: string | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock }) {
   const link = linkOn(links, machine)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [asking, setAsking] = useState<Asking>(ASKS_NOTHING)
+  const ours = useBuildOn(call, here)
 
   const pressed = async (verb: DaemonPress): Promise<void> => {
     setAsking(ASKS_NOTHING)
@@ -103,7 +122,7 @@ export function DaemonRow({ call, links, here, machine, name, entry, atWork, now
     else void pressed(verb)
   }
 
-  const view = daemonView(name, entry, link, here === null ? null : null, now, viewer)
+  const view = daemonView(name, entry, link, ours, now, viewer)
   return (
     <section aria-label={`${name}'s daemon`} data-daemon-row={machine} className="pb-2">
       <div className={ROW}>

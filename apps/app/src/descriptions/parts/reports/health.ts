@@ -1,4 +1,5 @@
-import { machineStartWords, type DaemonReport, type MachineEntry, type MachineLink, type ReportedGroup } from "../../../../../../packages/protocol/src/index"
+import { machineStartWords, type BuildId, type DaemonReport, type MachineEntry, type MachineLink, type ReportedGroup } from "../../../../../../packages/protocol/src/index"
+import { buildWords } from "../../../../../../packages/view/src/machines"
 import { stoppedWords } from "../../../reach/away"
 import type { ReportAnswer } from "../../acts"
 import { instantWords, type ViewerClock } from "../../../transcript/turn-time"
@@ -52,23 +53,29 @@ const troubleOf = (groups: readonly ReportedGroup[], now: number, viewer: Viewer
     }))
 }
 
-const reportBody = (report: DaemonReport, now: number, viewer: ViewerClock): HealthBody => ({
+const reportBody = (report: DaemonReport, here: BuildId | null, now: number, viewer: ViewerClock): HealthBody => ({
   kind: "report",
-  build: report.build,
+  build: buildWords(report.build, here),
   since: instantWords(Date.parse(report.startedAt), now, viewer),
   started: `Started in ${ms(report.phases.reduce((total, phase) => total + phase.ms, 0))}`,
   phases: report.phases.map((phase) => ({ name: phase.name, took: ms(phase.ms) })),
   trouble: troubleOf(report.groups, now, viewer),
 })
 
-const bodyOf = (entry: MachineEntry, link: MachineLink | null, reading: Reading, now: number, viewer: ViewerClock): HealthBody => {
+const bodyOf = (entry: MachineEntry, link: MachineLink | null, reading: Reading, here: BuildId | null, now: number, viewer: ViewerClock): HealthBody => {
   if (entry.kind === "notConnected") return { kind: "out", words: outWords(entry, link, now, viewer) }
   if (reading.kind === "reading") return { kind: "reading" }
   if (reading.kind === "refused") return { kind: "refused", words: `Its report could not be read: ${reading.why}` }
-  return reportBody(reading.report, now, viewer)
+  return reportBody(reading.report, here, now, viewer)
 }
 
 const READING: Reading = { kind: "reading" }
+
+const buildHere = (entries: readonly MachineEntry[], reads: ReadonlyMap<string, Reading>): BuildId | null => {
+  const here = entries.find((entry) => entry.kind === "here")
+  const reading = here === undefined ? undefined : reads.get(here.machine)
+  return reading?.kind === "read" ? reading.report.build : null
+}
 
 export const healthView = (
   entries: readonly MachineEntry[],
@@ -77,10 +84,12 @@ export const healthView = (
   nameOf: (machine: string) => string,
   now: number,
   viewer: ViewerClock,
-): readonly MachineHealth[] =>
-  inOrder(entries).map((entry) => ({
+): readonly MachineHealth[] => {
+  const here = buildHere(entries, reads)
+  return inOrder(entries).map((entry) => ({
     machine: entry.machine,
     name: nameOf(entry.machine),
     here: entry.kind === "here",
-    body: bodyOf(entry, links.find((link) => link.machine === entry.machine) ?? null, reads.get(entry.machine) ?? READING, now, viewer),
+    body: bodyOf(entry, links.find((link) => link.machine === entry.machine) ?? null, reads.get(entry.machine) ?? READING, here, now, viewer),
   }))
+}
