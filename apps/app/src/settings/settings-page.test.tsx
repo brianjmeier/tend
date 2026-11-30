@@ -676,14 +676,14 @@ describe("Home's row on each linked machine", () => {
     const view = await act(async () =>
       renderOnTheMac(
         <TimersContext.Provider value={manualClock(0)}>
-          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }, { value: "studio", label: "Home's machine" }]} daemons={new Map([["devbox", facts({ kind: "elsewhere", on: "this machine" })], ["studio", facts({ kind: "here" })]])} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
+          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }, { value: "studio", label: "Home's machine" }]} daemons={new Map([["devbox", facts({ kind: "elsewhere", on: "local" })], ["studio", facts({ kind: "here" })]])} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
         </TimersContext.Provider>,
       ),
     )
     await go(view, "devbox")
     const group = (machine: string): HTMLElement => document.querySelector(`[data-machine-group="${machine}"]`) as HTMLElement
-    expect([within(group("devbox")).getByText("Home runs on this machine.").textContent, within(group("devbox")).getByRole("button", { name: "Move Home here" }).textContent, within(group("studio")).getByText("Home runs here.").textContent, within(group("studio")).queryByRole("button", { name: "Move Home here" })]).toEqual([
-      "Home runs on this machine.",
+    expect([within(group("devbox")).getByText("Home runs on the machine you sit at.").textContent, within(group("devbox")).getByRole("button", { name: "Move Home here" }).textContent, within(group("studio")).getByText("Home runs here.").textContent, within(group("studio")).queryByRole("button", { name: "Move Home here" })]).toEqual([
+      "Home runs on the machine you sit at.",
       "Move Home here",
       "Home runs here.",
       null,
@@ -704,8 +704,9 @@ describe("Home's row for this machine", () => {
     await go(view, "This machine")
     const row = document.querySelector('[data-move-home="local"]') as HTMLElement
     await press(within(row).getByRole("button", { name: "Move Home here" }))
+    const titled = view.queryByRole("alertdialog", { name: "Move Home to the machine you sit at?" }) !== null
     await press(view.getByRole("button", { name: "Move Home" }))
-    expect([within(row).getByText("Home runs on devbox.").textContent, client.calls.filter((one) => one.name === "tendies.moveHome").map((one) => one.input)]).toEqual(["Home runs on devbox.", [{ machine: "local" }]])
+    expect([titled, within(row).getByText("Home runs on devbox.").textContent, client.calls.filter((one) => one.name === "tendies.moveHome").map((one) => one.input)]).toEqual([true, "Home runs on devbox.", [{ machine: "local" }]])
   })
 })
 

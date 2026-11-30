@@ -10,11 +10,13 @@ import { noticeOf, outcomeOf } from "../outcome"
 import { Note } from "./note"
 import { ROW } from "./row"
 
-export type HomeIs = { readonly kind: "unheard" } | { readonly kind: "here" } | { readonly kind: "elsewhere"; readonly on: string }
+export type HomeIs = { readonly kind: "unheard" } | { readonly kind: "here" } | { readonly kind: "elsewhere"; readonly on: string } | { readonly kind: "moving"; readonly from: string; readonly to: string }
 
 type Moving = { readonly kind: "resting" } | { readonly kind: "asking" } | { readonly kind: "moving" }
 
 const RESTING: Moving = { kind: "resting" }
+
+const runsOn = (home: Extract<HomeIs, { readonly kind: "elsewhere" | "moving" }>): string => (home.kind === "elsewhere" ? home.on : home.from)
 
 const secretsOf = (answer: Answer): string | null => {
   if (answer.kind !== "done") return null
@@ -48,7 +50,7 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
   }
 
   if (home.kind === "unheard") return null
-  const words = home.kind === "here" ? "Home runs here." : `Home runs on ${home.on}.`
+  const words = home.kind === "here" ? "Home runs here." : `Home runs on ${runsOn(home)}.`
   return (
     <div data-move-home={machine}>
       <div className={ROW}>

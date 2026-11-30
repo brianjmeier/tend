@@ -99,15 +99,17 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
 })
 
 describe("where each machine's facts put Home", () => {
-  test("Home's own machine holds it here; every other machine names where it runs, this machine in those words; with no Home heard, no machine says", () => {
+  test("Home's own machine holds it here; every other machine names the machine it runs on; a move that waits names both ends; with no Home heard, no machine says", () => {
     const here = fixture()
     const away = fromDevboxFixture()
     const rootless: Data = { ...here, tendies: here.tendies.filter((tendy) => tendy.parent !== null) }
-    expect([daemonFactsOf(here, "local").home, daemonFactsOf(here, "devbox").home, daemonFactsOf(away, "devbox").home, daemonFactsOf(rootless, "devbox").home]).toEqual([
+    const moving: Data = { ...here, tendies: here.tendies.map((tendy) => (tendy.parent === null ? { ...tendy, state: { kind: "moving", to: "devbox" } } : tendy)) }
+    expect([daemonFactsOf(here, "local").home, daemonFactsOf(here, "devbox").home, daemonFactsOf(away, "devbox").home, daemonFactsOf(rootless, "devbox").home, daemonFactsOf(moving, "devbox").home]).toEqual([
       { kind: "here" },
-      { kind: "elsewhere", on: "this machine" },
       { kind: "elsewhere", on: "local" },
+      { kind: "elsewhere", on: "devbox" },
       { kind: "unheard" },
+      { kind: "moving", from: "local", to: "devbox" },
     ])
   })
 })
