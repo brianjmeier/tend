@@ -379,6 +379,25 @@ test("a box goes with its pin: panned so its card is still in view but its pin i
   expect([away, (within(boxOf(shown)!).getByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement).value]).toEqual([false, "Half a thought"])
 })
 
+test("a thread's box goes with its pin and comes back with the words typed into its Reply field kept", async () => {
+  const boxes: Record<string, Box> = { drawing: { x: 0, y: 0, width: 600, height: 400 }, card: { x: 0, y: 0, width: 600, height: 400 } }
+  const threads = [threadAt("t-1", 20, 50, "2026-11-11T11:30:00.000Z")]
+  const shown = await mounted(withThreads(threads), boxes, MOUSE_PIN)
+  fireEvent.click(shown.card)
+  fireEvent.click(shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!, { detail: 0 })
+  fireEvent.change(within(boxOf(shown)!).getByRole("textbox", { name: "Reply" }), { target: { value: "Half a reply" } })
+  const camera = cameraOn(shown)
+  const across = (-camera.x - 300) / camera.scale
+  boxes.card = { x: across, y: 0, width: 600, height: 400 }
+  boxes.drawing = { x: across, y: 0, width: 600, height: 400 }
+  shown.rerender(withThreads(threads))
+  const away = boxOf(shown) !== null
+  boxes.card = { x: 0, y: 0, width: 600, height: 400 }
+  boxes.drawing = { x: 0, y: 0, width: 600, height: 400 }
+  shown.rerender(withThreads(threads))
+  expect([away, (within(boxOf(shown)!).getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement).value]).toEqual([false, "Half a reply"])
+})
+
 test("a thread too tall for any place clear of its card's bar stands below the bar's row and scrolls inside itself", async () => {
   const shown = await mounted(withThreads([]), { card: { x: 0, y: 0, width: 600, height: 940 }, drawing: { x: 0, y: 40, width: 600, height: 900 } }, MOUSE_PIN)
   const tall = { width: 300, height: 700 }
