@@ -5372,6 +5372,38 @@ export default defineToolkit({
     }
   })
 
+  const MOVING_TO_DEVBOX = "Home is already moving to devbox: wait for it to answer, or press Stop the move on its row in Settings, under Machines."
+
+  test("a second press while a move runs or waits is refused in words naming where Home is already moving, whichever machine the press names", async () => {
+    let failing = false
+    shaping.world = readsFailing(() => failing)
+    try {
+      const stalled = await rootPair()
+      const root = await homeOf(stalled.home)
+      await rootSpoken(stalled, root)
+      await homeIdle(stalled.home, root)
+      stalled.stall()
+      const pressing = rpc(stalled.home, "tendies.moveHome", stalled.home.app, { machine: "devbox" }).catch(() => null)
+      await until(async () => (await holdsHome(stalled.home, root))[1], (marked) => marked === true)
+      const running = await Promise.all(["devbox", "local", "elsewhere"].map(async (machine) => refusalOfBody((await rpc(stalled.home, "tendies.moveHome", stalled.home.app, { machine })).body)))
+      await stalled.stop()
+      await pressing
+      const waiting = await rootPair()
+      const waitingRoot = await homeOf(waiting.home)
+      await rootSpoken(waiting, waitingRoot)
+      await homeIdle(waiting.home, waitingRoot)
+      failing = true
+      const first = kindOfBody((await rpc(waiting.home, "tendies.moveHome", waiting.home.app, { machine: "devbox" })).body)
+      const again = await Promise.all(["devbox", "local"].map(async (machine) => refusalOfBody((await rpc(waiting.home, "tendies.moveHome", waiting.home.app, { machine })).body)))
+      failing = false
+      await waiting.stop()
+      expect(running).toEqual([["invalid", MOVING_TO_DEVBOX], ["invalid", MOVING_TO_DEVBOX], ["invalid", MOVING_TO_DEVBOX]])
+      expect([first, again]).toEqual(["queued", [["invalid", MOVING_TO_DEVBOX], ["invalid", MOVING_TO_DEVBOX]]])
+    } finally {
+      shaping.world = (world) => world
+    }
+  })
+
   test("after the first machine dropped Home, both daemons stopped and started again hold one Home, on devbox, with its settings and its conversation's text", async () => {
     const pair = await rootPair()
     const root = await homeOf(pair.home)
