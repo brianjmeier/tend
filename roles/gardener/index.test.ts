@@ -18,7 +18,7 @@ const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
 describe("the Gardener, the role a Tendy at the head of a garden wears, Home's among them", () => {
   test("picks no supervisor, starts its board from a lead's (Home's own starts from Home's), and picks only calls that answer today, holding the garden toolkit as every role does", () => {
-    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", ["messages.mail", "files.give", "board.page", "board.scripted", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "pr.held", "pr.leave", "tendy.standing"], false, [], []] as never)
+    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", ["messages.mail", "messages.ask", "messages.revise", "messages.withdraw", "files.give", "board.page", "board.scripted", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "pr.held", "pr.leave", "tendy.standing"], false, [], []] as never)
   })
 
   test("reads the code of its garden's repository and does not change it: its skill says so, and that a change goes to a Tendy that works in a worktree", () => {
@@ -50,6 +50,13 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
 
   test("its skill says it proposes a change to its garden's board and the person locks it", () => {
     expect(gardener.skills[0]!.body).toContain("A proposal only waits on the board: the person locks it or drops it.")
+  })
+
+  test("it asks the person a question only they can answer through Tend", async () => {
+    const g = garden({ toolkits: [gardenToolkit, messagesToolkit], roles: [gardener, builder] })
+    const home = g.tendOf(g.home)
+    const asked = await home.call("messages.ask", { argument: { kind: "none" }, key: "which-shelf", holdsUp: "the shelf work", answerWithinMinutes: 60, context: "", questions: [{ question: "Which shelf comes first?", options: [{ label: "Top", consequence: "the top shelf is built first", lean: true }, { label: "Bottom", consequence: "the bottom shelf is built first", lean: false }], words: "none" }], wait: { kind: "blocks" } })
+    expect(asked.kind).toBe("queued")
   })
 
   test("Home starts a Tendy for a piece of work in its own garden, and sees it among its peers", async () => {

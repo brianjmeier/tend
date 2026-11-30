@@ -157,13 +157,13 @@ test("R-625: no pattern vouches for a write to git's own files, however the shel
   expect(edit).toEqual({ kind: "review", reason: GIT_FILES })
 })
 
-test("R-615: a program's own subagents are refused and pointed at delegate, whatever a rule or decision allows", () => {
+test("R-615: a program's own subagents are refused and pointed at garden.start, whatever a rule or decision allows", () => {
   const allowEverything = decision("anything goes", { kind: "allow", on: "other", pattern: "*" }, null)
   for (const tool of ["Agent", "Task", "subagent"]) {
     const answer = ruleOn(programCall("other", `${tool} {}`, tool), { rules: [NO_RULES], narrow: null, home: HOME, decisions: [allowEverything] })
     expect(answer).toEqual({ kind: "ruled", ruling: { kind: "refuse", reason: DELEGATE } })
   }
-  expect(DELEGATE).toContain("delegate")
+  expect(DELEGATE).toContain("garden.start")
   const todo = ruleOn(programCall("other", "TodoWrite {}", "TodoWrite"), { rules: [NO_RULES], narrow: null, home: HOME, decisions: [allowEverything] })
   expect(todo.kind).toBe("ruled")
 })
