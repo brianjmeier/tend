@@ -24,13 +24,14 @@ test("a Need for a program's ask says what is asked, not the program's title", (
   expect(view.queryByText(/Pi asks/)).toBeNull()
 })
 
-test("a Need whose ask is not waiting draws one plain line and nothing to press", () => {
+test("a Need whose ask is no longer there draws one plain line in words, with no id and nothing to press", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Need("ask-gone")])', fixture(), MOSS_GARDEN)
   expect(view.queryByRole("button")).toBeNull()
-  expect([view.getByText("That question is not waiting on you.").tagName, view.getByText("ask-gone").tagName]).toEqual(["SPAN", "CODE"])
+  expect([view.container.querySelector("[data-unread]")?.textContent, view.queryByText("ask-gone")]).toEqual(["That question is no longer there.", null])
 })
 
-test("a Need for a question asked outside its garden's own Tendy and helpers draws nothing to press", () => {
+test("a Need for a question asked outside its garden's own Tendy and helpers names the question by its words and draws nothing to press", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Need("ask-cap")])', fixture(), MOSS_GARDEN)
   expect(view.queryByRole("button")).toBeNull()
+  expect(view.container.querySelector("[data-unread]")?.textContent).toBe("The question “Cap per endpoint, or per plan?” is not waiting on you.")
 })

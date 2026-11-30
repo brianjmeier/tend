@@ -24,9 +24,9 @@ test("a reading part draws what the live data holds under the name it was given"
   expect(view.getByText("Moss").tagName).toBe("B")
 })
 
-test("a name the live data does not hold draws one plain line saying so, with the name it was given beside it", () => {
+test("a name the live data does not hold draws one plain line saying so in words, never the name it was given", () => {
   const view = render(<LiveData live={liveOf([])}>{named("nobody")}</LiveData>)
-  expect(view.container.textContent).toBe("That Tendy is not here. nobody")
+  expect(view.container.textContent).toBe("That Tendy is not here.")
 })
 
 test("an ask is read with its asker, and the asks under a garden are its own and every garden inside it", () => {

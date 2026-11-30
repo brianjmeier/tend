@@ -161,10 +161,10 @@ test("an answer the app refused leaves the Decision open to answer again", async
   expect(acts).toHaveLength(1)
 })
 
-test("a Decision whose ask is not waiting draws one plain line", () => {
+test("a Decision whose ask is no longer there draws one plain line in words, with no id", () => {
   const { view } = drawnLive('root = Stack("stack", [Decision("ask-gone")])', fixture())
   expect(view.queryByRole("radio")).toBeNull()
-  expect([view.getByText("That question is not waiting on you.").tagName, view.getByText("ask-gone").tagName]).toEqual(["SPAN", "CODE"])
+  expect([view.container.querySelector("[data-unread]")?.textContent, view.queryByText("ask-gone")]).toEqual(["That question is no longer there.", null])
 })
 
 test("a picked option takes the leaf wash and a leaf ring, the colour of the press that answers, not an ink outline", () => {
