@@ -1,5 +1,5 @@
 ID: AFTER-78
-Status: in-progress
+Status: in-review
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -24,3 +24,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: second real round. Three of five stops on a real Claude Code acted about 20 s late (20.2, 20.5, 20.5 s); the cause is being found on the branch before it lands (FD-R203). A helper the program started was stopped by the program and drew nothing after "Stopped.".
 2026-11-30: the 20 seconds are found: the browser held the call, not the daemon. A page in a browser reaches the daemon over HTTP/1.1, the browser allows six open requests to a host, and the page keeps several open (two streams, a 25-second poll, one line per Tendy talked to in the last five minutes); with two or three Tendies the Stop waited for the poll to end. The installed app and the phone never had it: the shell opens one connection per call. Fixed on the lane for the dev page (its calls ride the dev server's own socket); six real stops on Claude Code then read "Stopped." in 90 to 109 ms. Still open before the lane lands: its compose tests took 503 s where main's take 65 s, and the rebase onto tonight's main; a joiner is on both. Not in the 0.1.20 install.
 2026-11-30, 01:05: the lane is on main's head (28 commits). Its 503-second compose tests were not its own: its old base was as slow, and main's later work on the linked-pair and tunnel tests (a clock the test controls) brought the file to 67 s, none over 2 s. One fix came with the rebase: a message queued before a Stop read "stopped" at once and now reads "stopping" while the run winds down. The whole suite is running; green, it goes to main and into the night's second install (FD-R212).
+2026-11-30, 01:35: on main at `a2d64abc47`, after a whole suite green on main's head (daemon 2935, shared 3902, app 2720, the tracer's six parts, the seal bed). Not yet installed: it goes out with the night's second install. Not proved on the page: the 5-second kill of a program that ignores the Stop.
