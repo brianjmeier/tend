@@ -17,6 +17,8 @@ const scrollerOf = (element: HTMLElement): HTMLElement | null => {
   return ["auto", "scroll"].includes(getComputedStyle(above).overflowY) ? above : scrollerOf(above)
 }
 
+export const millisecondsOf = (written: string): number => parseFloat(written)
+
 export const browserScroll: Scroll = {
   anchor: (log) => {
     const top = log.getBoundingClientRect().top
@@ -69,7 +71,7 @@ export const browserScroll: Scroll = {
   },
   glide: (element, from) => {
     const style = getComputedStyle(element)
-    const duration = parseFloat(style.getPropertyValue("--duration-glide"))
+    const duration = millisecondsOf(style.getPropertyValue("--duration-glide"))
     if (!(duration > 0)) return Promise.resolve()
     const now = new DOMMatrixReadOnly(style.transform === "none" ? undefined : style.transform)
     element.getAnimations().forEach((running) => running.cancel())
