@@ -189,4 +189,9 @@ describe("the design system sheet", () => {
     const px = (name: string): number => Number(blockOf("@theme").match(new RegExp(`--text-${name}: (\\d+)px;`))?.[1])
     expect(px("figure") > px("page-heading")).toBe(true)
   })
+
+  test("a column's least width is a token in rem wide enough for a card's content", () => {
+    const rem = Number(blockOf("@theme").match(/--container-column:\s*(\d+(?:\.\d+)?)rem;/)?.[1])
+    expect(rem).toBeGreaterThanOrEqual(16)
+  })
 })
