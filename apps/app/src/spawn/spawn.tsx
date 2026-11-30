@@ -32,7 +32,14 @@ const routeOf = (choice: RouteChoice | null): Picked | null => (choice !== null 
 
 const listed = (missing: readonly string[]): string => (missing.length === 1 ? missing.join("") : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`)
 
-const startWaits = (missing: readonly { readonly words: string; readonly is: boolean }[]): Submits => {
+const programsWait = (picks: Picks): string | null => {
+  if (picks.kind === "reading") return "Start waits while the programs are read."
+  if (picks.kind === "refused") return "Start waits: the programs could not be read."
+  return picks.pickable.ladders.length === 0 && picks.pickable.entries.every((entry) => !entry.on) ? "Start waits: no program is on for this machine." : null
+}
+
+const startWaits = (programs: string | null, missing: readonly { readonly words: string; readonly is: boolean }[]): Submits => {
+  if (programs !== null) return { kind: "waits", words: programs }
   const named = missing.filter((each) => each.is).map((each) => each.words)
   return named.length === 0 ? { kind: "ready" } : { kind: "waits", words: `Start waits for ${listed(named)}.` }
 }
@@ -109,7 +116,7 @@ export function SpawnTendyDialog({
   const asking = role?.value ?? null
   const { picks, choice, choose: setChoice } = useRoutePicks(readPicks, asking, on)
   const repository: SpawnRepository = role === null ? { kind: "folder" } : repositoryOf(role.value)
-  const submits = startWaits([
+  const submits = startWaits(role === null ? null : programsWait(picks), [
     { words: "a role", is: role === null },
     { words: "a program to run on", is: role !== null && choice === null },
     { words: "a repository", is: repositoryNeeded(repository, given) },
