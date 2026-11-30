@@ -285,11 +285,11 @@ export const pairOfLadder = <C>(ladder: KeptLadder<C>, same: SameRoute<C>): Read
   const split = roles.length > 0 && roles.length < ladder.serves.length
   const inexact = (words: readonly (string | null)[]): string | null => words.filter((one) => one !== null).join("; ") || null
   if (!split) return { maps: [accounts, models], inexact: inexact([sharedWords, refusalWords]) }
-  const everything = LadderName.spelled(`${ladder.name}-everything`)
+  const everything = LadderName.spelled(`${ladder.name} for every other role`)
   const forRoles: MapApplies = { kind: "roles", roles }
   const forEverything: MapApplies = { kind: "everything" }
   const named = roles.join(", ")
-  const splitWords = `the old fallback list ${ladder.name} served the role${roles.length > 1 ? "s" : ""} ${named} and every other role, so it reads as the map ${ladder.name} for ${named} and the map ${everything} for everything else`
+  const splitWords = `the old fallback list ${ladder.name} served the role${roles.length > 1 ? "s" : ""} ${named} and every other role, so it reads as two maps: ${ladder.name}, for ${named}, and ${everything}`
   return {
     maps: [{ ...accounts, applies: forRoles }, { ...models, applies: forRoles }, { ...accounts, name: everything, applies: forEverything }, { ...models, name: everything, applies: forEverything }],
     inexact: inexact([splitWords, sharedWords, refusalWords]),

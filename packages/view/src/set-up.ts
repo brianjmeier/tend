@@ -231,10 +231,12 @@ export const homeRuns = (programs: Json): boolean => listedEntries(programs).som
 
 const MAIN = LadderName.spelled("main")
 
+const STANDARD = LadderName.spelled("Standard")
+
 export const laddersFor = (ladders: Json, program: string): Json | null => {
   if (listedEntries(ladders).some(hasRung)) return null
-  const others = listOf(ladders).filter((one) => !isRecord(one) || (one as { readonly [key: string]: Json })["name"] !== MAIN)
-  const main = pairOfChain(MAIN, [{ program: ProgramName.spelled(program), credential: OWN_SIGN_IN, model: null, effort: null }], [REST], samePicked)
+  const others = listOf(ladders).filter((one) => !isRecord(one) || ![MAIN, STANDARD].includes((one as { readonly [key: string]: Json })["name"] as LadderName))
+  const main = pairOfChain(STANDARD, [{ program: ProgramName.spelled(program), credential: OWN_SIGN_IN, model: null, effort: null }], [REST], samePicked)
   return [...others.flatMap(asMaps), ...main]
 }
 
