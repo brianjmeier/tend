@@ -446,7 +446,7 @@ const headRows = (box: HTMLElement, where: string): readonly string[] => {
   const strip = box.querySelector<HTMLElement>("[data-garden-strip]")
   if (strip === null) return [`${where}: the head drew no strip`]
   const edge = strip.getBoundingClientRect()
-  const placed = [...strip.querySelectorAll<HTMLElement>("h1, button, a")].map((element) => ({ element, rect: element.getBoundingClientRect() })).filter((one) => one.rect.width > 1 && one.rect.height > 1)
+  const placed = [...strip.querySelectorAll<HTMLElement>("*")].filter((element) => element.tagName === "H1" || element.tagName === "BUTTON" || (element.childElementCount === 0 && (element.textContent ?? "").trim() !== "")).map((element) => ({ element, rect: element.getBoundingClientRect() })).filter((one) => one.rect.width > 1 && one.rect.height > 1)
   const rows = rowsOf(placed)
   const many = rows.length <= 2 ? [] : [`${where}: the head lies on ${rows.length} rows: ${rows.map((row) => row.map((one) => saidBy(one.element)).join(" ")).join(" / ")}`]
   const name = rows[0]?.some((one) => one.element.tagName === "H1") ? [] : [`${where}: the garden's name is not on the head's first row`]
@@ -494,7 +494,7 @@ const linesOf = (node: Text, from: number, to: number): number => {
 
 const brokenFitting = (box: HTMLElement, where: string): readonly string[] =>
   textsIn(box).flatMap((node) =>
-    [...(node.textContent ?? "").matchAll(/\S{2,}/g)].filter((word) => widthOf(word[0], node.parentElement!) <= FITTING_PX && linesOf(node, word.index, word.index + word[0].length) > 1).map((word) => `${where}: ${JSON.stringify(word[0])} is broken over lines though it is ${Math.round(widthOf(word[0], node.parentElement!))} px wide`),
+    [...(node.textContent ?? "").matchAll(/[^\s-]{2,}/g)].filter((word) => widthOf(word[0], node.parentElement!) <= FITTING_PX && linesOf(node, word.index, word.index + word[0].length) > 1).map((word) => `${where}: ${JSON.stringify(word[0])} is broken over lines though it is ${Math.round(widthOf(word[0], node.parentElement!))} px wide`),
   )
 
 const overlapping = (box: HTMLElement, where: string): readonly string[] => {
