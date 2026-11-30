@@ -45,7 +45,7 @@ const resetWords = (reset: DailyReset | null): string => (reset === null ? "Set 
 
 type Draft = { readonly at: string; readonly zone: string }
 
-const INPUT = cx("h-6 min-w-0 rounded-press border border-line-strong bg-card px-2 font-mono text-ui text-ink outline-none placeholder:text-faint", FOCUS_RING)
+const INPUT = cx("h-6 min-w-0 rounded-press border border-line-strong bg-card px-2 font-mono text-ui text-ink placeholder:text-faint", FOCUS_RING)
 
 function Said({ words, className }: { readonly words: string; readonly className: string }) {
   return (

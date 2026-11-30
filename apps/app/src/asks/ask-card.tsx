@@ -12,7 +12,7 @@ import { RoleChip } from "../kit/role-chip"
 
 const FACT = "font-mono text-fact text-muted"
 
-const FIELD = cx("h-7 touch:min-h-11 w-full min-w-0 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)
+const FIELD = cx("h-7 touch:min-h-11 w-full min-w-0 rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink", FOCUS_RING)
 
 const CHOICE_ON_TOUCH = "touch:h-auto touch:w-full touch:items-start touch:whitespace-normal touch:py-[10px] touch:text-left"
 

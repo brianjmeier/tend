@@ -90,7 +90,7 @@ function NameField({ naming, onLink, onCancel }: { readonly naming: Naming; read
           type="text"
           {...TYPED}
           aria-label={`Name for ${naming.host}`}
-          className={cx("h-7 min-w-[180px] rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink outline-none", FOCUS_RING)}
+          className={cx("h-7 min-w-[180px] rounded-press border border-line-strong bg-card px-2 font-sans text-ui text-ink", FOCUS_RING)}
           value={name}
           onChange={(event) => setName(event.currentTarget.value)}
           onKeyDown={(event) => {

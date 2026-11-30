@@ -32,7 +32,7 @@ export function SecretEntry({ label, onSave, onCancel }: { readonly label: strin
         placeholder="Paste…"
         value={draft}
         className={cx(
-          "h-6 w-[260px] min-w-0 max-w-full rounded-press border border-line-strong bg-card px-2 font-mono text-fact text-ink outline-none placeholder:font-sans placeholder:text-ui placeholder:text-faint",
+          "h-6 w-[260px] min-w-0 max-w-full rounded-press border border-line-strong bg-card px-2 font-mono text-fact text-ink placeholder:font-sans placeholder:text-ui placeholder:text-faint",
           FOCUS_RING,
         )}
         onChange={(event) => setDraft(event.currentTarget.value)}
