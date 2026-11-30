@@ -229,6 +229,18 @@ describe("the header names the sender by name and by what it is to the receiver"
     ])
   })
 
+  test("a Tendy's mail ends its header by saying to answer the sender by mail, also when the receiver will not do it; Tend's mail does not", async () => {
+    const { home } = await oneMachine([FERN, MOSS])
+    const program = await home.open(MOSS)
+    await home.mail.send(by(FERN), MOSS.id, "hello", null, ABOUT_NOTHING)
+    await home.mail.send(TEND, MOSS.id, "a word from Tend", null, ABOUT_NOTHING)
+    await settle()
+    expect(program.deliveries().map((one) => one.text.split("\n\n")[0])).toEqual([
+      "Mail from quiet fern, another Tendy; answer quiet fern with `messages.mail`, also when you will not do what it asks:",
+      "Mail from Tend:",
+    ])
+  })
+
   test("a garden that is not Home is named by the Tendy that heads it", async () => {
     expect(await headers(BELOW, [LEAD, NEXT])).toEqual(["Mail from tall lead, the Tendy above you:", "Mail from next sprout, another Tendy in tall lead's garden:"])
   })
