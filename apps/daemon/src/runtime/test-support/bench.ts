@@ -379,6 +379,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     holding: held,
     lookup,
     hosts: () => true,
+    moving: () => false,
     hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand, handed: calls.handedHand },
     writer,
     report,

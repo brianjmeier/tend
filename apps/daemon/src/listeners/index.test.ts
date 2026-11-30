@@ -131,11 +131,11 @@ const tallied = (): Tally => ({
 
 type Told = { readonly tendy: TendyId; readonly words: string }
 
-type Setup = { readonly safety: (garden: TendyId) => Safety; readonly root: () => TendyId | null; readonly automations: (tendy: TendyId) => Automations; readonly carried: readonly KeptCarry[] }
+type Setup = { readonly safety: (garden: TendyId) => Safety; readonly root: () => TendyId | null; readonly automations: (tendy: TendyId) => Automations; readonly carried: readonly KeptCarry[]; readonly moving: (tendy: TendyId) => boolean }
 
-const YOLO: Setup = { safety: () => "yolo", root: () => HOME, automations: () => "on", carried: [] }
+const YOLO: Setup = { safety: () => "yolo", root: () => HOME, automations: () => "on", carried: [], moving: () => false }
 
-const REVIEWING: Setup = { safety: () => "reviewing", root: () => HOME, automations: () => "on", carried: [] }
+const REVIEWING: Setup = { safety: () => "reviewing", root: () => HOME, automations: () => "on", carried: [], moving: () => false }
 
 type Daemon = {
   readonly fake: FakeWorld
@@ -248,6 +248,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     holding: codeHolding(() => code, () => setup.carried, () => []),
     lookup: fakeLookup(roster),
     hosts: (tendy) => roster.roster().entries.some((entry) => entry.id === tendy && entry.machine !== DEVBOX),
+    moving: setup.moving,
     hands: { toolkit: calls.toolkitHand, tendy: calls.tendyHand, handed: calls.handedHand },
     writer,
     report,
@@ -363,6 +364,18 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
       { caller: tendyCaller(stocker), madeBy },
     ])
     expect(await countOf(d)).toBe(3)
+    await d.stop()
+  })
+
+  test("a listener on Home does not look while Home moves, and looks on its own timing once Home rests again", async () => {
+    const t = tallied()
+    const still = { on: true }
+    const d = await startOn(fakeWorld(FAKE_START), fakeRoster([entry(HOME, GARDENER, null)]), registryOf([tally("v1", t, "look")], [picking(GARDENER, ["tally.count"])]), { ...YOLO, moving: (tendy) => tendy === HOME && still.on })
+    await stepped(d, 3 * MINUTE)
+    const whileMoving = t.looks.length
+    still.on = false
+    await stepped(d, MINUTE + STEP)
+    expect([whileMoving, t.looks.length > 0, d.reports]).toEqual([0, true, []])
     await d.stop()
   })
 

@@ -29,6 +29,7 @@ export type ListenersOptions = {
   readonly holding: Holding
   readonly lookup: Pick<TendyLookup, "now" | "watch">
   readonly hosts: (tendy: TendyId) => boolean
+  readonly moving: (tendy: TendyId) => boolean
   readonly hands: Hands
   readonly writer: Writer
   readonly report: Report
