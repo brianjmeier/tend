@@ -84,7 +84,7 @@ const PLACEMENT: Readonly<Record<Subject["kind"], Placement>> = { settings: "scr
 
 const UNDER_THE_TABS = "pt-5"
 
-const OVER_THE_GAP_UNDER_THE_TABS = "relative z-[1] -mb-5 pr-[14px]"
+const OVER_THE_PAGE = "pointer-events-none absolute inset-x-0 top-0 z-[1] touch:relative touch:-mb-5"
 
 const PAGE_PADDING = cx("px-6 pb-5 @max-[560px]/shell:px-4", UNDER_THE_TABS)
 
@@ -158,7 +158,7 @@ type StepsProps = { readonly stepTo: (delta: -1 | 1) => Subject | null; readonly
 
 export function PaneSteps({ stepTo, labelOf, onStep, printed }: StepsProps) {
   return (
-    <span data-pane-steps="" className="mb-[6px] flex flex-none items-center gap-px touch:mb-0">
+    <span data-pane-steps="" className="pointer-events-auto mb-[6px] flex flex-none items-center gap-px touch:mb-0">
       {STEPS.map((words) => {
         const step = stepTo(words.delta)
         const said = step === null ? words.none : `${words.toward} ${labelOf(step)}`
@@ -168,7 +168,9 @@ export function PaneSteps({ stepTo, labelOf, onStep, printed }: StepsProps) {
   )
 }
 
-const PANE_TOP = "flex min-h-10 flex-none items-end gap-x-1 bg-paper pl-[14px]"
+const PANE_TOP = "flex min-h-10 flex-none items-end gap-x-1 pl-[14px]"
+
+const OVER_THE_STRIP = "bg-paper shadow-[inset_0_-1px_0_var(--color-line)]"
 
 type FocusedProps = { readonly held: HeldTabs; readonly stepOf: (leaf: Leaf, delta: -1 | 1) => Subject | null; readonly onCommand: (order: ShellCommand) => void; readonly printed: (delta: -1 | 1) => string | null }
 
@@ -179,7 +181,7 @@ export function FocusedSteps({ held, stepOf, onCommand, printed }: FocusedProps)
 function StepsAbove({ held, stepOf, onCommand, steps }: ShellProps) {
   if (steps === "in the bar") return null
   return (
-    <div data-pane-top="" className={cx(PANE_TOP, OVER_THE_GAP_UNDER_THE_TABS)}>
+    <div data-pane-top="" className={cx(PANE_TOP, OVER_THE_PAGE)}>
       <FocusedSteps held={held} stepOf={stepOf} onCommand={onCommand} printed={KEYED_STEPS} />
     </div>
   )
@@ -278,7 +280,7 @@ function Pane(props: PaneProps) {
         if (!focused) change((held) => focusedOn(held, leaf.id))
       }}
     >
-      <div data-pane-top="" className={cx(PANE_TOP, hasStrip ? "shadow-[inset_0_-1px_0_var(--color-line)]" : OVER_THE_GAP_UNDER_THE_TABS)}>
+      <div data-pane-top="" className={cx(PANE_TOP, hasStrip ? OVER_THE_STRIP : OVER_THE_PAGE)}>
         <PaneSteps
           stepTo={(delta) => stepOf(leaf, delta)}
           labelOf={tabs.labelOf}
@@ -454,7 +456,7 @@ function Beside(props: ShellProps & { readonly shown: Subject | null }) {
       <div className="relative flex w-[380px] flex-none flex-col border-r border-line">
         <Panel {...props} shownTab={HOME} />
       </div>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col">
         <StepsAbove {...props} />
         {shown === null ? (
           <div className="flex min-h-0 flex-1 items-center justify-center">
