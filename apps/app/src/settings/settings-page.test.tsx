@@ -213,7 +213,7 @@ const PROGRAMS_DECLARED: Declared = { id: "programs", heading: "Tend", label: "P
 
 const NEVER = new Promise<never>(() => {})
 
-const STILL_PORT: UpdatesPort = { state: () => NEVER, install: () => NEVER, switchNow: () => NEVER, retry: () => NEVER, subscribe: () => NEVER, builds: () => NEVER }
+const STILL_PORT: UpdatesPort = { state: () => NEVER, install: () => NEVER, switchNow: () => NEVER, retry: () => NEVER, subscribe: () => NEVER, builds: () => NEVER, restart: () => NEVER }
 
 const shownOn = (first: FirstSection, client: Client, updates: UpdatesPort | null) =>
   act(async () =>

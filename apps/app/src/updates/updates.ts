@@ -39,6 +39,7 @@ export type UpdatesPort = {
   readonly retry: () => Promise<UpdateSnapshot>
   readonly subscribe: (listener: (snapshot: UpdateSnapshot) => void) => Promise<() => void>
   readonly builds: () => Promise<Builds>
+  readonly restart: () => Promise<void>
 }
 
 const PHASES = new Set<string>(UPDATE_PHASES)
@@ -107,6 +108,7 @@ export const updatesPortOf = (shell: ShellCommands): UpdatesPort => {
     switchNow: () => command("native_update_switch_now", {}),
     retry: () => command("native_update_check", {}),
     builds: async () => decodeBuilds(await shell.invoke("native_builds", {})),
+    restart: async () => {},
     subscribe: async (listener) => {
       let active = true
       let delivered = -1
@@ -269,4 +271,6 @@ const remedyOf = (window: string, daemon: string): string => {
   return order > 0 ? REMEDY.daemonOlder : REMEDY.neither
 }
 
-export const buildsWords = (window: string, daemon: string): string => `This app runs Tend ${window}; the daemon it reached runs ${daemon}. ${remedyOf(window, daemon)}`
+export type BuildsShown = { readonly words: string; readonly restarts: boolean }
+
+export const buildsShown = (window: string, daemon: string): BuildsShown => ({ words: `This app runs Tend ${window}; the daemon it reached runs ${daemon}. ${remedyOf(window, daemon)}`, restarts: false })

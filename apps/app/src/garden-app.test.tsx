@@ -4143,7 +4143,7 @@ describe("a window whose page is older than its daemon", () => {
   const idle: UpdateSnapshot = { revision: 1, phase: "idle", currentVersion: "0.1.1", version: null, token: null, downloaded: null, total: null, message: null, notes: null, staged: null, waiting: null, kept: null }
   const answering = (first: Builds) => {
     const told = { builds: first }
-    const port: UpdatesPort = { state: async () => idle, install: async () => idle, switchNow: async () => idle, retry: async () => idle, subscribe: async () => () => {}, builds: async () => told.builds }
+    const port: UpdatesPort = { state: async () => idle, install: async () => idle, switchNow: async () => idle, retry: async () => idle, subscribe: async () => () => {}, builds: async () => told.builds, restart: async () => {} }
     return { told, port }
   }
 

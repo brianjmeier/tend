@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { buildsWords, buildStandingOf, decodeBuilds, decodeUpdateSnapshot, keptLineOf, progressOf, updateLineOf, updatesPortOf, type ShellCommands, type UpdateLine, type UpdatePress, type UpdateSnapshot } from "./updates"
+import { buildsShown, buildStandingOf, decodeBuilds, decodeUpdateSnapshot, keptLineOf, progressOf, updateLineOf, updatesPortOf, type ShellCommands, type UpdateLine, type UpdatePress, type UpdateSnapshot } from "./updates"
 
 const idle: UpdateSnapshot = { revision: 1, phase: "idle", currentVersion: "0.0.1-alpha.85", version: null, token: null, downloaded: null, total: null, message: null, notes: null, staged: null, waiting: null, kept: null }
 const staged: UpdateSnapshot = { ...idle, phase: "staged", version: "0.0.1-alpha.86", token: "t", staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: false } }
@@ -189,7 +189,7 @@ describe("the port over the window's commands", () => {
     ])
   })
 
-  test("install, switch now, retry and the build check reach the shell's own commands", async () => {
+  test("install, switch now, retry, the build check and the restart reach the shell's own commands", async () => {
     const calls: Invoked[] = []
     const port = updatesPortOf({
       ...quiet,
@@ -202,11 +202,13 @@ describe("the port over the window's commands", () => {
     await port.switchNow()
     await port.retry()
     expect(await port.builds()).toEqual({ kind: "same", build: "0.1.1+aaaaaaaaaaaa" })
+    await port.restart()
     expect(calls).toEqual([
       ["native_update_install", { token: "staged-token" }],
       ["native_update_switch_now", {}],
       ["native_update_check", {}],
       ["native_builds", {}],
+      ["native_restart", {}],
     ])
   })
 })
@@ -228,10 +230,17 @@ describe("the window's build and the daemon's", () => {
     expect(buildStandingOf({ kind: "unknown", why: "no answer" }, 60_000)).toEqual({ kind: "settling" })
   })
 
-  test("the banner's words name both builds and what to do, by which one is newer", () => {
-    expect(buildsWords("0.1.1+aaaaaaaaaaaa", "0.1.2+bbbbbbbbbbbb")).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.2+bbbbbbbbbbbb. Update this app, then open it again.")
-    expect(buildsWords("0.1.2+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb")).toBe("This app runs Tend 0.1.2+aaaaaaaaaaaa; the daemon it reached runs 0.1.1+bbbbbbbbbbbb. Update Tend there, then open this app again.")
-    expect(buildsWords("0.1.1+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb")).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.1+bbbbbbbbbbbb. Install the same Tend build on both, then open this app again.")
-    expect(buildsWords("abc1234", "def5678-dirty")).toBe("This app runs Tend abc1234; the daemon it reached runs def5678-dirty. Install the same Tend build on both, then open this app again.")
+  test("the banner's words name both builds and what to do, by which one is newer, and only a window older than its daemon offers to restart onto the installed build", () => {
+    expect([
+      buildsShown("0.1.1+aaaaaaaaaaaa", "0.1.2+bbbbbbbbbbbb"),
+      buildsShown("0.1.2+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb"),
+      buildsShown("0.1.1+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb"),
+      buildsShown("abc1234", "def5678-dirty"),
+    ]).toEqual([
+      { words: "This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.2+bbbbbbbbbbbb. Restart this app to open the build that is installed.", restarts: true },
+      { words: "This app runs Tend 0.1.2+aaaaaaaaaaaa; the daemon it reached runs 0.1.1+bbbbbbbbbbbb. Update Tend there, then open this app again.", restarts: false },
+      { words: "This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.1+bbbbbbbbbbbb. Install the same Tend build on both, then open this app again.", restarts: false },
+      { words: "This app runs Tend abc1234; the daemon it reached runs def5678-dirty. Install the same Tend build on both, then open this app again.", restarts: false },
+    ])
   })
 })

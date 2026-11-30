@@ -1,7 +1,7 @@
 import "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { manualClock } from "../../../../packages/world/src/fake"
 import { BUILDS_EVERY_MS, BuildsGate, UpdateSettings, UpdateSlot } from "./update-settings"
@@ -39,6 +39,9 @@ const fixture = (initial: UpdateSnapshot) => {
       return (current = { ...idle, revision: 9, phase: "checking" })
     },
     builds: async (): Promise<Builds> => ({ kind: "same", build: "0.0.1-alpha.85+aaaaaaaaaaaa" }),
+    restart: async () => {
+      calls.push("restart")
+    },
   } satisfies UpdatesPort as { -readonly [K in keyof UpdatesPort]: UpdatesPort[K] }
   return {
     port,
@@ -202,6 +205,10 @@ test("a late subscription is released after unmount", async () => {
   await waitFor(() => expect(disposed).toBe(true))
 })
 
+const STAYS = async (): Promise<void> => {}
+
+const OLDER_WORDS = "This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.2+bbbbbbbbbbbb. Restart this app to open the build that is installed."
+
 const answering = (answers: Builds[]) => {
   const asked: number[] = []
   const builds = async (): Promise<Builds> => {
@@ -216,7 +223,7 @@ test("a window and a daemon of two builds show the banner and no garden, after t
   const differ: Builds = { kind: "differ", window: "0.1.1+aaaaaaaaaaaa", daemon: "0.1.2+bbbbbbbbbbbb" }
   const daemon = answering([differ, differ, differ, { kind: "same", build: "0.1.2+bbbbbbbbbbbb" }])
   const view = render(
-    <BuildsGate builds={daemon.builds} clock={clock} again={0}>
+    <BuildsGate builds={daemon.builds} restart={STAYS} clock={clock} again={0}>
       <p>the garden</p>
     </BuildsGate>,
   )
@@ -226,7 +233,7 @@ test("a window and a daemon of two builds show the banner and no garden, after t
   await act(async () => clock.advance(BUILDS_EVERY_MS))
   await act(async () => clock.advance(BUILDS_EVERY_MS))
   await waitFor(() => expect(daemon.asked.length).toBe(3))
-  expect((await view.findByRole("alert")).textContent).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.2+bbbbbbbbbbbb. Update this app, then open it again.")
+  expect(within(await view.findByRole("alert")).getByText(OLDER_WORDS)).toBeTruthy()
   expect(view.queryByText("the garden")).toBeNull()
   await act(async () => clock.advance(BUILDS_EVERY_MS))
   await view.findByText("the garden")
@@ -239,7 +246,7 @@ test("a window and a daemon of the same build show the garden and ask once", asy
   const clock = manualClock(0)
   const daemon = answering([{ kind: "same", build: "0.1.1+aaaaaaaaaaaa" }])
   const view = render(
-    <BuildsGate builds={daemon.builds} clock={clock} again={0}>
+    <BuildsGate builds={daemon.builds} restart={STAYS} clock={clock} again={0}>
       <p>the garden</p>
     </BuildsGate>,
   )
@@ -258,6 +265,7 @@ test("a build check the shell refuses keeps the garden and asks again", async ()
         asked += 1
         throw new Error("The builds could not be compared.")
       }}
+      restart={STAYS}
       clock={clock}
       again={0}
     >
@@ -276,7 +284,7 @@ test("a window that matched its daemon asks again when told to, and shows the ba
   const clock = manualClock(0)
   const daemon = answering([{ kind: "same", build: "0.1.1+aaaaaaaaaaaa" }, { kind: "differ", window: "0.1.1+aaaaaaaaaaaa", daemon: "0.1.2+bbbbbbbbbbbb" }])
   const gate = (again: number) => (
-    <BuildsGate builds={daemon.builds} clock={clock} again={again}>
+    <BuildsGate builds={daemon.builds} restart={STAYS} clock={clock} again={again}>
       <p>the garden</p>
     </BuildsGate>
   )
@@ -286,6 +294,45 @@ test("a window that matched its daemon asks again when told to, and shows the ba
   view.rerender(gate(1))
   await waitFor(() => expect(daemon.asked.length).toBe(2))
   await act(async () => clock.advance(BUILDS_EVERY_MS * 2))
-  expect((await view.findByRole("alert")).textContent).toBe("This app runs Tend 0.1.1+aaaaaaaaaaaa; the daemon it reached runs 0.1.2+bbbbbbbbbbbb. Update this app, then open it again.")
+  expect(within(await view.findByRole("alert")).getByText(OLDER_WORDS)).toBeTruthy()
   expect(view.queryByText("the garden")).toBeNull()
+})
+
+const shownDiffering = async (window: string, daemon: string, restart: () => Promise<void>) => {
+  const clock = manualClock(0)
+  const builds = answering([{ kind: "differ", window, daemon }])
+  const view = render(
+    <BuildsGate builds={builds.builds} restart={restart} clock={clock} again={0}>
+      <p>the garden</p>
+    </BuildsGate>,
+  )
+  await waitFor(() => expect(builds.asked.length).toBe(1))
+  await act(async () => clock.advance(BUILDS_EVERY_MS * 2))
+  return { view, alert: await view.findByRole("alert") }
+}
+
+test("a window older than its daemon says so with one Restart press, glyph and word, that restarts the window onto the installed build", async () => {
+  const restarts: string[] = []
+  const { view, alert } = await shownDiffering("0.1.1+aaaaaaaaaaaa", "0.1.2+bbbbbbbbbbbb", async () => void restarts.push("restart"))
+  const press = within(alert).getByRole("button", { name: "Restart" })
+  expect([within(alert).getByText(OLDER_WORDS).textContent, within(alert).getAllByRole("button").length, press.querySelector("svg") === null, view.queryByText("the garden")]).toEqual([OLDER_WORDS, 1, false, null])
+  await act(async () => void fireEvent.click(press))
+  expect(restarts).toEqual(["restart"])
+})
+
+test("a window newer than its daemon, or of another build of the same version, offers no restart", async () => {
+  const newer = await shownDiffering("0.1.2+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb", STAYS)
+  expect(within(newer.alert).queryByRole("button")).toBeNull()
+  cleanup()
+  const same = await shownDiffering("0.1.1+aaaaaaaaaaaa", "0.1.1+bbbbbbbbbbbb", STAYS)
+  expect(within(same.alert).queryByRole("button")).toBeNull()
+})
+
+test("a restart the shell refuses is said beside the sentence, and the press stays", async () => {
+  const { alert } = await shownDiffering("0.1.1+aaaaaaaaaaaa", "0.1.2+bbbbbbbbbbbb", async () => {
+    throw new Error("the command native_restart is not allowed")
+  })
+  await act(async () => void fireEvent.click(within(alert).getByRole("button", { name: "Restart" })))
+  await waitFor(() => expect(within(alert).getByText(`${OLDER_WORDS} The window could not restart: the command native_restart is not allowed.`)).toBeTruthy())
+  expect(within(alert).getByRole("button", { name: "Restart" })).toBeTruthy()
 })

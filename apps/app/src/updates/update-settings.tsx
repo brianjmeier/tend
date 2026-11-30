@@ -4,7 +4,7 @@ import type { Clock } from "../../../../packages/world/src/index"
 import { StandingBanner } from "../kit/banner"
 import { Icon } from "../kit/icons"
 import { EmptyState, pressClass } from "../kit/primitives"
-import { buildsWords, keptLineOf, progressOf, updateLineOf, type Builds, type UpdateLine, type UpdatePress, type UpdateSnapshot, type UpdatesPort } from "./updates"
+import { buildsShown, keptLineOf, progressOf, updateLineOf, type Builds, type UpdateLine, type UpdatePress, type UpdateSnapshot, type UpdatesPort } from "./updates"
 import { useBuildStanding } from "./use-build-standing"
 import { useUpdateSnapshot } from "./use-update-snapshot"
 
@@ -93,13 +93,13 @@ export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
   )
 }
 
-export function BuildsGate({ builds, clock, again, children }: { readonly builds: () => Promise<Builds>; readonly clock: Clock; readonly again: number; readonly children: ReactNode }) {
+export function BuildsGate({ builds, restart, clock, again, children }: { readonly builds: () => Promise<Builds>; readonly restart: () => Promise<void>; readonly clock: Clock; readonly again: number; readonly children: ReactNode }) {
   const standing = useBuildStanding(builds, clock, again)
   if (standing.kind !== "differ") return children
   return (
     <div className="flex h-dvh flex-col bg-paper text-ink" data-app="" data-builds-differ="">
       <StandingBanner tone="lost" busy={false} title={null} press={null}>
-        {buildsWords(standing.window, standing.daemon)}
+        {buildsShown(standing.window, standing.daemon).words}
       </StandingBanner>
       <div className="flex flex-1 items-center justify-center">
         <EmptyState icon="sprout">The garden opens once this app and the daemon run the same build.</EmptyState>
