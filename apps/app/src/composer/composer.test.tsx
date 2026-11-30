@@ -163,11 +163,11 @@ describe("the composer box", () => {
     expect(unread.view.getByRole("button", { name: "Choose the program and model. Runs on an unknown program." }).textContent).toBe("")
   })
 
-  test("a long model name is cut with an ellipsis inside the press, which may shrink, so the row never wraps or pushes Send out; the tip carries it whole", async () => {
+  test("a long model name is cut with an ellipsis inside the press, which may shrink, and in a row too narrow for both the effort steps aside, so the row never wraps or pushes Send out; the tip carries both whole", async () => {
     const { view } = composing(false, chosen({ program: "work-pi", model: "lab/A Very Long Model Name That Goes On And On", effort: "high", kind: "pi" }))
     const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · A Very Long Model Name That Goes On And On · high." })
     const model = press.querySelector("[data-route-model]")!
-    expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), model.classList.contains("max-w-36"), press.querySelector("[data-route-effort]")!.classList.contains("flex-none")]).toEqual([false, true, true, true, true])
+    expect([press.classList.contains("flex-none"), press.classList.contains("min-w-0"), model.classList.contains("truncate"), model.classList.contains("max-w-36"), press.querySelector("[data-route-effort]")!.classList.contains("flex-none"), press.querySelector("[data-route-effort]")!.classList.contains("@max-[288px]/presses:hidden")]).toEqual([false, true, true, true, true, true])
     fireEvent.focus(press)
     expect((await view.findByRole("tooltip")).textContent).toBe("Choose the program and model. Runs on work-pi · A Very Long Model Name That Goes On And On · high.")
   })

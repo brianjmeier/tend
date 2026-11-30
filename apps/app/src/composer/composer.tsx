@@ -238,7 +238,7 @@ function RoutePress({ route, open, onPress }: { readonly route: RouteShown; read
           </span>
         )}
         {drawn === null || drawn.effort === null ? null : (
-          <span data-route-effort="" className="flex-none text-muted">
+          <span data-route-effort="" className="flex-none text-muted @max-[288px]/presses:hidden">
             {drawn.effort}
           </span>
         )}
@@ -374,7 +374,7 @@ export function Composer({ placeholder, draft, onDraft, working, route, onRoute,
           }}
           className="block max-h-[40vh] w-full resize-none border-0 bg-transparent px-3 pb-[2px] pt-[10px] font-sans text-prose leading-[1.4] text-ink outline-none field-sizing-content placeholder:text-faint"
         />
-        <div className="flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
+        <div className="@container/presses flex items-center gap-[2px] px-[6px] pb-[6px] pt-1">
           {onAttach === null ? null : <GlyphPress glyph="paperclip" words={ATTACH} look="quiet" disabled={false} onPress={onAttach} />}
           {onRoute === null ? null : <RoutePress route={route} open={picker !== null} onPress={onRoute} />}
           <span className="flex-1" />
