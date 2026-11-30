@@ -5046,6 +5046,55 @@ export default defineToolkit({
     expect(roots).toEqual([["local"], ["devbox"]])
     expect(reported.map((one) => one.split(" listed ")[0]).sort()).toEqual(["devbox", "local"])
   })
+
+  const movedTo = async (daemon: Daemon, machine: string): Promise<Answer> => decoded(answerCodec, (await rpc(daemon, "tendies.moveHome", daemon.app, { machine })).body)
+
+  const homePartsOf = (parts: readonly string[], root: TendyId, ask: string): readonly string[] => parts.filter((part) => part.split("/").includes(root) || part === "settings/home" || part === `asks/${ask}`).sort()
+
+  const homeSettingsOf = async (daemon: Daemon): Promise<readonly (readonly [string, Json])[]> => (await rpcAnswer(daemon, "settings.list", daemon.app, {})).filter((one) => one.chosen).map((one) => [one.setting.id, one.setting.value] as const)
+
+  const rootsOn = async (daemon: Daemon): Promise<readonly (readonly [TendyId, string])[]> => (await linesOf(daemon)).filter((one) => one.parent === null).map((one) => [one.id, one.machine] as const)
+
+  const homeIdle = (daemon: Daemon, root: TendyId): Promise<readonly TendyLine[]> => until(() => linesOf(daemon), (lines) => ["idle", "waitingOnYou"].includes(lines.find((one) => one.id === root)?.state.kind ?? ""))
+
+  const personWords = (rows: readonly TranscriptRow[]): readonly string[] => rows.flatMap((row) => (row.kind === "person" ? [row.words] : []))
+
+  test("Home, with a garden on each machine, moves to devbox by the person's press and back: the same id with its settings whole, its board, its ask and its conversation's text arrive and leave the first machine, the gardens stay where they run under Home, each daemon lists one Home, and a word said to Home reaches it on devbox with the history", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    const rootToken = await rootSpoken(pair, root)
+    const near = await startOn(pair.home, root, "local", "yolo")
+    const far = await startOn(pair.home, root, "devbox", "yolo")
+    await rpc(pair.home, "boards.propose", pair.home.app, { board: { kind: "home" }, edit: { kind: "remove", region: "asks" } })
+    const ask = await raised(pair.home, rootToken)
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value: "on" })
+    await homeIdle(pair.home, root)
+    const before = { parts: homePartsOf(await partsOf(pair.home), root, ask), settings: await homeSettingsOf(pair.home), board: boardOn((await firstData(pair.home)).data, root), words: personWords(await rowsOf(pair.home, root)) }
+    const answer = await movedTo(pair.home, "devbox")
+    const roots = await leapedUntil(pair.clock, async () => [await rootsOn(pair.home), await rootsOn(pair.far())], (seen) => seen.every((one) => one.length === 1 && one[0]![1] === "devbox"))
+    const onDevbox = await dataUntil(pair.far(), (data) => data.asks.some((one) => one.id === ask))
+    const there = { parts: homePartsOf(await partsOf(pair.far()), root, ask), settings: await homeSettingsOf(pair.far()), board: boardOn(onDevbox, root), words: personWords(await rowsOf(pair.far(), root)) }
+    const left = { parts: homePartsOf(await partsOf(pair.home), root, ask), conversation: existsSync(join(pair.home.under, "conversations", root)) }
+    const nearReads = await leapedUntil(pair.clock, async () => listedOf((await rpc(pair.home, "tendies.settings", pair.home.app, { tendy: near })).body).find(([id]) => id === "automations"), (seen) => seen?.[1] === "on")
+    const tree = (await linesOf(pair.home)).filter((one) => one.id !== root).map((one) => [one.id, one.parent, one.machine]).sort()
+    const launched = pair.far().program.launches().length
+    const said = await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "hello Home, now on devbox", id: sayOf("hello Home, now on devbox"), goes: "now", files: [] })
+    await until(async () => pair.far().program.deliveries().map((one) => one.text).join("\n"), (texts) => texts.includes("hello Home, now on devbox"))
+    const heard = pair.far().program.deliveries().map((one) => one.text).join("\n")
+    await homeIdle(pair.far(), root)
+    const back = await movedTo(pair.home, "local")
+    const rootsBack = await leapedUntil(pair.clock, async () => [await rootsOn(pair.home), await rootsOn(pair.far())], (seen) => seen.every((one) => one.length === 1 && one[0]![1] === "local"))
+    const home = { parts: homePartsOf(await partsOf(pair.home), root, ask), settings: await homeSettingsOf(pair.home), farParts: homePartsOf(await partsOf(pair.far()), root, ask), words: personWords(await rowsOf(pair.home, root)) }
+    await pair.stop()
+    expect([answer.kind, roots]).toEqual(["done", [[[root, "devbox"]], [[root, "devbox"]]]])
+    expect(there).toEqual({ ...before, parts: before.parts })
+    expect(left).toEqual({ parts: [], conversation: false })
+    expect([nearReads, tree]).toEqual([["automations", "on", false], [[near, root, "local"], [far, root, "devbox"]].sort()])
+    expect([kindOfBody(said.body), pair.far().program.launches().length > launched, heard.includes("hello Home, from devbox")]).toEqual(["done", true, true])
+    expect([back.kind, rootsBack]).toEqual(["done", [[[root, "local"]], [[root, "local"]]]])
+    expect(home).toEqual({ parts: before.parts, settings: before.settings, farParts: [], words: [...before.words, "hello Home, now on devbox"] })
+    expect(pair.reports).toEqual([])
+  })
 })
 
 const KEEPER = `import { defineRole } from "tend"
