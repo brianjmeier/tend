@@ -728,23 +728,23 @@ describe("the conversation region", () => {
   test("the route press names the program, model and effort the Tendy runs on, read from its hosting each time the data moves", async () => {
     const hosted: { current: TendyHosting } = { current: HOSTING }
     const { client, show } = talking({ "tendies.hosting": () => answered(hosted.current) }, REED, fixture(), [])
-    expect(await body().findByRole("button", { name: "Runs on: claude-code · Claude Opus 5 · high" })).toBeDefined()
+    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on claude-code · Claude Opus 5 · high." })).toBeDefined()
     expect(client.calls.filter((call) => call.name === "tendies.hosting").map((call) => call.input)).toContainEqual({ tendy: REED })
     hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), model: "moonshot/Kimi K3", effort: null } }
     show(fixture())
-    expect(await body().findByRole("button", { name: "Runs on: work-pi · Kimi K3" })).toBeDefined()
+    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on work-pi · Kimi K3." })).toBeDefined()
     hosted.current = { ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), model: null, effort: null } }
     show(fixture())
-    expect(await body().findByRole("button", { name: "Runs on: claude-code · the program's own choice" })).toBeDefined()
+    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on claude-code · the program's own choice." })).toBeDefined()
     hosted.current = { ...HOSTING, runsOn: null }
     show(fixture())
-    expect(await body().findByRole("button", { name: "Runs on: Choose a program" })).toBeDefined()
+    expect(await body().findByRole("button", { name: "Choose the program and model." })).toBeDefined()
   })
 
   test("a hosting that was never read says under the press that the program could not be read, and why, and says nothing else", async () => {
     const { notices } = talking({ "tendies.hosting": () => failed(410, "gone", "Thistle has ended") }, REED, fixture(), [])
-    const press = await body().findByRole("button", { name: "Runs on: Unknown program" })
-    expect([press.getAttribute("aria-label"), press.getAttribute("title")]).toEqual(["Runs on: Unknown program", null])
+    const press = await body().findByRole("button", { name: "Choose the program and model. Runs on an unknown program." })
+    expect([press.getAttribute("aria-label"), press.getAttribute("title")]).toEqual(["Choose the program and model. Runs on an unknown program.", null])
     expect(document.querySelector("[data-route-unread]")?.textContent).toBe("The program could not be read: Thistle has ended.")
     expect(body().queryByRole("alert")).toBeNull()
     expect(notices).toEqual([])
@@ -752,20 +752,20 @@ describe("the conversation region", () => {
 
   test("while the first read of the hosting has not answered, the route press says it is reading, not Choose a program", async () => {
     talkingThrough({}, (call) => (name, input) => (name === "tendies.hosting" ? new Promise(() => {}) : call(name, input)), REED, fixture(), [], [], NOWHERE)
-    const press = await body().findByRole("button", { name: "Runs on: Reading the program…" })
-    expect(press.getAttribute("aria-label")).toBe("Runs on: Reading the program…")
-    expect(body().queryByRole("button", { name: "Runs on: Choose a program" })).toBeNull()
+    const press = await body().findByRole("button", { name: "Choose the program and model. Reading the program…" })
+    expect(press.getAttribute("aria-label")).toBe("Choose the program and model. Reading the program…")
+    expect(body().queryByRole("button", { name: "Choose the program and model." })).toBeNull()
   })
 
   test("a read that fails after a good one keeps the program it read and says under the press that it was not read again, and why", async () => {
     const reading: { current: "answers" | "unreachable" } = { current: "answers" }
     const { show } = talking({ "tendies.hosting": () => (reading.current === "answers" ? answered({ ...HOSTING, runsOn: { program: ProgramName.spelled("pi-stand-in"), model: null, effort: null } }) : failed(503, "unreachable", "nothing answers at the daemon's address")) }, REED, fixture(), [])
-    const press = await body().findByRole("button", { name: "Runs on: pi-stand-in · the program's own choice" })
+    const press = await body().findByRole("button", { name: "Choose the program and model. Runs on pi-stand-in · the program's own choice." })
     expect(press.getAttribute("title")).toBeNull()
     reading.current = "unreachable"
     show(fixture())
     await waitFor(() => expect(document.querySelector("[data-route-unread]")?.textContent).toBe("The program was not read again: nothing answers at the daemon's address."))
-    expect([press.getAttribute("aria-label"), press.getAttribute("title")]).toEqual(["Runs on: pi-stand-in · the program's own choice", null])
+    expect([press.getAttribute("aria-label"), press.getAttribute("title")]).toEqual(["Choose the program and model. Runs on pi-stand-in · the program's own choice.", null])
   })
 
   test("two reads that answer out of order leave the press on the newer one", async () => {
@@ -783,9 +783,9 @@ describe("the conversation region", () => {
     show(fixture())
     await waitFor(() => expect(answers.length).toBe(2))
     await act(async () => answers[1]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("work-pi"), model: "moonshot/Kimi K3", effort: null } }))
-    expect(await body().findByRole("button", { name: "Runs on: work-pi · Kimi K3" })).toBeDefined()
+    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on work-pi · Kimi K3." })).toBeDefined()
     await act(async () => answers[0]!({ ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), model: null, effort: null } }))
-    expect(body().getByRole("button", { name: "Runs on: work-pi · Kimi K3" })).toBeDefined()
+    expect(body().getByRole("button", { name: "Choose the program and model. Runs on work-pi · Kimi K3." })).toBeDefined()
   })
 
   const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
@@ -809,7 +809,7 @@ describe("the conversation region", () => {
   })
 
   const picker = async () => {
-    fireEvent.click(await body().findByRole("button", { name: /^Runs on:/ }))
+    fireEvent.click(await body().findByRole("button", { name: /^Choose the program and model\./ }))
     return within(await body().findByRole("dialog", { name: "What Thistle runs on" }))
   }
 
@@ -821,7 +821,7 @@ describe("the conversation region", () => {
     expect((await open.findByRole("option", { name: "Follow the garden's fallbacks" })).getAttribute("data-chosen")).toBe("")
     fireEvent.click(open.getByRole("option", { name: "Opus X" }))
     fireEvent.click(open.getByRole("option", { name: "low" }))
-    expect(await body().findByRole("button", { name: "Runs on: claude-code · opus-x · low" })).toBeDefined()
+    expect(await body().findByRole("button", { name: "Choose the program and model. Runs on claude-code · opus-x · low." })).toBeDefined()
     expect(body().queryByRole("dialog", { name: "What Thistle runs on" })).toBeNull()
     expect(client.calls.filter((call) => call.name === "tendies.pin").map((call) => call.input)).toEqual([{ tendy: REED, on: { kind: "route", route: { program: "claude-code", credential: { kind: "own" }, model: "opus-x", effort: "low" } } }])
   })
@@ -838,7 +838,7 @@ describe("the conversation region", () => {
 
   test("while the Tendy works the picker says a model change applies to the next turn; resting it does not", async () => {
     talking({ ...pinning({ current: HOSTING }) }, MOSS, fixture(), [])
-    fireEvent.click(await body().findByRole("button", { name: /^Runs on:/ }))
+    fireEvent.click(await body().findByRole("button", { name: /^Choose the program and model\./ }))
     const dialog = await body().findByRole("dialog", { name: /runs on$/ })
     expect(await within(dialog).findByText(/Model changes apply to the next turn\.$/)).toBeDefined()
     cleanup()
@@ -868,7 +868,7 @@ describe("the conversation region", () => {
     const alert = await body().findByRole("alert")
     expect([alert.textContent, alert.getAttribute("data-route-refusal"), notices]).toEqual(["us-only is not a ladder of this role", "", []])
     expect(callsOf(client.calls, "tendies.hosting")).toBe(hostingReads)
-    expect(body().getByRole("button", { name: "Runs on: claude-code · Claude Opus 5 · high" })).toBeDefined()
+    expect(body().getByRole("button", { name: "Choose the program and model. Runs on claude-code · Claude Opus 5 · high." })).toBeDefined()
   })
 
   test("a pin that waits for a link informs on the strip with what waits, not as an error", async () => {
@@ -1110,14 +1110,14 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
 
   test("/effort opens the picker on the levels of the model in use with its level under the cursor; with none described it is refused in the old words", async () => {
     talking({ ...hostingScript(ON_OPUS), "tendies.picks": () => answered(PICKS) }, REED, fixture(), [])
-    await waitFor(() => expect(body().getByRole("button", { name: "Runs on: claude-code · opus-x · high" })).toBeDefined())
+    await waitFor(() => expect(body().getByRole("button", { name: "Choose the program and model. Runs on claude-code · opus-x · high." })).toBeDefined())
     await sentAs("/effort")
     const dialog = within(await body().findByRole("dialog", { name: "What Thistle runs on" }))
     expect(dialog.getAllByRole("option", { selected: true }).map((one) => one.textContent)).toEqual(["high"])
     expect(within(dialog.getByRole("group", { name: "Effort of Opus X" })).getAllByRole("option").map((one) => one.textContent)).toEqual(["the model's own", "low", "high"])
     cleanup()
     const plain = talking({ ...hostingScript({ ...HOSTING, runsOn: { program: ProgramName.spelled("claude-code"), model: "plain-x", effort: null } }), "tendies.picks": () => answered(PICKS) }, REED, fixture(), [])
-    await waitFor(() => expect(body().getByRole("button", { name: "Runs on: claude-code · plain-x" })).toBeDefined())
+    await waitFor(() => expect(body().getByRole("button", { name: "Choose the program and model. Runs on claude-code · plain-x." })).toBeDefined())
     const field = await sentAs("/effort")
     await waitFor(() => expect(plain.notices).toEqual([{ words: "The program has not described its effort yet.", tone: "error" }]))
     expect([field.value, body().queryByRole("dialog", { name: "What Thistle runs on" })]).toEqual(["", null])
@@ -1552,7 +1552,7 @@ describe("the conversation draws each program's mark from the kinds its hosting 
 
   test("the route press draws the mark of the kind the hosting lists for its program, before the program's name, and is still read by it; opening the conversation asks for no picks", async () => {
     const { client } = talking(hostingScript(ON_PI), REED, fixture(), [])
-    const press = await body().findByRole("button", { name: /^Runs on: work-pi/ })
+    const press = await body().findByRole("button", { name: /^Choose the program and model\. Runs on work-pi/ })
     await waitFor(() => expect(markBeside(press)).toBe(markOf("pi")))
     expect(client.calls.filter((call) => call.name === "tendies.picks")).toEqual([])
   })

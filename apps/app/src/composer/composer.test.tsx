@@ -91,9 +91,9 @@ describe("the composer box", () => {
 
   test("what it runs on says its program and model whole in the kit's tooltip and its name", async () => {
     const { view } = composing(false, chosen({ program: "pi-stand-in", model: "plain", effort: null, kind: "pi" }))
-    const press = view.getByRole("button", { name: "Runs on: pi-stand-in · plain" })
+    const press = view.getByRole("button", { name: "Choose the program and model. Runs on pi-stand-in · plain." })
     fireEvent.focus(press)
-    expect([(await view.findByRole("tooltip")).textContent, press.hasAttribute("title")]).toEqual(["Runs on: pi-stand-in · plain", false])
+    expect([(await view.findByRole("tooltip")).textContent, press.hasAttribute("title")]).toEqual(["Choose the program and model. Runs on pi-stand-in · plain.", false])
   })
 
   test("what it runs on is the program's mark alone, whether its row has room for its words or not", () => {
@@ -107,7 +107,7 @@ describe("the composer box", () => {
         </TimersContext.Provider>
       </ScrollContext.Provider>,
     )
-    const press = () => view.getByRole("button", { name: "Runs on: pi-stand-in · plain" })
+    const press = () => view.getByRole("button", { name: "Choose the program and model. Runs on pi-stand-in · plain." })
     const narrow = [press().textContent, press().querySelector("svg") !== null]
     room.spare = 1000
     act(() => scroll.resize())
@@ -125,7 +125,7 @@ describe("the composer box", () => {
     const { view } = composing(false)
     const row = view.container.querySelector("[data-composer] textarea + div")!
     const presses = [...row.querySelectorAll("button")]
-    expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Runs on: Choose a program", "Tend: go to what waits on you (T)", "Start a Tendy (C)", "Send (↵)"])
+    expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Choose the program and model.", "Tend: go to what waits on you (T)", "Start a Tendy (C)", "Send (↵)"])
     expect(presses.every((button) => button.querySelector("svg") !== null)).toBe(true)
     expect(presses.map((button) => button.textContent)).toEqual(["", "", "", "", ""])
     expect(presses.filter((button) => button.className.includes("bg-ink")).map((button) => button.getAttribute("aria-label"))).toEqual(["Send (↵)"])
@@ -147,24 +147,24 @@ describe("the composer box", () => {
 
   test("the route press names the program, the short model and the effort; with no route it asks for a program, and a route with no model names the program's own choice", () => {
     const { view } = composing(false, chosen({ program: "work-pi", model: "litellm/anthropic/us/Claude Opus 5 us-east-1 (bedrock)", effort: "high", kind: "pi" }))
-    const press = view.getByRole("button", { name: "Runs on: work-pi · Claude Opus 5 · high" })
+    const press = view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · Claude Opus 5 · high." })
     expect([press.textContent, press.getAttribute("title"), press.querySelector("svg") !== null]).toEqual(["", null, true])
     cleanup()
     const bare = composing(false)
-    expect(bare.view.getByRole("button", { name: "Runs on: Choose a program" }).textContent).toBe("")
+    expect(bare.view.getByRole("button", { name: "Choose the program and model." }).textContent).toBe("")
     cleanup()
     const own = composing(false, chosen({ program: "work-pi", model: null, effort: null, kind: "pi" }))
-    expect(own.view.getByRole("button", { name: "Runs on: work-pi · the program's own choice" }).textContent).toBe("")
+    expect(own.view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the program's own choice." }).textContent).toBe("")
   })
 
   test("a program not read again keeps its press and says why in a line under it; one never read says why there too; neither says it again in a hover title", () => {
     const stale = composing(false, { kind: "stale", route: { program: "work-pi", model: null, effort: null, kind: "pi" }, why: "nothing answers at the daemon's address" })
-    const press = stale.view.getByRole("button", { name: "Runs on: work-pi · the program's own choice" })
+    const press = stale.view.getByRole("button", { name: "Choose the program and model. Runs on work-pi · the program's own choice." })
     expect(press.getAttribute("title")).toBeNull()
     expect(stale.view.container.querySelector("[data-route-unread]")?.textContent).toBe("The program was not read again: nothing answers at the daemon's address.")
     cleanup()
     const unread = composing(false, { kind: "unread", why: "Thistle has ended." })
-    const bare = unread.view.getByRole("button", { name: "Runs on: Unknown program" })
+    const bare = unread.view.getByRole("button", { name: "Choose the program and model. Runs on an unknown program." })
     expect([bare.textContent, bare.getAttribute("title")]).toEqual(["", null])
     expect(unread.view.container.querySelector("[data-route-unread]")?.textContent).toBe("The program could not be read: Thistle has ended.")
     cleanup()
@@ -174,15 +174,15 @@ describe("the composer box", () => {
 
   test("the route press draws the mark of the kind it is handed before the program's name, and the plain glyph when the kind is not known", () => {
     const marked = composing(false, chosen({ program: "work-pi", model: null, effort: null, kind: "pi" }))
-    expect(markBeside(marked.view.getByRole("button", { name: /^Runs on: work-pi/ }))).toBe(markOf("pi"))
+    expect(markBeside(marked.view.getByRole("button", { name: /^Choose the program and model\. Runs on work-pi/ }))).toBe(markOf("pi"))
     cleanup()
     const unknown = composing(false, chosen({ program: "gone", model: null, effort: null, kind: null }))
-    expect(markBeside(unknown.view.getByRole("button", { name: /^Runs on: gone/ }))).toBe(PLAIN)
+    expect(markBeside(unknown.view.getByRole("button", { name: /^Choose the program and model\. Runs on gone/ }))).toBe(PLAIN)
   })
 
   test("what it runs on is a finger's height on touch", () => {
     const { view } = composing(false, chosen({ program: "stand-in", model: null, effort: null, kind: "claude-code" }))
-    const press = view.getByRole("button", { name: "Runs on: stand-in · the program's own choice" })
+    const press = view.getByRole("button", { name: "Choose the program and model. Runs on stand-in · the program's own choice." })
     expect([press.classList.contains("h-6"), press.classList.contains("min-h-6"), press.classList.contains("touch:min-h-11")]).toEqual([false, true, true])
   })
 

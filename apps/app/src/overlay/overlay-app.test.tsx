@@ -135,7 +135,7 @@ describe("Home's Tendy over your other windows", () => {
     const { asked, told } = mounted(fixture())
     await sprite()
     told({ kind: "open", left: false, up: false })
-    fireEvent.click(await body().findByRole("button", { name: /^Runs on:/ }))
+    fireEvent.click(await body().findByRole("button", { name: /^Choose the program and model\./ }))
     const picker = await body().findByRole("dialog", { name: "What Juniper runs on" })
     fireEvent.keyDown(picker, { key: "Escape", code: "Escape" })
     await waitFor(() => expect(body().queryByRole("dialog", { name: "What Juniper runs on" })).toBeNull())
