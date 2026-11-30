@@ -192,7 +192,7 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a Tendy's hosting names the route it runs on, null when it never launched; a route's model is null when the program chooses its own", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
-    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, programs: [{ name: "claude-code", kind: "claude-code" }], facts: [], limit: null, can: { steer: false, compact: true }, commands: [], widgets: [], interrupted: false }
+    const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, programs: [{ name: "claude-code", kind: "claude-code", shown: "Claude Code" }], facts: [], limit: null, can: { steer: false, compact: true }, commands: [], widgets: [], interrupted: false }
     expect(decodes(decodeWith(hosting, { ...facts, runsOn: { program: "claude-code", model: "opus", effort: "high" } }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, runsOn: { program: "claude-code", model: null, effort: null } }))).toBe(true)
     expect(decodes(decodeWith(hosting, { ...facts, runsOn: null, programs: [] }))).toBe(true)
@@ -203,7 +203,7 @@ describe("the procedures the acceptance run drives", () => {
   test("a Tendy's hosting lists the garden's programs, each by its name and its kind, and is refused without them", () => {
     const hosting = PROCEDURES["tendies.hosting"].answer
     const facts = { displayName: "builder 1", alive: true, role: "builder", pinned: null, ladders: [], worktree: false, runsOn: null, facts: [], limit: null, can: { steer: false, compact: true }, commands: [], widgets: [], interrupted: false }
-    expect(decodes(decodeWith(hosting, { ...facts, programs: [{ name: "claude", kind: "claude-code" }, { name: "work-pi", kind: "pi" }] }))).toBe(true)
+    expect(decodes(decodeWith(hosting, { ...facts, programs: [{ name: "claude", kind: "claude-code", shown: "Claude Code" }, { name: "work-pi", kind: "pi", shown: "Pi" }] }))).toBe(true)
     expect(decodes(decodeWith(hosting, facts))).toBe(false)
     expect(decodes(decodeWith(hosting, { ...facts, programs: [{ name: "claude" }] }))).toBe(false)
     expect(decodes(decodeWith(hosting, { ...facts, programKind: "claude-code" }))).toBe(false)

@@ -659,7 +659,8 @@
     "programs": [
       {
         "name": "pi",
-        "kind": "pi"
+        "kind": "pi",
+        "shown": "Pi"
       }
     ],
     "facts": [
@@ -727,6 +728,7 @@
       {
         "name": "pi",
         "kind": "pi",
+        "shown": "Pi",
         "on": true,
         "models": {
           "listed": {
@@ -765,6 +767,7 @@
       {
         "name": "claude-code",
         "kind": "claude-code",
+        "shown": "Claude Code",
         "on": false,
         "models": null,
         "accounts": []
@@ -1315,6 +1318,7 @@
     {
       "program": "claude-code",
       "adapter": "claude-code",
+      "shown": "Claude Code",
       "takes": "home",
       "accounts": [
         {
@@ -1326,6 +1330,7 @@
           "name": "work",
           "home": "/tend/homes/claude-code/work",
           "state": "signedOut",
+          "signIn": null,
           "spent": {
             "window": "signed_out",
             "until": null,
@@ -1337,6 +1342,7 @@
     {
       "program": "pi",
       "adapter": "pi",
+      "shown": "Pi",
       "takes": "tag",
       "accounts": [
         {
@@ -1361,6 +1367,7 @@
     {
       "program": "opencode",
       "adapter": "opencode",
+      "shown": "OpenCode",
       "takes": "none",
       "accounts": [
         {

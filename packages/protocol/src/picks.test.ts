@@ -45,7 +45,7 @@ describe("a start may name its route", () => {
 
 describe("what the app is told about a Tendy's route", () => {
   const hosting = PROCEDURES["tendies.hosting"].answer
-  const facts = { displayName: "builder 1", alive: true, role: "builder", ladders: ["agents"], worktree: false, programs: [{ name: "pi", kind: "pi" }], facts: [], limit: null, can: { steer: true, compact: true }, commands: [], widgets: [], interrupted: false }
+  const facts = { displayName: "builder 1", alive: true, role: "builder", ladders: ["agents"], worktree: false, programs: [{ name: "pi", kind: "pi", shown: "Pi" }], facts: [], limit: null, can: { steer: true, compact: true }, commands: [], widgets: [], interrupted: false }
 
   test("its route names the program it runs on, and its pin is a ladder, a picked route or none", () => {
     const runsOn = { program: "pi", model: "sonnet", effort: null }
@@ -92,19 +92,19 @@ describe("what may be picked is one read for a Tendy and for a start", () => {
   test("it answers each entry with its name, kind, on or off, its kept models or null when never asked, and the accounts it has on the machine that answers, and the ladders the role may take", () => {
     const answer = {
       entries: [
-        { name: "pi", kind: "pi", on: true, models: { listed: { models: [offer], at: AT }, failed: null }, accounts: [{ kind: "tag", name: "team" }] },
-        { name: "claude-code", kind: "claude-code", on: false, models: { listed: null, failed: { why: "signed out", at: AT } }, accounts: [{ kind: "home", name: "work" }] },
-        { name: "spare", kind: "pi", on: true, models: null, accounts: [] },
+        { name: "pi", kind: "pi", shown: "Pi", on: true, models: { listed: { models: [offer], at: AT }, failed: null }, accounts: [{ kind: "tag", name: "team" }] },
+        { name: "claude-code", kind: "claude-code", shown: "Claude Code", on: false, models: { listed: null, failed: { why: "signed out", at: AT } }, accounts: [{ kind: "home", name: "work" }] },
+        { name: "spare", kind: "pi", shown: "Pi", on: true, models: null, accounts: [] },
       ],
       ladders: ["agents"],
     }
     expect(decodeWith(picks.answer, answer)).toEqual({ kind: "decoded", value: answer as never })
-    expect(kindOf(decodeWith(picks.answer, { ...answer, entries: [{ name: "pi", kind: "pi", on: true }] }))).toBe("refused")
+    expect(kindOf(decodeWith(picks.answer, { ...answer, entries: [{ name: "pi", kind: "pi", shown: "Pi", on: true }] }))).toBe("refused")
   })
 
   test("a model offered says its route, price, context, most it writes, reasoning and images, each null when its program does not say; one left out or a price below nothing is refused", () => {
     const unsaid = { ...offer, route: null, price: null, context: null, output: null, reasoning: null, images: null }
-    const withModel = (model: object) => ({ entries: [{ name: "pi", kind: "pi", on: true, models: { listed: { models: [model], at: AT }, failed: null }, accounts: [] }], ladders: [] })
+    const withModel = (model: object) => ({ entries: [{ name: "pi", kind: "pi", shown: "Pi", on: true, models: { listed: { models: [model], at: AT }, failed: null }, accounts: [] }], ladders: [] })
     const { images: _images, ...without } = offer
     expect([offer, unsaid, without, { ...offer, price: { input: -1, output: 2 } }].map((model) => kindOf(decodeWith(picks.answer, withModel(model))))).toEqual(["decoded", "decoded", "refused", "refused"])
   })
