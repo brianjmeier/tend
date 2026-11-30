@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { CardId, ModelId, ProgramName, RoleId, TendyId } from "../../../../packages/protocol/src/index"
+import { chosenEntry, entriesIn } from "../../../../packages/programs/src/entries"
 import { CredentialName, WindowName, type Credential, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
+import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { accountOf, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
 import { ANYTHING, crossingOfAccounts, decide as decideOn, fenceRefuses, LadderName, malformed, onMachine, orderOf, pairOf, REST, servingOf as servingOfPairs, walkOf as walkOfPair, type AccountCard, type Decision, type Fence, type Ladder, type Pair, type Standing, type Walk } from "./routing"
 
@@ -451,6 +453,22 @@ describe("one map across two machines", () => {
       expect(decide({ route: routeOf("m"), ...moved }, { kind: "idle" }, walked, ledger())).toEqual({ kind: "stay" })
     })
   }
+
+  test("on the box, when the map's start runs on the mac and its program is turned off there, the walk still starts on the box's first card, goes back along the box's chain, and the line from the mac's card is not followed", () => {
+    const machineOf = (name: string): MachineId => parseMachineId(name) as MachineId
+    const entries = entriesIn([
+      { name: mac, kind: "claude-code", machine: "mac", executable: "/opt/claude", on: false },
+      { name: box, kind: "claude-code", machine: "box", executable: "/opt/claude", on: true },
+      { name: piBox, kind: "pi", machine: "box", executable: "/opt/pi", on: true },
+    ])
+    const runsOnBox = (card: AccountCard): boolean => chosenEntry(entries, { machine: machineOf("box"), words: (one) => one }, card.program).kind !== "elsewhere"
+    const walked = machineWalk(mapWith([{ from: id("b2"), on: "any-refusal", to: id("b3") }, { from: id("m"), on: "any-refusal", to: id("b2") }, { from: id("b1"), on: "any-refusal", to: id("m") }]), runsOnBox)
+    expect(walked.accounts.start).toEqual(id("b1"))
+    expect(orderOf(walked, null)[0]).toEqual(routeOf("b1"))
+    expect(decide({ route: routeOf("b1"), ...moved, startedHere: true }, refused, walked, ledger(spentAt("b1")))).toEqual({ kind: "hold", until: noon })
+    const chained = machineWalk(mapWith([...chain, across]), runsOnBox)
+    expect(decide({ route: routeOf("b2"), ...moved }, { kind: "idle" }, chained, ledger())).toEqual({ kind: "move", to: routeOf("b1"), why: { kind: "freed" } })
+  })
 })
 
 describe("the model an account runs", () => {
