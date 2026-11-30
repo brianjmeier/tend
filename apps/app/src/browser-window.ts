@@ -74,18 +74,19 @@ export const browserScroll: Scroll = {
     if (scroller !== null) observer.observe(scroller)
     return () => observer.disconnect()
   },
-  glide: (element, from) => {
+  glide: (element, { from, to }) => {
     const style = getComputedStyle(element)
     const duration = millisecondsOf(style.getPropertyValue("--duration-glide"))
-    if (!(duration > 0)) return Promise.resolve()
+    if (!(duration > 0)) return Promise.resolve("ended")
     const now = new DOMMatrixReadOnly(style.transform === "none" ? undefined : style.transform)
     element.getAnimations().forEach((running) => running.cancel())
-    const moving = element.animate([{ transform: `translate(${from.x + now.m41}px, ${from.y + now.m42}px)` }, { transform: "none" }], { duration, easing: style.getPropertyValue("--ease-out").trim() })
+    const moving = element.animate([{ transform: `translate(${from.x + now.m41}px, ${from.y + now.m42}px)` }, { transform: `translate(${to.x}px, ${to.y}px)` }], { duration, easing: style.getPropertyValue("--ease-out").trim(), fill: "forwards" })
     return moving.finished.then(
-      () => undefined,
-      () => undefined,
+      () => "ended",
+      () => "cut",
     )
   },
+  still: (element) => element.getAnimations().forEach((running) => running.cancel()),
 }
 
 export const browserVisibility: Visibility = {

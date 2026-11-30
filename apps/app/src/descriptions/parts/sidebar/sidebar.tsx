@@ -42,7 +42,7 @@ const goes = (event: MouseEvent<HTMLElement>): boolean => {
 }
 
 export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
-  const { side: shown, gliding, turnSide, restSide } = useFrame()
+  const { side: shown, gliding, laid, turnSide, restSide } = useFrame()
   const unfold = useShellUnfold()
   const folded = useRef<HTMLDivElement | null>(null)
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -52,7 +52,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     folded.current?.querySelector("button")?.focus()
   }
   const press = (
-    <div ref={folded} data-side-folded="" className={cx("flex min-w-0 flex-wrap items-center gap-1.5", unfold === null && "flex-none p-2", FOLDED_AT[shown])}>
+    <div ref={folded} data-side-folded="" className={cx("flex min-w-0 flex-wrap items-center gap-1.5", unfold === null && "flex-none p-2", FOLDED_AT[laid])}>
       <PressButton look="ghost" glyph="tree" word={props.name} onPress={() => turnSide("press")} />
       {unfold === null ? null : <span className="flex">{held(props.children.filter(isJump))}</span>}
     </div>
@@ -63,7 +63,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
       {shown === "turned" ? <div data-side-dim="" aria-hidden="true" className="dims-in absolute inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block" onClick={() => restSide("press")} /> : null}
       <nav
         aria-label={props.name}
-        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in pr-2", "text-ink", gliding && shown === "turned" ? UNDER_THE_GLIDE : NAV_AT[shown])}
+        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in pr-2", "text-ink", gliding ? UNDER_THE_GLIDE : NAV_AT[shown])}
         onKeyDown={onKeyDown}
         onClick={(event) => {
           if (shown === "turned" && goes(event)) restSide("press")

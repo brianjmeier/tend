@@ -13,6 +13,7 @@ export type FrameState = {
   readonly side: Side
   readonly by: Turn
   readonly gliding: boolean
+  readonly laid: Side
   readonly turnSide: (by: Turn) => void
   readonly restSide: (by: Turn) => void
   readonly glides: (gliding: boolean) => void
@@ -46,6 +47,7 @@ export const useFrameState = (): FrameState => {
       side,
       by,
       gliding,
+      laid: gliding ? "turned" : side,
       turnSide: (how: Turn) => setTurned((was) => ({ side: turned(was.side), by: how })),
       restSide: (how: Turn) => setTurned({ side: "by width", by: how }),
       glides,
