@@ -4704,7 +4704,7 @@ export default defineToolkit({
 
   const parentsHeld = (data: Data): boolean => data.tendies.every((one) => one.parent === null || data.tendies.some((held) => held.id === one.parent))
 
-  test("after the listings settle, both sockets hand the app the same tree: the same Tendies with the same parent, machine, name and role, the same asks, drawn regions, pages and threads; one Tendy has no parent and every parent named is held, on both", async () => {
+  test("after the listings settle, both sockets hand the app the same tree: the same Tendies with the same parent, machine, name and role, the same asks, drawn regions, pages and threads; one Tendy has no parent and every parent named is held, on both; Home's Tendy is refused a page until a canvas region on its board is proposed and kept", async () => {
     const pair = await rootPair()
     const root = await homeOf(pair.home)
     const rootToken = await rootSpoken(pair, root)
@@ -4715,13 +4715,14 @@ export default defineToolkit({
     await raised(pair.home, nearToken)
     await paged(pair.far(), tendyToken(pair.far(), 0))
     await raised(pair.home, rootToken)
-    await paged(pair.home, rootToken)
+    const rootPaged = await paged(pair.home, rootToken)
     const comment: NewComment = { about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Which Friday?" }
     await rpc(pair.home, "comments.send", pair.home.app, { letter: { kind: "comments", to: near, comments: [comment] }, key: "draft-1" })
     const settled = (both: readonly Data[]): boolean => JSON.stringify(treeOf(both[0]!)) === JSON.stringify(treeOf(both[1]!)) && both[0]!.tendies.length === 3 && both[0]!.asks.length === 2 && both[0]!.pages.length === 2 && both[0]!.threads.length === 1
     const both = await leapedUntil(pair.clock, async () => [(await firstData(pair.home)).data, (await firstData(pair.far())).data] as const, settled)
     await pair.stop()
     const [atHome, onDevbox] = both
+    expect(rootPaged).toEqual(refused("invalid", `Tendy's board has no region for Tendy to fill, so "canvas" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and it can be filled once the person presses Keep on it, or "Lock layout" on the board`))
     expect(treeOf(onDevbox)).toEqual(treeOf(atHome))
     expect(atHome.tendies.map((one) => one.id).sort()).toEqual([root, near, far].sort())
     expect([atHome, onDevbox].map((data) => [data.tendies.filter((one) => one.parent === null).map((one) => one.id), parentsHeld(data)])).toEqual([[[root], true], [[root], true]])
@@ -8495,7 +8496,6 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     const { cut, resting } = await midTurn(first)
     await first.stop()
     const second = await daemonAt(under, home)
-    second.program.play([{ kind: "say", text: "carrying on" }])
     const rows = await until(() => rowsOf(second, cut), (seen) => continues(seen).length > 0)
     await until(() => stateOf(second, cut), (state) => state === "idle")
     const restingState = await stateOf(second, resting)
@@ -8537,7 +8537,6 @@ describe("a Tendy cut off mid-turn by a restart carries on", () => {
     await rm(`${under}/state`, { recursive: true, force: true })
     await cp(crash, `${under}/state`, { recursive: true })
     const second = await daemonAt(under, home)
-    second.program.play([{ kind: "say", text: "carrying on" }])
     const rows = await until(() => rowsOf(second, cut), (seen) => continues(seen).length > 0)
     const launched = launchedIn(second)
     await second.stop()
@@ -10470,7 +10469,6 @@ describe("the update hold on the real daemon (from apps/daemon/src/transport/dae
     const swapped = await first.swapped.then(() => "stopping")
     await first.stop()
     const second = await swappingAt(under, home)
-    second.program.play([{ kind: "say", text: "carrying on" }])
     const rows = await until(() => rowsOf(second, tendy), (seen) => seen.some((row) => row.kind === "mail" && row.words === "Continue the interrupted work."))
     await second.stop()
     expect([hold.status, byTendy.status, kindOfBody(unknown.body), whyOfBody(unknown.body), committed.body, stateWhileHeld, swapped]).toEqual([200, 401, "refused gone", "The update hold is no longer active.", { kind: "done", done: { committed: lease } }, "working", "stopping"])
