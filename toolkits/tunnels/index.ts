@@ -102,7 +102,7 @@ const list = async (tend: Tend): Promise<Answer> => {
   return done("tunnels", listed)
 }
 
-const NO_ROOT = "no Tendy is the root yet, so a tunnel has no machine to open on: tunnels open on the machine Home's Tendy runs on, the person's Mac"
+const NO_ROOT = "no Tendy is the root yet, so a tunnel has no machine to open on: tunnels open on the machine Home's Tendy runs on, the person's computer"
 
 const rootMachine = (tend: Tend): string | null => tend.roster().entries.find((entry) => entry.parent === null)?.machine ?? null
 
@@ -141,7 +141,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     tunnel: {
-      says: "Forwards the remote machine's port to http://localhost:<port> on the person's Mac and answers that address.",
+      says: "When the person should open a server you run on the remote machine, forward its port: it answers the http://localhost:<port> that works on the person's computer. Give them that address, never the machine's own.",
       input: portInput,
       onlyReads: false,
       call: async (tend, input) => portRefusal(input.port) ?? onRoot(tend, OPEN_HERE, { port: input.port, by: openerOf(tend) }),
@@ -159,19 +159,19 @@ export default defineToolkit({
       call: (tend) => onRoot(tend, LIST_HERE, {}),
     },
     openHere: {
-      says: "Opens the tunnel on this machine and keeps who opened it; tunnels.tunnel runs it on the person's Mac.",
+      says: "Opens the tunnel on this machine and keeps who opened it; tunnels.tunnel runs it on the person's computer.",
       input: { ...portInput, by: { type: "string", description: "The Tendy that opens it, or an empty string when the person does." } },
       onlyReads: false,
       call: async (tend, input) => portRefusal(input.port) ?? open(tend, input.port, input.by),
     },
     closeHere: {
-      says: "Stops the tunnel on a port on this machine; tunnels.closeTunnel runs it on the person's Mac.",
+      says: "Stops the tunnel on a port on this machine; tunnels.closeTunnel runs it on the person's computer.",
       input: portInput,
       onlyReads: false,
       call: async (tend, input) => portRefusal(input.port) ?? close(tend, input.port),
     },
     listHere: {
-      says: "Every tunnel up on this machine, with who opened it; tunnels.list runs it on the person's Mac.",
+      says: "Every tunnel up on this machine, with who opened it; tunnels.list runs it on the person's computer.",
       input: {},
       onlyReads: true,
       call: list,

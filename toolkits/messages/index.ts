@@ -116,13 +116,13 @@ export default defineToolkit({
   secrets: [],
   tools: {
     mail: {
-      says: "Wakes another Tendy with your words, shown to it as \"Mail from\" and your name. to is its name or id, as `garden.peers` lists it. Write to the Tendy that needs the words, never through its Gardener, and quote the person's words exactly, marked as theirs. Nothing comes back unless it mails you.",
+      says: "Wakes another Tendy with your words, shown to it as \"Mail from\" and your name. to is its name or id: `garden.peers` lists those beside and below you, and a Tendy above you goes by its name. Write to the Tendy that needs the words, never through its Gardener, and quote the person's words exactly, marked as theirs. Nothing comes back unless it mails you.",
       input: { to: "string", body: "string" },
       onlyReads: false,
       call: async (tend, input) => mail(tend, input.to, input.body),
     },
     ask: {
-      says: "Ask when only the person can answer, in one or two sentences. A choice you made without them is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option. An open ask is not repeated in chat. Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. A question whose words are shown takes the person's own words, which reach you as a line they typed. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page. When the question changes, revise it by its key instead of asking again.",
+      says: "Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option. An open ask is not repeated in chat. Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. A question whose words are shown takes the person's own words, which reach you as a line they typed. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page. When the question changes, revise it by its key instead of asking again.",
       input: asking,
       onlyReads: false,
       call: async (tend, input) => ask(tend, input),
