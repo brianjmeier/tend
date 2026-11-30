@@ -210,6 +210,10 @@ test("a press names its own chord, whatever the rows' order: Start a Tendy's pre
   expect(() => printedFor("start", "⌥")).toThrow()
 })
 
+test("a step names its own chord: Back says ⌘[ and Forward ⌘]", () => {
+  expect([printedFor({ kind: "history", delta: -1 }, "⌘"), printedFor({ kind: "history", delta: 1 }, "⌘")]).toEqual(["⌘[", "⌘]"])
+})
+
 describe("a chord printed ⌘ on each platform", () => {
   const FIELD_KEYS = ["n", "t", "b", "k", "w"]
   const ACTS: (ShellCommand | null)[] = [{ kind: "start", noGarden: "home" }, { kind: "new-tab" }, { kind: "sidebar" }, { kind: "palette" }, { kind: "close-tab" }]

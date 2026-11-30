@@ -10,7 +10,7 @@ import { EmptyState, FOCUS_RING, Press } from "../kit/primitives"
 import { PaneTab } from "../kit/tab"
 import { ListingKept, useListing, type Listing } from "../descriptions/listing"
 import { dropWords, washRectOf, type Washed } from "./drag-target"
-import { printedFor, printedForStep, type ShellCommand } from "./keys"
+import { printedFor, type ShellCommand } from "./keys"
 import { GlyphPress, withKey } from "../composer/glyph-press"
 import { PaneMoreContext, type PaneMore } from "./pane-more"
 import {
@@ -148,7 +148,7 @@ const STEPS: readonly StepWords[] = [
   { delta: 1, toward: "Forward to", none: "Nothing to go forward to", icon: "right" },
 ]
 
-const STEP_KEYS: Readonly<Record<-1 | 1, string>> = { [-1]: printedForStep(-1), 1: printedForStep(1) }
+const STEP_KEYS: Readonly<Record<-1 | 1, string>> = { [-1]: printedFor({ kind: "history", delta: -1 }, "⌘"), 1: printedFor({ kind: "history", delta: 1 }, "⌘") }
 
 export const KEYED_STEPS = (delta: -1 | 1): string | null => STEP_KEYS[delta]
 

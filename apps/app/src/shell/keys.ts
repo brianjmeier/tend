@@ -187,18 +187,16 @@ export const shellCommandOf = (platform: Platform, event: KeyFacts, where: Where
 
 export const heldBack = (platform: Platform, event: KeyFacts, where: Where): boolean => shortcutOf(platform, event)?.reach === "page-held" && !reaches("page-held", where)
 
-export const printedFor = (kind: ShellCommand["kind"], mods: Mods): string => {
-  const named = SHORTCUTS.filter((each) => each.keys.mods === mods && each.command(each.keys.keys[0]!).kind === kind)
-  if (named.length !== 1) throw new Error(`${named.length} keys answer ${kind} with ${mods}, and a press names exactly one`)
-  return named[0]!.keys.printed
+export type Answered = ShellCommand["kind"] | { readonly kind: "history"; readonly delta: -1 | 1 }
+
+const answers = (command: ShellCommand, answered: Answered): boolean => {
+  if (typeof answered === "string") return command.kind === answered
+  return command.kind === answered.kind && command.delta === answered.delta
 }
 
-export const printedForStep = (delta: -1 | 1): string => {
-  const named = SHORTCUTS.filter((each) => {
-    const command = each.command(each.keys.keys[0]!)
-    return command.kind === "history" && command.delta === delta
-  })
-  if (named.length !== 1) throw new Error(`${named.length} keys walk the trail by ${delta}, and an arrow names exactly one`)
+export const printedFor = (answered: Answered, mods: Mods): string => {
+  const named = SHORTCUTS.filter((each) => each.keys.mods === mods && answers(each.command(each.keys.keys[0]!), answered))
+  if (named.length !== 1) throw new Error(`${named.length} keys answer ${JSON.stringify(answered)} with ${mods}, and a press names exactly one`)
   return named[0]!.keys.printed
 }
 
