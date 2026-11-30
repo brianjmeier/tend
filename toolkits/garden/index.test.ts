@@ -76,13 +76,13 @@ describe("garden.about", () => {
     ])
   })
 
-  test("Home's Tendy is told the name it is kept under, and a Tendy it started is told it stands in Home, below Home's Tendy by that name", async () => {
+  test("Home's Tendy is told the name it is kept under and that it is the Tendy of Home, apart from its role, and a Tendy it started is told it stands in Home, below Home's Tendy by that name", async () => {
     const g = planted()
     const home = g.roster.roster().entries.find((entry) => entry.parent === null)!
     const builder = g.wear("builder")
     const linesOf = async (tend: Tend): Promise<readonly string[]> => aboutOf(await tend.call("garden.about", { word: "you" })).split("\n").slice(0, 2)
     expect([await linesOf(g.tendOf(home.id)), await linesOf(builder)]).toEqual([
-      [`You are ${home.name}, a Tendy wearing the role ${home.role}.`, "You head Home, the garden every other grows in. Nobody is above you."],
+      [`You are ${home.name}, the Tendy of Home, wearing the role ${home.role}.`, "You head Home, the garden every other grows in. Nobody is above you."],
       [`You are ${g.roster.roster().entries.find((entry) => entry.id === tendyOf(builder))!.name}, a Tendy wearing the role builder.`, `You stand in Home. Above you, nearest first: ${home.name}.`],
     ])
   })
