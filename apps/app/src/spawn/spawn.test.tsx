@@ -86,6 +86,8 @@ const OFFERED_FIRST = RoleId.spelled("builder")
 
 const dialogWith = (offered: readonly Choice<RoleId>[], answer: Spawned) => dialogOn(offered, OFFERED_FIRST, answer, ONE_MACHINE, "local", SERVING, IN_FOLDERS)
 
+const waits = (press: HTMLElement): boolean => press.getAttribute("aria-disabled") === "true"
+
 const typed = async (dialog: HTMLElement, words: string): Promise<void> => {
   await act(async () => {})
   fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: words } })
@@ -97,7 +99,7 @@ describe("the Start a Tendy dialog", () => {
   test("asks for a role among those offered and what it is for, starts only once both are given, and every press carries a glyph", async () => {
     const { started, dialog, view } = dialogWith(roles("Builder", "Fixer"), { kind: "started" })
     expect(document.activeElement).toBe(within(dialog()).getByRole("textbox", { name: "What it is for" }))
-    expect((within(dialog()).getByRole("button", { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(true)
+    expect(waits(within(dialog()).getByRole("button", { name: /^Start/ }))).toBe(true)
     expect(within(dialog()).getAllByRole("button").every((press) => press.querySelector("svg") !== null)).toBe(true)
 
     await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Builder" })))
@@ -169,7 +171,7 @@ describe("the Start a Tendy dialog", () => {
     const { dialog } = dialogWith([], { kind: "started" })
     expect(within(dialog()).getByText("No role can be given to a new Tendy.")).toBeDefined()
     await typed(dialog(), "Tidy the README")
-    expect((within(dialog()).getByRole("button", { name: /^Start/ }) as HTMLButtonElement).disabled).toBe(true)
+    expect(waits(within(dialog()).getByRole("button", { name: /^Start/ }))).toBe(true)
   })
 
   test("the role the listing offers first is chosen, not the one at the top of the offer; with none offered first nothing is chosen until the person chooses, and Start waits", async () => {
@@ -178,7 +180,7 @@ describe("the Start a Tendy dialog", () => {
     cleanup()
     const { started, dialog } = dialogOn(roles("Fixer", "Reviewer"), null, { kind: "started" }, ONE_MACHINE, "local", SERVING, IN_FOLDERS)
     await typed(dialog(), "Tidy the README")
-    const waited = (within(dialog()).getByRole("button", { name: /^Start/ }) as HTMLButtonElement).disabled
+    const waited = waits(within(dialog()).getByRole("button", { name: /^Start/ }))
     await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Choose a role" })))
     await act(async () => fireEvent.click(within(document.body).getByRole("menuitem", { name: "Reviewer" })))
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
@@ -307,7 +309,7 @@ describe("what the new Tendy runs on", () => {
     const press = await within(dialog()).findByRole("button", { name: "Runs on: Choose a program" })
     expect(within(dialog()).getByText("No Accounts map serves this role here: pick a program for it to run on.")).toBeDefined()
     await typed(dialog(), "Tidy the README")
-    expect(spawnPress(dialog()).disabled).toBe(true)
+    expect(waits(spawnPress(dialog()))).toBe(true)
     await act(async () => fireEvent.click(press))
     const picker = within(view.getByRole("dialog", { name: "What the new Tendy runs on" }))
     expect(picker.queryByRole("group", { name: "Fallbacks" })).toBeNull()
@@ -363,7 +365,7 @@ describe("what the new Tendy runs on", () => {
     const { dialog } = dialogOn(roles("Builder"), OFFERED_FIRST, { kind: "started" }, ONE_MACHINE, "local", () => ({ kind: "refused", why: "the link to devbox is down" }), IN_FOLDERS)
     expect(await within(dialog()).findByText("the link to devbox is down")).toBeDefined()
     await typed(dialog(), "Tidy the README")
-    expect(spawnPress(dialog()).disabled).toBe(true)
+    expect(waits(spawnPress(dialog()))).toBe(true)
   })
 
 })
@@ -389,12 +391,12 @@ describe("the repository the new Tendy works in", () => {
     const asks: Repositories = () => ({ kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "Home's machine" })
     const { dialog, view, repositories } = dialogOn(roles("Builder"), OFFERED_FIRST, { kind: "started" }, ONE_MACHINE, "local", SERVING, asks)
     await typed(dialog(), "Tidy the README")
-    expect([spawnPress(dialog()).disabled, within(dialog()).getByText("Home has none yet. The one you choose is kept for Home.") !== null]).toEqual([true, true])
+    expect([waits(spawnPress(dialog())), within(dialog()).getByText("Home has none yet. The one you choose is kept for Home.") !== null]).toEqual([true, true])
     fireEvent.click(within(dialog()).getByRole("button", { name: "Choose a repository" }))
     const picker = view.getByRole("dialog", { name: "The repository Home's Tendies work in" })
     fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: "git@github.com:you/shelf.git" } })
     await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Choose git@github.com:you/shelf.git" })))
-    expect([view.queryByRole("dialog", { name: "The repository Home's Tendies work in" }), within(dialog()).getByText("git@github.com:you/shelf.git") !== null, spawnPress(dialog()).disabled]).toEqual([null, true, false])
+    expect([view.queryByRole("dialog", { name: "The repository Home's Tendies work in" }), within(dialog()).getByText("git@github.com:you/shelf.git") !== null, waits(spawnPress(dialog()))]).toEqual([null, true, false])
     expect(within(dialog()).getAllByRole("button").every((press) => press.querySelector("svg") !== null)).toBe(true)
     await act(async () => fireEvent.click(spawnPress(dialog())))
     expect(repositories).toEqual(["git@github.com:you/shelf.git"])
@@ -428,7 +430,7 @@ describe("the repository the new Tendy works in", () => {
     await given(dialog, view, "git@github.com:you/shelf.git")
     await act(async () => fireEvent.click(spawnPress(dialog())))
     const told = within(dialog()).getByRole("status")
-    expect([told.textContent, told.dataset.tone, within(dialog()).queryByRole("alert"), spawnPress(dialog()).disabled]).toEqual([words, "info", null, false])
+    expect([told.textContent, told.dataset.tone, within(dialog()).queryByRole("alert"), waits(spawnPress(dialog()))]).toEqual([words, "info", null, false])
   })
 
   test("a refused start is shown as a refusal", async () => {
@@ -442,10 +444,10 @@ describe("the repository the new Tendy works in", () => {
 describe("what a Start that cannot be pressed waits for", () => {
   const ASKS: Repositories = () => ({ kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "Home's machine" })
 
-  const told = (dialog: HTMLElement): { readonly disabled: boolean; readonly says: string | null } => {
-    const press = within(dialog).getByRole("button", { name: /^Start/ }) as HTMLButtonElement
+  const told = (dialog: HTMLElement): { readonly waits: boolean; readonly says: string | null } => {
+    const press = within(dialog).getByRole("button", { name: /^Start/ })
     const described = press.getAttribute("aria-describedby")
-    return { disabled: press.disabled, says: described === null ? null : (document.getElementById(described)?.textContent ?? null) }
+    return { waits: waits(press), says: described === null ? null : (document.getElementById(described)?.textContent ?? null) }
   }
 
   test("with the Builder role and no repository, the press says it waits for a repository until one is given, and then says nothing", async () => {
@@ -458,10 +460,38 @@ describe("what a Start that cannot be pressed waits for", () => {
     fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: "git@github.com:you/shelf.git" } })
     await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Choose git@github.com:you/shelf.git" })))
     expect([waiting, told(dialog()), within(dialog()).queryByText(/^Start waits/)]).toEqual([
-      { disabled: true, says: "Start waits for a repository." },
-      { disabled: false, says: null },
+      { waits: true, says: "Start waits for a repository." },
+      { waits: false, says: null },
       null,
     ])
+  })
+
+  test("while the programs are read, when they could not be read and when no program is on for the machine, Start says so and asks for no choice", async () => {
+    const saidWith = async (offers: Offers) => {
+      const { dialog } = dialogOn(roles("Builder"), OFFERED_FIRST, { kind: "started" }, ONE_MACHINE, "local", offers, IN_FOLDERS)
+      await typed(dialog(), "Tidy the README")
+      const said = told(dialog())
+      cleanup()
+      return said
+    }
+    const off: Pickable = { entries: SERVED.entries.map((entry) => ({ ...entry, on: false })), ladders: [] }
+    expect([await saidWith(() => ({ kind: "reading" })), await saidWith(() => ({ kind: "refused", why: "The machine did not answer." })), await saidWith(() => ({ kind: "read", pickable: off }))]).toEqual([
+      { waits: true, says: "Start waits while the programs are read." },
+      { waits: true, says: "Start waits: the programs could not be read." },
+      { waits: true, says: "Start waits: no program is on for this machine." },
+    ])
+  })
+
+  test("a Start that cannot be pressed is still reached by the keyboard, says it is disabled, does nothing when pressed, and its sentence is announced when it changes", async () => {
+    const { dialog, started } = dialogOn(roles("Builder"), OFFERED_FIRST, { kind: "started" }, ONE_MACHINE, "local", SERVING, ASKS)
+    await typed(dialog(), "Tidy the README")
+    const press = within(dialog()).getByRole("button", { name: /^Start/ }) as HTMLButtonElement
+    press.focus()
+    const focused = document.activeElement === press
+    await act(async () => fireEvent.click(press))
+    fireEvent.keyDown(dialog(), { key: "Enter", metaKey: true })
+    const sentence = document.getElementById(press.getAttribute("aria-describedby") ?? "")
+    expect([focused, press.disabled, waits(press), started, sentence?.closest("[aria-live='polite']") !== null]).toEqual([true, false, true, [], true])
   })
 
   test("every case that keeps Start from being pressed names what is missing, in the sheet's order", async () => {
@@ -489,10 +519,10 @@ describe("what a Start that cannot be pressed waits for", () => {
       return told(dialog())
     })()
     expect([opened, roleless, unserved, everything]).toEqual([
-      { disabled: true, says: "Start waits for what it is for." },
-      { disabled: true, says: "Start waits for a role." },
-      { disabled: true, says: "Start waits for a program to run on." },
-      { disabled: true, says: "Start waits for a program to run on, a repository and what it is for." },
+      { waits: true, says: "Start waits for what it is for." },
+      { waits: true, says: "Start waits for a role." },
+      { waits: true, says: "Start waits for a program to run on." },
+      { waits: true, says: "Start waits for a program to run on, a repository and what it is for." },
     ])
   })
 })
