@@ -600,3 +600,38 @@ describe("runs", () => {
     expect([aliveBefore, exit]).toEqual([true, { kind: "signal", signal: 9 }])
   })
 })
+
+const SAME_FOR_EVERY_TENDY = [
+  "You are a Tendy: one of the agents a person directs in Tend.",
+  "The person follows your work on Tend's boards, not in this chat: keep your replies here short. `garden.about` with \"you\" answers your name, your role and the garden you stand in; with a word of Tend, what that word asks of you.",
+]
+
+const OPEN_YOUR_ROLE = "Before your first action, open your skill `role`: it says what your role is for and how you work, even when your program's list shows its name alone."
+
+const ROLE = { name: SkillName.spelled("role"), body: "---\nname: role\ndescription: \"You are a Gardener.\"\n---\n\nYou are a Gardener: start a Tendy for each piece of work." }
+
+describe("the first words a launch plan carries", () => {
+  const firstOf = async (answer: ProgramTools, skills: readonly (typeof ROLE)[], name: string) => {
+    const fake = fakeWorld(FAKE_START)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, holdsNone: true }, fake.world)
+    const { runtime, kept, answers } = composed(fake.world, program, true)
+    answers.set(BUILDER, answer)
+    await kept.launch({ tendy: BUILDER, who: { name, role: "gardener", stands: { kind: "home" }, tools: [], skills: skills.map((skill) => ({ name: String(skill.name), description: "You are a Gardener." })) }, worktree: null, skills, brief: "", route: STAND_IN, home: STAND_IN, resume: null, history: "new" })
+    await runtime.dispose()
+    return program.launches()[0]!
+  }
+
+  test("a plan that carries a skill named role as a file opens on the same words for every Tendy, pointing at it, and names no Tendy", async () => {
+    const [fern, moss] = [await firstOf("all", [ROLE], "Fern"), await firstOf("all", [ROLE], "Moss")]
+    expect([fern.guidance.items, moss.guidance.items[0] === fern.guidance.items[0], fern.skills]).toEqual([[[SAME_FOR_EVERY_TENDY[0], OPEN_YOUR_ROLE, SAME_FOR_EVERY_TENDY[1]].join(" ")], true, [ROLE]])
+  })
+
+  test("a plan with no skill named role opens on the same words with no pointer", async () => {
+    expect((await firstOf("all", [], "Fern")).guidance.items).toEqual([SAME_FOR_EVERY_TENDY.join(" ")])
+  })
+
+  test("a plan whose role holds none of its program's own tools carries the opening's body after the same words, in place of the pointer, and not again as a skill in full", async () => {
+    const plan = await firstOf("none", [ROLE], "Fern")
+    expect([plan.guidance.items, plan.skills]).toEqual([[SAME_FOR_EVERY_TENDY.join(" "), "You are a Gardener: start a Tendy for each piece of work."], []])
+  })
+})
