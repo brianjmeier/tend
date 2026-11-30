@@ -19,9 +19,14 @@ const pressesIn = (view: ReturnType<typeof render>): readonly string[] => [...vi
 const moves = (client: FakeClient): readonly unknown[] => client.calls.filter((one) => one.name === "tendies.moveHome").map((one) => one.input)
 
 describe("Home's row on a machine's group", () => {
+  test("before the machine is heard from it shows no Home row", () => {
+    const view = render(<MoveHome call={moving(() => MOVED).call} machine="devbox" name="devbox" home={{ kind: "unheard" }} />)
+    expect(view.container.querySelector("[data-move-home]")).toBeNull()
+  })
+
   test("on the machine Home runs on it says so and offers no move", () => {
     const view = render(<MoveHome call={moving(() => MOVED).call} machine="devbox" name="devbox" home={{ kind: "here" }} />)
-    expect([view.getByText("Home runs on devbox.").textContent, pressesIn(view)]).toEqual(["Home runs on devbox.", []])
+    expect([view.getByText("Home runs here.").textContent, pressesIn(view)]).toEqual(["Home runs here.", []])
   })
 
   test("on another machine it offers Move Home here with a glyph, asks once more saying what moves and what stays, and moves only once confirmed", async () => {
@@ -78,6 +83,6 @@ describe("Home's row on a machine's group", () => {
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Move Home" })))
     await waitFor(() => expect(view.getByText(secrets)).toBeTruthy())
     view.rerender(<MoveHome call={client.call} machine="devbox" name="devbox" home={{ kind: "here" }} />)
-    expect([view.getByText("Home runs on devbox.").textContent, view.getByText(secrets).textContent, pressesIn(view)]).toEqual(["Home runs on devbox.", secrets, []])
+    expect([view.getByText("Home runs here.").textContent, view.getByText(secrets).textContent, pressesIn(view)]).toEqual(["Home runs here.", secrets, []])
   })
 })
