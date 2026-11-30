@@ -4,7 +4,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent } from "@testing-library/react"
 
 import { drawnFrom, drawnPressing, redrawnPressing } from "../../../../test-support/descriptions/seen"
-import { boxHeightPx, DESKTOP_LIGHT, PHONE_LIGHT } from "../../../../test-support/drawn-style"
+import { boxHeightPx, DESKTOP_LIGHT, NARROW_LIGHT, PHONE_LIGHT, visibleTextIn } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -82,4 +82,16 @@ test("each Combobox option is at least 40px tall on touch while keeping its 36px
   const options = view.getAllByRole("option")
   expect(options.map((option) => boxHeightPx(option, DESKTOP_LIGHT))).toEqual([36, 36, 36])
   expect(options.every((option) => boxHeightPx(option, PHONE_LIGHT) >= 40)).toBe(true)
+})
+
+test("a narrow Combobox shows a shorter whole-phrase hint and its input grows to at least 40px on touch", () => {
+  const long = 'root = Stack("stack", [Combobox("Jump to a garden, or do something", @Do("close"), [Press("Home", "home", @Do("home"))])])'
+  const view = drawnFrom(long)
+  const box = view.getByRole("combobox", { name: "Jump to a garden, or do something" })
+  const field = box.parentElement!
+  expect(visibleTextIn(field, DESKTOP_LIGHT)).toBe("Jump to a garden, or do something")
+  expect(visibleTextIn(field, NARROW_LIGHT)).toBe("Jump to a garden")
+  expect([boxHeightPx(box, DESKTOP_LIGHT), boxHeightPx(box, PHONE_LIGHT) >= 40]).toEqual([0, true])
+  fireEvent.change(box, { target: { value: "ho" } })
+  expect(visibleTextIn(field, NARROW_LIGHT)).toBe("")
 })
