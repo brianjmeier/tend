@@ -171,6 +171,14 @@ describe("an address is read at the edge", () => {
     expect(home.mail.address("Soft-Moss")).toEqual({ kind: "address", tendy: MOSS.id })
   })
 
+  test("Home's Tendy is addressed as Home, the name a header gives it, while no Tendy is named Home", async () => {
+    const root = { ...FERN, id: TendyId.spelled("t-root"), name: "Tendy" }
+    const { home } = await oneMachine([root, MOSS])
+    expect(home.mail.address("Home")).toEqual({ kind: "address", tendy: root.id })
+    const named = await oneMachine([root, { ...MOSS, name: "Home" }])
+    expect(named.home.mail.address("home")).toEqual({ kind: "address", tendy: MOSS.id })
+  })
+
   test("an address no live Tendy holds is gone once it ended, else unknown with the closest live ids", async () => {
     const { home } = await oneMachine([FERN, MOSS])
     home.roster.remove(MOSS.id)
