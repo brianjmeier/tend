@@ -12255,6 +12255,19 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
     expect(started).toBe(3)
   })
 
+  test("a missing or wrong key is refused in words that name the key and what it takes, whole, with no type of Tend's own", async () => {
+    const daemon = await buildersAtHome()
+    const own = tendyToken(daemon, 0)
+    const { route: _route, ...unrouted } = oneStart(daemon.builder, null, null, null) as Record<string, Json>
+    const words = [
+      await mcpCalled(daemon, own, "garden_start", unrouted),
+      await mcpCalled(daemon, own, "garden_start", { ...(oneStart(daemon.builder, null, null, null) as Record<string, Json>), parent: 42 }),
+      await mcpCalled(daemon, own, "garden_start", { ...(oneStart(daemon.builder, null, null, null) as Record<string, Json>), role: "Builder!" }),
+    ].map((answer) => (answer.kind === "refused" ? answer.refusal.why : JSON.stringify(answer)))
+    await daemon.stop()
+    expect(words.map((why) => [["route", "parent", "role"].find((key) => why.includes(key)) !== undefined, /…|RoleId|TendyId|ProgramName|ModelId|Effort|tendies\.start|\{"/.test(why)])).toEqual([[true, false], [true, false], [true, false]])
+  })
+
   test("a role Tend does not know, and a helper's role, are refused alike for the person and a Tendy; an empty brief and a garden not its own are refused for a Tendy alone", async () => {
     const daemon = await buildersAtHome()
     const own = tendyToken(daemon, 0)
