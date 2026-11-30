@@ -353,7 +353,7 @@ describe("↑ and ↓ walk what the person sent", () => {
 })
 
 describe("⌥↑ and ⌥↓ step the effort", () => {
-  const routeLine = () => body().getByRole("button", { name: /^Runs on:/ }).textContent
+  const routeLine = () => body().getByRole("button", { name: /^Runs on:/ }).getAttribute("aria-label")!.replace("Runs on: ", "")
 
   test("through the model's levels, pinned as the route picker pins a route, shown on the route line at once, and round at each end", async () => {
     const daemon = daemonOf()

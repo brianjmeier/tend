@@ -89,14 +89,14 @@ describe("the composer box", () => {
     expect(sent).toEqual(["put jam on the shelf", "put jam on the shelf"])
   })
 
-  test("what it runs on says its whole words in the kit's tooltip and its name, so a row too narrow for them can show the program's mark alone", async () => {
+  test("what it runs on says its program and model whole in the kit's tooltip and its name", async () => {
     const { view } = composing(false, chosen({ program: "pi-stand-in", model: "plain", effort: null, kind: "pi" }))
     const press = view.getByRole("button", { name: "Runs on: pi-stand-in · plain" })
     fireEvent.focus(press)
     expect([(await view.findByRole("tooltip")).textContent, press.hasAttribute("title")]).toEqual(["Runs on: pi-stand-in · plain", false])
   })
 
-  test("when the row has no room for what it runs on, the chip shows the program's mark alone, and its words come back once the row has room for them", () => {
+  test("what it runs on is the program's mark alone, whether its row has room for its words or not", () => {
     const scroll = fakeScroll()
     const room = { spare: 0 }
     scroll.sizeOf = (element) => (element.hasAttribute("data-route-words") ? { width: 120, height: 18 } : { width: room.spare, height: 18 })
@@ -109,12 +109,9 @@ describe("the composer box", () => {
     )
     const press = () => view.getByRole("button", { name: "Runs on: pi-stand-in · plain" })
     const narrow = [press().textContent, press().querySelector("svg") !== null]
-    room.spare = 125
+    room.spare = 1000
     act(() => scroll.resize())
-    const still = press().textContent
-    room.spare = 126
-    act(() => scroll.resize())
-    expect([narrow, still, press().textContent]).toEqual([["", true], "", "pi-stand-in · plain"])
+    expect([narrow, [press().textContent, press().querySelector("svg") !== null]]).toEqual([["", true], ["", true]])
   })
 
   test("a composing ⏎ is left to the IME", () => {
@@ -130,7 +127,7 @@ describe("the composer box", () => {
     const presses = [...row.querySelectorAll("button")]
     expect(presses.map((button) => button.getAttribute("aria-label"))).toEqual(["Attach a file", "Runs on: Choose a program", "Tend: go to what waits on you (T)", "Start a Tendy (C)", "Send (↵)"])
     expect(presses.every((button) => button.querySelector("svg") !== null)).toBe(true)
-    expect(presses.filter((button) => button.getAttribute("data-route-press") === null).map((button) => button.textContent)).toEqual(["", "", "", ""])
+    expect(presses.map((button) => button.textContent)).toEqual(["", "", "", "", ""])
     expect(presses.filter((button) => button.className.includes("bg-ink")).map((button) => button.getAttribute("aria-label"))).toEqual(["Send (↵)"])
     expect(presses.some((button) => button.hasAttribute("title") && button.getAttribute("data-route-press") === null)).toBe(false)
   })
