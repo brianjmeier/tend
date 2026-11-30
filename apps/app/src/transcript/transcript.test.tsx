@@ -266,6 +266,21 @@ describe("the transcript's page", () => {
     expect([answered > grown, scroll.bottoms.count > answered, scroll.held]).toEqual([true, true, []])
   })
 
+  test("a log pulled back to its end at a zoom other than 100 %, where the page reports a fraction of a pixel short of the end, is still followed", () => {
+    const scroll = fakeScroll()
+    const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
+    const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
+    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const log = view.getByRole("log", { name: "Transcript with Moss" })
+    scroll.top = -60.5
+    scroll.foot = -60
+    scroll.at = { row: 0, offset: -20 }
+    fireEvent.scroll(log)
+    const pulled = scroll.bottoms.count
+    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} kindOf={NO_KINDS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    expect([scroll.bottoms.count > pulled, scroll.held]).toEqual([true, []])
+  })
+
   test("a nudge up of a few pixels the page has not been told of yet when an answer arrives stops following", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }

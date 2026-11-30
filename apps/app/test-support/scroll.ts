@@ -51,7 +51,7 @@ export const fakeScroll = (): FakeScroll => {
       return true
     },
     seen: () => fake.shown,
-    near: () => fake.close,
+    near: (_log, within) => fake.close && fake.top >= fake.foot - within,
     position: () => fake.top,
     end: () => fake.foot,
     bottom: (log) => {
