@@ -130,7 +130,7 @@ export const runs = (options: RunsOptions): Runs => {
   const planFor = async (run: RunId, launching: Launching, programTools: ProgramTools, token: string, program: Program, resume: LaunchPlan["resume"]): Promise<LaunchPlan> => {
     const cwd = launching.worktree ?? `${under}/work/${launching.tendy}`
     if (launching.worktree === null) await world.files.createDirAll(cwd)
-    const guidance = tendGuidance(launching.who)
+    const guidance = tendGuidance(programTools === "none" ? { ...launching.who, skills: [] } : launching.who)
     return {
       cwd,
       folder: await folderOf(run),
