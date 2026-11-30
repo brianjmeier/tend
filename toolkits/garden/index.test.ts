@@ -316,6 +316,10 @@ describe("garden.changeRole", () => {
     expect(gardenToolkit.tools.changeRole!.says).toContain("one level down")
     expect(gardenToolkit.tools.changeRole!.says).toContain("told")
   })
+
+  test("its words say nobody else is told, garden.peers shows the new role, and it may move to another program", () => {
+    expect(gardenToolkit.tools.changeRole!.says).toEndWith("Nobody else is told: `garden.peers` shows its new role. It may move to another program.")
+  })
 })
 
 describe("garden.archived and garden.proposeDeletion", () => {
