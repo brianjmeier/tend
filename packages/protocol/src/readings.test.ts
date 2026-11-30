@@ -54,8 +54,51 @@ describe("what a board reads of the sources toolkits publish", () => {
   })
 
   test("a list a source says is not here reads as that, beside the rows of one that is", () => {
-    const rows = { from: "Notes", items: [] }
+    const rows = { from: "Notes", groups: [{ name: "Kept", waits: false }], items: [] }
     const away = { from: "Notes", kind: "not here" } as const
-    expect([decodeWith(listedValue, rows), decodeWith(listedValue, away)]).toEqual([{ kind: "decoded", value: rows }, { kind: "decoded", value: away }])
+    expect([decodeWith(listedValue, rows) as unknown, decodeWith(listedValue, away)]).toEqual([{ kind: "decoded", value: rows }, { kind: "decoded", value: away }])
+  })
+})
+
+describe("rows a toolkit publishes in named groups", () => {
+  const card = (id: string, group: string) => ({ id, title: `Shelf ${id}`, end: "", word: null, tone: "plain", press: null, also: null, address: null, opens: null, asks: null, group, tags: [], progress: null })
+  const readAs = (value: unknown): unknown => decodeWith(listedValue, value)
+  const GROUPS = [
+    { name: "Waits on you", waits: true },
+    { name: "Not started", waits: false },
+    { name: "In work", waits: false },
+  ]
+
+  test("each row names its group, its tags with their tones and its progress with its words, and the groups come in the order the toolkit gives", () => {
+    const working = { ...card("b", "In work"), tags: [{ word: "Needs paint", tone: "waits" }, { word: "Oak", tone: "plain" }], progress: { done: 3, of: 5, words: "3 of 5 shelves sanded" } }
+    const value = { from: "Workshop", groups: GROUPS, items: [card("a", "Not started"), working] }
+    expect(readAs(value)).toEqual({ kind: "decoded", value })
+  })
+
+  const refusedWith = (value: unknown): string => {
+    const read = decodeWith(listedValue, value)
+    return read.kind === "refused" ? read.why : "decoded"
+  }
+
+  test("a row without its group, its tags or its progress is refused, so a toolkit says none of them by a value and never by leaving one out", () => {
+    const { group: _group, ...noGroup } = card("a", "Not started")
+    const { tags: _tags, ...noTags } = card("a", "Not started")
+    const { progress: _progress, ...noProgress } = card("a", "Not started")
+    expect([noGroup, noTags, noProgress].map((row) => refusedWith({ from: "Workshop", groups: GROUPS, items: [row] })).every((why) => why !== "decoded")).toBe(true)
+    expect(refusedWith({ from: "Workshop", items: [] })).not.toBe("decoded")
+  })
+
+  test("a row naming a group the toolkit did not give is refused, and says which group", () => {
+    expect(refusedWith({ from: "Workshop", groups: GROUPS, items: [card("a", "Done")] })).toContain('"Done"')
+  })
+
+  test("two groups of one name, or two groups that wait on the person, are refused", () => {
+    expect(refusedWith({ from: "Workshop", groups: [...GROUPS, { name: "In work", waits: false }], items: [] })).toContain('"In work"')
+    expect(refusedWith({ from: "Workshop", groups: [...GROUPS, { name: "Also waits", waits: true }], items: [] })).not.toBe("decoded")
+  })
+
+  test("a progress of nothing, or past its end, is refused", () => {
+    const progressed = (done: number, of: number) => ({ from: "Workshop", groups: GROUPS, items: [{ ...card("a", "In work"), progress: { done, of, words: "sanding" } }] })
+    expect([refusedWith(progressed(0, 0)), refusedWith(progressed(6, 5)), refusedWith(progressed(5, 5))].map((why) => why === "decoded")).toEqual([false, false, true])
   })
 })
