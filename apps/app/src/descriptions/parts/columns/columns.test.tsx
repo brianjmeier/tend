@@ -168,14 +168,14 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
 })
 
 describe("a press on a card", () => {
-  const pressed = (script: Script): HTMLElement => {
+  const pressed = (value: Json, script: Script): HTMLElement => {
     const call = fakeClient({ live: [], reachable: true, script, stream: [] }).call
-    return drawnWith(COLUMNS, portsFor({ data: homeReading(PROJECT), now: FIXTURE_NOW, here: JUNIPER, inView: GARDEN_IN_VIEW }, recordedPresses(call).presses, () => {})).container
+    return drawnWith(COLUMNS, portsFor({ data: homeReading(value), now: FIXTURE_NOW, here: JUNIPER, inView: GARDEN_IN_VIEW }, recordedPresses(call).presses, () => {})).container
   }
 
   test("carries its glyph and its whole words, keeps a finger's height on a touch screen, and sends boards.press as a row's press does, numbered among the region's presses", async () => {
     const sent: unknown[] = []
-    const shownOn = pressed({
+    const shownOn = pressed(PROJECT, {
       "boards.press": (input) => {
         sent.push(input)
         return answered({ kind: "done", done: { opened: "OR-4" } })
@@ -185,5 +185,47 @@ describe("a press on a card", () => {
     fireEvent.click(button)
     await waitFor(() => expect(sent).toHaveLength(1))
     expect([button.querySelector("svg") !== null, button.className.includes("touch:min-h-11"), button.className.includes("whitespace-normal"), sent]).toEqual([true, true, true, [{ board: { kind: "home" }, region: "databases", at: 0, label: "Open OR-4", tool: "quill.open", input: { id: "OR-4" } }]])
+  })
+
+  test("a card draws every press its row has in its own inline press area, and each sends boards.press with its own number", async () => {
+    const keeping = (id: string): Json => ({ label: `Keep ${id}`, tool: "quill.keep", input: { id }, open: [], glyph: "on" })
+    const twoPresses: Json = {
+      from: "Orchard",
+      groups: [{ name: "Not started", waits: false }],
+      items: [
+        card("OR-4", "Seed the demo tenant", "Not started", { press: opening("OR-4"), also: keeping("OR-4") }),
+        card("OR-5", "Keep the seed fixture", "Not started", { also: keeping("OR-5") }),
+      ],
+    }
+    const sent: unknown[] = []
+    const shownOn = pressed(twoPresses, {
+      "boards.press": (input) => {
+        sent.push(input)
+        return answered({ kind: "done", done: { ok: true } })
+      },
+    })
+    const first = shownOn.querySelector<HTMLElement>('[data-card="OR-4"]')!
+    const second = shownOn.querySelector<HTMLElement>('[data-card="OR-5"]')!
+    const firstBar = first.querySelector<HTMLElement>("[data-card-presses]")
+    const secondBar = second.querySelector<HTMLElement>("[data-card-presses]")
+    expect([firstBar !== null, secondBar !== null]).toEqual([true, true])
+    const open = within(firstBar!).getByRole("button", { name: "Open OR-4" })
+    const keepFirst = within(firstBar!).getByRole("button", { name: "Keep OR-4" })
+    const keepSecond = within(secondBar!).getByRole("button", { name: "Keep OR-5" })
+    fireEvent.click(open)
+    fireEvent.click(keepFirst)
+    fireEvent.click(keepSecond)
+    await waitFor(() => expect(sent).toHaveLength(3))
+    expect([
+      [open, keepFirst, keepSecond].every((one) => one.querySelector("svg") !== null),
+      sent,
+    ]).toEqual([
+      true,
+      [
+        { board: { kind: "home" }, region: "databases", at: 0, label: "Open OR-4", tool: "quill.open", input: { id: "OR-4" } },
+        { board: { kind: "home" }, region: "databases", at: 1, label: "Keep OR-4", tool: "quill.keep", input: { id: "OR-4" } },
+        { board: { kind: "home" }, region: "databases", at: 2, label: "Keep OR-5", tool: "quill.keep", input: { id: "OR-5" } },
+      ],
+    ])
   })
 })
