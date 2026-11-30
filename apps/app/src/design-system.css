@@ -525,6 +525,13 @@
       --animate-working: none;
     }
   }
+  :root[data-moved-by="keys"] {
+    --duration-press: 0ms;
+    --duration-pop: 0ms;
+    --duration-cover: 0ms;
+    --duration-glide: 0ms;
+    --duration-sheet: 0ms;
+  }
   @media (prefers-reduced-motion: reduce) {
     :root {
       --duration-press: 0ms;

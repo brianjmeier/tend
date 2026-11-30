@@ -44,6 +44,7 @@ import { OverlayApp } from "./overlay/overlay-app"
 import { browserScroll as scroll, browserVisibility as visibility } from "./browser-window"
 import { screensOf, type Screens } from "./screen/screen"
 import { UNLIT, windowScreenOf, type Lit } from "./screen/window-screen"
+import { movedByIn } from "./screen/moved-by"
 import type { Leaves } from "./transcript/tail-loader"
 import type { ViewerClock } from "./transcript/turn-time"
 
@@ -59,6 +60,8 @@ const every: Every = (ms, act) => {
 }
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
+
+movedByIn(window, document.documentElement)
 
 const screensUnder = (lit: Lit): Screens => screensOf(windowScreenOf(window, lit), document.documentElement)
 
