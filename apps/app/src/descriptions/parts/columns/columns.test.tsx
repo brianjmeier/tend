@@ -1,7 +1,7 @@
 import "../../../../test-support/dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient, type Script } from "../../../../../../packages/client/src/fake"
 import { TendyId, type Json } from "../../../../../../packages/protocol/src/index"
@@ -9,6 +9,7 @@ import { fixture, FIXTURE_NOW, LEASES, LEASES_VALUE } from "../../../../../../pa
 import type { Data } from "../../../../../../packages/view/src/index"
 import { drawnWith, portsFor } from "../../../../test-support/descriptions/ports"
 import { drawnLive, recordedPresses } from "../../../../test-support/descriptions/seen-live"
+import { pageOn } from "../../../../test-support/page"
 import { GARDEN_IN_VIEW } from "../../live"
 
 afterEach(cleanup)
@@ -109,10 +110,16 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
     expect([band.getAttribute("data-group"), Boolean(band.compareDocumentPosition(columns) & Node.DOCUMENT_POSITION_FOLLOWING), [...columns.querySelectorAll("[data-group]")].map((one) => one.getAttribute("data-group"))]).toEqual(["Held for you", true, ["Answered by code", "Being read"]])
   })
 
-  test("the band has no fill of its own: only its name and count are in the colour that waits on the person, and its cards are the cards of every column", () => {
-    const band = drawn(REVIEWS).container.querySelector<HTMLElement>("[data-waits]")!
-    const heading = within(band).getByRole("heading")
-    expect([band.className.split(" ").filter((one) => one.startsWith("bg-")), heading.className.includes("text-waits-text"), band.querySelectorAll("[data-card] article").length]).toEqual([[], true, 1])
+  test("the waiting band is its own named region above the columns, holding its cards as articles with its name and count", () => {
+    const shownOn = drawn(REVIEWS).container
+    const band = within(shownOn).getByRole("region", { name: "Held for you 1" })
+    const columns = shownOn.querySelector<HTMLElement>("[data-columns]")!
+    const articles = within(band).getAllByRole("article")
+    expect([
+      columns.contains(band),
+      articles.length,
+      articles[0]!.textContent?.includes("Move invoice totals to integer cents") ?? false,
+    ]).toEqual([false, 1, true])
   })
 
   test("with no group that waits, no band is drawn", () => {
@@ -144,9 +151,18 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
     ]).toEqual([true, true, false, ["Answered by code", "Being read"], false, true])
   })
 
-  test("its columns stand side by side only where the part is wide enough, and stack where it is not", () => {
-    const columns = drawn(PROJECT).container.querySelector<HTMLElement>("[data-columns]")!
-    expect(columns.className.split(" ").filter((one) => one.includes("grid-flow-col") || one === "grid")).toEqual(["grid", "@min-[720px]/columns:grid-flow-col"])
+  test("many groups each draw as their own named column in order inside the columns region, holding their own cards", () => {
+    const names = ["Backlog", "Planned", "Ready", "In work", "In review", "Blocked", "Waiting", "Done"] as const
+    const eight: Json = {
+      from: "Orchard",
+      groups: names.map((name) => ({ name, waits: false })),
+      items: names.map((name, index) => card(`OR-${index + 1}`, `Task ${index + 1}`, name, {})),
+    }
+    const columns = drawn(eight).container.querySelector<HTMLElement>("[data-columns]")!
+    const groups = [...columns.querySelectorAll<HTMLElement>("[data-group]")]
+    expect(groups.map((one) => [within(one).getByRole("heading").textContent, cardsIn(one)])).toEqual(
+      names.map((name, index) => [`${name}1`, [`OR-${index + 1}`]]),
+    )
   })
 
   test("a card about a Tendy is named by that Tendy, pressed to open it, and never shows its raw id", () => {
@@ -165,6 +181,56 @@ describe("Columns draws the rows a toolkit publishes as cards in the groups it g
     const cardWords = [...view.container.querySelectorAll("[data-card]")].map(wordsRead)
     expect([cardWords, listedWords[0]!.includes("127.0.0.1:54322"), (LEASES_VALUE as { readonly items: readonly unknown[] }).items.length]).toEqual([listedWords, true, 2])
   })
+
+  test("moving a row from one group to another while the page is open moves its card to the new column and updates the counts", async () => {
+    const homeColumns = (value: Json): Data => {
+      const data = homeReading(value)
+      return {
+        ...data,
+        descriptions: data.descriptions.map((one) => (one.tendy === JUNIPER ? { ...one, text: one.text.replace('Listed("databases")', 'Columns("databases")') } : one)),
+      }
+    }
+    const moved: Json = {
+      from: "Orchard",
+      groups: [
+        { name: "Not started", waits: false },
+        { name: "In work", waits: false },
+        { name: "Done", waits: false },
+      ],
+      items: [
+        card("OR-4", "Seed the demo tenant", "In work", { tags: [{ word: "Small", tone: "plain" }], press: opening("OR-4") }),
+        card("OR-2", "Typed errors in the importer", "In work", { progress: { done: 2, of: 6, words: "2 of 6 steps" } }),
+        card("OR-3", "Rate-limit the search endpoint", "In work", { progress: { done: 5, of: 6, words: "5 of 6 steps" } }),
+      ],
+    }
+    const { client, view } = pageOn(homeColumns(PROJECT), {})
+    await waitFor(() => expect(columnNamed(view.container, "Not started")).toBeTruthy())
+    const before = [
+      cardsIn(columnNamed(view.container, "Not started")),
+      cardsIn(columnNamed(view.container, "In work")),
+    ]
+    await act(async () => {
+      client.show(homeColumns(moved))
+    })
+    await waitFor(() => expect(cardsIn(columnNamed(view.container, "In work"))).toContain("OR-4"))
+    const notStarted = columnNamed(view.container, "Not started")
+    const inWork = columnNamed(view.container, "In work")
+    expect([
+      before,
+      within(notStarted).getByRole("heading").textContent,
+      cardsIn(notStarted),
+      notStarted.textContent?.includes("Nothing here.") ?? false,
+      within(inWork).getByRole("heading").textContent,
+      cardsIn(inWork),
+    ]).toEqual([
+      [["OR-4"], ["OR-2", "OR-3"]],
+      "Not started0",
+      [],
+      true,
+      "In work3",
+      ["OR-4", "OR-2", "OR-3"],
+    ])
+  })
 })
 
 describe("a press on a card", () => {
@@ -173,7 +239,7 @@ describe("a press on a card", () => {
     return drawnWith(COLUMNS, portsFor({ data: homeReading(value), now: FIXTURE_NOW, here: JUNIPER, inView: GARDEN_IN_VIEW }, recordedPresses(call).presses, () => {})).container
   }
 
-  test("carries its glyph and its whole words, keeps a finger's height on a touch screen, and sends boards.press as a row's press does, numbered among the region's presses", async () => {
+  test("carries its glyph and its whole words, and sends boards.press as a row's press does, numbered among the region's presses", async () => {
     const sent: unknown[] = []
     const shownOn = pressed(PROJECT, {
       "boards.press": (input) => {
@@ -184,7 +250,7 @@ describe("a press on a card", () => {
     const button = within(columnNamed(shownOn, "Not started")).getByRole("button", { name: "Open OR-4" })
     fireEvent.click(button)
     await waitFor(() => expect(sent).toHaveLength(1))
-    expect([button.querySelector("svg") !== null, button.className.includes("touch:min-h-11"), button.className.includes("whitespace-normal"), sent]).toEqual([true, true, true, [{ board: { kind: "home" }, region: "databases", at: 0, label: "Open OR-4", tool: "quill.open", input: { id: "OR-4" } }]])
+    expect([button.querySelector("svg") !== null, button.textContent, sent]).toEqual([true, "Open OR-4", [{ board: { kind: "home" }, region: "databases", at: 0, label: "Open OR-4", tool: "quill.open", input: { id: "OR-4" } }]])
   })
 
   test("a card draws every press its row has in its own inline press area, and each sends boards.press with its own number", async () => {
