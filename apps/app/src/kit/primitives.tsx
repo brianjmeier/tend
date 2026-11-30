@@ -64,7 +64,7 @@ export const STANDING_OFF_RING = "focus-visible:outline-2 focus-visible:outline-
 const PRESS_FOCUS: Readonly<Record<PressKind, string>> = { primary: STANDING_OFF_RING, quiet: FOCUS_RING, ghost: FOCUS_RING, danger: FOCUS_RING }
 
 export const pressClass = (kind: PressKind): string =>
-  cx("inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border font-medium", "h-6 rounded-press px-2 text-ui touch:min-h-11 touch:px-3", PRESS_LOOK[kind], DISABLED, PRESS_FOCUS[kind])
+  cx("press-feedback inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border font-medium", "h-6 rounded-press px-2 text-ui touch:min-h-11 touch:px-3", PRESS_LOOK[kind], DISABLED, PRESS_FOCUS[kind])
 
 export const LABELLED_PRESS = pressClass("quiet").replace("whitespace-nowrap", "whitespace-normal break-words text-left").replace("h-6", "min-h-6 py-[3px]")
 

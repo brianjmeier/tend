@@ -7,7 +7,7 @@ import { TipAt } from "../../../kit/tip"
 import { FOCUS_RING, STANDING_OFF_RING } from "../../../kit/primitives"
 import { drawn, type Acting, type Told } from "../drawing"
 
-const PRESS_SHAPE = "inline-flex min-h-7.5 min-w-0 max-w-full cursor-pointer items-center gap-[7px] rounded-press border px-2.5 py-1 text-left text-ui font-semibold touch:min-h-11 touch:px-3 disabled:cursor-default"
+const PRESS_SHAPE = "press-feedback inline-flex min-h-7.5 min-w-0 max-w-full cursor-pointer items-center gap-[7px] rounded-press border px-2.5 py-1 text-left text-ui font-semibold touch:min-h-11 touch:px-3 disabled:cursor-default"
 
 export type PressLook = "plain" | "row" | "primary" | "ghost" | "toast" | "toast-quiet"
 

@@ -12,7 +12,7 @@ const blockOf = (selector: string): string => {
 
 const declared = (selector: string): ReadonlyMap<string, string> => new Map([...blockOf(selector).matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map((match) => [match[1]!, match[2]!.trim()]))
 
-const LIGHT = declared("@theme")
+const LIGHT = new Map([...declared("@theme static"), ...declared("@theme")])
 
 const FACES = { light: LIGHT, dark: new Map([...LIGHT, ...declared(':root[data-appearance="dark"]')]) } as const
 

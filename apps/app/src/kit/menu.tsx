@@ -33,7 +33,7 @@ const NOTE = "flex min-h-7 w-full items-center rounded-row px-[10px] py-1 text-l
 export const ITEM =
   "flex min-h-7 touch:min-h-11 w-full items-center justify-between gap-4 rounded-row px-[10px] py-1 text-left text-ui cursor-pointer outline-none data-highlighted:bg-hover data-disabled:cursor-default data-disabled:opacity-40"
 
-export const POPUP = "max-h-[var(--available-height)] overflow-y-auto rounded-menu p-1 shadow-pop outline-none"
+export const POPUP = "pops-in max-h-[var(--available-height)] overflow-y-auto rounded-menu p-1 shadow-pop outline-none"
 
 function ChoiceRow({ item }: { readonly item: Extract<MenuItem, { readonly kind: "choice" }> }) {
   const current = item.options.find((option) => option.value === item.value)

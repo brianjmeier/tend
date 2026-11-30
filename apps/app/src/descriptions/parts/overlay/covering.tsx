@@ -22,12 +22,12 @@ export type Covering = {
   readonly children: ReactNode
 }
 
-export const SURFACE = "flex min-w-0 flex-col rounded-palette bg-card shadow-pop outline-none ring-1 ring-overlay-edge"
+export const SURFACE = "covers-in flex min-w-0 flex-col rounded-palette bg-card shadow-pop outline-none ring-1 ring-overlay-edge"
 
 export function WindowCover({ name, role, into, surface, onClose, children }: Covering) {
   const cover = useCover(into, onClose)
   return (
-    <div {...cover} data-dimmed="window" className="fixed inset-0 z-[var(--z-dialog)] flex overflow-y-auto bg-scrim-strong p-4">
+    <div {...cover} data-dimmed="window" className="fixed inset-0 z-[var(--z-dialog)] dims-in flex overflow-y-auto bg-scrim-strong p-4">
       <div role={role} aria-modal="true" aria-label={name} tabIndex={-1} className={cx(SURFACE, surface)}>
         {children}
       </div>
@@ -43,7 +43,7 @@ export function GardenCover({ name, role, into, surface, onClose, children }: Co
   })
   if (hidden) return null
   return (
-    <div {...cover} data-dimmed="garden" className="absolute inset-0 z-[var(--z-dialog)] flex overflow-y-auto bg-scrim-strong p-4">
+    <div {...cover} data-dimmed="garden" className="absolute inset-0 z-[var(--z-dialog)] dims-in flex overflow-y-auto bg-scrim-strong p-4">
       <div role={role} aria-modal="true" aria-label={name} tabIndex={-1} className={cx(SURFACE, surface)}>
         {children}
       </div>

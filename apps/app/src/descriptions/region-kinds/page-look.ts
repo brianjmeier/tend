@@ -12,7 +12,7 @@ const TONE_TOKENS: Readonly<Record<PageTone, Readonly<Record<TonePart, string>>>
   waits: { fill: "--color-waits-wash", edge: "--color-waits", ink: "--color-waits-text" },
 }
 
-const OWN = { link: "--color-accent-text", raised: "--color-turn", sans: "--font-sans", mono: "--font-mono", prose: "--text-prose", meta: "--text-meta", heading: "--text-page-heading", subheading: "--text-touch" } as const
+const OWN = { link: "--color-accent-text", raised: "--color-turn", sans: "--font-sans", mono: "--font-mono", prose: "--text-prose", meta: "--text-meta", heading: "--text-page-heading", subheading: "--text-touch", turn: "--duration-pop", curve: "--ease-out" } as const
 
 export const PAGE_TOKENS: readonly string[] = [...Object.values(INK_TOKENS), ...Object.values(TONE_TOKENS).flatMap((parts) => Object.values(parts)), ...Object.values(OWN)]
 
@@ -43,7 +43,7 @@ export const pageLook = (face: Face, read: TokenOf): string => {
     `img,video,canvas{max-width:100%;height:auto}svg[viewBox]{max-width:100%;height:auto}svg[viewBox]:not([width]){width:calc(var(--room,100vw) - 16px)}svg{color:${ink}}svg text{fill:currentColor}`,
     `details{border:1px solid ${line};border-radius:8px;padding:0 10px}`,
     "summary{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer;list-style:none;font-weight:600}summary::-webkit-details-marker{display:none}",
-    'summary::before{content:"";flex:none;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform 150ms ease}details[open]>summary::before{transform:rotate(45deg)}',
+    `summary::before{content:"";flex:none;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform ${read(OWN.turn)} ${read(OWN.curve)}}details[open]>summary::before{transform:rotate(45deg)}`,
     "@media (pointer:coarse){summary{min-height:40px}}",
     ...PAGE_TONES.map(toneRules),
   ].join("")

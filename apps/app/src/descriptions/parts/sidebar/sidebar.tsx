@@ -14,7 +14,7 @@ import { useShellUnfold } from "../shell/shell"
 
 const HIDE = "Hide"
 
-const SHEET = "@max-[720px]/shell:absolute @max-[720px]/shell:inset-y-0 @max-[720px]/shell:left-0 @max-[720px]/shell:z-[6] @max-[720px]/shell:w-[min(300px,calc(100%-48px))] @max-[720px]/shell:bg-chrome @max-[720px]/shell:pt-3 @max-[720px]/shell:shadow-pop"
+const SHEET = "@max-[720px]/shell:absolute @max-[720px]/shell:inset-y-0 @max-[720px]/shell:left-0 @max-[720px]/shell:z-[6] @max-[720px]/shell:w-[min(300px,calc(100%-48px))] @max-[720px]/shell:bg-chrome @max-[720px]/shell:pt-3 @max-[720px]/shell:shadow-pop @max-[720px]/shell:slides-in"
 
 const NAV_AT: Readonly<Record<Side, string>> = { "by width": "@max-[720px]/shell:hidden", turned: cx("hidden @max-[720px]/shell:flex", SHEET) }
 
@@ -61,7 +61,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   return (
     <div data-side={shown} className="flex min-h-0 min-w-0 max-w-full flex-none">
       {unfold === null ? press : createPortal(press, unfold)}
-      {shown === "turned" ? <div data-side-dim="" aria-hidden="true" className="absolute inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block" onClick={() => restSide("press")} /> : null}
+      {shown === "turned" ? <div data-side-dim="" aria-hidden="true" className="dims-in absolute inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block" onClick={() => restSide("press")} /> : null}
       <nav
         aria-label={props.name}
         className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in pr-2", "text-ink", gliding && shown === "turned" ? UNDER_THE_GLIDE : NAV_AT[shown])}
