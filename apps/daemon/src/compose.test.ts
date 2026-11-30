@@ -4719,7 +4719,7 @@ export default defineToolkit({
 
   const parentsHeld = (data: Data): boolean => data.tendies.every((one) => one.parent === null || data.tendies.some((held) => held.id === one.parent))
 
-  test("after the listings settle, both sockets hand the app the same tree: the same Tendies with the same parent, machine, name and role, the same asks, drawn regions, pages and threads; one Tendy has no parent and every parent named is held, on both; Home's Tendy is refused a page until a canvas region on its board is proposed and kept", async () => {
+  test("after the listings settle, both sockets hand the app the same tree: the same Tendies with the same parent, machine, name and role, the same asks, drawn regions, pages and threads; one Tendy has no parent and every parent named is held, on both; Home's Tendy is refused a page until a canvas region is proposed on its board", async () => {
     const pair = await rootPair()
     const root = await homeOf(pair.home)
     const rootToken = await rootSpoken(pair, root)
@@ -4737,7 +4737,7 @@ export default defineToolkit({
     const both = await leapedUntil(pair.clock, async () => [(await firstData(pair.home)).data, (await firstData(pair.far())).data] as const, settled)
     await pair.stop()
     const [atHome, onDevbox] = both
-    expect(rootPaged).toEqual(refused("invalid", `Tendy's board has no region for Tendy to fill, so "canvas" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and it can be filled once the person presses Keep on it, or "Lock layout" on the board`))
+    expect(rootPaged).toEqual(refused("invalid", `Tendy's board has no region for Tendy to fill, so "canvas" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and Tendy can fill it while the person decides whether to keep it`))
     expect(treeOf(onDevbox)).toEqual(treeOf(atHome))
     expect(atHome.tendies.map((one) => one.id).sort()).toEqual([root, near, far].sort())
     expect([atHome, onDevbox].map((data) => [data.tendies.filter((one) => one.parent === null).map((one) => one.id), parentsHeld(data)])).toEqual([[[root], true], [[root], true]])
