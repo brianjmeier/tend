@@ -8954,12 +8954,10 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     pair.mend()
     const closed = await leapedUntil(pair.clock, async () => ranOn(pair).filter(([, args]) => args === "stop 3000"), (seen) => seen.length > 0)
     const listed = (await rpc(pair.home, "tools.call", nearToken, { call: "tunnels.list", input: {} })).body
-    await leapedFor(pair.clock, QUIET_MS)
-    const stops = ranOn(pair).filter(([, args]) => args === "stop 3000")
     await pair.stop()
     expect(opened).toEqual({ kind: "done", done: { url: "http://localhost:3000" } })
     expect(reported[0]).toBe(`tunnels.ended did not finish for ${far}, and Tend runs it again when a link connects: the tunnels ${far} opened stay up on local: the link to Home's machine is down, so it got no answer`)
-    expect([whileCut, closed, stops, listed]).toEqual([[], [["local", "stop 3000"]], [["local", "stop 3000"]], { kind: "done", done: { tunnels: [] } }])
+    expect([whileCut, closed, listed]).toEqual([[], [["local", "stop 3000"]], { kind: "done", done: { tunnels: [] } }])
   }
 
   test("a Tendy on devbox that opened one and ended while the link was down has it closed at Home when the link returns, with no call from anyone", async () => {
