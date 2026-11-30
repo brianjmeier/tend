@@ -43,7 +43,7 @@ import { keptOverlay, overlayKept, overlayShellOf, type OverlaySwitch } from "./
 import { OverlayApp } from "./overlay/overlay-app"
 import { browserScroll as scroll, browserVisibility as visibility } from "./browser-window"
 import { screensOf, type Screens } from "./screen/screen"
-import { browserScreenUnder } from "./browser-screen"
+import { UNLIT, windowScreenOf, type Lit } from "./screen/window-screen"
 import type { Leaves } from "./transcript/tail-loader"
 import type { ViewerClock } from "./transcript/turn-time"
 
@@ -60,7 +60,7 @@ const every: Every = (ms, act) => {
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
 
-const screensUnder = (lit: boolean): Screens => screensOf(browserScreenUnder(lit), document.documentElement)
+const screensUnder = (lit: Lit): Screens => screensOf(windowScreenOf(window, lit), document.documentElement)
 
 const leaves: Leaves = { random: () => Math.random(), still: () => reducedMotion.matches }
 
@@ -183,7 +183,7 @@ const startWindow = async (shell: Shell | null, reach: GardenReach): Promise<voi
   const updates = commands === null || !main ? null : updatesPortOf(commands)
   const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...paintedOn })
   const overlay = shell === null || !main ? null : await keptOverlay({ ...overlayKept(bindings.client.call), ...overlayShellOf(shell), onShown: (shown) => void shownIn(window, WINDOW_SHOWN)(shown) })
-  drawn(garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, updates, overlay, reach, screensUnder(shell !== null)))
+  drawn(garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, updates, overlay, reach, screensUnder(shell === null ? UNLIT : { kind: "lit", full: { watch: () => () => {} } })))
 }
 
 const startOverlay = async (shell: Shell): Promise<void> => {
@@ -201,7 +201,7 @@ const startPhone = async (links: Links): Promise<void> => {
   const { appearance: followed } = phoneWordsFor(named.device)
   const appearance = await keptAppearance({ read: async () => null, write: async () => followed, ...paintedOn })
   const opening = openingFor(browserWindows)
-  const screens = screensUnder(false)
+  const screens = screensUnder(UNLIT)
   drawn(
     <PhoneApp
       keep={storageKeep(window.localStorage, PAIRING_KEY)}
