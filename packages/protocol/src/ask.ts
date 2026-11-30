@@ -107,6 +107,10 @@ export type Answered = { readonly ask: AskId; readonly by: AnsweredBy; readonly 
 
 export const answered = struct<Answered>({ ask: AskId, by: words<AnsweredBy>(["person", "tendy"]), at, replies: list(keptReply), undoUntil: at })
 
+export type AnsweredAsk = { readonly ask: Ask; readonly at: At; readonly replies: readonly KeptReply[] }
+
+export const answeredAsk = struct<AnsweredAsk>({ ask, at, replies: list(keptReply) })
+
 export type Answering = { readonly ask: AskId; readonly version: number; readonly replies: readonly AskReply[] }
 
 export const answering = struct<Answering>({ ask: AskId, version: whole, replies: list(askReply) })

@@ -23,6 +23,7 @@ import {
   words,
   type Answer,
   type Answered,
+  type AnsweredAsk,
   type Answering,
   type Ask,
   type AskKept,
@@ -96,6 +97,7 @@ export type Asks = {
   withdraw(by: Hand, ask: AskId, why: string): Promise<Answer>
   close(by: Hand, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   open(): readonly Ask[]
+  answered(): readonly AnsweredAsk[]
   belongsTo(ask: AskId): TendyId | null
   kept(ask: AskId): AskKept | null
   waiting(tendy: TendyId): Waiting | null
@@ -621,6 +623,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       withdraw,
       close,
       open: () => openParts().map((part) => part.ask),
+      answered: () => [],
       belongsTo: (id) => parts.get(id)?.ask.from ?? null,
       kept: (id) => {
         const part = parts.get(id)

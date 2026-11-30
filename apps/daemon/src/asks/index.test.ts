@@ -817,3 +817,56 @@ describe("an answer that holds hidden words", () => {
     ]).toEqual([true, false, false])
   })
 })
+
+describe("the asks the person answered", () => {
+  const masked = (from: RosterEntry): Ask & { readonly key: string; readonly holdsUp: string } => ({ ...askOf(from, BLOCKS), questions: [{ question: "The staging password?", options: [], several: false, ownWords: "masked" }] })
+
+  const ownWords = (from: RosterEntry): Ask & { readonly key: string; readonly holdsUp: string } => ({ ...askOf(from, BLOCKS), questions: [{ question: "Anything else for the payouts page?", options: [], several: false, ownWords: "shown" }] })
+
+  test("are listed newest first with when and what he answered, words kept from the asker as withheld, and never one withdrawn, closed, dismissed or still open", async () => {
+    const b = await bench(recording().send)
+    const picked = await raised(b, FERN, BLOCKS)
+    await b.asks.answer({ ask: picked, version: 1, replies: [pickedReply("Hourly")] })
+    b.fake.clock.advance(60_000)
+    const typed = idOf(await b.asks.raise(handOf(MOSS), ownWords(MOSS)))
+    await b.asks.answer({ ask: typed, version: 1, replies: [{ kind: "words", words: "a ticket for the payouts page" }] })
+    b.fake.clock.advance(60_000)
+    const hidden = idOf(await b.asks.raise(handOf(FERN), masked(FERN)))
+    await b.asks.answer({ ask: hidden, version: 1, replies: [{ kind: "words", words: "hunter2-staging" }] })
+    b.fake.clock.advance(60_000)
+    const program = await fromProgram(b, FERN, programAsked("toolu_9", null))
+    await b.asks.answer({ ask: program, version: 1, replies: repliesOf(FITS) })
+    const withdrawn = await raised(b, FERN, BLOCKS)
+    await b.asks.withdraw(handOf(FERN), withdrawn, "found it")
+    const closed = await raised(b, FERN, BLOCKS)
+    await b.asks.close(handOf(MOSS), closed, "answered in the thread", null)
+    const dismissed = await fromProgram(b, FERN, programAsked("toolu_10", null))
+    await b.asks.dismiss(dismissed)
+    await raised(b, MOSS, BLOCKS)
+    await settle()
+    const at = (minutes: number): string => new Date(FAKE_START + minutes * 60_000).toISOString()
+    expect(b.asks.answered().map((one) => [one.ask.id, one.ask.from, one.at, one.replies])).toEqual([
+      [program, FERN.id, at(3), [{ kind: "picked", labels: ["Yes"] }, { kind: "picked", labels: ["Unit", "Browser"] }, { kind: "withheld" }]],
+      [hidden, FERN.id, at(2), [{ kind: "withheld" }]],
+      [typed, MOSS.id, at(1), [{ kind: "words", words: "a ticket for the payouts page" }]],
+      [picked, FERN.id, at(0), [{ kind: "picked", labels: ["Hourly"] }]],
+    ])
+    expect(JSON.stringify(b.writer.doc().keys().map((key) => b.writer.doc().part(key)))).not.toContain("hunter2-staging")
+  })
+
+  test("one answered before the replies were kept reads with its picks, the words typed and the words kept from the asker as withheld", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const roster = fakeRoster([FERN, MOSS])
+    const first = await opened(fake, roster, recording().send)
+    const id = idOf(await first.asks.raise(handOf(FERN), { ...askOf(FERN, BLOCKS), questions: [askOf(FERN, BLOCKS).questions[0]!, ownWords(FERN).questions[0]!, masked(FERN).questions[0]!] }))
+    await first.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly"), { kind: "words", words: "a ticket for it" }, { kind: "words", words: "hunter2-staging" }] })
+    await settle()
+    await first.asks.stop()
+    const part = partOf(first.writer, id) as { readonly state: Record<string, Json> }
+    const { replies: _replies, ...older } = part.state
+    await first.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${id}`) as PartKey, { ...part, state: older } as unknown as Json]]))
+    await first.writer.close()
+    const second = await opened(fake, roster, recording().send)
+    expect(second.asks.answered().map((one) => [one.ask.id, one.replies])).toEqual([[id, [{ kind: "picked", labels: ["Nightly"] }, { kind: "words", words: "a ticket for it" }, { kind: "withheld" }]]])
+  })
+})
