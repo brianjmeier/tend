@@ -44,7 +44,7 @@ function Row({ id, row, parts, selected, onHover }: { readonly id: string; reado
           id={id}
           aria-selected={selected}
           aria-describedby={described}
-          className={cx("flex min-h-9 cursor-pointer items-center gap-[10px] rounded-tab px-3 py-1.5", selected ? "bg-selected" : "bg-transparent hover:bg-hover")}
+          className={cx("flex min-h-9 cursor-pointer items-center gap-[10px] rounded-tab px-3 py-1.5 touch:min-h-11", selected ? "bg-selected" : "bg-transparent hover:bg-hover")}
           onMouseDown={keepFieldFocus}
           onClick={row.press.act}
           onPointerMove={onHover}

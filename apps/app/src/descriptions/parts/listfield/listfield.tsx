@@ -19,7 +19,7 @@ export const DrawnListField = drawn(ListField, ({ props, set }) => {
           key={one}
           type="button"
           aria-label={`Take out ${one}`}
-          className={cx("inline-flex h-6 cursor-pointer items-center gap-1 rounded-chip border border-line bg-paper-deep pl-2 pr-1.5 text-ui text-ink hover:bg-hover", FOCUS_RING)}
+          className={cx("inline-flex h-6 cursor-pointer items-center justify-center gap-1 rounded-chip border border-line bg-paper-deep pl-2 pr-1.5 text-ui text-ink hover:bg-hover touch:h-auto touch:min-h-11 touch:min-w-11 touch:px-3", FOCUS_RING)}
           onClick={() => write(held.filter((other) => other !== one))}
         >
           {one}

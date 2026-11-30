@@ -81,11 +81,11 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
   return (
     <div className="flex min-h-0 flex-col">
       <PageHead title={title} sub={view === null ? "" : view.sub}>
-        <label className={cx("flex h-7 w-[180px] items-center gap-[6px] rounded-press border border-line px-2 text-meta text-faint", BOX_FOCUS_RING)}>
+        <label className={cx("flex h-7 w-[180px] items-center gap-[6px] rounded-press border border-line px-2 text-meta text-faint touch:h-auto touch:min-h-11", BOX_FOCUS_RING)}>
           <Icon name="search" size={13} />
           <input
             aria-label="Search the archive"
-            className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-meta text-ink outline-none placeholder:text-faint"
+            className="min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-meta text-ink outline-none placeholder:text-faint touch:min-h-11"
             placeholder="Search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}

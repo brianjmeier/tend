@@ -128,7 +128,7 @@ export function FolderPicker({ title, value, takes, place, back, onTake, onClose
           <span className="min-w-0 flex-1 truncate">{title}</span>
           <IconButton name="x" label="Close" size={14} box={28} className="" onClick={onClose} />
         </div>
-        <div className={cx("flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-muted", UNDERLINE_FOCUS_RING)}>
+        <div className={cx("flex h-10 flex-none items-center gap-2 border-b border-line px-3 text-muted touch:h-auto touch:min-h-11", UNDERLINE_FOCUS_RING)}>
           <Icon name="search" size={14} />
           <input
             type="search"
@@ -139,7 +139,7 @@ export function FolderPicker({ title, value, takes, place, back, onTake, onClose
             autoComplete="off"
             spellCheck={false}
             aria-activedescendant={under === null ? undefined : optionId(under)}
-            className="min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 font-mono text-ui text-ink outline-none placeholder:font-sans placeholder:text-faint [&::-webkit-search-cancel-button]:appearance-none"
+            className="min-w-0 flex-1 appearance-none border-0 bg-transparent p-0 font-mono text-ui text-ink outline-none placeholder:font-sans placeholder:text-faint touch:min-h-11 [&::-webkit-search-cancel-button]:appearance-none"
             value={typed}
             onChange={(event) => {
               setTyped(event.target.value)
@@ -166,7 +166,7 @@ export function FolderPicker({ title, value, takes, place, back, onTake, onClose
                   id={optionId(row)}
                   aria-selected={row === under}
                   title={row.path}
-                  className={cx("flex min-h-8 cursor-pointer items-center gap-2 rounded-tab px-3 py-1 text-muted", row === under ? "bg-selected" : "bg-transparent hover:bg-hover")}
+                  className={cx("flex min-h-8 cursor-pointer items-center gap-2 rounded-tab px-3 py-1 text-muted touch:min-h-11", row === under ? "bg-selected" : "bg-transparent hover:bg-hover")}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => go(row.path)}
                 >
