@@ -454,6 +454,13 @@ describe("one map across two machines", () => {
     })
   }
 
+  test("on the box, a path through the mac's card is nothing: a refusal does not reach past it, and an earlier account is not taken back through it", () => {
+    const through = machineWalk(mapWith([{ from: id("b1"), on: "any-refusal", to: id("b2") }, { from: id("b2"), on: "any-refusal", to: id("m") }, { from: id("m"), on: "any-refusal", to: id("b3") }]), onBoxRuns)
+    expect(decide({ route: routeOf("b2"), ...moved, startedHere: true }, refused, through, ledger(spentAt("b2")))).toEqual({ kind: "hold", until: noon })
+    const back = machineWalk(mapWith([{ from: id("b1"), on: "any-refusal", to: id("m") }, { from: id("m"), on: "any-refusal", to: id("b2") }]), onBoxRuns)
+    expect(decide({ route: routeOf("b2"), ...moved }, { kind: "idle" }, back, ledger())).toEqual({ kind: "stay" })
+  })
+
   test("on the box, when the map's start runs on the mac and its program is turned off there, the walk still starts on the box's first card, goes back along the box's chain, and the line from the mac's card is not followed", () => {
     const machineOf = (name: string): MachineId => parseMachineId(name) as MachineId
     const entries = entriesIn([
