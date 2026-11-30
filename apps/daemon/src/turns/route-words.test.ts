@@ -25,8 +25,8 @@ describe("the words Tend says about a route", () => {
     expect(routeWords(route, names)).toBe("Claude Code on the account second (Opus X)")
   })
 
-  test("keep a model's id when its program lists no label for it", () => {
+  test("name a model by the short name the composer shows when its program lists no label for it", () => {
     const route = { program: ProgramName.spelled("pi"), credential: { kind: "own" }, model: ModelId.spelled("lab/deep"), effort: null } as const
-    expect(routeWords(route, names)).toBe("Pi on its own sign-in (lab/deep)")
+    expect(routeWords(route, names)).toBe("Pi on its own sign-in (deep)")
   })
 })

@@ -703,11 +703,16 @@ describe("the spent limit a Tendy's conversation shows", () => {
     ])
   })
 
-  test("says where the Tendy moved once it runs on another account", async () => {
-    const { models } = await bench(standard())
-    await models().mark(ONE, spentAt("2026-01-05T11:00:00.000Z"))
-    models().refusedOn(tendy("builder-1"), ONE, spentAt("2026-01-05T11:00:00.000Z"))
-    expect(models().limit(tendy("builder-1"), second)).toEqual({ kind: "spent", account: "one", limit: "five-hour window", frees: "2026-01-05T11:00:00.000Z", reason: null, then: { kind: "moved", to: "pi acme/large" } })
+  test("says where the Tendy moved once it runs on another account, by the model's label, or by the short name the composer shows when its program lists none", async () => {
+    const movedTo = async (setup: Setup) => {
+      const { models } = await bench(setup)
+      await models().mark(ONE, spentAt("2026-01-05T11:00:00.000Z"))
+      models().refusedOn(tendy("builder-1"), ONE, spentAt("2026-01-05T11:00:00.000Z"))
+      return models().limit(tendy("builder-1"), second)
+    }
+    const large = { id: ModelId.spelled("acme/large"), name: "Acme Large", efforts: [], defaultEffort: null, preferred: true, ...UNSAID }
+    expect(await movedTo(standard())).toEqual({ kind: "spent", account: "one", limit: "five-hour window", frees: "2026-01-05T11:00:00.000Z", reason: null, then: { kind: "moved", to: "pi large" } })
+    expect(await movedTo({ ...standard(), listings: [{ program: PI, models: [large] }] })).toEqual({ kind: "spent", account: "one", limit: "five-hour window", frees: "2026-01-05T11:00:00.000Z", reason: null, then: { kind: "moved", to: "pi Acme Large" } })
   })
 
   test("a limit with no known end frees at no time and is held checking until it answers, and an own sign-in is named by its program", async () => {
