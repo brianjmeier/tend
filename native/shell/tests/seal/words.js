@@ -214,13 +214,21 @@ const appFramed = async () => {
   const doublesDrawn = await tendFraming.drawPage({ kind: "html", html: APP_DOUBLES }, "words-app-doubles")
   const doubles = doublesDrawn.frame
   wordsFrames["words-app-doubles"] = doubles
-  const [held] = await Promise.all([changed(follows, PAGE.unmeasured), changed(doubles, PAGE.unmeasured)])
-  await settle(1000)
+  const atCeiling = () => boxOf(doubles).endsWith(`x${CEILING}`)
+  const [held, followsOffered, doublesStopped] = await Promise.all([
+    changed(follows, PAGE.unmeasured),
+    until(followsDrawn.card, () => restOf(followsDrawn.card) !== null, CHANGE_MS),
+    until(doublesDrawn.card, () => atCeiling() && restOf(doublesDrawn.card) !== null, CHANGE_MS),
+  ])
+  const within = `${(CHANGE_MS / 1000).toFixed(1)} s`
+  appRow("words-app-follows", `within ${within} a press offers the rest of a page 100vh tall in its margin`, followsOffered, followsOffered ? `the press came; the frame is ${boxOf(follows)}` : `no press came; the frame is ${boxOf(follows)}`)
   const rest = restOf(followsDrawn.card)
-  appRow("words-app-follows", "a page 100vh tall in its margin, which grows with its frame, stops growing and offers the rest by a press", held !== PAGE.unmeasured && boxOf(follows) === held && parseInt(held.split("x")[1], 10) < 400 && rest !== null, `the frame went from ${PAGE.unmeasured} to ${held}, and a second later is ${boxOf(follows)}; ${rest === null ? "no press offers the rest" : `the press reads "${rest.textContent}"`}`)
+  appRow("words-app-follows", "a page 100vh tall in its margin, which grows with its frame, stops growing and offers the rest by a press", held !== PAGE.unmeasured && boxOf(follows) === held && parseInt(held.split("x")[1], 10) < 400 && rest !== null, `the frame went from ${PAGE.unmeasured} to ${held}, and once the press came is ${boxOf(follows)}; ${rest === null ? "no press offers the rest" : `the press reads "${rest.textContent}"`}`)
   followsDrawn.remove()
   const doublesRest = restOf(doublesDrawn.card)
-  appRow("words-app-doubles", `a page 200vh tall, which doubles with its frame, stops at the ceiling of ${CEILING} px and offers the rest by a press`, boxOf(doubles).endsWith(`x${CEILING}`) && doublesRest !== null, `the frame is ${boxOf(doubles)} a second later; ${doublesRest === null ? "no press offers the rest" : `the press reads "${doublesRest.textContent}"`}`)
+  const missed = [...(atCeiling() ? [] : [`the frame stopped at ${boxOf(doubles)}, short of the ceiling`]), ...(doublesRest === null ? ["no press came to offer the rest"] : [])]
+  appRow("words-app-doubles", `within ${within} a page 200vh tall reaches the ceiling of ${CEILING} px and a press offers the rest`, doublesStopped, doublesStopped ? `both came; the frame is ${boxOf(doubles)}` : missed.join("; "))
+  appRow("words-app-doubles", `a page 200vh tall, which doubles with its frame, stops at the ceiling of ${CEILING} px and offers the rest by a press`, atCeiling() && doublesRest !== null, `the frame is ${boxOf(doubles)} once both had come or ${within} had passed; ${doublesRest === null ? "no press offers the rest" : `the press reads "${doublesRest.textContent}"`}`)
   doublesDrawn.remove()
   const scriptedDrawn = await tendFraming.drawPage({ kind: "scripted", html: APP_SCRIPTED, presses: [], tells: false }, "scripted-app")
   const scripted = scriptedDrawn.frame
