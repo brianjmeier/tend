@@ -164,6 +164,6 @@ describe("the tracer: a Builder works in a worktree of the repository chosen at 
   })
 
   test("ended, its worktree is gone", () => {
-    expect([seen.ended.body, seen.removed]).toEqual([{ kind: "done", done: { ended: seen.builder } }, true])
+    expect([seen.ended.body, seen.removed]).toEqual([{ kind: "done", done: { ended: seen.builder, work: `${seen.line?.name}'s folder is gone, and it held nothing that was not on a pushed branch.` } }, true])
   })
 })
