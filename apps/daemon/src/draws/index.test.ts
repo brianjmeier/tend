@@ -356,6 +356,35 @@ describe("only a region left to its Tendy is filled", () => {
     expect([kept.kind, dropped.kind, bench.draws.drawn().map((one) => one.region), bench.draws.pages().map((one) => one.page), JSON.stringify(left).includes("Old lamps."), JSON.stringify(left).includes(ATTIC)]).toEqual(["changed", "changed", [PANTRY], [NOTES], false, false])
   })
 
+  const readdedPantry = async (drawnSince: boolean): Promise<{ readonly dropped: string; readonly back: Bench }> => {
+    const bench = await opened()
+    const layouts = boards({ writer: bench.writer, world: bench.fake.world, root: () => HOME, place: (tendy) => bench.places.get(tendy) ?? { kind: "unknown" }, catalogue: () => sourcesOnly(CORE_SOURCES), touched: () => {}, forget: forgotten })
+    const pantry = region("pantry", 1, "garden.canvas")
+    await keepBoard(bench, FERN, boardOf([pantry]))
+    await bench.draws.page(FERN, RegionId.spelled("pantry"), NOTES, md("Kept flour."), byTendy(FERN))
+    bench.fake.clock.advance(60_000)
+    await keepBoard(bench, FERN, boardOf([]))
+    bench.fake.clock.advance(60_000)
+    await keepBoard(bench, FERN, { template: { id: "drawn", regions: [] }, proposals: [{ id: "again", by: { kind: "tendy", tendy: FERN }, at: new Date(bench.fake.clock.now()).toISOString(), edit: { kind: "add", region: pantry } }] })
+    bench.fake.clock.advance(60_000)
+    if (drawnSince) await bench.draws.page(FERN, RegionId.spelled("pantry"), LATER, md("New jars."), byTendy(FERN))
+    const dropped = await layouts.drop({ kind: "tendy", tendy: FERN }, "again")
+    await keepBoard(bench, FERN, boardOf([pantry]))
+    return { dropped: dropped.kind, back: bench }
+  }
+
+  const bodyOf = (held: PageHeld): PageBody | string => (held.kind === "held" ? held.read.body : held.refusal.why)
+
+  test("Drop on a card the Tendy proposed again leaves the drawing it had kept there before, with its page", async () => {
+    const { dropped, back } = await readdedPantry(false)
+    expect([dropped, back.draws.drawn().map((one) => one.region), back.draws.pages().map((one) => one.page), bodyOf(back.draws.read(FERN, NOTES))]).toEqual(["changed", [RegionId.spelled("pantry")], [NOTES], md("Kept flour.")])
+  })
+
+  test("a card proposed again over a kept drawing holds one drawing, so Drop leaves what the Tendy drew on it since rather than lose the region's drawing", async () => {
+    const { dropped, back } = await readdedPantry(true)
+    expect([dropped, back.draws.drawn().map((one) => one.region), back.draws.pages().map((one) => one.page), bodyOf(back.draws.read(FERN, LATER))]).toEqual(["changed", [RegionId.spelled("pantry")], [LATER], md("New jars.")])
+  })
+
   test("the regions a comment may be on are the ones the board shows, a proposed one with its title included, and a dropped one is gone", async () => {
     const bench = await opened()
     const proposed: GardenBoard = { template: { id: "drawn", regions: [region("plan", 1, "garden.drawing")] }, proposals: [{ id: "p1", by: { kind: "person" }, at: new Date(FAKE_START).toISOString(), edit: { kind: "add", region: { ...region("pantry", 2, "garden.canvas"), title: "Pantry" } } }] }
