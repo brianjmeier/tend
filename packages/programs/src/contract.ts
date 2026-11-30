@@ -82,7 +82,7 @@ const skill = (): Skill => ({
 const planIn = (program: Program, route: Route, root: string): LaunchPlan => ({
   cwd: `${root}/work`,
   folder: `${root}/run`,
-  guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, givesFiles: true }),
+  guidance: tendGuidance({ name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"] }),
   skills: [skill()],
   route,
   mcp: mcp(),

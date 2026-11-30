@@ -46,7 +46,7 @@ export const FILES_GIVE =
 
 export type Stands = { readonly kind: "home" } | { readonly kind: "in"; readonly parent: string }
 
-export type Who = { readonly name: string; readonly role: string; readonly stands: Stands; readonly givesFiles: boolean }
+export type Who = { readonly name: string; readonly role: string; readonly stands: Stands; readonly tools: readonly string[] }
 
 const standsWords = (stands: Stands): string => (stands.kind === "home" ? "You head Home, the garden every other garden grows in." : `You stand in ${stands.parent}'s garden.`)
 
@@ -55,7 +55,7 @@ const firstWords = (who: Who): string =>
 
 export type Guidance = { readonly items: readonly string[] }
 
-export const tendGuidance = (who: Who): Guidance => ({ items: who.givesFiles ? [firstWords(who), FILES_GIVE] : [firstWords(who)] })
+export const tendGuidance = (who: Who): Guidance => ({ items: who.tools.includes("files.give") ? [firstWords(who), FILES_GIVE] : [firstWords(who)] })
 
 export const renderGuidance = (guidance: Guidance, toolsAt: string): string => `${guidance.items.join("\n\n")}\n\nTend's tools are at ${toolsAt}.\n`
 

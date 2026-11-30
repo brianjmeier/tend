@@ -35,7 +35,7 @@ describe("capabilities", () => {
   })
 })
 
-const FERN: Who = { name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, givesFiles: true }
+const FERN: Who = { name: "Fern", role: "builder", stands: { kind: "in", parent: "Moss" }, tools: ["files.give"] }
 
 describe("Tend's guidance", () => {
   test("it renders every item and then where the program's own setup puts Tend's tools", () => {
@@ -51,7 +51,7 @@ describe("Tend's guidance", () => {
   })
 
   test("Home's Tendy is told it heads Home, the garden every other grows in", () => {
-    expect(tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" }, givesFiles: true }).items[0]).toContain("You wear the role gardener. You head Home, the garden every other garden grows in.")
+    expect(tendGuidance({ name: "Tendy", role: "gardener", stands: { kind: "home" }, tools: ["files.give"] }).items[0]).toContain("You wear the role gardener. You head Home, the garden every other garden grows in.")
   })
 
   test("it names no tool that Tend does not have", () => {
@@ -66,7 +66,7 @@ describe("Tend's guidance", () => {
   })
 
   test("files.give is told only to a role that holds it", () => {
-    expect(tendGuidance({ ...FERN, role: "reader", givesFiles: false }).items).not.toContain(FILES_GIVE)
+    expect(tendGuidance({ ...FERN, role: "reader", tools: [] }).items).not.toContain(FILES_GIVE)
   })
 
   test("it names no tool or place of one program's setup", () => {

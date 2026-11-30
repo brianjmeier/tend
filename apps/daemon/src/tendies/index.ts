@@ -785,7 +785,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const starterName = (of: TendyId): string => find(of)?.name ?? "its starter"
 
-  const whoOf = (entry: Live, role: Role): Who => ({ name: entry.name, role: entry.role, stands: entry.parent === null ? { kind: "home" } : { kind: "in", parent: parentName(entry.parent) }, givesFiles: role.tools.some((tool) => tool === "files.give") })
+  const whoOf = (entry: Live, role: Role): Who => ({ name: entry.name, role: entry.role, stands: entry.parent === null ? { kind: "home" } : { kind: "in", parent: parentName(entry.parent) }, tools: role.tools })
 
   const forkLaunched = (launching: Omit<Launching, "resume" | "history">, source: Source): Promise<Launched> =>
     runs.launch(source.kind === "fork" ? { ...launching, resume: { token: resumeToken(source.held.token), program: source.held.program }, history: "forked" } : { ...launching, resume: null, history: "new" })
