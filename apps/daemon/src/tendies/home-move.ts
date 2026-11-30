@@ -1,6 +1,6 @@
 import { closest, decodeWith, isRecord, json, list, SettingId, struct, TendyId, text, union, type Answer, type Json } from "../../../../packages/protocol/src/index"
 import { doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
-import type { Files, Ids, MachineId } from "../../../../packages/world/src/index"
+import { sleep, type Files, type Ids, type MachineId, type Timers } from "../../../../packages/world/src/index"
 import type { Asks } from "../asks/index"
 import type { Link } from "../link/index"
 import { startingWords, unservedWords } from "../machines/far"
@@ -10,6 +10,8 @@ import { parsePartKey, type PartKey, type Writer } from "../state/index"
 import { homeThereWords, type HomeHanding, type Tendies } from "./index"
 
 export const FAR_HOME = "tendies.takeHome"
+
+export const MOVE_AGAIN_MS = 60_000
 
 type SentPart = { readonly key: string; readonly value: Json }
 
@@ -39,6 +41,7 @@ export type HomeMoveOptions = {
   readonly linked: () => readonly MachineId[]
   readonly secrets: () => readonly SecretGiven[]
   readonly ids: Ids
+  readonly clock: Timers
   readonly listed: (machine: MachineId, signal: AbortSignal) => Promise<boolean>
   readonly report: Report
 }
@@ -46,7 +49,7 @@ export type HomeMoveOptions = {
 export type HomeMoves = {
   move(to: string, signal: AbortSignal): Promise<Answer>
   take(input: Json): Promise<Json>
-  resend(signal: AbortSignal): Promise<void>
+  follow(connected: (heard: () => void, signal: AbortSignal) => void, signal: AbortSignal): Promise<void>
 }
 
 type Sending = { readonly kind: "took"; readonly took: Took } | { readonly kind: "ended"; readonly why: string } | { readonly kind: "silent" } | { readonly kind: "unread" }
@@ -164,6 +167,17 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
     if (answer.kind === "refused") report(`moving Home to ${handing.to} again after a stop`, new Error(answer.refusal.why))
   }
 
+  const tryAgain = (signal: AbortSignal): Promise<void> => resend(signal).catch((error: unknown) => report("moving Home on to the machine it moves to", error))
+
+  const follow = async (connected: (heard: () => void, signal: AbortSignal) => void, signal: AbortSignal): Promise<void> => {
+    connected(() => void tryAgain(signal), signal)
+    await tryAgain(signal)
+    while (!signal.aborted) {
+      await sleep(options.clock, MOVE_AGAIN_MS, signal).catch(() => undefined)
+      if (!signal.aborted) await tryAgain(signal)
+    }
+  }
+
   const written = async (tendy: TendyId, sentFiles: readonly SentFile[]): Promise<void> => {
     const folder = `${conversations}/${tendy}`
     for (const file of sentFiles) {
@@ -211,5 +225,5 @@ export const homeMoves = (options: HomeMoveOptions): HomeMoves => {
 
   const take = async (input: Json): Promise<Json> => (await taking(input)) as unknown as Json
 
-  return { move, take, resend }
+  return { move, take, follow }
 }

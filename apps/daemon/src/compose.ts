@@ -516,7 +516,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (askOpening.kind === "refused") return { kind: "refused", why: `${state}: ${askOpening.why}` }
   const asks = askOpening.asks
   asking = asks
-  const moves = homeMoves({ machine, roster, writer, asks: () => asking, listed: farListings.readAfter, files: world.files, conversations: `${under}/conversations`, link: machines.link, linked: machines.reaches, secrets: () => settings.secretsGiven(), ids: world.ids, report })
+  const moves = homeMoves({ machine, roster, writer, asks: () => asking, listed: farListings.readAfter, files: world.files, conversations: `${under}/conversations`, link: machines.link, linked: machines.reaches, secrets: () => settings.secretsGiven(), ids: world.ids, clock: world.clock, report })
   const paletteRuns = openPaletteRuns(writer, world.clock)
   const following = routing({
     world,
@@ -1084,7 +1084,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))
   ownTask(runtime.scope("serve"), "asking again the calls a link could not carry", report, (signal) => waits.follow(askedAgain(table, tableRoute), signal))
   ownTask(runtime.scope("serve"), "running again the toolkits' ended hooks that did not finish", report, (signal) => running.endAgain(machines.connected, signal))
-  ownTask(runtime.scope("serve"), "moving Home on once the machine it moves to answers", report, (signal) => eachChange(changes, () => moves.resend(signal), signal))
+  ownTask(runtime.scope("serve"), "moving Home on once the machine it moves to answers", report, (signal) => moves.follow(machines.connected, signal))
   started = true
   keptCatalogs.start()
   changes.touch()
