@@ -140,6 +140,45 @@ describe("the design system sheet", () => {
     )
   })
 
+  test("the chrome's words and quiet words read on its field in both appearances", () => {
+    APPEARANCES.forEach(([appearance, selector]) =>
+      ["chrome-ink", "chrome-muted"].forEach((foreground) =>
+        expect([appearance, foreground, contrastRatio(hexIn(selector, foreground), hexIn(selector, "chrome-field")) >= 4.5]).toEqual([appearance, foreground, true]),
+      ),
+    )
+  })
+
+  test("in the light appearance the chrome is paper one step deeper than the pane, its selected row deeper again, and the pane stays the brightest", () => {
+    const [paper, field, chrome, raised, high, ink] = ["paper", "chrome-field", "chrome", "chrome-raised", "chrome-high", "chrome-ink"].map((name) => luminance(hexIn("@theme", name)))
+    expect([paper! >= field!, field! > chrome!, chrome! > raised!, raised! > high!, high! > ink!]).toEqual([true, true, true, true, true])
+  })
+
+  test("in the light appearance the pane keeps a thin edge against the chrome, and in the dark it has none", () => {
+    expect([hexIn("@theme", "chrome-edge") !== hexIn("@theme", "paper"), blockOf(':root[data-appearance="dark"]').includes("--color-chrome-edge: transparent;")]).toEqual([true, true])
+  })
+
+  test("the chrome's focus line, a press drawn in its accent, the waits-on-you mark and a role's mark stand out on the chrome in both appearances", () => {
+    APPEARANCES.forEach(([appearance, selector]) => {
+      const shades = ["chrome", "chrome-raised", "chrome-high", "chrome-field"]
+      expect([
+        appearance,
+        shades.filter((shade) => contrastRatio(hexIn(selector, "chrome-focus"), hexIn(selector, shade)) < 3),
+        contrastRatio(hexIn(selector, "accent-foreground"), hexIn(selector, "chrome-focus")) >= 4.5,
+        contrastRatio(hexIn(selector, "waits"), hexIn(selector, "chrome")) >= 3,
+        PALETTES.map((palette) => (palette === "role-6" ? "role-6-scarf" : `${palette}-mark`)).filter((mark) => contrastRatio(hexIn(selector, mark), hexIn(selector, "chrome")) < 3),
+      ]).toEqual([appearance, [], true, true, []])
+    })
+  })
+
+  test("the dark appearance's chrome is what it was", () => {
+    const dark = ':root[data-appearance="dark"]'
+    expect(["chrome", "chrome-raised", "chrome-high", "chrome-ink", "chrome-muted", "chrome-focus", "chrome-field"].map((name) => hexIn(dark, name))).toEqual(["#0b120e", "#172019", "#233128", "#dbe4d5", "#93a597", "#a9d480", "#172019"])
+  })
+
+  test("a terminal's focus line stands out from the terminal in both appearances", () => {
+    APPEARANCES.forEach(([appearance, selector]) => expect([appearance, contrastRatio(hexIn(selector, "terminal-focus"), hexIn(selector, "terminal")) >= 3]).toEqual([appearance, true]))
+  })
+
   test("a role's mark stands out from every solid surface in both appearances", () => {
     APPEARANCES.forEach(([appearance, selector]) =>
       PALETTES.forEach((palette) =>
