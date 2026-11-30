@@ -59,6 +59,7 @@ import { cutOffWords } from "./machines/applied"
 import { notWritten } from "./machines/route"
 import { PLANT_NAMES } from "./tendies/names"
 import { skillDescription } from "../../../packages/tend/src/role"
+import { FAR_HOME } from "./tendies/home-move"
 
 
 const BOARD_KIT = resolve(import.meta.dir, "../../../toolkits/board/index.ts")
@@ -5128,6 +5129,32 @@ export default defineToolkit({
     expect(there).toEqual(["invalid", "Home already runs on local, so there is nothing to move."])
     expect(silent).toEqual(["unreachable", "devbox does not answer, so Home stays on local: move it once devbox is connected again."])
     expect([roots, parts.includes(`roster/tendies/${root}`), parts.includes("roster/handing")]).toEqual([[[root, "local"]], true, false])
+  })
+
+  const partValue = async (daemon: Daemon, key: string): Promise<Json> => {
+    const index = JSON.parse(await readFile(join(daemon.under, "state/state.json"), "utf8")) as { readonly parts: Readonly<Record<string, string>> }
+    return JSON.parse(await readFile(join(daemon.under, `state/parts/${index.parts[key]}.json`), "utf8")) as Json
+  }
+
+  test("a Home sent over the link that names a file outside its conversation, or a part that is not Home's, is refused before anything is written, and the machine takes no Home", async () => {
+    const pair = await linkedPair("yolo")
+    const root = await homeOf(pair.home)
+    const record = await partValue(pair.home, `roster/tendies/${root}`)
+    await pair.home.stop()
+    const daemon = pair.far()
+    const life = new AbortController()
+    const near = listingNear(socketPipe(installUnder(daemon.under).linkSocket), pair.credential(), life.signal)
+    const sent = (parts: Json, files: Json): Json => ({ record, parts, files, secrets: [] })
+    const climbing = await near.request("r-1", { kind: "tend" }, FAR_HOME, sent([], [{ path: "../../climbed.txt", bytes: btoa("out") }]), null)
+    const foreign = await near.request("r-2", { kind: "tend" }, FAR_HOME, sent([{ key: "settings/machine", value: { "machines.linked": {} } }], []), null)
+    const roots = await rootsOn(daemon)
+    life.abort()
+    await pair.stopFar()
+    expect([climbing, foreign]).toEqual([
+      { kind: "answered", value: { kind: "refused", why: "the file ../../climbed.txt is not one of Home's conversation, so devbox took no Home" } },
+      { kind: "answered", value: { kind: "refused", why: "the part settings/machine is not one of Home's, so devbox took no Home" } },
+    ])
+    expect([roots, existsSync(join(daemon.under, "climbed.txt")), existsSync(join(daemon.under, "conversations", root))]).toEqual([[], false, false])
   })
 })
 
