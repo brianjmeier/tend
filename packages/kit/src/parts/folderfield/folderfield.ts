@@ -10,5 +10,5 @@ export const FolderField = part({
   props: z.object({ name: words, path: z.string(), does: Do.ref }),
   controls: { does: shown("Choose a folder") },
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [FolderField("Where code lives on the Mac", "~/work/shop", @Do("Use the folder the person chose as where code lives on the Mac.")), FolderField("Your folder of toolkits", "", @Do("Use the folder the person chose as their folder of toolkits."))])', narrow: true },
+  sample: { text: 'root = Stack("stack", [FolderField("Where code lives on this machine", "~/work/shop", @Do("Use the folder the person chose as where code lives on this machine.")), FolderField("Your folder of toolkits", "", @Do("Use the folder the person chose as their folder of toolkits."))])', narrow: true },
 })

@@ -10,5 +10,5 @@ export const Picker = part({
   props: z.object({ name: words, value: z.string(), options: z.array(words).min(1), does: Do.ref }),
   controls: { does: oneOf(namedBy("name"), "options") },
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [Picker("Role", "Builder", ["Builder", "Reviewer", "Reader", "Gardener"], @Do("Give this Tendy the role the person picked.")), Picker("Machine", "", ["This Mac", "devbox", "old-mini"], @Do("Run this Tendy on the machine the person picked."))])', narrow: false },
+  sample: { text: 'root = Stack("stack", [Picker("Role", "Builder", ["Builder", "Reviewer", "Reader", "Gardener"], @Do("Give this Tendy the role the person picked.")), Picker("Machine", "", ["This machine", "devbox", "old-mini"], @Do("Run this Tendy on the machine the person picked."))])', narrow: false },
 })
