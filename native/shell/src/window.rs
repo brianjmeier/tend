@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Builder, LogicalSize, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry, ipc::Channel, plugin::PermissionState, webview::PageLoadEvent};
 use tauri_plugin_notification::NotificationExt;
@@ -101,8 +101,32 @@ pub fn window_of<'app>(app: &'app AppHandle, shell: &Shell, label: &str, page: &
     }
 }
 
-fn windowed(app: &AppHandle, shell: &Shell, label: &str, page: &str, title: &str, size: (f64, f64)) -> tauri::Result<WebviewWindow> {
-    window_of(app, shell, label, page).title(title).inner_size(size.0, size.1).build()
+pub const LIGHTS: &str = include_str!("../lights.json");
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lights {
+    pub left: f64,
+    pub middle: f64,
+    pub clear: f64,
+}
+
+pub fn lights_of(text: &str) -> Result<Lights, String> {
+    serde_json::from_str(text).map_err(|error| format!("the stoplights' place does not read: {error}"))
+}
+
+pub fn titled<'app>(app: &'app AppHandle, shell: &Shell, label: &str, page: &str) -> Result<WebviewWindowBuilder<'app, Wry, AppHandle>, String> {
+    let builder = window_of(app, shell, label, page);
+    #[cfg(target_os = "macos")]
+    let builder = {
+        let lights = lights_of(LIGHTS)?;
+        builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(lights.left, lights.middle))
+    };
+    Ok(builder)
+}
+
+fn windowed(app: &AppHandle, shell: &Shell, label: &str, page: &str, title: &str, size: (f64, f64)) -> Result<WebviewWindow, String> {
+    titled(app, shell, label, page)?.title(title).inner_size(size.0, size.1).build().map_err(|error| error.to_string())
 }
 
 #[tauri::command]

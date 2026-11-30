@@ -1,6 +1,6 @@
 {
   "identifier": "window",
-  "description": "The app's own windows, the main one and each tab moved to a window of its own, reach the daemon, open links, open a Tendy's files and show downloaded files only through the shell's commands.",
+  "description": "The app's own windows, the main one and each tab moved to a window of its own, reach the daemon, open links, open a Tendy's files and show downloaded files only through the shell's commands, and are dragged by the frame's empty top strip, where a double press zooms the window as a title bar would.",
   "windows": [
     "main",
     "tend-board-*"
@@ -12,7 +12,9 @@
     "allow-open-outside",
     "allow-open-machine-file",
     "allow-own-window",
-    "allow-reveal-download"
+    "allow-reveal-download",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize"
   ],
   "platforms": [
     "macOS"
