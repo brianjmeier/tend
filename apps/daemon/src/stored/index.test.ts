@@ -88,7 +88,7 @@ describe("who reaches the stored facts", () => {
       ran.push(name)
       return { kind: "read", answer: { value: null } as never }
     })), { machine, hosts: () => true, root: () => null, keptFor: () => null })
-    const read = await Promise.all(handlers.map((handler) => handler.run({ key: "seen", value: true, follower: "window", held: [] }, { kind: "app" }, new AbortController().signal)))
+    const read = await Promise.all(handlers.map((handler) => handler.run({ key: "seen", value: true, follower: "window", held: [] }, { kind: "app", pressed: null }, new AbortController().signal)))
     expect(ran).toEqual([])
     expect(read.map(whyOf)).toEqual(
       STORED.map((name) => `mac answers no ${name} from a peer: it is about the daemon, and a peer forwards only what is about a Tendy this machine hosts`),

@@ -114,7 +114,7 @@ describe("a procedure forwarded over the link", () => {
     expect(await call({ kind: "tendy", tendy: BIRCH }, "tendies.end", { tendy: "t-ash", why: "done" })).toEqual({ kind: "answered", value: { kind: "read", answer: { kind: "done", done: { ended: "t-ash" } } } })
     expect(await call({ kind: "tend" }, "tendies.told", { tendy: "t-ash" })).toEqual({ kind: "answered", value: { kind: "read", answer: { kind: "told", told: { brief: null, said: [], pressed: [] } } } })
     expect(ran).toEqual([
-      { name: "tendies.state", as: { kind: "app" }, input: { tendy: ASH } },
+      { name: "tendies.state", as: { kind: "app", pressed: null }, input: { tendy: ASH } },
       { name: "tendies.end", as: { kind: "runtime", hand: { kind: "tendy", tendy: BIRCH } }, input: { tendy: ASH, why: "done" } },
       { name: "tendies.told", as: { kind: "runtime", hand: { kind: "tend" } }, input: { tendy: ASH } },
     ])
@@ -142,7 +142,7 @@ describe("a procedure forwarded over the link", () => {
       { kind: "failed", why: "devbox sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was pressed" },
       { kind: "answered", value: { kind: "read", answer: done("pressed", "notes.send") } },
     ])
-    expect(ran.map((one) => [one.name, one.as])).toEqual([["boards.press", { kind: "app" }]])
+    expect(ran.map((one) => [one.name, one.as])).toEqual([["boards.press", { kind: "app", pressed: null }]])
   })
 
   test("a press on a garden's description in the person's hand is believed only as the relay of a window's call, like a press on a board: from any other machine nothing is told", async () => {
@@ -153,7 +153,7 @@ describe("a procedure forwarded over the link", () => {
       { kind: "failed", why: "devbox sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was told" },
       { kind: "answered", value: { kind: "read", answer: done("told", "t-ash") } },
     ])
-    expect(ran.map((one) => [one.name, one.as])).toEqual([["gardens.press", { kind: "app" }]])
+    expect(ran.map((one) => [one.name, one.as])).toEqual([["gardens.press", { kind: "app", pressed: null }]])
   })
 
   test("a page's words in the person's hand are believed only as the relay of a window's call, like a press: from any other machine nothing is sent", async () => {
@@ -164,7 +164,7 @@ describe("a procedure forwarded over the link", () => {
       { kind: "failed", why: "devbox sent a page's words in the person's hand, and a page sends its words only from the window that shows it, relayed by the machine the person sits at: nothing was sent" },
       { kind: "answered", value: { kind: "read", answer: done("sent", "canvas") } },
     ])
-    expect(ran.map((one) => [one.name, one.as])).toEqual([["boards.tell", { kind: "app" }]])
+    expect(ran.map((one) => [one.name, one.as])).toEqual([["boards.tell", { kind: "app", pressed: null }]])
   })
 
   test("one the daemon does not serve is refused in words, and nothing runs", async () => {

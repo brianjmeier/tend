@@ -1,4 +1,4 @@
-import { decodeWith, HEALTH_PATH, liveAsk, PROCEDURES, type AnswerOf, type DaemonHealth, type Hand, type InputOf, type LiveAsk, type LiveLine, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, HEALTH_PATH, liveAsk, PROCEDURES, type AnswerOf, type DaemonHealth, type Hand, type InputOf, type LiveAsk, type LiveLine, type Pressed, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
 import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Arrived, MachineId, Serve, Served } from "../../../../packages/world/src/index"
@@ -10,9 +10,13 @@ import type { Pulse } from "./pulse"
 
 export type RuntimeHand = Extract<Hand, { readonly kind: "tendy" | "tend" }>
 
-export type Caller = { readonly kind: "app" } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "runtime"; readonly hand: RuntimeHand }
+export type Caller = { readonly kind: "app"; readonly pressed: Pressed | null } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "runtime"; readonly hand: RuntimeHand }
 
 export type Opens = Caller["kind"]
+
+export const APP: Caller = { kind: "app", pressed: null }
+
+export const pressedBy = (caller: Caller): Pressed | null => (caller.kind === "app" ? caller.pressed : null)
 
 export const handOf = (caller: Caller): Hand => {
   if (caller.kind === "app") return { kind: "person" }
@@ -129,7 +133,7 @@ export const serve = (options: ServeOptions): Serve => {
   const callerOf = (arrived: Arrived): Caller | null => {
     const credential = credentialOf(arrived)
     if (credential === null) return null
-    if (credential === app) return { kind: "app" }
+    if (credential === app) return APP
     const tendy = holder(credential)
     return tendy === null ? null : { kind: "tendy", tendy }
   }

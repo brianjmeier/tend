@@ -20,7 +20,7 @@ const NEAR = TendyId.spelled("t-near")
 const FAR = TendyId.spelled("t-far")
 const GONE = TendyId.spelled("t-gone")
 const ASKER = TendyId.spelled("t-asker")
-const APP: Caller = { kind: "app" }
+const APP: Caller = { kind: "app", pressed: null }
 const reported: string[] = []
 const report = (what: string): void => { reported.push(what) }
 

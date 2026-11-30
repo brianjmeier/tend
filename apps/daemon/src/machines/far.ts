@@ -1,4 +1,4 @@
-import { decodeWith, DIALING_MACHINE, placeWordsOf, PROCEDURES, type Decoder, type Hand, type Json, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, DIALING_MACHINE, placeWordsOf, PROCEDURES, type Decoder, type Hand, type Json, type Pressed, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
 import { farEnds } from "../../../../packages/pipe/src/far"
 import type { MachineId, World } from "../../../../packages/world/src/index"
 import { farLink, type Link, type LinkCredential, type ListedAt, type Served } from "../link/index"
@@ -13,7 +13,7 @@ type Answered = ReturnType<Served["call"]>
 
 const failed = (why: string): Answered => Promise.resolve({ kind: "failed", why })
 
-export const callerOf = (by: Hand): Caller => (by.kind === "person" ? { kind: "app" } : { kind: "runtime", hand: by })
+export const callerOf = (by: Hand, pressed: Pressed | null): Caller => (by.kind === "person" ? { kind: "app", pressed } : { kind: "runtime", hand: by })
 
 const RELAYED_ONLY: Readonly<Record<string, (from: MachineId) => string>> = {
   "boards.press": (from) => `${from} sent a press in the person's hand, and a press is the person's only when the machine they sit at relays it from their window: nothing was pressed`,
@@ -62,7 +62,7 @@ export const farServed = (procedures: Readonly<Record<string, Procedure>>, socke
     const own = Object.hasOwn(procedures, procedure) ? procedures[procedure] : undefined
     if (own !== undefined) return own(by, input, signal, from)
     const unserved = (): Answered => failed(`${unservedWords(procedure)}: it serves ${Object.keys(procedures).join(", ")} and its socket's own procedures`)
-    const as = callerOf(by)
+    const as = callerOf(by, null)
     const door = doorOf(socket, procedure, as)
     if (door.kind === "none") return unserved()
     if (door.kind === "closed") return failed(door.why)

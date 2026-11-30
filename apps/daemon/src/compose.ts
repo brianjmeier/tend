@@ -65,7 +65,7 @@ import type { DaemonRuntime } from "./scope/daemon-runtime"
 import { ownTask, type Report } from "./scope/task"
 import { PHONE_ON, PHONE_RELAY, PHONE_SETTINGS, phone, phoneTurnOf, UNPAIRS_ITSELF } from "./phone/index"
 import { phonePageOf } from "./phone/pages"
-import { doorOf, handOf, procedure, reading, serve, type Caller, type Handler, type Read as Answered } from "./serve/index"
+import { doorOf, handOf, pressedBy, procedure, reading, serve, type Caller, type Handler, type Read as Answered } from "./serve/index"
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
@@ -592,7 +592,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     holding: held,
     start: (by, begun, helping, handed, pressed, claim) => roster.startWith(begun, by, helping, handed, pressed, claim),
     homeUnheard: (garden) => gating.started(garden),
-    startIn: async (by, input, signal) => linkWaited(outcomeIn(await askedIn("tendies.start", input, by, signal))),
+    startIn: async (by, pressed, input, signal) => linkWaited(outcomeIn(await askedAs("tendies.start", input, callerOf(by, pressed), signal))),
     fork: async (starter, parent, role, name, brief) => gating.started(parent) ?? roster.startForked({ name, role, parent, brief, machine, route: null, once: null }, starter),
     hand: (tendy, handed) => roster.hand(tendy, handed),
     takeBack: (tendy, toolkit, part) => roster.takeBack(tendy, toolkit, part),
@@ -974,7 +974,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("comments.send", "app", async (input) => doneRead(await commenting.deliver(PERSON, input.letter, input.key))),
       reading("comments.reply", "app", async (input) => doneRead(await commenting.reply(PERSON, input.thread, input.body))),
       reading("comments.resolve", "app", async (input) => doneRead(await commenting.resolve(PERSON, input.thread, input.resolved))),
-      ...(["app", "runtime"] as const).map((opens) => procedure("tendies.start", opens, (input, as) => running.start(handOf(as), input))),
+      ...(["app", "runtime"] as const).map((opens) => procedure("tendies.start", opens, (input, as) => running.start(handOf(as), pressedBy(as), input))),
       procedure("tendies.moveHome", "app", (input, _as, signal) => moves.move(input.machine, signal)),
       procedure("tendies.stopMove", "app", (input, _as, signal) => moves.stop(input.choice, signal)),
       procedure("tendies.startHome", "app", (input, as) => fencedStart(async () => {
@@ -1037,8 +1037,9 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   const handlers = route(table, tableRoute).map(homeKnownFirst)
 
-  const askedIn = async <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand, signal: AbortSignal): Promise<Answered<AnswerOf<N>>> => {
-    const as = callerOf(by)
+  const askedIn = <N extends ProcedureName>(name: N, input: InputOf<N>, by: Hand, signal: AbortSignal): Promise<Answered<AnswerOf<N>>> => askedAs(name, input, callerOf(by, null), signal)
+
+  const askedAs = async <N extends ProcedureName>(name: N, input: InputOf<N>, as: Caller, signal: AbortSignal): Promise<Answered<AnswerOf<N>>> => {
     const door = doorOf(handlers, name, as)
     if (door.kind === "open") return (await door.handler.run(input, as, AbortSignal.any([unrouting.signal, signal]))) as Answered<AnswerOf<N>>
     return { kind: "refused", error: "invalid", why: door.kind === "closed" ? door.why : `${name} is not served by this daemon` }

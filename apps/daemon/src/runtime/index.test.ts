@@ -250,7 +250,7 @@ describe("a start while this machine has never heard Home's settings", () => {
   test("one that names no route is refused in the same words whoever asks, and one that names its route starts, for the person and a Tendy alike", async () => {
     const { runner, starts, unheard } = await composed("yolo", [], [], asOpened)
     unheard.add(BUILDER)
-    const asked = (route: Picked | null): Promise<readonly Answer[]> => Promise.all([runner.start({ kind: "person" }, { role: RoleId.spelled("reviewer"), parent: BUILDER, name: null, brief: "Look it over.", machine: null, route, once: null }), runner.start({ kind: "tendy", tendy: BUILDER }, { role: RoleId.spelled("reviewer"), parent: BUILDER, name: null, brief: "Look it over.", machine: null, route, once: null })])
+    const asked = (route: Picked | null): Promise<readonly Answer[]> => Promise.all([runner.start({ kind: "person" }, null, { role: RoleId.spelled("reviewer"), parent: BUILDER, name: null, brief: "Look it over.", machine: null, route, once: null }), runner.start({ kind: "tendy", tendy: BUILDER }, null, { role: RoleId.spelled("reviewer"), parent: BUILDER, name: null, brief: "Look it over.", machine: null, route, once: null })])
     const unrouted = await asked(null)
     const routed = await asked({ program: ProgramName.spelled("stand-in"), credential: { kind: "own" }, model: null, effort: null })
     expect([unrouted, routed.map(kindOf), starts.length]).toEqual([[refused("unreachable", HOME_UNHEARD_WORDS), refused("unreachable", HOME_UNHEARD_WORDS)], ["done", "done"], 2])

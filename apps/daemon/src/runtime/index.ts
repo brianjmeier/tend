@@ -80,7 +80,7 @@ export type RuntimeOptions = {
   readonly holding: Holding
   readonly start: (by: Hand, start: TendyStart, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null) => Promise<Answer>
   readonly homeUnheard: (garden: TendyId) => Answer | null
-  readonly startIn: (by: Hand, input: TendyStart, signal: AbortSignal) => Promise<Answer>
+  readonly startIn: (by: Hand, pressed: Pressed | null, input: TendyStart, signal: AbortSignal) => Promise<Answer>
   readonly fork: (starter: TendyId, parent: TendyId, role: RoleId, name: string | null, brief: string) => Promise<Answer>
   readonly hand: (tendy: TendyId, handed: Handed) => Promise<Answer>
   readonly takeBack: (tendy: TendyId, toolkit: ToolkitId, part: PartName) => Promise<Answer>
@@ -134,7 +134,7 @@ export type From = { readonly kind: "role"; readonly role: RoleId } | { readonly
 export type LiveCall = { readonly check: CheckId; readonly caller: Caller; readonly call: string; readonly since: At }
 
 export type Runtime = {
-  start(by: Hand, input: TendyStart): Promise<Answer>
+  start(by: Hand, pressed: Pressed | null, input: TendyStart): Promise<Answer>
   startBy(tend: Tend, input: Json): Promise<Answer>
   call(tendy: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
   press(garden: TendyId, call: string, input: Json, signal: AbortSignal | null): Promise<Answer>
@@ -503,10 +503,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const ownStart = (by: TendyId, garden: TendyId, role: RoleId, place: Place): TendyId | Answer => givenRoleRefusal(registry(), roleNow(by), role) ?? (place === "beside" ? garden : by)
 
-  const startAs = async (by: Hand, input: TendyStart): Promise<Answer> => {
+  const startAs = async (by: Hand, pressed: Pressed | null, input: TendyStart): Promise<Answer> => {
     const unkeyed = onceRefusal(input)
     if (unkeyed !== null) return unkeyed
-    if (by.kind === "person") return keyed(input.once, ["person", input.parent], onceOf(input.role, input.name, input.brief, "inside", []), (claim) => gatedStart(by, input, null, [], null, claim))
+    const drawn = pressed === null ? null : briefed(input.role, input.brief, input.parent, [])
+    if (drawn !== null) return drawn
+    if (by.kind === "person") return keyed(input.once, ["person", input.parent], onceOf(input.role, input.name, input.brief, "inside", []), (claim) => gatedStart(by, input, null, [], pressed, claim))
     if (by.kind !== "tendy") return notWired("a start through tendies.start made by anyone but the person or a Tendy")
     const place = tendyStartRefusal(lookup.now(), registry(), by.tendy, input, (role, brief, parent) => briefed(role, brief, parent, []))
     if (typeof place !== "string") return place
@@ -515,7 +517,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const startBy = async (tend: Tend, given: Json): Promise<Answer> => {
     const read = decodeWith(PROCEDURES["tendies.start"].input, given)
-    return read.kind === "refused" ? refused("invalid", read.why) : options.startIn(tend.caller.who, read.value, tend.signal)
+    return read.kind === "refused" ? refused("invalid", read.why) : options.startIn(tend.caller.who, pressedOf(tend.madeBy), read.value, tend.signal)
   }
 
   const host: Host = {

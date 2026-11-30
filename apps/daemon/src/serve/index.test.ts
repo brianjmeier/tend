@@ -116,7 +116,7 @@ describe("the table's doors", () => {
 
   test("one name has a handler at the app's door and one at the runtime's, and each caller reaches its own in the hand it acts in", async () => {
     const { handlers, calls } = made()
-    await ending(handlers, { kind: "app" })
+    await ending(handlers, { kind: "app", pressed: null })
     await ending(handlers, { kind: "runtime", hand: { kind: "tendy", tendy: BUILDER } })
     await ending(handlers, { kind: "runtime", hand: { kind: "tend" } })
     expect(calls).toEqual([`app ends ${AT_HOME} in {"kind":"person"}`, `runtime ends ${AT_HOME} in {"kind":"tendy","tendy":"${BUILDER}"}`, `runtime ends ${AT_HOME} in {"kind":"tend"}`])
@@ -124,7 +124,7 @@ describe("the table's doors", () => {
 
   test("a caller at a door the name has no handler at is refused in words naming the doors it has, and a name with no handler is none", () => {
     const { handlers } = made()
-    expect([doorOf(handlers, "tendies.end", { kind: "tendy", tendy: BUILDER }), doorOf(handlers, "tendies.told", { kind: "app" }), doorOf(handlers, "asks.list", { kind: "app" })]).toEqual([
+    expect([doorOf(handlers, "tendies.end", { kind: "tendy", tendy: BUILDER }), doorOf(handlers, "tendies.told", { kind: "app", pressed: null }), doorOf(handlers, "asks.list", { kind: "app", pressed: null })]).toEqual([
       { kind: "closed", why: "tendies.end is the app's to call, with its own credential, or the runtime's, in a Tendy's hand or Tend's" },
       { kind: "closed", why: "tendies.told is the runtime's to call, in a Tendy's hand or Tend's" },
       { kind: "none" },
