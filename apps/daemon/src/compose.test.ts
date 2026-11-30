@@ -3721,12 +3721,6 @@ describe("devbox judges a Tendy it hosts by its own record, and Home shows it as
   })
 })
 
-const longer = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
-  let seen = await until(look, holds)
-  for (let rounds = 0; rounds < 12 && !holds(seen); rounds += 1) seen = await until(look, holds)
-  return seen
-}
-
 const linkKind = async (daemon: Daemon): Promise<string> => (await rpcAnswer(daemon, "machines.links", daemon.app, {}))[0]?.link.kind ?? "none"
 
 const cutOff = async (pair: Severable): Promise<void> => {
@@ -3928,12 +3922,6 @@ describe("a linked daemon knows Home's root by the listing Home gives of it", ()
   }
 
   const rootsIn = (seen: readonly { readonly parent: TendyId | null }[]): number => seen.filter((one) => one.parent === null).length
-
-  const longer = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean): Promise<T> => {
-    let seen = await until(look, holds)
-    for (let rounds = 0; rounds < 8 && !holds(seen); rounds += 1) seen = await until(look, holds)
-    return seen
-  }
 
   test("a Tendy on devbox under Home's root sees its parent by name and on Home's machine, and a Tendy at Home under it stands under a parent the roster names", async () => {
     const pair = await reachPair()
@@ -4816,7 +4804,7 @@ export default defineToolkit({
       const written = await rpc(daemon, "settings.writeHere", daemon.app, { id: "code.own", path: [], value: yours })
       const listed = listedOf((await rpc(daemon, "settings.listHere", daemon.app, {})).body).map(([id]) => id)
       const words = await rpc(daemon, "roles.words", daemon.app, { role: "lighter" })
-      const folder = await longer(async () => await rpcAnswer(daemon, "code.yours", daemon.app, { machine: DEVBOX }), (seen) => seen.kind !== "loading")
+      const folder = await until(async () => await rpcAnswer(daemon, "code.yours", daemon.app, { machine: DEVBOX }), (seen) => seen.kind !== "loading")
       await daemon.stop()
       return { written: written.body, listed: listed.includes("code.own"), lighter: words.status, folder }
     }
@@ -9430,6 +9418,7 @@ const THREE_PROGRAMS: Json = [...(STAND_IN_PROGRAMS as readonly Json[]), { name:
 const THREE_LADDERS: Json = [...asMaps({ name: "stand-in", rungs: [ownRung("stand-in"), ownRung("stand-in-devbox"), ownRung("stand-in-box2")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] })]
 
 type Three = {
+  readonly clock: LeapingClock
   home(): Daemon
   far(machine: MachineId): Daemon
   readonly reports: string[]
@@ -9452,6 +9441,7 @@ const linkedThreeOn = async (code: string, build: (under: string) => Build, home
   const daemons = new Map<MachineId, Daemon>()
   const handed = new Map<MachineId, string>()
   const holding = listingsHeld()
+  const clock = leapingClock()
   const underOf = (machine: MachineId): string => {
     const under = unders.get(machine)
     if (under === undefined) throw new Error(`the bench has no machine ${machine}`)
@@ -9460,7 +9450,7 @@ const linkedThreeOn = async (code: string, build: (under: string) => Build, home
   const farUp = async (machine: MachineId, credential: LinkCredential): Promise<Daemon> => {
     await daemons.get(machine)?.stop()
     const under = underOf(machine)
-    const daemon = await socketOf(await composedWith(code, build, FAKE_REPO, linkedOn(machine, credential, () => {}), under, reports, realWorld().clock), under)
+    const daemon = await socketOf(await composedWith(code, build, FAKE_REPO, linkedOn(machine, credential, () => {}), under, reports, clock), under)
     daemons.set(machine, daemon)
     return daemon
   }
@@ -9481,8 +9471,11 @@ const linkedThreeOn = async (code: string, build: (under: string) => Build, home
     },
   }
   const told: ThisMachine = { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => pipe } }
-  let home = await socketOf(await composedWith(code, build, FAKE_REPO, told, homeUnder, reports, realWorld().clock), homeUnder)
-  const bothConnected = (): Promise<unknown> => longer(async () => await rpcAnswer(home, "machines.links", home.app, {}), (seen) => seen.length === 2 && seen.every((one) => one.link.kind === "connected"))
+  let home = await socketOf(await composedWith(code, build, FAKE_REPO, told, homeUnder, reports, clock), homeUnder)
+  const bothConnected = async (): Promise<unknown> => {
+    await until(async () => daemons.size, (size) => size === 2)
+    return leapedUntil(clock, async () => await rpcAnswer(home, "machines.links", home.app, {}), (seen) => seen.length === 2 && seen.every((one) => one.link.kind === "connected"))
+  }
   await rpc(home, "settings.writeHere", home.app, { id: "machines.linked", path: [], value: { devbox: "devbox-host", box2: "box2-host" } })
   await bothConnected()
   await homePlacedOn(home, homeOn)
@@ -9493,6 +9486,7 @@ const linkedThreeOn = async (code: string, build: (under: string) => Build, home
     return daemon
   }
   return {
+    clock,
     home: () => home,
     far,
     reports,
@@ -9502,7 +9496,7 @@ const linkedThreeOn = async (code: string, build: (under: string) => Build, home
     letListingsGo: () => listingsLetGo(holding),
     restartHome: async () => {
       await home.stop()
-      home = await socketOf(await composedWith(code, build, FAKE_REPO, told, homeUnder, reports, realWorld().clock), homeUnder)
+      home = await socketOf(await composedWith(code, build, FAKE_REPO, told, homeUnder, reports, clock), homeUnder)
       await bothConnected()
       return home
     },
@@ -9529,8 +9523,8 @@ describe("three daemons: the dialing one and two it links, each on its own folde
     const three = await linkedThreeOn(ACCEPTANCE, () => imported, DIALING_HOME)
     const root = await homeOf(three.home())
     const started = [startedBy(await startedThere(three.home(), root, "devbox")), startedBy(await startedThere(three.home(), root, "box2"))]
-    const atHome = await longer(() => treeOn(three.home()), (tree) => tree.length === 3)
-    const onEach = [await longer(() => treeOn(three.far(DEVBOX)), (tree) => tree.length === 2), await longer(() => treeOn(three.far(BOX2)), (tree) => tree.length === 2)]
+    const atHome = await leapedUntil(three.clock, () => treeOn(three.home()), (tree) => tree.length === 3)
+    const onEach = [await leapedUntil(three.clock, () => treeOn(three.far(DEVBOX)), (tree) => tree.length === 2), await leapedUntil(three.clock, () => treeOn(three.far(BOX2)), (tree) => tree.length === 2)]
     const launches = [three.home().program.launches().length, three.far(DEVBOX).program.launches().length, three.far(BOX2).program.launches().length]
     const unders = new Set([three.home().under, three.far(DEVBOX).under, three.far(BOX2).under]).size
     await three.stop()
@@ -9584,14 +9578,14 @@ describe("with three machines, a linked daemon learns where Home runs from the m
     const three = await homeOnBox2()
     const root = await homeOf(three.home())
     const given = await rpc(three.far(BOX2), "settings.secret", three.far(BOX2).app, { id: "vault.key", value: "s3cret-on-box2" })
-    await longer(() => treeOn(three.far(DEVBOX)), (tree) => tree.some((line) => line.startsWith(`${root} `)))
+    await leapedUntil(three.clock, () => treeOn(three.far(DEVBOX)), (tree) => tree.some((line) => line.startsWith(`${root} `)))
     const started = await startedThere(three.far(DEVBOX), root, "devbox")
     const builder = startedBy(started)!
     const tree = [`${root} - box2`, `${builder} ${root} devbox`].sort()
     const seen: (readonly [string, string, readonly string[], unknown])[] = []
     const look = async (when: string): Promise<void> => {
       const devbox = three.far(DEVBOX)
-      const shown = await longer(() => treeOn(devbox), (now) => JSON.stringify(now) === JSON.stringify(tree))
+      const shown = await leapedUntil(three.clock, () => treeOn(devbox), (now) => JSON.stringify(now) === JSON.stringify(tree))
       const second = await rpc(devbox, "tendies.startHome", devbox.app, { machine: "devbox" })
       seen.push([when, whyOfBody(second.body), shown, await safetyOf(devbox, builder)])
     }
@@ -9613,7 +9607,7 @@ describe("with three machines, a linked daemon learns where Home runs from the m
   test("a second Home is refused on each linked machine's own socket, for itself and for the other, naming box2, and the dialing daemon sees one root", async () => {
     const three = await homeOnBox2()
     const root = await homeOf(three.home())
-    await longer(() => treeOn(three.far(DEVBOX)), (tree) => tree.some((line) => line.startsWith(`${root} `)))
+    await leapedUntil(three.clock, () => treeOn(three.far(DEVBOX)), (tree) => tree.some((line) => line.startsWith(`${root} `)))
     const asked: readonly (readonly [MachineId, string])[] = [[DEVBOX, "devbox"], [DEVBOX, "box2"], [BOX2, "box2"], [BOX2, "devbox"]]
     const answers = await Promise.all(asked.map(async ([on, machine]) => whyOfBody((await rpc(three.far(on), "tendies.startHome", three.far(on).app, { machine })).body)))
     const roots = (await linesOf(three.home())).filter((one) => one.parent === null).map((one) => [one.id, one.machine])
@@ -9627,7 +9621,7 @@ describe("with three machines, a linked daemon learns where Home runs from the m
     const three = await homeOnBox2()
     const root = await homeOf(three.home())
     const devbox = three.far(DEVBOX)
-    await longer(() => treeOn(devbox), (tree) => tree.some((line) => line.startsWith(`${root} `)))
+    await leapedUntil(three.clock, () => treeOn(devbox), (tree) => tree.some((line) => line.startsWith(`${root} `)))
     const proposed = await rpc(devbox, "boards.propose", devbox.app, { board: { kind: "home" }, edit: { kind: "remove", region: "asks" } })
     const locked = await rpc(devbox, "boards.lock", devbox.app, { board: { kind: "home" } })
     const { data } = await firstData(devbox)
@@ -9642,7 +9636,12 @@ const ONLY_HERE_PROGRAMS: Json = [(STAND_IN_PROGRAMS as readonly Json[])[0]!]
 
 const ONLY_HERE_LADDERS: Json = [...asMaps({ name: "stand-in", rungs: [ownRung("stand-in")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] })]
 
-const stillWaiting = async <T>(asked: Promise<T>, ms: number): Promise<T | "waiting"> => Promise.race([asked, new Promise<"waiting">((resolve) => setTimeout(() => resolve("waiting"), ms))])
+const stillWaiting = async <T>(clock: LeapingClock, asked: readonly Promise<T>[]): Promise<readonly (T | "waiting")[]> => {
+  const settled = asked.map(() => false)
+  asked.forEach((one, at) => void one.then(() => { settled[at] = true }, () => { settled[at] = true }))
+  await leapedFor(clock, LISTED_WAIT_MS - LEAP_MS, async () => null)
+  return Promise.all(asked.map((one, at) => (settled[at] ? one : "waiting")))
+}
 
 const startAsked = (daemon: Daemon, parent: TendyId, machine: string): Promise<Answer> => startedThere(daemon, parent, machine)
 
@@ -9671,7 +9670,7 @@ describe("a call across the link is judged after the receiver has read what its 
     pair.holdListings()
     await widened(pair)
     const asked = startAsked(pair.home, root, "devbox")
-    const meanwhile = await stillWaiting(asked, 1_000)
+    const [meanwhile] = await stillWaiting(pair.clock, [asked])
     pair.letListingsGo()
     const answer = await asked
     await pair.stop()
@@ -9716,12 +9715,12 @@ describe("a call across the link is judged after the receiver has read what its 
     const root = await homeOf(home)
     await writtenAtHome(home, "models.ladders", ONLY_HERE_LADDERS)
     await writtenAtHome(home, "programs", ONLY_HERE_PROGRAMS)
-    for (const machine of [DEVBOX, BOX2]) await longer(() => programsOn(three.far(machine)), (seen) => JSON.stringify(seen) === JSON.stringify(ONLY_HERE_PROGRAMS))
+    for (const machine of [DEVBOX, BOX2]) await leapedUntil(three.clock, () => programsOn(three.far(machine)), (seen) => JSON.stringify(seen) === JSON.stringify(ONLY_HERE_PROGRAMS))
     three.holdListings()
     await writtenAtHome(home, "programs", THREE_PROGRAMS)
     await writtenAtHome(home, "models.ladders", THREE_LADDERS)
     const asked = [startAsked(home, root, "devbox"), startAsked(home, root, "box2")]
-    const meanwhile = await Promise.all(asked.map((one) => stillWaiting(one, 1_000)))
+    const meanwhile = await stillWaiting(three.clock, asked)
     three.letListingsGo()
     const answers = await Promise.all(asked)
     await three.stop()
