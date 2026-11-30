@@ -98,6 +98,8 @@ const restingWords = (home: Exclude<HomeIs, { readonly kind: "unheard" }>, name:
   return `Home runs on ${placeWordsOf(home.from)}, and is moving to ${placeWordsOf(home.to)}.`
 }
 
+const waitingWords = (moving: Moving, name: string): string => (moving.kind === "took" || (moving.kind === "keeping" && moving.after === "took") ? `Home is moving to ${name}, and ${name} holds it now.` : `Home is moving to ${name} and waits for it to answer.`)
+
 function Lines({ lines }: { readonly lines: readonly string[] }) {
   return lines.map((line) => (
     <p key={line} className="m-0 pb-1">
@@ -137,7 +139,7 @@ export function MoveHome({ call, machine, name, home }: { readonly call: Call; r
         <span className="flex min-w-0 flex-1 flex-col py-1">
           <span className="font-medium">Home</span>
           {moving.kind === "running" ? <span role="status" className="text-meta text-muted">{`Moving Home to ${name}.`}</span> : null}
-          {moving.kind !== "running" && waits ? <span role="status" className="text-meta text-amber">{`Home is moving to ${name} and waits for it to answer.`}</span> : null}
+          {moving.kind !== "running" && waits ? <span role="status" className="text-meta text-amber">{waitingWords(moving, name)}</span> : null}
           {moving.kind !== "running" && !waits ? <span className="text-meta text-muted">{restingWords(home, name)}</span> : null}
         </span>
         {waits && moving.kind !== "stopping" && moving.kind !== "took" && moving.kind !== "keeping" ? (
