@@ -153,7 +153,7 @@ export function DaemonRow({ call, links, ours, machine, name, entry, atWork, now
         </p>
       )}
       {asking.kind === "stop" ? (
-        <Confirm title={`Stop ${name}'s daemon?`} verb="Stop daemon" icon="square" onConfirm={() => void pressed("stop")} onCancel={() => setAsking(ASKS_NOTHING)}>
+        <Confirm title={`Stop ${name}'s daemon?`} verb="Stop daemon" icon="square" press="danger" onConfirm={() => void pressed("stop")} onCancel={() => setAsking(ASKS_NOTHING)}>
           {stopLines(name, atWork).map((line) => (
             <p key={line} className="m-0 pb-1">
               {line}
@@ -162,7 +162,7 @@ export function DaemonRow({ call, links, ours, machine, name, entry, atWork, now
         </Confirm>
       ) : null}
       {asking.kind === "forceStop" ? (
-        <Confirm title={`Force stop ${name}'s daemon?`} verb={`Kill pid ${asking.pid}`} icon="square" onConfirm={() => void pressed("forceStop")} onCancel={() => setAsking(ASKS_NOTHING)}>
+        <Confirm title={`Force stop ${name}'s daemon?`} verb={`Kill pid ${asking.pid}`} icon="square" press="danger" onConfirm={() => void pressed("forceStop")} onCancel={() => setAsking(ASKS_NOTHING)}>
           <p className="m-0 pb-1">{`The daemon with pid ${asking.pid} did not stop when asked. Force stop kills it and everything it started, at once.`}</p>
           {stopLines(name, atWork).map((line) => (
             <p key={line} className="m-0 pb-1">

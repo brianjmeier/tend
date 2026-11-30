@@ -168,7 +168,7 @@ export function LinkedMachineRows({ listed, state, place, linking }: { readonly 
       {naming === null ? null : <NameField key={naming.host} naming={naming} onLink={(name) => named(name, naming.host)} onCancel={() => setNaming(null)} />}
       <Note notice={state.notes.get(setting.id) ?? null} />
       {removing === null ? null : (
-        <Confirm title={`Remove ${removing.machine}?`} verb={`Remove ${removing.machine}`} icon="x" onConfirm={() => remove(removing)} onCancel={() => setRemoving(null)}>
+        <Confirm title={`Remove ${removing.machine}?`} verb={`Remove ${removing.machine}`} icon="x" press="danger" onConfirm={() => remove(removing)} onCancel={() => setRemoving(null)}>
           {unlinkLines(removing).map((line) => (
             <p key={line} className="m-0 pb-1">
               {line}

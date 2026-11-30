@@ -148,6 +148,7 @@ function PressButton({ pressing, asks, kind }: { readonly pressing: Pressing; re
           title={asks.question}
           verb={press.label}
           icon={glyph}
+          press="danger"
           onCancel={() => setAsking(false)}
           onConfirm={() => {
             setAsking(false)

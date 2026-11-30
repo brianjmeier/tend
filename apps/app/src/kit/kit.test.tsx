@@ -94,7 +94,7 @@ describe("confirm", () => {
     let confirmed = 0
     let cancelled = 0
     const view = render(
-      <Confirm icon="trash" title="Delete Clover" verb="Delete forever" onConfirm={() => confirmed++} onCancel={() => cancelled++}>
+      <Confirm icon="trash" press="danger" title="Delete Clover" verb="Delete forever" onConfirm={() => confirmed++} onCancel={() => cancelled++}>
         This cannot be undone.
       </Confirm>,
     )
@@ -111,7 +111,7 @@ describe("confirm", () => {
     const invoker = document.body.appendChild(document.createElement("button"))
     invoker.focus()
     const view = render(
-      <Confirm icon="trash" title="Delete Clover" verb="Delete forever" onConfirm={() => {}} onCancel={() => {}}>
+      <Confirm icon="trash" press="danger" title="Delete Clover" verb="Delete forever" onConfirm={() => {}} onCancel={() => {}}>
         This cannot be undone.
       </Confirm>,
     )
@@ -132,7 +132,7 @@ describe("confirm", () => {
   test("Escape cancels", () => {
     let cancelled = 0
     const view = render(
-      <Confirm icon="trash" title="Delete Clover" verb="Delete forever" onConfirm={() => {}} onCancel={() => cancelled++}>
+      <Confirm icon="trash" press="danger" title="Delete Clover" verb="Delete forever" onConfirm={() => {}} onCancel={() => cancelled++}>
         This cannot be undone.
       </Confirm>,
     )

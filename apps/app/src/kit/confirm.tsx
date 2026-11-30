@@ -2,13 +2,14 @@ import type { ReactNode } from "react"
 
 import { Icon, type IconName } from "./icons"
 import { useCover } from "./use-overlay-focus"
-import { pressClass } from "./primitives"
+import { pressClass, type PressKind } from "./primitives"
 
 export function Confirm({
   title,
   children,
   verb,
   icon,
+  press,
   onConfirm,
   onCancel,
 }: {
@@ -16,6 +17,7 @@ export function Confirm({
   readonly children: ReactNode
   readonly verb: string
   readonly icon: IconName
+  readonly press: Extract<PressKind, "primary" | "danger">
   readonly onConfirm: () => void
   readonly onCancel: () => void
 }) {
@@ -30,7 +32,7 @@ export function Confirm({
             <Icon name="x" size={14} />
             Cancel
           </button>
-          <button type="button" className={pressClass("danger")} onClick={onConfirm}>
+          <button type="button" className={pressClass(press)} onClick={onConfirm}>
             <Icon name={icon} size={14} />
             {verb}
           </button>

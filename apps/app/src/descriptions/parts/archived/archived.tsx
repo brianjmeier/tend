@@ -179,6 +179,7 @@ function ArchivePage({ title, archive, data, now, onRead }: { readonly title: st
           title={confirm.kind === "delete" ? confirm.row.name : "Delete everything in the archive"}
           verb={confirm.kind === "delete" ? "Delete forever" : `Delete ${confirm.count} forever`}
           icon="trash"
+          press="danger"
           onConfirm={() => {
             setConfirm(null)
             if (confirm.kind === "delete") archive.forget(confirm.row.id)
