@@ -67,14 +67,16 @@ function Said({ words, className }: { readonly words: string; readonly className
 }
 
 function HomeFolder({ home }: { readonly home: string }) {
-  const [first, ...rest] = home.split("/")
   return (
-    <span data-said="" className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")}>
-      {first}
-      {rest.map((part, at) => (
+    <span data-said="" className={cx(MARK, "min-w-0")}>
+      {home.split("/").map((part, at) => (
         <Fragment key={at}>
-          /<wbr />
-          {part}
+          {at === 0 ? null : <>/<wbr /></>}
+          {part === "" ? null : (
+            <span data-folder-part="" className="whitespace-nowrap">
+              {part}
+            </span>
+          )}
         </Fragment>
       ))}
     </span>
