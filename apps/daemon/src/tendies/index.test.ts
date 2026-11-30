@@ -1100,18 +1100,21 @@ describe("the roster is kept on the state document", () => {
     ])
   })
 
-  test("a Home the person renamed keeps their name after a restart, and so does a Tendy that is not Home's and goes by Tendy", async () => {
+  test("a Home the person renamed keeps their name after a restart, and so does a Tendy that is not Home's and is kept as Tendy, a name the person can no longer give", async () => {
     const fake = fakeWorld(FAKE_START)
     const first = await bench(fake)
     const home = first.roster.root()!
     await first.roster.rename({ tendy: home, name: "Gardener" }, PERSON)
     const other = await builderUnder(first, home)
-    await first.roster.rename({ tendy: other, name: "Tendy" }, PERSON)
+    const refused = await first.roster.rename({ tendy: other, name: "Tendy" }, PERSON)
     await first.stop()
+    const idle = await bench(fake)
+    await idle.writer.commit(() => new Map<never, Json>([[partKey(["roster", "tendies", other]) as never, { ...recordOf(idle, other), name: "Tendy" }]]))
+    await idle.stop()
     const again = await bench(fake)
     const kept = [nameIn(again, home), nameIn(again, other)]
     await again.stop()
-    expect(kept).toEqual(["Gardener", "Tendy"])
+    expect([kindOf(refused), ...kept]).toEqual(["invalid", "Gardener", "Tendy"])
   })
 
   test("each Tendy is kept in its own part beside an index of ids in arrival order", async () => {

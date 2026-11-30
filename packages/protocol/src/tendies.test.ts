@@ -22,4 +22,12 @@ describe("the rules a Tendy's name keeps, wherever it comes from", () => {
       null,
     ])
   })
+
+  test("Tendy, in any case, is refused as a name: it is the word for what every Tendy is", () => {
+    expect([nameRefusal("Tendy", "willow", null), nameRefusal("tENDY", "willow", null), nameRefusal("Tendy Rose", "willow", null)]).toEqual([
+      "Tendy is the word for what every Tendy is, not a name: type the name willow should go by.",
+      "tENDY is the word for what every Tendy is, not a name: type the name willow should go by.",
+      null,
+    ])
+  })
 })
