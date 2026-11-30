@@ -382,13 +382,12 @@ describe("a refused call names every fault at once", () => {
 })
 
 describe("a region the person has not locked yet", () => {
-  test("a page for a region still proposed is refused with the press the person has left to make", async () => {
+  test("a page for a region the Tendy itself proposed is drawn at once, while the person decides", async () => {
     const g = garden({ toolkits: [board], roles: [roleOn("sketcher", ["board.add", "board.page"], "board.blank")] })
     const sketcher = g.wear("sketcher")
     expect(kindOf(await sketcher.call("board.add", { region: "sketch", component: "canvas", source: "garden.canvas", ...AREA }))).toBe("done")
-    const why = whyOf(await sketcher.call("board.page", { region: "sketch", page: "plan", markdown: "# Plan" }))
-    expect(why).toContain('"Lock layout"')
-    expect(g.record().pages).toEqual([])
+    const paged = await sketcher.call("board.page", { region: "sketch", page: "plan", markdown: "# Plan" })
+    expect([kindOf(paged), g.record().pages.map((one): readonly string[] => [one.region, one.page])]).toEqual(["done", [["sketch", "plan"]]])
   })
 })
 

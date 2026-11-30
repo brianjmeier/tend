@@ -6501,7 +6501,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const kept = await drawnOf(daemon)
     await daemon.stop()
     expect(whyOf(missing)).toBe(`${name}'s board has no region "plan" left to ${name} to fill: ${name} can fill canvas`)
-    expect(whyOf(gardener)).toBe(`${homeName}'s board has no region for ${homeName} to fill, so "canvas" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and it can be filled once the person presses Keep on it, or "Lock layout" on the board`)
+    expect(whyOf(gardener)).toBe(`${homeName}'s board has no region for ${homeName} to fill, so "canvas" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and ${homeName} can fill it while the person decides whether to keep it`)
     expect(kept).toEqual({ drawn: [], pages: [] })
   })
 

@@ -115,15 +115,21 @@ export const drawerOf = (caller: Caller, madeBy: MadeBy, toolkit: ToolkitId | nu
 
 const filledByTendy = (region: Region): boolean => bindsSource(region) && FILLED_BY_TENDY.includes(region.source.name)
 
-export const fillable = (board: GardenBoard): readonly RegionId[] => board.template.regions.filter(filledByTendy).map((one) => one.id as RegionId)
-
 const proposedFillable = (board: GardenBoard, region: RegionId): boolean => board.proposals.some((one) => one.edit.kind === "add" && one.edit.region.id === region && filledByTendy(one.edit.region))
 
-export const regionRefusal = (name: string, board: GardenBoard, region: RegionId): string | null => {
-  const open = fillable(board)
+const proposedByItself = (board: GardenBoard, tendy: TendyId): readonly RegionId[] =>
+  board.proposals.flatMap((one) => (one.edit.kind === "add" && one.by.kind === "tendy" && one.by.tendy === tendy && filledByTendy(one.edit.region) ? [one.edit.region.id as RegionId] : []))
+
+export const fillable = (board: GardenBoard, tendy: TendyId): readonly RegionId[] => {
+  const kept = board.template.regions.filter(filledByTendy).map((one) => one.id as RegionId)
+  return [...kept, ...proposedByItself(board, tendy).filter((one) => !kept.includes(one))]
+}
+
+export const regionRefusal = (name: string, board: GardenBoard, tendy: TendyId, region: RegionId): string | null => {
+  const open = fillable(board, tendy)
   if (open.includes(region)) return null
   if (proposedFillable(board, region)) return `"${region}" is a change to ${name}'s board that waits on the person, so it cannot be filled yet: it can once the person presses Keep on it, or "Lock layout" on the board`
-  if (open.length === 0) return `${name}'s board has no region for ${name} to fill, so "${region}" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and it can be filled once the person presses Keep on it, or "Lock layout" on the board`
+  if (open.length === 0) return `${name}'s board has no region for ${name} to fill, so "${region}" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and ${name} can fill it while the person decides whether to keep it`
   return `${name}'s board has no region "${region}" left to ${name} to fill: ${name} can fill ${open.join(", ")}`
 }
 

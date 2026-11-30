@@ -113,7 +113,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
       if (placed.kind === "unknown") outcome.answer = refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept here, so it has no board to fill`)
       if (placed.kind !== "here") return new Map()
       const name = placed.name
-      const wrong = regionRefusal(name, shownBoard(doc, tendy, placed.starter), region)
+      const wrong = regionRefusal(name, shownBoard(doc, tendy, placed.starter), tendy, region)
       if (wrong !== null) {
         outcome.answer = refused("invalid", wrong)
         return new Map()
@@ -157,7 +157,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
         unread(tendy, shown.name)
         return []
       }
-      const open = fillable(shown.board)
+      const open = fillable(shown.board, tendy)
       const draws = held.part.draws.filter((one) => open.includes(one.region))
       return [{ tendy, part: { revision: held.part.revision, draws, pages: held.part.pages.filter((kept) => draws.some((one) => pointsAt(one.view, tendy, kept.page))) } }]
     })
@@ -230,9 +230,9 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
       const shown = boardOf(doc, tendy)
       const held = heldAt(doc, tendy)
       if (shown === null || held.kind === "unread") return page
-      const open = fillable(shown.board)
+      const open = fillable(shown.board, tendy)
       const showing = held.part.draws.filter((one) => open.includes(one.region) && pointsAt(one.view, tendy, page)).map((one) => one.region)
-      return regionNameOf(shown.board.template.regions, showing, page)
+      return regionNameOf(shownRegions(shown.board), showing, page)
     },
     regions: (tendy) => {
       const shown = boardOf(writer.doc(), tendy)

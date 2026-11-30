@@ -313,7 +313,7 @@ describe("only a region left to its Tendy is filled", () => {
   test("a board with no such region is refused saying so", async () => {
     const bench = await opened()
     const answer = await bench.draws.page(HOME, CANVAS, NOTES, md("x"), byTendy(HOME))
-    expect(answer).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `home's board has no region for home to fill, so "canvas" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and it can be filled once the person presses Keep on it, or "Lock layout" on the board` } })
+    expect(answer).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `home's board has no region for home to fill, so "canvas" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and home can fill it while the person decides whether to keep it` } })
   })
 
   test("a region only proposed is not yet the board's, and the refusal names the press the person has left to make", async () => {

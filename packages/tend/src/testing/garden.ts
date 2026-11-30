@@ -904,7 +904,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (wrong !== null) return refused("invalid", wrong)
       const drawer = drawerOf(tend.caller, tend.madeBy, toolkit)
       if (drawer === null) return refused("denied", DRAWN_BY_ITS_TENDY)
-      const offBoard = regionRefusal(entryOf(drawer.board).name, boardOf(drawer.board), region)
+      const offBoard = regionRefusal(entryOf(drawer.board).name, boardOf(drawer.board), drawer.board, region)
       if (offBoard !== null) return refused("invalid", offBoard)
       kept.draws.push({ by: tend.caller.who, on: drawer.board, region, view, made: drawer.made })
       fills.set(`${drawer.board}\u0000${region}`, { presses: pressesOf(view), drawnBy: drawer.made })
@@ -917,7 +917,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (wrong !== null) return refused("invalid", wrong)
       const drawer = tend.caller.kind === "tendy" ? drawerOf(tend.caller, tend.madeBy, toolkit) : null
       if (drawer === null) return refused("denied", DRAWN_BY_ITS_TENDY)
-      const offBoard = regionRefusal(entryOf(drawer.board).name, boardOf(drawer.board), region)
+      const offBoard = regionRefusal(entryOf(drawer.board).name, boardOf(drawer.board), drawer.board, region)
       if (offBoard !== null) return refused("invalid", offBoard)
       kept.pages.push({ by: tend.caller.who, region, page, body, made: drawer.made })
       fills.set(`${drawer.board}\u0000${region}`, { presses: pagePresses(body), drawnBy: drawer.made })
