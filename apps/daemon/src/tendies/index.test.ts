@@ -2012,6 +2012,44 @@ describe("a role whose Tendies read the code", () => {
     await b.stop()
   })
 
+  const homeReads = (setup: Setup): Setup => ({ ...setup, registry: changed(setup.registry, GARDENER, (role) => ({ ...role, worksIn: { kind: "reading" } })) })
+
+  test("Home started before its repository is chosen launches in its own reading folder, and the turn after the repository is chosen on its board finds it a checkout of it, which its roster entry names", async () => {
+    const setup = homeReads(readerSetup())
+    const b = await bench(fakeWorld(FAKE_START), setup)
+    const home = b.roster.root()!
+    const at = `${TREES}/${home}`
+    await turn(b, home, "what is here?")
+    const before = [b.program.launches()[0]!.cwd, recordOf(b, home).worktree, setup.repo.reading(at), (await b.fake.world.files.kind(at)).kind]
+    choose(setup, home, REMOTE)
+    await turn(b, home, "and now?")
+
+    expect(before).toEqual([at, at, null, "folder"])
+    expect([setup.repo.reading(at)?.changed, b.roster.roster().entries.find((one) => one.id === home)!.worktree, b.program.launches().map((one) => one.cwd)]).toEqual([false, at, [at]])
+    expect(told(await b.rows(home))).toEqual([placedWords(at, REMOTE)])
+    await b.stop()
+  })
+
+  test("a Home kept before it was placed, opened again after its repository was chosen, launches in a checkout of it, and opened once more launches there again", async () => {
+    const setup = homeReads(readerSetup())
+    const world = fakeWorld(FAKE_START)
+    const first = await bench(world, setup)
+    const home = first.roster.root()!
+    const at = `${TREES}/${home}`
+    const kept = recordOf(first, home).worktree
+    await first.stop()
+    choose(setup, home, REMOTE)
+    const again = await rootless(world, setup)
+    await turn(again, home, "what is here?")
+    const placed = [again.program.launches().map((one) => one.cwd), setup.repo.reading(at)?.changed]
+    await again.stop()
+    const third = await rootless(world, setup)
+    await turn(third, home, "still here?")
+
+    expect([kept, placed, third.program.launches().map((one) => one.cwd), recordOf(third, home).worktree]).toEqual([null, [[at], false], [at], at])
+    await third.stop()
+  })
+
   test("ending it gives up the checkout with its folder, and the ended record says it was removed", async () => {
     const setup = readerSetup()
     const b = await bench(fakeWorld(FAKE_START), setup)
