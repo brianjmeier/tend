@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { boardShownOf, CORE_SOURCES, lockedBoard, PageId, RegionId, TendyId, ToolkitId, type Answer, type GardenBoard, type Json, type Maker, type PageBody, type Proposer, type Region, type View } from "../../../../packages/protocol/src/index"
 import { drawnAnswer, pagedAnswer } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
-import { boardKey, type Place } from "../boards/index"
+import { boardKey, boards, type Place } from "../boards/index"
 import { openWriter, type Writer } from "../state/index"
 import { drawsKey, draws, PAGE_CHARS, TENDY_BYTES, VIEW_CHARS, type Draws, type PageHeld } from "./index"
 import { sourcesOnly, startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
@@ -336,6 +336,24 @@ describe("only a region left to its Tendy is filled", () => {
       [NOTES],
       ["attic", "cellar"].map((id) => `"${id}" is a change to fern's board that waits on the person, so it cannot be filled yet: it can once the person presses Keep on it, or "Lock layout" on the board`),
     ])
+  })
+
+  test("Keep leaves the card the Tendy proposed as it was drawn, page and all; Drop leaves nothing of what it drew there, and the card proposed again comes back empty", async () => {
+    const bench = await opened()
+    const layouts = boards({ writer: bench.writer, world: bench.fake.world, root: () => HOME, place: (tendy) => bench.places.get(tendy) ?? { kind: "unknown" }, catalogue: () => sourcesOnly(CORE_SOURCES), touched: () => {} })
+    const PANTRY = RegionId.spelled("pantry")
+    const ATTIC = RegionId.spelled("attic")
+    const adding = (id: string, row: number): GardenBoard["proposals"][number] => ({ id, by: { kind: "tendy", tendy: FERN }, at: START, edit: { kind: "add", region: region(id, row, "garden.canvas") } })
+    const empty: GardenBoard = { template: { id: "drawn", regions: [] }, proposals: [] }
+    await keepBoard(bench, FERN, { ...empty, proposals: [adding("pantry", 1), adding("attic", 2)] })
+    await bench.draws.page(FERN, PANTRY, NOTES, md("Flour and oats."), byTendy(FERN))
+    await bench.draws.page(FERN, ATTIC, LATER, md("Old lamps."), byTendy(FERN))
+    const fern = { kind: "tendy", tendy: FERN } as const
+    const kept = await layouts.keep(fern, "pantry")
+    const dropped = await layouts.drop(fern, "attic")
+    const left = partOf(bench, FERN)
+    await keepBoard(bench, FERN, { template: { id: "drawn", regions: [region("pantry", 1, "garden.canvas")] }, proposals: [adding("attic", 2)] })
+    expect([kept.kind, dropped.kind, bench.draws.drawn().map((one) => one.region), bench.draws.pages().map((one) => one.page), JSON.stringify(left).includes("Old lamps."), JSON.stringify(left).includes(ATTIC)]).toEqual(["changed", "changed", [PANTRY], [NOTES], false, false])
   })
 
   test("the regions a comment may be on are the ones the board shows, a proposed one with its title included, and a dropped one is gone", async () => {
