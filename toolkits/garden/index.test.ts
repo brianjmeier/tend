@@ -146,7 +146,12 @@ describe("garden.start", () => {
 
   test("its words name both places and what each is for", () => {
     const says = gardenToolkit.tools.start.says
-    expect(["inside", "your own garden", "works for you alone", "beside", "the garden you stand in", "a peer on the same project"].filter((words) => !says.includes(words))).toEqual([])
+    expect(['place is "inside" or "beside"', "your own garden", "working for you alone", "the garden you stand in", "a peer on the same project"].filter((words) => !says.includes(words))).toEqual([])
+  })
+
+  test("its words start a Tendy for work that should be seen as its own, never one for each piece of the caller's own work", () => {
+    const says = gardenToolkit.tools.start.says
+    expect([says.includes("When a piece of work should be seen as its own, start a Tendy for it"), says.includes("Start one for each piece of work")]).toEqual([true, false])
   })
 
   test("an empty brief is refused and nothing starts", async () => {

@@ -37,6 +37,19 @@ describe("the texts a Tendy reads about Tend", () => {
     expect(TEXTS.flatMap(named).length).toBeGreaterThan(20)
   })
 
+  test("the glossary holds the words a Tendy meets, and none a tool's own description already says", () => {
+    expect(WORDS.map((one) => one.word)).toEqual(["Tend", "Tendy", "garden", "Gardener", "board", "standing", "result", "ask", "mail", "role", "toolkit", "tool", "listener", "Automations", "program", "fallback", "fork", "Safety", "machine", "folder", "person's folder"])
+  })
+
+  test("garden.about says when to call it and that a tool it names may not be the caller's", () => {
+    const says = garden.tools.about.says
+    expect([says.startsWith("Explains one word of Tend: what it is, the tool for it, and what only the person does."), says.endsWith("It names tools as toolkit.tool: one that is not among your tools is not yours to call.")]).toEqual([true, true])
+  })
+
+  test("the tool word ends on telling the person which tool stopped the work", () => {
+    expect(WORDS.find((one) => one.word === "tool")?.says).toEndWith("When your work is stopped for want of a tool, tell the person which.")
+  })
+
   test("no two words of the glossary share a name, whatever its case", () => {
     const keys = WORDS.map((one) => one.word.toLowerCase())
     expect(keys.filter((key, at) => keys.indexOf(key) !== at)).toEqual([])
