@@ -1,4 +1,4 @@
-import { decodeWith, defineToolkit, dict, done, hexOf, nullable, refused, struct, text, valueOf, type Answer, type Ending, type Json, type Tend, type TendyId } from "tend"
+import { actsFor, decodeWith, defineToolkit, dict, done, hexOf, nullable, refused, struct, text, valueOf, type Answer, type Ending, type Json, type Tend, type TendyId } from "tend"
 
 import { approvedOn, type Approval } from "../approval/index"
 
@@ -149,7 +149,7 @@ export default defineToolkit({
       says: "Starts a planner in your garden on the brief. Once the person approves its plan, one Builder starts on each ticket, and each is reviewed.",
       input: { brief: "string" },
       onlyReads: false,
-      call: async (tend, input) => tend.startHanded("planner", input.brief, ["planner"]),
+      call: async (tend, input) => tend.startHanded({ role: "planner", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: null }, ["planner"]),
     },
   },
   listens: [],

@@ -1,3 +1,4 @@
+import { actsFor } from "./ports"
 import { describe, expect, test } from "bun:test"
 
 import { GARDENER, RoleId, TendyId, ToolkitId, type Answer, type Json, type Refusal } from "../../protocol/src/index"
@@ -266,7 +267,7 @@ describe("listing", () => {
       name: "Crew",
       settings: [],
       secrets: [],
-      tools: { start: { says: "Starts a worker holding the work part.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded("worker", "Do the work.", ["work"]) }, review: REVIEW },
+      tools: { start: { says: "Starts a worker holding the work part.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }, ["work"]) }, review: REVIEW },
       listens: [],
       publishes: {},
       base: false,
@@ -289,7 +290,7 @@ describe("listing", () => {
       name: "Desk",
       settings: [],
       secrets: [],
-      tools: { start: { says: "Starts a reviewer holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded("reviewer", "Review.", ["stamp"]) } },
+      tools: { start: { says: "Starts a reviewer holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: "Review.", machine: null, route: null, once: null }, ["stamp"]) } },
       listens: [],
       publishes: {},
       base: false,
@@ -312,7 +313,7 @@ describe("listing", () => {
       name: "Desk",
       settings: [],
       secrets: [],
-      tools: { start: { says: "Starts a worker holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded("worker", "Work.", ["stamp"]) } },
+      tools: { start: { says: "Starts a worker holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Work.", machine: null, route: null, once: null }, ["stamp"]) } },
       listens: [],
       publishes: {},
       base: false,

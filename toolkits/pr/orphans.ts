@@ -1,4 +1,4 @@
-import { decodeWith, list, text, valueOf, type ArchivedEntry, type ListenerDeclaration, type Outcome, type Tend, type TendyId } from "tend"
+import { actsFor, decodeWith, list, text, valueOf, type ArchivedEntry, type ListenerDeclaration, type Outcome, type Tend, type TendyId } from "tend"
 
 import { client } from "../github/client"
 import type { PrFacts } from "../github/facts"
@@ -140,7 +140,7 @@ const tell = async (tend: Tend, told: Tell): Promise<string | null> => {
 const adopt = async (tend: Tend, me: TendyId, orphan: Orphan): Promise<string | null> => {
   if (atBound(orphan.fixers, orphan.owing)) return leaveAtBound(tend, orphan)
   const told = `${keyOf(orphan.pull)} after ${orphan.orphaning}`
-  const started = await tend.startOnce(startKey(orphan.pull, orphan.orphaning), FIXER, fixerBrief(orphan.pull), "inside", null)
+  const started = await tend.start({ role: FIXER, parent: actsFor(tend.caller), name: null, brief: fixerBrief(orphan.pull), machine: null, route: null, once: startKey(orphan.pull, orphan.orphaning) })
   const fixer = valueOf(started, "started", text)
   if (fixer.kind !== "value") return tellOnce(tend, me, `${told}: unstarted`, unstartedWords(orphan.pull, orphan.owes, fixer.kind === "refused" ? fixer.refusal.why : "the start waits to be let through"))
   const tendy = fixer.value as TendyId

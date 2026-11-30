@@ -3,6 +3,8 @@ import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Arrived, MachineId, Serve, Served } from "../../../../packages/world/src/index"
 import type { Diagnostics } from "../diagnostics/index"
+import type { PartName, ToolkitId } from "../../../../packages/tend/src/ids"
+import type { Claim } from "../state/index"
 import { isHoldPath } from "../update/index"
 import { dataLines } from "./data-lines"
 import { mcpMessage, type McpDoor } from "./mcp"
@@ -10,13 +12,21 @@ import type { Pulse } from "./pulse"
 
 export type RuntimeHand = Extract<Hand, { readonly kind: "tendy" | "tend" }>
 
-export type Caller = { readonly kind: "app"; readonly pressed: Pressed | null } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "runtime"; readonly hand: RuntimeHand }
+export type Made = { readonly kind: "asked" } | { readonly kind: "pressed"; readonly pressed: Pressed } | { readonly kind: "helping"; readonly toolkit: ToolkitId; readonly owner: TendyId } | { readonly kind: "handing"; readonly toolkit: ToolkitId; readonly parts: readonly PartName[] }
+
+export type Caller = { readonly kind: "app"; readonly made: Made; readonly claim: Claim | null } | { readonly kind: "tendy"; readonly tendy: TendyId } | { readonly kind: "runtime"; readonly hand: RuntimeHand; readonly made: Made; readonly claim: Claim | null }
 
 export type Opens = Caller["kind"]
 
-export const APP: Caller = { kind: "app", pressed: null }
+export const ASKED: Made = { kind: "asked" }
 
-export const pressedBy = (caller: Caller): Pressed | null => (caller.kind === "app" ? caller.pressed : null)
+export const APP: Caller = { kind: "app", made: ASKED, claim: null }
+
+export const madeBy = (caller: Caller): Made => (caller.kind === "tendy" ? ASKED : caller.made)
+
+export const claimOf = (caller: Caller): Claim | null => (caller.kind === "tendy" ? null : caller.claim)
+
+export const claimed = (caller: Caller, claim: Claim | null): Caller => (caller.kind === "tendy" ? caller : { ...caller, claim })
 
 export const handOf = (caller: Caller): Hand => {
   if (caller.kind === "app") return { kind: "person" }

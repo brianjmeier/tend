@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { defineRole, defineToolkit, doneAll, type Answer, type GatedCall, type Json, type Tend, type TendyId, type Toolkit } from "tend"
+import { actsFor, defineRole, defineToolkit, doneAll, type Answer, type GatedCall, type Json, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { answer, detailOf, handFacts, head, kindOf, ok, pull, signedIn, startOf, status, TEND, why, type Pull } from "../github/fixtures"
@@ -690,7 +690,7 @@ describe("a Tendy that no longer holds a pull request, or never held it, neither
   test("a holder whose pull request another took over is refused, naming the one that holds it now, and GitHub is not called", async () => {
     const { g } = planted()
     const lead = g.wear("fixer")
-    const started = await lead.start("fixer", "Fix the kettle.", "inside", null)
+    const started = await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix the kettle.", machine: null, route: null, once: null })
     const first = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
     await call(first, "pr.take", ONE)
     await call(lead, "pr.leave", { ...ONE, why: "the person said to leave it" })
@@ -713,7 +713,7 @@ describe("a Tendy that no longer holds a pull request, or never held it, neither
     const holder = g.wear("fixer")
     await call(holder, "pr.take", ONE)
     const lead = g.wear("fixer")
-    const started = await lead.start("fixer", "Fix the lid.", "inside", null)
+    const started = await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix the lid.", machine: null, route: null, once: null })
     const elsewhere = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
     expect([await acts(elsewhere), g.world.http.sent()]).toEqual([refusedFor(nameOf(holder)), []] as never)
   })

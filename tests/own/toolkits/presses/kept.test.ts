@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { drawnAnswer, pagedAnswer } from "../../../../packages/tend/src/answers"
 
-import { defineRole, done, ToolkitId, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
+import { actsFor, defineRole, done, ToolkitId, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
 import { garden } from "tend/testing"
 
 import presses from "./index"
@@ -21,7 +21,7 @@ const startedBy = (answer: Answer): TendyId | null => (answer.kind === "done" &&
 const twoGardens = async () => {
   const g = garden({ toolkits: [presses], roles: [MERGER] })
   const outer = g.wear("merger")
-  const started = startedBy(await outer.start("merger", "Merge what is ready.", "inside", null))
+  const started = startedBy(await outer.start({ role: "merger", parent: actsFor(outer.caller), name: null, brief: "Merge what is ready.", machine: null, route: null, once: null }))
   if (started === null) throw new Error("the inner merger did not start")
   const inner = g.tendOf(started)
   return { g, outer, inner }

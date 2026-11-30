@@ -2,7 +2,7 @@ import { closest, decodeWith, isRecord, PROCEDURES, type Address, type Addressin
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Clock, Ids, MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
-import { doorOf, handOf, type Caller, type Handler, type Read } from "../serve/index"
+import { ASKED, doorOf, handOf, type Caller, type Handler, type Read } from "../serve/index"
 import { callerOf } from "./far"
 import { endedRefusal, forwarded, readOf, refusedAs } from "./forwarded"
 import type { KeptByTendy } from "./listings"
@@ -162,7 +162,7 @@ const routed = (handler: Handler, options: RouteOptions): Handler => ({
 export const askedAgain =
   (handlers: readonly Handler[], options: RouteOptions): AskAgain =>
   async (call, signal) => {
-    const as = callerOf(call.hand, null)
+    const as = callerOf(call.hand, ASKED, null)
     const door = doorOf(handlers, call.procedure, as)
     if (door.kind !== "open") return answeredAs(call.procedure, refusal("invalid", `${call.procedure} is not asked again here in the hand of ${call.hand.kind}`))
     const read = decodeWith(PROCEDURES[call.procedure].input as Decoder<unknown>, call.input)

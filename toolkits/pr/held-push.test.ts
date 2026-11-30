@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { defineRole, getTendy, type Answer, type Json, type Tend, type TendyId, type Written } from "tend"
+import { actsFor, defineRole, getTendy, type Answer, type Json, type Tend, type TendyId, type Written } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import github from "../github/index"
@@ -246,7 +246,7 @@ describe("a Tendy holds any number of pull requests, its one worktree on one bra
 })
 
 const startedBy = async (parent: Tend, g: Garden, machine: "devbox"): Promise<Tend> => {
-  const started = doneOf(await parent.start("fixer", "Fix it.", "inside", null)).started as TendyId
+  const started = doneOf(await parent.start({ role: "fixer", parent: actsFor(parent.caller), name: null, brief: "Fix it.", machine: null, route: null, once: null })).started as TendyId
   const entry = getTendy(g.roster.roster(), started)
   if (entry === null) throw new Error("the started Fixer is not on the roster")
   g.roster.put({ ...entry, machine: machine as never })

@@ -1,6 +1,7 @@
 import type { Answer, RoleId, TendyId, TendyStart } from "../../protocol/src/index"
 import { refused } from "./answers"
 import { givenRoleRefusal, type Code } from "./holding"
+import type { ToolkitId } from "./ids"
 import { getTendy, type Roster } from "./ports"
 import { HOME_STANDS_IN_NO_GARDEN, PLACES, type Place } from "./tend"
 
@@ -16,3 +17,7 @@ export const tendyStartRefusal = (roster: Roster, code: Pick<Code, "role">, by: 
 }
 
 export const onceRefusal = (input: TendyStart): Answer | null => (input.once !== null && input.once.trim() === "" ? refused("invalid", "a start made once needs a key: a word of your own that names this one start") : null)
+
+export const handedParentRefusal = (by: TendyId, input: TendyStart): Answer | null => (input.parent === by ? null : refused("invalid", `a start that hands parts starts inside your own garden, under your own id ${by}; ${input.parent} is not it`))
+
+export const helperParentRefusal = (toolkit: ToolkitId, owner: TendyId, input: TendyStart): Answer | null => (input.parent === owner ? null : refused("invalid", `a helper of ${toolkit} starts inside the garden ${toolkit} keeps, under ${owner}; ${input.parent} is not it`))

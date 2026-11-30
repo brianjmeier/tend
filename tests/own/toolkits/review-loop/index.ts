@@ -1,4 +1,4 @@
-import { decodeWith, defineToolkit, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId } from "tend"
+import { actsFor, decodeWith, defineToolkit, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
 import { APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
@@ -127,7 +127,7 @@ const unstarted = async (owner: Tend, key: string, starting: Starting, answer: A
 }
 
 const startedFor = async (owner: Tend, key: string, builder: TendyId, starting: Starting): Promise<Answer> => {
-  const answer = await owner.startHandedOnce(starting.key, "reviewer", REVIEW_BRIEF, ["reviewer"])
+  const answer = await owner.startHanded({ role: "reviewer", parent: actsFor(owner.caller), name: null, brief: REVIEW_BRIEF, machine: null, route: null, once: starting.key }, ["reviewer"])
   const started = valueOf(answer, "started", text)
   if (started.kind !== "value") return unstarted(owner, key, starting, answer)
   const reviewer = started.value as TendyId
@@ -380,7 +380,7 @@ export default defineToolkit({
       says: "Starts a Builder in your garden on the brief, once for the key you give: asked again with the same key and brief it answers the Builder it started and starts none. Its work is reviewed when it hands it in, and approved work leaves draft once its checks pass.",
       input: { brief: "string", key: { type: "string", description: "Names this Builder's start, yours alone: another Builder takes another key, and a key that started a Builder on another brief is refused." } },
       onlyReads: false,
-      call: async (tend, input) => tend.startHandedOnce(String(input.key), "builder", input.brief, ["author"]),
+      call: async (tend, input) => tend.startHanded({ role: "builder", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: String(input.key) }, ["author"]),
     },
   },
   listens: [],

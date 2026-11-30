@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { defineRole, type Json, type Listener, type Tend, type TendyId, type Toolkit } from "tend"
+import { actsFor, defineRole, type Json, type Listener, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { GARDENER } from "../../packages/protocol/src/index"
@@ -250,7 +250,7 @@ describe("takes one Tendy makes at once", () => {
     const g = planted(true, true)
     await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     const lead = g.wear("builder")
-    const started = await lead.start("builder", "Take a pull request.", "inside", null)
+    const started = await lead.start({ role: "builder", parent: actsFor(lead.caller), name: null, brief: "Take a pull request.", machine: null, route: null, once: null })
     const innerId = (started.kind === "done" ? started.done.started : "") as TendyId
     g.worktree(innerId, "git@github.com:o/r.git")
     g.worktreeChanged(innerId)

@@ -96,7 +96,7 @@ const file = async (tend: Tend, tickets: readonly Ticket[], me: TendyId): Promis
 }
 
 const startOn = async (tend: Tend, claim: Claim): Promise<Outcome> => {
-  const started = valueOf(await tend.startOnce(`follow-ups #${claim.number} in ${tend.caller.garden}`, "builder", briefOf(claim.tickets), "beside", null), "started", text)
+  const started = valueOf(await tend.start({ role: "builder", parent: tend.caller.garden, name: null, brief: briefOf(claim.tickets), machine: null, route: null, once: `follow-ups #${claim.number} in ${tend.caller.garden}` }), "started", text)
   if (started.kind !== "value") return outcomeOf(started)
   const kept = await tend.store.update(keyOf(tend.caller.garden), (raw) => {
     const was = queueIn(raw)

@@ -1,4 +1,4 @@
-import { callHash, done, INLINE_BYTES, gardensAbove, getTendy, refused, sleep, valueOf, text, type Answer, type CallName, type Cited, type Gated, type GatedCall, type Json, type PressCited, type Quoted, type Reviewed, type Settle, type Tend, type TendyId, type Telling } from "tend"
+import { actsFor, callHash, done, INLINE_BYTES, gardensAbove, getTendy, refused, sleep, valueOf, text, type Answer, type CallName, type Cited, type Gated, type GatedCall, type Json, type PressCited, type Quoted, type Reviewed, type Settle, type Tend, type TendyId, type Telling } from "tend"
 
 export const WAIT_MS = 40_000
 export const POLL_MS = 250
@@ -381,7 +381,7 @@ const reviewerFor = async (tend: Tend, tendy: TendyId, helper: string, brief: st
   if (listed && kept.checks < CHECKS_PER_REVIEWER) return { kind: "reviewer", reviewer: kept.reviewer! }
   if (listed) await tend.end(kept.reviewer!, `it answered ${CHECKS_PER_REVIEWER} checks, so a new reviewer takes the next`)
   const round = kept.reviewer === null ? kept.round : kept.round + 1
-  const started = valueOf(await tend.startOnce(`${tendy}.${round}`, helper, brief, "inside", null), "started", text)
+  const started = valueOf(await tend.start({ role: helper, parent: actsFor(tend.caller), name: null, brief, machine: null, route: null, once: `${tendy}.${round}` }), "started", text)
   if (started.kind !== "value") return { kind: "refused", why: started.kind === "refused" ? started.refusal.why : `its start waits for ${started.condition.waitsFor}` }
   const reviewer = started.value as TendyId
   if (kept.reviewer !== reviewer) await tend.store.put(`${REVIEWER}${tendy}`, { reviewer, round, checks: 0 })

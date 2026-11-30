@@ -1,4 +1,4 @@
-import { decodeWith, doneAll, getTendy, isRecord, list, nullable, refused, struct, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
+import { actsFor, decodeWith, doneAll, getTendy, isRecord, list, nullable, refused, struct, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
 import { client } from "../github/client"
 import { THREAD_WORDS_AT_MOST, type PrFacts } from "../github/facts"
@@ -260,7 +260,7 @@ const started = async (tend: Tend, held: Held, key: string, me: TendyId, asked: 
     const adopted = await keptAt(tend, key, (now) => ({ ...now, reader: orphan, starting: null, told: [] }))
     return adopted.kind === "done" ? told(tend, key, orphan, asked.head, asked.unread, freshReading(me)) : adopted
   }
-  const start = await tend.startHanded("reader", READER_BRIEF, ["reader"])
+  const start = await tend.startHanded({ role: "reader", parent: actsFor(tend.caller), name: null, brief: READER_BRIEF, machine: null, route: null, once: null }, ["reader"])
   const reader = valueOf(start, "started", text)
   if (reader.kind !== "value") return unstarted(tend, held, key, asked, start.kind === "refused" ? start.refusal.why : "the start answered no Tendy")
   const kept = await keptAt(tend, key, (now) => ({ ...now, reader: reader.value, starting: null, told: toldWith([], asked.head, asked.unread) }))

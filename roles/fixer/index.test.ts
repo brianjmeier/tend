@@ -1,3 +1,4 @@
+import { actsFor } from "../../packages/tend/src/ports"
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
@@ -659,7 +660,7 @@ const CRASH = defineToolkit({
       onlyReads: false,
       call: async (tend, input) => {
         const me = tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null
-        if (input.started) await tend.startHanded("reader", READER_BRIEF, ["reader"])
+        if (input.started) await tend.startHanded({ role: "reader", parent: actsFor(tend.caller), name: null, brief: READER_BRIEF, machine: null, route: null, once: null }, ["reader"])
         await tend.store.put(KEY, { holder: me, reader: null, starting: tend.world.clock.now(), told: [] })
         return done("crashed", KEY)
       },

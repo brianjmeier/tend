@@ -2346,15 +2346,15 @@ describe("a Tendy starts another inside its own garden or beside itself, through
   })
 })
 
-const KEEP_TOOL = `import { defineToolkit, done, type GatedCall, type Ruling, type Tend } from "tend"
+const KEEP_TOOL = `import { actsFor, defineToolkit, done, type GatedCall, type Ruling, type Tend } from "tend"
 
 const actOf = (call: GatedCall): string | null => (call.gated.kind === "tool" && call.gated.call === "keep.note" ? String((call.gated.input as { act: string }).act) : null)
 
 const helpers = (tend: Tend) => tend.roster().entries.filter((entry) => entry.helping !== null)
 
 const acted = async (tend: Tend, act: string): Promise<string> => {
-  if (act === "start") return JSON.stringify(await tend.start("aide", "Help keep.", "inside", null))
-  if (act === "start-other") return JSON.stringify(await tend.start("noter", "Note.", "inside", null))
+  if (act === "start") return JSON.stringify(await tend.start({ role: "aide", parent: actsFor(tend.caller), name: null, brief: "Help keep.", machine: null, route: null, once: null }))
+  if (act === "start-other") return JSON.stringify(await tend.start({ role: "noter", parent: actsFor(tend.caller), name: null, brief: "Note.", machine: null, route: null, once: null }))
   if (act === "end") return JSON.stringify(await Promise.all(helpers(tend).map((entry) => tend.end(entry.id, "kept enough"))))
   return JSON.stringify(helpers(tend).map((entry) => ({ role: entry.role, parent: entry.parent, helping: entry.helping })))
 }
@@ -2412,7 +2412,7 @@ describe("the composed daemon starts a supervisor's helper", () => {
     const byPerson = (await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "aide", parent: home, brief: "", machine: "local", route: null, once: null })).body
     const leadSafety = async (value: Safety) => rpc(daemon, "settings.write", daemon.app, { tendy: lead, id: "gate.safety", path: [], value })
     await leadSafety("yolo")
-    const byTendy = (await rpc(daemon, "tools.call", token, { call: "crew.start", input: { role: "aide", brief: "", place: "inside" } })).body
+    const byTendy = (await rpc(daemon, "tools.call", token, { call: "crew.start", input: { role: "aide", brief: "Help keep.", place: "inside" } })).body
     await leadSafety("reviewing")
     const notAHelper = JSON.parse(await note("start-other")) as Answer
     const ended = JSON.parse(await note("end")) as Json
@@ -3405,7 +3405,7 @@ const farBuilder = async (pair: Pair, safety: Safety): Promise<{ readonly home: 
 
 const COMMAND = { tool: "Bash", input: { command: "bun test" }, call: "command", subject: "bun test", cwd: "/work" }
 
-const REACH_TOOL = `import { defineToolkit, done } from "tend"
+const REACH_TOOL = `import { actsFor, defineToolkit, done } from "tend"
 
 export default defineToolkit({
   id: "reach",
@@ -3423,7 +3423,7 @@ export default defineToolkit({
       },
     },
     end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.end(input.tendy as never, "done") },
-    once: { says: "Starts a Tendy once for a key, in the place named.", input: { key: "string", role: "string", brief: "string", place: "string" }, onlyReads: false, call: async (tend, input) => tend.startOnce(input.key, input.role, input.brief, input.place as never, null) },
+    once: { says: "Starts a Tendy once for a key, in the place named.", input: { key: "string", role: "string", brief: "string", place: "string" }, onlyReads: false, call: async (tend, input) => tend.start({ role: input.role, parent: input.place === "beside" ? tend.caller.garden : actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: input.key }) },
     draw: { says: "Draws on the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.draw("canvas", { kind: "prose", markdown: "plan" }) },
     page: { says: "Pages into the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", "plan", { kind: "markdown", markdown: "plan" }) },
     propose: { says: "Proposes taking the caller's asks off its board.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "remove", region: "asks" }) },
@@ -4197,7 +4197,7 @@ describe("a Tendy on devbox starts and ends Tendies under it", () => {
   test("a Builder on devbox with a Tendy under it is not ended through Home, in the words devbox gives", async () => {
     const pair = await reachPair()
     const { far, token } = await farBuilder(pair, "yolo")
-    const child = startedBy(await startedUnder(pair, token, "second-shelf", ""))!
+    const child = startedBy(await startedUnder(pair, token, "second-shelf", "Stack the second shelf."))!
     await listedOn(pair.home, child)
     const [farName, childName] = [await nameOn(pair.home, far), await nameOn(pair.home, child)]
     const ended = (await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "done" })).body
@@ -12136,7 +12136,7 @@ describe("the update hold on the real daemon (from apps/daemon/src/transport/dae
     expect([byPerson, byTendy]).toEqual([refused("invalid", FENCED), refused("invalid", FENCED)])
   })
 
-  test("while the lease stands a toolkit's own tend.start and tend.startOnce are refused in the same sentence, and nothing starts", async () => {
+  test("while the lease stands a toolkit's own tend.start, plain and once by key, is refused in the same sentence, and nothing starts", async () => {
     const code = await realRolesCode()
     await mkdir(`${code}/toolkits/sdk`)
     await writeFile(`${code}/toolkits/sdk/index.ts`, SDK_STARTS)
@@ -12156,7 +12156,7 @@ describe("the update hold on the real daemon (from apps/daemon/src/transport/dae
   })
 })
 
-const SDK_STARTS = `import { defineToolkit } from "tend"
+const SDK_STARTS = `import { actsFor, defineToolkit } from "tend"
 
 export default defineToolkit({
   id: "sdk",
@@ -12164,8 +12164,8 @@ export default defineToolkit({
   settings: [],
   secrets: [],
   tools: {
-    start: { says: "Starts a Builder through tend.start.", input: {}, onlyReads: false, call: async (tend) => tend.start("builder", "Sweep the floor.", "inside") },
-    startOnce: { says: "Starts a Builder through tend.startOnce.", input: {}, onlyReads: false, call: async (tend) => tend.startOnce("floor", "builder", "Sweep the floor.", "inside") },
+    start: { says: "Starts a Builder through tend.start.", input: {}, onlyReads: false, call: async (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "Sweep the floor.", machine: null, route: null, once: null }) },
+    startOnce: { says: "Starts a Builder once by key through tend.start.", input: {}, onlyReads: false, call: async (tend) => tend.start({ role: "builder", parent: actsFor(tend.caller), name: null, brief: "Sweep the floor.", machine: null, route: null, once: "floor" }) },
   },
   listens: [],
   publishes: {},

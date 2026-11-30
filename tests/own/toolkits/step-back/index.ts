@@ -1,4 +1,4 @@
-import { decodeWith, defineToolkit, done, flag, getTendy, isRecord, json, list, nullable, outcomeOf, refusal, refused, refusesNothing, stampOf, struct, text, valueOf, whole, type Answer, type Ending, type GatedCall, type Json, type Outcome, type Tend, type TendyId, type Trouble } from "tend"
+import { actsFor, decodeWith, defineToolkit, done, flag, getTendy, isRecord, json, list, nullable, outcomeOf, refusal, refused, refusesNothing, stampOf, struct, text, valueOf, whole, type Answer, type Ending, type GatedCall, type Json, type Outcome, type Tend, type TendyId, type Trouble } from "tend"
 
 export const ROUNDS = "step-back.rounds"
 
@@ -106,7 +106,7 @@ const unstarted = (answer: Answer, link: string, key: string): Outcome => {
 
 const advised = async (tend: Tend, at: Kept): Promise<Outcome> => {
   const key = startKey(at.kept)
-  const answer = await tend.startHandedOnce(key, "advisor", briefOf(at.kept.pull.link), ["advisor"])
+  const answer = await tend.startHanded({ role: "advisor", parent: actsFor(tend.caller), name: null, brief: briefOf(at.kept.pull.link), machine: null, route: null, once: key }, ["advisor"])
   const started = valueOf(answer, "started", text)
   if (started.kind !== "value") return unstarted(answer, at.kept.pull.link, key)
   const before = at.kept.advisor

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, done, isRecord, refused, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { actsFor, defineRole, done, isRecord, refused, type Answer, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { RegionId, startedBy } from "../../../../packages/protocol/src/index"
@@ -25,7 +25,7 @@ type Planted = { readonly g: Garden; readonly lead: Tend; readonly fixer: Tend }
 const planted = async (): Promise<Planted> => {
   const g = garden({ toolkits: [values, holds], roles: [role("lead", []), role("fixer", ["holds.merge"])] })
   const lead = g.wear("lead")
-  const started = startedBy(await lead.start("fixer", "merge what the lead says", "inside", null))
+  const started = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "merge what the lead says", machine: null, route: null, once: null }))
   if (started === null) throw new Error("the lead started no fixer")
   expect(whyOf(await lead.call("values.make", { name: HOLD, label: "Hold merges", control: "toggle", options: [], setting: "on", setBy: "person", region: CANVAS }))).toBe("done")
   return { g, lead, fixer: g.tendOf(started) }

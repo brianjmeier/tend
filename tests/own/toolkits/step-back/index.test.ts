@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, type Answer, type Outcome, type Tend, type TendyId, type Toolkit } from "tend"
+import { actsFor, defineRole, type Answer, type Outcome, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { startedBy } from "../../../../packages/protocol/src/index"
@@ -53,7 +53,7 @@ const plantedWith = async (fixer: typeof FIXER, kit: Toolkit, carried: boolean, 
   signedIn(g.world.processes, "t0ken")
   const lead = g.wear("lead")
   if (carried) expect(g.carry(idOf(lead), "fixer", "step-back").kind).toBe("done")
-  const started = startedBy(await lead.start("fixer", "Fix what the shelf's pull request owes.", "inside", null))
+  const started = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix what the shelf's pull request owes.", machine: null, route: null, once: null }))
   if (started === null) throw new Error("the lead started no fixer")
   expect((await g.tendOf(started).call("pr.take", ONE)).kind).toBe("done")
   const lookAt = async (shown: ReturnType<typeof detailOf>): Promise<Outcome | null> => {

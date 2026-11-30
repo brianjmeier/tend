@@ -84,7 +84,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { branchRef, parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { onceRefusal, tendyStartRefusal } from "../starting"
+import { handedParentRefusal, helperParentRefusal, onceRefusal, tendyStartRefusal } from "../starting"
 import { derivedClash, derivedToolkit, withDerived } from "../derived"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
@@ -348,7 +348,7 @@ export const garden = (planted: Planted): Garden => gardenDescribedBy(planted, N
 
 export const gardenDescribedBy = (planted: Planted, describer: Describer): Garden => {
   const fake = fakeWorld(FAKE_START)
-  const starts = derivedToolkit("tendies.start", "Garden", async (tend, input) => startFrom(tend, input))
+  const starts = derivedToolkit("tendies.start", "Garden", async (tend, input) => startFrom(tend, input, null))
   const toolkits = unique("toolkit", withBoards(derivedIn(planted.toolkits, starts))) as Map<ToolkitId, Toolkit>
   const given = unique("role", planted.roles) as Map<RoleId, Role>
   if (!given.has(GARDENER)) given.set(GARDENER, BARE_GARDENER)
@@ -583,24 +583,21 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const roleNow = (tendy: TendyId): RoleId => getTendy(roster.roster(), tendy)?.role ?? UNWORN
 
-  const startNow = (tend: Tend, role: RoleId, brief: string, place: Place, name: string | null, once: string | null, handing: Handing): Answer => {
-    const by = tend.caller.who
-    const given = tend.caller.kind === "tendy" && by.kind === "tendy" ? givenRoleRefusal(code, roleNow(by.tendy), role) : null
-    if (given !== null) return given
-    const parent = parentOf(tend.caller, place)
-    const hander = tend.caller.who
-    const handedAtStart = handing === null || hander.kind !== "tendy" ? [] : handing.parts.map((part): Handed => ({ toolkit: handing.toolkit, part, by: hander.tendy }))
-    const briefed = roles.has(role) ? briefFor(role, brief, parent, handedAtStart) : null
-    if (briefed !== null) return briefed
-    return startedWith(tend, { role, parent, name, brief, machine: null, route: null, once }, place, handing)
+  const parentRefusal = (caller: Caller, input: TendyStart, handing: Handing): Answer | null => {
+    if (caller.kind === "supervisor") return helperParentRefusal(caller.toolkit, caller.owner, input)
+    return handing !== null && caller.who.kind === "tendy" ? handedParentRefusal(caller.who.tendy, input) : null
   }
 
-  const startFrom = (tend: Tend, input: TendyStart): Answer => {
+  const startFrom = (tend: Tend, input: TendyStart, handing: Handing): Answer => {
     const unkeyed = onceRefusal(input)
     if (unkeyed !== null) return unkeyed
     const by = tend.caller.who
-    const place = by.kind === "tendy" ? tendyStartRefusal(roster.roster(), code, by.tendy, input, (role, brief, parent) => (roles.has(role) ? briefFor(role, brief, parent, []) : null)) : "inside"
-    return typeof place === "string" ? startedWith(tend, input, place, null) : place
+    const handedAtStart = handing === null || by.kind !== "tendy" ? [] : handing.parts.map((part): Handed => ({ toolkit: handing.toolkit, part, by: by.tendy }))
+    const briefed = (role: RoleId, brief: string, parent: TendyId): Answer | null => (roles.has(role) ? briefFor(role, brief, parent, handedAtStart) : null)
+    const wrong = parentRefusal(tend.caller, input, handing)
+    if (wrong !== null) return wrong
+    const place = by.kind === "tendy" ? tendyStartRefusal(roster.roster(), code, by.tendy, input, briefed) : (briefed(input.role, input.brief, input.parent) ?? "inside")
+    return typeof place === "string" ? startedWith(tend, input, place, handing) : place
   }
 
   const startedWith = (tend: Tend, input: TendyStart, place: Place, handing: Handing): Answer => {
@@ -890,9 +887,9 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const on = machine as MachineId
       return runTool(opening(toolkitCaller(HOME), { kind: "caller" }, toolkitStore(toolkitOf(call), on), [], toolkitOf(call), on), call, tool, input)
     },
-    start: async (tend, role, brief, place, name, once, handing) => startNow(tend, role, brief, place, name, once, handing),
+    start: async (tend, input, handing) => startFrom(tend, input, handing),
     fork: async (tend, role, brief, place, name) => {
-      const started = startNow(tend, role, brief, place, name, null, null)
+      const started = startFrom(tend, { role, parent: parentOf(tend.caller, place), name, brief, machine: null, route: null, once: null }, null)
       if (started.kind === "done") kept.forks.push(started.done.started as TendyId)
       return started
     },

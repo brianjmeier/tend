@@ -1,4 +1,4 @@
-import { decodeWith, defineTool, doneAll, fill, nullable, refused, REPOSITORY, struct, succeeded, text, valueOf, whole, type Answer, type Tend, type TendyId } from "tend"
+import { actsFor, decodeWith, defineTool, doneAll, fill, nullable, refused, REPOSITORY, struct, succeeded, text, valueOf, whole, type Answer, type Tend, type TendyId } from "tend"
 
 import { client } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
@@ -100,7 +100,7 @@ export const startReviewer = defineTool({
     if (!isMine(mine)) return mine
     const asked = `${input.owner}/${input.repo}`
     if (asked.toLowerCase() !== mine.name.toLowerCase()) return refused("denied", notThisGarden(asked, mine.name))
-    const started = await tend.startHanded("reviewer", REVIEW_BRIEF, ["reviewer"])
+    const started = await tend.startHanded({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: REVIEW_BRIEF, machine: null, route: null, once: null }, ["reviewer"])
     const reviewer = valueOf(started, "started", text)
     if (reviewer.kind !== "value") return started
     const kept = await tend.store.put(keyOf(head, reviewer.value as TendyId), { ...refOfInput(input), shown: null })

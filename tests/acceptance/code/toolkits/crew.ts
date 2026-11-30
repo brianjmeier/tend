@@ -1,4 +1,4 @@
-import { defineToolkit, findTendy, parsePlace, placeWords, refused } from "tend"
+import { actsFor, defineToolkit, findTendy, parsePlace, placeWords, refused } from "tend"
 
 export default defineToolkit({
   id: "crew",
@@ -12,7 +12,9 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => {
         const place = parsePlace(input.place)
-        return place === null ? refused("invalid", placeWords(input.place)) : tend.start(input.role, input.brief, place, null)
+        if (place === null) return refused("invalid", placeWords(input.place))
+        const parent = place === "beside" ? tend.caller.garden : actsFor(tend.caller)
+        return tend.start({ role: input.role, parent, name: null, brief: input.brief, machine: null, route: null, once: null })
       },
     },
     takeRole: {

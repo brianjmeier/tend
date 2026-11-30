@@ -139,7 +139,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **The situation.** Brian: "Builder finishes and ends with a tool call with the result, if that result is ready for review the code reacts and spawns the reviewer." Prose that tells a Builder to find a Reviewer, or a Reviewer to mail the Builder, ties the two roles together, and "a builder that will not have a reviewer (totally possible) should not be told to call that tool or have it."
 
 **What code decides.**
-- `review-loop.start` in `tests/own/toolkits/review-loop/index.ts` starts a Builder holding the part `author`, once by the key its caller names (`startHandedOnce` in `packages/tend/src/tend.ts`). The same key and brief answer the Builder already started.
+- `review-loop.start` in `tests/own/toolkits/review-loop/index.ts` starts a Builder holding the part `author`, once by the key its caller names (`startHanded` with a key in `once`, in `packages/tend/src/tend.ts`). The same key and brief answer the Builder already started.
 - The author's tool `review-loop.handIn` starts one Reviewer beside the Builder, once by a key of that Builder, or tells the same one the work changed.
 - The part `reviewer` fills the open tools `review.work` and `review.post`, declared in `toolkits/review`. A verdict on work that changed since the Reviewer read it is refused.
 - On approve the Builder becomes a Fixer and is handed the part `fixer`, whose listener `ready` marks its pull request ready once its checks are green. After three rounds no fourth starts, and one question is raised on the Builder.

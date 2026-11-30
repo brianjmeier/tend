@@ -20,7 +20,7 @@ const NEAR = TendyId.spelled("t-near")
 const FAR = TendyId.spelled("t-far")
 const GONE = TendyId.spelled("t-gone")
 const ASKER = TendyId.spelled("t-asker")
-const APP: Caller = { kind: "app", pressed: null }
+const APP: Caller = { kind: "app", made: { kind: "asked" }, claim: null }
 const reported: string[] = []
 const report = (what: string): void => { reported.push(what) }
 
@@ -326,13 +326,13 @@ describe("the hand that crosses", () => {
 describe("the runtime's door", () => {
   test("a call at the runtime's door about a Tendy away is sent in the hand it acts in, a Tendy's or Tend's, and one about a Tendy here runs here in that hand", async () => {
     const b = await bench({ reachable: true })
-    await b.run("tendies.end", { tendy: FAR, why: "shipped" }, { kind: "runtime", hand: { kind: "tendy", tendy: ASKER } })
-    await b.run("tendies.end", { tendy: FAR, why: "shipped" }, { kind: "runtime", hand: { kind: "tend" } })
-    await b.run("tendies.end", { tendy: NEAR, why: "shipped" }, { kind: "runtime", hand: { kind: "tend" } })
+    await b.run("tendies.end", { tendy: FAR, why: "shipped" }, { kind: "runtime", hand: { kind: "tendy", tendy: ASKER }, made: { kind: "asked" }, claim: null })
+    await b.run("tendies.end", { tendy: FAR, why: "shipped" }, { kind: "runtime", hand: { kind: "tend" }, made: { kind: "asked" }, claim: null })
+    await b.run("tendies.end", { tendy: NEAR, why: "shipped" }, { kind: "runtime", hand: { kind: "tend" }, made: { kind: "asked" }, claim: null })
     b.life.abort()
     expect([b.away.map((one) => [one.name, one.by]), b.here]).toEqual([
       [["tendies.end", { kind: "tendy", tendy: ASKER }], ["tendies.end", { kind: "tend" }]],
-      [{ name: "tendies.end", as: { kind: "runtime", hand: { kind: "tend" } } }],
+      [{ name: "tendies.end", as: { kind: "runtime", hand: { kind: "tend" }, made: { kind: "asked" }, claim: null } }],
     ])
   })
 
@@ -358,7 +358,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
 
   test("a toolkit's own tool named on this machine runs here in Tend's hand; named on a machine this daemon links it is sent there unchanged in Tend's hand, and its answer is the caller's; named on one it links none of it is refused as unknown with the closest names", async () => {
     const b = await bench({ reachable: true })
-    const TEND = { kind: "runtime", hand: { kind: "tend" } } as const
+    const TEND = { kind: "runtime", hand: { kind: "tend" }, made: { kind: "asked" }, claim: null } as const
     const run = { machine: devbox, call: "tunnels.openHere", input: { port: 3000, by: "t-near" } }
     const here = await b.run("tools.run", { ...run, machine: home }, TEND)
     const there = await b.run("tools.run", run, TEND)
@@ -379,7 +379,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
       ran.push("tools.run")
       return { kind: "read", answer: done("here", "tools.run") as never }
     })], { machine: home, host: () => ({ kind: "here" }), keeps: () => null, root: () => null, link: () => down, linked: () => [devbox], clock, ids: seqIds(), waits: { holds: () => false, keep: async () => { throw new Error("tools.run is never kept") } }, neverWritten: () => null, readAfter: async () => true, keptFor: () => null, moving: () => null })
-    const answer = await run!.run({ machine: devbox, call: "tunnels.openHere", input: { port: 3000, by: "" } }, { kind: "runtime", hand: { kind: "tend" } }, life.signal)
+    const answer = await run!.run({ machine: devbox, call: "tunnels.openHere", input: { port: 3000, by: "" } }, { kind: "runtime", hand: { kind: "tend" }, made: { kind: "asked" }, claim: null }, life.signal)
     life.abort()
     const refusing = answer.kind === "read" ? (answer.answer as { readonly refusal: { readonly kind: object; readonly why: string } }).refusal : null
     expect([refusing?.kind, refusing?.why, ran]).toEqual([{ kind: "machine", fault: { id: devbox, procedure: "tools.run", reason: { kind: "unreachable" }, waited: 0 } }, "the link to devbox is down, so it got no answer", []])
@@ -620,8 +620,8 @@ describe("what a daemon answers a peer", () => {
       ], { machine, hosts: (tendy) => tendy === NEAR || tendy === ROOT, root: () => ROOT, keptFor: () => null })
       const [state, end] = handlers
       const signal = new AbortController().signal
-      const inTendys = await end!.run({ tendy: ROOT, why: "done" }, { kind: "runtime", hand: { kind: "tendy", tendy: ROOTS_CHILD } }, signal)
-      const inTends = await end!.run({ tendy: ROOT, why: "done" }, { kind: "runtime", hand: { kind: "tend" } }, signal)
+      const inTendys = await end!.run({ tendy: ROOT, why: "done" }, { kind: "runtime", hand: { kind: "tendy", tendy: ROOTS_CHILD }, made: { kind: "asked" }, claim: null }, signal)
+      const inTends = await end!.run({ tendy: ROOT, why: "done" }, { kind: "runtime", hand: { kind: "tend" }, made: { kind: "asked" }, claim: null }, signal)
       const inPersons = await state!.run({ tendy: ROOT }, APP, signal)
       expect([inTendys, inTends, inPersons]).toEqual([{ kind: "read", answer: done("ended", ROOT) }, { kind: "read", answer: done("ended", ROOT) }, { kind: "read", answer: HERE_ANSWERS["tendies.state"] }])
       expect(ran).toEqual(["tendies.end in tendy's hand", "tendies.end in tend's hand", "tendies.state"])

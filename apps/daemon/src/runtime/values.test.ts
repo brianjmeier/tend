@@ -1,3 +1,4 @@
+import { actsFor } from "../../../../packages/tend/src/ports"
 import { describe, expect, test } from "bun:test"
 
 import { isRecord, RegionId, startedBy, type Answer, type Json, type TendyId } from "../../../../packages/protocol/src/index"
@@ -34,7 +35,7 @@ type Planted = { readonly b: KeepingBench; readonly lead: Tend; readonly fixer: 
 const planted = async (): Promise<Planted> => {
   const b = await keepingDaemon([values], [role("lead"), role("fixer")])
   const lead = await b.wear("lead")
-  const fixer = startedBy(await lead.start("fixer", "fix what the lead asks", "inside", null))
+  const fixer = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "fix what the lead asks", machine: null, route: null, once: null }))
   if (fixer === null) throw new Error("the lead started no fixer")
   return { b, lead, fixer }
 }
