@@ -1,7 +1,7 @@
 import { useCallback, useId, useMemo, useState, type ReactNode } from "react"
 
 import type { Call } from "../../../../../../packages/client/src/index"
-import { HOME_MACHINE_WORDS, placeWordsOf, SettingId, type BuildId, type From, type ListedSetting, type Picked, type RoleId, type TendyId } from "../../../../../../packages/protocol/src/index"
+import { DIALING_MACHINE, placeWordsOf, SettingId, type BuildId, type From, type ListedSetting, type Picked, type RoleId, type TendyId } from "../../../../../../packages/protocol/src/index"
 import { REVIEWER_ROLE, reviewerLadders } from "../../../../../../packages/view/src/safety-setup"
 import type { Picks } from "../../../kit/route-picker"
 import { HOME_NAME, type Choice } from "../../../../../../packages/view/src/index"
@@ -69,6 +69,11 @@ const SECTION_OF: Readonly<Record<Exclude<TabKind, "gardens">, NamedSection>> = 
 const isNamed = (first: FirstSection): first is NamedSection => Object.hasOwn(TAB_OF, first)
 
 const tabOf = (first: FirstSection): TabKind => (isNamed(first) ? TAB_OF[first] : "gardens")
+
+const homeMachineOf = (home: HomeIs, here: string): string => {
+  if (home.kind === "elsewhere") return home.on
+  return home.kind === "moving" ? home.from : here
+}
 
 const gardenOf = (first: FirstSection, home: TendyId): TendyId => (isNamed(first) ? home : first)
 
@@ -305,10 +310,11 @@ function EverySetting({
     ...placeOf(MACHINE, machine.label, homePicks, askedOn(machine.value), { kind: "away", machine: machine.label }, { kind: "away", machine: machine.label }),
     secrets: { given: `given on ${machine.label}`, notGiven: `not given on ${machine.label}` },
   })
-  const homePlace = placeOf(chosenAt(home), HOME_NAME, homePicks, keptIn(home, HOME_MACHINE_WORDS), SECRETS_HERE, LINKING_NONE)
+  const homeHere = (here === null ? UNHEARD : (daemons.get(here) ?? UNHEARD)).home
+  const homeOn = placeWordsOf(homeMachineOf(homeHere, here ?? DIALING_MACHINE))
+  const homePlace = placeOf(chosenAt(home), HOME_NAME, homePicks, keptIn(home, homeOn), SECRETS_HERE, LINKING_NONE)
   const thisMachine = machines.find((machine) => machine.value === here) ?? null
   const everyMachine = thisMachine === null ? linked : [thisMachine, ...linked]
-  const homeHere = (here === null ? UNHEARD : (daemons.get(here) ?? UNHEARD)).home
   const drawnOf = (kind: TabKind): ReactNode => {
     if (kind === "appearance")
       return (

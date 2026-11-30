@@ -10,7 +10,7 @@ import { drawn } from "../drawing"
 
 const inReach = (entry: MachineEntry): boolean => entry.kind !== "notConnected"
 
-const named = (live: Live, entries: readonly MachineEntry[]): string => entries.map((entry) => machineWords(live.data, entry.machine)).join(" and ")
+const named = (live: Live, entries: readonly MachineEntry[]): string => entries.map((entry) => machineWords(entry.machine)).join(" and ")
 
 const lineOf = (live: Live): string => {
   const up = live.data.machines.filter(inReach)
@@ -41,7 +41,7 @@ function List({ live }: { readonly live: Live }) {
           <span className="flex-none text-faint">
             <Icon name="machine" size={14} />
           </span>
-          <b className={cx("min-w-[72px] font-semibold", inReach(entry) ? "text-ink" : "text-muted")}>{machineWords(live.data, entry.machine)}</b>
+          <b className={cx("min-w-[72px] font-semibold", inReach(entry) ? "text-ink" : "text-muted")}>{machineWords(entry.machine)}</b>
           {inReach(entry) ? <BadgeChip words="In reach" tone="good" /> : <BadgeChip words="Out of reach" tone="plain" />}
           <span className="min-w-0 basis-full text-meta text-muted @min-[420px]/machines:ml-auto @min-[420px]/machines:basis-auto @min-[420px]/machines:text-right">{factsOf(live, entry)}</span>
         </li>

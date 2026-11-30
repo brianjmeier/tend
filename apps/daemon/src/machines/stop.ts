@@ -44,7 +44,7 @@ export const stopFar = async (pipe: Pipe, machine: MachineId, stopper: Stopper, 
   const ran = await pipe.run(machine, stopScript(stopper, how), signal)
   if (ran.kind !== "ran") {
     const fault: MachineFault = { id: machine, procedure: WHAT, reason: reasonOf(ran), waited: clock.now() - began }
-    return { kind: "refused", why: machineFaultWords(fault, null) }
+    return { kind: "refused", why: machineFaultWords(fault) }
   }
   const { exit } = ran.output
   const line = decoder.decode(ran.output.stdout).trim()

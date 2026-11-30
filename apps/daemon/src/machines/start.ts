@@ -38,7 +38,7 @@ export const startFar = async (pipe: Pipe, machine: MachineId, far: FarCommand, 
   if (ran === null) return refused("invalid", `the start of ${machine} was stopped`)
   if (ran.kind !== "ran") {
     const fault: MachineFault = { id: machine, procedure: WHAT, reason: reasonOf(ran), waited: clock.now() - began }
-    return refused({ kind: "machine", fault }, machineFaultWords(fault, null))
+    return refused({ kind: "machine", fault }, machineFaultWords(fault))
   }
   if (ran.output.exit.kind === "code" && ran.output.exit.code === 0) return done("started", machine)
   return refused("invalid", `${machine} refused ${WHAT}: ${new TextDecoder().decode(ran.output.stderr).trim()}`)

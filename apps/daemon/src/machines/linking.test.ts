@@ -133,7 +133,7 @@ const benchOf = (shape: Shape, stopped: ReadonlyMap<MachineId, At>): Bench => {
   }
 }
 
-describe("linking follows Home's machines.linked", () => {
+describe("linking follows the machine you sit ats.linked", () => {
   test("each machine linked has its listing followed, and each value followed keeps the listings of the machines it names alone", async () => {
     const { followed, kept, machines, life } = bench()
     await machines.follow({ devbox: "tend-devbox" })

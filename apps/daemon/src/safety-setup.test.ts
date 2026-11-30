@@ -232,7 +232,7 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
     await daemon.stop()
     expect(troubled).toEqual([
       {
-        subject: `Safety's reviewer for ${home} on Home's machine, which runs on stand-in-off`,
+        subject: `Safety's reviewer for ${home} on the machine you sit at, which runs on stand-in-off`,
         words: "Safety could not judge a call: No reviewer could be started, so the call is refused: The Accounts map off-review starts the reviewer on stand-in-off, and stand-in-off is turned off: turn it on under Programs in the garden's settings.",
         count: 1,
       },
@@ -256,6 +256,6 @@ describe("Safety on a machine, by the cards of the reviewer's map that run there
     const picked = (await rpc(daemon, "tendies.start", daemon.app, { name: null, role: "builder", parent: await homeOf(daemon), brief: "", machine: "local", route: own("stand-in-far") })) as Answer
     await daemon.stop()
     expect(judged).toContain("No reviewer could be started, so the call is refused: The Accounts map off-review starts the reviewer on stand-in-off, and stand-in-off is turned off: turn it on under Programs in the garden's settings.")
-    expect(picked.kind === "refused" && picked.refusal.why).toBe("Picking Claude Code was refused: Claude Code is listed for oakbank, not for Home's machine, where this Tendy runs.")
+    expect(picked.kind === "refused" && picked.refusal.why).toBe("Picking Claude Code was refused: Claude Code is listed for oakbank, not for the machine you sit at, where this Tendy runs.")
   })
 })

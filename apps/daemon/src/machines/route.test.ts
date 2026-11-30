@@ -534,7 +534,7 @@ describe("on a daemon that is not Home", () => {
     expect(said).toEqual({ kind: "read", answer: refused("gone", "Sorrel has ended on local") })
   })
 
-  test("a start naming Home's machine goes to Home in the caller's hand; one naming this machine runs here; one naming a machine neither links is refused with the closest names", async () => {
+  test("a start naming the machine you sit at goes to Home in the caller's hand; one naming this machine runs here; one naming a machine neither links is refused with the closest names", async () => {
     const b = await linkedBench()
     const start = { name: null, role: "builder", parent: AT_HOME, brief: "", machine: home, route: null }
     const atHome = await b.run("tendies.start", start)

@@ -296,7 +296,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
 
   const said = (called: Answer | Refused | Waits): void => setRefusal(noticeOf(called))
 
-  const naming: Naming = { nameOf: (machine) => machineWords(data, machine), now, viewer }
+  const naming: Naming = { nameOf: (machine) => machineWords(machine), now, viewer }
 
   const redial = (machine: string): Promise<string | null> => reconnect(client.call, machine)
 
@@ -792,7 +792,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
           readPicks={readPicks}
           host={{ now, viewer, recents: recentsOf(client.call) }}
           repositoryOf={(on) => spawnRepositoryOf(data, startingIn.id, on)}
-          foldersOn={(machine) => foldersOnMachine(client.call, machine, machineWords(data, machine))}
+          foldersOn={(machine) => foldersOnMachine(client.call, machine, machineWords(machine))}
           onSettings={() => {
             setStarting(null)
             programsOf(startingIn.id)
@@ -815,7 +815,7 @@ function TendyTerminal({ client, ids, data, tendy, appearance, still }: { readon
   const port = useMemo(() => terminalPort(client.call, tendy), [client, tendy])
   const lease = useCallback(() => ids.mint(), [ids])
   const found = data.tendies.find((each) => each.id === tendy)
-  return <TerminalPanel port={port} lease={lease} appearance={appearance} still={still} machine={found === undefined ? GONE_MACHINE : machineWords(data, found.machine)} />
+  return <TerminalPanel port={port} lease={lease} appearance={appearance} still={still} machine={found === undefined ? GONE_MACHINE : machineWords(found.machine)} />
 }
 
 type SetUpShown = "unseen" | "shown" | "left"

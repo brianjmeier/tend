@@ -24,7 +24,7 @@ type Repositories = (on: RoleOn) => SpawnRepository
 
 const IN_FOLDERS: Repositories = () => ({ kind: "folder" })
 
-const NO_FOLDERS: FoldersOn = { kind: "on", where: "Home's machine", browse: async (at) => ({ kind: "read", listing: { at: at ?? "/Users/you", folders: [], known: [] } }) }
+const NO_FOLDERS: FoldersOn = { kind: "on", where: "the machine you sit at", browse: async (at) => ({ kind: "read", listing: { at: at ?? "/Users/you", folders: [], known: [] } }) }
 
 const OPUS = { id: ModelId.spelled("opus-x"), name: "Opus X", efforts: [Effort.spelled("high")], defaultEffort: null, preferred: true, ...UNSAID }
 
@@ -39,7 +39,7 @@ type Asked = { readonly role: RoleId; readonly machine: string }
 
 type Offers = (asked: Asked) => Picks
 
-const ONE_MACHINE: readonly Choice<string>[] = [{ value: "local", label: "Home's machine · this machine" }]
+const ONE_MACHINE: readonly Choice<string>[] = [{ value: "local", label: "the machine you sit at · this machine" }]
 
 const TWO_MACHINES: readonly Choice<string>[] = [...ONE_MACHINE, { value: "devbox", label: "devbox · last heard 5m ago" }]
 
@@ -224,8 +224,8 @@ describe("where the new Tendy runs", () => {
     expect(within(dialog()).getByRole("button", { name: "devbox · last heard 5m ago" }).querySelector("svg")!.innerHTML).toBe(glyph("machine"))
     expect(glyph("machine")).not.toBe(glyph("square"))
     await act(async () => openMenu(within(dialog()).getByRole("button", { name: "devbox · last heard 5m ago" })))
-    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Home's machine · this machine", "devbox · last heard 5m ago"])
-    await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Home's machine · this machine" })))
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["the machine you sit at · this machine", "devbox · last heard 5m ago"])
+    await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "the machine you sit at · this machine" })))
     await typed(dialog(), "Tidy the README")
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
     expect(placed).toEqual(["local"])
@@ -281,7 +281,7 @@ describe("the roles offered by the machine the new Tendy runs on", () => {
   test("switching machine offers that machine's roles, and a role picked that it does not list goes back to the role it offers first", async () => {
     const { view, started, dialog } = opened()
     await chose(view, dialog(), "Builder", "Weeder")
-    await chose(view, dialog(), "Home's machine · this machine", "devbox · last heard 5m ago")
+    await chose(view, dialog(), "the machine you sit at · this machine", "devbox · last heard 5m ago")
     expect(await offeredNow(view, dialog(), "Sifter")).toEqual(["Sifter", "Builder"])
     await typed(dialog(), "Sift the beds")
     await act(async () => fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
@@ -292,7 +292,7 @@ describe("the roles offered by the machine the new Tendy runs on", () => {
     const { view, dialog } = opened()
     await chose(view, dialog(), "Builder", "Weeder")
     await chose(view, dialog(), "Weeder", "Builder")
-    await chose(view, dialog(), "Home's machine · this machine", "devbox · last heard 5m ago")
+    await chose(view, dialog(), "the machine you sit at · this machine", "devbox · last heard 5m ago")
     expect(within(dialog()).getByRole("button", { name: "Builder" })).toBeDefined()
   })
 })
@@ -351,7 +351,7 @@ describe("what the new Tendy runs on", () => {
     expect(await within(dialog()).findByRole("button", { name: "Runs on: Choose a program" })).toBeDefined()
     await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Builder" })))
     await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "Fixer" })))
-    await act(async () => openMenu(within(dialog()).getByRole("button", { name: "Home's machine · this machine" })))
+    await act(async () => openMenu(within(dialog()).getByRole("button", { name: "the machine you sit at · this machine" })))
     await act(async () => fireEvent.click(view.getByRole("menuitem", { name: "devbox · last heard 5m ago" })))
     expect(await within(dialog()).findByRole("button", { name: "Runs on: The garden's fallbacks" })).toBeDefined()
     expect(asked).toEqual([
@@ -393,7 +393,7 @@ describe("the repository the new Tendy works in", () => {
   })
 
   test("where the garden has none it asks for one, Start waits until one is given, and the repository given goes with the start", async () => {
-    const asks: Repositories = () => ({ kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "Home's machine" })
+    const asks: Repositories = () => ({ kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "the machine you sit at" })
     const { dialog, view, repositories } = dialogOn(roles("Builder"), OFFERED_FIRST, { kind: "started" }, ONE_MACHINE, "local", SERVING, asks)
     await typed(dialog(), "Tidy the README")
     expect([waits(spawnPress(dialog())), within(dialog()).getByText("Home has none yet. The one you choose is kept for Home.") !== null]).toEqual([true, true])
@@ -407,7 +407,7 @@ describe("the repository the new Tendy works in", () => {
     expect(repositories).toEqual(["git@github.com:you/shelf.git"])
   })
 
-  const ASKS: Repositories = () => ({ kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "Home's machine" })
+  const ASKS: Repositories = () => ({ kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "the machine you sit at" })
 
   const given = async (dialog: () => HTMLElement, view: ReturnType<typeof render>, typedIn: string) => {
     fireEvent.click(within(dialog()).getByRole("button", { name: "Choose a repository" }))
@@ -447,7 +447,7 @@ describe("the repository the new Tendy works in", () => {
 })
 
 describe("what a Start that cannot be pressed waits for", () => {
-  const ASKS: Repositories = () => ({ kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "Home's machine" })
+  const ASKS: Repositories = () => ({ kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "the machine you sit at" })
 
   const told = (dialog: HTMLElement): { readonly waits: boolean; readonly says: string | null } => {
     const press = within(dialog).getByRole("button", { name: /^Start/ })

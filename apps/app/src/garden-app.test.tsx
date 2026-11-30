@@ -1834,7 +1834,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
   test("with two it offers each machine, the parent's chosen at first, and the start goes to the machine chosen", async () => {
     const { client } = mounted({ stream: [fixture()], script: STARTED })
     const dialog = await spawnOnHome()
-    expect(await choose(dialog, "Home's machine · this machine", "devbox")).toEqual(["Home's machine · this machine", "devbox"])
+    expect(await choose(dialog, "the machine you sit at · this machine", "devbox")).toEqual(["the machine you sit at · this machine", "devbox"])
     await startWith(dialog)
     expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "devbox", route: null }])
   })
@@ -1853,7 +1853,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
     const why = "the link to devbox is down, so tendies.start got no answer"
     mounted({ script: { ...NO_TRANSCRIPT, "tendies.start": () => failed(503, "machine", why) }, stream: [linkDownFixture()] })
     const dialog = await spawnOnHome()
-    expect(await choose(dialog, "Home's machine · this machine", `devbox · ${LAST}`)).toEqual(["Home's machine · this machine", `devbox · ${LAST}`])
+    expect(await choose(dialog, "the machine you sit at · this machine", `devbox · ${LAST}`)).toEqual(["the machine you sit at · this machine", `devbox · ${LAST}`])
     await startWith(dialog)
     expect(within(dialog).getByText(why)).toBeDefined()
   })
@@ -2136,13 +2136,13 @@ describe("a machine out of reach, on the page", () => {
     await waitFor(() => expect(strip()?.textContent).toContain("Tend links no machine devbox"))
   })
 
-  test("nothing is drawn for a machine away less than ten minutes, and the machine you sit at draws Home's machine without the press", async () => {
+  test("nothing is drawn for a machine away less than ten minutes, and the machine you sit at draws the machine you sit at without the press", async () => {
     mounted({ stream: [outOf(linkDownFixture(), false)] })
     await waitFor(() => gardenLine(MOSS))
     expect(banners()).toEqual([])
     cleanup()
     mounted({ stream: [outOf(fromDevboxFixture(), true)] })
-    await waitFor(() => expect(banners()).toEqual(["Home's machine has been out of reach since 11:25 AM: it has not reached this machine again."]))
+    await waitFor(() => expect(banners()).toEqual(["the machine you sit at has been out of reach since 11:25 AM: it has not reached this machine again."]))
     expect(body().queryByRole("button", { name: "Try again now" })).toBeNull()
   })
 

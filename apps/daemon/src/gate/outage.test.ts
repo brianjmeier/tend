@@ -46,8 +46,8 @@ describe("Safety's reviewer outage in a garden on a machine", () => {
     watched.heard(WREN, unjudged(DOWN))
     clock.advance(5_000)
     watched.heard(FINCH, unjudged(SILENT))
-    expect(said(watched.now(reviewing), "Home's machine")).toEqual([
-      { kind: "safety", reason: "not judged", subject: "Safety's reviewer for Orchard on Home's machine, which runs on pi-reviewer", words: `Safety could not judge a call: ${SILENT}`, count: 2, firstSeen: 1_000, lastSeen: 6_000 },
+    expect(said(watched.now(reviewing), "the machine you sit at")).toEqual([
+      { kind: "safety", reason: "not judged", subject: "Safety's reviewer for Orchard on the machine you sit at, which runs on pi-reviewer", words: `Safety could not judge a call: ${SILENT}`, count: 2, firstSeen: 1_000, lastSeen: 6_000 },
     ])
   })
 

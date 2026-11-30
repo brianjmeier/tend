@@ -34,7 +34,7 @@ test("Health opened from Jump reads each machine's report, says what each one re
   await jumpedTo("> health")
   await waitFor(() => expect(within(panel()).getAllByText("Nothing has gone wrong since it started.")).toHaveLength(1))
   const shown = within(panel())
-  const cards = shown.getAllByRole("region").filter((region) => region.getAttribute("aria-label") === "Home's machine" || region.getAttribute("aria-label") === "devbox")
+  const cards = shown.getAllByRole("region").filter((region) => region.getAttribute("aria-label") === "the machine you sit at" || region.getAttribute("aria-label") === "devbox")
   expect({
     tab: document.querySelector('[role="tab"][aria-selected="true"]')!.textContent!.trim(),
     head: [shown.getByText("Health", { selector: "[data-page-title]" }).textContent, shown.getByText("2 machines").textContent],
@@ -46,7 +46,7 @@ test("Health opened from Jump reads each machine's report, says what each one re
   }).toEqual({
     tab: "Health",
     head: ["Health", "2 machines"],
-    cards: ["Home's machinethis machine", "devbox"],
+    cards: ["the machine you sit atthis machine", "devbox"],
     here: ["Build", "tend-2026.11.11-b4", "Running since", "9:15 AM", "Started in 12 ms", "the folder3 ms", "the socket9 ms", "What went wrong", "carrying mail: the link to devbox is downAbout carrying mail, 2 times, first at 10:40 AM, last at 11:20 AM"],
     there: ["Build", "tend-2026.11.11-b4", "Running since", "10:02 AM", "Started in 12 ms", "the folder3 ms", "the socket9 ms", "What went wrong", "Nothing has gone wrong since it started."],
     press: ["Read again", true],

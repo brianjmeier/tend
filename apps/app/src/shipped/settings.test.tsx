@@ -96,9 +96,9 @@ describe("Settings opened from the frame", () => {
     }).toEqual({
       appearance: ["Light", "Dark", "System", "Every part of the kit"],
       keyboard: ["Shell17", "Garden12", "Composer11"],
-      programs: ["Programs and models", "Accounts on Home's machine", "Accounts on devbox"],
+      programs: ["Programs and models", "Accounts on the machine you sit at", "Accounts on devbox"],
       machines: ["Health of every machine", "devbox", "Move Home here"],
-      phone: ["Home's machine", "devbox"],
+      phone: ["the machine you sit at", "devbox"],
       gardens: ["Home"],
       listed: 1,
       accounts: [{ machine: "local" }, { machine: "devbox" }],

@@ -3936,7 +3936,7 @@ describe("a Tendy on devbox starts and ends Tendies under it", () => {
     expect([kindOfBody(ended), whyOfBody(ended)]).toEqual(["refused invalid", `${farName} has Tendies under it that have not ended: ${childName}`])
   })
 
-  test("a Builder on devbox standing in Home's garden starts one beside itself: it stands in Home's garden and runs on devbox, its starter's machine, and Home's machine launches nothing", async () => {
+  test("a Builder on devbox standing in Home's garden starts one beside itself: it stands in Home's garden and runs on devbox, its starter's machine, and the machine you sit at launches nothing", async () => {
     const pair = await reachPair()
     const { home, far, token } = await farBuilder(pair, "yolo")
     const beside = startedBy(await startedIn(pair, token, "peer", "Check the second shelf.", "beside"))!
@@ -3948,7 +3948,7 @@ describe("a Tendy on devbox starts and ends Tendies under it", () => {
     expect([listed.machine, farLine.machine, launches]).toEqual(["devbox", "devbox", [0, 2]])
   })
 
-  test("with devbox's daemon gone, a start through Home under the Builder on devbox is refused in the machine's words naming devbox and the procedure, and nothing starts on Home's machine", async () => {
+  test("with devbox's daemon gone, a start through Home under the Builder on devbox is refused in the machine's words naming devbox and the procedure, and nothing starts on the machine you sit at", async () => {
     const pair = await linkedPair("yolo")
     const { far } = await farBuilder(pair, "yolo")
     await pair.stopFar()
@@ -4060,7 +4060,7 @@ describe("a linked daemon knows Home's root by the listing Home gives of it", ()
 
   const rootsIn = (seen: readonly { readonly parent: TendyId | null }[]): number => seen.filter((one) => one.parent === null).length
 
-  test("a Tendy on devbox under Home's root sees its parent by name and on Home's machine, and a Tendy at Home under it stands under a parent the roster names", async () => {
+  test("a Tendy on devbox under Home's root sees its parent by name and on the machine you sit at, and a Tendy at Home under it stands under a parent the roster names", async () => {
     const pair = await reachPair()
     const { home, token } = await farBuilder(pair, "yolo")
     const near = await startOn(pair.home, home, "local", "yolo")
@@ -5149,7 +5149,7 @@ export default defineToolkit({
     await pair.stop()
     expect(inTurn).toEqual(["invalid", "Home is in a turn, so it was not moved: wait for the turn to end, or stop it, then move Home."])
     expect([byTendy.status, errorOf(byTendy.body).why]).toEqual([401, "tendies.moveHome is the app's to call, with its own credential"])
-    expect(fromDevbox).toEqual(["machine", "Home's machine refused it: devbox sent a move of Home in the person's hand, and a move is the person's only when the machine they sit at relays it from their window: nothing was moved"])
+    expect(fromDevbox).toEqual(["machine", "the machine you sit at refused it: devbox sent a move of Home in the person's hand, and a move is the person's only when the machine they sit at relays it from their window: nothing was moved"])
     expect(unlinked).toEqual(["unknown", "Home stays where it runs: Tend links no machine elsewhere."])
     expect(there).toEqual(["invalid", "Home already runs on the machine you sit at, so there is nothing to move."])
     expect(silent).toEqual(["unreachable", "Home stays where it runs: devbox does not answer, so move Home once it is connected again."])
@@ -5611,7 +5611,7 @@ export default defineToolkit({
     const said = refusalOfBody((await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "hello there", id: sayOf("hello there"), goes: "now", files: [] })).body)
     await pair.stop()
     expect([moved, roots]).toEqual(["done", [[[root, "devbox"]], [[root, "devbox"]]]])
-    expect(said).toEqual(["unreachable", "The Accounts map stand-in has no account that runs on Home's machine, where this Tendy runs: add one for Home's machine to it under Fallbacks."])
+    expect(said).toEqual(["unreachable", "The Accounts map stand-in has no account that runs on devbox, where this Tendy runs: add one for devbox to it under Fallbacks."])
   })
 
   test("after the first machine dropped Home, both daemons stopped and started again hold one Home, on devbox, with its settings and its conversation's text", async () => {
@@ -9616,7 +9616,7 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     expect(ran).toContainEqual(["local", "stop 3000"])
   })
 
-  test("a Tendy at Home opens one at Home as before; with Home's daemon gone, a Tendy on devbox is refused in the link's words naming Home's machine and tools.run, nothing runs on devbox, and its end leaves the tunnels up and reports why", async () => {
+  test("a Tendy at Home opens one at Home as before; with Home's daemon gone, a Tendy on devbox is refused in the link's words naming the machine you sit at and tools.run, nothing runs on devbox, and its end leaves the tunnels up and reports why", async () => {
     const { pair, far, farToken, nearToken } = await tunnelPair()
     const near = (await rpc(pair.home, "tools.call", nearToken, { call: "tunnels.tunnel", input: { port: 4000 } })).body
     await pair.home.stop()
@@ -9629,7 +9629,7 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     const fault = cut.kind === "refused" && cut.refusal.kind.kind === "machine" ? cut.refusal.kind.fault : null
     expect(near).toEqual({ kind: "done", done: { url: "http://localhost:4000" } })
     expect([fault?.id, fault?.procedure, ran]).toEqual(["local", "tools.run", [["local", "4000"]]])
-    expect(reported).toEqual([`tunnels.ended did not finish for ${far}, and Tend runs it again when a link connects: the tunnels ${far} opened stay up on local: the link to Home's machine is down, so it got no answer`])
+    expect(reported).toEqual([`tunnels.ended did not finish for ${far}, and Tend runs it again when a link connects: the tunnels ${far} opened stay up on local: the link to the machine you sit at is down, so it got no answer`])
   })
 
   const leftUpThenClosed = async (between: (pair: Severable) => Promise<void>) => {
@@ -9646,7 +9646,7 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     const listed = (await rpc(pair.home, "tools.call", nearToken, { call: "tunnels.list", input: {} })).body
     await pair.stop()
     expect(opened).toEqual({ kind: "done", done: { url: "http://localhost:3000" } })
-    expect(reported[0]).toBe(`tunnels.ended did not finish for ${far}, and Tend runs it again when a link connects: the tunnels ${far} opened stay up on local: the link to Home's machine is down, so it got no answer`)
+    expect(reported[0]).toBe(`tunnels.ended did not finish for ${far}, and Tend runs it again when a link connects: the tunnels ${far} opened stay up on local: the link to the machine you sit at is down, so it got no answer`)
     expect([whileCut, closed, listed]).toEqual([[], [["local", "stop 3000"]], { kind: "done", done: { tunnels: [] } }])
   }
 
@@ -11505,14 +11505,14 @@ export default defineToolkit({
     expect([onDevbox.get(far), onDevbox.get(near), onLocal.get(near), onLocal.get(far), onLocal.get(root)]).toEqual([{ program: "stand-in-devbox", model: null, effort: null }, null, { program: "stand-in", model: null, effort: null }, null, null])
   })
 
-  test("with Home's daemon gone, tend.onMachine on local from devbox is refused in the link's words naming Home's machine without tools.run", async () => {
+  test("with Home's daemon gone, tend.onMachine on local from devbox is refused in the link's words naming the machine you sit at without tools.run", async () => {
     const { pair, farToken } = await factsPair()
     await pair.home.stop()
     await leapedUntil(pair.clock, async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
     const cut = await leaping(pair.clock, rpcAnswer(pair.far(), "tools.call", farToken, { call: "facts.atHome", input: {} }))
     await pair.stopFar()
     const fault = cut.kind === "refused" && cut.refusal.kind.kind === "machine" ? cut.refusal.kind.fault : null
-    expect([fault?.id, fault?.procedure, cut.kind === "refused" ? cut.refusal.why : null]).toEqual(["local", "tools.run", "the link to Home's machine is down, so it got no answer"])
+    expect([fault?.id, fault?.procedure, cut.kind === "refused" ? cut.refusal.why : null]).toEqual(["local", "tools.run", "the link to the machine you sit at is down, so it got no answer"])
   })
 
   test("a trouble Health groups shows to a toolkit's tool on that machine with the same words and count, and a second one of the same kind raises the count", async () => {

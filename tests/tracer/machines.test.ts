@@ -155,7 +155,7 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     first = daemons[0]?.pid ?? 0
   }, 60_000)
 
-  test("Home's machines.links names the build devbox's daemon was given, which is not Home's, and Home's report logs the difference once", async () => {
+  test("the machine you sit ats.links names the build devbox's daemon was given, which is not Home's, and Home's report logs the difference once", async () => {
     const seen = await heard("devbox's build", links, (all) => all.some((one) => one.build !== null))
     const report = (await running().send("daemon.report", { machine: "local" })) as DaemonReport
     expect(seen.map((one) => [one.machine, one.link.kind, one.build])).toEqual([["devbox", "connected", "devbox-build"]])

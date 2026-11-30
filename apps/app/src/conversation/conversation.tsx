@@ -748,7 +748,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
       >
         {isDraggingFiles && offers.attachFiles ? <DropTarget /> : null}
         <div className="flex min-h-0 flex-col">
-          {away === null ? null : <MachineAwayBanner away={away} name={machineWords(data, tendy.machine)} retry={offers.reconnectMachines ? retryOf(client.call, data.machines, tendy.machine, (words) => notice({ words, tone: "error" })) : null} />}
+          {away === null ? null : <MachineAwayBanner away={away} name={machineWords(tendy.machine)} retry={offers.reconnectMachines ? retryOf(client.call, data.machines, tendy.machine, (words) => notice({ words, tone: "error" })) : null} />}
           {lost && away === null && tellsTheLine ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
           <WholesContext.Provider value={wholes}>
             <NotesContext.Provider value={notes}>

@@ -359,7 +359,7 @@ describe("an account card", () => {
 describe("an Accounts map on two machines", () => {
   const read = (entries: readonly PickEntry[]) => ({ kind: "read", pickable: { entries, ladders: [] } }) as const
   const CX: PickEntry = { name: ProgramName.spelled("cx"), kind: "codex", shown: "Codex", on: true, models: { listed: { models: [OAK], at: CHECKED }, failed: null }, accounts: [] }
-  const TWO: MapOffers = { ...OFFERS, picks: new Map([["local", read([CLAUDE])], ["box", read([PI])], ["spare", read([CX])]]), machines: [{ value: "local", label: "Home's machine" }, { value: "box", label: "box" }, { value: "spare", label: "spare" }] }
+  const TWO: MapOffers = { ...OFFERS, picks: new Map([["local", read([CLAUDE])], ["box", read([PI])], ["spare", read([CX])]]), machines: [{ value: "local", label: "the machine you sit at" }, { value: "box", label: "box" }, { value: "spare", label: "spare" }] }
   const hostedOnTwo = async (maps: readonly KeptMap[]) => {
     const writes: Writes = []
     function Fed() {
@@ -388,14 +388,14 @@ describe("an Accounts map on two machines", () => {
 
   test("draws one chain per machine under its name, each with its own start and its own Add an account, and a machine with programs and no card yet gets the press alone", async () => {
     await hostedOnTwo(kept(DAILY))
-    expect([...mapRow("accounts", "daily").querySelectorAll("[data-chain]")].map((one) => one.getAttribute("aria-label"))).toEqual(["Home's machine", "box", "spare"])
-    expect([cards(chain("Home's machine")), cards(chain("box")), chain("spare").querySelector("[data-canvas]")]).toEqual([[`Starts here: ${A}`, B], [`Starts here: ${C}`, D], null])
-    expect(["Home's machine", "box", "spare"].map((name) => within(chain(name)).getAllByRole("button", { name: "Add an account" }).length)).toEqual([1, 1, 1])
+    expect([...mapRow("accounts", "daily").querySelectorAll("[data-chain]")].map((one) => one.getAttribute("aria-label"))).toEqual(["the machine you sit at", "box", "spare"])
+    expect([cards(chain("the machine you sit at")), cards(chain("box")), chain("spare").querySelector("[data-canvas]")]).toEqual([[`Starts here: ${A}`, B], [`Starts here: ${C}`, D], null])
+    expect(["the machine you sit at", "box", "spare"].map((name) => within(chain(name)).getAllByRole("button", { name: "Add an account" }).length)).toEqual([1, 1, 1])
   })
 
   test("a line between two machines is dropped when read, so the next save keeps none", async () => {
     const { writes } = await hostedOnTwo(kept(DAILY))
-    expect(chain("Home's machine").querySelectorAll("[data-line-label]").length + chain("box").querySelectorAll("[data-line-label]").length).toBe(2)
+    expect(chain("the machine you sit at").querySelectorAll("[data-line-label]").length + chain("box").querySelectorAll("[data-line-label]").length).toBe(2)
     await fromMenu(card(mapRow("accounts", "daily"), D), "Restore here")
     expect(last(writes)[0]!["lines"]).toEqual([DAILY.lines[0], DAILY.lines[1], DAILY.lines[3]])
   })
@@ -425,7 +425,7 @@ describe("an Accounts map on two machines", () => {
   test("Start here on the second machine makes the card its machine's start and leaves the first machine's", async () => {
     const { writes } = await hostedOnTwo(kept(DAILY))
     await fromMenu(card(chain("box"), D), "Start here")
-    expect([last(writes)[0]!["start"], cards(chain("Home's machine"))[0], cards(chain("box"))[0]]).toEqual(["a", `Starts here: ${A}`, `Starts here: ${D}`])
+    expect([last(writes)[0]!["start"], cards(chain("the machine you sit at"))[0], cards(chain("box"))[0]]).toEqual(["a", `Starts here: ${A}`, `Starts here: ${D}`])
   })
 })
 

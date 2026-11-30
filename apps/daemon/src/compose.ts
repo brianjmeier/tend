@@ -1,4 +1,4 @@
-import { type YourFolder, type PluginLine, ABOUT_NOTHING, machineWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding, isRecord } from "../../../packages/protocol/src/index"
+import { type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding, isRecord } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, shownNamesOf, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { programToolsRefusal } from "../../../packages/programs/src/index"
@@ -351,7 +351,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const entry = getTendy(roster.roster(), tendy)
     return entry === null ? tendy : standsIn(entry)
   }
-  const machineWords = (one: MachineId): string => machineWordsOf(roster.homeOn(), one)
+  const machineWords = (one: MachineId): string => placeWordsOf(one)
   const usable = (garden: TendyId, program: ProgramName): Usable => {
     const chosen = chosenEntry(programsIn(garden), { machine, words: machineWords, called: (kind) => adapters[kind].called }, program)
     return chosen.kind === "chosen" ? { kind: "here" } : chosen

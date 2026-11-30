@@ -95,7 +95,7 @@ describe("spawn resolution", () => {
 
   test("a rung on another machine's program is passed over, neither used nor an error; when every rung is, the start is refused saying no account of the map runs on this machine", async () => {
     const setup = standard()
-    const elsewhere: Usable = { kind: "elsewhere", why: "the program claude-code is listed for devbox, not for Home's machine, where this Tendy runs" }
+    const elsewhere: Usable = { kind: "elsewhere", why: "the program claude-code is listed for devbox, not for the machine you sit at, where this Tendy runs" }
     setup.refusing.set(CLAUDE, elsewhere)
     const { models } = await bench(setup)
     expect(routeOf(models().resolveSpawn(GARDEN, BUILDER, null))).toEqual(second)
@@ -556,12 +556,12 @@ describe("pins", () => {
   test("a pick of a program the garden does not list, one turned off, and one listed for another machine is refused in the words the program's entry gives", async () => {
     const setup = pinned()
     setup.refusing.set(PI, { kind: "refused", why: "the program pi is turned off: turn it on under Programs in the garden's settings" })
-    setup.refusing.set(CLAUDE, { kind: "elsewhere", why: "the program claude-code is listed for devbox, not for Home's machine, where this Tendy runs" })
+    setup.refusing.set(CLAUDE, { kind: "elsewhere", why: "the program claude-code is listed for devbox, not for the machine you sit at, where this Tendy runs" })
     const { models } = await bench(setup)
     const answers = [await models().pin(tendy("b"), BUILDER, picked(PI, null), PERSON), await models().pin(tendy("b"), BUILDER, picked(CLAUDE, null), PERSON)]
     expect(answers.map((one) => (one.kind === "refused" ? [one.refusal.kind, one.refusal.why] : one.kind))).toEqual([
       [{ kind: "invalid" }, "Picking pi was refused: the program pi is turned off: turn it on under Programs in the garden's settings."],
-      [{ kind: "invalid" }, "Picking claude-code was refused: the program claude-code is listed for devbox, not for Home's machine, where this Tendy runs."],
+      [{ kind: "invalid" }, "Picking claude-code was refused: the program claude-code is listed for devbox, not for the machine you sit at, where this Tendy runs."],
     ])
     expect(models().pickRefusal(GARDEN, BUILDER, { program: PI, credential: { kind: "own" }, model: null, effort: null })?.why).toBe("Picking pi was refused: the program pi is turned off: turn it on under Programs in the garden's settings.")
     expect(models().resolveSpawn(GARDEN, BUILDER, picked(PI, null))).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Picking pi was refused: the program pi is turned off: turn it on under Programs in the garden's settings." } })

@@ -11,7 +11,7 @@ afterEach(cleanup)
 
 const SINCE = "2026-11-13T21:56:00.000Z"
 const NOW = Date.parse("2026-11-13T22:10:00.000Z")
-const NAMING: Naming = { nameOf: (machine) => (machine === "local" ? "Home's machine" : machine), now: NOW, viewer: { timeZone: "UTC", locale: "en-GB" } }
+const NAMING: Naming = { nameOf: (machine) => (machine === "local" ? "the machine you sit at" : machine), now: NOW, viewer: { timeZone: "UTC", locale: "en-GB" } }
 const CAUSE = "it refused the connection: devbox runs another build"
 
 type NotConnected = Extract<MachineEntry, { readonly kind: "notConnected" }>
@@ -74,7 +74,7 @@ test("no banner under the threshold, and none for a machine that is reached", ()
 test("one banner per alerting machine, each named as the page names it", () => {
   const home: MachineEntry = { ...devbox(true, false), machine: "local", reach: { kind: "signedOut", since: SINCE, cause: "its sign-in has run out", alerting: true } }
   const view = render(<OutOfReachBanners machines={[devbox(true, true), home]} naming={NAMING} redial={redialing().redial} onRefuse={refuseLoudly} />)
-  expect(view.getAllByRole("status").map((banner) => banner.textContent)).toEqual([`devbox has been out of reach since 21:56: ${CAUSE}.Try again now`, "Home's machine has been out of reach since 21:56: its sign-in has run out."])
+  expect(view.getAllByRole("status").map((banner) => banner.textContent)).toEqual([`devbox has been out of reach since 21:56: ${CAUSE}.Try again now`, "the machine you sit at has been out of reach since 21:56: its sign-in has run out."])
 })
 
 test("a machine whose presses are refused here still draws the banner, without the press", () => {

@@ -83,7 +83,7 @@ function Shown({ title }: { readonly title: string }) {
   const { viewer } = useWindowPorts()
   const [round, setRound] = useState(0)
   const reads = useHealth(usePresses().ask, live.data.machines, round)
-  const shown = healthView(live.data.machines, reads.links, reads.reports, (machine) => machineWords(live.data, machine), live.now, viewer)
+  const shown = healthView(live.data.machines, reads.links, reads.reports, (machine) => machineWords(machine), live.now, viewer)
   return (
     <div className="flex min-h-0 flex-col">
       <PageHead title={title} sub={shown.length === 1 ? "1 machine" : `${shown.length} machines`}>

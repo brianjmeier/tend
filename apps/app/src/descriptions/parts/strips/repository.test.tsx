@@ -79,7 +79,7 @@ describe("The head's repository chip", () => {
     expect([values(written), asked[0], view.queryByRole("dialog")]).toEqual([[[FERN, "repository", `${ME}/code/tend`]], { on: { kind: "garden", garden: FERN }, at: `${ME}/code/shelf` }, null])
   })
 
-  for (const [garden, machine] of [[FERN, "Home's machine"], [EMBER, "devbox"]] as const) {
+  for (const [garden, machine] of [[FERN, "the machine you sit at"], [EMBER, "devbox"]] as const) {
     test(`the picker's known repositories are headed with the machine ${machine === "devbox" ? "a garden is hosted on" : "Home runs on"}, as the strip names it, never with the garden's name`, async () => {
       const { view } = drawn(garden, [DONE], [() => answered({ at: `${ME}/code/shelf`, folders: [], known: [`${ME}/code/tend`] })])
       fireEvent.click(within(lineOn()).getByRole("button", { name: CHIP }))

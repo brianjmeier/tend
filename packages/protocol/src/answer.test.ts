@@ -75,28 +75,28 @@ describe("a machine fault", () => {
 
   test("A machine fault's words name that machine as the app names it and never name the procedure or the internal local id", () => {
     faults("devbox").forEach((each) => {
-      const words = machineFaultWords(each, "local")
+      const words = machineFaultWords(each)
       expect(words).toContain("devbox")
       expect(words).not.toContain("tendies.say")
       expect(words).not.toMatch(/this daemon|this machine|local/i)
     })
     faults("local").forEach((each) => {
-      const words = machineFaultWords(each, "local")
-      expect(words).toContain("Home's machine")
+      const words = machineFaultWords(each)
+      expect(words).toContain("the machine you sit at")
       expect(words).not.toContain("tendies.say")
       expect(words).not.toMatch(/this daemon|this machine|local/i)
     })
-    expect(faults("devbox").map((each) => machineFaultWords(each, "local"))).toEqual([
+    expect(faults("devbox").map((each) => machineFaultWords(each))).toEqual([
       "devbox is signed out, so it could not be reached; sign in to devbox again",
       "the link to devbox is down, so it got no answer",
       "devbox refused it: the checkout is gone",
       "devbox did not answer within 30 s; it may have run",
     ])
-    expect(faults("local").map((each) => machineFaultWords(each, "local"))).toEqual([
-      "Home's machine is signed out, so it could not be reached; sign in to Home's machine again",
-      "the link to Home's machine is down, so it got no answer",
-      "Home's machine refused it: the checkout is gone",
-      "Home's machine did not answer within 30 s; it may have run",
+    expect(faults("local").map((each) => machineFaultWords(each))).toEqual([
+      "the machine you sit at is signed out, so it could not be reached; sign in to the machine you sit at again",
+      "the link to the machine you sit at is down, so it got no answer",
+      "the machine you sit at refused it: the checkout is gone",
+      "the machine you sit at did not answer within 30 s; it may have run",
     ])
   })
 })

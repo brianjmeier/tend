@@ -95,10 +95,6 @@ export type ProgramsOf = { readonly machine: string }
 
 export const programsOf = struct<ProgramsOf>({ machine: text })
 
-export const HOME_MACHINE_WORDS = "Home's machine"
-
 export const SAT_AT_WORDS = "the machine you sit at"
 
 export const placeWordsOf = (machine: string): string => (machine === DIALING_MACHINE ? SAT_AT_WORDS : machine)
-
-export const machineWordsOf = (homeOn: string | null, machine: string): string => (machine === homeOn ? HOME_MACHINE_WORDS : machine)

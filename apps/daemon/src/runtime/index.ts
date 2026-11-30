@@ -568,7 +568,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     calls: (tend, tendy): CallsRead => {
       const entry = getTendy(lookup.now(), tendy)
       if (entry === null || !reaches(lookup.now(), tend.caller.who, tendy)) return { kind: "refused", why: unseenCallsWords(tendy) }
-      if (entry.machine !== machine) return { kind: "refused", why: awayCallsWords(entry, machine, homeOn()) }
+      if (entry.machine !== machine) return { kind: "refused", why: awayCallsWords(entry, machine) }
       return { kind: "calls", calls: recentCalls.of(tendy) }
     },
     troubles: () => troubles(),

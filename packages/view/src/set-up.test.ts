@@ -148,7 +148,7 @@ describe("whether Home can answer", () => {
 
 describe("the programs a garden can add", () => {
   const MACHINES = [
-    { value: "local", label: "Home's machine" },
+    { value: "local", label: "the machine you sit at" },
     { value: "devbox", label: "devbox" },
   ]
   const LOCAL: ProgramsRead = {
@@ -165,9 +165,9 @@ describe("the programs a garden can add", () => {
     const shown = programOffersOf([MACHINES[0]!], new Map([["local", LOCAL]]), KEPT)
     expect(shown).toEqual({
       offers: [
-        { kind: "added", key: "local:claude-code", adapter: "claude-code", called: "Claude Code", where: "Home's machine", path: "/opt/claude", on: false },
-        { kind: "add", key: "local:pi", adapter: "pi", called: "Pi", where: "Home's machine", path: "/opt/pi", entry: { name: "pi", kind: "pi", machine: "local", executable: "/opt/pi", on: true } },
-        { kind: "missing", key: "local:codex", adapter: "codex", called: "Codex", where: "Home's machine" },
+        { kind: "added", key: "local:claude-code", adapter: "claude-code", called: "Claude Code", where: "the machine you sit at", path: "/opt/claude", on: false },
+        { kind: "add", key: "local:pi", adapter: "pi", called: "Pi", where: "the machine you sit at", path: "/opt/pi", entry: { name: "pi", kind: "pi", machine: "local", executable: "/opt/pi", on: true } },
+        { kind: "missing", key: "local:codex", adapter: "codex", called: "Codex", where: "the machine you sit at" },
       ],
       notes: [],
     })
@@ -180,7 +180,7 @@ describe("the programs a garden can add", () => {
       key: "local:claude-code",
       adapter: "claude-code",
       called: "Claude Code",
-      where: "Home's machine",
+      where: "the machine you sit at",
       path: "/opt/claude",
       entry: { name: "claude-code-local", kind: "claude-code", machine: "local", executable: "/opt/claude", on: true },
     })
@@ -195,6 +195,6 @@ describe("the programs a garden can add", () => {
 
   test("a machine still being read, and one that could not be read, each say so in place of their lines", () => {
     const reads = new Map<string, ProgramsRead>([["devbox", { kind: "refused", why: "devbox is not connected" }]])
-    expect(programOffersOf(MACHINES, reads, [])).toEqual({ offers: [], notes: ["Looking for programs on Home's machine.", "The programs on devbox could not be read: devbox is not connected"] })
+    expect(programOffersOf(MACHINES, reads, [])).toEqual({ offers: [], notes: ["Looking for programs on the machine you sit at.", "The programs on devbox could not be read: devbox is not connected"] })
   })
 })

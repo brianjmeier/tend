@@ -40,8 +40,8 @@ const rowsOf = (board: Board): readonly TendyRowView[] => {
 }
 
 describe("the words for a machine", () => {
-  test("the machine the root runs on is Home's machine, from either daemon, and any other is its name as given", () => {
-    expect([machineWords(fixture(), "local"), machineWords(fixture(), "devbox"), machineWords(fromDevboxFixture(), "local"), machineWords(fromDevboxFixture(), "devbox")]).toEqual(["Home's machine", "devbox", "Home's machine", "devbox"])
+  test("the machine you sit at is named so from either daemon, wherever Home runs, and any other is its name as given", () => {
+    expect([machineWords("local"), machineWords("devbox")]).toEqual(["the machine you sit at", "devbox"])
   })
 
   test("a machine whose link is connected, or the one the daemon runs on, has no words of what was last heard", () => {
@@ -54,9 +54,9 @@ describe("the words for a machine", () => {
 })
 
 describe("where a new Tendy can run", () => {
-  test("each machine the data names, the one the app is connected to first and marked so, the root's as Home's machine", () => {
-    expect(machineChoices(fixture(), FIXTURE_NOW)).toEqual([{ value: "local", label: "Home's machine · this machine" }, { value: "devbox", label: "devbox" }])
-    expect(machineChoices(fromDevboxFixture(), FIXTURE_NOW)).toEqual([{ value: "devbox", label: "devbox · this machine" }, { value: "local", label: "Home's machine · last heard 5m ago" }])
+  test("each machine the data names, the one the app is connected to first and marked so, the root's as the machine you sit at", () => {
+    expect(machineChoices(fixture(), FIXTURE_NOW)).toEqual([{ value: "local", label: "the machine you sit at · this machine" }, { value: "devbox", label: "devbox" }])
+    expect(machineChoices(fromDevboxFixture(), FIXTURE_NOW)).toEqual([{ value: "devbox", label: "devbox · this machine" }, { value: "local", label: "the machine you sit at · last heard 5m ago" }])
   })
 
   test("a machine whose link is down is still offered, and says so", () => {
@@ -96,7 +96,7 @@ describe("the words of a secret's row", () => {
   test("name the machine the app is connected to when the data names more than one, and stay plain with one", () => {
     const alone = { ...fixture(), machines: fixture().machines.slice(0, 1) }
     expect([secretWords(fixture()), secretWords(fromDevboxFixture()), secretWords(alone)]).toEqual([
-      { given: "given on Home's machine", notGiven: "not given on Home's machine" },
+      { given: "given on the machine you sit at", notGiven: "not given on the machine you sit at" },
       { given: "given on devbox", notGiven: "not given on devbox" },
       { given: "given", notGiven: "not given" },
     ])
@@ -104,10 +104,10 @@ describe("the words of a secret's row", () => {
 })
 
 describe("the line above Home's settings", () => {
-  test("says they are as last heard, and when, while the link to the root's machine is down; says Home's machine was never heard without a time; and is nothing otherwise", () => {
+  test("says they are as last heard, and when, while the link to the root's machine is down; says nothing is heard yet from the machine Home runs on, without a time; and is nothing otherwise", () => {
     expect([homeSettingsWords(fromDevboxFixture(), FIXTURE_NOW), homeSettingsWords(neverHeard(fromDevboxFixture()), FIXTURE_NOW), homeSettingsWords(fixture(), FIXTURE_NOW), homeSettingsWords(linkDownFixture(), FIXTURE_NOW)]).toEqual([
       "Home's settings as last heard 5m ago.",
-      "Home's machine has not been heard from yet.",
+      "Nothing is heard yet from the machine you sit at, where Home runs.",
       null,
       null,
     ])

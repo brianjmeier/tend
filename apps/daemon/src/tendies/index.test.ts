@@ -638,7 +638,7 @@ describe("the roster", () => {
     await b.stop()
   })
 
-  test("a daemon on another machine keeps its Tendies there: Home's Tendy and those started stand on that machine, and a start naming Home's machine is refused as the router's fault", async () => {
+  test("a daemon on another machine keeps its Tendies there: Home's Tendy and those started stand on that machine, and a start naming the machine you sit at is refused as the router's fault", async () => {
     const devbox = "devbox" as MachineId
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, machine: devbox })
     const started = startedTendy(await b.roster.start({ name: null, role: BUILDER, parent: b.roster.root()!, brief: "", machine: devbox, route: null }, PERSON, null, []))

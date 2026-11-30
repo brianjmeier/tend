@@ -1204,7 +1204,7 @@ describe("the garden's repository", () => {
 describe("Safety's rules listed by a Home on main's code", () => {
   const at = (garden: TendyId) => ({ kind: "chosen", at: garden }) as const
 
-  test("Home's machine lists its rules object with no items, as main does: here they read as the rows it means, an always-refused pattern among them, alone and under a garden's own rows", async () => {
+  test("the machine you sit at lists its rules object with no items, as main does: here they read as the rows it means, an always-refused pattern among them, alone and under a garden's own rows", async () => {
     const ROOT = TendyId.spelled("t-root-on-main")
     const MINE = TendyId.spelled("t-mine")
     const RULES = id("safety-rules.rules")

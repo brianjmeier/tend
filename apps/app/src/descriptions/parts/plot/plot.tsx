@@ -19,7 +19,7 @@ const SHOWN_NEEDS = 2
 
 export type Grown = { readonly tendy: Tendy; readonly who: AskWho; readonly pose: Pose; readonly standing: string; readonly word: string; readonly since: readonly string[]; readonly needs: readonly Needed[] }
 
-const whereWords = (live: Live, tendy: Tendy): readonly string[] => [machineWords(live.data, tendy.machine), heardWords(live.data, tendy.machine, live.now)].flatMap((words) => (words === null ? [] : [words]))
+const whereWords = (live: Live, tendy: Tendy): readonly string[] => [machineWords(tendy.machine), heardWords(live.data, tendy.machine, live.now)].flatMap((words) => (words === null ? [] : [words]))
 
 export const grownOf = (live: Live, id: string): Grown | null => {
   const tendy = tendyIn(live.data, id)

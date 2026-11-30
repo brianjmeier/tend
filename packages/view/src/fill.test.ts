@@ -891,7 +891,7 @@ describe("the set-up page, step by step, from the data and the reads' answers", 
       ])
     })
 
-    test("on two machines when Home runs elsewhere: Home's machine first; one already listed says so, and the same kind on the other machine takes that machine's name beside its own", () => {
+    test("on two machines when Home runs elsewhere: the machine you sit at first; one already listed says so, and the same kind on the other machine takes that machine's name beside its own", () => {
       const listed: Json = [{ name: "claude-code", kind: "claude-code", machine: "devbox", executable: "/home/fern/.local/bin/claude", on: true }]
       const reads: SetUpReads = {
         ...READING,

@@ -1,6 +1,6 @@
 import { at, expectRecord, flag, json, list, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { AskId, CheckId, RoleId, TendyId } from "./ids"
-import { machineWordsOf } from "./machines"
+import { placeWordsOf } from "./machines"
 
 declare const DONE: unique symbol
 
@@ -70,8 +70,8 @@ export type MachineFault = { readonly id: string; readonly procedure: string; re
 
 export const machineFault = struct<MachineFault>({ id: text, procedure: text, reason: machineReason, waited: whole })
 
-export const machineFaultWords = ({ id, reason, waited }: MachineFault, homeOn: string | null): string => {
-  const machine = machineWordsOf(homeOn, id)
+export const machineFaultWords = ({ id, reason, waited }: MachineFault): string => {
+  const machine = placeWordsOf(id)
   if (reason.kind === "signedOut") return `${machine} is signed out, so it could not be reached; sign in to ${machine} again`
   if (reason.kind === "unreachable") return `the link to ${machine} is down, so it got no answer`
   if (reason.kind === "refused") return `${machine} refused it: ${reason.why}`

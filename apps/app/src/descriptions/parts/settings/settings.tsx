@@ -35,7 +35,7 @@ function Open({ title, port, home, live }: { readonly title: string; readonly po
       appearance={port.appearance}
       heard={homeSettingsWords(data, now)}
       secrets={secretWords(data)}
-      machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(data, one.machine) }))}
+      machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(one.machine) }))}
       daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))}
       roles={roles}
       now={now}

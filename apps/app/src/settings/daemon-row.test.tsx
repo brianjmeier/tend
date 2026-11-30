@@ -220,9 +220,9 @@ describe("the daemon row on a linked machine's page", () => {
     expect(asked()).toBe(2)
   })
 
-  test("on a second machine's own page, where Home's machine is no link this daemon keeps, the row reads its state and offers no press", async () => {
+  test("on a second machine's own page, where the machine you sit at is no link this daemon keeps, the row reads its state and offers no press", async () => {
     const client = daemonOn(() => [], () => ({ kind: "done", done: {} }))
-    const view = shown(<Watched call={client.call} ours={null} machine="local" name="Home's machine" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
+    const view = shown(<Watched call={client.call} ours={null} machine="local" name="the machine you sit at" entry={CONNECTED} atWork={NOBODY} now={NOW} viewer={TEST_VIEWER} />)
     await waitFor(() => expect(client.calls.some((one) => one.name === "machines.links")).toBe(true))
     expect([view.getByText("Running").textContent, pressesIn(view)]).toEqual(["Running", []])
   })

@@ -31,7 +31,7 @@ const ROLES = [
 const BUILDER = TendyId.spelled("t-builder")
 const INNER = TendyId.spelled("t-inner")
 const GARDENS = [
-  { id: BUILDER, name: "builder 1", machine: "Home's machine" },
+  { id: BUILDER, name: "builder 1", machine: "the machine you sit at" },
   { id: INNER, name: "fixer 2", machine: "devbox" },
 ]
 
@@ -154,7 +154,7 @@ const pageSaying = async (client: Client, secrets: SecretWords) => {
   const view = await act(async () =>
     renderOnTheMac(
       <TimersContext.Provider value={manualClock(0)}>
-        <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={secrets} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
+        <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={secrets} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
       </TimersContext.Provider>,
     ),
   )
@@ -220,7 +220,7 @@ const shownOn = (first: FirstSection, client: Client, updates: UpdatesPort | nul
   act(async () =>
     renderOnTheMac(
       <TimersContext.Provider value={manualClock(0)}>
-        <SettingsPage title="Settings" first={first} onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={updates} overlay={null} repositoryBack={() => "Use the way back"} />
+        <SettingsPage title="Settings" first={first} onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={updates} overlay={null} repositoryBack={() => "Use the way back"} />
       </TimersContext.Provider>,
     ),
   )
@@ -424,7 +424,7 @@ describe("Safety that reviews each call where no reviewer is chosen", () => {
 })
 
 describe("Safety, said for each machine in reach", () => {
-  const MACHINES = [{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }, { value: "oakbank", label: "oakbank" }, { value: "birchwood", label: "birchwood" }, { value: "elmwood", label: "elmwood" }]
+  const MACHINES = [{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }, { value: "oakbank", label: "oakbank" }, { value: "birchwood", label: "birchwood" }, { value: "elmwood", label: "elmwood" }]
   const UNFIT = "No card of the Accounts map everyday can run the reviewer: rowan-code cannot run a Tendy whose role holds none of its program's own tools."
   const STARTS: Readonly<Record<string, Frame>> = {
     local: answered({ kind: "runs", map: "everyday", program: "pi" }),
@@ -436,7 +436,7 @@ describe("Safety, said for each machine in reach", () => {
   const shown = () => daemon([SAFETY], ALWAYS, ALWAYS, (asked) => answered({ entries: [], ladders: (asked as { readonly kind: string }).kind === "start" ? ["everyday"] : [] }), (asked) => STARTS[asked.machine]!)
   const lines = (): readonly string[] => [...row("gate.safety").querySelectorAll("[data-reviewer-on]")].map((one) => one.textContent ?? "")
   const SAID = [
-    "On Home's machine the reviewer runs on pi.",
+    "On the machine you sit at the reviewer runs on pi.",
     "Safety is off on devbox because no account of everyday runs there, so every call there runs unchecked. Add an account that runs on devbox to everyday under Fallbacks.",
     "What the reviewer runs on oakbank is not known: oakbank cannot be heard.",
     `The reviewer cannot start on birchwood. ${UNFIT}`,
@@ -662,7 +662,7 @@ describe("each linked machine's daemon line", () => {
         "daemon.report": () => answered({ build: BuildId.spelled("0.1.19+bbbbbbbbbbbb"), startedAt: "2026-11-11T11:00:00.000Z", phases: [], groups: [] }),
       },
     })
-    const view = await pageOn(client, [{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }, { value: "studio", label: "studio" }])
+    const view = await pageOn(client, [{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }, { value: "studio", label: "studio" }])
     await go(view, "devbox")
     await waitFor(() => expect(view.getAllByText("Running Tend 0.1.18, another build than this computer (0.1.19)").length).toBe(2))
     expect(client.calls.filter((call) => call.name === "daemon.report").map((call) => call.input)).toEqual([{ machine: "local" }])
@@ -676,7 +676,7 @@ describe("Home's row on each linked machine", () => {
     const view = await act(async () =>
       renderOnTheMac(
         <TimersContext.Provider value={manualClock(0)}>
-          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }, { value: "studio", label: "Home's machine" }]} daemons={new Map([["devbox", facts({ kind: "elsewhere", on: "local" })], ["studio", facts({ kind: "here" })]])} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
+          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }, { value: "studio", label: "the machine you sit at" }]} daemons={new Map([["devbox", facts({ kind: "elsewhere", on: "local" })], ["studio", facts({ kind: "here" })]])} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
         </TimersContext.Provider>,
       ),
     )
@@ -697,7 +697,7 @@ describe("Home's row for this machine", () => {
     const view = await act(async () =>
       renderOnTheMac(
         <TimersContext.Provider value={manualClock(0)}>
-          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "local" }, { value: "devbox", label: "Home's machine" }]} daemons={new Map([["local", { entry: null, atWork: { continues: [], waits: [] }, home: { kind: "elsewhere", on: "devbox" } }]])} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
+          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "local" }, { value: "devbox", label: "the machine you sit at" }]} daemons={new Map([["local", { entry: null, atWork: { continues: [], waits: [] }, home: { kind: "elsewhere", on: "devbox" } }]])} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
         </TimersContext.Provider>,
       ),
     )
@@ -829,7 +829,7 @@ describe("the machines this one links to", () => {
 })
 
 describe("a garden's settings", () => {
-  for (const [garden, machine] of [["Home", "Home's machine"], ["builder 1", "Home's machine"], ["fixer 2", "devbox"]] as const) {
+  for (const [garden, machine] of [["Home", "the machine you sit at"], ["builder 1", "the machine you sit at"], ["fixer 2", "devbox"]] as const) {
     test(`a folder picker opened in ${garden} heads its known folders with the machine ${garden} is on, as the strip names it, never with a garden's name`, async () => {
       const shown = atHome([FOLDER], ALWAYS)
       await openSection(shown.client, garden)
@@ -1455,7 +1455,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
 
   const openOn = async (client: Client, section: string) => {
     const view = await act(async () =>
-      renderOnTheMac(timed(<SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />)),
+      renderOnTheMac(timed(<SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />)),
     )
     await go(view, section)
     return view
@@ -1598,7 +1598,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     await waitFor(() => expect(asked()).toEqual([{ machine: "devbox" }]))
     const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
     const again = (now: number) =>
-      act(async () => void view.rerender(timed(<SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[]} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={now} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />)))
+      act(async () => void view.rerender(timed(<SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[]} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={now} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />)))
     await again(1_000)
     await again(2_000)
     expect(asked()).toEqual([{ machine: "devbox" }])
@@ -1618,7 +1618,7 @@ describe("the kit", () => {
     const view = await act(async () =>
       renderOnTheMac(
         <TimersContext.Provider value={manualClock(0)}>
-          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={atHome([], ALWAYS).client.call} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "Home's machine" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => asked.push("kit")} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
+          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={atHome([], ALWAYS).client.call} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => asked.push("kit")} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
         </TimersContext.Provider>,
       ),
     )

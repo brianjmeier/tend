@@ -207,7 +207,7 @@ describe("who serves far ends", () => {
     expect((await sockets.dial(SOCKET)).kind).toBe("unreachable")
   })
 
-  test("a daemon on another machine, handed a credential, serves its link on the socket to a lane that proves it, as Home's machine", async () => {
+  test("a daemon on another machine, handed a credential, serves its link on the socket to a lane that proves it, as the machine you sit at", async () => {
     heard.length = 0
     const { world, sockets } = fakeWorld(FAKE_START)
     const life = new AbortController()

@@ -24,7 +24,7 @@ const GONE_MACHINE = "the garden's machine"
 
 const machineOfGarden = (data: Data, garden: TendyId): string => {
   const found = data.tendies.find((one) => one.id === garden)
-  return found === undefined ? GONE_MACHINE : machineWords(data, found.machine)
+  return found === undefined ? GONE_MACHINE : machineWords(found.machine)
 }
 
 export const repositoryOfGarden = (data: Data, garden: TendyId): GardenRepository | null => data.repositories.find((one) => one.garden === garden) ?? null

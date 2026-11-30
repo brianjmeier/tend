@@ -122,7 +122,7 @@ describe("a daemon on a linked machine", () => {
     expect(pressed.kind === "refused" ? pressed.refusal.why : "").toBe("devbox is not pressed here: links run from the machine you sit at, and this daemon is devbox's")
   })
 
-  test("refuses Stop, Start and Force stop of Home's machine as it refuses every press", async () => {
+  test("refuses Stop, Start and Force stop of the machine you sit at as it refuses every press", async () => {
     const b = bench(linked)
     await b.machines.start({})
     const presses = await Promise.all((["stop", "start", "forceStop"] as const).map((verb) => b.machines.press({ machine: "local", verb })))

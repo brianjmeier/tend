@@ -5,7 +5,7 @@ import { healthView, NOTHING_WRONG, type Reading } from "./health"
 
 const NOW = Date.parse("2026-11-19T15:00:00.000Z")
 const BERLIN = { timeZone: "Europe/Berlin", locale: "en-GB" }
-const named = (machine: string): string => (machine === "local" ? "Home's machine" : machine)
+const named = (machine: string): string => (machine === "local" ? "the machine you sit at" : machine)
 
 const group = (words: string, subject: string, count: number, firstSeen: string, lastSeen: string): ReportedGroup => ({ kind: "error", reason: "failed", subject, words, count, firstSeen, lastSeen })
 
@@ -30,7 +30,7 @@ describe("the health page's words", () => {
   test("this machine comes first, then every other, each by its name", () => {
     const shown = healthView([DEVBOX, HERE], [], new Map(), named, NOW, BERLIN)
     expect(shown.map((one) => [one.name, one.here, one.body.kind])).toEqual([
-      ["Home's machine", true, "reading"],
+      ["the machine you sit at", true, "reading"],
       ["devbox", false, "reading"],
     ])
   })

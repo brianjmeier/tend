@@ -173,7 +173,7 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
     if (tendy.parent === null || tendy.parent === homeId) return HOME_NAME
     return byId.get(tendy.parent)?.name ?? tendy.parent
   }
-  const machineOf = (tendy: Tendy): string | null => (home === null || tendy.machine === home.machine ? null : machineWords(data, tendy.machine))
+  const machineOf = (tendy: Tendy): string | null => (home === null || tendy.machine === home.machine ? null : machineWords(tendy.machine))
   const heardOf = (tendy: Tendy): string | null => heardWords(data, tendy.machine, now)
   const askOf = (tendy: Tendy): Ask | undefined => {
     const waits = askIdOf(tendy.state)
@@ -314,7 +314,7 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
     heard,
   }
   const holds = holdsViewOf(
-    { garden: header.name, machineOf: (tendy) => machineWords(data, tendy.machine), nameOf: (id) => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? null)), roleOf: (tendy) => roleWordsIn(data, tendy), now },
+    { garden: header.name, machineOf: (tendy) => machineWords(tendy.machine), nameOf: (id) => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? null)), roleOf: (tendy) => roleWordsIn(data, tendy), now },
     owner,
     childrenOf(owner.id),
   )
@@ -430,7 +430,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const readTrouble = (region: Region, given: Params): string | null => {
     if (!bindsSource(region) || coreSourceOf(region.source.name) !== null) return null
-    if (owner.readings === null) return `${machineWords(data, owner.machine)} runs an older Tend, so it does not read ${region.source.name} for this board: update Tend there.`
+    if (owner.readings === null) return `${machineWords(owner.machine)} runs an older Tend, so it does not read ${region.source.name} for this board: update Tend there.`
     const read = readIn(region, given)
     if (read === null) return null
     if (read.kind === "failed") return read.why
