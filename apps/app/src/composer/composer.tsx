@@ -8,12 +8,11 @@ import { Tip } from "../kit/tip"
 import { PaletteRow } from "../kit/palette"
 import { BOX_FOCUS_RING, FOCUS_RING } from "../kit/primitives"
 import { GlyphPress, withKey } from "./glyph-press"
-import { printedFor, printedForBox } from "../shell/keys"
+import { printedFor, printedForBox, type Platform } from "../shell/keys"
 import { UsageLimitMark } from "../kit/usage-limit"
 import { attachmentLabel, pastedFiles, type Slot } from "./attachments"
 import { commandRowsOf, completeCommand, slashQueryOf, type CommandRow } from "./commands"
 import { composerCommandOf, type ComposerCommand } from "./keys"
-import { usePlatform } from "../shell/platform"
 import { completeMention, mentionQueryOf, mentionRowsOf, type Mentionable } from "./mentions"
 import { shortModel } from "./names"
 import type { PrintLine } from "./print-line"
@@ -80,6 +79,7 @@ export type ComposerProps = {
   readonly printLine: PrintLine
   readonly forks: Forks
   readonly garden: Garden
+  readonly platform: Platform
 }
 
 const STASH_SHOWN = 60
@@ -258,10 +258,9 @@ function ContinuePress({ carryOn }: { readonly carryOn: CarryOn }) {
   )
 }
 
-export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, carryOn, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine, forks, garden }: ComposerProps) {
+export function Composer({ placeholder, draft, onDraft, working, route, onRoute, picker, routeRefusal, stop, carryOn, commands, tendies, own, onSend, onBox, stash, onRestore, onDiscard, onStop, files, onAttach, onFiles, onRemove, printLine, forks, garden, platform }: ComposerProps) {
   const stopWords = stop.kind === "none" ? withKey(`Stop ${garden.name}`, garden.escStops ? printedFor("out", "none") : null) : STOPPING_WORDS[stop.kind](garden.name)
   const continues = carryOn.kind !== "none" && draft.trim() === "" && files.length === 0
-  const platform = usePlatform()
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<Caret | null>(null)
   const [at, setAt] = useState(draft.length)

@@ -7,7 +7,6 @@ import { useState, type ReactNode } from "react"
 import { FileId, SENT_AS_FILE } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
-import { PlatformContext } from "../shell/platform"
 import { ScrollContext } from "../transcript/scroll"
 import { fakeScroll } from "../../test-support/scroll"
 import type { Slot } from "./attachments"
@@ -21,7 +20,7 @@ afterEach(cleanup)
 
 const Timed = ({ children }: { readonly children: ReactNode }) => (
   <ScrollContext.Provider value={fakeScroll()}>
-    <TimersContext.Provider value={manualClock(0)}><PlatformContext.Provider value="other">{children}</PlatformContext.Provider></TimersContext.Provider>
+    <TimersContext.Provider value={manualClock(0)}>{children}</TimersContext.Provider>
   </ScrollContext.Provider>
 )
 
@@ -45,6 +44,7 @@ const composing = (working: boolean, route: RouteShown = NO_ROUTE, stop: Stop = 
     const [draft, setDraft] = useState("")
     return (
       <Composer
+        platform="other"
         placeholder="Message…"
         draft={draft}
         onDraft={setDraft}
@@ -284,6 +284,7 @@ const menuing = (working: boolean, first: string) => {
     const [draft, setDraft] = useState(first)
     return (
       <Composer
+        platform="other"
         placeholder="Message…"
         draft={draft}
         onDraft={setDraft}
@@ -465,6 +466,7 @@ describe("the list of earlier messages /fork opens over the box (from SessionSur
       const [forks, setForks] = useState<Forks>({ kind: "open", rows: labels.map((label, at) => ({ key: `${at}`, label, choose: () => chosen.push(label) })), onClose: () => { closed.push("closed"); setForks(FORKS_CLOSED) } })
       return (
         <Composer
+          platform="other"
           placeholder="Message…"
           draft=""
           onDraft={() => {}}
@@ -539,6 +541,7 @@ describe("the composer drawn with no window around it, as the seal bed draws it"
       const [draft, setDraft] = useState("")
       return (
         <Composer
+          platform="mac"
           placeholder="Message…"
           draft={draft}
           onDraft={setDraft}

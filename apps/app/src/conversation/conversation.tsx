@@ -35,6 +35,7 @@ import { skillsLineOf } from "../composer/skills"
 import { historyStep, type HistoryBrowse } from "../composer/history"
 import { useBoxCommands, type Boxes } from "./use-box-commands"
 import type { ComposerCommand } from "../composer/keys"
+import type { Platform } from "../shell/keys"
 import { useSent } from "./use-sent"
 import { loadStash, saveStash, stashDiscard, stashRestore, stashToggle } from "../composer/stash"
 import type { Place } from "../shell/tabs"
@@ -269,9 +270,10 @@ export type TalkProps = {
   readonly stops: Stops
   readonly onAct: Acts
   readonly files: FilePorts
+  readonly platform: Platform
 }
 
-export function Talk({ asked, transcript: drawsTranscript, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, boxes, stops, onAct, files }: TalkProps) {
+export function Talk({ asked, transcript: drawsTranscript, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, boxes, stops, onAct, files, platform }: TalkProps) {
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
   const wholes = useMemo((): Wholes => ({
     read: async (row, part, from) => {
@@ -801,6 +803,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
           </div>
           <div className="mx-auto flex w-full max-w-[800px] flex-col">
             <Composer
+              platform={platform}
               placeholder={placeholderOf({ needsYou: tendy.state.kind === "waitingOnYou", boxAnswers: asked === "shown" ? (boxAnswer?.placeholder ?? null) : null })}
               draft={held.draft}
               onDraft={(draft) => onHeld((now) => ({ ...now, draft }))}

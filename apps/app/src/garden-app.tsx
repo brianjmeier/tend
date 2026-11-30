@@ -662,6 +662,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     return (
       <Talk
         key={tendy}
+        platform={platform}
         asked={shown.asks}
         transcript={shown.transcript}
         client={client}
@@ -737,7 +738,6 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     stored,
     face,
     stops,
-    platform,
   })
 
   return (
