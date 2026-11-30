@@ -59,7 +59,7 @@ const HELD_WORDS: readonly { readonly tool: string; readonly says: string }[] = 
 
 const heldWords = (who: Who): readonly string[] => HELD_WORDS.filter((one) => who.tools.includes(one.tool)).map((one) => one.says)
 
-const SKILLS_LEAD = "Your role's skills, each to open before the act it names, by its name in your program's own list of skills:"
+const SKILLS_LEAD = "Your skills, each to open before the act it names, by its name in your program's own list of skills:"
 
 const skillsWords = (who: Who): readonly string[] => (who.skills.length === 0 ? [] : [SKILLS_LEAD, ...who.skills.map((skill) => `\`${skill.name}\`: ${skill.description}`)])
 
