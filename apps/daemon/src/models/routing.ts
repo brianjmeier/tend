@@ -1,4 +1,4 @@
-import { accountCardWords, CardId, LadderName, LIMIT_KINDS, limitOf, machineStartOf, modelOfTarget, modelRunBy, type ModelWant, type TendyId, pairOfLadder, reachedFrom, REST, sameTarget, targetOf, type ModelTarget, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type At, type FallbackItem as KeptItem, type KeptLadder, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
+import { accountCardWords, CardId, LadderName, LIMIT_KINDS, limitOf, machineStartOf, modelOfTarget, modelRunBy, securityMoveOf, type ModelWant, type TendyId, pairOfLadder, reachedFrom, REST, sameTarget, targetOf, type ModelTarget, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type At, type FallbackItem as KeptItem, type KeptLadder, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
 import { sameRoute, type Credential, type Effort, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
 
@@ -173,6 +173,11 @@ const wantedOf = (models: Walk["models"], want: ModelWant | null): Wanted | null
   return card === undefined || want === null || models.name === null ? null : { map: models.name, target: card.target, effort: card.effort, locked: want.locked }
 }
 
+const fencedFor =
+  (walk: Walk, card: WalkAccount) =>
+  (model: ModelCard): boolean =>
+    fenceRefuses(walk.fence, servedRoute(card, modelOfTarget(model.target), model.effort)) === null
+
 const runner = (walk: Walk) => {
   const models = walk.models
   const allowed = (route: Route): boolean => fenceRefuses(walk.fence, route) === null
@@ -183,7 +188,7 @@ const runner = (walk: Walk) => {
       const route = target === null ? null : servedRoute(card, modelOfTarget(target), null)
       return route !== null && allowed(route) ? route : null
     }
-    const model = modelRunBy(models, card.serves, want, (one) => allowed(servedRoute(card, modelOfTarget(one.target), one.effort)))
+    const model = modelRunBy(models, card.serves, want, fencedFor(walk, card))
     return model === null ? null : servedRoute(card, modelOfTarget(model.target), model.effort)
   }
 }
@@ -254,13 +259,16 @@ export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledg
     if (event.refusal.kind === "content-refused") {
       const running = modelOfRoute(walk.models, current)
       const from = running?.id ?? wanted?.card ?? null
+      const staysOn = card !== null && from !== null && free(current) ? securityMoveOf(walk.models, card.serves, from, fencedFor(walk, card)) : null
+      const stays: ModelWant | null = staysOn === null ? null : { card: staysOn.id, locked: true }
+      const staysRoute = card === null || stays === null ? null : runs(card, stays)
+      if (staysRoute !== null) return { kind: "move", to: staysRoute, wanted: wantedOf(walk.models, stays), why }
       const everyAccount = inMapOrder(walk.accounts)
       const blocked = walk.models.lines
         .filter((line) => line.from === from)
         .flatMap((line) => {
           const locked: ModelWant = { card: line.to, locked: true }
-          const stays = card !== null && free(current) ? runs(card, locked) : null
-          const onward = stays ?? placedAll(everyAccount, locked).find((one) => free(one.route))?.route ?? null
+          const onward = placedAll(everyAccount, locked).find((one) => free(one.route))?.route ?? null
           return onward === null ? [] : [{ to: onward, wanted: locked }]
         })[0]
       if (blocked !== undefined) return { kind: "move", to: blocked.to, wanted: wantedOf(walk.models, blocked.wanted), why }
