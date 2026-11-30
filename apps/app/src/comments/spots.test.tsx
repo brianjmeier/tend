@@ -679,6 +679,34 @@ test("on the phone with the bubble at half, a pin's box the open part holds leav
   expect([half !== "", bubbleOn(shown).style.height === half, boxOf(shown) !== null]).toEqual([true, true, true])
 })
 
+test("on the phone, a pin placed after asking stays under the finger: what is in view does not step back up when the asking line goes", async () => {
+  const shown = await onThePhone(withThreads([]))
+  fireEvent.click(shown.card)
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  act(() => shown.scroll.resize())
+  const asking = cameraOn(shown).y
+  pressAt(shown, 150, 100)
+  act(() => shown.scroll.resize())
+  expect([layerOf(shown) === null, cameraOn(shown).y]).toEqual([true, asking])
+})
+
+test("on the phone, asking for a spot on a drawing that lies wholly under the bubble brings the drawing into the open part", async () => {
+  const shown = await onThePhone(withThreads([]))
+  const boxed = shown.scroll.boxOf
+  shown.scroll.boxOf = (element) => {
+    if (element.hasAttribute("data-card")) return { x: 0, y: 360, width: 340, height: 160 }
+    if (element.hasAttribute("data-drawing")) return { x: 0, y: 400, width: 340, height: 120 }
+    return boxed(element)
+  }
+  atHalf(shown)
+  fireEvent.click(shown.card)
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  act(() => shown.scroll.resize())
+  const camera = cameraOn(shown)
+  const top = camera.y + 400 * camera.scale
+  expect([top >= 0, top + 120 * camera.scale <= 240]).toEqual([true, true])
+})
+
 const coveredAndBack = (shown: Mounted) => {
   fireEvent.click(tendyPressOf(shown))
   const grow = () => within(shown.view.container).queryByRole("button", { name: "Make it bigger" })
