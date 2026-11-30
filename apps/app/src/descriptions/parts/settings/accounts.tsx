@@ -387,7 +387,7 @@ function SignableAccount({ row, program, signs, underWay, spent, calls, act, rer
       from={null}
       ends={
         <>
-          <Said words={STATE_WORDS[row.state]} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />
+          {signedOutBy(row.spent) ? null : <Said words={STATE_WORDS[row.state]} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />}
           {press}
           <RemovePress name={row.name} onRemove={() => void act(() => calls.remove(program, row.name))} />
         </>
