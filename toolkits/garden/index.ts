@@ -118,7 +118,7 @@ export default defineToolkit({
         ),
     },
     end: {
-      says: "Ends a Tendy one level down in your garden, whoever started it there, and keeps why it ended. of is its id or its name. A Tendy deeper down is ended by the Tendy it grows under, and one with Tendies under it ends once they have ended. An ended Tendy is archived: the person can restore it or delete it.",
+      says: "Ends a Tendy one level down in your garden, whoever started it there, and keeps why it ended. of is its id or its name. A Tendy deeper down is ended by the Tendy it grows under, and one with Tendies under it ends once they have ended. An ended Tendy is archived: the person can restore it or delete it. The answer says what became of its work, in words you can repeat to the person: work on no pushed branch is on no branch a pull request can open from.",
       input: { of: "string", why: "string" },
       onlyReads: false,
       call: async (tend, input) => onPicked(pick(input.of, ownLive(tend), LIVE), (id) => tend.end(id, input.why)),
