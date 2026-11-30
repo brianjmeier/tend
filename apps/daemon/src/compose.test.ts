@@ -12135,7 +12135,47 @@ describe("the update hold on the real daemon (from apps/daemon/src/transport/dae
     await daemon.stop()
     expect([byPerson, byTendy]).toEqual([refused("invalid", FENCED), refused("invalid", FENCED)])
   })
+
+  test("while the lease stands a toolkit's own tend.start and tend.startOnce are refused in the same sentence, and nothing starts", async () => {
+    const code = await realRolesCode()
+    await mkdir(`${code}/toolkits/sdk`)
+    await writeFile(`${code}/toolkits/sdk/index.ts`, SDK_STARTS)
+    const builder = await readFile(`${code}/roles/builder/index.ts`, "utf8")
+    await writeFile(`${code}/roles/builder/index.ts`, builder.replace(`"push.push",`, `"push.push",\n    "sdk.start",\n    "sdk.startOnce",`))
+    const daemon = await buildersOn(await scratch(), NONE, code)
+    const own = tendyToken(daemon, 0)
+    const hold = await holdOn(daemon, "/v1/update/hold-when-idle")
+    await until(() => hold.line(), (line) => line.startsWith("ready"))
+    const before = (await linesOf(daemon)).length
+    const plain = await rpcAnswer(daemon, "tools.call", own, { call: "sdk.start", input: {} })
+    const once = await rpcAnswer(daemon, "tools.call", own, { call: "sdk.startOnce", input: {} })
+    const after = (await linesOf(daemon)).length
+    hold.close()
+    await daemon.stop()
+    expect([plain, once, after - before]).toEqual([refused("invalid", FENCED), refused("invalid", FENCED), 0])
+  })
 })
+
+const SDK_STARTS = `import { defineToolkit } from "tend"
+
+export default defineToolkit({
+  id: "sdk",
+  name: "Sdk",
+  settings: [],
+  secrets: [],
+  tools: {
+    start: { says: "Starts a Builder through tend.start.", input: {}, onlyReads: false, call: async (tend) => tend.start("builder", "Sweep the floor.", "inside") },
+    startOnce: { says: "Starts a Builder through tend.startOnce.", input: {}, onlyReads: false, call: async (tend) => tend.startOnce("floor", "builder", "Sweep the floor.", "inside") },
+  },
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: null,
+  parts: {},
+  components: {},
+  ended: async () => {},
+})
+`
 
 const SHELF_BRIEF = "\"Check the second shelf.\" Count what stands on it."
 
