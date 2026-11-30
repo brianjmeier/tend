@@ -5,7 +5,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, s
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-import { BuildId, howSaid, isRecord, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Skill, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
+import { BuildId, isRecord, howSaid, keptFallbacksOf, pickedCredential, pressKept, RegionId, DRAFT_BYTES, DRAFT_TOO_LARGE, GARDENER, ModelId, PageId, PLANT_WORDS, ProgramName, startedBy, TendyId, ToolkitId, type Answer, type SourceRead, type Letter, type NewComment, type ArchivedLine, type GardenBoard, type Json, type Region, type ListedSetting, type PaletteHistory, type TendyLine, type TranscriptRow, SayId, SEGMENT_BYTES, type WholeSegment, PROCEDURES, type AnswerOf, type Decoder, type Download, type ProcedureName, type Pickable, list, text, struct, whole, json, nullable, at, answer as answerCodec, listedSetting } from "../../../packages/protocol/src/index"
 import { WIRE_MARK } from "../../../packages/protocol/src/wire"
 import { decoded } from "../../../packages/protocol/test-support/decoded"
 import { fakeAdapters, fakeProgram, type FakeProgram } from "../../../packages/programs/src/fake"
@@ -5402,6 +5402,43 @@ export default defineToolkit({
     } finally {
       shaping.world = (world) => world
     }
+  })
+
+  const WRITES_WAIT = "Home is moving to devbox, so nothing is written to it here until it has arrived or the move is stopped: try again then."
+
+  const refusedWhy = (body: Json): string => {
+    if (isRecord(body) && isRecord(body.refusal) && typeof body.refusal.why === "string") return body.refusal.why
+    if (isRecord(body) && isRecord(body.error) && typeof body.error.why === "string") return body.error.why
+    return JSON.stringify(body)
+  }
+
+  test("while Home is moving, every write to it on the machine it leaves is refused in whole words: a setting, the board, a comment, held words, a draft and a message; once the move completes, Home on devbox has exactly what it had before", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await rootSpoken(pair, root)
+    await homeIdle(pair.home, root)
+    const before = { settings: await homeSettingsOf(pair.home), board: boardOn((await firstData(pair.home)).data, root), words: personWords(await rowsOf(pair.home, root)) }
+    pair.stall()
+    const pressing = rpc(pair.home, "tendies.moveHome", pair.home.app, { machine: "devbox" }).catch(() => null)
+    await until(async () => (await holdsHome(pair.far(), root))[0], (held) => held === true)
+    const letter = { kind: "comments", to: root, comments: [{ about: { kind: "page", page: "plan", on: { kind: "page" } }, body: "Which Friday?" }] }
+    const writes = [
+      await rpc(pair.home, "settings.write", pair.home.app, { tendy: root, id: "automations", path: [], value: "on" }),
+      await rpc(pair.home, "boards.propose", pair.home.app, { board: { kind: "home" }, edit: { kind: "remove", region: "asks" } }),
+      await rpc(pair.home, "comments.send", pair.home.app, { letter, key: "draft-moving" }),
+      await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "after the move", id: sayOf("after the move"), goes: "after", files: [] }),
+      await rpc(pair.home, "tendies.keepDraft", pair.home.app, { tendy: root, draft: "half a thought" }),
+      await rpc(pair.home, "tendies.say", pair.home.app, { tendy: root, words: "are you there", id: sayOf("are you there"), goes: "now", files: [] }),
+    ].map((one) => refusedWhy(one.body))
+    await leapedUntil(pair.clock, () => linkKind(pair.home), (kind) => kind !== "connected")
+    pair.mend()
+    const roots = await homeOnly(pair, pair.home, "devbox")
+    await pressing
+    const there = { settings: await homeSettingsOf(pair.far()), board: boardOn((await firstData(pair.far())).data, root), words: personWords(await rowsOf(pair.far(), root)) }
+    const draft = (await rpc(pair.far(), "tendies.draft", pair.far().app, { tendy: root })).body
+    await pair.stop()
+    expect(writes).toEqual([WRITES_WAIT, WRITES_WAIT, WRITES_WAIT, WRITES_WAIT, WRITES_WAIT, WRITES_WAIT])
+    expect([roots, there, draft]).toEqual([[[[root, "devbox"]], [[root, "devbox"]]], before, ""])
   })
 
   test("after the first machine dropped Home, both daemons stopped and started again hold one Home, on devbox, with its settings and its conversation's text", async () => {
