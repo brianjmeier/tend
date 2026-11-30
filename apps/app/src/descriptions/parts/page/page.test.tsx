@@ -4,8 +4,8 @@ import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
-import { TendyId } from "../../../../../../packages/protocol/src/index"
-import { fixture, fixtureBodies, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
+import { RegionId, shippedBoard, TendyId, withProposal } from "../../../../../../packages/protocol/src/index"
+import { CATALOGUE, fixture, fixtureBodies, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { seqIds } from "../../../../../../packages/world/src/fake"
 import { drawnWith } from "../../../../test-support/boards"
@@ -73,6 +73,17 @@ test("an empty canvas drawn through Regions is the same one quiet line a Page dr
   }
   const page = quiet('root = Stack("stack", [Page("canvas")])')
   expect([quiet('root = Stack("stack", [Regions()])'), page.endsWith("true true"), repeated]).toEqual([page, true, [true, null]])
+})
+
+test("an empty canvas does not say nothing is drawn on the board while a proposal to add another region waits on it", () => {
+  const FERN = TendyId.spelled("t-fern")
+  const given = fixture()
+  const notes = { id: RegionId.spelled("notes"), title: "Notes", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "notes" } } }
+  const proposed = withProposal(shippedBoard("garden"), { kind: "add", region: notes }, { id: "p-notes-1", by: { kind: "tendy", tendy: FERN }, at: "2026-11-11T11:10:00Z" }, CATALOGUE)
+  if (proposed.kind === "refused") throw new Error(proposed.reasons.join("\n"))
+  const adding: Data = { ...given, tendies: given.tendies.map((one) => (one.id === FERN ? { ...one, board: proposed.board } : one)) }
+  const view = drawnPage('root = Stack("stack", [Regions()])', FERN, adding).view
+  expect([view.container.querySelector("[data-proposal='p-notes-1']")?.textContent ?? null, view.queryByText("Nothing is drawn on this board yet.") !== null]).toEqual(['Proposed by Fern · adds "Notes"', false])
 })
 
 test("under a Head the page's Comment sits in its own card's bar once the card is selected, never in the strip, still opens a comment on the page as a whole, and the page is not inset past the head's left edge", async () => {
