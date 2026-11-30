@@ -37,7 +37,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
 
   test("its skill says to end a Tendy once its work is finished, a pull request it holds is then handed on unless left first, it keeps its own standing, and garden.end takes why it ended", () => {
     const body = gardener.skills[0]!.body
-    expect([body.includes("Your board lists the Tendies by itself. Keep it true: set your own standing with `tendy.standing`, and end a Tendy with `garden.end` once its work is finished."), body.includes("A pull request it still holds is then handed on to be fixed; when the person wants it left alone, leave it with `pr.leave` first."), body.includes("merged, closed or left alone"), Object.keys(gardenToolkit.tools.end.input).includes("why")]).toEqual([true, true, false, true])
+    expect([body.includes("Your board lists the Tendies by itself. Keep it true: set your own standing with `tendy.standing`, and end a Tendy with `garden.end` once its work is finished."), body.includes("A pull request it still holds is then handed on to be fixed while the garden's Automations are on; when the person wants it left alone, leave it with `pr.leave` first."), body.includes("merged, closed or left alone"), Object.keys(gardenToolkit.tools.end.input).includes("why")]).toEqual([true, true, false, true])
   })
 
   test("its one skill, gardening, names only the calls the role picks", () => {
