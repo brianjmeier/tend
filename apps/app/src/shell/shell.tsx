@@ -149,7 +149,7 @@ type StepsProps = { readonly trail: Trail<Subject>; readonly live: (tab: Subject
 
 function PaneSteps({ trail, live, labelOf, onStep }: StepsProps) {
   return (
-    <span role="group" aria-label="Back and forward" data-pane-steps="" className="mb-[6px] flex flex-none items-center gap-px">
+    <span data-pane-steps="" className="mb-[6px] flex flex-none items-center gap-px">
       {STEPS.map((words) => {
         const step = stepped(trail, words.delta, live)
         const said = step === null ? `${words.none} (${words.key})` : `${words.toward} ${labelOf(step.entry)} (${words.key})`

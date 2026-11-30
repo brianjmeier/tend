@@ -1044,7 +1044,7 @@ describe("dragging a tab to reorder, split, or open outside", () => {
   })
 })
 
-const stepsOf = (pane: HTMLElement): HTMLElement => within(pane).getByRole("group", { name: "Back and forward" })
+const stepsOf = (pane: HTMLElement): HTMLElement => pane.querySelector<HTMLElement>("[data-pane-steps]")!
 const arrowsOf = (pane: HTMLElement): readonly HTMLElement[] => within(stepsOf(pane)).getAllByRole("button")
 const saidBy = (pane: HTMLElement): readonly (readonly [string | null, string | null, boolean, boolean])[] =>
   arrowsOf(pane).map((arrow) => [arrow.getAttribute("aria-label"), arrow.getAttribute("title"), arrow.getAttribute("aria-disabled") === "true", arrow.querySelector("svg") !== null] as const)

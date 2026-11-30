@@ -287,7 +287,7 @@ describe("the app's edges on a touch screen", () => {
 })
 
 describe("the back and forward arrows when one pane shows at a time", () => {
-  const arrowsIn = (): readonly string[] => within(within(shellIn()).getByRole("group", { name: "Back and forward" })).getAllByRole("button").map((arrow) => `${arrow.getAttribute("aria-label")}${arrow.getAttribute("aria-disabled") === "true" ? " · unable" : ""}`)
+  const arrowsIn = (): readonly string[] => within(shellIn().querySelector<HTMLElement>("[data-pane-steps]")!).getAllByRole("button").map((arrow) => `${arrow.getAttribute("aria-label")}${arrow.getAttribute("aria-disabled") === "true" ? " · unable" : ""}`)
 
   for (const layout of ["one", "beside"] as const)
     test(`on ${layout}, both arrows stand above what is shown and walk the trail as the keys do`, async () => {
