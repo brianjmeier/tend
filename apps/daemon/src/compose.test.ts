@@ -12268,18 +12268,31 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
     expect(words.map((why) => [["route", "parent", "role"].find((key) => why.includes(key)) !== undefined, /…|RoleId|TendyId|ProgramName|ModelId|Effort|tendies\.start|\{"/.test(why)])).toEqual([[true, false], [true, false], [true, false]])
   })
 
-  test("a role Tend does not know, and a helper's role, are refused alike for the person and a Tendy; an empty brief and a garden not its own are refused for a Tendy alone", async () => {
+  test("every check that binds both callers refuses the form and a Tendy's garden.start in the same words, row by row", async () => {
+    const daemon = await buildersAtHome()
+    const own = tendyToken(daemon, 0)
+    const base = oneStart(daemon.home, null, null, "local") as Record<string, Json>
+    const rows: readonly (readonly [string, Json])[] = [
+      ["a role Tend does not know", { ...base, role: "buildr" }],
+      ["a helper's role", { ...base, role: "safety-reviewer" }],
+      ["a name Tend does not take", { ...base, name: "   " }],
+      ["a machine Tend does not link", { ...base, machine: "devbx" }],
+      ["an empty once key", { ...base, once: " " }],
+    ]
+    const answered = []
+    for (const [row, input] of rows) answered.push([row, await rpcAnswer(daemon, "tendies.start", daemon.app, input), await mcpCalled(daemon, own, "garden_start", input)] as const)
+    await daemon.stop()
+    expect(answered.filter(([, byPerson, byTendy]) => byPerson.kind !== "refused" || JSON.stringify(byPerson) !== JSON.stringify(byTendy)).map(([row]) => row)).toEqual([])
+  })
+
+  test("an empty brief and a garden not its own are refused for a Tendy alone", async () => {
     const daemon = await buildersAtHome()
     const own = tendyToken(daemon, 0)
     const asked = async (input: Json): Promise<readonly Answer[]> => [await rpcAnswer(daemon, "tendies.start", daemon.app, input), await mcpCalled(daemon, own, "garden_start", input)]
-    const unknownRole = await asked({ ...(oneStart(daemon.home, null, null, "local") as Record<string, Json>), role: "buildr" })
-    const helper = await asked({ ...(oneStart(daemon.home, null, null, "local") as Record<string, Json>), role: "safety-reviewer" })
     const peer = startedBy(await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, null, null, "local")))!
     const unbriefed = await asked({ ...(oneStart(daemon.home, null, null, "local") as Record<string, Json>), brief: "" })
     const notItsOwn = await asked(oneStart(peer, null, null, "local"))
     await daemon.stop()
-    expect([unknownRole[0], helper[0]]).toEqual([unknownRole[1], helper[1]])
-    expect([unknownRole[0]!.kind, helper[0]!.kind]).toEqual(["refused", "refused"])
     expect([unbriefed.map((one) => one.kind), notItsOwn.map((one) => one.kind)]).toEqual([["done", "refused"], ["done", "refused"]])
   })
 
