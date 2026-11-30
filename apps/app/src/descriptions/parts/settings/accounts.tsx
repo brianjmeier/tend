@@ -220,7 +220,7 @@ function Program({ accounts, clock, calls, reread }: { readonly accounts: Progra
   )
 }
 
-export function AccountsSection({ calls, machine, now, viewer }: { readonly calls: AccountCalls; readonly machine: string; readonly now: number; readonly viewer: ViewerClock }) {
+export function AccountsSection({ calls, machine, named, now, viewer }: { readonly calls: AccountCalls; readonly machine: string; readonly named: string; readonly now: number; readonly viewer: ViewerClock }) {
   const { listing, read } = useAccounts(calls)
   return (
     <section aria-label="Accounts" data-accounts={machine}>

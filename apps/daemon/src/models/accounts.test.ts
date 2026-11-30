@@ -53,8 +53,8 @@ describe("a machine's accounts", () => {
     await write(fake, "/tend/homes/claude-code/work/.credentials.json", "{}")
     const after = rowsOf(await kept.list(), CLAUDE)
     expect([before, after]).toEqual([
-      [{ kind: "own", spent: null }, { kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedOut", spent: null }],
-      [{ kind: "own", spent: null }, { kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedIn", spent: null }],
+      [{ kind: "own", spent: null }, { kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedOut", signIn: { command: "CLAUDE_CONFIG_DIR=/tend/homes/claude-code/work /bin/claude", then: "/login" }, spent: null }],
+      [{ kind: "own", spent: null }, { kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "signedIn", signIn: null, spent: null }],
     ])
   })
 
@@ -62,7 +62,7 @@ describe("a machine's accounts", () => {
     const { fake, accounts: kept } = await bench()
     await kept.add(CLAUDE, "work")
     await write(fake, "/tend/homes/claude-code/work/.claude.json", JSON.stringify({ oauthAccount: { emailAddress: "someone@example.com" } }))
-    expect(rowsOf(await kept.list(), CLAUDE)[1]).toEqual({ kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "unknown", spent: null })
+    expect(rowsOf(await kept.list(), CLAUDE)[1]).toEqual({ kind: "home", name: "work", home: "/tend/homes/claude-code/work", state: "unknown", signIn: null, spent: null })
   })
 
   test("a key tag is added on Pi with no folder, and its daily reset is set, read back and cleared", async () => {

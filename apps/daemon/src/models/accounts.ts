@@ -75,7 +75,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
     if (credential.kind === "tag") return { kind: "tag", name: credential.name, reset: resetOf(account), spent }
     const home = accountHome(homes, account.program, credential.name)
     const state = takes.kind === "home" ? await stateOf(home, takes.home) : "unknown"
-    return { kind: "home", name: credential.name, home, state, spent }
+    return { kind: "home", name: credential.name, home, state, signIn: null, spent }
   }
 
   const listOne = async (entry: ProgramEntry): Promise<ProgramAccounts> => {

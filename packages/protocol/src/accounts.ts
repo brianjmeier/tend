@@ -9,7 +9,7 @@ export type DailyReset = { readonly at: string; readonly zone: string }
 
 export type AccountRow =
   | { readonly kind: "own"; readonly spent: AccountSpent | null }
-  | { readonly kind: "home"; readonly name: string; readonly home: string; readonly state: HomeState; readonly spent: AccountSpent | null }
+  | { readonly kind: "home"; readonly name: string; readonly home: string; readonly state: HomeState; readonly signIn: SignInSaid | null; readonly spent: AccountSpent | null }
   | { readonly kind: "tag"; readonly name: string; readonly reset: DailyReset | null; readonly spent: AccountSpent | null }
 
 export type AccountsTaken = "home" | "tag" | "none"
@@ -28,9 +28,11 @@ const accountSpent = struct<AccountSpent>({ window: text, until: nullable(at), r
 
 export const dailyReset = struct<DailyReset>({ at: text, zone: text })
 
+export type SignInSaid = { readonly command: string; readonly then: string }
+
 export const accountRow = union<AccountRow>({
   own: { spent: nullable(accountSpent) },
-  home: { name: text, home: text, state: words<HomeState>(["signedIn", "signedOut", "unknown"]), spent: nullable(accountSpent) },
+  home: { name: text, home: text, state: words<HomeState>(["signedIn", "signedOut", "unknown"]), signIn: nullable(struct<SignInSaid>({ command: text, then: text })), spent: nullable(accountSpent) },
   tag: { name: text, reset: nullable(dailyReset), spent: nullable(accountSpent) },
 })
 

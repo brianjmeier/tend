@@ -32,7 +32,7 @@ const STARTING: readonly ProgramAccounts[] = [
     takes: "home",
     accounts: [
       { kind: "own", spent: null },
-      { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", spent: { window: "signed_out", until: null, reason: null } },
+      { kind: "home", name: "night", home: "/tend/homes/claude-code/night", state: "signedOut", signIn: { command: "CLAUDE_CONFIG_DIR=/tend/homes/claude-code/night /bin/claude", then: "/login" }, spent: { window: "signed_out", until: null, reason: null } },
     ],
   },
   {
@@ -60,7 +60,7 @@ const kept = () => {
       sent.push(`add ${program} ${name}`)
       if (!NAME.test(name)) return refused(`The account name ${JSON.stringify(name)} must be letters, digits, hyphens or underscores.`)
       const takes = held.find((one) => one.program === program)!.takes
-      const row: AccountRow = takes === "tag" ? { kind: "tag", name, reset: null, spent: null } : { kind: "home", name, home: `/tend/homes/${program}/${name}`, state: "signedOut", spent: null }
+      const row: AccountRow = takes === "tag" ? { kind: "tag", name, reset: null, spent: null } : { kind: "home", name, home: `/tend/homes/${program}/${name}`, state: "signedOut", signIn: null, spent: null }
       change(program, (was) => [...was, row])
       return done("added")
     },
@@ -83,7 +83,7 @@ const shown = async (calls: AccountCalls) => {
   const view = await act(async () =>
     render(
       <TimersContext.Provider value={manualClock(0)}>
-        <AccountsSection calls={calls} machine="devbox" now={NOW} viewer={TEST_VIEWER} />
+        <AccountsSection calls={calls} machine="devbox" named="the box" now={NOW} viewer={TEST_VIEWER} />
       </TimersContext.Provider>,
     ),
   )
@@ -152,6 +152,16 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
     expect(field.value).toBe("../away")
   })
 
+  test("a signed-out account in a folder of its own says how to sign it in on its machine, with a press that copies the command; a key tag says nothing of it", async () => {
+    const view = await shown(kept().calls)
+    const night = within(program("claude-code").querySelector(`[data-account-row="claude-code/night"]`) as HTMLElement)
+    expect(night.getByText("To sign night in on the box, run this, then type /login in it.")).toBeDefined()
+    expect(night.getByText("CLAUDE_CONFIG_DIR=/tend/homes/claude-code/night /bin/claude")).toBeDefined()
+    expect(night.getByRole("button", { name: "Copy" })).toBeDefined()
+    expect(within(program("work-pi")).queryByRole("button", { name: "Copy" })).toBeNull()
+    expect(within(view.container).queryAllByText(/^To sign /).length).toBe(1)
+  })
+
   test("the trash press removes an account and the list is read again", async () => {
     const fake = kept()
     await shown(fake.calls)
@@ -186,7 +196,7 @@ describe("a machine's accounts (from AccountSettings.tsx)", () => {
 
   test("a list the machine does not answer says why", async () => {
     const calls: AccountCalls = { ...kept().calls, list: async () => refusal("machine", "the link to devbox is down, so accounts.list got no answer") }
-    const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" now={NOW} viewer={TEST_VIEWER} />))
+    const view = await act(async () => render(<AccountsSection calls={calls} machine="devbox" named="the box" now={NOW} viewer={TEST_VIEWER} />))
     await waitFor(() => expect(view.getByRole("alert").textContent).toBe("the link to devbox is down, so accounts.list got no answer"))
   })
 })

@@ -128,9 +128,9 @@ function MachineSettings({ call, place }: { readonly call: Call; readonly place:
   )
 }
 
-function Accounts({ call, machine, now, viewer }: { readonly call: Call; readonly machine: string; readonly now: number; readonly viewer: ViewerClock }) {
+function Accounts({ call, machine, named, now, viewer }: { readonly call: Call; readonly machine: string; readonly named: string; readonly now: number; readonly viewer: ViewerClock }) {
   const calls = useMemo(() => accountCalls(call, machine), [call, machine])
-  return <AccountsSection calls={calls} machine={machine} now={now} viewer={viewer} />
+  return <AccountsSection calls={calls} machine={machine} named={named} now={now} viewer={viewer} />
 }
 
 function Phone({ call, machine, now }: { readonly call: Call; readonly machine: string; readonly now: number }) {
@@ -323,7 +323,7 @@ function EverySetting({
           <DeclaredSettings settings={only(homeSettings, (id) => HOMES_PROGRAMS.has(id))} place={homePlace} tendIs="Programs and models" />
           {everyMachine.map((machine) => (
             <Group key={machine.value} name={`Accounts on ${machine.label}`}>
-              <Accounts call={call} machine={machine.value} now={now} viewer={viewer} />
+              <Accounts call={call} machine={machine.value} named={machine.label} now={now} viewer={viewer} />
             </Group>
           ))}
         </>
