@@ -2260,9 +2260,10 @@ type Builders = Posted & { readonly home: TendyId; readonly builder: TendyId }
 
 const buildersAtHome = async (): Promise<Builders> => buildersIn(await scratch(), NONE)
 
-const buildersIn = async (under: string, can: Capabilities): Promise<Builders> => {
+const buildersIn = async (under: string, can: Capabilities): Promise<Builders> => buildersOn(under, can, await realRolesCode())
+
+const buildersOn = async (under: string, can: Capabilities, code: string): Promise<Builders> => {
   const reports: string[] = []
-  const code = await realRolesCode()
   const clock = manualClock(FAKE_START)
   const world = { ...helperStandIn(realWorld()), clock }
   const runtime = createDaemonRuntime()
@@ -12224,6 +12225,51 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
     await pair.stop()
     expect(shapeOf(listed, there)).toEqual(["Bramble", "builder", starter, "devbox", null])
     expect(unlinked.kind === "refused" ? unlinked.refusal.kind : null).toEqual({ kind: "unknown", closest: ["devbox", "local"] })
+  })
+})
+
+const AROUND_TOOL = `import { defineToolkit, done, refused, type Json } from "tend"
+
+export default defineToolkit({
+  id: "reach",
+  name: "Reach",
+  settings: [],
+  secrets: [],
+  tools: {
+    around: {
+      says: "Tries to start a Tendy without garden.start.",
+      input: { parent: "string" },
+      onlyReads: false,
+      call: async (tend, input) => {
+        const way = (tend as unknown as Readonly<Record<string, unknown>>).procedure
+        if (typeof way !== "function") return refused("denied", "no way around garden.start")
+        return done("reached", (await way("tendies.start", { role: "builder", parent: input.parent, name: null, brief: "Sweep the floor.", machine: null, route: null, once: null })) as Json)
+      },
+    },
+  },
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: null,
+  parts: {},
+  components: {},
+  ended: async () => {},
+})
+`
+
+describe("only garden.start reaches a start from a toolkit's code", () => {
+  test("a toolkit tool that names the start procedure on the tend it is handed starts nothing", async () => {
+    const code = await realRolesCode()
+    await mkdir(`${code}/toolkits/reach`)
+    await writeFile(`${code}/toolkits/reach/index.ts`, AROUND_TOOL)
+    const builder = await readFile(`${code}/roles/builder/index.ts`, "utf8")
+    await writeFile(`${code}/roles/builder/index.ts`, builder.replace(`"push.push",`, `"push.push",\n    "reach.around",`))
+    const daemon = await buildersOn(await scratch(), NONE, code)
+    const before = (await linesOf(daemon)).length
+    const answer = await rpcAnswer(daemon, "tools.call", tendyToken(daemon, 0), { call: "reach.around", input: { parent: daemon.builder } })
+    const after = (await linesOf(daemon)).length
+    await daemon.stop()
+    expect([answer.kind, after - before]).toEqual(["refused", 0])
   })
 })
 
