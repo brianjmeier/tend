@@ -11,5 +11,5 @@ export const Bar = part({
   props: z.object({ at: z.enum(BAR_PLACES), children: holdsAny }),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [Bar("top", [Path("Where you are"), Jump("Jump")])])', narrow: true },
+  sample: { text: 'root = Stack("stack", [Bar("top", [Path("Garden path"), Jump("Jump")])])', narrow: true },
 })
