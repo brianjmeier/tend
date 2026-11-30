@@ -1,19 +1,26 @@
-import { isRecord, RESET_WINDOW, type SignInSaid, type AccountRow, type AccountSpent, type Answer, type DailyReset, type HomeState, type ProgramAccounts, type ProgramName } from "../../../../packages/protocol/src/index"
+import { isRecord, RESET_WINDOW, type SignInSaid, type AccountRow, type AccountSpent, type Answer, type DailyReset, type HomeState, type ProgramAccounts, type ProgramName, type SignInAccount, type SignInStarted, type SignInStatus } from "../../../../packages/protocol/src/index"
 import { shownNamesOf, type Adapters } from "../../../../packages/programs/src/adapters"
 import type { ProgramEntry } from "../../../../packages/programs/src/entries"
+import { onDaemon } from "../../../../packages/programs/src/environment"
 import { accountHome, prepareHome } from "../../../../packages/programs/src/home"
 import { CredentialName, type Credential, type HomeKind, type Takes } from "../../../../packages/programs/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
 import type { World } from "../../../../packages/world/src/index"
+import type { DaemonScope } from "../scope/daemon-runtime"
+import type { Report } from "../scope/task"
 import { parseReset, sameAccount, type Account, type Mark } from "./ledger"
 import type { Added, Models } from "./index"
+import { signIns, type Signing } from "./sign-in"
 
 export type AccountsOptions = {
-  readonly world: Pick<World, "files" | "env" | "clock">
+  readonly world: Pick<World, "files" | "env" | "clock" | "processes">
   readonly homes: string
   readonly programs: () => readonly ProgramEntry[]
   readonly adapters: Adapters
   readonly models: Pick<Models, "accounts" | "addAccount" | "removeAccount" | "schedule" | "marksOf">
+  readonly scope: DaemonScope
+  readonly report: Report
+  readonly key: () => string
 }
 
 export type Accounts = {
@@ -21,6 +28,9 @@ export type Accounts = {
   add(program: ProgramName, name: string): Promise<Answer>
   remove(program: ProgramName, name: string): Promise<Answer>
   schedule(program: ProgramName, name: string, reset: DailyReset | null): Promise<Answer>
+  signIn(program: ProgramName, account: SignInAccount): Promise<Signing<SignInStarted>>
+  finishSignIn(key: string, code: string): Promise<Signing<SignInStatus>>
+  signInStatus(key: string): Signing<SignInStatus>
 }
 
 const shellWord = (word: string): string => (/^[A-Za-z0-9/._-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`)
@@ -43,6 +53,7 @@ const spentOf = (marks: readonly Mark[]): AccountSpent | null => {
 
 export const accounts = (options: AccountsOptions): Accounts => {
   const { world, homes, programs, adapters, models } = options
+  const signing = signIns({ processes: world.processes, clock: world.clock, scope: options.scope, report: options.report, key: options.key })
 
   const entryOf = (program: ProgramName): ProgramEntry | null => programs().find((entry) => entry.name === program) ?? null
   const takesOf = (entry: ProgramEntry): Takes => adapters[entry.kind].takes
@@ -91,9 +102,9 @@ export const accounts = (options: AccountsOptions): Accounts => {
     return { program: entry.name, shown: shownNamesOf(adapters, programs())(entry.name), adapter: entry.kind, takes: takes.kind, signsIn: takes.kind === "home" && takes.home.signIn !== null, accounts: rows }
   }
 
-  const named = (program: ProgramName, name: string): { readonly kind: "found"; readonly account: Account } | { readonly kind: "refused"; readonly answer: Answer } => {
+  const named = (program: ProgramName, name: string): { readonly kind: "found"; readonly account: Account } | { readonly kind: "refused"; readonly why: string } => {
     const found = models.accounts().find((setup) => setup.account.program === program && setup.account.credential.kind !== "own" && setup.account.credential.name === name) ?? null
-    return found === null ? { kind: "refused", answer: refused("invalid", `${program} has no account named ${name} that Tend added.`) } : { kind: "found", account: found.account }
+    return found === null ? { kind: "refused", why: `${program} has no account named ${name} that Tend added.` } : { kind: "found", account: found.account }
   }
 
   const add = async (program: ProgramName, name: string): Promise<Answer> => {
@@ -114,7 +125,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
 
   const remove = async (program: ProgramName, name: string): Promise<Answer> => {
     const found = named(program, name)
-    if (found.kind === "refused") return found.answer
+    if (found.kind === "refused") return refused("invalid", found.why)
     const answer = await models.removeAccount(found.account)
     const credential: Credential = found.account.credential
     if (answer.kind === "done" && credential.kind === "home") await world.files.remove(accountHome(homes, program, credential.name))
@@ -123,11 +134,29 @@ export const accounts = (options: AccountsOptions): Accounts => {
 
   const schedule = async (program: ProgramName, name: string, reset: DailyReset | null): Promise<Answer> => {
     const found = named(program, name)
-    if (found.kind === "refused") return found.answer
+    if (found.kind === "refused") return refused("invalid", found.why)
     if (reset === null) return models.schedule(found.account, [])
     const parsed = parseReset(RESET_WINDOW, reset.at, reset.zone)
     if (parsed.kind === "refused") return refused("invalid", parsed.why)
     return models.schedule(found.account, [parsed.reset])
+  }
+
+  const homeVars = (program: ProgramName, account: SignInAccount, kind: HomeKind): { readonly kind: "vars"; readonly vars: readonly (readonly [string, string])[] } | { readonly kind: "refused"; readonly why: string } => {
+    if (account.kind === "own") return { kind: "vars", vars: [] }
+    const found = named(program, account.name)
+    if (found.kind === "refused") return found
+    return { kind: "vars", vars: [[kind.variable, accountHome(homes, program, CredentialName.spelled(account.name))]] }
+  }
+
+  const signIn = async (program: ProgramName, account: SignInAccount): Promise<Signing<SignInStarted>> => {
+    const entry = entryOf(program)
+    if (entry === null) return { kind: "refused", why: `This machine lists no program named ${program}.` }
+    const takes = takesOf(entry)
+    if (takes.kind !== "home" || takes.home.signIn === null) return { kind: "refused", why: `${program} has no sign-in that Tend can start from here.` }
+    const home = homeVars(program, account, takes.home)
+    if (home.kind === "refused") return home
+    const slot = account.kind === "own" ? `${program}/own` : `${program}/home/${account.name}`
+    return signing.begin({ program, executable: entry.executable, signIn: takes.home.signIn, env: onDaemon(world.env.vars(), home.vars), slot })
   }
 
   return {
@@ -135,5 +164,8 @@ export const accounts = (options: AccountsOptions): Accounts => {
     add,
     remove,
     schedule,
+    signIn,
+    finishSignIn: signing.complete,
+    signInStatus: signing.status,
   }
 }

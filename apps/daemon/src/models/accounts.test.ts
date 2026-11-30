@@ -5,6 +5,7 @@ import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { CredentialName, WindowName } from "../../../../packages/programs/src/index"
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import { localMachine } from "../../../../packages/world/src/index"
+import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { openWriter } from "../state/index"
 import { accounts } from "./accounts"
 import { ANYTHING, models } from "./index"
@@ -26,7 +27,8 @@ const bench = async () => {
   const opened = await openWriter(fake.world, "/state", "the accounts test")
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const choices = models({ world: fake.world, writer: opened.writer, ladders: () => [], gardensAround: (garden) => [garden], gardenOf: () => TendyId.spelled("t-home"), usable: () => ({ kind: "here" }), toolsRefusal: () => null, fenceOf: () => ANYTHING, credentials: () => [], listings: () => [], words: { here: () => "birchwood", role: (role) => `the role ${role}`, program: (_garden, program) => program } })
-  const kept = accounts({ world: fake.world, homes: HOMES, programs: () => ENTRIES, adapters: ADAPTERS, models: choices })
+  let keys = 0
+  const kept = accounts({ world: fake.world, homes: HOMES, programs: () => ENTRIES, adapters: ADAPTERS, models: choices, scope: createDaemonRuntime().scope("programs"), report: () => {}, key: () => `k-${(keys += 1)}` })
   return { fake, models: choices, accounts: kept }
 }
 
@@ -38,7 +40,7 @@ describe("a machine's accounts", () => {
   test("are listed per program the machine lists, each saying which kind it takes, with the machine's own sign-in first and on every program", async () => {
     const { accounts: kept } = await bench()
     expect(await kept.list()).toEqual([
-      { program: CLAUDE, shown: "Claude Code", adapter: "claude-code", takes: "home", signsIn: false, accounts: [{ kind: "own", spent: null }] },
+      { program: CLAUDE, shown: "Claude Code", adapter: "claude-code", takes: "home", signsIn: true, accounts: [{ kind: "own", spent: null }] },
       { program: PI, shown: "Pi", adapter: "pi", takes: "tag", signsIn: false, accounts: [{ kind: "own", spent: null }] },
       { program: OPENCODE, shown: "OpenCode", adapter: "opencode", takes: "none", signsIn: false, accounts: [{ kind: "own", spent: null }] },
     ])

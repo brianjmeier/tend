@@ -206,7 +206,7 @@ const changedRead = (changed: Changed): Answered<Download> => (changed.kind === 
 
 const RUN_IN_TENDS_HAND = "tools.run is asked in Tend's hand alone: a toolkit runs one of its own tools on a machine through its own code, never in a Tendy's hand"
 
-const mcpProxyRead = <A>(read: Proxying<A>): Answered<A> => (read.kind === "answered" ? answered(read.value) : { kind: "refused", error: "invalid", why: read.why })
+const answeredRead = <A>(read: Proxying<A>): Answered<A> => (read.kind === "answered" ? answered(read.value) : { kind: "refused", error: "invalid", why: read.why })
 
 const mcpProxyDone = <A>(read: Proxying<A>, field: string, value: (answer: A) => Json): Answer => (read.kind === "answered" ? done(field, value(read.value)) : refused("invalid", read.why))
 
@@ -366,7 +366,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const all = showing.roster().entries.flatMap((entry) => programsIn(entry.id)).filter((entry) => entry.machine === machine)
     return all.filter((entry, at) => all.findIndex((one) => one.name === entry.name) === at)
   }
-  const accountsHere = accounts({ world, homes: `${under}/homes`, programs: listedHere, adapters, models: choices })
+  const accountsHere = accounts({ world, homes: `${under}/homes`, programs: listedHere, adapters, models: choices, scope: runtime.scope("programs"), report, key: () => unguessable(world) })
   const picked = recents(writer)
   const routeNames = (tendy: TendyId): RouteNames => {
     const garden = standing(tendy)
@@ -833,9 +833,12 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("accounts.add", "app", (input) => accountsHere.add(input.program, input.name)),
       procedure("accounts.remove", "app", (input) => accountsHere.remove(input.program, input.name)),
       procedure("accounts.schedule", "app", (input) => accountsHere.schedule(input.program, input.name, input.reset)),
-      reading("mcpProxy.list", "app", async () => mcpProxyRead(await proxying.rows())),
-      reading("mcpProxy.tools", "app", async (input) => mcpProxyRead(await proxying.listing(input.server))),
-      reading("mcpProxy.signIn.begin", "app", async (input) => mcpProxyRead(await proxying.beginSignIn(input.server))),
+      reading("accounts.signIn.begin", "app", async (input) => answeredRead(await accountsHere.signIn(input.program, input.account))),
+      reading("accounts.signIn.complete", "app", async (input) => answeredRead(await accountsHere.finishSignIn(input.key, input.code))),
+      reading("accounts.signIn.status", "app", async (input) => answeredRead(accountsHere.signInStatus(input.key))),
+      reading("mcpProxy.list", "app", async () => answeredRead(await proxying.rows())),
+      reading("mcpProxy.tools", "app", async (input) => answeredRead(await proxying.listing(input.server))),
+      reading("mcpProxy.signIn.begin", "app", async (input) => answeredRead(await proxying.beginSignIn(input.server))),
       procedure("mcpProxy.signIn.complete", "app", async (input) => mcpProxyDone(await proxying.completeSignIn(input.key, input.landing), "signedIn", (row) => row.name)),
       procedure("mcpProxy.signOut", "app", async (input) => mcpProxyDone(await proxying.signOut(input.server), "signedOut", (server) => server)),
       procedure("phone.state", "app", () => phoneHere.shown()),
