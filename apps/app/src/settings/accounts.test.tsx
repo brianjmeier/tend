@@ -408,7 +408,7 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     await act(async () =>
       render(
         <TimersContext.Provider value={manualClock(0)}>
-          <AccountsSection calls={fake.calls} machine="devbox" where={{ kind: "here" }} now={NOW} viewer={TEST_VIEWER} />
+          <AccountsSection calls={fake.calls} machine="devbox" named="the box" where={{ kind: "here" }} now={NOW} viewer={TEST_VIEWER} />
         </TimersContext.Provider>,
       ),
     )

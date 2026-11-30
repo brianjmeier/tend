@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 
 import type { Call, Refused, Waits } from "../../../../../../packages/client/src/index"
-import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type SignInSaid, type AccountRow, type AccountSpent, type AccountsTaken, type Answer, type DailyReset, type ProgramAccounts, type ProgramName, type SignInAccount, type SignInStanding, type SignInStarted, type SignInStatus } from "../../../../../../packages/protocol/src/index"
+import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type SignInSaid, type AccountRow, type AccountSpent, type AccountsTaken, type Answer, type DailyReset, type ProgramAccounts, type ProgramName, type SignInAccount, type SignInStanding, type SignInStarted, type SignInUnderWay, type SignsIn } from "../../../../../../packages/protocol/src/index"
 import { TimeOfDay } from "../../../kit/time-field"
 import { cx } from "../../../kit/icons"
 import { FIELD } from "../../../kit/field"
@@ -162,7 +162,9 @@ const SIGN_IN_POLL_MS = 2_000
 
 const CODE_LABEL = "Code from the sign-in page"
 
-type Signing = { readonly kind: "idle" } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "open"; readonly started: SignInStarted; readonly status: SignInStatus }
+export type AccountsWhere = { readonly kind: "here" } | { readonly kind: "away"; readonly name: string }
+
+type Signing = { readonly kind: "idle" } | { readonly kind: "starting" } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "open"; readonly started: SignInStarted; readonly standing: SignInStanding }
 
 const IDLE: Signing = { kind: "idle" }
 
@@ -170,43 +172,57 @@ type Signable = Exclude<AccountRow, { readonly kind: "tag" }>
 
 const signedOutBy = (spent: AccountSpent | null): boolean => spent !== null && spent.window === SIGNED_OUT
 
-const offersSignIn = (row: Signable): boolean => (row.kind === "own" ? signedOutBy(row.spent) : row.state === "signedOut" || signedOutBy(row.spent))
+const offersSignIn = (row: Signable): boolean => (row.kind === "own" ? signedOutBy(row.spent) : row.state !== "signedIn" || signedOutBy(row.spent))
 
 const signInAccountOf = (row: Signable): SignInAccount => (row.kind === "own" ? { kind: "own" } : { kind: "home", name: row.name })
 
-const watchedKey = (signing: Signing): string | null => (signing.kind === "open" && (signing.status.kind === "waiting" || signing.status.kind === "checking") ? signing.started.key : null)
+const sameSignIn = (one: SignInAccount, other: SignInAccount): boolean => (one.kind === "own" ? other.kind === "own" : other.kind === "home" && other.name === one.name)
 
-const useSignIn = (calls: AccountCalls, program: ProgramName, account: SignInAccount, reread: () => Promise<void>) => {
+const live = (signing: Signing): string | null => (signing.kind === "open" && (signing.standing.status.kind === "waiting" || signing.standing.status.kind === "checking") ? signing.started.key : null)
+
+const openOn = (now: Signing, key: string): now is Extract<Signing, { readonly kind: "open" }> => now.kind === "open" && now.started.key === key
+
+const later = (now: Signing, key: string, standing: SignInStanding): Signing => (openOn(now, key) && standing.step > now.standing.step ? { ...now, standing } : now)
+
+const failedOn = (now: Signing, key: string, why: string): Signing => (openOn(now, key) ? { ...now, standing: { step: now.standing.step + 1, status: { kind: "failed", why } } } : now)
+
+const placeName = (where: AccountsWhere): string => (where.kind === "here" ? "This machine" : where.name)
+
+const useSignIn = (calls: AccountCalls, program: ProgramName, account: SignInAccount, underWay: SignInUnderWay | null, reread: () => Promise<void>) => {
   const every = useEvery()
-  const [signing, setSigning] = useState<Signing>(IDLE)
-  const settled = async (started: SignInStarted, status: SignInStatus): Promise<void> => {
-    setSigning((now) => (now.kind === "open" && now.started.key === started.key ? { kind: "open", started, status } : now))
-    if (status.kind === "signedIn") {
-      await reread()
-      setSigning((now) => (now.kind === "open" && now.started.key === started.key ? IDLE : now))
-    }
+  const [signing, setSigning] = useState<Signing>(underWay === null ? IDLE : { kind: "open", started: underWay.started, standing: underWay.standing })
+  const heard = async (key: string, called: SignInStanding | Refused | Waits): Promise<void> => {
+    const outcome = outcomeOf(called)
+    if (outcome.kind !== "answer") return setSigning((now) => failedOn(now, key, outcome.why))
+    setSigning((now) => later(now, key, outcome.answer))
+    if (outcome.answer.status.kind !== "signedIn") return
+    await reread()
+    setSigning((now) => (openOn(now, key) ? IDLE : now))
   }
   const begin = async (): Promise<void> => {
+    setSigning({ kind: "starting" })
     const outcome = outcomeOf(await calls.signIn(program, account))
-    setSigning(outcome.kind === "answer" ? { kind: "open", started: outcome.answer, status: { kind: "waiting" } } : { kind: "refused", why: outcome.why })
+    setSigning(outcome.kind === "answer" ? { kind: "open", started: outcome.answer, standing: { step: 0, status: { kind: "waiting" } } } : { kind: "refused", why: outcome.why })
   }
   const finish = async (started: SignInStarted, code: string): Promise<void> => {
-    setSigning({ kind: "open", started, status: { kind: "checking", startOver: false } })
-    const outcome = outcomeOf(await calls.finishSignIn(started.key, code))
-    await settled(started, outcome.kind === "answer" ? outcome.answer.status : { kind: "failed", why: outcome.why })
+    setSigning((now) => (openOn(now, started.key) ? { ...now, standing: { step: now.standing.step, status: { kind: "checking", startOver: false } } } : now))
+    await heard(started.key, await calls.finishSignIn(started.key, code))
   }
-  const watched = watchedKey(signing)
-  const started = signing.kind === "open" ? signing.started : null
+  const cancel = async (): Promise<void> => {
+    const key = live(signing)
+    setSigning(IDLE)
+    if (key === null) return
+    const outcome = outcomeOf(await calls.cancelSignIn(key))
+    if (outcome.kind !== "answer") setSigning((now) => (now.kind === "idle" ? { kind: "refused", why: outcome.why } : now))
+  }
+  const watched = live(signing)
   useEffect(() => {
-    if (watched === null || started === null) return
+    if (watched === null) return
     return every(SIGN_IN_POLL_MS, () => {
-      void calls.signInStatus(watched).then((called) => {
-        const outcome = outcomeOf(called)
-        return settled(started, outcome.kind === "answer" ? outcome.answer.status : { kind: "failed", why: outcome.why })
-      })
+      void calls.signInStatus(watched).then((called) => heard(watched, called))
     })
   }, [watched, every])
-  return { signing, begin, finish, cancel: () => setSigning(IDLE) }
+  return { signing, begin, finish, cancel }
 }
 
 function PageLink({ url }: { readonly url: string }) {
@@ -266,7 +282,25 @@ function StartOver({ onStartOver }: { readonly onStartOver: () => void }) {
   )
 }
 
-function Waiting({ started, onFinish, onCancel }: { readonly started: SignInStarted; readonly onFinish: (code: string) => void; readonly onCancel: () => void }) {
+function FinishThere({ program, name, said, onCancel }: { readonly program: ProgramName; readonly name: string; readonly said: readonly string[]; readonly onCancel: () => void }) {
+  const where = `${program} offers its sign-in page only on ${name} itself, so this sign-in must be finished on ${name}.`
+  return (
+    <>
+      <p className="m-0 text-meta text-muted">{said.length === 0 ? where : `${where} It printed:`}</p>
+      {said.map((line, at) => (
+        <p key={at} className="m-0 font-mono text-meta text-ink [overflow-wrap:anywhere]">
+          {line}
+        </p>
+      ))}
+      <div>
+        <CancelPress onCancel={onCancel} />
+      </div>
+    </>
+  )
+}
+
+function Waiting({ program, started, where, onFinish, onCancel }: { readonly program: ProgramName; readonly started: SignInStarted; readonly where: AccountsWhere; readonly onFinish: (code: string) => void; readonly onCancel: () => void }) {
+  if (started.page.kind === "onItsMachine" && where.kind === "away") return <FinishThere program={program} name={where.name} said={started.page.said} onCancel={onCancel} />
   return (
     <>
       <PageLink url={started.page.url} />
@@ -284,13 +318,20 @@ function Waiting({ started, onFinish, onCancel }: { readonly started: SignInStar
   )
 }
 
-function SignInPanel({ signing, onFinish, onStartOver, onCancel }: { readonly signing: Signing; readonly onFinish: (started: SignInStarted, code: string) => void; readonly onStartOver: () => void; readonly onCancel: () => void }) {
+function SignInPanel({ program, signing, where, onFinish, onStartOver, onCancel }: { readonly program: ProgramName; readonly signing: Signing; readonly where: AccountsWhere; readonly onFinish: (started: SignInStarted, code: string) => void; readonly onStartOver: () => void; readonly onCancel: () => void }) {
   if (signing.kind === "idle") return null
   if (signing.kind === "refused") return <Note notice={{ words: signing.why, tone: "error" }} />
-  const { started, status } = signing
+  if (signing.kind === "starting")
+    return (
+      <p role="status" className="m-0 py-1 text-meta text-muted">
+        Starting the sign-in…
+      </p>
+    )
+  const { started } = signing
+  const { status } = signing.standing
   return (
     <div data-account-sign-in="" className="flex flex-col gap-2 py-1">
-      {status.kind === "waiting" ? <Waiting started={started} onFinish={(code) => onFinish(started, code)} onCancel={onCancel} /> : null}
+      {status.kind === "waiting" ? <Waiting program={program} started={started} where={where} onFinish={(code) => onFinish(started, code)} onCancel={onCancel} /> : null}
       {status.kind === "checking" ? (
         <div className="flex flex-wrap items-center gap-2">
           <p role="status" className="m-0 text-meta text-muted">
@@ -315,7 +356,7 @@ function SignInPanel({ signing, onFinish, onStartOver, onCancel }: { readonly si
 
 function SignInPress({ onPress }: { readonly onPress: () => void }) {
   return (
-    <Press kind="ghost" icon="external" onClick={onPress}>
+    <Press kind="ghost" icon="sign-in" onClick={onPress}>
       Sign in
     </Press>
   )
@@ -323,25 +364,34 @@ function SignInPress({ onPress }: { readonly onPress: () => void }) {
 
 type Act = (call: () => Promise<Answer | Refused | Waits>) => Promise<string | null>
 
-function Account({ row, program, named, signsIn, clock, calls, act, reread }: { readonly row: AccountRow; readonly program: ProgramName; readonly named: string; readonly signsIn: boolean; readonly clock: Clock; readonly calls: AccountCalls; readonly act: Act; readonly reread: () => Promise<void> }) {
+type Signs = { readonly signsIn: SignsIn; readonly underWay: readonly SignInUnderWay[]; readonly where: AccountsWhere }
+
+function Account({ row, program, named, signs, clock, calls, act, reread }: { readonly row: AccountRow; readonly program: ProgramName; readonly named: string; readonly signs: Signs; readonly clock: Clock; readonly calls: AccountCalls; readonly act: Act; readonly reread: () => Promise<void> }) {
   const spent = row.spent === null ? null : <Said words={spentWords(row.spent, clock)} className="-mt-1 block pb-1 text-meta text-amber [overflow-wrap:anywhere]" />
   if (row.kind === "tag") return <TagAccount row={row} program={program} spent={spent} calls={calls} act={act} />
-  return <SignableAccount row={row} program={program} named={named} signsIn={signsIn} spent={spent} calls={calls} act={act} reread={reread} />
+  const underWay = signs.underWay.find((one) => sameSignIn(one.account, signInAccountOf(row))) ?? null
+  return <SignableAccount row={row} program={program} named={named} signs={signs} underWay={underWay} spent={spent} calls={calls} act={act} reread={reread} />
 }
 
-function SignableAccount({ row, program, named, signsIn, spent, calls, act, reread }: { readonly row: Signable; readonly program: ProgramName; readonly named: string; readonly signsIn: boolean; readonly spent: ReactNode; readonly calls: AccountCalls; readonly act: Act; readonly reread: () => Promise<void> }) {
-  const { signing, begin, finish, cancel } = useSignIn(calls, program, signInAccountOf(row), reread)
-  const press = signsIn && offersSignIn(row) && signing.kind !== "open" ? <SignInPress onPress={() => void begin()} /> : null
-  const panel = <SignInPanel signing={signing} onFinish={(started, code) => void finish(started, code)} onStartOver={() => void begin()} onCancel={cancel} />
-  if (row.kind === "own") {
-    const under = spent === null && signing.kind === "idle" ? null : (
-      <>
-        {spent}
-        {panel}
-      </>
-    )
-    return <RecordLine busy={false} marks={{ "data-account-row": `${program}/own` }} title={<Said words={OWN_SIGN_IN_WORDS} className="min-w-0" />} from={null} ends={press} under={under} />
-  }
+function UpdateFirst({ where }: { readonly where: AccountsWhere }) {
+  return <p className="m-0 py-1 text-meta text-muted">{`${placeName(where)} must be updated before this account can be signed in from here.`}</p>
+}
+
+function SignableAccount({ row, program, named, signs, underWay, spent, calls, act, reread }: { readonly row: Signable; readonly program: ProgramName; readonly named: string; readonly signs: Signs; readonly underWay: SignInUnderWay | null; readonly spent: ReactNode; readonly calls: AccountCalls; readonly act: Act; readonly reread: () => Promise<void> }) {
+  const { signing, begin, finish, cancel } = useSignIn(calls, program, signInAccountOf(row), underWay, reread)
+  const mayBeOut = offersSignIn(row)
+  const resting = signing.kind === "idle" || signing.kind === "refused"
+  const press = signs.signsIn === "here" && mayBeOut && resting ? <SignInPress onPress={() => void begin()} /> : null
+  const updateFirst = signs.signsIn === "afterUpdate" && mayBeOut ? <UpdateFirst where={signs.where} /> : null
+  const panel = <SignInPanel program={program} signing={signing} where={signs.where} onFinish={(started, code) => void finish(started, code)} onStartOver={() => void begin()} onCancel={() => void cancel()} />
+  const under = spent === null && signing.kind === "idle" && updateFirst === null ? null : (
+    <>
+      {spent}
+      {updateFirst}
+      {panel}
+    </>
+  )
+  if (row.kind === "own") return <RecordLine busy={false} marks={{ "data-account-row": `${program}/own` }} title={<Said words={OWN_SIGN_IN_WORDS} className="min-w-0" />} from={null} ends={press} under={under} />
   return (
     <RecordLine busy={false}
       marks={{ "data-account-row": `${program}/${row.name}` }}
@@ -359,6 +409,7 @@ function SignableAccount({ row, program, named, signsIn, spent, calls, act, rere
           <Said words={row.home} className={cx(MARK, "min-w-0 [overflow-wrap:anywhere]")} />
           {row.signIn !== null ? <SignInWords name={row.name} named={named} said={row.signIn} copy={calls.copy} /> : null}
           {spent}
+          {updateFirst}
           {panel}
         </>
       }
@@ -397,7 +448,7 @@ function TagAccount({ row, program, spent, calls, act }: { readonly row: Extract
   )
 }
 
-function Program({ accounts, named, clock, calls, reread }: { readonly accounts: ProgramAccounts; readonly named: string; readonly clock: Clock; readonly calls: AccountCalls; readonly reread: () => Promise<void> }) {
+function Program({ accounts, named, where, clock, calls, reread }: { readonly accounts: ProgramAccounts; readonly named: string; readonly where: AccountsWhere; readonly clock: Clock; readonly calls: AccountCalls; readonly reread: () => Promise<void> }) {
   const [why, setWhy] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const act = async (call: () => Promise<Answer | Refused | Waits>): Promise<string | null> => {
@@ -422,7 +473,7 @@ function Program({ accounts, named, clock, calls, reread }: { readonly accounts:
           </>
         }
         rows={accounts.accounts.map((row) => (
-          <Account key={row.kind === "own" ? "own" : row.name} row={row} program={program} named={named} signsIn={accounts.signsIn === "here"} clock={clock} calls={calls} act={act} reread={reread} />
+          <Account key={row.kind === "own" ? "own" : row.name} row={row} program={program} named={named} signs={{ signsIn: accounts.signsIn, underWay: accounts.underWay, where }} clock={clock} calls={calls} act={act} reread={reread} />
         ))}
         empty="No account is added yet."
       />
@@ -446,8 +497,6 @@ function Program({ accounts, named, clock, calls, reread }: { readonly accounts:
   )
 }
 
-export type AccountsWhere = { readonly kind: "here" } | { readonly kind: "away"; readonly name: string }
-
 export function AccountsSection({ calls, machine, named, where, now, viewer }: { readonly calls: AccountCalls; readonly machine: string; readonly named: string; readonly where: AccountsWhere; readonly now: number; readonly viewer: ViewerClock }) {
   const { listing, read } = useAccounts(calls)
   return (
@@ -459,7 +508,7 @@ export function AccountsSection({ calls, machine, named, where, now, viewer }: {
         </p>
       ) : null}
       {listing.kind === "read" && listing.programs.length === 0 ? <p className="m-0 py-3 text-meta text-muted">No program here takes an account yet. Add one that does, such as Claude Code, under Programs, and its accounts show here.</p> : null}
-      {listing.kind === "read" ? listing.programs.map((accounts) => <Program key={accounts.program} accounts={accounts} named={named} clock={{ now, viewer }} calls={calls} reread={read} />) : null}
+      {listing.kind === "read" ? listing.programs.map((accounts) => <Program key={accounts.program} accounts={accounts} named={named} where={where} clock={{ now, viewer }} calls={calls} reread={read} />) : null}
     </section>
   )
 }
