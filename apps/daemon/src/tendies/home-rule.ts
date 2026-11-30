@@ -48,8 +48,9 @@ const raised = (here: Extract<HomeHere, { readonly kind: "holds" }>): HomeHere =
 const heard = (here: HomeHere, from: string, said: Said): Stepped => {
   const seen = Math.max(here.seen, numberOf(said))
   if (here.kind === "none") return stays({ kind: "none", seen }, "none")
-  if (said.kind === "holds" && said.generation > here.generation) return { here: { kind: "none", seen }, effect: "dropped", sends: [], reply: null, told: "moved" }
-  const settles = here.mark.kind === "arriving" && here.mark.from === from && said.kind === "none" && said.seen >= here.generation
+  const higher = said.kind === "holds" ? said.generation > here.generation : said.seen > here.seen
+  if (higher) return { here: { kind: "none", seen }, effect: "dropped", sends: [], reply: null, told: "moved" }
+  const settles = here.mark.kind === "arriving" && here.mark.from === from && said.kind === "none" && said.seen === here.generation
   return stays({ ...here, seen, mark: settles ? RESTING : here.mark }, "none")
 }
 
