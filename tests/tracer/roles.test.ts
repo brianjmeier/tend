@@ -107,7 +107,7 @@ const ran = async (root: string): Promise<Seen> => {
       await rpc("tendies.say", app, { tendy: home.id, words, id: nextSay(), goes: "now", files: [] })
       return lastWords(await waits.until(`the answer to ${words}`, rows, (seen) => seen.filter((row) => row.kind === "agent").length !== before))
     }
-    const work = `${under}/work/${home.id}`
+    const work = `${under}/worktrees/${home.id}`
 
     const infos = (await rpc("roles.list", app, {})).body as readonly RoleInfo[]
     const listedSettings = (await rpc("settings.list", app, {})).body as readonly ListedSetting[]
