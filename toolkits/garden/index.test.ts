@@ -87,6 +87,15 @@ describe("garden.about", () => {
     ])
   })
 
+  test("a Tendy whose head this machine does not list yet is told it stands below a Tendy on another machine, never that Tendy's id", async () => {
+    const g = planted()
+    const far = "t-far-head" as TendyId
+    const here = "t-near-reader" as TendyId
+    g.roster.put({ id: here, name: "Sorrel", role: "builder" as RoleId, parent: far, machine: g.roster.roster().entries[0]!.machine, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null })
+    const lines = aboutOf(await g.tendOf(here).call("garden.about", { word: "you" })).split("\n")
+    expect([lines[1], lines[1]!.includes(far)]).toEqual(["You stand in the garden of a Tendy on another machine. Above you, nearest first: a Tendy on another machine.", false])
+  })
+
   test("Home's Tendy is told it heads Home and that nobody is above it", async () => {
     const g = planted()
     const home = g.roster.roster().entries.find((entry) => entry.parent === null)!
