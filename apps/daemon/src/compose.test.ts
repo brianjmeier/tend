@@ -32,7 +32,7 @@ import { callOf, compose, GATE_SAFETY, refusedUnder, NO_MODEL_SETTINGS, safetyOf
 import type { Safety } from "./gate/index"
 import { loadRegistry } from "./registry/index"
 import { BEAT_MS, type Build } from "./loader/index"
-import { farLink, handedLinkCredential, link, linkServing, mintLinkCredential, type Link, type LinkCredential, type ListedAt } from "./link/index"
+import { farLink, handedLinkCredential, link, linkServing, mintLinkCredential, REDIAL_MS, type Link, type LinkCredential, type ListedAt } from "./link/index"
 import type { ThisMachine } from "./machines/here"
 import { FAR_LISTED, LISTED_WAIT_MS } from "./machines/listings"
 import { ANYTHING, LadderName, NO_PROGRAM_CHOSEN, REST, stampOf } from "./models/index"
@@ -324,9 +324,28 @@ const leapedUntil = async <T>(clock: LeapingClock, look: () => Promise<T>, holds
   let seen = await look()
   for (let leaps = 0; leaps < 240 && !holds(seen); leaps += 1) {
     clock.leap(LEAP_MS)
+    await new Promise((resolve) => setTimeout(resolve, 5))
     seen = await look()
   }
   return seen
+}
+
+const leaping = async <T>(clock: LeapingClock, pending: Promise<T>): Promise<T> => {
+  let settled = false
+  void pending.then(() => { settled = true }, () => { settled = true })
+  for (let leaps = 0; leaps < 240 && !settled; leaps += 1) {
+    clock.leap(LEAP_MS)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  return pending
+}
+
+const leapedFor = async <T>(clock: LeapingClock, spanMs: number, look: () => Promise<T>): Promise<T> => {
+  for (let leapt = 0; leapt < spanMs; leapt += LEAP_MS) {
+    clock.leap(LEAP_MS)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  return look()
 }
 
 const EDGED = `${"a".repeat(SEGMENT_BYTES - 1)}é${"b\n".repeat(SEGMENT_BYTES)}`
@@ -8906,8 +8925,8 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     const { pair, far, farToken, nearToken } = await tunnelPair()
     const near = (await rpc(pair.home, "tools.call", nearToken, { call: "tunnels.tunnel", input: { port: 4000 } })).body
     await pair.home.stop()
-    await until(async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
-    const cut = await rpcAnswer(pair.far(), "tools.call", farToken, { call: "tunnels.tunnel", input: { port: 3000 } })
+    await leapedUntil(pair.clock, async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
+    const cut = await leaping(pair.clock, rpcAnswer(pair.far(), "tools.call", farToken, { call: "tunnels.tunnel", input: { port: 3000 } }))
     await rpc(pair.far(), "tendies.end", pair.far().app, { tendy: far, why: "shipped" })
     const reported = await until(async () => pair.reports.filter((one) => one.startsWith(`tunnels.ended did not finish for ${far}`)), (seen) => seen.length > 0)
     const ran = ranOn(pair)
@@ -8922,15 +8941,15 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     const { pair, far, farToken, nearToken } = await tunnelPair()
     const opened = (await rpc(pair.far(), "tools.call", farToken, { call: "tunnels.tunnel", input: { port: 3000 } })).body
     await cutOff(pair)
-    await longer(async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
+    await leapedUntil(pair.clock, async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
     await rpc(pair.far(), "tendies.end", pair.far().app, { tendy: far, why: "shipped" })
-    const reported = await longer(async () => pair.reports.filter((one) => one.startsWith(`tunnels.ended did not finish for ${far}`)), (seen) => seen.length > 0)
+    const reported = await leapedUntil(pair.clock, async () => pair.reports.filter((one) => one.startsWith(`tunnels.ended did not finish for ${far}`)), (seen) => seen.length > 0)
     const whileCut = ranOn(pair).filter(([, args]) => args === "stop 3000")
     await between(pair)
     pair.mend()
-    const closed = await longer(async () => ranOn(pair).filter(([, args]) => args === "stop 3000"), (seen) => seen.length > 0)
+    const closed = await leapedUntil(pair.clock, async () => ranOn(pair).filter(([, args]) => args === "stop 3000"), (seen) => seen.length > 0)
     const listed = (await rpc(pair.home, "tools.call", nearToken, { call: "tunnels.list", input: {} })).body
-    await until(async () => ranOn(pair).filter(([, args]) => args === "stop 3000"), (seen) => seen.length > 1)
+    await leapedFor(pair.clock, REDIAL_MS.at(-1)!, async () => ranOn(pair))
     const stops = ranOn(pair).filter(([, args]) => args === "stop 3000")
     await pair.stop()
     expect(opened).toEqual({ kind: "done", done: { url: "http://localhost:3000" } })
