@@ -696,6 +696,21 @@ test("on the phone, a pin placed after asking stays under the finger: what is in
   expect([layerOf(shown) === null, cameraOn(shown).y]).toEqual([true, asking])
 })
 
+test("on the phone with the bubble at half, a drawing that fits until the asking line takes its row steps the bubble down once the line is in", async () => {
+  const shown = await onThePhone(withThreads([]))
+  const boxed = shown.scroll.boxOf
+  shown.scroll.boxOf = (element) => {
+    if (element.hasAttribute("data-card")) return { x: 0, y: 0, width: 340, height: 340 }
+    if (element.hasAttribute("data-drawing")) return { x: 0, y: 40, width: 340, height: 300 }
+    return boxed(element)
+  }
+  const half = atHalf(shown)
+  fireEvent.click(shown.card)
+  fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
+  act(() => shown.scroll.resize())
+  expect([half !== "", bubbleOn(shown).style.height]).toEqual([true, ""])
+})
+
 test("on the phone, asking for a spot on a drawing that lies wholly under the bubble brings the drawing into the open part", async () => {
   const shown = await onThePhone(withThreads([]))
   const boxed = shown.scroll.boxOf
