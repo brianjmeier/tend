@@ -75,12 +75,12 @@ describe("what a Tendy holds of what its role carries, and what the settings pag
 describe("the refusal of a reading Tendy's own edit names it by the name it is kept under", () => {
   const reader = defineRole({ id: "gardener", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "reading" }, programTools: "all", palette: "home", offeredFirst: false })
   const EDIT: Gated = { kind: "program", tool: "Edit", input: { file_path: "/work/notes.md" }, callKind: "edit", subject: "/work/notes.md", cwd: "/work" }
-  const home: RosterEntry = { ...wearing("gardener"), name: "Tendy", worktree: "/work" }
+  const home: RosterEntry = { ...wearing("gardener"), name: "Juniper", worktree: "/work" }
 
-  test("Home's Tendy kept under the name Tendy is named Tendy, not Home, with a repository chosen and without one", () => {
+  test("Home's Tendy is named by the plant name it is kept under, not Home, with a repository chosen and without one", () => {
     expect([programToolRefusal(codeOf([], [reader]), home, EDIT, () => true), programToolRefusal(codeOf([], [reader]), home, EDIT, () => false)]).toEqual([
-      "Tendy reads the code and does not change it, so its Edit did not run. Start a Tendy that works in a worktree for the change.",
-      "Tendy's folder becomes a checkout of its garden's repository once one is chosen, and what is written there does not stay, so its Edit did not run. Choose a repository on Tendy's board, then start a Tendy that works in a worktree for the change.",
+      "Juniper reads the code and does not change it, so its Edit did not run. Start a Tendy that works in a worktree for the change.",
+      "Juniper's folder becomes a checkout of its garden's repository once one is chosen, and what is written there does not stay, so its Edit did not run. Choose a repository on Juniper's board, then start a Tendy that works in a worktree for the change.",
     ])
   })
 })

@@ -221,7 +221,7 @@ describe("an address is read at the edge", () => {
 })
 
 describe("the header names the sender by name and by what it is to the receiver", () => {
-  const ROOT = { ...tendy("t-root", "Tendy", HOME), role: RoleId.spelled("gardener") }
+  const ROOT = { ...tendy("t-root", "Kapok", HOME), role: RoleId.spelled("gardener") }
   const LEAD = { ...tendy("t-lead", "tall lead", HOME), parent: ROOT.id }
   const BELOW = { ...tendy("t-below", "low sprout", HOME), parent: LEAD.id }
   const NEXT = { ...tendy("t-next", "next sprout", HOME), parent: LEAD.id }
@@ -238,7 +238,7 @@ describe("the header names the sender by name and by what it is to the receiver"
 
   test("the Tendy above, one it started, one in the same garden and any other, Home's Tendy by the name it is kept under and its garden as Home", async () => {
     expect(await headers(LEAD, [ROOT, BELOW, BESIDE, TWIG])).toEqual([
-      "Mail from Tendy, the Tendy above you; if you will not do what it asks, tell Tendy so with `messages.mail`:",
+      "Mail from Kapok, the Tendy above you; if you will not do what it asks, tell Kapok so with `messages.mail`:",
       "Mail from low sprout, a Tendy you started; if you will not do what it asks, tell low sprout so with `messages.mail`:",
       "Mail from near clover, another Tendy in Home; if you will not do what it asks, tell near clover so with `messages.mail`:",
       "Mail from small twig, another Tendy; if you will not do what it asks, tell small twig so with `messages.mail`:",
