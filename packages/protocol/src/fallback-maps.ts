@@ -55,11 +55,25 @@ export type ModelWant = { readonly card: CardId; readonly locked: boolean }
 
 type ModelsKept = { readonly start: CardId | null; readonly cards: readonly ModelCard[]; readonly lines: readonly ModelLine[] }
 
-export const modelRunBy = (map: ModelsKept, serves: readonly ModelTarget[], want: ModelWant | null, allowed: (card: ModelCard) => boolean): ModelCard | null => null
+export const modelRunBy = (map: ModelsKept, serves: readonly ModelTarget[], want: ModelWant | null, allowed: (card: ModelCard) => boolean): ModelCard | null => {
+  const first = want?.card ?? map.start
+  if (first === null) return null
+  const kept = [...map.cards.filter((card) => card.id === map.start), ...map.cards.filter((card) => card.id !== map.start)].map((card) => card.id)
+  const order = want !== null && want.locked ? [first, ...reachedFrom(map.lines, first, () => true)] : [first, ...kept]
+  const cards = order.flatMap((id) => map.cards.filter((card) => card.id === id))
+  return cards.find((card) => serves.some((target) => sameTarget(target, card.target)) && allowed(card)) ?? null
+}
 
-export const securityMoveOf = (map: ModelsKept, serves: readonly ModelTarget[], from: CardId, allowed: (card: ModelCard) => boolean): ModelCard | null => null
+export const securityMoveOf = (map: ModelsKept, serves: readonly ModelTarget[], from: CardId, allowed: (card: ModelCard) => boolean): ModelCard | null =>
+  map.lines
+    .filter((line) => line.from === from)
+    .map((line) => modelRunBy(map, serves, { card: line.to, locked: true }, allowed))
+    .find((card) => card !== null) ?? null
 
-export const machineStartOf = <Card extends { readonly id: CardId }>(map: { readonly start: CardId | null; readonly cards: readonly Card[] }, runsThere: (card: Card) => boolean): CardId | null => map.start
+export const machineStartOf = <Card extends { readonly id: CardId }>(map: { readonly start: CardId | null; readonly cards: readonly Card[] }, runsThere: (card: Card) => boolean): CardId | null => {
+  const there = map.cards.filter(runsThere)
+  return there.find((card) => card.id === map.start)?.id ?? there[0]?.id ?? null
+}
 
 export const LIMIT_KINDS = ["five-hour", "weekly", "budget", "usage"] as const
 

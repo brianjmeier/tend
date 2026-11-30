@@ -1,4 +1,4 @@
-import { accountCardWords, CardId, LadderName, LIMIT_KINDS, limitOf, modelOfTarget, type TendyId, pairOfLadder, reachedFrom, REST, sameTarget, targetOf, type ModelTarget, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type At, type FallbackItem as KeptItem, type KeptLadder, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
+import { accountCardWords, CardId, LadderName, LIMIT_KINDS, limitOf, machineStartOf, modelOfTarget, modelRunBy, type ModelWant, type TendyId, pairOfLadder, reachedFrom, REST, sameTarget, targetOf, type ModelTarget, type AccountCard as KeptAccountCard, type AccountCondition, type AccountLine, type AccountsMap as KeptAccountsMap, type At, type FallbackItem as KeptItem, type KeptLadder, type ModelCard, type ModelId, type ModelLine, type ModelsMap, type ProgramName, type RoleId } from "../../../../packages/protocol/src/index"
 import { sameRoute, type Credential, type Effort, type ModelRefusal, type Route } from "../../../../packages/programs/src/index"
 import { accountOf, freeAt, isFree, sameAccount, type Account, type Ledger, type Mark } from "./ledger"
 
@@ -115,11 +115,16 @@ export const walkOf = (pair: Pair, fence: Fence, has: (account: Account) => bool
   fence,
 })
 
-export const onMachine = (walk: Walk, runsHere: (card: AccountCard) => boolean): Walk => walk
+export const onMachine = (walk: Walk, runsHere: (card: AccountCard) => boolean): Walk => {
+  const cards = walk.accounts.cards
+  const here = (id: CardId): boolean => cards.some((card) => card.id === id && runsHere(card))
+  return {
+    ...walk,
+    accounts: { start: machineStartOf(walk.accounts, runsHere), cards: cards.map((card) => ({ ...card, usable: card.usable && runsHere(card) })), lines: walk.accounts.lines.filter((line) => here(line.from) === here(line.to)) },
+  }
+}
 
 export type Wanted = { readonly map: LadderName; readonly target: ModelTarget; readonly effort: Effort | null; readonly locked: boolean }
-
-type Want = { readonly card: CardId; readonly locked: boolean }
 
 export type Standing = { readonly route: Route; readonly wanted: Wanted | null; readonly startedHere: boolean; readonly warnedOff: Account | null }
 
@@ -157,38 +162,29 @@ const modelOfRoute = (models: Walk["models"], route: Route): ModelCard | null =>
   return models.cards.find((card) => matches(card) && card.effort === route.effort) ?? models.cards.find(matches) ?? null
 }
 
-const wantOf = (models: Walk["models"], wanted: Wanted | null): Want | null => {
+const wantOf = (models: Walk["models"], wanted: Wanted | null): ModelWant | null => {
   const kept = wanted === null || wanted.map !== models.name ? undefined : models.cards.find((card) => sameTarget(card.target, wanted.target) && card.effort === wanted.effort)
   if (kept !== undefined && wanted !== null) return { card: kept.id, locked: wanted.locked }
   return models.start === null ? null : { card: models.start, locked: false }
 }
 
-const wantedOf = (models: Walk["models"], want: Want | null): Wanted | null => {
+const wantedOf = (models: Walk["models"], want: ModelWant | null): Wanted | null => {
   const card = want === null ? undefined : models.cards.find((one) => one.id === want.card)
   return card === undefined || want === null || models.name === null ? null : { map: models.name, target: card.target, effort: card.effort, locked: want.locked }
 }
 
 const runner = (walk: Walk) => {
   const models = walk.models
-  const cardOf = (id: CardId): ModelCard | null => models.cards.find((card) => card.id === id) ?? null
-  const modelOrder = inMapOrder(models)
   const allowed = (route: Route): boolean => fenceRefuses(walk.fence, route) === null
-  return (card: WalkAccount, want: Want | null): Route | null => {
+  return (card: WalkAccount, want: ModelWant | null): Route | null => {
     if (!card.usable) return null
     if (models.cards.length === 0 || want === null) {
       const target = card.serves[0] ?? null
       const route = target === null ? null : servedRoute(card, modelOfTarget(target), null)
       return route !== null && allowed(route) ? route : null
     }
-    const below = walkedFrom(want.card, models.lines)
-    const order = want.locked ? below : [...below, ...modelOrder.filter((id) => !below.includes(id))]
-    const routes = order.flatMap((id) => {
-      const model = cardOf(id)
-      if (model === null || !card.serves.some((target) => sameTarget(target, model.target))) return []
-      const route = servedRoute(card, modelOfTarget(model.target), model.effort)
-      return allowed(route) ? [route] : []
-    })
-    return routes[0] ?? null
+    const model = modelRunBy(models, card.serves, want, (one) => allowed(servedRoute(card, modelOfTarget(one.target), one.effort)))
+    return model === null ? null : servedRoute(card, modelOfTarget(model.target), model.effort)
   }
 }
 
@@ -227,7 +223,7 @@ export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledg
   const free = (route: Route): boolean => isFree(ledger, accountOf(route))
   const warnedOff = (route: Route): boolean => standing.warnedOff !== null && sameAccount(standing.warnedOff, accountOf(route))
   const accountCard = (id: CardId): WalkAccount | null => walk.accounts.cards.find((one) => one.id === id) ?? null
-  const placedAll = (ids: readonly CardId[], want: Want | null): readonly Placed[] =>
+  const placedAll = (ids: readonly CardId[], want: ModelWant | null): readonly Placed[] =>
     ids.flatMap((id) => {
       const card = accountCard(id)
       const route = card === null ? null : runs(card, want)
@@ -262,7 +258,7 @@ export const decide = (standing: Standing, event: RoutingEvent, walk: Walk, ledg
       const blocked = walk.models.lines
         .filter((line) => line.from === from)
         .flatMap((line) => {
-          const locked: Want = { card: line.to, locked: true }
+          const locked: ModelWant = { card: line.to, locked: true }
           const stays = card !== null && free(current) ? runs(card, locked) : null
           const onward = stays ?? placedAll(everyAccount, locked).find((one) => free(one.route))?.route ?? null
           return onward === null ? [] : [{ to: onward, wanted: locked }]

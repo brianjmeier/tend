@@ -52,7 +52,7 @@ import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
 import { accountOf, freeAt as freeAtOn, markOf, sameAccount, stampOf, withMark, type Account, type CredentialSetup, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
-import { ANYTHING, crossingOfAccounts, decide as decideOn, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, orderOf, pairOf, servingOf, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
+import { ANYTHING, crossingOfAccounts, decide as decideOn, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
 export * from "./ledger"
 export * from "./retry"
@@ -314,6 +314,11 @@ export const models = (options: ModelsOptions): Models => {
     return `${facts} ${fenceStep(step, ticked.length, fenced.filter((card) => !servesNone.includes(card)).length)}`
   }
 
+  const runsHere =
+    (garden: TendyId) =>
+    (card: { readonly program: ProgramName }): boolean =>
+      usable(garden, card.program).kind !== "elsewhere"
+
   const startOf = (garden: TendyId, role: RoleId, pin: Extract<PinnedOn, { readonly kind: "ladder" }> | null): Start => {
     const fence = fenceOf(role)
     const pair = ladderOf(garden, gardensAround(garden), role, fence, pin)
@@ -322,7 +327,7 @@ export const models = (options: ModelsOptions): Models => {
     if (pair.accounts.cards.length === 0) return { kind: "empty", map, why: `The Accounts map ${map} has no card yet: add an account to it under Fallbacks.` }
     const fenced = orderOf(walkOf(pair, fence, () => true), null)
     if (fenced.length === 0) return { kind: "held", map, why: unstartedWhy(garden, pair, fence, role) }
-    const here = fenced.filter((rung) => usable(garden, rung.program).kind !== "elsewhere")
+    const here = orderOf(onMachine(walkOf(pair, fence, () => true), runsHere(garden)), null)
     const first = here[0]
     if (first === undefined) return { kind: "none", map, why: `The Accounts map ${map} has no account that runs on ${words.here()}, where this Tendy runs: add one for ${words.here()} to it under Fallbacks.` }
     const fits = here.find((rung) => toolsRefusal(garden, role, rung.program) === null)
@@ -360,7 +365,8 @@ export const models = (options: ModelsOptions): Models => {
 
   const hereOnly = (garden: TendyId, role: RoleId, walk: Walk): Walk => {
     const fits = (program: ProgramName): boolean => toolsRefusal(garden, role, program) === null
-    return { ...walk, accounts: { ...walk.accounts, cards: walk.accounts.cards.map((card) => ({ ...card, usable: card.usable && usable(garden, card.program).kind !== "elsewhere" && fits(card.program) })) } }
+    const machine = onMachine(walk, runsHere(garden))
+    return { ...machine, accounts: { ...machine.accounts, cards: machine.accounts.cards.map((card) => ({ ...card, usable: card.usable && fits(card.program) })) } }
   }
 
   const oneRung = (picked: Picked): Pair => pairOf({ name: LadderName.spelled(picked.program), rungs: [pickedRoute(picked)], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [] })
