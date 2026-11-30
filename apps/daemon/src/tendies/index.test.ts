@@ -2050,6 +2050,24 @@ describe("a role whose Tendies read the code", () => {
     await third.stop()
   })
 
+  test("a Home kept with a conversation and no folder, opened again after its role reads and its repository is chosen, resumes that conversation in the folder it had, and its record keeps no folder", async () => {
+    const setup = readerSetup()
+    const world = fakeWorld(FAKE_START)
+    const first = await bench(world, setup)
+    const home = first.roster.root()!
+    await turn(first, home, "what is here?")
+    const token = await named(first, home)
+    const had = first.program.launches()[0]!.cwd
+    await first.stop()
+    const reads = homeReads(setup)
+    choose(reads, home, REMOTE)
+    const again = await rootless(world, reads)
+    await turn(again, home, "and now?")
+
+    expect([had, again.program.launches().map((one) => [one.cwd, one.resume]), recordOf(again, home).worktree, reads.repo.reading(`${TREES}/${home}`)]).toEqual([`/under/work/${home}`, [[had, { kind: "continue", token }]], null, null])
+    await again.stop()
+  })
+
   test("ending it gives up the checkout with its folder, and the ended record says it was removed", async () => {
     const setup = readerSetup()
     const b = await bench(fakeWorld(FAKE_START), setup)
