@@ -29,3 +29,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: item 9 added from Brian's marked screenshot; it is his concern, so it is fixed with the first four.
 2026-11-29: ruled with the ask tool. Item 3: "Time in that state". Item 7: "Glyph alone in both", the program's mark with a tooltip naming the program and model. Items 7 and 9 are being built on `brian/night-frame19` from main with the focus ring (AFTER-76).
 2026-11-29: items 1, 2 and 4 are built on `brian/night-qa19` and in review. Item 3 was not built: the daemon fills the time it sends with when the Tendy started; the fix is the daemon keeping when each Tendy's state last changed, with no new field on the wire. It goes into this lane's fix round.
+2026-11-29: built and reviewed on `brian/night-frame19`; nothing blocks. A short fix round is running (FD-R197).
