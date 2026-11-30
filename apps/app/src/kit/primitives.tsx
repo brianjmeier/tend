@@ -14,7 +14,7 @@ export const UNDERLINE_FOCUS_RING = "has-[:is(input,textarea):focus-visible]:bor
 
 export const FOCUS_RING_OFF_A_MARK = "group-focus-visible:outline-2 group-focus-visible:outline-accent group-focus-visible:outline-offset-2"
 
-export const CHROME_FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-chrome-focus focus-visible:outline-offset-0"
+export const TERMINAL_FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-terminal-focus focus-visible:outline-offset-0"
 
 const DISABLED = "disabled:cursor-default disabled:opacity-40"
 
