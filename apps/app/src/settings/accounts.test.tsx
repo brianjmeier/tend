@@ -396,7 +396,7 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     await shown(fake.calls)
     await press(signInPress("claude-code", "night")!)
     const panel = within(rowOf("claude-code", "night"))
-    expect([panel.queryByRole("link"), panel.getByText("claude-code offers its sign-in page only on devbox itself, so this sign-in must be finished on devbox. It printed:") !== null, said.map((line) => panel.getByText(line) !== null), panel.getByRole("button", { name: "Cancel" }) !== null]).toEqual([null, true, [true, true], true])
+    expect([panel.queryByRole("link"), panel.getByText("Claude Code offers its sign-in page only on devbox itself, so this sign-in must be finished on devbox. It printed:") !== null, said.map((line) => panel.getByText(line) !== null), panel.getByRole("button", { name: "Cancel" }) !== null]).toEqual([null, true, [true, true], true])
   })
 
   test("on the machine the account lives on, a page only that machine can open is linked as any other", async () => {

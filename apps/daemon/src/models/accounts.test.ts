@@ -193,7 +193,7 @@ describe("an account's sign-in", () => {
     fake.processes.end(program.group, { kind: "code", code: 0 })
     await turned()
     expect(started).toEqual({ kind: "answered", value: { key: "k-1", page: { kind: "anywhere", url: DEVICE_PAGE }, code: { kind: "shown", code: "ABCD-12345" } } } as never)
-    expect([handed, waiting, kept.signInStatus("k-1")]).toEqual([{ kind: "refused", why: "codex finishes this sign-in on its own once the code is entered on its page." }, { kind: "answered", value: { step: 0, status: { kind: "waiting" } } }, { kind: "answered", value: { step: 1, status: { kind: "signedIn" } } }] as never)
+    expect([handed, waiting, kept.signInStatus("k-1")]).toEqual([{ kind: "refused", why: "Codex finishes this sign-in on its own once the code is entered on its page." }, { kind: "answered", value: { step: 0, status: { kind: "waiting" } } }, { kind: "answered", value: { step: 1, status: { kind: "signedIn" } } }] as never)
   })
 
   test("a program that takes key tags, one that takes no accounts, one this machine does not list, and one not installed where its entry says offer no sign-in, in words", async () => {
@@ -202,10 +202,10 @@ describe("an account's sign-in", () => {
     const refusals = await Promise.all([PI, OPENCODE, ProgramName.spelled("nowhere"), CLAUDE].map((program) => kept.signIn(program, { kind: "own" })))
     expect(listed).toEqual([[CLAUDE, "here"], [PI, "none"], [OPENCODE, "none"]] as never)
     expect(refusals).toEqual([
-      { kind: "refused", why: "pi has no sign-in that Tend can start from here." },
-      { kind: "refused", why: "opencode has no sign-in that Tend can start from here." },
+      { kind: "refused", why: "Pi has no sign-in that Tend can start from here." },
+      { kind: "refused", why: "OpenCode has no sign-in that Tend can start from here." },
       { kind: "refused", why: "This machine lists no program named nowhere." },
-      { kind: "refused", why: "claude-code is not installed where this machine's list of programs says." },
+      { kind: "refused", why: "Claude Code is not installed where this machine's list of programs says." },
     ])
   })
 })
