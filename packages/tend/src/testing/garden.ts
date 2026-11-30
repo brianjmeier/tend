@@ -1,5 +1,8 @@
 import {
   AUTOMATIONS_OPTIONS,
+  decodeWith,
+  PROCEDURES,
+  type TendyStart,
   pageToldRefusal,
   type Automations,
   BOARD_COMPONENTS,
@@ -83,6 +86,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { branchRef, parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
+import { onceRefusal, tendyStartRefusal } from "../starting"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
@@ -542,10 +546,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const oneOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`)
 
-  const plant = (role: RoleId, parent: TendyId, helping: ToolkitId | null, name: string | null): TendyId => {
+  const plant = (role: RoleId, parent: TendyId, helping: ToolkitId | null, name: string | null, machine: string | null): TendyId => {
     const n = mint()
     const tendy = TendyId.spelled(`t-${n}`)
-    roster.put({ id: tendy, name: name ?? `sprout ${n}`, role, parent, machine: HOST, worktree: code.role(role)?.worksIn.kind === "reading" ? `/worktrees/${tendy}` : null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null })
+    roster.put({ id: tendy, name: name ?? `sprout ${n}`, role, parent, machine: (machine ?? HOST) as MachineId, worktree: code.role(role)?.worksIn.kind === "reading" ? `/worktrees/${tendy}` : null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null })
     since.set(`tendy:${tendy}`, now())
     return tendy
   }
@@ -580,6 +584,21 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const handedAtStart = handing === null || hander.kind !== "tendy" ? [] : handing.parts.map((part): Handed => ({ toolkit: handing.toolkit, part, by: hander.tendy }))
     const briefed = roles.has(role) ? briefFor(role, brief, parent, handedAtStart) : null
     if (briefed !== null) return briefed
+    return startedWith(tend, { role, parent, name, brief, machine: null, route: null, once }, place, handing)
+  }
+
+  const startFrom = (tend: Tend, input: TendyStart): Answer => {
+    const unkeyed = onceRefusal(input)
+    if (unkeyed !== null) return unkeyed
+    const by = tend.caller.who
+    const place = by.kind === "tendy" ? tendyStartRefusal(roster.roster(), code, by.tendy, input, (role, brief, parent) => (roles.has(role) ? briefFor(role, brief, parent, []) : null)) : "inside"
+    return typeof place === "string" ? startedWith(tend, input, place, null) : place
+  }
+
+  const startedWith = (tend: Tend, input: TendyStart, place: Place, handing: Handing): Answer => {
+    const { role, name, brief, once, parent } = input
+    const by = tend.caller.who
+    const handedAtStart = handing === null || by.kind !== "tendy" ? [] : handing.parts.map((part): Handed => ({ toolkit: handing.toolkit, part, by: by.tendy }))
     const missing = handing === null ? [] : handing.parts.flatMap((part) => partRefusal(code, handing.toolkit, part) ?? [])
     if (missing[0] !== undefined) return missing[0]
     const key = once === null ? null : `${scopeOf(tend.caller)}\u0000${once}`
@@ -595,7 +614,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const misnamed = tidied === null ? null : nameRefused(tidied, "the new Tendy", null)
     if (misnamed !== null) return refused("invalid", misnamed)
     const helping = tend.caller.kind === "supervisor" ? tend.caller.toolkit : null
-    const tendy = plant(role, parent, helping, tidied)
+    const tendy = plant(role, parent, helping, tidied, input.machine)
     if (handedAtStart.length > 0) handed.set(tendy, handedAtStart)
     words.brief(tendy, brief)
     const started: Started = { by, tendy, role, brief, place, once }
@@ -862,6 +881,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.ranOn.push({ machine, call, input })
       const on = machine as MachineId
       return runTool(opening(toolkitCaller(HOME), { kind: "caller" }, toolkitStore(toolkitOf(call), on), [], toolkitOf(call), on), call, tool, input)
+    },
+    procedure: async (tend, name, input) => {
+      const read = decodeWith(PROCEDURES[name].input, input)
+      return read.kind === "refused" ? refused("invalid", `${name}: ${read.why}`) : startFrom(tend, read.value)
     },
     start: async (tend, role, brief, place, name, once, handing) => startNow(tend, role, brief, place, name, once, handing),
     fork: async (tend, role, brief, place, name) => {
@@ -1434,7 +1457,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     wear: (role) => {
       const worn = roleOf(role)
       if (worn.id === GARDENER) throw new Error("exactly one Tendy is the Gardener, and the garden planted it")
-      return tendOf(plant(worn.id, HOME, null, null))
+      return tendOf(plant(worn.id, HOME, null, null, null))
     },
     worktree: (tendy, remote) => {
       worktrees.set(tendy, { remote, branch: tendy as string as Branch, changed: false })

@@ -157,7 +157,7 @@ const up = async (pieces: Pieces): Promise<void> => {
   if (homeLine === undefined) return fail("Home was started, and tendies.list shows no Tendy in Home")
   done("repository", await rpc<Answer>("settings.write", { tendy: homeLine.id, id: "repository", path: [], value: remote }))
   done("safety-rules.rules", await rpc<Answer>("settings.write", { tendy: homeLine.id, id: "safety-rules.rules", path: [], value: [{ tend: { tend: { allow: ["messages.ask *"] } } }] }))
-  const builder = startedBy(await rpc<Answer>("tendies.start", { name: null, role: "builder", parent: homeLine.id, brief: BUILDER_BRIEF, machine: "local", route: null }))
+  const builder = startedBy(await rpc<Answer>("tendies.start", { name: null, role: "builder", parent: homeLine.id, brief: BUILDER_BRIEF, machine: "local", route: null, once: null }))
   if (builder === null) return fail("the Builder did not start")
   await until("the Builder's first words", async () => ((await agentWords(rpc, builder)).length > 0 ? true : null))
   done("phone.relay", await rpc<Answer>("settings.writeHere", { id: "phone.relay", path: [], value: RELAY }))

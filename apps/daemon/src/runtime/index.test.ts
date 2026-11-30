@@ -77,7 +77,10 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     takeBack: async () => refused("unreachable", "no part is taken back in this test"),
     handedTo: () => [],
     fork: async () => refused("unreachable", "no Tendy forks in this test"),
-    start: async (by, parent, role, _name, brief, _helping, _handed, _pressed, claim) => {
+    homeUnheard: () => null,
+    fenced: () => null,
+    procedure: async () => refused("unreachable", "no procedure is asked in this test"),
+    start: async (by, { parent, role, brief }, _helping, _handed, _pressed, claim) => {
       starts.push(`${by.kind === "tendy" ? by.tendy : by.kind} started ${role} under ${parent}: ${brief}`)
       const started = TendyId.spelled(`t-new-${starts.length}`)
       await opened.writer.commit(() => new Map(claim === null ? [] : [claim(started)]))

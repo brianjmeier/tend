@@ -213,7 +213,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
 
   test("the Fixer's own agent taking the advisor's key first leaves the push held, and each look answers failed in words that say the key is taken", async () => {
     const { g, started, look, pushed, advisors, proposing } = await planted(true)
-    const taken = await g.tendOf(started).call("garden.startOnce", { key: `advisor for ${LINK}`, name: "Propose nothing", role: "advisor", brief: "Propose nothing.", place: "inside" })
+    const taken = await g.tendOf(started).call("garden.startOnce", { role: "advisor", parent: started, name: "Propose nothing", brief: "Propose nothing.", machine: null, route: null, once: `advisor for ${LINK}` })
     const first = await look(3)
     const second = await look(3)
     const whyFailed = (outcome: Outcome | null): string => (outcome?.kind === "failed" ? outcome.refusal.why : String(outcome?.kind))

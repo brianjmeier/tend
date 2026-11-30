@@ -1,4 +1,4 @@
-import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
+import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, tendiesNamed, toolsOf, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { WORDS } from "./words"
 
@@ -86,25 +86,7 @@ export default defineToolkit({
       onlyReads: true,
       call: async (tend, input) => about(tend, input.word),
     },
-    start: {
-      says: "Starts a Tendy wearing the role named, with the brief you write yourself: what the work is for. Begin the brief with the person's own words in quotation marks, before anything of yours. The new Tendy works in a folder of its own that its role fixes: its own worktree of the repository chosen for the garden it starts in, when its role works in a worktree. Never name a folder or a path in the brief, and never say there where the work must stop unless the person said so: its role knows when its work ends. When a piece of work should be seen as its own, start a Tendy for it, not your program's own subagents, whose work nobody sees. name is what the person will know it by, and its garden too: the project or the piece of work it is for, in 1 to 64 characters no other Tendy goes by. place is \"inside\" or \"beside\": inside starts it in your own garden, working for you alone; beside starts it next to you in the garden you stand in, a peer on the same project. You are not woken when it finishes: `garden.peers` shows its state and the result it leaves. Speak of a Tendy to the person by its name, as `garden.peers` gives it, never by its id.",
-      input: { name: "string", role: "string", brief: "string", place: "string" },
-      onlyReads: false,
-      call: async (tend, input) => {
-        const place = placedOf(input.place, input.brief)
-        return typeof place === "string" ? tend.start(input.role, input.brief, place, input.name) : place
-      },
-    },
-    startOnce: {
-      says: "Starts a Tendy as garden.start does, inside or beside, at most once for the key you give: asked again with the same key, role, name, brief and place it answers the Tendy it started and starts none. For a start that may be asked twice, as from a listener that looks again. A key is yours alone, and another role, name, brief or place takes another key.",
-      input: { key: "string", name: "string", role: "string", brief: "string", place: "string" },
-      onlyReads: false,
-      call: async (tend, input) => {
-        if (input.key.trim() === "") return refused("invalid", "a start made once needs a key: a word of your own that names this one start")
-        const place = placedOf(input.place, input.brief)
-        return typeof place === "string" ? tend.startOnce(input.key, input.role, input.brief, place, input.name) : place
-      },
-    },
+    ...toolsOf("tendies.start"),
     fork: {
       says: "Starts a Tendy as garden.start does, inside or beside, with the role and brief you give it, but as a fork of your own conversation: it is launched once your turn ends and begins with the whole of it, your last words included. Fork when the new Tendy needs what was said here so far; it costs that whole conversation again in the new Tendy's own, so start fresh when the brief says enough. The role must run on your program, since a conversation is one program's, and a program that cannot carry a conversation over refuses the fork.",
       input: { name: "string", role: "string", brief: "string", place: "string" },

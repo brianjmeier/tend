@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, done, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { actsFor, defineRole, defineToolkit, done, type Answer, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { POLL_MS } from "./review"
@@ -139,11 +139,11 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
   test("a call the rules leave to judgment is settled by the reviewer's verdict: an allow lets it run, a refuse refuses it in the reviewer's reason", async () => {
     const { g, tend, id } = planted()
     await ruled(g, tend, LEFT_OPEN)
-    const first = await held(g, () => tend.call("garden.start", { name: "Build the shelf", role: "builder", brief: "build the shelf", place: "inside" }))
+    const first = await held(g, () => tend.call("garden.start", { role: "builder", parent: actsFor(tend.caller), name: "Build the shelf", brief: "build the shelf", machine: null, route: null, once: null }))
     expect(g.roster.roster().entries.find((one) => one.id === first.reviewer)).toMatchObject({ role: "safety-reviewer", parent: id, helping: "safety-rules" })
     expect((await g.tendOf(first.reviewer).call("safety-rules.verdict", { check: first.check, verdict: "allow", reason: "the brief asks for it", words: [], presses: [] })).kind).toBe("done")
     expect((await answered(g, first.answer)).kind).toBe("done")
-    const second = await held(g, () => tend.call("garden.start", { name: "Build another shelf", role: "builder", brief: "build another shelf", place: "inside" }))
+    const second = await held(g, () => tend.call("garden.start", { role: "builder", parent: actsFor(tend.caller), name: "Build another shelf", brief: "build another shelf", machine: null, route: null, once: null }))
     await g.tendOf(second.reviewer).call("safety-rules.verdict", { check: second.check, verdict: "refuse", reason: "one shelf is enough", words: [], presses: [] })
     expect(whyOf(await answered(g, second.answer))).toBe("safety-rules refused garden.start: one shelf is enough")
   })
@@ -151,11 +151,11 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
   test("a call the rules leave open, made by a listener the Builder wrote, goes to a reviewer like the Builder's own call: writing a listener skips no review", async () => {
     const { g, tend } = planted()
     await ruled(g, tend, { tend: { tend: { allow: [`${VIEW} *`, "tendy.listen *"] } } })
-    const source = "async (tend) => tend.call('garden.start', { name: 'Build the shelf', role: 'builder', brief: 'build the shelf', place: 'inside' })"
+    const source = "async (tend) => tend.call('garden.start', { role: 'builder', parent: tend.caller.who.tendy, name: 'Build the shelf', brief: 'build the shelf', machine: null, route: null, once: null })"
     const outcomes: string[] = []
     g.isolate.teach("async () => true", async () => true)
     g.isolate.teach(source, async (own) => {
-      const answer = await own.call("garden.start", { name: "Build the shelf", role: "builder", brief: "build the shelf", place: "inside" })
+      const answer = await own.call("garden.start", { role: "builder", parent: actsFor(own.caller), name: "Build the shelf", brief: "build the shelf", machine: null, route: null, once: null })
       outcomes.push(answer.kind === "refused" ? answer.refusal.why : answer.kind)
       return null
     })
@@ -179,7 +179,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
   test("the reviewer is admitted to its verdict alone: any other of Tend's tools is refused before the tool's supervisors hear it", async () => {
     const { g, tend } = planted()
     await ruled(g, tend, LEFT_OPEN)
-    const check = await held(g, () => tend.call("garden.start", { name: "Build the shelf", role: "builder", brief: "build the shelf", place: "inside" }))
+    const check = await held(g, () => tend.call("garden.start", { role: "builder", parent: actsFor(tend.caller), name: "Build the shelf", brief: "build the shelf", machine: null, route: null, once: null }))
     expect(whyOf(await g.tendOf(check.reviewer).call(VIEW, {}))).toBe("safety-reviewer does not pick pr.view")
   })
 
@@ -190,8 +190,8 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     const own = g.tendOf(check.reviewer)
     const calls: readonly [string, Json][] = [
       ["garden.about", { word: "you" }],
-      ["garden.start", { name: "Build the shelf", role: "builder", brief: "build the shelf", place: "inside" }],
-      ["garden.startOnce", { key: "shelf", name: "Build the shelf", role: "builder", brief: "build the shelf", place: "inside" }],
+      ["garden.start", { role: "builder", parent: actsFor(own.caller), name: "Build the shelf", brief: "build the shelf", machine: null, route: null, once: null }],
+      ["garden.startOnce", { role: "builder", parent: actsFor(own.caller), name: "Build the shelf", brief: "build the shelf", machine: null, route: null, once: "shelf" }],
       ["garden.fork", { name: "Build the shelf", role: "builder", brief: "build the shelf", place: "inside" }],
       ["garden.peers", {}],
       ["garden.end", { of: "anyone", why: "tidy" }],

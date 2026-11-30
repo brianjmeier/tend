@@ -78,7 +78,7 @@ const tendyToken = async (daemon: Daemon): Promise<string> => {
   if (started.kind !== "done") throw new Error(JSON.stringify(started))
   await chosen(daemon, "programs", PROGRAMS)
   await chosen(daemon, "models.ladders", ladderMaps())
-  const builder = (await rpc(daemon, "tendies.start", { name: null, role: "builder", parent: await homeOf(daemon), brief: "", machine: "local", route: null })) as Answer
+  const builder = (await rpc(daemon, "tendies.start", { name: null, role: "builder", parent: await homeOf(daemon), brief: "", machine: "local", route: null, once: null })) as Answer
   if (startedBy(builder) === null) throw new Error(JSON.stringify(builder))
   return daemon.program.launches().at(-1)!.mcp.env[TOKEN_VARIABLE]!
 }

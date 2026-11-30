@@ -215,7 +215,8 @@
       },
       "model": "sonnet",
       "effort": null
-    }
+    },
+    "once": null
   },
   "tendies.startHome": {
     "machine": "mac"

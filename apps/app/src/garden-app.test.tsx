@@ -650,7 +650,7 @@ describe("the garden shell on the daemon's data", () => {
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
 
     expect(callsTo(client, "tendies.picks")).toContainEqual({ kind: "start", parent: JUNIPER, role: "builder", machine: "local" })
-    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "local", route: null }])
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "local", route: null, once: null }])
     expect(body().queryByRole("dialog")).toBeNull()
     const before = fixture()
     act(() => client.show(planted(before, [sprout])))
@@ -768,7 +768,7 @@ describe("the garden shell on the daemon's data", () => {
     await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Tidy the README" } })
     await act(async () => fireEvent.keyDown(within(dialog).getByRole("textbox", { name: "What it is for" }), { key: "Enter", metaKey: true }))
-    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: MOSS, name: null, brief: "Tidy the README", machine: "local", route: null }])
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: MOSS, name: null, brief: "Tidy the README", machine: "local", route: null, once: null }])
     expect(within(dialog).getByText("no procedure tendies.start")).toBeDefined()
   })
 
@@ -812,7 +812,7 @@ describe("the garden shell on the daemon's data", () => {
     await within(dialog).findByRole("button", { name: "Runs on: The garden's fallbacks" })
     fireEvent.input(within(dialog).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
     await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Start/ })))
-    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: "Thistle", brief: "Add the products test", machine: "local", route: null }])
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: "Thistle", brief: "Add the products test", machine: "local", route: null, once: null }])
     expect([within(dialog).getByText(why) !== null, name.value]).toEqual([true, "Thistle"])
   })
 
@@ -1832,7 +1832,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
     const dialog = await spawnOnHome()
     expect(within(dialog).queryByText("Machine")).toBeNull()
     await startWith(dialog)
-    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "local", route: null }])
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "local", route: null, once: null }])
   })
 
   test("with two it offers each machine, the parent's chosen at first, and the start goes to the machine chosen", async () => {
@@ -1840,7 +1840,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
     const dialog = await spawnOnHome()
     expect(await choose(dialog, "the machine you sit at · this machine", "devbox")).toEqual(["the machine you sit at · this machine", "devbox"])
     await startWith(dialog)
-    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "devbox", route: null }])
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: JUNIPER, name: null, brief: "Add the products test", machine: "devbox", route: null, once: null }])
   })
 
   test("a Tendy spawned under one on devbox has devbox chosen at first", async () => {
@@ -1850,7 +1850,7 @@ describe("where a new Tendy runs, and what is as last heard", () => {
     const dialog = body().getByRole("dialog", { name: "Start a Tendy in Poppy" })
     expect(within(dialog).getByRole("button", { name: "devbox" })).toBeDefined()
     await startWith(dialog)
-    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: EMBER, name: null, brief: "Add the products test", machine: "devbox", route: null }])
+    expect(callsTo(client, "tendies.start")).toEqual([{ role: "builder", parent: EMBER, name: null, brief: "Add the products test", machine: "devbox", route: null, once: null }])
   })
 
   test("a machine whose link is down is still offered and says so, and choosing it is answered by the daemon's refusal, in the dialog", async () => {

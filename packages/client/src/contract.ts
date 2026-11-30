@@ -12,7 +12,7 @@ export type MakeClient = (scene: Scene) => Promise<Made>
 
 const MOSS = TendyId.spelled("t-moss")
 
-const START: InputOf<"tendies.start"> = { name: null, role: RoleId.spelled("builder"), parent: TendyId.spelled("t-juniper"), brief: "", machine: "local", route: null }
+const START: InputOf<"tendies.start"> = { name: null, role: RoleId.spelled("builder"), parent: TendyId.spelled("t-juniper"), brief: "", machine: "local", route: null, once: null }
 
 const sceneOf = (scene: Partial<Scene>): Scene => ({ reachable: true, script: {}, stream: [], live: [], ...scene })
 

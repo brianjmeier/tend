@@ -51,7 +51,7 @@ const freshToken = async (running: Running, tendy: string, old: string | null): 
 }
 
 const builderUnder = async (running: Running, parent: string): Promise<{ readonly id: string; readonly token: string }> => {
-  const answer = (await rpc(running, "tendies.start", running.app, { name: null, role: RoleId.spelled("builder"), parent, brief: "", machine: "local", route: null })).body as Answer
+  const answer = (await rpc(running, "tendies.start", running.app, { name: null, role: RoleId.spelled("builder"), parent, brief: "", machine: "local", route: null, once: null })).body as Answer
   const id = startedBy(answer)
   if (id === null) throw new Error(`tendies.start did not start a Builder: ${JSON.stringify(answer)}`)
   return { id, token: await freshToken(running, id, null) }

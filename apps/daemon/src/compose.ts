@@ -1,4 +1,4 @@
-import { type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding, isRecord } from "../../../packages/protocol/src/index"
+import { decodeWith, PROCEDURES, type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding, isRecord } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, shownNamesOf, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { onDaemon } from "../../../packages/programs/src/environment"
@@ -588,8 +588,14 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     worktree: worktreeActs(lookup, repo),
     report,
     holding: held,
-    start: async (by, parent, role, name, brief, helping, handed, pressed, claim) => (gating.started(parent) ?? roster.startWith({ name, role, parent, brief, machine, route: null }, by, helping, handed, pressed, claim)),
-    fork: async (starter, parent, role, name, brief) => gating.started(parent) ?? roster.startForked({ name, role, parent, brief, machine, route: null }, starter),
+    start: (by, begun, helping, handed, pressed, claim) => roster.startWith(begun, by, helping, handed, pressed, claim),
+    homeUnheard: (garden) => gating.started(garden),
+    fenced: () => updating.fence(),
+    procedure: async (by, name, input, signal) => {
+      const read = decodeWith(PROCEDURES[name].input, input)
+      return read.kind === "refused" ? refused("invalid", `${name}: ${read.why}`) : linkWaited(outcomeIn(await askedIn(name, read.value, by, signal)))
+    },
+    fork: async (starter, parent, role, name, brief) => gating.started(parent) ?? roster.startForked({ name, role, parent, brief, machine, route: null, once: null }, starter),
     hand: (tendy, handed) => roster.hand(tendy, handed),
     takeBack: (tendy, toolkit, part) => roster.takeBack(tendy, toolkit, part),
     handedTo: (tendy) => roster.handedTo(tendy),
@@ -970,7 +976,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("comments.send", "app", async (input) => doneRead(await commenting.deliver(PERSON, input.letter, input.key))),
       reading("comments.reply", "app", async (input) => doneRead(await commenting.reply(PERSON, input.thread, input.body))),
       reading("comments.resolve", "app", async (input) => doneRead(await commenting.resolve(PERSON, input.thread, input.resolved))),
-      procedure("tendies.start", "app", (input, as) => fencedStart(() => roster.start(input, handOf(as), null, []))),
+      ...(["app", "runtime"] as const).map((opens) => procedure("tendies.start", opens, (input, as) => running.start(handOf(as), input))),
       procedure("tendies.moveHome", "app", (input, _as, signal) => moves.move(input.machine, signal)),
       procedure("tendies.stopMove", "app", (input, _as, signal) => moves.stop(input.choice, signal)),
       procedure("tendies.startHome", "app", (input, as) => fencedStart(async () => {

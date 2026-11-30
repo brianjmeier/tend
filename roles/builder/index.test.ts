@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
+import { actsFor } from "tend"
 import { garden } from "tend/testing"
 
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
@@ -192,7 +193,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
   test("a Builder hands a piece of work to a Builder it starts, and writes to it by name", async () => {
     const g = garden({ toolkits: [gardenToolkit, tendyToolkit, messagesToolkit], roles: [gardener, builder] })
     const tend = g.wear("builder")
-    const started = await tend.call("garden.start", { name: "Write the missing test", role: "builder", brief: "write the missing test", place: "inside" })
+    const started = await tend.call("garden.start", { role: "builder", parent: actsFor(tend.caller), name: "Write the missing test", brief: "write the missing test", machine: null, route: null, once: null })
     const helper = g.record().starts.at(-1)!
     const name = g.roster.roster().entries.find((entry) => entry.id === helper.tendy)!.name
     const mailed = await tend.call("messages.mail", { to: name, body: "the test is in the shelf module" })

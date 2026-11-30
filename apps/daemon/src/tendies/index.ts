@@ -681,7 +681,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: state(entry.id), turns: entry.turns, result: markOf(entry.result), proposedName: entry.proposedName })
 
   const startRefusal = (start: TendyStart, by: Hand, asked: Asked): Refusal | null => {
-    if (start.machine !== machine) return refusal("invalid", `this start names ${start.machine}, and it reached ${machine}, which starts only the Tendies that run on it: the router sends a start to the machine it names, so this is the router's fault, and nothing was started`)
+    if (start.machine !== null && start.machine !== machine) return refusal("invalid", `this start names ${start.machine}, and it reached ${machine}, which starts only the Tendies that run on it: the router sends a start to the machine it names, so this is the router's fault, and nothing was started`)
     const role = registry().role(start.role)
     if (role === null) return refusal({ kind: "unknown", closest: closest(start.role, registry().roles().map((one) => one.id)) }, `no role is called ${start.role}: you can start ${oneOf(takeable())}`)
     const starters = asked.helping !== null ? [] : startersOf(registry().supervising(), start.role)
@@ -774,7 +774,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       name: given ?? minted(id),
       role: start.role,
       parent: start.parent,
-      machine: start.machine,
+      machine: start.machine ?? machine,
       startedAt: at(),
       startedBy: by,
       brief: start.brief,
@@ -847,7 +847,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const startWith = (start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null): Promise<Answer> =>
     started(start, by, { helping, handed, pressed, claim, beside: besideOf(start, by), fork: null })
 
-  const besideOf = (start: TendyStart, by: Hand): boolean => by.kind === "tendy" && alive().some((one) => one.id === by.tendy && one.parent === start.parent)
+  const besideOf = (start: TendyStart, by: Hand): boolean => by.kind === "tendy" && (start.parent === by.tendy || [...alive(), ...elsewhere()].some((one) => one.id === by.tendy && one.parent === start.parent))
 
   const startForked = (start: TendyStart, starter: TendyId): Promise<Answer> => {
     const by: Hand = { kind: "tendy", tendy: starter }

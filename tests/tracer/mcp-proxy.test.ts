@@ -83,7 +83,7 @@ const mcpProxyRun = async (root: string): Promise<Seen> => {
     if (written.kind !== "done") throw new Error(`mcpProxy.servers was not written: ${JSON.stringify(written)}`)
     const begun = (await send("POST", "/v1/rpc/mcpProxy.signIn.begin", app, { machine: "local", server: "notes" })).body as { readonly key: string; readonly url: string }
     const signedIn = (await send("POST", "/v1/rpc/mcpProxy.signIn.complete", app, { machine: "local", key: begun.key, landing: served.approve(begun.url) })).body
-    const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("prober"), parent: home.id, name: null, brief: "", machine: "local", route: null })).body as Answer
+    const answer = (await send("POST", "/v1/rpc/tendies.start", app, { role: RoleId.spelled("prober"), parent: home.id, name: null, brief: "", machine: "local", route: null, once: null })).body as Answer
     const prober = startedBy(answer)
     if (prober === null) throw new Error(`tendies.start did not start a prober: ${JSON.stringify(answer)}`)
     const rows = async (): Promise<readonly TranscriptRow[]> => ((await send("POST", "/v1/rpc/tendies.transcript", app, { tendy: prober, at: null })).body as TranscriptPage).rows.map((one) => one.row)

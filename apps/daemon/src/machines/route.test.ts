@@ -387,7 +387,7 @@ describe("a procedure addressed to a machine runs on that machine", () => {
 
   test("naming a machine this daemon links none of is refused as unknown with the closest names, and nothing runs or is sent", async () => {
     const b = await bench({ reachable: true })
-    const unlinked = await b.run("tendies.start", { name: null, role: "builder", parent: NEAR, brief: "", machine: "devbx", route: null })
+    const unlinked = await b.run("tendies.start", { name: null, role: "builder", parent: NEAR, brief: "", machine: "devbx", route: null, once: null })
     b.life.abort()
     expect(unlinked).toEqual({ kind: "read", answer: refused({ kind: "unknown", closest: [devbox, home] }, "Tend links no machine devbx, so no Tendy is started there") })
     expect([b.here, b.away]).toEqual([[], []])

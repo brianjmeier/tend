@@ -46,6 +46,6 @@ test("Start a Tendy opened from the bubble's row reads what the role may run on,
   fireEvent.input(within(dialog()).getByRole("textbox", { name: "Name" }), { target: { value: "Thistle" } })
   fireEvent.input(within(dialog()).getByRole("textbox", { name: "What it is for" }), { target: { value: "Add the products test" } })
   await act(async () => void fireEvent.click(within(dialog()).getByRole("button", { name: /^Start/ })))
-  await waitFor(() => expect(callsTo("tendies.start")).toEqual([{ role: "builder", parent: "t-juniper", name: "Thistle", brief: "Add the products test", machine: "local", route: null }]))
+  await waitFor(() => expect(callsTo("tendies.start")).toEqual([{ role: "builder", parent: "t-juniper", name: "Thistle", brief: "Add the products test", machine: "local", route: null, once: null }]))
   expect([page().queryByRole("dialog", { name: "Start a Tendy in Home" }), page().getByText("Started Thistle in Home.").textContent]).toEqual([null, "Started Thistle in Home."])
 })

@@ -27,7 +27,7 @@ describe("an account listing from a machine one build apart", () => {
 describe("the procedures the acceptance run drives", () => {
   test("a Tendy is started with a role under a parent Tendy on a machine, and it answers as every call does: done names the Tendy it started", () => {
     const start = PROCEDURES["tendies.start"]
-    expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", name: null, brief: "Go.", machine: "devbox", route: null }))).toBe(true)
+    expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", name: null, brief: "Go.", machine: "devbox", route: null, once: null }))).toBe(true)
     expect(decodes(decodeWith(start.input, { role: "builder", parent: "t-home", brief: "Go." }))).toBe(false)
     expect(decodes(decodeWith(start.input, { role: "builder", garden: "payments", brief: "Go.", machine: "devbox" }))).toBe(false)
     const done = decodeWith(start.answer, { kind: "done", done: { started: "t-1" } })
@@ -39,7 +39,7 @@ describe("the procedures the acceptance run drives", () => {
 
   test("a start carries a name the person gave or null for Tend to pick one, and a start without the field is refused", () => {
     const start = PROCEDURES["tendies.start"].input
-    const given = { role: "builder", parent: "t-home", brief: "Go.", machine: "mac", route: null }
+    const given = { role: "builder", parent: "t-home", brief: "Go.", machine: "mac", route: null, once: null }
     expect([
       decodeWith(start, { ...given, name: "checkout speed" }),
       decodeWith(start, { ...given, name: null }),

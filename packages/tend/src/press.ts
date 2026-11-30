@@ -175,7 +175,7 @@ const SCALAR_TAKES: Readonly<Record<"string" | "number" | "boolean", FieldTakes>
 
 const takesOf = (node: SchemaNode): FieldTakes => {
   const shape = shapeOf(node)
-  if (shape.type === "array" || shape.type === "object") return { kind: "json" }
+  if (shape.type === "array" || shape.type === "object" || shape.type === "schema") return { kind: "json" }
   if (shape.enum !== undefined) return { kind: "choice", of: [...shape.enum] }
   return SCALAR_TAKES[shape.type]
 }

@@ -127,4 +127,5 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["PAGE_BOUNDS", 5],
   ["PAGE_COLOURS", 5],
   ["INLINE_BYTES", 6],
+  ["toolsOf", 7],
 ]

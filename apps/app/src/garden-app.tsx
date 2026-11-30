@@ -636,7 +636,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (kept !== null && isWaits(kept)) return { kind: "unstarted", notice: { words: `${waitsWords("The repository", kept.machine)}, so nothing was started: start it again once ${kept.machine} is linked.`, tone: "info" } }
     const unkept = kept === null ? null : noticeOf(kept)
     if (unkept !== null) return { kind: "unstarted", notice: { words: unkept, tone: "error" } }
-    const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine, route }))
+    const outcome = outcomeOf(await client.call("tendies.start", { role, parent: parent.id, name, brief, machine, route, once: null }))
     if (outcome.kind === "refused") return { kind: "unstarted", notice: { words: outcome.why, tone: "error" } }
     if (outcome.kind === "answer" && outcome.answer.kind === "refused") return { kind: "unstarted", notice: { words: outcome.answer.refusal.why, tone: "error" } }
     setStarting(null)

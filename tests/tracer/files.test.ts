@@ -77,7 +77,7 @@ const ran = async (root: string): Promise<Seen> => {
   try {
     const home = ((await first.rpc("tendies.list", {})) as readonly TendyLine[]).find((one) => one.parent === null)!
     await first.rpc("settings.write", { tendy: home.id, id: "gate.safety", path: [], value: "yolo" })
-    const tendy = startedBy((await first.rpc("tendies.start", { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local", route: null })) as Answer)
+    const tendy = startedBy((await first.rpc("tendies.start", { role: RoleId.spelled("builder"), parent: home.id, name: null, brief: "", machine: "local", route: null, once: null })) as Answer)
     if (tendy === null) throw new Error("tendies.start did not start a Builder")
     const pieces: number[] = []
     const notes = await uploaded(first, tendy, "notes.txt", "text/plain", NOTES, pieces)

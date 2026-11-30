@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, BuildId, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, BuildId, decodeWith, PROCEDURES, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
 import { ADAPTERS, shownNamesOf } from "../../../../../packages/programs/src/adapters"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal } from "../../../../../packages/programs/src/index"
@@ -319,8 +319,14 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     worktree: worktreeActs(lookup, fakeRepo()),
     report,
     holding: held,
-    start: (by, parent, role, name, brief, helping, handed, pressed, claim) => roster.startWith({ name, role, parent, brief, machine, route: null }, by, helping, handed, pressed, claim),
-    fork: (starter, parent, role, name, brief) => roster.startForked({ name, role, parent, brief, machine, route: null }, starter),
+    start: (by, begun, helping, handed, pressed, claim) => roster.startWith(begun, by, helping, handed, pressed, claim),
+    homeUnheard: () => null,
+    fenced: () => null,
+    procedure: async (by, name, input) => {
+      const read = decodeWith(PROCEDURES[name].input, input)
+      return read.kind === "refused" ? { kind: "refused", refusal: { kind: { kind: "invalid" }, why: read.why } } : calls.start(by, read.value)
+    },
+    fork: (starter, parent, role, name, brief) => roster.startForked({ name, role, parent, brief, machine, route: null, once: null }, starter),
     hand: (tendy, handed) => roster.hand(tendy, handed),
     takeBack: (tendy, toolkit, part) => roster.takeBack(tendy, toolkit, part),
     handedTo: (tendy) => roster.handedTo(tendy),
@@ -495,12 +501,12 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     helpers: () => up.roster.roster().entries.filter((one) => one.helping !== null).map((one) => one.id),
     started: async (role) => [...up.roster.roster().entries, ...up.roster.archivedEntries()].filter((one) => one.role === role).length,
     wear: async (role) => {
-      const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent: up.home, brief: "", machine, route: null }, PERSON, null, []), `a Tendy wearing ${role}`)
+      const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent: up.home, brief: "", machine, route: null, once: null }, PERSON, null, []), `a Tendy wearing ${role}`)
       await seated()
       return tendOf(tendy)
     },
     wearUnder: async (parent, role) => {
-      const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent, brief: "", machine, route: null }, PERSON, null, []), `a Tendy wearing ${role}`)
+      const tendy = startedOrThrown(await up.roster.start({ name: null, role: RoleId.spelled(role), parent, brief: "", machine, route: null, once: null }, PERSON, null, []), `a Tendy wearing ${role}`)
       await seated()
       return tendOf(tendy)
     },

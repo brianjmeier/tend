@@ -1,4 +1,4 @@
-import { at, decodeWith, dict, empty, flag, isRecord, json, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
+import { at, decodeWith, dict, empty, flag, isRecord, json, list, nullable, refined, struct, text, union, whole, words, type At, type Decoder, type Json, type Schemed } from "./decode"
 import { answer, doneCodec, hand, refusal, refusalRecord, type Answer, type Hand, type Refusal } from "./answer"
 import { answered, answering, ask, dismissing, type Answering, type Dismissing } from "./ask"
 import { letter, mailAbout, type Letter, type MailAbout } from "./comments"
@@ -141,8 +141,10 @@ export type Shot = { readonly kind: "png"; readonly png: string } | { readonly k
 export type Capture = { readonly ask: string; readonly shot: Shot }
 export const capture = struct<Capture>({ ask: text, shot: union<Shot>({ png: { png: text }, refused: { why: text } }) })
 
-export type TendyStart = { readonly role: RoleId; readonly parent: TendyId; readonly name: string | null; readonly brief: string; readonly machine: string; readonly route: Picked | null }
-export const tendyStart = struct<TendyStart>({ role: RoleId, parent: TendyId, name: nullable(text), brief: text, machine: text, route: nullable(picked) })
+export type TendyStart = { readonly role: RoleId; readonly parent: TendyId; readonly name: string | null; readonly brief: string; readonly machine: string | null; readonly route: Picked | null; readonly once: string | null }
+export const tendyStart = struct<TendyStart>({ role: RoleId, parent: TendyId, name: nullable(text), brief: text, machine: nullable(text), route: nullable(picked), once: nullable(text) })
+const startAddress = (input: TendyStart): Address => (input.machine === null ? caller() : itsMachine({ machine: input.machine }))
+const START_SAYS = "Starts a Tendy wearing the role named, with the brief you write yourself: what the work is for. Begin the brief with the person's own words in quotation marks, before anything of yours. The new Tendy works in a folder of its own that its role fixes: its own worktree of the repository chosen for the garden it starts in, when its role works in a worktree. Never name a folder or a path in the brief, and never say there where the work must stop unless the person said so: its role knows when its work ends. When a piece of work should be seen as its own, start a Tendy for it, not your program's own subagents, whose work nobody sees. parent is the id of the garden it starts in: your own id starts it inside your garden, working for you alone; the id of the garden you stand in starts it beside you, a peer on the same project. name is what the person will know it by, and its garden too: the project or the piece of work it is for, in 1 to 64 characters no other Tendy goes by. machine is null for your own, or the name of a linked machine it runs on. `garden.about` with \"you\" gives your id, the id of the garden you stand in and your machine. route is null, so it runs on what the garden's settings choose. once is null, or a key of your own for a start that may be asked twice: asked again with the same key and input, it answers the Tendy it started and starts none, and another input takes another key. You are not woken when it finishes: `garden.peers` shows its state and the result it leaves. Speak of a Tendy to the person by its name, as `garden.peers` gives it, never by its id."
 
 export type HomeStart = { readonly machine: string }
 
@@ -279,9 +281,15 @@ export const about = union<Address>({ daemon: {}, tendy: { tendy: TendyId }, mac
 
 export type Silent = "refused" | "kept"
 
-export type Procedure<I, A, S extends Silent> = { readonly input: Decoder<I>; readonly answer: Decoder<A>; readonly addresses: (input: I) => Addressing; readonly silent: S }
+export type ToolOf = { readonly calls: readonly string[]; readonly says: string; readonly onlyReads: boolean }
 
-const procedure = <I, A, S extends Silent>(input: Decoder<I>, answer: Decoder<A>, addresses: (input: I) => Addressing, silent: S): Procedure<I, A, S> => ({ input, answer, addresses, silent })
+export type Procedure<I, A, S extends Silent> = { readonly input: Decoder<I>; readonly answer: Decoder<A>; readonly addresses: (input: I) => Addressing; readonly silent: S; readonly tool: ToolOf | null }
+
+export type ToolProcedure<I, A, S extends Silent, T extends ToolOf> = Procedure<I, A, S> & { readonly input: Schemed<I>; readonly tool: T }
+
+const procedure = <I, A, S extends Silent>(input: Decoder<I>, answer: Decoder<A>, addresses: (input: I) => Addressing, silent: S): Procedure<I, A, S> => ({ input, answer, addresses, silent, tool: null })
+
+const withTool = <I, A, S extends Silent, const T extends ToolOf>(input: Schemed<I>, answer: Decoder<A>, addresses: (input: I) => Addressing, silent: S, tool: T): ToolProcedure<I, A, S, T> => ({ input, answer, addresses, silent, tool })
 
 const unkept = "refused"
 
@@ -387,7 +395,7 @@ export const PROCEDURES = {
   "tendies.restore": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.forget": procedure(tendyOf, answer, itsTendy, unkept),
   "tendies.dropDeletion": procedure(tendyOf, answer, itsTendy, unkept),
-  "tendies.start": procedure(tendyStart, answer, itsMachine, unkept),
+  "tendies.start": withTool(tendyStart, answer, startAddress, unkept, { calls: ["garden.start", "garden.startOnce"], says: START_SAYS, onlyReads: false }),
   "tendies.startHome": procedure(homeStart, answer, itsMachine, unkept),
   "tendies.moveHome": procedure(homeMove, answer, theRoot, unkept),
   "tendies.stopMove": procedure(homeMoveStop, answer, theRoot, unkept),
@@ -467,6 +475,8 @@ export const PROCEDURES = {
 } as const
 
 export type ProcedureName = keyof typeof PROCEDURES
+
+export type ToolProcedureName = { readonly [N in ProcedureName]: (typeof PROCEDURES)[N] extends ToolProcedure<infer _I, Answer, Silent, ToolOf> ? N : never }[ProcedureName]
 
 export type KeptName = { readonly [N in ProcedureName]: (typeof PROCEDURES)[N]["silent"] extends "kept" ? N : never }[ProcedureName]
 

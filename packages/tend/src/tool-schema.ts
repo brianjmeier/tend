@@ -1,4 +1,4 @@
-import { isRecord } from "../../protocol/src/decode"
+import { isRecord, type Json } from "../../protocol/src/decode"
 
 type ScalarType = "string" | "number" | "boolean"
 
@@ -19,6 +19,12 @@ export type SchemaNode =
   | {
     readonly type: "object"
     readonly properties: { readonly [name: string]: SchemaNode }
+    readonly optional?: boolean
+    readonly description?: string
+  }
+  | {
+    readonly type: "schema"
+    readonly schema: Json
     readonly optional?: boolean
     readonly description?: string
   }
@@ -62,6 +68,7 @@ type ScalarOf<Type extends ScalarType> = { string: string; number: number; boole
 type InferNode<Node> = Node extends ScalarType ? ScalarOf<Node>
   : Node extends { readonly type: "array"; readonly items: infer Items } ? readonly InferNode<Items>[]
   : Node extends { readonly type: "object"; readonly properties: infer Properties } ? InferProperties<Properties>
+  : Node extends { readonly type: "schema" } ? Json
   : Node extends { readonly type: ScalarType; readonly enum: readonly (infer Member)[] } ? Member
   : Node extends { readonly type: infer Type extends ScalarType } ? ScalarOf<Type>
   : never
@@ -78,6 +85,7 @@ const NODE_KEYS_BY_TYPE: Readonly<Record<string, readonly string[]>> = {
   boolean: SCALAR_NODE_KEYS,
   array: ["type", "items", "optional", "description"],
   object: ["type", "properties", "optional", "description"],
+  schema: ["type", "schema", "optional", "description"],
 }
 
 const validateScalarEnum = (record: Record<string, unknown>, type: string, path: string): void => {
@@ -96,7 +104,7 @@ const validateNode = (node: unknown, path: string): void => {
   const record = node as Record<string, unknown>
   const type = record.type
   if (typeof type !== "string" || !Object.hasOwn(NODE_KEYS_BY_TYPE, type)) {
-    refuse(`${path} declares type "${String(type)}" — the types are string, number, boolean, array, object.`)
+    refuse(`${path} declares type "${String(type)}" — the types are string, number, boolean, array, object, schema.`)
   }
   const knownKeys = NODE_KEYS_BY_TYPE[type as string]!
   const unknown = Object.keys(record).find((key) => !knownKeys.includes(key))
@@ -106,6 +114,10 @@ const validateNode = (node: unknown, path: string): void => {
   if (type === "array") {
     if (record.items === undefined) refuse(`${path} is an array and needs its items node.`)
     validateNode(record.items, `${path}.items`)
+    return
+  }
+  if (type === "schema") {
+    if (!isRecord(record.schema)) refuse(`${path} is a schema and needs its JSON Schema.`)
     return
   }
   if (type === "object") {
@@ -133,7 +145,7 @@ const normalize = (node: SchemaNode): NormalizedNode => (typeof node === "string
 export const isRequiredNode = (node: SchemaNode): boolean => normalize(node).optional !== true
 
 export type ToolJsonSchema = {
-  readonly type: "object" | "array" | "string" | "number" | "boolean"
+  readonly type: "object" | "array" | "string" | "number" | "boolean" | undefined
   readonly description?: string
   readonly enum?: readonly (string | number)[]
   readonly items?: ToolJsonSchema
@@ -156,6 +168,7 @@ const decodeToolNode = (node: SchemaNode, value: unknown, path: string): unknown
     return decodeArrayItems(value as unknown[], (entry, index) => decodeToolNode(shape.items, entry, `${path}[${index}]`))
   }
   if (shape.type === "object") return decodeToolProperties(shape.properties, value, path)
+  if (shape.type === "schema") return value
   if (typeof value !== shape.type) refuse(`${path} must be a ${shape.type}.`)
   if (shape.enum !== undefined && !shape.enum.includes(value as never)) {
     refuse(`${path} must be one of ${shape.enum.map((member) => JSON.stringify(member)).join(", ")}.`)
@@ -192,6 +205,7 @@ const expandNode = (node: SchemaNode): ToolJsonSchema => {
   const shape = normalize(node)
   if (shape.type === "array") return { type: "array", items: expandNode(shape.items), ...described(shape) }
   if (shape.type === "object") return { ...expandProperties(shape.properties), ...described(shape) }
+  if (shape.type === "schema") return shape.schema as ToolJsonSchema
   return { type: shape.type, ...(shape.enum === undefined ? {} : { enum: [...shape.enum] }), ...described(shape) }
 }
 
@@ -232,6 +246,7 @@ const renderObjectShape = (schema: ToolJsonSchema): string => {
 }
 
 const renderShape = (schema: ToolJsonSchema): string => {
+  if (schema.type === undefined) return JSON.stringify(schema)
   if (schema.enum !== undefined) return schema.enum.map(quotedMember).join("|")
   if (schema.type === "array") return `[${schema.items === undefined ? "unknown" : renderShape(schema.items)}]`
   if (schema.type === "object") return renderObjectShape(schema)
