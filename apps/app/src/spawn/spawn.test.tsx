@@ -438,3 +438,61 @@ describe("the repository the new Tendy works in", () => {
     expect([within(dialog()).getByRole("alert").textContent, within(dialog()).getByRole("alert").dataset.tone]).toEqual(["no procedure tendies.start", "error"])
   })
 })
+
+describe("what a Start that cannot be pressed waits for", () => {
+  const ASKS: Repositories = () => ({ kind: "asks", title: "The repository Home's Tendies work in", words: "Home has none yet. The one you choose is kept for Home.", where: "Home's machine" })
+
+  const told = (dialog: HTMLElement): { readonly disabled: boolean; readonly says: string | null } => {
+    const press = within(dialog).getByRole("button", { name: /^Start/ }) as HTMLButtonElement
+    const described = press.getAttribute("aria-describedby")
+    return { disabled: press.disabled, says: described === null ? null : (document.getElementById(described)?.textContent ?? null) }
+  }
+
+  test("with the Builder role and no repository, the press says it waits for a repository until one is given, and then says nothing", async () => {
+    const { dialog, view } = dialogOn(roles("Builder"), OFFERED_FIRST, { kind: "started" }, ONE_MACHINE, "local", SERVING, ASKS)
+    await typed(dialog(), "Tidy the README")
+    const waiting = told(dialog())
+    expect(within(dialog()).getByText("Start waits for a repository.")).toBeDefined()
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Choose a repository" }))
+    const picker = view.getByRole("dialog", { name: "The repository Home's Tendies work in" })
+    fireEvent.change(within(picker).getByRole("searchbox"), { target: { value: "git@github.com:you/shelf.git" } })
+    await act(async () => fireEvent.click(within(picker).getByRole("button", { name: "Choose git@github.com:you/shelf.git" })))
+    expect([waiting, told(dialog()), within(dialog()).queryByText(/^Start waits/)]).toEqual([
+      { disabled: true, says: "Start waits for a repository." },
+      { disabled: false, says: null },
+      null,
+    ])
+  })
+
+  test("every case that keeps Start from being pressed names what is missing, in the sheet's order", async () => {
+    const opened = await (async () => {
+      const { dialog } = dialogWith(roles("Builder"), { kind: "started" })
+      await act(async () => {})
+      return told(dialog())
+    })()
+    cleanup()
+    const roleless = await (async () => {
+      const { dialog } = dialogOn(roles("Fixer"), null, { kind: "started" }, ONE_MACHINE, "local", SERVING, IN_FOLDERS)
+      await typed(dialog(), "Tidy the README")
+      return told(dialog())
+    })()
+    cleanup()
+    const unserved = await (async () => {
+      const { dialog } = dialogOn(roles("Builder"), OFFERED_FIRST, { kind: "started" }, ONE_MACHINE, "local", () => ({ kind: "read", pickable: UNSERVED }), IN_FOLDERS)
+      await typed(dialog(), "Tidy the README")
+      return told(dialog())
+    })()
+    cleanup()
+    const everything = await (async () => {
+      const { dialog } = dialogOn(roles("Builder"), OFFERED_FIRST, { kind: "started" }, ONE_MACHINE, "local", () => ({ kind: "read", pickable: UNSERVED }), ASKS)
+      await act(async () => {})
+      return told(dialog())
+    })()
+    expect([opened, roleless, unserved, everything]).toEqual([
+      { disabled: true, says: "Start waits for what it is for." },
+      { disabled: true, says: "Start waits for a role." },
+      { disabled: true, says: "Start waits for a program to run on." },
+      { disabled: true, says: "Start waits for a program to run on, a repository and what it is for." },
+    ])
+  })
+})
