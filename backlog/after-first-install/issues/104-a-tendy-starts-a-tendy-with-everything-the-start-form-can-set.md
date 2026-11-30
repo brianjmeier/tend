@@ -5,14 +5,14 @@ Created: 2026-11-30
 Project: upkeep
 Spec: [After the first install](../spec.md)
 
-# A Tendy starts a Tendy with everything the start form can set
+# A thing that can be done is one tool, called by the page and by an agent
 
-**Why**: 30 Nov: "it seems like we have redundancy on the tools then...why do we have a form and a tool to do the same thing but with different parameters. Could we unify?" The start form sends `tendies.start` a role, a parent, a name, a brief, a machine and a route. The tool `garden.start` takes a role, a brief and a place, and the SDK passes nothing for the name and the route and has no machine at all, so a Tendy on one machine cannot start one on another, name it, or say what it runs on. His standing rule: everything the page can do, an agent can do.
+**Why**: 30 Nov, after being told the start form and the tool `garden.start` take different inputs: "the unification should not only be \"they have the same input\" they should be \"they are the same code, the same tool\" no matter if they are called through the ui or through an agent. Tools should be the same, just with a differnt actor. This is a KEY element of tend. Everything that can be done can be given to agents and humans (ui) alike." Today the page asks the daemon through about a hundred procedures and an agent calls toolkit tools; the two are declared apart, so they drift: the form can name a machine, a name and a route for a start, and the tool cannot.
 
-**What**: One input for a start, owned in one place, built by both doors. `garden.start` and `garden.startOnce` take what the form takes; every input is required and each choice Tend can make itself is a word the tool's says explains (this machine, follow the fallbacks, a name of Tend's choosing). `garden.about` with "you" lists the machines a start can name. A machine Tend does not link is refused with the closest names, as the form's is. The form looks and behaves as it does.
+**What**: One declaration per thing that can be done: its input, its answer, what it says of itself, whether it only reads, whom it addresses. The page and an agent both call that declaration; the caller is carried as the actor, and only what must differ by actor does (Safety, a role's fences, what "here" and "me" mean). Which role holds which tool stays his choice. The first slice is starting a Tendy: `tendies.start`, `garden.start` and `garden.startOnce` become one tool. The rest follows the map in `one-tool-MAP.md`, slice by slice, after he has seen its size.
 
-**How it is proved**: Through the toolkit's own interface: a start naming another linked machine reaches that machine with the same input the form sends for the same choices; a start with every "Tend's own" word does what the three-input tool did; an unknown machine is refused with the names it could have meant; `startOnce` asked twice with one key and the same full input answers the first Tendy. Not proved by tests: that the cheapest model fills the longer input right; that is a trial of its own.
+**How it is proved**: For each slice, one test through the page's call and one through an agent's call reach the same code and differ only by actor; the start form looks and behaves as it does; a start by a Tendy naming another linked machine reaches it. Not proved by tests: that the cheapest model uses a longer tool list well; that is a trial of its own.
 
-**Ref**: FD-R234.
+**Ref**: FD-R234, FD-R235.
 
 ## Comments
