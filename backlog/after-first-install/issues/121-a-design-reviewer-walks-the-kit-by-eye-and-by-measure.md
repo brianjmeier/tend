@@ -1,0 +1,18 @@
+ID: AFTER-121
+Status: doing
+Type: bug
+Created: 2026-11-30
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# A design reviewer walks the kit, by eye and by measure
+
+**Why**: 30 Nov, with a shot of the part Regions on the kit page drawn one letter wide: "there should be another design reviewer agent that should check the kit with computer use / playwright...there are some cases where we are falling short...veryshort". Lanes had a builder and a code reviewer; nobody looked at what was drawn.
+
+**What**: Every part on the kit page is looked at headless, dark and light, in a wide window, in the narrowest pane Tend makes and on a phone. A script flags what can be measured: words broken inside, text boxes that overlap, overflow, cut text, presses under 40 px on touch, low contrast, a sample that draws nothing. Every shot is also judged by eye against the UI rulings. Each finding says whether the part or its sample on the kit page is wrong. Then each cause is fixed, the part Regions first. The script stays as a check; a lane that changes what a person sees gets this reviewer before it lands.
+
+**How it is proved**: The script flags Regions as it stands on main and nothing after the fix; the report's table shows every part in every setting.
+
+**Ref**: FD-R258. `apps/app/kit-dev/`, `apps/app/src/kit-page/kit-page.tsx`, `packages/kit/src/parts/regions/regions.ts`.
+
+## Comments
