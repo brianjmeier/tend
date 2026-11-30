@@ -18,6 +18,7 @@ import { partKey } from "../runtime/stores"
 import { openWriter, type Writer } from "../state/index"
 import { startedBoard } from "../../../../packages/tend/src/starts"
 import { boardKey, boards, boardsShown, catalogueOf, forgetSavedTemplates, heldShown, shownBoard, type Boards, type Place } from "./index"
+import { forgotten } from "../draws/index"
 import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
 const DIR = "/home/someone/tend/state"
@@ -72,6 +73,7 @@ const opened = async (fake: FakeWorld, places: Map<TendyId, Place>, root: { read
       touched: () => {
         touched += 1
       },
+      forget: forgotten,
     }),
     board: (tendy) => {
       const placed = places.get(tendy)

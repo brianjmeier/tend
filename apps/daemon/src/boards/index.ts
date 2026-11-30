@@ -52,6 +52,7 @@ export type BoardsOptions = {
   readonly place: (tendy: TendyId) => Place
   readonly catalogue: () => Catalogue
   readonly touched: () => void
+  readonly forget: (doc: Doc, tendy: TendyId, before: GardenBoard, after: GardenBoard) => ReadonlyMap<PartKey, Json>
 }
 
 export type Boards = {
@@ -130,7 +131,7 @@ type Target = { readonly kind: "target"; readonly tendy: TendyId; readonly name:
 const NO_BOARD = "a board is Home's or a Tendy's."
 
 
-export const boards = ({ writer, world, root, place, catalogue, touched }: BoardsOptions): Boards => {
+export const boards = ({ writer, world, root, place, catalogue, touched, forget }: BoardsOptions): Boards => {
   const targetOf = (board: Subject): Target => {
     if (board.kind === "settings") return { kind: "refused", why: `The settings page has no board to change: ${NO_BOARD}` }
     if (board.kind === "archive") return { kind: "refused", why: `The archive has no board to change: ${NO_BOARD}` }
@@ -167,7 +168,7 @@ export const boards = ({ writer, world, root, place, catalogue, touched }: Board
         const started = JSON.stringify(changed.board) === JSON.stringify(target.starter)
         outcome.wrote = started ? held.kind === "kept" : JSON.stringify(changed.board) !== JSON.stringify(before)
         if (!outcome.wrote) return new Map()
-        return new Map([[key, started ? null : (changed.board as unknown as Json)]])
+        return new Map([[key, started ? null : (changed.board as unknown as Json)], ...forget(doc, target.tendy, before, changed.board)])
       })
     } catch (error) {
       return [`${target.name}'s board could not be written: ${thrownWords(error)}`]

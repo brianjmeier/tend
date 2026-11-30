@@ -5,7 +5,7 @@ import { drawnAnswer, pagedAnswer } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { boardKey, boards, type Place } from "../boards/index"
 import { openWriter, type Writer } from "../state/index"
-import { drawsKey, draws, PAGE_CHARS, TENDY_BYTES, VIEW_CHARS, type Draws, type PageHeld } from "./index"
+import { drawsKey, draws, forgotten, PAGE_CHARS, TENDY_BYTES, VIEW_CHARS, type Draws, type PageHeld } from "./index"
 import { sourcesOnly, startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
 const DIR = "/home/someone/tend/state"
@@ -340,7 +340,7 @@ describe("only a region left to its Tendy is filled", () => {
 
   test("Keep leaves the card the Tendy proposed as it was drawn, page and all; Drop leaves nothing of what it drew there, and the card proposed again comes back empty", async () => {
     const bench = await opened()
-    const layouts = boards({ writer: bench.writer, world: bench.fake.world, root: () => HOME, place: (tendy) => bench.places.get(tendy) ?? { kind: "unknown" }, catalogue: () => sourcesOnly(CORE_SOURCES), touched: () => {} })
+    const layouts = boards({ writer: bench.writer, world: bench.fake.world, root: () => HOME, place: (tendy) => bench.places.get(tendy) ?? { kind: "unknown" }, catalogue: () => sourcesOnly(CORE_SOURCES), touched: () => {}, forget: forgotten })
     const PANTRY = RegionId.spelled("pantry")
     const ATTIC = RegionId.spelled("attic")
     const adding = (id: string, row: number): GardenBoard["proposals"][number] => ({ id, by: { kind: "tendy", tendy: FERN }, at: START, edit: { kind: "add", region: region(id, row, "garden.canvas") } })

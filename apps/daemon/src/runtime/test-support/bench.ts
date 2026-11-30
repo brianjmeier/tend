@@ -29,7 +29,7 @@ import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks } from "../../gate/aske
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } from "../../boards/index"
 import { startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
-import { draws } from "../../draws/index"
+import { draws, forgotten } from "../../draws/index"
 import { listeners } from "../../listeners/index"
 import { mail } from "../../mail/index"
 import { ANYTHING, itemsOf, LadderName, models, REST, type Ladder } from "../../models/index"
@@ -258,7 +258,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
-  const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => catalogueOf(registry, toolkitsInUse(registry, held, roster.roster().entries)), touched: changes.touch })
+  const layouts = boards({ writer, world, root: roster.root, place: (tendy) => roster.boardPlace(tendy), catalogue: () => catalogueOf(registry, toolkitsInUse(registry, held, roster.roster().entries)), touched: changes.touch, forget: forgotten })
   const listingOf = boardShownOn(() => registry, (garden, sources) => looking.readings(garden, sources))
   const drawing = draws({ writer, clock: world.clock, place: (tendy) => roster.boardPlace(tendy), live: () => roster.roster().entries.map((entry) => entry.id), touched: changes.touch, report, shownOn: listingOf })
   const commenting = comments({ world, writer, place: (tendy) => roster.boardPlace(tendy), pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => asks.kept(ask), mail: send, touched: changes.touch, report })

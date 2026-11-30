@@ -86,6 +86,14 @@ const written = (part: Part, page: PageId, body: PageBody): Part => {
   return { revision, draws: part.draws, pages: kept === undefined ? [...part.pages, next] : part.pages.map((one) => (one.page === page ? next : one)) }
 }
 
+export const forgotten = (doc: Doc, tendy: TendyId, before: GardenBoard, after: GardenBoard): ReadonlyMap<PartKey, Json> => {
+  const held = heldAt(doc, tendy)
+  const shown = shownRegions(after).map((one) => one.id)
+  const gone = fillable(before, tendy).filter((region) => !before.template.regions.some((one) => one.id === region) && !shown.includes(region))
+  if (held.kind === "unread" || !held.part.draws.some((one) => gone.includes(one.region))) return new Map()
+  return new Map([[drawsKey(tendy), pruned(tendy, { ...held.part, draws: held.part.draws.filter((one) => !gone.includes(one.region)) }) as unknown as Json]])
+}
+
 const unreadWords = (name: string): string => `${name}'s board keeps what it drew in a shape this version cannot read, so it is left as it is`
 
 export const draws = ({ writer, clock, place, live, touched, report, shownOn }: DrawsOptions): Draws => {

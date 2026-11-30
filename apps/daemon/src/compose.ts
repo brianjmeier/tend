@@ -21,7 +21,7 @@ import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, forgetSavedTe
 import { comments } from "./comments/index"
 import type { Diagnostics, LogGroup, Stamp } from "./diagnostics/index"
 import { isStartPhase, reportedGroupsOf, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
-import { draws } from "./draws/index"
+import { draws, forgotten } from "./draws/index"
 import { KIT_DESCRIBER } from "../../../packages/kit/src/index"
 import { descriptions } from "./descriptions/index"
 import { isolate, type IsolateCommand } from "./isolate/index"
@@ -468,7 +468,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return entry !== null && automationsOf(settings.read(garden, AUTOMATIONS)) === "on" ? { kind: "looks" } : { kind: "stopped", garden }
   }
   const automationsFor = (tendy: TendyId): Automations => (lookingFor(tendy).kind === "looks" ? "on" : "off")
-  const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch })
+  const layouts = boards({ writer, world, root: roster.root, place: placeOf, catalogue: () => catalogueOf(registry(), toolkitsInUse(registry(), held, roster.roster().entries)), touched: changes.touch, forget: forgotten })
   const commenting = comments({ world, writer, place: placeOf, pages: () => drawing.pages(), regionName: drawing.regionName, regions: drawing.regions, asked: (ask) => (asking === null ? null : asking.kept(ask)), mail: (from, to, body, key, about) => letters.send(from, to, body, key, about), touched: changes.touch, report })
   const lookup = rosterLookup(showing.roster, (ref) => roster.ended(ref) || farListings.endedNamed(ref), changes, report)
   const letters = mail({

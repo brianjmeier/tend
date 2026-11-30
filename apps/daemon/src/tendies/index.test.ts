@@ -28,6 +28,7 @@ import { nameOf, PLANT_NAMES } from "./names"
 import { CallName, ListenerId, PartName, ToolkitId } from "../../../../packages/tend/src/ids"
 import { defineToolkit } from "../../../../packages/tend/src/toolkit"
 import { handedKey, missedKey } from "./handed"
+import { forgotten } from "../draws/index"
 import { helperStartWords } from "../../../../packages/tend/src/helpers"
 import { installUnder } from "../../../../packages/world/src/install"
 import { sourcesOnly, startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
@@ -493,7 +494,7 @@ describe("the roster", () => {
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, starts })
     const running = await builderUnder(b, b.roster.root()!)
     const locked = await builderUnder(b, b.roster.root()!)
-    const laid = boards({ writer: b.writer, world: b.fake.world, root: b.roster.root, place: (tendy) => b.roster.boardPlace(tendy), catalogue: () => sourcesOnly(CORE_SOURCES), touched: () => {} })
+    const laid = boards({ writer: b.writer, world: b.fake.world, root: b.roster.root, place: (tendy) => b.roster.boardPlace(tendy), catalogue: () => sourcesOnly(CORE_SOURCES), touched: () => {}, forget: forgotten })
     const dropped = await laid.propose({ kind: "tendy", tendy: locked }, { kind: "remove", region: "canvas" }, PERSON)
     expect([dropped.kind, await laid.lock({ kind: "tendy", tendy: locked })]).toEqual(["proposed", { kind: "changed" }])
     const shown = (tendy: TendyId) => b.roster.data().tendies.find((one) => one.id === tendy)!.board
@@ -519,7 +520,7 @@ describe("the roster", () => {
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, get registry() {
       return live.registry
     } })
-    const laid = boards({ writer: b.writer, world: b.fake.world, root: b.roster.root, place: (tendy) => b.roster.boardPlace(tendy), catalogue: () => catalogueOf(live.registry, []), touched: () => {} })
+    const laid = boards({ writer: b.writer, world: b.fake.world, root: b.roster.root, place: (tendy) => b.roster.boardPlace(tendy), catalogue: () => catalogueOf(live.registry, []), touched: () => {}, forget: forgotten })
     const shelved = [await builderUnder(b, b.roster.root()!), await builderUnder(b, b.roster.root()!)]
     const shows: Region = { id: "shelf", title: "Shelf", area: { column: 1, row: 9, columns: 12, rows: 1 }, component: ComponentId.spelled("shelf.desk") }
     for (const tendy of shelved) {
