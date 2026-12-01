@@ -31,6 +31,7 @@ describe("Safety where Home's value cannot be heard", () => {
       hosts: (at) => at === HERE,
       far: () => null,
       touched: () => {},
+      report: () => {},
       chosenElsewhere: new Map(),
     })
     if (opening.kind !== "opened") throw new Error(opening.why)

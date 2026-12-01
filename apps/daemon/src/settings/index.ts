@@ -48,6 +48,7 @@ export type SettingsOptions = {
   readonly hosts: (garden: TendyId) => boolean
   readonly far: (garden: TendyId) => readonly GardenValue[] | null
   readonly touched: () => void
+  readonly report: (what: string, error: unknown) => void
 }
 
 export type Settings = {

@@ -108,11 +108,11 @@ const opened = async (options: SettingsOptions): Promise<Settings> => {
   return opening.settings
 }
 
-type Across = Pick<SettingsOptions, "hosts" | "far" | "touched" | "chosenElsewhere">
+type Across = Pick<SettingsOptions, "hosts" | "far" | "touched" | "chosenElsewhere" | "report">
 
 const NOTHING_ELSEWHERE: ReadonlyMap<SettingId, string> = new Map()
 
-const ALL_HERE: Across = { hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE }
+const ALL_HERE: Across = { hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} }
 
 const settingsWith = (writer: Writer, secrets: SecretStore, declarations: () => Declarations, across: Across): Promise<Settings> =>
   opened({
@@ -525,6 +525,7 @@ describe("a garden hosted on another machine", () => {
       touched: () => {
         touches += 1
       },
+      report: () => {},
     })
     return { writer, settings, touches: () => touches }
   }
@@ -592,7 +593,7 @@ describe("on a daemon that hosts no root", () => {
   const rootlessBench = async (heard: TendyId | null, listed: ReadonlyMap<TendyId, readonly GardenValue[]>) => {
     const writer = await writerOn(fakeWorld(FAKE_START))
     const secrets = fakeSecretStore()
-    const settings = await opened({ writer, declarations: fixture, above: () => [], root: () => heard, secrets, thisMachine: [DEFAULTS], gardenAlone: [SAFETY], hosts: (at) => at === MINE, far: (at) => listed.get(at) ?? null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE })
+    const settings = await opened({ writer, declarations: fixture, above: () => [], root: () => heard, secrets, thisMachine: [DEFAULTS], gardenAlone: [SAFETY], hosts: (at) => at === MINE, far: (at) => listed.get(at) ?? null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
     return { writer, settings }
   }
 
@@ -852,6 +853,7 @@ describe("a list grows down the gardens", () => {
       far: (one) => listed.get(one) ?? null,
       chosenElsewhere: NOTHING_ELSEWHERE,
       touched: () => {},
+      report: () => {},
     })
     await settings.write(garden(LOCAL), NOTES, [], [note("local")])
     const expected = [{ value: note("local"), from: at(LOCAL) }, ...farItems]
@@ -1225,7 +1227,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
     const RULES = id("safety-rules.rules")
     const kept = { bash: { denyAbsolute: ["shred *"], allow: ["ls"] } }
     const listed = new Map<TendyId, readonly GardenValue[]>([[ROOT, [{ id: RULES, value: kept, from: at(ROOT), items: null }]]])
-    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => [], root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: (one) => one === MINE, far: (one) => listed.get(one) ?? null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE })
+    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => [], root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: (one) => one === MINE, far: (one) => listed.get(one) ?? null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
     const row = (tier: string, pattern: string): Json => ({ kind: "command", tier, pattern })
     const alone = settings.items(MINE, RULES)
     await settings.write(garden(MINE), RULES, [], [row("allow", "make")])
@@ -1243,7 +1245,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
     const rows = [{ kind: "command", tier: "allow", pattern: "ls" }]
     const savedOver = async (chosenAbove: readonly TendyId[], above: readonly TendyId[], garden: TendyId): Promise<Answer> => {
       const writer = await writerOn(fakeWorld(FAKE_START))
-      const settings = await opened({ writer, declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => above, root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE })
+      const settings = await opened({ writer, declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => above, root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
       for (const one of chosenAbove) await settings.write(one === ROOT ? { kind: "home" } : { kind: "garden", garden: one }, RULES, [], [{ kind: "command", tier: "allow", pattern: "git *" }])
       await writer.commit(() => new Map([[partKey(["settings", "gardens", garden]), { [RULES]: { bash: { allow: ["ls"] } } }]]))
       return settings.write({ kind: "garden", garden }, RULES, [], rows)
@@ -1258,7 +1260,7 @@ describe("Safety's rules listed by a Home on main's code", () => {
 
   test("the items of a setting nothing declares are refused as its value is, not answered as none", async () => {
     const ROOT = TendyId.spelled("t-root-on-main")
-    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => [], root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE })
+    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => [], root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
     expect(() => settings.items(ROOT, id("safety-rules.nothing"))).toThrow("nothing declares the setting safety-rules.nothing")
   })
 })
