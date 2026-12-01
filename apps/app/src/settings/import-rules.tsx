@@ -92,7 +92,7 @@ function WideAllows({ rows }: { readonly rows: readonly Row[] }) {
       {rows.length > shown.length ? (
         <div>
           <Press kind="ghost" icon="chevron_d" onClick={() => setOpen(true)}>
-            {`Show ${rows.length - shown.length} more that allow every call`}
+            {`Show ${rows.length - shown.length} more`}
           </Press>
         </div>
       ) : null}
