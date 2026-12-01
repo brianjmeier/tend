@@ -50,6 +50,7 @@ export const PING_WAIT_MS = 15_000
 export const PING_LIMIT_MS = PING_AFTER_MS + PING_WAIT_MS
 export const REDIAL_MS: readonly number[] = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
 export const AWAY_AFTER_MS = 10 * 60_000
+export const SIGNED_OUT_REDIAL_MS = 30_000
 export const BULK_AT = 256 * 1024
 export const PROVE_WAIT_MS = 10_000
 export const PROOF_LINE_MAX = 256
@@ -379,6 +380,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
       retryAt = null
       become({ kind: "signed-out", since: stampOf(lostSince), why, cause, cure: signedOut })
       faultAll(why, null)
+      arm(now + SIGNED_OUT_REDIAL_MS, redialNow)
       return
     }
     const next = now + redialAfter(tries)
@@ -519,7 +521,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     if (life.aborted || wire !== null || dialing) return
     dialing = true
     disarm()
-    if (current.kind !== "dialing") become({ kind: "dialing", since: stampOf(clock.now()) })
+    if (current.kind !== "dialing" && current.kind !== "signed-out") become({ kind: "dialing", since: stampOf(clock.now()) })
     const opened = await pipe.open(machine, "control", life).catch(() => null)
     dialing = false
     if (opened === null || life.aborted) {
