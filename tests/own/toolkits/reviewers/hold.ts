@@ -24,8 +24,9 @@ export const heldCard = (pull: Pulled, held: Hold & { readonly words: string }):
   kind: "card",
   items: [
     { kind: "heading", text: "Approval held for you", level: 3 },
+    { kind: "heading", text: pull.title, level: 4 },
     { kind: "row", items: held.reasons.map((reason) => ({ kind: "word", words: reasonWords(reason), tone: "amber" })) },
-    { kind: "prose", markdown: `[${pull.title}](${pull.link}), reviewed at ${short(held.head)}.` },
+    { kind: "prose", markdown: `Reviewed at ${short(held.head)}.` },
     ...(held.spots.length === 0 ? [] : [{ kind: "heading", text: "Weak spots", level: 4 } as const, { kind: "prose", markdown: spotsOf(held.spots) } as const]),
     { kind: "heading", text: "The approval", level: 4 },
     { kind: "prose", markdown: held.words },
@@ -38,13 +39,13 @@ export type Settled = "approved" | "changes asked" | "moved"
 
 const SETTLED_HEADINGS: Readonly<Record<Settled, string>> = { approved: "Approved", "changes asked": "Changes asked", moved: "The held approval is out of date" }
 
-const settledWords = (pull: Pulled, what: Settled, head: string): string =>
-  what === "moved" ? `[${pull.title}](${pull.link}) has a new head since ${short(head)}, and its Reviewer reads it again.` : `Posted on [${pull.title}](${pull.link}) at ${short(head)}.`
+const settledWords = (what: Settled, head: string): string => (what === "moved" ? `It has a new head since ${short(head)}, and its Reviewer reads it again.` : `Posted at ${short(head)}.`)
 
 export const settledCard = (pull: Pulled, what: Settled, head: string): View => ({
   kind: "card",
   items: [
     { kind: "heading", text: SETTLED_HEADINGS[what], level: 3 },
-    { kind: "prose", markdown: settledWords(pull, what, head) },
+    { kind: "heading", text: pull.title, level: 4 },
+    { kind: "prose", markdown: settledWords(what, head) },
   ],
 })
