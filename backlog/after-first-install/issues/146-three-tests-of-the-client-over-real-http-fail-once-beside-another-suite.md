@@ -1,5 +1,5 @@
 ID: AFTER-146
-Status: doing
+Status: done
 Type: bug
 Created: 2026-11-30
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 2026-12-01: the stand-in daemons of real.test.ts bound every address, so another server bound to 127.0.0.1 on the same port answered the client in their place (a 401, words that are not JSON); they now bind 127.0.0.1, which refuses any later server on that port, and a test holds that.
 2026-12-01: second round: the five other test files without a hostname serve on unix sockets, and every TCP stand-in and production server already binds loopback; the real client's "daemon that is not there" scenes now dial port 0, which no server can listen on, instead of a port just freed.
+2026-12-01: on main (FD-R305), after the whole suite on the joined head. The program that took the port in the one failing run was never identified.
