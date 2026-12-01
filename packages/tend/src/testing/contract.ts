@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { drawnAnswer } from "../answers"
+import { keptText } from "../describe"
 
 import {
   CallName,
@@ -997,6 +998,15 @@ export const tendies = (make: MakeBench): void => {
       expect(await lead.startOnce("week", "planner", "Plan the week.", "inside", null)).toEqual(first)
       expect(lead.roster().entries).toHaveLength(started)
       expect(kindOf(await lead.startOnce("week", "planner", "Plan the month.", "inside", null))).toBe("invalid")
+    })
+
+    test("a start made again under its key with another name is refused like another brief, and starts none", async () => {
+      const lead = await wearOn(bench(), "planner")
+      const first = await lead.startOnce("week", "planner", "Plan the week.", "inside", "Week plan")
+      const started = lead.roster().entries.length
+      const renamed = await lead.startOnce("week", "planner", "Plan the week.", "inside", "Month plan")
+      const unnamed = await lead.startOnce("week", "planner", "Plan the week.", "inside", null)
+      expect([await lead.startOnce("week", "planner", "Plan the week.", "inside", "Week plan"), kindOf(renamed), kindOf(unnamed), lead.roster().entries.length]).toEqual([first, "invalid", "invalid", started])
     })
 
     test("a start given a name goes by it, one given null goes by a word of Tend's, and one with a name another Tendy goes by or with none said is refused and starts none", async () => {
@@ -3855,6 +3865,19 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       const own = 'root = Stack("stack", [Text("Mine")])'
       expect([kindOf(elsewhere), await second.call("board.describe", { statements: own }), await b.described(one), await b.described(other)]).toEqual(["invalid", doneAll({ statements: ["root"], dropped: droppedFor(["root"]) }), kept(GARDEN), kept(own)])
       expect([kindOf(await b.press("board.describe", { statements: own })), await b.described(one)]).toEqual(["denied", kept(GARDEN)])
+    })
+
+    test("two notes sent at once both stand on the board, each listed once, and a note taken off leaves the other", async () => {
+      const b = await make([board], [plain("noter", ["board.note", "board.unnote", "board.description"])])
+      const noter = await b.wear("noter")
+      const own = tendyOf(noter)
+      const text = async (): Promise<string> => keptText(await b.described(own))
+      const sent = await Promise.all([noter.call("board.note", { name: "plan", title: "The plan", markdown: "1. Mossfield" }), noter.call("board.note", { name: "project-order", title: "The order", markdown: "1. Bramblegate" })])
+      const both = await text()
+      const off = await noter.call("board.unnote", { name: "plan" })
+      const left = await text()
+      expect([sent.map((one) => one.kind), both.includes("plan = Card("), both.includes("projectOrder = Card("), both.split(/[[,] *plan *[,\]]/).length, both.split(/[[,] *projectOrder *[,\]]/).length]).toEqual([["done", "done"], true, true, 2, 2])
+      expect([off.kind, left.includes("plan = Card("), /[[,] *plan *[,\]]/.test(left), left.includes("projectOrder = Card(")]).toEqual(["done", false, false, true])
     })
 
     test("a description is kept across a restart", async () => {

@@ -23,6 +23,19 @@ describe("the rules a Tendy's name keeps, wherever it comes from", () => {
     ])
   })
 
+  test("a name keeps no control or direction characters", () => {
+    expect([tidiedName("Moss\u202efield\u0000"), tidiedName("Moss\u200bfield "), tidiedName(" Frost\ttable ")]).toEqual(["Mossfield", "Mossfield", "Frost table"])
+  })
+
+  test("Tend, Safety and Home, in any case, are refused as names: they are Tend's own words; a name holding one among others passes", () => {
+    expect([nameRefusal("Tend", "willow", null), nameRefusal("safety", "willow", null), nameRefusal("HOME", "willow", null), nameRefusal("Home shelf", "willow", null)]).toEqual([
+      "Tend is a word Tend keeps for its own, not a name: type the name willow should go by.",
+      "safety is a word Tend keeps for its own, not a name: type the name willow should go by.",
+      "HOME is a word Tend keeps for its own, not a name: type the name willow should go by.",
+      null,
+    ])
+  })
+
   test("Tendy, in any case, is refused as a name: it is the word for what every Tendy is", () => {
     expect([nameRefusal("Tendy", "willow", null), nameRefusal("tENDY", "willow", null), nameRefusal("Tendy Rose", "willow", null)]).toEqual([
       "Tendy is the word for what every Tendy is, not a name: type the name willow should go by.",

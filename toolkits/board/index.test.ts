@@ -674,7 +674,7 @@ contract.describing(describingFake, board, KIT_VERSION)
 
 describe("board.note", () => {
   const noting = () => {
-    const g = gardenDescribedBy({ toolkits: [board, databases, refusedListed], roles: [roleOn("noter", ["board.note"], "board.garden")] }, KIT_DESCRIBER)
+    const g = gardenDescribedBy({ toolkits: [board, databases, refusedListed], roles: [roleOn("noter", ["board.note", "board.unnote"], "board.garden")] }, KIT_DESCRIBER)
     const noter = g.wear("noter")
     const tendy = tendyOf(noter.caller.who)
     const text = (): string => {
@@ -707,8 +707,45 @@ describe("board.note", () => {
     const taken = await noter.call("board.note", { ...PLAN, name: "page" })
     expect([kindOf(spaced), kindOf(taken), text()]).toEqual(["invalid", "invalid", before])
     expect([spaced.kind === "refused" && spaced.refusal.why, taken.kind === "refused" && taken.refusal.why]).toEqual([
-      'the name "frost plan" is not a note\'s name: name a note with small letters and digits, its words joined by -, as plan or project-order',
+      'the name "frost plan" is not a note\'s name: name a note with small letters and digits, its words joined by - and each begun with a letter, as plan or project-order',
       'the name "page" already names a part of your board that is not a note: name the note with another word',
     ])
+  })
+
+  test("refuses a - before a digit, so two names never become one card, and the board keeps what it showed", async () => {
+    const { noter, text } = noting()
+    await noter.call("board.note", { ...PLAN, name: "ab1" })
+    const before = text()
+    const dashed = await noter.call("board.note", { ...PLAN, name: "ab-1", title: "Another" })
+    expect([kindOf(dashed), dashed.kind === "refused" && dashed.refusal.why, text()]).toEqual(["invalid", 'the name "ab-1" is not a note\'s name: name a note with small letters and digits, its words joined by - and each begun with a letter, as plan or project-order', before] as never)
+  })
+
+  test("keeps no control or direction characters in a note's title", async () => {
+    const { noter, text } = noting()
+    await noter.call("board.note", { ...PLAN, title: "Order\u202e of\u0000 the\u200b projects" })
+    expect(text().includes('plan = Card([Title("Order of the projects"), ')).toBe(true)
+  })
+
+  test("board.unnote takes a note off, its card and its place, and the board shows what it showed before the note; a name that is no note of the board is refused with the notes it holds", async () => {
+    const { g, noter, tendy, text } = noting()
+    const none = await noter.call("board.unnote", { name: "plan" })
+    const before = text()
+    await noter.call("board.note", PLAN)
+    await noter.call("board.note", { ...PLAN, name: "project-order" })
+    const unknown = await noter.call("board.unnote", { name: "frost" })
+    const page = await noter.call("board.unnote", { name: "page" })
+    const off = await noter.call("board.unnote", { name: "project-order" })
+    const last = await noter.call("board.unnote", { name: "plan" })
+    expect([none, unknown, page].map((one) => [kindOf(one), one.kind === "refused" && one.refusal.why])).toEqual([
+      ["invalid", 'your board holds no note, so "plan" is not taken off'],
+      ["invalid", '"frost" is not a note of your board: its notes are plan, project-order'],
+      ["invalid", '"page" is not a note of your board: its notes are plan, project-order'],
+    ] as never)
+    expect([off.kind, last.kind, text(), g.board(tendy).proposals]).toEqual(["done", "done", before, []] as never)
+  })
+
+  test("their words: board.unnote is for a note whose work is done, and board.note names it", () => {
+    const says = (name: string): string => Object.entries(board.tools).find(([tool]) => tool === name)?.[1].says ?? ""
+    expect([says("unnote").includes("when the work it was for is done"), says("note").includes("board.unnote")]).toEqual([true, true])
   })
 })
