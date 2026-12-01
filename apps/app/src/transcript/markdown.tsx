@@ -153,7 +153,7 @@ const blockOf = (block: MarkdownBlock, key: string, links: Links, drawnIn: Drawn
     case "table":
       return (
         <div className="my-2 w-full min-w-0 max-w-full overflow-x-auto rounded-card border border-line" key={key}>
-          <table className="w-max min-w-full border-collapse text-meta leading-[1.45]">
+          <table className="w-full border-collapse text-meta leading-[1.45]">
             <thead>
               <tr>
                 {(block.rows[0] ?? []).map((cell, cellIndex) => (
