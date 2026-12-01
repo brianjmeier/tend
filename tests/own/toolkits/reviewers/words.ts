@@ -87,3 +87,7 @@ export const failingWhy = (checks: readonly string[], head: string): string => {
 }
 
 export const ASKED_AGAIN_LETTER = "The author of the pull request you review asked for another review at the same head. Read it again with `review.work`, and post your review of it with `review.post`."
+
+export const POST_ASKS = { question: "Post this approval?", says: "It is posted on GitHub under your name, at the commit that was read." }
+
+export const ASK_INSTEAD = "To ask for changes instead, tell this Reviewer what must change. It posts the request."

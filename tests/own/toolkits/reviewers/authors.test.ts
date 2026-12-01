@@ -9,7 +9,7 @@ import { briefOf, CLOSER_LOOK, heldLine, notAnAuthor, ONLY_HERE } from "./index"
 
 const BASIL = { __typename: "User", login: "basil" }
 
-type Row = { readonly id: string; readonly group: string | null; readonly press: { readonly label: string; readonly tool: string; readonly input: Json } | null; readonly asks: Json }
+type Row = { readonly id: string; readonly title: string; readonly end: string; readonly group: string | null; readonly press: { readonly label: string; readonly tool: string; readonly input: Json } | null; readonly asks: Json }
 
 const rowsOf = (g: ReturnType<typeof plantedOn>["g"], garden: string): readonly Row[] => {
   const read = g.reading(garden as never, "reviewers.authors", {})
@@ -31,10 +31,17 @@ const pressRow = (g: ReturnType<typeof plantedOn>["g"], lead: string, label: str
 }
 
 describe("the list of authors who get the closer look", () => {
+  test("an author's login is the row's plain title, and how many pull requests are open ends it", async () => {
+    const { g, lead } = await seen()
+    await g.advance(LOOKED)
+    const row = rowsOf(g, lead)[0]
+    expect([row?.id, row?.title, row?.end]).toEqual(["", "basil", "1 pull request open now"])
+  })
+
   test("lists the authors this garden has seen, none on the list, each with a press that asks first; a bot is not among them", async () => {
     const { g, lead } = await seen()
     await g.advance(LOOKED)
-    expect(rowsOf(g, lead).map((row) => [row.id, row.group, row.press?.label, row.asks !== null])).toEqual([
+    expect(rowsOf(g, lead).map((row) => [row.title, row.group, row.press?.label, row.asks !== null])).toEqual([
       ["basil", "Others here", "Add basil", true],
       ["kim-okafor", "Others here", "Add kim-okafor", true],
     ])
@@ -45,10 +52,10 @@ describe("the list of authors who get the closer look", () => {
     await g.advance(LOOKED)
     const added = await pressRow(g, lead, "Add basil")
     await g.advance(LOOKED)
-    const on = rowsOf(g, lead).map((row) => [row.id, row.group, row.press?.label])
+    const on = rowsOf(g, lead).map((row) => [row.title, row.group, row.press?.label])
     const taken = await pressRow(g, lead, "Take basil off")
     await g.advance(LOOKED)
-    expect([added.kind, on, taken.kind, rowsOf(g, lead).map((row) => [row.id, row.group])]).toEqual([
+    expect([added.kind, on, taken.kind, rowsOf(g, lead).map((row) => [row.title, row.group])]).toEqual([
       "done",
       [
         ["basil", "On your list", "Take basil off"],
@@ -67,7 +74,7 @@ describe("the list of authors who get the closer look", () => {
     await lead.call("reviewers.addAuthor", { author: "Basil" })
     await lead.call("reviewers.addAuthor", { author: "basil" })
     await g.advance(LOOKED)
-    const on = rowsOf(g, id).filter((row) => row.group === "On your list").map((row) => row.id)
+    const on = rowsOf(g, id).filter((row) => row.group === "On your list").map((row) => row.title)
     await lead.call("reviewers.removeAuthor", { author: "basil" })
     await g.advance(LOOKED)
     expect([on, rowsOf(g, id).filter((row) => row.group === "On your list")]).toEqual([["basil"], []] as never)
