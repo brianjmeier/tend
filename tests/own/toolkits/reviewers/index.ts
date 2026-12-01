@@ -175,9 +175,11 @@ const claiming = async (tend: Tend, key: string, at: At, mayPost: (now: Kept) =>
   return written.kind === "written" ? result.answer : refused("unreachable", UNKEPT)
 }
 
+const isAt = (one: At | null, head: string, round: number): boolean => one !== null && one.head === head && one.round === round
+
 const claimRefusal = (was: Kept, at: At): Answer | null => {
-  if (was.posting !== null && was.posting.head === at.head && was.posting.round === at.round) return refused("invalid", BEING_POSTED)
-  if (was.posted !== null && was.posted.head === at.head && was.posted.round === at.round) return refused("invalid", ALREADY_POSTED)
+  if (isAt(was.posting, at.head, at.round)) return refused("invalid", BEING_POSTED)
+  if (isAt(was.posted, at.head, at.round)) return refused("invalid", ALREADY_POSTED)
   return null
 }
 
@@ -251,8 +253,8 @@ const waiting = async (tend: Tend, key: string, was: Kept, why: string): Promise
 const reviewed = async (tend: Tend, key: string, was: Kept, at: Round): Promise<Answer> => {
   const review = was.review
   const living = review !== null && alive(tend, review.tendy)
-  if (living && review.waits !== null && review.head === at.head && review.round === at.round) return cleared(tend, key, review)
-  if (review !== null && review.head === at.head && review.round === at.round) return done("already", review.tendy)
+  if (living && review.waits !== null && isAt(review, at.head, at.round)) return cleared(tend, key, review)
+  if (review !== null && isAt(review, at.head, at.round)) return done("already", review.tendy)
   if (living) return moved(tend, key, review, at)
   return started(tend, key, was, at)
 }
@@ -289,15 +291,13 @@ const isKept = (found: Kept | Answer): found is Kept => "link" in found
 const postedByThePerson = (was: Kept): string | null => {
   const review = was.review
   const posted = was.posted
-  return review !== null && posted !== null && posted.by === "person" && posted.head === review.head && posted.round === review.round ? review.tendy : null
+  return review !== null && posted !== null && posted.by === "person" && isAt(posted, review.head, review.round) ? review.tendy : null
 }
-
-const covers = (pressed: At | null, head: string, round: number): boolean => pressed !== null && pressed.head === head && pressed.round === round
 
 const stopped = async (tend: Tend, key: string, was: Kept, intake: Intake, now: At): Promise<Answer> => {
   const review = was.review
   if (intake.kind !== "review" || was.pressed === null || review === null || review.waits === STOPPED || !alive(tend, review.tendy)) return done("not taken", was.link)
-  if (review.head === now.head && review.round === now.round) return done("not taken", was.link)
+  if (isAt(review, now.head, now.round)) return done("not taken", was.link)
   const mailed = await tend.mail(review.tendy as TendyId, STOPPED_LETTER)
   if (mailed.kind === "refused") return mailed
   return keeping(tend, key, waitsFor(review.tendy, STOPPED), mailed)
@@ -314,7 +314,7 @@ const taken = async (tend: Tend, me: TendyId, repository: Repository, one: Facts
   if (finished !== null && alive(tend, finished)) return tend.end(finished as TendyId, POSTED_ENDS)
   const intake = intakeOf(one, was.asks)
   const round = roundAt(one)
-  if (!auto && !covers(was.pressed, one.head, round)) return stopped(tend, key, was, intake, { head: one.head, round })
+  if (!auto && !isAt(was.pressed, one.head, round)) return stopped(tend, key, was, intake, { head: one.head, round })
   if (!auto && intake.kind !== "review") return done("not taken", one.url)
   if (intake.kind === "conflicts") return toldAndWaiting(tend, key, was, `conflicts at ${one.head}`, conflictLine(intake.base), conflictWhy(intake.base))
   if (intake.kind === "failing") return toldAndWaiting(tend, key, was, `failing at ${one.head}`, failingLine(intake.checks, one.head), failingWhy(intake.checks, one.head))
@@ -423,7 +423,7 @@ const standingHere = (was: Kept, review: Reviewing, now: Facts): HeldStanding =>
   if (held !== null && held.words !== null && held.head === now.head && held.head === review.shown) return { kind: "held", hold: { ...held, words: held.words } }
   if (held !== null && held.words !== null) return { kind: "settled", what: "moved" }
   const posted = was.posted
-  if (posted !== null && posted.head === review.head && posted.round === review.round) return { kind: "settled", what: SETTLED_BY[posted.verdict] }
+  if (posted !== null && isAt(posted, review.head, review.round)) return { kind: "settled", what: SETTLED_BY[posted.verdict] }
   return { kind: "none" }
 }
 
@@ -481,7 +481,7 @@ const sameRepository = async (tend: Tend, pull: Pull): Promise<boolean> => {
 
 const offWords = (kept: Kept): string => (kept.pressed === null ? AUTO_OFF : STOPPED)
 
-const postedAlready = (kept: Kept, round: number, view: Facts): boolean => roundAt(view) > round || (kept.posted !== null && kept.posted.head === view.head && kept.posted.round === round)
+const postedAlready = (kept: Kept, round: number, view: Facts): boolean => roundAt(view) > round || isAt(kept.posted, view.head, round)
 
 const postOf = async (tend: Tend, input: { readonly verdict: Verdict; readonly words: string }, owner: Tend): Promise<Answer> => {
   const found = await handedTo(tend, owner)
@@ -493,7 +493,7 @@ const postOf = async (tend: Tend, input: { readonly verdict: Verdict; readonly w
   if (view.facts.state !== "open") return refused("gone", NOT_OPEN)
   if (view.facts.head !== found.review.shown) return refused("invalid", HEAD_MOVED)
   if (postedAlready(found.kept, found.review.round, view.facts)) return keeping(owner, found.key, settledClaim(view.facts), refused("invalid", ALREADY_POSTED))
-  if (!autoReview(owner) && !covers(found.kept.pressed, view.facts.head, found.review.round)) return keeping(owner, found.key, waitsFor(found.review.tendy, offWords(found.kept)), refused("invalid", offWords(found.kept)))
+  if (!autoReview(owner) && !isAt(found.kept.pressed, view.facts.head, found.review.round)) return keeping(owner, found.key, waitsFor(found.review.tendy, offWords(found.kept)), refused("invalid", offWords(found.kept)))
   const why = whyWaiting(view.facts)
   if (why !== null) return keeping(owner, found.key, waitsFor(found.review.tendy, why), refused("invalid", waitsWords(why)))
   const hold = found.kept.hold !== null && found.kept.hold.head === view.facts.head ? found.kept.hold : null
@@ -561,7 +561,7 @@ const standingOf = async (tend: Tend, garden: TendyId, repository: Repository, o
   const review = was.review
   const reading = review !== null && was.posted?.head !== review.head && alive(tend, review.tendy) ? review.tendy : null
   const intake = intakeOf(one, was.asks)
-  return { facts: one, intake, reading, posted: was.posted, told: was.told.includes(`${intake.kind} at ${one.head}`), hold: was.hold, covered: covers(was.pressed, one.head, roundAt(one)) }
+  return { facts: one, intake, reading, posted: was.posted, told: was.told.includes(`${intake.kind} at ${one.head}`), hold: was.hold, covered: isAt(was.pressed, one.head, roundAt(one)) }
 }
 
 const pullsOf = async (tend: Tend): Promise<Json> => {
