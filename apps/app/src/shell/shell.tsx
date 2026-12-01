@@ -84,7 +84,7 @@ const PLACEMENT: Readonly<Record<Subject["kind"], Placement>> = { settings: "scr
 
 const UNDER_THE_TABS = "pt-5"
 
-const OVER_THE_PAGE = "pointer-events-none absolute inset-x-0 top-0 z-[1]"
+const OVER_THE_PAGE = "pointer-events-none absolute inset-x-0 top-0 z-[1] [&_[data-pane-steps]]:translate-y-(--steps-drop)"
 
 const PAGE_PADDING = cx("px-6 pb-5 @max-[560px]/shell:px-4", UNDER_THE_TABS)
 
@@ -180,6 +180,8 @@ export function FocusedSteps({ held, stepOf, onCommand, printed }: FocusedProps)
 
 const HEAD_ROWS = "[data-garden-strip], [data-page-header]"
 
+const HEAD_NAMES = "h1, [data-page-title]"
+
 const HEAD_BESIDE_STEPS = "[&_[data-beside-steps]]:ms-(--steps-room)"
 
 const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, floating: boolean): void => {
@@ -188,25 +190,28 @@ const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, float
     const row = top.current
     const holder = row?.parentElement ?? null
     const arrows = row?.querySelector<HTMLElement>("[data-pane-steps]") ?? null
-    if (!floating || holder === null || arrows === null) return
+    if (!floating || row === null || holder === null || arrows === null) return
     const marked: { head: HTMLElement | null } = { head: null }
     const unmark = (): void => {
       marked.head?.removeAttribute("data-beside-steps")
       marked.head?.style.removeProperty("--steps-room")
       marked.head = null
+      row.style.setProperty("--steps-drop", "0px")
     }
     const measure = (): void => {
       const head = holder.querySelector<HTMLElement>(HEAD_ROWS)
+      const name = head?.querySelector<HTMLElement>(HEAD_NAMES) ?? null
       if (head !== marked.head) unmark()
-      if (head === null) return
+      if (head === null || name === null) return
       const steps = scroll.box(arrows, holder)
       const box = scroll.box(head, holder)
+      const named = scroll.box(name, holder)
       const drawn = getComputedStyle(head)
       const gap = parseFloat(drawn.columnGap)
       const room = steps.x + steps.width + (Number.isNaN(gap) ? 0 : gap) - (box.x - (parseFloat(drawn.marginLeft) || 0))
-      if (box.y >= steps.y + steps.height || room <= 0) return unmark()
+      row.style.setProperty("--steps-drop", `${named.y + named.height / 2 - (steps.y + steps.height / 2)}px`)
       head.setAttribute("data-beside-steps", "")
-      head.style.setProperty("--steps-room", `${room}px`)
+      head.style.setProperty("--steps-room", `${Math.max(0, room)}px`)
       marked.head = head
     }
     measure()
