@@ -69,6 +69,8 @@ const PICKS = [
   "pr.merge",
   "pr.close",
   "pr.requestReview",
+  "board.note",
+  "board.unnote",
 ]
 
 const NOT_PICKED = [
