@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
-import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, duplicateMap, duplicateWords, LadderName, LIMIT_KINDS, MAP_KIND_WORDS, modelOfTarget, modelRunBy, sameTarget, SettingId, sameCredential, securityMoveOf, targetOf, type CardId, type Effort, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type RoleInfo, type TendyId, roleNameOf } from "../../../../packages/protocol/src/index"
+import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, duplicateMap, duplicateWords, LadderName, LIMIT_KINDS, MAP_KIND_WORDS, modelOfTarget, modelRunBy, sameTarget, SettingId, sameCredential, securityMoveOf, targetOf, type CardId, type Effort, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type RoleInfo, type TendyId, roleNameOf, type AppliesNamer } from "../../../../packages/protocol/src/index"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import type { Measure } from "../kit/measure"
@@ -478,11 +478,16 @@ const toggledIn = <T,>(list: readonly T[], one: T): readonly T[] => (list.includ
 
 export const mapRolesOf = (roles: readonly RoleInfo[]): readonly Choice<RoleId>[] => roles.map((role) => ({ value: role.id, label: role.name }))
 
-const labelOf = <T,>(choices: readonly Choice<T>[], value: T & string): string => choices.find((one) => one.value === value)?.label ?? value
+const GONE_GARDEN = "a garden no longer here"
+
+const namerOf = (offers: MapOffers): AppliesNamer => ({
+  role: (role) => offers.roles.find((one) => one.value === role)?.label ?? roleNameOf(role),
+  garden: (garden) => offers.gardens.find((one) => one.value === garden)?.label ?? GONE_GARDEN,
+})
 
 const namedIn = (applies: Exclude<MapApplies, { readonly kind: "everything" }>, offers: MapOffers): readonly string[] => {
-  if (applies.kind === "roles") return applies.roles.map((role) => offers.roles.find((one) => one.value === role)?.label ?? roleNameOf(role))
-  return applies.gardens.map((garden) => labelOf(offers.gardens, garden))
+  const named = namerOf(offers)
+  return applies.kind === "roles" ? applies.roles.map(named.role) : applies.gardens.map(named.garden)
 }
 
 const NONE_YET: Readonly<Record<"roles" | "gardens", string>> = { roles: "Applies to no role yet", gardens: "Applies to no garden yet" }
@@ -913,7 +918,7 @@ function NewMap({ kind, offers, picker, seen, everythingTaken, onSave, onCancel 
 
 type Read = { readonly kind: "unread"; readonly value: Json; readonly why: string; readonly at: number | null } | { readonly kind: "maps"; readonly rows: readonly MapRowData[] }
 
-const readRows = (maps: readonly KeptMap[], machineOf: MachineOf, readKept: ReadKept): { readonly read: readonly Read[]; readonly own: readonly Json[] } => {
+const readRows = (maps: readonly KeptMap[], machineOf: MachineOf, readKept: ReadKept, named: AppliesNamer): { readonly read: readonly Read[]; readonly own: readonly Json[] } => {
   const own: Json[] = []
   const read = maps.map((kept): Read => {
     const decoded = readKept(kept.value)
@@ -931,15 +936,15 @@ const readRows = (maps: readonly KeptMap[], machineOf: MachineOf, readKept: Read
       }),
     }
   })
-  return { read: withClashes(read), own }
+  return { read: withClashes(read, named), own }
 }
 
-const withClashes = (read: readonly Read[]): readonly Read[] => {
+const withClashes = (read: readonly Read[], named: AppliesNamer): readonly Read[] => {
   const earlier: ShownItem[] = []
   return read.map((one) => {
     if (one.kind === "unread") return one
     const rows = one.rows.map((row) => {
-      const clash = earlier.map((other) => appliesClash([other, row.map], { role: (role) => role, garden: (garden) => garden })).find((words) => words !== null) ?? null
+      const clash = earlier.map((other) => appliesClash([other, row.map], named)).find((words) => words !== null) ?? null
       earlier.push(row.map)
       return { ...row, clash: clash === null ? null : capital(clash) }
     })
@@ -953,13 +958,13 @@ const changedRefusal = (next: readonly Json[], own: readonly Json[], readKept: R
   return refused === undefined || refused.kind !== "refused" ? null : refused.why.replace(/^value: /, "")
 }
 
-const refusalIn = (next: readonly Json[], own: readonly Json[], readKept: ReadKept): string | null => {
+const refusalIn = (next: readonly Json[], own: readonly Json[], readKept: ReadKept, named: AppliesNamer): string | null => {
   const changed = changedRefusal(next, own, readKept)
   if (changed !== null) return changed
   const maps = mapsIn(next, readKept)
   const twice = duplicateMap([], maps)
   if (twice !== null) return duplicateWords(twice, "another")
-  return appliesClash(maps, { role: (role) => role, garden: (garden) => garden })
+  return appliesClash(maps, named)
 }
 
 const mapsIn = (items: readonly Json[], readKept: ReadKept): readonly ShownItem[] =>
@@ -1031,7 +1036,8 @@ export function FallbackMaps({ maps, offers, picker, measure, write }: FallbackM
   const machineOf = machineIn(offers.picks)
   const named = (program: string): string => listedShown(offered, program) ?? (offered.kind === "read" ? program : READING_NAME)
   const readKept = readKeptAs(named)
-  const { read, own } = readRows(maps, machineOf, readKept)
+  const appliesNamer = namerOf(offers)
+  const { read, own } = readRows(maps, machineOf, readKept, appliesNamer)
   const rows = read.flatMap((one) => (one.kind === "maps" ? one.rows : []))
   const accountMaps = rows.flatMap((row) => (row.map.kind === "accounts" ? [row.map] : []))
   const servedBy = (target: ModelTarget): readonly string[] => {
@@ -1042,7 +1048,7 @@ export function FallbackMaps({ maps, offers, picker, measure, write }: FallbackM
   const modelsFor = (applies: MapApplies): ShownModels | null => modelMaps.find((one) => overlaps(one.applies, applies)) ?? modelMaps.find((one) => one.applies.kind === "everything") ?? null
   const seen: Seen = { entries, named, picks: offered, held: offers.picks, machines: offers.machines, machineOf, servedBy, modelsFor }
   const written = async (next: readonly Json[]): Promise<Notice | null> => {
-    const refused = refusalIn(next, own, readKept)
+    const refused = refusalIn(next, own, readKept, appliesNamer)
     if (refused !== null) return { tone: "error", words: capital(refused) }
     return write(next)
   }

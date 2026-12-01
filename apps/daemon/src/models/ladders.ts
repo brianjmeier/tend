@@ -1,4 +1,4 @@
-import { appliesClash, decodeWith, duplicateMap, duplicateWords, isKeptLadder, isMapOfAKind, keptFallbacksOf, keptLadderCodec, mapNameKey, roleNameOf, union, type Decoded, type Decoder, type Json, type ListControl, type ProgramName, type Read } from "../../../../packages/protocol/src/index"
+import { appliesClash, decodeWith, duplicateMap, duplicateWords, isKeptLadder, isMapOfAKind, keptFallbacksOf, keptLadderCodec, mapNameKey, union, type Decoded, type Decoder, type Json, type ListControl, type ProgramName, type Read } from "../../../../packages/protocol/src/index"
 import { CredentialName, sameRoute, type Credential } from "../../../../packages/programs/src/index"
 import { malformed, type FallbackItem, type Ladder } from "./routing"
 
@@ -29,7 +29,7 @@ export const readLadders = (value: Json, shown: (program: ProgramName) => string
     if (twice !== null) return { kind: "refused", why: duplicateWords(twice, "two") }
     maps.push(...read.value.maps)
   }
-  const clash = appliesClash(maps, { role: roleNameOf, garden: (garden) => garden })
+  const clash = appliesClash(maps, { role: (role) => role, garden: (garden) => garden })
   return clash === null ? { kind: "read", maps } : { kind: "refused", why: clash }
 }
 

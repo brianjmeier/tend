@@ -367,27 +367,25 @@ export const fallbackItemCodec = <C extends PickedCredential>(credential: Decode
 
 const APPLIES_WORDS = { role: "a role takes one", garden: "a garden takes one", everything: "one map of a kind applies to everything" }
 
-const appliedTo = (one: MapApplies): readonly string[] => {
-  if (one.kind === "everything") return ["everything"]
-  if (one.kind === "roles") return one.roles.map((role) => `the role ${role}`)
-  return one.gardens.map((garden) => `the garden ${garden}`)
-}
+type Applied = { readonly key: string; readonly words: string; readonly rule: string }
 
-const ruleFor = (both: string): string => {
-  if (both === "everything") return APPLIES_WORDS.everything
-  return both.startsWith("the role") ? APPLIES_WORDS.role : APPLIES_WORDS.garden
+const appliedTo = (one: MapApplies, named: AppliesNamer): readonly Applied[] => {
+  if (one.kind === "everything") return [{ key: "everything", words: "everything", rule: APPLIES_WORDS.everything }]
+  if (one.kind === "roles") return one.roles.map((role) => ({ key: `role ${role}`, words: `the role ${named.role(role)}`, rule: APPLIES_WORDS.role }))
+  return one.gardens.map((garden) => ({ key: `garden ${garden}`, words: `the garden ${named.garden(garden)}`, rule: APPLIES_WORDS.garden }))
 }
 
 export type AppliesNamer = { readonly role: (role: RoleId) => string; readonly garden: (garden: TendyId) => string }
 
-export const appliesClash = <C>(maps: readonly FallbackItem<C>[], _named: AppliesNamer): string | null => {
+export const appliesClash = <C>(maps: readonly FallbackItem<C>[], named: AppliesNamer): string | null => {
   const clashes = maps.flatMap((map, at) =>
     maps
       .slice(0, at)
       .filter((other) => other.kind === map.kind)
       .flatMap((other) => {
-        const both = appliedTo(map.applies).find((one) => appliedTo(other.applies).includes(one))
-        return both === undefined ? [] : [`the ${MAP_KIND_WORDS[map.kind]} maps ${other.name} and ${map.name} both apply to ${both}: ${ruleFor(both)}`]
+        const theirs = appliedTo(other.applies, named).map((one) => one.key)
+        const both = appliedTo(map.applies, named).find((one) => theirs.includes(one.key))
+        return both === undefined ? [] : [`the ${MAP_KIND_WORDS[map.kind]} maps ${other.name} and ${map.name} both apply to ${both.words}: ${both.rule}`]
       }),
   )
   return clashes[0] ?? null
