@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { drawnAnswer } from "../answers"
 
-import { defineRole, defineToolkit, done, FOLDER_KEPT_BY_A_TOOLKIT, getTendy, json, refused, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type Raising, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
+import { defineRole, defineToolkit, done, getTendy, json, refused, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type Raising, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
 import { fixtureRole, fixtureToolkit, garden, KEEPS_NO_DESCRIPTION } from "tend/testing"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../world/src/index"
 import { CallName, type ListenerId } from "../ids"
@@ -243,7 +243,7 @@ describe("a toolkit's own tool on a machine it names", () => {
     g.roster.put({ ...getTendy(g.roster.roster(), tendy)!, machine: "devbox" as never })
     const far = await g.tendOf(tendy).call("relay.folder", {})
     const kept = (tend: Tend) => tend.folder
-    const none = { kind: "refused" as const, why: FOLDER_KEPT_BY_A_TOOLKIT }
+    const none = { kind: "refused" as const, why: "only a toolkit's own code keeps a folder on a machine: a Tendy, a role and the person keep none of their own" }
     expect([here, far]).toEqual([done("folder", { kind: "folder", path: "/machines/mac/toolkits/relay" }), done("folder", { kind: "folder", path: "/machines/devbox/toolkits/relay" })])
     expect([kept(g.tendOf(tendy)), kept(g.press(g.home))]).toEqual([none, none])
   })

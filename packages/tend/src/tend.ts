@@ -276,7 +276,7 @@ const resultRefusal = (outcome: string, words: string): string | null => {
 
 const unseenWords = (ref: TendyRef): string => `you see no Tendy called ${ref}: you read your own result and those of the Tendies beside you in your garden and below you`
 
-export const FOLDER_KEPT_BY_A_TOOLKIT = "only a toolkit's own code keeps a folder on a machine: a Tendy, a role and the person keep none of their own"
+const FOLDER_KEPT_BY_A_TOOLKIT = "only a toolkit's own code keeps a folder on a machine: a Tendy, a role and the person keep none of their own"
 
 export const RUN_BY_A_TOOLKIT = "only a toolkit's own code runs one of its tools on a machine: a Tendy, a role and the person call a tool instead"
 
