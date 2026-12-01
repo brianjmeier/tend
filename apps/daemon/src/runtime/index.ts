@@ -573,10 +573,10 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     push: async (tend, push) => asTendy(tend.caller, noWorktree(tend.caller), (tendy) => worktree.push(tendy, push, tend.signal)),
     squash: async (tend, base, message) => asTendy(tend.caller, noWorktree(tend.caller), (tendy) => worktree.squash(tendy, base, message, tend.signal)),
     worktree: async (tend) => asTendy(tend.caller, { kind: "none", why: `a ${tend.caller.kind} has no worktree of its own` }, (tendy) => worktree.here(tendy)),
-    moveWorktree: async (tend, tendy, to) =>
+    moveWorktree: async (tend, tendy, to, leaving) =>
       asTendy(tend.caller, refused("invalid", `a ${tend.caller.kind} has no worktree of its own; only a Tendy moves its worktree, or the worktree of a Tendy one level below it`), (me) => {
         const moved = getTendy(lookup.now(), tendy)
-        if (tendy === me || moved?.parent === me) return worktree.move(tendy, to, tend.signal)
+        if (tendy === me || moved?.parent === me) return worktree.move(tendy, to, leaving, tend.signal)
         return refused("denied", `${moved?.name ?? tendy} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`)
       }),
     give: async (tend, path, label) => (tend.caller.kind === "tendy" && tend.madeBy.kind === "caller" ? give(tend.caller.who.tendy, path, label) : refused("denied", GIVEN_BY_A_TENDY)),

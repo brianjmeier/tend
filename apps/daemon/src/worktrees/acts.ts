@@ -1,5 +1,5 @@
 import { TendyId, type Answer } from "../../../../packages/protocol/src/index"
-import type { Repo, RepoFault } from "../../../../packages/repo/src/index"
+import type { Leaving, Repo, RepoFault } from "../../../../packages/repo/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { TendyLookup } from "../../../../packages/tend/src/ports"
 import { wordsOf } from "../../../../packages/tend/src/tend"
@@ -11,7 +11,7 @@ export type Here = { readonly kind: "worktree"; readonly remote: string; readonl
 
 export type WorktreeActs = {
   here(tendy: TendyId): Promise<Here>
-  move(tendy: TendyId, to: Moving, signal: AbortSignal): Promise<Answer>
+  move(tendy: TendyId, to: Moving, leaving: Leaving, signal: AbortSignal): Promise<Answer>
   push(tendy: TendyId, push: Push, signal: AbortSignal): Promise<Answer>
   squash(tendy: TendyId, base: Branch, message: string, signal: AbortSignal): Promise<Answer>
 }
@@ -58,7 +58,7 @@ export const worktreeActs = (lookup: Pick<TendyLookup, "get">, repo: Repo): Work
       if (found.kind === "worktree") return { kind: "worktree", remote: found.remote, branch: found.branch }
       return { kind: "none", why: found.answer.kind === "refused" ? found.answer.refusal.why : `${tendy} has no worktree` }
     },
-    move: async (tendy, to, signal) => {
+    move: async (tendy, to, _leaving, signal) => {
       const target = to.kind === "branch" ? to.branch : parseBranch(tendy)
       if (typeof target !== "string") return refused("invalid", `${tendy} names no branch of its own`)
       if (to.kind !== "branch" && lookup.get(tendy)?.worktree === null) return done("on", target)

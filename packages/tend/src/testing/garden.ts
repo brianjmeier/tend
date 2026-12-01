@@ -125,7 +125,7 @@ import {
   type RoleBook,
   type RosterEntry,
 } from "../ports"
-import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, awayCallsWords, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, runToolOutcome, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type Written } from "../tend"
+import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, awayCallsWords, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, runToolOutcome, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, startedFrom, startRefusal, startsOf, templateOf, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
@@ -150,7 +150,7 @@ export type Ended = { readonly tendy: TendyId; readonly why: string }
 export type Closed = { readonly ask: AskId; readonly why: string; readonly answeredElsewhere: string | null }
 export type Pushed = { readonly by: Hand; readonly push: Push }
 export type Squashed = { readonly by: Hand; readonly base: Branch; readonly message: string }
-export type Moved = { readonly by: Hand; readonly tendy: TendyId; readonly to: Branch }
+export type Moved = { readonly by: Hand; readonly tendy: TendyId; readonly to: Branch; readonly leaving: WorktreeLeaving }
 export type Listened = { readonly by: TendyId; readonly listener: ListenerSource }
 export type RanOn = { readonly machine: string; readonly call: CallName; readonly input: Json }
 export type Gave = { readonly by: Hand; readonly path: string; readonly label: string | null }
@@ -1051,7 +1051,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const own = worktrees.get(tend.caller.who.tendy)
       return own === undefined ? { kind: "none", why: `${worktreeName(tend.caller.who.tendy)} has no worktree` } : { kind: "worktree", remote: own.remote, branch: own.branch }
     },
-    moveWorktree: async (tend, tendy, to) => {
+    moveWorktree: async (tend, tendy, to, leaving) => {
       if (tend.caller.who.kind !== "tendy") return refused("invalid", `a ${tend.caller.kind} has no worktree of its own; only a Tendy moves its worktree, or the worktree of a Tendy one level below it`)
       const me = tend.caller.who.tendy
       if (tendy !== me && getTendy(roster.roster(), tendy)?.parent !== me) return refused("denied", `${worktreeName(tendy)} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`)
@@ -1063,7 +1063,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const holder = [...worktrees.entries()].find(([other, one]) => other !== tendy && one.remote === own.remote && one.branch === target)
       if (holder !== undefined) return refused("denied", `${target} is checked out in ${worktreeName(holder[0])}'s worktree, and a branch is checked out in one worktree at a time`)
       worktrees.set(tendy, { remote: own.remote, branch: target, changed: own.changed })
-      kept.moves.push({ by: tend.caller.who, tendy, to: target })
+      kept.moves.push({ by: tend.caller.who, tendy, to: target, leaving })
       return done("on", target)
     },
     give: async (tend, path, label) => {

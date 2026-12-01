@@ -81,6 +81,10 @@ export type CodeHere = { readonly sdk: string; readonly yours: YourFolder }
 
 export type WorktreeHere = { readonly kind: "worktree"; readonly remote: string; readonly branch: Branch } | { readonly kind: "none"; readonly why: string }
 
+export type WorktreeLeaving = "landed" | "open"
+
+export const TOOLKIT_MOVES_OFF = "a toolkit's own code moves a worktree only off a branch, back onto its Tendy's own: a Tendy moves its worktree onto a branch, or the worktree of a Tendy one level below it"
+
 export type WorktreeMove = { readonly kind: "branch"; readonly branch: Branch } | { readonly kind: "own" } | { readonly kind: "off"; readonly branch: Branch }
 
 export type BoardRead = { readonly kind: "board"; readonly regions: readonly Region[] } | { readonly kind: "refused"; readonly why: string }
@@ -152,7 +156,7 @@ export type Tend = {
   push(push: Push): Promise<Answer>
   squash(base: Branch, message: string): Promise<Answer>
   worktree(): Promise<WorktreeHere>
-  moveWorktree(tendy: TendyId, to: WorktreeMove): Promise<Answer>
+  moveWorktree(tendy: TendyId, to: WorktreeMove, leaving: WorktreeLeaving): Promise<Answer>
   give(path: string, label: string | null): Promise<Answer>
   roster(): Roster
   startable(): readonly RoleId[]
@@ -208,7 +212,7 @@ export type Host = {
   push(tend: Tend, push: Push): Promise<Answer>
   squash(tend: Tend, base: Branch, message: string): Promise<Answer>
   worktree(tend: Tend): Promise<WorktreeHere>
-  moveWorktree(tend: Tend, tendy: TendyId, to: WorktreeMove): Promise<Answer>
+  moveWorktree(tend: Tend, tendy: TendyId, to: WorktreeMove, leaving: WorktreeLeaving): Promise<Answer>
   give(tend: Tend, path: string, label: string | null): Promise<Answer>
   step<T>(tend: Tend, name: string, work: () => Promise<T>): Promise<T>
   setting(tend: Tend, id: SettingId): SettingValue | null
@@ -457,7 +461,7 @@ export const openTend = (opening: Opening): Opened => {
     push: (push) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.push(tend, push))),
     squash: (base, message) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.squash(tend, base, message))),
     worktree: () => (caller.kind === "person" ? Promise.resolve({ kind: "none", why: PERSON_HOLDS_NO_WORKTREE }) : host.worktree(tend)),
-    moveWorktree: (tendy, to) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.moveWorktree(tend, tendy, to))),
+    moveWorktree: (tendy, to, leaving) => notThePerson(PERSON_HOLDS_NO_WORKTREE, () => act(() => host.moveWorktree(tend, tendy, to, leaving))),
     give: (path, label) => (caller.kind === "tendy" && madeBy.kind === "caller" ? act(() => host.give(tend, path, label)) : Promise.resolve(refused("denied", GIVEN_BY_A_TENDY))),
     roster: () => host.roster(tend),
     startable: () => host.startable(tend),

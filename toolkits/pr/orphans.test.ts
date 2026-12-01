@@ -259,6 +259,23 @@ describe("takes one Tendy makes at once", () => {
   })
 })
 
+describe("a Tendy that holds several pull requests ends", () => {
+  test("each pull request it held that owes something gets its own Fixer, and each Fixer holds the one it was started for", async () => {
+    const g = planted(true, true)
+    const builder = await openedBy(g, "builder")
+    const TWO = { owner: "o", repo: "r", number: 2 }
+    await builder.call("pr.take", TWO)
+    await g.leave(idOf(builder), { kind: "tendy", tendy: g.home })
+    await look(g, [owing(), detailOf({ ...pull(2, 1), commits: RED }, { login: TEND })])
+    const started = fixers(g)
+    const holds = await Promise.all(started.map((one) => heldBy(g, one.tendy)))
+    expect([started.map((one) => one.brief), holds]).toEqual([
+      [fixerBrief(ONE), fixerBrief(TWO)],
+      [[{ ...ONE, link: "https://github.com/o/r/pull/1" }], [{ ...TWO, link: "https://github.com/o/r/pull/2" }]],
+    ])
+  })
+})
+
 describe("a Fixer the look started holds the pull request it was started for", () => {
   test("pr.held says what holding a pull request means and names no tool, so it is true for every role that picks it", () => {
     expect([pr.tools.held.says, /pr\.[a-z]/i.test(pr.tools.held.says)]).toEqual(["The pull requests you hold, any number of them: what each owes is told to you, and nobody else may take it while you live.", false])

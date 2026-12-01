@@ -159,11 +159,11 @@ const takeOnto = async (tend: Tend, ref: PrRef, me: TendyId, from: Branch): Prom
   if (found.facts.fork) return invalid(forkWords(ref))
   const branch = parseBranch(found.facts.headRef)
   if (typeof branch !== "string") return invalid(`${named(ref)}'s head, ${found.facts.headRef}, names no branch a worktree can stand on, so it is not taken`)
-  const moved = await tend.moveWorktree(me, { kind: "branch", branch })
+  const moved = await tend.moveWorktree(me, { kind: "branch", branch }, "open")
   if (moved.kind !== "done") return { kind: "refused", refusing: refusingOf(moved), why: `${named(ref)} is not taken: ${whyOf(moved)}` }
   const took = await takeAs(tend, ref, me)
   if (took.kind === "done") return (await keepBranch(tend, ref, me, branch)) ?? wrote({ ...took.done, branch })
-  const back = await tend.moveWorktree(me, { kind: "branch", branch: from })
+  const back = await tend.moveWorktree(me, { kind: "branch", branch: from }, "open")
   return back.kind === "done" ? took : { ...took, why: `${took.why}; and your worktree stays on ${branch}: ${whyOf(back)}` }
 }
 
@@ -248,7 +248,7 @@ const backHome = async (tend: Tend, me: TendyId, ref: PrRef): Promise<Refused | 
   const holder = holderOf(tend, holding)
   const branch = holding === null || holding.branch === null ? null : parseBranch(holding.branch)
   if (holder === null || branch === null || typeof branch !== "string" || (holder !== me && getTendy(tend.roster(), holder)?.parent !== me)) return null
-  const moved = await tend.moveWorktree(holder, { kind: "off", branch })
+  const moved = await tend.moveWorktree(holder, { kind: "off", branch }, "open")
   return moved.kind === "done" ? null : { kind: "refused", refusing: refusingOf(moved), why: `${named(ref)} is not left alone: ${whyOf(moved)}` }
 }
 
