@@ -70,3 +70,18 @@ export const waitLetter = (why: string): string => `The pull request you review 
 export const CLEAR_LETTER = "The pull request you review can be reviewed again at its head. Read it with `review.work`, and post your review of it with `review.post`."
 
 export const AUTO_OFF = "Auto Review is off, so this is not posted. It can be posted once Auto Review is on again."
+
+export const DRAFT_WHY = "it is a draft"
+
+export const UNKNOWN_WHY = "GitHub does not yet know whether it merges cleanly"
+
+export const NOT_DUE_WHY = "no review of it is due now"
+
+export const conflictWhy = (base: string): string => `it conflicts with \`${base}\``
+
+export const failingWhy = (checks: readonly string[], head: string): string => {
+  const at = `\`${head.slice(0, 7)}\``
+  if (checks.length === 0) return `its checks fail at ${at}`
+  if (checks.length === 1) return `the check ${listed(checks)} fails at ${at}`
+  return `the checks ${listed(checks)} fail at ${at}`
+}

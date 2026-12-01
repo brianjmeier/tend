@@ -3,9 +3,9 @@ import { decodeWith, defineToolkit, own, words, doneAll, done, fill, flag, isRec
 import { authors, authorsBoard, authorsKey, isListed, NO_AUTHORS, sameLogin, withSeen, type Authors } from "./authors"
 import { boardOf, type Posted, type Standing } from "./board"
 import { heldCard, hold, REASONS, settledCard, type Hold, type Settled } from "./hold"
-import { facts, intakeOf, isBot, roundAt, type Facts } from "./intake"
+import { facts, intakeOf, isBot, roundAt, type Facts, type Intake } from "./intake"
 import { POST_OR_HOLD } from "./judgment"
-import { ALREADY_POSTED, APPROVAL_KEPT, briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
+import { ALREADY_POSTED, APPROVAL_KEPT, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, NOT_DUE_WHY, UNKNOWN_WHY, waitLetter, waitsWords, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
 
 export { ALREADY_POSTED, AUTO_OFF, briefOf, CLEAR_LETTER, waitLetter, waitsWords, changedLetter, CLOSER_LOOK, notAnAuthor, ONLY_HERE, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, NOTHING_HANDED, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
 
@@ -32,7 +32,7 @@ type Repository = { readonly owner: string; readonly repo: string }
 
 type Pull = Repository & { readonly number: number; readonly link: string }
 
-type Reviewing = { readonly tendy: string; readonly head: string; readonly round: number; readonly shown: string | null }
+type Reviewing = { readonly tendy: string; readonly head: string; readonly round: number; readonly shown: string | null; readonly by: "auto" | "press"; readonly waits: string | null }
 
 type PostedAt = Posted & { readonly round: number }
 
@@ -43,7 +43,7 @@ const kept = struct<Kept>({
   repo: text,
   number: whole,
   link: text,
-  review: nullable(struct<Reviewing>({ tendy: text, head: text, round: whole, shown: nullable(text) })),
+  review: nullable(struct<Reviewing>({ tendy: text, head: text, round: whole, shown: nullable(text), by: words<Reviewing["by"]>(["auto", "press"]), waits: nullable(text) })),
   posted: nullable(struct<PostedAt>({ head: text, round: whole, verdict: words<Posted["verdict"]>(["approve", "ask for changes"]), by: words<Posted["by"]>(["reviewer", "person"]) })),
   told: nullable(text),
   asks: list(text),
@@ -142,19 +142,36 @@ const started = async (tend: Tend, key: string, was: Kept, at: Round): Promise<A
   const answer = await tend.startHandedOnce(startKey(was, at.head, at.round), "reviewer", briefOf(was.link, was.posted?.head ?? null, at.closer), ["reviewer"])
   const reviewer = valueOf(answer, "started", text)
   if (reviewer.kind !== "value") return answer
-  return keeping(tend, key, { ...was, review: { tendy: reviewer.value, head: at.head, round: at.round, shown: null }, asks: [...was.asks, ...at.asks] }, answer)
+  const by = was.pressed === at.head ? "press" : "auto"
+  return keeping(tend, key, { ...was, review: { tendy: reviewer.value, head: at.head, round: at.round, shown: null, by, waits: null }, asks: [...was.asks, ...at.asks] }, answer)
 }
 
 const moved = async (tend: Tend, key: string, was: Kept, review: Reviewing, at: Round): Promise<Answer> => {
   const mailed = review.head === at.head ? done("already", review.tendy) : await tend.mail(review.tendy as TendyId, changedLetter)
   if (mailed.kind === "refused") return mailed
-  return keeping(tend, key, { ...was, review: { ...review, head: at.head, round: at.round }, asks: [...was.asks, ...at.asks] }, mailed)
+  return keeping(tend, key, { ...was, review: { ...review, head: at.head, round: at.round, waits: null }, asks: [...was.asks, ...at.asks] }, mailed)
+}
+
+const cleared = async (tend: Tend, key: string, was: Kept, review: Reviewing): Promise<Answer> => {
+  const mailed = await tend.mail(review.tendy as TendyId, CLEAR_LETTER)
+  if (mailed.kind === "refused") return mailed
+  return keeping(tend, key, { ...was, review: { ...review, waits: null } }, mailed)
+}
+
+const waiting = async (tend: Tend, key: string, was: Kept, why: string): Promise<Answer> => {
+  const review = was.review
+  if (review === null || review.waits === why || !alive(tend, review.tendy)) return done("not waiting", why)
+  const mailed = await tend.mail(review.tendy as TendyId, waitLetter(why))
+  if (mailed.kind === "refused") return mailed
+  return keeping(tend, key, { ...was, review: { ...review, waits: why } }, mailed)
 }
 
 const reviewed = async (tend: Tend, key: string, was: Kept, at: Round): Promise<Answer> => {
   const review = was.review
+  const living = review !== null && alive(tend, review.tendy)
+  if (living && review.waits !== null && review.head === at.head && review.round === at.round) return cleared(tend, key, was, review)
   if (review !== null && review.head === at.head && review.round === at.round) return done("already", review.tendy)
-  if (review !== null && alive(tend, review.tendy)) return moved(tend, key, was, review, at)
+  if (living) return moved(tend, key, was, review, at)
   return started(tend, key, was, at)
 }
 
@@ -165,14 +182,21 @@ const answered = async (tend: Tend, key: string, was: Kept, told: string, words:
   return posted.value === 1 ? keeping(tend, key, { ...was, told }, done("told", told)) : done("unsaid", told)
 }
 
+const toldAndWaiting = async (tend: Tend, key: string, was: Kept, told: string, line: string, why: string): Promise<Answer> => {
+  const said = await answered(tend, key, was, told, line)
+  if (said.kind === "refused") return said
+  const now = keptIn(await tend.store.get(key)) ?? was
+  return waiting(tend, key, now, why)
+}
+
 const taken = async (tend: Tend, me: TendyId, repository: Repository, one: Facts, auto: boolean): Promise<Answer> => {
   const pull = pullOf(repository, one)
   const key = keyOf(me, pull)
   const was = keptIn(await tend.store.get(key)) ?? { ...pull, review: null, posted: null, told: null, asks: [], hold: null, pressed: null }
   const intake = intakeOf(one, was.asks)
   if (!auto && (was.pressed !== one.head || intake.kind !== "review")) return done("not taken", one.url)
-  if (intake.kind === "conflicts") return answered(tend, key, was, `conflicts at ${one.head}`, conflictLine(intake.base))
-  if (intake.kind === "failing") return answered(tend, key, was, `failing at ${one.head}`, failingLine(intake.checks, one.head))
+  if (intake.kind === "conflicts") return toldAndWaiting(tend, key, was, `conflicts at ${one.head}`, conflictLine(intake.base), conflictWhy(intake.base))
+  if (intake.kind === "failing") return toldAndWaiting(tend, key, was, `failing at ${one.head}`, failingLine(intake.checks, one.head), failingWhy(intake.checks, one.head))
   if (intake.kind === "review") return reviewed(tend, key, was, { head: one.head, round: intake.round, asks: intake.asks, closer: isListed(await authorsOf(tend, me), one.author.login) })
   return done("not taken", one.url)
 }
@@ -292,6 +316,15 @@ const keptForThePerson = async (tend: Tend, owner: Tend, found: Handed, view: Fa
   return told.kind === "refused" ? told : done("kept", APPROVAL_KEPT)
 }
 
+const whyNotDue = (view: Facts, intake: Intake): string | null => {
+  if (view.draft) return DRAFT_WHY
+  if (intake.kind === "conflicts") return conflictWhy(intake.base)
+  if (intake.kind === "failing") return failingWhy(intake.checks, view.head)
+  if (intake.kind === "unknown") return UNKNOWN_WHY
+  if (intake.kind === "out") return NOT_DUE_WHY
+  return null
+}
+
 const postedAlready = (kept: Kept, review: Reviewing, view: Facts): boolean =>
   roundAt(view) > review.round || (kept.posted !== null && kept.posted.head === view.head && kept.posted.round === review.round)
 
@@ -304,6 +337,9 @@ const postOf = async (tend: Tend, input: { readonly verdict: Verdict; readonly w
   if (view.facts.state !== "open") return refused("gone", NOT_OPEN)
   if (view.facts.head !== found.review.shown) return refused("invalid", HEAD_MOVED)
   if (postedAlready(found.kept, found.review, view.facts)) return refused("invalid", ALREADY_POSTED)
+  if (found.review.by === "auto" && !autoReview(owner)) return refused("invalid", AUTO_OFF)
+  const why = whyNotDue(view.facts, intakeOf(view.facts, []))
+  if (why !== null) return keeping(owner, found.key, { ...found.kept, review: { ...found.review, waits: why } }, refused("invalid", waitsWords(why)))
   const hold = found.kept.hold !== null && found.kept.hold.head === view.facts.head ? found.kept.hold : null
   const listed = isListed(await authorsOf(owner, whoOf(owner) ?? ""), view.facts.author.login)
   const held = listed ? { head: view.facts.head, reasons: [...(hold?.reasons ?? []), "author on your list" as const], spots: hold?.spots ?? [], words: null } : hold
