@@ -20,7 +20,7 @@ export type DaemonPress = Extract<MachineVerb, "stop" | "start" | "restart" | "f
 
 export type DaemonView = { readonly words: string; readonly presses: readonly DaemonPress[]; readonly ownHandOff: string | null }
 
-export type AtWork = { readonly continues: readonly string[]; readonly waits: readonly string[] }
+export type AtWork = { readonly continues: readonly string[]; readonly waits: readonly string[]; readonly judging: number }
 
 export type DaemonFacts = { readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly home: HomeIs }
 
@@ -71,6 +71,7 @@ export const atWorkOn = (data: Data, machine: string): AtWork => {
   return {
     continues: working.filter((tendy) => continues(tendy.parent ?? tendy.id)).map((tendy) => tendy.name),
     waits: working.filter((tendy) => !continues(tendy.parent ?? tendy.id)).map((tendy) => tendy.name),
+    judging: 0,
   }
 }
 

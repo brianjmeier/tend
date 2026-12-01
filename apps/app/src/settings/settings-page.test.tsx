@@ -672,7 +672,7 @@ describe("each linked machine's daemon line", () => {
 describe("Home's row on each linked machine", () => {
   test("a linked machine Home is not on offers Move Home here in its group, and one Home runs on names it, never here", async () => {
     const client = fakeClient({ live: [], reachable: true, stream: [], script: { "settings.list": () => answered([]), "machines.links": () => answered([]) } })
-    const facts = (home: DaemonFacts["home"]): DaemonFacts => ({ entry: null, atWork: { continues: [], waits: [] }, home })
+    const facts = (home: DaemonFacts["home"]): DaemonFacts => ({ entry: null, atWork: { continues: [], waits: [], judging: 0 }, home })
     const view = await act(async () =>
       renderOnTheMac(
         <TimersContext.Provider value={manualClock(0)}>
@@ -697,7 +697,7 @@ describe("Home's row for this machine", () => {
     const view = await act(async () =>
       renderOnTheMac(
         <TimersContext.Provider value={manualClock(0)}>
-          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "local" }, { value: "devbox", label: "the machine you sit at" }]} daemons={new Map([["local", { entry: null, atWork: { continues: [], waits: [] }, home: { kind: "elsewhere", on: "devbox" } }]])} roles={ROLES} mapRoles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
+          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "local" }, { value: "devbox", label: "the machine you sit at" }]} daemons={new Map([["local", { entry: null, atWork: { continues: [], waits: [], judging: 0 }, home: { kind: "elsewhere", on: "devbox" } }]])} roles={ROLES} mapRoles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
         </TimersContext.Provider>,
       ),
     )

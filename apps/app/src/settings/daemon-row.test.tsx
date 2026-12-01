@@ -36,7 +36,7 @@ const HERE_REPORT: DaemonReport = { build: BuildId.spelled("0.1.19+bbbbbbbbbbbb"
 
 const onBuild = (build: string): MachineLink => ({ ...linkOf({ kind: "steady" }), build: BuildId.spelled(build) })
 
-const NOBODY: AtWork = { continues: [], waits: [] }
+const NOBODY: AtWork = { continues: [], waits: [], judging: 0 }
 
 const time = (at: string): string => new Intl.DateTimeFormat(TEST_VIEWER.locale, { timeZone: TEST_VIEWER.timeZone, hour: "numeric", minute: "2-digit" }).format(Date.parse(at))
 
@@ -78,13 +78,22 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
 
   test("the confirm names the Tendies at work there, which carry on when it starts again and which wait, and says so in one line when none are", () => {
     expect(stopLines("devbox", NOBODY)).toEqual(["No Tendy is at work on devbox."])
-    expect(stopLines("devbox", { continues: ["Ada"], waits: [] })).toEqual(["1 Tendy is at work on devbox: Ada. Stopping ends its turn now.", "When devbox starts again, Ada continues the interrupted work."])
-    expect(stopLines("devbox", { continues: ["Ada", "Bo"], waits: ["Cy"] })).toEqual([
+    expect(stopLines("devbox", { continues: ["Ada"], waits: [], judging: 0 })).toEqual(["1 Tendy is at work on devbox: Ada. Stopping ends its turn now.", "When devbox starts again, Ada continues the interrupted work."])
+    expect(stopLines("devbox", { continues: ["Ada", "Bo"], waits: ["Cy"], judging: 0 })).toEqual([
       "3 Tendies are at work on devbox: Ada, Bo and Cy. Stopping ends their turns now.",
       "When devbox starts again, Ada and Bo continue the interrupted work.",
       "Cy waits for you to tell it to continue: its garden's automations are off.",
     ])
-    expect(stopLines("devbox", { continues: [], waits: ["Cy", "Di"] })[1]).toBe("Cy and Di wait for you to tell them to continue: their gardens' automations are off.")
+    expect(stopLines("devbox", { continues: [], waits: ["Cy", "Di"], judging: 0 })[1]).toBe("Cy and Di wait for you to tell them to continue: their gardens' automations are off.")
+  })
+
+  test("a Safety reviewer judging on a machine is not named or counted as a Tendy at work there, and the confirm says in words that stopping ends its judgment", () => {
+    const data = fixture()
+    const sedge = data.tendies.find((one) => one.id === "t-still-sedge")!
+    const atWork = atWorkOn(data, sedge.machine)
+    expect([[...atWork.continues, ...atWork.waits].includes(sedge.name), atWork.judging]).toEqual([false, 1])
+    expect(stopLines("devbox", { ...NOBODY, judging: 1 })).toEqual(["No Tendy is at work on devbox.", "1 Safety reviewer is judging a call on devbox; stopping ends that judgment."])
+    expect(stopLines("devbox", { continues: ["Ada"], waits: [], judging: 2 })[2]).toBe("2 Safety reviewers are judging calls on devbox; stopping ends those judgments.")
   })
 
   test("the Tendies at work are the ones working on that machine, each told apart by its garden's automations", () => {
@@ -96,8 +105,8 @@ describe("what a linked machine's daemon row says, and the presses it offers", (
       tendies: [{ ...first!, machine: "devbox", state: working }, { ...second!, machine: "devbox", state: { kind: "idle" } }, { ...third!, machine: "local", state: working }],
       automations: [{ garden: first!.parent ?? first!.id, automations: "on" }],
     }
-    expect(atWorkOn(data, "devbox")).toEqual({ continues: [first!.name], waits: [] })
-    expect(atWorkOn({ ...data, automations: [] }, "devbox")).toEqual({ continues: [], waits: [first!.name] })
+    expect(atWorkOn(data, "devbox")).toEqual({ continues: [first!.name], waits: [], judging: 0 })
+    expect(atWorkOn({ ...data, automations: [] }, "devbox")).toEqual({ continues: [], waits: [first!.name], judging: 0 })
   })
 })
 
@@ -160,7 +169,7 @@ describe("the daemon row on a linked machine's page", () => {
 
   test("Stop asks first, naming the Tendies at work, and acts only once confirmed", async () => {
     const client = daemonOn(() => [linkOf({ kind: "steady" })], () => ({ kind: "done", done: { stopped: "devbox" } }))
-    const view = shown(<Watched call={client.call} ours={null} machine="devbox" name="devbox" entry={CONNECTED} atWork={{ continues: ["Ada"], waits: [] }} now={NOW} viewer={TEST_VIEWER} signIn={null} />)
+    const view = shown(<Watched call={client.call} ours={null} machine="devbox" name="devbox" entry={CONNECTED} atWork={{ continues: ["Ada"], waits: [], judging: 0 }} now={NOW} viewer={TEST_VIEWER} signIn={null} />)
     await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeTruthy())
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Stop" })))
     const dialog = view.getByRole("alertdialog", { name: "Stop devbox's daemon?" })

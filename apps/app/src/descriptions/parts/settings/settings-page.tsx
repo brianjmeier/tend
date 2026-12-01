@@ -97,7 +97,7 @@ const THIS_MACHINE = "This machine"
 
 const movesHere = (home: HomeIs, here: string): boolean => home.kind === "elsewhere" || ((home.kind === "moving" || home.kind === "took") && home.to === here)
 
-const UNHEARD: DaemonFacts = { entry: null, atWork: { continues: [], waits: [] }, home: { kind: "unheard" } }
+const UNHEARD: DaemonFacts = { entry: null, atWork: { continues: [], waits: [], judging: 0 }, home: { kind: "unheard" } }
 
 const MACHINE: From = { kind: "machine" }
 
