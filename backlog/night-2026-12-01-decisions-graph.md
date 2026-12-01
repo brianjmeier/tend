@@ -305,6 +305,17 @@ flowchart TD
     Q59 --> B59["Bring the old skill over as a text every Tendy loads: a skill before a tool, which you ruled against"]
     Q59 --> C59["Refuse an html file by code: a person may ask for the file itself"]
     Q59 --> D59["Leave it to the parts and the board text alone, with no shape for explaining"]
+
+    Q60{"12:50: a Fixer refused a database built its own stack by hand. Your words: this recreates the database service. What stops it?"}
+    Q60 ==> A60["The folder is derived by each machine, nothing to set; a missing thing is named; the texts say ask Tend, never start a stack"]
+    Q60 --> B60["Keep the setting and send it to far machines from Home: one more thing to know and to forget"]
+    Q60 --> C60["Only change the words: the refusal still stands on every machine nobody set up"]
+    Q60 --> D60["Refuse a hand-started stack by a Safety rule: the rules file is yours, so it is written up and not added"]
+
+    Q61{"13:05: the board lane is red on the bed because the phone now opens at 100%. Mend the bed or go back to 46%?"}
+    Q61 ==> A61["Keep 100%, mend the checks with no assertion weakened; a broken promise is fixed in the product"]
+    Q61 --> B61["Go back to the phone opening at 46%: the design look called it unreadable"]
+    Q61 --> C61["Raise the limits or skip the phone checks: a red check is never excused"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
@@ -482,6 +493,8 @@ flowchart TD
 | 57 | Taking a pull request puts the worktree on its branch | The rule that a worktree pushes only the branch it holds is what keeps a Tendy off the default branch; making the take move the worktree keeps that rule whole. Reading the branch from git would let any Tendy check out a branch and push it. | Say a Fixer should keep its own branch and push across, and it becomes a grant the toolkit gives. |
 | 58 | No GitHub token in Tend; the machine's sign-in is used | Your ruling. A machine that can already reach its remote needs nothing typed into Tend, and a secret kept at Home never reached a far machine anyway. | Say other forges should work now, and the pull request toolkit gets its own lane. |
 | 59 | Explaining is drawn: every role holds the parts, and one fixed shape carries the old decision page | The old skill worked because it fixed the order and made each claim say how it was checked; as a shape Tend draws, a Tendy fills fields and cannot write an essay or a file. A text to load is what you ruled against on 30 Nov. | Say the order is wrong for you, and the fields change in one place. |
+| 60 | A Tendy's database needs nothing set on a machine, and the texts say it is asked of Tend | The Fixer did the wrong thing for a reason Tend gave it: the service refused over a setting no Tendy can give, and nothing told it a database is asked for. The same day you ruled on the GitHub token: nothing to set, do not over complicate it. | Say a machine's databases must live in a folder you choose, and the setting comes back as a choice with a derived start. |
+| 61 | The phone keeps opening at 100% and the bed's checks are mended | The checks tapped a card where it used to stand; a person on a phone scrolls to it. Going back to 46% brings back a page nobody can read or press. | Say the phone should open zoomed out, and the look fix is undone in one place. |
 | 47 | The old Tend's Safety config comes back, exactly as it was | The old list let reads and ordinary commands through by rule, with no model asked; that is what a Builder needs. You ruled at 10:31 that pushes pass by rule as before; my lean to send them to the reviewer is withdrawn. | Nothing to choose. |
 | 46 | Answering an ask sends the comments written on it | Both go to the same Tendy and you meant both. You confirmed it at 10:19. | Nothing to choose. |
 | 45 | I read that garden's data raw; the builder gets a scrubbed copy | You allowed it twice in chat, the second time after the permission check refused the listing. The scrubbed copy keeps what a drawing can fail on (structure, marks, lengths) and none of the words. | Say the builder may read it raw, or that nobody should and the guard's line at the next install is enough. |

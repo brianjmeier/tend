@@ -1,0 +1,18 @@
+ID: AFTER-179
+Status: todo
+Type: bug
+Created: 2026-12-01
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# Tests that fail now and then on timing
+
+**Why**: His rule of 29 Nov: a timeout or a timing failure is a defect in the test, never load. On 1 Dec, with up to ten lanes running suites on one machine, these went red once and green on the next run, in lanes that did not touch them.
+
+**What**: Each of these passes every time, alone and beside other suites, and none waits on the wall clock:
+- compose, "a program that prints only loopback addresses offers its page as one to open on its own machine": it moves a hand clock in leaps while real work is still landing.
+- compose, "a listener the Builder wrote changes its role".
+- the WebKit bed (`bun run test:seal`), three shapes seen in one day. "the top document finished its checks in time": not finished after 45.0 s, 15.6 s into the kit's samples, at a load average of 23, on main with a lane that touches no page; the same row once in the Safety reviewers lane. With it, check 10, "it reports again when the top adds 200 px of content": after the content grew it reported nothing. And once, in the phone window alone: "the top document did not report within 60 seconds" with the shell noting "the page read None" for the script nonce, so no script of the page could run; the other three windows of that run reported in 25 to 29 s.
+- the notes the renderer tests print about timing.
+
+**How**: Time each alone first, then twenty runs in a row beside a running suite. Where a test leaps a clock, wait on the thing the leap is meant to cause, through the same injected interface. Where the bed measures seconds, find what the row really waits for. The missing nonce is its own question: why Tauri served one window's page with the nonce meta unfilled. Fix the test or the code under it; no limit is raised.
