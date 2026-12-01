@@ -13,6 +13,10 @@ const planted = () => garden({ toolkits: [files], roles: [role("giver", ["files.
 const refusedWords = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
 
 describe("files.give", () => {
+  test("says from its side that showing or explaining is drawn on the board, and a file is for when the person asked for the file itself", () => {
+    expect(files.tools.give.says.endsWith("To show or explain something, draw it on your board instead: hand over a file only when the person asked for the file itself.")).toBe(true)
+  })
+
   test("hands the path and label to Tend in the caller's hand and answers the receipt", async () => {
     const g = planted()
     const giver = g.wear("giver")
