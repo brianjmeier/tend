@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test"
 
 import type { Json } from "tend"
 
-import { handFacts, head, ok, person } from "../../../../toolkits/github/fixtures"
+import { handFacts, ok, person } from "../../../../toolkits/github/fixtures"
 import { boardOf, GROUPS, type Standing } from "./board"
 import { idOf, KIM, LINK, LOOKED, opened, plantedOn, read, refusal, REVIEWS, shownAt, shownWith } from "./fixtures"
 import { reasonWords } from "./hold"
-import { ASK_INSTEAD, POST_ASKS, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK } from "./index"
+import { STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK } from "./index"
 
 const OLIVE = handFacts({ number: 11, title: "Fold the towels in thirds", url: "https://github.com/fernway/pantry/pull/11", author: person("olive"), head: "a1b2c3d4e5f6" })
 
@@ -41,25 +41,9 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
     ])
   })
 
-  test("a held approval is in the band, tagged with its reasons, opening its Reviewer, with one press Approve it that asks first in plain words, and says how to ask for changes instead", () => {
+  test("a held approval is in the band, tagged with its reasons, with no press that posts: it opens its Reviewer", () => {
     const row = one(true, standing({ reading: "t-reviewer", hold: { head: HEAD, reasons: ["critical code", "deploy step first"], spots: [], words: "Fine." } })) as Row & { readonly asks: Json }
-    expect([row.group, row.id, row.title, row.tags.map((tag) => tag.word), row.press, row.asks, row.word, row.also, row.opens, row.end]).toEqual([
-      GROUPS.held,
-      "#11",
-      "Fold the towels in thirds",
-      ["Critical code", "Deploy step first"],
-      { label: "Approve it", tool: "reviewers.approve", input: { pullRequest: OLIVE.url, head: HEAD }, open: [], glyph: "play" },
-      POST_ASKS,
-      ASK_INSTEAD,
-      null,
-      "t-reviewer",
-      "Opened by olive",
-    ] as never)
-  })
-
-  test("the held row's line on how to ask for changes is in the plain tone, not the waiting colour", () => {
-    const row = one(true, standing({ reading: "t-reviewer", hold: { head: HEAD, reasons: ["critical code"], spots: [], words: "Fine." } })) as Row & { readonly tone: string }
-    expect(row.tone).toBe("plain")
+    expect([row.group, row.id, row.title, row.tags.map((tag) => tag.word), row.press, row.asks, row.word, row.also, row.opens, row.end]).toEqual([GROUPS.held, "#11", "Fold the towels in thirds", ["Critical code", "Deploy step first"], null, null, null, null, "t-reviewer", "Opened by olive"] as never)
   })
 
   test("a hold kept at a head the pull request has left is not in the band", () => {
@@ -69,14 +53,12 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
 
   test("the words a person reads on the board say no commit and no internal word", () => {
     const told = one(true, standing({ intake: { kind: "conflicts", base: "main" }, told: true }))
-    expect([GROUPS.answered, GROUPS.posted, STARTS_ON_THE_NEXT_LOOK, reasonWords("not shown safe"), told.word, POST_ASKS, ASK_INSTEAD]).toEqual([
+    expect([GROUPS.answered, GROUPS.posted, STARTS_ON_THE_NEXT_LOOK, reasonWords("not shown safe"), told.word]).toEqual([
       "Waiting on a fix",
       "Waiting on the author",
       "Its review starts within five minutes.",
       "Not proven safe",
       "Conflicts with main. The author was told.",
-      { question: "Post this approval?", says: "It is posted on GitHub under your name, at the commit that was read." },
-      "To ask for changes instead, tell this Reviewer what must change. It posts the request.",
     ] as never)
   })
 
@@ -155,7 +137,7 @@ describe("the board on the head of a garden", () => {
     ] as never)
   })
 
-  test("a held approval shows in the band with its press, and a pull request that closed leaves the board", async () => {
+  test("a held approval shows in the band with no press, and a pull request that closed leaves the board", async () => {
     const { g, head: lead, look, starts } = plantedOn(true, DESK)
     await look([opened(7, 1, KIM)])
     const reviewer = starts()[0]?.tendy
@@ -172,6 +154,6 @@ describe("the board on the head of a garden", () => {
     const held = boardRead(g, idOf(lead))?.items.map((row) => [row.group, row.tags.map((tag) => tag.word), row.press, row.also, row.opens])
     await look([shownWith(opened(7, 1, KIM), {}), { ...opened(8, 1, KIM), state: "CLOSED" }].slice(1))
     await g.advance(LOOKED)
-    expect([held, boardRead(g, idOf(lead))?.items, g.world.http.sent().filter((one) => one.url === REVIEWS).length]).toEqual([[[GROUPS.held, ["Deploy step first"], { label: "Approve it", tool: "reviewers.approve", input: { pullRequest: LINK, head: head(7, 1) }, open: [], glyph: "play" }, null, reviewer]], [], 0] as never)
+    expect([held, boardRead(g, idOf(lead))?.items, g.world.http.sent().filter((one) => one.url === REVIEWS).length]).toEqual([[[GROUPS.held, ["Deploy step first"], null, null, reviewer]], [], 0] as never)
   })
 })

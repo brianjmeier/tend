@@ -50,6 +50,7 @@ export const plantedOn = (auto: boolean, board: string) => {
   g.choose(AUTO_REVIEW, auto)
   const head = g.wear("lead")
   for (const toolkit of ["reviewers", "pr", "github"]) expect(g.carry(idOf(head), "lead", toolkit).kind).toBe("done")
+  expect(g.startFrom(idOf(head), "reviewer", "reviewers.review").kind).toBe("done")
   const looks = { count: 0 }
   const queue = (shown: readonly Shown[]) => {
     looks.count += 1

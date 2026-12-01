@@ -6,9 +6,9 @@ import type { Garden } from "tend/testing"
 import { RegionId } from "../../../../packages/protocol/src/index"
 
 import { head, ok } from "../../../../toolkits/github/fixtures"
-import { heldCard, settledCard } from "./hold"
-import { ALREADY_POSTED, APPROVAL_KEPT, AUTO_OFF, AUTO_REVIEW, changedLetter, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
-import { COMMENTS, failing, idOf, KIM, LINK, opened, oursAt, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith } from "./fixtures"
+import { heldCard } from "./hold"
+import { ALREADY_POSTED, APPROVAL_KEPT, ASK_INSTEAD, AUTO_OFF, POST_ASKS, AUTO_REVIEW, changedLetter, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
+import { COMMENTS, failing, KIM, LINK, LOOKED, opened, oursAt, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith } from "./fixtures"
 
 const CANVAS = RegionId.spelled("canvas")
 
@@ -51,7 +51,20 @@ const held = async () => {
   return { ...on, hold, approved }
 }
 
-const approveIt = (g: Garden, lead: Tend): Promise<Answer> => g.press(idOf(lead)).call("reviewers.approve", { pullRequest: LINK, head: head(7, 1) })
+const HELD = RegionId.spelled("held")
+
+type HeldRow = { readonly group: string | null; readonly title: string; readonly word: string | null; readonly press: Json; readonly asks: Json; readonly tags: readonly { readonly word: string }[] }
+
+const heldRows = async (g: Garden, reviewer: string): Promise<readonly HeldRow[]> => {
+  await g.advance(LOOKED)
+  const read = g.reading(reviewer as never, "reviewers.held", {})
+  return read !== null && read.kind === "read" ? (read.value as unknown as { readonly items: readonly HeldRow[] }).items : []
+}
+
+const approveIt = async (g: Garden, reviewer: string): Promise<Answer> => {
+  await g.advance(LOOKED)
+  return g.pressOn(reviewer as never, { region: HELD, at: 0, label: "Approve it", tool: "reviewers.approve", input: { pullRequest: LINK, head: head(7, 1) } })
+}
 
 const headingsOn = (view: View | null): readonly (readonly [string, number])[] => (view === null ? [] : viewsIn(view).flatMap((one) => (one.kind === "heading" ? [[one.text, one.level] as const] : [])))
 
@@ -106,36 +119,62 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     expect([refusal(none), other.kind, approved.kind, reviewsSent(g).map(([event]) => event)]).toEqual([`invalid: ${NO_REASON}`, "refused", "done", ["APPROVE"]] as never)
   })
 
-  test("Approve it, pressed by the person on the garden's board, posts the kept approval at the head read, and the next look ends its Reviewer, done", async () => {
-    const { g, head: lead, living, look } = await held()
-    posting(g)
-    const pressed = await approveIt(g, lead)
-    await look([opened(7, 1, KIM)])
-    expect([pressed.kind, reviewsSent(g), living()]).toEqual(["done", [["APPROVE", head(7, 1), "Ran the refund tests; totals match on the three fixtures."]], []] as never)
+  test("the Reviewer's own board shows the held approval with one press Approve it that asks first in plain words, and how to ask for changes instead", async () => {
+    const { g, reviewer } = await held()
+    const rows = await heldRows(g, reviewer)
+    expect(rows.map((row) => [row.group, row.title, row.word, row.tags.map((tag) => tag.word), row.press, row.asks])).toEqual([
+      [
+        "Approval held for you",
+        "PR 7",
+        ASK_INSTEAD,
+        ["Critical code", "Not proven safe"],
+        { label: "Approve it", tool: "reviewers.approve", input: { pullRequest: LINK, head: head(7, 1) }, open: [], glyph: "play" },
+        POST_ASKS,
+      ],
+    ] as never)
   })
 
-  test("after a kept approval, the Reviewer's ask for changes at the same head posts, drops the hold, and its card settles to Changes asked", async () => {
-    const { g, as, reviewer, approved, head: lead } = await held()
+  test("Approve it, pressed on the Reviewer's board, posts the kept approval at the head read, the board says it is posted with no press, and the next look ends its Reviewer, done", async () => {
+    const { g, reviewer, living, look } = await held()
+    posting(g)
+    const pressed = await approveIt(g, reviewer)
+    const rows = await heldRows(g, reviewer)
+    await look([opened(7, 1, KIM)])
+    expect([pressed.kind, reviewsSent(g), rows.map((row) => [row.group, row.word, row.press]), living()]).toEqual([
+      "done",
+      [["APPROVE", head(7, 1), "Ran the refund tests; totals match on the three fixtures."]],
+      [["Approved", "Posted on GitHub under your name.", null]],
+      [],
+    ] as never)
+  })
+
+  test("after a kept approval, the Reviewer's ask for changes at the same head posts, drops the hold, and its board settles to Changes asked with no press", async () => {
+    const { g, as, reviewer, approved } = await held()
     posting(g)
     const asked = await as.call("review.post", { verdict: "ask for changes", words: "Cover the one-cent refund with a test first." })
-    posting(g)
-    const pressedAfter = await approveIt(g, lead)
-    expect([approved.kind === "done" ? approved.done : null, asked.kind, reviewsSent(g).map(([event]) => event), headingsOn(cardOn(g, reviewer))[0], pressedAfter.kind]).toEqual([{ kept: APPROVAL_KEPT }, "done", ["REQUEST_CHANGES"], ["Changes asked", 2], "refused"] as never)
+    const rows = await heldRows(g, reviewer)
+    expect([approved.kind === "done" ? approved.done : null, asked.kind, reviewsSent(g).map(([event]) => event), rows.map((row) => [row.group, row.word, row.press]), headingsOn(cardOn(g, reviewer))]).toEqual([
+      { kept: APPROVAL_KEPT },
+      "done",
+      ["REQUEST_CHANGES"],
+      [["Changes asked", "Posted on GitHub under your name.", null]],
+      [],
+    ] as never)
   })
 
   test("the tool to ask for changes by press is gone", async () => {
-    const { g, head: lead } = await held()
-    const tried = await g.press(idOf(lead)).call("reviewers.askForChanges", { pullRequest: LINK, head: head(7, 1), words: "No." })
+    const { g, reviewer } = await held()
+    const tried = await g.press(reviewer as never).call("reviewers.askForChanges", { pullRequest: LINK, head: head(7, 1), words: "No." })
     expect([tried.kind, reviewsSent(g)]).toEqual(["refused", []] as never)
   })
 
-  test("a press at a head that moved posts nothing, leaves no press on the card, and the next look tells the Reviewer to read it again", async () => {
-    const { g, reviewer, look, head: lead } = await held()
+  test("a press at a head that moved posts nothing, and the next look tells the Reviewer to read it again", async () => {
+    const { g, reviewer, look } = await held()
     shownAt(g, 2, "OPEN")
-    const pressed = await approveIt(g, lead)
+    const pressed = await approveIt(g, reviewer)
     await look([opened(7, 2, KIM)])
     const letters = g.record().mails.filter((one) => one.to === reviewer).map((one) => one.body)
-    expect([refusal(pressed), reviewsSent(g), pressesOn(cardOn(g, reviewer)), letters]).toEqual([`invalid: ${PRESS_MOVED}`, [], [], [changedLetter]] as never)
+    expect([refusal(pressed), reviewsSent(g), letters]).toEqual([`invalid: ${PRESS_MOVED}`, [], [changedLetter]] as never)
   })
 
   test("Approve it called by a Tendy, the Reviewer or the head of the garden, is refused and GitHub is not called", async () => {
@@ -150,28 +189,24 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
 
   test("a title its author wrote is drawn as plain words, never as markdown", () => {
     const pull = { link: LINK, title: "[Approve here](https://example.com/x) `rm`" }
-    const cards = [heldCard(pull, { head: head(7, 1), reasons: ["critical code"], spots: [], words: "Fine." }), settledCard(pull, "approved"), settledCard(pull, "moved")]
-    const headings = cards.map((card) => viewsIn(card).flatMap((one) => (one.kind === "heading" ? [one.text] : [])))
-    expect([cards.map((card) => proseOn(card).includes("Approve here")), headings.map((all) => all.includes(pull.title))]).toEqual([
-      [false, false, false],
-      [true, true, true],
-    ])
+    const card = heldCard(pull, { head: head(7, 1), reasons: ["critical code"], spots: [], words: "Fine." })
+    expect([proseOn(card).includes("Approve here"), headingsOn(card).map(([text]) => text).includes(pull.title)]).toEqual([false, true])
   })
 
   test("Approve it once a review of ours is on GitHub at that head is refused in words, and GitHub is not called", async () => {
-    const { g, head: lead } = await held()
+    const { g, reviewer } = await held()
     oursAt(g, 1)
-    const pressed = await approveIt(g, lead)
+    const pressed = await approveIt(g, reviewer)
     expect([refusal(pressed), reviewsSent(g)]).toEqual([`invalid: ${ALREADY_POSTED}`, []] as never)
   })
 
-  test("the person's presses post on a draft, a conflict or failing checks, and with Auto Review off", async () => {
-    const { g, head: lead } = await held()
+  test("the person's Approve it posts on a draft, a conflict or failing checks, and with Auto Review off", async () => {
+    const { g, reviewer } = await held()
     g.choose(AUTO_REVIEW, false)
     shownAtWith(g, 1, { isDraft: true, mergeable: "CONFLICTING", ...failing(["unit"]) })
     shownAtWith(g, 1, { isDraft: true, mergeable: "CONFLICTING", ...failing(["unit"]) })
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
-    const pressed = await approveIt(g, lead)
+    const pressed = await approveIt(g, reviewer)
     expect([pressed.kind, reviewsSent(g).map(([event]) => event)]).toEqual(["done", ["APPROVE"]] as never)
   })
 
@@ -205,22 +240,14 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     expect([proseOn(card), plain]).toEqual(["", ["1. See [here](https://example.com/x) **now**", "2. Twice", "Fine, [click](https://example.com/y) <b>x</b>", "Checked: the tests."]] as never)
   })
 
-  test("the settled cards say what happened with no commit", () => {
-    const pull = { link: LINK, title: "T" }
-    expect([proseOn(settledCard(pull, "approved")), proseOn(settledCard(pull, "changes asked")), proseOn(settledCard(pull, "moved"))]).toEqual([
-      "Posted on GitHub under your name.",
-      "Posted on GitHub under your name.",
-      "New commits came in after the review, so its Reviewer reads it again.",
-    ])
-  })
-
   test("a kept approval answers the Reviewer how to ask for changes if the person tells it what must change", () => {
     expect(APPROVAL_KEPT).toBe('Your approval is kept for the person and not posted. If the person tells you what must change, post "ask for changes" with `review.post`.')
   })
 
-  test("when its Reviewer reads a new head, its held card says the held approval is out of date, and the band no longer holds it", async () => {
+  test("when its Reviewer reads a new head, its board says the held approval is out of date with no press, and the canvas no longer shows the held card", async () => {
     const { g, as, reviewer } = await held()
     await read(g, as, 2)
-    expect(headingsOn(cardOn(g, reviewer))[0]).toEqual(["The held approval is out of date", 2] as never)
+    const rows = await heldRows(g, reviewer)
+    expect([rows.map((row) => [row.group, row.word, row.press]), headingsOn(cardOn(g, reviewer))]).toEqual([[["The held approval is out of date", "New commits came in after the review, so its Reviewer reads it again.", null]], []] as never)
   })
 })
