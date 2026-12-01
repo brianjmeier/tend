@@ -141,6 +141,10 @@ class CouldNotDraw extends Component<Guarded, Caught> {
     this.timer = this.props.timers.setTimeout(this.again, waitAfter(this.state.tries))
   }
 
+  override componentDidMount(): void {
+    if (this.state.error !== null && this.timer === null) this.timer = this.props.timers.setTimeout(this.again, waitAfter(this.state.tries))
+  }
+
   override componentDidUpdate(): void {
     if (this.state.error !== null) return
     this.stopWaiting()
