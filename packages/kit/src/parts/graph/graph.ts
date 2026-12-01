@@ -1,6 +1,6 @@
 import { z } from "zod/v4"
 
-import { all, given, isTone, isToned, isWords, read, statedOf, STATE_WORDS, TONE_NAMES, wordsIn, wrong, type Read, type State } from "../../given"
+import { all, given, isTone, isToned, isWords, longWordIn, NAME_WORDS, read, WORD_CHARS, statedOf, STATE_WORDS, TONE_NAMES, wordsIn, wrong, type Read, type State } from "../../given"
 import { lines, part, words } from "../../part"
 import { SIGNED } from "./graph.signature"
 
@@ -42,9 +42,17 @@ const stateOf = (value: unknown, id: string): Read<State | null> => {
 
 const laneOf = (lane: string): string | null => (lane === "" ? null : lane)
 
+const laneWrong = (lane: string, id: string): readonly string[] => {
+  if (wordsIn(lane) > NAME_WORDS) return [`a lane's name is at most ${NAME_WORDS} words, and the lane of ${id} holds ${wordsIn(lane)}`]
+  return longWordIn(lane, `the lane of ${id} has`)
+}
+
+const idWrong = (id: string): readonly string[] => longWordIn(id, "a node's id has")
+
 const tendyOf = (value: readonly unknown[]): Read<Node> => {
   if (value.length !== 3 || !isSaid(value[1]) || !isWords(value[2])) return wrong(`a Tendy is written ${TENDY_WRITTEN}, and this one is ${JSON.stringify(value)}`)
-  return read({ kind: "tendy", id: value[1], lane: laneOf(value[2]) })
+  const reasons = [...idWrong(value[1]), ...laneWrong(value[2], value[1])]
+  return reasons.length > 0 ? wrong(...reasons) : read({ kind: "tendy", id: value[1], lane: laneOf(value[2]) })
 }
 
 const nodeOf = (value: unknown): Read<Node> => {
@@ -53,6 +61,8 @@ const nodeOf = (value: unknown): Read<Node> => {
   const [id, title, line, given, lane] = value as [string, string, string, unknown, string]
   if (wordsIn(title) > NODE_TITLE_WORDS) return wrong(`a node's title holds at most ${NODE_TITLE_WORDS} words, and the title of ${id} holds ${wordsIn(title)}`)
   if (wordsIn(line) > NODE_LINE_WORDS) return wrong(`a node's line holds at most ${NODE_LINE_WORDS} words, and the line of ${id} holds ${wordsIn(line)}`)
+  const reasons = [...idWrong(id), ...longWordIn(title, `the title of ${id} has`), ...longWordIn(line, `the line of ${id} has`), ...laneWrong(lane, id)]
+  if (reasons.length > 0) return wrong(...reasons)
   const state = stateOf(given, id)
   return state.kind === "read" ? read({ kind: "work", id, title, line, state: state.value, lane: laneOf(lane) }) : state
 }
@@ -72,13 +82,18 @@ const edgeOf = (value: unknown): Read<Edge> => {
   const [from, to, said] = value as [string, string, string]
   if (from === to) return wrong(`the edge from ${from} goes back to ${from}: an edge joins two nodes`)
   if (wordsIn(said) > EDGE_WORDS) return wrong(`the words on an edge are at most ${EDGE_WORDS}, and the edge from ${from} to ${to} has ${wordsIn(said)}`)
-  return read({ from, to, words: said })
+  const long = longWordIn(said, `the words on the edge from ${from} to ${to} have`)
+  return long.length > 0 ? wrong(...long) : read({ from, to, words: said })
 }
 
 export const edgesOf = (value: unknown): Read<readonly Edge[]> => {
   if (!Array.isArray(value)) return wrong(`edges are a list, each written ${EDGE_WRITTEN}`)
   if (value.length > GRAPH_EDGES) return wrong(`a Graph holds at most ${GRAPH_EDGES} edges, and this one holds ${value.length}`)
-  return all(value.map(edgeOf))
+  const edges = all(value.map(edgeOf))
+  if (edges.kind === "wrong") return edges
+  const pairs = edges.value.map((edge) => JSON.stringify([edge.from, edge.to]))
+  const twice = edges.value.find((_, at) => pairs.indexOf(pairs[at]!) !== at)
+  return twice === undefined ? edges : wrong(`the edge from ${twice.from} to ${twice.to} is given twice: give each edge once`)
 }
 
 const unnamed = (nodes: readonly Node[], edges: readonly Edge[]): readonly string[] => {
@@ -104,7 +119,7 @@ export const graphOf = (nodesGiven: unknown, edgesGiven: unknown): Read<Drawn> =
 
 export const Graph = part({
   name: "Graph",
-  description: `Boxes joined by arrows, for how work moves or what waits on what: Tend places every box and draws every arrow. A node is ${NODE_WRITTEN}; a state is at most ${STATE_WORDS} words, as "waits on you", drawn on the node in its tone, with a tone of ${TONE_NAMES}, and a tone never stands alone. A Tendy kept here stands as a node written ${TENDY_WRITTEN}, drawn as its card, which opens it; edges name it by its id. An edge is ${EDGE_WRITTEN}, at most ${EDGE_WORDS} words. Nodes that share a lane stand in one labelled band; edges may go back round. At most ${GRAPH_NODES} nodes and ${GRAPH_EDGES} edges; a title and a line at most ${NODE_TITLE_WORDS} words each.`,
+  description: `Boxes joined by arrows, for how work moves or what waits on what: Tend places every box and draws every arrow. A node is ${NODE_WRITTEN}; a state is at most ${STATE_WORDS} words, as "waits on you", drawn on the node in its tone, with a tone of ${TONE_NAMES}, and a tone never stands alone. A Tendy kept here stands as a node written ${TENDY_WRITTEN}, drawn as its card, which opens it; edges name it by its id. An edge is ${EDGE_WRITTEN}, at most ${EDGE_WORDS} words. Nodes that share a lane stand in one labelled band, a lane named in at most ${NAME_WORDS} words; edges may go back round, and each edge is given once. At most ${GRAPH_NODES} nodes and ${GRAPH_EDGES} edges; a title and a line at most ${NODE_TITLE_WORDS} words each, and a word at most ${WORD_CHARS} characters.`,
   props: z
     .object({ name: words, nodes: given(nodesOf), edges: given(edgesOf) })
     .superRefine((props, context) => {

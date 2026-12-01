@@ -1,4 +1,4 @@
-import dagre, { type EdgeLabel, type Graph as Laying, type GraphLabel, type NodeLabel } from "@dagrejs/dagre"
+import dagre, { type EdgeLabel, type GraphLabel, type NodeLabel } from "@dagrejs/dagre"
 
 export type Direction = "across" | "down"
 
@@ -41,13 +41,19 @@ const AXES: Record<Direction, Axes> = {
 
 const edgeKey = (index: number): string => `edge ${index}`
 
-const placed = (given: ToLay, ranks: number, worded: boolean): Laying<GraphLabel, NodeLabel, EdgeLabel> => {
+type Placed = { readonly whole: GraphLabel; readonly node: (id: string) => NodeLabel; readonly edge: (index: number) => EdgeLabel }
+
+const nameOf = (index: number): string => `node ${index}`
+
+const placed = (given: ToLay, ranks: number, worded: boolean): Placed => {
+  const names = new Map(given.nodes.map((node, index) => [node.id, nameOf(index)]))
+  const named = (id: string): string => names.get(id)!
   const graph = new dagre.graphlib.Graph<GraphLabel, NodeLabel, EdgeLabel>({ multigraph: true })
   graph.setGraph({ rankdir: given.direction === "across" ? "LR" : "TB", nodesep: SPACE.nodes, ranksep: ranks, edgesep: SPACE.edges, marginx: SPACE.band, marginy: SPACE.band })
-  given.nodes.forEach((node) => graph.setNode(node.id, { width: node.width, height: node.height }))
-  given.edges.forEach((edge, index) => graph.setEdge(edge.from, edge.to, worded ? { width: edge.label.width, height: edge.label.height, labelpos: "c" } : { width: 0, height: 0 }, edgeKey(index)))
+  given.nodes.forEach((node, index) => graph.setNode(nameOf(index), { width: node.width, height: node.height }))
+  given.edges.forEach((edge, index) => graph.setEdge(named(edge.from), named(edge.to), worded ? { width: edge.label.width, height: edge.label.height, labelpos: "c" } : { width: 0, height: 0 }, edgeKey(index)))
   dagre.layout(graph)
-  return graph
+  return { whole: graph.graph(), node: (id) => graph.node(named(id)), edge: (index) => graph.edge({ v: named(given.edges[index]!.from), w: named(given.edges[index]!.to), name: edgeKey(index) }) }
 }
 
 const centreOf = (box: Box): Point => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
@@ -90,10 +96,10 @@ const routed = (axes: Axes, boxes: readonly Box[], from: Box, to: Box, inner: re
 
 const plain = (given: ToLay): Laid => {
   const graph = placed(given, SPACE.ranks, true)
-  const whole = graph.graph()
+  const whole = graph.whole
   const nodes = given.nodes.map((node) => ({ id: node.id, ...centred(graph.node(node.id)) }))
   const edges = given.edges.map((edge, index) => {
-    const label = graph.edge({ v: edge.from, w: edge.to, name: edgeKey(index) })
+    const label = graph.edge(index)
     const points = routed(AXES[given.direction], nodes, nodes.find((node) => node.id === edge.from)!, nodes.find((node) => node.id === edge.to)!, (label.points ?? []).slice(1, -1))
     return { points, label: edge.label.width === 0 ? null : { x: label.x ?? 0, y: label.y ?? 0 } }
   })
@@ -148,7 +154,7 @@ const banded = (given: ToLay): Laid => {
   const corridorStart = corridorThickness.map((_, corridor) => SPACE.band + sum(corridorThickness.slice(0, corridor)) + sum(thickness.slice(0, corridor)))
   const bandStart = thickness.map((_, lane) => corridorStart[lane]! + corridorThickness[lane]!)
   const breadth = corridorStart.at(-1)! + corridorThickness.at(-1)! + SPACE.band
-  const length = axes.length({ width: graph.graph().width ?? 0, height: graph.graph().height ?? 0 }) + head
+  const length = axes.length({ width: graph.whole.width ?? 0, height: graph.whole.height ?? 0 }) + head
   const boxes = new Map(
     stacks.flatMap((lane, at) =>
       lane.flatMap((stack) =>

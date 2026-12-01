@@ -12,7 +12,7 @@ const words = (count: number): string => Array.from({ length: count }, (_, at) =
 
 const nodes = (count: number): string => JSON.stringify(Array.from({ length: count }, (_, at) => [`n${at}`, `Node ${at}`, "", "", ""]))
 
-const chain = (count: number): string => JSON.stringify(Array.from({ length: count }, (_, at) => [`n${at % 3}`, `n${(at + 1) % 3}`, ""]))
+const chain = (count: number): string => JSON.stringify(Array.from({ length: count }, (_, at) => [`n${at % 10}`, `n${10 + Math.floor(at / 10)}`, ""]))
 
 const PROBLEM = 'In root, Graph "nodes"'
 
@@ -43,8 +43,8 @@ describe("Graph", () => {
   test(`refuses more than ${GRAPH_NODES} nodes and more than ${GRAPH_EDGES} edges, saying how many`, () => {
     expect(said(graph(nodes(GRAPH_NODES), "[]"))).toEqual([])
     expect(said(graph(nodes(GRAPH_NODES + 1), "[]"))).toEqual([`${PROBLEM}: a Graph holds at most ${GRAPH_NODES} nodes, and this one holds ${GRAPH_NODES + 1}`])
-    expect(said(graph(nodes(3), chain(GRAPH_EDGES)))).toEqual([])
-    expect(said(graph(nodes(3), chain(GRAPH_EDGES + 2)))).toEqual([`In root, Graph "edges": a Graph holds at most ${GRAPH_EDGES} edges, and this one holds ${GRAPH_EDGES + 2}`])
+    expect(said(graph(nodes(20), chain(GRAPH_EDGES)))).toEqual([])
+    expect(said(graph(nodes(20), chain(GRAPH_EDGES + 2)))).toEqual([`In root, Graph "edges": a Graph holds at most ${GRAPH_EDGES} edges, and this one holds ${GRAPH_EDGES + 2}`])
   })
 
   test(`refuses a title of more than ${NODE_TITLE_WORDS} words, a line of more than ${NODE_LINE_WORDS} and an edge's words past ${EDGE_WORDS}, saying how many`, () => {

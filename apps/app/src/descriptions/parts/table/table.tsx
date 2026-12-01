@@ -5,19 +5,22 @@ import { cx, Icon } from "../../../kit/icons"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { TableFace, type TableCell } from "../../../transcript/markdown"
 import { Card } from "../../card"
+import { Trouble } from "../../could-not-draw"
 import { useLive } from "../../live"
 import { TONE_LOOK } from "../badge/badge"
 import { drawn } from "../drawing"
 
 const NAME = "m-0 text-pane-title font-semibold text-ink"
 
+const WRAPS = "[overflow-wrap:anywhere]"
+
 const cellOf = (cell: Cell): TableCell => ({
   shown: cell.tone === null ? cell.words : <span data-tone={cell.tone} className={cx("rounded-chip px-[7px] py-px font-semibold box-decoration-clone", TONE_LOOK[cell.tone])}>{cell.words}</span>,
-  look: null,
+  look: WRAPS,
 })
 
 function Cells({ columns, rows }: { readonly columns: readonly string[]; readonly rows: readonly Row[] }) {
-  return <TableFace head={columns.map((heading) => ({ shown: heading, look: null }))} rows={rows.map((row) => row.cells.map(cellOf))} />
+  return <TableFace head={columns.map((heading) => ({ shown: heading, look: WRAPS }))} rows={rows.map((row) => row.cells.map(cellOf))} />
 }
 
 function Folded({ table, columns, group, open }: { readonly table: string; readonly columns: readonly string[]; readonly group: Group; readonly open: boolean }) {
@@ -28,7 +31,7 @@ function Folded({ table, columns, group, open }: { readonly table: string; reado
     <Card tendy={live.here} about={{ kind: "part", name }} name={name} proposals={[]} as="section" look="flex min-w-0 flex-col rounded-card" marks={{ "aria-label": group.name }}>
       <button type="button" aria-expanded={shown} onClick={() => setShown(!shown)} className={cx("flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent px-1.5 text-left text-row-title font-semibold text-ink hover:bg-hover touch:min-h-11", FOCUS_RING)}>
         <Icon name={shown ? "chevron_d" : "chevron_r"} size={14} />
-        <span className="min-w-0">{group.name}</span>
+        <span className={cx("min-w-0", WRAPS)}>{group.name}</span>
         <span className="font-mono text-fact font-normal text-muted">{group.rows.length}</span>
       </button>
       {shown ? <Cells columns={columns} rows={group.rows} /> : null}
@@ -40,7 +43,7 @@ export const DrawnTable = drawn(Table, ({ props }) => {
   const live = useLive()
   const shaped = rowsOf(props.rows)
   const columns = props.columns.map(String)
-  if (shaped.kind === "wrong") return null
+  if (shaped.kind === "wrong") return <Trouble words={`${props.name} could not draw: ${shaped.reasons.join("; ")}`} />
   if (shaped.value.kind === "rows")
     return (
       <Card tendy={live.here} about={{ kind: "part", name: props.name }} name={props.name} proposals={[]} as="section" look="flex w-full min-w-0 flex-col gap-1 rounded-card" marks={{ "data-table": "" }}>
@@ -52,7 +55,7 @@ export const DrawnTable = drawn(Table, ({ props }) => {
     <section data-table="" className="flex w-full min-w-0 flex-col gap-1">
       <h3 className={NAME}>{props.name}</h3>
       {shaped.value.groups.map((group, at) => (
-        <Folded key={group.name} table={props.name} columns={columns} group={group} open={props.opensFirst && at === 0} />
+        <Folded key={at} table={props.name} columns={columns} group={group} open={props.opensFirst && at === 0} />
       ))}
     </section>
   )

@@ -21,6 +21,10 @@ export const wordsIn = (said: string): number => said.split(/\s+/).filter((word)
 
 export const isWords = (value: unknown): value is string => typeof value === "string"
 
+const longestIn = (said: string): number => Math.max(0, ...said.split(/\s+/).map((word) => word.length))
+
+export const longWordIn = (said: string, subject: string): readonly string[] => (longestIn(said) > WORD_CHARS ? [`a word is at most ${WORD_CHARS} characters, and ${subject} one of ${longestIn(said)}: say it in shorter words`] : [])
+
 export const isTone = (value: unknown): value is Tone => (TONES as readonly unknown[]).includes(value)
 
 export const TONE_NAMES = `${TONES.slice(0, -1).join(", ")} or ${TONES.at(-1)}`
@@ -45,7 +49,8 @@ const STATE_SHOWN = '["merged", "good"]'
 export const statedOf = (said: string, tone: Tone, of: string, longer: string): Read<State> => {
   if (said.trim() === "") return wrong(`the state ${of} is a tone with no words: a tone stands only beside its state in words, as ${STATE_SHOWN}`)
   if (wordsIn(said) > STATE_WORDS) return wrong(`a state is at most ${STATE_WORDS} words, as "waits on you", and the state ${of} holds ${wordsIn(said)}: put longer words in ${longer}`)
-  return read({ words: said, tone })
+  const long = longWordIn(said, `the state ${of} has`)
+  return long.length > 0 ? wrong(...long) : read({ words: said, tone })
 }
 
 export const isToned = (value: unknown): value is readonly [string, Tone] => Array.isArray(value) && value.length === 2 && isWords(value[0]) && isTone(value[1])
