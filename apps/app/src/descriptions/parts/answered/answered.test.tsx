@@ -103,6 +103,15 @@ test("a closed line's press reads Show the question with a chevron down, never a
   expect(presses).toEqual(THREE.map(() => ["Show the question", ["chevron_d"]]))
 })
 
+test("on a narrow screen a line's press goes under its words rather than squeezing them: the words keep 16rem before the press wraps", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Answered("own")])', withAnswered(fixture(), THREE), WREN)
+  const line = view.container.querySelector<HTMLElement>("[data-answered-line]")!
+  const press = within(line).getByRole("button", { name: /^Show the question/ })
+  const row = [...line.children].find((one) => one.contains(press))!
+  const words = [...row.children].find((one) => !one.contains(press))!
+  expect([row.className.split(" ").includes("flex-wrap"), words.className.split(" ").includes("basis-[16rem]")]).toEqual([true, true])
+})
+
 test("a garden with nothing answered draws nothing", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Answered("inside")])', withAnswered(fixture(), []), MOSS)
   expect(view.container.querySelector("[data-answered]")).toBeNull()
