@@ -60,6 +60,8 @@ const PLAIN_NAME = /^[A-Za-z0-9_-]{1,30}$/
 
 const seen = (text: string): string => text.replace(UNSEEN, "?")
 
+const unmarked = (text: string): string => seen(text).replace(/│/g, "|")
+
 const oneLine = (text: string): string => seen(text).replace(/\n/g, "?")
 
 const lineOf = (text: string): string => text.split("\n")[0] ?? ""
@@ -145,7 +147,7 @@ const keyOf = (gated: Gated): string => `refused-${new Bun.CryptoHasher("sha256"
 export const refusedTrouble = (name: string, call: GatedCall, told: ToolWords, reason: string, now: number): Trouble => ({
   key: keyOf(call.gated),
   holdsUp: `${name}'s work that needs this call`,
-  context: `${name} made a call, and Safety refused it: ${reason}\n\n${doesOf(call.gated, told)}The call, as it was made:\n${madeOf(call.gated)}`,
+  context: `${unmarked(name)} made a call, and Safety refused it: ${unmarked(reason)}\n\n${doesOf(call.gated, told)}The call, as it was made:\n${madeOf(call.gated)}`,
   questions: [
     {
       question: `Safety stopped ${name} from ${wantedOf(call.gated, told)}. Let it run?`,
