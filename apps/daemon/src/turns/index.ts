@@ -42,7 +42,7 @@ export type Prepare = (tendy: TendyId, files: readonly KeptFile[]) => Promise<Pr
 
 export type Ready = (tendy: TendyId) => Promise<string | null>
 
-export type HeldWhy = "stopped" | "stopping" | "compacting" | "switching" | "forking"
+export type HeldWhy = "stopped" | "stopping" | "compacting" | "switching" | "forking" | "ended"
 
 export type Holding = { readonly forking: (tendy: TendyId) => boolean; readonly waitsFor: (tendy: TendyId, why: HeldWhy) => string }
 
@@ -383,6 +383,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
 
   const holdNow = (): HeldWhy | null => {
     if (holding.forking(tendy)) return "forking"
+    if (gone) return "ended"
     if (compacting) return "compacting"
     if (switching !== null) return "switching"
     if (draining !== null || (turn !== null && turn.aborted)) return "stopping"
@@ -471,7 +472,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     const live = turn
     const left = items.rest(live?.aborted === true ? { kind: "stopped" } : { kind: "whole" })
     turn = null
-    if (live?.aborted === true) unreadBack()
+    if (live?.aborted === true || gone) unreadBack()
     else await writeUnread()
     if (live !== null) {
       inTurn = afterTurn
