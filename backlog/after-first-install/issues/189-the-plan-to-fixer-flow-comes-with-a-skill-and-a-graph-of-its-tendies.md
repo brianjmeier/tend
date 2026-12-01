@@ -1,5 +1,5 @@
 ID: AFTER-189
-Status: doing
+Status: in-review
 Type: feature
 Created: 2026-12-01
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 **How**: Brief `flow-graph-BUILD.md`, branch `brian/flow-graph`. A map first (what the loop keeps, how a toolkit draws on a board, whether a toolkit can hand the head a skill, what the fork needs). The graph is drawn by the kit's Graph part (AFTER-172), never a second drawing. The skill is tried as agent texts are: a reader round and a weak-model trial. The fork waits for the start lane (AFTER-104) to be on main. Core changes only by a generic piece the SDK lacks. After landing, his copy in the setup repository is carried over.
 
 **How it is proved**: With three tickets agreed, the head starts three Builders, and the graph shows each through building, review and Fixer without him opening a Tendy; pictures at 1440 and 390.
+- 2026-12-01: built on brian/flow-graph (not pushed): the review loop publishes `review-loop.flow`, drawn on the head's board by the kit's Graph (a new `bound-graph` region and a step line under each Tendy card), one column on a phone; a toolkit now declares `skills` and the head holds "from a plan to Builders" (reader rounds two right in a row; Haiku trial 15 of 15 right starts); the fork waits for the start lane on main. His setup copy of the toolkits needs `skills: []` on each before it loads on this.
