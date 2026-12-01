@@ -257,6 +257,10 @@ export const ALWAYS_TOOL = "safety-rules.alwaysAllow"
 
 export const DECISIONS = "safety-rules.decisions"
 
+export const HOME_UNREACHED = "Home's machine cannot be reached now, so Always allow was not kept. Allow once still lets this call run."
+
+export const HOME_LATER = "Home's machine did not answer, so Always allow is written there once it answers. Allow once lets this call run now."
+
 export const REFUSED = "safety-rules.refused"
 
 const listed = (value: Json | null): readonly Json[] => (Array.isArray(value) ? value : [])

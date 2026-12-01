@@ -14,7 +14,7 @@ import { appCredential, installUnder } from "../../../packages/world/src/install
 import type { Data } from "../../../packages/view/src/index"
 import { nowAt, tokenOf, type MachineId, type World } from "../../../packages/world/src/index"
 import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, type Asks } from "./asks/index"
-import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks, toolWordsIn } from "./gate/asked"
+import { alwaysAllowing, DECISIONS, HOME_LATER, HOME_UNREACHED, REFUSED, refusalAsks, toolWordsIn } from "./gate/asked"
 import { openPaletteRuns } from "./palette/index"
 import { reviveCut } from "./boot/revive"
 import { madeHere, refusedUnder } from "./boot/folder"
@@ -687,6 +687,16 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const home = roster.root()
     return home === null ? Promise.resolve(refused("unreachable", "this daemon holds no Home, where the person's decisions are kept")) : write(home)
   }
+  const homeReached = (): boolean => {
+    const on = roster.homeOn() as MachineId | null
+    const reached = on === null ? null : machines.link(on)
+    return on !== null && reached !== null && reached.state().kind === "connected" && !waits.holds(on)
+  }
+  const decidedAtHome = async (home: TendyId, value: Json): Promise<Answer> => {
+    if (!hostedHere(home) && !homeReached()) return refused("unreachable", HOME_UNREACHED)
+    const written = outcomeIn(await asked("settings.write", { tendy: home, id: DECISIONS_SETTING, path: [], value }, PERSON))
+    return written.kind === "waits" ? refused("unreachable", HOME_LATER) : written
+  }
   const refusals = refusalAsks({
     world,
     told: (call) => toolWordsIn(registry(), call),
@@ -702,7 +712,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         const home = roster.root()
         return home === null ? null : (settings.read(home, DECISIONS_SETTING)?.chosen ?? null)
       },
-      (value) => atHome((home) => writeSetting(home, DECISIONS_SETTING, [], value)),
+      (value) => atHome((home) => decidedAtHome(home, value)),
     ),
     report,
   })
