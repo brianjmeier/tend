@@ -244,15 +244,21 @@ export const checkWords = (call: GatedCall, asked: Asked, chain: Chain): string 
       "Answer it once with `safety-rules.verdict` { check, verdict, reason, words }, giving the check's id as check. A verdict written as text is never read.",
     ].join("\n\n")
   }
-  const fits = (parts: Parts): boolean => bytesOf(written(parts, [])) <= INLINE_BYTES - LEFT_OUT_BYTES
-  const most = widest(0, Math.max(0, ...chain.map(({ telling }) => charsOf(briefOf(telling)))), (chars) => fits([...judged, ...briefParts(chain, chars)]))
-  const kept = groups.reduce<{ readonly parts: Parts; readonly shown: number }>(
-    (held, group) => {
-      const grown = [...held.parts, ...group]
-      return fits(grown) ? { parts: grown, shown: held.shown + 1 } : held
-    },
-    { parts: [...judged, ...briefParts(chain, most)], shown: 0 },
-  )
+  const bound = INLINE_BYTES - LEFT_OUT_BYTES
+  const sized = (parts: Parts): number => bytesOf(written(parts, []))
+  const linesInto = (start: Parts) =>
+    groups.reduce<{ readonly parts: Parts; readonly shown: number }>(
+      (held, group) => {
+        const grown = [...held.parts, ...group]
+        return sized(grown) <= bound ? { parts: grown, shown: held.shown + 1 } : held
+      },
+      { parts: start, shown: 0 },
+    )
+  const base = sized(judged)
+  const room = bound - base
+  const briefsRoom = Math.max(Math.floor(room / 2), room - (sized(linesInto(judged).parts) - base))
+  const most = widest(0, Math.max(0, ...chain.map(({ telling }) => charsOf(briefOf(telling)))), (chars) => sized([...judged, ...briefParts(chain, chars)]) - base <= briefsRoom)
+  const kept = linesInto([...judged, ...briefParts(chain, most)])
   return written(kept.parts, kept.shown === groups.length ? [] : [leftOutWords(groups.length - kept.shown)])
 }
 
