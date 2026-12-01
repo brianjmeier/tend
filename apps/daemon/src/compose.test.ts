@@ -12151,7 +12151,7 @@ describe("a pick kept before this build on an ask that pointed at a page", () =>
     const options = FIVE_KEPT.options.map((one) => ({ label: one.label, consequence: one.consequence }))
     expect(told.said.map((line) => line.how as Json)).toEqual([{ kind: "answered", ask: OLD_ASK, context: "starting the project gardens", question: FIVE.question, options, picked: ["Yes, start all five"], page: { kind: "unkept", region: "canvas" } }])
     const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy: asker, telling: { kind: "told", told } }])
-    expect(words).toContain(fenced("The question pointed at a page on the board that Tend did not keep as the person saw it, so what the question leaves to that page is not covered by this pick. Where the page was:", "canvas"))
+    expect(words).toContain(fenced("The question pointed at a page on the board that Tend did not keep as the person saw it, so this pick does not cover what the question leaves to that page, such as words a call carries from it. Where the page was:", "canvas"))
   })
 })
 
