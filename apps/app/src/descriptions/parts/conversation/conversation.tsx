@@ -421,6 +421,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     const placed = barBeside(shown, bar, open, measured.cards.map((one) => onScreen(one.box, camera)), BAR_GAP_PX)
     return { x: placed.left, y: placed.top, ...bar }
   }
+  const brought = useRef<{ readonly asked: HTMLElement | null; readonly top: number }>({ asked: null, top: 0 })
   useLayoutEffect(() => {
     if (asked === null || covering || world.current === null) return
     const placed = scroll.box(asked, world.current)
@@ -428,7 +429,10 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     makeRoom(shown)
     const next = broughtIn(placed, camera, open)
     const moves = next.x !== camera.x || next.y !== camera.y
-    if (moves && (shown.height <= open.height || whollyOut(shown, open))) moveTo(next)
+    const lineCameOver = brought.current.asked === asked && brought.current.top !== open.y && shown.y < open.y
+    if (!moves || (shown.height > open.height && !whollyOut(shown, open) && !lineCameOver)) return
+    brought.current = { asked, top: open.y }
+    moveTo(next)
   }, [asked, open.y, open.height, camera.x, camera.y, camera.scale])
   const makeRoom = (needed: Size): void => {
     if (phone && crowds && !covering && needed.height > open.height - 2 * MARGIN_PX) uncover(pane)
