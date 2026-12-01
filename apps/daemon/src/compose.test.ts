@@ -7683,8 +7683,11 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     return { next, close: () => reader.cancel() }
   }
 
-  const paged = async (daemon: Daemon, token: string, region: string, markdown: string): Promise<Answer> =>
-    await rpcAnswer(daemon, "tools.call", token, { call: "board.page", input: { region, page: "plan", markdown } })
+  const paged = async (daemon: Daemon, token: string, region: string, markdown: string): Promise<Answer> => {
+    const answer = await rpcAnswer(daemon, "tools.call", token, { call: "board.page", input: { region, page: "plan", markdown } })
+    expect(answer.kind === "refused" ? answer.refusal.why : "drawn").toBe("drawn")
+    return answer
+  }
 
   const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
 
@@ -7728,7 +7731,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const tendy = await startBuilder(daemon)
     const stream = await frames(daemon)
     await stream.next()
-    const words = "lantern ".repeat(12_500)
+    const words = "lantern-".repeat(12_500)
     await paged(daemon, tendyToken(daemon, 0), "canvas", words)
     const after = await stream.next()
     const read = await pageOf(daemon, tendy, "plan")
