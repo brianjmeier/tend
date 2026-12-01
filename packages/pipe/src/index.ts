@@ -5,7 +5,7 @@ export type Lane = "control" | "streams" | "bulk"
 
 export const LANES: readonly Lane[] = ["control", "streams", "bulk"]
 
-export type SignInCure = { readonly shown: string; readonly executable: string; readonly signIn: SignIn }
+export type SignInCure = { readonly shown: string; readonly executable: string; readonly signIn: SignIn; readonly pages: readonly string[] }
 
 export type LinkFault =
   | { readonly kind: "signed-out"; readonly cure: SignInCure }

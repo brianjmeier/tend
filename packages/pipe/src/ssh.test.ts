@@ -87,7 +87,7 @@ describe("what an ssh that failed by itself said, as a fault", () => {
   })
 
   test("each sign-out names the sign-in that ends it, run without a browser so its page can open on any device", () => {
-    const cure = { shown: "Google Cloud", executable: "gcloud", signIn: { login: ["auth", "login", "--no-launch-browser"], device: false } }
+    const cure = { shown: "Google Cloud", executable: "gcloud", signIn: { login: ["auth", "login", "--no-launch-browser"], device: false }, pages: ["accounts.google.com"] }
     const said = [SIGNED_OUT, "ERROR: (gcloud.compute.start-iap-tunnel) You do not currently have an active account selected.\n", "There was a problem refreshing your current auth tokens: Reauthentication failed. cannot prompt during non-interactive execution\n"]
     expect(said.map(faultOf)).toEqual(said.map(() => ({ kind: "signed-out", cure })))
   })

@@ -25,7 +25,7 @@ const SSH_LOST = 255
 
 const ALIAS = /^[A-Za-z0-9][A-Za-z0-9._@+-]{0,254}$/
 
-export const CLOUD_SIGN_IN: SignInCure = { shown: "Google Cloud", executable: "gcloud", signIn: { login: ["auth", "login", "--no-launch-browser"], device: false } }
+export const CLOUD_SIGN_IN: SignInCure = { shown: "Google Cloud", executable: "gcloud", signIn: { login: ["auth", "login", "--no-launch-browser"], device: false }, pages: ["accounts.google.com"] }
 
 type SignOut = { readonly said: string; readonly where: "after-error" | "alone"; readonly needs: string | null; readonly cure: SignInCure }
 

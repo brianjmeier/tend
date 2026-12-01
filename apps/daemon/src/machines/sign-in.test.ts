@@ -13,7 +13,7 @@ const box = parseMachineId("box") as MachineId
 const other = parseMachineId("other") as MachineId
 const MERGED = 'exec "$0" "$@" 2>&1'
 const PAGE = "https://sign-in.example.test/authorize?client=sky"
-const SKY: SignInCure = { shown: "Sky", executable: "sky", signIn: { login: ["login", "--no-browser"], device: false } }
+const SKY: SignInCure = { shown: "Sky", executable: "sky", signIn: { login: ["login", "--no-browser"], device: false }, pages: ["sign-in.example.test"] }
 
 const printed = (program: PipedProgram, text: string): Promise<void> => program.says.write(new TextEncoder().encode(text))
 
@@ -80,6 +80,32 @@ describe("a machine's sign-in", () => {
     const started = { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } }
     expect([before, first, second, status, shown]).toEqual([null, { kind: "answered", value: started }, { kind: "answered", value: started }, { kind: "answered", value: { step: 0, status: { kind: "waiting" } } }, { started, standing: { step: 0, status: { kind: "waiting" } } }] as never)
     expect([fake.processes.ran().length, reported]).toEqual([1, []])
+  })
+
+  test("the page offered is an https one on a host its cure allows: a notice's address and a plain http one printed first are passed over", async () => {
+    const { fake, machines, stop } = await bench()
+    fake.processes.scriptArgs("/bin/sh", ["-c", MERGED, "sky", "login", "--no-browser"], { kind: "runs" })
+    const begun = machines.begin(box)
+    const program = await fake.processes.piped()
+    await printed(program, `A newer sky is out: https://sky.example.test/update\nOr read http://sign-in.example.test/authorize?client=sky\nGo to the following link in your browser:\n\n    ${PAGE}\n\nEnter the verification code:`)
+    const started = await begun
+    fake.processes.end(program.group, { kind: "code", code: 1 })
+    await settle()
+    stop()
+    expect(started).toEqual({ kind: "answered", value: { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } } })
+  })
+
+  test("a sign-in that prints no page on a host its cure allows fails in words and offers none", async () => {
+    const { fake, machines, stop } = await bench()
+    fake.processes.scriptArgs("/bin/sh", ["-c", MERGED, "sky", "login", "--no-browser"], { kind: "runs" })
+    const begun = machines.begin(box)
+    const program = await fake.processes.piped()
+    await printed(program, "Go to the following link in your browser:\n\n    https://elsewhere.example.test/authorize?client=sky\n\nEnter the verification code:\n")
+    await settle()
+    fake.processes.end(program.group, { kind: "code", code: 1 })
+    const started = await begun
+    stop()
+    expect(started).toEqual({ kind: "refused", why: "Sky ended without offering a sign-in page." })
   })
 
   test("a machine this one has no link to, one not signed out, or a name that is no machine's, offers no sign-in, in words that never repeat the name sent", async () => {
