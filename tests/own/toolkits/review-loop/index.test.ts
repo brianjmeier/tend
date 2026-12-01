@@ -15,7 +15,7 @@ import pr from "../../../../toolkits/pr/index"
 import { graphqlOk, missingPull } from "../../../../toolkits/pr/fixtures"
 import review from "../../../../toolkits/review/index"
 import tendyToolkit from "../../../../toolkits/tendy/index"
-import reviewLoop, { APPROVED_ALREADY, FLOW_NAME, NOTHING_STARTED, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, LOOK_MS, READY_LOOK_MS, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
+import reviewLoop, { APPROVED_ALREADY, FLOW_NAME, NOTHING_STARTED, PLAN_TO_BUILDERS, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, LOOK_MS, READY_LOOK_MS, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
 
 const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "review-loop.head", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -846,6 +846,13 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     await g.advance(LOOK_MS)
     const stepOf = (id: TendyId) => (flowOf(g, head) as { readonly nodes: readonly (readonly string[])[] }).nodes.find((node) => node[1] === id)?.[3]
     expect([stepOf(approved), stepOf(asked)]).toEqual(["approved", "changes asked"])
+  })
+
+  test("the head that carries the loop holds the skill from a plan to Builders, and a Builder it starts holds the skill of its handed part instead", async () => {
+    const { g, head, entry, start } = loopGarden()
+    const built = await start("Order the seed.")
+    const skills = (who: TendyId) => g.holds(entry(who)!).skills.map((one) => String(one.name))
+    expect([skills(head).includes(PLAN_TO_BUILDERS), skills(built).includes(PLAN_TO_BUILDERS), skills(built).includes("handing-in")]).toEqual([true, false, true])
   })
 
   test("a Tendy reads the same flow the person sees with review-loop.flow", async () => {

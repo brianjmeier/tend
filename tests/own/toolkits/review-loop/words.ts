@@ -99,3 +99,16 @@ export const FLOW_NAME = "Who builds what"
 export const NOTHING_STARTED = "No Builder yet: agree a plan with this garden's Tendy, and one Builder starts for each ticket."
 
 export const FLOW_SAYS = "The Builders you started with review-loop.start and their Reviewers, as the person sees them on your board: each one's id and where its work stands, and who started or reviews whom. The person reads the same graph, so do not tell them what it shows."
+
+export const PLAN_TO_BUILDERS = "from-a-plan-to-builders"
+
+export const PLAN_TO_BUILDERS_WHEN = "Read when the person agrees a plan of tickets, or asks you to build some of them: how one Builder is started for each ticket, and what you do after."
+
+export const PLAN_TO_BUILDERS_BODY = `When the person agrees a plan, start one Builder for each ticket with \`review-loop.start\`. When they ask for some tickets only, start those only. Start nothing before they agree, and nothing for a question about the plan: what is left, what a ticket means or how long it takes is answered in words.
+
+Each start takes:
+
+- key: that ticket's own name, as its id or a few words, and another ticket takes another key. The same key and brief again starts no second Builder.
+- brief: all the Builder needs to build that ticket alone, since it never reads this conversation: what the ticket asks and why, what done looks like, where in the code to begin, and what must not change.
+
+After the starts your part is done. The loop hands each Builder's work to a Reviewer, and an approved Builder wears the Fixer of its pull request. Tell the person in one line that the Builders stand on this garden's graph, then stop. Do not follow the Builders, do not relay what a Builder or Reviewer says, and do not answer for them: the person speaks to each one directly. When you need to know where each stands, read \`review-loop.flow\`.`
