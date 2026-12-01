@@ -3515,6 +3515,49 @@ describe("Always allow on a Safety ask of a Builder on devbox keeps the person's
     expect([once, again, checks]).toEqual([{ kind: "done", done: { items: ["jam"] } }, { kind: "done", done: { items: ["jam", "jam"] } }, 1])
   })
 
+  const decided = (says: string, pattern: string): Json => ({ says, grants: { kind: "allow", on: "tool", pattern }, role: null, until: { kind: "never" } })
+
+  const patternsOf = (decisions: Json): readonly Json[] => (Array.isArray(decisions) ? decisions.map((one) => (one as { readonly grants: { readonly pattern: Json } }).grants.pattern) : [])
+
+  test("with Home's decisions changed at Home after devbox last heard them, Always allow on devbox adds only its decision to the list Home holds then, and a decision removed at Home stays removed", async () => {
+    const { pair, ask } = await refusedOnFar()
+    const peek = decided("Peek the shelf", "shelf.peek {}")
+    const pickles = decided("Pickles on the shelf", 'shelf.put {"item":"pickles"}')
+    const honey = decided("Honey on the shelf", 'shelf.put {"item":"honey"}')
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: await homeOf(pair.home), id: "safety-rules.decisions", path: [], value: [peek, pickles] })
+    await until(() => decisionsAt(pair.far()), (seen) => patternsOf(seen).length === 2)
+    pair.holdListings()
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: await homeOf(pair.home), id: "safety-rules.decisions", path: [], value: [pickles, honey] })
+    const answering = rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Always allow"] }] })
+    const kept = await until(() => decisionsAt(pair.home), (seen) => patternsOf(seen).length === 3)
+    pair.letListingsGo()
+    const answered = await answering
+    await pair.stop()
+    expect(answered.status).toBe(200)
+    expect(patternsOf(kept)).toEqual(['shelf.put {"item":"pickles"}', 'shelf.put {"item":"honey"}', 'shelf.put {"item":"jam"}'])
+  })
+
+  test("with the link silent between the check and the send, Always allow on devbox is refused saying Home's machine cannot be reached, nothing waits to be sent, and Home never keeps it", async () => {
+    const { pair, ask } = await refusedOnFar()
+    pair.stall()
+    const answering = rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Always allow"] }] })
+    const settled: { body: Json | null } = { body: null }
+    void answering.then((answered) => {
+      settled.body = answered.body
+    })
+    await leapedFor(pair.clock, QUIET_MS)
+    await cutOff(pair)
+    await leapedUntil(pair.clock, async () => settled.body, (body) => body !== null)
+    const always = await answering
+    const waiting = (await firstData(pair.far())).data.waiting
+    pair.mend()
+    await leapedFor(pair.clock, QUIET_MS)
+    const kept = await decisionsAt(pair.home)
+    await pair.stop()
+    expect((always.body as { readonly error: { readonly why: string } }).error.why).toBe("Home's machine cannot be reached now, so Always allow was not kept. Allow once still lets this call run.")
+    expect([waiting, patternsOf(kept)]).toEqual([[], []])
+  })
+
   test("with Home's machine out of reach, Always allow answered on devbox is refused saying so and that Allow once still works, nothing is kept to write later, and Allow once lets the call run", async () => {
     const { pair, token, ask } = await refusedOnFar()
     await pair.cut()
