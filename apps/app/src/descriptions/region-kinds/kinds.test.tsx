@@ -356,7 +356,7 @@ describe("the region kinds a garden's regions are drawn by", () => {
     Array.from({ length: 10 }).forEach(() => view.rerender(<Kinds board={{ ...board, regions: board.regions.map((shown) => ({ ...shown, region: { ...shown.region } })) }} presses={QUIET} last={null} />))
 
     expect(broken.tries()).toBe(first)
-    expect(document.querySelectorAll('[data-region="tendies"] [data-region-failed]').length).toBe(1)
+    expect(document.querySelectorAll('[data-region="tendies"] [data-could-not-draw]').length).toBe(1)
     expect(within(region("tendies")).getByRole("alert").textContent).toBe("Tendies could not draw: the feed broke")
   })
 

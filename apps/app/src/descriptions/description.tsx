@@ -55,7 +55,9 @@ function Problems({ problems }: { readonly problems: readonly Problem[] }) {
 
 type Met = { readonly text: string; readonly problems: readonly Problem[] }
 
-export const metAgain = (_met: Met, next: Met): Met => next
+const wordsOf = (met: Met): string => JSON.stringify([met.text, met.problems.map(problemWords)])
+
+export const metAgain = (met: Met, next: Met): Met => (wordsOf(met) === wordsOf(next) ? met : next)
 
 function Drawing({ text, writer, onDo, read }: { readonly text: string; readonly writer: Writer; readonly onDo: (pressed: Pressed) => void; readonly read: readonly Problem[] }) {
   const [met, setMet] = useState<Met>({ text, problems: [] })

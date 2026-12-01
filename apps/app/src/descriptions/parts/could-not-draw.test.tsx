@@ -46,8 +46,9 @@ test("a kit part that could not draw gets one new try when what it is given chan
   const view = render(drawnAt(BOARD("Going")))
   const first = seen.tries
   view.rerender(drawnAt(BOARD("Gone")))
-  view.rerender(drawnAt(BOARD("Gone")))
+  const changed = seen.tries
+  Array.from({ length: 10 }).forEach(() => view.rerender(drawnAt(BOARD("Gone"))))
 
-  expect(seen.tries).toBe(2 * first)
+  expect([first > 0, changed > first, seen.tries]).toEqual([true, true, changed])
   expect(view.getAllByRole("alert").map((alert) => alert.textContent)).toEqual(["Badge could not draw: the badge broke"])
 })

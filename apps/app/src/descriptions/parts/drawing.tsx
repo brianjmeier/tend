@@ -1,9 +1,10 @@
-import { defineComponent, useTriggerAction } from "@openuidev/react-lang"
+import { defineComponent, useTriggerAction, type ComponentRenderProps } from "@openuidev/react-lang"
 import { createContext, useContext, useId, type ComponentType, type ReactNode } from "react"
 import type { z } from "zod/v4"
 
 import { drawsAs, heldBy, placedIn, actOf, toldIn, withDone, withWord, type ActionKey, type Do, type LAYOUTS, type Part, type Told, type Value } from "../../../../../packages/kit/src/index"
 import { cx } from "../../kit/icons"
+import { CouldNotDraw, valueOf } from "../could-not-draw"
 
 const NOTHING_HERE = "Nothing here."
 
@@ -73,35 +74,42 @@ const useActing = (): Acts => {
   }
 }
 
-export const drawn = <S extends z.ZodObject, const N extends string>(part: Part<S, N>, Draw: ComponentType<Given<S>>) => ({
-  ...defineComponent({
+export const drawn = <S extends z.ZodObject, const N extends string>(part: Part<S, N>, Draw: ComponentType<Given<S>>) => {
+  function Drawn({ props, renderNode }: Pick<ComponentRenderProps<z.infer<S>>, "props" | "renderNode">) {
+    const acts = useActing()
+    const own = props as Readonly<Record<string, unknown>>
+    const told = toldIn(part, own)
+    if (told === null) return null
+    const here: Each = { part, props: own, told }
+    const keeps = (child: unknown): boolean => heldBy(part.holds, child) && drawsAs(child)
+    const held = (children: readonly unknown[]): ReactNode => {
+      const shown = children.filter(keeps)
+      return shown.length > 0 ? renderNode(shown) : null
+    }
+    const kept = <P extends Part>(children: readonly unknown[], child: P): readonly Kept<P>[] =>
+      children.flatMap((one) => {
+        const placed = placedIn(one)
+        const childTold = placed === null || placed.part !== child.name || !heldBy(part.holds, one) ? null : toldIn(child, placed.props)
+        if (placed === null || childTold === null) return []
+        const there: Each = { part: child, props: placed.props, told: childTold }
+        return [{ props: placed.props as PropsOf<P>, drawn: renderNode([one]), press: (action: string) => acts.press(there, action), set: (action: string) => acts.set(there, action) }]
+      })
+    return <Draw key={fieldOf(here)} props={props} held={held} kept={kept} press={(action) => acts.press(here, action)} set={(action) => acts.set(here, action)} />
+  }
+  return {
+    ...defineComponent({
+      name: part.name,
+      description: part.description,
+      props: part.props,
+      component: ({ props, renderNode }) => (
+        <CouldNotDraw name={part.name} from={valueOf(props)}>
+          <Drawn props={props} renderNode={renderNode} />
+        </CouldNotDraw>
+      ),
+    }),
     name: part.name,
-    description: part.description,
-    props: part.props,
-    component: ({ props, renderNode }) => {
-      const acts = useActing()
-      const own = props as Readonly<Record<string, unknown>>
-      const told = toldIn(part, own)
-      if (told === null) return null
-      const here: Each = { part, props: own, told }
-      const keeps = (child: unknown): boolean => heldBy(part.holds, child) && drawsAs(child)
-      const held = (children: readonly unknown[]): ReactNode => {
-        const shown = children.filter(keeps)
-        return shown.length > 0 ? renderNode(shown) : null
-      }
-      const kept = <P extends Part>(children: readonly unknown[], child: P): readonly Kept<P>[] =>
-        children.flatMap((one) => {
-          const placed = placedIn(one)
-          const childTold = placed === null || placed.part !== child.name || !heldBy(part.holds, one) ? null : toldIn(child, placed.props)
-          if (placed === null || childTold === null) return []
-          const there: Each = { part: child, props: placed.props, told: childTold }
-          return [{ props: placed.props as PropsOf<P>, drawn: renderNode([one]), press: (action: string) => acts.press(there, action), set: (action: string) => acts.set(there, action) }]
-        })
-      return <Draw key={fieldOf(here)} props={props} held={held} kept={kept} press={(action) => acts.press(here, action)} set={(action) => acts.set(here, action)} />
-    },
-  }),
-  name: part.name,
-})
+  }
+}
 
 export const LAID_OUT: Readonly<Record<(typeof LAYOUTS)[number], string>> = {
   stack: "flex min-w-0 flex-col gap-3",

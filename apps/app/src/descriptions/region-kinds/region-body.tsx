@@ -1,53 +1,14 @@
-import { Component, createContext, useContext, type CSSProperties, type ReactNode } from "react"
+import { createContext, useContext, type CSSProperties, type ReactNode } from "react"
 
 import { bindsSource, COMPONENTS, declaredIn, isComponent, type ComponentName, type Region } from "../../../../../packages/protocol/src/index"
 import type { BoardRegion, ProposalView, SourceView } from "../../../../../packages/view/src/index"
 import { onlyOnTheBoard } from "../../../../../packages/view/src/fill"
 import { cx, Icon } from "../../kit/icons"
+import { CouldNotDraw, Trouble, valueOf } from "../could-not-draw"
 import { RegionHeading, RENDERS } from "./regions"
 import { changeWords } from "../card"
 
-type Guarded = { readonly name: string; readonly from: string; readonly children: ReactNode }
-
-type Caught = { readonly error: Error | null; readonly from: string }
-
-const UNREADABLE = "unreadable"
-
-const valueOf = (view: SourceView): string => {
-  try {
-    return JSON.stringify(view)
-  } catch {
-    return UNREADABLE
-  }
-}
-
 const drawnFrom = (region: Region, view: SourceView): string => JSON.stringify([region.id, bindsSource(region) ? region.source : null, valueOf(view)])
-
-class RegionBoundary extends Component<Guarded, Caught> {
-  override state: Caught = { error: null, from: this.props.from }
-
-  static getDerivedStateFromProps(props: Guarded, state: Caught): Caught | null {
-    return props.from === state.from ? null : { error: null, from: props.from }
-  }
-
-  static getDerivedStateFromError(error: unknown): Pick<Caught, "error"> {
-    return { error: error instanceof Error ? error : new Error(String(error)) }
-  }
-
-  override render() {
-    if (this.state.error === null) return this.props.children
-    return <RegionTrouble words={`${this.props.name} could not draw: ${this.state.error.message}`} />
-  }
-}
-
-function RegionTrouble({ words }: { readonly words: string }) {
-  return (
-    <div role="alert" data-region-failed="" className="flex items-center gap-2 text-meta text-red">
-      <Icon name="x" size={13} />
-      {words}
-    </div>
-  )
-}
 
 const InsideComponent = createContext(false)
 
@@ -56,8 +17,8 @@ const leftToTheBoard = (inside: boolean, view: SourceView | null): string | null
 export function RegionBody({ region, view, trouble }: { readonly region: Region; readonly view: SourceView | null; readonly trouble: string | null }) {
   const name = region.title ?? region.id
   const left = leftToTheBoard(useContext(InsideComponent), view)
-  if (trouble !== null) return <RegionTrouble words={`${name} cannot be drawn: ${trouble}`} />
-  if (left !== null) return <RegionTrouble words={`${name} cannot be drawn: ${left}`} />
+  if (trouble !== null) return <Trouble words={`${name} cannot be drawn: ${trouble}`} />
+  if (left !== null) return <Trouble words={`${name} cannot be drawn: ${left}`} />
   if (view?.shape === "component") {
     return (
       <>
@@ -83,13 +44,13 @@ export function RegionBody({ region, view, trouble }: { readonly region: Region;
     )
   }
   if (view.shape !== COMPONENTS[component]) {
-    return <RegionTrouble words={`${name} could not draw: ${region.source.name} sent ${view.shape}, and ${component} shows ${COMPONENTS[component]}.`} />
+    return <Trouble words={`${name} could not draw: ${region.source.name} sent ${view.shape}, and ${component} shows ${COMPONENTS[component]}.`} />
   }
   const Render = RENDERS[component] as (props: { readonly title: string | null; readonly view: unknown }) => ReactNode
   return (
-    <RegionBoundary name={name} from={drawnFrom(region, view)}>
+    <CouldNotDraw name={name} from={drawnFrom(region, view)}>
       <Render title={region.title} view={view.view} />
-    </RegionBoundary>
+    </CouldNotDraw>
   )
 }
 
