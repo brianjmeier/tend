@@ -145,13 +145,14 @@ Code decides what code can decide; only what needs reading and judgement stays w
 - On approve the Builder becomes a Fixer and is handed the part `fixer`, whose listener `ready` marks its pull request ready once its checks are green. After three rounds no fourth starts, and one question is raised on the Builder.
 - The letters are in `tests/own/toolkits/review-loop/words.ts`, from Tend, naming no Tendy. `bun run check-deps` refuses a role file that imports another role or names one (`tooling/check-boundaries.ts`).
 - The first `review-loop.start` proposes the graph on its caller's board, below what the board holds, unless the board shows it already: "Who builds what: each Builder, its Reviewer and where it stands". A proposal you drop is not proposed again; the head's agent can still show it with `board.show`. The graph is read from what the loop keeps: one card for each Builder and each Reviewer, the role each wears now, and where each stands in words. A press on a card opens that Tendy, and `review-loop.flow` answers an agent the same graph.
+- Each Builder starts from the head's conversation (`startHanded` with `from: "conversation"`), when the head's turn ends; on a program that cannot carry a conversation over it starts fresh from its brief and is told so in one line. Its Reviewer starts from the brief alone.
 - The head that carries the loop holds the skill `from-a-plan-to-builders`: one start for each ticket the person asks for, then one line that points at the graph.
 
 **What an agent still does.** The Builder builds and hands its work in. The Reviewer reads it and posts approve or ask for changes. The head of the garden takes one turn, the one that starts the loop.
 
 **How to put it on a role of a garden.**
 1. Copy `tests/own/toolkits/review-loop/index.ts` and `tests/own/toolkits/review-loop/words.ts` into a folder `review-loop` in the `toolkits` folder of your folder.
-2. Give every other toolkit in your folder `skills: []` beside its `components`, unless it hands skills of its own. Tend refuses a toolkit without `skills` and names it.
+2. Give every other toolkit in your folder `skills: []` beside its `components`, unless it hands skills of its own. Tend refuses a toolkit without `skills` and names it. Give every `tend.startHanded` in it `from: "brief"` beside its `once`, unless the start should carry over its caller's conversation.
 3. Point Tend at your folder.
 4. In the garden's settings, under "Toolkits each role carries here", add "Review loop" to the role that heads the garden.
 5. That head starts a Builder with `review-loop.start`, giving it the brief and a key. A new key starts another Builder. After the first start, keep the proposal at the foot of the head's board: it is the graph "Who builds what". When the Builder hands its work in, a Reviewer shows beside it there.
