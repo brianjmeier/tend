@@ -144,7 +144,7 @@ const adopt = async (tend: Tend, me: TendyId, orphan: Orphan): Promise<string | 
   const fixer = valueOf(started, "started", text)
   if (fixer.kind !== "value") return tellOnce(tend, me, `${told}: unstarted`, unstartedWords(orphan.pull, orphan.owes, fixer.kind === "refused" ? fixer.refusal.why : "the start waits to be let through"))
   const tendy = fixer.value as TendyId
-  const held = await holdIfNobody(tend, orphan.pull, me, tendy, (was) => nextFixers(was?.fixers ?? null, orphan.owing))
+  const held = await holdIfNobody(tend, orphan.pull, me, tendy, (was) => nextFixers(was?.fixers ?? null, orphan.owing), null)
   if (held.kind === "refused") return `${linkOf(orphan.pull)}: ${held.why}`
   if (held.kind === "taken") {
     const ended = await tend.end(tendy, `${nameOf(tend, held.by)} took ${linkOf(orphan.pull)} before you started`)

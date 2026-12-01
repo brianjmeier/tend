@@ -81,19 +81,19 @@ export type FixersOf = (was: Holding | null) => Fixers | null
 
 export const keptFixers: FixersOf = (was) => was?.fixers ?? null
 
-const heldNow = (ref: PrRef, garden: string, tendy: TendyId | null, was: Holding | null, fixersOf: FixersOf): Holding => ({
+const heldNow = (ref: PrRef, garden: string, tendy: TendyId | null, was: Holding | null, fixersOf: FixersOf, branch: Branch | null): Holding => ({
   pull: pullOf(ref),
   garden,
   tendy,
   was: was?.tendy ?? was?.was ?? null,
   left: null,
   fixers: fixersOf(was),
-  branch: null,
+  branch,
 })
 
 export const hold = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId | null): Promise<Refused | null> => {
   await fromBeforeRecords(tend)
-  const changed = await changeAt(tend, keyOf(ref), (record) => ({ record: { ...record, holding: heldNow(ref, garden, tendy, record.holding, keptFixers) }, value: null }))
+  const changed = await changeAt(tend, keyOf(ref), (record) => ({ record: { ...record, holding: heldNow(ref, garden, tendy, record.holding, keptFixers, null) }, value: null }))
   return changed.kind === "refused" ? changed : null
 }
 
@@ -101,16 +101,16 @@ type Adopted = { readonly kind: "held" } | { readonly kind: "taken"; readonly by
 
 const HELD: Adopted = { kind: "held" }
 
-export const holdIfNobody = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId, fixersOf: FixersOf): Promise<Adopted> => {
+export const holdIfNobody = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId, fixersOf: FixersOf, branch: Branch | null): Promise<Adopted> => {
   const byWords = [...(await holdersOf(tend, ref))].find((one) => one !== tendy) ?? null
   if (byWords !== null) return { kind: "taken", by: byWords }
   const changed = await changeAt<Adopted>(tend, keyOf(ref), (record) => {
     const holding = record.holding
     const holder = holderOf(tend, holding)
-    if (holder === tendy) return { record, value: HELD }
+    if (holder === tendy) return { record: holding === null || branch === null ? record : { ...record, holding: { ...holding, branch } }, value: HELD }
     if (holder !== null) return { record, value: { kind: "taken", by: holder } }
     if (holding !== null && holding.left !== null && holding.was === tendy) return { record, value: { kind: "refused", refusing: "denied", why: leftByYouWords(ref, holding.left.why) } }
-    return { record: { ...record, holding: heldNow(ref, garden, tendy, holding, fixersOf) }, value: HELD }
+    return { record: { ...record, holding: heldNow(ref, garden, tendy, holding, fixersOf, branch) }, value: HELD }
   })
   return changed.kind === "refused" ? changed : changed.value
 }
@@ -146,20 +146,29 @@ const isRepository = (remote: string, ref: PrRef): boolean => repositoryIn(remot
 const forkWords = (ref: PrRef): string =>
   `${named(ref)} comes from a fork, so its branch lives in another repository than ${ref.owner}/${ref.repo}: your worktree cannot push it, so it is not taken and your worktree stays where it was`
 
-const keepBranch = async (tend: Tend, ref: PrRef, me: TendyId, branch: Branch): Promise<Refused | null> => {
-  const changed = await changeAt(tend, keyOf(ref), (record) => ({ record: record.holding?.tendy === me ? { ...record, holding: { ...record.holding, branch } } : record, value: null }))
-  return changed.kind === "refused" ? changed : null
-}
+type Landing = { readonly kind: "read"; readonly leaving: WorktreeLeaving; readonly head: string } | { readonly kind: "unread"; readonly why: string }
 
-const landedOr = async (tend: Tend, ref: PrRef): Promise<WorktreeLeaving> => {
+const unreadWords = (ref: PrRef, why: string): string =>
+  `GitHub could not be read, so pr cannot tell whether ${named(ref)} landed, and moves no worktree off its branch: ${why}. Try again once GitHub answers`
+
+const landingOf = async (tend: Tend, ref: PrRef): Promise<Landing> => {
   const found = await fresh(client(tend), ref)
-  return found.kind === "found" && found.facts.state === "merged" ? "landed" : "open"
+  if (found.kind !== "found") return { kind: "unread", why: unreadWords(ref, found.why) }
+  return { kind: "read", leaving: found.facts.state === "merged" ? "landed" : "open", head: found.facts.headRef }
 }
 
-const leavingFrom = async (tend: Tend, me: TendyId, from: Branch): Promise<WorktreeLeaving> => {
+const OPEN_HERE: Landing = { kind: "read", leaving: "open", head: "" }
+
+const leavingFrom = async (tend: Tend, me: TendyId, from: Branch): Promise<Landing> => {
   const standing = (await known(tend)).find((one) => one.holding.tendy === me && one.holding.branch === from)
-  return standing === undefined ? "open" : landedOr(tend, standing.holding.pull)
+  return standing === undefined ? OPEN_HERE : landingOf(tend, standing.holding.pull)
 }
+
+const leavingIn = (landing: Landing): WorktreeLeaving => (landing.kind === "read" ? landing.leaving : "open")
+
+const movedWhy = (landing: Landing, moved: Answer): string => (landing.kind === "unread" ? landing.why : whyOf(moved))
+
+const movedRefusing = (landing: Landing, moved: Answer): Refused["refusing"] => (landing.kind === "unread" ? "unreachable" : refusingOf(moved))
 
 const unopenWords = (ref: PrRef, state: string): string =>
   `${named(ref)} is ${state}, so it is not taken: a worktree stands only on the branch of an open pull request, and yours stays where it was`
@@ -178,15 +187,15 @@ const takeOnto = async (tend: Tend, ref: PrRef, me: TendyId, from: Branch): Prom
   if (found.facts.state !== "open") return invalid(unopenWords(ref, found.facts.state))
   const branch = parseBranch(found.facts.headRef)
   if (typeof branch !== "string") return invalid(`${named(ref)}'s head, ${found.facts.headRef}, names no branch a worktree can stand on, so it is not taken`)
+  const landing = from === branch ? OPEN_HERE : await leavingFrom(tend, me, from)
   const was = (await known(tend)).find((one) => sameRef(one.holding.pull, ref))?.holding ?? null
-  const took = await takeAs(tend, ref, me)
+  const took = await takeAs(tend, ref, me, branch)
   if (took.kind !== "done") return took
-  const leaving = from === branch ? "open" : await leavingFrom(tend, me, from)
-  const moved = await tend.moveWorktree(me, { kind: "branch", branch }, leaving)
-  if (moved.kind === "done") return (await keepBranch(tend, ref, me, branch)) ?? wrote({ ...took.done, branch })
-  const why = `${named(ref)} is not taken: ${whyOf(moved)}`
-  const unheld = was?.tendy === me ? null : await letGoOf(tend, ref, me, was)
-  return { kind: "refused", refusing: refusingOf(moved), why: unheld === null ? why : `${why}; and pr could not let go of it: ${unheld.why}` }
+  const moved = await tend.moveWorktree(me, { kind: "branch", branch }, leavingIn(landing))
+  if (moved.kind === "done") return wrote({ ...took.done, branch })
+  const why = `${named(ref)} is not taken: ${movedWhy(landing, moved)}`
+  const unheld = await letGoOf(tend, ref, me, was)
+  return { kind: "refused", refusing: movedRefusing(landing, moved), why: unheld === null ? why : `${why}; and pr could not let go of it: ${unheld.why}` }
 }
 
 export const take = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
@@ -194,11 +203,11 @@ export const take = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   if (me === null && tend.caller.kind === "person") return pickUp(tend, ref)
   if (me === null) return invalid("only a Tendy holds a pull request, and Tend's own code called pr.take")
   const here = await tend.worktree()
-  return here.kind === "worktree" && isRepository(here.remote, ref) ? takeOnto(tend, ref, me, here.branch) : takeAs(tend, ref, me)
+  return here.kind === "worktree" && isRepository(here.remote, ref) ? takeOnto(tend, ref, me, here.branch) : takeAs(tend, ref, me, null)
 }
 
-const takeAs = async (tend: Tend, ref: PrRef, me: TendyId): Promise<Wrote> => {
-  const took = await holdIfNobody(tend, ref, tend.caller.garden, me, keptFixers)
+const takeAs = async (tend: Tend, ref: PrRef, me: TendyId, branch: Branch | null): Promise<Wrote> => {
+  const took = await holdIfNobody(tend, ref, tend.caller.garden, me, keptFixers, branch)
   if (took.kind === "held") return wrote({ holds: linkOf(ref) })
   if (took.kind === "taken") return { kind: "refused", refusing: "denied", why: heldWords(tend, ref, took.by) }
   return took
@@ -265,14 +274,24 @@ export const actRefusal = async (tend: Tend, ref: PrRef, act: string): Promise<R
   return denied(`${named(ref)} is held by ${name}, and ${mayWords(act)}: ask ${name} with messages.mail, or the person with messages.ask`)
 }
 
+const standsOffAnyTake = async (tend: Tend, ref: PrRef, holder: TendyId): Promise<boolean> => {
+  if (callerOf(tend) !== holder) return true
+  const here = await tend.worktree()
+  return here.kind !== "worktree" || !isRepository(here.remote, ref) || (here.branch as string) === holder
+}
+
 const backHome = async (tend: Tend, me: TendyId, ref: PrRef): Promise<Refused | null> => {
   const holding = (await known(tend)).find((one) => sameRef(one.holding.pull, ref))?.holding ?? null
   const holder = holderOf(tend, holding)
-  const branch = holding === null || holding.branch === null ? null : parseBranch(holding.branch)
-  if (holder === null || branch === null || typeof branch !== "string" || (holder !== me && getTendy(tend.roster(), holder)?.parent !== me)) return null
-  const machine = getTendy(tend.roster(), holder)?.machine ?? tend.machine
-  const moved = await tend.onMachine(machine, OFF_HERE, { tendy: holder, branch, leaving: await landedOr(tend, ref) })
-  return moved.kind === "done" ? null : { kind: "refused", refusing: refusingOf(moved), why: `${named(ref)} is not left alone: ${whyOf(moved)}` }
+  const entry = holder === null ? null : getTendy(tend.roster(), holder)
+  if (holding === null || entry === null || (entry.id !== me && entry.parent !== me)) return null
+  if (holding.branch === null && (await standsOffAnyTake(tend, ref, entry.id))) return null
+  const landing = await landingOf(tend, ref)
+  if (landing.kind === "unread" && holding.branch === null) return { kind: "refused", refusing: "unreachable", why: `${named(ref)} is not left alone: ${landing.why}` }
+  const branch = parseBranch(holding.branch ?? (landing.kind === "read" ? landing.head : ""))
+  if (typeof branch !== "string") return null
+  const moved = await tend.onMachine(entry.machine, OFF_HERE, { tendy: entry.id, branch, leaving: leavingIn(landing) })
+  return moved.kind === "done" ? null : { kind: "refused", refusing: movedRefusing(landing, moved), why: `${named(ref)} is not left alone: ${movedWhy(landing, moved)}` }
 }
 
 export const LEAVE_FOR = "pr.leaveFor"
@@ -281,10 +300,25 @@ const wroteOf = (answer: Answer): Wrote => (answer.kind === "done" ? wrote(answe
 
 const machinesBelow = (tend: Tend, me: TendyId): readonly string[] => [...new Set(tend.roster().entries.filter((one) => one.parent === me && one.machine !== tend.machine).map((one) => one.machine as string))]
 
+type Asked = { readonly machine: string; readonly answer: Answer }
+
+const farWords = (ref: PrRef, asked: Asked): string => `${named(ref)} is not left alone, and nothing here changed: from ${asked.machine}, where its holder lives: ${whyOf(asked.answer)}`
+
 const leaveOn = async (tend: Tend, machines: readonly string[], ref: PrRef, said: string, me: TendyId): Promise<Wrote> => {
-  const answers = await Promise.all(machines.map((machine) => tend.onMachine(machine, LEAVE_FOR, { ...pullOf(ref), why: said, by: me })))
-  const left = answers.find((one) => one.kind === "done")
-  return wroteOf(left ?? answers.find((one) => refusingOf(one) !== "gone") ?? answers[0]!)
+  const asked = await Promise.all(machines.map(async (machine) => ({ machine, answer: await tend.onMachine(machine, LEAVE_FOR, { ...pullOf(ref), why: said, by: me }) })))
+  const left = asked.find((one) => one.answer.kind === "done")
+  if (left !== undefined) return wroteOf(left.answer)
+  const refused = asked.find((one) => refusingOf(one.answer) !== "gone")
+  return refused === undefined ? wroteOf(asked[0]!.answer) : { kind: "refused", refusing: refusingOf(refused.answer), why: farWords(ref, refused) }
+}
+
+const leftoverLeft = async (tend: Tend, me: TendyId, ref: PrRef, said: string, there: Wrote): Promise<Wrote> => {
+  const changed = await changeAt(tend, keyOf(ref), (record) => {
+    const holding = record.holding
+    if (holding === null || holding.left !== null || holderOf(tend, holding) !== null) return { record, value: null }
+    return { record: { ...record, holding: leftNow(holding, unheldLeftWords(nameOf(tend, me), said)) }, value: null }
+  })
+  return changed.kind === "refused" ? { kind: "refused", refusing: changed.refusing, why: `${named(ref)} was left where its holder lives, but pr could not mark what it keeps here: ${changed.why}` } : there
 }
 
 export const leave = async (tend: Tend, ref: PrRef, why: string): Promise<Wrote> => {
@@ -292,9 +326,13 @@ export const leave = async (tend: Tend, ref: PrRef, why: string): Promise<Wrote>
   if (me === null) return invalid("only a Tendy calls pr.leave: you leave a pull request alone by ending the Tendy that holds it")
   if (blank(why)) return invalid(`say why ${named(ref)} is left alone: the person reads it where the pull request is listed`)
   const said = why.trim()
-  const here = (await known(tend)).some((one) => sameRef(one.holding.pull, ref))
-  const far = here ? [] : machinesBelow(tend, me)
-  return far.length === 0 ? leaveAs(tend, me, ref, said) : leaveOn(tend, far, ref, said, me)
+  const records = (await known(tend)).filter((one) => sameRef(one.holding.pull, ref))
+  const far = records.some((one) => holderOf(tend, one.holding) !== null) ? [] : machinesBelow(tend, me)
+  if (far.length === 0) return leaveAs(tend, me, ref, said)
+  const there = await leaveOn(tend, far, ref, said, me)
+  if (there.kind === "refused" && there.refusing === "gone") return leaveAs(tend, me, ref, said)
+  if (there.kind === "refused" || records.length === 0) return there
+  return leftoverLeft(tend, me, ref, said, there)
 }
 
 export const leaveFor = async (tend: Tend, ref: PrRef, why: string, by: string): Promise<Wrote> => {

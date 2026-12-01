@@ -239,6 +239,7 @@ describe("a Tendy holds any number of pull requests, its one worktree on one bra
     shows(g, 2, {})
     const second = await taker.call("pr.take", TWO)
     const both = await held(taker)
+    shows(g, 1, {})
     const left = await taker.call("pr.leave", { ...ONE, why: "done with it" })
     expect([before, doneOf(second), both, left.kind, await standsOn(taker), await held(taker)]).toEqual([[heldOne], { holds: LINK_TWO, branch: "robin/pr-2" }, [heldOne, heldTwo], "done", "robin/pr-2", [heldTwo]])
   })
