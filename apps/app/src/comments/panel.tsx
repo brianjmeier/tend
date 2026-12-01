@@ -119,10 +119,10 @@ function RowShown({ row, thread, board, data, held, pinOf, onOpen }: { readonly 
 
 const goneWords = (facts: CardFacts, about: CommentAbout): string => {
   if (about.kind === "ask") return askLeftWords(facts, about.ask)
-  if (about.kind === "region") return `On ${facts.region(about.region)}, no longer on the board`
+  if (about.kind === "region") return `On ${facts.region(about.region)}`
   if (about.kind === "part") return `On ${about.name}`
   const worded = about.on.kind === "element" || (about.on.kind === "spot" && about.on.words !== "")
-  return worded ? `On ${onWords(about.on)}, no longer on the board` : `On ${facts.page(about.page)}, no longer on the board`
+  return worded ? `On ${onWords(about.on)}` : `On ${facts.page(about.page)}`
 }
 
 function GoneShown({ row, thread, board }: { readonly row: Row; readonly thread: Thread; readonly board: BoardComments }) {

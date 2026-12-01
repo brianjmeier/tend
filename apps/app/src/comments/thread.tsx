@@ -124,7 +124,7 @@ export function ThreadShown({ thread, named, headed, changed }: { readonly threa
             aria-label="Reply"
             rows={1}
             value={reply}
-            className="w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink"
+            className="w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink touch:min-h-11"
             onChange={(event) => typed(event.target.value)}
             onKeyDown={(event) => {
               if (!isCommit(event)) return
