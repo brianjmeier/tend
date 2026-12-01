@@ -153,3 +153,13 @@ test("when the window's frame cannot draw, its line names the window inside the 
 
   expect([alertsIn(view.container), padded?.contains(view.getByRole("alert")) ?? false, presses, acts]).toEqual([["The window could not draw: the frame broke"], true, ["Try again", "Home"], [{ kind: "open", subject: { kind: "home" } }]])
 })
+
+test("a screen reader hears a failure once: the line is an alert on its first showing only, not on each failed try, and the small marks at the other places are hidden from it", () => {
+  const { clock, drawnAt } = brokenBadge()
+  const view = render(drawnAt('root = Stack("stack", [Badge("Going", "good"), Badge("Gone", "good")])', {}))
+  const first = alertsIn(view.container)
+  act(() => clock.advance(1_000))
+  const line = "Badge could not draw in 2 places: the badge broke"
+
+  expect([first, alertsIn(view.container), view.getByText(line) !== null, [...view.container.querySelectorAll("[data-could-not-draw-mark]")].map((mark) => [mark.getAttribute("aria-hidden"), mark.getAttribute("title")])]).toEqual([[line], [], true, [["true", line]]])
+})
