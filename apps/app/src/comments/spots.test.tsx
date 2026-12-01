@@ -606,24 +606,24 @@ const onThePhone = async (data: Data) => {
   return shown
 }
 
-test("on the phone the line asking for a spot is one row at the top of the open part, off the drawing, and what was in view steps down by its height", async () => {
+test("on the phone the line asking for a spot is one row at the foot of the open part, off the drawing, and the drawing is brought clear of it", async () => {
   const shown = await onThePhone(withThreads([]))
   fireEvent.click(shown.card)
   const before = cameraOn(shown).y
   fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
   act(() => shown.scroll.resize())
   const asking = shown.view.container.querySelector<HTMLElement>("[data-asking]")
-  expect([asking?.closest("[data-canvas-send]") !== null, asking?.closest("[data-card-bar]") === null, cameraOn(shown).y - before]).toEqual([true, true, 90])
+  expect([asking?.closest("[data-canvas-send]") !== null, asking?.closest("[data-card-bar]") === null, cameraOn(shown).y - before]).toEqual([true, true, -60])
 })
 
-test("on the phone the Send line stands at the top of the open part, and what was in view steps down by its height", async () => {
+test("on the phone the Send line stands at the foot of the open part, and what was in view stays where it was", async () => {
   const shown = await onThePhone(withThreads([]))
   fireEvent.click(shown.card)
   fireEvent.keyDown(shown.card, { key: "m" })
   const before = cameraOn(shown).y
   typed(shown.view.container, "Shorter, please.")
   act(() => shown.scroll.resize())
-  expect([shown.view.container.querySelector("[data-canvas-send] [data-send-line]") !== null, cameraOn(shown).y - before]).toEqual([true, 44])
+  expect([shown.view.container.querySelector("[data-canvas-send] [data-send-line]") !== null, cameraOn(shown).y - before]).toEqual([true, 0])
 })
 
 const bubbleOn = (shown: Mounted) => shown.view.container.querySelector<HTMLElement>("[data-bubble]")!

@@ -341,8 +341,8 @@ test("off the canvas, comments on two of Moss's cards make one Send line for the
   expect([...view.container.querySelectorAll("[data-send-line]")].map((line) => line.querySelector("span")?.textContent)).toEqual(["2 comments to send"])
 })
 
-test("the Send line is one more thing the open part is clear of: a card brought in lands below it with the margin, its bar stands below it, and it and the draft are on the bar's neutral surface", () => {
-  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 0, y: -500, width: 600, height: 200 }, send: { x: 12, y: 12, width: 976, height: 40 } })
+test("the Send line at the board's foot is one more thing the open part is clear of: a card brought in lands above it with the margin at the top, and it and the draft are on the bar's neutral surface", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 0, y: -500, width: 600, height: 200 }, send: { x: 12, y: 548, width: 976, height: 40 } })
   const card = cardNamed(view, "Working here")
   fireEvent.click(within(card).getByRole("heading", { name: "Working here" }))
   fireEvent.keyDown(card, { key: "m" })
@@ -354,8 +354,8 @@ test("the Send line is one more thing the open part is clear of: a card brought 
   const draft = draftBehindDot(view, card).closest<HTMLElement>("[data-dot-thread]")!
   const looks = [line, draft].map((one) => [one.classList.contains("bg-paper"), one.classList.contains("border-line"), one.className.includes("amber-wash")])
   expect([cameraOf(view), barOf(view)!.parentElement!.style.top, looks]).toEqual([
-    { x: 44, y: 52 + 44 + 500, scale: 1 },
-    `${52 + 44 - 7}px`,
+    { x: 44, y: 44 + 500, scale: 1 },
+    `${44 - 7}px`,
     [
       [true, true, false],
       [true, true, false],

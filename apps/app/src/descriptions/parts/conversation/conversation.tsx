@@ -381,7 +381,6 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const [measured, setMeasured] = useState<Measured>(NOTHING_MEASURED_YET)
   const lastCards = useRef<readonly Card[]>([])
   const latest = useRef<Measured>(NOTHING_MEASURED_YET)
-  const lastStrip = useRef<number | null>(null)
   useLayoutEffect(() => {
     const element = ground.current
     const content = world.current
@@ -403,10 +402,6 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     const bubble = element.querySelector<HTMLElement>("[data-bubble]")
     const foot = [...element.querySelectorAll<HTMLElement>("[data-zoom], [data-tendy-press]")].map((one) => scroll.box(one, element))
     const head = [...element.querySelectorAll<HTMLElement>("[data-canvas-send]")].map((one) => scroll.box(one, element))
-    const tall = head.reduce((sum, one) => sum + one.height, 0)
-    const grew = lastStrip.current === null ? 0 : tall - lastStrip.current
-    lastStrip.current = tall
-    if (grew > 0 && onPhone(now.current.pane)) setViewed((was) => movedTo(was, { ...shownBy(was), y: shownBy(was).y + grew }))
     const selected = content.querySelector<HTMLElement>("[data-selected]")
     const next: Measured = { cards, asks, covered: bubble === null ? NO_BOX : scroll.box(bubble, element), foot, head, selected: selected === null ? null : scroll.box(selected, content) }
     latest.current = next
@@ -423,7 +418,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   useSeenAfter(looked, see)
   const seen = openPartOf(pane, measured.covered)
   const free = clearOf(seen, measured.foot, [])
-  const open = clearOf(free, [], measured.head)
+  const open = clearOf(free, measured.head, [])
   now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.cards.map((card) => card.box) }
   const goTo = (region: string, from: Camera): void => {
     const card = measured.cards.find((one) => one.region === region)
@@ -612,7 +607,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       </div>
       <div ref={setLayer} data-canvas-layer="" className="pointer-events-none absolute inset-0 z-[1]" />
       {covering || (sending.length === 0 && !phone) ? null : (
-        <div ref={setStrip} data-canvas-send="" className="absolute z-[1] flex flex-col gap-1" style={{ left: free.x + EDGE_PX, top: free.y + EDGE_PX, width: Math.max(0, free.width - 2 * EDGE_PX) }}>
+        <div ref={setStrip} data-canvas-send="" className="absolute z-[1] flex flex-col gap-1" style={{ left: free.x + EDGE_PX, bottom: pane.height - free.y - free.height + EDGE_PX, width: Math.max(0, free.width - 2 * EDGE_PX) }}>
           {sending.map((one) => (
             <SendLine key={one} tendy={one} />
           ))}
