@@ -446,13 +446,13 @@ test("the right and left arrows stand at the middle of the open part above the f
   ])
 })
 
-test("an arrow that would stand on the selected card's ring moves along its edge to stand clear of it", async () => {
+test("an arrow moves along its edge clear of the card under it, and further clear of the ring once that card is selected", async () => {
   const stored = await seeded({ plan: PLAN_AT, canvas: STALE })
   const { view } = drawnOn(stored, withNotes(1), { ...BELOW, plan: { x: 0, y: 0, width: 600, height: 560 } })
   const before = placeOf(view, "down")
   fireEvent.click(view.container.querySelector<HTMLElement>('[data-card="plan"]')!)
   expect([before, placeOf(view, "down")]).toEqual([
-    { left: "500px", top: "", right: "", bottom: "12px" },
+    { left: "628px", top: "562px", right: "", bottom: "" },
     { left: "635px", top: "562px", right: "", bottom: "" },
   ])
 })

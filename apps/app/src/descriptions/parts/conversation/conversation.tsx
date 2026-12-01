@@ -102,8 +102,8 @@ const CHIP_BOX: Readonly<Record<Edge, (open: Box, size: Size, beside: boolean) =
   left: (open, size, beside) => ({ x: open.x + EDGE_PX, y: open.y + open.height / 2 - backOf(size.height, beside), ...size }),
 }
 
-const chipStyle = (edge: Edge, open: Box, pane: Size, size: Size, beside: boolean, ring: Box | null): CSSProperties => {
-  const slid = slidClear(CHIP_BOX[edge](open, size, beside), edge, ring, open, BAR_GAP_PX)
+const chipStyle = (edge: Edge, open: Box, pane: Size, size: Size, beside: boolean, covers: readonly Box[]): CSSProperties => {
+  const slid = slidClear(CHIP_BOX[edge](open, size, beside), edge, covers, open, BAR_GAP_PX)
   if (slid !== null) return { left: slid.x, top: slid.y }
   const placed = PLACED[edge](open, pane)
   return beside ? { ...placed, transform: BESIDE[edge] } : placed
@@ -129,7 +129,7 @@ const cardIn = (world: HTMLElement, region: string): HTMLElement | null => cards
 
 type Aimed = { readonly pointer: Pointer; readonly words: string; readonly look: string; readonly beside: boolean }
 
-function Chip({ aimed, open, pane, ring, onGo }: { readonly aimed: Aimed; readonly open: Box; readonly pane: Size; readonly ring: Box | null; readonly onGo: (box: Box) => void }) {
+function Chip({ aimed, open, pane, covers, onGo }: { readonly aimed: Aimed; readonly open: Box; readonly pane: Size; readonly covers: readonly Box[]; readonly onGo: (box: Box) => void }) {
   const scroll = useScroll()
   const [chip, setChip] = useState<HTMLButtonElement | null>(null)
   const size = useSizeOf(chip, scroll.size)
@@ -142,7 +142,7 @@ function Chip({ aimed, open, pane, ring, onGo }: { readonly aimed: Aimed; readon
         data-compass={pointer.edge}
         aria-label={words}
         className={cx("absolute z-[1] flex cursor-pointer items-center gap-1 rounded-press border border-line bg-paper px-1.5 py-1 text-meta shadow-card", look, FOCUS_RING)}
-        style={chipStyle(pointer.edge, open, pane, size, beside, ring)}
+        style={chipStyle(pointer.edge, open, pane, size, beside, covers)}
         onClick={() => onGo(pointer.nearest.box)}
       >
         <Icon name={pointer.edge} size={14} />
@@ -152,12 +152,12 @@ function Chip({ aimed, open, pane, ring, onGo }: { readonly aimed: Aimed; readon
   )
 }
 
-function Compass({ changed, asked, askerOf, open, pane, ring, onGo }: { readonly changed: readonly Pointer[]; readonly asked: readonly Pointer[]; readonly askerOf: (ask: string) => string; readonly open: Box; readonly pane: Size; readonly ring: Box | null; readonly onGo: (box: Box) => void }) {
+function Compass({ changed, asked, askerOf, open, pane, covers, onGo }: { readonly changed: readonly Pointer[]; readonly asked: readonly Pointer[]; readonly askerOf: (ask: string) => string; readonly open: Box; readonly pane: Size; readonly covers: readonly Box[]; readonly onGo: (box: Box) => void }) {
   const aimed: readonly Aimed[] = [
     ...asked.map((pointer) => ({ pointer, words: askWords(pointer, askerOf(pointer.nearest.region)), look: "text-waits", beside: changed.some((one) => one.edge === pointer.edge) })),
     ...changed.map((pointer) => ({ pointer, words: compassWords(pointer), look: "text-accent", beside: false })),
   ]
-  return aimed.map((one) => <Chip key={`${one.look} ${one.pointer.edge}`} aimed={one} open={open} pane={pane} ring={ring} onGo={onGo} />)
+  return aimed.map((one) => <Chip key={`${one.look} ${one.pointer.edge}`} aimed={one} open={open} pane={pane} covers={covers} onGo={onGo} />)
 }
 
 function Bare({ held }: { readonly held: ReactNode }) {
@@ -621,7 +621,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
         askerOf={(ask) => askIn(live, ask)?.who.name ?? ""}
         open={open}
         pane={pane}
-        ring={measured.selected === null ? null : ringAround(onScreen(measured.selected, camera), camera.scale)}
+        covers={[...(measured.selected === null ? [] : [ringAround(onScreen(measured.selected, camera), camera.scale)]), ...measured.cards.map((card) => onScreen(card.box, camera))]}
         onGo={(box) => moveTo(broughtIn(box, camera, open))}
       />
       <CardsContext.Provider value={covering ? null : beside}>{over(pane)}</CardsContext.Provider>

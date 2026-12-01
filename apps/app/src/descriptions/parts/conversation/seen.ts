@@ -169,19 +169,22 @@ export const liftForBar = (ring: Box, bar: Size, open: Box, cards: readonly Box[
   return lifted === null ? 0 : lift
 }
 
-export const slidClear = (chip: Box, edge: Edge, ring: Box | null, open: Box, gap: number): Box | null => {
-  if (ring === null || !meets(chip, ring)) return null
-  const along =
+export const slidClear = (chip: Box, edge: Edge, covers: readonly Box[], open: Box, gap: number): Box | null => {
+  const clear = (one: Box): boolean => covers.every((cover) => !meets(one, cover))
+  if (clear(chip)) return null
+  const along = covers.flatMap((cover) =>
     edge === "up" || edge === "down"
       ? [
-          { ...chip, x: ring.x + ring.width + gap },
-          { ...chip, x: ring.x - gap - chip.width },
+          { ...chip, x: cover.x + cover.width + gap },
+          { ...chip, x: cover.x - gap - chip.width },
         ]
       : [
-          { ...chip, y: ring.y + ring.height + gap },
-          { ...chip, y: ring.y - gap - chip.height },
-        ]
-  return along.find((one) => within(one, open)) ?? null
+          { ...chip, y: cover.y + cover.height + gap },
+          { ...chip, y: cover.y - gap - chip.height },
+        ],
+  )
+  const away = (one: Box): number => Math.abs(one.x - chip.x) + Math.abs(one.y - chip.y)
+  return along.filter((one) => within(one, open) && clear(one)).reduce<Box | null>((best, one) => (best === null || away(one) < away(best) ? one : best), null)
 }
 
 export const keptStill = (before: readonly Card[], after: readonly Card[], camera: Camera, pane: Size): Camera => {
