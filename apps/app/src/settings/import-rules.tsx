@@ -34,7 +34,14 @@ const allowsEvery = (row: Row): boolean => {
   return row.tier === "allow" && (pattern === "*" || (NAMING_KINDS.includes(row.kind) && /^[^\s*]+ ?\*$/.test(pattern)))
 }
 
-const kindsOf = (rows: readonly Row[]): readonly (readonly [string, readonly Row[]])[] => [...new Set(rows.map((row) => row.kind))].map((kind) => [kind, rows.filter((row) => row.kind === kind)])
+const beforeFold = (rows: readonly Row[]): readonly Row[] => {
+  const bare = rows.filter((row) => row.pattern.trim() === "*")
+  const firstOfKinds = [...new Set(rows.map((row) => row.kind))].map((kind) => rows.find((row) => row.kind === kind)!)
+  const chosen = [...new Set([...bare, ...firstOfKinds, ...rows])].slice(0, Math.max(WIDE_SHOWN, bare.length))
+  return rows.filter((row) => chosen.includes(row))
+}
+
+const kindsOf =(rows: readonly Row[]): readonly (readonly [string, readonly Row[]])[] => [...new Set(rows.map((row) => row.kind))].map((kind) => [kind, rows.filter((row) => row.kind === kind)])
 
 const readOf = (name: string, text: string): Picked => {
   const parsed = ((): { readonly kind: "json"; readonly value: Json } | { readonly kind: "broken"; readonly why: string } => {
@@ -64,7 +71,7 @@ const writeWords = (own: number, rows: number): string => (own === 0 ? `Import t
 function WideAllows({ rows }: { readonly rows: readonly Row[] }) {
   const [open, setOpen] = useState(false)
   if (rows.length === 0) return null
-  const shown = open ? rows : rows.slice(0, WIDE_SHOWN)
+  const shown = open ? rows : beforeFold(rows)
   return (
     <div className="flex flex-col gap-1">
       <p className="m-0 text-meta text-muted">These allow every call of what they name:</p>
