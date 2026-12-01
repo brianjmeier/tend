@@ -1,5 +1,5 @@
 ID: AFTER-41
-Status: in-review
+Status: done
 Type: feature
 Created: 2026-11-28
 Project: upkeep
@@ -20,3 +20,4 @@ Spec: [After the first install](../spec.md)
 2026-11-28: filed from his answer. Whether it also crosses to a linked machine's daemon is not asked for: one person, one Home daemon.
 2026-11-28: built on brian/night-kept. The daemon stores facts under a name as parts of its state document (stored.read, stored.write, stored.next), at most 256 facts of at most 16384 bytes each with names of at most 200 bytes, refused in words past either bound; only the app and the phone reach them, a Tendy and a linked machine are refused. The app has `Stored` (read, write, follow) handed into GardenApp from main.tsx, and `fakeStored()` for tests; nothing uses it yet.
 2026-11-28: review fixes (FD-R138). A window or phone follows through one open wait whatever it follows: stored.next takes the follower's name and, for each fact, what it last heard or that it heard nothing yet; a newer wait from the same follower ends the older with "replaced". A cut line is asked again at 1, 2, 4, 8 then every 15 s; any other refusal ends the follow once. The phone builds one Stored per client.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

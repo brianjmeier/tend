@@ -1,5 +1,5 @@
 ID: AFTER-45
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-28: filed from the third look at the head strip; not held for the first install.
 2026-11-29: built on brian/night-smalls2: the repository picker, Start a Tendy's folders and every folder picker in Settings (Home and each garden) head their known folders with the machine as the strip names it, "Home's machine" or a linked machine's bare name such as "devbox", never the garden's name.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

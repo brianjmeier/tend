@@ -1,5 +1,5 @@
 ID: AFTER-08
-Status: in-review
+Status: done
 Type: task
 Created: 2026-11-27
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 - 2026-11-28: built on brian/night-home. Home keeps the setting "First run" (`first-run`), which first run's last step sets to Answered whether the person set Safety up or skipped it. A Home with that answer, or with a program on, opens on its board in every window, after a reload and after a restart; a Home started but not yet answered asks again.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

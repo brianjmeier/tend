@@ -1,5 +1,5 @@
 ID: AFTER-07
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-27
 Project: upkeep
@@ -20,3 +20,4 @@ Spec: [After the first install](../spec.md)
 - 2026-11-28: built on brian/night-settings. A link answer carries the answering machine's listing revision; the router waits on caughtUp after a kept procedure sent away, and ends it with the out-of-reach words when the listing does not arrive. The wait in homePlacedOn is removed; the two "with Home on devbox" tests passed 20 runs in a row.
 - 2026-11-28 (review fixes): the link's answer frame is as on main again, so an older and a newer machine still talk. After a kept write answers, the calling side waits for a listing read begun after the answer (`readAfter`, beside `caughtUp` and sharing its wait); if none is kept within the listing wait, the write is answered with its own answer.
 - 2026-11-28 (second review fixes): only `settings.write` waits for the far listing; every other kept write answers as on main.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

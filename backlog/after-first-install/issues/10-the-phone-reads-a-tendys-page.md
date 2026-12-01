@@ -1,5 +1,5 @@
 ID: AFTER-10
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 - 2026-11-28 (night-phone): the description's Page and Region parts read the board through what the client may do (`boardIn`/`placedIn` in `descriptions/live.tsx` apply `boardOffered`), so on the phone a page a Tendy drew is not asked for and its place draws nothing; no red line, no Try again. The page does not cross yet: that takes `boards.page` in `PHONE_CALLS` and comments and presses on a page staying gated on the phone.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

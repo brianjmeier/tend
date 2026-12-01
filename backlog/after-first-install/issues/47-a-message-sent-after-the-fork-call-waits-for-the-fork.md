@@ -1,5 +1,5 @@
 ID: AFTER-47
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-29: filed from the first real fork on Pi and on Claude Code (the check of AFTER-03).
 2026-11-29: built on brian/night-forkgate. While a fork its Tendy started waits, no message reaches the Tendy's program: Tend keeps it in the Tendy's queue, shown as queued, neither steered into the turn (Pi) nor begun when the turn ends. It goes, in the order sent, once every such fork is launched, told its first words and has named its conversation (Claude Code reads the conversation it forks only then), or 30 s after its take began.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

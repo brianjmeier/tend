@@ -1,5 +1,5 @@
 ID: AFTER-28
-Status: in-review
+Status: done
 Type: improvement
 Created: 2026-11-28
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-28: gave `Switch` a `touch:min-h-11 touch:min-w-11` hit box around its unchanged 30×16 pill, gave `NumberField`'s input `touch:min-h-11`, and gave the relay address field `touch:min-h-11` and `min-w-[min(220px,100%)]` while keeping desktop sizes unchanged.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

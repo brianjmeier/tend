@@ -1,5 +1,5 @@
 ID: AFTER-52
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-29: filed on Brian's word ("file the raw id fix ticket"), from the fix round of AFTER-46. Built after AFTER-46 is on main.
 2026-11-29: built on brian/night-smalls2: roleNameOf (protocol) names a role from its id for the daemon and the page; roleWordsIn (view) gives every reader a role's name and look together, and a role not listed reads "<Name>, not loaded" in the muted look on the chip, the garden's head, the garden list's row, the card, the ask's head, Jump and Archive. Settings › Starting boards and what a role carries say "No role called Night owl is loaded now." and head the row "Night owl". No name the role last had is kept anywhere, so every unlisted role is named from its id.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

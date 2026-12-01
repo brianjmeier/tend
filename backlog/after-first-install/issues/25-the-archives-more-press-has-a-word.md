@@ -1,5 +1,5 @@
 ID: AFTER-25
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-28: replaced the icon-only `MenuButton` in the archive header with `PressMenu` (and a disabled `pressClass("quiet")` button while busy) reading "More" beside its `dots` glyph while keeping `aria-label="More archive actions"`.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

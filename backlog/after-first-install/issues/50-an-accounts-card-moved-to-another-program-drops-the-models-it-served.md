@@ -1,5 +1,5 @@
 ID: AFTER-50
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -19,3 +19,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: filed from the first real fork on Pi and on Claude Code (the check of AFTER-03).
 2026-11-29: built on brian/night-settle: Change account… onto another program now leaves the card serving the program's default alone (an account change within one program keeps what it serves). The un-press that did not take did not reproduce: in a test, with every write fed back as the run's daemon does, un-pressing a model the card's program does not list writes it off; that test is kept, and nothing was changed for it.
 2026-11-29: review fixes: two causes of "… and 1 more" found on the base and fixed: Choose a model… appended a model the card already served, and two models sharing a name drew identical toggles; same-named models now show their route, as the model picker does.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

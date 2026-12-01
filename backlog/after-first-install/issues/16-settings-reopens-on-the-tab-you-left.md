@@ -1,5 +1,5 @@
 ID: AFTER-16
-Status: in-review
+Status: done
 Type: improvement
 Created: 2026-11-28
 Project: upkeep
@@ -19,3 +19,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 
 - 2026-11-28: Settings reports the tab (and garden) shown to the window, which keeps it as React state for the run; closed and opened again, Settings opens there; a new window starts on Appearance (brian/night-smalls).
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

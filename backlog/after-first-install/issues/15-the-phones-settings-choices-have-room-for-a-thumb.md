@@ -1,5 +1,5 @@
 ID: AFTER-15
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -19,3 +19,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 
 - 2026-11-28: On a phone, the choices on a track (Settings tabs, a Safety rule's choices) and the typed fields (kit FIELD, the declared settings' field, the number field) take the foot's touch height, touch:min-h-11; desktop sizes unchanged. Proved by page tests asserting the class on each press and choice of a Safety rule being added, the Settings tabs and the plugin field, not by the seal bed, which draws no Settings page (brian/night-smalls).
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

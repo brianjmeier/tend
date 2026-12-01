@@ -1,5 +1,5 @@
 ID: AFTER-75
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -33,3 +33,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: items 1 (with AFTER-73: the phone's box takes the place that covers its pin least; the look's case, bubble at half or keyboard up, is a page test, as the layout bed could not stage it) and 2 (an open thread's Reply field comes right after its pin in Tab order) are built. On `brian/next-line`, not on main and in no install. Open: 3, 4, 5, 6, 8, 9, 11, 12.
 2026-11-30: on main (65488b8928) with the second line, joined onto the night's other lanes: whole suite green, the seal bed green with its 29 layout rules, and looked at in a browser at the Mac's size and at 380 px (Home, the Start sheet, a started Tendy with a real ask, the bubble). In the next install.
 2026-11-30: status set to match: its commits are on main with the second line.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

@@ -20,3 +20,4 @@ Spec: [After the first install](../spec.md)
 **30 Nov (FD-R299)**: the kit-samples batch is on main. The touch-sizes batch is not: it turns one row of the real-webview bed red (on a phone, a selected words page's card drew no Comment press), and a builder is on the cause.
 
 **Landed**: 30 Nov (FD-R299, FD-R301), kit samples and touch sizes both. What they leave: AFTER-147, AFTER-148, AFTER-151.
+- 2026-12-01: the audit of unlanded work found one piece of this ticket on a branch only: the dev page's phone-screen watcher and bounded frame (`apps/app/kit-dev/frame.tsx` and its test). A dev tool; not on main.

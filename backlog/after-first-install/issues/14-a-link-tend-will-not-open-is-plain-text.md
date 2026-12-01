@@ -1,5 +1,5 @@
 ID: AFTER-14
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -19,3 +19,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 
 - 2026-11-28: A markdown link whose destination Tend refuses (javascript:, data:, a bare www. name, a bare file name, a file URL that names no file here) is drawn as its words, plain; http(s), mailto, # and / links and file links keep working (brian/night-smalls).
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

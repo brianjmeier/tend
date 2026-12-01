@@ -1,5 +1,5 @@
 ID: AFTER-38
-Status: in-review
+Status: done
 Type: task
 Created: 2026-11-28
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-28: **Ruled (28 Nov)**: "Code sets it from pr.progress".
 2026-11-28: **Built** on brian/night-smalls3: `pr.progress` (`toolkits/pr/progress.ts`) sets the calling Tendy's standing to the line it reports through `tend.stand`, the call `tendy.standing` uses, and its answer says whether it did; both copies of the asking words (`roles/builder/index.ts`, `roles/fixer/index.ts`) now say to set it with `tendy.standing` "unless you reported that step with `pr.progress`, which sets it for you", so the Fixer's asking skill still equals the Builder's.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

@@ -1,5 +1,5 @@
 ID: AFTER-69
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -20,3 +20,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: on brian/night-nits the folder picker says a known folder's path once and whole, and both comment fields, the new comment and the reply, draw the app's one focus ring; the zoom presses' steps are left.
 2026-11-29: built (FD-R173): the zoom presses step along 25, 33, 50, 67, 75, 100, 125, 150, 200 and 300 % from the zoom shown, and each tooltip names the size it goes to. At an end the press stays reachable by keyboard, says it is unavailable, and does nothing. With the path and both rings done earlier, the ticket is whole. VoiceOver was not tried. On `brian/next-line` (whole suite green at `aa6d8a1a41`), not on main and in no install.
 2026-11-30: on main (65488b8928) with the second line, joined onto the night's other lanes: whole suite green, the seal bed green with its 29 layout rules, and looked at in a browser at the Mac's size and at 380 px (Home, the Start sheet, a started Tendy with a real ask, the bubble). In the next install.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

@@ -1,5 +1,5 @@
 ID: AFTER-27
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-11-28: moved focus into the plugin sheet on open, closed it on Escape, and returned focus via `useFocusBack`/`Opener` to `Look at it`, `Update`, or `Remove` on Escape or "Not now".
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

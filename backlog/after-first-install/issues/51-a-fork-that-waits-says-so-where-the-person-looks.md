@@ -1,5 +1,5 @@
 ID: AFTER-51
-Status: in-review
+Status: done
 Type: task
 Created: 2026-11-29
 Project: upkeep
@@ -19,3 +19,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: filed from the first real fork on Pi and on Claude Code (the check of AFTER-03).
 2026-11-29: built: a fork's row in the sidebar reads "waits for <starter>'s turn to end" (it was empty), proved on the daemon with the starter's turn held open; its bubble head and header say the same. The "Idle" seen on real runs did not reproduce in a test, so a real fork run must check the fork's own view. On touch screens the row still reads "resting · waits for …", which needs a fact on the row view (not done). On `brian/next-line` (whole suite green at `aa6d8a1a41`), not on main and in no install.
 2026-11-30: on main (65488b8928) with the second line, joined onto the night's other lanes: whole suite green, the seal bed green with its 29 layout rules, and looked at in a browser at the Mac's size and at 380 px (Home, the Start sheet, a started Tendy with a real ask, the bubble). In the next install.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

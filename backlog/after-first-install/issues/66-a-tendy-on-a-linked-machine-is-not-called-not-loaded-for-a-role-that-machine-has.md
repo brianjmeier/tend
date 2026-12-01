@@ -1,5 +1,5 @@
 ID: AFTER-66
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-29: filed from the review of AFTER-52.
 2026-11-29: built on brian/night-link. Each machine's roles reach the page as `machineRoles` (a linked machine lists its own in `tendies.listed`), and `roleWordsIn` takes the Tendy and looks its role up among the roles of the machine it runs on. "Not loaded" is said only when that machine does not list the role; a machine no longer linked lists nothing. Tests: the sidebar row, the card on Home and the head chip in `garden-app.test.tsx`, the listing in `listings.test.ts`, both daemons in `compose.test.ts`.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

@@ -1,5 +1,5 @@
 ID: AFTER-18
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -19,3 +19,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 
 - 2026-11-28: The columns stay as they are; the open field's words and id are kept by the page (SayingsKept in Surface), so a card drawn anew in another column finds them; Enter sends them once under the same id (brian/night-smalls).
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

@@ -1,5 +1,5 @@
 ID: AFTER-99
-Status: in-review
+Status: done
 Type: improvement
 Created: 2026-11-30
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 - 2026-11-30: built on brian/fb-names. A program reads by its kind's name (Claude Code, Pi) everywhere a person reads it, and by its kept name only when its machine holds two of that kind; one rule in packages/programs/src/entries.ts, applied by the daemon and handed to the app on the hosting, picks and accounts reads. Settings › Programs groups rows under each machine; moves, refusals, card words and the hand-off note use the same names and a model's label. A first run's maps are named Standard; an old list's second half is named "<name> for every other role". A signed-out Claude Code account says how to sign it in on its machine, with a copy press.
 - 2026-11-30: on brian/sign-in: a program's mark and name never split in Settings › Programs, the switch and Remove go to the next line; the composer's model press is never cut ("default" where the whole phrase does not fit, the whole sentence kept in its name and tip; a date stamp leaves a model's name); the Fallbacks page says Reading its name… while programs are read.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

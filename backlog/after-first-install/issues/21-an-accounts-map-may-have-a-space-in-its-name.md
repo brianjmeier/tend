@@ -1,5 +1,5 @@
 ID: AFTER-21
-Status: in-review
+Status: done
 Type: improvement
 Created: 2026-11-28
 Project: upkeep
@@ -19,3 +19,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 2026-11-28: allowed spaces between words in `LadderName` (`packages/protocol/src/ids.ts`), added `mapNameKey`/`duplicateMap` in `packages/protocol/src/fallback-maps.ts`, and enforced spacing-clash refusals in `apps/daemon/src/models/ladders.ts` and `apps/app/src/settings/fallbacks.tsx`. Updated the `"work map"` invalid-name expectation in `apps/app/src/settings/fallbacks.test.tsx` to `"work/map"`.
 2026-11-28: a phone, an app or a linked machine on an older build refuses the whole listing or the whole settings write for a garden whose map name holds a space, until all three run this build; every install puts the Mac, the linked machine and the phone on one build. A name now takes one space between words: a doubled space is refused, and the refusal shows the name as typed.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

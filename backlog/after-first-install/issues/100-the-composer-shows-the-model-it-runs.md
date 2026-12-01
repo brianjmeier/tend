@@ -1,5 +1,5 @@
 ID: AFTER-100
-Status: in-review
+Status: done
 Type: improvement
 Created: 2026-11-30
 Project: upkeep
@@ -17,3 +17,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 - 2026-11-30: the route press draws the short model and, muted, the effort (the program's own choice with no model, Reading… while read, nothing when unread or with no route); the model cuts with an ellipsis at max-w-36 and the effort steps aside in a row under 288px; BOX_FOCUS_RING is now the box's own line turning accent, and the composer's box is rounded-press with a line-strong line all round. Builder fb-composer.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

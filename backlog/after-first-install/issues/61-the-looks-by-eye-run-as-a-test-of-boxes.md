@@ -1,5 +1,5 @@
 ID: AFTER-61
-Status: in-review
+Status: done
 Type: task
 Created: 2026-11-29
 Project: upkeep
@@ -22,3 +22,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: Four rules added to `laid.ts` on brian/canvas-line (LOOKFIX3B): the drawing's box in its card is the same before, during and after asking for a spot; an open comment's box lies wholly inside the open part and is not drawn while its card is out of it; two phone pins do not overlap and each takes a press within 44 px; the asking line ends inside the pane on the phone. Each went red with its fix undone. The bed takes about 90 s of its 110 s watchdog. Status unchanged.
 2026-11-29: Four rules added to `laid.ts` on brian/canvas-line (LOOKFIX4): a Fixer's garden is a canvas with its Tendy and no line names a region; a pin tapped on the phone has its middle within its seen size of the tap; a selected card with only its head in the pane has its bar inside the open part; a comment letter's line in the bubble has no cut text. The pins rule now also checks that a press where finger room overlaps opens the nearer pin, and the bar rule reads "wholly out of the pane". Each new rule went red with its fix undone. The bed takes about 98 s of its 110 s watchdog. Status unchanged.
 2026-11-30: on main (65488b8928) with the second line, joined onto the night's other lanes: whole suite green, the seal bed green with its 29 layout rules, and looked at in a browser at the Mac's size and at 380 px (Home, the Start sheet, a started Tendy with a real ask, the bubble). In the next install.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

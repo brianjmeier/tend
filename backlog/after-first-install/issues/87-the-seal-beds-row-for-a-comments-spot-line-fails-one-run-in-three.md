@@ -1,5 +1,5 @@
 ID: AFTER-87
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -19,3 +19,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: seen by the fixer of `brian/night-frame19`; started on `brian/night-sealrow` from main.
 2026-11-29: the cause is a defect in the app, not the bed. The size of a card's bar was measured only when its element changed; Comment swaps the toolbar for the asking line inside the same element, so the line was first placed by the toolbar's size, past a 380 px pane, and moved in after the paint. Fixed on `brian/night-sealrow` (the size is read before every paint), with a fast failing test first; 7 seal runs green in a row. With an isolated reviewer.
 2026-11-29: on main (eeaace51a7), after an isolated review that said ship. The reviewer found two places with the same kind of fault, which AFTER-90 takes.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

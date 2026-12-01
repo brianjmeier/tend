@@ -1,5 +1,5 @@
 ID: AFTER-17
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -23,3 +23,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 
 - 2026-11-28: cannotTake moved to packages/tend/src/declare.ts; roles.carry, roles.board, models.ladders, mcpProxy.servers and the fake's own refusals call it, so each refusal names the setting by its title, with a full stop (brian/night-smalls).
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

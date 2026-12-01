@@ -1,5 +1,5 @@
 ID: AFTER-26
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 - 2026-11-28: built on brian/night-lostline: the route press says Reading the program…, keeps the last program when a read fails, or says The program could not be read; each try of a send waits at most 10 s on the ladder; lines not landed are kept per Tendy and come back after a reload as Not delivered.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

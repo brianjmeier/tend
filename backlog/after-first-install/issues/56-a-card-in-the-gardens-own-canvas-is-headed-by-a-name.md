@@ -1,5 +1,5 @@
 ID: AFTER-56
-Status: in-review
+Status: done
 Type: task
 Created: 2026-11-29
 Project: upkeep
@@ -19,3 +19,4 @@ Spec: [After the first install](../spec.md)
 2026-11-29: filed from the first look by eye at the canvas line on a scratch daemon.
 2026-11-29: built on brian/night-reads: one place, useDrawingNamer in apps/app/src/descriptions/drawing-name.ts, names a drawing: the region's title, else the page's own title (an html page's <title>, a markdown page's first heading), else the page id in words as roleNameOf turns ids; the card's head, its Comment press, its frame's title, the turn's card and the arrows ask it.
 2026-11-29: review fixes on brian/night-reads: a markdown page's first heading that heads its card is not drawn again in the body, and reads as plain words; a view on the canvas is headed by its region in words; the person's draft row and the transcript's places name a page through the same namer, while the sentence sent to the Tendy keeps the page's id.
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.

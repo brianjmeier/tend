@@ -1,5 +1,5 @@
 ID: AFTER-36
-Status: in-review
+Status: done
 Type: improvement
 Created: 2026-11-28
 Project: upkeep
@@ -20,3 +20,4 @@ Spec: [After the first install](../spec.md)
 2026-11-28: **Ruled (28 Nov)**: "A notice with a way back" (FD-R120): it acts at once and a notice offers to bring the conversation back for a while, as Archive does.
 2026-11-29: built on brian/night-startover: Start over leaves "<name> started over in a new conversation." with ↺ "Bring back the earlier conversation" in the strip for as long as Archive's Restore stays; tendies.bringBack resumes the session set aside and cuts the start over from the transcript, refused once something is said in the new one.
 2026-11-29: review fixes: the press is offered only when the daemon set the conversation aside (an older linked daemon is offered none); what is set aside is one map, dropped on relaunch, archive and bring back; words that wait refuse it in one sentence; go-back's divider reads "Went back to an earlier point in the conversation".
+- 2026-12-01: read against main in the audit of work built and not landed: what this ticket asks is on main, by its commits or by the behaviour in main's files. Set to done.
