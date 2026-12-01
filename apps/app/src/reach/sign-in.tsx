@@ -36,7 +36,7 @@ export function SignInBanner({ calls, name, tone, busy, title, redial, children 
   const { press, panel, said } = useMachineSignIn(calls, name)
   return (
     <>
-      <StandingBanner tone={tone} busy={busy || said !== null} title={title} presses={[...pressesOf(press), ...pressesOf(redial)]}>
+      <StandingBanner tone={said === null ? tone : "warn"} busy={busy || said !== null} title={title} presses={[...pressesOf(press), ...pressesOf(redial)]}>
         {said ?? children}
       </StandingBanner>
       {panel === null ? null : (
