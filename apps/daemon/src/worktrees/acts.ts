@@ -5,7 +5,7 @@ import type { TendyLookup } from "../../../../packages/tend/src/ports"
 import { wordsOf } from "../../../../packages/tend/src/tend"
 import { branchRef, parseBranch, type Branch, type Push } from "../../../../packages/world/src/index"
 
-export type Moving = { readonly kind: "branch"; readonly branch: Branch } | { readonly kind: "own" }
+export type Moving = { readonly kind: "branch"; readonly branch: Branch } | { readonly kind: "own" } | { readonly kind: "off"; readonly branch: Branch }
 
 export type Here = { readonly kind: "worktree"; readonly remote: string; readonly branch: Branch } | { readonly kind: "none"; readonly why: string }
 
@@ -59,6 +59,7 @@ export const worktreeActs = (lookup: Pick<TendyLookup, "get">, repo: Repo): Work
       return { kind: "none", why: found.answer.kind === "refused" ? found.answer.refusal.why : `${tendy} has no worktree` }
     },
     move: async (tendy, to, signal) => {
+      if (to.kind === "off") return refused("invalid", "not yet")
       const target = to.kind === "own" ? parseBranch(tendy) : to.branch
       if (typeof target !== "string") return refused("invalid", `${tendy} names no branch of its own`)
       if (to.kind === "own" && lookup.get(tendy)?.worktree === null) return done("on", target)

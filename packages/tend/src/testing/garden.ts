@@ -188,6 +188,7 @@ export type Garden = RoleBook & Holding & {
   readonly isolate: FakeIsolate
   wear(role: string): Tend
   worktree(tendy: TendyId, remote: string): void
+  worktreeChanged(tendy: TendyId): void
   tendOf(tendy: TendyId): Tend
   own(tendy: TendyId, gated: Gated): Promise<GateAnswer>
   press(garden: TendyId): Tend
@@ -810,7 +811,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   }
 
   const toolSources = (): SourceCatalogue => toolkitSources(toolkits.values())
-  const worktrees = new Map<TendyId, { readonly remote: string; readonly branch: Branch }>()
+  const worktrees = new Map<TendyId, { readonly remote: string; readonly branch: Branch; readonly changed: boolean }>()
   const worktreeName = (tendy: TendyId): string => getTendy(roster.roster(), tendy)?.name ?? tendy
   const codeHere: { now: CodeHere } = { now: { sdk: FAKE_SDK, yours: { kind: "unnamed", from: "here" } } }
   const boardOf = (tendy: TendyId): GardenBoard => boards.get(tendy) ?? startedBoard(code, entryOf(tendy).role, startsOf(entryOf(tendy), startsOver(tendy)))
@@ -1054,12 +1055,13 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (tend.caller.who.kind !== "tendy") return refused("invalid", `a ${tend.caller.kind} has no worktree of its own; only a Tendy moves its worktree, or the worktree of a Tendy one level below it`)
       const me = tend.caller.who.tendy
       if (tendy !== me && getTendy(roster.roster(), tendy)?.parent !== me) return refused("denied", `${worktreeName(tendy)} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`)
+      if (to.kind === "off") return refused("invalid", "not yet")
       const target = to.kind === "own" ? (tendy as string as Branch) : to.branch
       const own = worktrees.get(tendy)
       if (own === undefined) return to.kind === "own" ? done("on", target) : refused("invalid", `${worktreeName(tendy)} has no worktree`)
       const holder = [...worktrees.entries()].find(([other, one]) => other !== tendy && one.remote === own.remote && one.branch === target)
       if (holder !== undefined) return refused("denied", `${target} is checked out in ${worktreeName(holder[0])}'s worktree, and a branch is checked out in one worktree at a time`)
-      worktrees.set(tendy, { remote: own.remote, branch: target })
+      worktrees.set(tendy, { remote: own.remote, branch: target, changed: own.changed })
       kept.moves.push({ by: tend.caller.who, tendy, to: target })
       return done("on", target)
     },
@@ -1428,8 +1430,9 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return tendOf(plant(worn.id, HOME, null, null))
     },
     worktree: (tendy, remote) => {
-      worktrees.set(tendy, { remote, branch: tendy as string as Branch })
+      worktrees.set(tendy, { remote, branch: tendy as string as Branch, changed: false })
     },
+    worktreeChanged: () => {},
     tendOf,
     own,
     press,

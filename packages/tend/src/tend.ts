@@ -81,7 +81,7 @@ export type CodeHere = { readonly sdk: string; readonly yours: YourFolder }
 
 export type WorktreeHere = { readonly kind: "worktree"; readonly remote: string; readonly branch: Branch } | { readonly kind: "none"; readonly why: string }
 
-export type WorktreeMove = { readonly kind: "branch"; readonly branch: Branch } | { readonly kind: "own" }
+export type WorktreeMove = { readonly kind: "branch"; readonly branch: Branch } | { readonly kind: "own" } | { readonly kind: "off"; readonly branch: Branch }
 
 export type BoardRead = { readonly kind: "board"; readonly regions: readonly Region[] } | { readonly kind: "refused"; readonly why: string }
 

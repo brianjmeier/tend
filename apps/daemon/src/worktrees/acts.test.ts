@@ -198,3 +198,27 @@ describe("a Tendy's worktree moved onto a branch", () => {
     expect(await m.acts.here(FIXER)).toEqual({ kind: "worktree", remote: ORIGIN, branch: parseBranch("t-fixer") as Branch })
   })
 })
+
+describe("a Tendy's worktree let go of a branch", () => {
+  test("standing on it, the worktree goes back to its own branch; standing elsewhere, it stays where it is", async () => {
+    const m = await moves()
+    const other = parseBranch("fix/shelf-8") as Branch
+    m.repo.advance(ORIGIN, other)
+    await m.acts.move(FIXER, onHead, live())
+    const elsewhere = await m.acts.move(FIXER, { kind: "off", branch: other }, live())
+    const stayed = await m.acts.here(FIXER)
+    const off = await m.acts.move(FIXER, { kind: "off", branch: HEAD }, live())
+    expect([kindOf(elsewhere), stayed, kindOf(off), await m.acts.here(FIXER)]).toEqual([
+      "done",
+      { kind: "worktree", remote: ORIGIN, branch: HEAD },
+      "done",
+      { kind: "worktree", remote: ORIGIN, branch: parseBranch("t-fixer") as Branch },
+    ])
+  })
+
+  test("a Tendy with no worktree lets go of any branch with nothing to move", async () => {
+    const m = await moves()
+    m.put(tendyAt(FIXER, "Fennel", null))
+    expect(kindOf(await m.acts.move(FIXER, { kind: "off", branch: HEAD }, live()))).toBe("done")
+  })
+})
