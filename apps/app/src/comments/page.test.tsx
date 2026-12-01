@@ -116,8 +116,11 @@ const target = (region: HTMLElement, spot: string) => region.querySelector(`[dat
 const composer = (region: HTMLElement) => within(region).queryByRole("textbox", { name: "Comment" }) as HTMLTextAreaElement | null
 const type = (box: HTMLTextAreaElement, words: string) => fireEvent.change(box, { target: { value: words } })
 const commit = (box: HTMLTextAreaElement) => fireEvent.keyDown(box, { key: "Enter", metaKey: true })
-const bodyOf = (sentence: string) => sentence.slice(sentence.indexOf(": ") + 2)
-const drafts = (region: HTMLElement) => [...region.querySelectorAll("[data-draft]")].map((draft) => bodyOf(draft.querySelector("p")!.textContent ?? ""))
+const drafts = (region: HTMLElement) => [...region.querySelectorAll("[data-draft]")].map((draft) => draft.querySelector("[data-draft-words]")?.textContent ?? "")
+const sentenceOf = (region: HTMLElement) => {
+  const draft = region.querySelector<HTMLElement>("[data-draft]")!
+  return `${draft.querySelector("[data-draft-place]")?.textContent}: ${draft.querySelector("[data-draft-words]")?.textContent}`
+}
 const sendLine = (region: HTMLElement) => region.querySelector("[data-send-line]") as HTMLElement | null
 
 const opened = (region: HTMLElement, spot: string) => {
@@ -236,7 +239,7 @@ describe("a comment on a markdown block", () => {
     type(box, "Who asked for this?")
     commit(box)
     const draft = region().querySelector('[data-block="p:nth-of-type(1)"] [data-draft]') as HTMLElement
-    expect([composer(region()), draft.querySelector("p")!.textContent, within(draft).getByText("Willow reads:") !== null, draft.textContent!.startsWith("Not sent")]).toEqual([null, 'On Rounding handed to review, on the words "The invoice lines now round half to even.": Who asked for this?', true, true])
+    expect([composer(region()), `${draft.querySelector("[data-draft-place]")?.textContent}: ${draft.querySelector("[data-draft-words]")?.textContent}`, draft.querySelector("[data-draft-state]")?.textContent?.startsWith("Not sent · to Willow")]).toEqual([null, 'On Rounding handed to review, on the words "The invoice lines now round half to even.": Who asked for this?', true])
   })
 
   test("quotes the words selected inside the block when Enter selects it", async () => {
@@ -358,6 +361,26 @@ describe("a comment on a markdown block", () => {
   })
 })
 
+describe("an unsent comment, as it reads", () => {
+  test("the person's words lead, then the line the Tendy reads them under in the same words; it says Not sent once, with its presses beside the state and never under words, and the send line says to send", async () => {
+    const { region } = await mounted(markdown, [], DONE)
+    fireEvent.click(cardOf(region()))
+    drafted(region(), "p:nth-of-type(2)", "Say which review.")
+    const draft = region().querySelector<HTMLElement>("[data-draft]")!
+    const state = draft.querySelector<HTMLElement>("[data-draft-state]")!
+    expect([
+      [...draft.children].map((one) => one.getAttribute("data-draft-words") !== null ? "words" : one.getAttribute("data-draft-place") !== null ? "place" : one.getAttribute("data-draft-state") !== null ? "state" : "other"),
+      draft.querySelector("[data-draft-words]")!.textContent,
+      `${draft.querySelector("[data-draft-place]")!.textContent}: ${draft.querySelector("[data-draft-words]")!.textContent}`,
+      (draft.textContent ?? "").split("Not sent").length - 1,
+      (draft.textContent ?? "").includes("Comment 1"),
+      state.querySelector("p, [data-draft-place]"),
+      sendLine(region())!.textContent?.includes("1 comment to send"),
+      (sendLine(region())!.textContent ?? "").includes("not sent"),
+    ]).toEqual([["words", "place", "state"], "Say which review.", sentenceOf(region()), 1, false, null, true, false])
+  })
+})
+
 describe("a comment on the page as a whole", () => {
   test("on markdown is what Comment opens with no block selected, beside its card's bar and not in the page, and the bar keeps Comment and Copy", async () => {
     const { region } = await mounted(markdown, [], DONE)
@@ -366,7 +389,7 @@ describe("a comment on the page as a whole", () => {
     expect([within(cardBarOf(region())).queryByText("On the page as a whole") !== null, composer(region()), within(cardBarOf(region())).queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Copy)/.test(name))]).toEqual([true, null, ["Comment on Handoff (M)", "Copy the words of Handoff"]])
     type(composer(cardBarOf(region()))!, "Good handoff.")
     commit(composer(cardBarOf(region()))!)
-    expect(region().querySelector('[data-comments-on="page"] [data-draft] p')!.textContent).toBe("On Rounding handed to review, on the page as a whole: Good handoff.")
+    expect(sentenceOf(region().querySelector<HTMLElement>('[data-comments-on="page"]')!)).toBe("On Rounding handed to review, on the page as a whole: Good handoff.")
   })
 
   test("on html is what Comment opens, and the page offers no block to select", async () => {
