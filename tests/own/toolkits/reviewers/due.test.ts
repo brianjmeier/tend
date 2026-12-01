@@ -82,7 +82,7 @@ describe("a review is posted only while one is still due", () => {
     expect([starts().length, g.record().mails.filter((one) => one.to === reviewer).map((one) => one.body), again.kind, reviewsSent(g).map(([event]) => event)]).toEqual([1, [ASKED_AGAIN_LETTER], "done", ["APPROVE", "APPROVE"]] as never)
   })
 
-  test("with Auto Review off, a Reviewer the person started for one head is refused its post once the head has moved", async () => {
+  test("with Auto Review off, a Reviewer the person started posts as usual after the head has moved", async () => {
     const { g, head: lead, look, starts } = plantedOn(false, "reviewers.desk")
     await look([opened(7, 1, KIM)])
     await g.press(idOf(lead)).call("reviewers.start", { pullRequest: LINK })
@@ -92,8 +92,10 @@ describe("a review is posted only while one is still due", () => {
     const as = g.tendOf(reviewer)
     await read(g, as, 2)
     shownAt(g, 2, "OPEN")
+    shownAt(g, 2, "OPEN")
+    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
     const moved = await as.call("review.post", { verdict: "approve", words: "Fine." })
-    expect([refusal(moved), reviewsSent(g)]).toEqual([`invalid: ${AUTO_OFF}`, []] as never)
+    expect([moved.kind, reviewsSent(g).map(([event, commit]) => [event, commit])]).toEqual(["done", [["APPROVE", head(7, 2)]]] as never)
   })
 
   test("asks to review again already on a pull request the garden first sees are taken as old, and only a later one starts a Reviewer", async () => {

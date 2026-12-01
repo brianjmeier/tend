@@ -7,8 +7,8 @@ import { RegionId } from "../../../../packages/protocol/src/index"
 
 import { head, ok } from "../../../../toolkits/github/fixtures"
 import { heldCard, settledCard } from "./hold"
-import { ALREADY_POSTED, changedLetter, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
-import { COMMENTS, KIM, LINK, opened, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt } from "./fixtures"
+import { ALREADY_POSTED, AUTO_OFF, AUTO_REVIEW, changedLetter, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
+import { COMMENTS, failing, KIM, LINK, opened, oursAt, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith } from "./fixtures"
 
 const CANVAS = RegionId.spelled("canvas")
 
@@ -150,5 +150,32 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
       [false, false, false],
       [true, true, true],
     ])
+  })
+
+  test("Approve it once a review of ours is on GitHub at that head is refused in words, and GitHub is not called", async () => {
+    const { g, reviewer } = await held()
+    oursAt(g, 1)
+    const pressed = await press(g, reviewer, "Approve it", "reviewers.approve", { pullRequest: LINK, head: head(7, 1) })
+    expect([refusal(pressed), reviewsSent(g)]).toEqual([`invalid: ${ALREADY_POSTED}`, []] as never)
+  })
+
+  test("the person's presses post on a draft, a conflict or failing checks, and with Auto Review off", async () => {
+    const { g, reviewer } = await held()
+    g.choose(AUTO_REVIEW, false)
+    shownAtWith(g, 1, { isDraft: true, mergeable: "CONFLICTING", ...failing(["unit"]) })
+    shownAtWith(g, 1, { isDraft: true, mergeable: "CONFLICTING", ...failing(["unit"]) })
+    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
+    const pressed = await press(g, reviewer, "Approve it", "reviewers.approve", { pullRequest: LINK, head: head(7, 1) })
+    expect([pressed.kind, reviewsSent(g).map(([event]) => event)]).toEqual(["done", ["APPROVE"]] as never)
+  })
+
+  test("with Auto Review off, a Reviewer Auto Review started is refused its held approval whole: nothing is kept and the author is told nothing", async () => {
+    const { g, as } = await reviewerOn()
+    await read(g, as, 1)
+    await as.call("reviewers.hold", { reasons: ["critical code"], weakSpots: SPOTS })
+    g.choose(AUTO_REVIEW, false)
+    keeping(g)
+    const approved = await as.call("review.post", { verdict: "approve", words: "Fine." })
+    expect([refusal(approved), said(g), reviewsSent(g)]).toEqual([`invalid: ${AUTO_OFF}`, [], []] as never)
   })
 })
