@@ -1,5 +1,5 @@
 import { branchRef, type Branch, type CommitId, type Push, type RefName } from "../../world/src/index"
-import { absentWords, defaultWords, strandedWords, type Remote, type Repo, type RepoFault, type Underway } from "./index"
+import { absentWords, defaultWords, detachedWords, strandedWords, underwayWords, type Remote, type Repo, type RepoFault, type Underway } from "./index"
 
 export type FakeRepo = Repo & {
   serve(remote: Remote): CommitId
@@ -260,11 +260,13 @@ export const fakeRepo = (): FakeRepo => {
       found.local.branches.set(found.branch, squashed)
       return { kind: "squashed", commit: squashed }
     },
-    move: async (at, to, _leaving, signal) => {
+    move: async (at, to, leaving, signal) => {
       given(signal)
       const tree = trees.get(at)
       const local = tree === undefined ? undefined : clones.get(tree.dir)
       if (tree === undefined || local === undefined) return { kind: "missing", path: at }
+      if (tree.underway !== null) return { kind: "refused", why: underwayWords(tree.underway, tree.branch) }
+      if (tree.detached) return { kind: "refused", why: detachedWords(tree.branch) }
       if (tree.dirty) return { kind: "dirty", path: at }
       const fetched = ensure(local.remote)
       if (fetched.kind !== "ensured") return fetched
@@ -278,7 +280,7 @@ export const fakeRepo = (): FakeRepo => {
         const tip = local.branches.get(branch)
         return tip === undefined ? 0 : newer(tip, remoteTips).length
       }
-      const left = from === to ? 0 : stranded(from)
+      const left = from === to || leaving === "landed" ? 0 : stranded(from)
       if (left > 0) return { kind: "refused", why: strandedWords(from, left) }
       const theirs = local.fetched.get(branchRef(to))
       const mine = local.branches.get(to)

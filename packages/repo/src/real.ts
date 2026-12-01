@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 
 import { parseBranch, parseCommitId, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
-import { absentWords, defaultWords, parseRemote, strandedWords, type Checkout, type Clone, type Leaving, type Remote, type Repo, type RepoDir, type RepoFault, type Worktree } from "./index"
+import { absentWords, defaultWords, detachedWords, parseRemote, strandedWords, underwayWords, type Checkout, type Clone, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type Worktree } from "./index"
 
 type Kept = { readonly at: string; readonly branch: Branch; readonly gitdir: string }
 
@@ -523,6 +523,13 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
   const stranded = async (clone: string, branch: Branch): Promise<number | RepoFault> =>
     (await resolve(clone, `refs/heads/${branch}`)) === null ? 0 : counted(clone, [`refs/heads/${branch}`, "--not", ...HELD])
 
+  const UNDERWAY: readonly (readonly [string, Underway])[] = [["rebase-merge", "rebase"], ["rebase-apply", "rebase"], ["MERGE_HEAD", "merge"], ["CHERRY_PICK_HEAD", "cherry-pick"]]
+
+  const underwayIn = async (gitdir: string): Promise<Underway | null> => {
+    const found = await Promise.all(UNDERWAY.map(async ([marker, underway]) => ((await files.kind(`${gitdir}/${marker}`)).kind === "missing" ? null : underway)))
+    return found.find((one) => one !== null) ?? null
+  }
+
   const switched = async (found: Found, to: Branch): Promise<string | RepoFault> => {
     const where: Where = { kind: "worktree", clone: found.clone, kept: found.kept }
     const mine = await resolve(found.clone, `refs/heads/${to}`)
@@ -535,26 +542,29 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     return done(where, ahead > 0 ? ["checkout", "--quiet", to] : ["checkout", "--quiet", "--no-track", "-B", to, theirs])
   }
 
-  const move = (at: string, to: Branch, _leaving: Leaving, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault> =>
+  const move = (at: string, to: Branch, leaving: Leaving, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault> =>
     serially(async () => {
       const found = await find(at)
       if ("kind" in found) return found
       if (!(await present(found.kept))) return { kind: "missing", path: at }
+      const from = found.kept.branch
+      const underway = await underwayIn(found.kept.gitdir)
+      if (underway !== null) return refusedBy(underwayWords(underway, from))
+      const on = await git({ kind: "worktree", clone: found.clone, kept: found.kept }, ["symbolic-ref", "--quiet", "HEAD"], null, [])
+      if (!on.ok) return refusedBy(detachedWords(from))
       const dirty = await changed(found, "HEAD")
       if (typeof dirty !== "boolean") return dirty
       if (dirty) return { kind: "dirty", path: at }
       const unfetched = await fetch(found.clone, found.record.remote, signal)
       if (unfetched !== null) return unfetched
-      const from = found.kept.branch
-      const on = await git({ kind: "worktree", clone: found.clone, kept: found.kept }, ["symbolic-ref", "--quiet", "HEAD"], null, [])
-      const standing = on.ok && on.stdout === `refs/heads/${to}`
+      const standing = on.stdout === `refs/heads/${to}`
       if (from === to && standing) return { kind: "moved", from }
       const main = await defaultOf(found.clone, found.record.remote, signal)
       if (typeof main !== "string") return main
       if (main === to) return refusedBy(defaultWords(to, found.record.remote))
       const held = found.record.worktrees.find((each) => each.at !== at && each.branch === to)
       if (held !== undefined) return { kind: "taken", branch: to, at: held.at }
-      const left = from === to ? 0 : await stranded(found.clone, from)
+      const left = from === to || leaving === "landed" ? 0 : await stranded(found.clone, from)
       if (typeof left !== "number") return left
       if (left > 0) return refusedBy(strandedWords(from, left))
       const moved = standing ? "" : await switched(found, to)
