@@ -18,7 +18,7 @@ query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name }
     pullRequest(number: $number) {
-      id number title url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state isDraft mergeable
+      id number title url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state isDraft mergeable reviewDecision
       mergeQueueEntry { position } autoMergeRequest { enabledAt }
       commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt } ... on StatusContext { context state } } } } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
@@ -67,6 +67,8 @@ const PULL_STATES = { OPEN: "open", CLOSED: "closed", MERGED: "merged" } as cons
 export type Ci = "green" | "red" | "running"
 
 export type Decision = "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED"
+
+const DECISIONS: readonly Decision[] = ["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED"]
 
 export type ReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" | "PENDING"
 
@@ -276,6 +278,7 @@ export type RawPull = {
   readonly state: keyof typeof PULL_STATES
   readonly isDraft: boolean
   readonly mergeable: Mergeable
+  readonly reviewDecision: Decision | null
   readonly mergeQueueEntry: { readonly position: number } | null
   readonly autoMergeRequest: Json
   readonly commits: HeadCommit
@@ -346,6 +349,7 @@ export const rawPull: Decoder<RawPull> = shape<RawPull>({
   state: words<keyof typeof PULL_STATES>(["OPEN", "CLOSED", "MERGED"]),
   isDraft: flag,
   mergeable: words<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
+  reviewDecision: absentOr(words<Decision>(DECISIONS), null),
   mergeQueueEntry: absentOr(shape<{ readonly position: number }>({ position: whole }), null),
   autoMergeRequest: absentOr({ decode: (value) => value as Json }, null),
   commits: headCommit,
@@ -398,21 +402,27 @@ const startOf = (one: Check): string => {
   return `${one.status === "COMPLETED" ? "0" : "1"}${one.startedAt ?? ""}`
 }
 
-export const ciOf = (read: Rollup | null): { readonly ci: Ci | null; readonly passed: readonly string[] } => {
-  if (read === null) return { ci: null, passed: [] }
-  if (read.contexts === null) return { ci: rollupCi(read.state), passed: [] }
-  if (read.contexts.cut) return { ci: worst([...read.contexts.checks.map(ciOfCheck), rollupCi(read.state)]), passed: [] }
+const latestOf = (checks: readonly Check[]): ReadonlyMap<string, Check> => {
   const latest = new Map<string, Check>()
-  read.contexts.checks.forEach((one) => {
+  checks.forEach((one) => {
     const seen = latest.get(nameOf(one))
     if (seen === undefined || startOf(seen) <= startOf(one)) latest.set(nameOf(one), one)
   })
-  const passed = [...latest].filter(([, one]) => ciOfCheck(one) === "green").map(([name]) => name).sort()
-  return { ci: worst([...latest.values()].map(ciOfCheck)), passed }
+  return latest
+}
+
+const namesIn = (latest: ReadonlyMap<string, Check>, ci: Ci): readonly string[] => [...latest].filter(([, one]) => ciOfCheck(one) === ci).map(([name]) => name).sort()
+
+export const ciOf = (read: Rollup | null): { readonly ci: Ci | null; readonly passed: readonly string[]; readonly failed: readonly string[] } => {
+  if (read === null) return { ci: null, passed: [], failed: [] }
+  if (read.contexts === null) return { ci: rollupCi(read.state), passed: [], failed: [] }
+  const latest = latestOf(read.contexts.checks)
+  if (read.contexts.cut) return { ci: worst([...read.contexts.checks.map(ciOfCheck), rollupCi(read.state)]), passed: [], failed: namesIn(latest, "red") }
+  return { ci: worst([...latest.values()].map(ciOfCheck)), passed: namesIn(latest, "green"), failed: namesIn(latest, "red") }
 }
 
 export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string | null, behindBase: number | null): PrFacts => {
-  const { ci, passed } = ciOf(raw.commits.rollup)
+  const { ci, passed, failed } = ciOf(raw.commits.rollup)
   const dismissals = raw.timelineItems?.nodes.filter((one): one is Dismissal => one !== null) ?? []
   return {
     id: raw.id,
@@ -433,12 +443,12 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     state: PULL_STATES[raw.state],
     draft: raw.isDraft,
     mergeable: raw.mergeable,
-    decision: null,
+    decision: raw.reviewDecision,
     queuePosition: raw.mergeQueueEntry?.position ?? null,
     autoMerge: raw.autoMergeRequest !== null,
     ci,
     passedChecks: passed,
-    failedChecks: [],
+    failedChecks: failed,
     requestedReviewers: raw.reviewRequests.flatMap((asked) => {
       const login = asked.requestedReviewer?.login ?? null
       return login === null ? [] : [login]
@@ -492,7 +502,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   state: words<PullState>(["open", "closed", "merged"]),
   draft: flag,
   mergeable: words<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
-  decision: nullable(words<Decision>(["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED"])),
+  decision: nullable(words<Decision>(DECISIONS)),
   queuePosition: nullable(whole),
   autoMerge: flag,
   ci: nullable(words<Ci>(["green", "red", "running"])),
@@ -507,7 +517,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   threads: list(keptThread),
 })
 
-const ADDED_SINCE_FIRST: Pick<PrFacts, "behindBase"> = { behindBase: null }
+const ADDED_SINCE_FIRST: Pick<PrFacts, "behindBase" | "decision" | "failedChecks"> = { behindBase: null, decision: null, failedChecks: [] }
 
 export const keptFacts: Decoder<PrFacts> = {
   decode: (value, where, refuse) => keptWhole.decode(typeof value === "object" && value !== null && !Array.isArray(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse),
