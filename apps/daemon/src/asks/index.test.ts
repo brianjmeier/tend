@@ -854,19 +854,69 @@ describe("the asks the person answered", () => {
     expect(JSON.stringify(b.writer.doc().keys().map((key) => b.writer.doc().part(key)))).not.toContain("hunter2-staging")
   })
 
-  test("one answered before the replies were kept reads with its picks, the words typed and the words kept from the asker as withheld", async () => {
+  test("one answered as builds up to 0.1.12 kept it reads with its pick, and words of his own, kept there as nothing, as words kept from view", async () => {
     const fake = fakeWorld(FAKE_START)
     const roster = fakeRoster([FERN, MOSS])
     const first = await opened(fake, roster, recording().send)
-    const id = idOf(await first.asks.raise(handOf(FERN), { ...askOf(FERN, BLOCKS), questions: [askOf(FERN, BLOCKS).questions[0]!, ownWords(FERN).questions[0]!, masked(FERN).questions[0]!] }))
-    await first.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly"), { kind: "words", words: "a ticket for it" }, { kind: "words", words: "hunter2-staging" }] })
-    await settle()
+    const id = AskId.spelled("ask-0112")
+    const ask = {
+      id,
+      from: FERN.id,
+      askedBy: "tendy",
+      context: "laying the cron",
+      questions: [
+        { question: "How often?", options: [{ label: "Nightly", consequence: "Runs at two.", lean: false, whole: null }, { label: "Hourly", consequence: "Runs each hour.", lean: false, whole: null }], several: false, ownWords: "none" },
+        { question: "What else?", options: [], several: false, ownWords: "shown" },
+        { question: "The staging password?", options: [], several: false, ownWords: "masked" },
+      ],
+      wait: { kind: "blocks" },
+      raisedAt: NOW,
+      answerBy: NOW,
+      field: { kind: "choice" },
+    }
+    const letter = { from: { kind: "tend" }, key: `ask-answer-${id}`, body: "[tend answer] ask-0112", handed: true }
+    const part = { n: 1, asker: "quiet fern", ask, programId: null, state: { kind: "answered", at: NOW, values: ["Nightly", "", ""], order: 1, letter } }
+    await first.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${id}`) as PartKey, part as unknown as Json]]))
     await first.asks.stop()
-    const part = partOf(first.writer, id) as { readonly state: Record<string, Json> }
-    const { replies: _replies, ...older } = part.state
-    await first.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${id}`) as PartKey, { ...part, state: older } as unknown as Json]]))
     await first.writer.close()
     const second = await opened(fake, roster, recording().send)
-    expect(second.asks.answered().map((one) => [one.ask.id, one.replies])).toEqual([[id, [{ kind: "picked", labels: ["Nightly"] }, { kind: "words", words: "a ticket for it" }, { kind: "withheld" }]]])
+    expect(second.asks.answered().map((one) => [one.ask.id, one.replies])).toEqual([[id, [{ kind: "picked", labels: ["Nightly"] }, { kind: "withheld" }, { kind: "withheld" }]]])
+  })
+
+  test("one answered as builds 0.1.13 to 0.1.23 kept it reads with its pick, the words typed, and words kept from the asker or with no typed line as withheld", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const roster = fakeRoster([FERN, MOSS])
+    const first = await opened(fake, roster, recording().send)
+    const id = AskId.spelled("ask-0113")
+    const words = { question: "What else?", options: [], several: false, ownWords: "shown" }
+    const ask = {
+      id,
+      from: FERN.id,
+      askedBy: "tendy",
+      key: "cron",
+      holdsUp: "the cron",
+      version: 1,
+      changes: [],
+      overdue: false,
+      context: "laying the cron",
+      questions: [
+        { question: "How often?", options: [{ label: "Nightly", consequence: "Runs at two.", lean: false, whole: null }], several: false, ownWords: "none" },
+        words,
+        { question: "The staging password?", options: [], several: false, ownWords: "masked" },
+        words,
+      ],
+      wait: { kind: "blocks" },
+      raisedAt: NOW,
+      answerBy: NOW,
+      field: { kind: "choice" },
+    }
+    const letter = { from: { kind: "tend" }, key: `ask-answer-${id}`, body: "[tend answer] ask-0113", handed: true }
+    const values = ["Nightly", IN_THEIR_WORDS, "in words the person gave, which are kept from you", IN_THEIR_WORDS]
+    const part = { n: 1, asker: "quiet fern", ask, raisedBy: "itself", programId: null, state: { kind: "answered", at: NOW, values, typed: ["a ticket for it"], order: 1, letter } }
+    await first.writer.commit(() => new Map<PartKey, Json | null>([[parsePartKey(`asks/${id}`) as PartKey, part as unknown as Json]]))
+    await first.asks.stop()
+    await first.writer.close()
+    const second = await opened(fake, roster, recording().send)
+    expect(second.asks.answered().map((one) => [one.ask.id, one.replies])).toEqual([[id, [{ kind: "picked", labels: ["Nightly"] }, { kind: "words", words: "a ticket for it" }, { kind: "withheld" }, { kind: "withheld" }]]])
   })
 })
