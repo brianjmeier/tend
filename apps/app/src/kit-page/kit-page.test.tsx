@@ -5,8 +5,11 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import { KIT } from "../../../../packages/kit/src/kit"
 import { WindowGiven } from "../descriptions/window"
-import { UNSCRIPTED, windowOn } from "../../test-support/descriptions/ports"
-import { KitPage as Page } from "./kit-page"
+import { portsFor, pressPort, UNSCRIPTED, windowOn } from "../../test-support/descriptions/ports"
+import { Surface } from "../descriptions/description"
+import { GARDEN_IN_VIEW } from "../descriptions/live"
+import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
+import { KIT_HERE, KitPage as Page } from "./kit-page"
 
 const KitPage = () => (
   <WindowGiven window={windowOn(UNSCRIPTED, [])}>
@@ -15,6 +18,19 @@ const KitPage = () => (
 )
 
 const BRAND = /\b(mac|macos|macbook|imac|iphone|ipad|ios|apple|windows|microsoft|linux|ubuntu|debian|android|chromebook|chromeos|thinkpad|dell|lenovo|samsung|pixel|galaxy)\b/gi
+
+const FALLBACKS = "[data-unread], [data-settings-elsewhere], [data-problems]"
+
+const NOTHING_HERE = "Nothing here."
+
+const seenIn = (box: Element): boolean => {
+  const kept = box.cloneNode(true) as Element
+  kept.querySelectorAll(FALLBACKS).forEach((line) => line.remove())
+  const words = (kept.textContent ?? "").replaceAll(NOTHING_HERE, "").trim()
+  return words.length > 0 || kept.querySelector("button, input, textarea, select, svg, canvas, img") !== null
+}
+
+const FRAME_ONLY = ["Settings"]
 
 afterEach(cleanup)
 
@@ -149,6 +165,15 @@ describe("the kit page", () => {
       within(need).getAllByText("Linden asks: Cap per endpoint, or per plan?").length,
       need.querySelectorAll("[data-unread]").length,
     ]).toEqual([2, 0, 1, 1])
+  })
+
+  test("every part's sample draws something a person sees beyond a line saying what is not here, and a frame-only part says so once", () => {
+    const view = render(<KitPage />)
+    const boxesOf = (name: string) => [...view.getByRole("region", { name }).querySelectorAll('[role="group"]')].filter((box) => box.parentElement?.closest('[role="group"]') === null)
+    const empty = KIT.filter((part) => !FRAME_ONLY.includes(part.name) && boxesOf(part.name).some((box) => !seenIn(box))).map((part) => part.name)
+    const frameOnly = FRAME_ONLY.map((name) => boxesOf(name).map((box) => box.querySelectorAll(FALLBACKS).length))
+    const gone = render(<Surface text='root = Stack("stack", [Need("ask-gone")])' ports={portsFor({ data: fixture(), now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {})} />)
+    expect([empty, frameOnly, seenIn(gone.container)]).toEqual([[], [[1]], false])
   })
 
   test("no sample names a brand of computer, phone or system, in its description or in what it draws", () => {
