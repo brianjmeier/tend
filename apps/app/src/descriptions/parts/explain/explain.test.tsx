@@ -72,3 +72,16 @@ test("every line wraps anywhere, so a phone never scrolls sideways and no word i
   expect(lines.filter((line) => !line.className.includes("[overflow-wrap:anywhere]")).map((line) => line.textContent)).toEqual([])
   expect(view.container.querySelectorAll("[data-explain] button").length).toBe(0)
 })
+
+test("a risk's two marks stand together in one group that wraps as one, so they never split across rows", () => {
+  const view = drawnFrom(FULL)
+  const groups = [...view.container.querySelectorAll('[data-claim^="risk"]')].map((risk) => {
+    const seen = risk.querySelector("[data-seen]")
+    const mark = risk.querySelector("[data-mark]")
+    return [seen?.parentElement === mark?.parentElement, seen?.parentElement?.hasAttribute("data-marks"), seen?.parentElement?.className.includes("shrink-0")]
+  })
+  expect(groups).toEqual([
+    [true, true, true],
+    [true, true, true],
+  ])
+})
