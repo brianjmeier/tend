@@ -204,7 +204,7 @@ test("an absolute deny judges a link with its quoting gone", () => {
 
 test("a pattern cannot vouch for a character that means more than itself to the shell", () => {
   const rules = commands(["cat *", "echo *"], [], [], [])
-  for (const line of ["cat ?nv", "echo a\\;b", "cat *", "cat {a,b}", "echo $HOME", 'echo "$HOME"', "echo ﻿x#y", "cat a'b'", "echo x!"]) {
+  for (const line of ["cat ?nv", "echo a\\;b", "cat *", "cat {a,b}", "echo $HOME", 'echo "$HOME"', "echo ﻿x#y", "echo x!"]) {
     expect(classify(command(line), rules, null, HOME)).toEqual(said("check", UNVOUCHED))
   }
   expect(classify(command("cat .e[n]v"), rules, null, HOME)).toEqual(said("check", GIT_FILES))
@@ -331,4 +331,26 @@ test("a garden's rows add to Home's: they judge what Home's leave open and tight
     { kind: "ruled", ruling: { kind: "allow", reason: "Matched make*", words: null } },
   ])
   expect(ruled("rm -r build", [rulesOf([{ kind: "command", tier: "deny", pattern: "rm *" }, { kind: "command", tier: "allow", pattern: "rm -r build" }])])).toEqual({ kind: "ruled", ruling: { kind: "allow", reason: "Matched rm -r build", words: null } })
+})
+
+test("a quoted file name does not send a command to the reviewer: a quote inside a word re-spells only the program's name", () => {
+  const rules = commands(["ls*", "wc*", "cat *"], [], [], [])
+  expect(classify(command('ls ~/x/; wc -l ~/x/"a b.md"'), rules, null, HOME)).toEqual(said("allow", "Every link of the chain is allowed."))
+  expect(classify(command("cat a'b'"), rules, null, HOME).tier).toBe("allow")
+  expect(tierOf(rules, 'w"c" -l f')).toBe("check")
+  expect(classify(command('w"c" -l f'), commands(["w*"], [], [], []), null, HOME)).toEqual(said("check", UNVOUCHED))
+})
+
+test("a forced push with a quote inside the program's name is still refused", () => {
+  const rules = commands(["git*"], ["git push --force*"], [], [])
+  expect(tierOf(rules, 'g"it" push --force origin x')).toBe("deny")
+})
+
+test("a quote in a later word does not slip a call past a rule that sends it to the reviewer", () => {
+  for (const line of ['hg "push" origin', "hg pu'sh' origin", 'hg push "origin"']) expect(classify(command(line), standard(), null, HOME)).toEqual(said("check", "Matched hg push*"))
+})
+
+test("a skill load is allowed by the old file's tend.other list", () => {
+  const rules = rulesOf({ bash: { allow: ["ls*"] }, tend: { other: { allow: ["Skill *", "ToolSearch *"] } } })
+  expect(classify(programCall("other", 'Skill {"skill":"x"}', "Skill"), rules, null, HOME)).toEqual(said("allow", "Matched Skill *"))
 })
