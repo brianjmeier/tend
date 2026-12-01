@@ -144,6 +144,12 @@ describe("the Graph's layout", () => {
     expect([across, down].map((laid) => WORK.nodes.filter((node) => !overlap(at(laid, node.id), laid.bands.find((band) => band.name === node.lane)!)).map((node) => node.id))).toEqual([[], []])
   })
 
+  test("with lanes, a box alone in its rank stands in the middle of its band, so a chain of boxes of different heights runs straight", () => {
+    const laid = laidOut({ ...WORK, nodes: WORK.nodes.map((node) => (node.id === "relay" ? { ...node, height: 70 } : node)) })
+    const middle = (id: string) => at(laid, id).y + at(laid, id).height / 2
+    expect([middle("relay"), laid.edges[6]!.points.length]).toEqual([middle("phone"), 2])
+  })
+
   test("with lanes, every edge leaves the border of its box and arrives on the border of the other, and words stand clear of every box", () => {
     const laid = laidOut(WORK)
     expect(WORK.edges.filter((edge, index) => !onBorder(laid.edges[index]!.points[0]!, at(laid, edge.from)) || !onBorder(laid.edges[index]!.points.at(-1)!, at(laid, edge.to))).map((edge) => `${edge.from} to ${edge.to}`)).toEqual([])
