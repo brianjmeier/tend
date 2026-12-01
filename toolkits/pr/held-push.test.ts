@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { defineRole, getTendy, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { defineRole, getTendy, type Answer, type Json, type Tend, type TendyId, type Written } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import github from "../github/index"
@@ -17,17 +17,19 @@ const TWO = { owner: "o", repo: "r", number: 2 }
 const planting = { ...pr, tools: { ...pr.tools, plant: { says: "Keeps a value as pr kept it before.", input: { key: "string", value: "string" }, onlyReads: false, call: async (tend: Tend, input: { readonly key: string; readonly value: string }) => {
   const kept = await tend.store.put(input.key, JSON.parse(input.value) as Json)
   return kept.kind === "written" ? { kind: "done", done: { kept: input.key } } : { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: "not kept" } }
-} } } } as typeof pr
+} }, peek: { says: "Reads a value pr keeps.", input: { key: "string" }, onlyReads: true, call: async (tend: Tend, input: { readonly key: string }) => ({ kind: "done", done: { value: await tend.store.get(input.key) } }) } } } as typeof pr
 
 const CALLS = [...Object.keys(planting.tools).map((name) => `pr.${name}`), "push.push", "push.squash"]
 
 const fixerRole = defineRole({ id: "fixer", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "worktree" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const planted = (): Garden => {
-  const g = garden({ toolkits: [github, planting, push], roles: [fixerRole] })
+const plantedOf = (kit: typeof pr): Garden => {
+  const g = garden({ toolkits: [github, kit, push], roles: [fixerRole] })
   signedIn(g.world.processes, "t0ken")
   return g
 }
+
+const planted = (): Garden => plantedOf(planting)
 
 const idOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
@@ -347,5 +349,106 @@ describe("a take holds first and moves only onto an open pull request's branch, 
     const onTwo = await worktreeOn(taker)
     await taker.call("pr.take", ONE)
     expect([before, onTwo, await worktreeOn(taker)]).toEqual([null, LINK_TWO, LINK])
+  })
+})
+
+const refusingSecondWrite = (key: string): typeof pr => {
+  const take = planting.tools.take
+  const call = async (tend: Tend, input: Parameters<typeof take.call>[1]) => {
+    const writes = { count: 0 }
+    const update = async (at: string, change: (now: Json | null) => Json | null): Promise<Written> => {
+      writes.count += at === key ? 1 : 0
+      return at === key && writes.count === 2 ? { kind: "closed" } : tend.store.update(at, change)
+    }
+    return take.call({ ...tend, store: { ...tend.store, update } }, input)
+  }
+  return { ...planting, tools: { ...planting.tools, take: { ...take, call } } } as typeof pr
+}
+
+const leftover = (head: Tend): Promise<Answer> =>
+  head.call("pr.plant", { key: keyOf(ONE), value: JSON.stringify({ ...EMPTY, holding: { pull: ONE, garden: idOf(head), tendy: null, was: "t-gone", left: null, fixers: null, branch: null } }) })
+
+const leftHere = async (tend: Tend): Promise<boolean> => {
+  const kept = doneOf(await tend.call("pr.peek", { key: keyOf(ONE) })).value as { readonly holding: { readonly left: Json } | null } | null
+  return kept?.holding?.left !== null && kept?.holding?.left !== undefined
+}
+
+const UNREAD = "GitHub could not be read, so pr cannot tell whether o/r#1 landed, and moves no worktree off its branch: "
+
+describe("a leave is decided by where its holder lives, and a take names its branch in the write that holds", () => {
+  test("a head whose machine keeps only a leftover record asks the machine where its child holds: the child's worktree moves off there, it no longer pushes that branch, and the leftover here is left too", async () => {
+    const g = planted()
+    const head = g.wear("fixer")
+    await leftover(head)
+    const child = await startedBy(head, g, "devbox")
+    shows(g, 1, {})
+    await child.call("pr.take", ONE)
+    shows(g, 1, {})
+    const left = await head.call("pr.leave", { ...ONE, why: "the person took it over" })
+    expect([left.kind, g.record().ranOn.map((one) => [one.machine, one.call]), await standsOn(child), kindOf(await pushes(child, "robin/pr-1")), await leftHere(head)]).toEqual([
+      "done",
+      [["devbox", "pr.leaveFor"], ["devbox", "pr.offHere"]],
+      idOf(child),
+      "denied",
+      true,
+    ])
+  })
+
+  test("with the child's machine out of reach the leave says so and changes nothing here or there", async () => {
+    const g = planted()
+    const head = g.wear("fixer")
+    await leftover(head)
+    const child = await startedBy(head, g, "devbox")
+    shows(g, 1, {})
+    await child.call("pr.take", ONE)
+    g.breakOnce("onMachine", 0)
+    const left = await head.call("pr.leave", { ...ONE, why: "the person took it over" })
+    expect([kindOf(left), why(left), await standsOn(child), await held(child), await leftHere(head)]).toEqual([
+      "unreachable",
+      "o/r#1 is not left alone, and nothing here changed: from devbox, where its holder lives: the fake garden broke this once, as it was told to",
+      "robin/pr-1",
+      [heldOne],
+      false,
+    ])
+  })
+
+  test("a store that refuses a write after the hold leaves a take done: the hold names its branch, and a leave puts the worktree back on its own", async () => {
+    const g = plantedOf(refusingSecondWrite(keyOf(ONE)))
+    const taker = fixer(g, ORIGIN)
+    shows(g, 1, {})
+    const took = await taker.call("pr.take", ONE)
+    shows(g, 1, {})
+    await taker.call("pr.leave", { ...ONE, why: "done with it" })
+    expect([took.kind, await standsOn(taker), kindOf(await pushes(taker, "robin/pr-1"))]).toEqual(["done", idOf(taker), "denied"])
+  })
+
+  test("a leave of a hold whose branch was never kept still moves the worktree off when it stands on that pull request's branch", async () => {
+    const g = planted()
+    const taker = fixer(g, ORIGIN)
+    shows(g, 1, {})
+    await taker.call("pr.take", ONE)
+    await taker.call("pr.plant", { key: keyOf(ONE), value: JSON.stringify({ ...EMPTY, holding: { pull: ONE, garden: g.home, tendy: idOf(taker), was: null, left: null, fixers: null, branch: null } }) })
+    shows(g, 1, {})
+    const left = await taker.call("pr.leave", { ...ONE, why: "done with it" })
+    expect([left.kind, await standsOn(taker), kindOf(await pushes(taker, "robin/pr-1"))]).toEqual(["done", idOf(taker), "denied"])
+  })
+
+  test("when GitHub cannot be read and the move off is refused, a leave and a take say GitHub could not be read and to try again, never that commits are on no remote branch", async () => {
+    const g = planted()
+    const taker = fixer(g, ORIGIN)
+    shows(g, 1, {})
+    await taker.call("pr.take", ONE)
+    g.worktreeChanged(idOf(taker))
+    const left = await taker.call("pr.leave", { ...ONE, why: "done with it" })
+    shows(g, 2, {})
+    const took = await taker.call("pr.take", TWO)
+    const words = [why(left), why(took)]
+    expect([
+      [kindOf(left), kindOf(took)],
+      words.map((one) => one.startsWith(`o/r#1 is not left alone: ${UNREAD}`) || one.startsWith(`o/r#2 is not taken: ${UNREAD}`)),
+      words.map((one) => one.endsWith(". Try again once GitHub answers")),
+      words.map((one) => one.includes("no remote branch")),
+      await held(taker),
+    ]).toEqual([["unreachable", "unreachable"], [true, true], [true, true], [false, false], [heldOne]])
   })
 })
