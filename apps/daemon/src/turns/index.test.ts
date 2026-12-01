@@ -1478,9 +1478,10 @@ describe("steering one queued message", () => {
     const left = await busy(STEERS)
     expect(await why(left.conversation, "say-none")).toBe(NO_LONGER_QUEUED)
     const idle = await busy(NONE)
-    const pressed = idle.conversation.deliver(say("later", "say-later"))
-    await idle.conversation.stop(PERSON)
-    expect(await pressed).toEqual({ kind: "held", why: "stopping" })
+    const stopped = idle.conversation.stop(PERSON)
+    const pressed = idle.conversation.deliver({ ...mail("later"), id: SayId.spelled("say-later") })
+    await stopped
+    expect(await pressed).toEqual({ kind: "held", why: "stopped" })
     idle.b.freeCalls()
     await settle()
     expect(await why(idle.conversation, "say-later")).toBe("No turn is running; it goes as the next turn.")
@@ -2556,8 +2557,9 @@ describe("a queued message its conversation holds says on the line what it waits
     const { b, conversation } = await busy(NONE)
     const stop = new AbortController()
     const seen = following(b.kept, stop.signal)
-    const pressed = conversation.deliver(say("later", "say-later"))
-    await conversation.stop(PERSON)
+    const stopped = conversation.stop(PERSON)
+    const pressed = conversation.deliver({ ...mail("later"), id: SayId.spelled("say-later") })
+    await stopped
     await pressed
     await settle()
     const stopping = lineOf(seen)

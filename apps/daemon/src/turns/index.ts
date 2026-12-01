@@ -853,8 +853,6 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   }
 
   const stopNow = (by: Hand): Stopped => {
-    stops += 1
-    stoppedBy = by
     const person = by.kind === "person"
     const live = turn
     const taken = person ? [...unread, ...queue].filter(isPerson).map(returnedOf) : []
@@ -989,15 +987,13 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     steer: (id) => job(() => steerOne(id)),
     stop: (by) => {
       void running.stop().catch(noted)
-      if (!loaded) {
-        return job(async () => {
-          const answer = stopNow(by)
-          await restIfStoppedAndOver()
-          return answer
-        })
-      }
-      const answer = stopNow(by)
-      return job(restIfStoppedAndOver).then(() => answer)
+      stops += 1
+      stoppedBy = by
+      return job(async () => {
+        const answer = stopNow(by)
+        await restIfStoppedAndOver()
+        return answer
+      })
     },
     resume: () =>
       job(async () => {
