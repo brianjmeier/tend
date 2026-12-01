@@ -102,9 +102,13 @@ function Failed({ name, why, troubles, again }: { readonly name: string; readonl
   const each = group.length === 0 ? [held] : group
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-red">
-      <Icon name="x" size={13} />
-      <span role="alert" data-could-not-draw="" className="min-w-0 [overflow-wrap:anywhere]">
-        {line}
+      <span className="flex min-w-0 items-start gap-2">
+        <span className="mt-[2px] flex-none">
+          <Icon name="x" size={13} />
+        </span>
+        <span role="alert" data-could-not-draw="" className="min-w-0 [overflow-wrap:anywhere]">
+          {line}
+        </span>
       </span>
       <Press kind="quiet" icon="retry" onClick={() => each.forEach((one) => one.again())}>
         Try again
