@@ -53,6 +53,7 @@ import { tendyRefsOf } from "../transcript/tendy-refs"
 import type { Carried, ProgramOf, NameOf, SlotShown } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
 import { NO_BACK, TranscriptView, type Back, type Mine } from "../transcript/transcript"
+import { Guard } from "../descriptions/could-not-draw"
 import { WholesContext, type Wholes } from "../transcript/wholes"
 import { NotesContext, type DiffNote, type Notes } from "../transcript/diff"
 import { PlacesContext } from "../transcript/places"
@@ -767,7 +768,11 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
           <WholesContext.Provider value={wholes}>
             <NotesContext.Provider value={notes}>
               <PlacesContext.Provider value={places}>
-                {drawsTranscript === "hidden" ? null : <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} back={back} />}
+                {drawsTranscript === "hidden" ? null : (
+                  <Guard name="The transcript" given={[transcript, rows, going]}>
+                    <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} back={back} />
+                  </Guard>
+                )}
               </PlacesContext.Provider>
             </NotesContext.Provider>
           </WholesContext.Provider>
@@ -775,33 +780,37 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
         <div className="row-span-2 grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid px-5" data-composer-column="">
           <div className="mx-auto min-h-0 w-full max-w-[800px] overflow-y-auto">
             {asks.length > 0 && asked === "left to the garden" && drawsTranscript !== "hidden" ? (
-              <div data-conversation-ask-links="" className="flex min-w-0 flex-col gap-1.5 pt-2">
-                <ClearTogether alls={clearTogether} said="press" onAct={onAct} />
-                {asks.map((ask) => (
-                  <div key={ask.key} className="flex min-w-0 items-start gap-1.5">
-                    <button
-                      type="button"
-                      data-ask-link={ask.key}
-                      className={cx("flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-press border-0 bg-waits-wash px-2.5 py-1.5 text-left touch:min-h-11 touch:items-center text-ui font-medium text-waits-text hover:bg-hover", FOCUS_RING)}
-                      onClick={() => goToAsk(ask)}
-                    >
-                      <span className="mt-[2px] flex-none">
-                        <Icon name="arrow_ur" size={14} />
-                      </span>
-                      <span className="min-w-0 [overflow-wrap:anywhere]">{ask.title}</span>
-                    </button>
-                    <ClearPress clear={ask.clear} run={() => void onAct(ask.clear.act)} disabled={false} />
-                  </div>
-                ))}
-              </div>
+              <Guard name="The asks" given={[asks]}>
+                <div data-conversation-ask-links="" className="flex min-w-0 flex-col gap-1.5 pt-2">
+                  <ClearTogether alls={clearTogether} said="press" onAct={onAct} />
+                  {asks.map((ask) => (
+                    <div key={ask.key} className="flex min-w-0 items-start gap-1.5">
+                      <button
+                        type="button"
+                        data-ask-link={ask.key}
+                        className={cx("flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-press border-0 bg-waits-wash px-2.5 py-1.5 text-left touch:min-h-11 touch:items-center text-ui font-medium text-waits-text hover:bg-hover", FOCUS_RING)}
+                        onClick={() => goToAsk(ask)}
+                      >
+                        <span className="mt-[2px] flex-none">
+                          <Icon name="arrow_ur" size={14} />
+                        </span>
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{ask.title}</span>
+                      </button>
+                      <ClearPress clear={ask.clear} run={() => void onAct(ask.clear.act)} disabled={false} />
+                    </div>
+                  ))}
+                </div>
+              </Guard>
             ) : null}
             {asks.length > 0 && asked === "shown" ? (
-              <div data-conversation-asks="" className="min-h-0 divide-y divide-line overflow-y-auto pt-2">
-                <ClearTogether alls={clearTogether} said="press" onAct={onAct} />
-                {asks.map((ask) => (
-                  <AskCard key={ask.key} ask={ask} onAct={onAct} opens={false} />
-                ))}
-              </div>
+              <Guard name="The asks" given={[asks]}>
+                <div data-conversation-asks="" className="min-h-0 divide-y divide-line overflow-y-auto pt-2">
+                  <ClearTogether alls={clearTogether} said="press" onAct={onAct} />
+                  {asks.map((ask) => (
+                    <AskCard key={ask.key} ask={ask} onAct={onAct} opens={false} />
+                  ))}
+                </div>
+              </Guard>
             ) : null}
             {unheld.length > 0 ? <SaysWaiting count={unheld.length} machine={unheld[0]!.machine} /> : null}
             {working || queued.length > 0 ? (

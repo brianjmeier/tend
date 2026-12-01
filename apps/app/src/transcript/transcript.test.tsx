@@ -6,6 +6,8 @@ import type { ReactNode } from "react"
 
 import { TendyId, type Row, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { WordsContext, type Words } from "./markdown"
+import { manualClock } from "../../../../packages/world/src/fake"
+import { TimersContext } from "../kit/timers"
 import { NO_TENDY_REFS } from "./tendy-refs"
 import { Entry, type ProgramOf, type NameOf } from "./rows"
 import type { Transcript } from "../conversation/transcript"
@@ -40,15 +42,17 @@ const details: Detailed[] = []
 const SEEN = fakeVisibility()
 
 const held = (node: ReactNode, scroll: FakeScroll, wholes: Wholes) => (
-  <WordsContext.Provider value={WORDS}>
-    <ScrollContext.Provider value={scroll}>
-      <VisibilityContext.Provider value={SEEN}>
-        <WholesContext.Provider value={wholes}>
-          <DetailContext.Provider value={(detailed) => void details.push(detailed)}>{node}</DetailContext.Provider>
-        </WholesContext.Provider>
-      </VisibilityContext.Provider>
-    </ScrollContext.Provider>
-  </WordsContext.Provider>
+  <TimersContext.Provider value={manualClock(0)}>
+    <WordsContext.Provider value={WORDS}>
+      <ScrollContext.Provider value={scroll}>
+        <VisibilityContext.Provider value={SEEN}>
+          <WholesContext.Provider value={wholes}>
+            <DetailContext.Provider value={(detailed) => void details.push(detailed)}>{node}</DetailContext.Provider>
+          </WholesContext.Provider>
+        </VisibilityContext.Provider>
+      </ScrollContext.Provider>
+    </WordsContext.Provider>
+  </TimersContext.Provider>
 )
 
 const wrapped = (node: ReactNode, scroll: FakeScroll = fakeScroll(), wholes: Wholes = NOTHING_KEPT) => render(held(node, scroll, wholes))

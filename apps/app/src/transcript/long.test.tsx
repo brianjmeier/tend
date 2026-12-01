@@ -12,6 +12,8 @@ import { fakeScroll, type FakeScroll } from "../../test-support/scroll"
 import { ConversationDetail, type Detailed } from "./detail"
 import { DetailContext } from "./detail-context"
 import { WordsContext, type Words } from "./markdown"
+import { manualClock } from "../../../../packages/world/src/fake"
+import { TimersContext } from "../kit/timers"
 import { NO_TENDY_REFS } from "./tendy-refs"
 import { Entry, MAIL_CALL, Writing, type ProgramOf, type NameOf } from "./rows"
 import { ScrollContext } from "./scroll"
@@ -61,13 +63,15 @@ const NOTHING = segmented(new Map(), 64).wholes
 const opened: Detailed[] = []
 
 const given = (node: ReactNode, scroll: FakeScroll, wholes: Wholes) => (
-  <WordsContext.Provider value={WORDS}>
-    <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
-      <WholesContext.Provider value={wholes}>
-        <DetailContext.Provider value={(detailed) => void opened.push(detailed)}>{node}</DetailContext.Provider>
-      </WholesContext.Provider>
-    </VisibilityContext.Provider></ScrollContext.Provider>
-  </WordsContext.Provider>
+  <TimersContext.Provider value={manualClock(0)}>
+    <WordsContext.Provider value={WORDS}>
+      <ScrollContext.Provider value={scroll}><VisibilityContext.Provider value={fakeVisibility()}>
+        <WholesContext.Provider value={wholes}>
+          <DetailContext.Provider value={(detailed) => void opened.push(detailed)}>{node}</DetailContext.Provider>
+        </WholesContext.Provider>
+      </VisibilityContext.Provider></ScrollContext.Provider>
+    </WordsContext.Provider>
+  </TimersContext.Provider>
 )
 
 const drawnRow = (n: number, row: TranscriptRow, wholes: Wholes = NOTHING) => render(given(<Entry above={null} n={n} row={row} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, fakeScroll(), wholes))

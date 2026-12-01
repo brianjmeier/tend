@@ -4,6 +4,7 @@ import { createPortal } from "react-dom"
 import type { Hand, MailAbout, OpenItem, Row } from "../../../../packages/protocol/src/index"
 import type { HistoryView } from "../conversation/live"
 import type { Transcript } from "../conversation/transcript"
+import { Guard } from "../descriptions/could-not-draw"
 import { Loader } from "../kit/loader"
 import { ConversationDetail, type Detailed } from "./detail"
 import { DetailContext } from "./detail-context"
@@ -61,7 +62,9 @@ function Rows({ rows, gaps, loading, onGap, nameOf, programOf, now, viewer, back
           <div key={one.n}>
             <div data-entry-key={one.n} data-turn={one.row.kind === "agent" ? "agent" : undefined}>
               {at === undefined ? null : <TurnTime at={at} words={turnTimeWords(at, now, viewer)} side={one.row.kind === "person" ? "end" : "start"} />}
-              <Entry n={one.n} row={one.row} above={before !== undefined && before.n === one.n - 1 ? before.row : null} nameOf={nameOf} programOf={programOf} edit={editOf(back, one)} />
+              <Guard name="This row" given={[one.row]}>
+                <Entry n={one.n} row={one.row} above={before !== undefined && before.n === one.n - 1 ? before.row : null} nameOf={nameOf} programOf={programOf} edit={editOf(back, one)} />
+              </Guard>
             </div>
             {gaps.includes(one.n) ? (
               <DividerPress icon="chevron_d" expanded={null} onPress={() => onGap(one.n)}>
