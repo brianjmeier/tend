@@ -1649,6 +1649,8 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
   const importPress = () => within(row("safety-rules.rules")).queryByRole("button", { name: "Import rules from a file" })
   const writePress = () => within(row("safety-rules.rules")).queryByRole("button", { name: /^(Import these|Replace Home's)/ })
   const wideShown = (): readonly string[] => [...row("safety-rules.rules").querySelectorAll("[data-wide-allows] li")].map((one) => one.textContent ?? "")
+  const wideGroups = (): readonly (readonly [string, readonly string[]])[] =>
+    [...row("safety-rules.rules").querySelectorAll("[data-wide-allows] [data-wide-kind]")].map((group) => [group.querySelector("p")?.textContent ?? "", [...group.querySelectorAll("li")].map((one) => one.textContent ?? "")] as const)
 
   test("a picked file in the old shape shows what it holds and what it replaces, and only a second press writes it at Home", async () => {
     const home = await opened()
@@ -1657,7 +1659,7 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
     await picked("old-rules.json", JSON.stringify(OLD))
     await waitFor(() => expect(within(row("safety-rules.rules")).getByText("old-rules.json holds 3 rules that allow, 2 that refuse and 1 that asks the reviewer.")).toBeTruthy())
     expect(within(row("safety-rules.rules")).queryByText(/^Importing it replaces/)).toBeNull()
-    expect([within(row("safety-rules.rules")).getByText("These allow every call of a program:").tagName, wideShown()]).toEqual(["P", ["Commands: ls*", "Commands: wc*", "File reads: *"]])
+    expect([within(row("safety-rules.rules")).getByText("These allow every call of what they name:").tagName, wideGroups()]).toEqual(["P", [["Commands", ["ls*", "wc*"]], ["File reads", ["*"]]]])
     expect(home.writes().length).toBe(before)
     await press(within(row("safety-rules.rules")).getByRole("button", { name: "Replace Home's 1 rule with these 6" }))
     await waitFor(() => expect(home.writes().at(-1)).toEqual({ tendy: HOME, id: SettingId.spelled("safety-rules.rules"), path: [], value: OLD }))
@@ -1700,13 +1702,32 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
     expect([writePress()?.textContent, within(row("safety-rules.rules")).queryByText("old-rules.json holds 3 rules that allow, 2 that refuse and 1 that asks the reviewer.") !== null]).toEqual(["Replace Home's 1 rule with these 6", true])
   })
 
-  test("more than twelve rules that allow every call of a program show twelve and a fold with the rest", async () => {
+  test("more than twelve rules that allow every call show twelve and a fold that says what the rest are", async () => {
     await opened()
     const wide = Array.from({ length: 15 }, (_, n) => `tool${n} *`)
     await picked("wide.json", JSON.stringify({ bash: { allow: wide } }))
     await waitFor(() => expect(wideShown().length).toBe(12))
-    await press(within(row("safety-rules.rules")).getByRole("button", { name: "Show 3 more" }))
-    expect(wideShown()).toEqual(wide.map((pattern) => `Commands: ${pattern}`))
+    await press(within(row("safety-rules.rules")).getByRole("button", { name: "Show 3 more that allow every call" }))
+    expect(wideGroups()).toEqual([["Commands", wide]])
+  })
+
+  test("a rule of every kind that allows every call of what it names is listed under a line naming its kind, and a narrower rule is not", async () => {
+    await opened()
+    const every = {
+      bash: { allow: ["git *", "git status"] },
+      tend: { other: { allow: ["pr-tools *"] }, mcp: { allow: ["mcp__shelf__*"] }, tend: { allow: ["board.*"] }, read: { allow: ["*", "~/shelf/*"] }, edit: { allow: ["*"] }, web: { allow: ["*"] } },
+    }
+    await picked("every.json", JSON.stringify(every))
+    await waitFor(() => expect(wideShown().length).toBeGreaterThan(0))
+    expect(wideGroups()).toEqual([
+      ["Commands", ["git *"]],
+      ["File edits", ["*"]],
+      ["File reads", ["*"]],
+      ["Tools of connected servers", ["mcp__shelf__*"]],
+      ["Web requests", ["*"]],
+      ["A program's own tools", ["pr-tools *"]],
+      ["Tend's tools", ["board.*"]],
+    ])
   })
 
   test("the import press is on Home's Safety rules only: a garden's row does not offer it", async () => {
