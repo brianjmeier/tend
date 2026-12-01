@@ -218,6 +218,15 @@ flowchart TD
     Q43{"A toolkit's trouble is now the Tendy's own question. May the Tendy still close it?"}
     Q43 ==> A43["Yes, as on main; only clearing by you changed"]
     Q43 --> B43["Only you close it"]
+
+    Q44{"10:00: you opened every composer. Only one garden freezes, and a healthy one shows the same timing. What now?"}
+    Q44 ==> A44["The timing reading is withdrawn; the cause is in that garden's own data. Saved state set aside a third time on your word"]
+    Q44 --> B44["Keep hunting the timing"]
+
+    Q45{"10:02: the exact value is needed. Who reads that garden's data?"}
+    Q45 ==> A45["Your word, twice: I read its asks and its conversation raw, kept outside the repository; the builder gets a copy with every letter and digit replaced"]
+    Q45 --> B45["Nobody: land the guard and let the next install name the failing part"]
+    Q45 --> C45["The builder reads it raw"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
@@ -383,6 +392,8 @@ flowchart TD
 | 20 | Short name, toolkit, telling inputs | Example: Safety stopped Foxglove from using "start" in Garden, with role "builder", brief starting "…", place "inside". Let it run? Five asks are told apart by their inputs. The option C is the right long-term shape, and a large one. | Wording in one file of the daemon's gate. |
 | 21 | The stop after five refusals stays | The stop exists so a Tendy cannot hammer variants; not counting asked refusals would let one Tendy raise asks without end. With the pick fix, your yes is cited and the five starts should not be refused at all. | One condition in the gate, on your word. |
 | 22 | Two rules | This is the one ask you answer with "Always allow", so what it says must be what runs. Plain words made that weaker than the raw JSON was; the rules put the guarantee back without the JSON. Patching case by case is the treadmill your rule warns about. | Raw JSON again is a one-line change. |
+| 45 | I read that garden's data raw; the builder gets a scrubbed copy | You allowed it twice in chat, the second time after the permission check refused the listing. The scrubbed copy keeps what a drawing can fail on (structure, marks, lengths) and none of the words. | Say the builder may read it raw, or that nobody should and the guard's line at the next install is enough. |
+| 44 | Only that garden's data freezes the chat | Home, the parent and two gardens beside it opened fine under the watcher, and the parent showed the same timing with no loop. My timing reading (40) was wrong. | Nothing to choose. |
 | 43 | A Tendy may still close an ask its own program raised | That is how it is on main, and a Tendy that solved its own trouble should not wait on you to tidy it. | Say only you may close one. |
 | 42 | The board moves once when you select | An effect that measures and moves again is the kind of loop the frozen window is being hunted for. On touch it still leaves about 16 px too little. | Say the bar should follow the selection. |
 | 41 | I read nothing a peer was refused, and retry nothing I was refused | A refusal is final for whoever asks next too. | Say in chat that I may read the copied garden data, or decode the saved state. |
