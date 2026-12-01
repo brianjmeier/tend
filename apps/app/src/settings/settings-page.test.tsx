@@ -1712,6 +1712,17 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
     expect(wideGroups()).toEqual([["Commands", wide]])
   })
 
+  test("an open fold closes again on a press of its own, with a glyph, back to twelve", async () => {
+    await opened()
+    const wide = Array.from({ length: 15 }, (_, n) => `tool${n} *`)
+    await picked("wide.json", JSON.stringify({ bash: { allow: wide } }))
+    await press(await waitFor(() => within(row("safety-rules.rules")).getByRole("button", { name: "Show 3 more" })))
+    const fewer = within(row("safety-rules.rules")).getByRole("button", { name: "Show fewer" })
+    expect(fewer.querySelector("svg")).not.toBeNull()
+    await press(fewer)
+    expect([wideShown().length, within(row("safety-rules.rules")).queryByRole("button", { name: "Show 3 more" }) !== null]).toEqual([12, true])
+  })
+
   test("the fold never hides a rule that allows the most: every bare * shows first, then one rule of each kind, then the file's order", async () => {
     await opened()
     const wide = Array.from({ length: 20 }, (_, n) => `tool${n} *`)
