@@ -497,7 +497,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     lease: {
-      says: "Asks for a database built from the supabase folder of your worktree, on the machine you run on, and answers the lease as it stands. It is built in the background, and you are told when it is ready. Asking again after your migrations, seeds or functions changed builds it again; asking again for a stopped one starts it with its data kept.",
+      says: "Asks Tend for a database of your own, built from the supabase folder of your worktree on the machine you run on, and answers the lease as it stands: db is the database alone, auth adds the API and sign-in, full adds realtime. It is the only database you use: never start one any other way, and never use one you did not lease. It is built in the background, and you are mailed when it is ready. Asking again after your migrations, seeds or functions changed builds it again; asking again for a stopped one starts it with its data kept.",
       input: { needs: { type: "string", enum: NEEDS } },
       onlyReads: false,
       call: (tend, input) => lease(tend, input.needs),
