@@ -113,6 +113,8 @@ const tableCellClass = (alignment: TableAlignment): string | null => {
 
 const CELL = "min-w-[8rem] max-w-[40rem] border-b border-r border-line px-[10px] py-[7px] text-left align-top last:border-r-0"
 
+export const FOLD_SUMMARY = "flex min-h-7 cursor-pointer list-none items-center gap-1.5 font-semibold text-ink touch:min-h-10 [&::-webkit-details-marker]:hidden"
+
 export type DrawnIn = "row" | "page"
 
 const PAGE_HEADING: readonly string[] = ["mb-2 mt-5 text-wordmark leading-[1.25]", "mb-1.5 mt-5 text-page-heading leading-[1.3]", "mb-1 mt-4 text-touch leading-[1.4]"]
@@ -184,7 +186,17 @@ const blockOf = (block: MarkdownBlock, key: string, links: Links, drawnIn: Drawn
         </p>
       )
     case "fold":
-      return null
+      return (
+        <details key={key} className="group/fold my-2">
+          <summary className={FOLD_SUMMARY}>
+            <span className="flex-none transition-transform group-open/fold:rotate-90">
+              <Icon name="chevron_r" size={14} />
+            </span>
+            <span>{renderMarkdownInline(block.summary, `${key}-summary`, links)}</span>
+          </summary>
+          {block.blocks.map((inner, index) => blockOf(inner, `${key}-${index}`, links, drawnIn))}
+        </details>
+      )
   }
 }
 
