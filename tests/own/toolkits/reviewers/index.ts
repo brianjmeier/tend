@@ -119,6 +119,12 @@ const authorsOf = async (tend: Tend, head: string): Promise<Authors> => {
   return read.kind === "decoded" ? read.value : NO_AUTHORS
 }
 
+const changedAuthors = (now: Json | null, change: (was: Authors) => Authors): Json | null => {
+  if (now === null) return change(NO_AUTHORS)
+  const read = decodeWith(authors, now)
+  return read.kind === "decoded" ? change(read.value) : now
+}
+
 const autoReview = (tend: Tend): boolean => {
   const auto = tend.setting(AUTO_REVIEW, flag)
   return auto.kind === "value" && auto.value
@@ -215,7 +221,7 @@ const lookThen = async (tend: Tend, chosen: Chosen): Promise<Outcome> => {
   const written = await tend.store.put(boardKey(me), { repository: `${repository.owner}/${repository.repo}`, pulls: shown })
   if (written.kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
   const others = shown.filter((one) => !isBot(one.author) && !sameLogin(one.author.login, one.tend ?? "")).map((one) => one.author.login)
-  const noted = await tend.store.put(authorsKey(me), withSeen(await authorsOf(tend, me), others))
+  const noted = await tend.store.update(authorsKey(me), (now) => changedAuthors(now, (was) => withSeen(was, others)))
   if (noted.kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
   const auto = autoReview(tend)
   const reviewing = await inOrder(shown, (one) => taken(tend, me, repository, one, auto))
@@ -392,15 +398,24 @@ const listOwner = async (tend: Tend): Promise<string | null> => {
   return me !== null && (await snapshotOf(tend, me)) !== null ? me : null
 }
 
+type Change = { readonly kind: "changed"; readonly login: string } | { readonly kind: "refused"; readonly answer: Answer }
+
 const listChanged = async (tend: Tend, author: string, on: boolean): Promise<Answer> => {
   const garden = await listOwner(tend)
   if (garden === null) return refused("denied", ONLY_HERE)
-  const was = await authorsOf(tend, garden)
-  const login = was.seen.find((one) => sameLogin(one, author)) ?? null
-  if (login === null) return refused("invalid", notAnAuthor(author, was.seen))
-  const listed = on ? [...was.listed.filter((one) => !sameLogin(one, login)), login] : was.listed.filter((one) => !sameLogin(one, login))
-  const written = await tend.store.put(authorsKey(garden), { ...was, listed })
-  return written.kind === "written" ? done(on ? "added" : "taken off", login) : refused("unreachable", UNKEPT)
+  const change: { current: Change } = { current: { kind: "refused", answer: refused("unreachable", UNKEPT) } }
+  const written = await tend.store.update(authorsKey(garden), (now) =>
+    changedAuthors(now, (was) => {
+      const login = was.seen.find((one) => sameLogin(one, author)) ?? null
+      change.current = login === null ? { kind: "refused", answer: refused("invalid", notAnAuthor(author, was.seen)) } : { kind: "changed", login }
+      const others = was.listed.filter((one) => login === null || !sameLogin(one, login))
+      return { ...was, listed: on && login !== null ? [...others, login] : others }
+    }),
+  )
+  if (written.kind !== "written") return refused("unreachable", UNKEPT)
+  const result: Change = change.current
+  if (result.kind === "refused") return result.answer
+  return done(on ? "added" : "taken off", result.login)
 }
 
 const authorsRead = async (tend: Tend): Promise<Json> => {
