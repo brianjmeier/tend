@@ -23,7 +23,7 @@ import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
-import { CanvasSeatContext, RING_OUT_PX, useSelection, type CanvasSeat } from "../../selection"
+import { CanvasSeatContext, CARD_WORDS, RING_OUT_PX, useSelection, type CanvasSeat } from "../../selection"
 import { SendLine } from "../../../comments/composer"
 import { standsIn } from "../../../comments/book"
 import { useCommenting } from "../../../comments/context"
@@ -51,6 +51,13 @@ const CAPTURED_PAST_PX = 4
 const NOT_PANNED = "button, a, input, textarea, select, label, summary, iframe, [contenteditable]"
 
 const pannedFrom = (target: EventTarget | null): boolean => !(target instanceof Element) || target.closest(NOT_PANNED) === null
+
+const onWords = (target: EventTarget | null): boolean => {
+  if (!(target instanceof Element)) return false
+  const card = target.closest("[data-card]")
+  const words = target.closest(CARD_WORDS)
+  return card !== null && words !== null && card.contains(words)
+}
 
 const sameSize = (one: Size, other: Size): boolean => one.width === other.width && one.height === other.height
 
@@ -306,7 +313,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   }
   const pressed = (event: ReactPointerEvent<HTMLDivElement>): void => {
     panned.current = false
-    if (event.button !== 0 || !onCanvas(event.target) || !pannedFrom(event.target)) return
+    if (event.button !== 0 || !onCanvas(event.target) || !pannedFrom(event.target) || (event.pointerType === "mouse" && onWords(event.target))) return
     pointers.current.set(event.pointerId, pointOf(event))
     moving.current = settled("press")
     if (moving.current.kind !== "pinch") return

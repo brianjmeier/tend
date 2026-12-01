@@ -7,6 +7,10 @@ export const SELECTED_RING = "rounded-card outline-[3px] outline-offset-4 data-s
 
 export const RING_OUT_PX = 7
 
+export const CARD_WORDS = "p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, dt, dd, figcaption, span, strong, em, code, small, time"
+
+export const CARD_WORDS_SELECT = "[&_:is(p,li,h1,h2,h3,h4,h5,h6,td,th,pre,blockquote,dt,dd,figcaption,span,strong,em,code,small,time)]:select-text"
+
 export type Selected = { readonly card: string; readonly inner: string | null }
 
 export type Selection = { readonly selected: Selected | null; readonly select: (next: Selected | null) => void }

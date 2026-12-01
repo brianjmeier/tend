@@ -14,7 +14,7 @@ import type { Size } from "../kit/measure"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { useWords } from "../transcript/markdown"
 import { useLive } from "./live"
-import { SELECTED_RING, useCanvasSeat, useSelection, type CanvasSeat } from "./selection"
+import { CARD_WORDS_SELECT, SELECTED_RING, useCanvasSeat, useSelection, type CanvasSeat } from "./selection"
 
 export type How = "pointer" | "keyboard"
 
@@ -86,6 +86,11 @@ export const regionAbout = (region: string, name: string): CommentAbout => {
 }
 
 const keyOf = (tendy: TendyId, about: CommentAbout): string => JSON.stringify([tendy, about])
+
+const wordsSelectedIn = (card: HTMLElement): boolean => {
+  const selection = card.ownerDocument.getSelection()
+  return selection !== null && !selection.isCollapsed && card.contains(selection.anchorNode)
+}
 
 const pressedOn = (target: EventTarget, card: HTMLElement): boolean => {
   const press = target instanceof Element ? target.closest(PRESSES) : null
@@ -237,7 +242,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     if (presses > 0) seat?.roomFor(card, barSizeOf(presses))
   }
   const pressed = (event: MouseEvent<HTMLElement>): void => {
-    if (mine || pressedOn(event.target, event.currentTarget)) return
+    if (mine || pressedOn(event.target, event.currentTarget) || wordsSelectedIn(event.currentTarget)) return
     selecting(event.currentTarget)
   }
   const linked = (event: MouseEvent<HTMLElement>): void => {
@@ -261,7 +266,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
         data-card={shape.name}
         data-selected={mine ? "" : undefined}
         tabIndex={0}
-        className={cx(shape.look, "relative", FOCUS_RING, mine && SELECTED_RING)}
+        className={cx(shape.look, "relative", CARD_WORDS_SELECT, FOCUS_RING, mine && SELECTED_RING)}
         {...shape.marks}
         onFocus={(event) => {
           if (event.target !== event.currentTarget || !event.currentTarget.matches(":focus-visible")) return
