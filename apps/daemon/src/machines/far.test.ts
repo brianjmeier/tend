@@ -435,7 +435,7 @@ describe("a call from a peer is judged after this daemon has read what the peer 
     const served = farServed(procedures, socket, noFrames, nobodyClaims, freshApplied(), g.listed)
     const answer = served.call("c-1", { kind: "person" }, "tendies.state", { tendy: "t-ash" }, new AbortController().signal, home, SENT)
     g.let(false)
-    expect([await answer, ran]).toEqual([{ kind: "failed", why: "devbox had not yet read what local changed before it sent tendies.state, so nothing was done: send it again" }, []])
+    expect([await answer, ran]).toEqual([{ kind: "failed", why: "devbox had not yet read what the machine you sit at changed before this was sent, so nothing was done: send it again" }, []])
   })
 
   test("the link's own procedures and a door that does not open are answered at once, never waiting", async () => {

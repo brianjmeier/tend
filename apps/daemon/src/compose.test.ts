@@ -10701,7 +10701,7 @@ const stillWaiting = async <T>(clock: LeapingClock, asked: readonly Promise<T>[]
 
 const startAsked = (daemon: Daemon, parent: TendyId, machine: string): Promise<Answer> => startedThere(daemon, parent, machine)
 
-const UNREAD = (here: string, from: string, procedure: string): string => `${here} refused it: ${here} had not yet read what ${from} changed before it sent ${procedure}, so nothing was done: send it again`
+const UNREAD = (here: string, from: string): string => `${here} refused it: ${here} had not yet read what ${from} changed before this was sent, so nothing was done: send it again`
 
 const programsOn = async (daemon: Daemon): Promise<Json> => listedOf((await rpc(daemon, "settings.list", daemon.app, {})).body).find(([id]) => id === "programs")?.[1] ?? null
 
@@ -10745,7 +10745,7 @@ describe("a call across the link is judged after the receiver has read what its 
     pair.letListingsGo()
     const again = await startAsked(pair.home, root, "devbox")
     await pair.stop()
-    expect([kindOfBody(refusedAnswer), whyOfBody(refusedAnswer), waited >= LISTED_WAIT_MS, launched]).toEqual(["refused machine", UNREAD("devbox", "local", "tendies.start"), true, 0])
+    expect([kindOfBody(refusedAnswer), whyOfBody(refusedAnswer), waited >= LISTED_WAIT_MS, launched]).toEqual(["refused machine", UNREAD("devbox", "the machine you sit at"), true, 0])
     expect(kindOfBody(again)).toBe("done")
   })
 
@@ -10762,7 +10762,7 @@ describe("a call across the link is judged after the receiver has read what its 
     pair.letListingsGo()
     await pair.stop()
     expect(kept.status).toBe(202)
-    expect(settled.map((one) => [one.procedure, one.refused?.why ?? null])).toEqual([["tendies.say", UNREAD("devbox", "local", "tendies.say")]])
+    expect(settled.map((one) => [one.procedure, one.refused?.why ?? null])).toEqual([["tendies.say", UNREAD("devbox", "the machine you sit at")]])
   })
 
   test("on three machines, a start from the dialing machine to each linked one waits for that machine's read and is accepted once it is let through", async () => {
