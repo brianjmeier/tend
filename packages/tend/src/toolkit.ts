@@ -179,7 +179,7 @@ const NAME_WORDS = 'must be the toolkit\'s name in the words a person reads, as 
 
 const namedOf = (declared: unknown, fault: Fault): string => (typeof declared === "string" && declared.trim() !== "" ? oneLine(declared, "name", fault) : fault("name", NAME_WORDS))
 
-const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a supervisor, a part or a component"
+const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a supervisor, a part, a skill or a component"
 
 const SKILLS_WORDS = "must be a list of the skills every Tendy that carries this toolkit holds, each { name, description, body }: [] when the toolkit gives none"
 
