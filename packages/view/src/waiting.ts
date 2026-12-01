@@ -1,5 +1,5 @@
 import { letterFromWords, type Address, type Kept, type KeptName, type LetterFrom, type TendyId, type WaitingCall } from "../../protocol/src/index"
-import { HOME_NAME, homeOf, type Data } from "./index"
+import { HOME_NAME, homeOf, shownNameOf, type Data } from "./index"
 
 type Named = { readonly to: string; readonly from: string }
 
@@ -42,7 +42,8 @@ export const tendyOfCall = (data: Data, call: WaitingCall): TendyId | null => {
 
 export const nameIn = (data: Data, tendy: TendyId): string => {
   if (homeOf(data)?.id === tendy) return HOME_NAME
-  return data.tendies.find((each) => each.id === tendy)?.name ?? A_TENDY
+  const named = data.tendies.find((each) => each.id === tendy)
+  return named === undefined ? A_TENDY : shownNameOf(data, named)
 }
 
 const toOf = (data: Data, call: WaitingCall): string => {

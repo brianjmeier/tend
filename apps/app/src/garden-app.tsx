@@ -7,7 +7,7 @@ import { fillBoard } from "../../../packages/view/src/fill"
 import { machineChoices, machineWords } from "../../../packages/view/src/machines"
 import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
 import { actOffered, boardOffered, DONE_ON_THE_COMPUTER } from "../../../packages/view/src/offered"
-import { boardOf, HOME_NAME, homeOf, offeredOn, type Act, type Board, type Data, type Tendy } from "../../../packages/view/src/index"
+import { boardOf, HOME_NAME, homeOf, offeredOn, shownNameOf, type Act, type Board, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/waiting"
 import { paletteView, type Arrange, type PaletteRow } from "../../../packages/view/src/palette"
 import { spawnRepositoryOf } from "../../../packages/view/src/repository"
@@ -837,7 +837,13 @@ export function GardenApp(props: GardenAppProps) {
   const listed = dataOf(daemon)
   const { shown: data, archiving } = useLeaving(listed)
   const tendies = listed === null ? NO_TENDIES : listed.tendies
-  const nameOf = useCallback((tendy: TendyId): string | null => tendies.find((each) => each.id === tendy)?.name ?? null, [tendies])
+  const nameOf = useCallback(
+    (tendy: TendyId): string | null => {
+      const named = listed === null ? undefined : listed.tendies.find((each) => each.id === tendy)
+      return listed === null || named === undefined ? null : shownNameOf(listed, named)
+    },
+    [listed],
+  )
   const tabs = useTabs(props.opening, nameOf, tendies.find((tendy) => tendy.parent === null)?.id ?? null, data !== null, screen === null ? null : screen.layout, props.reach.offered)
   const [holds, setHolds] = useState<Holds>(new Map())
   const draftsAt = useMemo(() => props.stashes(draftsKey("window")), [props.stashes])

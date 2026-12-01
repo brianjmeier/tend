@@ -1,5 +1,5 @@
 import { raisedInName, shownRegions, type AnsweredAsk, type RaisedInName, type Ask, type AskClosed, type AskReply, type KeptReply, type Question, type TendyId } from "../../protocol/src/index"
-import { HOME_NAME, homeOf, roleWordsIn, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
+import { HOME_NAME, homeOf, roleWordsIn, shownNameOf, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
 import { partsIn } from "../../kit/src/presses"
 import { ageOf, whenWords } from "./age"
 import { isAboutKept, isWaiting } from "./waiting"
@@ -16,7 +16,7 @@ const placeOf = (data: Data, tendy: Tendy): string => {
 
 export const askWhoOf = (data: Data, tendy: Tendy): AskWho => {
   const role = roleWordsIn(data, tendy)
-  return { id: tendy.id, name: tendy.name, role: role.name, palette: role.palette, garden: placeOf(data, tendy) }
+  return { id: tendy.id, name: shownNameOf(data, tendy), role: role.name, palette: role.palette, garden: placeOf(data, tendy) }
 }
 
 const optionView = (option: Question["options"][number], index: number): AskOptionView => ({ key: letterOf(index), label: option.label, consequence: option.consequence, lean: option.lean })

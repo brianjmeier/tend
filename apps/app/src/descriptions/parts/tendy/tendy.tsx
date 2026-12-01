@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 
 import { Tendy } from "../../../../../../packages/kit/src/parts/tendy/tendy"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
-import { faceOf } from "../../../../../../packages/view/src/index"
+import { faceOf, shownNameOf } from "../../../../../../packages/view/src/index"
 import { GlyphPress, withKey } from "../../../composer/glyph-press"
 import { printedFor } from "../../../shell/keys"
 import { Sprite } from "../../../face/sprite"
@@ -168,8 +168,9 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
     },
   })
   const step = stepOf(kept, pane)
-  const foldWords = escapeStops ? `Fold ${planted.name}'s bubble` : withKey(`Fold ${planted.name}'s bubble`, printedFor("out", "none"))
-  const words = kept.open ? foldWords : withKey(`Say something to ${planted.name}`, printedFor("talk", "none"))
+  const named = shownNameOf(live.data, planted)
+  const foldWords = escapeStops ? `Fold ${named}'s bubble` : withKey(`Fold ${named}'s bubble`, printedFor("out", "none"))
+  const words = kept.open ? foldWords : withKey(`Say something to ${named}`, printedFor("talk", "none"))
   return (
     <div data-tendy-corner="" className="pointer-events-none absolute inset-0 z-[2]">
       <div className="absolute flex flex-col items-end justify-end" style={{ top: INSET_PX, right: INSET_PX, bottom: INSET_PX, left: INSET_PX, gap: GAP_PX }}>
@@ -179,7 +180,7 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
             data-bubble=""
             role="dialog"
             aria-modal="false"
-            aria-label={`Talking to ${planted.name}`}
+            aria-label={`Talking to ${named}`}
             style={bubbleStyleOf(kept, pane)}
             className="pointer-events-auto relative flex max-h-full min-w-0 flex-col gap-2 overflow-hidden rounded-card border border-line-strong bg-paper px-3 pt-2.5 pb-1 shadow-pop select-text"
             onKeyDown={escaped}

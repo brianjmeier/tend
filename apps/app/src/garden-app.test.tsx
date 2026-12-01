@@ -4392,7 +4392,7 @@ describe("an ask that names a page", () => {
     asks: data.asks.map((one) => (one.id === CAP ? { ...one, argument: { kind: "page", region: CANVAS } } : one)),
     drawn: [...data.drawn, { by: WREN, region: CANVAS, view: { kind: "page", tendy: WREN, page: PageId.spelled("rounding-notes") }, made: { kind: "tendy", tendy: WREN }, at: null }],
   })
-  const helping = (parent: TendyId) => (data: Data): Data => describedAs({ ...data, tendies: data.tendies.map((one) => (one.id === WREN ? { ...one, parent, helping: ToolkitId.spelled("safety-rules") } : one)) }, parent, OWN_ASKS)
+  const helping = (parent: TendyId) => (data: Data): Data => describedAs({ ...data, tendies: data.tendies.map((one) => (one.id === WREN ? { ...one, parent, role: RoleId.spelled("safety-reviewer"), helping: ToolkitId.spelled("safety-rules") } : one)) }, parent, OWN_ASKS)
   const shown = () => {
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
     return [focused?.getAttribute("data-card") ?? null, focused?.closest(".outline-accent") !== null && focused !== null]
@@ -4402,13 +4402,13 @@ describe("an ask that names a page", () => {
   test("pressed on its card on Home, which a helper of Home's asks, Show opens the asker's garden in the pane in view with that page's card brought in and marked", async () => {
     mounted({ stream: [helping(JUNIPER)(namingNotes(fixture()))] })
     await clicked(await showPress())
-    await waitFor(() => expect([selected(), ...shown()]).toEqual(["Linden", "canvas", true]))
+    await waitFor(() => expect([selected(), ...shown()]).toEqual(["Safety reviewer for Home", "canvas", true]))
   })
 
   test("pressed on its card in another garden the asker helps, Show opens the asker's garden with that card brought in and marked", async () => {
     mountedIn(MOSS, { stream: [helping(MOSS)(namingNotes(fixture()))] })
     await clicked(await showPress())
-    await waitFor(() => expect([selected(), ...shown()]).toEqual(["Linden", "canvas", true]))
+    await waitFor(() => expect([selected(), ...shown()]).toEqual(["Safety reviewer for Moss", "canvas", true]))
   })
 
   test("pressed in the asker's own garden, Show only brings the card in and marks it, the same tab staying in view", async () => {
@@ -4437,7 +4437,7 @@ describe("an ask that names a page", () => {
     const left = selected()
     await openedFromReviewers("Moss")
     const world = document.querySelector<HTMLElement>("[data-board-column]")
-    expect([left, selected(), ...shown(), world?.style.transform.startsWith("translate(24px, 24px)")]).toEqual(["Moss", "Linden", null, false, true])
+    expect([left, selected(), ...shown(), world?.style.transform.startsWith("translate(24px, 24px)")]).toEqual(["Moss", "Safety reviewer for Moss", null, false, true])
   })
 
   test("opened from Settings' reviewers, a reviewer opens with its conversation open and its judged calls in view, its empty board said once", async () => {
@@ -4458,7 +4458,7 @@ describe("an ask that names a page", () => {
     mountedOn({ stream: [helping(MOSS)(namingNotes(fixture()))] }, { ...HOME_OPENING, place: { read: () => kept, write: () => {} } }, { runs: [] })
     await waitFor(() => expect(selected()).toBe("Moss"))
     await clicked(await showPress())
-    await waitFor(() => expect([selected(), ...shown(), document.querySelectorAll("[data-pane]").length]).toEqual(["Linden", "canvas", true, 2]))
+    await waitFor(() => expect([selected(), ...shown(), document.querySelectorAll("[data-pane]").length]).toEqual(["Safety reviewer for Moss", "canvas", true, 2]))
   })
 
   test("an ask naming a page of words offers Show and the page's name on its card, and the press brings that page's card in, marked", async () => {
