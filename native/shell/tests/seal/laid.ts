@@ -87,7 +87,7 @@ const RULES = {
   outline: "a changed card's outline is its card's box",
   home: "Home's bubble stands below Home's head strip and its row of presses at every step",
   arrow: "a press on an arrow to a changed drawing or to a question lands its card inside the open part with the margin",
-  send: "nothing a press brings in lies under the Send line",
+  send: "nothing a press brings in lies under the Send line, unless it is taller than the room above that line and starts inside it",
   bar: "a selected card's bar covers no words, unless its card is taller than the open part and the bar keeps the card's top-right corner, and is not drawn while its card is wholly out of the pane",
   reopen: "the zoom read after a reopen is the zoom that was left",
   still: "the drawing's box in its card is the same before, during and after asking for a spot",
@@ -653,8 +653,9 @@ const handledFound = async (holder: HTMLElement, where: string): Promise<Handled
     await settledOn(holder)
     const send = holder.querySelector<HTMLElement>("[data-canvas-send]")
     const after = openOn(holder)
-    const under = send === null || after === null ? [] : cardsIn(holder).filter((one) => crossing(one.box, after) && crossing(one.box, boxOf(send)))
-    found.push(...under.map((one) => ({ rule: "send" as const, said: `${where}: after the arrow "${aim}" ${one.key} lies at ${said(one.box)}, under the Send line at ${said(boxOf(send!))}` })))
+    const strip = send === null ? null : boxOf(send)
+    const under = strip === null || after === null ? [] : cardsIn(holder).filter((one) => crossing(one.box, after) && crossing(one.box, strip) && !(one.box.bottom - one.box.top > strip.top - after.top && one.box.top >= after.top && one.box.top < strip.top))
+    found.push(...under.map((one) => ({ rule: "send" as const, said: `${where}: after the arrow "${aim}" ${one.key} lies at ${said(one.box)}, under the Send line at ${said(strip!)}` })))
   }
   const headed = await headBarFound(holder, card, where)
   return { ...NOTHING_HANDLED, found: [...found, ...headed.found], bars: bars + (out ? 1 : 0), sends: line === null ? 0 : aims.length, headBars: headed.headBars }
@@ -1319,7 +1320,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     outline: `${outlined} outlines measured round their cards`,
     home: "Home's bubble measured below its head strip and its row of presses at every step",
     arrow: `${pressed} arrow presses each landed a card inside the open part with its margin`,
-    send: `${sends} arrow presses with a comment waiting each left every card they brought in clear of the Send line`,
+    send: `${sends} arrow presses with a comment waiting each left every card they brought in clear of the Send line, or starting above it when taller than the room`,
     bar: `${bars} times a selected card's bar was measured, beside its card over no words and gone with its card wholly out of the pane`,
     reopen: `${reopens} reopenings each read the zoom that was left`,
     still: `the drawing measured in its card before, during and after asking for a spot at ${SIZES.length} sizes`,
