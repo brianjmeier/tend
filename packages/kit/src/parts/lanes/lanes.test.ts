@@ -33,11 +33,11 @@ describe("Lanes", () => {
     expect(said(lanes(`[["Alder", [["Cut", "${words(STEP_LINE_WORDS + 1)}", "good", []]]]]`))).toEqual([`In root, Lanes "lanes": a step's line holds at most ${STEP_LINE_WORDS} words, and the line of Cut holds ${STEP_LINE_WORDS + 1}`])
   })
 
-  test("refuses a step that comes after a step no lane holds, after itself, or after a step of its own lane other than the one before it", () => {
-    const alder = '["Alder", [["Cut", "", "plain", []], ["Test", "", "plain", ["Cut"]], ["Ship", "", "plain", ["Cut"]]]]'
-    expect(said(lanes(`[${alder}]`))).toEqual(['In root, Lanes "lanes": Ship comes after Cut, which is not the step before it in Alder: a step comes after the step before it in its own lane, or after a step of another lane'])
+  test("takes a step that comes after an earlier step of its own lane, and refuses one after a step no lane holds, after itself, or after a later step of its own lane", () => {
+    expect(said(lanes('[["Alder", [["Cut", "", "plain", []], ["Test", "", "plain", ["Cut"]], ["Ship", "", "plain", ["Cut", "Test"]]]]]'))).toEqual([])
     expect(said(lanes('[["Alder", [["Cut", "", "plain", ["Merge"]]]]]'))).toEqual(['In root, Lanes "lanes": Cut comes after Merge, and no lane holds a step called Merge'])
-    expect(said(lanes('[["Alder", [["Cut", "", "plain", ["Cut"]]]]]'))).toEqual(['In root, Lanes "lanes": Cut comes after Cut, which is not the step before it in Alder: a step comes after the step before it in its own lane, or after a step of another lane'])
+    expect(said(lanes('[["Alder", [["Cut", "", "plain", ["Cut"]]]]]'))).toEqual(['In root, Lanes "lanes": Cut comes after itself: a step comes after a step before it in its own lane, or after a step of another lane'])
+    expect(said(lanes('[["Alder", [["Cut", "", "plain", ["Ship"]], ["Ship", "", "plain", []]]]]'))).toEqual(['In root, Lanes "lanes": Cut comes after Ship, which stands after it in Alder: a step comes after a step before it in its own lane, or after a step of another lane'])
   })
 
   test("refuses two steps of one title, a lane with no step, a step written another way, and a tone the kit does not have", () => {

@@ -33,8 +33,8 @@ test("Lanes draws its name and each lane in order as a list named by the lane, i
   expect(within(laneOf(view, "Alder")).getByText("From main")).toBeTruthy()
 })
 
-test("an arrow stands between a step and the next only when the next comes after it", () => {
-  const view = drawnFrom(WORK)
+test("an arrow stands between a step and the next only when the next names it, and naming an earlier step of its lane draws nothing more", () => {
+  const view = drawnFrom(WORK.replace('["Open the draft", "", "plain", []]', '["Open the draft", "", "plain", ["Cut the branch"]]'))
   const arrowed = within(laneOf(view, "Alder"))
     .getAllByRole("listitem")
     .map((step) => step.hasAttribute("data-follows"))
