@@ -244,6 +244,21 @@ flowchart TD
     Q48 ==> A48["A drag from text selects it, a drag from the ground pans; selected words offer Comment; each element of a card takes its own comment"]
     Q48 --> B48["A key held while dragging selects text; a plain drag always pans"]
     Q48 --> C48["Only a Copy press on each card"]
+
+    Q49{"10:54: Always allow does nothing for a garden on a far machine. Where is the decision written?"}
+    Q49 ==> A49["Carried to the machine that hosts Home and written there as your own write; a refused answer shown on the ask, whole"]
+    Q49 --> B49["Each machine keeps its own decisions"]
+    Q49 --> C49["Home's machine answers every Safety ask"]
+
+    Q50{"10:55: a check over 16 KiB reaches the reviewer as its first 600 characters. How does it arrive whole?"}
+    Q50 ==> A50["The call first and whole, the evidence bounded by code, the check never cut; a call too long to show is refused by code"]
+    Q50 --> B50["The reviewer may read the file the mail names"]
+    Q50 --> C50["Raise the bound for mail"]
+
+    Q51{"10:58: how does your old rule list reach Home?"}
+    Q51 ==> A51["An Import rules from a file press on Settings, Safety rules: one press of yours, person-only"]
+    Q51 --> B51["A rules file in your set-up folder, read as a layer"]
+    Q51 --> C51["Row by row in Settings"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
@@ -410,6 +425,9 @@ flowchart TD
 | 21 | The stop after five refusals stays | The stop exists so a Tendy cannot hammer variants; not counting asked refusals would let one Tendy raise asks without end. With the pick fix, your yes is cited and the five starts should not be refused at all. | One condition in the gate, on your word. |
 | 22 | Two rules | This is the one ask you answer with "Always allow", so what it says must be what runs. Plain words made that weaker than the raw JSON was; the rules put the guarantee back without the JSON. Patching case by case is the treadmill your rule warns about. | Raw JSON again is a one-line change. |
 | 48 | A drag from text selects it; each element of a card takes a comment | Reading a board means copying from it, and a comment that can only land on a whole card cannot say which line it means. A drag that starts on the ground still pans, and the wheel pans everywhere. | Say a key should be held to select, or that a Copy press per card is enough. |
+| 49 | Your Always allow is written where Home runs, from any machine | A decision is yours, one list for you, and Home holds it; a list per machine would have you allow the same call once on each. Home's machine answering every ask would stop a far garden whenever your Mac sleeps. | Say each machine should keep its own decisions. |
+| 50 | A check is never cut; code bounds the evidence and keeps the call whole | A reviewer that sees half a file path can only refuse. Letting it read a file would give the reviewer a tool, and its brief is that it has none. Raising the bound moves the cliff. | Say the reviewer may read the one file its mail names. |
+| 51 | Your old rule list comes in by an import press at Home | One press, it reaches the far machine by the listing it already reads, and no Tendy can do it. A file in the set-up folder can be written by a Tendy, so a Tendy could loosen Safety. | Say the set-up folder should be read as a layer. |
 | 47 | The old Tend's Safety config comes back, exactly as it was | The old list let reads and ordinary commands through by rule, with no model asked; that is what a Builder needs. You ruled at 10:31 that pushes pass by rule as before; my lean to send them to the reviewer is withdrawn. | Nothing to choose. |
 | 46 | Answering an ask sends the comments written on it | Both go to the same Tendy and you meant both. You confirmed it at 10:19. | Nothing to choose. |
 | 45 | I read that garden's data raw; the builder gets a scrubbed copy | You allowed it twice in chat, the second time after the permission check refused the listing. The scrubbed copy keeps what a drawing can fail on (structure, marks, lengths) and none of the words. | Say the builder may read it raw, or that nobody should and the guard's line at the next install is enough. |
