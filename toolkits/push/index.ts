@@ -29,7 +29,7 @@ export default defineToolkit({
       },
     },
     squash: {
-      says: "Squashes your branch into one commit, with the message given, on the point where it left base as last fetched, and answers that commit; push it afterwards with a lease.",
+      says: "Squashes your branch into one commit, with the message given, on the point where it left base as last fetched, and answers that commit; push it afterwards with push.push, its lease the head the branch had before the squash.",
       input: { base: "string", message: "string" },
       onlyReads: false,
       call: async (tend, input) => {
