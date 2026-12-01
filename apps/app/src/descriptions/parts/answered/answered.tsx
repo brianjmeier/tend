@@ -69,10 +69,7 @@ function Line({ view, own }: { readonly view: AnsweredView; readonly own: boolea
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">{view.title}</span>
           {open ? null : <span className="text-ui text-ink [overflow-wrap:anywhere]">You answered: {view.answer}</span>}
-          <span className="flex min-w-0 flex-wrap gap-x-2 text-meta text-muted">
-            {own ? null : <span>{view.who.name} asked</span>}
-            <span>{view.at}</span>
-          </span>
+          <span className="text-meta text-muted">{own ? view.at : `${view.who.name} asked · ${view.at}`}</span>
         </span>
         <PressButton look="plain" glyph={open ? "x" : "chevron_d"} word={open ? "Close" : "Open"} onPress={() => setOpen(!open)} />
       </div>
