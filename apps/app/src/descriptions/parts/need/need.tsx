@@ -34,7 +34,7 @@ export function NeedLine({ need, live }: { readonly need: Needed; readonly live:
       type="button"
       data-stop=""
       data-need={need.on}
-      className={cx("relative z-[1] -mx-1.5 flex min-w-0 cursor-pointer items-start gap-2 rounded-row border-0 bg-transparent px-1.5 py-1 text-left text-ui hover:bg-hover", onYou ? "font-medium text-waits-text" : "text-muted", FOCUS_RING)}
+      className={cx("relative z-[1] -mx-1.5 flex min-w-0 cursor-pointer items-start gap-2 rounded-row border-0 bg-transparent px-1.5 py-1 text-left text-ui hover:bg-hover touch:min-h-11 touch:items-center", onYou ? "font-medium text-waits-text" : "text-muted", FOCUS_RING)}
       onClick={() => void live.act(need.open)}
     >
       {onYou ? (
