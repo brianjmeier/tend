@@ -332,15 +332,17 @@ function Pane(props: PaneProps) {
       }}
     >
       <div ref={topRef} data-pane-top="" className={cx(PANE_TOP, hasStrip ? OVER_THE_STRIP : OVER_THE_PAGE)}>
-        <PaneSteps
-          stepTo={(delta) => stepOf(leaf, delta)}
-          labelOf={tabs.labelOf}
-          onStep={(delta) => {
-            change((workspace) => focusedOn(workspace, leaf.id))
-            onCommand({ kind: "history", delta })
-          }}
-          printed={KEYED_STEPS}
-        />
+        {props.steps === "in the bar" ? null : (
+          <PaneSteps
+            stepTo={(delta) => stepOf(leaf, delta)}
+            labelOf={tabs.labelOf}
+            onStep={(delta) => {
+              change((workspace) => focusedOn(workspace, leaf.id))
+              onCommand({ kind: "history", delta })
+            }}
+            printed={KEYED_STEPS}
+          />
+        )}
         {hasStrip ? (
           <div
             ref={stripRef}
