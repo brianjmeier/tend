@@ -107,7 +107,7 @@ const RULES = {
   askingOff: "on the phone the line asking for a spot lies on no part of the drawing it asks about",
   halfBox: "on the phone a box opened with the bubble at half covers neither its pin nor its card's bar",
   tallBar: "a tall thread's box leaves its card's bar clear, and on the phone the bar's row free",
-  clear: "at every size a pane with no tab strip gives its arrows no row of their own: a point beside them in their row reaches the page, the page starts at the pane's top, the head's left edge reaches the page and no arrow meets the head, and in a window they stand where they stand leading a strip",
+  clear: "at every size a pane with no tab strip gives its arrows no row of their own: a point beside them in their row reaches the page, the page starts at the pane's top, the head's left edge reaches the page, no arrow meets the head and where they float their middle is on the middle of the head's name, and in a window they stand as far from the pane's left as they do leading a strip",
 } as const
 
 type Rule = keyof typeof RULES
@@ -909,6 +909,19 @@ const HEAD_ROWS = "[data-garden-strip], [data-page-header]"
 
 const HEAD_EDGE_PX = 4
 
+const ON_THE_LINE_PX = 2
+
+const HEAD_NAMES = "h1, [data-page-title]"
+
+const lineFound = (steps: HTMLElement, page: HTMLElement, where: string): readonly Finding[] => {
+  const name = page.querySelector<HTMLElement>(HEAD_ROWS)?.querySelector<HTMLElement>(HEAD_NAMES) ?? null
+  if (name === null) return [{ rule: "clear", said: `${where}: its head drew no name` }]
+  const nameBox = boxOf(name)
+  const stepsBox = boxOf(steps)
+  const off = Math.round((stepsBox.top + stepsBox.bottom) / 2 - (nameBox.top + nameBox.bottom) / 2)
+  return Math.abs(off) > ON_THE_LINE_PX ? [{ rule: "clear", said: `${where}: the arrows' middle stands ${Math.abs(off)} px ${off < 0 ? "above" : "below"} the middle of the head's name at ${said(nameBox)}` }] : []
+}
+
 const tagOf = (hit: Element | null): string => (hit === null ? "nothing" : `<${hit.tagName.toLowerCase()}${[...hit.attributes].map((one) => ` ${one.name}`).join("")}>`)
 
 const headFound = (pane: HTMLElement, steps: HTMLElement, page: HTMLElement, where: string): readonly Finding[] => {
@@ -934,7 +947,7 @@ const stepsPlaced = (holder: HTMLElement, where: string, strip: boolean): Placed
   if (pane === null || steps === null || page === null || stripped !== strip) return { found: [{ rule: "clear", said: `${where}: drew ${pane === null ? "no pane" : "a pane"}, ${steps === null ? "no arrows" : "its arrows"}, ${page === null ? "no page" : "its page"} and ${stripped ? "a tab strip" : "no tab strip"}` }], at: null }
   const paneBox = boxOf(pane)
   const stepsBox = boxOf(steps)
-  const at = `${Math.round(stepsBox.left - paneBox.left)},${Math.round(stepsBox.top - paneBox.top)}`
+  const at = `${Math.round(stepsBox.left - paneBox.left)}`
   if (strip) return { found: [], at }
   const head = headFound(pane, steps, page, where)
   if (!pane.contains(steps)) return { found: head, at }
@@ -949,6 +962,7 @@ const stepsPlaced = (holder: HTMLElement, where: string, strip: boolean): Placed
       ...(reached ? [] : [{ rule: "clear" as const, said: `${where}: a point at ${Math.round(x)},${Math.round(y)}, ${BESIDE_PX} px beside the arrows in their row, reaches ${tagOf(hit)}, not the page` }]),
       ...(below > LEEWAY_PX ? [{ rule: "clear" as const, said: `${where}: the page starts ${below} px below its pane's top, under the arrows' row` }] : []),
       ...head,
+      ...lineFound(steps, page, where),
     ],
   }
 }
@@ -961,7 +975,7 @@ const clearOn = async (named: Named, face: Face): Promise<{ readonly clears: num
   const tabbed = await openedOn(HOME_TABBED, named, face, new Map())
   const led = tabbed.ready ? stepsPlaced(tabbed.drawn.holder, `${HOME_TABBED.name}, ${named.name}, ${face}`, true) : { found: [{ rule: "clear" as const, said: `${HOME_TABBED.name}, ${named.name}, ${face}: Home was not drawn` }], at: null }
   tabbed.drawn.remove()
-  const moved = lone.at !== null && led.at !== null && lone.at !== led.at ? [{ rule: "clear" as const, said: `Home, ${named.name}, ${face}: the arrows stand at ${lone.at} in a pane with no tab strip and at ${led.at} leading a strip, from the pane's top left` }] : []
+  const moved = lone.at !== null && led.at !== null && lone.at !== led.at ? [{ rule: "clear" as const, said: `Home, ${named.name}, ${face}: the arrows stand ${lone.at} px from the pane's left in a pane with no tab strip and ${led.at} px leading a strip` }] : []
   return { clears: lone.at === null ? 0 : 1, found: [...lone.found, ...led.found, ...moved] }
 }
 
@@ -1220,7 +1234,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     askingOff: `${phones} phone drawings measured the line asking for a spot off the drawing it asks about, folded and with the bubble at half`,
     halfBox: `${phones} phone drawings measured a box opened with the bubble at half clear of its pin and its card's bar`,
     tallBar: `the tall thread's box measured clear of its card's bar, and on the phone of the bar's row, at ${SIZES.length} sizes`,
-    clear: `${clears} panes with no tab strip measured with nothing but the arrows over their page, the page at the pane's top, the head clear of every arrow and the arrows where they lead a strip`,
+    clear: `${clears} panes with no tab strip measured with nothing but the arrows over their page, the page at the pane's top, the head clear of every arrow, the arrows on the line of the head's name and as far left as where they lead a strip`,
   }
   return (Object.keys(RULES) as Rule[]).map((rule) => ({ rule: RULES[rule], seen: seenBy[rule], found: all.filter((one) => one.rule === rule).map((one) => one.said) }))
 }
