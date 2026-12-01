@@ -4,11 +4,9 @@ import { bindsSource, COMPONENTS, declaredIn, isComponent, type ComponentName, t
 import type { BoardRegion, ProposalView, SourceView } from "../../../../../packages/view/src/index"
 import { onlyOnTheBoard } from "../../../../../packages/view/src/fill"
 import { cx, Icon } from "../../kit/icons"
-import { CouldNotDraw, Trouble, valueOf } from "../could-not-draw"
+import { Guard, Trouble } from "../could-not-draw"
 import { RegionHeading, RENDERS } from "./regions"
 import { changeWords } from "../card"
-
-const drawnFrom = (region: Region, view: SourceView): string => JSON.stringify([region.id, bindsSource(region) ? region.source : null, valueOf(view)])
 
 const InsideComponent = createContext(false)
 
@@ -48,9 +46,9 @@ export function RegionBody({ region, view, trouble }: { readonly region: Region;
   }
   const Render = RENDERS[component] as (props: { readonly title: string | null; readonly view: unknown }) => ReactNode
   return (
-    <CouldNotDraw name={name} from={drawnFrom(region, view)}>
+    <Guard name={name} given={[region.id, bindsSource(region) ? region.source : null, view]}>
       <Render title={region.title} view={view.view} />
-    </CouldNotDraw>
+    </Guard>
   )
 }
 

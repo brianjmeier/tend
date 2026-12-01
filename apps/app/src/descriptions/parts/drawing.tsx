@@ -4,7 +4,7 @@ import type { z } from "zod/v4"
 
 import { drawsAs, heldBy, placedIn, actOf, toldIn, withDone, withWord, type ActionKey, type Do, type LAYOUTS, type Part, type Told, type Value } from "../../../../../packages/kit/src/index"
 import { cx } from "../../kit/icons"
-import { CouldNotDraw, valueOf } from "../could-not-draw"
+import { Guard } from "../could-not-draw"
 
 const NOTHING_HERE = "Nothing here."
 
@@ -102,9 +102,9 @@ export const drawn = <S extends z.ZodObject, const N extends string>(part: Part<
       description: part.description,
       props: part.props,
       component: ({ props, renderNode }) => (
-        <CouldNotDraw name={part.name} from={valueOf(props)}>
+        <Guard name={part.name} given={[props]}>
           <Drawn props={props} renderNode={renderNode} />
-        </CouldNotDraw>
+        </Guard>
       ),
     }),
     name: part.name,

@@ -4,6 +4,7 @@ import { useId, useMemo, useState, type ReactNode } from "react"
 import { drawnProblems, pressedIn, problemPieces, problemWords, readDescription, type Piece, type Pressed, type Problem, type Writer } from "../../../../packages/kit/src/index"
 import { Icon } from "../kit/icons"
 import { KIT_DRAWN } from "./drawn"
+import { SAID_IN_CONSOLE, troublesOf, TroublesIn } from "./could-not-draw"
 import { DrawnFrom } from "./parts/drawing"
 import type { FoldersOn } from "../kit/folder-picker"
 import { CoveredIn, type Covered } from "./covered"
@@ -62,23 +63,26 @@ export const metAgain = (met: Met, next: Met): Met => (wordsOf(met) === wordsOf(
 function Drawing({ text, writer, onDo, read }: { readonly text: string; readonly writer: Writer; readonly onDo: (pressed: Pressed) => void; readonly read: readonly Problem[] }) {
   const [met, setMet] = useState<Met>({ text, problems: [] })
   const [drawnFrom, setDrawnFrom] = useState({ text, count: 0 })
+  const [troubles] = useState(() => troublesOf(SAID_IN_CONSOLE))
   if (drawnFrom.text !== text) setDrawnFrom({ text, count: drawnFrom.count + 1 })
   const problems = [...read, ...(met.text === text ? met.problems : [])]
   return (
     <>
-      <DrawnFrom.Provider value={drawnFrom.count}>
-        <Renderer
-          response={text}
-          library={KIT_DRAWN[writer]}
-          isStreaming={false}
-          publishObservability={false}
-          onAction={(event) => {
-            const pressed = pressedIn(event)
-            if (pressed !== null) onDo(pressed)
-          }}
-          onError={(errors) => setMet((was) => metAgain(was, { text, problems: drawnProblems(errors) }))}
-        />
-      </DrawnFrom.Provider>
+      <TroublesIn value={troubles}>
+        <DrawnFrom.Provider value={drawnFrom.count}>
+          <Renderer
+            response={text}
+            library={KIT_DRAWN[writer]}
+            isStreaming={false}
+            publishObservability={false}
+            onAction={(event) => {
+              const pressed = pressedIn(event)
+              if (pressed !== null) onDo(pressed)
+            }}
+            onError={(errors) => setMet((was) => metAgain(was, { text, problems: drawnProblems(errors) }))}
+          />
+        </DrawnFrom.Provider>
+      </TroublesIn>
       {problems.length > 0 ? <Problems problems={problems} /> : null}
     </>
   )
