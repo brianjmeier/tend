@@ -89,11 +89,13 @@ const written = (root: HTMLElement, was: Marked, now: Marked): Marked => {
 
 export const screensOf = (window: ScreenWindow, root: HTMLElement): Screens => {
   const watchers = new Set<() => void>()
+  const unmarked = window.measure()
+  const laid = written(root, UNMARKED, markOf(screenOf(unmarked), unmarked, keyboardUp(unmarked)))
   const first = window.measure()
   let screen = screenOf(first)
   let settled = first.settled
   let keyboard = keyboardUp(first)
-  let mark = written(root, UNMARKED, markOf(screen, first, keyboard))
+  let mark = written(root, laid, markOf(screen, first, keyboard))
   const changed = (): void => {
     const measured = window.measure()
     const next = screenOf(measured)
