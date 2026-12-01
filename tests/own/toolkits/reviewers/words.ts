@@ -103,3 +103,5 @@ export const REPOSITORY_MOVED = "this garden now looks at another repository tha
 export const BEING_POSTED = "this review is being posted already, so nothing more was posted"
 
 export const RECORD_GONE = "this pull request is no longer kept in this garden, so nothing was done"
+
+export const ADR_WHY = "it carries the label adr"

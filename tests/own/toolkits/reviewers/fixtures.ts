@@ -85,7 +85,7 @@ export const plantedOn = (auto: boolean, board: string) => {
       .sent()
       .filter((one) => one.method === "POST" && one.url === COMMENTS)
       .map((one) => (JSON.parse(new TextDecoder().decode(one.body ?? new Uint8Array())) as { readonly body: string }).body)
-  return { g, head, look, lookAnswering, starts, living, said }
+  return { g, head, queue, look, lookAnswering, starts, living, said }
 }
 
 export const planted = (auto: boolean) => plantedOn(auto, "board.garden")

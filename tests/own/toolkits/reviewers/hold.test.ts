@@ -7,7 +7,7 @@ import { RegionId } from "../../../../packages/protocol/src/index"
 
 import { head, ok, status } from "../../../../toolkits/github/fixtures"
 import { heldCard } from "./hold"
-import { ALREADY_POSTED, APPROVAL_KEPT, BEING_POSTED, ASK_INSTEAD, AUTO_OFF, POST_ASKS, AUTO_REVIEW, changedLetter, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
+import { ALREADY_POSTED, APPROVAL_KEPT, BEING_POSTED, NOTHING_HELD, REPOSITORY_MOVED, ASK_INSTEAD, AUTO_OFF, POST_ASKS, AUTO_REVIEW, changedLetter, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
 import { COMMENTS, failing, KIM, LINK, LOOKED, opened, oursAt, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith } from "./fixtures"
 
 const CANVAS = RegionId.spelled("canvas")
@@ -197,6 +197,25 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     const press = () => g.pressOn(reviewer as never, { region: HELD, at: 0, label: "Approve it", tool: "reviewers.approve", input: { pullRequest: LINK, head: head(7, 1) } })
     const both = await Promise.all([press(), press()])
     expect([both.map((one) => one.kind).sort(), both.map(refusal).filter((one) => one !== "done"), reviewsSent(g).length]).toEqual([["done", "refused"], [`invalid: ${BEING_POSTED}`], 1] as never)
+  })
+
+  test("Approve it after the garden turned to another repository is refused in words, and GitHub is not called", async () => {
+    const { g, reviewer } = await held()
+    g.choose("repository", "https://github.com/o/elsewhere")
+    posting(g)
+    const pressed = await approveIt(g, reviewer)
+    expect([refusal(pressed), reviewsSent(g)]).toEqual([`invalid: ${REPOSITORY_MOVED}`, []] as never)
+  })
+
+  test("a press whose hold the Reviewer replaced while it was on its way posts nothing and says nothing is held", async () => {
+    const { g, as, reviewer } = await held()
+    posting(g)
+    await g.advance(LOOKED)
+    const [pressed] = await Promise.all([
+      g.pressOn(reviewer as never, { region: HELD, at: 0, label: "Approve it", tool: "reviewers.approve", input: { pullRequest: LINK, head: head(7, 1) } }),
+      as.call("reviewers.hold", { reasons: ["critical code"], weakSpots: [] }),
+    ])
+    expect([refusal(pressed), reviewsSent(g)]).toEqual([`gone: ${NOTHING_HELD}`, []] as never)
   })
 
   test("Approve it called by a Tendy, the Reviewer or the head of the garden, is refused and GitHub is not called", async () => {
