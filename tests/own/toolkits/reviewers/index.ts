@@ -1,15 +1,17 @@
 import { decodeWith, defineToolkit, doneAll, done, fill, flag, isRecord, json, list, nullable, outcomeOf, refused, refusesNothing, REPOSITORY, struct, succeeded, text, valueOf, whole, getTendy, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
 import { facts, intakeOf, type Facts } from "./intake"
-import { briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, reviewBody, UNKEPT } from "./words"
+import { briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, UNKEPT } from "./words"
 
-export { briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, NOT_OPEN, NOTHING_HANDED, reviewBody, VERDICT_LINE } from "./words"
+export { briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, NOT_OPEN, NOTHING_HANDED } from "./words"
 
 export const LOOK_MS = 5 * 60_000
 
 export const AUTO_REVIEW = "reviewers.autoReview"
 
 const work = { says: "The work you were handed to review: what its author says it does, and where the change is.", input: {}, onlyReads: true, call: null } as const
+
+const GITHUB_VERDICT = { approve: "approve", "ask for changes": "request-changes" } as const
 
 const post = {
   says: "Posts your review of the work you were handed. The verdict is approve when nothing must change before the work merges, and ask for changes otherwise. The words name the commit you reviewed, then your findings one per line, the most serious first; with approve, what you checked.",
@@ -24,7 +26,7 @@ type Pull = Repository & { readonly number: number; readonly link: string }
 
 type Reviewing = { readonly tendy: string; readonly head: string; readonly round: number; readonly shown: string | null }
 
-type Kept = Pull & { readonly review: Reviewing | null; readonly told: string | null; readonly asks: readonly string[] }
+type Kept = Pull & { readonly review: Reviewing | null; readonly posted: string | null; readonly told: string | null; readonly asks: readonly string[] }
 
 const kept = struct<Kept>({
   owner: text,
@@ -32,6 +34,7 @@ const kept = struct<Kept>({
   number: whole,
   link: text,
   review: nullable(struct<Reviewing>({ tendy: text, head: text, round: whole, shown: nullable(text) })),
+  posted: nullable(text),
   told: nullable(text),
   asks: list(text),
 })
@@ -100,7 +103,7 @@ const keeping = async (tend: Tend, key: string, record: Kept, answer: Answer): P
 type Round = { readonly head: string; readonly round: number; readonly asks: readonly string[] }
 
 const started = async (tend: Tend, key: string, was: Kept, at: Round): Promise<Answer> => {
-  const answer = await tend.startHandedOnce(startKey(was, at.head, at.round), "reviewer", briefOf(was.link, null), ["reviewer"])
+  const answer = await tend.startHandedOnce(startKey(was, at.head, at.round), "reviewer", briefOf(was.link, was.posted), ["reviewer"])
   const reviewer = valueOf(answer, "started", text)
   if (reviewer.kind !== "value") return answer
   return keeping(tend, key, { ...was, review: { tendy: reviewer.value, head: at.head, round: at.round, shown: null }, asks: [...was.asks, ...at.asks] }, answer)
@@ -129,7 +132,7 @@ const answered = async (tend: Tend, key: string, was: Kept, told: string, words:
 const taken = async (tend: Tend, me: TendyId, repository: Repository, one: Facts): Promise<Answer> => {
   const pull = pullOf(repository, one)
   const key = keyOf(me, pull)
-  const was = keptIn(await tend.store.get(key)) ?? { ...pull, review: null, told: null, asks: [] }
+  const was = keptIn(await tend.store.get(key)) ?? { ...pull, review: null, posted: null, told: null, asks: [] }
   const intake = intakeOf(one, was.asks)
   if (intake.kind === "conflicts") return answered(tend, key, was, `conflicts at ${one.head}`, conflictLine(intake.base))
   if (intake.kind === "failing") return answered(tend, key, was, `failing at ${one.head}`, failingLine(intake.checks, one.head))
@@ -230,8 +233,10 @@ const postOf = async (tend: Tend, input: { readonly verdict: "approve" | "ask fo
   if (view.kind !== "facts") return view
   if (view.facts.state !== "open") return refused("gone", NOT_OPEN)
   if (view.facts.head !== found.review.shown) return refused("invalid", HEAD_MOVED)
-  const posted = await owner.call("pr.review", { ...refOf(found.kept), commit: view.facts.head, verdict: "comment", body: reviewBody(input.verdict, input.words) })
-  return posted.kind === "done" ? done("posted", input.verdict) : posted
+  const posted = await owner.call("pr.review", { ...refOf(found.kept), commit: view.facts.head, verdict: GITHUB_VERDICT[input.verdict], body: input.words })
+  if (posted.kind !== "done") return posted
+  const written = await owner.store.put(found.key, { ...found.kept, posted: view.facts.head })
+  return written.kind === "written" ? done("posted", input.verdict) : refused("unreachable", UNKEPT)
 }
 
 const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {

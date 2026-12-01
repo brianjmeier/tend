@@ -17,10 +17,6 @@ export const NOT_A_TENDY = "a review of a pull request opened by somebody else i
 
 export const UNKEPT = "the Reviewers toolkit could not keep what it did, so nothing changed: it looks again on its next look"
 
-export const VERDICT_LINE = { approve: "Verdict: approve", "ask for changes": "Verdict: changes asked" } as const
-
-export const reviewBody = (verdict: keyof typeof VERDICT_LINE, words: string): string => `${VERDICT_LINE[verdict]}\n\n${words}`
-
 export const noRepositoryWords = (chosen: string): string => `The repository this garden works in is ${chosen}, which names no repository on GitHub, nor a checkout whose origin is one: choose another on the garden's board`
 
 export const conflictLine = (base: string): string => `This pull request has conflicts with \`${base}\`, so it is not reviewed yet: it is reviewed once they are resolved.`
