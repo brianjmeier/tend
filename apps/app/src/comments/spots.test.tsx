@@ -927,3 +927,13 @@ test("the comment opened by a press on a page's words heads itself with what the
   pressAt(shown, 300, 90)
   expect([worded, boxOf(shown)!.querySelector("[data-composer-head]")?.textContent]).toEqual(['1On Invoice preview, on the words "Credits -12.25" under "Invoice 1042, as it will print"', "1On Invoice preview"])
 })
+
+test("a comment closed by Esc keeps its words as a draft and closes to its pin, as the old app did: nothing of it stays open over the page", async () => {
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
+  commentOn(shown)
+  pressAt(shown, 150, 450)
+  const field = within(boxOf(shown)!).getByRole("textbox", { name: "Comment" })
+  fireEvent.change(field, { target: { value: "Make the door blue." } })
+  fireEvent.keyDown(field, { key: "Escape" })
+  expect([boxOf(shown) === null, pinsOf(shown).map((pin) => pin[0])]).toEqual([true, ["1"]])
+})
