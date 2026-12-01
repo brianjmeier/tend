@@ -84,7 +84,7 @@ const PLACEMENT: Readonly<Record<Subject["kind"], Placement>> = { settings: "scr
 
 const UNDER_THE_TABS = "pt-5"
 
-const OVER_THE_PAGE = "pointer-events-none absolute inset-x-0 top-0 z-[1] touch:relative touch:-mb-5"
+const OVER_THE_PAGE = "pointer-events-none absolute inset-x-0 top-0 z-[1]"
 
 const PAGE_PADDING = cx("px-6 pb-5 @max-[560px]/shell:px-4", UNDER_THE_TABS)
 
@@ -178,13 +178,62 @@ export function FocusedSteps({ held, stepOf, onCommand, printed }: FocusedProps)
   return <PaneSteps stepTo={(delta) => stepOf(focusedLeaf(held.tabs.workspace), delta)} labelOf={held.tabs.labelOf} onStep={(delta) => onCommand({ kind: "history", delta })} printed={printed} />
 }
 
-function StepsAbove({ held, stepOf, onCommand, steps }: ShellProps) {
-  if (steps === "in the bar") return null
+const HEAD_ROWS = "[data-garden-strip], [data-page-header]"
+
+const HEAD_BESIDE_STEPS = "[&_[data-beside-steps]]:ms-(--steps-room)"
+
+const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, floating: boolean): void => {
+  const scroll = useScroll()
+  useLayoutEffect(() => {
+    const row = top.current
+    const holder = row?.parentElement ?? null
+    const arrows = row?.querySelector<HTMLElement>("[data-pane-steps]") ?? null
+    if (!floating || holder === null || arrows === null) return
+    const marked: { head: HTMLElement | null } = { head: null }
+    const unmark = (): void => {
+      marked.head?.removeAttribute("data-beside-steps")
+      marked.head?.style.removeProperty("--steps-room")
+      marked.head = null
+    }
+    const measure = (): void => {
+      const head = holder.querySelector<HTMLElement>(HEAD_ROWS)
+      if (head !== marked.head) unmark()
+      if (head === null) return
+      const steps = scroll.box(arrows, holder)
+      const box = scroll.box(head, holder)
+      const drawn = getComputedStyle(head)
+      const gap = parseFloat(drawn.columnGap)
+      const room = steps.x + steps.width + (Number.isNaN(gap) ? 0 : gap) - (box.x - (parseFloat(drawn.marginLeft) || 0))
+      if (box.y >= steps.y + steps.height || room <= 0) return unmark()
+      head.setAttribute("data-beside-steps", "")
+      head.style.setProperty("--steps-room", `${room}px`)
+      marked.head = head
+    }
+    measure()
+    const changes = new MutationObserver(measure)
+    changes.observe(holder, { childList: true, subtree: true })
+    const unwatched = scroll.resized(holder, measure)
+    return () => {
+      changes.disconnect()
+      unwatched()
+      unmark()
+    }
+  }, [top, floating, scroll])
+}
+
+function StepsOverPage(props: FocusedProps) {
+  const top = useRef<HTMLDivElement | null>(null)
+  useHeadBesideSteps(top, true)
   return (
-    <div data-pane-top="" className={cx(PANE_TOP, OVER_THE_PAGE)}>
-      <FocusedSteps held={held} stepOf={stepOf} onCommand={onCommand} printed={KEYED_STEPS} />
+    <div ref={top} data-pane-top="" className={cx(PANE_TOP, OVER_THE_PAGE)}>
+      <FocusedSteps {...props} />
     </div>
   )
+}
+
+function StepsAbove({ held, stepOf, onCommand, steps }: ShellProps) {
+  if (steps === "in the bar") return null
+  return <StepsOverPage held={held} stepOf={stepOf} onCommand={onCommand} printed={KEYED_STEPS} />
 }
 
 const tabMenu = (workspace: Workspace, leaf: Leaf, tab: Subject, change: HeldTabs["change"]): readonly MenuEntry[] => {
@@ -219,6 +268,8 @@ function Pane(props: PaneProps) {
   const key = `${ownWindow}:${many}`
   const tabLabelsKey = leaf.tabs.map((tab) => tabs.labelOf(tab)).join("\0")
   const paneRef = useRef<HTMLElement | null>(null)
+  const topRef = useRef<HTMLDivElement | null>(null)
+  useHeadBesideSteps(topRef, !hasStrip)
   const stripRef = useRef<HTMLDivElement | null>(null)
   const pressesRef = useRef<HTMLSpanElement | null>(null)
   const pressesWidths = useRef<Map<string, number>>(new Map())
@@ -275,12 +326,12 @@ function Pane(props: PaneProps) {
       data-pane={leaf.id}
       data-pane-focused={focused ? "" : undefined}
       aria-label={tabs.labelOf(leaf.active)}
-      className={cx("relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper", many && focused && "shadow-[inset_0_0_0_1px_var(--color-line-strong)]")}
+      className={cx("relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper", HEAD_BESIDE_STEPS, many && focused && "shadow-[inset_0_0_0_1px_var(--color-line-strong)]")}
       onPointerDownCapture={() => {
         if (!focused) change((held) => focusedOn(held, leaf.id))
       }}
     >
-      <div data-pane-top="" className={cx(PANE_TOP, hasStrip ? OVER_THE_STRIP : OVER_THE_PAGE)}>
+      <div ref={topRef} data-pane-top="" className={cx(PANE_TOP, hasStrip ? OVER_THE_STRIP : OVER_THE_PAGE)}>
         <PaneSteps
           stepTo={(delta) => stepOf(leaf, delta)}
           labelOf={tabs.labelOf}
@@ -442,7 +493,7 @@ export const SAFE_EDGES = `pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset
 function OnePane(props: ShellProps & { readonly shown: Subject }) {
   const { shown } = props
   return (
-    <div className="relative flex h-full min-h-0 flex-1 flex-col bg-paper text-ink" data-layout="one">
+    <div className={cx("relative flex h-full min-h-0 flex-1 flex-col bg-paper text-ink", HEAD_BESIDE_STEPS)} data-layout="one">
       <StepsAbove {...props} />
       <Panel {...props} shownTab={shown} />
     </div>
@@ -456,7 +507,7 @@ function Beside(props: ShellProps & { readonly shown: Subject | null }) {
       <div className="relative flex w-[380px] flex-none flex-col border-r border-line">
         <Panel {...props} shownTab={HOME} />
       </div>
-      <div className="relative flex min-w-0 flex-1 flex-col">
+      <div className={cx("relative flex min-w-0 flex-1 flex-col", HEAD_BESIDE_STEPS)}>
         <StepsAbove {...props} />
         {shown === null ? (
           <div className="flex min-h-0 flex-1 items-center justify-center">
