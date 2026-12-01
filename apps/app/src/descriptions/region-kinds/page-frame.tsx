@@ -46,7 +46,12 @@ const grownTo = (was: Size | null, read: Size, wide: number): Size | null => {
 
 const boxOf = (size: Size): CSSProperties => ({ width: `${size.width}px`, height: `${size.height}px` })
 
-type Held = { readonly html: string; readonly size: Size; readonly beyond: number; readonly most: number; readonly rest: Size | null }
+type Held = { readonly html: string; readonly size: Size; readonly beyond: number; readonly most: number; readonly rest: Size | null; readonly follows: boolean }
+
+const grownFrom = (before: Held | null): Size | null => {
+  if (before === null) return null
+  return before.follows ? { width: before.size.width, height: 0 } : before.size
+}
 
 const heldAfter = (was: Held | null, html: string, read: Size, wide: number): Held | null => {
   const before = was !== null && was.html === html ? was : null
@@ -56,28 +61,30 @@ const heldAfter = (was: Held | null, html: string, read: Size, wide: number): He
   }
   const shown = was === null ? UNMEASURED : was.size
   const most = before === null ? CEILING : before.most
-  const next = grownTo(before === null ? null : before.size, read, wide)
+  const next = grownTo(grownFrom(before), read, wide)
   if (next === null || (before !== null && next === before.size)) return was
   const beyond = next.height - shown.height
-  if (next.height > most) return { html, size: { width: next.width, height: most }, beyond, most, rest: next }
-  if (before !== null && beyond > 0 && beyond === before.beyond) return { ...before, rest: next }
-  return { html, size: next, beyond, most, rest: null }
+  if (next.height > most) return { html, size: { width: next.width, height: most }, beyond, most, rest: next, follows: false }
+  if (before !== null && beyond > 0 && beyond === before.beyond) return { ...before, rest: next, follows: false }
+  return { html, size: next, beyond, most, rest: null, follows: false }
 }
+
+const followed = (was: Held | null): Held | null => (was === null ? was : { ...was, follows: true })
 
 const restShown = (held: Held, rest: Size): Held => {
   const most = held.size.height + CEILING
   const height = Math.min(rest.height, most)
-  return { html: held.html, size: { width: rest.width, height }, beyond: height - held.size.height, most, rest: rest.height > most ? rest : null }
+  return { html: held.html, size: { width: rest.width, height }, beyond: height - held.size.height, most, rest: rest.height > most ? rest : null, follows: false }
 }
 
-type Sized = { readonly box: CSSProperties; readonly read: (size: Size) => void; readonly rest: (() => void) | null }
+type Sized = { readonly box: CSSProperties; readonly read: (size: Size) => void; readonly rest: (() => void) | null; readonly follow: () => void }
 
 const useFrameSize = (html: string, wide: number): Sized => {
   const [held, setHeld] = useState<Held | null>(null)
   const read = useCallback((size: Size) => setHeld((was) => heldAfter(was, html, size, wide)), [html, wide])
   const waiting = held !== null && held.html === html ? held.rest : null
   const rest = held === null || waiting === null ? null : () => setHeld(restShown(held, waiting))
-  return { box: boxOf(held === null ? UNMEASURED : held.size), read, rest }
+  return { box: boxOf(held === null ? UNMEASURED : held.size), read, rest, follow: () => setHeld(followed) }
 }
 
 const ROOM = "relative max-w-full flex-none overflow-x-auto overflow-y-hidden [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line-strong"
@@ -120,7 +127,7 @@ const foldsIn = (root: HTMLElement): readonly FoldShown[] =>
     return [{ fold, words: (summary.textContent ?? "").trim(), open: fold.open, box: { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` } }]
   })
 
-function FoldPresses({ root, box }: { readonly root: HTMLElement; readonly box: CSSProperties }) {
+function FoldPresses({ root, box, follow }: { readonly root: HTMLElement; readonly box: CSSProperties; readonly follow: () => void }) {
   const [folds, setFolds] = useState<readonly FoldShown[]>(() => foldsIn(root))
   useEffect(() => {
     const seen = (): void => setFolds(foldsIn(root))
@@ -129,6 +136,7 @@ function FoldPresses({ root, box }: { readonly root: HTMLElement; readonly box: 
     return () => root.ownerDocument.removeEventListener("toggle", seen, true)
   }, [root, box.width, box.height])
   const pressed = (fold: HTMLDetailsElement): void => {
+    if (fold.open) follow()
     fold.open = !fold.open
     setFolds(foldsIn(root))
   }
@@ -344,7 +352,7 @@ function WordsFrame({ title, name, html }: { readonly title: string; readonly na
   const words = useMemo(() => wordsFraming(html, face, look), [html, face, look])
   const { holder, room } = useRoom()
   const scroll = useScroll()
-  const { box, read, rest } = useFrameSize(html, CEILING)
+  const { box, read, rest, follow } = useFrameSize(html, CEILING)
   const [loaded, setLoaded] = useState<{ readonly html: string; readonly frame: HTMLIFrameElement; readonly root: HTMLElement } | null>(null)
   const root = loaded !== null && loaded.html === html ? loaded.root : null
   useEffect(() => {
@@ -376,7 +384,7 @@ function WordsFrame({ title, name, html }: { readonly title: string; readonly na
         <Marked>
           <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={-1} className={WORDS_FRAME} style={box} />
         </Marked>
-        {root === null ? null : <FoldPresses root={root} box={box} />}
+        {root === null ? null : <FoldPresses root={root} box={box} follow={follow} />}
       </Room>
       <Rest name={name} rest={rest} />
       {selected && loaded !== null && root !== null ? <FrameLinks frame={loaded.frame} root={root} /> : null}
