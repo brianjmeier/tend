@@ -36,6 +36,25 @@ describe("a page that names its own colours is refused, with what to write inste
     expect(pageRefusal("plan", html(page))).toBeNull()
   })
 
+  test("an entity-written colour is decoded before it is checked and named, and svg animation, the body's colour attributes and the system colours are refused", () => {
+    const page = (written: string) => pageRefusal("plan", html(written))
+    expect([
+      page(`<div style="color:&#35;f00">Alder</div>`),
+      page(`<div style="color:&#x72;ed">Alder</div>`),
+      page(`<svg><animate attributeName="fill" values="red;blue"/><set attributeName="fill" to="navy"/></svg>`),
+      page(`<body text="black" link="blue"><p>Alder</p></body>`),
+      page(`<p style="color: Highlight; background: -webkit-link">Alder</p>`),
+      page(`<p style="transition: background 1s">Alder</p>`),
+    ]).toEqual([
+      `page plan names its own colours: #f00 in a style attribute. ${PAGE_COLOURS}`,
+      `page plan names its own colours: red in a style attribute. ${PAGE_COLOURS}`,
+      `page plan names its own colours: values="red;blue", to="navy". ${PAGE_COLOURS}`,
+      `page plan names its own colours: text="black", link="blue". ${PAGE_COLOURS}`,
+      `page plan names its own colours: Highlight in a style attribute, -webkit-link in a style attribute. ${PAGE_COLOURS}`,
+      null,
+    ])
+  })
+
   test("markdown lets no html through, so html written in it names no colour", () => {
     expect(pageRefusal("plan", markdown(`<span style="color:red">Alder</span>`))).toBeNull()
   })
@@ -64,19 +83,40 @@ describe("a page is not an essay", () => {
     )
   })
 
-  test(`a paragraph or list item over ${PAGE_RUN_WORDS} words is refused, even in a fold, and a table's cells count each on their own`, () => {
-    const refusals = [html(`<p>${sentence(PAGE_RUN_WORDS)}</p>`), html(`<details><summary>More</summary><ul><li>${sentence(PAGE_RUN_WORDS + 1)}</li></ul></details>`), html(`<table><tr><td>${sentence(30)}</td><td>${sentence(30)}</td></tr></table>`)].map((page) => pageRefusal("notes", page))
+  test(`a block of text over ${PAGE_RUN_WORDS} words is refused, even in a fold, naming its kind and first words and what to do with that kind, and a table's cells count each on their own`, () => {
+    const code = ["```", ...Array.from({ length: 60 }, (_, at) => `row ${at} ok`), "```"].join("\n")
+    const refusals = [
+      html(`<p>${sentence(PAGE_RUN_WORDS)}</p>`),
+      html(`<details><summary>More</summary><ul><li>${sentence(PAGE_RUN_WORDS + 1, "birch")}</li></ul></details>`),
+      html(`<table><tr><td>${sentence(30)}</td><td>${sentence(30)}</td></tr></table>`),
+      html(`<table><tr><td>${sentence(45, "cedar")}</td></tr></table>`),
+      markdown(code),
+    ].map((page) => pageRefusal("notes", page))
     expect(refusals).toEqual([
       null,
-      `page notes has a paragraph or list item of ${PAGE_RUN_WORDS + 1} words, and each holds at most ${PAGE_RUN_WORDS}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`,
+      `page notes has a list item of ${PAGE_RUN_WORDS + 1} words, starting "birch birch birch birch birch birch…", and one holds at most ${PAGE_RUN_WORDS}: say it in one short line. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`,
       null,
+      `page notes has a table cell of 45 words, starting "cedar cedar cedar cedar cedar cedar…", and one holds at most ${PAGE_RUN_WORDS}: a cell holds a word or a short line. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`,
+      `page notes has a code block of 180 words, starting "row 0 ok row 1 ok…", and one holds at most ${PAGE_RUN_WORDS}: a listing that long is reference, so put it behind <details> or give it as a file. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`,
     ])
+  })
+
+  test(`a table that shows more than ${PAGE_SHOWING_WORDS} words is refused as a table: show the rows that need the person, the rest behind a fold`, () => {
+    const rows = Array.from({ length: 60 }, (_, at) => `<tr><td>Alder ${at}</td><td>ok</td><td>3 min</td></tr>`).join("")
+    expect(pageRefusal("notes", html(`<p>Sixty runs</p><table>${rows}</table>`))).toBe(
+      `page notes shows 302 words before anything is pressed, 300 of them in a table, and a page shows at most ${PAGE_SHOWING_WORDS}: show the rows that need the person and put the rest behind <details> with a <summary> that says what is inside. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`,
+    )
   })
 
   test("over several bounds at once, the refusal names each", () => {
     expect(pageRefusal("notes", html(`<p>${sentence(250)}</p>`))).toBe(
-      `page notes shows 250 words before anything is pressed, and a page shows at most ${PAGE_SHOWING_WORDS}; it has a paragraph or list item of 250 words, and each holds at most ${PAGE_RUN_WORDS}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`,
+      `page notes shows 250 words before anything is pressed, and a page shows at most ${PAGE_SHOWING_WORDS}; it has a paragraph of 250 words, starting "alder alder alder alder alder alder…", and one holds at most ${PAGE_RUN_WORDS}: say it in one short line. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`,
     )
+  })
+
+  test("a <textarea>'s words show and count, and words joined by entity spaces are words apart", () => {
+    const spaced = "alder&#32;birch&ensp;cedar&emsp;".repeat(20)
+    expect([pageRefusal("notes", html(`<textarea>${sentence(250)}</textarea>`))?.startsWith("page notes shows 250 words"), pageRefusal("notes", html(`<p>${spaced}</p>`))?.startsWith(`page notes has a paragraph of 60 words, starting "alder birch cedar alder birch cedar…"`)]).toEqual([true, true])
   })
 
   test("a scripted page counts the words its html holds as written, and not its scripts", () => {
