@@ -415,7 +415,9 @@ export function CommentablePage({
         onToggle={() => setBeside((was) => (was === spot ? null : spot))}
         onClose={() => {
           setBeside(null)
-          if (composing?.spot === spot) setComposing(null)
+          if (composing?.spot !== spot) return
+          if (composing.editing === null) drafting.keepAsDraft(spotKey(spot), leftNumber(composing))
+          setComposing(null)
         }}
       >
         <Spot spot={spot} spots={spot === WHOLE ? { ...spots, composing: null } : spots} />
