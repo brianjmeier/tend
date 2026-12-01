@@ -194,6 +194,7 @@ export const linking = (options: LinkingOptions): Linking => {
           doing({ kind: "starting" })
           const answer = await startFar(pipe, machine, ready.far, credential, world.clock, by)
           doing(answer.kind === "refused" ? { kind: "failed", why: answer.refusal.why } : { kind: "steady" })
+          if (answer.kind === "done") added.redial()
           return answer
         } finally {
           one.starting = false

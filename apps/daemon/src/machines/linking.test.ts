@@ -162,7 +162,7 @@ describe("linking follows the machine you sit ats.linked", () => {
     expect(host("tend-devbox").scripts[0]?.split("\n")[0]).not.toContain(credential.line())
     await pass(clock, 2_000)
     expect(machines.link(devbox)?.state().kind).toBe("connected")
-    expect(machines.links()).toEqual([{ machine: "devbox", host: "tend-devbox", link: { kind: "connected" }, seen: new Date(FAKE_START + 1_000).toISOString(), build: BuildId.spelled("far-1"), start: { kind: "steady" }, ownHandOff: { kind: "clear" } }])
+    expect(machines.links()).toEqual([{ machine: "devbox", host: "tend-devbox", link: { kind: "connected" }, seen: new Date(FAKE_START).toISOString(), build: BuildId.spelled("far-1"), start: { kind: "steady" }, ownHandOff: { kind: "clear" } }])
     life.abort()
   })
 
@@ -477,6 +477,7 @@ describe("a machine Home puts its own build on", () => {
 
   test("while the machine is asked what it runs, before anything is placed, the row says it is being asked", async () => {
     const { b, seen } = placingOn()
+    seen.builds.push("home-1")
     seen.asks = true
     await b.machines.follow({ devbox: "tend-devbox" })
     await settle()
@@ -571,9 +572,10 @@ describe("a machine Home puts its own build on", () => {
   test("another build heard again while it is being replaced is not started a second time", async () => {
     const { b, seen } = placingOn()
     seen.builds.push("far-1", "home-1")
+    seen.holds = true
     await b.machines.follow({ devbox: "tend-devbox" })
     await settle()
-    seen.holds = true
+    seen.held?.()
     await pass(b.clock, 2_000)
     b.host("tend-devbox").pipe.cut(devbox)
     await settle()
