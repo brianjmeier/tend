@@ -99,6 +99,21 @@ const parallel = (laid: Laid): readonly string[] =>
     }),
   )
 
+const besides = (laid: Laid): readonly string[] => laid.nodes.flatMap((node, index) => laid.nodes.slice(index + 1).filter((other) => node.y < other.y + other.height && other.y < node.y + node.height).map((other) => `${node.id} beside ${other.id}`))
+
+const namesOf = (given: ToLay, laid: Laid): readonly Box[] => laid.bands.map((band) => ({ ...band.label, ...given.lanes.find((lane) => lane.name === band.name)! }))
+
+const acrossNames = (given: ToLay, laid: Laid): readonly string[] =>
+  laid.edges.flatMap((edge, index) => edge.points.slice(1).flatMap((point, step) => namesOf(given, laid).filter((name) => along(edge.points[step]!, point).some((on) => inside(on, name, 0))).map(() => `edge ${index} runs across a lane's name`)))
+
+const wordsOver = (given: ToLay, laid: Laid): readonly string[] =>
+  given.edges.flatMap((edge, index) => {
+    const label = laid.edges[index]!.label
+    if (label === null) return []
+    const box = { x: label.x - edge.label.width / 2, y: label.y - edge.label.height / 2, width: edge.label.width, height: edge.label.height }
+    return [...laid.nodes, ...namesOf(given, laid)].filter((other) => overlap(other, box)).map(() => `the words of edge ${index} stand over a box or a name`)
+  })
+
 describe("the Graph's layout", () => {
   test("across, what comes before stands to the left; down, it stands above; every box keeps the size it was measured at", () => {
     const across = laidOut(plain(["a", "b", "c"], [["a", "b"], ["b", "c"]], "across"))
@@ -130,11 +145,32 @@ describe("the Graph's layout", () => {
     expect(laid.bands.every((band) => laid.nodes.every((node) => node.x >= band.label.x + 70))).toBe(true)
   })
 
-  test("down, lanes are columns side by side down the whole graph, each name above its column", () => {
+  test("down, lanes are bands stacked down the page across the whole width, each lane's boxes one under another in a single column, each lane's name above its first box", () => {
     const laid = laidOut({ ...LANED, direction: "down" })
-    expect(laid.bands.every((band) => band.y === 0 && band.height === laid.height)).toBe(true)
-    expect(laid.bands.flatMap((band, index) => laid.bands.slice(index + 1).filter((other) => overlap(band, other)).map((other) => `${band.name} over ${other.name}`))).toEqual([])
-    expect(laid.nodes.every((node) => laid.bands.every((band) => node.y >= band.label.y + 18))).toBe(true)
+    expect(laid.bands.map((band) => band.name)).toEqual(["Alder", "Birch", "Cedar", "Dogwood"])
+    expect(laid.bands.every((band) => band.x === 0 && band.width === laid.width)).toBe(true)
+    expect(laid.bands.every((band, index) => index === 0 || band.y > laid.bands[index - 1]!.y)).toBe(true)
+    expect(bandsOver(laid)).toEqual([])
+    expect(besides(laid)).toEqual([])
+    expect(LANED.nodes.filter((node) => !overlap(at(laid, node.id), laid.bands.find((band) => band.name === node.lane)!)).map((node) => node.id)).toEqual([])
+    expect(LANED.nodes.filter((node) => at(laid, node.id).y < laid.bands.find((band) => band.name === node.lane)!.label.y + 18).map((node) => node.id)).toEqual([])
+    expect(laid.width).toBeLessThan(2 * BOX.width)
+  })
+
+  test("down with lanes, a lane's boxes stand in the order the work moves through them", () => {
+    const laid = laidOut({ ...LANED, direction: "down" })
+    expect([at(laid, "a").y < at(laid, "b").y, at(laid, "b").y < at(laid, "c").y, at(laid, "d").y < at(laid, "e").y, at(laid, "i").y < at(laid, "j").y]).toEqual([true, true, true, true])
+  })
+
+  test("down with lanes, every edge leaves the border of its box and arrives on the border of the other, runs through no box and across no lane's name, shares no stretch, and its words stand clear of every box and every lane's name", () => {
+    const cases = [LANED, WORK].map((given) => ({ given: { ...given, direction: "down" as const }, laid: laidOut({ ...given, direction: "down" }) }))
+    expect(cases.map(({ given, laid }) => given.edges.filter((edge, index) => !onBorder(laid.edges[index]!.points[0]!, at(laid, edge.from)) || !onBorder(laid.edges[index]!.points.at(-1)!, at(laid, edge.to))).map((edge) => `${edge.from} to ${edge.to}`))).toEqual([[], []])
+    expect(cases.map(({ laid }) => [through(laid), parallel(laid)])).toEqual([
+      [[], []],
+      [[], []],
+    ])
+    expect(cases.map(({ given, laid }) => acrossNames(given, laid))).toEqual([[], []])
+    expect(cases.map(({ given, laid }) => wordsOver(given, laid))).toEqual([[], []])
   })
 
   test("a lane whose only box stands where an earlier lane has none still gets a band of its own, across and down, and no edge runs through a box or shares a stretch with another", () => {
