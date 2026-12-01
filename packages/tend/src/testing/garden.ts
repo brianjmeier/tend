@@ -84,7 +84,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { branchRef, parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { handedParentRefusal, helperParentRefusal, onceRefusal, tendyStartRefusal } from "../starting"
+import { handedParentRefusal, helperParentRefusal, namedByTheTool, onceRefusal, tendyStartRefusal } from "../starting"
 import { derivedClash, derivedToolkit, withDerived } from "../derived"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
@@ -348,7 +348,7 @@ export const garden = (planted: Planted): Garden => gardenDescribedBy(planted, N
 
 export const gardenDescribedBy = (planted: Planted, describer: Describer): Garden => {
   const fake = fakeWorld(FAKE_START)
-  const starts = derivedToolkit("tendies.start", "Garden", async (tend, input) => startFrom(tend, input, null))
+  const starts = derivedToolkit("tendies.start", "Garden", namedByTheTool(async (tend, input) => startFrom(tend, input, null)))
   const toolkits = unique("toolkit", withBoards(derivedIn(planted.toolkits, starts))) as Map<ToolkitId, Toolkit>
   const given = unique("role", planted.roles) as Map<RoleId, Role>
   if (!given.has(GARDENER)) given.set(GARDENER, BARE_GARDENER)

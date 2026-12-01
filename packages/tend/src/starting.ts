@@ -3,9 +3,14 @@ import { refused } from "./answers"
 import { givenRoleRefusal, type Code } from "./holding"
 import type { ToolkitId } from "./ids"
 import { getTendy, type Roster } from "./ports"
-import { HOME_STANDS_IN_NO_GARDEN, PLACES, type Place } from "./tend"
+import { HOME_STANDS_IN_NO_GARDEN, PLACES, type Place, type Tend } from "./tend"
 
 export const NAMED_BY_A_TENDY = "name is what the person will know the new Tendy by: give the project or the piece of work it is for, not null"
+
+export const namedByTheTool =
+  (port: (tend: Tend, input: TendyStart) => Promise<Answer>) =>
+  (tend: Tend, input: TendyStart): Promise<Answer> =>
+    input.name === null ? Promise.resolve(refused("invalid", NAMED_BY_A_TENDY)) : port(tend, input)
 
 export type Briefed = (role: RoleId, brief: string, parent: TendyId) => Answer | null
 
