@@ -246,16 +246,19 @@ describe("takes one Tendy makes at once", () => {
     expect([answers.map((one) => one.kind), fixers(g).length]).toEqual([["done", "done"], 0])
   })
 
-  test("a take that loses over a dead holder's orphaning leaves its garden as it was: the Fixer starts in that garden", async () => {
+  test("a take that loses over a dead holder's orphaning, its move refused on a worktree with changes, leaves the orphan's holding as it was: the Fixer starts in home", async () => {
     const g = planted(true, true)
     await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     const lead = g.wear("builder")
     const started = await lead.start("builder", "Take a pull request.", "inside", null)
-    const inner = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
-    const answers = await Promise.all([inner.call("pr.take", TWO), inner.call("pr.take", ONE)])
+    const innerId = (started.kind === "done" ? started.done.started : "") as TendyId
+    g.worktree(innerId, "git@github.com:o/r.git")
+    g.worktreeChanged(innerId)
+    answer(g.world.http, clean())
+    const taken = await g.tendOf(innerId).call("pr.take", ONE)
     await look(g, [owing()])
     const fixer = fixers(g)[0]?.tendy ?? null
-    expect([answers.map((one) => one.kind), fixers(g).length, g.roster.roster().entries.find((one) => one.id === fixer)?.parent]).toEqual([["done", "refused"], 1, g.home])
+    expect([taken.kind, await heldBy(g, innerId), fixers(g).length, g.roster.roster().entries.find((one) => one.id === fixer)?.parent]).toEqual(["refused", [], 1, g.home])
   })
 })
 
