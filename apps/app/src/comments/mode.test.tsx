@@ -38,10 +38,10 @@ const add = (board: Board, words: string): void => {
   fireEvent.keyDown(within(composer(board)!).getByRole("textbox", { name: "Comment" }), { key: "Enter", metaKey: true })
 }
 
-const unsentLine = (board: Board): string => board.view.container.querySelector("[data-canvas-send]")?.textContent ?? ""
+const unsentLine = (board: Board): string => board.view.container.querySelector("[data-comment-panel], [data-comment-bar]")?.textContent ?? ""
 
 test("N turns the comment mode on, shown pressed in the zoom bar with a crosshair over the board; Esc leaves it, and so does the press", async () => {
-  const board = await boardWith(fixture(), WILLOW, {})
+  const board = await boardWith(fixture(), WILLOW, {}, 1440)
   const before = on(board)
   fireEvent.keyDown(document.body, { key: "n" })
   const keyed = [on(board), ground(board).hasAttribute("data-commenting")]
@@ -54,7 +54,7 @@ test("N turns the comment mode on, shown pressed in the zoom bar with a crosshai
 })
 
 test("in the mode one press on a block opens its composer at once, and after Add the mode stays: the next press opens the next comment", async () => {
-  const board = await boardWith(fixture(), WILLOW, {})
+  const board = await boardWith(fixture(), WILLOW, {}, 1440)
   fireEvent.keyDown(document.body, { key: "n" })
   fireEvent.click(blocks(board)[1]!)
   const first = composer(board) !== null
@@ -66,7 +66,7 @@ test("in the mode one press on a block opens its composer at once, and after Add
 })
 
 test("a press on another card while words are typed keeps them as a draft on what they were about, and opens the next composer", async () => {
-  const board = await boardWith(fixture(), FERN, {})
+  const board = await boardWith(fixture(), FERN, {}, 1440)
   fireEvent.keyDown(document.body, { key: "n" })
   fireEvent.click(working(board))
   const first = composer(board)?.textContent?.includes("Working here")
@@ -76,7 +76,7 @@ test("a press on another card while words are typed keeps them as a draft on wha
 })
 
 test("Esc in the composer closes it and keeps the words as a draft; the next Esc leaves the mode", async () => {
-  const board = await boardWith(fixture(), WILLOW, {})
+  const board = await boardWith(fixture(), WILLOW, {}, 1440)
   fireEvent.keyDown(document.body, { key: "n" })
   fireEvent.click(blocks(board)[1]!)
   typeIn(board, "Say which review.")
@@ -87,21 +87,21 @@ test("Esc in the composer closes it and keeps the words as a draft; the next Esc
 })
 
 test("a press on the board's ground in the mode opens nothing", async () => {
-  const board = await boardWith(fixture(), WILLOW, {})
+  const board = await boardWith(fixture(), WILLOW, {}, 1440)
   fireEvent.keyDown(document.body, { key: "n" })
   fireEvent.click(ground(board))
   expect([composer(board), on(board)]).toEqual([null, "true"])
 })
 
 test("turning the mode on with a card selected opens the composer on it", async () => {
-  const board = await boardWith(fixture(), FERN, {})
+  const board = await boardWith(fixture(), FERN, {}, 1440)
   fireEvent.click(working(board))
   fireEvent.click(modePress(board))
   expect(composer(board)?.textContent?.includes("Working here")).toBe(true)
 })
 
-test("the bar of comments to send stands at the board's foot, just above the zoom bar, never over the first card's words at the top", async () => {
-  const board = await boardWith(fixture(), WILLOW, { zoom: { x: 12, y: 854, width: 300, height: 34 }, canvas: { x: 24, y: 24, width: 746, height: 600 } })
+test("on a board too narrow for the panel, the bar of comments to send stands at the board's foot, just above the zoom bar, never over the first card's words at the top", async () => {
+  const board = await boardWith(fixture(), WILLOW, { zoom: { x: 12, y: 854, width: 300, height: 34 }, canvas: { x: 24, y: 24, width: 600, height: 600 } }, 700)
   fireEvent.keyDown(document.body, { key: "n" })
   fireEvent.click(blocks(board)[1]!)
   add(board, "Say which review.")

@@ -28,8 +28,7 @@ const panel = (board: Board): HTMLElement | null => board.view.container.querySe
 const bar = (board: Board): HTMLElement | null => board.view.container.querySelector<HTMLElement>("[data-comment-bar]")
 
 const twoWritten = async (wide: number): Promise<Board> => {
-  const board = await boardWith(fixture(), WILLOW, {})
-  board.scroll.wide = wide
+  const board = await boardWith(fixture(), WILLOW, {}, wide)
   fireEvent.keyDown(document.body, { key: "n" })
   fireEvent.click(blocks(board)[1]!)
   add(board, "Say which review.")

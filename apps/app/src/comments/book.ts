@@ -32,6 +32,7 @@ export type Drafting = {
   readonly keepAsDraft: (spot: string, number: number | null) => void
   readonly send: (tendy: TendyId) => void
   readonly sendDraft: (draft: string) => void
+  readonly sendThese: (drafts: readonly string[]) => void
   readonly sendOn: (about: CommentAbout) => void
   readonly retry: (key: string) => void
 }
@@ -187,6 +188,10 @@ export const useDrafting = (call: Call, ids: Ids, data: Data | null, place: Plac
     sendDraft: (id) => {
       const draft = free().find((one) => one.id === id)
       if (draft !== undefined) deliver(draft.tendy, ids.mint(), [draft])
+    },
+    sendThese: (chosen) => {
+      const these = free().filter((draft) => chosen.includes(draft.id))
+      new Set(these.map((draft) => draft.tendy)).forEach((tendy) => deliver(tendy, ids.mint(), these.filter((draft) => draft.tendy === tendy)))
     },
     sendOn: (about) => {
       const typed = [...latest.current.unsent].filter(([, one]) => sameAbout(one.about, about))

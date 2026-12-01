@@ -110,7 +110,12 @@ const pageFlow = (view: View): string => {
 
 const dotOf = (view: View, spot: string) => cardOf(view).querySelector<HTMLElement>(`[data-comment-dot="${spot}"]`)
 
-const listPress = (view: View) => view.container.querySelector<HTMLElement>("[data-comments-list-press]")
+const listOpened = (view: View): HTMLElement => {
+  fireEvent.click(within(view.container.querySelector<HTMLElement>("[data-zoom]")!).getByRole("button", { name: "Comment mode (N)" }))
+  return view.container.querySelector<HTMLElement>("[data-comment-panel]")!
+}
+
+const rowsIn = (list: HTMLElement): readonly HTMLElement[] => within(list).queryAllByRole("button", { name: /^Open comment/ })
 
 const cameraOf = (view: View) => {
   const [x, y, scale] = (view.container.querySelector<HTMLElement>("[data-board-column]")!.style.transform.match(/-?[\d.]+(e-?\d+)?/g) ?? []).map(Number)
@@ -140,29 +145,27 @@ test("a dot is drawn inside the thing it marks at 100 % and zoomed out: the whol
   expect([atFull, zoomedOut, box !== null && !cardOf(shown.view).contains(box), box?.querySelector('[data-thread="th-words"]') !== null]).toEqual([[true, true], [true, true], true, true])
 })
 
-test("one press at the board's foot says how many comments are open; resolved ones leave the count and wait behind their own press in the list", async () => {
+test("in the mode the panel lists the open comments under Sent; resolved ones leave that group and are hidden until Show resolved", async () => {
   const shown = await mounted(withThreads([WHOLE, ON_WORDS, DONE]), {})
-  const said = () => listPress(shown.view)?.getAttribute("aria-label")
-  const first = said()
-  fireEvent.click(listPress(shown.view)!)
-  const list = shown.view.container.querySelector<HTMLElement>("[data-comments-list]")!
-  const rows = within(list).getAllByRole("button", { name: /^Open the comment/ }).length
-  const resolvedPress = within(list).getByRole("button", { name: /^Resolved/ }).textContent
+  const list = listOpened(shown.view)
+  const sent = () => within(list).queryByRole("region", { name: "Sent" })?.querySelectorAll("[data-panel-comment]").length ?? 0
+  const first = [sent(), list.querySelector("[data-resolved-hidden]")?.textContent]
+  fireEvent.click(within(list).getByRole("switch", { name: "Show resolved" }))
+  const resolvedRows = within(list).getByRole("region", { name: "Resolved" }).querySelectorAll("[data-panel-comment]").length
   shown.redrawn(withThreads([{ ...WHOLE, resolved: { by: { kind: "person" }, at: "2026-11-11T11:27:00.000Z" } }, ON_WORDS, DONE]))
-  expect([first, rows, resolvedPress, said()]).toEqual(["Comments on this board: 2 open", 2, "Resolved1", "Comments on this board: 1 open"])
+  expect([first, resolvedRows, sent()]).toEqual([[2, "1 resolved, hidden"], 1, 1])
 })
 
-test("with no comment on the board the list's press is not drawn", async () => {
+test("with no comment on the board the panel says how to leave one", async () => {
   const shown = await mounted(withThreads([]), {})
-  expect(listPress(shown.view)).toBeNull()
+  expect(listOpened(shown.view).textContent).toContain("Press a card, or the words on a page, to leave a comment.")
 })
 
 test("a row of the list brings a dot that was out of view into the open part and opens its thread", async () => {
   const shown = await mounted(withThreads([WHOLE, ON_WORDS]), { canvas: { x: 0, y: 0, width: 600, height: 3000 }, "dot p:nth-of-type(1)": { x: 560, y: 2800, width: 24, height: 24 } })
   const before = cameraOf(shown.view)
-  fireEvent.click(listPress(shown.view)!)
-  const list = shown.view.container.querySelector<HTMLElement>("[data-comments-list]")!
-  const row = within(list).getAllByRole("button", { name: /^Open the comment/ }).find((one) => one.getAttribute("aria-label")!.includes("Words of th-words"))!
+  const list = listOpened(shown.view)
+  const row = rowsIn(list).find((one) => one.textContent!.includes("Words of th-words"))!
   fireEvent.click(row)
   const camera = cameraOf(shown.view)
   const top = camera.y + 2800 * camera.scale
@@ -287,24 +290,21 @@ test("a block's dot stands on the board past its card's right edge: nothing betw
   expect([clipping, dot.className.includes("left-full")]).toEqual([[], true])
 })
 
-test("the list quotes the page as written, wraps every line, and says which card a resolved thread is on", async () => {
+test("the panel quotes the page as written, wraps every line, and names what a resolved comment is on the same way", async () => {
   const shown = await mounted(withThreads([WHOLE, ON_HEAD, DONE]), {})
-  fireEvent.click(listPress(shown.view)!)
-  const list = shown.view.container.querySelector<HTMLElement>("[data-comments-list]")!
-  const head = within(list).getAllByRole("button", { name: /^Open the comment/ }).find((one) => one.getAttribute("aria-label")!.includes("Words of th-head"))!
-  const whole = within(list).getAllByRole("button", { name: /^Open the comment/ }).find((one) => one.getAttribute("aria-label")!.includes("Words of th-whole"))!
-  const wholeLine = whole.querySelector("span")!.textContent!
-  fireEvent.click(within(list).getByRole("button", { name: /^Resolved/ }))
-  const resolved = list.querySelector<HTMLElement>('[data-resolved-thread="th-done"]')!.textContent!
-  expect([head.getAttribute("aria-label")!.includes('"Rounding"'), list.querySelectorAll(".truncate").length, wholeLine.endsWith(", on the page as a whole"), resolved.includes(wholeLine)]).toEqual([true, 0, true, true])
+  const list = listOpened(shown.view)
+  const head = rowsIn(list).find((one) => one.textContent!.includes("Words of th-head"))!
+  const whole = rowsIn(list).find((one) => one.textContent!.includes("Words of th-whole"))!
+  fireEvent.click(within(list).getByRole("switch", { name: "Show resolved" }))
+  const resolved = rowsIn(list).find((one) => one.textContent!.includes("Words of th-done"))!
+  const placeOf = (row: HTMLElement): string => row.querySelector("[data-panel-words]")!.previousElementSibling!.textContent!
+  expect([head.getAttribute("aria-label")!.includes('"Rounding"'), list.querySelectorAll(".truncate").length, placeOf(resolved) === placeOf(whole)]).toEqual([true, 0, true])
 })
 
 test("a row brings its dot in with a thread's width free to its right, and the thread opens there, not over what it is on", async () => {
   const shown = await mounted(withThreads([WHOLE, ON_WORDS]), { canvas: { x: 0, y: 0, width: 960, height: 3000 }, "dot p:nth-of-type(1)": { x: 930, y: 2800, width: 24, height: 24 } })
   sizedThreads(shown)
-  fireEvent.click(listPress(shown.view)!)
-  const list = shown.view.container.querySelector<HTMLElement>("[data-comments-list]")!
-  fireEvent.click(within(list).getAllByRole("button", { name: /^Open the comment/ }).find((one) => one.getAttribute("aria-label")!.includes("Words of th-words"))!)
+  fireEvent.click(rowsIn(listOpened(shown.view)).find((one) => one.textContent!.includes("Words of th-words"))!)
   const camera = cameraOf(shown.view)
   const dot = { x: camera.x + 930 * camera.scale, width: 24 * camera.scale }
   const left = Number.parseFloat(shown.view.container.querySelector<HTMLElement>("[data-dot-thread]")!.parentElement!.style.left)

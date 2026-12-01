@@ -92,7 +92,7 @@ export function CardComments({ tendy, about, name, writing, card, onClose }: { r
     <div data-card-comments="" className="flex min-w-0 flex-col gap-2">
       {shown}
       <ResolvedFold threads={mine.filter((thread) => thread.resolved !== null)} lineOf={onLine} />
-      {holdsSendLine(drafting.book.drafts, tendy, (one) => sameAbout(one, about)) ? <SendLine tendy={tendy} /> : null}
+      {seat === null && holdsSendLine(drafting.book.drafts, tendy, (one) => sameAbout(one, about)) ? <SendLine tendy={tendy} /> : null}
     </div>
   )
 }

@@ -109,8 +109,10 @@ const behindDots = (): readonly string[] =>
   })
 
 const listed = (): HTMLElement => {
-  fireEvent.click(document.querySelector<HTMLElement>("[data-comments-list-press]")!)
-  return document.querySelector<HTMLElement>("[data-comments-list]")!
+  fireEvent.click(within(document.querySelector<HTMLElement>("[data-zoom]")!).getByRole("button", { name: "Comment mode (N)" }))
+  const bar = document.querySelector<HTMLElement>("[data-comment-bar]")
+  if (bar !== null) fireEvent.click(within(bar).getByRole("button", { name: "Comment list" }))
+  return document.querySelector<HTMLElement>("[data-comment-panel]")!
 }
 
 const pageCard = (): HTMLElement => canvas().querySelector<HTMLElement>("[data-commentable]")!.closest<HTMLElement>("[data-card]")!
@@ -145,8 +147,8 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     fireEvent.keyDown(document.activeElement!, { key: "m" })
     keyed("Clear handoff.", "Comment")
     expect(behindDots()).toEqual(["Clear handoff.", "Who asked?", "Credits too?"])
-    fireEvent.click(within(canvas().querySelector("[data-send-line]") as HTMLElement).getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(canvas().querySelector("[data-send-line]")).toBeNull())
+    fireEvent.click(within(canvas().querySelector("[data-canvas-send]") as HTMLElement).getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(canvas().querySelector("[data-canvas-send]")).toBeNull())
     const letters = sent("comments.send") as readonly { readonly letter: { readonly to: string; readonly comments: readonly unknown[] } }[]
     expect(letters.map(({ letter }) => [letter.to, letter.comments.length])).toEqual([[OTTER, 3]])
     await act(async () => client.show(threadsAfter(fixture(), [sentThread("th-sent", null, [
@@ -162,9 +164,11 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-sent", resolved: true }]))
     await act(async () => client.show(threadsAfter(fixture(), [sentThread("th-sent", { by: { kind: "person" }, at: "2026-11-11T11:30:00.000Z" }, [])])))
     const list = listed()
-    fireEvent.click(within(list).getByRole("button", { name: /Resolved/ }))
-    expect(list.querySelector('[data-resolved-thread="th-sent"]')!.textContent).toContain("Resolved by you at 11:30 AM")
-    fireEvent.click(within(list).getByRole("button", { name: "Reopen" }))
+    fireEvent.click(within(list).getByRole("switch", { name: "Show resolved" }))
+    fireEvent.click(within(list).getByRole("button", { name: /^Open comment 1/ }))
+    const opened = document.querySelector<HTMLElement>('[data-thread="th-sent"]')!
+    expect(opened.textContent).toContain("Resolved by you at 11:30 AM")
+    fireEvent.click(within(opened).getByRole("button", { name: "Reopen" }))
     await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-sent", resolved: true }, { thread: "th-sent", resolved: false }]))
     expect(sent("comments.reply")).toEqual([{ thread: "th-sent", body: "Thanks." }])
   })
@@ -182,7 +186,7 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     fireEvent.click(await waitFor(() => willow()))
     await waitFor(() => expect(canvas()?.querySelector("[data-comment-dot]")).not.toBeNull())
     expect(behindDots()).toEqual(["Kept for later."])
-    expect(within(canvas().querySelector("[data-send-line]") as HTMLElement).getByText("1 comment to send")).toBeDefined()
+    expect(canvas().querySelector("[data-canvas-send]")?.textContent).toContain("1 comment to send")
     expect(sent("comments.send")).toEqual([])
   })
 })
@@ -197,7 +201,7 @@ describe("unsent comments are kept on this device through a reload", () => {
     scroll.placeOf = (element) => (element.hasAttribute("data-spot-layer") ? { width: 400, height: 800 } : null)
     return scroll
   }
-  const sendLine = () => canvas().querySelector<HTMLElement>("[data-send-line]")?.textContent ?? null
+  const sendLine = () => canvas().querySelector<HTMLElement>("[data-canvas-send]")?.textContent ?? null
   const pins = () => [...canvas().querySelectorAll<HTMLElement>("[data-spot-pin]")].map((pin) => [pin.textContent, pin.getAttribute("data-spot-pin")])
   const REED = TendyId.spelled("t-reed")
   const thistle = (): HTMLElement => {
@@ -225,13 +229,13 @@ describe("unsent comments are kept on this device through a reload", () => {
   test("a draft on a spot and one on the whole card come back after the page is mounted again, behind the spot's pin with its number, counted in the Send line", async () => {
     const stashes = kept()
     const before = await drafted(stashes)
-    expect(before).toEqual([["Move this up."], [["1", "25% 50%"]], "2 comments to sendSend"])
+    expect(before).toEqual([["Move this up."], [["1", "25% 50%"]], "2 comments to send · to ThistleSend"])
     cleanup()
     mountedWith([], fixture(), stashes, drawn())
     await openReed()
     const back = [behindDots(), pins(), sendLine()]
     fireEvent.click(canvas().querySelector<HTMLElement>("[data-spot-pin]")!)
-    expect([back, readsOf(canvas().querySelector("[data-spot-box] [data-draft]")!)]).toEqual([[["Clear handoff."], [["1", "25% 50%"]], "2 comments to sendSend"], "On Invoice preview: Move this up."])
+    expect([back, readsOf(canvas().querySelector("[data-spot-box] [data-draft]")!)]).toEqual([[["Clear handoff."], [["1", "25% 50%"]], "2 comments to send · to ThistleSend"], "On Invoice preview: Move this up."])
   })
 
   const placedAt = (offsetX: number, words: string) => {
@@ -272,8 +276,8 @@ describe("unsent comments are kept on this device through a reload", () => {
     const again = mountedWith([], before, stashes, drawn())
     await openReed()
     const reloaded = pins()
-    fireEvent.click(within(canvas().querySelector<HTMLElement>("[data-send-line]")!).getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(canvas().querySelector("[data-send-line]")).toBeNull())
+    fireEvent.click(within(canvas().querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(canvas().querySelector("[data-canvas-send]")).toBeNull())
     const made: Thread = { id: ThreadId.spelled("th-made"), tendy: REED, about: { kind: "page", page: PageId.spelled("invoice-preview"), on: { kind: "spot", x: 25, y: 50, words: "", heading: "" } }, body: "Move this up.", at: "2026-11-11T11:31:00.000Z", replies: [], resolved: null }
     cleanup()
     mountedWith([], threadsAfter(fixture(), [resolved, made]), stashes, drawn())
@@ -293,8 +297,8 @@ describe("unsent comments are kept on this device through a reload", () => {
       keyed(words, "Comment")
     })
     const placed = pins()
-    fireEvent.click(within(canvas().querySelector<HTMLElement>("[data-send-line]")!).getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(canvas().querySelector("[data-send-line]")).toBeNull())
+    fireEvent.click(within(canvas().querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(canvas().querySelector("[data-canvas-send]")).toBeNull())
     const letter = (shown.sent("comments.send")[0] as { readonly letter: Letter }).letter
     const made = letter.comments.map((comment, at): Thread => ({ id: ThreadId.spelled(`th-${9 - at}`), tendy: REED, about: comment.about, body: comment.body, at: new Date(Date.parse("2026-11-11T11:31:00.000Z") + at).toISOString(), replies: [], resolved: null }))
     cleanup()
@@ -365,11 +369,11 @@ describe("unsent comments are kept on this device through a reload", () => {
     mountedWith([], { ...gone, drawn: gone.drawn.filter((one) => one.by !== REED), pages: gone.pages.filter((one) => one.tendy !== REED) }, stashes, drawn())
     fireEvent.click(await waitFor(() => thistle()))
     await waitFor(() => expect(document.querySelector("[data-conversation]")).not.toBeNull())
-    const away = [[...listed().querySelectorAll("[data-left-draft]")].map((row) => row.firstChild?.textContent), document.querySelector("[data-send-line]")?.textContent]
+    const away = [[...listed().querySelectorAll("[data-panel-place]")].map((row) => row.textContent), document.querySelector("[data-canvas-send]")?.textContent]
     cleanup()
     mountedWith([], fixture(), stashes, drawn())
     await openReed()
-    expect([away, behindDots(), pins(), sendLine()]).toEqual([[["Not sent, on invoice-preview, no longer drawn", "Not sent, on invoice-preview, no longer drawn"], "2 comments to sendSend"], ["Clear handoff."], [["1", "25% 50%"]], "2 comments to sendSend"])
+    expect([away, behindDots(), pins(), sendLine()]).toEqual([[["On Invoice preview, no longer drawn", "On Invoice preview, no longer drawn"], "2 comments to send · to ThistleSend"], ["Clear handoff."], [["1", "25% 50%"]], "2 comments to send · to ThistleSend"])
   })
 })
 
@@ -436,12 +440,12 @@ describe("a comment on an ask outlives the ask", () => {
       await Promise.resolve()
     })
   }
-  const rowsOf = (list: HTMLElement): readonly string[] => [...list.querySelectorAll("li")].map((row) => row.textContent ?? "")
+  const rowsOf = (list: HTMLElement): readonly string[] => [...list.querySelectorAll("[data-panel-comment]")].map((row) => `${row.querySelector("[data-panel-place]")?.textContent ?? ""}${row.querySelector("[data-panel-words]")?.textContent ?? ""}`)
   const bodiesSent = (client: ReturnType<typeof mountedWith>["client"]) => client.calls.filter((call) => call.name === "comments.send").map((call) => (call.input as { readonly letter: Letter }).letter.comments.map((comment) => comment.body))
-  const sendLineWords = () => document.querySelector<HTMLElement>("[data-send-line]")?.textContent ?? null
+  const sendLineWords = () => document.querySelector<HTMLElement>("[data-canvas-send]")?.textContent ?? null
   const pressSendLine = async () => {
     await act(async () => {
-      fireEvent.click(within(document.querySelector<HTMLElement>("[data-send-line]")!).getByRole("button", { name: "Send" }))
+      fireEvent.click(within(document.querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
       await Promise.resolve()
     })
   }
@@ -481,26 +485,27 @@ describe("a comment on an ask outlives the ask", () => {
     await settled()
     await waitFor(() => expect(bodiesSent(client)).toEqual([["Half a thought on the cap."]]), { timeout: 500 })
     await settled()
-    expect([bodiesSent(client), sendLineWords(), document.querySelector("[data-comments-list-press]") === null]).toEqual([[["Half a thought on the cap."]], null, true])
+    expect([bodiesSent(client), sendLineWords()]).toEqual([[["Half a thought on the cap."]], null])
   })
 
-  test("the same ask leaving twice with words typed on it leaves two unsent rows, each discarded by itself", async () => {
+  test("the same ask leaving twice with words typed on it leaves two unsent rows, each removed by itself", async () => {
     const { client } = mountedWith([], fixture())
     await openLinden()
     await leftTwice(client)
     const list = listed()
-    const both = rowsOf(list).map((row) => row.replace(/^Not sent, on an ask that is no longer kept/, "").replace(/SendDiscard$/, ""))
-    fireEvent.click(within(list.querySelectorAll<HTMLElement>("[data-left-draft]")[0]!).getByRole("button", { name: "Discard" }))
-    expect([both, rowsOf(list).map((row) => row.replace(/^Not sent, on an ask that is no longer kept/, "").replace(/SendDiscard$/, ""))]).toEqual([["First.", "Second."], ["Second."]])
+    const both = rowsOf(list).map((row) => row.replace(/^On an ask that is no longer kept/, ""))
+    fireEvent.click(within(list).getByRole("button", { name: "Remove draft 1" }))
+    expect([both, rowsOf(list).map((row) => row.replace(/^On an ask that is no longer kept/, ""))]).toEqual([["First.", "Second."], ["Second."]])
   })
 
-  test("a left row's Send sends that row and nothing else", async () => {
+  test("a left row with the other held back by its tick is sent alone", async () => {
     const { client } = mountedWith([], fixture())
     await openLinden()
     await leftTwice(client)
     const list = listed()
+    fireEvent.click(within(list).getByRole("checkbox", { name: "Send draft 2" }))
     await act(async () => {
-      fireEvent.click(within(list.querySelectorAll<HTMLElement>("[data-left-draft]")[0]!).getByRole("button", { name: /^Send/ }))
+      fireEvent.click(within(list).getByRole("button", { name: "Send 1" }))
       await Promise.resolve()
     })
     await waitFor(() => expect(bodiesSent(client)).toEqual([["First."]]), { timeout: 500 })
@@ -518,7 +523,7 @@ describe("a comment on an ask outlives the ask", () => {
     await answerPerPlan()
     await waitFor(() => expect(bodiesSent(client)).toEqual([["First."], ["Second."]]), { timeout: 500 })
     await settled()
-    const line = document.querySelector<HTMLElement>("[data-send-line]")!
+    const line = document.querySelector<HTMLElement>("[data-canvas-send]")!
     expect([line.textContent?.includes("Linden's inbox is full."), within(line).queryByRole("button", { name: "Try again" }) !== null]).toEqual([true, true])
   })
 
@@ -541,7 +546,7 @@ describe("a comment on an ask outlives the ask", () => {
     added("Kept.")
     await answerPerPlan()
     await settled()
-    expect([bodiesSent(client), sendLineWords()]).toEqual([[], "1 comment to sendSend"])
+    expect([bodiesSent(client), sendLineWords()]).toEqual([[], "1 comment to send · to LindenSend"])
   })
 
   test("an answer that waits on a link sends no comment and keeps the one on the ask", async () => {
@@ -550,7 +555,7 @@ describe("a comment on an ask outlives the ask", () => {
     added("Kept.")
     await answerPerPlan()
     await settled()
-    expect([bodiesSent(client), sendLineWords()]).toEqual([[], "1 comment to sendSend"])
+    expect([bodiesSent(client), sendLineWords()]).toEqual([[], "1 comment to send · to LindenSend"])
   })
 
   test("answering an ask sends the comment added on it after the answer, in the same press", async () => {
@@ -571,7 +576,7 @@ describe("a comment on an ask outlives the ask", () => {
     await waitFor(() => expect(client.calls.filter((call) => call.name === "comments.send").map((call) => (call.input as { readonly letter: Letter }).letter.comments.map((comment) => comment.body))).toEqual([["Half a thought on the cap."]]), { timeout: 500 })
   })
 
-  test("a comment added on an ask that is withdrawn before it is sent stays in the list, unsent, where it can be sent or discarded", async () => {
+  test("a comment added on an ask that is withdrawn before it is sent stays in the list, unsent, where it can be sent or removed", async () => {
     const { client, sent } = mountedWith([], fixture())
     await openLinden()
     added("Per endpoint reads better.")
@@ -579,8 +584,8 @@ describe("a comment on an ask outlives the ask", () => {
     expect(board().querySelector(`[data-ask="${ASK.id}"]`)).toBeNull()
     const list = listed()
     const rows = rowsOf(list)
-    fireEvent.click(within(list).getByRole("button", { name: "Discard" }))
-    expect([rows, document.querySelector("[data-left-draft]") === null, document.querySelector("[data-send-line]") === null, sent("comments.send")]).toEqual([["Not sent, on an ask that is no longer keptPer endpoint reads better.SendDiscard"], true, true, []])
+    fireEvent.click(within(list).getByRole("button", { name: "Remove draft 1" }))
+    expect([rows, rowsOf(list), sent("comments.send")]).toEqual([["On an ask that is no longer keptPer endpoint reads better."], [], []])
   })
 
   test("a comment added on an ask answered elsewhere names the ask as answered, and its Send sends it", async () => {
@@ -589,8 +594,8 @@ describe("a comment on an ask outlives the ask", () => {
     added("Per endpoint reads better.")
     await act(async () => client.show(answeredData(fixture())))
     const list = listed()
-    expect(rowsOf(list)).toEqual([`Not sent, on the ask "${QUESTION}", answeredPer endpoint reads better.SendDiscard`])
-    fireEvent.click(within(list).getByRole("button", { name: "Send" }))
+    expect(rowsOf(list)).toEqual([`On the ask "${QUESTION}", answeredPer endpoint reads better.`])
+    fireEvent.click(within(list).getByRole("button", { name: "Send 1" }))
     await waitFor(() => expect(sent("comments.send").length).toBe(1), { timeout: 500 })
   })
 
@@ -598,7 +603,7 @@ describe("a comment on an ask outlives the ask", () => {
     const thread: Thread = { id: ThreadId.spelled("th-ask"), tendy: LINDEN, about: { kind: "ask", ask: ASK.id }, body: "Why per plan?", at: "2026-11-11T11:28:00.000Z", replies: [], resolved: null }
     mountedWith([], threadsAfter(answeredData(fixture()), [thread]))
     fireEvent.click(await waitFor(() => within(document.body).getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: /Linden/ })).find((one) => one !== null)!))
-    await waitFor(() => expect(document.querySelector("[data-comments-list-press]")).not.toBeNull(), { timeout: 500 })
-    expect(rowsOf(listed())).toEqual([expect.stringContaining(`on the ask "${QUESTION}", answeredWhy per plan?`)])
+    await waitFor(() => expect(document.querySelector("[data-zoom]")).not.toBeNull(), { timeout: 500 })
+    expect(rowsOf(listed())).toEqual([`On the ask "${QUESTION}", answeredWhy per plan?`])
   })
 })

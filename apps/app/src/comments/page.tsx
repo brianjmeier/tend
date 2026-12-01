@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { useOffered } from "../kit/offered"
 import { onWords, type At, type On, type PageBody, type PageId, type TendyId, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
@@ -13,6 +13,7 @@ import { useCanvasSeat, useSelection } from "../descriptions/selection"
 import { blocksOf, headOf, placeOn, quoteOf, type PageBlock } from "./blocks"
 import type { Draft } from "./book"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
+import { ResolvedShownContext } from "./panel"
 import { focusKept, useCommenting } from "./context"
 import { MarksContext, pinName, spotKeyOf, type Marks, type SpotOn } from "./spots"
 import { Dotted, THREAD_ROOM_PX, useCommented } from "./dots"
@@ -223,11 +224,12 @@ export function CommentablePage({
   const blocks = useMemo(() => (body.kind === "markdown" ? blocksOf(body.markdown) : []), [body])
   const head = headOf(blocks)
   const heads = head !== null && head.words.trim() === name ? head : null
+  const resolvedShown = useContext(ResolvedShownContext)
   const mine = threads.filter((thread) => comments && thread.tendy === tendy && thread.about.kind === "page" && thread.about.page === page)
   const drawnAt = naming(tendy).drawnAt(page)
   const olderThan = (at: At): boolean => drawnAt !== null && Date.parse(at) < Date.parse(drawnAt)
   const open = placed(
-    mine.filter((thread) => thread.resolved === null),
+    mine.filter((thread) => thread.resolved === null || resolvedShown),
     threadOn,
     blocks,
   ).map((one) => (threadOn(one.item).kind === "spot" && olderThan(one.item.at) ? { ...one, changed: DRAWING_CHANGED } : one))
@@ -394,7 +396,7 @@ export function CommentablePage({
 
   const lead = floats ? null : (
     <>
-      {comments && holdsSendLine(drafting.book.drafts, tendy, (one) => one.kind === "page" && one.page === page) ? <SendLine tendy={tendy} /> : null}
+      {comments && seat === null && holdsSendLine(drafting.book.drafts, tendy, (one) => one.kind === "page" && one.page === page) ? <SendLine tendy={tendy} /> : null}
       <ResolvedFold threads={mine.filter((thread) => thread.resolved !== null)} lineOf={onLine} />
     </>
   )

@@ -114,6 +114,34 @@ export const holdsSendLine = (drafts: readonly Draft[], tendy: TendyId, holds: (
   return last !== undefined && holds(last.about)
 }
 
+export function SendTrouble({ tendy }: { readonly tendy: TendyId }) {
+  const { drafting, waiting: calls } = useCommenting()
+  const mine = drafting.book.drafts.filter((draft) => draft.tendy === tendy)
+  const sends = [...drafting.book.sends].filter(([, one]) => one.tendy === tendy)
+  const held = heldIn(drafting.book)
+  const free = mine.filter((draft) => !held.has(draft.id)).length
+  const refusedAt = sends.find(([, one]) => one.kind === "refused")
+  const waitsAt = sends.find(([, one]) => one.kind === "waits")
+  const earlier = sendsAbout(calls, tendy).find((call) => call.refused === null)
+  const blocked = earlier !== undefined && sends.length === 0 && mine.length > 0
+  if (refusedAt === undefined && waitsAt === undefined && !blocked) return null
+  return (
+    <div data-send-trouble="" className="pointer-events-auto flex flex-none flex-wrap items-center gap-2 rounded-press border border-line bg-paper py-1 pr-1 pl-3 text-meta shadow-card">
+      {blocked ? <Waits words={`Earlier comments wait for the link to ${earlier.machine}.`} /> : null}
+      {waitsAt === undefined ? null : <Waits words={free === 0 ? `${waitWords(mine.length)} for the link to ${waitsAt[1].kind === "waits" ? waitsAt[1].machine : ""}.` : `Earlier comments wait for the link to ${waitsAt[1].kind === "waits" ? waitsAt[1].machine : ""}.`} />}
+      {refusedAt === undefined ? null : (
+        <>
+          <span role="alert" className="min-w-0 flex-1 text-red">
+            {refusedAt[1].kind === "refused" ? refusedAt[1].why : ""}
+          </span>
+          <Press kind="quiet" icon="retry" onClick={() => drafting.retry(refusedAt[0])}>
+            Try again
+          </Press>
+        </>
+      )}
+    </div>
+  )
+}
 export function SendLine({ tendy }: { readonly tendy: TendyId }) {
   const { drafting, waiting: calls } = useCommenting()
   const mine = drafting.book.drafts.filter((draft) => draft.tendy === tendy)

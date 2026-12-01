@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import { CARDS, HoldsContext, type Holds } from "../../canvas-holds"
 import { cardsOn, OutlinedContext } from "../../outlined"
 
@@ -25,10 +26,10 @@ import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
 import { CanvasSeatContext, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
-import { SendLine } from "../../../comments/composer"
+import { BAR_TALL_PX, CommentBar, CommentPanel, PANEL_FLOAT_PX, PANEL_WIDE_PX, panelReserveOf, ResolvedShownContext, useHeldBack, type Layout } from "../../../comments/panel"
 import { standsIn } from "../../../comments/book"
 import { useCommenting } from "../../../comments/context"
-import { BoardCommentsContext, CommentsList, COMMENTS_SEEN_KEY, useBoardComments } from "../../../comments/dots"
+import { BoardCommentsContext, COMMENTS_SEEN_KEY, useBoardComments } from "../../../comments/dots"
 import { freeBeside, MARGIN_PX, placeBeside, placeClear } from "../../../comments/pins"
 import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, ringAround, slidClear, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer, liftForBar } from "./seen"
 import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Side, type Point, type ZoomStep, type ZoomWay } from "./camera"
@@ -114,6 +115,15 @@ const PLACED: Readonly<Record<Edge, (open: Box, pane: Size) => CSSProperties>> =
   right: (open, pane) => ({ right: pane.width - open.x - open.width + EDGE_PX, top: open.y + open.height / 2, transform: "translateY(-50%)" }),
   down: (open, pane) => ({ left: open.x + open.width / 2, bottom: pane.height - open.y - open.height + EDGE_PX, transform: "translateX(-50%)" }),
   left: (open) => ({ left: open.x + EDGE_PX, top: open.y + open.height / 2, transform: "translateY(-50%)" }),
+}
+
+const panelLayoutOf = (docked: boolean, listed: boolean, phone: boolean, barred: boolean, free: Box, pane: Size): Layout | null => {
+  const right = pane.width - free.x - free.width + EDGE_PX
+  if (docked) return { kind: "side", style: { right, top: free.y + EDGE_PX, width: PANEL_WIDE_PX, height: Math.max(0, free.height - 2 * EDGE_PX) } }
+  if (!listed) return null
+  if (phone) return { kind: "sheet", style: {} }
+  const bottom = pane.height - free.y - free.height + 2 * EDGE_PX + BAR_TALL_PX
+  return barred ? { kind: "float", style: { right, bottom, width: PANEL_FLOAT_PX, maxWidth: free.width - 2 * EDGE_PX, maxHeight: Math.max(0, free.height - 3 * EDGE_PX - BAR_TALL_PX) } } : null
 }
 
 const nameOn = (board: Board | null, region: string, nameOf: DrawingNamer): string | null => {
@@ -225,7 +235,7 @@ function CommentMode({ on, onTurn }: { readonly on: boolean; readonly onTurn: (o
   )
 }
 
-function Zoom({ camera, onCamera, pane, extent, mode, comments }: { readonly camera: Camera; readonly onCamera: (camera: Camera) => void; readonly pane: Size; readonly extent: Size; readonly mode: ReactNode; readonly comments: ReactNode }) {
+function Zoom({ camera, onCamera, pane, extent, mode }: { readonly camera: Camera; readonly onCamera: (camera: Camera) => void; readonly pane: Size; readonly extent: Size; readonly mode: ReactNode }) {
   return (
     <div data-zoom="" className="absolute bottom-3 left-3 z-[1] flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
       <ZoomPress way="out" camera={camera} onCamera={onCamera} pane={pane} />
@@ -242,7 +252,6 @@ function Zoom({ camera, onCamera, pane, extent, mode, comments }: { readonly cam
         </button>
       </Tip>
       {mode}
-      {comments}
     </div>
   )
 }
@@ -418,7 +427,9 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   useSeenAfter(looked, see)
   const seen = openPartOf(pane, measured.covered)
   const free = clearOf(seen, measured.foot, [])
-  const open = clearOf(free, measured.head, [])
+  const reserve = commenting && !onPhone(pane) && !covers(pane) ? panelReserveOf(free.width) : 0
+  const headed = clearOf(free, measured.head, [])
+  const open = { ...headed, width: Math.max(0, headed.width - reserve) }
   now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.cards.map((card) => card.box) }
   const goTo = (region: string, from: Camera): void => {
     const card = measured.cards.find((one) => one.region === region)
@@ -463,6 +474,9 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const commentsSeen = useMemo(() => stashes(COMMENTS_SEEN_KEY), [stashes])
   const comments = useBoardComments(commentsSeen)
   const [asked, setAsked] = useState<HTMLElement | null>(null)
+  const [listed, setListed] = useState(false)
+  const heldBack = useHeldBack()
+  const [showResolved, setShowResolved] = useState(false)
   const [, setStripTall] = useState(0)
   const phone = onPhone(pane)
   useLayoutEffect(() => {
@@ -569,8 +583,11 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   }
   const { drafting, threads } = useCommenting()
   const mine = [tendy, ...helpersOf(live.data, tendy)]
-  const left = { drafts: drafting.book.drafts.filter((draft) => mine.includes(draft.tendy) && !standsIn(live.data, draft)), threads: threads.filter((thread) => mine.includes(thread.tendy) && !standsIn(live.data, thread)) }
-  const sending = [...new Set([...drafting.book.drafts.map((draft) => draft.tendy), ...[...drafting.book.sends.values()].map((one) => one.tendy)])]
+  const boardDrafts = drafting.book.drafts.filter((draft) => mine.includes(draft.tendy))
+  const boardThreads = threads.filter((thread) => mine.includes(thread.tendy))
+  const docked = reserve > 0
+  const barred = !covering && !docked && (commenting || boardDrafts.length > 0)
+  const panelLayout = panelLayoutOf(docked, listed, phone, barred, free, pane)
   const dots = DOT_PX * camera.scale
   const column = columnOf(pane, talk(pane))
   return (
@@ -600,21 +617,21 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
           <OutlinedContext.Provider value={outlined}>
             <CanvasSeatContext.Provider value={seat}>
               <BoardCommentsContext.Provider value={comments.board}>
-                <Bare held={held} />
+                <ResolvedShownContext.Provider value={showResolved}>
+                  <Bare held={held} />
+                </ResolvedShownContext.Provider>
               </BoardCommentsContext.Provider>
             </CanvasSeatContext.Provider>
           </OutlinedContext.Provider>
         </HoldsContext.Provider>
       </div>
       <div ref={setLayer} data-canvas-layer="" className="pointer-events-none absolute inset-0 z-[1]" />
-      {covering || (sending.length === 0 && !phone) ? null : (
+      {covering || (!barred && !phone) ? null : (
         <div ref={setStrip} data-canvas-send="" className="absolute z-[1] flex flex-col gap-1" style={{ left: free.x + EDGE_PX, bottom: pane.height - free.y - free.height + EDGE_PX, width: Math.max(0, free.width - 2 * EDGE_PX) }}>
-          {sending.map((one) => (
-            <SendLine key={one} tendy={one} />
-          ))}
+          {barred ? <CommentBar tendy={tendy} drafts={boardDrafts} held={heldBack} onList={() => setListed(!listed)} /> : null}
         </div>
       )}
-      <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} mode={offered.commentPages ? <CommentMode on={commenting} onTurn={comment} /> : null} comments={<CommentsList entries={comments.entries} left={left} sheet={phone ? sheet : null} />} />
+      <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} mode={offered.commentPages ? <CommentMode on={commenting} onTurn={comment} /> : null} />
       <Compass
         changed={covering ? [] : compassOf(changed, camera, pane, measured.covered, open)}
         asked={covering ? [] : compassOf(measured.asks, camera, pane, measured.covered, open)}
@@ -625,7 +642,9 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
         onGo={(box) => moveTo(broughtIn(box, camera, open))}
       />
       <CardsContext.Provider value={covering ? null : beside}>{over(pane)}</CardsContext.Provider>
+      {panelLayout === null || panelLayout.kind === "sheet" ? null : <CommentPanel layout={panelLayout} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} onOpen={(opened) => { setListed(false); opened() }} onClose={() => (docked ? comment(false) : setListed(false))} />}
       <div ref={setSheet} data-canvas-sheet="" className="pointer-events-none absolute inset-0 z-[3]" />
+      {panelLayout !== null && panelLayout.kind === "sheet" && sheet !== null ? createPortal(<CommentPanel layout={panelLayout} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} onOpen={(opened) => { setListed(false); opened() }} onClose={() => setListed(false)} />, sheet) : null}
     </div>
   )
 }

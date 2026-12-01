@@ -616,14 +616,14 @@ test("on the phone the line asking for a spot is one row at the foot of the open
   expect([asking?.closest("[data-canvas-send]") !== null, asking?.closest("[data-card-bar]") === null, cameraOn(shown).y - before]).toEqual([true, true, -60])
 })
 
-test("on the phone the Send line stands at the foot of the open part, and what was in view stays where it was", async () => {
+test("on the phone the bar of comments to send stands at the foot of the open part, and what was in view stays where it was", async () => {
   const shown = await onThePhone(withThreads([]))
   fireEvent.click(shown.card)
   fireEvent.keyDown(shown.card, { key: "m" })
   const before = cameraOn(shown).y
   typed(shown.view.container, "Shorter, please.")
   act(() => shown.scroll.resize())
-  expect([shown.view.container.querySelector("[data-canvas-send] [data-send-line]") !== null, cameraOn(shown).y - before]).toEqual([true, 0])
+  expect([shown.view.container.querySelector("[data-canvas-send] [data-comment-bar]") !== null, cameraOn(shown).y - before]).toEqual([true, 0])
 })
 
 const bubbleOn = (shown: Mounted) => shown.view.container.querySelector<HTMLElement>("[data-bubble]")!

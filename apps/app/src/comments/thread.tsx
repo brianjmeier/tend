@@ -118,26 +118,38 @@ export function ThreadShown({ thread, named, changed }: { readonly thread: Threa
       {thread.replies.map((one, index) => (
         <Said key={index} who={commenting.whoOf(one.from)} at={one.at} body={one.body} />
       ))}
-      <textarea
-        aria-label="Reply"
-        rows={1}
-        value={reply}
-        className="w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink"
-        onChange={(event) => typed(event.target.value)}
-        onKeyDown={(event) => {
-          if (!isCommit(event)) return
-          event.preventDefault()
-          sendReply()
-        }}
-      />
-      <div className="flex flex-wrap items-center gap-1">
-        <Going going={replying.going} icon="send" onClick={sendReply}>
-          Reply
-        </Going>
-        <Going going={resolving.going} icon="check" onClick={() => resolving.run({ kind: "resolve", resolved: true })}>
-          Resolve
-        </Going>
-      </div>
+      {thread.resolved === null ? (
+        <>
+          <textarea
+            aria-label="Reply"
+            rows={1}
+            value={reply}
+            className="w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink"
+            onChange={(event) => typed(event.target.value)}
+            onKeyDown={(event) => {
+              if (!isCommit(event)) return
+              event.preventDefault()
+              sendReply()
+            }}
+          />
+          <div className="flex flex-wrap items-center gap-1">
+            <Going going={replying.going} icon="send" onClick={sendReply}>
+              Reply
+            </Going>
+            <Going going={resolving.going} icon="check" onClick={() => resolving.run({ kind: "resolve", resolved: true })}>
+              Resolve
+            </Going>
+          </div>
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-meta text-muted">{`Resolved by ${commenting.whoOf(thread.resolved.by)} at ${timeOf(commenting, thread.resolved.at)}`}</span>
+          <span className="flex-1" />
+          <Going going={resolving.going} icon="undo" onClick={() => resolving.run({ kind: "resolve", resolved: false })}>
+            Reopen
+          </Going>
+        </div>
+      )}
       <ThreadWaits thread={thread} />
       <Refused tried={replying} />
       <Refused tried={resolving} />

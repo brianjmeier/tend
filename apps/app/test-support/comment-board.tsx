@@ -27,10 +27,10 @@ const SIZES: Readonly<Record<string, { readonly width: number; readonly height: 
 
 const whoOf = (data: Data) => (hand: { readonly kind: string; readonly tendy?: TendyId }) => data.tendies.find((one) => one.id === hand.tendy)?.name ?? hand.kind
 
-export const boardWith = async (first: Data, here: TendyId, boxes: Readonly<Record<string, Box>>) => {
+export const boardWith = async (first: Data, here: TendyId, boxes: Readonly<Record<string, Box>>, wide: number) => {
   const client = fakeClient({ live: [], reachable: true, stream: [], script: { "comments.send": () => answered({ sent: 1 }), "boards.page": answersBodies(fixtureBodies()) } })
   const scroll = fakeScroll()
-  scroll.wide = 1440
+  scroll.wide = wide
   scroll.tall = 900
   scroll.extent = { width: 760, height: 1400 }
   scroll.boxOf = (element) => boxes[element.getAttribute("data-card") ?? ["drawing", "bubble", "zoom", "canvas-send"].find((mark) => element.hasAttribute(`data-${mark}`)) ?? ""] ?? NOTHING
