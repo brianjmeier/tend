@@ -254,7 +254,7 @@ describe("a folder is browsed, on the machine it is on", () => {
     expect([boxHeightPx(search, PHONE_LIGHT) >= 40, boxHeightPx(option, PHONE_LIGHT) >= 40]).toEqual([true, true])
   })
 
-  test("paths in the folder field and folder picker break after slashes rather than mid-word", async () => {
+  test("the folder field's path breaks after slashes rather than mid-word, and the picker's heading keeps its path one whole text that wraps only where it does not fit", async () => {
     const shown = page({ mac: TREE }, [{ ...OWN, value: `${ME}/code/tend-code` }], [], [])
     await opened(shown.client, "machine")
     const shownPath = (await rowOf(OWN.id)).querySelector("[data-folder-shown]")!
@@ -266,6 +266,6 @@ describe("a folder is browsed, on the machine it is on", () => {
     const heading = within(dialog).getByText(`${ME}/code/tend-code`)
     const headingStyle = computedStyleOf(heading, DESKTOP_LIGHT)
     expect([headingStyle.get("word-break") === "break-all", headingStyle.get("overflow-wrap")]).toEqual([false, "break-word"])
-    expect(breakSegmentsOf(heading)).toEqual(["/Users/", "you/", "code/", "tend-", "code"])
+    expect(breakSegmentsOf(heading)).toEqual([`${ME}/code/tend-code`])
   })
 })
