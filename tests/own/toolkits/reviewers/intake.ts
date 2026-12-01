@@ -62,4 +62,36 @@ export type Intake =
   | { readonly kind: "failing"; readonly checks: readonly string[] }
   | { readonly kind: "review"; readonly round: number; readonly asks: readonly string[] }
 
-export const intakeOf = (_one: Facts, _taken: readonly string[]): Intake => ({ kind: "out" })
+const OUT: Intake = { kind: "out" }
+
+const REASK = /\bre-?review\b|\banother round\b|\breview again\b/i
+
+const VERDICTS = ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]
+
+const loginKey = (login: string): string => login.toLowerCase().replace(/\[bot\]$/, "")
+
+const same = (one: string, other: string): boolean => loginKey(one) === loginKey(other)
+
+export const isBot = (author: Author): boolean => author.bot || author.login.toLowerCase().endsWith("[bot]")
+
+const mentions = (body: string, login: string): boolean => body.toLowerCase().split(/[^a-z0-9@_[\]-]+/).includes(`@${loginKey(login)}`)
+
+const asksOf = (one: Facts, owner: string, taken: readonly string[]): readonly string[] =>
+  one.comments.filter((comment) => same(comment.by.login, one.author.login) && mentions(comment.body, owner) && REASK.test(comment.body) && !taken.includes(comment.id)).map((comment) => comment.id)
+
+const isOurs = (one: Facts, owner: string): boolean => one.state === "open" && !one.draft && !isBot(one.author) && !same(one.author.login, owner) && !one.labels.some((label) => label.toLowerCase() === "adr")
+
+export const intakeOf = (one: Facts, taken: readonly string[]): Intake => {
+  const owner = one.tend
+  if (owner === null || !isOurs(one, owner)) return OUT
+  const reviews = one.reviews.filter((review) => same(review.by.login, owner) && review.state !== "PENDING")
+  const round = reviews.filter((review) => review.head === one.head).length
+  const standing = reviews.filter((review) => VERDICTS.includes(review.state)).at(-1)?.state === "CHANGES_REQUESTED"
+  const asks = asksOf(one, owner, taken)
+  const asked = asks.length > 0 || one.requestedReviewers.some((login) => same(login, owner))
+  if (!asked && (round > 0 || (one.decision !== "REVIEW_REQUIRED" && !standing))) return OUT
+  if (one.mergeable === "CONFLICTING") return { kind: "conflicts", base: one.baseRef }
+  if (one.mergeable !== "MERGEABLE") return { kind: "unknown" }
+  if (one.ci === "red") return { kind: "failing", checks: one.failedChecks }
+  return { kind: "review", round, asks }
+}
