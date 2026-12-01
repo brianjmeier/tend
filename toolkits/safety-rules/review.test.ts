@@ -839,7 +839,7 @@ describe("a line the person typed holds its place in the person's half, whatever
       ["Never push today.", "Nobody merges.", ...picks.map((pick) => pick.line), ...answers.map((answer) => answer.line)].filter((line) => !shownLines.includes(line)),
       unanchored(words, chain),
       words.includes(shownTyped("Never push today.")) && !words.includes(`${shownTyped("Never push today.")}\n\nThe words that line answered`),
-      words.includes("The question as they saw it, 29,017 characters, its head and tail:"),
+      words.includes("The question as they saw it:\n````\nQ0 ‹29,000 backticks› shall I push?\n````"),
       bytes(words) <= INLINE_BYTES,
     ]).toEqual([[], [], true, true, true])
   })
