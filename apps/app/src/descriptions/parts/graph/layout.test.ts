@@ -59,6 +59,46 @@ const overlap = (one: Box, other: Box): boolean => one.x < other.x + other.width
 
 const onBorder = (point: Point, box: Box): boolean => point.x >= box.x - 1 && point.x <= box.x + box.width + 1 && point.y >= box.y - 1 && point.y <= box.y + box.height + 1 && !inside(point, box, 1)
 
+const WORK: ToLay = {
+  direction: "across",
+  nodes: [
+    ["cut", "Alder"],
+    ["tests", "Alder"],
+    ["review", "Alder"],
+    ["draft", "Alder"],
+    ["page", "Birch"],
+    ["colours", "Birch"],
+    ["demo", "Birch"],
+    ["relay", "Cedar"],
+    ["phone", "Cedar"],
+    ["notes", "Dogwood"],
+  ].map(([id, lane]) => ({ id: id!, ...BOX, lane: lane! })),
+  edges: [
+    ["cut", "tests", 0],
+    ["tests", "review", 0],
+    ["review", "tests", 96],
+    ["review", "draft", 60],
+    ["page", "colours", 0],
+    ["colours", "demo", 0],
+    ["relay", "phone", 0],
+    ["cut", "page", 50],
+    ["draft", "notes", 0],
+    ["cut", "notes", 0],
+  ].map(([from, to, width]) => ({ from: from as string, to: to as string, label: width === 0 ? NO_LABEL : { width: width as number, height: 18 } })),
+  lanes: ["Alder", "Birch", "Cedar", "Dogwood"].map((name) => ({ name, width: 60, height: 18 })),
+}
+
+const bandsOver = (laid: Laid): readonly string[] => laid.bands.flatMap((band, index) => laid.bands.slice(index + 1).filter((other) => overlap(band, other)).map((other) => `${band.name} over ${other.name}`))
+
+const parallel = (laid: Laid): readonly string[] =>
+  laid.edges.flatMap((edge, index) =>
+    laid.edges.slice(index + 1).flatMap((other, at) => {
+      const runs = (one: Laid["edges"][number]) => one.points.slice(1).map((point, step) => [one.points[step]!, point] as const)
+      const shared = runs(edge).some(([a, b]) => runs(other).some(([c, d]) => Math.abs(a.x - c.x) + Math.abs(a.y - c.y) + Math.abs(b.x - d.x) + Math.abs(b.y - d.y) < 1 || Math.abs(a.x - d.x) + Math.abs(a.y - d.y) + Math.abs(b.x - c.x) + Math.abs(b.y - c.y) < 1))
+      return shared ? [`edges ${index} and ${index + 1 + at} share a stretch`] : []
+    }),
+  )
+
 describe("the Graph's layout", () => {
   test("across, what comes before stands to the left; down, it stands above; every box keeps the size it was measured at", () => {
     const across = laidOut(plain(["a", "b", "c"], [["a", "b"], ["b", "c"]], "across"))
@@ -95,6 +135,20 @@ describe("the Graph's layout", () => {
     expect(laid.bands.every((band) => band.y === 0 && band.height === laid.height)).toBe(true)
     expect(laid.bands.flatMap((band, index) => laid.bands.slice(index + 1).filter((other) => overlap(band, other)).map((other) => `${band.name} over ${other.name}`))).toEqual([])
     expect(laid.nodes.every((node) => laid.bands.every((band) => node.y >= band.label.y + 18))).toBe(true)
+  })
+
+  test("a lane whose only box stands where an earlier lane has none still gets a band of its own, across and down, and no edge runs through a box or shares a stretch with another", () => {
+    const across = laidOut(WORK)
+    const down = laidOut({ ...WORK, direction: "down" })
+    expect([bandsOver(across), bandsOver(down), through(across), through(down), parallel(across), parallel(down)]).toEqual([[], [], [], [], [], []])
+    expect([across, down].map((laid) => WORK.nodes.filter((node) => !overlap(at(laid, node.id), laid.bands.find((band) => band.name === node.lane)!)).map((node) => node.id))).toEqual([[], []])
+  })
+
+  test("with lanes, every edge leaves the border of its box and arrives on the border of the other, and words stand clear of every box", () => {
+    const laid = laidOut(WORK)
+    expect(WORK.edges.filter((edge, index) => !onBorder(laid.edges[index]!.points[0]!, at(laid, edge.from)) || !onBorder(laid.edges[index]!.points.at(-1)!, at(laid, edge.to))).map((edge) => `${edge.from} to ${edge.to}`)).toEqual([])
+    const words = WORK.edges.flatMap((edge, index) => (laid.edges[index]!.label === null ? [] : [{ x: laid.edges[index]!.label!.x - edge.label.width / 2, y: laid.edges[index]!.label!.y - 9, width: edge.label.width, height: 18 }]))
+    expect(words.flatMap((box) => laid.nodes.filter((node) => overlap(node, box)).map((node) => node.id))).toEqual([])
   })
 
   test("no edge runs through a box, across or down, with lanes, a cycle and edges between lanes", () => {
