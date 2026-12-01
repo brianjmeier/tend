@@ -80,7 +80,7 @@ const until = (target, done, ms) =>
 
 const CHANGE_MS = 4_000
 
-const PAGE = { width: 300, height: 250, grown: 200, most: { width: 720 }, unmeasured: "720x160" }
+const PAGE = { width: 300, height: 250, grown: 200, wide: 720, unmeasured: "720x160" }
 const DRAWING = `<svg width="${PAGE.width}" height="${PAGE.height}" style="display: block"></svg>`
 const APP_WORDS = `<body style="margin: 0">${DRAWING}<a id="go" href="${NET}/words-app-link">Read more</a></body>`
 const SELECTED_WEB = "https://example.invalid/words-selected-web"
@@ -88,7 +88,7 @@ const SELECTED_LINKS = [["web", SELECTED_WEB], ["tauri", "tauri://localhost/seal
 const APP_LINKS = `<body style="margin: 0">${SELECTED_LINKS.map(([id, href]) => `<a id="${id}" href="${href}" style="display: block; height: 20px">${id}</a>`).join("")}</body>`
 const SPOT_WEB = "https://example.invalid/words-spot-web"
 const APP_SPOT = `<body style="margin: 0"><a id="web" href="${SPOT_WEB}" style="display: block; width: 700px; height: 100px">web</a></body>`
-const APP_WIDE = `<body style="margin: 0"><div style="width: ${PAGE.most.width}px; height: 100px"></div></body>`
+const APP_WIDE = `<body style="margin: 0"><div style="width: ${PAGE.wide}px; height: 100px"></div></body>`
 const HUGE = { width: 2000, height: 40000 }
 const APP_HUGE = `<body style="margin: 0"><div style="width: ${HUGE.width}px; height: ${HUGE.height}px"></div><p id="last" style="margin: 0; height: 20px">The last line</p></body>`
 const APP_FOLLOWS = `<body><div style="height: 100vh"></div></body>`
@@ -193,7 +193,7 @@ const appFramed = async () => {
   const cardStyle = getComputedStyle(wideDrawn.card)
   const room = edge.right - parseFloat(cardStyle.borderRightWidth) - parseFloat(cardStyle.paddingRight)
   const shown = wide.getBoundingClientRect()
-  appRow("words-app-wide", `a page exactly ${PAGE.most.width} px wide, in its card, is drawn whole: its frame is ${PAGE.most.width} px wide and its right edge is inside the card`, drawnWide === `${PAGE.most.width}x100` && Math.round(shown.width) === PAGE.most.width && shown.right <= room + 0.5, `the frame is styled ${drawnWide} and drawn ${Math.round(shown.width)} px wide, its right edge at ${Math.round(shown.right)} where the card's room ends at ${Math.round(room)}`)
+  appRow("words-app-wide", `a page exactly ${PAGE.wide} px wide, in its card, is drawn whole: its frame is ${PAGE.wide} px wide and its right edge is inside the card`, drawnWide === `${PAGE.wide}x100` && Math.round(shown.width) === PAGE.wide && shown.right <= room + 0.5, `the frame is styled ${drawnWide} and drawn ${Math.round(shown.width)} px wide, its right edge at ${Math.round(shown.right)} where the card's room ends at ${Math.round(room)}`)
   wideDrawn.remove()
   const hugeDrawn = await tendFraming.drawPage({ kind: "html", html: APP_HUGE }, "words-app-huge")
   const huge = hugeDrawn.frame
@@ -207,8 +207,10 @@ const appFramed = async () => {
   const last = huge.contentDocument?.getElementById("last")?.getBoundingClientRect()
   const drawnTall = huge.getBoundingClientRect().height
   const holder = huge.closest("[data-page-room]")
-  const scrolls = holder !== null && holder.clientWidth <= PAGE.most.width && holder.scrollWidth >= HUGE.width
-  appRow("words-app-huge", `a page ${HUGE.width} by ${HUGE.height + 20} px is drawn ${HUGE.width} wide in a holder at most ${PAGE.most.width} wide that scrolls sideways, to the ceiling of ${CEILING} px with a press for the rest, and once pressed to its last line`, ceiled === `${HUGE.width}x${CEILING}` && scrolls && hugeRest !== null && whole === hugeBox && Math.round(drawnTall) === HUGE.height + 20 && last !== undefined && last.bottom <= drawnTall && restOf(hugeDrawn.card) === null, `the frame is styled ${ceiled} first${hugeRest === null ? " with no press for the rest" : ""}, then ${whole} and drawn ${Math.round(drawnTall)} px tall; its last line ends at ${last === undefined ? "nowhere" : Math.round(last.bottom)}; ${holder === null ? "no holder holds it" : `its holder is ${holder.clientWidth} wide and scrolls ${holder.scrollWidth}`}`)
+  const given = holder?.parentElement ?? null
+  const hugeRoom = given === null ? 0 : given.clientWidth - parseFloat(getComputedStyle(given).paddingLeft) - parseFloat(getComputedStyle(given).paddingRight)
+  const scrolls = holder !== null && Math.abs(holder.clientWidth - hugeRoom) <= 1 && holder.clientWidth < HUGE.width && holder.scrollWidth >= HUGE.width
+  appRow("words-app-huge", `a page ${HUGE.width} by ${HUGE.height + 20} px is drawn ${HUGE.width} wide in a holder as wide as the room its card gives, which scrolls sideways, to the ceiling of ${CEILING} px with a press for the rest, and once pressed to its last line`, ceiled === `${HUGE.width}x${CEILING}` && scrolls && hugeRest !== null && whole === hugeBox && Math.round(drawnTall) === HUGE.height + 20 && last !== undefined && last.bottom <= drawnTall && restOf(hugeDrawn.card) === null, `the frame is styled ${ceiled} first${hugeRest === null ? " with no press for the rest" : ""}, then ${whole} and drawn ${Math.round(drawnTall)} px tall; its last line ends at ${last === undefined ? "nowhere" : Math.round(last.bottom)}; ${holder === null ? "no holder holds it" : `its holder is ${holder.clientWidth} wide in a room of ${Math.round(hugeRoom)} and scrolls ${holder.scrollWidth}`}`)
   hugeDrawn.remove()
   const followsDrawn = await tendFraming.drawPage({ kind: "html", html: APP_FOLLOWS }, "words-app-follows")
   const follows = followsDrawn.frame
