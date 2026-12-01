@@ -120,8 +120,8 @@ describe("board.scripted", () => {
     expect(board.tools.page.says).toContain("Its scripts do not run: a page whose scripts run is drawn with board.scripted.")
   })
 
-  test("tells the agent, on both page tools, before colours and bounds, that a page is the last resort after the parts board.draw draws, with an example the board reads", () => {
-    const first = 'A page is the last resort: short lines are drawn with board.draw, as {"kind":"stack","items":[{"kind":"heading","text":"Birch","level":2},{"kind":"list","items":[{"kind":"prose","markdown":"Order seed: waits on the budget"}]}]}, in Tend\'s own parts; a page is for what they cannot show, as a diagram or a table. '
+  test("tells the agent, on both page tools, before colours and bounds, that a page is the last resort after the parts board.draw draws, with an example the board reads, and that boxes with arrows are a Graph, since a page's own drawing shrinks on a phone until it cannot be read", () => {
+    const first = 'A page is the last resort: short lines are drawn with board.draw, as {"kind":"stack","items":[{"kind":"heading","text":"Birch","level":2},{"kind":"list","items":[{"kind":"prose","markdown":"Order seed: waits on the budget"}]}]}, in Tend\'s own parts. Boxes with arrows are a Graph and many like things a Table, drawn with board.note, since a page\'s own drawing shrinks on a phone until it cannot be read; a page is for what none of them can show. '
     const example = first.slice(first.indexOf("{"), first.lastIndexOf("}") + 1)
     expect([...[board.tools.page.says, board.tools.scripted.says].map((says) => says.includes(`${first}${PAGE_COLOURS}`)), unreadIn(decodeView(JSON.parse(example))).length]).toEqual([true, true, 0])
   })
