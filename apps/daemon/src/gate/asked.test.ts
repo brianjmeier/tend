@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import type { Answer, Ask, Json, TendyId } from "../../../../packages/protocol/src/index"
+import { CheckId, TendyId, type Answer, type Ask, type Json, type Wait } from "../../../../packages/protocol/src/index"
 import { doneAll } from "../../../../packages/tend/src/answers"
 import { defineRole } from "../../../../packages/tend/src/role"
 import type { Tend } from "../../../../packages/tend/src/tend"
@@ -10,7 +10,10 @@ import safetyRules from "../../../../toolkits/safety-rules/index"
 import { REVIEWER_RUNS_NOTHING } from "../../../../toolkits/safety-rules/judging"
 import safetyReviewer from "../../../../roles/safety-reviewer/index"
 import { POLL_MS, WAIT_MS } from "../../../../toolkits/safety-rules/review"
+import { CallName } from "../../../../packages/tend/src/ids"
+import type { Gated, GatedCall } from "../../../../packages/tend/src/ports"
 import { safetyDaemon } from "../runtime/test-support/bench"
+import { refusedTrouble, type ToolWords } from "./asked"
 
 const SHELF = defineToolkit({
   id: "shelf",
@@ -74,7 +77,7 @@ const said = (ask: Ask) => ({ from: ask.from, context: ask.context, questions: a
 const decisionsOf = (answer: Answer): Json => (answer.kind === "done" ? (answer.done.decisions ?? null) : null)
 
 describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
-  test("its one line names the call and that Safety refused it, and its words carry the whole call and Safety's reason, answered with allow once, always allow or refuse", async () => {
+  test("its question names in plain words what the Tendy wanted, from its tool's own sentence and the input it gave, and its words carry Safety's reason and the call as it was made, answered with allow once, always allow or refuse", async () => {
     const { b, tend, tendy, name } = await planted()
     const put = await tend.call("shelf.put", { item: "jam" })
     expect([kindOf(put), (await asksOn(b)).map(said)]).toEqual([
@@ -82,11 +85,17 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
       [
         {
           from: tendy,
-          context: `${name} made a call, and Safety refused it: Matched shelf.put *\n\nThe call, as made: shelf.put {"item":"jam"}`,
-          questions: [["Safety refused shelf.put: let it run?", ANSWERS]],
+          context: `${name} made a call, and Safety refused it: Matched shelf.put *\n\nThe call, as it was made:\nitem: jam`,
+          questions: [[`Safety stopped ${name} from a Shelf call: Puts one item on the shelf. With item “jam”. Let it run?`, ANSWERS]],
         },
       ],
     ])
+  })
+
+  test("five calls to one tool refused in a row raise five asks, each told apart by its question", async () => {
+    const { b, tend, name } = await planted()
+    for (const item of ["jam", "fig", "pear", "plum", "quince"]) await tend.call("shelf.put", { item })
+    expect((await asksOn(b)).map((ask) => ask.questions[0]?.question)).toEqual(["jam", "fig", "pear", "plum", "quince"].map((item) => `Safety stopped ${name} from a Shelf call: Puts one item on the shelf. With item “${item}”. Let it run?`))
   })
 
   test("the same call refused again while its ask waits raises no second ask, and another call raises its own", async () => {
@@ -178,5 +187,61 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
     const answered = await b.answer(ask!.id, "Refuse")
     const again = await tend.call("shelf.put", { item: "jam" })
     expect([kindOf(answered), (await asksOn(b)), kindOf(again), decisionsOf(await tend.call("safety-rules.decisions", {}))]).toEqual(["done", [], "denied", []])
+  })
+})
+
+const FERN = TendyId.spelled("t-fern")
+
+const madeOf = (gated: Gated): GatedCall => ({ check: CheckId.spelled("check-fern"), caller: { kind: "person", who: { kind: "person" }, role: null, garden: FERN }, gated, at: "2026-01-05T09:00:00.000Z", madeBy: { kind: "caller" } })
+
+const GARDEN: ToolWords = { kind: "told", toolkit: "Garden", says: "Starts a Tendy wearing the role named. Its brief says what the work is for." }
+
+const UNTOLD: ToolWords = { kind: "untold" }
+
+const wordsOf = (gated: Gated, told: ToolWords) => {
+  const trouble = refusedTrouble("Fern", madeOf(gated), told, "Safety keeps this for the person", 0)
+  return { question: trouble.questions[0]?.question, context: trouble.context, holdsUp: trouble.holdsUp, wait: trouble.wait }
+}
+
+const WAIT: Wait = { kind: "assumption", assumption: "the call did not run, and is made again exactly as it was only if this answer allows it" }
+
+describe("a Safety ask says what the Tendy wanted in plain words, with no procedure's name, no JSON and no escaped quote", () => {
+  test("a call to one of Tend's tools reads as its toolkit and its tool's first sentence, with the inputs that tell it apart; a long input is named by its first line, and the call as it was made comes last, written out whole", () => {
+    const gated: Gated = { kind: "tool", call: CallName.spelled("garden.start"), input: { role: "builder", brief: '"Document identity" comes first.\nThen the rest, in order.', place: "inside" }, onlyReads: false }
+    expect(wordsOf(gated, GARDEN)).toEqual({
+      question: "Safety stopped Fern from a Garden call: Starts a Tendy wearing the role named. With role “builder”, brief starting “\"Document identity\" comes first.”, place “inside”. Let it run?",
+      context: 'Fern made a call, and Safety refused it: Safety keeps this for the person\n\nThe call, as it was made:\nrole: builder\nbrief:\n  "Document identity" comes first.\n  Then the rest, in order.\nplace: inside',
+      holdsUp: "Fern's work that needs this call",
+      wait: WAIT,
+    })
+  })
+
+  test("a call whose tool Tend no longer knows reads by its inputs alone, and inputs that are lists or fields are written out under the call as it was made", () => {
+    const gated: Gated = { kind: "tool", call: CallName.spelled("shelf.sort"), input: { count: 3, by: { field: "name", order: ["first", "last"] } }, onlyReads: false }
+    expect(wordsOf(gated, UNTOLD)).toEqual({
+      question: "Safety stopped Fern from a call. With count “3”. Let it run?",
+      context: "Fern made a call, and Safety refused it: Safety keeps this for the person\n\nThe call, as it was made:\ncount: 3\nby:\n  field: name\n  order:\n    - first\n    - last",
+      holdsUp: "Fern's work that needs this call",
+      wait: WAIT,
+    })
+  })
+
+  test("a command reads as the command and where it runs", () => {
+    expect(wordsOf({ kind: "command", line: 'git commit -m "first draft"', cwd: "/work/fern" }, UNTOLD)).toEqual({
+      question: 'Safety stopped Fern from running git commit -m "first draft". Let it run?',
+      context: 'Fern made a call, and Safety refused it: Safety keeps this for the person\n\nThe call, as it was made:\ngit commit -m "first draft"\nin /work/fern',
+      holdsUp: "Fern's work that needs this call",
+      wait: WAIT,
+    })
+  })
+
+  test("a program's own tool reads as the tool and what it works on", () => {
+    const gated: Gated = { kind: "program", tool: "Edit", input: { file_path: "/work/fern/notes.md", old_string: "draft", new_string: 'say "done"' }, callKind: "edit", subject: "/work/fern/notes.md", cwd: "/work/fern" }
+    expect(wordsOf(gated, UNTOLD)).toEqual({
+      question: "Safety stopped Fern from using Edit on /work/fern/notes.md. Let it run?",
+      context: 'Fern made a call, and Safety refused it: Safety keeps this for the person\n\nThe call, as it was made:\nfile_path: /work/fern/notes.md\nold_string: draft\nnew_string: say "done"',
+      holdsUp: "Fern's work that needs this call",
+      wait: WAIT,
+    })
   })
 })

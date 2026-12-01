@@ -12,7 +12,7 @@ import { appCredential, installUnder } from "../../../packages/world/src/install
 import type { Data } from "../../../packages/view/src/index"
 import { nowAt, tokenOf, type MachineId, type World } from "../../../packages/world/src/index"
 import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, type Asks } from "./asks/index"
-import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks } from "./gate/asked"
+import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks, toolWordsIn } from "./gate/asked"
 import { openPaletteRuns } from "./palette/index"
 import { reviveCut } from "./boot/revive"
 import { madeHere, refusedUnder } from "./boot/folder"
@@ -650,6 +650,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   const refusals = refusalAsks({
     world,
+    told: (call) => toolWordsIn(registry(), call),
     entry: (tendy) => getTendy(roster.roster(), tendy),
     raise: (tendy, trouble) => asks.raiseAs(tendy, trouble),
     open: () => asks.open(),

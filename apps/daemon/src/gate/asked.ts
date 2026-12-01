@@ -1,8 +1,10 @@
 import type { Answer, Ask, AskId, CheckId, Hand, Json, Refusal, TendyId } from "../../../../packages/protocol/src/index"
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Trouble } from "../../../../packages/tend/src/owing"
+import { toolkitOf, type CallName } from "../../../../packages/tend/src/ids"
 import type { GatedCall, RosterEntry } from "../../../../packages/tend/src/ports"
 import { stampOf, type World } from "../../../../packages/world/src/index"
+import type { Registry } from "../registry/index"
 import type { Report } from "../scope/task"
 import type { Refusing } from "./index"
 
@@ -22,8 +24,17 @@ const PERSON: Hand = { kind: "person" }
 
 type Raised = { readonly ask: AskId; readonly check: CheckId; readonly tendy: TendyId; readonly key: string; readonly call: GatedCall }
 
+export type ToolWords = { readonly kind: "told"; readonly toolkit: string; readonly says: string } | { readonly kind: "untold" }
+
+export const toolWordsIn = (code: Pick<Registry, "tool" | "toolkit">, call: CallName): ToolWords => {
+  const tool = code.tool(call)
+  const toolkit = code.toolkit(toolkitOf(call))
+  return tool === null || toolkit === null ? { kind: "untold" } : { kind: "told", toolkit: toolkit.name, says: tool.says }
+}
+
 export type RefusalAsksOptions = {
   readonly world: Pick<World, "clock">
+  readonly told: (call: CallName) => ToolWords
   readonly entry: (tendy: TendyId) => RosterEntry | null
   readonly raise: (tendy: TendyId, trouble: Trouble) => Promise<Answer>
   readonly open: () => readonly Ask[]
@@ -51,7 +62,7 @@ const wholeOf = (call: GatedCall): string => {
   return `${gated.tool} ${JSON.stringify(gated.input)}`
 }
 
-export const refusedTrouble = (name: string, call: GatedCall, reason: string, now: number): Trouble => {
+export const refusedTrouble = (name: string, call: GatedCall, _told: ToolWords, reason: string, now: number): Trouble => {
   const short = shortOf(call)
   return {
     key: `refused-${short}`,
@@ -84,7 +95,7 @@ const safetyRaised = (ask: Ask): boolean => ask.questions.length === 1 && JSON.s
 
 const refusalOf = (answer: Answer): Refusal | null => (answer.kind === "refused" ? answer.refusal : null)
 
-export const refusalAsks = ({ world, entry, raise, open, allowOnce, alwaysAllow, report }: RefusalAsksOptions): RefusalAsks => {
+export const refusalAsks = ({ world, told, entry, raise, open, allowOnce, alwaysAllow, report }: RefusalAsksOptions): RefusalAsks => {
   const raised = new Map<AskId, Raised>()
   const raising = new Set<string>()
 
@@ -99,7 +110,7 @@ export const refusalAsks = ({ world, entry, raise, open, allowOnce, alwaysAllow,
     if (by === null || by.helping !== null || raising.has(pending) || waiting(refused.tendy, refused.key)) return
     raising.add(pending)
     try {
-      const answer = await raise(refused.tendy, refusedTrouble(by.name, refused.call, refused.reason, world.clock.now()))
+      const answer = await raise(refused.tendy, refusedTrouble(by.name, refused.call, refused.call.gated.kind === "tool" ? told(refused.call.gated.call) : { kind: "untold" }, refused.reason, world.clock.now()))
       const ask = raisedAsk(answer)
       if (ask === null && answer.kind === "refused" && answer.refusal.kind.kind === "gone") return
       if (ask === null) return report(`asking the person about ${refused.check}, which Safety refused`, new Error(JSON.stringify(answer)))

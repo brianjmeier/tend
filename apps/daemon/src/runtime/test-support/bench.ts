@@ -26,7 +26,7 @@ import type { Acted, contract, CommentingBench, Looked, MakeBench, MakeCommentin
 import { FAKE_START, fakeWorld, type FakeEnv } from "../../../../../packages/world/src/fake"
 import { localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
-import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks } from "../../gate/asked"
+import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks, toolWordsIn } from "../../gate/asked"
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } from "../../boards/index"
 import { startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
@@ -393,6 +393,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   })
   const refusals = refusalAsks({
     world,
+    told: (call) => toolWordsIn(registry, call),
     entry: (tendy) => getTendy(roster.roster(), tendy),
     raise: (tendy, trouble) => asks.raiseAs(tendy, trouble),
     open: () => asks.open(),
