@@ -169,7 +169,7 @@ const talkedTo = async (id: TendyId) => {
   fireEvent.click(await waitFor(() => body().getByRole("button", { name: `Say something to ${nameOf(id)} (S)` })))
 }
 const cardSaid = (id: TendyId): readonly string[] => (body().queryByRole("heading", { name: nameOf(id), level: 3 })?.closest("article")?.querySelector(":scope > p:last-of-type")?.textContent ?? "").split(" · ")
-const ageOn = (id: TendyId): string => cardSaid(id)[1]!
+const ageOn = (id: TendyId): string => cardSaid(id).find((one) => /^\d+[smhdw]$/.test(one))!
 const heardOn = (id: TendyId): string | null => cardSaid(id).find((one) => one.startsWith("last heard")) ?? null
 const startedWhenActive = (data: Data): Data => ({ ...data, tendies: data.tendies.map((one) => ({ ...one, startedAt: one.activeAt })) })
 const selected = (): string => document.querySelector("[data-pane-focused]")?.getAttribute("aria-label") ?? document.querySelector('[role="tab"][aria-selected="true"]')!.textContent!.trim()
