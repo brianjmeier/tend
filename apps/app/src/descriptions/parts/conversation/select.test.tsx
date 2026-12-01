@@ -328,6 +328,24 @@ test("the bar covers no words: it stands beside its card's ring at the ring's to
   ])
 })
 
+test("a press that selects a card leaving its bar no clear spot moves the board once, just enough to give the bar a clear spot above the card", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: -24, y: 13, width: 1000, height: 546 } })
+  fireEvent.click(cardNamed(view, "plan"))
+  const camera = cameraOf(view)
+  const style = barOf(view)!.parentElement!.style
+  const bar = { x: Number.parseFloat(style.left), y: Number.parseFloat(style.top), width: 80, height: 32 }
+  const ring = { x: camera.x - 24 - RING_OUT_PX, y: camera.y + 13 - RING_OUT_PX, width: 1000 + 2 * RING_OUT_PX, height: 546 + 2 * RING_OUT_PX }
+  fireEvent.click(cardNamed(view, "Working here"))
+  fireEvent.click(cardNamed(view, "plan"))
+  expect([camera, bar.y, meets(bar, ring), cameraOf(view)]).toEqual([{ x: 24, y: 30, scale: 1 }, 0, false, { x: 24, y: 30, scale: 1 }])
+})
+
+test("a card taller than the open part leaves the board where it is when pressed, and its bar keeps the corner", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: -24, y: 13, width: 1000, height: 700 } })
+  fireEvent.click(cardNamed(view, "plan"))
+  expect([cameraOf(view), barOf(view)!.parentElement!.style.top]).toEqual([{ x: 24, y: 24, scale: 1 }, `${24 + 13 - RING_OUT_PX}px`])
+})
+
 test("a press selects a card cut by the pane's edge where it lies, and opening a comment on it brings it into the open part by the shortest move, with the margin", () => {
   const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: -400, y: 100, width: 400, height: 200 } })
   const card = cardNamed(view, "plan")
