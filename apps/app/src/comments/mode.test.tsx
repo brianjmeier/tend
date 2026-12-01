@@ -120,3 +120,21 @@ test("in the mode, words typed into a comment on a page stay in its box: the boa
   typeIn(board, "Wo")
   expect([document.activeElement === box, composer(board) !== null]).toEqual([true, true])
 })
+
+test("in the mode a press on the next block of the same page while words are typed keeps them as a draft on the first block", async () => {
+  const board = await boardWith(fixture(), WILLOW, {}, 1440)
+  fireEvent.keyDown(document.body, { key: "n" })
+  fireEvent.click(blocks(board)[1]!.querySelector("[data-comment-target]")!)
+  typeIn(board, "Say which review.")
+  fireEvent.click(blocks(board)[2]!.querySelector("[data-comment-target]")!)
+  expect([composer(board) !== null, unsentLine(board).includes("1 comment to send")]).toEqual([true, true])
+})
+
+test("in the mode a press beside an open comment closes it and keeps its typed words as a draft", async () => {
+  const board = await boardWith(fixture(), WILLOW, {}, 1440)
+  fireEvent.keyDown(document.body, { key: "n" })
+  fireEvent.click(blocks(board)[1]!.querySelector("[data-comment-target]")!)
+  typeIn(board, "Say which review.")
+  fireEvent.click(ground(board))
+  expect([composer(board), unsentLine(board).includes("1 comment to send")]).toEqual([null, true])
+})
