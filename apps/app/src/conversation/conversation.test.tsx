@@ -1785,3 +1785,19 @@ describe("the conversation draws each program's mark from the kinds its hosting 
     expect(document.querySelector("[data-switch-routes]")?.textContent).toContain("gone-codex")
   })
 })
+
+describe("a row that cannot draw", () => {
+  const BROKEN = { kind: "mail", from: null, words: "the crate went missing", about: { kind: "nothing" } } as unknown as TranscriptRow
+
+  test("costs only its own line: the other rows and the asks draw, and the box still takes words and sends them", async () => {
+    const { client } = talking({ "tendies.say": () => answered({ kind: "done", done: { said: true } }) }, REED, asking([GO_ON]), [ROWS[0]!, BROKEN, ROWS[4]!])
+    const field = await box()
+    const shown = [body().getByText("put jam on the shelf") !== null, body().getByText("Jam is on the shelf.") !== null, document.querySelector(`[data-conversation-asks] [data-ask="${GO_ON.id}"]`) !== null, body().getAllByRole("alert").map((alert) => alert.textContent?.startsWith("This row could not draw: ") ?? false)]
+    fireEvent.change(field, { target: { value: "where is the crate" } })
+    await act(async () => {
+      fireEvent.keyDown(field, { key: "Enter" })
+    })
+
+    expect([shown, callsOf(client.calls, "tendies.say")]).toEqual([[true, true, true, [true]], 1])
+  })
+})
