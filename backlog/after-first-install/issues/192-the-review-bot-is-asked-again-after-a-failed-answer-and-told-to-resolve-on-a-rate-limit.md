@@ -1,0 +1,24 @@
+ID: AFTER-192
+Status: doing
+Type: bug
+Created: 2026-12-01
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# The review bot is asked again after a failed answer, and told to resolve on a rate limit
+
+**Why**: The person, 1 Dec: "is nudging coderabbit part of the fixer?", then "write the ticket and fix it". The old PRs station asked the review bot for a review, read its reply, asked again after a failed answer and posted the resolve comment on a rate limit (UPK-92, UPK-254 in `backlog/upkeep/issues/`). Tend's pull request toolkit kept one piece: its watcher posts the one comment the `pr.botNudge` setting holds, once per head. A reply that says the bot failed is never read, so nothing asks again, which is the four days of silence UPK-92 was written for.
+
+**What**: The old rules, in the toolkit, with no bot's name in Tend's code.
+
+- A second setting holds the comment that asks the bot for a review. The setting that exists keeps its id and holds the comment that asks it to resolve its threads. Either left empty keeps its part off; with only the resolve comment set, nothing changes from today.
+- The review ask goes out when the pull request is open, has no conflicts, every check but the bot's own is done and green at the head, the bot's own check is not running, the head is older than the wait the person chose, the bot has not reviewed the head, and it was not asked at this head. The bot's own check failed or missing does not stop the ask.
+- The bot's first comment after each ask at this head is read, and nothing else it says: an answer, a failure, or a rate limit. The bot is the one the ask's comment names.
+- A failed answer does not count as asked: the ask goes out again 15 minutes after the failure, at most three asks at one head.
+- After the third failure, or on a rate limit, the resolve comment is posted once at this head, without waiting on checks, conflicts or the bot's own check. A resolve comment already on the pull request at this head counts.
+- Each ask goes through a tool the Fixer carries, so a Fixer can do by hand what the watcher does on the clock, and Safety sees each post. Asked again where nothing is due, a tool posts nothing and says why.
+- Nothing is mailed to a Tendy when an ask goes out. A refused ask tells the Tendy once per head, as today.
+
+**How**: `toolkits/pr/nudge.ts`, `landing.ts`, `watch.ts`, `record.ts`, and the facts in `toolkits/github/facts.ts`. Asks and replies are read from the pull request's own comments, so the record keeps only what stops two posts at once. The words that mean failed ("couldn't produce a complete response", "please try again") and rate limited stand beside `AT_WORK`. The clock is the injected one. A record written before this change loads with no asks. Tests first, through the tools and the watcher's listener, with UPK-92's cases: a failed answer is asked again at 15 minutes and not at 14; three failures end in one resolve and no fourth ask; a rate limit is resolved at once; no ask while other checks run or fail, with conflicts, or while the bot's check is pending; an ask when the others are green and the bot's check failed or is missing; a real answer stops the asks; words about a rate limit that are not the first reply to an ask resolve nothing; and the old report's sequence (failure, ask again, rate limit) ends in the resolve.
+
+**How it is proved**: The tests above, an independent review before landing because this posts on real pull requests, and pictures of the toolkit's settings with both comments at 1440 and at 390 with touch.
