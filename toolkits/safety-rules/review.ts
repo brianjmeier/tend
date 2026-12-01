@@ -227,6 +227,11 @@ export const reviewCall = async (tend: Tend, input: { readonly call: string; rea
 
 const spaced = (said: string): string => said.replace(/\s+/g, " ").trim()
 
+const holds = (line: SaidLine, quote: string, needsWords: boolean): boolean => {
+  if (line.how.kind === "typed") return spaced(line.line).includes(quote)
+  return line.how.kind === "answered" && !needsWords && spaced(line.line) === quote
+}
+
 const confirmed = async (tend: Tend, held: Held, cited: Quoted): Promise<Answer | null> => {
   if (!above(tend, held.tendy).includes(cited.tendy)) {
     return refused("invalid", `${cited.tendy} is neither the Tendy this check is of nor one above it: cite words the person typed to one of the Tendies the check shows, as words: [{ tendy, quote }]`)
@@ -235,7 +240,7 @@ const confirmed = async (tend: Tend, held: Held, cited: Quoted): Promise<Answer 
   if (quote === "") return refused("invalid", "quote holds the person's exact words, and it is empty: copy them from one line the check shows")
   const telling = await tend.told(cited.tendy)
   if (telling.kind === "refused") return refused("unreachable", `what ${cited.tendy} was told cannot be read, so the words cannot be confirmed: ${telling.refusal.why}`)
-  if (telling.told.said.some((line) => (line.how.kind === "typed" || (line.how.kind === "answered" && !held.needsWords)) && spaced(line.line).includes(quote))) return null
+  if (telling.told.said.some((line) => holds(line, quote, held.needsWords))) return null
   return refused("invalid", `the person typed no line to ${cited.tendy} holding ${JSON.stringify(cited.quote)}: copy their words exactly from one line the check shows under ${cited.tendy}, as words: [{ tendy: "${cited.tendy}", quote }], or refuse`)
 }
 
