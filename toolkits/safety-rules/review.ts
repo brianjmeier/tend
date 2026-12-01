@@ -126,7 +126,7 @@ type Parts = (readonly [string, string])[]
 const pagePart = (page: Pick["page"]): Parts => {
   if (page.kind === "none") return []
   if (page.kind === "shown") return [["The page the question pointed at, as it stood when they picked:", page.words]]
-  return [["The question pointed at a page on the board that Tend did not keep as the person saw it, so what the question leaves to that page is not covered by this pick. Where the page was:", page.region]]
+  return [["The question pointed at a page on the board that Tend did not keep as the person saw it, so this pick does not cover what the question leaves to that page, such as words a call carries from it. Where the page was:", page.region]]
 }
 
 const pickParts = (line: string, pick: Pick, needsWords: boolean): Parts => {
