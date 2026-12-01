@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { cx, type IconName } from "./icons"
-import { IconButton, Press } from "./primitives"
+import { FOCUS_RING, IconButton, Press } from "./primitives"
 import { TimeLeft } from "./time-left"
 import { useTimers } from "./timers"
 
@@ -12,6 +12,7 @@ export const SUGGESTION_LEAVE_MS = 160
 export type SuggestionAction = { readonly label: string; readonly icon: IconName; readonly onPress: () => void }
 
 export function Suggestion({
+  head,
   children,
   action,
   onDismiss,
@@ -19,6 +20,7 @@ export function Suggestion({
   dismissLabel,
   still,
 }: {
+  readonly head: ReactNode
   readonly children: ReactNode
   readonly action: SuggestionAction
   readonly onDismiss: () => void
@@ -64,11 +66,20 @@ export function Suggestion({
         setStartedAt(timers.now())
       }}
       className={cx(
-        "relative inline-flex min-h-10 max-w-full items-center gap-3 overflow-hidden rounded-card bg-surface py-1 pl-3 pr-1 text-ui text-ink shadow-pop motion-reduce:animate-none",
+        "relative inline-flex max-h-full min-h-10 max-w-full items-center gap-3 overflow-hidden rounded-card bg-surface py-1 pl-3 pr-1 text-ui text-ink shadow-pop motion-reduce:animate-none",
         leaving ? "animate-suggestion-out" : "animate-suggestion-in",
       )}
     >
-      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+      <div className="flex max-h-full min-h-0 min-w-0 flex-col self-stretch justify-center py-1">
+        <div data-suggestion-head="" className="flex-none [overflow-wrap:anywhere]">
+          {head}
+        </div>
+        {children === null ? null : (
+          <div data-suggestion-body="" tabIndex={0} className={cx("min-h-0 overflow-y-auto rounded-chip [overflow-wrap:anywhere]", FOCUS_RING)}>
+            {children}
+          </div>
+        )}
+      </div>
       <Press kind="primary" icon={action.icon} onClick={action.onPress}>
         {action.label}
       </Press>

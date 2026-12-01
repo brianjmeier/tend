@@ -157,8 +157,8 @@ describe("the trouble banner", () => {
     let gone = 0
     const view = render(
       <TimersContext.Provider value={clock}>
-        <Suggestion ms={3_000} dismissLabel="Dismiss" still={true} action={{ label: "Open", icon: "arrow_ur", onPress: () => {} }} onDismiss={() => (gone += 1)}>
-          Fixer
+        <Suggestion ms={3_000} dismissLabel="Dismiss" still={true} action={{ label: "Open", icon: "arrow_ur", onPress: () => {} }} onDismiss={() => (gone += 1)} head="Fixer">
+          {null}
         </Suggestion>
       </TimersContext.Provider>,
     )

@@ -107,7 +107,7 @@ export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, s
   )
 
   return (
-    <div data-ask-notices="" className="pointer-events-none mr-3 flex max-w-[min(480px,calc(100%-24px))] flex-col items-end gap-2 self-end">
+    <div data-ask-notices="" className="pointer-events-none mr-3 flex max-h-full min-h-0 max-w-[min(480px,calc(100%-24px))] flex-col items-end gap-2 self-end">
       {notices.map((notice) => {
         const open = () => {
           if (notice.kind === "one") onOpenTendy(notice.row.tendy)
@@ -116,17 +116,21 @@ export function AskNotices({ asks, connected, nameOf, inView, notifier, focus, s
         }
         const waiting = rowsOf(notice).some(waits)
         return (
-          <div key={notice.key} data-ask-notice="" className="pointer-events-auto max-w-full">
-            <Suggestion ms={waiting ? null : SUGGESTION_MS} dismissLabel="Dismiss" still={still} action={{ label: "Open", icon: "arrow_ur", onPress: open }} onDismiss={() => drop(noticeKeys(notice))}>
-              {notice.kind === "one" ? (
+          <div key={notice.key} data-ask-notice="" className="pointer-events-auto flex min-h-0 max-w-full flex-col">
+            <Suggestion
+              ms={waiting ? null : SUGGESTION_MS}
+              dismissLabel="Dismiss"
+              still={still}
+              action={{ label: "Open", icon: "arrow_ur", onPress: open }}
+              onDismiss={() => drop(noticeKeys(notice))}
+              head={
                 <>
-                  <span className="mr-2 font-medium">{notice.row.name}</span>
-                  <span className="mr-2">{askLineOf(notice.row.ask)}</span>
+                  {notice.kind === "one" ? <span className="mr-2 font-medium">{notice.row.name}</span> : <span className="mr-2">{`${notice.rows.length} new questions`}</span>}
+                  {waiting ? <span className="inline-flex h-[18px] items-center rounded-chip px-[6px] align-middle text-fact text-waits-text">waiting</span> : null}
                 </>
-              ) : (
-                <span className="mr-2">{`${notice.rows.length} new questions`}</span>
-              )}
-              {waiting ? <span className="inline-flex h-[18px] items-center rounded-chip px-[6px] align-middle text-fact text-waits-text">waiting</span> : null}
+              }
+            >
+              {notice.kind === "one" ? askLineOf(notice.row.ask) : null}
             </Suggestion>
           </div>
         )
