@@ -22,6 +22,8 @@ export const PAGE_ALL_WORDS = 1200
 
 export const PAGE_RUN_WORDS = 40
 
+export const PAGE_PROSE_RUN = 12
+
 const listed = (all: readonly string[]): string => `${all.slice(0, -1).join(", ")} or ${all.at(-1)}`
 
 export const TONE_CLASSES = listed(PAGE_TONES.map((tone) => `class="${toneClass(tone)}"`))

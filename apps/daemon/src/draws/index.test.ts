@@ -421,7 +421,7 @@ describe("the limits", () => {
     const bodies: readonly PageBody[] = [
       { kind: "html", html: `<div style="background:#fdf6e3">Alder</div>` },
       { kind: "scripted", html: `<svg><rect fill="lightblue"/></svg>`, presses: [], tells: false },
-      md(Array.from({ length: 30 }, () => "- Birch waits on Cedar and on the second lane today").join("\n")),
+      md(Array.from({ length: 30 }, () => "- Birch waits on Cedar and on the second lane today, and Rowan after it").join("\n")),
     ]
     const answers = await Promise.all(bodies.map((body, at) => bench.draws.page(FERN, CANVAS, PageId.spelled(`p${at}`), body, byTendy(FERN))))
     const kept = await bench.draws.page(FERN, CANVAS, NOTES, { kind: "html", html: `<div class="tone-good" style="border:1px solid var(--tone-good-edge)">Alder</div><details><summary>Birch</summary><p>Cedar</p></details>` }, byTendy(FERN))
@@ -432,7 +432,7 @@ describe("the limits", () => {
   test("a kept page whose redraw is refused is read back as it was, and the refusal says the page on the board stays as it was", async () => {
     const bench = await opened()
     await bench.draws.page(FERN, CANVAS, NOTES, md("# Plan"), byTendy(FERN))
-    const essay = md(Array.from({ length: 30 }, () => "- Birch waits on Cedar and on the second lane today").join("\n"))
+    const essay = md(Array.from({ length: 30 }, () => "- Birch waits on Cedar and on the second lane today, and Rowan after it").join("\n"))
     const redrawn = await bench.draws.page(FERN, CANVAS, NOTES, essay, byTendy(FERN))
     expect([why(redrawn), bench.draws.read(FERN, NOTES)] as readonly unknown[]).toEqual([`${pageRefusal("notes", essay)}. Page notes on your board stays as it was until a draw of it is kept`, { kind: "held", read: { revision: 1, body: md("# Plan") } }])
   })

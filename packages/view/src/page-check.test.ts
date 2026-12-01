@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { PAGE_ALL_WORDS, PAGE_COLOURS, PAGE_RUN_WORDS, PAGE_SHOWING_WORDS, type PageBody } from "../../protocol/src/index"
+import { PAGE_ALL_WORDS, PAGE_COLOURS, PAGE_PROSE_RUN, PAGE_RUN_WORDS, PAGE_SHOWING_WORDS, type PageBody } from "../../protocol/src/index"
 import { pageRefusal } from "./page-check"
 
 const html = (written: string): PageBody => ({ kind: "html", html: written })
@@ -10,6 +10,21 @@ const scripted = (written: string): PageBody => ({ kind: "scripted", html: writt
 const sentence = (words: number, word = "alder"): string => Array.from({ length: words }, () => word).join(" ")
 
 const lines = (count: number, words: number): string => Array.from({ length: count }, () => `<li>${sentence(words)}</li>`).join("")
+
+const paragraphs = (count: number, words: number): string => Array.from({ length: count }, () => `<p>${sentence(words)}</p>`).join("")
+
+const label = (words: number, at: number): string => [`Rowan${at}`, ...Array.from({ length: words - 1 }, () => "pine")].join(" ")
+
+const chips = (count: number, words: number, from: number): string => Array.from({ length: count }, (_, at) => `<span class="tone-plain">${label(words, from + at)}</span>`).join("")
+
+const HUB = [
+  `<div class="tone-plain">${label(10, 0)}</div>`,
+  ...Array.from({ length: 6 }, (_, at) => `<div class="tone-plain">${label(10, at + 1)}</div>`),
+  ...Array.from({ length: 6 }, (_, at) => `<section><h3>${label(8, 10 + at)}</h3><div><span class="tone-good">closes</span>${chips(3, 3, 20 + at * 10)}</div><div><span class="tone-waits">blocked on</span>${chips(2, 3, 25 + at * 10)}</div></section>`),
+  ...Array.from({ length: 7 }, (_, at) => `<section><h3>${label(2, 100 + at)}</h3><div>${chips(12, 6, 200 + at * 20)}</div></section>`),
+].join("")
+
+const labelsOf = (page: string): readonly string[] => [...page.matchAll(/>([^<>]+)</g)].map((match) => match[1]!)
 
 describe("a page that names its own colours is refused, with what to write instead", () => {
   test("a hex, an rgb(), an hsl() and a named colour in a style attribute are each refused, naming the colour and where it is", () => {
@@ -61,26 +76,33 @@ describe("a page that names its own colours is refused, with what to write inste
 })
 
 describe("a page is not an essay", () => {
-  test(`a page showing ${PAGE_SHOWING_WORDS} words is kept, and one more is refused with the count against the bound and what a board is for`, () => {
-    const at = html(`<ul>${lines(PAGE_SHOWING_WORDS / 10, 10)}</ul>`)
-    const over = html(`<ul>${lines(PAGE_SHOWING_WORDS / 10, 10)}<li>Birch</li></ul>`)
-    expect([pageRefusal("notes", at), pageRefusal("notes", over)]).toEqual([
-      null,
-      `page notes shows ${PAGE_SHOWING_WORDS + 1} words before anything is pressed, and a page shows at most ${PAGE_SHOWING_WORDS}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`,
-    ])
+  const PROSE = `a page shows at most ${PAGE_SHOWING_WORDS} words in runs longer than ${PAGE_PROSE_RUN}`
+
+  test(`a page showing ${PAGE_SHOWING_WORDS} words of prose is kept, and one more is refused with the count against the bound and what a board is for`, () => {
+    const at = html(paragraphs(10, 20))
+    const over = html(`${paragraphs(9, 20)}<p>${sentence(21)}</p>`)
+    expect([pageRefusal("notes", at), pageRefusal("notes", over)]).toEqual([null, `page notes shows ${PAGE_SHOWING_WORDS + 1} words of prose before anything is pressed, and ${PROSE}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`])
   })
 
-  test("words inside a closed fold do not show, its summary does, and an open fold's words show", () => {
-    const folded = (open: string) => html(`<p>Alder</p><details${open}><summary>Birch notes</summary><ul>${lines(30, 10)}</ul></details>`)
-    expect([pageRefusal("notes", folded("")), pageRefusal("notes", folded(" open"))?.startsWith("page notes shows 303 words before anything is pressed")]).toEqual([null, true])
+  test(`a map of labels, cards and chips showing hundreds of words in runs of ${PAGE_PROSE_RUN} or fewer is kept, and the same words written as paragraphs are refused`, () => {
+    const words = labelsOf(HUB).join(" ").split(" ")
+    const asParagraphs = Array.from({ length: Math.ceil(words.length / 30) }, (_, at) => `<p>${words.slice(at * 30, at * 30 + 30).join(" ")}</p>`).join("")
+    expect([words.length, pageRefusal("notes", html(HUB)), pageRefusal("notes", html(asParagraphs))]).toEqual([744, null, `page notes shows 744 words of prose before anything is pressed, and ${PROSE}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`])
   })
 
-  test(`a page holding more than ${PAGE_ALL_WORDS.toLocaleString("en-US")} words, folds included, is refused`, () => {
+  test(`an essay cut into ${PAGE_PROSE_RUN}-word paragraphs passes the prose bound and is stopped only by the ceiling of ${PAGE_ALL_WORDS.toLocaleString("en-US")} words in all`, () => {
+    expect([pageRefusal("notes", html(paragraphs(100, PAGE_PROSE_RUN))), pageRefusal("notes", html(paragraphs(101, PAGE_PROSE_RUN)))]).toEqual([null, `page notes holds 1,212 words in all, and a page holds at most ${PAGE_ALL_WORDS.toLocaleString("en-US")}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`])
+  })
+
+  test("prose inside a closed fold does not show, its summary does, and an open fold's prose shows", () => {
+    const folded = (open: string) => html(`<p>Alder</p><details${open}><summary>Birch notes</summary>${paragraphs(15, 20)}</details>`)
+    expect([pageRefusal("notes", folded("")), pageRefusal("notes", folded(" open"))?.startsWith("page notes shows 300 words of prose before anything is pressed")]).toEqual([null, true])
+  })
+
+  test(`a page holding more than ${PAGE_ALL_WORDS.toLocaleString("en-US")} words, folds and labels included, is refused`, () => {
     const fold = (index: number) => `<details><summary>Part ${index}</summary><ul>${lines(10, 10)}</ul></details>`
     const page = html(Array.from({ length: 13 }, (_, index) => fold(index)).join(""))
-    expect(pageRefusal("notes", page)).toBe(
-      `page notes holds 1,326 words in all, and a page holds at most ${PAGE_ALL_WORDS.toLocaleString("en-US")}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`,
-    )
+    expect(pageRefusal("notes", page)).toBe(`page notes holds 1,326 words in all, and a page holds at most ${PAGE_ALL_WORDS.toLocaleString("en-US")}. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`)
   })
 
   test(`a block of text over ${PAGE_RUN_WORDS} words is refused, even in a fold, naming its kind and first words and what to do with that kind, and a table's cells count each on their own`, () => {
@@ -101,34 +123,32 @@ describe("a page is not an essay", () => {
     ])
   })
 
-  test(`a table that shows more than ${PAGE_SHOWING_WORDS} words is refused as a table: show the rows that need the person, the rest behind a fold`, () => {
+  test("a table of sixty rows of short cells is labels and is kept", () => {
     const rows = Array.from({ length: 60 }, (_, at) => `<tr><td>Alder ${at}</td><td>ok</td><td>3 min</td></tr>`).join("")
-    expect(pageRefusal("notes", html(`<p>Sixty runs</p><table>${rows}</table>`))).toBe(
-      `page notes shows 302 words before anything is pressed, 300 of them in a table, and a page shows at most ${PAGE_SHOWING_WORDS}: show the rows that need the person and put the rest behind <details> with a <summary> that says what is inside. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`,
-    )
+    expect(pageRefusal("notes", html(`<p>Sixty runs</p><table>${rows}</table>`))).toBeNull()
   })
 
   test("over several bounds at once, the refusal names each", () => {
     expect(pageRefusal("notes", html(`<p>${sentence(250)}</p>`))).toBe(
-      `page notes shows 250 words before anything is pressed, and a page shows at most ${PAGE_SHOWING_WORDS}; it has a paragraph of 250 words, starting "alder alder alder alder alder alder…", and one holds at most ${PAGE_RUN_WORDS}: say it in one short line. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`,
+      `page notes shows 250 words of prose before anything is pressed, and ${PROSE}; it has a paragraph of 250 words, starting "alder alder alder alder alder alder…", and one holds at most ${PAGE_RUN_WORDS}: say it in one short line. A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again`,
     )
   })
 
   test("a <textarea>'s words show and count, and words joined by entity spaces are words apart", () => {
     const spaced = "alder&#32;birch&ensp;cedar&emsp;".repeat(20)
-    expect([pageRefusal("notes", html(`<textarea>${sentence(250)}</textarea>`))?.startsWith("page notes shows 250 words"), pageRefusal("notes", html(`<p>${spaced}</p>`))?.startsWith(`page notes has a paragraph of 60 words, starting "alder birch cedar alder birch cedar…"`)]).toEqual([true, true])
+    expect([pageRefusal("notes", html(`<textarea>${sentence(250)}</textarea>`))?.startsWith("page notes shows 250 words of prose"), pageRefusal("notes", html(`<p>${spaced}</p>`))?.startsWith(`page notes has a paragraph of 60 words, starting "alder birch cedar alder birch cedar…"`)]).toEqual([true, true])
   })
 
   test("a scripted page counts the words its html holds as written, and not its scripts", () => {
     const script = `<script>const said = "${sentence(400)}"</script>`
-    expect([pageRefusal("notes", scripted(`<p>Alder</p>${script}`)), pageRefusal("notes", scripted(`<p>${sentence(201)}</p>`))?.startsWith("page notes shows 201 words")]).toEqual([null, true])
+    expect([pageRefusal("notes", scripted(`<p>Alder</p>${script}`)), pageRefusal("notes", scripted(`<p>${sentence(201)}</p>`))?.startsWith("page notes shows 201 words of prose")]).toEqual([null, true])
   })
 
   test("markdown is counted as it is drawn, and holds a fold written as <details> with a <summary> line", () => {
-    const list = Array.from({ length: 30 }, (_, index) => `- ${sentence(9)} ${index}`).join("\n")
+    const list = Array.from({ length: 30 }, (_, index) => `- ${sentence(13)} ${index}`).join("\n")
     const folded = `# Twelve tickets\n\nAll twelve are read.\n\n<details>\n<summary>What each one says</summary>\n\n${list}\n\n</details>\n`
     const unfolded = `# Twelve tickets\n\n${list}\n`
-    expect([pageRefusal("notes", markdown(folded)), pageRefusal("notes", markdown(unfolded))?.startsWith("page notes shows 302 words before anything is pressed")]).toEqual([null, true])
+    expect([pageRefusal("notes", markdown(folded)), pageRefusal("notes", markdown(unfolded))?.startsWith("page notes shows 420 words of prose before anything is pressed")]).toEqual([null, true])
   })
 })
 
