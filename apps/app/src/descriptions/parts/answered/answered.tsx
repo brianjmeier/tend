@@ -4,6 +4,7 @@ import { Answered } from "../../../../../../packages/kit/src/parts/answered/answ
 import { answeredBy, type AnsweredOptionView, type AnsweredQuestionView, type AnsweredView } from "../../../../../../packages/view/src/asks"
 import { cx, Icon } from "../../../kit/icons"
 import { helpersOf, Reading, tendyIn, type Live } from "../../live"
+import type { Tendy as Planted } from "../../../../../../packages/view/src/index"
 import { insideOf } from "../asks/asks"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
@@ -14,11 +15,18 @@ const NOT_HERE = { words: "The garden in view is not here.", id: null }
 
 const YOUR_ANSWER = "Your answer"
 
-const answeredIn = (live: Live, reach: Reach): readonly AnsweredView[] | null => {
-  const tendy = tendyIn(live.data, live.here)
-  if (tendy === null) return null
+const NONE_ANSWERED = "You have not answered any question here yet."
+
+const LEAD_BOARD = "board.lead"
+
+const answeredOf = (live: Live, tendy: Planted, reach: Reach): readonly AnsweredView[] => {
   const own = [tendy.id, ...helpersOf(live.data, tendy.id)]
   return answeredBy(live.data, reach === "inside" ? [...own, ...insideOf(live.data, tendy.id, new Set(own))] : own, live.now)
+}
+
+const answeredIn = (live: Live, reach: Reach): readonly AnsweredView[] | null => {
+  const tendy = tendyIn(live.data, live.here)
+  return tendy === null ? null : answeredOf(live, tendy, reach)
 }
 
 function Marked() {
@@ -94,6 +102,12 @@ function Answers({ answered, live }: { readonly answered: readonly AnsweredView[
       ))}
     </ul>
   )
+}
+
+export function AnsweredHeld({ live, tendy }: { readonly live: Live; readonly tendy: Planted }) {
+  const answered = answeredOf(live, tendy, tendy.board.template.id === LEAD_BOARD ? "own" : "inside")
+  if (answered.length === 0) return <p className="m-0 text-ui text-muted">{NONE_ANSWERED}</p>
+  return <Answers answered={answered} live={live} />
 }
 
 export const DrawnAnswered = drawn(Answered, ({ props }) => (

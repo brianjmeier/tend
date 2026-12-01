@@ -11,6 +11,7 @@ import { usePaneMore } from "../../../shell/pane-more"
 import { usePresses } from "../../presses"
 import { RepositoryPresses } from "../../region-kinds/repository-line"
 import { MoreSheet, waitsHeldBy, WaitsCount } from "../more/more"
+import { AnsweredHeld } from "../answered/answered"
 
 import { Head } from "../../../../../../packages/kit/src/parts/head/head"
 import { machineWords } from "../../../../../../packages/view/src/machines"
@@ -49,7 +50,7 @@ function Chip({ live, garden }: { readonly live: Live; readonly garden: Planted[
 
 type Opened = { readonly word: string; readonly glyph: Glyph; readonly waits: number; readonly held: ReactNode }
 
-function MoreFor({ live, tendy, name, home, opens }: { readonly live: Live; readonly tendy: Planted["id"]; readonly name: string; readonly home: boolean; readonly opens: readonly Opened[] }) {
+function MoreFor({ live, tendy, name, home, opens, answered }: { readonly live: Live; readonly tendy: Planted["id"]; readonly name: string; readonly home: boolean; readonly opens: readonly Opened[]; readonly answered: Opened }) {
   const offers = useOffered()
   const pane = usePaneMore()
   const claim = pane?.claim ?? null
@@ -59,12 +60,12 @@ function MoreFor({ live, tendy, name, home, opens }: { readonly live: Live; read
   const tends = offers.tendTendies
   const gardenItems: readonly MenuItem[] = [
     ...opens.map((one): MenuItem => ({ kind: "counted", label: one.word, icon: one.glyph, count: <WaitsCount waits={one.waits} />, onSelect: () => setOpen(one) })),
+    { kind: "glyph", label: answered.word, icon: answered.glyph, onSelect: () => setOpen(answered) },
     ...(tends ? [{ kind: "verb", label: RENAME, icon: "pencil", keys: printedFor("rename", "none"), enabled: true, onSelect: () => void live.act({ kind: "rename", tendy, spot: HEAD_SPOT }) } as const] : []),
     ...(tends ? [{ kind: "glyph", label: START_OVER, icon: "retry", onSelect: () => void live.act({ kind: "restart", tendy }) } as const] : []),
     ...(tends && !home ? [{ kind: "glyph", label: ARCHIVE, icon: "archive", onSelect: () => void live.act({ kind: "archive", tendy }) } as const] : []),
   ]
   const items = menuGroups(gardenItems, pane === null ? [] : pane.items)
-  if (items.length === 0) return null
   const label = waits === 0 ? `More for ${name}` : `More for ${name}, ${waits} waiting on you`
   return (
     <>
@@ -78,6 +79,8 @@ function MoreFor({ live, tendy, name, home, opens }: { readonly live: Live; read
     </>
   )
 }
+
+const ANSWERED = "Answered"
 
 const OUT = "Out"
 
@@ -129,7 +132,7 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
               <span data-head-cluster="" className="flex max-w-full items-center gap-1">
                 <Chip live={live} garden={tendy.id} />
                 {offered.openTerminals ? <IconButton name="terminal" label={OPEN_TERMINAL} size={14} box={24} className="" onClick={() => void live.act({ kind: "open", subject: { kind: "terminal", tendy: tendy.id } })} /> : null}
-                <MoreFor live={live} tendy={tendy.id} name={line.name} home={!isName} opens={opens} />
+                <MoreFor live={live} tendy={tendy.id} name={line.name} home={!isName} opens={opens} answered={{ word: ANSWERED, glyph: "check", waits: 0, held: <AnsweredHeld live={live} tendy={tendy} /> }} />
               </span>
             }
           >
