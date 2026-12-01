@@ -86,6 +86,8 @@ const unanswered = (refusing: Refusal): boolean => refusing.kind.kind === "machi
 
 const answeredAs = (name: ProcedureName, refusing: Refusal): Tried => ({ kind: "answered", read: refusedAs(name, refusing) })
 
+const SETTINGS_WRITES: readonly ProcedureName[] = ["settings.write", "settings.add"]
+
 const writtenThere = (carried: Read<unknown>): boolean => carried.kind === "read" && isRecord(carried.answer) && carried.answer.kind === "done"
 
 const tried = async (handler: Handler, target: Target, id: string, input: unknown, as: Caller, signal: AbortSignal, options: RouteOptions): Promise<Tried> => {
@@ -93,7 +95,7 @@ const tried = async (handler: Handler, target: Target, id: string, input: unknow
   if (target.kind === "refused") return answeredAs(handler.name, target.refusal)
   const reached = options.link(target.machine)
   const sent = await forwarded(reached, target.machine, id, handler.name, input as Json, handOf(as), signal, readOf(PROCEDURES[handler.name].answer as Decoder<unknown>), options.clock)
-  if (sent.kind === "answered" && handler.name === "settings.write" && writtenThere(sent.value)) await options.readAfter(target.machine, signal)
+  if (sent.kind === "answered" && SETTINGS_WRITES.includes(handler.name) && writtenThere(sent.value)) await options.readAfter(target.machine, signal)
   if (sent.kind === "answered") return { kind: "answered", read: sent.value }
   return reached !== null && unanswered(sent.refusal) ? { kind: "silent", refusal: sent.refusal } : answeredAs(handler.name, sent.refusal)
 }

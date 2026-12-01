@@ -14,7 +14,7 @@ import { appCredential, installUnder } from "../../../packages/world/src/install
 import type { Data } from "../../../packages/view/src/index"
 import { nowAt, tokenOf, type MachineId, type World } from "../../../packages/world/src/index"
 import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, type Asks } from "./asks/index"
-import { alwaysAllowing, DECISIONS, HOME_LATER, HOME_UNREACHED, REFUSED, refusalAsks, toolWordsIn } from "./gate/asked"
+import { alwaysAllowing, DECISIONS, HOME_UNREACHED, REFUSED, refusalAsks, toolWordsIn } from "./gate/asked"
 import { openPaletteRuns } from "./palette/index"
 import { reviveCut } from "./boot/revive"
 import { madeHere, refusedUnder } from "./boot/folder"
@@ -692,10 +692,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const reached = on === null ? null : machines.link(on)
     return on !== null && reached !== null && reached.state().kind === "connected" && !waits.holds(on)
   }
-  const decidedAtHome = async (home: TendyId, value: Json): Promise<Answer> => {
+  const decidedAtHome = async (home: TendyId, decision: Json): Promise<Answer> => {
     if (!hostedHere(home) && !homeReached()) return refused("unreachable", HOME_UNREACHED)
-    const written = outcomeIn(await asked("settings.write", { tendy: home, id: DECISIONS_SETTING, path: [], value }, PERSON))
-    return written.kind === "waits" ? refused("unreachable", HOME_LATER) : written
+    const added = outcomeIn(await asked("settings.add", { tendy: home, id: DECISIONS_SETTING, item: decision }, PERSON))
+    return added.kind === "waits" || (added.kind === "refused" && added.refusal.kind.kind === "machine") ? refused("unreachable", HOME_UNREACHED) : added
   }
   const refusals = refusalAsks({
     world,
@@ -708,11 +708,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     clear: (ask, how) => asks.cleared(ask, how),
     alwaysAllow: alwaysAllowing(
       (garden, call, input) => running.press(garden, call, input, null),
-      () => {
-        const home = roster.root()
-        return home === null ? null : (settings.read(home, DECISIONS_SETTING)?.chosen ?? null)
-      },
-      (value) => atHome((home) => decidedAtHome(home, value)),
+      (decision) => atHome((home) => decidedAtHome(home, decision)),
     ),
     report,
   })
@@ -852,6 +848,13 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       const held = showing.roster()
       if (getTendy(held, input.tendy) === null) return answered(refused({ kind: "unknown", closest: closest(input.tendy, held.entries.map((entry) => entry.id)) }, `no Tendy ${input.tendy} is on the roster`))
       return answered(await writeSetting(input.tendy, input.id, input.path, input.value))
+    }),
+    reading("settings.add", "app", async (input) => {
+      const at = showing.host(input.tendy)
+      if (at.kind === "ended") return answered({ kind: "refused", refusal: endedRefusal(at.name, at.machine) })
+      const held = showing.roster()
+      if (getTendy(held, input.tendy) === null) return answered(refused({ kind: "unknown", closest: closest(input.tendy, held.entries.map((entry) => entry.id)) }, `no Tendy ${input.tendy} is on the roster`))
+      return answered(await settings.add(input.tendy === roster.root() ? { kind: "home" } : { kind: "garden", garden: input.tendy }, input.id, input.item))
     }),
   ]
 

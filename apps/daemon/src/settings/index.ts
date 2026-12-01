@@ -61,6 +61,7 @@ export type Settings = {
   listedHere(): readonly ListedSetting[]
   listing(gardens: readonly TendyId[]): readonly GardenValues[]
   write(at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer>
+  add(at: Scope, id: SettingId, item: Json): Promise<Answer>
   keepSecret(id: SettingId, value: string | null): Promise<Answer>
   forget(garden: TendyId): Promise<void>
   secretsGiven(): readonly SecretGiven[]
@@ -308,7 +309,9 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     return { key: part.key, now: (doc) => seen((key) => doc.part(key), part.at, id, declared).value }
   }
 
-  const writeOne = async (at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer> => {
+  type Choosing = { readonly kind: "clear" } | { readonly kind: "write"; readonly written: (now: Json) => Json | null; readonly nowhere: string }
+
+  const chooseOne = async (at: Scope, id: SettingId, choosing: Choosing): Promise<Answer> => {
     const declared = declarationsNow().get(id)
     if (declared === undefined) return refused("invalid", `nothing declares the setting ${id}`)
     if (declared.control.kind === "secret") return refused("invalid", `${id} is a secret: keep it through keepSecret, never as a setting's value`)
@@ -319,14 +322,13 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     let answer: Answer = done("written", id)
     const failed = await committed(`${id} was not written`, (doc) => {
       const choices = choicesIn(doc.part(part.key))
-      if (path.length === 0 && value === null) {
+      if (choosing.kind === "clear") {
         answer = done("cleared", id)
         return new Map([[part.key, without(choices, id)]])
       }
-      const now = part.now(doc)
-      const written = writeAt(now, path, value)
+      const written = choosing.written(part.now(doc))
       if (written === null) {
-        answer = refused("invalid", `${id} holds no place at ${path.join(".")}`)
+        answer = refused("invalid", choosing.nowhere)
         return new Map()
       }
       const olderShape = declared.older !== null && isRecord(written)
@@ -351,6 +353,12 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     })
     return failed ?? answer
   }
+
+  const writeOne = (at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer> =>
+    chooseOne(at, id, path.length === 0 && value === null ? { kind: "clear" } : { kind: "write", written: (now) => writeAt(now, path, value), nowhere: `${id} holds no place at ${path.join(".")}` })
+
+  const addOne = (at: Scope, id: SettingId, item: Json): Promise<Answer> =>
+    chooseOne(at, id, { kind: "write", written: (now) => (Array.isArray(now) ? [...now, item] : null), nowhere: `${id} is not a list, so nothing is added to it` })
 
   const settings: Settings = {
     read: (garden, id) => {
@@ -391,6 +399,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     listed: (garden) => [...declarationsNow()].filter(([id, declared]) => listedIn(garden, id, declared)).map(([id, declared]) => listedOne(garden, id, declared)),
     listedHere: () => [...declarationsNow()].filter(([id, declared]) => reachOf(id, declared) === "thisMachine" && !options.chosenElsewhere.has(id)).map(([id, declared]) => listedHere(id, declared)),
     write: writeOne,
+    add: addOne,
     keepSecret: async (id, value) => {
       const declared = declarationsNow().get(id)
       if (declared === undefined || declared.control.kind !== "secret") return refused("invalid", `nothing declares the secret ${id}`)

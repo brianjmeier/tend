@@ -410,7 +410,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     allowOnce: (check, by) => calls.allowOnce(check, by),
     dismiss: (check, by) => calls.dismiss(check, by),
     clear: (ask, how) => asks.cleared(ask, how),
-    alwaysAllow: alwaysAllowing((garden, call, input) => calls.press(garden, call, input, null), () => settings.read(home, DECISIONS_SETTING)?.chosen ?? null, (value) => writeSetting(home, DECISIONS_SETTING, [], value)),
+    alwaysAllow: alwaysAllowing((garden, call, input) => calls.press(garden, call, input, null), (decision) => settings.add({ kind: "home" }, DECISIONS_SETTING, decision)),
     report,
   })
   const stop = async (): Promise<void> => {

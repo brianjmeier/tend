@@ -286,6 +286,10 @@ export type SettingChoice = { readonly tendy: TendyId; readonly id: SettingId; r
 
 export const settingChoice = struct<SettingChoice>({ tendy: TendyId, id: SettingId, path: list(text), value: json })
 
+export type SettingAdded = { readonly tendy: TendyId; readonly id: SettingId; readonly item: Json }
+
+export const settingAdded = struct<SettingAdded>({ tendy: TendyId, id: SettingId, item: json })
+
 export type SettingHere = { readonly id: SettingId; readonly path: readonly string[]; readonly value: Json }
 
 export const settingHere = struct<SettingHere>({ id: SettingId, path: list(text), value: json })

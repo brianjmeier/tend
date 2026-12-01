@@ -1,5 +1,10 @@
 {
   "settings.list": {},
+  "settings.add": {
+    "tendy": "home",
+    "id": "safety-rules.decisions",
+    "item": { "says": "Peek the shelf" }
+  },
   "settings.write": {
     "tendy": "home",
     "id": "agents.sound",

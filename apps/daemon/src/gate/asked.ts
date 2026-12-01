@@ -259,16 +259,12 @@ export const DECISIONS = "safety-rules.decisions"
 
 export const HOME_UNREACHED = "Home's machine cannot be reached now, so Always allow was not kept. Allow once still lets this call run."
 
-export const HOME_LATER = "Home's machine did not answer, so Always allow is written there once it answers. Allow once lets this call run now."
-
 export const REFUSED = "safety-rules.refused"
 
-const listed = (value: Json | null): readonly Json[] => (Array.isArray(value) ? value : [])
-
 export const alwaysAllowing =
-  (press: (garden: TendyId, call: string, input: Json) => Promise<Answer>, chosen: () => Json | null, write: (value: Json) => Promise<Answer>) =>
+  (press: (garden: TendyId, call: string, input: Json) => Promise<Answer>, add: (decision: Json) => Promise<Answer>) =>
   async (call: GatedCall): Promise<Answer> => {
     const decided = await press(call.caller.garden, ALWAYS_TOOL, { call: JSON.stringify(call) })
     if (decided.kind !== "done") return decided
-    return write([...listed(chosen()), decided.done.decision ?? null])
+    return add(decided.done.decision ?? null)
   }

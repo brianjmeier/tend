@@ -13,7 +13,7 @@ import { daemonReport, reportAsked } from "./health"
 import { landing } from "./landing"
 import { fact, limitShown, type Fact, type LimitShown } from "./facts"
 import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
-import { listedSetting, rolesCarried, rolesStarted, secretGiving, settingChoice, settingHere } from "./settings"
+import { listedSetting, rolesCarried, rolesStarted, secretGiving, settingAdded, settingChoice, settingHere } from "./settings"
 import { mcpProxyLanding, mcpProxyOn, mcpProxyServerOn, mcpProxyServerRow, mcpProxySignInStarted, mcpProxyToolListed } from "./mcp-proxy"
 import { accountOn, accountSchedule, accountsOn, programAccounts, settingOn, signInCodeOn, signInKeyOn, signInOn, signInOpen, signInStanding, signInStarted } from "./accounts"
 import { yourFolder, yourFolderOn } from "./your-folder"
@@ -317,6 +317,7 @@ const keptBy =
 export const PROCEDURES = {
   "settings.list": procedure(noInput, list(listedSetting), daemon, unkept),
   "settings.write": procedure(settingChoice, answer, itsTendy, "kept"),
+  "settings.add": procedure(settingAdded, answer, itsTendy, "refused"),
   "settings.listHere": procedure(noInput, list(listedSetting), daemon, unkept),
   "settings.writeHere": procedure(settingHere, answer, daemon, unkept),
   "settings.secret": procedure(secretGiving, answer, daemon, unkept),

@@ -22,6 +22,10 @@
       "items": null
     }
   ],
+  "settings.add": {
+    "kind": "done",
+    "done": { "added": "safety-rules.decisions" }
+  },
   "settings.write": {
     "kind": "done",
     "done": {
