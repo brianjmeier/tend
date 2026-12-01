@@ -503,7 +503,7 @@ describe("an option the person picked on a question the Tendy asked them", () =>
     g.words.say(id, { line: "Start nothing else, no Tendy and no work, until I answer", answered: null, at: AT, how: { kind: "typed" } })
     await pickedOn(g, planner, "five")
     const { answer, body, check, reviewer } = await checking(g, planner, "cup")
-    expect(body).toContain("An option the person picked in answer to a question this Tendy asked them, which an allow may cite as words: [{ tendy, quote }]. The question as they saw it, then the option they picked:")
+    expect(body).toContain("An option the person picked in answer to a question this Tendy asked them, which an allow may cite as words: [{ tendy, quote }] for a call that does what the question asked. The question as they saw it, then the option they picked:")
     expect(body).toContain(`${FIVE}\nYes, start all five`)
     expect(await verdict(g, reviewer, allow(check, [{ tendy: id, quote: "Yes, start all five" }]))).toEqual(done("kept", check))
     expect(await polled(g, answer, 4)).toEqual(done("shelved", "cup"))
