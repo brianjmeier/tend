@@ -36,7 +36,7 @@ type Reviewing = { readonly tendy: string; readonly head: string; readonly round
 
 type PostedAt = Posted & { readonly round: number }
 
-type Kept = Pull & { readonly review: Reviewing | null; readonly posted: PostedAt | null; readonly told: string | null; readonly asks: readonly string[]; readonly hold: Hold | null; readonly pressed: string | null }
+type Kept = Pull & { readonly review: Reviewing | null; readonly posted: PostedAt | null; readonly told: readonly string[]; readonly asks: readonly string[]; readonly hold: Hold | null; readonly pressed: string | null }
 
 const kept = struct<Kept>({
   owner: text,
@@ -45,7 +45,7 @@ const kept = struct<Kept>({
   link: text,
   review: nullable(struct<Reviewing>({ tendy: text, head: text, round: whole, shown: nullable(text), waits: nullable(text) })),
   posted: nullable(struct<PostedAt>({ head: text, round: whole, verdict: words<Posted["verdict"]>(["approve", "ask for changes"]), by: words<Posted["by"]>(["reviewer", "person"]) })),
-  told: nullable(text),
+  told: list(text),
   asks: list(text),
   hold: nullable(hold),
   pressed: nullable(text),
@@ -174,11 +174,13 @@ const reviewed = async (tend: Tend, key: string, was: Kept, at: Round): Promise<
   return started(tend, key, was, at)
 }
 
+const atOf = (told: string): string => told.slice(told.lastIndexOf(" at "))
+
 const answered = async (tend: Tend, key: string, was: Kept, told: string, words: string): Promise<Answer> => {
-  if (was.told === told) return done("told", told)
+  if (was.told.includes(told)) return done("told", told)
   const posted = valueOf(await tend.call("pr.reply", { owner: was.owner, repo: was.repo, number: was.number, replies: [{ body: words }] }), "posted", whole)
   if (posted.kind !== "value") return posted
-  return posted.value === 1 ? keeping(tend, key, { ...was, told }, done("told", told)) : done("unsaid", told)
+  return posted.value === 1 ? keeping(tend, key, { ...was, told: [...was.told.filter((one) => one.endsWith(atOf(told))), told] }, done("told", told)) : done("unsaid", told)
 }
 
 const toldAndWaiting = async (tend: Tend, key: string, was: Kept, told: string, line: string, why: string): Promise<Answer> => {
@@ -188,7 +190,7 @@ const toldAndWaiting = async (tend: Tend, key: string, was: Kept, told: string, 
   return waiting(tend, key, now, why)
 }
 
-const firstSight = (pull: Pull, one: Facts): Kept => ({ ...pull, review: null, posted: null, told: null, asks: one.tend === null ? [] : asksOf(one, one.tend, []), hold: null, pressed: null })
+const firstSight = (pull: Pull, one: Facts): Kept => ({ ...pull, review: null, posted: null, told: [], asks: one.tend === null ? [] : asksOf(one, one.tend, []), hold: null, pressed: null })
 
 const recordOf = async (tend: Tend, key: string, pull: Pull, one: Facts): Promise<Kept | Answer> => {
   const found = keptIn(await tend.store.get(key))
@@ -417,9 +419,10 @@ const standingOf = async (tend: Tend, garden: TendyId, repository: Repository, o
   const was = keptIn(await tend.store.get(keyOf(garden, { ...repository, number: one.number })))
   const review = was?.review ?? null
   const reading = review !== null && was?.posted?.head !== review.head && alive(tend, review.tendy) ? review.tendy : null
-  const told = was?.told ?? null
+  const told = was?.told ?? []
   const posted = was?.posted ?? null
-  return { facts: one, intake: intakeOf(one, was?.asks ?? []), reading, posted, told: told === `conflicts at ${one.head}` || told === `failing at ${one.head}`, hold: was?.hold ?? null, asked: was?.pressed === one.head }
+  const intake = intakeOf(one, was?.asks ?? [])
+  return { facts: one, intake, reading, posted, told: told.includes(`${intake.kind} at ${one.head}`), hold: was?.hold ?? null, asked: was?.pressed === one.head }
 }
 
 const pullsOf = async (tend: Tend): Promise<Json> => {
