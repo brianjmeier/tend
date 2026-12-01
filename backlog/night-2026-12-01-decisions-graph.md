@@ -259,6 +259,16 @@ flowchart TD
     Q51 ==> A51["An Import rules from a file press on Settings, Safety rules: one press of yours, person-only"]
     Q51 --> B51["A rules file in your set-up folder, read as a layer"]
     Q51 --> C51["Row by row in Settings"]
+
+    Q52{"11:06: a page a Tendy drew has colours made for white paper and elements that do not fit. Who owns a page's look?"}
+    Q52 ==> A52["Tend: one stylesheet from the kit's tokens in every page, a literal colour refused by code, boxes grow, too wide scrolls"]
+    Q52 --> B52["A graph part in the kit, so no Tendy writes html for a diagram"]
+    Q52 --> C52["Tell Tendies in a skill how to pick colours"]
+
+    Q53{"11:07: a page of forty-line lists. That amount of prose should be illegal. What is the law?"}
+    Q53 ==> A53["Code refuses a page over 200 words showing, 1,200 with folds, 40 a paragraph, and says what a board is for"]
+    Q53 --> B53["The app folds a long page by itself"]
+    Q53 --> C53["A line in each role's brief"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
@@ -428,6 +438,8 @@ flowchart TD
 | 49 | Your Always allow is written where Home runs, from any machine | A decision is yours, one list for you, and Home holds it; a list per machine would have you allow the same call once on each. Home's machine answering every ask would stop a far garden whenever your Mac sleeps. | Say each machine should keep its own decisions. |
 | 50 | A check is never cut; code bounds the evidence and keeps the call whole | A reviewer that sees half a file path can only refuse. Letting it read a file would give the reviewer a tool, and its brief is that it has none. Raising the bound moves the cliff. | Say the reviewer may read the one file its mail names. |
 | 51 | Your old rule list comes in by an import press at Home | One press, it reaches the far machine by the listing it already reads, and no Tendy can do it. A file in the set-up folder can be written by a Tendy, so a Tendy could loosen Safety. | Say the set-up folder should be read as a layer. |
+| 52 | A page takes its colours from Tend and a colour of its own is refused | A Tendy cannot know which face you use, so any colour it picks is wrong on one of them; tones named by meaning are right on both. A refusal that names the fix teaches where a skill is forgotten. A graph part is the better long answer and a larger build. | Say Tendies may colour freely, or ask for the graph part first. |
+| 53 | 200 words showing, 1,200 with folds, 40 a paragraph | You said illegal, so it is an if and not advice. Folding by the app would hide an essay that was still written and paid for. The numbers are a first guess from your boards: a diagram with a legend and a table fits, a report does not. | Say other numbers. |
 | 47 | The old Tend's Safety config comes back, exactly as it was | The old list let reads and ordinary commands through by rule, with no model asked; that is what a Builder needs. You ruled at 10:31 that pushes pass by rule as before; my lean to send them to the reviewer is withdrawn. | Nothing to choose. |
 | 46 | Answering an ask sends the comments written on it | Both go to the same Tendy and you meant both. You confirmed it at 10:19. | Nothing to choose. |
 | 45 | I read that garden's data raw; the builder gets a scrubbed copy | You allowed it twice in chat, the second time after the permission check refused the listing. The scrubbed copy keeps what a drawing can fail on (structure, marks, lengths) and none of the words. | Say the builder may read it raw, or that nobody should and the guard's line at the next install is enough. |
