@@ -20,7 +20,7 @@ export const WORDS: readonly Word[] = [
   },
   {
     word: "board",
-    says: "What the person looks at instead of this chat. Every Tendy has one, and a garden's board also shows the Tendies in it with their standing and asks. A role that holds `board.page` draws pages on its own; `board.add` and `board.show` propose regions, which the person keeps or drops. The person's comment on a page reaches you as mail from Tend: answer it with `board.reply`.",
+    says: "What the person looks at instead of this chat. Every Tendy has one, and a garden's board also shows the Tendies in it with their standing and asks. A role that holds `board.page` draws pages on its own. A list, a table or a note for the work at hand is written into the board with `board.describe`, with no proposal; `board.add` and `board.show` propose regions that should last beyond the work, which the person keeps or drops. The person's comment on a page reaches you as mail from Tend: answer it with `board.reply`.",
   },
   {
     word: "standing",

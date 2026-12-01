@@ -49,6 +49,7 @@ const oneBody = (): Answer => refused("invalid", "a page is written as html or a
 
 export const DRAWN_BY_A_TENDY = "board.draw draws on the board of the Tendy that calls it, so only a Tendy calls it; a toolkit's own code draws with tend.draw: nothing was drawn"
 
+const LASTING = "A proposal is for a change that should last beyond this piece of work, such as a new way to show a review; a list, a table or a note for the work at hand is written with board.describe instead."
 const RULE = "What you draw is this garden's. Before making a new one, look for a kept component or a tool that draws it; keeping one is the person's to ask for."
 
 type Read = { readonly kind: "view"; readonly view: View } | { readonly kind: "refused"; readonly answer: Answer }
@@ -136,7 +137,7 @@ export default defineToolkit({
       },
     },
     describe: {
-      says: "Writes your garden's description, in OpenUI Lang: one statement per line, written name = Part(...), with root = ... the entry, from the parts of Tend's kit, and a press written Press(\"word\", \"glyph\", @Do(\"what\")). Statements are merged by name into what your garden shows now, its role's template until you write your own: a name sent again replaces its statement, a new one is added, name = null takes one out, and a statement root no longer reaches is dropped and named in the answer; so sending everything rewrites the garden, and sending two lines changes two. A description with any problem is refused whole, each problem named by its statement, and your garden keeps what it said. When the person presses a press, you are told which. Your garden is yours to write; no lock is asked for.",
+      says: "Writes your garden's description, in OpenUI Lang: one statement per line, written name = Part(...), with root = ... the entry, from the parts of Tend's kit, and a press written Press(\"word\", \"glyph\", @Do(\"what\")). Statements are merged by name into what your garden shows now, its role's template until you write your own: a name sent again replaces its statement, a new one is added, name = null takes one out, and a statement root no longer reaches is dropped and named in the answer; so sending everything rewrites the garden, and sending two lines changes two. A description with any problem is refused whole, each problem named by its statement, and your garden keeps what it said. When the person presses a press, you are told which. Your garden is yours to write; no lock is asked for. It is the way to show a list, a table or a note for the work at hand: write it as a Card of a Title and Markdown under a name of your own, and send with it the statement that holds it, as board.description answers it, with your name where it should stand, such as before work; nothing waits on the person.",
       input: { statements: "string" },
       onlyReads: false,
       call: async (tend, input) => tend.describe(input.statements),
@@ -148,7 +149,7 @@ export default defineToolkit({
       call: async (tend) => tend.description(),
     },
     add: {
-      says: `Proposes adding a region to your board that a component Tend draws shows: an id, an optional title, the component (${COMPONENT_NAMES.join(", ")}), the source it shows, and its area on the 12-column grid. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. On the grid, ${PLACED}. ${SHOWS}. ${NEEDS}. A component a toolkit declares is shown with board.show instead. The person keeps or drops it; you may fill a garden.canvas or garden.drawing region you added with board.page while it waits. ${RULE}`,
+      says: `Proposes adding a region to your board that a component Tend draws shows: an id, an optional title, the component (${COMPONENT_NAMES.join(", ")}), the source it shows, and its area on the 12-column grid. Write a source's parameters as name=value pairs joined by &, as in drawing=plan. On the grid, ${PLACED}. ${SHOWS}. ${NEEDS}. A component a toolkit declares is shown with board.show instead. The person keeps or drops it; you may fill a garden.canvas or garden.drawing region you added with board.page while it waits. ${LASTING} ${RULE}`,
       input: { region: "string", title: { type: "string", optional: true }, component: { type: "string", enum: COMPONENT_NAMES }, source: "string", params: { type: "string", optional: true }, ...AREA },
       onlyReads: false,
       call: async (tend, input) => {
@@ -159,7 +160,7 @@ export default defineToolkit({
       },
     },
     show: {
-      says: `Proposes adding a region to your board that shows a component a toolkit declares, by its name written <toolkit>.<name>, as board.garden: an id, an optional title, the component, the parameters it takes, and its area on the 12-column grid, and no source, since the component's own regions bind theirs. Write the parameters as name=value pairs joined by &, as in which=review. On the grid, ${PLACED}. A component Tend draws, with the source it shows, is added with board.add instead. The person keeps or drops it. ${RULE}`,
+      says: `Proposes adding a region to your board that shows a component a toolkit declares, by its name written <toolkit>.<name>, as board.garden: an id, an optional title, the component, the parameters it takes, and its area on the 12-column grid, and no source, since the component's own regions bind theirs. Write the parameters as name=value pairs joined by &, as in which=review. On the grid, ${PLACED}. A component Tend draws, with the source it shows, is added with board.add instead. The person keeps or drops it. ${LASTING} ${RULE}`,
       input: { region: "string", title: { type: "string", optional: true }, component: "string", params: { type: "string", optional: true }, ...AREA },
       onlyReads: false,
       call: async (tend, input) => {
@@ -173,13 +174,13 @@ export default defineToolkit({
       },
     },
     move: {
-      says: `Proposes moving a region of your board to a new area on the 12-column grid. On the grid, ${PLACED}. The person keeps or drops it. ${RULE}`,
+      says: `Proposes moving a region of your board to a new area on the 12-column grid. On the grid, ${PLACED}. The person keeps or drops it. ${LASTING} ${RULE}`,
       input: { region: "string", ...AREA },
       onlyReads: false,
       call: async (tend, input) => tend.propose({ kind: "move", region: input.region, area: { column: input.column, row: input.row, columns: input.columns, rows: input.rows } }),
     },
     remove: {
-      says: `Proposes taking a region off your board. The person keeps or drops it. ${RULE}`,
+      says: `Proposes taking a region off your board. The person keeps or drops it. ${LASTING} ${RULE}`,
       input: { region: "string" },
       onlyReads: false,
       call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }),

@@ -10,7 +10,7 @@ Your board lists the Tendies by itself. Keep it true: set your own standing with
 
 export default defineRole({
   id: "gardener",
-  tools: ["messages.mail", "messages.ask", "messages.revise", "messages.withdraw", "files.give", "board.page", "board.scripted", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "pr.held", "pr.leave", "tendy.standing"],
+  tools: ["messages.mail", "messages.ask", "messages.revise", "messages.withdraw", "files.give", "board.page", "board.scripted", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "board.describe", "board.description", "pr.held", "pr.leave", "tendy.standing"],
   listens: [],
   skills: [{ name: "role", description: "You are a Gardener: the person's way in to the Tendies of the garden you head. Start a Tendy for each piece of work and do none of it yourself. Open this before your first act.", body: OPENING }],
   settings: [],
