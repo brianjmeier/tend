@@ -191,7 +191,13 @@ const headNarrow = async () => {
 
 const boardSettles = async () => {
   const found = await tendFraming.measureBoardSettles().catch((error) => [String(error)])
-  row(0, "a conversation's board in a parent with no height with more drawn below it settles: its height is the same each time its layout is read", found.length === 0 ? "tried" : "reached", found.length === 0 ? "the board's height read the same twice" : found.join("; "))
+  row(0, "a conversation's board in a parent with no height settles, and stays at or under the screen's height while more is drawn below it", found.length === 0 ? "tried" : "reached", found.length === 0 ? "the board settled under the screen's height each time more was drawn below it" : found.join("; "))
+}
+
+const cardsBeside = async () => {
+  const found = await tendFraming.measureCardsBeside().catch((error) => [String(error)])
+  row(0, "in the wide layout every region card after the Tendies column stands beside it, as wide as its room and never wider", found.length === 0 ? "tried" : "reached", found.length === 0 ? "every card beside the Tendies measured as wide as its room" : `${found.length} found, each in a row of its own`)
+  for (const one of found) row(0, "a card beside the Tendies is not as wide as its room", "reached", one)
 }
 
 const wordsWhole = async () => {
@@ -254,6 +260,7 @@ const run = async () => {
   if (MEASURES_KIT) await stepped("a still canvas", canvasStill)
   if (MEASURES_KIT) await stepped("the samples' words", wordsWhole)
   if (MEASURES_KIT) await stepped("a board with no ceiling", boardSettles)
+  if (MEASURES_KIT) await stepped("cards beside the Tendies", cardsBeside)
   if (MEASURES_KIT) await stepped("a narrow head", headNarrow)
   if (MEASURES_KIT) await stepped("Home's Tendy", homeTendy)
   if (MEASURES_KIT) await stepped("a garden's edges", gardenEdges)
