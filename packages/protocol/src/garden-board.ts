@@ -262,3 +262,7 @@ export const decodeGardenBoard = (value: unknown, where: string, refuse: Refuse)
   if (repeated !== undefined) refuse(`${where}.proposals repeats "${repeated}"`)
   return { template: decodeTemplate(record.template, `${where}.template`, refuse), proposals }
 }
+
+export type Placed = { readonly kind: "placed"; readonly board: GardenBoard; readonly region: string } | { readonly kind: "shown"; readonly region: string } | Refused
+
+export const placedOn = (board: GardenBoard, component: ComponentId, catalogue: Catalogue): Placed => refused(`${component} ${catalogue === null} ${board === null}`)

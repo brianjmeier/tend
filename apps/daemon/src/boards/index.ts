@@ -11,6 +11,7 @@ import {
   withProposal,
   type Answer,
   type BoardChanged,
+  type ComponentId,
   type BoardShown,
   type BoardEdit,
   type Changed,
@@ -61,8 +62,11 @@ export type Boards = {
   keep(board: Subject, proposal: string): Promise<BoardChanged>
   discard(board: Subject): Promise<BoardChanged>
   lock(board: Subject): Promise<BoardChanged>
+  place(board: Subject, component: ComponentId): Promise<PlacedOnBoard>
   read(tendy: TendyId): BoardRead
 }
+
+export type PlacedOnBoard = { readonly kind: "placed" | "shown"; readonly region: string } | { readonly kind: "refused"; readonly reasons: readonly string[] }
 
 export const answerOf = (proposed: Proposed): Answer => (proposed.kind === "proposed" ? done("proposed", proposed.proposal) : refused("invalid", proposed.reasons.join(" ")))
 
@@ -189,6 +193,7 @@ export const boards = ({ writer, world, root, place, catalogue, touched, forget 
     keep: async (board, proposal) => answered(await changing(board, (held) => keptOne(held, proposal, catalogue()))),
     discard: async (board) => answered(await changing(board, (held) => ({ kind: "board", board: discarded(held) }))),
     lock: async (board) => answered(await changing(board, (held) => locked(held, catalogue()))),
+    place: async (board, component) => ({ kind: "refused", reasons: [`${String(board.kind)} ${component}`] }),
     read: (tendy) => {
       const placed = place(tendy)
       if (placed.kind === "ended") return { kind: "refused", why: `${placed.name} has ended, so its board is not read: restore ${placed.name} first` }
