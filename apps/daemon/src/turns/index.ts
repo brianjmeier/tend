@@ -220,7 +220,7 @@ const backRefused = (why: string): GoneBack => ({ kind: "refused", refusal: { ki
 const pointOf = async (kept: Transcript, n: number): Promise<GoneBack> => {
   const found = await kept.at(n)
   if (found.kind === "cut") return backRefused(BACK_CUT)
-  if (found.kind === "none" || found.row.row.kind !== "person") return backRefused(BACK_NOT_YOURS)
+  if (found.kind === "none" || found.row.row.kind !== "person" || found.row.row.how.kind === "answered") return backRefused(BACK_NOT_YOURS)
   const over = (await kept.standing()).filter((one) => one.row.kind === "startedOver").at(-1)?.n ?? -1
   return n > over ? { kind: "wentBack", words: found.row.row.words } : backRefused(BACK_NOT_YOURS)
 }
