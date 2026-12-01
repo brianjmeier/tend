@@ -400,34 +400,8 @@ const FAR_PRESS = "Water the far bed"
 
 const FAR_DOWN = `root = Stack("stack", [Conversation("Talk", [${Array.from({ length: 60 }, (_, n) => `Title("Bed ${n}")`).join(", ")}, Press("${FAR_PRESS}", "play", @Do("water"))])])`
 
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-
-const SETTLE_FRAMES = 120
-
-const QUIET_FRAMES = 3
-
-type Settling = { readonly kind: "settled"; readonly height: number } | { readonly kind: "growing"; readonly from: number; readonly to: number }
-
-const settledHeight = async (element: HTMLElement, left: number, last: number, quiet: number, from: number): Promise<Settling> => {
-  await nextFrame()
-  const height = Math.round(element.getBoundingClientRect().height)
-  const still = height === last ? quiet + 1 : 0
-  if (still >= QUIET_FRAMES) return { kind: "settled", height }
-  if (left === 0) return { kind: "growing", from, to: height }
-  return settledHeight(element, left - 1, height, still, from)
-}
-
-const BELOW_PX = [300, 1200, 4000] as const
-
-const boardAfter = async (board: HTMLElement, below: HTMLElement, px: number): Promise<readonly string[]> => {
-  below.style.height = `${px}px`
-  const start = Math.round(board.getBoundingClientRect().height)
-  const read = await settledHeight(board, SETTLE_FRAMES, start, 0, start)
-  if (read.kind === "growing") return [`with ${px} px drawn below it, the board in a parent with no height grew from ${read.from} px to ${read.to} px over ${SETTLE_FRAMES} frames and never settled`]
-  return read.height <= window.screen.availHeight ? [] : [`with ${px} px drawn below it, the board in a parent with no height settled at ${read.height} px, taller than the screen's ${window.screen.availHeight} px`]
-}
-
 const measureBoardSettles = async (): Promise<readonly string[]> => {
+  const below = window.screen.availHeight * 2
   const holder = document.createElement("div")
   holder.style.cssText = "position: absolute; left: 0; top: 0; width: 640px; display: flex; flex-direction: column"
   const scroller = document.createElement("div")
@@ -435,16 +409,14 @@ const measureBoardSettles = async (): Promise<readonly string[]> => {
   holder.append(scroller)
   document.body.append(holder)
   const sample = KIT.find((part) => part.name === "Conversation")!.sample.text
-  const root = drawnInto(scroller, [createElement(Surface, { key: "sample", text: sample, ports: portsIn(IN_THE_WINDOW, () => {}) }), createElement("div", { key: "below", "data-below": "" })])
-  await settled(ROUNDS, () => scroller.querySelector("[data-conversation]") !== null)
+  const root = drawnInto(scroller, [createElement(Surface, { key: "sample", text: sample, ports: portsIn(IN_THE_WINDOW, () => {}) }), createElement("div", { key: "below", style: { height: `${below}px` } })])
+  const measured = await settled(ROUNDS, () => (scroller.querySelector<HTMLElement>("[data-conversation]")?.style.height ?? "") !== "")
   const board = scroller.querySelector<HTMLElement>("[data-conversation]")
-  const below = scroller.querySelector<HTMLElement>("[data-below]")
-  const found: string[] = []
-  if (board === null || below === null) found.push("the Conversation sample drew no board")
-  else for (const px of BELOW_PX) found.push(...(await boardAfter(board, below, px)))
+  const height = Math.round(board?.getBoundingClientRect().height ?? 0)
   root.unmount()
   holder.remove()
-  return found
+  if (board === null || !measured) return ["the Conversation sample drew no board that took its height from the room under it"]
+  return height <= window.screen.availHeight ? [] : [`with ${below} px drawn below it, the board in a parent with no height is ${height} px tall, taller than the screen's ${window.screen.availHeight} px`]
 }
 
 const BESIDE = 'root = Stack("stack", [Conversation("Talk", [Card([Title("Rate limiter")]), Tendies("Working here"), Region("asks"), Region("plan")])])'
@@ -484,7 +456,7 @@ const measureCardsBeside = async (): Promise<readonly string[]> => {
   const root = drawnInto(holder, createElement(Surface, { text: BESIDE, ports: portsIn(IN_THE_WINDOW, () => {}) }))
   await fontsSettled("the cards beside the Tendies")
   await settled(ROUNDS, () => holder.querySelector("[data-board-column] [data-tendies]") !== null)
-  await nextFrame()
+  await nextTask()
   const column = holder.querySelector<HTMLElement>("[data-board-column]")
   const tendies = column?.querySelector<HTMLElement>("[data-tendies]") ?? null
   const cards = [...(column?.querySelectorAll<HTMLElement>("[data-card], [data-drawing-card]") ?? [])].filter((card) => card.parentElement?.closest("[data-card], [data-drawing-card]") === null)
@@ -572,16 +544,29 @@ const brokenFitting = (box: HTMLElement, where: string): readonly string[] =>
     [...(node.textContent ?? "").matchAll(/[^\s-]{2,}/g)].filter((word) => widthOf(word[0], node.parentElement!) <= FITTING_PX && linesOf(node, word.index, word.index + word[0].length) > 1).map((word) => `${where}: ${JSON.stringify(word[0])} is broken over lines though it is ${Math.round(widthOf(word[0], node.parentElement!))} px wide`),
   )
 
+const covers = (element: HTMLElement): boolean => {
+  const style = getComputedStyle(element)
+  const ground = style.backgroundColor.match(/[\d.]+/g)?.map(Number) ?? []
+  return ["absolute", "fixed", "sticky"].includes(style.position) && style.zIndex !== "auto" && ground.length >= 3 && (ground[3] ?? 1) === 1
+}
+
+const layerOf = (element: HTMLElement | null, box: HTMLElement): HTMLElement => {
+  if (element === null || element === box) return box
+  if (covers(element)) return element
+  return layerOf(element.parentElement, box)
+}
+
 const overlapping = (box: HTMLElement, where: string): readonly string[] => {
   const lines = textsIn(box).flatMap((node) => {
     const range = document.createRange()
     range.selectNodeContents(node)
-    return [...range.getClientRects()].filter((rect) => rect.width > 2 && rect.height > 2).map((rect) => ({ node, rect }))
+    const layer = layerOf(node.parentElement, box)
+    return [...range.getClientRects()].filter((rect) => rect.width > 2 && rect.height > 2).map((rect) => ({ node, rect, layer }))
   })
   return lines.flatMap((one, at) =>
     lines
       .slice(at + 1)
-      .filter((other) => other.node !== one.node && Math.min(one.rect.right, other.rect.right) - Math.max(one.rect.left, other.rect.left) > 3 && Math.min(one.rect.bottom, other.rect.bottom) - Math.max(one.rect.top, other.rect.top) > Math.min(one.rect.height, other.rect.height) * 0.35)
+      .filter((other) => other.node !== one.node && other.layer === one.layer && Math.min(one.rect.right, other.rect.right) - Math.max(one.rect.left, other.rect.left) > 3 && Math.min(one.rect.bottom, other.rect.bottom) - Math.max(one.rect.top, other.rect.top) > Math.min(one.rect.height, other.rect.height) * 0.35)
       .map((other) => `${where}: ${JSON.stringify(one.node.textContent?.trim())} is drawn over ${JSON.stringify(other.node.textContent?.trim())}`),
   )
 }

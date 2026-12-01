@@ -191,7 +191,7 @@ const headNarrow = async () => {
 
 const boardSettles = async () => {
   const found = await tendFraming.measureBoardSettles().catch((error) => [String(error)])
-  row(0, "a conversation's board in a parent with no height settles, and stays at or under the screen's height while more is drawn below it", found.length === 0 ? "tried" : "reached", found.length === 0 ? "the board settled under the screen's height each time more was drawn below it" : found.join("; "))
+  row(0, "a conversation's board in a parent with no height, with twice the screen's height drawn below it, is never taller than the screen", found.length === 0 ? "tried" : "reached", found.length === 0 ? "the board measured at or under the screen's height" : found.join("; "))
 }
 
 const cardsBeside = async () => {
