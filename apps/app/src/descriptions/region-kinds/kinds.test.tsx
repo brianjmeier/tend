@@ -4,7 +4,7 @@ import { setScreenWidth } from "../../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, within } from "@testing-library/react"
 
-import { AskId, ComponentId, RegionId, RoleId, TendyId, type Download, type Region, type Template } from "../../../../../packages/protocol/src/index"
+import { AskId, bindsSource, ComponentId, RegionId, RoleId, TendyId, type Download, type Region, type Template } from "../../../../../packages/protocol/src/index"
 import type { Act, AskView, Board, SourceView, TendyRowView } from "../../../../../packages/view/src/index"
 import type { Act as Acted, Presses } from "../acts"
 import {
@@ -331,6 +331,45 @@ describe("the region kinds a garden's regions are drawn by", () => {
 
     expect(within(region("tendies")).queryByRole("alert")).toBeNull()
     expect(within(region("tendies")).getByRole("button", { name: "Open Billing rewrite" })).toBeDefined()
+  })
+
+  const alwaysBroken = (): { readonly view: SourceView; readonly tries: () => number } => {
+    let tries = 0
+    const view = {
+      shape: "tendies",
+      view: {
+        get tendies(): never {
+          tries += 1
+          throw new Error("the feed broke")
+        },
+      },
+    } as unknown as SourceView
+    return { view, tries: () => tries }
+  }
+
+  test("a region that throws every time draws its trouble once and is not drawn again while the board is redrawn with the same region and view", () => {
+    const broken = alwaysBroken()
+    const board = withView(HOME_BOARD, "tendies", broken.view)
+    const { view } = drawn(board)
+    const first = broken.tries()
+    Array.from({ length: 10 }).forEach(() => view.rerender(<Kinds board={{ ...board, regions: board.regions.map((shown) => ({ ...shown, region: { ...shown.region } })) }} presses={QUIET} last={null} />))
+
+    expect(broken.tries()).toBe(first)
+    expect(document.querySelectorAll('[data-region="tendies"] [data-region-failed]').length).toBe(1)
+    expect(within(region("tendies")).getByRole("alert").textContent).toBe("Tendies could not draw: the feed broke")
+  })
+
+  test("a region that could not draw gets one new try when the source it draws from changes", () => {
+    const broken = alwaysBroken()
+    const board = withView(HOME_BOARD, "tendies", broken.view)
+    const { view } = drawn(board)
+    const first = broken.tries()
+    const moved: Board = { ...board, regions: board.regions.map((shown) => (shown.region.id === "tendies" && bindsSource(shown.region) ? { ...shown, region: { ...shown.region, source: { ...shown.region.source, params: { ...shown.region.source.params, page: "2" } } } } : shown)) }
+    view.rerender(<Kinds board={moved} presses={QUIET} last={null} />)
+    view.rerender(<Kinds board={moved} presses={QUIET} last={null} />)
+
+    expect(broken.tries()).toBe(2 * first)
+    expect(within(region("tendies")).getByRole("alert").textContent).toBe("Tendies could not draw: the feed broke")
   })
 
   test("a region whose source has sent nothing says so in words, inside the region, never naming the source by its id", () => {
