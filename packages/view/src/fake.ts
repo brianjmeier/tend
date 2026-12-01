@@ -246,11 +246,13 @@ const answeredAsks = (): readonly AnsweredAsk[] => [
     ask: settledAsk("ask-staging-password", FERN, "The staging database needs a password before the sign-in tests can run against it.", { question: "The staging database's password?", options: [], several: false, ownWords: "masked" }, "2026-11-11T11:15:00Z"),
     at: "2026-11-11T11:24:00Z",
     replies: [{ kind: "withheld" }],
+    closed: "answered",
   },
   {
     ask: settledAsk("ask-failed-slice", MOSS, "The nightly report goes to the whole team.", { question: "What should the nightly report say when a slice fails?", options: [], several: false, ownWords: "shown" }, "2026-11-11T10:30:00Z"),
     at: "2026-11-11T10:55:00Z",
     replies: [{ kind: "words", words: "Name the slice and the check that failed, and link the run." }],
+    closed: "answered",
   },
   {
     ask: settledAsk(
@@ -270,6 +272,7 @@ const answeredAsks = (): readonly AnsweredAsk[] => [
     ),
     at: "2026-11-11T09:40:00Z",
     replies: [{ kind: "picked", labels: ["Half to even"] }],
+    closed: "answered",
   },
 ]
 

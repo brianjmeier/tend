@@ -5,8 +5,9 @@ import { toolkitOf, toolOf, type CallName } from "../../../../packages/tend/src/
 import { gatedWords, type Gated, type GatedCall, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { stampOf, type World } from "../../../../packages/world/src/index"
 import type { Registry } from "../registry/index"
+import type { ClearedByCode } from "../asks/index"
 import type { Report } from "../scope/task"
-import type { Asking, Refusing } from "./index"
+import type { Asking, Heard, Refusing } from "./index"
 
 export const ALLOW_ONCE = "Allow once"
 
@@ -39,13 +40,17 @@ export type RefusalAsksOptions = {
   readonly raise: (tendy: TendyId, trouble: Trouble) => Promise<Answer>
   readonly open: () => readonly Ask[]
   readonly allowOnce: (check: CheckId, by: Hand) => Answer
+  readonly dismiss: (check: CheckId, by: Hand) => Answer
+  readonly clear: (ask: AskId, how: ClearedByCode) => Promise<void>
   readonly alwaysAllow: (call: GatedCall) => Promise<Answer>
   readonly report: Report
 }
 
 export type RefusalAsks = {
   refused(refused: Refusing): Asking
+  heard(heard: Heard): void
   answering(ask: Ask, values: readonly string[]): Promise<Refusal | null>
+  cleared(ask: Ask): void
 }
 
 const UNSEEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2028\u2029\u2060-\u2064\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu
@@ -148,7 +153,9 @@ const madeOf = (gated: Gated): string => {
   return lines.length === 0 ? "It gave no input." : lines.map((line) => `${MARK}${line}`).join("\n")
 }
 
-const keyOf = (gated: Gated): string => `refused-${new Bun.CryptoHasher("sha256").update(gatedWords(gated)).digest("hex")}`
+const SAFETY_KEY = "refused-"
+
+const keyOf = (gated: Gated): string => `${SAFETY_KEY}${new Bun.CryptoHasher("sha256").update(gatedWords(gated)).digest("hex")}`
 
 export const refusedTrouble = (name: string, call: GatedCall, told: ToolWords, reason: string, now: number): Trouble => ({
   key: keyOf(call.gated),
@@ -180,7 +187,7 @@ const safetyRaised = (ask: Ask): boolean => ask.questions.length === 1 && JSON.s
 
 const refusalOf = (answer: Answer): Refusal | null => (answer.kind === "refused" ? answer.refusal : null)
 
-export const refusalAsks = ({ world, told, entry, raise, open, allowOnce, alwaysAllow, report }: RefusalAsksOptions): RefusalAsks => {
+export const refusalAsks = ({ world, told, entry, raise, open, allowOnce, dismiss, clear, alwaysAllow, report }: RefusalAsksOptions): RefusalAsks => {
   const raised = new Map<AskId, Raised>()
   const raising = new Set<string>()
 
@@ -211,11 +218,29 @@ export const refusalAsks = ({ world, told, entry, raise, open, allowOnce, always
     return kept === null ? refusalOf(allowOnce(one.check, PERSON)) : kept
   }
 
+  const clearing = (tendy: TendyId, held: (key: string) => boolean, how: ClearedByCode): void => {
+    const stale = open().filter((ask) => ask.from === tendy && ask.key !== null && ask.key.startsWith(SAFETY_KEY) && held(ask.key))
+    stale.forEach((ask) => {
+      raised.delete(ask.id)
+      void clear(ask.id, how).catch((error: unknown) => report(`clearing ${ask.id}, which Safety raised`, error))
+    })
+  }
+
   return {
     refused: (refused) => {
       const by = entry(refused.tendy)
       void raiseFor(refused).catch((error: unknown) => report(`asking the person about ${refused.check}, which Safety refused`, error))
       return by === null || by.helping !== null ? "unasked" : "asked"
+    },
+    heard: (heard) => {
+      if (heard.kind === "ran") return clearing(heard.tendy, (key) => key === keyOf(heard.gated), "ran")
+      return clearing(heard.tendy, () => true, "wrote")
+    },
+    cleared: (ask) => {
+      const one = raised.get(ask.id)
+      if (one === undefined) return
+      raised.delete(ask.id)
+      dismiss(one.check, PERSON)
     },
     answering: async (ask, values) => {
       const one = raised.get(ask.id)

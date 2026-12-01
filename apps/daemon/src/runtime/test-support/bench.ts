@@ -262,7 +262,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     sent.push({ from, to, body, key })
     return letters.send(from, to, body, key, ABOUT_NOTHING)
   }
-  const askOpening = await openAsks({ world, writer, lookup, mail: send, say: (tendy, words, id) => roster.say({ tendy, words, id: SayId.spelled(id), goes: "after", files: [] }, []), picked: (tendy, option, how, at) => talks.picked(tendy, option, how, at), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, answering: (ask, values) => refusals.answering(ask, values), report, life: life.signal })
+  const askOpening = await openAsks({ world, writer, lookup, mail: send, say: (tendy, words, id) => roster.say({ tendy, words, id: SayId.spelled(id), goes: "after", files: [] }, []), picked: (tendy, option, how, at) => talks.picked(tendy, option, how, at), holdsPage: (tendy, region) => drawing.holdsPage(tendy, region), pageWords: (tendy, region) => drawing.pageWords(tendy, region), program: (tendy, asked, answer) => talks.answer(tendy, asked, answer), programAsks, touched: changes.touch, answering: (ask, values) => refusals.answering(ask, values), clearing: (ask) => refusals.cleared(ask), report, life: life.signal })
   if (askOpening.kind === "refused") throw new Error(askOpening.why)
   const asks = askOpening.asks
   asking = asks
@@ -312,6 +312,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
       looking.readShown(REFUSED)
       return refusals.refused(refused)
     },
+    heard: (heard) => refusals.heard(heard),
     writer,
     worktree: worktreeActs(lookup, fakeRepo()),
     report,
@@ -403,6 +404,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     raise: (tendy, trouble) => asks.raiseAs(tendy, trouble),
     open: () => asks.open(),
     allowOnce: (check, by) => calls.allowOnce(check, by),
+    dismiss: (check, by) => calls.dismiss(check, by),
+    clear: (ask, how) => asks.cleared(ask, how),
     alwaysAllow: alwaysAllowing((garden, call, input) => calls.press(garden, call, input, null), () => settings.read(home, DECISIONS_SETTING)?.chosen ?? null, (value) => writeSetting(home, DECISIONS_SETTING, [], value)),
     report,
   })

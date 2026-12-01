@@ -527,6 +527,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     programAsks,
     touched: changes.touch,
     answering: (ask, values) => refusals.answering(ask, values),
+    clearing: (ask) => {
+      refusals.cleared(ask)
+      schedule?.readShown(REFUSED)
+    },
     report,
     life: life.signal,
   })
@@ -577,6 +581,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       schedule?.readShown(REFUSED)
       return refusals.refused(refused)
     },
+    heard: (heard) => refusals.heard(heard),
     writer,
     worktree: worktreeActs(lookup, repo),
     report,
@@ -659,6 +664,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     raise: (tendy, trouble) => asks.raiseAs(tendy, trouble),
     open: () => asks.open(),
     allowOnce: (check, by) => running.allowOnce(check, by),
+    dismiss: (check, by) => running.dismiss(check, by),
+    clear: (ask, how) => asks.cleared(ask, how),
     alwaysAllow: alwaysAllowing(
       (garden, call, input) => running.press(garden, call, input, null),
       () => {

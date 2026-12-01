@@ -107,9 +107,13 @@ export type Answered = { readonly ask: AskId; readonly by: AnsweredBy; readonly 
 
 export const answered = struct<Answered>({ ask: AskId, by: words<AnsweredBy>(["person", "tendy"]), at, replies: list(keptReply), undoUntil: at })
 
-export type AnsweredAsk = { readonly ask: Ask; readonly at: At; readonly replies: readonly KeptReply[] }
+export type AskClosed = "answered" | "cleared" | "wrote" | "ran"
 
-export const answeredAsk = struct<AnsweredAsk>({ ask, at, replies: list(keptReply) })
+export const askClosed = words<AskClosed>(["answered", "cleared", "wrote", "ran"])
+
+export type AnsweredAsk = { readonly ask: Ask; readonly at: At; readonly replies: readonly KeptReply[]; readonly closed: AskClosed }
+
+export const answeredAsk: Decoder<AnsweredAsk> = filledSince({ closed: "answered" }, struct<AnsweredAsk>({ ask, at, replies: list(keptReply), closed: askClosed }))
 
 export type Answering = { readonly ask: AskId; readonly version: number; readonly replies: readonly AskReply[] }
 

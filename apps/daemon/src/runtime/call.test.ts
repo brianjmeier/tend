@@ -317,6 +317,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     turns: fakeTurnEvents(),
     safety: () => c.safety,
     refusing: () => "unasked",
+    heard: () => {},
     writer: opened.writer,
     worktree: {
       push: async (tendy, push, signal) => {

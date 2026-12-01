@@ -1261,7 +1261,8 @@
               "Per endpoint"
             ]
           }
-        ]
+        ],
+        "closed": "answered"
       }
     ],
     "drawn": [

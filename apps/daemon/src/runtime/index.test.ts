@@ -65,6 +65,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     turns: fakeTurnEvents(),
     safety: () => safety,
     refusing: () => "unasked",
+    heard: () => {},
     writer: writing(opened.writer),
     worktree: worktreeActs(fakeLookup(roster), fakeRepo()),
     report: () => {},

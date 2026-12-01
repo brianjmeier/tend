@@ -191,6 +191,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     turns: fakeTurnEvents(),
     safety: setup.safety,
     refusing: () => "unasked",
+    heard: () => {},
     writer: opened.writer,
     worktree: worktreeActs(fakeLookup(roster), fakeRepo()),
     report,

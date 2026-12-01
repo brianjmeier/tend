@@ -24,6 +24,7 @@ import {
   type Answer,
   type Answered,
   type AnsweredAsk,
+  type AskClosed,
   type Answering,
   type Ask,
   type AskKept,
@@ -82,6 +83,7 @@ export type AsksOptions = {
   readonly programAsks: AsyncIterable<TendyTurnEvent>
   readonly touched: () => void
   readonly answering: (ask: Ask, values: readonly string[]) => Promise<Refusal | null>
+  readonly clearing: (ask: Ask) => void
   readonly report: Report
   readonly life: AbortSignal
 }
@@ -100,6 +102,7 @@ export type Asks = {
   dismissAll(tendy: TendyId, why: string): Promise<void>
   withdraw(by: Hand, ask: AskId, why: string): Promise<Answer>
   close(by: Hand, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
+  cleared(ask: AskId, how: ClearedByCode): Promise<void>
   open(): readonly Ask[]
   answered(): readonly AnsweredAsk[]
   belongsTo(ask: AskId): TendyId | null
@@ -114,6 +117,10 @@ export type Asks = {
 
 export type OpenedAsks = { readonly kind: "opened"; readonly asks: Asks } | { readonly kind: "refused"; readonly why: string }
 
+export type ClearedByCode = Extract<AskClosed, "wrote" | "ran">
+
+type Cleared = Exclude<AskClosed, "answered">
+
 type Letter = { readonly from: Hand; readonly key: string; readonly body: string; readonly handed: boolean }
 
 type State =
@@ -125,6 +132,7 @@ type State =
   | { readonly kind: "handed"; readonly at: At; readonly replies: readonly KeptReply[]; readonly order: number }
   | { readonly kind: "dismissed"; readonly at: At; readonly order: number }
   | { readonly kind: "settled"; readonly at: At; readonly why: string; readonly order: number }
+  | { readonly kind: "cleared"; readonly at: At; readonly how: Cleared; readonly order: number; readonly letter: Letter | null }
 
 type Settled = Exclude<State, { readonly kind: "open" }>
 
@@ -143,6 +151,7 @@ const stateCodec = union<State>({
   handed: { at: atCodec, replies: list(keptReply), order: whole },
   dismissed: { at: atCodec, order: whole },
   settled: { at: atCodec, why: text, order: whole },
+  cleared: { at: atCodec, how: words<Cleared>(["cleared", "wrote", "ran"]), order: whole, letter: nullable(letterCodec) },
 })
 
 const answeredBefore = filledSince({ typed: [], replies: [] }, stateCodec)
@@ -173,6 +182,8 @@ const PREFIX = "asks/"
 
 const TEND: Hand = { kind: "tend" }
 
+const PERSON: Hand = { kind: "person" }
+
 const SEEN = "asks-seen/"
 
 const PICKS_PASSED = parsePartKey("asks-picks/kept") as PartKey
@@ -183,8 +194,13 @@ const keyOf = (id: AskId): PartKey => {
   return key
 }
 
-const answeredOf = (part: Part): readonly (AnsweredAsk & { readonly order: number })[] =>
-  part.state.kind === "answered" || part.state.kind === "handed" ? [{ ask: part.ask, at: part.state.at, replies: part.state.replies, order: part.state.order }] : []
+const answeredOf = (part: Part): readonly (AnsweredAsk & { readonly order: number })[] => {
+  const state = part.state
+  if (state.kind === "answered" || state.kind === "handed") return [{ ask: part.ask, at: state.at, replies: state.replies, closed: "answered", order: state.order }]
+  if (state.kind === "cleared") return [{ ask: part.ask, at: state.at, replies: [], closed: state.how, order: state.order }]
+  if (state.kind === "dismissed") return [{ ask: part.ask, at: state.at, replies: [], closed: "cleared", order: state.order }]
+  return []
+}
 
 const seenKeyOf = (id: AskId): PartKey => {
   const key = parsePartKey(`${SEEN}${id}`)
@@ -229,6 +245,15 @@ const answerBody = (ask: Ask, values: readonly string[]): string =>
 const closeBody = (ask: Ask, closer: string, why: string, elsewhere: string | null): string =>
   [header("closed ask", ask), `Closed by ${closer}: ${why}`, ...(elsewhere === null ? [] : [`Answered elsewhere: ${elsewhere}`]), ...assumed(ask)].join("\n")
 
+const clearBody = (ask: Ask): string =>
+  [header("cleared ask", ask), "The person cleared this question without answering it. Do not wait on an answer; ask again only if you still need one.", ...assumed(ask)].join("\n")
+
+const CLEARED_WORDS: Readonly<Record<Cleared, (part: Part, at: At) => string>> = {
+  cleared: (part, at) => `${part.ask.id} was cleared by the person at ${at}, without an answer`,
+  wrote: (part, at) => `${part.ask.id} was cleared at ${at}, when the person wrote to ${part.asker} again`,
+  ran: (part, at) => `${part.ask.id} was cleared at ${at}, when the call it asked about ran`,
+}
+
 const settledWords = (part: Part, settled: Settled): string => {
   const id = part.ask.id
   if (settled.kind === "answered") return `${id} was answered at ${settled.at}, and the answer has gone to ${part.asker}`
@@ -237,6 +262,7 @@ const settledWords = (part: Part, settled: Settled): string => {
   if (settled.kind === "handed") return `${id} was answered at ${settled.at}, and the answer has gone to ${part.asker}'s program`
   if (settled.kind === "dismissed") return `${id} was dismissed at ${settled.at}`
   if (settled.kind === "settled") return `${id} is closed: ${settled.why}`
+  if (settled.kind === "cleared") return CLEARED_WORDS[settled.how](part, settled.at)
   return `${id} was closed when ${part.asker}, which asked it, ended`
 }
 
@@ -302,7 +328,7 @@ const tendyRefusal = (ask: Ask, replies: readonly AskReply[]): string | null => 
 }
 
 export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
-  const { world, writer, lookup, mail, say, picked, holdsPage, pageWords, program, programAsks, touched, answering, report, life } = options
+  const { world, writer, lookup, mail, say, picked, holdsPage, pageWords, program, programAsks, touched, answering, clearing, report, life } = options
   const parts = new Map<AskId, Part>()
   try {
     partsOf(writer.doc()).forEach((part) => parts.set(part.ask.id, part))
@@ -333,15 +359,16 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const nextOrder = (): number => Math.max(0, ...[...parts.values()].map(orderOf)) + 1
 
-  const letterOf = (part: Part): Letter | null => (part.state.kind === "answered" || part.state.kind === "closed" ? part.state.letter : null)
+  const letterOf = (part: Part): Letter | null => (part.state.kind === "answered" || part.state.kind === "closed" || part.state.kind === "cleared" ? part.state.letter : null)
 
   const handed = (id: AskId): Promise<void> =>
     serial(async () => {
       const part = parts.get(id)
       if (part === undefined) return
       const state = part.state
-      if (state.kind !== "answered" && state.kind !== "closed") return
-      await keep([{ ...part, state: { ...state, letter: { ...state.letter, handed: true } } }])
+      const letter = letterOf(part)
+      if (letter === null || (state.kind !== "answered" && state.kind !== "closed" && state.kind !== "cleared")) return
+      await keep([{ ...part, state: { ...state, letter: { ...letter, handed: true } } }])
     })
 
   const seenWhenAsked = async (ask: Ask): Promise<void> => {
@@ -619,11 +646,24 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
 
   const isOpenPart = (seen: Part | Answer): seen is Part => "ask" in seen
 
+  const raisedByTend = (part: Part): Answer => refused("denied", `${part.ask.id} was raised by Tend in ${part.asker}'s name, so only the person clears it`)
+
+  const clearNow = async (part: Part): Promise<Answer> => {
+    const letter: Letter | null = part.raisedBy === "itself" ? { from: TEND, key: `ask-cleared-${part.ask.id}`, body: clearBody(part.ask), handed: false } : null
+    send(await settle(part, { kind: "cleared", at: nowAt(world.clock), how: "cleared", order: nextOrder(), letter }))
+    if (part.raisedBy === "code") clearing(part.ask)
+    return done("cleared", part.ask.id)
+  }
+
+  const byPerson = (part: Part): Promise<Answer> => (part.ask.askedBy === "program" ? dismissNow(part, null) : clearNow(part))
+
   const withdraw = (by: Hand, id: AskId, why: string): Promise<Answer> =>
     serial(async () => {
       const seen = settledOrOpen(id)
       if (!isOpenPart(seen)) return seen
+      if (by.kind === "person") return byPerson(seen)
       if (!isRaiser(seen, by)) return refused("denied", `${id} is ${seen.asker}'s to withdraw; another Tendy closes it, saying why`)
+      if (seen.raisedBy === "code") return raisedByTend(seen)
       return withdrawNow(seen, why)
     })
 
@@ -631,6 +671,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     serial(async () => {
       const seen = settledOrOpen(id)
       if (!isOpenPart(seen)) return seen
+      if (seen.raisedBy === "code" && by.kind === "tendy") return raisedByTend(seen)
       if (isRaiser(seen, by)) return withdrawNow(seen, why)
       if (by.kind !== "tendy") return refused("denied", `${id} is closed by a Tendy, in its own hand, or withdrawn by ${seen.asker}`)
       if (why.trim() === "") return refused("invalid", `closing ${seen.asker}'s ask needs a why: say what made it stale or where it was answered`)
@@ -640,12 +681,13 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       return done("closed", id)
     })
 
-  const dismiss = (id: AskId): Promise<Answer> =>
+  const dismiss = (id: AskId): Promise<Answer> => withdraw(PERSON, id, "")
+
+  const cleared = (id: AskId, how: ClearedByCode): Promise<void> =>
     serial(async () => {
-      const seen = settledOrOpen(id)
-      if (!isOpenPart(seen)) return seen
-      if (seen.ask.askedBy === "tendy") return refused("denied", `${id} is ${seen.asker}'s own question: answer it, or let ${seen.asker} withdraw it`)
-      return dismissNow(seen, null)
+      const part = openOf(id)
+      if (part === null || part.raisedBy !== "code") return
+      await settle(part, { kind: "cleared", at: nowAt(world.clock), how, order: nextOrder(), letter: null })
     })
 
   const dismissAll = (tendy: TendyId, why: string): Promise<void> =>
@@ -695,6 +737,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       dismissAll,
       withdraw,
       close,
+      cleared,
       open: () => openParts().map((part) => part.ask),
       answered: () => [...parts.values()].flatMap(answeredOf).sort((a, b) => b.order - a.order).map(({ order: _order, ...one }) => one),
       belongsTo: (id) => parts.get(id)?.ask.from ?? null,

@@ -77,7 +77,7 @@ const setup = (checker: Checker) => {
     asked.push(garden)
     return settings.get(garden) ?? "reviewing"
   }
-  const kept = gate(checker, safety, fakeLookup(fakeRoster(ENTRIES)), turns, { clock }, life.signal, () => "unasked", { before: [], keep: () => {} })
+  const kept = gate(checker, safety, fakeLookup(fakeRoster(ENTRIES)), turns, { clock }, life.signal, () => "unasked", () => {}, { before: [], keep: () => {} })
   const spoke = async (tendy: TendyId): Promise<void> => {
     turns.send(tendy, { kind: "person-said" })
     await flush()
@@ -319,7 +319,7 @@ describe("gate", () => {
     const tried: (Refusal | null)[] = [{ kind: { kind: "unreachable" }, why: "the link to devbox is down" }, null]
     let stops = 0
     const failingOnce = { subscribe: turns.subscribe, stop: async (): Promise<Refusal | null> => tried[stops++] ?? null }
-    const kept = gate(refusingRm, () => "reviewing", fakeLookup(fakeRoster(ENTRIES)), failingOnce, { clock }, new AbortController().signal, () => "unasked", { before: [], keep: () => {} })
+    const kept = gate(refusingRm, () => "reviewing", fakeLookup(fakeRoster(ENTRIES)), failingOnce, { clock }, new AbortController().signal, () => "unasked", () => {}, { before: [], keep: () => {} })
     for (let n = 1; n < STOP_AFTER; n += 1) await kept.judge(by(BUILDER, command(`rm ${n}`)), null)
     const tails: string[] = []
     for (const words of ["rm last", "rm after", "rm later"]) {

@@ -68,6 +68,8 @@ export type Refusing = { readonly check: CheckId; readonly tendy: TendyId; reado
 
 export type Asking = "asked" | "unasked"
 
+export type Heard = { readonly kind: "ran"; readonly tendy: TendyId; readonly gated: Gated } | { readonly kind: "spoke"; readonly tendy: TendyId }
+
 export type Gate = {
   judge(call: GatedCall, signal: AbortSignal | null): Promise<Judgment>
   late(check: CheckId, signal: AbortSignal | null): Promise<Judgment | null>
@@ -177,7 +179,7 @@ const judgmentOf = (check: CheckId, decided: Decided): Judgment => {
   return { kind: "allowed", allowed: [] }
 }
 
-export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tendies: TendyLookup, turns: GateTurns, world: Pick<World, "clock">, life: AbortSignal, refusing: (refused: Refusing) => Asking, kept: KeptBefore): Gate => {
+export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tendies: TendyLookup, turns: GateTurns, world: Pick<World, "clock">, life: AbortSignal, refusing: (refused: Refusing) => Asking, heard: (heard: Heard) => void, kept: KeptBefore): Gate => {
   const { clock } = world
   const held = new Map<TendyId, Held>()
   const journal = keeping(memJournal(), kept)
@@ -192,12 +194,18 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     return made
   }
 
-  const put = (call: GatedCall, decided: Decided): void => journal.put({ check: call.check, call, decided, at: nowAt(clock) })
+  const record = (check: Check): void => {
+    journal.put(check)
+    const who = check.call.caller.who
+    if (isAllow(check.decided) && who.kind === "tendy") heard({ kind: "ran", tendy: who.tendy, gated: check.call.gated })
+  }
+
+  const put = (call: GatedCall, decided: Decided): void => record({ check: call.check, call, decided, at: nowAt(clock) })
 
   const redecide = (ids: readonly CheckId[], decided: Decided): void =>
     ids.forEach((id) => {
       const was = journal.get(id)
-      if (was !== null) journal.put({ ...was, decided })
+      if (was !== null) record({ ...was, decided })
     })
 
   const spoke = (tendy: TendyId): void => {
@@ -217,7 +225,10 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
 
   const hearing = async (): Promise<void> => {
     for await (const { tendy, event } of turns.subscribe(life)) {
-      if (event.kind === "person-said") spoke(tendy)
+      if (event.kind === "person-said") {
+        spoke(tendy)
+        heard({ kind: "spoke", tendy })
+      }
       if (event.kind === "ended") turnEnded(tendy)
     }
   }

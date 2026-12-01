@@ -40,7 +40,7 @@ import { AUTOMATIONS_OFF, awayCallsWords, GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_
 import { nowAt, sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
-import { gate, keptRefusals, refusedSeen, type Check, type KeptRefusal, type GateTurns, type Refusing, type Asking, type Safety } from "../gate/index"
+import { gate, keptRefusals, refusedSeen, type Check, type KeptRefusal, type GateTurns, type Refusing, type Asking, type Heard, type Safety } from "../gate/index"
 import { outages, type HeldOutage } from "../gate/outage"
 import { REVIEWER_ROLE } from "../../../../packages/view/src/safety-setup"
 import { toolkitsInUse, type Registry } from "../registry/index"
@@ -70,6 +70,7 @@ export type RuntimeOptions = {
   readonly turns: GateTurns
   readonly safety: (garden: TendyId) => Safety
   readonly refusing: (refused: Refusing) => Asking
+  readonly heard: (heard: Heard) => void
   readonly writer: Writer
   readonly worktree: WorktreeActs
   readonly report: Report
@@ -203,7 +204,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, build, registry, lookup, admit, turns, safety, refusing, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, takeable, opensRole, leaveResult, resultOf, proposeName, stand, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
+  const { world, machine, build, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, takeable, opensRole, leaveResult, resultOf, proposeName, stand, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -256,7 +257,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     )
   const readRefused = (): readonly KeptRefusal[] => readList(keptRefusals, REFUSED, `the calls Safety refused, kept at ${REFUSED}, do not read, so the list of refused calls starts empty`)
   const keepRefused = (refusals: readonly KeptRefusal[]): Promise<void> => keepList(REFUSED, refusals, "a call Safety refused was not kept in this daemon's state, so a restart does not list it")
-  const judged = gate(checker, safety, lookup, turns, world, life.signal, refusing, { before: readRefused(), keep: keepRefused })
+  const judged = gate(checker, safety, lookup, turns, world, life.signal, refusing, heard, { before: readRefused(), keep: keepRefused })
   const homeOn = (): MachineId | null => {
     const home = root()
     return home === null ? null : (getTendy(lookup.now(), home)?.machine ?? null)

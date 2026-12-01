@@ -36,7 +36,7 @@ const asked = (id: string, words: string, change: Partial<Question>): Ask => ({
   field: { kind: "choice" },
 })
 
-const answered = (ask: Ask, at: string, replies: readonly KeptReply[]): AnsweredAsk => ({ ask, at, replies })
+const answered = (ask: Ask, at: string, replies: readonly KeptReply[]): AnsweredAsk => ({ ask, at, replies, closed: "answered" })
 
 const THREE: readonly AnsweredAsk[] = [
   answered(asked("ask-key", "The rate limiter's key?", { options: [], ownWords: "masked" }), "2026-11-11T11:25:00Z", [{ kind: "withheld" }]),
