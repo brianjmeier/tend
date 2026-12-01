@@ -9976,26 +9976,28 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
   test("a Tendy at Home opens one at Home as before; with Home's daemon gone, a Tendy on devbox is refused in the link's words naming the machine you sit at and tools.run, nothing runs on devbox, and its end leaves the tunnels up and reports why", async () => {
     const { pair, far, farToken, nearToken } = await tunnelPair()
     const near = (await rpc(pair.home, "tools.call", nearToken, { call: "tunnels.tunnel", input: { port: 4000 } })).body
+    const named = await nameOn(pair.home, far)
     await pair.home.stop()
     await leapedUntil(pair.clock, async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
     const cut = await leaping(pair.clock, rpcAnswer(pair.far(), "tools.call", farToken, { call: "tunnels.tunnel", input: { port: 3000 } }))
     await rpc(pair.far(), "tendies.end", pair.far().app, { tendy: far, why: "shipped" })
-    const reported = await until(async () => pair.reports.filter((one) => one.startsWith(`tunnels.ended did not finish for ${far}`)), (seen) => seen.length > 0)
+    const reported = await until(async () => pair.reports.filter((one) => one.startsWith(`What Tunnels does when ${named} ends`)), (seen) => seen.length > 0)
     const ran = ranOn(pair)
     await pair.stopFar()
     const fault = cut.kind === "refused" && cut.refusal.kind.kind === "machine" ? cut.refusal.kind.fault : null
     expect(near).toEqual({ kind: "done", done: { url: "http://localhost:4000" } })
     expect([fault?.id, fault?.procedure, ran]).toEqual(["local", "tools.run", [["local", "4000"]]])
-    expect(reported).toEqual([`tunnels.ended did not finish for ${far}, and Tend runs it again when a link connects: the tunnels ${far} opened stay up on local: the link to the machine you sit at is down, so it got no answer`])
+    expect(reported).toEqual([`What Tunnels does when ${named} ends did not finish, and Tend runs it again when a link connects: the tunnels ${named} opened stay up on the machine you sit at: the link to the machine you sit at is down, so it got no answer`])
   })
 
   const leftUpThenClosed = async (between: (pair: Severable) => Promise<void>) => {
     const { pair, far, farToken, nearToken } = await tunnelPair()
     const opened = (await rpc(pair.far(), "tools.call", farToken, { call: "tunnels.tunnel", input: { port: 3000 } })).body
+    const named = await nameOn(pair.home, far)
     await cutOff(pair)
     await leapedUntil(pair.clock, async () => (await firstData(pair.far())).data.machines, (machines) => machines.some((one) => one.kind === "notConnected"))
     await rpc(pair.far(), "tendies.end", pair.far().app, { tendy: far, why: "shipped" })
-    const reported = await leapedUntil(pair.clock, async () => pair.reports.filter((one) => one.startsWith(`tunnels.ended did not finish for ${far}`)), (seen) => seen.length > 0)
+    const reported = await leapedUntil(pair.clock, async () => pair.reports.filter((one) => one.startsWith(`What Tunnels does when ${named} ends`)), (seen) => seen.length > 0)
     const whileCut = ranOn(pair).filter(([, args]) => args === "stop 3000")
     await between(pair)
     pair.mend()
@@ -10003,7 +10005,7 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     const listed = (await rpc(pair.home, "tools.call", nearToken, { call: "tunnels.list", input: {} })).body
     await pair.stop()
     expect(opened).toEqual({ kind: "done", done: { url: "http://localhost:3000" } })
-    expect(reported[0]).toBe(`tunnels.ended did not finish for ${far}, and Tend runs it again when a link connects: the tunnels ${far} opened stay up on local: the link to the machine you sit at is down, so it got no answer`)
+    expect(reported[0]).toBe(`What Tunnels does when ${named} ends did not finish, and Tend runs it again when a link connects: the tunnels ${named} opened stay up on the machine you sit at: the link to the machine you sit at is down, so it got no answer`)
     expect([whileCut, closed, listed]).toEqual([[], [["local", "stop 3000"]], { kind: "done", done: { tunnels: [] } }])
   }
 
