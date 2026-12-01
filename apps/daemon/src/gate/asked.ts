@@ -259,6 +259,8 @@ export const DECISIONS = "safety-rules.decisions"
 
 export const HOME_UNREACHED = "Home's machine cannot be reached now, so Always allow was not kept. Allow once still lets this call run."
 
+export const HOME_STOPPED = "Home's machine stopped answering, so Always allow may not have been kept. Allow once still lets this call run."
+
 export const REFUSED = "safety-rules.refused"
 
 export const alwaysAllowing =

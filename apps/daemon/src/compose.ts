@@ -14,7 +14,7 @@ import { appCredential, installUnder } from "../../../packages/world/src/install
 import type { Data } from "../../../packages/view/src/index"
 import { nowAt, tokenOf, type MachineId, type World } from "../../../packages/world/src/index"
 import { HIDDEN_ANSWER, hiddenAnswer, openAsks, SAID_INSTEAD, type Asks } from "./asks/index"
-import { alwaysAllowing, DECISIONS, HOME_UNREACHED, REFUSED, refusalAsks, toolWordsIn } from "./gate/asked"
+import { alwaysAllowing, DECISIONS, HOME_STOPPED, HOME_UNREACHED, REFUSED, refusalAsks, toolWordsIn } from "./gate/asked"
 import { openPaletteRuns } from "./palette/index"
 import { reviveCut } from "./boot/revive"
 import { madeHere, refusedUnder } from "./boot/folder"
@@ -695,7 +695,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const decidedAtHome = async (home: TendyId, decision: Json): Promise<Answer> => {
     if (!hostedHere(home) && !homeReached()) return refused("unreachable", HOME_UNREACHED)
     const added = outcomeIn(await asked("settings.add", { tendy: home, id: DECISIONS_SETTING, item: decision }, PERSON))
-    return added.kind === "waits" || (added.kind === "refused" && added.refusal.kind.kind === "machine") ? refused("unreachable", HOME_UNREACHED) : added
+    return added.kind === "waits" || (added.kind === "refused" && added.refusal.kind.kind === "machine") ? refused("unreachable", HOME_STOPPED) : added
   }
   const refusals = refusalAsks({
     world,
