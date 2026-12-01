@@ -125,7 +125,7 @@ const escaped = (onClose: () => void) => (event: KeyboardEvent<HTMLElement>): vo
   onClose()
 }
 
-function DotThread({ dot, bar, title, name, threads, onClose, children }: { readonly dot: HTMLElement; readonly bar: Size | null; readonly title: string; readonly name: string; readonly threads: readonly Thread[]; readonly onClose: () => void; readonly children: ReactNode }) {
+function DotThread({ dot, bar, title, name, threads, onClose, children }: { readonly dot: HTMLElement; readonly bar: Size | null; readonly title: string | null; readonly name: string; readonly threads: readonly Thread[]; readonly onClose: () => void; readonly children: ReactNode }) {
   const seat = useCanvasSeat()
   const board = useContext(BoardCommentsContext)
   const scroll = useScroll()
@@ -155,7 +155,7 @@ function DotThread({ dot, bar, title, name, threads, onClose, children }: { read
   const panel = (
     <div ref={setOwn} data-dot-thread="" role="dialog" aria-label={name} tabIndex={-1} className={cx(PANEL, "w-80 max-w-full rounded-card px-2 outline-none")} onKeyDown={escaped(close)}>
       <div ref={setHeld} data-dot-held="" className="flex flex-none flex-col pb-2">
-        <CloseRow title={title} onClose={close} />
+        {title === null ? null : <CloseRow title={title} onClose={close} />}
         <BoxedContext.Provider value={true}>{children}</BoxedContext.Provider>
       </div>
     </div>
@@ -198,7 +198,6 @@ export function Dotted({ spot, place, bar, on, marks, threads, open, onToggle, o
   const grow = 1 / Math.min(1, seat === null ? 1 : seat.scale)
   const [dot, setDot] = useState<HTMLButtonElement | null>(null)
   const unreadOf = (mark: Mark): boolean => board !== null && threads.some((thread) => thread.id === mark.id && board.unread(thread))
-  const count = Math.max(1, marks.length)
   const shown = marks.length === 0 ? [NEW_MARK] : marks
   const numberOf = (mark: Mark): number | undefined => (mark === NEW_MARK ? numbers.size + 1 : numbers.get(mark.id))
   return (
@@ -234,7 +233,7 @@ export function Dotted({ spot, place, bar, on, marks, threads, open, onToggle, o
         })}
       </div>
       {open && dot !== null ? (
-        <DotThread dot={dot} bar={bar} title={commentsWord(count)} name={`Comments ${on}`} threads={threads} onClose={onClose}>
+        <DotThread dot={dot} bar={bar} title={marks.length === 0 ? null : commentsWord(marks.length)} name={`Comments ${on}`} threads={threads} onClose={onClose}>
           {children}
         </DotThread>
       ) : null}
