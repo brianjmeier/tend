@@ -7,6 +7,7 @@ import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/inde
 import { RoleId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
 import { realWorld } from "../../packages/world/src/real"
+import databasesToolkit from "../../toolkits/databases/index"
 import githubToolkit from "../../toolkits/github/index"
 import messagesToolkit from "../../toolkits/messages/index"
 import prToolkit from "../../toolkits/pr/index"
@@ -86,6 +87,12 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
   test("the Builder and the Fixer each ask for, read and give back a database of their own", () => {
     const calls = ["databases.lease", "databases.held", "databases.release"]
     expect([builder, fixer].map((one) => calls.filter((call) => !one.tools.includes(call as never)))).toEqual([[], []])
+  })
+
+  test("the Builder's and the Fixer's first skill say a database is asked of Tend, is theirs alone, and is the only one they use, and databases.lease says so too", () => {
+    const rule = "When a test, a seed or a run needs a database, ask Tend for one with `databases.lease`: it is yours alone, built from the supabase folder of your worktree, and the only database you use. Never start, stop or reconfigure any other database by any means, by hand, from a config or script in the repository or from a test harness, and never connect to one you did not lease, the repository's shared one included: other Tendies and the person work on them. Tend mails you when yours is ready. If it fails on your migrations, seed or config, fix them and ask again; if the machine lacks something, ask the person with `messages.ask`."
+    expect([builder, fixer].map((one) => one.skills.find((skill) => skill.name === "role")!.body.includes(rule))).toEqual([true, true])
+    expect(databasesToolkit.tools.lease!.says).toContain("It is the only database you use: never start one any other way, and never use one you did not lease.")
   })
 
   test("the Builder, the Fixer and the Reviewer pick tendy.proposeName, and none of their skills says when to propose a name", () => {
