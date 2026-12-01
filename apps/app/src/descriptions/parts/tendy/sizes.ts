@@ -75,6 +75,8 @@ export const stepOf = (kept: Kept, pane: Size): Step => {
   return { to: { ...kept, ...next }, words: BIGGER, grows: true }
 }
 
+export const besideOf = (kept: Kept, pane: Size): number => (kept.open && !onPhone(pane) && !coversPane(kept, pane) ? pixelsOf(kept, pane).width + INSET_PX : 0)
+
 export const bubbleStyleOf = (kept: Kept, pane: Size): { readonly width: number; readonly height: number | undefined; readonly maxHeight: number } => {
   const size = pixelsOf(kept, pane)
   return { width: size.width, height: kept.height < EVEN ? undefined : size.height, maxHeight: roomOf(pane).height }
