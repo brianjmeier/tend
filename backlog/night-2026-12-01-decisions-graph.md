@@ -281,6 +281,12 @@ flowchart TD
     Q55 --> B55["React Flow with dagre: dragging and its own pan and zoom"]
     Q55 --> C55["A layered layout written in Tend, no dependency"]
     Q55 --> D55["My earlier lean, overturned: lanes with arrows between neighbours only"]
+
+    Q56{"11:40: your words: hide Safety agents from the sidebar, another way to check their sessions. Where is the other way?"}
+    Q56 ==> A56["One list, Reviewers, on Settings Safety: named by the Tendy reviewed, a press opens the conversation"]
+    Q56 --> B56["A line on each reviewed Tendy's Details"]
+    Q56 --> C56["A fold in the sidebar that is closed by default"]
+    Q56 --> D56["A press on each Safety ask that opens the reviewer"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
@@ -454,6 +460,7 @@ flowchart TD
 | 53 | 200 words showing, 1,200 with folds, 40 a paragraph | You said illegal, so it is an if and not advice. Folding by the app would hide an essay that was still written and paid for. The numbers are a first guess from your boards: a diagram with a legend and a table fits, a report does not. | Say other numbers. |
 | 54 | A Tendy gives data, Tend draws: table, lanes, legend as kit parts | A safe html page still makes the Tendy lay out and style, and three tries showed what that gives. Parts are the kit you ruled the one vocabulary; a new tool per shape would be a sixth and seventh way to draw. Lanes with arrows between neighbours cover a plan and a stack without an edge-routing engine. | Say which shapes you want first, or that a real graph with crossing lines is needed. |
 | 55 | The Graph is laid out by dagre and drawn by the kit | Your pick. Layout and edge routing are the hard part and a maintained library does them; drawing stays ours so tones, both faces and fit are Tend's. React Flow would bring a second pan and zoom inside a board that already pans. | Say you want to drag nodes by hand, and React Flow comes in. |
+| 56 | Safety's reviewers are in no list; one Reviewers list on Settings › Safety opens them | You look for a reviewer by the Tendy it guards and only when a judgment puzzles you, so one place is enough and the sidebar stays yours. A fold in the sidebar keeps them in view; a line per Tendy and a press per ask touch files other lanes hold now. | Say you want the press on the ask itself, and it comes after the ask-card lanes land. |
 | 47 | The old Tend's Safety config comes back, exactly as it was | The old list let reads and ordinary commands through by rule, with no model asked; that is what a Builder needs. You ruled at 10:31 that pushes pass by rule as before; my lean to send them to the reviewer is withdrawn. | Nothing to choose. |
 | 46 | Answering an ask sends the comments written on it | Both go to the same Tendy and you meant both. You confirmed it at 10:19. | Nothing to choose. |
 | 45 | I read that garden's data raw; the builder gets a scrubbed copy | You allowed it twice in chat, the second time after the permission check refused the listing. The scrubbed copy keeps what a drawing can fail on (structure, marks, lengths) and none of the words. | Say the builder may read it raw, or that nobody should and the guard's line at the next install is enough. |
