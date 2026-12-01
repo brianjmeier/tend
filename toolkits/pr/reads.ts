@@ -1,6 +1,6 @@
 import { decodeWith, flag, list, text, whole, type Decoder, type Json, type Tend } from "tend"
 
-import { client, faultWords, isGone, isTokenFault, type Client, type Fault, type Read } from "../github/client"
+import { client, faultWords, isGone, isSignInFault, type Client, type Fault, type Read } from "../github/client"
 import { absentOr, shape, type PrFacts, type PullState } from "../github/facts"
 import { pull } from "../github/pulls"
 
@@ -20,7 +20,7 @@ const encoder = new TextEncoder()
 
 const bytesOf = (value: string): number => encoder.encode(value).length
 
-export const faultRefusal = (fault: Fault): Refused => ({ kind: "refused", refusing: isTokenFault(fault) ? "invalid" : "unreachable", why: faultWords(fault) })
+export const faultRefusal = (fault: Fault): Refused => ({ kind: "refused", refusing: isSignInFault(fault) ? "invalid" : "unreachable", why: faultWords(fault) })
 
 export const missing = (ref: PrRef): Refused => ({ kind: "refused", refusing: "gone", why: `${ref.owner}/${ref.repo} has no pull request #${ref.number}` })
 
@@ -40,7 +40,7 @@ export const isMissing = (fault: Fault): boolean => missingOf(fault) !== "neithe
 
 export const isMissingRepository = (fault: Fault): boolean => missingOf(fault) === "repository"
 
-export const unseenRepository = (ref: { readonly owner: string; readonly repo: string }): string => `GitHub has no repository ${ref.owner}/${ref.repo} that the token can see`
+export const unseenRepository = (ref: { readonly owner: string; readonly repo: string }): string => `GitHub has no repository ${ref.owner}/${ref.repo} that this machine's GitHub sign-in can see`
 
 export const missingRefusal = (ref: PrRef, fault: Fault): Refused | null => {
   const what = missingOf(fault)
@@ -311,7 +311,7 @@ export const logs = async (tend: Tend, ref: PrRef): Promise<LogsAnswer> => {
   const checks: CheckLog[] = []
   for (const run of failed) {
     const raw = await github.restText(`${repoPath(ref)}/actions/jobs/${run.id}/logs`)
-    if (raw.kind === "fault" && isTokenFault(raw.fault)) return faultRefusal(raw.fault)
+    if (raw.kind === "fault" && isSignInFault(raw.fault)) return faultRefusal(raw.fault)
     if (raw.kind === "fault" && isMissing(raw.fault)) checks.push(noLog(run, `GitHub keeps no log for ${run.name}: it is not a GitHub Actions job, or its log expired${elsewhere(run)}`))
     else if (raw.kind === "fault") checks.push(noLog(run, `${faultWords(raw.fault)}${elsewhere(run)}`))
     else checks.push(tailOf(raw.value, run))

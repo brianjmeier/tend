@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
-import { answer, detailOf, head, ok, pull, status, TEND, type Pull } from "../github/fixtures"
+import { answer, detailOf, head, ok, pull, signedIn, status, TEND, type Pull } from "../github/fixtures"
 import github from "../github/index"
 import { allSent, doneOf, ONE, planted } from "./fixtures"
 import pr from "./index"
@@ -88,7 +88,7 @@ describe("the review bot is asked again on the clock", () => {
 
   test("the post is the Tendy's own call of pr.resolveBot: a Tendy whose role does not pick it posts nothing and is sent no letter", async () => {
     const g = garden({ toolkits: [github, pr], roles: [READS_ONLY] })
-    g.choose("github.token", "t0ken")
+    signedIn(g.world.processes, "t0ken")
     g.choose("pr.botNudge", NUDGE)
     const { me } = await holding(g, "reader")
     posting(g)

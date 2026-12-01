@@ -11,7 +11,7 @@ export type GateReport = { readonly lands: boolean; readonly gates: readonly Gat
 const gate = (name: GateName, holds: boolean, why: string): Gate => ({ gate: name, holds, why })
 
 const readWhole = (facts: PrFacts): Gate => {
-  if (facts.tend === null) return gate("readWhole", false, "GitHub did not say which login Tend's token is, so no approval or dismissal can be told apart from Tend's own")
+  if (facts.tend === null) return gate("readWhole", false, "GitHub did not say which login this machine's GitHub sign-in is, so no approval or dismissal can be told apart from Tend's own")
   if (!facts.whole) return gate("readWhole", false, "GitHub cut its list of reviews or dismissals short, so the review state is unknown")
   return gate("readWhole", true, "every review and dismissal was read")
 }

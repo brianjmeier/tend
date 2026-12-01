@@ -125,6 +125,7 @@ const ended = (code: number): Output => ({ exit: { kind: "code", code }, stdout:
 
 const helperStandIn = (real: World): World => {
   const run = async (cmd: Command, signal: AbortSignal | null): Promise<Output> => {
+    if (cmd.program === "gh" || (cmd.program === "git" && cmd.args[0] === "credential")) return ended(1)
     if (cmd.program !== HELPER.command) return real.processes.run(cmd, signal)
     const socket = cmd.args[cmd.args.indexOf("--socket") + 1]!
     const token = cmd.env.find(([name]) => name === TOKEN_VARIABLE)?.[1] ?? ""
@@ -8850,6 +8851,10 @@ const lookFor = (github: GitHubStandIn, variables: { readonly head: string; read
 
 const githubStandIn = (world: World, github: GitHubStandIn): World => ({
   ...world,
+  processes: {
+    ...world.processes,
+    run: (cmd, signal) => (cmd.program === "gh" && cmd.args[0] === "auth" ? Promise.resolve({ exit: { kind: "code", code: 0 }, stdout: new TextEncoder().encode("made-up-github-token\n"), stderr: new Uint8Array() }) : world.processes.run(cmd, signal)),
+  },
   http: {
     send: async (request, signal) => {
       if (request.url.startsWith(GITHUB_CHECK_RUNS) && request.url.includes("/check-runs?")) return githubAnswer({ total_count: 0, check_runs: [] })
@@ -8937,11 +8942,6 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   type Act = (daemon: Daemon, holds: Holds, call: string, input: Json) => Promise<Answer>
 
-  const tokenGiven = async (daemon: Daemon): Promise<void> => {
-    const given = await rpc(daemon, "settings.secret", daemon.app, { id: "github.token", value: "made-up-github-token" })
-    if (kindOfBody(given.body) !== "done") throw new Error(JSON.stringify(given.body))
-  }
-
   const stepped = <T>(clock: ManualClock, look: () => Promise<T>, holds: (seen: T) => boolean, steps: number): Promise<T> => steppedUntil(clock, STEP_MS, steps * STEP_MS, look, holds)
 
   const ownFolderLoaded = async (daemon: Daemon, clock: ManualClock): Promise<void> => {
@@ -8962,7 +8962,6 @@ describe("the review loop, kept in your folder and started by a head that carrie
       const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id, path: [], value })
       if (kindOfBody(written.body) !== "done") throw new Error(JSON.stringify(written.body))
     }
-    await tokenGiven(daemon)
     const head = await startUnder(daemon, "builder", home)
     await launched(daemon, 1)
     return { ...daemon, clock, code, home, github, head }
@@ -9205,7 +9204,6 @@ describe("the review loop, kept in your folder and started by a head that carrie
       const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id, path: [], value })
       if (kindOfBody(written.body) !== "done") throw new Error(JSON.stringify(written.body))
     }
-    await tokenGiven(daemon)
     const fixer = await startUnder(daemon, "fixer", home)
     await launched(daemon, 1)
     return { ...daemon, clock, code, home, github, fixer }
@@ -9263,7 +9261,6 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const told = await stepped(first.clock, async () => owedLetters(first), (seen) => seen.length > 0, 2 * OWED_LOOK_MS / STEP_MS)
     await first.stop()
     const second = await openLoop(await realRolesCode(), first.under, first.clock, first.github)
-    await tokenGiven(second)
     const askedBefore = first.github.asked.length
     await stepped(first.clock, async () => first.github.asked.length, (asked) => asked >= askedBefore + 2, 3 * OWED_LOOK_MS / STEP_MS)
     const looked = first.github.asked.length - askedBefore
@@ -9298,7 +9295,6 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const later = await steppedThrough(first.clock, STEP_MS, 2 * OWED_LOOK_MS, async () => delivered(first, STAYS))
     await first.stop()
     const second = await openLoop(await realRolesCode(), first.under, first.clock, first.github)
-    await tokenGiven(second)
     await until(async () => JSON.stringify((await rpc(second, "code.yours", second.app, { machine: "local" })).body), (seen) => seen.includes("\"Review loop\""))
     const askedBefore = first.github.asked.length
     await stepped(first.clock, async () => first.github.asked.length, (asked) => asked >= askedBefore + 4, 8 * OWED_LOOK_MS / STEP_MS)

@@ -1,8 +1,8 @@
 import { extname, join, normalize } from "node:path"
 
-import { decodeWith, list, nullable, succeeded, text, type Json, type Tend } from "tend"
+import { decodeWith, list, succeeded, text, type Json, type Tend } from "tend"
 
-import { client, faultWords, TOKEN, type Client } from "../github/client"
+import { client, type Client } from "../github/client"
 import { shape, type PrFacts } from "../github/facts"
 import { sourceOf } from "./holder"
 import { fresh, type PrRef, type Refused } from "./reads"
@@ -186,8 +186,6 @@ export const attach = async (tend: Tend, ref: PrRef, files: readonly string[], t
   if (checkout === null) return invalid(`You stand in no checkout, so pr.attach has no workspace to read ${files.join(", ")} from. Call it from a Tendy's checkout.`)
   const found = await fresh(client(tend), ref)
   if (found.kind !== "found") return found
-  const token = tend.setting(TOKEN, nullable(text))
-  if (token.kind === "refused" || token.value === null || blank(token.value)) return invalid(faultWords({ kind: "no-token" }))
   const unprintable = files.filter((file) => /[\n\r\0]/.test(file))
   if (unprintable.length > 0) return invalid("pr.attach takes file names without line breaks or NUL; rename the file and attach it again. Nothing was uploaded.")
   const root = await canonical(tend, checkout)
@@ -196,8 +194,7 @@ export const attach = async (tend: Tend, ref: PrRef, files: readonly string[], t
   const escaped = files.filter((_, at) => !real[at]!.startsWith(`${root}/`))
   if (escaped.length > 0) return invalid(`pr.attach reads files only inside your workspace; ${escaped.join(", ")} leads outside it, through a link. Copy the file into your workspace and attach the copy.`)
   const title = caption === null || blank(caption) ? [] : ["--title", caption]
-  const env = [...passedEnv(tend), ["GH_TOKEN", token.value] as const]
-  const output = await tend.world.processes.run({ program: "gh", args: ["attach", "--repo", `${ref.owner}/${ref.repo}`, "--json", ...title, String(ref.number), ...(real as string[])], cwd: root, env, stdin: new Uint8Array() }, tend.signal)
+  const output = await tend.world.processes.run({ program: "gh", args: ["attach", "--repo", `${ref.owner}/${ref.repo}`, "--json", ...title, String(ref.number), ...(real as string[])], cwd: root, env: passedEnv(tend), stdin: new Uint8Array() }, tend.signal)
   const decoder = new TextDecoder()
   const stdout = decoder.decode(output.stdout).trim()
   if (!succeeded(output)) {

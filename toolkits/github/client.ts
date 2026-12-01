@@ -1,6 +1,7 @@
 import { decodedOr, decodeWith, json, list, nullable, stampOf as stamp, struct, text, thrownWords, whole, type Decoder, type Json, type Tend, type World } from "tend"
 
 import { absentOr, shape } from "./facts"
+import { machineSignIn, type SignIn } from "./sign-in"
 
 export type Method = Parameters<World["http"]["send"]>[0]["method"]
 
@@ -12,8 +13,6 @@ const GRAPHQL = "https://api.github.com/graphql"
 const REST = "https://api.github.com"
 const BUDGET = "budget"
 
-export const TOKEN = "github.token"
-
 const FIRST_REST_MS = 5 * 60_000
 const LONGEST_BLIND_REST_MS = 30 * 60_000
 const LONGEST_REST_MS = 60 * 60_000
@@ -23,8 +22,8 @@ export const WRITE_TRIES = 3
 export const FIRST_PAUSE_MS = 2_000
 
 export type Fault =
-  | { readonly kind: "no-token" }
-  | { readonly kind: "token-refused"; readonly status: number }
+  | { readonly kind: "no-sign-in" }
+  | { readonly kind: "sign-in-refused"; readonly status: number }
   | { readonly kind: "resting"; readonly until: string }
   | { readonly kind: "unreachable"; readonly why: string }
   | { readonly kind: "timeout" }
@@ -38,7 +37,7 @@ export type Read<T> = { readonly kind: "read"; readonly value: T } | { readonly 
 
 export type Again = { readonly kind: "safe" } | { readonly kind: "unless"; readonly landed: () => Promise<Read<Json | null>> }
 
-export type Reach = Pick<Tend, "world" | "store" | "signal" | "setting">
+export type Reach = Pick<Tend, "world" | "store" | "signal">
 
 export type Client = {
   graphql(query: string, variables: Json): Promise<Read<Json>>
@@ -48,15 +47,15 @@ export type Client = {
   restWrite(method: Method, path: string, body: Json | null, again: Again): Promise<Read<Json>>
   cancelledBy(signal: AbortSignal): Client
   spent(): number
-  tokenRefused(): boolean
+  signInRefused(): boolean
 }
 
 export const faultWords = (fault: Fault): string => {
   switch (fault.kind) {
-    case "no-token":
-      return `${TOKEN} is not given yet: set the GitHub token in settings`
-    case "token-refused":
-      return `GitHub refused ${TOKEN} (HTTP ${fault.status}): set a token GitHub accepts in settings`
+    case "no-sign-in":
+      return "this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login"
+    case "sign-in-refused":
+      return `GitHub refused this machine's sign-in (HTTP ${fault.status}): sign in there again with gh auth login`
     case "resting":
       return `GitHub rate limit hit, resting until ${fault.until}`
     case "unreachable":
@@ -76,7 +75,7 @@ export const faultWords = (fault: Fault): string => {
   }
 }
 
-export const isTokenFault = (fault: Fault): boolean => fault.kind === "no-token" || fault.kind === "token-refused"
+export const isSignInFault = (fault: Fault): boolean => fault.kind === "no-sign-in" || fault.kind === "sign-in-refused"
 
 export const isGone = (fault: Fault): boolean => {
   if (fault.kind === "tried") return isGone(fault.last)
@@ -148,7 +147,9 @@ const pause = (reach: Reach, ms: number): Promise<"slept" | "cancelled"> =>
     reach.signal.addEventListener("abort", onAbort, { once: true })
   })
 
-type Shared = { spent: number; tokenRefused: boolean }
+type Shared = { spent: number; signInRefused: boolean; signIn: Promise<SignIn> | null; readonly ask: () => Promise<SignIn> }
+
+type Asking = "asks again" | "asked again"
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -180,20 +181,28 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
     })
   }
 
-  const sendRaw = async (method: Method, url: string, body: Json | null): Promise<Read<Uint8Array>> => {
+  const signedIn = (): Promise<SignIn> => {
+    const asked = shared.signIn ?? shared.ask()
+    shared.signIn = asked
+    return asked
+  }
+
+  const sendRaw = async (method: Method, url: string, body: Json | null, asking: Asking): Promise<Read<Uint8Array>> => {
     if (reach.signal.aborted) return faulted({ kind: "cancelled" })
     const at = now()
     const resting = restingUntil(budgetOf(await reach.store.get(BUDGET)), at)
     if (resting !== null) return faulted({ kind: "resting", until: stamp(resting) })
-    if (shared.tokenRefused) return faulted({ kind: "token-refused", status: 401 })
-    const token = reach.setting(TOKEN, nullable(text))
-    if (token.kind === "refused" || token.value === null || token.value.trim() === "") return faulted({ kind: "no-token" })
+    if (shared.signInRefused) return faulted({ kind: "sign-in-refused", status: 401 })
+    const asked = signedIn()
+    const signIn = await asked
+    if (reach.signal.aborted) return faulted({ kind: "cancelled" })
+    if (signIn.kind === "none") return faulted({ kind: "no-sign-in" })
     const request = {
       method,
       url,
       socket: null,
       headers: [
-        ["authorization", `bearer ${token.value}`],
+        ["authorization", `bearer ${signIn.token}`],
         ["user-agent", "tend"],
         ["accept", "application/vnd.github+json"],
       ] as const,
@@ -204,16 +213,20 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
     if (answer.kind !== "response") return faulted({ kind: "unreachable", why: answer.why })
     const limited = rateLimited(answer, at)
     if (limited.kind === "limited") return faulted(await refuse(limited.reset))
+    if (answer.status === 401 && asking === "asked again") {
+      shared.signInRefused = true
+      return faulted({ kind: "sign-in-refused", status: answer.status })
+    }
     if (answer.status === 401) {
-      shared.tokenRefused = true
-      return faulted({ kind: "token-refused", status: answer.status })
+      if (shared.signIn === asked) shared.signIn = shared.ask()
+      return sendRaw(method, url, body, "asked again")
     }
     if (answer.status < 200 || answer.status >= 300) return faulted({ kind: "status", status: answer.status })
     return { kind: "read", value: answer.body }
   }
 
   const send = async (method: Method, url: string, body: Json | null): Promise<Read<Json>> => {
-    const sent = await sendRaw(method, url, body)
+    const sent = await sendRaw(method, url, body, "asks again")
     if (sent.kind === "fault") return sent
     if (sent.value.length === 0) return { kind: "read", value: null }
     try {
@@ -251,14 +264,14 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
   }
 
   const restText = async (path: string): Promise<Read<string>> => {
-    const sent = await sendRaw("GET", `${REST}${path}`, null)
+    const sent = await sendRaw("GET", `${REST}${path}`, null, "asks again")
     if (sent.kind === "fault") return sent
     shared.spent += 1
     await answered(null, null)
     return { kind: "read", value: decoder.decode(sent.value) }
   }
 
-  const cancelledBy = (signal: AbortSignal): Client => clientOver({ world: reach.world, store: reach.store, setting: reach.setting, signal: AbortSignal.any([reach.signal, signal]) }, shared)
+  const cancelledBy = (signal: AbortSignal): Client => clientOver({ world: reach.world, store: reach.store, signal: AbortSignal.any([reach.signal, signal]) }, shared)
 
   const once = async (write: (within: Client) => Promise<Read<Json>>): Promise<Read<Json>> => {
     const stall = new AbortController()
@@ -291,8 +304,8 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
     restWrite: (method, path, body, again) => tried((within) => within.rest(method, path, body), again, 1),
     cancelledBy,
     spent: () => shared.spent,
-    tokenRefused: () => shared.tokenRefused,
+    signInRefused: () => shared.signInRefused,
   }
 }
 
-export const client = (reach: Reach): Client => clientOver(reach, { spent: 0, tokenRefused: false })
+export const client = (reach: Reach): Client => clientOver(reach, { spent: 0, signInRefused: false, signIn: null, ask: () => machineSignIn(reach.world, reach.signal) })

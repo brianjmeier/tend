@@ -4,7 +4,7 @@ import { garden, type Garden } from "tend/testing"
 
 import { GARDENER } from "../../packages/protocol/src/index"
 import github from "../github/index"
-import { answer, detailOf, pull, status, TEND, type Answered } from "../github/fixtures"
+import { answer, detailOf, pull, signedIn, status, TEND, type Answered } from "../github/fixtures"
 import { opening, scriptOpen } from "./fixtures"
 import pr from "./index"
 import { fixerBrief, ORPHAN_LOOK_MS, owesWords, unstartedWords } from "./orphans"
@@ -28,7 +28,7 @@ const plain = (id: string, carries: readonly string[]) => defineRole({ id, tools
 const plantedWith = (kit: Toolkit, headCarries: boolean, withFixer: boolean): Garden => {
   const roles = [plain(GARDENER, headCarries ? ["pr"] : []), plain("builder", []), ...(withFixer ? [plain("fixer", [])] : [])]
   const g = garden({ toolkits: [github, kit], roles })
-  g.choose("github.token", "t0ken")
+  signedIn(g.world.processes, "t0ken")
   return g
 }
 

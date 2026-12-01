@@ -147,8 +147,18 @@ const heldIn = async (secrets: SecretStore, ids: readonly string[]): Promise<Hel
   return { kind: "held", held }
 }
 
+const RETIRED_SECRETS: readonly string[] = ["github.token"]
+
+const retire = async (writer: Writer, secrets: SecretStore): Promise<void> => {
+  const kept = givenIn(writer.doc().part(GIVEN_PART))
+  const removed = await Promise.all(kept.filter((id) => RETIRED_SECRETS.includes(id)).map((id) => secrets.remove(SettingId.spelled(id)).then(() => id, () => null)))
+  const gone = removed.filter((id): id is string => id !== null)
+  if (gone.length > 0) await writer.commit(() => new Map([[GIVEN_PART, kept.filter((id) => !gone.includes(id))]])).catch(() => undefined)
+}
+
 export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpening> => {
   const { writer, root, secrets } = options
+  await retire(writer, secrets)
   const opening = await heldIn(secrets, givenIn(writer.doc().part(GIVEN_PART)))
   if (opening.kind === "refused") return opening
   const { held } = opening

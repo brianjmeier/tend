@@ -3,7 +3,7 @@ import { defineRole, flag, list, struct, text, words, type Answer, type Json } f
 import { garden, type Garden } from "tend/testing"
 
 import github from "../github/index"
-import { answer, detail, detailOf, head, kindOf, listPage, ok, pull, status, TEND, why, type Answered } from "../github/fixtures"
+import { answer, detail, detailOf, head, kindOf, listPage, ok, pull, signedIn, status, TEND, why, type Answered } from "../github/fixtures"
 import { decoded } from "../../packages/protocol/test-support/decoded"
 import { missingPull, missingRepository } from "./fixtures"
 import pr from "./index"
@@ -18,7 +18,7 @@ const planted = (token: string | null): Garden => {
     toolkits: [github, pr],
     roles: [defineRole({ id: "lander", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })],
   })
-  if (token !== null) g.choose("github.token", token)
+  if (token !== null) signedIn(g.world.processes, token)
   return g
 }
 
@@ -39,7 +39,7 @@ const noToken = async (name: string, input: Json): Promise<void> => {
   const g = planted(null)
   const answered = await call(g, name, input)
   expect(kindOf(answered)).toBe("invalid")
-  expect(why(answered)).toBe("github.token is not given yet: set the GitHub token in settings")
+  expect(why(answered)).toBe("this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login")
   expect(g.world.http.sent()).toEqual([])
 }
 
@@ -152,7 +152,7 @@ describe("pr.view", () => {
     const g = planted("t0ken")
     answer(g.world.http, missingRepository)
     const answered = await call(g, "pr.view", ONE)
-    expect([kindOf(answered), why(answered)]).toEqual(["gone", "GitHub has no repository o/r that the token can see"])
+    expect([kindOf(answered), why(answered)]).toEqual(["gone", "GitHub has no repository o/r that this machine's GitHub sign-in can see"])
   })
 })
 

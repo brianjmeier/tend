@@ -1,6 +1,6 @@
 import { decodeWith, text, whole, type Json, type Tend } from "tend"
 
-import { faultWords, isTokenFault, WRITE_STALL_MS, type Client, type Fault, type Read } from "../github/client"
+import { faultWords, isSignInFault, WRITE_STALL_MS, type Client, type Fault, type Read } from "../github/client"
 import { absentOr, shape } from "../github/facts"
 import { faultRefusal, isMissing, missingRefusal, repoPath, type PrRef, type Refused } from "./reads"
 
@@ -28,7 +28,7 @@ export const wroteRefusal = (fault: Fault, ref: PrRef, what: string): Refused =>
   return faultRefusal(fault)
 }
 
-export const stops = (fault: Fault): boolean => isTokenFault(fault) || isMissing(fault)
+export const stops = (fault: Fault): boolean => isSignInFault(fault) || isMissing(fault)
 
 export const sentOnce = async (tend: Tend, github: Client, send: (within: Client) => Promise<Read<Json>>): Promise<Read<Json>> => {
   const clock = tend.world.clock

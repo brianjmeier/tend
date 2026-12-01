@@ -187,7 +187,7 @@ export const readPulls = async (tend: Tend, query: Query): Promise<Read<Pass>> =
   if (open.kind === "fault") return open
   const now = tend.world.clock.now()
   const items = await inFours(open.value, (node) => itemOf(tend, github, query, node, now, by))
-  if (github.tokenRefused()) return faulted({ kind: "token-refused", status: 401 })
+  if (github.signInRefused()) return faulted({ kind: "sign-in-refused", status: 401 })
   if (tend.signal.aborted) return faulted({ kind: "cancelled" })
   const prefix = keyPrefix(query)
   const still = new Set(open.value.flatMap((node) => {

@@ -11,13 +11,10 @@ import { gitRepo } from "../../packages/repo/src/real"
 import { localMachine, parseBranch, type Branch, type Command } from "../../packages/world/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
-import { TOKEN } from "../../toolkits/github/client"
 import pr from "../../toolkits/pr/index"
 import push from "../../toolkits/push/index"
 
-const TOKEN_VARIABLE = "TEND_CHECK_GITHUB_TOKEN"
-
-const USAGE = `usage: ${TOKEN_VARIABLE}=<a GitHub token> bun tests/by-hand/push-pr.ts <remote> <owner> <repo> <base> <branch>
+const USAGE = `usage: bun tests/by-hand/push-pr.ts <remote> <owner> <repo> <base> <branch>, on a machine signed in to GitHub with gh auth login
   remote  the repository's address as git takes it (ssh: git finds no stored https credential)
   owner   the GitHub repository's owner
   repo    the GitHub repository's name
@@ -41,7 +38,7 @@ const OWN_GIT_ENV = [
 
 const OWN_GIT_SWITCHES = ["core.hooksPath=/dev/null", "core.sshCommand=ssh", "core.askPass=", "credential.helper=", "commit.gpgSign=false", "push.gpgSign=false"]
 
-type Given = { readonly remote: Remote; readonly owner: string; readonly repo: string; readonly base: Branch; readonly branch: Branch; readonly token: string }
+type Given = { readonly remote: Remote; readonly owner: string; readonly repo: string; readonly base: Branch; readonly branch: Branch }
 
 type Sent = { readonly method: string; readonly url: string; readonly status: string }
 
@@ -103,9 +100,9 @@ const absent = (verb: string) => (): never => {
   throw new Error(`the host of this check does not answer ${verb}`)
 }
 
-const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>, token: string): Host => {
+const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>): Host => {
   const declared = [...pr.settings, ...github.settings].map((setting) => [setting.id as string, { chosen: null, default: setting.default }] as const)
-  const settings = new Map<string, SettingValue>([...declared, [TOKEN, { chosen: token, default: null }]])
+  const settings = new Map<string, SettingValue>(declared)
   const noWorktree = (kind: string): Answer => refused("invalid", `a ${kind} has no worktree of its own; only a Tendy pushes or squashes, from its worktree`)
   return {
     call: absent("call"),
@@ -201,7 +198,7 @@ const check = async (given: Given): Promise<number> => {
   const at = `${tmp}/worktrees/${owner}`
   const entry: RosterEntry = { id: owner, name: "push pr check", role: RoleId.spelled("push-pr-check"), parent: null, machine: localMachine(), worktree: at, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null}
   const acts = worktreeActs({ get: (id) => (id === owner ? entry : null) }, repo)
-  const host = hostFor(entry, acts, given.token)
+  const host = hostFor(entry, acts)
   const opening = (toolkit: Opening["toolkit"], store: Store): Opening => ({ host, caller: tendyCaller(entry), madeBy: { kind: "caller" }, machine: entry.machine, build: BuildId.spelled("by-hand.1"), world, store, allowed: [], toolkit })
   const pushing = opening(push.id, memoryStore())
   const asking = opening(pr.id, memoryStore())
@@ -381,10 +378,9 @@ const check = async (given: Given): Promise<number> => {
   return lines.length > 0 && [...lines, ...cleaned].every((line) => line.matched) && lines.at(-1)?.what === "12. pr.view shows it closed" ? 0 : 1
 }
 
-const givenOf = (args: readonly string[], token: string | null): Given | string => {
+const givenOf = (args: readonly string[]): Given | string => {
   const [remoteText, owner, repo, baseText, branchText] = args
   if (args.length !== 5 || remoteText === undefined || owner === undefined || repo === undefined || baseText === undefined || branchText === undefined) return `five arguments are needed, ${args.length} were given`
-  if (token === null || token.trim() === "") return `${TOKEN_VARIABLE} is not set`
   const remote = parseRemote(remoteText)
   if (typeof remote !== "string") return `${remoteText} is no remote git can be handed`
   const base = parseBranch(baseText)
@@ -393,11 +389,11 @@ const givenOf = (args: readonly string[], token: string | null): Given | string 
   if (typeof branch !== "string") return `${branchText} is no branch name`
   if (owner.trim() === "" || repo.trim() === "") return "the owner and the repository cannot be empty"
   if (base === branch) return "the scratch branch cannot be the base"
-  return { remote, owner, repo, base, branch, token }
+  return { remote, owner, repo, base, branch }
 }
 
 if (import.meta.main) {
-  const given = givenOf(process.argv.slice(2), realWorld().env.var(TOKEN_VARIABLE))
+  const given = givenOf(process.argv.slice(2))
   if (typeof given === "string") {
     console.error(`${given}\n${USAGE}`)
     process.exit(2)

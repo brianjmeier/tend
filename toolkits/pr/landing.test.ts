@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, defineToolkit, doneAll, type Answer, type GatedCall, type Json, type Tend, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
-import { answer, detailOf, handFacts, head, kindOf, ok, pull, startOf, status, TEND, why, type Pull } from "../github/fixtures"
+import { answer, detailOf, handFacts, head, kindOf, ok, pull, signedIn, startOf, status, TEND, why, type Pull } from "../github/fixtures"
 import { allSent, doneOf, graphqlOk, lostAnswer, ONE, writesSent } from "./fixtures"
 import pr from "./index"
 import github from "../github/index"
@@ -76,7 +76,7 @@ const lander = (heard: Heard) =>
 const plantedWith = (supervising: readonly Toolkit[]): { readonly g: Garden; readonly heard: Heard } => {
   const heard: Heard = { answers: [], input: ONE }
   const g = garden({ toolkits: [github, pr, lander(heard), ...supervising], roles: [role("fixer"), role("reviewer")] })
-  g.choose("github.token", "t0ken")
+  signedIn(g.world.processes, "t0ken")
   return { g, heard }
 }
 
