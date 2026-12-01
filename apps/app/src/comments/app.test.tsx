@@ -229,7 +229,7 @@ describe("unsent comments are kept on this device through a reload", () => {
   test("a draft on a spot and one on the whole card come back after the page is mounted again, behind the spot's pin with its number, counted in the Send line", async () => {
     const stashes = kept()
     const before = await drafted(stashes)
-    expect(before).toEqual([["Move this up."], [["1", "25% 50%"]], "2 comments to send · to ThistleSend"])
+    expect(before).toEqual([[], [["1", "25% 50%"]], "2 comments to send · to ThistleSend"])
     cleanup()
     mountedWith([], fixture(), stashes, drawn())
     await openReed()

@@ -309,6 +309,7 @@ export function CommentablePage({
   }
   const closeComposer = (spot: string): void => {
     setComposing(null)
+    setBeside((was) => (was === spot ? null : was))
     backTo(spot)
   }
   useCommentClaim(card, (how, inner) => {

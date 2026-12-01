@@ -134,6 +134,7 @@ test("after Comment, a press on the drawing places pin 1 at that percent, and it
   pressAt(shown, 150, 450)
   const asked = [layerOf(shown), pinsOf(shown), within(boxOf(shown)!).getByText("On Invoice preview") !== null]
   typed(boxOf(shown)!, "Make the door blue.")
+  fireEvent.click(shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!)
   const draft = boxOf(shown)!.querySelector<HTMLElement>("[data-draft]")!
   expect([asked, readsOf(draft)]).toEqual([[null, [["1", "150px", "450px"]], true], "On Invoice preview: Make the door blue."])
   fireEvent.click(within(shown.view.container.querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
@@ -233,12 +234,12 @@ test("a dropped pin's number is not given again; the pin's tooltip names it, and
   placeAt(shown, 300, 90, "Second.")
   placeAt(shown, 450, 520, "Third.")
   const second = shown.view.container.querySelector<HTMLElement>('[data-spot-pin="50% 10%"]')!
-  const said = [second.getAttribute("aria-label"), within(boxOf(shown)!).queryByText("Third.") !== null]
+  const said = [second.getAttribute("aria-label"), boxOf(shown) === null]
   fireEvent.click(second)
   const named = within(boxOf(shown)!).queryAllByText("Comment 2").length
   fireEvent.click(within(boxOf(shown)!).getByRole("button", { name: "Delete" }))
   placeAt(shown, 540, 360, "Fourth.")
-  expect([said, named, numbered(shown), within(boxOf(shown)!).queryByText("Fourth.") !== null]).toEqual([
+  expect([said, named, numbered(shown), boxOf(shown) === null]).toEqual([
     ["Comment 2, at a spot on the page", true],
     0,
     [["1", "25% 50%"], ["3", "75% 57.8%"], ["4", "90% 40%"]],
@@ -565,6 +566,7 @@ test("a spot's box has one frame: the comment, the draft and the thread inside i
   pressAt(shown, 300, 450)
   const composing = boxOf(shown)!.querySelectorAll(".rounded-card").length
   typed(boxOf(shown)!, "Make the door blue.")
+  fireEvent.click([...shown.view.container.querySelectorAll<HTMLElement>("[data-spot-pin]")].find((pin) => pin.textContent === "2")!)
   expect([threaded, composing, boxOf(shown)!.querySelectorAll(".rounded-card").length, boxOf(shown)!.classList.contains("rounded-card")]).toEqual([0, 0, 0, true])
 })
 
@@ -892,6 +894,7 @@ test("a press on a page's words names those words and the heading above them, re
   commentOn(shown)
   pressAt(shown, 150, 450)
   typed(boxOf(shown)!, "Per account, not per seat.")
+  fireEvent.click(shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!)
   const draft = boxOf(shown)!.querySelector<HTMLElement>("[data-draft]")!
   fireEvent.click(within(shown.view.container.querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
   expect([pressed.at, readsOf(draft), shown.sent()]).toEqual([
