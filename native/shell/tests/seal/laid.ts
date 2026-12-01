@@ -9,6 +9,7 @@ import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
 import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { GardenApp, HOME_OPENING } from "../../../../apps/app/src/garden-app"
 import { openingOf, type Opening } from "../../../../apps/app/src/shell/tabs"
+import { workspaceOf } from "../../../../apps/app/src/shell/layout"
 import { NO_ALERTS } from "../../../../apps/app/src/asks/alerts"
 import { browserScroll } from "../../../../apps/app/src/browser-window"
 import type { Visibility } from "../../../../apps/app/src/transcript/visibility"
@@ -273,7 +274,7 @@ const screenOf = (named: Named): ScreenWindow => ({
 const openingInto = (into: Into): Opening => {
   if (into.kind === "garden") return openingOf([{ kind: "tendy", tendy: into.tendy }], { kind: "tendy", tendy: into.tendy })
   if (into.kind === "home with a tab") return openingOf([{ kind: "tendy", tendy: into.tendy }], { kind: "home" })
-  if (into.kind === "settings") return openingOf([{ kind: "settings" }], { kind: "settings" })
+  if (into.kind === "settings") return { ...HOME_OPENING, start: workspaceOf([{ kind: "settings" }], { kind: "settings" }) }
   return HOME_OPENING
 }
 
