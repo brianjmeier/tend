@@ -1,5 +1,5 @@
 ID: AFTER-121
-Status: doing
+Status: done
 Type: bug
 Created: 2026-11-30
 Project: upkeep
@@ -18,3 +18,5 @@ Spec: [After the first install](../spec.md)
 ## Comments
 
 **30 Nov (FD-R299)**: the kit-samples batch is on main. The touch-sizes batch is not: it turns one row of the real-webview bed red (on a phone, a selected words page's card drew no Comment press), and a builder is on the cause.
+
+**Landed**: 30 Nov (FD-R299, FD-R301), kit samples and touch sizes both. What they leave: AFTER-147, AFTER-148, AFTER-151.
