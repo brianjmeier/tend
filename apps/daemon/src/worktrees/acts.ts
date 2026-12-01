@@ -58,14 +58,14 @@ export const worktreeActs = (lookup: Pick<TendyLookup, "get">, repo: Repo): Work
       if (found.kind === "worktree") return { kind: "worktree", remote: found.remote, branch: found.branch }
       return { kind: "none", why: found.answer.kind === "refused" ? found.answer.refusal.why : `${tendy} has no worktree` }
     },
-    move: async (tendy, to, _leaving, signal) => {
+    move: async (tendy, to, leaving, signal) => {
       const target = to.kind === "branch" ? to.branch : parseBranch(tendy)
       if (typeof target !== "string") return refused("invalid", `${tendy} names no branch of its own`)
       if (to.kind !== "branch" && lookup.get(tendy)?.worktree === null) return done("on", target)
       const from = await worktreeOf(tendy)
       if (from.kind === "refused") return from.answer
       if (to.kind === "off" && from.branch !== to.branch) return done("on", from.branch)
-      const moved = await repo.move(from.at, target, "open", signal)
+      const moved = await repo.move(from.at, target, leaving, signal)
       if (moved.kind === "moved") return done("on", target)
       if (moved.kind === "dirty") return refused("invalid", `${nameOf(tendy)}'s worktree has changes that are not committed, so it stays on ${from.branch}: commit them or drop them first`)
       if (moved.kind === "taken") return refused("denied", `${target} is checked out in ${holderOf(moved.at)}, and a branch is checked out in one worktree at a time`)

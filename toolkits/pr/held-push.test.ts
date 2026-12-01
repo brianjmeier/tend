@@ -171,7 +171,7 @@ describe("a Tendy holds any number of pull requests, its one worktree on one bra
   test("taking again one it holds moves its worktree there, and it pushes each pull request's branch from where its worktree stands", async () => {
     const g = planted()
     const taker = fixer(g, ORIGIN)
-    for (const n of [1, 2, 1]) shows(g, n, {})
+    for (const n of [1, 2, 1, 1, 2]) shows(g, n, {})
     await taker.call("pr.take", ONE)
     await taker.call("pr.take", TWO)
     const onTwo = [(await pushes(taker, "robin/pr-2")).kind, kindOf(await pushes(taker, "robin/pr-1"))]
@@ -183,7 +183,7 @@ describe("a Tendy holds any number of pull requests, its one worktree on one bra
   test("a move refused for changes not committed keeps both holds and the worktree where it stood", async () => {
     const g = planted()
     const taker = fixer(g, ORIGIN)
-    for (const n of [1, 2, 1]) shows(g, n, {})
+    for (const n of [1, 2, 1, 1, 2]) shows(g, n, {})
     await taker.call("pr.take", ONE)
     await taker.call("pr.take", TWO)
     g.worktreeChanged(idOf(taker))
@@ -314,17 +314,28 @@ describe("a take holds first and moves only onto an open pull request's branch, 
     const left = await head.call("pr.leave", { ...ONE, why: "the person took it over" })
     expect([left.kind, g.record().ranOn.map((one) => [one.machine, one.call]), await standsOn(child), kindOf(await pushes(child, "robin/pr-1"))]).toEqual([
       "done",
-      [["devbox", "pr.offHere"]],
+      [["devbox", "pr.leaveFor"], ["devbox", "pr.offHere"]],
       idOf(child),
       "denied",
     ])
+  })
+
+  test("a Tendy cannot leave for another through pr.leaveFor, nor move another Tendy's worktree through pr.offHere", async () => {
+    const g = planted()
+    const holder = fixer(g, ORIGIN)
+    const other = fixer(g, ORIGIN)
+    shows(g, 1, {})
+    await holder.call("pr.take", ONE)
+    const leftFor = await other.call("pr.leaveFor", { ...ONE, why: "mine now", by: idOf(holder) })
+    const moved = await other.call("pr.offHere", { tendy: idOf(holder), branch: "robin/pr-1", leaving: "open" })
+    expect([kindOf(leftFor), kindOf(moved), await held(holder), await standsOn(holder)]).toEqual(["denied", "denied", [heldOne], "robin/pr-1"])
   })
 
   test("pr.held names the pull request the worktree stands on, and none when it stands on its own branch", async () => {
     const g = planted()
     const taker = fixer(g, ORIGIN)
     const before = await worktreeOn(taker)
-    for (const n of [1, 2, 1]) shows(g, n, {})
+    for (const n of [1, 2, 1, 1, 2]) shows(g, n, {})
     await taker.call("pr.take", ONE)
     await taker.call("pr.take", TWO)
     const onTwo = await worktreeOn(taker)

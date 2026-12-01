@@ -137,7 +137,7 @@ describe("the Gardener looks for a pull request nobody holds in its garden", () 
       [],
       "gardener does not pick pr.take",
       "gardener does not pick pr.open",
-      { kind: "done", done: { held: [] } },
+      { kind: "done", done: { held: [], worktreeOn: null } },
     ] as never)
   })
 
