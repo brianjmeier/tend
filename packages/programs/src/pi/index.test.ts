@@ -428,6 +428,35 @@ describe("words delivered to a running Pi", () => {
     expect([followed.answer, followed.command.type, followed.command.streamingBehavior, followed.command.message]).toEqual([{ kind: "taken" }, "prompt", "followUp", "then"])
   })
 
+  test("a steer Pi queues into its run is said read when Pi starts it as a user message after the prompt's; one Pi starts as a run of its own, its last having just ended, is said read at once", async () => {
+    const bench = await launched()
+    const userStart = (text: string): object => ({ type: "message_start", message: { role: "user", content: [{ type: "text", text }] } })
+    const steered = async (text: string, disposition: string): Promise<void> => {
+      const delivering = bench.running.deliver(words(text, "steer"))
+      const command = await nextWritten(bench)
+      await said(bench, { id: command.id, type: "response", command: "prompt", success: true, data: { disposition } })
+      expect(await delivering).toEqual({ kind: "taken" })
+    }
+    const marks = async (last: ProgramEvent["kind"]): Promise<readonly string[]> => {
+      const seen: string[] = []
+      let event = await nextEvent(bench)
+      while (event.kind !== last) {
+        if (event.kind === "turn-started" || event.kind === "steered-in") seen.push(event.kind)
+        event = await nextEvent(bench)
+      }
+      return [...seen, last]
+    }
+    await delivered(bench, prompt("go"), null)
+    await said(bench, { type: "agent_start" })
+    await said(bench, userStart("go"))
+    await steered("and this", "queued")
+    await said(bench, userStart("and this"))
+    await said(bench, { type: "agent_settled", aborted: false })
+    expect(await marks("turn-ended")).toEqual(["turn-started", "steered-in", "turn-ended"])
+    await steered("and then", "started")
+    expect(await marks("steered-in")).toEqual(["steered-in"])
+  })
+
   test("between turns a steer or a follow-up starts a turn as a prompt", async () => {
     const bench = await launched()
     const steered = await delivered(bench, words("now", "steer"), null)

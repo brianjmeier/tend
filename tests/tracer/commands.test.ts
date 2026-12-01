@@ -85,7 +85,7 @@ describe("a Claude Code stand-in's commands and a compaction the person asks for
   test("tendies.hosting reads the commands the program listed when it started, and what it can do", () => {
     const { hosting } = seen!
     expect(isRefused(hosting) ? hosting : [hosting.can, hosting.commands]).toEqual([
-      { steer: false, compact: true },
+      { steer: true, compact: true },
       [
         { name: "compact", description: "Free up context by summarizing the conversation so far", kind: "unsaid" },
         { name: "review", description: "Review the changes on this branch", kind: "unsaid" },

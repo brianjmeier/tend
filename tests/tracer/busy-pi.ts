@@ -45,6 +45,12 @@ const gateOpened = async (): Promise<void> => {
   while (!existsSync(`${GATE}/open`)) await Bun.sleep(POLL_MS)
 }
 
+const userSaid = (text: string): void => {
+  const message = { role: "user", content: [{ type: "text", text }], timestamp: 0 }
+  say({ type: "message_start", message })
+  say({ type: "message_end", message })
+}
+
 const PROCESSING = "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message."
 
 const running = async (): Promise<void> => {
@@ -55,6 +61,7 @@ const running = async (): Promise<void> => {
     if (command.type === "prompt" && live && !steered) say({ id: command.id, type: "response", command: "prompt", success: false, error: PROCESSING })
     if (steered) {
       say({ id: command.id, type: "response", command: "prompt", success: true, data: { disposition: "queued" } })
+      userSaid(typeof command.message === "string" ? command.message : "")
       written(`busy-pi-${turns}`, `heard: ${typeof command.message === "string" ? command.message : ""}`)
       say({ type: "agent_end", messages: [] })
       live = false
@@ -65,6 +72,7 @@ const running = async (): Promise<void> => {
       turns += 1
       say({ id: command.id, type: "response", command: "prompt", success: true, data: { disposition: "started" } })
       say({ type: "agent_start" })
+      userSaid(typeof command.message === "string" ? command.message : "")
       say({ type: "compaction_start", reason: "threshold" })
       writeFileSync(`${GATE}/compacting`, "")
       void gateOpened().then(() => {
