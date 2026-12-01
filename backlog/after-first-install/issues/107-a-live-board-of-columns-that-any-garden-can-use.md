@@ -1,5 +1,5 @@
 ID: AFTER-107
-Status: in-review
+Status: done
 Type: feature
 Created: 2026-11-30
 Project: upkeep
@@ -18,3 +18,5 @@ Spec: [After the first install](../spec.md)
 ## Comments
 
 - 2026-11-30: built on brian/kit-columns. A published row now names its group, tags and progress, and the rows come with their groups (one may wait on the person); a new kit part Columns("region") draws them live as cards in columns with the waiting group as a band, beside Listed on the same rows. Proved on invented review cards and an invented project in three columns, wide and narrow, light and dark.
+
+**Landed**: 30 Nov, replayed onto main without the first round's shots, whole suite green (FD-R297). Left for later, from the last review: nothing shows at 760 px that more columns lie to the right; the card's press copies another part where it should share it; an older daemon still refuses a newer machine's grouped listing.
