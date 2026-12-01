@@ -1,5 +1,5 @@
 ID: AFTER-175
-Status: doing
+Status: in-review
 Type: bug
 Created: 2026-12-01
 Project: upkeep
@@ -14,3 +14,6 @@ Spec: [After the first install](../spec.md)
 **How**: Lane `brian/held-push`. Read: `apps/daemon/src/worktrees/acts.ts:46` compares the push's target with the branch Tend kept when it made the worktree (`packages/repo/src/real.ts:311`), never with git, so only a Builder turned Fixer could push. The lean: taking a pull request moves the worktree onto its branch by code and Tend's record with it, refused in words when the tree has changes, the branch is the default one, another Tendy's worktree holds it or the head is a fork. A take already made by hand is put right by taking again. The Fixer's text is tried with a reader round and a weak-model trial.
 
 **Added 1 Dec** (FD-R349): "a tendy should be able to hold any number of prs". The limit of one take a Tendy goes in this lane: what a Tendy keeps is a set, an old record of one still reads, a pull request still has one holder. One worktree is on one branch at a time; taking a pull request already held moves the worktree onto it.
+
+## Comments
+- 2026-12-01: built on brian/held-push. pr.take moves a Tendy's worktree of the pull request's repository onto its head branch, and Tend's record moves with it (repo `move`, SDK `worktree`/`moveWorktree`). It is refused for uncommitted changes, stranded commits, the default branch, a branch another worktree holds, and a fork, and nothing moves. Taking again puts a hand checkout right; pr.leave puts the worktree back on its own branch. The Fixer text says it, and the haiku trial passed 6 of 6.
