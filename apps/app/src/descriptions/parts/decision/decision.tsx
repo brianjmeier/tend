@@ -184,7 +184,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
         <h3 id={heading} className="m-0 text-page-heading font-semibold text-ink">
           {view.title}
         </h3>
-        {asked.why === "" || asked.why === view.title ? null : <p className="m-0 max-w-[72ch] text-ui text-muted">{asked.why}</p>}
+        {asked.why === "" || asked.why === view.title ? null : <p className="m-0 max-w-[72ch] whitespace-pre-line text-ui text-muted">{asked.why}</p>}
         <AskStanding view={view} />
         {view.questions.map((question, at) => (
           <Choices

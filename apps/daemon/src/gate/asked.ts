@@ -48,21 +48,50 @@ export type RefusalAsks = {
   answering(ask: Ask, values: readonly string[]): Promise<Refusal | null>
 }
 
-const UNSEEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g
+const UNSEEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2028\u2029\u2060-\u2064\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu
+
+const QUOTES = /["“”„‟«»＂‘’‚‛]/g
+
+const SHOWN_AT_MOST = 80
+
+const MARK = "│ "
+
+const PLAIN_NAME = /^[A-Za-z0-9_-]{1,30}$/
 
 const seen = (text: string): string => text.replace(UNSEEN, "?")
 
+const oneLine = (text: string): string => seen(text).replace(/\n/g, "?")
+
 const lineOf = (text: string): string => text.split("\n")[0] ?? ""
 
-const telling = ([field, value]: readonly [string, Json]): readonly string[] => {
-  if (typeof value === "string") return [value.includes("\n") ? `${seen(field)} starting “${seen(lineOf(value))}”` : `${seen(field)} “${seen(value)}”`]
-  if (typeof value === "number" || typeof value === "boolean") return [`${seen(field)} “${String(value)}”`]
+type Quoted = { readonly whole: boolean; readonly shown: string }
+
+const quotedOf = (text: string): Quoted => {
+  const plain = seen(text).replace(QUOTES, "'")
+  const first = [...lineOf(plain)].slice(0, SHOWN_AT_MOST).join("")
+  return { whole: first === plain, shown: `“${first}”` }
+}
+
+const valueWords = (text: string): string => {
+  const quoted = quotedOf(text)
+  return quoted.whole ? quoted.shown : `starting ${quoted.shown}`
+}
+
+const declared = (field: string, told: ToolWords): boolean => (told.kind === "told" ? told.fields.includes(field) : PLAIN_NAME.test(field))
+
+const drawnAs = ([field, value]: readonly [string, Json], told: ToolWords): readonly string[] => {
+  if (!declared(field, told)) return []
+  if (typeof value === "string") return [`${field} ${valueWords(value)}`]
+  if (typeof value === "number" || typeof value === "boolean") return [`${field} “${String(value)}”`]
   return []
 }
 
-const tellingOf = (input: Json): string => {
-  const told = isRecord(input) ? Object.entries(input).flatMap(telling) : []
-  return told.length === 0 ? "" : `, with ${told.join(", ")}`
+const tellingOf = (input: Json, told: ToolWords): string => {
+  const fields = isRecord(input) ? Object.entries(input) : []
+  const drawn = fields.flatMap((one) => drawnAs(one, told))
+  const more = drawn.length < fields.length
+  if (drawn.length === 0) return more ? ", with its input below" : ""
+  return `, with ${drawn.join(", ")}${more ? ", and more below" : ""}`
 }
 
 const firstSentence = (says: string): string => {
@@ -72,21 +101,31 @@ const firstSentence = (says: string): string => {
 
 const toolNamed = (call: CallName): string => `“${toolOf(call).replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase()}”`
 
-const usedIn = (call: CallName, told: ToolWords): string => (told.kind === "told" ? `${toolNamed(call)} in ${told.toolkit}` : toolNamed(call))
+const usedIn = (call: CallName, told: ToolWords): string => (told.kind === "told" ? `${toolNamed(call)} in ${oneLine(told.toolkit)}` : toolNamed(call))
 
-const wantedOf = (gated: Gated, told: ToolWords): string => {
-  if (gated.kind === "command") return gated.line.includes("\n") ? `running a command starting “${seen(lineOf(gated.line))}”` : `running ${seen(gated.line)}`
-  if (gated.kind === "program") return gated.subject === null ? `using ${seen(gated.tool)}` : `using ${seen(gated.tool)} on ${seen(gated.subject)}`
-  return `using ${usedIn(gated.call, told)}${tellingOf(gated.input)}`
+const commandWords = (line: string): string => {
+  const quoted = quotedOf(line)
+  return quoted.whole ? `running ${quoted.shown}` : `running a command starting ${quoted.shown}`
 }
 
-const doesOf = (gated: Gated, told: ToolWords): string => (gated.kind === "tool" && told.kind === "told" ? `What ${usedIn(gated.call, told)} does, in the tool's own words: ${firstSentence(told.says)}\n\n` : "")
+const programWords = (tool: string, subject: string | null): string => {
+  const used = `using ${quotedOf(oneLine(tool)).shown}`
+  return subject === null ? used : `${used} on ${valueWords(subject)}`
+}
+
+const wantedOf = (gated: Gated, told: ToolWords): string => {
+  if (gated.kind === "command") return commandWords(gated.line)
+  if (gated.kind === "program") return programWords(gated.tool, gated.subject)
+  return `using ${usedIn(gated.call, told)}${tellingOf(gated.input, told)}`
+}
+
+const doesOf = (gated: Gated, told: ToolWords): string => (gated.kind === "tool" && told.kind === "told" ? `What ${usedIn(gated.call, told)} does, in the tool's own words: ${oneLine(firstSentence(told.says))}\n\n` : "")
 
 const indented = (lines: readonly string[]): readonly string[] => lines.map((line) => `  ${line}`)
 
 const writtenOut = (value: Json): readonly string[] => {
-  if (Array.isArray(value)) return value.flatMap((item) => (item !== null && typeof item === "object" ? ["-", ...indented(writtenOut(item))] : [`- ${seen(String(item))}`]))
-  if (isRecord(value)) return Object.entries(value).flatMap(([field, item]) => fieldOut(seen(field), item))
+  if (Array.isArray(value)) return value.flatMap((item) => (item !== null && typeof item === "object" ? ["-", ...indented(writtenOut(item))] : [`- ${oneLine(String(item))}`]))
+  if (isRecord(value)) return Object.entries(value).flatMap(([field, item]) => fieldOut(oneLine(field), item))
   return seen(String(value)).split("\n")
 }
 
@@ -97,13 +136,14 @@ const fieldOut = (field: string, value: Json): readonly string[] => {
 }
 
 const madeOf = (gated: Gated): string => {
-  if (gated.kind === "command") return [`In ${seen(gated.cwd)}:`, ...indented(seen(gated.line).split("\n"))].join("\n")
-  const lines = writtenOut(gated.input)
-  return lines.length === 0 ? "It gave no input." : lines.join("\n")
+  const lines = writtenOut(gated.kind === "command" ? { folder: gated.cwd, command: gated.line } : gated.input)
+  return lines.length === 0 ? "It gave no input." : lines.map((line) => `${MARK}${line}`).join("\n")
 }
 
+const keyOf = (gated: Gated): string => `refused-${new Bun.CryptoHasher("sha256").update(gatedWords(gated)).digest("hex")}`
+
 export const refusedTrouble = (name: string, call: GatedCall, told: ToolWords, reason: string, now: number): Trouble => ({
-  key: `refused-${gatedWords(call.gated)}`,
+  key: keyOf(call.gated),
   holdsUp: `${name}'s work that needs this call`,
   context: `${name} made a call, and Safety refused it: ${reason}\n\n${doesOf(call.gated, told)}The call, as it was made:\n${madeOf(call.gated)}`,
   questions: [
