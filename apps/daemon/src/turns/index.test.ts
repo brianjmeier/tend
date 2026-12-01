@@ -1413,6 +1413,8 @@ describe("a queued letter", () => {
     expect(await conversation.steer(SayId.spelled("mail-1"))).toEqual({ kind: "steered" })
     await settle()
     expect(modes(steering).at(-1)).toEqual(["steer", "Mail from peer (t-peer):\n\nthe shelf is ready"])
+    b.freeCalls()
+    await settle()
     expect((await b.rows()).filter((row) => row.kind === "mail")).toEqual([{ kind: "mail", from: PEER, words: "the shelf is ready", about: { kind: "nothing" } }])
   })
 })
@@ -1440,18 +1442,23 @@ describe("taking back one queued message", () => {
 })
 
 describe("steering one queued message", () => {
-  test("pushes it into the live run as a steer, shows it steering on the line, writes its row, and leaves the rest queued", async () => {
+  test("pushes it into the live run as a steer, shows it steering on the line until the run reads it, then writes its row, and leaves the rest queued", async () => {
     const { b, steering, conversation } = await steerable()
     const stop = new AbortController()
     const seen = following(b.kept, stop.signal)
     await settle()
     expect(await conversation.steer(SayId.spelled("say-go"))).toEqual({ kind: "steered" })
     await settle()
+    const whileUnread = queuesIn(seen).at(-1)
+    const rowsWhileUnread = (await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)
+    b.freeCalls()
+    await settle()
     stop.abort()
-    expect(modes(steering)).toEqual([["prompt", "and the honey"], ["steer", "go on"]])
+    expect(modes(steering).slice(0, 2)).toEqual([["prompt", "and the honey"], ["steer", "go on"]])
     const bread = { id: SayId.spelled("say-bread"), words: "and the bread", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } } as const
-    expect(queuesIn(seen)).toEqual([[bread, { id: SayId.spelled("say-go"), words: "go on", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } }], [bread, { id: SayId.spelled("say-go"), words: "go on", files: [], waits: { kind: "steering" }, from: { kind: "person" }, about: { kind: "nothing" } }], [bread]])
-    expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["start", "and the honey", "go on"])
+    const go = { id: SayId.spelled("say-go"), words: "go on", files: [], waits: { kind: "steering" }, from: { kind: "person" }, about: { kind: "nothing" } } as const
+    expect([whileUnread, rowsWhileUnread]).toEqual([[go, bread], ["start", "and the honey"]])
+    expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["start", "and the honey", "go on", "and the bread"])
   })
 
   test("is refused in words when nothing is live, the program cannot be steered, the turn is stopping, or the message is no longer queued", async () => {

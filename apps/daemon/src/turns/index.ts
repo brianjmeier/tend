@@ -298,12 +298,13 @@ type Parts = {
 
 const STEERING: SayWaits = { kind: "steering" }
 
+const sayOf = (delivery: Delivery, waits: SayWaits): readonly QueuedSay[] =>
+  delivery.id !== null && isQueued(delivery.id)(delivery)
+    ? [{ id: delivery.id, from: delivery.by, words: isPerson(delivery) ? delivery.words : shownOf(delivery).words, about: shownOf(delivery).about, files: delivery.files.map(factsOf), waits }]
+    : []
+
 const queuedOf = (queue: readonly Delivery[], steering: SayId | null, waits: SayWaits): readonly QueuedSay[] =>
-  queue.flatMap((delivery) =>
-    delivery.id !== null && isQueued(delivery.id)(delivery)
-      ? [{ id: delivery.id, from: delivery.by, words: isPerson(delivery) ? delivery.words : shownOf(delivery).words, about: shownOf(delivery).about, files: delivery.files.map(factsOf), waits: delivery.id === steering ? STEERING : waits }]
-      : [],
-  )
+  queue.flatMap((delivery) => sayOf(delivery, delivery.id === steering ? STEERING : waits))
 
 const queuedText = (queued: readonly QueuedSay[]): string => JSON.stringify(queued)
 
@@ -341,6 +342,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   const items = assembler(callOf)
   let loaded = false
   let queue: Delivery[] = []
+  let unread: Delivery[] = []
   let stopped = false
   let notice: Notice = NO_NOTICE
   let kept = ""
@@ -394,7 +396,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   }
 
   const showQueue = (): void => {
-    const queued = queuedOf(queue, steering, waitsNow())
+    const queued = [...unread.flatMap((delivery) => sayOf(delivery, STEERING)), ...queuedOf(queue, steering, waitsNow())]
     const text = queuedText(queued)
     if (text === shownQueue) return
     shownQueue = text
@@ -469,6 +471,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     const live = turn
     const left = items.rest(live?.aborted === true ? { kind: "stopped" } : { kind: "whole" })
     turn = null
+    unreadBack()
     if (live !== null) {
       inTurn = afterTurn
       afterTurn = new Set()
@@ -504,6 +507,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   }
 
   const endRun = (): void => {
+    unreadBack()
     end(tendy, [...queue])
   }
 
@@ -597,10 +601,25 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
 
   const sendInto = async (delivery: Delivery, mode: Mode): Promise<Taken> => {
     const answer = await given(delivery.words, delivery.files, mode)
-    if (answer.kind === "taken" && mode === "prompt") items.prompted()
-    if (answer.kind === "taken") took(delivery, mode)
-    if (answer.kind === "taken") await write([said(delivery)])
+    if (answer.kind !== "taken") return answer
+    if (mode === "prompt") items.prompted()
+    took(delivery, mode)
+    if (mode === "steer") unread.push(delivery)
+    if (mode === "steer") showQueue()
+    else await write([said(delivery)])
     return answer
+  }
+
+  const readIn = async (): Promise<void> => {
+    const next = unread.shift()
+    if (next === undefined) return
+    showQueue()
+    await write([said(next)])
+  }
+
+  const unreadBack = (): void => {
+    queue = [...unread, ...queue]
+    unread = []
   }
 
   const steerWaiting = async (): Promise<boolean> => {
@@ -801,6 +820,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     if (rested) return
     if (draining !== null) return drained(event)
     if (event.kind === "turn-started") started()
+    if (event.kind === "steered-in") await readIn()
     const over = minded(event)
     if (event.kind === "widget") keepWidget(event)
     if (event.kind === "model-refused") tell(tendy, { kind: "model-refused", refusal: event.refusal })
@@ -827,7 +847,9 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     stoppedBy = by
     const person = by.kind === "person"
     const live = turn
-    const taken = person ? queue.filter(isPerson).map(returnedOf) : []
+    const taken = person ? [...unread, ...queue].filter(isPerson).map(returnedOf) : []
+    if (person) unread = unread.filter((delivery) => !isPerson(delivery))
+    unreadBack()
     if (person) {
       stopped = true
       queue = queue.filter((delivery) => !isPerson(delivery) && delivery !== continuing)
