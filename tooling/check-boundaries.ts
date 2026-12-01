@@ -179,6 +179,8 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
   const isDaemonRuntime = (name: string) => name.startsWith("apps/daemon/src/")
   const mermaidLoader = "packages/renderer/src/boards/mermaid-render.ts"
   const isMermaid = (specifier: string) => specifier === "mermaid" || specifier.startsWith("mermaid/") || specifier.startsWith("@mermaid-js/")
+  const graphLayout = "apps/app/src/descriptions/parts/graph/layout.ts"
+  const isDagre = (specifier: string) => specifier.startsWith("@dagrejs/")
   const isReact = (specifier: string) => ["react", "react-dom", "@openuidev/react-lang"].some((name) => specifier === name || specifier.startsWith(`${name}/`))
   const languageAdapter = "packages/kit/src/language.ts"
   const drawingAdapter = ["description.tsx", "drawn.tsx", "parts/drawing.tsx"].map((file) => `apps/app/src/descriptions/${file}`)
@@ -212,6 +214,7 @@ export const checkBoundaries = async (root: string, files: BoundaryFilesystem = 
       if (isDrawing(name) && !isOpenUi(specifier) && (specifier === "zod" || specifier.startsWith("zod/"))) violations.push(drawingTakes(name, specifier))
       if (carriedSdk(name) && leftBehind(specifier)) violations.push(sdkCarries(name, specifier))
       if (isMermaid(specifier) && name !== mermaidLoader) violations.push(`${name}: only ${mermaidLoader} may import ${specifier}`)
+      if (isDagre(specifier) && name !== graphLayout) violations.push(`${name}: only ${graphLayout} may import ${specifier}`)
       const inAdapter = cloudflareAdapter.includes(name)
       if (isCloudflare(specifier) && !inAdapter) violations.push(`${name}: only ${theAdapter} may import ${specifier}`)
       if (!specifier.startsWith(".") && namesTheAdapter(specifier) && !inAdapter) violations.push(`${name}: imports ${specifier}, which only Cloudflare runs`)

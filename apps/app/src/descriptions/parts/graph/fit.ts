@@ -6,4 +6,7 @@ export const ACROSS_FROM = 576
 
 export type Fit = { readonly direction: Direction; readonly scale: number; readonly scrolls: boolean }
 
-export const fitted = (_room: number, _across: Size, _down: Size): Fit => ({ direction: "down", scale: 1, scrolls: false })
+export const fitted = (room: number, across: Size, down: Size): Fit => {
+  if (room >= ACROSS_FROM && across.width * SMALLEST <= room) return { direction: "across", scale: Math.min(1, room / across.width), scrolls: false }
+  return { direction: "down", scale: Math.max(SMALLEST, Math.min(1, room / down.width)), scrolls: down.width * SMALLEST > room }
+}

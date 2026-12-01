@@ -75,7 +75,7 @@ import { ProgramMark } from "./parts/programmark/programmark"
 import { RouteField } from "./parts/routefield/routefield"
 import { Markdown } from "./parts/markdown/markdown"
 import { Table } from "./parts/table/table"
-import { Lanes } from "./parts/lanes/lanes"
+import { Graph } from "./parts/graph/graph"
 import { Legend } from "./parts/legend/legend"
 
 import { Plots } from "./parts/plots/plots"
@@ -99,7 +99,7 @@ import { Reports } from "./parts/reports/reports"
 import { Archived } from "./parts/archived/archived"
 import { Settings } from "./parts/settings/settings"
 
-const GARDEN_PARTS = [Stack, Section, Card, Title, Wordmark, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Tendy, Jump, Open, Outlet, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField, LongText, FolderPick, MenuNote, MenuCheck, MenuGroup, ProgramMark, RouteField, Markdown, Table, Lanes, Legend, Records, Item, Plots, Tendies, Page, Listed, Columns, Region, Proposals, Strips, Asks, Answered, Out, Details, Holds, Running, Regions, Conversation, More] as const
+const GARDEN_PARTS = [Stack, Section, Card, Title, Wordmark, Label, Text, Press, Badge, Board, Column, Overlay, Sheet, Confirm, Menu, Combobox, Toast, Meter, Banner, Busy, Empty, RecordPart, Reading, Tabs, Tab, Tip, TextField, SecretField, NumberField, Switch, Choice, Picker, ListField, FolderField, KeyField, ReadField, FilePart, Terminal, Sketch, Comment, Says, Need, Plot, Decision, Machines, Tie, Piece, Hold, Shell, Sidebar, Bar, Gardens, Path, Head, Tendy, Jump, Open, Outlet, Theme, SourceMark, QrCode, CodeLine, TimeField, MomentField, LongText, FolderPick, MenuNote, MenuCheck, MenuGroup, ProgramMark, RouteField, Markdown, Table, Graph, Legend, Records, Item, Plots, Tendies, Page, Listed, Columns, Region, Proposals, Strips, Asks, Answered, Out, Details, Holds, Running, Regions, Conversation, More] as const
 
 const OWN_PARTS = [Reports, Archived, Settings] as const
 

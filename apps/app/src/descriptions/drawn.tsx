@@ -78,7 +78,7 @@ import { DrawnProgramMark } from "./parts/programmark/programmark"
 import { DrawnRouteField } from "./parts/routefield/routefield"
 import { DrawnMarkdown } from "./parts/markdown/markdown"
 import { DrawnTable } from "./parts/table/table"
-import { DrawnLanes } from "./parts/lanes/lanes"
+import { DrawnGraph } from "./parts/graph/graph"
 import { DrawnLegend } from "./parts/legend/legend"
 import { DrawnItem, DrawnRecords } from "./parts/records/records"
 import { DrawnRegions } from "./parts/regions/regions"
@@ -172,7 +172,7 @@ const DRAWINGS = {
   RouteField: DrawnRouteField,
   Markdown: DrawnMarkdown,
   Table: DrawnTable,
-  Lanes: DrawnLanes,
+  Graph: DrawnGraph,
   Legend: DrawnLegend,
   Records: DrawnRecords,
   Item: DrawnItem,

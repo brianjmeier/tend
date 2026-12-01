@@ -260,6 +260,7 @@ test("dagre is imported only by the Graph's one layout function, so the kit stay
     "apps/app/src/descriptions/parts/graph/graph.tsx": `import dagre from "@dagrejs/dagre"\nexport const lay = dagre.layout\n`,
     "packages/kit/src/parts/graph/graph.ts": `import type { Graph } from "@dagrejs/graphlib"\nexport type Laid = Graph\n`,
     "apps/app/src/settings/map-layout.ts": `export const lay = () => import("@dagrejs/dagre")\n`,
+    ...CARRIES_NOTHING,
   })
   expect((await check(root)).violations).toEqual([
     "apps/app/src/descriptions/parts/graph/graph.tsx: only apps/app/src/descriptions/parts/graph/layout.ts may import @dagrejs/dagre",
