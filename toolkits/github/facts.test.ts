@@ -56,6 +56,12 @@ describe("CI", () => {
     expect([facts.ci, facts.failedChecks]).toEqual(["green", []])
   })
 
+  test("a check page cut short names the failures it saw, and no check passed", async () => {
+    const checks = [run("unit", "COMPLETED", "FAILURE", "2026-01-01T10:00:00Z"), run("docs", "COMPLETED", "SUCCESS", "2026-01-01T10:00:00Z"), run("lint", "COMPLETED", "FAILURE", "2026-01-01T10:00:00Z")]
+    const { facts } = await read([detailOf(withChecks("FAILURE", true, checks), { login: TEND })], [])
+    expect([facts.ci, facts.failedChecks, facts.passedChecks]).toEqual(["red", ["lint", "unit"], []])
+  })
+
   test("the rollup decides only when the check page is cut short", async () => {
     expect(await ciOf(withChecks("FAILURE", true, [rerun]))).toBe("red")
     expect(await ciOf(pull(1, 1))).toBe("green")
