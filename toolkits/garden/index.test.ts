@@ -568,6 +568,15 @@ describe("a garden's repository, among those the machine holds", () => {
     expect([chose.kind, read(await tend.call("garden.repositories", {}))]).toEqual(["done", { held: [BRAMBLE, ORCHARD], works: BRAMBLE, from: "own" }] as never)
   })
 
+  test("a garden neither the caller's own nor one inside it is refused in words that say so, as the code checks it", async () => {
+    const g = holding()
+    const { tend } = await startedInside(g)
+    const other = tendyOf(g.wear("builder"))
+    const otherName = getTendy(g.roster.roster(), other)!.name
+    const answer = await tend.chooseRepository(other, BRAMBLE)
+    expect([kindOf(answer), whyOf(answer)]).toEqual(["denied", `${otherName} is neither your own garden nor one inside it: choose for your own garden or one inside it`])
+  })
+
   test("on a machine that holds none, garden.repositories says so", async () => {
     const { tend } = await startedInside(planted())
     expect(read(await tend.call("garden.repositories", {}))).toEqual({ held: [], works: null, from: "none" })
