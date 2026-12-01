@@ -14,6 +14,7 @@ import { linkOn, type MachineLinks } from "../use-machine-links"
 import type { HomeIs } from "./move-home"
 import { Note } from "./note"
 import { ROW } from "./row"
+import type { SignInCalls } from "./sign-in"
 
 export type DaemonPress = Extract<MachineVerb, "stop" | "start" | "restart" | "forceStop">
 
@@ -110,7 +111,7 @@ export const useBuildOn = (call: Call, machine: string | null): BuildId | null =
   return build
 }
 
-export function DaemonRow({ call, links, ours, machine, name, entry, atWork, now, viewer }: { readonly call: Call; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock }) {
+export function DaemonRow({ call, links, ours, machine, name, entry, atWork, now, viewer }: { readonly call: Call; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock; readonly signIn: SignInCalls | null }) {
   const link = linkOn(links, machine)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [asking, setAsking] = useState<Asking>(ASKS_NOTHING)

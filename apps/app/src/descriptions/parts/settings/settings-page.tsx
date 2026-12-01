@@ -46,6 +46,7 @@ import { useEvery } from "../../../kit/timers"
 import { useMachineLinks, type MachineLinks } from "../../../use-machine-links"
 import { ThisPhoneSection } from "../../../phone/this-phone"
 import { useReach, type ThisPhone } from "../../../kit/offered"
+import { machineSignInCalls } from "../../../reach/sign-in"
 import type { FirstSection, NamedSection } from "../../settings-port"
 
 export type { FirstSection } from "../../settings-port"
@@ -151,10 +152,11 @@ function LinkedMachine({ call, links, ours, machine, place, facts }: { readonly 
   const read = useCallback(async () => withoutShownApart(await call("settings.listOn", { machine: machine.value })), [call, machine.value])
   const write = useCallback<WriteSetting>((id, value) => call("settings.writeOn", { machine: machine.value, id, path: [], value }), [call, machine.value])
   const settings = useDeclared(call, write, machine.label, read)
+  const signsIn = useReach().offered.signInMachines
   return (
     <div data-machine-group={machine.value} className="flex min-w-0 flex-col gap-4">
     <Group name={machine.label}>
-      <DaemonRow call={call} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} />
+      <DaemonRow call={call} links={links} ours={ours} machine={machine.value} name={machine.label} entry={facts.entry} atWork={facts.atWork} now={place.now} viewer={place.viewer} signIn={signsIn ? machineSignInCalls(call, machine.value) : null} />
       <MoveHome call={call} machine={machine.value} name={placeWordsOf(machine.value)} home={facts.home} />
       {settings.listing.kind === "refused" ? (
         <div aria-label={machine.label} data-machine-waiting={machine.value}>
