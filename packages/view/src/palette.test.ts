@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { GARDENER, HOLDS_NOTHING, RoleId, TendyId, type ArchivedLine } from "../../protocol/src/index"
+import { GARDENER, HOLDS_NOTHING, RoleId, TendyId, ToolkitId, type ArchivedLine } from "../../protocol/src/index"
 import type { Tendy } from "./index"
 import { NO_PALETTE_HISTORY, paletteHistoryOf, PALETTE_RUNS_KEPT, withRun, type PaletteHistory, type PaletteRunRecord } from "./palette-history"
 import { paletteView, type PaletteRun, type PaletteWorld } from "./palette"
@@ -111,6 +111,12 @@ describe("the palette's rows", () => {
         ],
       ],
     ])
+  })
+
+  test("a Tendy's Safety reviewer is no row of its own, and Home's count leaves it out", () => {
+    const held = world()
+    const reviewed = { ...held, data: { ...held.data, tendies: [...held.data.tendies, { ...tendy("t-sedge", "Sedge", TendyId.spelled("t-rewrite"), RoleId.spelled("safety-reviewer")), helping: ToolkitId.spelled("safety-rules") }] } }
+    expect([sectionsOf("", reviewed)[1]!.rows.map((row) => [row.label, row.sub]).slice(0, 2), sectionsOf("sedge", reviewed)]).toEqual([[["Home", "3 Tendies"], ["Billing rewrite", "Workers · in Home"]], []])
   })
 
   test("a Tendy whose role is not listed is named by its role in words that say it is not loaded, never by the role's id", () => {

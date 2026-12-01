@@ -1305,3 +1305,20 @@ test("a Tendy started 16 hours ago whose last turn ended a minute ago counts 1m 
     mossRow(aged({ kind: "working", verb: "Reading" })).age,
   ]).toEqual([{ word: "Idle", age: ["1m"] }, { word: "Working", age: ["1m"] }, "Idle · 1m", "Working · 1m", "1m", "1m"])
 })
+
+describe("Safety's reviewers are plumbing, listed nowhere a person reads Tendies", () => {
+  const data = fixture()
+
+  test("no row of Home's list, at any depth, is a reviewer", () => {
+    const shown = JSON.stringify(viewOf(filled(data, HOME), "gardens", "tendies").tendies)
+    expect([shown.includes(STILL_SEDGE), shown.includes(PALE_RUSH), shown.includes(EMBER)]).toEqual([false, false, true])
+  })
+
+  test("a garden with a reviewer says it runs only the Tendies it started", () => {
+    expect(gardenFactsOf(opened(FERN), data, FIXTURE_NOW).running.items.map((item) => [item.name, item.line])).toEqual([["Fixer", "1 Tendy"]])
+  })
+
+  test("a reviewer opened is named for the Tendy it reviews, and its path leads back through that Tendy", () => {
+    expect([gardenFactsOf(opened(STILL_SEDGE), data, FIXTURE_NOW).header.name, gardenPathOf(data, STILL_SEDGE).map((line) => line.name)]).toEqual(["Safety reviewer for Fern", ["Home", "Fern", "Safety reviewer for Fern"]])
+  })
+})

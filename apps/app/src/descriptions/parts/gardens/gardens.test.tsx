@@ -31,7 +31,6 @@ test("Gardens is a tree: Home first, each garden directly under Home a heading w
     ["t-reed", "3"],
     ["t-fern", "2"],
     ["t-ember", "3"],
-    ["t-still-sedge", "3"],
   ])
   expect(tree(view).getByRole("treeitem", { name: "Home" }).getAttribute("aria-current")).toBe("page")
   expect(tree(view).getAllByRole("treeitem").filter((one) => one.hasAttribute("data-group")).map((one) => one.dataset.garden)).toEqual(["t-moss", "t-fern"])
@@ -115,4 +114,10 @@ test("an ask Safety raised on a garden's own Tendy marks that garden as waiting 
   expect(tree(drawnLiveAt(GARDENS, safety, at("t-fern")).view).getByRole("treeitem", { name: "Moss, waits on you" }).querySelector(".bg-waits")).not.toBeNull()
   cleanup()
   expect(tree(drawnLiveAt(GARDENS, safety, at("t-moss")).view).getByRole("treeitem", { name: "Moss" })).toBeTruthy()
+})
+
+test("a Tendy's Safety reviewer has no row, and with the reviewer open the Tendy it reviews is the row chosen", () => {
+  const { view } = drawnLiveAt(GARDENS, fixture(), at("t-still-sedge"))
+  const items = tree(view).getAllByRole("treeitem")
+  expect([items.some((one) => one.dataset.garden === "t-still-sedge" || one.dataset.garden === "t-pale-rush"), items.filter((one) => one.getAttribute("aria-current") === "page").map((one) => one.dataset.garden)]).toEqual([false, ["t-fern"]])
 })
