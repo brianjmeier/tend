@@ -117,17 +117,19 @@ const refusalWords = (answer: Answer): string => (answer.kind === "refused" ? an
 
 const listedIn = (answer: Answer): readonly Listed[] => (answer.kind === "done" && Array.isArray(answer.done.tunnels) ? (answer.done.tunnels as readonly Listed[]) : [])
 
-const endedName = (tend: Tend, tendy: Ending["tendy"]): string => tend.archived().find((one) => one.id === tendy)?.name ?? "a Tendy"
+const namesItsMachine = (answer: Answer): boolean => answer.kind === "refused" && answer.refusal.kind.kind === "machine"
+
+const stayUpOn = (machine: string, answers: readonly Answer[]): string => (answers.every(namesItsMachine) ? "stay up" : `stay up on ${placeWordsOf(machine)}`)
 
 const closeOpenedBy = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   const machine = rootMachine(tend)
   if (machine === null) return
   const listed = await tend.onMachine(machine, LIST_HERE, {})
-  if (listed.kind !== "done") throw new Error(`the tunnels ${endedName(tend, tendy)} opened stay up on ${placeWordsOf(machine)}: ${refusalWords(listed)}`)
+  if (listed.kind !== "done") throw new Error(`its tunnels ${stayUpOn(machine, [listed])}, because ${refusalWords(listed)}`)
   const ports = listedIn(listed).filter((one) => one.by === tendy).map((one) => one.port)
   const closed = await Promise.all(ports.map(async (port) => ({ port, answer: await tend.onMachine(machine, CLOSE_HERE, { port }) })))
   const left = closed.filter((one) => one.answer.kind !== "done")
-  if (left.length > 0) throw new Error(`the tunnels ${endedName(tend, tendy)} opened on ${left.map((one) => `:${one.port}`).join(", ")} stay up on ${placeWordsOf(machine)}: ${left.map((one) => refusalWords(one.answer)).join("; ")}`)
+  if (left.length > 0) throw new Error(`its tunnels on ${left.map((one) => `:${one.port}`).join(", ")} ${stayUpOn(machine, left.map((one) => one.answer))}, because ${left.map((one) => refusalWords(one.answer)).join("; ")}`)
 }
 
 const portInput = { port: { type: "number", description: `The remote machine's port to forward, from ${LOWEST} to ${HIGHEST}.` } } as const
