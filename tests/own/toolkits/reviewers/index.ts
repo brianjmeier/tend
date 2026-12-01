@@ -105,6 +105,11 @@ const listedOf = (item: Json): Listed | null => {
   return read.kind === "decoded" ? { kind: "read", facts: read.value } : null
 }
 
+const openNumber = (one: Listed): readonly number[] => {
+  if (one.kind === "failed") return [one.number]
+  return one.facts.state === "open" ? [one.facts.number] : []
+}
+
 const pullOf = (repository: Repository, one: Facts): Pull => ({ owner: repository.owner, repo: repository.repo, number: one.number, link: one.url })
 
 const boardKey = (head: string): string => `${head}/board`.toLowerCase()
@@ -253,7 +258,7 @@ const lookThen = async (tend: Tend, chosen: Chosen): Promise<Outcome> => {
   const read = valueOf(await tend.call("github.pulls", repository), "items", list(json))
   if (read.kind !== "value") return outcomeOf(read)
   const items = read.value.map(listedOf).filter((one): one is Listed => one !== null)
-  const open = new Set(items.flatMap((one) => (one.kind === "failed" || one.facts.state === "open" ? [keyOf(me, { ...repository, number: one.kind === "read" ? one.facts.number : one.number })] : [])))
+  const open = new Set(items.flatMap((one) => openNumber(one)).map((number) => keyOf(me, { ...repository, number })))
   const shown = items.flatMap((one) => (one.kind === "read" && one.facts.state === "open" ? [one.facts] : []))
   const written = await tend.store.put(boardKey(me), { repository: `${repository.owner}/${repository.repo}`, pulls: shown })
   if (written.kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
