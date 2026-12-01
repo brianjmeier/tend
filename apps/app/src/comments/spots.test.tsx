@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { useState } from "react"
 
 import { answered, fakeClient } from "../../../../packages/client/src/fake"
-import { PageId, TendyId, ThreadId, withProposal, type Thread } from "../../../../packages/protocol/src/index"
+import { PageId, RegionId, TendyId, ThreadId, withProposal, type Thread } from "../../../../packages/protocol/src/index"
 import { CATALOGUE, FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import { seqIds } from "../../../../packages/world/src/fake"
@@ -881,6 +881,18 @@ test("a resolved thread keeps its number from the pins after it, and its number 
   expect([before, numbered(shown)]).toEqual([
     [["1", "20% 30%"], ["3", "80% 30%"]],
     [["1", "20% 30%"], ["3", "80% 30%"], ["4", "50% 66.7%"]],
+  ])
+})
+
+test("a page's pins take the board's numbers, the same as the panel's rows: a comment elsewhere on the board made first leaves the page's first pin 2, and a new pin takes the next", async () => {
+  const elsewhere: Thread = { ...threadAt("th-elsewhere", 0, 0, "2026-11-11T11:20:00.000Z"), about: { kind: "region", region: RegionId.spelled("plan") } }
+  const shown = await mounted(withThreads([elsewhere, threadAt("th-a", 20, 30, "2026-11-11T11:26:00.000Z")]), {}, MOUSE_PIN)
+  const before = numbered(shown)
+  commentOn(shown)
+  pressAt(shown, 300, 600)
+  expect([before, numbered(shown)]).toEqual([
+    [["2", "20% 30%"]],
+    [["2", "20% 30%"], ["3", "50% 66.7%"]],
   ])
 })
 
