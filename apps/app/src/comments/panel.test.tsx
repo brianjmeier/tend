@@ -1,0 +1,72 @@
+import "../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, fireEvent, within } from "@testing-library/react"
+
+import { TendyId } from "../../../../packages/protocol/src/index"
+import { fixture } from "../../../../packages/view/src/fake"
+import { boardWith } from "../../test-support/comment-board"
+
+afterEach(cleanup)
+
+const WILLOW = TendyId.spelled("t-dusk-otter")
+
+type Board = Awaited<ReturnType<typeof boardWith>>
+
+const blocks = (board: Board): readonly HTMLElement[] => [...board.view.container.querySelectorAll<HTMLElement>("[data-block]")]
+
+const composer = (board: Board): HTMLElement | null => board.view.container.ownerDocument.querySelector<HTMLElement>("[data-composer]")
+
+const add = (board: Board, words: string): void => {
+  const field = within(composer(board)!).getByRole("textbox", { name: "Comment" })
+  fireEvent.change(field, { target: { value: words } })
+  fireEvent.keyDown(field, { key: "Enter", metaKey: true })
+}
+
+const panel = (board: Board): HTMLElement | null => board.view.container.querySelector<HTMLElement>("[data-comment-panel]")
+
+const bar = (board: Board): HTMLElement | null => board.view.container.querySelector<HTMLElement>("[data-comment-bar]")
+
+const twoWritten = async (wide: number): Promise<Board> => {
+  const board = await boardWith(fixture(), WILLOW, {})
+  board.scroll.wide = wide
+  fireEvent.keyDown(document.body, { key: "n" })
+  fireEvent.click(blocks(board)[1]!)
+  add(board, "Say which review.")
+  fireEvent.click(blocks(board)[2]!)
+  add(board, "Name the reviewer.")
+  return board
+}
+
+test("in the mode on a wide board the comments panel docks at the right with its room kept, its drafts numbered, to whom they go, and Send for them all", async () => {
+  const board = await twoWritten(1440)
+  const shown = panel(board)!
+  const rows = [...shown.querySelectorAll("[data-panel-comment]")].map((row) => [row.querySelector("[data-number]")?.textContent, row.querySelector("[data-panel-words]")?.textContent])
+  const facts = [shown.getAttribute("data-comment-panel"), shown.getAttribute("aria-label"), rows, within(shown).queryByText("2 comments to send") !== null, shown.querySelector("[data-panel-to]")?.textContent?.startsWith("To "), bar(board)]
+  fireEvent.click(within(shown).getByRole("button", { name: "Send 2" }))
+  expect([...facts, board.sent().length]).toEqual(["side", "Board comments", [["1", "Say which review."], ["2", "Name the reviewer."]], true, true, null, 1])
+})
+
+test("a draft held back by its tick stays out of Send, and the count says so", async () => {
+  const board = await twoWritten(1440)
+  const shown = panel(board)!
+  fireEvent.click(within(shown).getByRole("checkbox", { name: "Send draft 1" }))
+  const words = within(shown).getByText("1 comment to send · 1 held back").textContent
+  fireEvent.click(within(shown).getByRole("button", { name: "Send 1" }))
+  const letters = board.sent() as readonly { readonly letter: { readonly comments: readonly { readonly body: string }[] } }[]
+  expect([words, letters.map((one) => one.letter.comments.map((comment) => comment.body))]).toEqual(["1 comment to send · 1 held back", [["Name the reviewer."]]])
+})
+
+test("the panel's close leaves the comment mode", async () => {
+  const board = await twoWritten(1440)
+  fireEvent.click(within(panel(board)!).getByRole("button", { name: "Close comments" }))
+  expect([panel(board), board.view.container.querySelector("[data-conversation]")!.hasAttribute("data-commenting")]).toEqual([null, false])
+})
+
+test("on a board too narrow for the panel a bar at the foot says what waits and to whom, sends them, and opens the list floating", async () => {
+  const board = await twoWritten(700)
+  const shownBar = bar(board)!
+  const before = [panel(board), shownBar.textContent?.includes("2 comments to send · to ")]
+  fireEvent.click(within(shownBar).getByRole("button", { name: "Comment list" }))
+  expect([...before, panel(board)?.getAttribute("data-comment-panel")]).toEqual([null, true, "float"])
+})
