@@ -33,6 +33,7 @@ const SCRIPT: Script = {
   "comments.reply": () => answered({ replied: 1 }),
   "comments.resolve": () => answered({ resolved: 1 }),
   "boards.page": answersBodies(fixtureBodies()),
+  "asks.answer": (input: { readonly ask: string; readonly replies: unknown }) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:31:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:31:10.000Z" }),
 }
 
 type Stashes = Parameters<typeof GardenApp>[0]["stashes"]
@@ -396,5 +397,87 @@ describe("a comment letter's place opens the page at its thread", () => {
     ])
     fireEvent.click(places[0]!)
     await waitFor(() => expect(canvas().querySelector('[data-thread="th-shown"]')).not.toBeNull())
+  })
+})
+
+describe("a comment on an ask outlives the ask", () => {
+  const LINDEN = TendyId.spelled("t-tidal-wren")
+  const ASK = fixture().asks[0]!
+  const QUESTION = ASK.questions[0]!.question
+  const answeredData = (data: Data): Data => ({ ...data, asks: data.asks.filter((one) => one.id !== ASK.id), answered: [...data.answered, { ask: ASK, at: "2026-11-11T11:31:00.000Z", replies: [{ kind: "picked", labels: ["Per plan"] }], closed: "answered" }] })
+  const withdrawn = (data: Data): Data => ({ ...data, asks: data.asks.filter((one) => one.id !== ASK.id) })
+  const board = (): HTMLElement => document.querySelector<HTMLElement>("[data-conversation]")!
+  const askCard = (): HTMLElement => board().querySelector<HTMLElement>(`[data-ask="${ASK.id}"]`)!.closest<HTMLElement>("[data-card]")!
+  const openLinden = async () => {
+    const line = await waitFor(() => {
+      const found = within(document.body).getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: /Linden/ })).find((one) => one !== null)
+      if (found === undefined || found === null) throw new Error("no tree named Gardens lists Linden yet")
+      return found
+    })
+    fireEvent.click(line)
+    await waitFor(() => expect(board().querySelector(`[data-ask="${ASK.id}"]`)).not.toBeNull())
+  }
+  const commentOnAsk = (words: string) => {
+    fireEvent.click(askCard())
+    fireEvent.click(within(board()).getByRole("button", { name: /^Comment on / }))
+    fireEvent.change(within(board()).getByRole("textbox", { name: "Comment" }), { target: { value: words } })
+  }
+  const added = (words: string) => {
+    commentOnAsk(words)
+    fireEvent.keyDown(within(board()).getByRole("textbox", { name: "Comment" }), { key: "Enter", metaKey: true })
+  }
+  const answerPerPlan = async () => {
+    await act(async () => {
+      fireEvent.click(within(askCard()).getByRole("radio", { name: /Per plan/ }))
+      await Promise.resolve()
+    })
+  }
+  const listRows = (): readonly string[] => [...listed().querySelectorAll("li, [data-left-draft]")].map((row) => row.textContent ?? "")
+
+  test("answering an ask sends the comment added on it after the answer, in the same press", async () => {
+    const { client } = mountedWith([], fixture())
+    await openLinden()
+    added("Per plan, but cap the free tier lower.")
+    await answerPerPlan()
+    await waitFor(() => expect(client.calls.map((call) => call.name).filter((name) => name === "asks.answer" || name === "comments.send")).toEqual(["asks.answer", "comments.send"]), { timeout: 500 })
+    const letter = (client.calls.find((call) => call.name === "comments.send")!.input as { readonly letter: Letter }).letter
+    expect([letter.to, letter.comments]).toEqual([LINDEN, [{ about: { kind: "ask", ask: ASK.id }, body: "Per plan, but cap the free tier lower." }]])
+  })
+
+  test("words typed on an ask and not added go with the answer too", async () => {
+    const { client } = mountedWith([], fixture())
+    await openLinden()
+    commentOnAsk("Half a thought on the cap.")
+    await answerPerPlan()
+    await waitFor(() => expect(client.calls.filter((call) => call.name === "comments.send").map((call) => (call.input as { readonly letter: Letter }).letter.comments.map((comment) => comment.body))).toEqual([["Half a thought on the cap."]]), { timeout: 500 })
+  })
+
+  test("a comment added on an ask that is withdrawn before it is sent stays in the list, unsent, where it can be sent or discarded", async () => {
+    const { client, sent } = mountedWith([], fixture())
+    await openLinden()
+    added("Per endpoint reads better.")
+    await act(async () => client.show(withdrawn(fixture())))
+    expect(board().querySelector(`[data-ask="${ASK.id}"]`)).toBeNull()
+    expect(listRows()).toEqual(["Not sent, on an ask that is no longer keptPer endpoint reads better.SendDiscard"])
+    fireEvent.click(within(listed()).getByRole("button", { name: "Discard" }))
+    expect([document.querySelector("[data-left-draft]"), document.querySelector("[data-send-line]"), sent("comments.send")]).toEqual([null, null, []])
+  })
+
+  test("a comment added on an ask answered elsewhere names the ask as answered, and its Send sends it", async () => {
+    const { client, sent } = mountedWith([], fixture())
+    await openLinden()
+    added("Per endpoint reads better.")
+    await act(async () => client.show(answeredData(fixture())))
+    expect(listRows()).toEqual([`Not sent, on the ask "${QUESTION}", answeredPer endpoint reads better.SendDiscard`])
+    fireEvent.click(within(listed()).getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(sent("comments.send").length).toBe(1), { timeout: 500 })
+  })
+
+  test("a sent comment on an ask since answered reaches the list and names the ask as answered", async () => {
+    const thread: Thread = { id: ThreadId.spelled("th-ask"), tendy: LINDEN, about: { kind: "ask", ask: ASK.id }, body: "Why per plan?", at: "2026-11-11T11:28:00.000Z", replies: [], resolved: null }
+    mountedWith([], threadsAfter(answeredData(fixture()), [thread]))
+    fireEvent.click(await waitFor(() => within(document.body).getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: /Linden/ })).find((one) => one !== null)!))
+    await waitFor(() => expect(document.querySelector("[data-comments-list-press]")).not.toBeNull(), { timeout: 500 })
+    expect(listRows()).toEqual([expect.stringContaining(`on the ask "${QUESTION}", answeredWhy per plan?`)])
   })
 })
