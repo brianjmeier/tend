@@ -1,6 +1,6 @@
 [package]
 name = "tend-window"
-version = "0.1.25"
+version = "0.1.26"
 description = "The window of Tend: the built page, with a bridge to the daemon on its socket on the Mac, and the same page as the phone app"
 edition = "2024"
 rust-version = "1.85"
