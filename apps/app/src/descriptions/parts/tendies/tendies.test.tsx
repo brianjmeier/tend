@@ -8,6 +8,7 @@ import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture, FIXTURE_NOW } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_IN_VIEW } from "../../live"
+import { cardsOn } from "../../outlined"
 import { drawnLiveAt, recordedPresses } from "../../../../test-support/descriptions/seen-live"
 import { drawnWith, portsFor } from "../../../../test-support/descriptions/ports"
 import { boxHeightPx, computedStyleOf, DESKTOP_LIGHT, PHONE_LIGHT } from "../../../../test-support/drawn-style"
@@ -159,4 +160,10 @@ test("Working here holds its heading and the Needs you band in its card, and the
     [["needs"], "Working here", ["idle"], true, "Working here"],
     [["idle"], null],
   ])
+})
+
+test("the rest of Working here is a card of its own for seen marks, so seeing it never marks the Needs you card above it as seen", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const keys = cardsOn(view.container).map((one) => one.region)
+  expect([keys.length, new Set(keys).size, keys[0]]).toEqual([2, 2, "Working here"])
 })
