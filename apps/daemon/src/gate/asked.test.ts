@@ -85,8 +85,8 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
       [
         {
           from: tendy,
-          context: `${name} made a call, and Safety refused it: Matched shelf.put *\n\nThe call, as it was made:\nitem: jam`,
-          questions: [[`Safety stopped ${name} from a Shelf call: Puts one item on the shelf. With item “jam”. Let it run?`, ANSWERS]],
+          context: `${name} made a call, and Safety refused it: Matched shelf.put *\n\nWhat “put” in Shelf does, in the tool's own words: Puts one item on the shelf.\n\nThe call, as it was made:\nitem: jam`,
+          questions: [[`Safety stopped ${name} from using “put” in Shelf, with item “jam”. Let it run?`, ANSWERS]],
         },
       ],
     ])
@@ -95,7 +95,7 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
   test("five calls to one tool refused in a row raise five asks, each told apart by its question", async () => {
     const { b, tend, name } = await planted()
     for (const item of ["jam", "fig", "pear", "plum", "quince"]) await tend.call("shelf.put", { item })
-    expect((await asksOn(b)).map((ask) => ask.questions[0]?.question)).toEqual(["jam", "fig", "pear", "plum", "quince"].map((item) => `Safety stopped ${name} from a Shelf call: Puts one item on the shelf. With item “${item}”. Let it run?`))
+    expect((await asksOn(b)).map((ask) => ask.questions[0]?.question)).toEqual(["jam", "fig", "pear", "plum", "quince"].map((item) => `Safety stopped ${name} from using “put” in Shelf, with item “${item}”. Let it run?`))
   })
 
   test("the same call refused again while its ask waits raises no second ask, and another call raises its own", async () => {
@@ -216,11 +216,11 @@ const wordsOf = (gated: Gated, told: ToolWords) => {
 const WAIT: Wait = { kind: "assumption", assumption: "Safety stopped this call and it did not run, so make it again exactly as made only if this answer allows it" }
 
 describe("a Safety ask says what the Tendy wanted in plain words, with no procedure's name, no JSON and no escaped quote", () => {
-  test("a call to one of Tend's tools reads as its toolkit and its tool's first sentence, with the inputs that tell it apart; a long input is named by its first line, and the call as it was made comes last, written out whole", () => {
+  test("a call to one of Tend's tools reads as its tool's name in its toolkit, with the inputs that tell it apart, a long input named by its first line; the tool's own first sentence opens the context, and the call as it was made comes last, written out whole", () => {
     const gated: Gated = { kind: "tool", call: CallName.spelled("garden.start"), input: { role: "builder", brief: '"Document identity" comes first.\nThen the rest, in order.', place: "inside" }, onlyReads: false }
     expect(wordsOf(gated, GARDEN)).toEqual({
-      question: "Safety stopped Fern from a Garden call: Starts a Tendy wearing the role named. With role “builder”, brief starting “\"Document identity\" comes first.”, place “inside”. Let it run?",
-      context: 'Fern made a call, and Safety refused it: Safety keeps this for the person\n\nThe call, as it was made:\nrole: builder\nbrief:\n  "Document identity" comes first.\n  Then the rest, in order.\nplace: inside',
+      question: "Safety stopped Fern from using “start” in Garden, with role “builder”, brief starting “\"Document identity\" comes first.”, place “inside”. Let it run?",
+      context: 'Fern made a call, and Safety refused it: Safety keeps this for the person\n\nWhat “start” in Garden does, in the tool\'s own words: Starts a Tendy wearing the role named.\n\nThe call, as it was made:\nrole: builder\nbrief:\n  "Document identity" comes first.\n  Then the rest, in order.\nplace: inside',
       holdsUp: "Fern's work that needs this call",
       wait: WAIT,
     })
@@ -229,11 +229,28 @@ describe("a Safety ask says what the Tendy wanted in plain words, with no proced
   test("a call whose tool Tend no longer knows reads by its inputs alone, and inputs that are lists or fields are written out under the call as it was made", () => {
     const gated: Gated = { kind: "tool", call: CallName.spelled("shelf.sort"), input: { count: 3, by: { field: "name", order: ["first", "last"] } }, onlyReads: false }
     expect(wordsOf(gated, UNTOLD)).toEqual({
-      question: "Safety stopped Fern from a call. With count “3”. Let it run?",
+      question: "Safety stopped Fern from using “sort”, with count “3”. Let it run?",
       context: "Fern made a call, and Safety refused it: Safety keeps this for the person\n\nThe call, as it was made:\ncount: 3\nby:\n  field: name\n  order:\n    - first\n    - last",
       holdsUp: "Fern's work that needs this call",
       wait: WAIT,
     })
+  })
+
+  test("a tool named in camel case reads in words, and a call with no input that tells it apart ends at its toolkit", () => {
+    const gated: Gated = { kind: "tool", call: CallName.spelled("pr.requestReview"), input: { reviewers: ["first", "second"] }, onlyReads: false }
+    expect(wordsOf(gated, { kind: "told", toolkit: "Pull requests", says: "Asks the people named to review a pull request." }).question).toBe("Safety stopped Fern from using “request review” in Pull requests. Let it run?")
+  })
+
+  test("a control or right-to-left character in an input shows as ? in the question and the context, so it cannot reorder or hide the words around it", () => {
+    const gated: Gated = { kind: "tool", call: CallName.spelled("shelf.put"), input: { item: "jam\r\u202Eevil\u2066x\u0007" }, onlyReads: false }
+    const words = wordsOf(gated, { kind: "told", toolkit: "Shelf", says: "Puts one item on the shelf." })
+    const command = wordsOf({ kind: "command", line: "rm \u202Etxt.exe\rtrue", cwd: "/work/\u202Efern" }, UNTOLD)
+    expect([words.question, words.context.split("\n").at(-1), command.question, command.context.split("\n").slice(-2)]).toEqual([
+      "Safety stopped Fern from using “put” in Shelf, with item “jam??evil?x?”. Let it run?",
+      "item: jam??evil?x?",
+      "Safety stopped Fern from running rm ?txt.exe?true. Let it run?",
+      ["In /work/?fern:", "  rm ?txt.exe?true"],
+    ])
   })
 
   test("a command reads as the command and where it runs", () => {

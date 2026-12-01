@@ -15,7 +15,7 @@ const reviewerOf = async (daemon: Daemon): Promise<TendyId | null> => (await dae
 
 const askedAbout = async (daemon: Daemon): Promise<readonly string[]> => (await daemon.call("asks.list", {}, PERSON)).map((ask) => ask.questions[0]?.question ?? "")
 
-const putAsked = (name: string, item: string): string => `Safety stopped ${name} from a Shelf call: Puts an item on the garden's shelf. With item “${item}”. Let it run?`
+const putAsked = (name: string, item: string): string => `Safety stopped ${name} from using “put” in Shelf, with item “${item}”. Let it run?`
 
 const shelved = async (daemon: Daemon, builder: TendyId): Promise<unknown> => doneWith(await callAs(daemon, builder, "shelf.peek", {}), "items")
 
