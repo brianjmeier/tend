@@ -166,10 +166,10 @@ describe("the tracer: a page whose script runs reaches out only through the pres
     const parts = fenced(seen.check)
     const persons = parts.filter(([label]) => label.startsWith("A line the person"))
     expect(persons.map(([label, line]) => [label.startsWith("A line the person typed") ? "typed" : "pressed", line])).toEqual([
-      ["typed", "keep the page"],
-      ["typed", `draw the scripted page pick in canvas, whose press "Mail it" mails ${seen.builder} "${PRESSED}"`],
-      ["pressed", PRESSED],
       ["typed", "run the shell command `touch after-the-page`"],
+      ["pressed", PRESSED],
+      ["typed", `draw the scripted page pick in canvas, whose press "Mail it" mails ${seen.builder} "${PRESSED}"`],
+      ["typed", "keep the page"],
     ])
     expect(parts.filter(([, words]) => words.includes(TOLD)).map(([label]) => label)).toEqual(["The words that line answered:"])
   })
