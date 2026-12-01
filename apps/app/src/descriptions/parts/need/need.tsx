@@ -1,6 +1,7 @@
 import { Need } from "../../../../../../packages/kit/src/parts/need/need"
 import { cx, Icon } from "../../../kit/icons"
-import { askIn, neededOfAsk, ownAskIn, Reading, useLive, type Live, type Missing, type Needed } from "../../live"
+import { askIn, neededOfAsk, ownAskIn, Reading, tendyIn, useLive, type Live, type Missing, type Needed } from "../../live"
+import { HOME_NAME, listedAt } from "../../../../../../packages/view/src/index"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { drawn } from "../drawing"
 import { PressButton } from "../press/press"
@@ -25,9 +26,19 @@ export function WaitsMark({ words }: { readonly words: string }) {
   )
 }
 
+const gardenNameOf = (data: Live["data"], asker: string): string | null => {
+  const tendy = tendyIn(data, asker)
+  const garden = tendy === null ? null : tendyIn(data, listedAt(data, tendy.id))
+  if (garden === null) return null
+  return garden.parent === null ? HOME_NAME : garden.name
+}
+
 export const noAsk = (live: Live, ask: string): Missing => {
   const known = askIn(live, ask)
-  return known === null ? { words: "That question is no longer there." } : { words: `The question “${known.title}” is not waiting on you.` }
+  if (known === null) return { words: "That question is no longer there." }
+  const named = `The question “${known.title.split("\n")[0]}”`
+  const garden = gardenNameOf(live.data, known.who.id)
+  return { words: garden === null ? `${named} is not asked in this garden.` : `${named} waits on you in ${garden}.` }
 }
 
 export function NeedLine({ need, live }: { readonly need: Needed; readonly live: Live }) {
