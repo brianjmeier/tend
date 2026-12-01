@@ -14,6 +14,8 @@ const KitPage = () => (
   </WindowGiven>
 )
 
+const BRAND = /\b(mac|macos|macbook|imac|iphone|ipad|ios|apple|windows|microsoft|linux|ubuntu|debian|android|chromebook|chromeos|thinkpad|dell|lenovo|samsung|pixel|galaxy)\b/gi
+
 afterEach(cleanup)
 
 describe("the kit page", () => {
@@ -99,6 +101,15 @@ describe("the kit page", () => {
     fireEvent.click(route.getAllByRole("button", { name: "Choose" })[0]!)
     fireEvent.click(within(view.getByRole("dialog", { name: "Runs on" })).getByRole("option", { name: "strong" }))
     expect(view.getByRole("status").textContent).toBe('Its Tendy is told: The person set "Runs on" to "strong" in your garden: Run this Tendy on what the person chose from now on.')
+  })
+
+  test("no sample names a brand of computer, phone or system, in its description or in what it draws", () => {
+    const view = render(<KitPage />)
+    const branded = KIT.flatMap((part) => {
+      const drawn = view.getByRole("region", { name: part.name }).textContent ?? ""
+      return [part.sample.text, drawn].flatMap((words) => words.match(BRAND) ?? []).map((brand) => `${part.name}: ${brand}`)
+    })
+    expect(branded).toEqual([])
   })
 })
 
