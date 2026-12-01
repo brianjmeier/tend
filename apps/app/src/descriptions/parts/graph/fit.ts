@@ -4,9 +4,9 @@ export const SMALLEST = 0.85
 
 export const ACROSS_FROM = 576
 
-export type Fit = { readonly direction: Direction; readonly scale: number; readonly scrolls: boolean }
+export type Fit = { readonly direction: Direction | "column"; readonly scale: number; readonly scrolls: boolean }
 
-export const fitted = (room: number, across: Size, down: Size): Fit => {
+export const fitted = (room: number, across: Size, down: Size, column: Size): Fit => {
   if (room >= ACROSS_FROM && across.width * SMALLEST <= room) return { direction: "across", scale: Math.min(1, room / across.width), scrolls: false }
   if (down.width * SMALLEST > room) return { direction: "down", scale: 1, scrolls: true }
   return { direction: "down", scale: Math.min(1, room / down.width), scrolls: false }

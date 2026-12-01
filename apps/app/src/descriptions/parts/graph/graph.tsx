@@ -171,7 +171,7 @@ export function GraphShown({ name, graph }: { readonly name: string; readonly gr
   }, [graph, scroll])
   const across = useMemo(() => laidOut(toLay(graph, measured, "across")), [graph, measured])
   const down = useMemo(() => laidOut(toLay(graph, measured, "down")), [graph, measured])
-  const fit = fitted(width, across, down)
+  const fit = fitted(width, across, down, down)
   const laid = fit.direction === "across" ? across : down
   return (
     <section data-graph="" className="flex w-full min-w-0 flex-col gap-3">
