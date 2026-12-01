@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { useState } from "react"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
-import { Effort, ModelId, ProgramName, RoleId, TendyId, type Json, type PickEntry } from "../../../../packages/protocol/src/index"
+import { Effort, ModelId, ProgramName, RoleId, TendyId, type Json, type PickEntry, type RoleInfo } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { frame, openMenu } from "../../test-support/dom"
 import { heldRecents, pickerHost, UNSAID } from "../../test-support/picker"
@@ -14,7 +14,7 @@ import { fakeMeasure, type FakeMeasure } from "../../test-support/measure"
 import type { Notice } from "../kit/refusal"
 import type { Size } from "../kit/measure"
 import { TimersContext } from "../kit/timers"
-import { FallbackMaps, type KeptMap, type MapOffers } from "./fallbacks"
+import { FallbackMaps, mapRolesOf, type KeptMap, type MapOffers } from "./fallbacks"
 
 afterEach(cleanup)
 
@@ -23,10 +23,12 @@ const OAK = { id: ModelId.spelled("oak"), name: "Oak", efforts: [Effort.spelled(
 const ELM = { id: ModelId.spelled("elm"), name: "Elm", efforts: [], defaultEffort: null, preferred: false, ...UNSAID }
 const CLAUDE: PickEntry = { name: ProgramName.spelled("claude"), kind: "claude-code", shown: "claude", on: true, models: { listed: { models: [OAK, ELM], at: CHECKED }, failed: null }, accounts: [{ kind: "home", name: "north" }, { kind: "home", name: "south" }] }
 const PI: PickEntry = { name: ProgramName.spelled("pi"), kind: "pi", shown: "pi", on: true, models: { listed: null, failed: { why: "pi is signed out", at: CHECKED } }, accounts: [{ kind: "tag", name: "base" }, { kind: "tag", name: "spare" }] }
+const roleOf = (id: string, name: string, pickable: boolean): RoleInfo => ({ id: RoleId.spelled(id), name, palette: "role-1", offeredFirst: false, pickable, worksIn: "folder" })
+const ROLES: readonly RoleInfo[] = [roleOf("builder", "Builder", true), roleOf("reviewer", "Reviewer", true), roleOf("safety-reviewer", "Safety reviewer", false)]
 const OFFERS: MapOffers = {
   picks: new Map([["local", { kind: "read", pickable: { entries: [CLAUDE, PI], ladders: [] } }]]),
   machines: [{ value: "local", label: "This Mac" }],
-  roles: [{ value: RoleId.spelled("builder"), label: "Builder" }, { value: RoleId.spelled("reviewer"), label: "Reviewer" }],
+  roles: mapRolesOf(ROLES),
   gardens: [{ value: TendyId.spelled("t-home"), label: "Home" }, { value: TendyId.spelled("t-shop"), label: "Shop" }],
 }
 
@@ -693,6 +695,18 @@ describe("a map's name and what it applies to", () => {
     fireEvent.change(name, { target: { value: "team" } })
     await act(async () => void fireEvent.keyDown(name, { key: "Enter" }))
     expect(last(writes)[0]!["name"]).toBe("team")
+  })
+
+  test("Safety's reviewer is offered under Roles by its name, though no Tendy is started in it by hand, and pressed it is written by its id", async () => {
+    const { writes } = await hosted({ ...DAILY, applies: { kind: "roles", roles: [] } })
+    await press(within(mapRow("accounts", "daily")).getByRole("button", { name: "Safety reviewer" }))
+    expect(last(writes)[0]!["applies"]).toEqual({ kind: "roles", roles: ["safety-reviewer"] })
+  })
+
+  test("a map kept above reads its roles by their names, a role no longer offered by the name made from it, never an id", async () => {
+    hostedWith([{ value: { ...DAILY, applies: { kind: "roles", roles: ["safety-reviewer", "root-digger"] } } as unknown as Json, keptAbove: "from Home" }], null, sized(AS_ESTIMATED))
+    await waitFor(() => expect(mapRow("accounts", "daily")).not.toBeNull())
+    expect(within(mapRow("accounts", "daily")).getByText(/^Applies to /).textContent).toBe("Applies to Safety reviewer, Root digger")
   })
 
   test("two maps of one kind kept applying to the same Tendies are said on the later one's row as soon as they are read, by their names", async () => {
