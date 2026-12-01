@@ -10,7 +10,7 @@ import { installUnder } from "../../packages/world/src/install"
 const WHOLE = { kind: "whole" } as const
 const thought = (asked: string) => ({ kind: "thinking", words: `Reading what was asked: ${asked}`, cut: WHOLE }) as const
 const ran = (command: string) => ({ kind: "said", input: { command, description: "Run what the person asked" } }) as const
-const REFUSED = "Tend's gate refused this call: gatekeeper refused it: the gatekeeper keeps kept-out out\n\nNote: refusal 1 since the person last spoke. Do not retry this call or variants to route around the decision; other unrelated calls are still fine."
+const REFUSED = "Tend's gate refused this call: gatekeeper refused it: the gatekeeper keeps kept-out out\n\nThe person did not refuse this call: they have been asked whether to let it run. Do not make it again, or a variant of it, until you are told their answer; go on with your other work meanwhile.\n\nNote: refusal 1 since the person last spoke."
 
 const GATEKEEPER = `import { defineToolkit, done, type Gated, type GatedCall, type Ruling, type Tend } from "tend"
 

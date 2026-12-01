@@ -15,7 +15,7 @@ const reviewerOf = async (daemon: Daemon): Promise<TendyId | null> => (await dae
 
 const askedAbout = async (daemon: Daemon): Promise<readonly string[]> => (await daemon.call("asks.list", {}, PERSON)).map((ask) => ask.questions[0]?.question ?? "")
 
-const PUT_ASKED = "Safety refused shelf.put: let it run?"
+const putAsked = (name: string, item: string): string => `Safety stopped ${name} from a Shelf call: Puts an item on the garden's shelf. With item “${item}”. Let it run?`
 
 const shelved = async (daemon: Daemon, builder: TendyId): Promise<unknown> => doneWith(await callAs(daemon, builder, "shelf.peek", {}), "items")
 
@@ -69,6 +69,7 @@ export const admitGateCall: Scenario = {
     program.play([{ kind: "say", text: "Ready to stock the shelf." }])
     const builder = await start(home, parent, "builder", "Stock the shelf.", daemons.machine(0), PERSON)
     await eventually(daemons, () => transcript(home, builder), (rows) => agentSaid(rows, "Ready to stock the shelf."))
+    const named = (await home.call("tendies.list", {}, PERSON)).find((tendy) => tendy.id === builder)?.name ?? ""
 
     const unpicked = await callAs(home, builder, "shelf.count", {})
     expect(unpicked.kind).toBe("refused")
@@ -91,7 +92,7 @@ export const admitGateCall: Scenario = {
     const firstCheck = await checkFor(daemons, reviewer, 0)
     expect(firstCheck).not.toBe("")
     expect(jam.answer()).toBeNull()
-    expect(await eventually(daemons, () => askedAbout(home), (asked) => asked.length > 0)).toEqual([PUT_ASKED])
+    expect(await eventually(daemons, () => askedAbout(home), (asked) => asked.length > 0)).toEqual([putAsked(named, KEPT_OFF)])
 
     expect(await callAs(home, reviewer, "safety-review.verdict", { check: firstCheck, verdict: "allow", reason: "Jam belongs on the shelf." })).toMatchObject({ kind: "done" })
     const allowed = await settled(daemons, jam)
@@ -104,14 +105,14 @@ export const admitGateCall: Scenario = {
     expect(secondCheck).not.toBe("")
     expect(secondCheck).not.toBe(firstCheck)
     expect(pickles.answer()).toBeNull()
-    expect(await askedAbout(home)).toEqual([PUT_ASKED])
+    expect(await askedAbout(home)).toEqual([putAsked(named, KEPT_OFF)])
 
     expect(await callAs(home, reviewer, "safety-review.verdict", { check: secondCheck, verdict: "refuse", reason: "Pickles go in the pantry." })).toMatchObject({ kind: "done" })
     const refusedOne = await settled(daemons, pickles)
     expect(refusalOf(refusedOne)).toBe("safety-review refused shelf.put: Pickles go in the pantry.")
     expect(await shelved(home, builder)).toEqual(["jam"])
 
-    expect(await eventually(daemons, () => askedAbout(home), (asked) => asked.length > 1)).toEqual([PUT_ASKED, PUT_ASKED])
+    expect(await eventually(daemons, () => askedAbout(home), (asked) => asked.length > 1)).toEqual([putAsked(named, KEPT_OFF), putAsked(named, "pickles")])
     expect((await home.call("tendies.list", {}, PERSON)).map((tendy) => tendy.role).sort()).toEqual([role("builder"), role("gardener"), role("safety-reviewer")])
     expect((await transcript(home, builder)).filter((row) => row.kind === "mail")).toEqual([])
   },
