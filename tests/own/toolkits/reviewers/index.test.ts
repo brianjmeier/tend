@@ -111,8 +111,8 @@ const reviewsSent = (g: Garden) =>
     .sent()
     .filter((one) => one.method === "POST" && one.url === REVIEWS)
     .map((one) => {
-      const body = JSON.parse(new TextDecoder().decode(one.body ?? new Uint8Array())) as { readonly event: string; readonly body: string }
-      return [body.event, ...body.body.split("\n\n").slice(0, 2)]
+      const body = JSON.parse(new TextDecoder().decode(one.body ?? new Uint8Array())) as { readonly event: string; readonly commit_id: string; readonly body: string }
+      return [body.event, body.commit_id, body.body.split("\n\n")[0]]
     })
 
 describe("reviewers, carried by the head of a garden, reviews what others open in its repository", () => {
@@ -163,7 +163,7 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     await look([opened(7, 1, KIM)])
     await look([opened(7, 1, KIM)])
     const parents = starts().map((one) => g.roster.roster().entries.find((entry) => entry.id === one.tendy)?.parent ?? null)
-    expect([starts().map((one) => one.brief), parents]).toEqual([[briefOf(LINK)], [idOf(head)]])
+    expect([starts().map((one) => one.brief), parents]).toEqual([[briefOf(LINK, null)], [idOf(head)]])
   })
 
   test("one the signed-in login opened, and one a bot opened, start none", async () => {
@@ -204,7 +204,7 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     expect([sentOff, starts().length]).toEqual([0, 1])
   })
 
-  test("the started Reviewer reads the pull request and posts its review as a comment whose first line says the verdict, never an approval and never a request for changes", async () => {
+  test("the started Reviewer's approve is an approval on GitHub and its ask for changes a request for changes, each pinned to the commit it read, with its words and no verdict line", async () => {
     const { g, as } = await reviewerOn()
     const work = await read(g, as, 1)
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
@@ -222,10 +222,29 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
       "done",
       "done",
       [
-        ["COMMENT", "Verdict: approve", "abc1234: ran the kettle tests."],
-        ["COMMENT", "Verdict: changes asked", "src/kettle.ts:1 boils dry."],
+        ["APPROVE", head(7, 1), "abc1234: ran the kettle tests."],
+        ["REQUEST_CHANGES", head(7, 1), "src/kettle.ts:1 boils dry."],
       ],
     ] as never)
+  })
+
+  test("a Reviewer started on a new head after the last one ended is briefed with the head of the last review posted", async () => {
+    const { g, look, starts, reviewer, as } = await reviewerOn()
+    await read(g, as, 1)
+    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
+    shownAt(g, 1, "OPEN")
+    shownAt(g, 1, "OPEN")
+    await as.call("review.post", { verdict: "ask for changes", words: "src/kettle.ts:1 boils dry." })
+    await g.leave(reviewer, { kind: "tendy", tendy: g.home })
+    await look([opened(7, 2, KIM)])
+    expect(starts().map((one) => one.brief)).toEqual([briefOf(LINK, null), briefOf(LINK, head(7, 1))])
+  })
+
+  test("the Reviewer calling pr.review itself to approve is refused, and GitHub is not called", async () => {
+    const { g, as } = await reviewerOn()
+    const sent = g.world.http.sent().length
+    const approved = await as.call("pr.review", { owner: "o", repo: "r", number: 7, commit: head(7, 1), verdict: "approve", body: "Looks right." })
+    expect([approved.kind, g.world.http.sent().length]).toEqual(["refused", sent] as never)
   })
 
   test("a review is posted only on the head the Reviewer read, and only while the pull request is open: otherwise it is refused in words and nothing is posted", async () => {

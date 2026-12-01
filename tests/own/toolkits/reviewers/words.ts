@@ -1,4 +1,7 @@
-export const briefOf = (link: string): string => `Review the pull request ${link}. Read it with \`review.work\`, and post your review with \`review.post\`.`
+const READ_AND_POST = "Read it with `review.work`, and post your review with `review.post`."
+
+export const briefOf = (link: string, posted: string | null): string =>
+  posted === null ? `Review the pull request ${link}. ${READ_AND_POST}` : `Review the pull request ${link} again: the last review of it was posted at \`${posted.slice(0, 7)}\`, so read most closely what changed since then. ${READ_AND_POST}`
 
 export const changedLetter = "The pull request you review has a new head. Read it again with `review.work`, and post your review of it with `review.post`."
 
