@@ -39,7 +39,7 @@ const ABOUT = { kind: "page" as const, page: PageId.spelled("notes"), on: { kind
 const composerWith = (editing: { readonly id: string; readonly body: string } | null, number: number | null) =>
   render(
     <CommentsGiven call={fakeClient({ live: [], reachable: true, script: {}, stream: [] }).call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
-      <Composer heading="On the page as a whole" spot="page" editing={editing === null ? null : { ...editing, tendy: REED, about: ABOUT, number }} unsent={{ key: "page", tendy: REED, about: ABOUT, number }} onCommit={() => {}} onClose={() => {}} />
+      <Composer heading="On the page as a whole" spot="page" editing={editing === null ? null : { ...editing, tendy: REED, about: ABOUT }} unsent={{ key: "page", tendy: REED, about: ABOUT, number }} onCommit={() => {}} onClose={() => {}} />
     </CommentsGiven>,
   )
 

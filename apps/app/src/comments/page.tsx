@@ -274,13 +274,12 @@ export function CommentablePage({
     region.current?.querySelector(`[data-thread="${CSS.escape(seek)}"]`)?.scrollIntoView?.({ block: "center" })
     setSeek(null)
   }, [seek])
-  const leftNumber = (left: Composing): number | null => (left.on.kind === "spot" ? numberOf(left.spot) : null)
   const leaving = useRef<Composing | null>(null)
   leaving.current = composing
   useEffect(() => {
     if (card.selected) return
     const left = leaving.current
-    if (left !== null && left.editing === null) drafting.keepAsDraft(spotKey(left.spot), leftNumber(left))
+    if (left !== null && left.editing === null) drafting.keepAsDraft(spotKey(left.spot))
     setComposing(null)
     setAiming(false)
     setBeside(null)
@@ -300,7 +299,7 @@ export function CommentablePage({
 
   const backTo = (spot: string): void => focusKept(region.current?.querySelector<HTMLElement>(`[data-comment-target="${spot}"]`) ?? region.current?.closest<HTMLElement>("[data-card]"))
   const compose = (next: Composing): void => {
-    if (composing !== null && composing.editing === null && composing.spot !== next.spot) drafting.keepAsDraft(spotKey(composing.spot), leftNumber(composing))
+    if (composing !== null && composing.editing === null && composing.spot !== next.spot) drafting.keepAsDraft(spotKey(composing.spot))
     setComposing(next)
     setOpened((was) => new Set([...was, next.spot]))
     if (floats && next.spot !== WHOLE) setBeside(next.spot)
@@ -340,7 +339,7 @@ export function CommentablePage({
         editing={now.editing}
         unsent={{ key: spotKey(now.spot), tendy, about: { kind: "page", page, on: now.on }, number: now.on.kind === "spot" ? numberOf(now.spot) : null }}
         onCommit={(words) => {
-          if (now.editing === null) drafting.add(tendy, { kind: "page", page, on: now.on }, words, now.on.kind === "spot" ? numberOf(now.spot) : null)
+          if (now.editing === null) drafting.add(tendy, { kind: "page", page, on: now.on }, words)
           if (now.editing !== null) drafting.reword(now.editing.id, words)
           closeComposer(now.spot)
         }}
@@ -416,7 +415,7 @@ export function CommentablePage({
         onClose={() => {
           setBeside(null)
           if (composing?.spot !== spot) return
-          if (composing.editing === null) drafting.keepAsDraft(spotKey(spot), leftNumber(composing))
+          if (composing.editing === null) drafting.keepAsDraft(spotKey(spot))
           setComposing(null)
         }}
       >
