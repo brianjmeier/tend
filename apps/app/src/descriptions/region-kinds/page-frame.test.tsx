@@ -412,6 +412,16 @@ describe("a page's frame", () => {
     expect([before, measure.roots.includes(frame().contentDocument!.documentElement), loaded, grown, boxOf(frame())]).toEqual([["720px", "160px"], true, ["301px", "251px"], ["301px", "900px"], ["2000px", "9000px"]])
   })
 
+  test("without scripts a page of empty blocks, which Tend's look leaves no width, is measured by its height, and a read with no height is not a measure", () => {
+    const measure = measuring()
+    const { frame } = measuredFrame(measure, { kind: "html", html: "<div style='height: 100vh'></div>" })
+    fireEvent.load(frame())
+    measure.reads({ width: 300, height: 0 })
+    const unread = boxOf(frame())
+    measure.reads({ width: 0, height: 176 })
+    expect([unread, boxOf(frame())]).toEqual([["720px", "160px"], ["0px", "176px"]])
+  })
+
   test("without scripts a page taller than 4,000 px is drawn to its last line, so its card is as tall as its page and the canvas pans to its end, and no press says there is more", () => {
     const measure = measuring()
     const { frame, container } = measuredFrame(measure, { kind: "html", html: "<p>Long</p>" })
