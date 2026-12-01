@@ -1126,6 +1126,22 @@ describe("the conversation region", () => {
     expect(body().queryByRole("dialog", { name: "What Thistle runs on" })).toBeNull()
   })
 
+  test("a Stop whose answer waits on the program shows at the press: Stop is taken at once, a second press asks nothing, the box takes words, and what the answer brings back goes above them, nothing overwritten", async () => {
+    const { client } = talking({ ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", withdrawn: [{ words: "and the pears", files: [] }] }) }, MOSS, fixture(), [])
+    const field = await box()
+    const release = client.holds()
+    fireEvent.click(body().getByRole("button", { name: /^Stop Moss/ }))
+    const atThePress = body().getByRole("button", { name: /^Stop Moss/ }).getAttribute("aria-disabled")
+    fireEvent.click(body().getByRole("button", { name: /^Stop Moss/ }))
+    fireEvent.change(field, { target: { value: "one more thing" } })
+    const whileWaiting = [field.value, callsOf(client.calls, "tendies.stop"), document.querySelector("[data-taken-back]")]
+    release()
+    const line = await takenBack()
+    expect([atThePress, whileWaiting, line.textContent, field.value]).toEqual(["true", ["one more thing", 1, null], "Taken back: “and the pears”Restore", "one more thing"])
+    fireEvent.click(within(line).getByRole("button", { name: "Restore" }))
+    expect(field.value).toBe("and the pears\n\none more thing")
+  })
+
   test("the red square stops the turn at the press: no step says stopping, and the Tendy reads at rest once the daemon says so", async () => {
     const { client, show } = talking(
       { ...hostingScript(HOSTING), "tendies.stop": () => answered({ kind: "stopped", withdrawn: [] }) },
