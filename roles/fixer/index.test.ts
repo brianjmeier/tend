@@ -179,8 +179,8 @@ describe("the fixing skill's words", () => {
     expect(said()).toContain("A round with nothing to change leaves the head as it is: no rebase, squash, amend or push.")
   })
 
-  test("a rebase or force-push only for a conflict, a stacked base that moved or a rebase GitHub refused, never because the branch is behind its base", () => {
-    expect(said()).toContain("Rebase or force-push only for a conflict, a stacked base that moved or a rebase GitHub refused, never because the branch is behind its base.")
+  test("a rebase or force-push only for a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for, never because the branch is behind its base", () => {
+    expect(said()).toContain("Rebase or force-push only for a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for, never because the branch is behind its base.")
   })
 
   test("a conflicting draft, or one whose stacked base moved, gets the rebase-only pass: rebase, resolve, run what the rebase touched, push; no review or CI fixes; it stays a draft", () => {
