@@ -82,6 +82,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -811,6 +812,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: { job: { tools: { finish: { says: "Says the job is finished.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: null } },
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -853,6 +855,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -910,6 +913,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {
     desk: [
       { id: "list", title: null, area: { column: 1, row: 1, columns: 5, rows: 1 }, component: "bound-list", source: { name: "ledger.rows", params: {} } },
@@ -1004,7 +1008,7 @@ describe("the composed daemon, while its code changes", () => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     const kit = (id: string, tool: string): string =>
-      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { ${tool}: { says: "Does it.", input: {}, onlyReads: true, call: async () => done("${tool}", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })\n`
+      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { ${tool}: { says: "Does it.", input: {}, onlyReads: true, call: async () => done("${tool}", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })\n`
     await writeFile(`${code}/toolkits/lamp.ts`, kit("lamp", "light"))
     await writeFile(`${code}/toolkits/dusk.ts`, kit("dusk", "fall"))
     const role = `${code}/roles/fixer.ts`
@@ -1043,7 +1047,7 @@ describe("the composed daemon, while its code changes", () => {
     const own = await scratch()
     const source = await scratch()
     const kit = (id: string): string =>
-      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { shine: { says: "Shines.", input: {}, onlyReads: true, call: async () => done("shine", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })\n`
+      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { shine: { says: "Shines.", input: {}, onlyReads: true, call: async () => done("shine", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })\n`
     await mkdir(`${own}/toolkits`, { recursive: true })
     await writeFile(`${own}/toolkits/lamp.ts`, kit("lamp"))
     await mkdir(`${source}/toolkits`, { recursive: true })
@@ -1078,7 +1082,7 @@ describe("the composed daemon, while its code changes", () => {
     const own = await scratch()
     const source = await scratch()
     const kit = (id: string): string =>
-      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { shine: { says: "Shines.", input: {}, onlyReads: true, call: async () => done("shine", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })\n`
+      `import { defineToolkit, done } from "tend"\n\nexport default defineToolkit({ id: "${id}", name: "${id}", settings: [], secrets: [], tools: { shine: { says: "Shines.", input: {}, onlyReads: true, call: async () => done("shine", true) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })\n`
     await mkdir(`${own}/toolkits`, { recursive: true })
     await writeFile(`${own}/toolkits/lamp.ts`, kit("lamp"))
     await mkdir(`${source}/toolkits`, { recursive: true })
@@ -1860,6 +1864,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -2126,6 +2131,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -2238,6 +2244,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -2384,6 +2391,7 @@ export default defineToolkit({
     helpers: ["aide"],
   },
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -3267,6 +3275,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -3445,6 +3454,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -5092,6 +5102,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -8106,6 +8117,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -8295,6 +8307,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -8425,6 +8438,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -9712,6 +9726,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -11004,6 +11019,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -11323,6 +11339,7 @@ export default defineToolkit({
   base: false,
   supervises: { covers: "owner", supervisors: [{ id: "mcpProxy-calls", when: mcpProxyCall, then: judge }], helpers: [] },
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -12252,6 +12269,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -12437,6 +12455,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -12468,6 +12487,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -12488,6 +12508,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -12614,6 +12635,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })

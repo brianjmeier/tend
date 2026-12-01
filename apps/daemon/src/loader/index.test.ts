@@ -666,7 +666,7 @@ describe("the loader over what a toolkit writes in a component's region", () => 
     const declared = new Map<string, () => unknown>([
       ["/code/toolkits/shelf.ts", () => defineToolkit({ id: "shelf", name: "Shelf", settings: [], secrets: [], tools: { count: { says: "Counts.", input: {}, onlyReads: true, call: async () => done("count", 0) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: { desk: [] }, ended: async () => {} })],
       ["/code/roles/gardener.ts", () => defineRole({ id: "gardener", tools: ["shelf.count"], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })],
-      ...cases.map((one) => [one.file, () => declare({ id: one.id, name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { kept: { shape: "list", every: 60000, params: ["kind"], read: async () => ({ from: "notes", items: [] }) } }, base: false, supervises: null, parts: {}, components: structuredClone(componentsWith(one.id, one.where, one.region)), ended: async () => {} })] as const),
+      ...cases.map((one) => [one.file, () => declare({ id: one.id, name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { kept: { shape: "list", every: 60000, params: ["kind"], read: async () => ({ from: "notes", items: [] }) } }, base: false, supervises: null, parts: {}, skills: [], components: structuredClone(componentsWith(one.id, one.where, one.region)), ended: async () => {} })] as const),
     ])
     const evaluated = (entry: string): BuiltEntry => {
       try {

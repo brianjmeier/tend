@@ -165,13 +165,14 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     const base = typeof declaration.base === "boolean" || declaration.base === "withProgramTools" ? declaration.base : fault("base", "must be true, for a toolkit every role holds; \"withProgramTools\", for one every role that holds its program's own tools holds; or false, for one a role picks")
     const supervises = supervisingOf(declaration.supervises, fault)
     const parts = partsOf(declaration.parts, { toolkit: id, opens }, fault)
+    const skills = Array.isArray(declaration.skills) ? skillsOf(declaration.skills, fault) : fault("skills", SKILLS_WORDS)
     const components = componentsOf(declaration.components, id, fault)
     const templates = templatesOf(declaration.components, fault)
     const name = namedOf(declaration.name, fault)
     once([...names, ...parts.flatMap((part) => Object.keys(part.tools))], "tools and parts", fault)
     once([...listens, ...parts.flatMap((part) => part.listens)].map((listener) => listener.id), "listens and parts", fault)
-    if (names.length === 0 && listens.length === 0 && publishes.length === 0 && supervises === null && parts.length === 0 && Object.keys(components).length === 0) fault("tools", HOLDS_NOTHING)
-    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], opens, listens, publishes, base, supervises, parts: Object.fromEntries(parts.map((part) => [part.name, part])), skills: [], components, templates, ended: fn(declaration.ended, "ended", fault) }
+    if (names.length === 0 && listens.length === 0 && publishes.length === 0 && supervises === null && parts.length === 0 && skills.length === 0 && Object.keys(components).length === 0) fault("tools", HOLDS_NOTHING)
+    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], opens, listens, publishes, base, supervises, parts: Object.fromEntries(parts.map((part) => [part.name, part])), skills, components, templates, ended: fn(declaration.ended, "ended", fault) }
   })
 
 const NAME_WORDS = 'must be the toolkit\'s name in the words a person reads, as name: "Pull requests" for a toolkit with the id pr'
@@ -179,6 +180,8 @@ const NAME_WORDS = 'must be the toolkit\'s name in the words a person reads, as 
 const namedOf = (declared: unknown, fault: Fault): string => (typeof declared === "string" && declared.trim() !== "" ? oneLine(declared, "name", fault) : fault("name", NAME_WORDS))
 
 const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a supervisor, a part or a component"
+
+const SKILLS_WORDS = "must be a list of the skills every Tendy that carries this toolkit holds, each { name, description, body }: [] when the toolkit gives none"
 
 const COMPONENTS_WORDS = "must be a record of components, each a list of regions: {} when the toolkit declares none"
 

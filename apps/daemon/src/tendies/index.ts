@@ -72,13 +72,14 @@ import {
   type TendyStart,
   type WorkState,
   type LimitShown,
+  type Skill,
 } from "../../../../packages/protocol/src/index"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Role } from "../../../../packages/tend/src/role"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId, PartName, ToolkitId as ToolkitIdOf } from "../../../../packages/tend/src/ids"
-import { openPickWords, openPicksOf, owedByHanded, programToolsOf, skillsHanded, unfilledRefusal, type Handed } from "../../../../packages/tend/src/holding"
+import { openPickWords, openPicksOf, owedByHanded, programToolsOf, unfilledRefusal, type Handed } from "../../../../packages/tend/src/holding"
 import { handedIn, handedKey, handedWith, handedWithout, missedIn, missedKey, missedStillOwed, missedWith } from "./handed"
 import { pressedIn, pressedKey, pressedWith } from "./pressed"
 import type { Missed } from "../../../../packages/tend/src/owing"
@@ -131,6 +132,7 @@ export type TendiesOptions = {
   readonly held: (tendy: TendyId) => Until | null
   readonly dismissAsks: (tendy: TendyId) => Promise<void>
   readonly holds: (entry: RosterEntry) => TendyHolds
+  readonly skills: (role: RoleId, under: RosterEntry | null, handed: readonly Handed[]) => readonly Skill[]
   readonly readings: (garden: TendyId, sources: readonly SourceBinding[]) => readonly Reading[]
   readonly keptPrograms: (garden: TendyId) => readonly KeptProgram[]
   readonly fenced: () => string | null
@@ -565,7 +567,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], report: Report): Tendies => {
-  const { world, writer, own, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, starts, waiting, held, dismissAsks, repinned, fenced } = options
+  const { world, writer, own, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, starts, waiting, held, dismissAsks, repinned, fenced, skills: skillsHeld } = options
   const elsewhere = (): readonly RosterEntry[] => options.elsewhere().filter((one) => find(one.id) === null)
   const at = (): At => nowAt(world.clock)
   const restingNow = (): Turn => ({ kind: "resting", since: at() })
@@ -616,6 +618,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const isLive = (read: Live | Refused): read is Live => read.kind === "live"
+
+  const launchSkills = (entry: Live, handed: readonly Handed[]): readonly Skill[] => {
+    const parent = entry.parent === null ? null : live(entry.parent)
+    return skillsHeld(entry.role, parent !== null && isLive(parent) ? rosterEntry(parent) : null, handed)
+  }
 
   const holding = (name: string, self: TendyId | null): NameHolder | null => {
     const here = [...records.values(), ...launching.values()].map((record) => ({ id: record.id, name: record.name, ended: record.kind === "ended" }))
@@ -803,7 +810,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     const placed = { ...launching.get(entry.id)!, worktree: checkout.at }
     launching.set(entry.id, placed)
-    const skills = [...role.skills, ...skillsHanded(registry(), asked.handed)]
+    const skills = launchSkills(placed, asked.handed)
     const launched = asked.fork === null ? await runs.launch({ tendy: entry.id, tools: role.tools, worktree: placed.worktree, skills, brief: entry.brief, route: spawn.route, home: spawn.route, resume: null, history: "new" }) : null
     if (launched !== null && launched.kind === "refused") {
       await releasing(placed)
@@ -890,7 +897,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (route.kind !== "routed") return route
     const starter = starterName(of)
     const source = sourceOf(of, route.routes.on, entry.role)
-    const skills = [...role.skills, ...skillsHanded(registry(), handedIn(writer.doc(), entry.id))]
+    const skills = launchSkills(entry, handedIn(writer.doc(), entry.id))
     const launched = await forkLaunched({ tendy: entry.id, tools: role.tools, worktree: entry.worktree, skills, brief: entry.brief, route: route.routes.on, home: route.routes.home }, source)
     const run = runs.live(entry.id)
     if (launched.kind === "refused" || run === null) {
@@ -1205,7 +1212,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (route.kind !== "routed") return route
     const worktree = await readingFolder(entry, role).catch((error: unknown) => ({ kind: "asleep", why: `${entry.name} was not launched: Tend could not make its folder or record it (${thrownWords(error)})` }) as const)
     if (typeof worktree !== "string" && worktree !== null) return worktree
-    const skills = [...role.skills, ...skillsHanded(registry(), handedIn(writer.doc(), entry.id))]
+    const skills = launchSkills(entry, handedIn(writer.doc(), entry.id))
     const launched = await runs.launch({
       tendy: entry.id,
       tools: role.tools,

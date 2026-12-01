@@ -27,7 +27,7 @@ import type { TendyRowView } from "../../../../packages/view/src/index"
 import { worktrees, type Worktrees } from "../worktrees/index"
 import { refusesNothing } from "../../../../packages/tend/src/declare"
 import { type Role } from "../../../../packages/tend/src/role"
-import { programToolsFor, programToolsOf } from "../../../../packages/tend/src/holding"
+import { holding, programToolsFor, programToolsOf } from "../../../../packages/tend/src/holding"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { BACK_ASKED, BACK_PERSON, CONTINUE_WORDS, DELETION_PROPOSED_BY_A_TENDY, homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
 import { nameOf, PLANT_NAMES } from "./names"
@@ -315,6 +315,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
       dismissed.push(tendy)
     },
     holds: () => HOLDS_NOTHING,
+    skills: (role, under, handed) => holding(() => setup.registry, () => [], () => []).starting(role, under, handed).skills,
     readings: () => [],
     keptPrograms: () => [setup.name, ...setup.listed].map((name) => ({ name, kind: program.kind, shown: String(name) })),
     fenced: () => null,
