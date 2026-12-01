@@ -198,6 +198,7 @@ const ZOOM_GLYPH = { in: "plus", out: "minus" } as const
 const ZOOM_END = { in: "largest", out: "smallest" } as const
 
 const FIT_WORDS = "Fit the widest card across the canvas, from the top"
+const ZOOM_WORDED_PX = 240
 
 const zoomWords = (way: ZoomWay, step: ZoomStep): string => (step.kind === "to" ? `Zoom ${way} to ${step.percent} %` : `Zoom ${way} no further: ${step.percent} % is the ${ZOOM_END[way]} size a press reaches`)
 
@@ -247,10 +248,16 @@ function Zoom({ camera, onCamera, pane, extent, mode }: { readonly camera: Camer
       </Tip>
       <ZoomPress way="in" camera={camera} onCamera={onCamera} pane={pane} />
       <Tip text={FIT_WORDS}>
-        <button type="button" aria-label={FIT_WORDS} className={pressClass("quiet")} onClick={() => onCamera(firstCamera(extent, pane))}>
-          <Icon name="fit" size={14} />
-          Fit
-        </button>
+        {pane.width < ZOOM_WORDED_PX ? (
+          <button type="button" aria-label={FIT_WORDS} className={iconButtonClass(false, "")} style={{ width: 24, height: 24 }} onClick={() => onCamera(firstCamera(extent, pane))}>
+            <Icon name="fit" size={14} />
+          </button>
+        ) : (
+          <button type="button" aria-label={FIT_WORDS} className={pressClass("quiet")} onClick={() => onCamera(firstCamera(extent, pane))}>
+            <Icon name="fit" size={14} />
+            Fit
+          </button>
+        )}
       </Tip>
       {mode}
     </div>
