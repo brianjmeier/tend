@@ -292,6 +292,7 @@ type Bench = Shared & {
   watch(): void
   readonly writer: Writer
   readonly reports: string[]
+  readonly lines: string[]
   restart(order: (toolkits: readonly Toolkit[]) => readonly Toolkit[]): Promise<Bench>
 }
 
@@ -305,6 +306,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
   const watching = { on: false }
   const registry = (): Registry => (watching.on ? watched : unwatched)
   const reports: string[] = []
+  const lines: string[] = []
   const calls = runtime({
     world: fake.world,
     machine: localMachine(),
@@ -326,7 +328,10 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
         return refused("invalid", "builder-1 has no commits since it left main")
       },
     },
-    report: (what) => reports.push(what),
+    report: (what, error) => {
+      reports.push(what)
+      lines.push(`${what}: ${error instanceof Error ? error.message : String(error)}`)
+    },
     holding: codeHolding(registry, () => [], () => []),
     hand: async () => refused("unreachable", "no part is handed in this test"),
     takeBack: async () => refused("unreachable", "no part is taken back in this test"),
@@ -439,6 +444,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     },
     writer: opened.writer,
     reports,
+    lines,
     restart: async (reorder) => {
       await calls.stop()
       await opened.writer.close()
@@ -1191,7 +1197,7 @@ describe("a toolkit's ended that did not finish is run again until it returns", 
     expect(b.reports).toEqual(["What Shelf does when a Tendy ends did not finish, and Tend runs it again when a link connects"])
   })
 
-  test("one that has not returned by the deadline counts as not finished: it is reported, kept to run again, and holds nothing back when the daemon stops", async () => {
+  test("one that has not returned by the deadline counts as not finished: it is reported in a whole line with no procedure's name, kept to run again, and holds nothing back when the daemon stops", async () => {
     const b = await bench(asIs)
     b.c.byTool = () => new Promise<void>(() => {})
     b.roster.remove(BUILDER)
@@ -1199,7 +1205,7 @@ describe("a toolkit's ended that did not finish is run again until it returns", 
     b.fake.clock.advance(TOOL_DEADLINE_MS)
     await flush()
     await b.calls.stop()
-    expect([b.reports, keptIn(b)]).toEqual([[FAILED], [{ tool: "shelf", tendy: BUILDER, garden: HOME, by: { kind: "tend" } }]])
+    expect([b.lines, keptIn(b)]).toEqual([[`${FAILED}: it was still running after ${TOOL_DEADLINE_MS / 1000} s`], [{ tool: "shelf", tendy: BUILDER, garden: HOME, by: { kind: "tend" } }]])
   })
 
   test("the daemon stopping with the clock unmoved does not wait on one that never returns: the Tend it was handed ends, and it is kept to run again", async () => {
