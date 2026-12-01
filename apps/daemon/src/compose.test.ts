@@ -3476,6 +3476,60 @@ const judgedTwice = async (pair: Pair, reviewerAt: number): Promise<Judged> => {
   return { reviewer, briefed: [first, second].map((check) => check.text.includes("Its brief: Stock the devbox shelf.")), heard: [allowed as Json, whyOfBody(refusedOne).split("\n")[0]!] }
 }
 
+const rulesCode = async (): Promise<string> => {
+  const code = await scratch()
+  await cp(ACCEPTANCE, code, { recursive: true })
+  await rm(`${code}/toolkits/safety-review.ts`)
+  await writeFile(`${code}/toolkits/safety-rules.ts`, `export { default } from "${ROOT}/toolkits/safety-rules/index"\n`)
+  await writeFile(`${code}/roles/safety-reviewer.ts`, `export { default } from "${ROOT}/roles/safety-reviewer/index"\n`)
+  return code
+}
+
+const RULES_CHECK = /The check's id:\n`+\n(\S+)\n/
+
+describe("Always allow on a Safety ask of a Builder on devbox keeps the person's decision at Home", () => {
+  const refusedOnFar = async () => {
+    const pair = await linkedPairOn(await rulesCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "reviewing", "dialing")
+    const { far, token } = await farBuilder(pair, "reviewing")
+    const jam = rpc(pair.far(), "tools.call", token, { call: "shelf.put", input: { item: "jam" } })
+    const mailed = await until(async () => pair.far().program.deliveries().map((one) => one.text).filter((text) => RULES_CHECK.test(text)), (seen) => seen.length > 0)
+    const check = RULES_CHECK.exec(mailed[0] ?? "")?.[1] ?? ""
+    await rpc(pair.far(), "tools.call", tendyToken(pair.far(), 1), { call: "safety-rules.verdict", input: { check, verdict: "refuse", reason: "Jam waits for the person.", words: [], presses: [] } })
+    const refused = (await jam).body
+    const ask = (await until(() => firstData(pair.home), (seen) => seen.data.asks.some((one) => one.from === far))).data.asks.find((one) => one.from === far)!.id
+    return { pair, far, token, refused, ask }
+  }
+
+  const decisionsAt = async (daemon: Daemon): Promise<Json> => listedOf((await rpc(daemon, "settings.list", daemon.app, {})).body).find(([id]) => id === "safety-rules.decisions")?.[1] ?? null
+
+  test("pressed at Home, the decision is written in Home's settings, the call runs once now, and devbox's gate then allows the same call without a review", async () => {
+    const { pair, token, refused, ask } = await refusedOnFar()
+    const answered = await rpc(pair.home, "asks.answer", pair.home.app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Always allow"] }] })
+    const kept = await decisionsAt(pair.home)
+    const once = (await rpc(pair.far(), "tools.call", token, { call: "shelf.put", input: { item: "jam" } })).body
+    const again = (await rpc(pair.far(), "tools.call", token, { call: "shelf.put", input: { item: "jam" } })).body
+    const checks = pair.far().program.deliveries().filter((one) => RULES_CHECK.test(one.text)).length
+    await pair.stop()
+    expect([kindOfBody(refused), answered.status]).toEqual(["refused denied", 200])
+    expect((kept as readonly { readonly grants: Json }[]).map((one) => one.grants)).toEqual([{ kind: "allow", on: "tool", pattern: 'shelf.put {"item":"jam"}' }])
+    expect([once, again, checks]).toEqual([{ kind: "done", done: { items: ["jam"] } }, { kind: "done", done: { items: ["jam", "jam"] } }, 1])
+  })
+
+  test("with Home's machine out of reach, Always allow answered on devbox is refused saying so and that Allow once still works, nothing is kept to write later, and Allow once lets the call run", async () => {
+    const { pair, token, ask } = await refusedOnFar()
+    await pair.cut()
+    await until(async () => (await rpcAnswer(pair.far(), "machines.links", pair.far().app, {})).every((one) => one.link.kind !== "connected"), (gone) => gone)
+    const always = await rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Always allow"] }] })
+    const waiting = (await firstData(pair.far())).data.waiting
+    const once = await rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Allow once"] }] })
+    const put = (await rpc(pair.far(), "tools.call", token, { call: "shelf.put", input: { item: "jam" } })).body
+    await pair.stopFar()
+    await pair.home.stop()
+    expect((always.body as { readonly error: { readonly why: string } }).error.why).toBe("Home's machine cannot be reached now, so Always allow was not kept. Allow once still lets this call run.")
+    expect([waiting, once.status, put]).toEqual([[], 200, { kind: "done", done: { items: ["jam"] } }])
+  })
+})
+
 describe("devbox's gate hears the person speak to a Builder on devbox, and stops its turn there", () => {
   const refusing = async (pair: Pair, brief: string) => {
     const far = await briefedOn(pair, await homeOf(pair.home), brief)
