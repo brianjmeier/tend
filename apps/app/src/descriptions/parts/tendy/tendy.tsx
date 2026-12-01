@@ -11,7 +11,7 @@ import type { Size } from "../../../kit/measure"
 import { capture } from "../../../kit/pointer"
 import { FOCUS_RING } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
-import { readKept } from "../../../composer/stash"
+import { readKept, writeKept, type Stashes } from "../../../composer/stash"
 import { escStops } from "../../../conversation/stop"
 import { useScroll } from "../../../transcript/scroll"
 import { standingIn, tendyIn, Unread, useLive, waitsOnYou, whoIn } from "../../live"
@@ -19,7 +19,7 @@ import { useSeats } from "../../seats"
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
 import { useKeeping } from "../keeping"
-import { bubbleKey, bubbleStyleOf, draggedTo, GAP_PX, grippedAt, INSET_PX, keptBubbleOf, onPhone, shownIn, stepOf, type Grip, type Gripped, type Kept } from "./sizes"
+import { bubbleKey, bubbleStyleOf, draggedTo, GAP_PX, grippedAt, INSET_PX, keptBubbleOf, onPhone, readingOf, shownIn, stepOf, type Grip, type Gripped, type Kept } from "./sizes"
 
 const NOTHING_MEASURED: Size = { width: 0, height: 0 }
 
@@ -38,6 +38,11 @@ const WIDE_GRIPS: readonly Grip[] = ["corner", "top", "side"]
 const PHONE_GRIPS: readonly Grip[] = ["top"]
 
 export type Bubble = { readonly kept: Kept; readonly show: (kept: Kept) => void; readonly keep: (kept: Kept) => void }
+
+export const openBubble = (stashes: Stashes, tendy: TendyId): void => {
+  const place = stashes(bubbleKey(tendy))
+  writeKept(place, readingOf(keptBubbleOf(readKept(place))))
+}
 
 export const useBubble = (tendy: TendyId): Bubble => {
   const { stashes } = useWindowPorts()

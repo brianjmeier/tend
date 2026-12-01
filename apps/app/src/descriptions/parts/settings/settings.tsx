@@ -12,6 +12,7 @@ import { usePresses } from "../../presses"
 import { useSettingsPort, type SettingsPort } from "../../settings-port"
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
+import { openBubble } from "../tendy/tendy"
 
 export const SETTINGS_ELSEWHERE = "Tend's settings open from Settings in the frame."
 
@@ -21,7 +22,7 @@ const homeIn = (live: Live): Tendy | null => homeOf(live.data)
 
 function Open({ title, port, home, live }: { readonly title: string; readonly port: Extract<SettingsPort, { readonly kind: "open" }>; readonly home: Tendy; readonly live: Live }) {
   const presses = usePresses()
-  const { viewer } = useWindowPorts()
+  const { viewer, stashes } = useWindowPorts()
   const { data, now } = live
   const roles: readonly Choice<RoleId>[] = data.roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
   return (
@@ -46,7 +47,10 @@ function Open({ title, port, home, live }: { readonly title: string; readonly po
       updates={port.updates}
       overlay={port.overlay}
       repositoryBack={(garden) => repositoryBackOf(data, garden)}
-      reviewers={<Reviewers data={data} now={now} call={port.call} onOpen={(tendy) => void presses.send({ kind: "open", subject: { kind: "tendy", tendy } })} />}
+      reviewers={<Reviewers data={data} now={now} call={port.call} onOpen={(tendy) => {
+            openBubble(stashes, tendy)
+            void presses.send({ kind: "open", subject: { kind: "tendy", tendy } })
+          }} />}
     />
   )
 }

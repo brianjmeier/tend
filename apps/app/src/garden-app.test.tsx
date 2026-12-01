@@ -4440,13 +4440,15 @@ describe("an ask that names a page", () => {
     expect([left, selected(), ...shown(), world?.style.transform.startsWith("translate(24px, 24px)")]).toEqual(["Moss", "Linden", null, false, true])
   })
 
-  test("opened from Settings' reviewers, a reviewer opens with its conversation open and its judged calls in view", async () => {
+  test("opened from Settings' reviewers, a reviewer opens with its conversation open and its judged calls in view, its empty board said once", async () => {
     const ROWS: readonly Row[] = [{ n: 0, at: "2026-11-11T11:31:00.000Z", row: { kind: "agent", words: "Allowed: it reads the pond log.", ended: { kind: "whole" } } }]
-    mountedIn(MOSS, { stream: [helping(MOSS)(fixture())], live: [{ kind: "stand", epoch: "e-1", n: 1, page: { rows: ROWS, older: null, newer: null }, open: [], queued: [] }] })
+    const bare = fixture()
+    mountedIn(MOSS, { stream: [helping(MOSS)({ ...bare, drawn: bare.drawn.filter((one) => one.by !== WREN), asks: [] })], live: [{ kind: "stand", epoch: "e-1", n: 1, page: { rows: ROWS, older: null, newer: null }, open: [], queued: [] }] })
     await openedFromReviewers("Moss")
     const bubble = await body().findByRole("dialog", { name: /^Talking to / })
     await waitFor(() => within(bubble).getByText("Allowed: it reads the pond log."))
-    expect([selected(), bubble.getAttribute("aria-label")]).toEqual(["Linden", "Talking to Linden"])
+    const empty = [...document.querySelectorAll("[data-board-column] p")].filter((line) => line.textContent === "Nothing is drawn on this board yet.")
+    expect([selected(), bubble.getAttribute("aria-label"), empty.length]).toEqual(["Linden", "Talking to Linden", 1])
   })
 
   test("pressed with the asker's garden in a second pane, Show focuses that pane and brings the card in there, marked", async () => {

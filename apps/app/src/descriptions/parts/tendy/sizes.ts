@@ -28,6 +28,8 @@ const BIGGER = "Make it bigger"
 
 const SMALLER = "Make it smaller"
 
+export const readingOf = (kept: Kept): Kept => ({ open: true, width: kept.width, height: kept.height < EVEN ? CLOSED.height : kept.height })
+
 export const bubbleKey = (tendy: TendyId): string => `tend.bubble.${tendy}`
 
 const clamp = (value: number): number => Math.min(1, Math.max(0, value))
