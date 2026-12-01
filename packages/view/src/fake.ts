@@ -1,4 +1,4 @@
-import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, NO_STANDING, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RolePalette, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
+import { type At, addRegion, AskId, CORE_SOURCES, GARDENER, HOLDS_NOTHING, lockedBoard, NO_STANDING, PageId, RegionId, RoleId, shippedBoard, TendyId, ThreadId, ToolkitId, withProposal, type AnsweredAsk, type ArchivedLine, type Ask, type Changed, type GardenBoard, type PageAsked, type PageRead, type Parsed, type Region, type RoleInfo, type RolePalette, type RowTone, type TendyHolds, type RoleWorksIn, type Catalogue, type Json, type Template, type WaitingCall, type WorkState } from "../../protocol/src/index"
 import type { Data, Tendy } from "./index"
 import { KIT_VERSION } from "../../kit/src/version"
 
@@ -227,6 +227,56 @@ const tendies = (): readonly Tendy[] =>
     { ...plant(PALE_RUSH, SAFETY_REVIEWER, REED, { kind: "idle" }), helping: SAFETY_RULES },
   ].map(tendyOf)
 
+const settledAsk = (id: string, from: TendyId, context: string, question: Ask["questions"][number], raisedAt: At): Ask => ({
+  id: AskId.spelled(id),
+  from,
+  askedBy: "tendy",
+  key: id,
+  holdsUp: null,
+  version: 1,
+  changes: [],
+  overdue: false,
+  argument: { kind: "none" },
+  context,
+  questions: [question],
+  wait: { kind: "blocks" },
+  raisedAt,
+  answerBy: "2026-11-11T13:00:00Z",
+  field: question.ownWords === "masked" ? { kind: "secret", signIn: null } : { kind: "choice" },
+})
+
+const answeredAsks = (): readonly AnsweredAsk[] => [
+  {
+    ask: settledAsk("ask-staging-password", FERN, "The staging database needs a password before the sign-in tests can run against it.", { question: "The staging database's password?", options: [], several: false, ownWords: "masked" }, "2026-11-11T11:15:00Z"),
+    at: "2026-11-11T11:24:00Z",
+    replies: [{ kind: "withheld" }],
+  },
+  {
+    ask: settledAsk("ask-failed-slice", MOSS, "The nightly report goes to the whole team.", { question: "What should the nightly report say when a slice fails?", options: [], several: false, ownWords: "shown" }, "2026-11-11T10:30:00Z"),
+    at: "2026-11-11T10:55:00Z",
+    replies: [{ kind: "words", words: "Name the slice and the check that failed, and link the run." }],
+  },
+  {
+    ask: settledAsk(
+      "ask-rounding",
+      TIDAL_WREN,
+      "Invoice lines are rounded once, on the line total.",
+      {
+        question: "Round invoice lines half up, or half to even?",
+        options: [
+          { label: "Half up", consequence: "1.005 becomes 1.01, as most people expect.", lean: false, whole: null },
+          { label: "Half to even", consequence: "1.005 becomes 1.00, as the bank rounds.", lean: true, whole: null },
+        ],
+        several: false,
+        ownWords: "none",
+      },
+      "2026-11-11T09:20:00Z",
+    ),
+    at: "2026-11-11T09:40:00Z",
+    replies: [{ kind: "picked", labels: ["Half to even"] }],
+  },
+]
+
 const asks = (): readonly Ask[] => [
   {
     id: ASK_CAP,
@@ -296,7 +346,7 @@ export const fixture = (): Data => ({
   roles: ROLES.map((role) => ({ ...role })),
   tendies: tendies(),
   asks: asks(),
-  answered: [],
+  answered: answeredAsks(),
   drawn: [
     {
       by: MOSS,
