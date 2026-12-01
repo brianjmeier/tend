@@ -95,9 +95,9 @@ export type Tend = {
   readonly signal: AbortSignal
   call(call: string, input: Json): Promise<Answer>
   onMachine(machine: string, call: string, input: Json): Promise<Answer>
-  start(role: string, brief: string, place: Place): Promise<Answer>
-  startOnce(key: string, role: string, brief: string, place: Place): Promise<Answer>
-  startForked(role: string, brief: string, place: Place): Promise<Answer>
+  start(role: string, brief: string, place: Place, name: string | null): Promise<Answer>
+  startOnce(key: string, role: string, brief: string, place: Place, name: string | null): Promise<Answer>
+  startForked(role: string, brief: string, place: Place, name: string | null): Promise<Answer>
   startHanded(role: string, brief: string, parts: readonly string[]): Promise<Answer>
   startHandedOnce(key: string, role: string, brief: string, parts: readonly string[]): Promise<Answer>
   hand(tendy: TendyId, part: string): Promise<Answer>
@@ -154,8 +154,8 @@ export type Tend = {
 export type Host = {
   call(tend: Tend, call: CallName, input: Json): Promise<Answer>
   onMachine(tend: Tend, machine: string, call: CallName, input: Json): Promise<Answer>
-  start(tend: Tend, role: RoleId, brief: string, place: Place, once: string | null, handing: Handing): Promise<Answer>
-  fork(tend: Tend, role: RoleId, brief: string, place: Place): Promise<Answer>
+  start(tend: Tend, role: RoleId, brief: string, place: Place, name: string | null, once: string | null, handing: Handing): Promise<Answer>
+  fork(tend: Tend, role: RoleId, brief: string, place: Place, name: string | null): Promise<Answer>
   hand(tend: Tend, toolkit: ToolkitId, tendy: TendyId, part: PartName): Promise<Answer>
   takeBack(tend: Tend, toolkit: ToolkitId, tendy: TendyId, part: PartName): Promise<Answer>
   holds(tend: Tend, toolkit: ToolkitId, tendy: TendyId): readonly PartName[]
@@ -231,6 +231,8 @@ export const AUTOMATIONS_OFF = "not until the person turns automations on in thi
 export const ROLE_TAKEN_BY_ITS_TENDY = "a role is taken by a Tendy for itself, or changed by the Tendy one level above it: the person changes a Tendy's role from the list, and a supervisor and a toolkit's own hand change none"
 
 const FORKED_BY_ITS_TENDY = "a fork carries the conversation of the Tendy that asks for it, so a Tendy forks only in its own call: the person, a supervisor, a toolkit's own hand and a listener start a Tendy fresh with garden.start"
+
+export const NAMED_AFTER_THE_PLACE = "a start takes, after its place, the name the person will know the new Tendy by, or null for a word Tend gives it"
 
 export const HANDS_A_PART = "a handed start once by key hands at least one part, and this one names none: name the parts it hands, or start once by key with startOnce"
 
@@ -319,6 +321,8 @@ export const openTend = (opening: Opening): Opened => {
     return why === null ? verb() : Promise.resolve(refused("denied", why))
   }
   const notThePerson = (words: string, verb: () => Promise<Answer>): Promise<Answer> => (caller.kind === "person" ? Promise.resolve(refused("invalid", words)) : verb())
+  const named = (name: string | null | undefined, verb: () => Promise<Answer>): Promise<Answer> => (typeof name === "string" || name === null ? verb() : Promise.resolve(refused("invalid", NAMED_AFTER_THE_PLACE)))
+
   const placed = (place: Place, verb: () => Promise<Answer>): Promise<Answer> => {
     if (place === "inside") return verb()
     if (caller.kind !== "tendy") return Promise.resolve(refused("invalid", BESIDE_NEEDS_A_TENDY))
@@ -369,11 +373,11 @@ export const openTend = (opening: Opening): Opened => {
         if (toolkitOf(name) !== toolkit) return Promise.resolve(refused("denied", notItsOwnWords(toolkit, name)))
         return host.onMachine(tend, machine, name, input)
       }),
-    start: (role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, null, null))),
-    startOnce: (key, role, brief, place) => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, key, null))),
-    startForked: (role, brief, place) => (caller.kind === "tendy" && madeBy.kind === "caller" ? spelled(RoleId, role, (id) => placed(place, () => host.fork(tend, id, brief, place))) : Promise.resolve(refused("denied", FORKED_BY_ITS_TENDY))),
-    startHanded: (role, brief, parts) => spelled(RoleId, role, (id) => partsOf(parts, (named) => handing((own) => host.start(tend, id, brief, "inside", null, { toolkit: own, parts: named })))),
-    startHandedOnce: (key, role, brief, parts) => (parts.length === 0 ? Promise.resolve(refused("invalid", HANDS_A_PART)) : spelled(RoleId, role, (id) => partsOf(parts, (named) => handing((own) => host.start(tend, id, brief, "inside", key, { toolkit: own, parts: named }))))),
+    start: (role, brief, place, name) => named(name, () => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, name, null, null)))),
+    startOnce: (key, role, brief, place, name) => named(name, () => spelled(RoleId, role, (id) => placed(place, () => host.start(tend, id, brief, place, name, key, null)))),
+    startForked: (role, brief, place, name) => (caller.kind === "tendy" && madeBy.kind === "caller" ? named(name, () => spelled(RoleId, role, (id) => placed(place, () => host.fork(tend, id, brief, place, name)))) : Promise.resolve(refused("denied", FORKED_BY_ITS_TENDY))),
+    startHanded: (role, brief, parts) => spelled(RoleId, role, (id) => partsOf(parts, (named) => handing((own) => host.start(tend, id, brief, "inside", null, null, { toolkit: own, parts: named })))),
+    startHandedOnce: (key, role, brief, parts) => (parts.length === 0 ? Promise.resolve(refused("invalid", HANDS_A_PART)) : spelled(RoleId, role, (id) => partsOf(parts, (named) => handing((own) => host.start(tend, id, brief, "inside", null, key, { toolkit: own, parts: named }))))),
     hand: (tendy, part) => spelled(PartName, part, (named) => handing((own) => host.hand(tend, own, tendy, named))),
     takeBack: (tendy, part) => spelled(PartName, part, (named) => handing((own) => host.takeBack(tend, own, tendy, named))),
     holds: (tendy) => (toolkit === null ? [] : [...host.holds(tend, toolkit, tendy)].sort()),

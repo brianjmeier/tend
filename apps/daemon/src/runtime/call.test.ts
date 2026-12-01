@@ -151,7 +151,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
       relay: { says: "Calls probe.who.", input: {}, onlyReads: false, call: async (tend) => tend.call("probe.who", {}) },
       far: { says: "Runs probe.who on devbox.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("devbox", "probe.who", { from: "far" }) },
       stray: { says: "Runs shelf.peek on devbox.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("devbox", "shelf.peek", {}) },
-      start: { says: "Starts once.", input: { key: "string", role: "string", brief: "string" }, onlyReads: false, call: async (tend, input) => tend.startOnce(input.key, input.role, input.brief, "inside") },
+      start: { says: "Starts once.", input: { key: "string", role: "string", brief: "string" }, onlyReads: false, call: async (tend, input) => tend.startOnce(input.key, input.role, input.brief, "inside", null) },
       end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.end(TendyId.spelled(input.tendy), "done with it") },
       setting: {
         says: "Reads a setting.",
@@ -338,7 +338,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     takeBack: async () => refused("unreachable", "no part is taken back in this test"),
     handedTo: () => [],
     fork: async () => refused("unreachable", "no Tendy forks in this test"),
-    start: async (by, parent, role, brief, helping, _handed, _pressed, claim) => {
+    start: async (by, parent, role, _name, brief, helping, _handed, _pressed, claim) => {
       starts.push(`${handWords(by)} started ${role} under ${parent}${helping === null ? "" : `, helping ${helping}`}: ${brief}`)
       const id = TendyId.spelled(`t-started-${starts.length}`)
       roster.put({ ...entry(id, role, parent, null, localMachine()), helping })
@@ -674,7 +674,7 @@ describe("a supervisor's helpers", () => {
 
   test("a supervisor starts a helper its toolkit lists, under the Tendy it judges and in Tend's hand, helping its tool", async () => {
     const b = await bench(asIs)
-    const answer = await asSupervisor(b, (tend) => tend.start("fixer", "fix what the watch sees", "inside"))
+    const answer = await asSupervisor(b, (tend) => tend.start("fixer", "fix what the watch sees", "inside", null))
     expect([kindOf(answer as Answer), b.starts]).toEqual(["done", [`the tend started fixer under ${BUILDER}, helping watch: fix what the watch sees`]])
   })
 
@@ -686,14 +686,14 @@ describe("a supervisor's helpers", () => {
 
   test("a supervisor's start of a role its toolkit does not list is refused naming the list, and nothing starts", async () => {
     const b = await bench(asIs)
-    const answer = (await asSupervisor(b, (tend) => tend.start("builder", "build", "inside"))) as Answer
+    const answer = (await asSupervisor(b, (tend) => tend.start("builder", "build", "inside", null))) as Answer
     expect([kindOf(answer), whyOf(answer), b.starts]).toEqual(["denied", "watch starts only the helpers its supervises lists, and builder is not one: it lists fixer", []])
   })
 
   test("a supervisor's start kept under a key starts once for the Tendy it judges and that supervising toolkit", async () => {
     const b = await bench(asIs)
-    const first = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it", "inside"))
-    const again = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it", "inside"))
+    const first = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it", "inside", null))
+    const again = await asSupervisor(b, (tend) => tend.startOnce("for-the-builder", "fixer", "fix it", "inside", null))
     expect([again, b.starts.length, [...b.writer.doc().keys()].filter((key) => key.startsWith("starts/"))]).toEqual([first, 1, [`starts/supervisor/${BUILDER}/watch/for-the-builder`]])
   })
 

@@ -2282,7 +2282,7 @@ const buildersIn = async (under: string, can: Capabilities): Promise<Builders> =
 }
 
 const startAs = async (daemon: Daemon, token: string, place: string): Promise<Answer> =>
-  await rpcAnswer(daemon, "tools.call", token, { call: "garden.start", input: { role: "builder", brief: "Check the second shelf.", place } })
+  await rpcAnswer(daemon, "tools.call", token, { call: "garden.start", input: { name: "Check the second shelf", role: "builder", brief: "Check the second shelf.", place } })
 
 const peersSeen = async (daemon: Daemon, token: string): Promise<readonly string[]> => {
   const answer = await rpcAnswer(daemon, "tools.call", token, { call: "garden.peers", input: {} })
@@ -2352,8 +2352,8 @@ const actOf = (call: GatedCall): string | null => (call.gated.kind === "tool" &&
 const helpers = (tend: Tend) => tend.roster().entries.filter((entry) => entry.helping !== null)
 
 const acted = async (tend: Tend, act: string): Promise<string> => {
-  if (act === "start") return JSON.stringify(await tend.start("aide", "Help keep.", "inside"))
-  if (act === "start-other") return JSON.stringify(await tend.start("noter", "Note.", "inside"))
+  if (act === "start") return JSON.stringify(await tend.start("aide", "Help keep.", "inside", null))
+  if (act === "start-other") return JSON.stringify(await tend.start("noter", "Note.", "inside", null))
   if (act === "end") return JSON.stringify(await Promise.all(helpers(tend).map((entry) => tend.end(entry.id, "kept enough"))))
   return JSON.stringify(helpers(tend).map((entry) => ({ role: entry.role, parent: entry.parent, helping: entry.helping })))
 }
@@ -3400,7 +3400,7 @@ export default defineToolkit({
       },
     },
     end: { says: "Ends a Tendy.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.end(input.tendy as never, "done") },
-    once: { says: "Starts a Tendy once for a key, in the place named.", input: { key: "string", role: "string", brief: "string", place: "string" }, onlyReads: false, call: async (tend, input) => tend.startOnce(input.key, input.role, input.brief, input.place as never) },
+    once: { says: "Starts a Tendy once for a key, in the place named.", input: { key: "string", role: "string", brief: "string", place: "string" }, onlyReads: false, call: async (tend, input) => tend.startOnce(input.key, input.role, input.brief, input.place as never, null) },
     draw: { says: "Draws on the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.draw("canvas", { kind: "prose", markdown: "plan" }) },
     page: { says: "Pages into the caller's canvas.", input: {}, onlyReads: false, call: async (tend) => tend.page("canvas", "plan", { kind: "markdown", markdown: "plan" }) },
     propose: { says: "Proposes taking the caller's asks off its board.", input: {}, onlyReads: false, call: async (tend) => tend.propose({ kind: "remove", region: "asks" }) },
@@ -8732,7 +8732,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
   })
 
   const peerBeside = async (daemon: Daemon, token: string): Promise<TendyId> => {
-    const started = startedBy(await tool(daemon, token, "garden.start", { role: "builder", brief: "Review the shelf.", place: "beside" }))
+    const started = startedBy(await tool(daemon, token, "garden.start", { name: "Review the shelf", role: "builder", brief: "Review the shelf.", place: "beside" }))
     if (started === null) throw new Error("the Builder started no peer")
     await until(async () => daemon.program.deliveries().map((one) => one.text), (texts) => texts.some((text) => text.includes("Review the shelf.")))
     return started
@@ -9781,7 +9781,7 @@ describe("a Tendy's own garden, through the daemon's socket, with the real Build
     await launched(daemon, 1)
     const token = tendyToken(daemon, 0)
     const called = async (call: string, input: Json): Promise<Answer> => await rpcAnswer(daemon, "tools.call", token, { call, input })
-    const child = startedBy(await called("garden.start", { role: "builder", brief: "Check the second shelf.", place: "inside" }))!
+    const child = startedBy(await called("garden.start", { name: "Check the second shelf", role: "builder", brief: "Check the second shelf.", place: "inside" }))!
     const renamed = await called("garden.rename", { of: child, name: "second shelf" })
     const ended = await called("garden.end", { of: "second shelf", why: "the shelf is checked" })
     const proposed = await called("garden.proposeDeletion", { of: "second shelf", why: "nothing in it is needed again" })
@@ -9806,7 +9806,7 @@ describe("a Tendy forks itself, through the daemon's socket, with the real Build
     const daemon = await buildersAtHome()
     await launched(daemon, 1)
     const token = tendyToken(daemon, 0)
-    const answer = await rpcAnswer(daemon, "tools.call", token, { call: "garden.fork", input: { role: "builder", brief: "Check the second shelf.", place: "inside" } })
+    const answer = await rpcAnswer(daemon, "tools.call", token, { call: "garden.fork", input: { name: "Check the second shelf", role: "builder", brief: "Check the second shelf.", place: "inside" } })
     const launches = daemon.program.launches().length
     const starter = (await rpcAnswer(daemon, "tendies.list", daemon.app, {})).find((one) => one.id === daemon.builder)!.name
     await daemon.stop()
@@ -9820,7 +9820,7 @@ describe("a Tendy forks itself, through the daemon's socket, with the real Build
     await launched(daemon, 1)
     const token = tendyToken(daemon, 0)
     daemon.program.refuseDelivery("the stand-in hears nothing yet")
-    const child = startedBy(await rpcAnswer(daemon, "tools.call", token, { call: "garden.fork", input: { role: "builder", brief: "Check the second shelf.", place: "inside" } }))!
+    const child = startedBy(await rpcAnswer(daemon, "tools.call", token, { call: "garden.fork", input: { name: "Check the second shelf", role: "builder", brief: "Check the second shelf.", place: "inside" } }))!
     await launched(daemon, 2)
     const before = daemon.program.launches().map((plan) => plan.resume)
     const told = daemon.program.deliveries().length

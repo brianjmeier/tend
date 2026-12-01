@@ -52,7 +52,7 @@ const nearestOf = (answer: Answer, field: string): Json => fieldOf(listedOf(answ
 const drawnOn = (g: Garden, tendy: TendyId, region: string): View | null => g.record().draws.filter((one) => one.on === tendy && one.region === region).at(-1)?.view ?? null
 
 const below = async (g: Garden, parent: Tend): Promise<Tend> => {
-  const started = await parent.start("fixer", "fix what the lead asks", "inside")
+  const started = await parent.start("fixer", "fix what the lead asks", "inside", null)
   const id = startedBy(started)
   if (id === null) throw new Error(whyOf(started))
   return g.tendOf(id)
@@ -524,14 +524,14 @@ describe("code that runs on one machine for a garden hosted on another", () => {
   test("a supervisor over a Tendy on devbox, opened for the lead's garden on the Mac, reads the lead's hold on the Mac and never as absent", async () => {
     const g = kept()
     const lead = g.wear("lead")
-    const fixer = moved(g, startedBy(await lead.start("fixer", "merge what the lead says", "inside"))!)
+    const fixer = moved(g, startedBy(await lead.start("fixer", "merge what the lead says", "inside", null))!)
     expect(await heldThenRun(g, lead, fixer)).toEqual([HELD, done("merged", 7)])
   })
 
   test("the same in a chain from the Mac to devbox and back: the supervisor on the Mac, opened for the lead's garden on devbox, reads the lead's hold on devbox", async () => {
     const g = kept()
     const lead = moved(g, tendyOf(g.wear("lead")))
-    const fixer = g.tendOf(startedBy(await lead.start("fixer", "merge what the lead says", "inside"))!)
+    const fixer = g.tendOf(startedBy(await lead.start("fixer", "merge what the lead says", "inside", null))!)
     expect(await heldThenRun(g, lead, fixer)).toEqual([HELD, done("merged", 7)])
   })
 })

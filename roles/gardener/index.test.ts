@@ -61,7 +61,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
   test("Home starts a Tendy for a piece of work in its own garden, and sees it among its peers", async () => {
     const g = garden({ toolkits: [gardenToolkit, messagesToolkit], roles: [gardener, builder] })
     const home = g.tendOf(g.home)
-    const started = await home.call("garden.start", { role: "builder", brief: "build the shelf", place: "inside" })
+    const started = await home.call("garden.start", { name: "Build the shelf", role: "builder", brief: "build the shelf", place: "inside" })
     const peers = await home.call("garden.peers", {})
     const first = g.record().starts[0]!
     expect([started.kind, first.role, first.brief, g.roster.roster().entries.find((entry) => entry.id === first.tendy)?.parent]).toEqual(["done", "builder", "build the shelf", g.home] as never)
@@ -73,9 +73,9 @@ describe("a Gardener inside another garden", () => {
   test("is started there by a Builder, holds the garden toolkit, starts, ends and proposes deleting a Tendy of its own", async () => {
     const g = garden({ toolkits: [gardenToolkit, messagesToolkit], roles: [gardener, builder] })
     const lead = g.wear("builder")
-    const started = await lead.call("garden.start", { role: "gardener", brief: "oversee the shelf work", place: "inside" })
+    const started = await lead.call("garden.start", { name: "Oversee the shelf work", role: "gardener", brief: "oversee the shelf work", place: "inside" })
     const head = g.tendOf((started.kind === "done" ? started.done.started : "") as never)
-    const own = await head.call("garden.start", { role: "builder", brief: "build the shelf", place: "inside" })
+    const own = await head.call("garden.start", { name: "Build the shelf", role: "builder", brief: "build the shelf", place: "inside" })
     const ownId = own.kind === "done" ? String(own.done.started) : ""
     const ended = await head.call("garden.end", { of: ownId, why: "the shelf is built" })
     const proposed = await head.call("garden.proposeDeletion", { of: ownId, why: "nothing in it is needed again" })

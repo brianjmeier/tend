@@ -287,7 +287,7 @@ describe("takes one Tendy makes at once", () => {
     const g = planted(true, true)
     await g.leave(idOf(await openedBy(g, "builder")), { kind: "tendy", tendy: g.home })
     const lead = g.wear("builder")
-    const started = await lead.start("builder", "Take a pull request.", "inside")
+    const started = await lead.start("builder", "Take a pull request.", "inside", null)
     const inner = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
     const answers = await Promise.all([inner.call("pr.take", TWO), inner.call("pr.take", ONE)])
     await look(g, [owing()])

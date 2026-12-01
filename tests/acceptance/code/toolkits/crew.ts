@@ -12,7 +12,7 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => {
         const place = parsePlace(input.place)
-        return place === null ? refused("invalid", placeWords(input.place)) : tend.start(input.role, input.brief, place)
+        return place === null ? refused("invalid", placeWords(input.place)) : tend.start(input.role, input.brief, place, null)
       },
     },
     takeRole: {

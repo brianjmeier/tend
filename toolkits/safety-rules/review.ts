@@ -196,7 +196,7 @@ const reviewerFor = async (tend: Tend, tendy: TendyId, helper: string): Promise<
   if (listed && kept.checks < CHECKS_PER_REVIEWER) return { kind: "reviewer", reviewer: kept.reviewer! }
   if (listed) await tend.end(kept.reviewer!, `it answered ${CHECKS_PER_REVIEWER} checks, so a new reviewer takes the next`)
   const round = kept.reviewer === null ? kept.round : kept.round + 1
-  const started = valueOf(await tend.startOnce(`${tendy}.${round}`, helper, STANDING_BRIEF, "inside"), "started", text)
+  const started = valueOf(await tend.startOnce(`${tendy}.${round}`, helper, STANDING_BRIEF, "inside", null), "started", text)
   if (started.kind !== "value") return { kind: "refused", why: started.kind === "refused" ? started.refusal.why : `its start waits for ${started.condition.waitsFor}` }
   const reviewer = started.value as TendyId
   if (kept.reviewer !== reviewer) await tend.store.put(`${REVIEWER}${tendy}`, { reviewer, round, checks: 0 })

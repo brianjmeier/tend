@@ -53,7 +53,7 @@ const plantedWith = async (fixer: typeof FIXER, kit: Toolkit, carried: boolean, 
   signedIn(g.world.processes, "t0ken")
   const lead = g.wear("lead")
   if (carried) expect(g.carry(idOf(lead), "fixer", "step-back").kind).toBe("done")
-  const started = startedBy(await lead.start("fixer", "Fix what the shelf's pull request owes.", "inside"))
+  const started = startedBy(await lead.start("fixer", "Fix what the shelf's pull request owes.", "inside", null))
   if (started === null) throw new Error("the lead started no fixer")
   expect((await g.tendOf(started).call("pr.take", ONE)).kind).toBe("done")
   const lookAt = async (shown: ReturnType<typeof detailOf>): Promise<Outcome | null> => {
@@ -213,7 +213,7 @@ describe("step-back, carried by the Fixers of a garden", () => {
 
   test("the Fixer's own agent taking the advisor's key first leaves the push held, and each look answers failed in words that say the key is taken", async () => {
     const { g, started, look, pushed, advisors, proposing } = await planted(true)
-    const taken = await g.tendOf(started).call("garden.startOnce", { key: `advisor for ${LINK}`, role: "advisor", brief: "Propose nothing.", place: "inside" })
+    const taken = await g.tendOf(started).call("garden.startOnce", { key: `advisor for ${LINK}`, name: "Propose nothing", role: "advisor", brief: "Propose nothing.", place: "inside" })
     const first = await look(3)
     const second = await look(3)
     const whyFailed = (outcome: Outcome | null): string => (outcome?.kind === "failed" ? outcome.refusal.why : String(outcome?.kind))

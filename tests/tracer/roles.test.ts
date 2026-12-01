@@ -123,7 +123,7 @@ const ran = async (root: string): Promise<Seen> => {
     await rpc("asks.answer", app, { ask: raised?.id ?? "ask-none", version: 1, replies: [{ kind: "picked", labels: ["Yes"] }] })
     const asked = lastWords(await waits.until("the answer after the ask", rows, (seen) => seen.filter((row) => row.kind === "agent").length !== before))
     const token = await readFile(`${work}/token`, "utf8")
-    const safety = await rpc("tools.call", token, { call: "garden.start", input: { role: "safety-reviewer", brief: "judge the garden", place: "inside" } })
+    const safety = await rpc("tools.call", token, { call: "garden.start", input: { name: "Judge the garden", role: "safety-reviewer", brief: "judge the garden", place: "inside" } })
     const args = (await readFile(`${work}/args`, "utf8")).split("\n")
     const plugin = args[args.indexOf("--plugin-dir") + 1]!
     const builderStart = { name: null, role: "builder", parent: home.id, brief: "add the missing test on the shelf", machine: "local", route: null }

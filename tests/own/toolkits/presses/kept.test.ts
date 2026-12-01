@@ -21,7 +21,7 @@ const startedBy = (answer: Answer): TendyId | null => (answer.kind === "done" &&
 const twoGardens = async () => {
   const g = garden({ toolkits: [presses], roles: [MERGER] })
   const outer = g.wear("merger")
-  const started = startedBy(await outer.start("merger", "Merge what is ready.", "inside"))
+  const started = startedBy(await outer.start("merger", "Merge what is ready.", "inside", null))
   if (started === null) throw new Error("the inner merger did not start")
   const inner = g.tendOf(started)
   return { g, outer, inner }

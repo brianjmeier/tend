@@ -88,7 +88,7 @@ const ran = async (root: string): Promise<Seen> => {
     await waits.until("the Builder's token", () => there(`${work}/token`), (seen) => seen)
     const token = await readFile(`${work}/token`, "utf8")
     const called = async (call: string, input: unknown): Promise<Answer> => (await rpc("tools.call", token, { call, input })).body as Answer
-    const started = await called("garden.start", { role: "builder", brief: "check the second shelf", place: "inside" })
+    const started = await called("garden.start", { name: "Check the second shelf", role: "builder", brief: "check the second shelf", place: "inside" })
     const child = startedBy(started) ?? ""
     const renamed = await called("garden.rename", { of: child, name: "second shelf" })
     const ended = await called("garden.end", { of: "second shelf", why: "the second shelf is checked" })

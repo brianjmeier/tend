@@ -17,7 +17,7 @@ describe("a start's place", () => {
     expect(placeWords("below")).toBe('a start\'s place is inside or beside, not "below": inside starts the Tendy in your own garden, beside starts it next to you in the garden you stand in')
   })
 
-  test("a start and a start under a key name their place: without one they do not compile", () => {
+  test("a start and a start under a key name their place and their name: without them they do not compile", () => {
     const unplaced = (tend: Tend) => [
       // @ts-expect-error
       tend.start("planner", "Plan the week."),
@@ -25,6 +25,8 @@ describe("a start's place", () => {
       tend.startOnce("week", "planner", "Plan the week."),
       // @ts-expect-error
       tend.start("planner", "Plan the week.", "below"),
+      // @ts-expect-error
+      tend.start("planner", "Plan the week.", "inside"),
     ]
     expect(typeof unplaced).toBe("function")
   })

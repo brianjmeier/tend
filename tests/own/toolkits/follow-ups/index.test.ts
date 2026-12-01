@@ -42,7 +42,7 @@ const plantedWith = async (fixer: Role, fixers: number, reads: number) => {
   signedIn(g.world.processes, "t0ken")
   const lead = g.wear("lead")
   expect(g.carry(idOf(lead), "fixer", "follow-ups").kind).toBe("done")
-  const started = await Promise.all(Array.from({ length: fixers }, async () => startedBy(await lead.start("fixer", "Fix what the shelf's pull request owes.", "inside"))!))
+  const started = await Promise.all(Array.from({ length: fixers }, async () => startedBy(await lead.start("fixer", "Fix what the shelf's pull request owes.", "inside", null))!))
   for (const [at, fixing] of started.entries()) expect((await g.tendOf(fixing).call("pr.take", { ...ONE, number: at + 1 })).kind).toBe("done")
   const look = async (threads: number) => {
     for (const _ of Array.from({ length: reads })) answer(g.world.http, approvedWith(threads))

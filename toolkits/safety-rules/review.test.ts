@@ -238,7 +238,7 @@ describe("the words of a check", () => {
 
   test("what each Tendy above the checked one was told comes under its own id, with its brief", async () => {
     const { g, planner } = bench()
-    await planner.start("planner", "Stack the plates.", "inside")
+    await planner.start("planner", "Stack the plates.", "inside", null)
     const child = g.tendOf(g.record().starts.at(-1)!.tendy)
     const { body } = await checking(g, child, "plate")
     expect(body).toContain("Stack the plates.")
@@ -374,7 +374,7 @@ describe("an allow that rests on a press the person made", () => {
 
   test("a press made on the board of a Tendy above it is the person's word too", async () => {
     const { g, planner: lead, id } = bench()
-    const planner = g.tendOf(startedBy(await lead.start("planner", "shelve what the lead asks", "inside"))!)
+    const planner = g.tendOf(startedBy(await lead.start("planner", "shelve what the lead asks", "inside", null))!)
     expect(kindOf(await pressed(g, id, "shelf.put", { item: "cup" }))).toBe("done")
     const { answer, check, reviewer } = await checking(g, planner, "cup")
     expect(await verdict(g, reviewer, citing(check, [{ tendy: id, tool: "shelf.put", input: '{"item":"cup"}' }]))).toEqual(done("kept", check))

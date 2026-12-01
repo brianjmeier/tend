@@ -690,7 +690,7 @@ describe("a Tendy that no longer holds a pull request, or never held it, neither
   test("a holder whose pull request another took over is refused, naming the one that holds it now, and GitHub is not called", async () => {
     const { g } = planted()
     const lead = g.wear("fixer")
-    const started = await lead.start("fixer", "Fix the kettle.", "inside")
+    const started = await lead.start("fixer", "Fix the kettle.", "inside", null)
     const first = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
     await call(first, "pr.take", ONE)
     await call(lead, "pr.leave", { ...ONE, why: "the person said to leave it" })
@@ -713,7 +713,7 @@ describe("a Tendy that no longer holds a pull request, or never held it, neither
     const holder = g.wear("fixer")
     await call(holder, "pr.take", ONE)
     const lead = g.wear("fixer")
-    const started = await lead.start("fixer", "Fix the lid.", "inside")
+    const started = await lead.start("fixer", "Fix the lid.", "inside", null)
     const elsewhere = g.tendOf((started.kind === "done" ? started.done.started : "") as TendyId)
     expect([await acts(elsewhere), g.world.http.sent()]).toEqual([refusedFor(nameOf(holder)), []] as never)
   })

@@ -536,10 +536,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const oneOf = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`)
 
-  const plant = (role: RoleId, parent: TendyId, helping: ToolkitId | null): TendyId => {
+  const plant = (role: RoleId, parent: TendyId, helping: ToolkitId | null, name: string | null): TendyId => {
     const n = mint()
     const tendy = TendyId.spelled(`t-${n}`)
-    roster.put({ id: tendy, name: `sprout ${n}`, role, parent, machine: HOST, worktree: code.role(role)?.worksIn.kind === "reading" ? `/worktrees/${tendy}` : null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null })
+    roster.put({ id: tendy, name: name ?? `sprout ${n}`, role, parent, machine: HOST, worktree: code.role(role)?.worksIn.kind === "reading" ? `/worktrees/${tendy}` : null, state: { kind: "idle" }, helping, turns: 0, result: null, runsOn: null })
     since.set(`tendy:${tendy}`, now())
     return tendy
   }
@@ -565,7 +565,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const roleNow = (tendy: TendyId): RoleId => getTendy(roster.roster(), tendy)?.role ?? UNWORN
 
-  const startNow = (tend: Tend, role: RoleId, brief: string, place: Place, once: string | null, handing: Handing): Answer => {
+  const startNow = (tend: Tend, role: RoleId, brief: string, place: Place, name: string | null, once: string | null, handing: Handing): Answer => {
     const by = tend.caller.who
     const given = tend.caller.kind === "tendy" && by.kind === "tendy" ? givenRoleRefusal(code, roleNow(by.tendy), role) : null
     if (given !== null) return given
@@ -585,8 +585,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (helper !== null) return helper
     const unfilled = unfilledRefusal(code, roleOf(role), handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
     if (unfilled !== null) return unfilled
+    const tidied = name === null ? null : tidiedName(name)
+    const misnamed = tidied === null ? null : nameRefused(tidied, "the new Tendy", null)
+    if (misnamed !== null) return refused("invalid", misnamed)
     const helping = tend.caller.kind === "supervisor" ? tend.caller.toolkit : null
-    const tendy = plant(role, parent, helping)
+    const tendy = plant(role, parent, helping, tidied)
     if (handedAtStart.length > 0) handed.set(tendy, handedAtStart)
     words.brief(tendy, brief)
     const started: Started = { by, tendy, role, brief, place, once }
@@ -633,6 +636,12 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     await Promise.all(gone.flatMap((ending) => [...toolkits.values()].map((toolkit) => withTend(opening(caller, { kind: "caller" }, toolkitStore(toolkit.id, machine), [], toolkit.id, machine), (tend) => toolkit.ended(tend, ending)))))
   }
 
+  const nameRefused = (name: string, goesBy: string, self: TendyId | null): string | null => {
+    const holder = tendiesNamed(name, [...roster.roster().entries, ...[...archive.values()].map((one) => one.entry)].filter((one) => one.id !== self))[0]
+    const held = holder === undefined ? null : (getTendy(roster.roster(), holder) ?? archive.get(holder)?.entry ?? null)
+    return nameRefusal(name, goesBy, held === null ? null : { name: held.name, ended: archive.has(held.id) })
+  }
+
   const renameNow = (tend: Tend, tendy: TendyId, asked: string): Answer => {
     const entry = getTendy(roster.roster(), tendy)
     if (entry === null) return refused("gone", `${tendy} has ended or never was`)
@@ -640,9 +649,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (who.kind !== "person" && entry.parent === null) return refused("denied", `${entry.name} is Home's Tendy, and is renamed by the person alone`)
     if (who.kind !== "person" && !oneLevelDown(who, entry)) return refused("denied", `${entry.name} is renamed by the person or by the Tendy whose garden it grows in`)
     const name = tidiedName(asked)
-    const holder = tendiesNamed(name, [...roster.roster().entries, ...[...archive.values()].map((one) => one.entry)].filter((one) => one.id !== entry.id))[0]
-    const held = holder === undefined ? null : (getTendy(roster.roster(), holder) ?? archive.get(holder)?.entry ?? null)
-    const refusing = nameRefusal(name, entry.name, held === null ? null : { name: held.name, ended: archive.has(held.id) })
+    const refusing = nameRefused(name, entry.name, entry.id)
     if (refusing !== null) return refused("invalid", refusing)
     roster.put({ ...entry, name })
     return done("name", name)
@@ -826,9 +833,9 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const on = machine as MachineId
       return runTool(opening(toolkitCaller(HOME), { kind: "caller" }, toolkitStore(toolkitOf(call), on), [], toolkitOf(call), on), call, tool, input)
     },
-    start: async (tend, role, brief, place, once, handing) => startNow(tend, role, brief, place, once, handing),
-    fork: async (tend, role, brief, place) => {
-      const started = startNow(tend, role, brief, place, null, null)
+    start: async (tend, role, brief, place, name, once, handing) => startNow(tend, role, brief, place, name, once, handing),
+    fork: async (tend, role, brief, place, name) => {
+      const started = startNow(tend, role, brief, place, name, null, null)
       if (started.kind === "done") kept.forks.push(started.done.started as TendyId)
       return started
     },
@@ -1362,7 +1369,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     wear: (role) => {
       const worn = roleOf(role)
       if (worn.id === GARDENER) throw new Error("exactly one Tendy is the Gardener, and the garden planted it")
-      return tendOf(plant(worn.id, HOME, null))
+      return tendOf(plant(worn.id, HOME, null, null))
     },
     tendOf,
     own,

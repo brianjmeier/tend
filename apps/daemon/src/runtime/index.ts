@@ -75,8 +75,8 @@ export type RuntimeOptions = {
   readonly worktree: WorktreeActs
   readonly report: Report
   readonly holding: Holding
-  readonly start: (by: Hand, parent: TendyId, role: RoleId, brief: string, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null) => Promise<Answer>
-  readonly fork: (starter: TendyId, parent: TendyId, role: RoleId, brief: string) => Promise<Answer>
+  readonly start: (by: Hand, parent: TendyId, role: RoleId, name: string | null, brief: string, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null) => Promise<Answer>
+  readonly fork: (starter: TendyId, parent: TendyId, role: RoleId, name: string | null, brief: string) => Promise<Answer>
   readonly hand: (tendy: TendyId, handed: Handed) => Promise<Answer>
   readonly takeBack: (tendy: TendyId, toolkit: ToolkitId, part: PartName) => Promise<Answer>
   readonly handedTo: (tendy: TendyId) => readonly Handed[]
@@ -361,18 +361,18 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     }
   }
 
-  const startKept = async (scope: readonly string[], by: Hand, parent: TendyId, role: RoleId, brief: string, place: Place, key: string, helping: ToolkitId | null, pressed: Pressed | null, handed: readonly Handed[]): Promise<Answer> => {
+  const startKept = async (scope: readonly string[], by: Hand, parent: TendyId, role: RoleId, name: string | null, brief: string, place: Place, key: string, helping: ToolkitId | null, pressed: Pressed | null, handed: readonly Handed[]): Promise<Answer> => {
     const part = partKeyIn(["starts", ...scope, key])
     if (part === null) return refused("invalid", START_KEY_TOO_LONG)
     const asked = onceOf(role, brief, place, handed)
     const first = keptOf(writer.doc().part(part))
     if (first !== null) return startedAgain(key, first, asked)
-    return start(by, parent, role, brief, helping, handed, pressed, (tendy) => [part, { tendy, ...asked }])
+    return start(by, parent, role, name, brief, helping, handed, pressed, (tendy) => [part, { tendy, ...asked }])
   }
 
-  const startOnce = (scope: readonly string[], by: Hand, parent: TendyId, role: RoleId, brief: string, place: Place, key: string, helping: ToolkitId | null, pressed: Pressed | null, handed: readonly Handed[]): Promise<Answer> => {
+  const startOnce = (scope: readonly string[], by: Hand, parent: TendyId, role: RoleId, name: string | null, brief: string, place: Place, key: string, helping: ToolkitId | null, pressed: Pressed | null, handed: readonly Handed[]): Promise<Answer> => {
     const named = [...scope, key].join(" ")
-    const kept = (): Promise<Answer> => startKept(scope, by, parent, role, brief, place, key, helping, pressed, handed)
+    const kept = (): Promise<Answer> => startKept(scope, by, parent, role, name, brief, place, key, helping, pressed, handed)
     const before = starting.get(named)
     const next = before === undefined ? kept() : before.then(kept, kept)
     starting.set(named, next)
@@ -382,12 +382,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return next
   }
 
-  const startHelper = async (supervisor: ToolkitId, under: TendyId, role: RoleId, brief: string, once: string | null): Promise<Answer> => {
+  const startHelper = async (supervisor: ToolkitId, under: TendyId, role: RoleId, name: string | null, brief: string, once: string | null): Promise<Answer> => {
     const own = registry().toolkit(supervisor)
     if (own === null) return refused({ kind: "unknown", closest: [] }, `no toolkit is called ${supervisor}`)
     if (own.supervises?.helpers.includes(role) !== true) return refused("denied", notAHelperWords(own, role))
-    if (once === null) return start(TEND, under, role, brief, supervisor, [], null, null)
-    return startOnce(["supervisor", under, supervisor], TEND, under, role, brief, "inside", once, supervisor, null, [])
+    if (once === null) return start(TEND, under, role, name, brief, supervisor, [], null, null)
+    return startOnce(["supervisor", under, supervisor], TEND, under, role, name, brief, "inside", once, supervisor, null, [])
   }
 
   const briefed = (role: RoleId, brief: string, under: TendyId, handed: readonly Handed[]): Answer | null => {
@@ -459,8 +459,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const missing = parts.flatMap((part) => partRefusal(registry(), toolkit, part) ?? [])
     if (missing[0] !== undefined) return missing[0]
     const handed = parts.map((part): Handed => ({ toolkit, part, by: by.tendy }))
-    if (once === null) return start(by, by.tendy, role, brief, null, handed, null, null)
-    return startOnce([by.tendy], by, by.tendy, role, brief, "inside", once, null, null, handed)
+    if (once === null) return start(by, by.tendy, role, null, brief, null, handed, null, null)
+    return startOnce([by.tendy], by, by.tendy, role, null, brief, "inside", once, null, null, handed)
   }
 
   const pairOf = (by: TendyId, tendy: TendyId): { readonly kind: "pair"; readonly from: RosterEntry; readonly to: RosterEntry } | { readonly kind: "refused"; readonly answer: Answer } => {
@@ -488,26 +488,26 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const host: Host = {
     call: (tend, call, input) => called(tend.caller, call, input, tend.madeBy, tend.signal),
     onMachine: (tend, machine, call, input) => onMachine(machine, call, input, tend.signal),
-    start: async (tend, role, brief, place, once, handing) => {
+    start: async (tend, role, brief, place, name, once, handing) => {
       const caller = tend.caller
       const refusing = briefed(role, brief, startsUnder(caller, place, handing), handedAtStart(caller, handing))
       if (refusing !== null) return refusing
-      if (caller.kind === "supervisor") return startHelper(caller.toolkit, caller.owner, role, brief, once)
-      if (caller.kind === "person") return once === null ? start(caller.who, caller.garden, role, brief, null, [], pressedOf(tend.madeBy), null) : startOnce(["person", caller.garden], caller.who, caller.garden, role, brief, place, once, null, pressedOf(tend.madeBy), [])
+      if (caller.kind === "supervisor") return startHelper(caller.toolkit, caller.owner, role, name, brief, once)
+      if (caller.kind === "person") return once === null ? start(caller.who, caller.garden, role, name, brief, null, [], pressedOf(tend.madeBy), null) : startOnce(["person", caller.garden], caller.who, caller.garden, role, name, brief, place, once, null, pressedOf(tend.madeBy), [])
       if (caller.who.kind !== "tendy") return notWired("a start made by anyone but a Tendy, a supervisor or the person")
       const parent = ownStart(caller.who.tendy, caller.garden, role, place)
       if (typeof parent !== "string") return parent
       if (handing !== null) return startHanded(caller.who, role, brief, handing.toolkit, handing.parts, once)
-      if (once === null) return start(caller.who, parent, role, brief, null, [], null, null)
-      return startOnce([caller.who.tendy], caller.who, parent, role, brief, place, once, null, null, [])
+      if (once === null) return start(caller.who, parent, role, name, brief, null, [], null, null)
+      return startOnce([caller.who.tendy], caller.who, parent, role, name, brief, place, once, null, null, [])
     },
-    fork: async (tend, role, brief, place) => {
+    fork: async (tend, role, brief, place, name) => {
       const caller = tend.caller
       if (caller.kind !== "tendy" || caller.who.kind !== "tendy") return notWired("a fork asked by anyone but a Tendy")
       const refusing = briefed(role, brief, startsUnder(caller, place, null), handedAtStart(caller, null))
       if (refusing !== null) return refusing
       const parent = ownStart(caller.who.tendy, caller.garden, role, place)
-      return typeof parent === "string" ? options.fork(caller.who.tendy, parent, role, brief) : parent
+      return typeof parent === "string" ? options.fork(caller.who.tendy, parent, role, name, brief) : parent
     },
     hand: async (tend, toolkit, tendy, part) => asTendy(tend.caller, refused("denied", HANDED_BY_ITS_TOOLKIT), (by) => handTo(by, toolkit, tendy, part)),
     takeBack: async (tend, toolkit, tendy, part) => asTendy(tend.caller, refused("denied", HANDED_BY_ITS_TOOLKIT), (by) => takeBackFrom(by, toolkit, tendy, part)),

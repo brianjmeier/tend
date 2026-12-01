@@ -53,7 +53,7 @@ describe("garden.about", () => {
   test("you answers the caller's name and role with no id, the Tendies above it nearest first by their names, and the roles it can start", async () => {
     const g = planted()
     const builder = g.wear("builder")
-    const started = startedOf(await builder.call("garden.start", { role: "helper", brief: "read the shelf", place: "inside" }))
+    const started = startedOf(await builder.call("garden.start", { name: "Read the shelf", role: "helper", brief: "read the shelf", place: "inside" }))
     const helper = g.tendOf(started)
     const name = (id: TendyId): string => g.roster.roster().entries.find((entry) => entry.id === id)!.name
     const lines = aboutOf(await helper.call("garden.about", { word: "you" })).split("\n")
@@ -119,7 +119,7 @@ describe("garden.about", () => {
 })
 
 describe("garden.startOnce", () => {
-  const once = { key: "review 1", role: "helper", brief: "review the change", place: "beside" }
+  const once = { key: "review 1", name: "Review", role: "helper", brief: "review the change", place: "beside" }
 
   test("the same key, role, brief and place start one Tendy and answer it again", async () => {
     const g = planted()
@@ -135,7 +135,7 @@ describe("garden.startOnce", () => {
     const builder = g.wear("builder")
     await builder.call("garden.startOnce", once)
     const other = await builder.call("garden.startOnce", { ...once, brief: "review it again" })
-    const next = await builder.call("garden.startOnce", { ...once, key: "review 2" })
+    const next = await builder.call("garden.startOnce", { ...once, key: "review 2", name: "Second review" })
     expect([kindOf(other), next.kind, g.record().starts.length]).toEqual(["invalid", "done", 2])
   })
 
@@ -160,7 +160,7 @@ describe("garden.start", () => {
   test("inside starts a Tendy as the caller, in the caller's own garden", async () => {
     const g = planted()
     const builder = g.wear("builder")
-    const answer = await builder.call("garden.start", { role: "helper", brief: "read the failing test", place: "inside" })
+    const answer = await builder.call("garden.start", { name: "Read the failing test", role: "helper", brief: "read the failing test", place: "inside" })
     const started = g.record().starts
     expect(started).toEqual([{ by: builder.caller.who, tendy: started[0]!.tendy, role: "helper" as RoleId, brief: "read the failing test", place: "inside", once: null }])
     expect(answer).toEqual(done("started", started[0]!.tendy))
@@ -170,7 +170,7 @@ describe("garden.start", () => {
   test("beside starts a Tendy as the caller, next to it in the garden it stands in", async () => {
     const g = planted()
     const builder = g.wear("builder")
-    const answer = await builder.call("garden.start", { role: "helper", brief: "review the change", place: "beside" })
+    const answer = await builder.call("garden.start", { name: "Review the change", role: "helper", brief: "review the change", place: "beside" })
     const started = g.record().starts
     expect(started).toEqual([{ by: builder.caller.who, tendy: started[0]!.tendy, role: "helper" as RoleId, brief: "review the change", place: "beside", once: null }])
     expect(answer).toEqual(done("started", started[0]!.tendy))
@@ -180,9 +180,9 @@ describe("garden.start", () => {
   test("a place that is neither inside nor beside is refused as invalid, naming both, and nothing starts", async () => {
     const g = planted()
     const builder = g.wear("builder")
-    const answer = await builder.call("garden.start", { role: "helper", brief: "read it", place: "below" })
+    const answer = await builder.call("garden.start", { name: "Read it", role: "helper", brief: "read it", place: "below" })
     expect(answer).toEqual(refused("invalid", "a start's place is inside or beside, not \"below\": inside starts the Tendy in your own garden, beside starts it next to you in the garden you stand in"))
-    expect(kindOf(await builder.call("garden.start", { role: "helper", brief: "read it" }))).toBe("invalid")
+    expect(kindOf(await builder.call("garden.start", { name: "Read it", role: "helper", brief: "read it" }))).toBe("invalid")
     expect(g.record().starts).toEqual([])
   })
 
@@ -210,13 +210,13 @@ describe("garden.start", () => {
   test("an empty brief is refused and nothing starts", async () => {
     const g = planted()
     const builder = g.wear("builder")
-    for (const brief of ["", " \n"]) expect(kindOf(await builder.call("garden.start", { role: "helper", brief, place: "inside" }))).toBe("invalid")
+    for (const brief of ["", " \n"]) expect(kindOf(await builder.call("garden.start", { name: "Shelf work", role: "helper", brief, place: "inside" }))).toBe("invalid")
     expect(g.record().starts).toEqual([])
   })
 
   test("a role the garden does not hold is refused by the owner, naming the closest and every role the caller can start", async () => {
     const g = planted()
-    const answer = await g.wear("builder").call("garden.start", { role: "helpr", brief: "read it", place: "inside" })
+    const answer = await g.wear("builder").call("garden.start", { name: "Read it", role: "helpr", brief: "read it", place: "inside" })
     expect(answer.kind === "refused" ? answer.refusal.kind : null).toEqual({ kind: "unknown", closest: expect.arrayContaining(["helper"]) })
     expect(whyOf(answer)).toBe("no role is called helpr: you can start bare, builder, gardener or helper")
     expect(g.record().starts).toEqual([])
@@ -251,13 +251,13 @@ describe("garden.start", () => {
   })
 
   test("its words say to name a start for the work it is for", () => {
-    expect(gardenToolkit.tools.start.says).toContain("name is what the person will know it by: the project or the piece of work it is for, never a word of your own for it.")
+    expect(gardenToolkit.tools.start.says).toContain("name is what the person will know it by, and its garden too: the project or the piece of work it is for, in 1 to 64 characters no other Tendy goes by.")
   })
 
   test("the Gardener is started inside a garden as any role is", async () => {
     const g = planted()
     const builder = g.wear("builder")
-    const answer = await builder.call("garden.start", { role: "gardener", brief: "oversee the shelf work", place: "inside" })
+    const answer = await builder.call("garden.start", { name: "Oversee the shelf work", role: "gardener", brief: "oversee the shelf work", place: "inside" })
     expect([answer.kind, g.record().starts.map((one) => one.role), parentOf(g, startedOf(answer))]).toEqual(["done", ["gardener"], tendyOf(builder)] as never)
   })
 })
@@ -266,8 +266,8 @@ describe("garden.fork", () => {
   test("starts a Tendy inside or beside as a fork of the caller's own conversation, answering it at once as garden.start does", async () => {
     const g = planted()
     const builder = g.wear("builder")
-    const inside = await builder.call("garden.fork", { role: "helper", brief: "build the first shelf", place: "inside" })
-    const beside = await builder.call("garden.fork", { role: "helper", brief: "build the second shelf", place: "beside" })
+    const inside = await builder.call("garden.fork", { name: "Build the first shelf", role: "helper", brief: "build the first shelf", place: "inside" })
+    const beside = await builder.call("garden.fork", { name: "Build the second shelf", role: "helper", brief: "build the second shelf", place: "beside" })
     const started = g.record().starts
     expect([inside, beside]).toEqual([done("started", started[0]!.tendy), done("started", started[1]!.tendy)])
     expect([started.map((one) => [one.by, one.role, one.brief, one.place]), g.record().forks]).toEqual([[[builder.caller.who, "helper", "build the first shelf", "inside"], [builder.caller.who, "helper", "build the second shelf", "beside"]], [started[0]!.tendy, started[1]!.tendy]] as never)
@@ -276,13 +276,13 @@ describe("garden.fork", () => {
   test("an empty brief and a place that is neither are refused, and nothing starts", async () => {
     const g = planted()
     const builder = g.wear("builder")
-    const kinds = [kindOf(await builder.call("garden.fork", { role: "helper", brief: " ", place: "inside" })), kindOf(await builder.call("garden.fork", { role: "helper", brief: "read it", place: "below" }))]
+    const kinds = [kindOf(await builder.call("garden.fork", { name: "Shelf work", role: "helper", brief: " ", place: "inside" })), kindOf(await builder.call("garden.fork", { name: "Read it", role: "helper", brief: "read it", place: "below" }))]
     expect([kinds, g.record().starts, g.record().forks]).toEqual([["invalid", "invalid"], [], []])
   })
 
   test("the person forks no conversation of their own, and is refused in words", async () => {
     const g = planted()
-    const answer = await g.press(g.home).call("garden.fork", { role: "helper", brief: "read it", place: "inside" })
+    const answer = await g.press(g.home).call("garden.fork", { name: "Read it", role: "helper", brief: "read it", place: "inside" })
     expect([whyOf(answer), g.record().forks]).toEqual(["a fork carries the conversation of the Tendy that asks for it, so a Tendy forks only in its own call: the person, a supervisor, a toolkit's own hand and a listener start a Tendy fresh with garden.start", []])
   })
 
@@ -333,8 +333,8 @@ type Grown = { readonly g: ReturnType<typeof planted>; readonly lead: Tend; read
 const grown = async (): Promise<Grown> => {
   const g = planted()
   const lead = g.wear("builder")
-  const child = g.tendOf(startedOf(await lead.call("garden.start", { role: "builder", brief: "stock the shelf", place: "inside" })))
-  const grandchild = startedOf(await child.call("garden.start", { role: "helper", brief: "count the jars", place: "inside" }))
+  const child = g.tendOf(startedOf(await lead.call("garden.start", { name: "Stock the shelf", role: "builder", brief: "stock the shelf", place: "inside" })))
+  const grandchild = startedOf(await child.call("garden.start", { name: "Count the jars", role: "helper", brief: "count the jars", place: "inside" }))
   const peer = g.wear("builder")
   return { g, lead, child, grandchild, peer }
 }
@@ -364,7 +364,7 @@ describe("garden.end", () => {
 
   test("a name two Tendies one level down share is refused naming both, and a helper a toolkit started is none of the caller's", async () => {
     const { g, lead, child } = await grown()
-    const twin = startedOf(await lead.call("garden.start", { role: "helper", brief: "stock the other shelf", place: "inside" }))
+    const twin = startedOf(await lead.call("garden.start", { name: "Stock the other shelf", role: "helper", brief: "stock the other shelf", place: "inside" }))
     g.roster.put({ ...g.roster.roster().entries.find((entry) => entry.id === twin)!, name: nameOf(g, tendyOf(child)) })
     g.roster.put({ ...g.roster.roster().entries.find((entry) => entry.id === twin)!, id: "t-helper" as TendyId, name: "watcher", helping: "safety-rules" as ToolkitId })
     const shared = await lead.call("garden.end", { of: nameOf(g, twin), why: "tidy" })

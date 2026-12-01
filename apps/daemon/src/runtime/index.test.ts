@@ -74,7 +74,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
     takeBack: async () => refused("unreachable", "no part is taken back in this test"),
     handedTo: () => [],
     fork: async () => refused("unreachable", "no Tendy forks in this test"),
-    start: async (by, parent, role, brief, _helping, _handed, _pressed, claim) => {
+    start: async (by, parent, role, _name, brief, _helping, _handed, _pressed, claim) => {
       starts.push(`${by.kind === "tendy" ? by.tendy : by.kind} started ${role} under ${parent}: ${brief}`)
       const started = TendyId.spelled(`t-new-${starts.length}`)
       await opened.writer.commit(() => new Map(claim === null ? [] : [claim(started)]))
@@ -200,15 +200,15 @@ describe("a start under a key", () => {
     const { runner, starts, stopsAfterKeeping } = await composed("yolo", [], [], asOpened)
     const asBuilder = <T>(work: (tend: Tend) => Promise<T>): Promise<T> => withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), work)
     stopsAfterKeeping.add("Look it over.")
-    const lost = await asBuilder((tend) => tend.startOnce("week", "reviewer", "Look it over.", "inside")).catch((error: unknown) => String(error))
+    const lost = await asBuilder((tend) => tend.startOnce("week", "reviewer", "Look it over.", "inside", null)).catch((error: unknown) => String(error))
     stopsAfterKeeping.clear()
-    const again = await asBuilder((tend) => tend.startOnce("week", "reviewer", "Look it over.", "inside"))
+    const again = await asBuilder((tend) => tend.startOnce("week", "reviewer", "Look it over.", "inside", null))
     expect([lost, again, starts]).toEqual(["Error: the daemon stopped once the start was kept", done("started", "t-new-1"), ["t-builder started reviewer under t-builder: Look it over."]] as never)
   })
 
   test("a key too long to keep is refused in words that say the bound, and nothing starts", async () => {
     const { runner, starts } = await composed("yolo", [], [], asOpened)
-    const answer = await withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), (tend) => tend.startOnce("k".repeat(PART_KEY_LONGEST), "reviewer", "Look it over.", "inside")).catch((error: unknown) => String(error))
+    const answer = await withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), (tend) => tend.startOnce("k".repeat(PART_KEY_LONGEST), "reviewer", "Look it over.", "inside", null)).catch((error: unknown) => String(error))
     expect([answer, starts]).toEqual([refused("invalid", START_KEY_TOO_LONG), []] as never)
   })
 })
