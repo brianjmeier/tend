@@ -1,6 +1,6 @@
 import type { SignInStanding, SignInStarted, SignInUnderWay } from "../../../../packages/protocol/src/index"
 import type { Vars } from "../../../../packages/programs/src/environment"
-import type { MachineId } from "../../../../packages/world/src/index"
+import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import type { SignInCure } from "../../../../packages/pipe/src/index"
 import type { Link } from "../link/index"
 import type { SignIns, Signing } from "../models/sign-in"
@@ -31,8 +31,13 @@ export const machineSignIns = (options: MachineSignInsOptions): MachineSignIns =
     }
   }
 
-  const cureOf = (machine: MachineId): SignInCure | null => {
-    const state = options.link(machine)?.state() ?? null
+  const linkOf = (named: string): Link | null => {
+    const machine = parseMachineId(named)
+    return typeof machine === "string" ? options.link(machine) : null
+  }
+
+  const cureOf = (named: string): SignInCure | null => {
+    const state = linkOf(named)?.state() ?? null
     return state !== null && state.kind === "signed-out" ? state.cure : null
   }
 
@@ -42,7 +47,8 @@ export const machineSignIns = (options: MachineSignInsOptions): MachineSignIns =
   }
 
   const begin = async (named: string): Promise<Signing<SignInStarted>> => {
-    const machine = named as MachineId
+    const machine = parseMachineId(named)
+    if (typeof machine !== "string") return { kind: "refused", why: "That is not a machine Tend knows." }
     const state = options.link(machine)?.state() ?? null
     if (state === null) return { kind: "refused", why: `This machine has no link to ${machine}.` }
     if (state.kind !== "signed-out") return { kind: "refused", why: `${machine} is not signed out, so there is nothing to sign in to.` }
@@ -53,7 +59,7 @@ export const machineSignIns = (options: MachineSignInsOptions): MachineSignIns =
   }
 
   return { begin, complete: options.signing.complete, status: options.signing.status, cancel: options.signing.cancel, underWay: (machine) => {
-    const cure = cureOf(machine as MachineId)
+    const cure = cureOf(machine)
     return cure === null ? null : open(cure)
   } }
 }
