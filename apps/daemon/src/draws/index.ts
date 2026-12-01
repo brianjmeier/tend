@@ -2,6 +2,7 @@ import { at as atCodec, decodeWith, drawnFromBefore, isRecord, list, maker, null
 import { drawnAnswer, pagedAnswer, refusal, refused } from "../../../../packages/tend/src/answers"
 import { fillable, heldPress, pagePresses, regionPresses, regionRefusal, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import type { Drawn, DrawnPage } from "../../../../packages/view/src/index"
+import { pageRefusal } from "../../../../packages/view/src/page-check"
 import { nowAt, type Clock } from "../../../../packages/world/src/index"
 import { shownBoard, type Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
@@ -207,6 +208,8 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
       const body = read.value
       const chars = body.kind === "markdown" ? body.markdown.length : body.html.length
       if (chars > PAGE_CHARS) return refused("invalid", `page ${page} has ${chars} characters, and a page holds at most ${PAGE_CHARS}: keep on it only what is true now and what still runs or waits; an answered question is kept with its ask and a finished piece of work with its result, so neither is written on a page`)
+      const wrong = pageRefusal(page, body)
+      if (wrong !== null) return refused("invalid", wrong)
       const view: View = { kind: "page", tendy, page }
       return fill(
         tendy,
