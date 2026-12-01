@@ -14,7 +14,7 @@ export const CONTEXT_WORDS = 30
 
 export const CONTEXT_SENTENCES = 3
 
-export const WHO_WORDS = 6
+export const WHO_WORDS = 8
 
 export const EXPLAIN_ROWS = 6
 
@@ -73,7 +73,9 @@ type Strings = { readonly 2: readonly [string, string]; readonly 3: readonly [st
 
 const isStrings = <N extends keyof Strings>(value: unknown, count: N): value is Strings[N] => Array.isArray(value) && value.length === count && value.every(isWords)
 
-const shapeWrong = (what: string, written: string, value: unknown): Read<never> => wrong(`${what} is written ${written}, how you know it being ${MARKS_SAID}, and this one is ${JSON.stringify(value)}`)
+const bareWrong = (what: string, written: string, value: string): Read<never> => wrong(`${what} is ${JSON.stringify(value)}, words alone: every row is a list in its own brackets, so one row alone is written [${written}]`)
+
+const shapeWrong = (what: string, written: string, value: unknown): Read<never> => (isWords(value) ? bareWrong(what, written, value) : wrong(`${what} is written ${written}, how you know it being ${MARKS_SAID}, and this one is ${JSON.stringify(value)}`))
 
 const checked = <T>(reasons: readonly string[], value: () => T): Read<T> => (reasons.length > 0 ? wrong(...reasons) : read(value()))
 
@@ -111,7 +113,9 @@ const riskOf = (value: unknown, at: number): Read<Risk> => {
 
 const choiceOf = (value: unknown, at: number): Read<Choice> => {
   const what = `decision ${at}`
-  if (!isStrings(value, 3)) return wrong(`${what} is written ["the decision", "what you recommend", "why"], and this one is ${JSON.stringify(value)}`)
+  const written = '["the decision", "what you recommend", "why"]'
+  if (isWords(value)) return bareWrong(what, written, value)
+  if (!isStrings(value, 3)) return wrong(`${what} is written ${written}, and this one is ${JSON.stringify(value)}`)
   const [decision, recommend, why] = value
   return checked([...lineWrong(decision, { what, ...ROW }), ...lineWrong(recommend, { what: `the recommendation of ${what}`, ...ROW }), ...lineWrong(why, { what: `why for ${what}`, ...ROW })], () => ({ decision, recommend, why }))
 }
@@ -175,7 +179,7 @@ const isEmpty = (explained: Explained): boolean => explained.finding === null &&
 
 export const Explain = part({
   name: "Explain",
-  description: `Explains one thing to the person so they can decide, in nine fields in this order, each [] when it has nothing: finding, ["one sentence of what you found", mark]; questions, the person's own questions, each ["question", "its answer in a line", mark]; context, at most ${CONTEXT_SENTENCES} rows ["one sentence", mark]; uses, what it does for a user, rows ["one line", mark]; change, rows ["before", "after", mark]; open, what is still open, rows "one line"; risks, rows ["who meets it", "what happens to them", "seen" or "unseen", mark]; untested, rows "one line"; decisions, the person's to make, rows ["the decision", "what you recommend", "why"]. A mark says how you know the claim: ${MARKS_SAID}. Each row is one sentence of at most ${LINE_WORDS} words, the finding at most ${FINDING_WORDS}; at most ${EXPLAIN_ROWS} rows a field.`,
+  description: `Explains one thing to the person so they can decide, in nine fields in this order, each a list, [] when it has nothing, and one row alone still in its own brackets: finding, ["one sentence of what you found", mark]; questions, the person's own, [["question", "its answer in a line", mark]]; context, at most ${CONTEXT_SENTENCES}, [["one sentence", mark]]; uses, what it does for a user, [["one line", mark]]; change, [["before", "after", mark]]; open, what is still open, ["one line", "another"]; risks, [["who meets it", "what happens to them", "seen" or "unseen", mark]]; untested, ["one line"]; decisions, the person's to make, [["the decision", "what you recommend", "why"]]. A mark says how you know the claim: ${MARKS_SAID}. Each row is one sentence of at most ${LINE_WORDS} words, the finding at most ${FINDING_WORDS}; at most ${EXPLAIN_ROWS} rows a field.`,
   props: z
     .object({ finding: given(findingOf), questions: given(questionsOf), context: given(contextOf), uses: given(usesOf), change: given(changesOf), open: given(openOf), risks: given(risksOf), untested: given(untestedOf), decisions: given(decisionsOf) })
     .superRefine((props, context) => {
