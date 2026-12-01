@@ -45,7 +45,7 @@ test("Reviewers lists one row per reviewer, named for the Tendy it reviews, with
   expect(rows[0]!.textContent).not.toContain("Alder")
   expect(rows[0]!.textContent).toContain("On the machine you sit at")
   expect(rows[0]!.textContent).toContain("Last judged")
-  await waitFor(() => expect(rows[0]!.textContent).toContain("Claude Code · opus-mid"))
+  await waitFor(() => expect(rows[0]!.textContent).toContain("Claude Code\u00a0· opus-mid"))
 })
 
 test("a reviewer's press carries a glyph and opens its conversation", () => {
@@ -62,7 +62,7 @@ test("with no reviewer, one plain line says no Tendy is reviewed now", () => {
   expect([view.queryAllByRole("listitem").length, view.container.textContent]).toEqual([0, "No Tendy is reviewed now."])
 })
 
-test("on a narrow row a fact never breaks inside itself: where it runs, the program, the model and when it last judged each stand whole, and only the gaps between them break", async () => {
+test("on a narrow row a fact never breaks inside itself: where it runs, the program, the model and when it last judged each stand whole, and only the gaps after each dot break, so no line starts with a dot", async () => {
   const { view } = drawn(oneReviewer(fixture()))
   const row = view.getByRole("listitem")
   await waitFor(() => expect(row.textContent).toContain("opus-mid"))
