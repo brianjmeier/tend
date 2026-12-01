@@ -218,6 +218,14 @@ describe("garden.start", () => {
     expect([says.includes("When a piece of work should be seen as its own, start a Tendy for it"), says.includes("Start one for each piece of work")]).toEqual([true, false])
   })
 
+  test("a key the start does not take, as an older garden.start's place, is refused naming that key and saying to re-read the tool list, and nothing starts", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const why = whyOf(await builder.call("garden.start", { ...(inside(builder, "helper", "build the jam shelf") as Record<string, Json>), place: "inside" }))
+    expect([why.startsWith('garden.start: The input carries an unknown key "place".'), why.endsWith("Your tool list may be older than this daemon; re-read it.")]).toEqual([true, true])
+    expect(g.record().starts).toEqual([])
+  })
+
   test("an empty brief is refused and nothing starts", async () => {
     const g = planted()
     const builder = g.wear("builder")
