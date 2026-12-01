@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 - 2026-11-30: Built on brian/nav-arrows: every pane leads its top row with Back and Forward, which say where they land and walk the trail as ⌘[ and ⌘] do; on a phone the pair stands in the top bar beside Gardens and Jump (kit part Steps), and the pane keeps no row for it. Seal green.
 - 2026-11-30: After review: on a phone Back at the trail's start away from Home goes Home; the arrows are the app's one glyph press; with no tab strip only the arrows stand over the page (seal rule 30); archiving a garden takes it off every trail. Seal green.
+- 2026-12-01: Rebased onto main afe5f622cd with nothing dropped (main draws no arrows); kit.ts and the kit page's imports settled beside Columns, Answered and the page book; every commit passes check-types and the lane's test files are green; the fix round still wants a review; the phone's own back gesture is left to its own ticket.
