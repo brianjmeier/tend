@@ -25,6 +25,8 @@ import { CommentsGiven } from "../../../test-support/comments"
 import { seqIds } from "../../../../../packages/world/src/fake"
 import { FIXTURE_NOW } from "../../../../../packages/view/src/fake"
 import { WordsContext, type Words } from "../../transcript/markdown"
+import { FaceContext } from "../../kit/face"
+import type { Face } from "../../settings/appearance"
 import { NO_TENDY_REFS } from "../../transcript/tendy-refs"
 
 const NONCE = "8641975320"
@@ -98,6 +100,35 @@ describe("a page in a region", () => {
     root.removeProperty("--color-ink")
     root.removeProperty("--color-green-wash")
     expect([words.includes("--ink:#102030;"), words.includes("--tone-good-fill:#203040;"), withScripts.includes("--ink:#102030;"), withScripts.includes("color-scheme:light"), after.includes("--ink:#405060;")]).toEqual([true, true, true, true, true])
+  })
+
+  test("the same html with and without scripts is drawn in the app's face with the same colour scheme and Tend's look, and both follow a change of face", () => {
+    windowGives(NONCE)
+    const html = "<div class='tone-good'>Alder</div><p>Birch waits on Cedar</p>"
+    const drawing = (face: Face) => (
+      <FaceContext.Provider value={face}>
+        <PressesIn presses={recordedPresses(fakeClient({ live: [], reachable: true, script: {}, stream: [] }).call).presses}>
+          <StartNotesContext.Provider value={memoryNotes().notes}>
+            <PageFrame title="Plain" name="Plain" body={{ kind: "html", html }} on={ON} tendyName="Willow" />
+            <PageFrame title="Scripted" name="Scripted" body={{ kind: "scripted", html, presses: [], tells: false }} on={ON} tendyName="Willow" />
+          </StartNotesContext.Provider>
+        </PressesIn>
+      </FaceContext.Provider>
+    )
+    const { container, rerender } = drawnWith(drawing("dark")).view
+    const tokens = window.getComputedStyle(document.documentElement)
+    const read = (face: Face) =>
+      [...container.querySelectorAll("iframe")].map((frame) => {
+        const srcdoc = frame.getAttribute("srcdoc")!
+        const scheme = new window.DOMParser().parseFromString(srcdoc, "text/html").querySelector('meta[name="color-scheme"]')?.getAttribute("content")
+        return [scheme, srcdoc.includes(pageLook(face, (token) => tokens.getPropertyValue(token).trim()))]
+      })
+    const dark = read("dark")
+    rerender(drawing("light"))
+    expect([dark, read("light")]).toEqual([
+      [["dark", true], ["dark", true]],
+      [["light", true], ["light", true]],
+    ])
   })
 
   test("with scripts runs them under the window's nonce and the page's own policy first in its head, Tend's object the only script before its own", () => {
