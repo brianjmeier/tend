@@ -92,6 +92,14 @@ const pressedOn = (target: EventTarget, card: HTMLElement): boolean => {
   return press !== null && press !== card && card.contains(press)
 }
 
+const BAR_PRESS_PX = 28
+
+const BAR_STEP_PX = 2
+
+const BAR_FRAME_PX = 6
+
+const barSizeOf = (presses: number): Size => ({ width: presses * BAR_PRESS_PX + (presses - 1) * BAR_STEP_PX + BAR_FRAME_PX, height: BAR_PRESS_PX + BAR_FRAME_PX })
+
 function BarPress({ glyph, words, going, off, onPress }: { readonly glyph: IconName; readonly words: string; readonly going: boolean; readonly off: boolean; readonly onPress: (how: How) => void }) {
   return (
     <Tip text={words}>
@@ -193,7 +201,8 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   const inner = mine ? selected.inner : null
   const element = useRef<HTMLElement | null>(null)
   const [claimed, setClaimed] = useState<Commenter | null>(null)
-  const commentable = useOffered().commentPages && (shape.about.kind !== "page" || claimed !== null)
+  const offered = useOffered()
+  const commentable = offered.commentPages && (shape.about.kind !== "page" || claimed !== null)
   const [writing, setWriting] = useState(false)
   const [instead, setInstead] = useState<StandIn | null>(null)
   const [words, setWords] = useState<string | null>(null)
@@ -222,15 +231,20 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   }
   const claim = useCallback((commenter: Commenter | null): void => setClaimed(() => commenter), [])
   const given: CardSeat = { selected: mine, inner, pick: (next) => select({ card: key, inner: next }), claim, standIn: setInstead, bar: bar === null ? null : barSize, offerWords: setWords }
+  const presses = [commentable, words !== null, ...(offered.arrangeBoards ? shape.proposals.flatMap(() => [true, true]) : [])].filter((one) => one).length
+  const selecting = (card: HTMLElement): void => {
+    select({ card: key, inner: null })
+    if (presses > 0) seat?.roomFor(card, barSizeOf(presses))
+  }
   const pressed = (event: MouseEvent<HTMLElement>): void => {
     if (mine || pressedOn(event.target, event.currentTarget)) return
-    select({ card: key, inner: null })
+    selecting(event.currentTarget)
   }
   const linked = (event: MouseEvent<HTMLElement>): void => {
     if (mine || !(event.target instanceof Element) || event.target.closest("a[href]") === null) return
     event.preventDefault()
     event.stopPropagation()
-    select({ card: key, inner: null })
+    selecting(event.currentTarget)
   }
   const keyed = (event: KeyboardEvent<HTMLElement>): void => {
     if (!mine || !commentable || event.key.toLowerCase() !== "m" || event.metaKey || event.ctrlKey || event.altKey || ownsLetters(event.target)) return

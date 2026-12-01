@@ -28,7 +28,7 @@ import { SendLine } from "../../../comments/composer"
 import { useCommenting } from "../../../comments/context"
 import { BoardCommentsContext, CommentsList, COMMENTS_SEEN_KEY, useBoardComments } from "../../../comments/dots"
 import { freeBeside, MARGIN_PX, placeBeside, placeClear } from "../../../comments/pins"
-import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, ringAround, slidClear, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
+import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, ringAround, slidClear, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer, liftForBar } from "./seen"
 import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Side, type Point, type ZoomStep, type ZoomWay } from "./camera"
 
 const scrollsAside = (target: EventTarget | null, toward: number, until: Element): boolean => {
@@ -514,6 +514,11 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     },
     bring: (card) => {
       if (world.current !== null) moveTo(broughtIn(scroll.box(card, world.current), camera, open))
+    },
+    roomFor: (card, bar) => {
+      if (covering || world.current === null) return
+      const lift = liftForBar(ringAround(onScreen(scroll.box(card, world.current), camera), camera.scale), bar, open, measured.cards.map((one) => onScreen(one.box, camera)), BAR_GAP_PX)
+      if (lift > 0) moveTo({ ...camera, y: camera.y + lift })
     },
     bringAbove: (element, below) => {
       if (world.current !== null) moveTo(broughtIn(scroll.box(element, world.current), camera, { ...open, height: Math.max(0, open.height - below) }))

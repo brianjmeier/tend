@@ -138,19 +138,35 @@ export const ringAround = (card: Box, scale: number): Box => {
   return { x: card.x - out, y: card.y - out, width: card.width + 2 * out, height: card.height + 2 * out }
 }
 
-export const barBeside = (ring: Box, bar: Size, open: Box, cards: readonly Box[], gap: number): { readonly left: number; readonly top: number } => {
-  const top = clampTo(ring.y, open.y, open.y + open.height - bar.height)
-  const right = clampTo(ring.x + ring.width - bar.width, open.x, open.x + open.width - bar.width)
-  const spots = [
-    { x: ring.x + ring.width + gap, y: top },
-    { x: ring.x - gap - bar.width, y: top },
-    { x: right, y: ring.y - gap - bar.height },
-    { x: right, y: ring.y + ring.height + gap },
+const barCorner = (ring: Box, bar: Size, open: Box): { readonly x: number; readonly y: number } => ({
+  x: clampTo(ring.x + ring.width - bar.width, open.x, open.x + open.width - bar.width),
+  y: clampTo(ring.y, open.y, open.y + open.height - bar.height),
+})
+
+const barSpots = (ring: Box, bar: Size, open: Box, gap: number): readonly Box[] => {
+  const corner = barCorner(ring, bar, open)
+  return [
+    { x: ring.x + ring.width + gap, y: corner.y },
+    { x: ring.x - gap - bar.width, y: corner.y },
+    { x: corner.x, y: ring.y - gap - bar.height },
+    { x: corner.x, y: ring.y + ring.height + gap },
   ]
     .map((spot) => ({ ...spot, ...bar }))
     .filter((spot) => within(spot, open) && !meets(spot, ring))
-  const spot = spots.find((one) => !cards.some((card) => meets(card, one))) ?? spots[0] ?? { x: right, y: top }
+}
+
+const clearSpot = (ring: Box, bar: Size, open: Box, cards: readonly Box[], gap: number): Box | null => barSpots(ring, bar, open, gap).find((one) => !cards.some((card) => meets(card, one))) ?? null
+
+export const barBeside = (ring: Box, bar: Size, open: Box, cards: readonly Box[], gap: number): { readonly left: number; readonly top: number } => {
+  const spot = clearSpot(ring, bar, open, cards, gap) ?? barSpots(ring, bar, open, gap)[0] ?? barCorner(ring, bar, open)
   return { left: spot.x, top: spot.y }
+}
+
+export const liftForBar = (ring: Box, bar: Size, open: Box, cards: readonly Box[], gap: number): number => {
+  const lift = open.y + gap + bar.height - ring.y
+  if (clearSpot(ring, bar, open, cards, gap) !== null || ring.height + gap + bar.height > open.height || lift <= 0) return 0
+  const lifted = clearSpot({ ...ring, y: ring.y + lift }, bar, open, cards.map((card) => ({ ...card, y: card.y + lift })), gap)
+  return lifted === null ? 0 : lift
 }
 
 export const slidClear = (chip: Box, edge: Edge, ring: Box | null, open: Box, gap: number): Box | null => {

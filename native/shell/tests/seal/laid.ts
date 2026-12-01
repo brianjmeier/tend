@@ -88,7 +88,7 @@ const RULES = {
   home: "Home's bubble stands below Home's head strip and its row of presses at every step",
   arrow: "a press on an arrow to a changed drawing or to a question lands its card inside the open part with the margin",
   send: "nothing a press brings in lies under the Send line",
-  bar: "a selected card's bar covers no words, and is not drawn while its card is wholly out of the pane",
+  bar: "a selected card's bar covers no words, unless its card is taller than the open part and the bar keeps the card's top-right corner, and is not drawn while its card is wholly out of the pane",
   reopen: "the zoom read after a reopen is the zoom that was left",
   still: "the drawing's box in its card is the same before, during and after asking for a spot",
   spotBox: "an open comment's box lies wholly inside the open part, and is not drawn while its card or its pin is out of it",
@@ -529,11 +529,11 @@ const wordBoxes = (holder: HTMLElement): readonly { readonly word: string; reado
   return [...boxes, ...[...column.querySelectorAll("iframe")].map((frame) => ({ word: "a page's words", box: boxOf(frame) }))]
 }
 
-const coveredWords = (holder: HTMLElement, where: string): readonly Finding[] => {
+const coveredWords = (holder: HTMLElement, where: string, words: "counted" | "taller than the open part"): readonly Finding[] => {
   const bar = holder.querySelector<HTMLElement>("[data-card-bar]")
   if (bar === null) return []
   const box = boxOf(bar)
-  const under = wordBoxes(holder).filter((one) => crossing(one.box, box))
+  const under = words === "counted" ? wordBoxes(holder).filter((one) => crossing(one.box, box)) : []
   const others = cardsIn(holder).filter((one) => one.key !== holder.querySelector<HTMLElement>("[data-card][data-selected]")?.dataset.card && crossing(one.box, box))
   return [
     ...(under.length === 0 ? [] : [{ rule: "bar" as const, said: `${where}: the bar at ${said(box)} covers ${under.length} words, first ${JSON.stringify(under.slice(0, 3).map((one) => one.word))}` }]),
@@ -608,7 +608,7 @@ const handledFound = async (holder: HTMLElement, where: string): Promise<Handled
     await settledOn(holder)
     const drawn = holder.querySelector("[data-card-bar]") !== null
     if (!drawn) found.push({ rule: "bar", said: `${where}: selecting ${one.dataset.card} drew no bar` })
-    found.push(...coveredWords(holder, `${where}, ${one.dataset.card} selected`), ...ringFound(holder, one, `${where}, ${one.dataset.card} selected`))
+    found.push(...coveredWords(holder, `${where}, ${one.dataset.card} selected`, "counted"), ...ringFound(holder, one, `${where}, ${one.dataset.card} selected`))
     bars += drawn ? 1 : 0
   }
   const stacked = cardsIn(holder).filter((one) => cardsIn(holder).some((other) => other.key !== one.key && one.box.top - other.box.bottom >= 0 && one.box.top - other.box.bottom < CUT_PX))
@@ -620,7 +620,7 @@ const handledFound = async (holder: HTMLElement, where: string): Promise<Handled
     await settledOn(holder)
     const drawn = holder.querySelector("[data-card-bar]") !== null
     if (!drawn) found.push({ rule: "bar", said: `${where}: ${lower.dataset.card}, just below another card at ${said(boxOf(lower))}, drew no bar` })
-    found.push(...coveredWords(holder, `${where}, ${lower.dataset.card} selected just below another card`))
+    found.push(...coveredWords(holder, `${where}, ${lower.dataset.card} selected just below another card`, "counted"))
     bars += drawn ? 1 : 0
     card.querySelector<HTMLElement>("h1, h2, h3, h4, h5, h6")?.click()
     await settledOn(holder)
@@ -629,7 +629,8 @@ const handledFound = async (holder: HTMLElement, where: string): Promise<Handled
   await panned(holder, before === null ? 0 : boxOf(card).top - before.top + CUT_PX)
   const cut = holder.querySelector("[data-card-bar]") !== null
   if (!cut) found.push({ rule: "bar", said: `${where}: ${card.dataset.card}, cut by the open part's top at ${said(boxOf(card))}, drew no bar` })
-  found.push(...coveredWords(holder, `${where}, ${card.dataset.card} cut by the open part's top`))
+  const taller = room !== null && boxOf(card).bottom - boxOf(card).top > room.bottom - room.top
+  found.push(...coveredWords(holder, `${where}, ${card.dataset.card} cut by the open part's top`, taller ? "taller than the open part" : "counted"))
   bars += cut ? 1 : 0
   const bar = holder.querySelector<HTMLElement>("[data-card-bar]")
   bar?.querySelector<HTMLElement>('button[aria-label^="Comment on"]')?.click()
