@@ -48,6 +48,10 @@ export function CardComments({ tendy, about, name, writing, card, onClose }: { r
     return () => standIn(null)
   }, [composing, editing, standIn])
   const mine = comments && about.kind !== "page" ? threads.filter((thread) => thread.tendy === tendy && sameAbout(thread.about, about)) : []
+  const held = mine.some((thread) => thread.resolved === null) || drafting.book.drafts.some((draft) => draft.tendy === tendy && sameAbout(draft.about, about))
+  useEffect(() => {
+    if (!held) setBoxed(false)
+  }, [held])
   useCommented(unsentKey, name, mine, () => {
     const dot = holder.current?.querySelector<HTMLElement>("[data-comment-dot]")
     if (dot !== null && dot !== undefined) seat?.bring(dot)

@@ -148,7 +148,9 @@ test("the draft, then the thread from the data, sit behind that same pin", async
   await waitFor(() => expect(shown.view.container.querySelector("[data-draft]")).toBeNull())
   shown.rerender(withThreads([{ ...threadAt("th-door", 25, 50, "2026-11-11T11:28:00.000Z"), body: "Make the door blue." }]))
   const threaded = pinsOf(shown)
-  expect([drafted, threaded, boxOf(shown)!.querySelector("[data-thread]")?.getAttribute("data-thread")]).toEqual([[["1", "150px", "450px"]], [["1", "150px", "450px"]], "th-door"])
+  const closed = boxOf(shown) === null
+  fireEvent.click(shown.view.container.querySelector<HTMLElement>('[data-spot-pin="25% 50%"]')!)
+  expect([drafted, threaded, closed, boxOf(shown)!.querySelector("[data-thread]")?.getAttribute("data-thread")]).toEqual([[["1", "150px", "450px"]], [["1", "150px", "450px"]], true, "th-door"])
 })
 
 for (const [how, pinPx] of [["a mouse", MOUSE_PIN], ["touch", TOUCH_PIN]] as const) {

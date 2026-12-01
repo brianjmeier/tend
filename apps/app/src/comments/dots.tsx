@@ -7,6 +7,7 @@ import type { Size } from "../kit/measure"
 import { FOCUS_RING, iconButtonClass, pressClass } from "../kit/primitives"
 import { Tip } from "../kit/tip"
 import { useCanvasSeat } from "../descriptions/selection"
+import { readKept, writeKept } from "../composer/stash"
 import type { Place } from "../shell/tabs"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { BoxedContext, focusKept, useCommenting } from "./context"
@@ -29,10 +30,8 @@ export type BoardComments = {
 export const BoardCommentsContext = createContext<BoardComments | null>(null)
 
 const readSeen = (stash: Place): ReadonlyMap<string, number> => {
-  const text = stash.read()
-  if (text === null) return new Map()
-  const parsed: unknown = JSON.parse(text)
-  return typeof parsed === "object" && parsed !== null ? new Map(Object.entries(parsed).filter((one): one is [string, number] => typeof one[1] === "number")) : new Map()
+  const kept = readKept(stash)
+  return typeof kept === "object" && kept !== null && !Array.isArray(kept) ? new Map(Object.entries(kept).filter((one): one is [string, number] => typeof one[1] === "number")) : new Map()
 }
 
 const lastHand = (thread: Thread) => thread.replies.at(-1)?.from ?? null
@@ -56,7 +55,7 @@ export const useBoardComments = (stash: Place): { readonly board: BoardComments;
         const fresh = threads.filter((thread) => thread.replies.length !== (seen.get(thread.id) ?? 0))
         if (fresh.length === 0) return
         const next = new Map([...seen, ...fresh.map((thread) => [thread.id as string, thread.replies.length] as const)])
-        stash.write(JSON.stringify(Object.fromEntries(next)))
+        writeKept(stash, Object.fromEntries(next))
         setSeen(next)
       },
     }),
@@ -126,14 +125,19 @@ function DotThread({ dot, bar, title, name, threads, onClose, children }: { read
   const board = useContext(BoardCommentsContext)
   const scroll = useScroll()
   const [own, setOwn] = useState<HTMLDivElement | null>(null)
-  const size = useSizeOf(own, scroll.size)
+  const [held, setHeld] = useState<HTMLDivElement | null>(null)
+  const size = { width: useSizeOf(own, scroll.size).width, height: useSizeOf(held, scroll.size).height }
   const close = (): void => {
     onClose()
     focusKept(dot)
   }
+  const style = seat === null || seat.sheet !== null ? null : seat.besideOf(dot, { left: 0, top: DOT_SEEN_PX }, DOT_SEEN_PX, size, bar)
+  const drawn = seat !== null && (seat.sheet !== null || (style !== null && seat.layer !== null))
   const read = JSON.stringify(threads.map((thread) => [thread.id, thread.replies.length]))
   const saw = board?.saw
-  useEffect(() => saw?.(threads), [read, saw])
+  useEffect(() => {
+    if (drawn) saw?.(threads)
+  }, [read, saw, drawn])
   useEffect(() => {
     if (own !== null && !own.contains(document.activeElement)) focusKept(own)
   }, [own])
@@ -144,13 +148,14 @@ function DotThread({ dot, bar, title, name, threads, onClose, children }: { read
   }, [sheeted])
   if (seat === null) return null
   const panel = (
-    <div ref={setOwn} data-dot-thread="" role="dialog" aria-label={name} tabIndex={-1} className={cx(PANEL, "w-80 max-w-full rounded-card px-2 pb-2 outline-none")} onKeyDown={escaped(close)}>
-      <CloseRow title={title} onClose={close} />
-      <BoxedContext.Provider value={true}>{children}</BoxedContext.Provider>
+    <div ref={setOwn} data-dot-thread="" role="dialog" aria-label={name} tabIndex={-1} className={cx(PANEL, "w-80 max-w-full rounded-card px-2 outline-none")} onKeyDown={escaped(close)}>
+      <div ref={setHeld} data-dot-held="" className="flex flex-none flex-col pb-2">
+        <CloseRow title={title} onClose={close} />
+        <BoxedContext.Provider value={true}>{children}</BoxedContext.Provider>
+      </div>
     </div>
   )
   if (seat.sheet !== null) return createPortal(<div className={cx(SHEET_LOOK, "[&>[data-dot-thread]]:w-full [&>[data-dot-thread]]:rounded-b-none")}>{panel}</div>, seat.sheet)
-  const style = seat.besideOf(dot, { left: 0, top: DOT_SEEN_PX }, DOT_SEEN_PX, size, bar)
   if (style === null || seat.layer === null) return null
   return createPortal(
     <div className="pointer-events-auto absolute flex flex-col" style={style}>

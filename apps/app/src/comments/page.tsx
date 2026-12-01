@@ -285,6 +285,10 @@ export function CommentablePage({
     return () => offer(null)
   }, [offer, body])
   const spotKey = (spot: string): string => `${tendy}\u0000${page}\u0000${spot}`
+  const besideHere = beside === null || [...open.map((each) => each.spot), ...drafts.map((each) => each.spot), ...(composing === null ? [] : [composing.spot])].includes(beside)
+  useEffect(() => {
+    if (!besideHere) setBeside(null)
+  }, [besideHere])
   const pinned = blocks.filter((block) => open.some((each) => each.spot === block.selector) || drafts.some((each) => each.spot === block.selector) || (floats && composing?.spot === block.selector)).map((block) => block.selector)
 
   const backTo = (spot: string): void => focusKept(region.current?.querySelector<HTMLElement>(`[data-comment-target="${spot}"]`) ?? region.current?.closest<HTMLElement>("[data-card]"))
