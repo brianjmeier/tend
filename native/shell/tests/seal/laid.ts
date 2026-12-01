@@ -109,6 +109,7 @@ const RULES = {
   halfBox: "on the phone a box opened with the bubble at half covers neither its pin nor its card's bar",
   tallBar: "a tall thread's box leaves its card's bar clear, and on the phone the bar's row free",
   clear: "at every size a pane with no tab strip gives its arrows no row of their own: a point beside them in their row reaches the page, the page starts at the pane's top, the head's left edge reaches the page, no arrow meets the head and where they float their middle is on the middle of the head's name, and in a window they stand as far from the pane's left as they do leading a strip",
+  selectedRing: "a selected card's ring sits on the card it draws, and its bar stands clear of the ring",
 } as const
 
 type Rule = keyof typeof RULES
@@ -140,7 +141,13 @@ const WILLOW = TendyId.spelled("t-dusk-otter")
 
 const FIXERS: Scene = { name: "Willow's garden, a Fixer's", into: { kind: "garden", tendy: WILLOW }, data: fixture(), bodies: fixtureBodies(), seen: [WILLOW], handled: false }
 
-const POND_NOTES = `# Pond notes\n\n${Array.from({ length: 60 }, (_, n) => `Bed ${n} by the pond wants water before noon, and the reeds along its east bank want cutting back before the frost comes in.`).join("\n\n")}`
+const POND_TABLE = [
+  "| Bed by the pond as the map names it | Water it wants in each week of the dry season | What to do when the reeds along its bank grow over it |",
+  "|---|---|---|",
+  "| the long bed under the willow on the east bank | two cans every morning before noon, more in a heat wave | Cut them back to a hand's height and leave the cuttings to dry |",
+].join("\n")
+
+const POND_NOTES = `# Pond notes\n\n${Array.from({ length: 60 }, (_, n) => `Bed ${n} by the pond wants water before noon, and the reeds along its east bank want cutting back before the frost comes in.`).join("\n\n")}\n\n${POND_TABLE}`
 
 const bodiesWithTallNotes = (): readonly FixtureBody[] => fixtureBodies().map((one) => (one.tendy === MOSS ? { ...one, body: { kind: "markdown", markdown: POND_NOTES } } : one))
 
@@ -534,6 +541,21 @@ const coveredWords = (holder: HTMLElement, where: string): readonly Finding[] =>
   ]
 }
 
+const ringFound = (holder: HTMLElement, card: HTMLElement, where: string): readonly Finding[] => {
+  const marked = boxOf(card)
+  const style = getComputedStyle(card)
+  const scale = card.offsetWidth === 0 ? 1 : (marked.right - marked.left) / card.offsetWidth
+  const out = (Number.parseFloat(style.outlineOffset) + Number.parseFloat(style.outlineWidth)) * scale
+  const ring = { left: marked.left - out, top: marked.top - out, right: marked.right + out, bottom: marked.bottom + out }
+  const sticking = [...card.querySelectorAll<HTMLElement>("[data-drawing-card]")].filter((one) => !within(boxOf(one), marked))
+  const bar = holder.querySelector<HTMLElement>("[data-card-bar] [role=toolbar]")
+  const onRing = bar !== null && crossing(boxOf(bar), ring)
+  return [
+    ...sticking.map((one) => ({ rule: "selectedRing" as const, said: `${where}: the ring marks ${said(marked)} but the card it draws lies at ${said(boxOf(one))}` })),
+    ...(onRing ? [{ rule: "selectedRing" as const, said: `${where}: the bar at ${said(boxOf(bar!))} lies on the ring at ${said(ring)}` }] : []),
+  ]
+}
+
 const panned = async (holder: HTMLElement, down: number): Promise<void> => {
   holder.querySelector<HTMLElement>("[data-conversation]")?.dispatchEvent(new WheelEvent("wheel", { deltaY: down, bubbles: true, cancelable: true }))
   await settledOn(holder)
@@ -586,7 +608,7 @@ const handledFound = async (holder: HTMLElement, where: string): Promise<Handled
     await settledOn(holder)
     const drawn = holder.querySelector("[data-card-bar]") !== null
     if (!drawn) found.push({ rule: "bar", said: `${where}: selecting ${one.dataset.card} drew no bar` })
-    found.push(...coveredWords(holder, `${where}, ${one.dataset.card} selected`))
+    found.push(...coveredWords(holder, `${where}, ${one.dataset.card} selected`), ...ringFound(holder, one, `${where}, ${one.dataset.card} selected`))
     bars += drawn ? 1 : 0
   }
   const stacked = cardsIn(holder).filter((one) => cardsIn(holder).some((other) => other.key !== one.key && one.box.top - other.box.bottom >= 0 && one.box.top - other.box.bottom < CUT_PX))
@@ -1217,7 +1239,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
   const rows = seen.reduce((count, one) => count + one.rows, 0)
   const fixers = seen.reduce((count, one) => count + one.fixers, 0)
   const seens = seen.reduce((count, one) => count + one.seens, 0)
-  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens, still: spots, spotBox: spots, pins: phones, asking: phones, fixer: fixers, tapped: phones, headBar: headBars, row: rows, seen: seens, ring: rings, boxBar: spots, askingOver: phones, wholeStill: spots, shows: shown, showsWhole: shownWhole, askingOff: phones, halfBox: phones, tallBar: spots, clear: clears }
+  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens, still: spots, spotBox: spots, pins: phones, asking: phones, fixer: fixers, tapped: phones, headBar: headBars, row: rows, seen: seens, ring: rings, boxBar: spots, askingOver: phones, wholeStill: spots, shows: shown, showsWhole: shownWhole, askingOff: phones, halfBox: phones, tallBar: spots, clear: clears, selectedRing: bars }
   const never: readonly Finding[] = (Object.keys(RULES) as Rule[]).filter((rule) => measuredBy[rule] === 0).map((rule) => ({ rule, said: "nothing was there to measure at any size, so the rule was never tried" }))
   const all = [...found, ...never, ...unsized.map((one) => ({ rule: "inside" as const, said: one }))]
   const drawnIn = `${seen.length} drawings of the page in ${SIZES.map((one) => one.name).join(", ")}, ${FACES.join(" and ")}`
@@ -1252,6 +1274,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     halfBox: `${phones} phone drawings measured a box opened with the bubble at half clear of its pin and its card's bar`,
     tallBar: `the tall thread's box measured clear of its card's bar, and on the phone of the bar's row, at ${SIZES.length} sizes`,
     clear: `${clears} panes with no tab strip measured with nothing but the arrows over their page, the page at the pane's top, the head clear of every arrow, the arrows on the line of the head's name and as far left as where they lead a strip`,
+    selectedRing: `${bars} times a selected card was measured with the card it draws inside its ring and its bar clear of the ring`,
   }
   return (Object.keys(RULES) as Rule[]).map((rule) => ({ rule: RULES[rule], seen: seenBy[rule], found: all.filter((one) => one.rule === rule).map((one) => one.said) }))
 }
