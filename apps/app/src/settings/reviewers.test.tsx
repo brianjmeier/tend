@@ -61,3 +61,11 @@ test("with no reviewer, one plain line says no Tendy is reviewed now", () => {
   const { view } = drawn({ ...data, tendies: data.tendies.filter((one) => one.helping === null) })
   expect([view.queryAllByRole("listitem").length, view.container.textContent]).toEqual([0, "No Tendy is reviewed now."])
 })
+
+test("on a narrow row a fact never breaks inside itself: where it runs, the program, the model and when it last judged each stand whole, and only the gaps between them break", async () => {
+  const { view } = drawn(oneReviewer(fixture()))
+  const row = view.getByRole("listitem")
+  await waitFor(() => expect(row.textContent).toContain("opus-mid"))
+  const facts = [...row.querySelectorAll("[data-fact]")]
+  expect([facts.map((fact) => fact.textContent), facts.every((fact) => fact.classList.contains("whitespace-nowrap"))]).toEqual([["On the machine you sit at", "Claude Code", "opus-mid", expect.stringMatching(/^Last judged /)], true])
+})
