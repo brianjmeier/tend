@@ -77,6 +77,7 @@ import { Banner } from "../kit/banner"
 import { MachineAwayBanner, retryOf, useMachineAway } from "../reach/away"
 import { machineSignInCalls } from "../reach/sign-in"
 import { AskCard } from "../asks/ask-card"
+import { clearAllWord, useClearAll } from "../asks/clear-all"
 
 export type Held = { readonly draft: string; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null; readonly goingBack: GoingBack | null; readonly notes: readonly DiffNote[] }
 
@@ -313,6 +314,8 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   }
 
   const asks = tendyAsks(data, tendy.id, now)
+  const allAsks = asks[0]?.clearAll ?? null
+  const clearingAll = useClearAll(allAsks, onAct)
   const boxAnswer = boxAnswerOf(data, tendy.id)
 
   const typedFor = useRef<BoxAnswer | null>(null)
@@ -775,19 +778,31 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
             {asks.length > 0 && asked === "left to the garden" && drawsTranscript !== "hidden" ? (
               <div data-conversation-ask-links="" className="flex min-w-0 flex-col gap-1.5 pt-2">
                 {asks.map((ask) => (
-                  <button
-                    key={ask.key}
-                    type="button"
-                    data-ask-link={ask.key}
-                    className={cx("flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-press border-0 bg-waits-wash px-2.5 py-1.5 text-left touch:min-h-11 touch:items-center text-ui font-medium text-waits-text hover:bg-hover", FOCUS_RING)}
-                    onClick={() => goToAsk(ask)}
-                  >
-                    <span className="mt-[2px] flex-none">
-                      <Icon name="arrow_ur" size={14} />
-                    </span>
-                    <span className="min-w-0 [overflow-wrap:anywhere]">{ask.title}</span>
-                  </button>
+                  <div key={ask.key} className="flex min-w-0 items-start gap-1.5">
+                    <button
+                      type="button"
+                      data-ask-link={ask.key}
+                      className={cx("flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-press border-0 bg-waits-wash px-2.5 py-1.5 text-left touch:min-h-11 touch:items-center text-ui font-medium text-waits-text hover:bg-hover", FOCUS_RING)}
+                      onClick={() => goToAsk(ask)}
+                    >
+                      <span className="mt-[2px] flex-none">
+                        <Icon name="arrow_ur" size={14} />
+                      </span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{ask.title}</span>
+                    </button>
+                    <Press kind="quiet" icon="x" onClick={() => void onAct(ask.clear)}>
+                      Clear
+                    </Press>
+                  </div>
                 ))}
+                {allAsks === null ? null : (
+                  <div className="flex justify-end">
+                    <Press kind="quiet" icon="close_all" onClick={clearingAll.ask}>
+                      {clearAllWord(allAsks)}
+                    </Press>
+                  </div>
+                )}
+                {clearingAll.confirm}
               </div>
             ) : null}
             {asks.length > 0 && asked === "shown" ? (

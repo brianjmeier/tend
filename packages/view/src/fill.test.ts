@@ -81,7 +81,7 @@ describe("the board filled for Home", () => {
     ])
   })
 
-  test("lists every Tendy's asks, keyed by ask, with lettered options, and none of the names or calls of Tendies further in; a Tendy's own one-question ask sends on a pick and cannot be dismissed", () => {
+  test("lists every Tendy's asks, keyed by ask, with lettered options, and none of the names or calls of Tendies further in; a Tendy's own one-question ask sends on a pick and can be cleared", () => {
     expect(viewOf(home, "asks", "asks")).toEqual({
       asks: [
         {
@@ -109,7 +109,8 @@ describe("the board filled for Home", () => {
             },
           ],
           sendsOnPick: true,
-          dismiss: null,
+          clear: { kind: "dismiss", ask: AskId.spelled("ask-cap") },
+          clearAll: null,
           open: { kind: "open", subject: opened(TIDAL_WREN) },
           argument: null,
           waitsFor: null,

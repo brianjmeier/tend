@@ -1,5 +1,5 @@
-import { shownRegions, type AnsweredAsk, type Ask, type AskReply, type KeptReply, type Question, type TendyId } from "../../protocol/src/index"
-import { HOME_NAME, homeOf, roleWordsIn, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type Data, type ShownPage, type Tendy } from "./index"
+import { shownRegions, type AnsweredAsk, type Ask, type AskClosed, type AskReply, type KeptReply, type Question, type TendyId } from "../../protocol/src/index"
+import { HOME_NAME, homeOf, roleWordsIn, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type ClearAll, type Data, type ShownPage, type Tendy } from "./index"
 import { partsIn } from "../../kit/src/presses"
 import { ageOf, whenWords } from "./age"
 import { isAboutKept, isWaiting } from "./waiting"
@@ -85,6 +85,13 @@ const shownPageOf = (data: Data, tendy: Tendy, ask: Ask): ShownPage | null => {
   return { show: { kind: "show", tendy: tendy.id, region }, title: shown.title, page: { tendy: drawn.view.tendy, page: drawn.view.page } }
 }
 
+const clearing = (ask: Ask): Act => ({ kind: "dismiss", ask: ask.id })
+
+const clearAllOf = (data: Data, ask: Ask): ClearAll | null => {
+  const together = data.asks.filter((one) => one.from === ask.from)
+  return together.length < 2 || together[0]?.id !== ask.id ? null : { count: together.length, acts: together.map(clearing) }
+}
+
 export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskView => ({
   key: ask.id,
   ask: ask.id,
@@ -99,7 +106,8 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskV
   why: whyOf(ask),
   questions: ask.questions.map((question, index) => questionView(ask, question, index)),
   sendsOnPick: sendsOnPick(ask),
-  dismiss: ask.askedBy === "program" ? { kind: "dismiss", ask: ask.id } : null,
+  clear: clearing(ask),
+  clearAll: clearAllOf(data, ask),
   open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
   argument: shownPageOf(data, tendy, ask),
   waitsFor: waitsFor(data, ask),
@@ -149,7 +157,14 @@ export type AnsweredOptionView = { readonly key: string; readonly label: string;
 
 export type AnsweredQuestionView = { readonly key: string; readonly words: string; readonly options: readonly AnsweredOptionView[]; readonly reply: string | null }
 
-export type AnsweredView = { readonly key: string; readonly who: AskWho; readonly title: string; readonly why: string | null; readonly answer: string; readonly at: string; readonly questions: readonly AnsweredQuestionView[] }
+export type AnsweredView = { readonly key: string; readonly who: AskWho; readonly title: string; readonly why: string | null; readonly said: string; readonly at: string; readonly questions: readonly AnsweredQuestionView[] }
+
+const CLEARED: Readonly<Record<Exclude<AskClosed, "answered">, string>> = { cleared: "Cleared by you", wrote: "Cleared when you wrote again", ran: "Cleared: the call ran" }
+
+const saidOf = (answered: AnsweredAsk): string =>
+  answered.closed === "answered" ? `You answered: ${answered.replies.map(keptWords).filter((words) => words !== "").join("; ")}` : CLEARED[answered.closed]
+
+const atOf = (answered: AnsweredAsk, now: number): string => (answered.closed === "answered" ? `answered ${whenWords(answered.at, now)}` : whenWords(answered.at, now))
 
 const keptWords = (reply: KeptReply): string => {
   if (reply.kind === "picked") return reply.labels.join(", ")
@@ -168,8 +183,8 @@ const answeredViewOf = (data: Data, tendy: Tendy, answered: AnsweredAsk, now: nu
   who: askWhoOf(data, tendy),
   title: titleOf(answered.ask),
   why: whyOf(answered.ask),
-  answer: answered.replies.map(keptWords).filter((words) => words !== "").join("; "),
-  at: `answered ${whenWords(answered.at, now)}`,
+  said: saidOf(answered),
+  at: atOf(answered, now),
   questions: answered.ask.questions.map((question, index) => answeredQuestionOf(answered.ask, question, index, answered.replies[index])),
 })
 

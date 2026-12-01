@@ -71,7 +71,8 @@ describe("a program's question, seen as an ask", () => {
         { key: "ask-group-1", words: "Your npm token?", options: [], several: false, ownWords: "masked" },
       ],
       sendsOnPick: false,
-      dismiss: { kind: "dismiss", ask: AskId.spelled("ask-group") },
+      clear: { kind: "dismiss", ask: AskId.spelled("ask-group") },
+      clearAll: null,
       open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
       argument: null,
       waitsFor: null,
@@ -81,7 +82,7 @@ describe("a program's question, seen as an ask", () => {
 
   test("an ask with nothing to pick is headed by what the program told, and is only a dismissal", () => {
     const [view] = viewsOf(holding([NOTHING]), WREN)
-    expect([view?.title, view?.why, view?.questions, view?.sendsOnPick, view?.dismiss]).toEqual([NOTHING.context, null, [], false, { kind: "dismiss", ask: NOTHING.id }])
+    expect([view?.title, view?.why, view?.questions, view?.sendsOnPick, view?.clear]).toEqual([NOTHING.context, null, [], false, { kind: "dismiss", ask: NOTHING.id }])
   })
 
   test("a dismissal waiting for a link holds the card as an answer does", () => {

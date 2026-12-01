@@ -969,7 +969,7 @@ describe("the garden shell on the daemon's data", () => {
     expect(askIn(ask.id)).toBeNull()
   })
 
-  test("a program's ask is dismissed through asks.dismiss, and a dismissal that waits for a link holds the card as an answer does", async () => {
+  test("a program's ask is cleared through asks.dismiss, and a clearing that waits for a link holds the card as an answer does", async () => {
     const ask = { ...fixture().asks[0]!, askedBy: "program" as const }
     const { client } = narrowIn(WREN, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "asks.dismiss": () => waiting("call-d", "devbox") } })
     act(() => client.show({ ...fixture(), asks: [ask, ...fixture().asks.slice(1)] }))
@@ -977,7 +977,7 @@ describe("the garden shell on the daemon's data", () => {
     await talkedTo(WREN)
     await waitFor(() => card())
     await act(async () => {
-      fireEvent.click(within(card()).getByRole("button", { name: "Dismiss" }))
+      fireEvent.click(within(card()).getByRole("button", { name: "Clear" }))
       await frame()
     })
     expect([callsTo(client, "asks.dismiss"), strip()]).toEqual([[{ ask: ask.id }], null])
@@ -989,7 +989,7 @@ describe("the garden shell on the daemon's data", () => {
       }),
     )
     expect(within(card()).getByRole("status").textContent).toBe("Your answer waits for the link to devbox.")
-    expect((within(card()).getByRole("button", { name: "Dismiss" }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(card()).getByRole("button", { name: "Clear" }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   test("a refused answer shows in the strip and leaves the card free to press again", async () => {

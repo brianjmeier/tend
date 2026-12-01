@@ -207,12 +207,15 @@ export type AskView = {
   readonly why: string | null
   readonly questions: readonly AskQuestionView[]
   readonly sendsOnPick: boolean
-  readonly dismiss: Act | null
+  readonly clear: Act
+  readonly clearAll: ClearAll | null
   readonly open: Act
   readonly argument: ShownPage | null
   readonly waitsFor: string | null
   readonly wentAheadOn: string | null
 }
+
+export type ClearAll = { readonly count: number; readonly acts: readonly Act[] }
 
 export type BoxAnswer = { readonly ask: AskId; readonly version: number; readonly placeholder: string }
 

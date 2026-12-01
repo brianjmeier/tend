@@ -85,12 +85,11 @@ test("while the ask waits for its link nothing is sent, and when the wait ends a
   expect([result.current.held, result.current.pressed, result.current.sent]).toEqual([false, null, null])
 })
 
-test("a dismissal is offered only when the ask can be dismissed, and goes out once", () => {
+test("clearing an ask goes out once", () => {
   const held = acting()
-  expect(answered(capView(), held.act).result.current.dismiss).toBeNull()
-  const { result } = answered({ ...capView(), dismiss: { kind: "dismiss", ask: CAP } }, held.act)
-  act(() => result.current.dismiss!())
-  act(() => result.current.dismiss!())
+  const { result } = answered(capView(), held.act)
+  act(() => result.current.clear())
+  act(() => result.current.clear())
   expect(held.acts).toEqual([{ kind: "dismiss", ask: CAP }])
 })
 

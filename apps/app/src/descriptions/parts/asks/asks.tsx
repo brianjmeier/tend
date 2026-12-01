@@ -3,7 +3,8 @@ import { useState } from "react"
 import { Asks } from "../../../../../../packages/kit/src/parts/asks/asks"
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { askerWords, tendyAsks } from "../../../../../../packages/view/src/asks"
-import type { AskView, Data } from "../../../../../../packages/view/src/index"
+import type { Act, AskView, Data } from "../../../../../../packages/view/src/index"
+import { clearAllWord, useClearAll } from "../../../asks/clear-all"
 import { helpersOf, neededOfAsk, Reading, tendyIn, type Live } from "../../live"
 import { Decided } from "../decision/decision"
 import { drawn } from "../drawing"
@@ -28,7 +29,8 @@ const waitingIn = (live: Live, reach: Reach): Waiting | null => {
   return { own: asksOf(own), inside: reach === "inside" ? asksOf(insideOf(live.data, tendy.id, new Set(own))) : [] }
 }
 
-function Closed({ ask, own, onOpen }: { readonly ask: AskView; readonly own: boolean; readonly onOpen: () => void }) {
+function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly own: boolean; readonly onOpen: () => void; readonly onAct: (act: Act) => Promise<void> | void }) {
+  const clearing = useClearAll(ask.clearAll, onAct)
   return (
     <div data-asks-line={ask.title} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-card border border-line bg-card px-3 py-2.5">
       <AlertMark size={15} />
@@ -36,7 +38,10 @@ function Closed({ ask, own, onOpen }: { readonly ask: AskView; readonly own: boo
         <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">{ask.title}</span>
         {own ? null : <span className="text-meta text-muted">{askerWords(ask.who.name)}</span>}
       </span>
+      <PressButton look="plain" glyph="x" word="Clear" onPress={() => void onAct(ask.clear)} />
+      {ask.clearAll === null ? null : <PressButton look="plain" glyph="close_all" word={clearAllWord(ask.clearAll)} onPress={clearing.ask} />}
       <PressButton look="plain" glyph="chevron_d" word="Open" onPress={onOpen} />
+      {clearing.confirm}
     </div>
   )
 }
@@ -49,7 +54,7 @@ function Waits({ waiting, live }: { readonly waiting: Waiting; readonly live: Li
     <section data-asks="" className="flex min-w-0 flex-col gap-3">
       {waiting.own.map((ask, at) => (
         <Card key={ask.key} tendy={TendyId.spelled(ask.who.id)} about={{ kind: "ask", ask: ask.ask }} name={ask.title} proposals={[]} as="div" look="flex min-w-0 flex-col rounded-card" marks={{}}>
-          {isOpen(ask, at) ? <Decided ask={ask.ask} /> : <Closed ask={ask} own={ask.who.id === live.here} onOpen={() => setOpened(new Set([...opened, ask.key]))} />}
+          {isOpen(ask, at) ? <Decided ask={ask.ask} /> : <Closed ask={ask} own={ask.who.id === live.here} onOpen={() => setOpened(new Set([...opened, ask.key]))} onAct={live.act} />}
         </Card>
       ))}
       {waiting.inside.length === 0 ? null : (

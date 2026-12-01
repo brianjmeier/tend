@@ -24,7 +24,7 @@ export type Answering = {
   readonly pick: (at: number, label: string) => void
   readonly write: (at: number, words: string) => void
   readonly send: () => void
-  readonly dismiss: (() => void) | null
+  readonly clear: () => void
 }
 
 export const useAnswering = (ask: AskView, act: Acts): Answering => {
@@ -68,7 +68,6 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
     acting(key, { kind: "answer", ask: ask.ask, version: ask.version, replies: picked }, () => setSent(picked))
   }
   const write = (at: number, words: string) => setChosen((was) => was.map((one, index) => (index === at ? { ...one, words } : one)))
-  const dismissing = ask.dismiss
-  const dismiss = dismissing === null ? null : () => acting("dismiss", dismissing, () => {})
-  return { chosen, pressed, held, replies, sent, choose, pick, write, send, dismiss }
+  const clear = () => acting("clear", ask.clear, () => {})
+  return { chosen, pressed, held, replies, sent, choose, pick, write, send, clear }
 }

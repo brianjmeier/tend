@@ -32,7 +32,7 @@ describe("Region of a garden's Needs you", () => {
     const cap = within(card(view.container, CAP))
     expect(heading(view.container)).toBe("Needs you11 went ahead")
     expect([cap.getByText("Linden"), cap.getByText("Fixer"), cap.getByText("Moss"), cap.getByText("41m"), cap.getByText("Cap per endpoint, or per plan?")].every(Boolean)).toBe(true)
-    expect(cap.getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Per endpoint", "B · Per plan", "Open"])
+    expect(cap.getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Per endpoint", "B · Per plan", "Clear", "Open"])
     expect(view.container.querySelectorAll("[data-ask]").length).toBe(2)
   })
 

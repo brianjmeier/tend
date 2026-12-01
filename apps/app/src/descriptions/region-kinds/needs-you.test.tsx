@@ -36,7 +36,8 @@ const CAP_ASK: AskView = {
   why: null,
   questions: [{ key: "cap-0", words: "Cap per endpoint, or per plan?", options: lettered(["Per endpoint", "Per plan"]), several: false, ownWords: "none" }],
   sendsOnPick: true,
-  dismiss: null,
+  clear: { kind: "dismiss", ask: CAP },
+  clearAll: null,
   open: opened(TIDAL_WREN),
   argument: null,
   waitsFor: null,
@@ -60,7 +61,8 @@ const SPLIT_ASK: AskView = {
     { key: "split-1", words: "Who reviews it?", options: lettered(["Fern", "Moss"]), several: false, ownWords: "none" },
   ],
   sendsOnPick: false,
-  dismiss: null,
+  clear: { kind: "dismiss", ask: SPLIT },
+  clearAll: null,
   open: opened(CALM_MOTH),
   argument: null,
   waitsFor: null,
@@ -110,7 +112,7 @@ describe("Needs you", () => {
     expect(cap.getByText("Moss")).toBeDefined()
     expect(cap.getByText("41 min")).toBeDefined()
     expect(cap.getByText("Cap per endpoint, or per plan?")).toBeDefined()
-    expect(cap.getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Per endpoint", "B · Per plan", "Open"])
+    expect(cap.getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Per endpoint", "B · Per plan", "Clear", "Open"])
     expect(region().querySelectorAll("[data-ask]").length).toBe(2)
     expect(card(SPLIT)).not.toBeNull()
   })
@@ -159,7 +161,7 @@ describe("Needs you", () => {
     const { acts } = drawn({ asks: [SPLIT_ASK], troubles: [], names: [], deletions: [], waiting: [] })
     const split = within(card(SPLIT))
     expect([split.getAllByText("Which slice goes first?").length, split.getByText("Who reviews it?")]).toEqual([2, expect.anything()])
-    expect(split.getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Schema", "B · Pages", "A · Fern", "B · Moss", "Send answer", "Open"])
+    expect(split.getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Schema", "B · Pages", "A · Fern", "B · Moss", "Send answer", "Clear", "Open"])
     const send = split.getByRole("button", { name: "Send answer" }) as HTMLButtonElement
     await act(async () => {
       fireEvent.click(split.getByRole("button", { name: "B · Pages" }))

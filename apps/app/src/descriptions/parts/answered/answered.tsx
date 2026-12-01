@@ -80,7 +80,7 @@ function Line({ view, own }: { readonly view: AnsweredView; readonly own: boolea
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="flex min-w-0 flex-1 basis-[16rem] flex-col gap-0.5">
           <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">{view.title}</span>
-          {open ? null : <span className="text-ui text-ink [overflow-wrap:anywhere]">You answered: {view.answer}</span>}
+          {open ? null : <span className="text-ui text-ink [overflow-wrap:anywhere]">{view.said}</span>}
           <span className="text-meta text-muted">{own ? view.at : `${view.who.name} asked · ${view.at}`}</span>
         </span>
         <PressButton look="plain" glyph={open ? "chevron_u" : "chevron_d"} word={open ? HIDE : SHOW} onPress={() => setOpen(!open)} />
