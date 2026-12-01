@@ -875,7 +875,7 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     expect([await stepAfter(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), READIED), await stepAfter(shownAs(1), shownAs(1)), await stepAfter(missingPull, missingPull), await stepAfter(shownAs(1, DRAFT, { state: "CLOSED" }), shownAs(1, DRAFT, { state: "CLOSED" }))]).toEqual(["pull request ready", "pull request ready", "pull request gone", "pull request gone"])
   })
 
-  test("a record kept before ready and gone were told apart is still read: its pull request reads ready, and it is not read again", async () => {
+  test("a record kept before ready and gone were told apart is still read: its pull request reads ready, and nothing more is sent to GitHub", async () => {
     const ageing = (head: TendyId): Toolkit =>
       ({
         ...reviewLoop,
@@ -893,15 +893,13 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
           },
         },
       }) as Toolkit
-    const { g, head, lead, built, reads, look } = await readyGarden(APPROVED_WORK, LINK, RESULT)
+    const { g, head, lead, built, readied, look } = await readyGarden(APPROVED_WORK, LINK, RESULT)
     await look(shownAs(1), shownAs(1))
     g.swap({ kind: "toolkit", toolkit: ageing(head) })
     g.swap({ kind: "role", role: defineRole({ id: "lead", tools: ["pr.startReviewer", "review-loop.age"], listens: [], skills: [], settings: [], secrets: [], board: "review-loop.head", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) })
     expect((await lead.call("review-loop.age", { builder: built })).kind).toBe("done")
-    const before = reads()
-    await g.advance(READY_LOOK_MS)
-    await g.acted()
+    await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), READIED)
     await g.advance(LOOK_MS)
-    expect([stepOf(flowOf(g, head), built), reads() - before]).toEqual(["pull request ready", 0])
+    expect([stepOf(flowOf(g, head), built), readied()]).toEqual(["pull request ready", []])
   })
 })
