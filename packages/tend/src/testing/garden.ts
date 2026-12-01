@@ -1334,6 +1334,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const labels = ownLabels(ask)
     if (!labels.includes(label)) return refused("invalid", `${ask} offers ${labels.join(", ")}, not ${label}`)
     openAsks.delete(ask)
+    const raised = kept.asks.find((one) => one.id === ask)
+    if (raised !== undefined) words.say(raised.from, { line: label, answered: null, at: at(), how: { kind: "answered", ask, question: raised.questions[0]!.question } })
     return done("answered", ask)
   }
 
