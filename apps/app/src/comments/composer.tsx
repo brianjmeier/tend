@@ -1,12 +1,13 @@
-import { useState, type KeyboardEvent } from "react"
+import { useContext, useState, type KeyboardEvent } from "react"
 
 import { commentPlace, type CommentAbout, type TendyId } from "../../../../packages/protocol/src/index"
 import { Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
-import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
+import { FOCUS_RING, iconButtonClass, Press, pressClass } from "../kit/primitives"
 import { heldIn, sendsAbout, type Draft } from "./book"
 import { focusKept, useCommenting, useFramed } from "./context"
 import { useNamedCard } from "./naming"
+import { NumberChip, NumbersContext } from "./panel"
 
 const counted = (count: number, one: string): string => (count === 1 ? `1 ${one}` : `${count} ${one}s`)
 
@@ -23,6 +24,8 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
   readonly onClose: () => void
 }) {
   const { drafting } = useCommenting()
+  const numbers = useContext(NumbersContext)
+  const number = unsent.number ?? (editing === null ? numbers.size + 1 : (numbers.get(editing.id) ?? numbers.size + 1))
   const frame = useFramed("rounded-card border border-line-strong bg-card px-3 py-2")
   const [words, setWords] = useState(editing === null ? (drafting.book.unsent.get(unsent.key)?.words ?? "") : editing.body)
   const keep = (typed: string): void => {
@@ -40,10 +43,17 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
   }
   return (
     <div data-composer={spot} className={`flex flex-col gap-2 ${frame}`}>
-      <p className="m-0 text-meta text-muted">{heading}</p>
+      <div data-composer-head="" className="flex items-start gap-2">
+        <NumberChip number={number} state="draft" />
+        <p className="m-0 min-w-0 flex-1 text-meta text-muted [overflow-wrap:anywhere]">{heading}</p>
+        <button type="button" aria-label="Close" className={iconButtonClass(false, "size-6")} onClick={close}>
+          <Icon name="x" size={14} />
+        </button>
+      </div>
       <textarea
         ref={focusKept}
         aria-label="Comment"
+        placeholder="Leave a comment…"
         rows={2}
         value={words}
         className={`w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink ${FOCUS_RING}`}
@@ -61,13 +71,26 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
           close()
         }}
       />
-      <div className="flex flex-wrap items-center gap-1">
-        <Press kind="primary" icon="check" onClick={commit}>
-          {editing === null ? "Add comment" : "Keep wording"}
-        </Press>
-        <Press kind="ghost" icon="x" onClick={close}>
-          Close
-        </Press>
+      <div data-composer-foot="" className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-meta text-muted">Draft · not sent</span>
+        <span className="ml-auto flex items-center gap-1">
+          {editing === null ? null : (
+            <button
+                type="button"
+                aria-label="Delete draft"
+                className={iconButtonClass(false, "size-6")}
+                onClick={() => {
+                  drafting.remove(editing.id)
+                  onClose()
+                }}
+              >
+                <Icon name="trash" size={14} />
+              </button>
+          )}
+          <Press kind="primary" icon={editing === null ? "plus" : "check"} onClick={commit}>
+            {editing === null ? "Add comment" : "Save"}
+          </Press>
+        </span>
       </div>
     </div>
   )
