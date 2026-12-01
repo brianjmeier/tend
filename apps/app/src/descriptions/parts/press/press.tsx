@@ -26,7 +26,7 @@ const LOOKS: Readonly<Record<PressLook, string>> = {
 
 const pressLook = (look: PressLook): string => cx(PRESS_SHAPE, LOOKS[look])
 
-type Native = Pick<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label" | "aria-describedby" | "aria-busy" | "aria-current" | "disabled" | "autoFocus" | "onBlur" | "onKeyDown" | "children">
+type Native = Pick<ButtonHTMLAttributes<HTMLButtonElement>, "title" | "aria-label" | "aria-describedby" | "aria-busy" | "aria-current" | "disabled" | "autoFocus" | "onBlur" | "onKeyDown" | "children">
 
 export function Sentence({ told, children }: { readonly told: Told; readonly children: (describedBy: string) => ReactElement }) {
   const id = useId()
@@ -61,7 +61,7 @@ export function PressButton(given: { readonly look: PressLook; readonly glyph: I
   const { look, glyph, children } = given
   const { word, type, onClick, told } = resolved(given)
   const button = (described: string | undefined) => (
-    <button type={type} className={pressLook(look)} onClick={onClick} aria-label={given["aria-label"]} aria-describedby={describedBy(given["aria-describedby"], described)} aria-busy={given["aria-busy"]} aria-current={given["aria-current"]} disabled={given.disabled} autoFocus={given.autoFocus} onBlur={given.onBlur} onKeyDown={given.onKeyDown}>
+    <button type={type} className={pressLook(look)} onClick={onClick} title={given.title} aria-label={given["aria-label"]} aria-describedby={describedBy(given["aria-describedby"], described)} aria-busy={given["aria-busy"]} aria-current={given["aria-current"]} disabled={given.disabled} autoFocus={given.autoFocus} onBlur={given.onBlur} onKeyDown={given.onKeyDown}>
       <span className="flex flex-none">{glyph === "busy" ? <Loader /> : <Icon name={glyph} size={14} />}</span>
       <span className="min-w-0 [overflow-wrap:anywhere]">{word}</span>
       {children}

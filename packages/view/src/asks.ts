@@ -110,7 +110,16 @@ const clearAllOf = (data: Data, tendy: Tendy, ask: Ask): ClearAll | null => {
   return { press: `Clear the ${what}`, named: `Clear ${tendy.name}'s ${what}`, title: `Clear these ${what}?`, body: AFTER[kind](tendy.name), acts: together.map(clearing) }
 }
 
-const clearOne = (ask: Ask): ClearOne => ({ act: clearing(ask), says: "Clear", asks: null })
+const CLEARED_ALONE: { readonly [K in RaisedInName]: (name: string) => string } = {
+  safety: (name) => `Clear without answering: the call stays refused and ${name} is not told`,
+  reminder: (name) => `Clear without answering: ${name} is not told`,
+}
+
+const clearOne = (tendy: Tendy, ask: Ask): ClearOne => {
+  const kind = raisedInName(ask)
+  if (kind !== null) return { act: clearing(ask), says: CLEARED_ALONE[kind](tendy.name), asks: null }
+  return { act: clearing(ask), says: `Clear without answering: ${tendy.name} is told you cleared it`, asks: { title: `Clear ${tendy.name}'s question?`, body: `It closes without an answer, and ${tendy.name} is told you cleared it.` } }
+}
 
 export const clearAllsOf = (asks: readonly AskView[]): readonly ClearAll[] => asks.flatMap((ask) => (ask.clearAll === null ? [] : [ask.clearAll]))
 
@@ -128,8 +137,8 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskV
   why: whyOf(ask),
   questions: ask.questions.map((question, index) => questionView(ask, question, index)),
   sendsOnPick: sendsOnPick(ask),
-  raisedBy: "itself",
-  clear: clearOne(ask),
+  raisedBy: raisedInName(ask) === null ? "itself" : "tend",
+  clear: clearOne(tendy, ask),
   clearAll: clearAllOf(data, tendy, ask),
   open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
   argument: shownPageOf(data, tendy, ask),

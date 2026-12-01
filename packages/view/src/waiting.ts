@@ -16,7 +16,7 @@ const WORDS: { readonly [N in KeptName]: (named: Named) => string } = {
   "tendies.pin": ({ to }) => `Pin ${to} to an Accounts map`,
   "tendies.unpin": ({ to }) => `Unpin ${to}`,
   "asks.answer": ({ to }) => `An answer to ${to}'s ask`,
-  "asks.dismiss": ({ to }) => `Clear ${to}'s ask`,
+  "asks.dismiss": ({ to }) => `Clearing ${to}'s ask`,
   "comments.send": ({ to }) => `Comments to ${to}`,
   "comments.reply": ({ to }) => `A reply on a comment to ${to}`,
   "comments.resolve": ({ to }) => `Resolve or reopen a comment to ${to}`,

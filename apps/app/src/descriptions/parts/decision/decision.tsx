@@ -5,7 +5,7 @@ import { askPage, type AskReply } from "../../../../../../packages/protocol/src/
 import { NOTHING_CHOSEN, type Chosen } from "../../../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../../../packages/view/src/index"
 import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "../../../asks/answering"
-import { useClearAll } from "../../../asks/clear-all"
+import { useClearAll, useClearOne } from "../../../asks/clear-all"
 import { AskStanding } from "../../../asks/standing"
 import { useShowWords } from "../../../asks/shown-page"
 import { Sprite } from "../../../face/sprite"
@@ -147,6 +147,7 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
   const telling = (act: Act) => Promise.resolve(live.act(act)).then(() => (act.kind === "answer" ? onAnswered(answeredOf(view, act.replies)) : undefined))
   const { chosen, pressed, held, replies, sent, pick, write, send, clear } = useAnswering(view, telling)
   const clearing = useClearAll(view.clearAll, "press", telling)
+  const clearingOne = useClearOne(view.clear, clear)
   const sending = pressed === "send"
   const argument = view.argument
   if (sent !== null && !held) return <Done answered={answeredOf(view, sent)} gone={false} />
@@ -209,9 +210,10 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
         {view.waitsFor === null ? null : <p className="m-0 text-meta text-muted">Your answer waits for the link to {view.waitsFor}.</p>}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {answerable(view) ? <PressButton look="primary" glyph={sending ? "busy" : "check"} word={replies === null ? unreadyOf(view) : WORDS.send} aria-busy={sending || undefined} disabled={replies === null || sending || held} onPress={send} /> : null}
-          <PressButton look="plain" glyph="x" word="Clear" disabled={sending || held || pressed !== null} onPress={clear} />
+          <PressButton look="plain" glyph="x" word="Clear" title={view.clear.says} aria-label={view.clear.says} disabled={sending || held || pressed !== null} onPress={clearingOne.press} />
           {view.clearAll === null ? null : <PressButton look="plain" glyph="close_all" word={view.clearAll.press} disabled={sending || held || pressed !== null} onPress={clearing.ask} />}
           {clearing.confirm}
+          {clearingOne.confirm}
           {argument === null ? null : <ShowPress shown={argument} asker={view.who.name} live={live} />}
         </div>
       </section>

@@ -201,7 +201,10 @@ describe("a program's question in the conversation", () => {
     const { acts } = talking({}, REED, asking([GO_ON]), [])
     const card = await waitFor(() => document.querySelector(`[data-ask="${GO_ON.id}"]`) as HTMLElement)
     await act(async () => {
-      fireEvent.click(within(card).getByRole("button", { name: "Clear" }))
+      fireEvent.click(within(card).getByRole("button", { name: /^Clear without answering/ }))
+    })
+    await act(async () => {
+      fireEvent.click(within(body().getByRole("alertdialog", { name: "Clear Thistle's question?" })).getByRole("button", { name: "Clear" }))
     })
     expect(acts).toEqual([{ kind: "dismiss", ask: GO_ON.id }])
   })
@@ -334,7 +337,7 @@ describe("a program's question in the conversation", () => {
     const acts: Act[] = []
     const talkRegion = await leftToTheGarden([GO_ON, jam, fig], acts)
     const row = talkRegion.querySelector<HTMLElement>(`[data-ask-link="${jam.id}"]`)!.parentElement!
-    const clear = within(row).getByRole("button", { name: "Clear" })
+    const clear = within(row).getByRole("button", { name: "Clear without answering: the call stays refused and Thistle is not told" })
     const all = within(talkRegion).getByRole("button", { name: "Clear the 2 Safety asks" })
     expect(all.compareDocumentPosition(talkRegion.querySelector("[data-ask-link]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(clear)
@@ -358,7 +361,7 @@ describe("a program's question in the conversation", () => {
 
   test("with only the Tendy's own questions open, the foot offers no press clearing several", async () => {
     const talkRegion = await leftToTheGarden([GO_ON, { ...BRANCH, from: GO_ON.from }], [])
-    expect([within(talkRegion).getAllByRole("button", { name: "Clear" }).length, within(talkRegion).queryByRole("button", { name: /^Clear (the|all)/ })]).toEqual([2, null])
+    expect([within(talkRegion).getAllByRole("button", { name: /^Clear without answering/ }).length, within(talkRegion).queryByRole("button", { name: /^Clear (the|all)/ })]).toEqual([2, null])
   })
 
 

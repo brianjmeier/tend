@@ -4,7 +4,7 @@ import { Asks } from "../../../../../../packages/kit/src/parts/asks/asks"
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { askerWords, tendyAsks } from "../../../../../../packages/view/src/asks"
 import type { Act, AskView, Data } from "../../../../../../packages/view/src/index"
-import { useClearAll } from "../../../asks/clear-all"
+import { useClearAll, useClearOne } from "../../../asks/clear-all"
 import { helpersOf, neededOfAsk, Reading, tendyIn, type Live } from "../../live"
 import { Decided } from "../decision/decision"
 import { drawn } from "../drawing"
@@ -31,17 +31,19 @@ const waitingIn = (live: Live, reach: Reach): Waiting | null => {
 
 function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly own: boolean; readonly onOpen: () => void; readonly onAct: (act: Act) => Promise<void> | void }) {
   const clearing = useClearAll(ask.clearAll, "press", onAct)
+  const clearingOne = useClearOne(ask.clear, () => void onAct(ask.clear.act))
   return (
     <div data-asks-line={ask.title} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-card border border-line bg-card px-3 py-2.5">
       <AlertMark size={15} />
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 basis-[16rem] flex-col">
         <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">{ask.title}</span>
         {own ? null : <span className="text-meta text-muted">{askerWords(ask.who.name)}</span>}
       </span>
-      <PressButton look="plain" glyph="x" word="Clear" onPress={() => void onAct(ask.clear.act)} />
+      <PressButton look="plain" glyph="x" word="Clear" title={ask.clear.says} aria-label={ask.clear.says} onPress={clearingOne.press} />
       {ask.clearAll === null ? null : <PressButton look="plain" glyph="close_all" word={ask.clearAll.press} onPress={clearing.ask} />}
       <PressButton look="plain" glyph="chevron_d" word="Open" onPress={onOpen} />
       {clearing.confirm}
+      {clearingOne.confirm}
     </div>
   )
 }

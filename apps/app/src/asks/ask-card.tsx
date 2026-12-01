@@ -3,6 +3,7 @@ import { useId, useState, type KeyboardEvent } from "react"
 import { askerWords, NOTHING_CHOSEN, type Chosen } from "../../../../packages/view/src/asks"
 import type { Act, AskQuestionView, AskView, ShownPage } from "../../../../packages/view/src/index"
 import { glyphOf, ownWordsLabel, tagOf, useAnswering } from "./answering"
+import { ClearPress } from "./clear-all"
 import { AskStanding } from "./standing"
 import { Sprite } from "../face/sprite"
 import { cx, Icon } from "../kit/icons"
@@ -212,10 +213,7 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
               Send answer
             </button>
           ) : null}
-          <button type="button" disabled={held || pressed !== null} className={pressClass("quiet")} onClick={clear}>
-            <Icon name="x" size={14} />
-            Clear
-          </button>
+          <ClearPress clear={ask.clear} run={clear} disabled={held || pressed !== null} />
           {argument === null ? null : <ShowPress shown={argument} asker={who.name} onAct={onAct} />}
           {opens ? (
             <button type="button" aria-label={`Open ${who.name}`} className={cx(pressClass("ghost"), "ml-auto")} onClick={() => onAct(ask.open)}>

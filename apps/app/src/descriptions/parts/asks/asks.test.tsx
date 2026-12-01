@@ -78,7 +78,8 @@ test("a worker's template draws each of its own questions as a kit Decision, and
   expect(secret.getByText("https://keys.example.test/new")).toBeTruthy()
   fireEvent.change(secret.getByLabelText(/hidden as you type/), { target: { value: "sk-1" } })
   fireEvent.click(secret.getByRole("button", { name: "Answer" }))
-  fireEvent.click(opened("Let the tool run?").getByRole("button", { name: "Clear" }))
+  fireEvent.click(opened("Let the tool run?").getByRole("button", { name: /^Clear without answering/ }))
+  fireEvent.click(within(view.getByRole("alertdialog", { name: "Clear Linden's question?" })).getByRole("button", { name: "Clear" }))
   expect(seen.acts).toEqual([
     answering("ask-one", [{ kind: "picked", labels: ["Per plan"] }]),
     answering("ask-several", [{ kind: "picked", labels: ["Per endpoint", "Per plan"] }]),
@@ -93,7 +94,7 @@ test("a question waiting as a line offers Clear beside Open, and the open card, 
   const safety = [asked("ask-one", "One cap?", {}, CHOICE, "safety"), asked("ask-several", "Which caps?", { several: true }, CHOICE, "safety")]
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(safety), WREN)
   const line = view.container.querySelector<HTMLElement>('[data-asks-line="Which caps?"]')!
-  fireEvent.click(within(line).getByRole("button", { name: "Clear" }))
+  fireEvent.click(within(line).getByRole("button", { name: /^Clear without answering/ }))
   const card = within(view.getByRole("region", { name: "One cap?" }))
   fireEvent.click(card.getByRole("button", { name: "Clear the 2 Safety asks" }))
   const confirm = within(view.getByRole("alertdialog", { name: "Clear these 2 Safety asks?" }))

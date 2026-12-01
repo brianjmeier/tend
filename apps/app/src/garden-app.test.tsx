@@ -977,7 +977,10 @@ describe("the garden shell on the daemon's data", () => {
     await talkedTo(WREN)
     await waitFor(() => card())
     await act(async () => {
-      fireEvent.click(within(card()).getByRole("button", { name: "Clear" }))
+      fireEvent.click(within(card()).getByRole("button", { name: /^Clear without answering/ }))
+    })
+    await act(async () => {
+      fireEvent.click(within(document.body.querySelector<HTMLElement>('[role="alertdialog"]')!).getByRole("button", { name: "Clear" }))
       await frame()
     })
     expect([callsTo(client, "asks.dismiss"), strip()]).toEqual([[{ ask: ask.id }], null])
@@ -989,7 +992,7 @@ describe("the garden shell on the daemon's data", () => {
       }),
     )
     expect(within(card()).getByRole("status").textContent).toBe("Your answer waits for the link to devbox.")
-    expect((within(card()).getByRole("button", { name: "Clear" }) as HTMLButtonElement).disabled).toBe(true)
+    expect((within(card()).getByRole("button", { name: /^Clear without answering/ }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   test("a refused answer shows in the strip and leaves the card free to press again", async () => {

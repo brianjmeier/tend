@@ -77,7 +77,7 @@ import { Banner } from "../kit/banner"
 import { MachineAwayBanner, retryOf, useMachineAway } from "../reach/away"
 import { machineSignInCalls } from "../reach/sign-in"
 import { AskCard } from "../asks/ask-card"
-import { ClearTogether } from "../asks/clear-all"
+import { ClearPress, ClearTogether } from "../asks/clear-all"
 
 export type Held = { readonly draft: string; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null; readonly goingBack: GoingBack | null; readonly notes: readonly DiffNote[] }
 
@@ -790,9 +790,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                       </span>
                       <span className="min-w-0 [overflow-wrap:anywhere]">{ask.title}</span>
                     </button>
-                    <Press kind="quiet" icon="x" onClick={() => void onAct(ask.clear.act)}>
-                      Clear
-                    </Press>
+                    <ClearPress clear={ask.clear} run={() => void onAct(ask.clear.act)} disabled={false} />
                   </div>
                 ))}
               </div>

@@ -68,7 +68,7 @@ test("Enter answers only once something is picked, and sends what was picked", (
 test("Enter on a press inside a Decision is left to the press: Clear clears and sends no answer, and a checkbox toggles", () => {
   const { view, seen } = drawnLive(DECIDES, asking((ask) => ({ ...reshaped({ several: true })(ask), askedBy: "program" })))
   fireEvent.click(view.getByRole("checkbox", { name: /Per endpoint/ }))
-  const [onDismiss, onBox] = [fireEvent.keyDown(view.getByRole("button", { name: "Clear" }), { key: "Enter" }), fireEvent.keyDown(view.getByRole("checkbox", { name: /Per plan/ }), { key: "Enter" })]
+  const [onDismiss, onBox] = [fireEvent.keyDown(view.getByRole("button", { name: /^Clear without answering/ }), { key: "Enter" }), fireEvent.keyDown(view.getByRole("checkbox", { name: /Per plan/ }), { key: "Enter" })]
   expect([onDismiss, onBox, seen.acts]).toEqual([true, true, []])
 })
 
@@ -251,14 +251,16 @@ test("a sign-in ask shows its address in full and offers nothing to send, since 
 
 test("a program's ask is cleared through the asks call", () => {
   const { view, seen } = drawnLive(DECIDES, asking((ask) => ({ ...ask, askedBy: "program" })))
-  fireEvent.click(view.getByRole("button", { name: "Clear" }))
+  fireEvent.click(view.getByRole("button", { name: /^Clear without answering/ }))
+  fireEvent.click(within(view.getByRole("alertdialog", { name: "Clear Linden's question?" })).getByRole("button", { name: "Clear" }))
   expect(seen.acts).toEqual([{ kind: "dismiss", ask: CAP }])
 })
 
 test("a Tendy's own ask is cleared through the same asks call, with a glyph beside the word", () => {
   const { view, seen } = drawnLive(DECIDES, fixture())
-  const press = view.getByRole("button", { name: "Clear" })
+  const press = view.getByRole("button", { name: /^Clear without answering/ })
   fireEvent.click(press)
+  fireEvent.click(within(view.getByRole("alertdialog", { name: "Clear Linden's question?" })).getByRole("button", { name: "Clear" }))
   expect([press.querySelectorAll("svg").length, seen.acts]).toEqual([1, [{ kind: "dismiss", ask: CAP }]])
 })
 

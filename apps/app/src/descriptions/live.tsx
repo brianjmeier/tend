@@ -120,7 +120,9 @@ export const needsUnder = (live: Live, id: TendyId): readonly Needed[] => {
     return [{ key: call.id, asker: tendy, line: words, alone: words, on: call.refused === null ? "link" : "you", open: stepIn(tendy) }]
   })
   const waits = calls.filter((need) => need.on === "you")
-  return [...asksUnder(live, id).map(neededOfAsk), ...named, ...deleting, ...waits, ...calls.filter((need) => need.on === "link")]
+  const asks = asksUnder(live, id)
+  const ownFirst = [...asks.filter((ask) => ask.raisedBy === "itself"), ...asks.filter((ask) => ask.raisedBy === "tend")]
+  return [...ownFirst.map(neededOfAsk), ...named, ...deleting, ...waits, ...calls.filter((need) => need.on === "link")]
 }
 
 export const waitsOnYou = (live: Live, id: TendyId): boolean => needsUnder(live, id).some((need) => need.on === "you")
