@@ -591,6 +591,23 @@ describe("a page's frame", () => {
     ])
   })
 
+  test("without scripts follows the page down after a press that closes a fold, and a page that shrinks by itself is still held where it was", () => {
+    const measure = measuring()
+    const { frame, container } = measuredFrame(measure, { kind: "html", html: "<details open><summary>Alder</summary><p>Birch</p></details>" })
+    const inside = frame().contentDocument!
+    inside.body.innerHTML = "<details open><summary>Alder</summary><p>Birch</p></details>"
+    boxes(inside, [boxAt(0, 300)])
+    fireEvent.load(frame())
+    measure.reads({ width: 300, height: 500 })
+    measure.reads({ width: 300, height: 400 })
+    const held = boxOf(frame())
+    fireEvent.click(within(container).getByRole("button", { name: "Alder" }))
+    measure.reads({ width: 300, height: 120 })
+    const closed = boxOf(frame())
+    measure.reads({ width: 300, height: 80 })
+    expect([held, closed, boxOf(frame())]).toEqual([["300px", "500px"], ["300px", "120px"], ["300px", "120px"]])
+  })
+
   test("without scripts gives no press to a summary that is hidden, has no size or is larger than its frame, and moves its presses when the page's width changes with its height the same", () => {
     const measure = measuring()
     const { frame, container } = measuredFrame(measure, { kind: "html", html: "<details><summary>Alder</summary></details>" })
