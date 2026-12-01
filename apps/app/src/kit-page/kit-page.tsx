@@ -20,7 +20,7 @@ import { IN_THE_BOX } from "./box"
 import type { FoldersOn } from "../kit/folder-picker"
 import type { RoutesOffered } from "../descriptions/parts/routefield/routefield"
 
-const SAMPLE_BOX = "relative isolate flex min-h-[120px] max-h-[880px] min-w-0 flex-col overflow-auto [&>div]:flex-1 [&>div>div]:flex-1"
+const SAMPLE_BOX = "relative isolate flex min-h-[120px] max-h-[min(calc(var(--screen-height,100dvh)-160px),880px)] min-w-0 flex-col overflow-auto [&>div]:flex-1 [&>div>div]:flex-1"
 
 function Sample({ part, ports }: { readonly part: Part; readonly ports: Ports }) {
   const id = useId()
