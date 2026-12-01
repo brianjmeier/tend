@@ -32,7 +32,7 @@ type Repository = { readonly owner: string; readonly repo: string }
 
 type Pull = Repository & { readonly number: number; readonly link: string }
 
-type Reviewing = { readonly tendy: string; readonly head: string; readonly round: number; readonly shown: string | null; readonly by: "auto" | "press"; readonly waits: string | null }
+type Reviewing = { readonly tendy: string; readonly head: string; readonly round: number; readonly shown: string | null; readonly waits: string | null }
 
 type PostedAt = Posted & { readonly round: number }
 
@@ -43,7 +43,7 @@ const kept = struct<Kept>({
   repo: text,
   number: whole,
   link: text,
-  review: nullable(struct<Reviewing>({ tendy: text, head: text, round: whole, shown: nullable(text), by: words<Reviewing["by"]>(["auto", "press"]), waits: nullable(text) })),
+  review: nullable(struct<Reviewing>({ tendy: text, head: text, round: whole, shown: nullable(text), waits: nullable(text) })),
   posted: nullable(struct<PostedAt>({ head: text, round: whole, verdict: words<Posted["verdict"]>(["approve", "ask for changes"]), by: words<Posted["by"]>(["reviewer", "person"]) })),
   told: nullable(text),
   asks: list(text),
@@ -142,8 +142,7 @@ const started = async (tend: Tend, key: string, was: Kept, at: Round): Promise<A
   const answer = await tend.startHandedOnce(startKey(was, at.head, at.round), "reviewer", briefOf(was.link, was.posted?.head ?? null, at.closer), ["reviewer"])
   const reviewer = valueOf(answer, "started", text)
   if (reviewer.kind !== "value") return answer
-  const by = was.pressed === at.head ? "press" : "auto"
-  return keeping(tend, key, { ...was, review: { tendy: reviewer.value, head: at.head, round: at.round, shown: null, by, waits: null }, asks: [...was.asks, ...at.asks] }, answer)
+  return keeping(tend, key, { ...was, review: { tendy: reviewer.value, head: at.head, round: at.round, shown: null, waits: null }, asks: [...was.asks, ...at.asks] }, answer)
 }
 
 const moved = async (tend: Tend, key: string, was: Kept, review: Reviewing, at: Round): Promise<Answer> => {
@@ -337,7 +336,7 @@ const postOf = async (tend: Tend, input: { readonly verdict: Verdict; readonly w
   if (view.facts.state !== "open") return refused("gone", NOT_OPEN)
   if (view.facts.head !== found.review.shown) return refused("invalid", HEAD_MOVED)
   if (postedAlready(found.kept, found.review, view.facts)) return refused("invalid", ALREADY_POSTED)
-  if (found.review.by === "auto" && !autoReview(owner)) return refused("invalid", AUTO_OFF)
+  if (!autoReview(owner) && found.kept.pressed !== view.facts.head) return refused("invalid", AUTO_OFF)
   const why = whyNotDue(view.facts, intakeOf(view.facts, []))
   if (why !== null) return keeping(owner, found.key, { ...found.kept, review: { ...found.review, waits: why } }, refused("invalid", waitsWords(why)))
   const hold = found.kept.hold !== null && found.kept.hold.head === view.facts.head ? found.kept.hold : null
