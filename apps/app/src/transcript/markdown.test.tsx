@@ -670,3 +670,14 @@ describe("Tendies named in a reply (from chat-session-refs.tsx and chat-markdown
     expect(opened).toEqual([MOSS, TAYBERRY])
   })
 })
+
+describe("a fold in markdown", () => {
+  test("is drawn closed as Tend's own fold: its summary's whole words beside a glyph that turns, and its blocks inside it, shown once it is opened", () => {
+    const { view } = md("Alder is ready.\n\n<details>\n<summary>What **Birch** waits on</summary>\n\n- Cedar\n- The second lane\n\n</details>\n\nAfter.")
+    const fold = view.container.querySelector("details")!
+    const summary = fold.querySelector("summary")!
+    const closed = fold.open
+    fireEvent.click(summary)
+    expect([closed, summary.textContent, summary.querySelector("[data-glyph='chevron_r']") !== null, [...fold.querySelectorAll("li")].map((item) => item.textContent), view.container.querySelectorAll("p").length]).toEqual([false, "What Birch waits on", true, ["Cedar", "The second lane"], 2])
+  })
+})
