@@ -4963,7 +4963,7 @@ export default defineToolkit({
     expect(delivered).toEqual([`Mail from ${farName}, a Tendy you started; if you will not do what it asks, tell ${farName} so with \`messages.mail\`:\n\nthe devbox shelf is stocked`])
   })
 
-  test("from devbox's socket in the person's hand, words said to the root arrive, an ask the root raised is answered, and a proposal on Home's board lands on the root's board", async () => {
+  test("from devbox's socket in the person's hand, words said to the root arrive, an ask the root raised is answered and the pick kept as a line said to the root, and a proposal on Home's board lands on the root's board", async () => {
     const pair = await rootPair()
     const root = await homeOf(pair.home)
     const rootToken = await rootSpoken(pair, root)
@@ -4976,7 +4976,7 @@ export default defineToolkit({
     const atHome = (await firstData(pair.home)).data
     await pair.stop()
     expect([answered.status, (proposed.body as { readonly kind: string }).kind]).toEqual([200, "proposed"])
-    expect(rows.filter((row) => row.kind === "person").map((row) => (row as { readonly words: string }).words)).toEqual(["hello Home, from devbox"])
+    expect(rows.filter((row) => row.kind === "person").map((row) => (row as { readonly words: string }).words)).toEqual(["hello Home, from devbox", "No"])
     expect([boardOn(atHome, root)?.proposals.length, boardOn(shown, root)]).toEqual([1, boardOn(atHome, root)])
     expect(pair.reports).toEqual([])
   })
