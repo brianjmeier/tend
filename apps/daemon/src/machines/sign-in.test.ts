@@ -3,8 +3,9 @@ import { describe, expect, test } from "bun:test"
 import { fakePipe } from "../../../../packages/pipe/src/fake"
 import type { SignInCure } from "../../../../packages/pipe/src/index"
 import { FAKE_START, fakeWorld, type PipedProgram } from "../../../../packages/world/src/fake"
+import type { At } from "../../../../packages/protocol/src/decode"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
-import { link, mintLinkCredential, type Link } from "../link/index"
+import { link, mintLinkCredential, type Link, type LinkState } from "../link/index"
 import { SIGN_IN_DEADLINE_MS, signIns } from "../models/sign-in"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { machineSignIns } from "./sign-in"
@@ -106,6 +107,51 @@ describe("a machine's sign-in", () => {
     const started = await begun
     stop()
     expect(started).toEqual({ kind: "refused", why: "The sign-in stopped before it finished. It printed: Go to the following link in your browser: · https://elsewhere.example.test/authorize?client=sky · Enter the verification code:" })
+  })
+
+  test("a second press before the page is offered joins the press under way: one program, one key", async () => {
+    const { fake, machines, stop } = await bench()
+    fake.processes.scriptArgs("/bin/sh", ["-c", MERGED, "sky", "login", "--no-browser"], { kind: "runs" })
+    const first = machines.begin(box)
+    const program = await fake.processes.piped()
+    const second = machines.begin(box)
+    await printed(program, `Go to the following link in your browser:\n\n    ${PAGE}\n\nEnter the verification code:`)
+    const both = await Promise.all([first, second])
+    fake.processes.end(program.group, { kind: "code", code: 1 })
+    await settle()
+    stop()
+    const started = { kind: "answered", value: { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } } }
+    expect([both, fake.processes.ran().length]).toEqual([[started, started], 1] as never)
+  })
+
+  test("once signed in, every place reading the sign-in reads signed in, and it stays under way as signed in until the redial answers", async () => {
+    const fake = fakeWorld(FAKE_START)
+    let state: LinkState = { kind: "signed-out", since: "2026-12-01T06:00:00.000Z" as At, why: "signed out", cause: "its sign-in has run out", cure: SKY }
+    let redials = 0
+    const near = { state: () => state, redial: () => void (redials += 1) }
+    let keys = 0
+    const signing = signIns({ processes: fake.processes, clock: fake.clock, scope: createDaemonRuntime().scope("programs"), report: () => undefined, key: () => `k-${(keys += 1)}`, home: null })
+    const machines = machineSignIns({ signing, link: (machine) => (machine === box ? near : null), reaches: () => [box], env: () => [] })
+    fake.processes.scriptArgs("/bin/sh", ["-c", MERGED, "sky", "login", "--no-browser"], { kind: "runs" })
+    const begun = machines.begin(box)
+    const program = await fake.processes.piped()
+    await printed(program, `Go to the following link in your browser:\n\n    ${PAGE}\n\nEnter the verification code:`)
+    await begun
+    const finishing = machines.complete("k-1", "good-code")
+    await firstSent(program)
+    fake.processes.end(program.group, { kind: "code", code: 0 })
+    await finishing
+    await settle()
+    const read = [machines.status("k-1"), machines.status("k-1"), machines.underWay(box)]
+    state = { ...state, since: "2026-12-01T06:00:05.000Z" as At }
+    const refusedAgain = machines.underWay(box)
+    expect([redials, ...read, refusedAgain]).toEqual([
+      1,
+      { kind: "answered", value: { step: 2, status: { kind: "signedIn" } } },
+      { kind: "answered", value: { step: 2, status: { kind: "signedIn" } } },
+      { started: { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } }, standing: { step: 2, status: { kind: "signedIn" } } },
+      null,
+    ] as never)
   })
 
   test("a refused code is said in one sentence that names no program, with what it printed as lines of their own", async () => {

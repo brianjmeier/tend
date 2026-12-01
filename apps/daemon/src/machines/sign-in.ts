@@ -17,7 +17,7 @@ export type MachineSignIns = {
 
 export type MachineSignInsOptions = {
   readonly signing: SignIns
-  readonly link: (machine: MachineId) => Link | null
+  readonly link: (machine: MachineId) => Pick<Link, "state" | "redial"> | null
   readonly reaches: () => readonly MachineId[]
   readonly env: () => Vars
 }
@@ -31,7 +31,7 @@ export const machineSignIns = (options: MachineSignInsOptions): MachineSignIns =
     }
   }
 
-  const linkOf = (named: string): Link | null => {
+  const linkOf = (named: string): Pick<Link, "state" | "redial"> | null => {
     const machine = parseMachineId(named)
     return typeof machine === "string" ? options.link(machine) : null
   }
