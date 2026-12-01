@@ -164,7 +164,17 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
     ])
   })
 
-  test("a call its own Safety reviewer makes is refused and raises no ask, while the Tendy it judges still gets one for its refused call", async () => {
+  test("the Tendy is told that Safety refused the call, not the person, that the person has been asked, and to leave the call until told while it goes on with other work", async () => {
+    const { tend } = await planted()
+    const put = await tend.call("shelf.put", { item: "jam" })
+    expect(whyOf(put).split("\n\n")).toEqual([
+      "shelf.put was refused: Matched shelf.put *",
+      "Safety refused this call, not the person, and the person has been asked whether to let it run. Do not make it again, or a variant of it, until you are told their answer; go on with your other work meanwhile.",
+      "Note: refusal 1 since the person last spoke.",
+    ])
+  })
+
+  test("a call its own Safety reviewer makes is refused, raises no ask and does not say the person was asked, while the Tendy it judges still gets one for its refused call", async () => {
     const b = await safetyDaemon([safetyRules, SHELF, garden], [BUILDER, safetyReviewer])
     b.choose("safety-rules.rules", RULES)
     b.env.set("HOME", "/Users/person")
@@ -177,7 +187,7 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
     const [reviewer] = b.helpers()
     const own = await (await b.tendOf(reviewer!)).call("garden.peers", {})
     for (let waited = 0; waited <= WAIT_MS + POLL_MS && !taken.done; waited += POLL_MS) await b.advance(POLL_MS)
-    expect([whyOf(own).split("\n")[0], (await asksOn(b)).map((ask) => ask.from)]).toEqual([`safety-rules refused garden.peers: ${REVIEWER_RUNS_NOTHING}`, [(tend.caller.who as { readonly tendy: TendyId }).tendy]])
+    expect([whyOf(own).split("\n")[0], whyOf(own).includes("has been asked"), (await asksOn(b)).map((ask) => ask.from)]).toEqual([`safety-rules refused garden.peers: ${REVIEWER_RUNS_NOTHING}`, false, [(tend.caller.who as { readonly tendy: TendyId }).tendy]])
   })
 
   test("Refuse answers the ask and leaves the refusal as it was", async () => {
