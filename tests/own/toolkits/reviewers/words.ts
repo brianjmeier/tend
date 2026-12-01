@@ -95,3 +95,9 @@ export const ASK_INSTEAD = "To ask for changes instead, tell this Reviewer what 
 export const POSTED_ENDS = "the person posted the approval it held"
 
 export const ONLY_ITS_OWN_PRESS = "only a press the Reviewers toolkit drew on a board does this, and this one was drawn by something else, so nothing was done"
+
+export const STOPPED_LETTER = "The pull request has new commits since the person started this review. Do not post; you are told if they start it again."
+
+export const STOPPED = "the pull request has new commits since the person started this review, so this is not posted: you are told if they start it again"
+
+export const REPOSITORY_MOVED = "this garden now looks at another repository than this pull request's, so this is not posted"

@@ -3,8 +3,22 @@ import { describe, expect, test } from "bun:test"
 import { head, ok } from "../../../../toolkits/github/fixtures"
 import type { Json } from "tend"
 
+import { changedLetter, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER } from "./index"
+import { GROUPS } from "./board"
 import { ASKED_AGAIN_LETTER, conflictLine, failingLine, NOT_WANTED, AUTO_OFF, AUTO_REVIEW, CLEAR_LETTER, waitLetter, waitsWords } from "./index"
 import { askedAgain, deskRows, startIt, planted, failing, FILES, idOf, KIM, LINK, opened, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
+
+const lettersTo = (g: Parameters<typeof shownAt>[0], reviewer: string): readonly string[] => g.record().mails.filter((one) => one.to === reviewer).map((one) => one.body)
+
+const pressStarted = async () => {
+  const planting = plantedOn(false, "reviewers.desk")
+  await planting.look([opened(7, 1, KIM)])
+  await startIt(planting.g, planting.head)
+  await planting.look([opened(7, 1, KIM)])
+  const reviewer = planting.starts()[0]?.tendy
+  if (reviewer === undefined) throw new Error("no Reviewer started")
+  return { ...planting, reviewer, as: planting.g.tendOf(reviewer) }
+}
 
 const posting = (g: Parameters<typeof shownAt>[0]): void => {
   shownAt(g, 1, "OPEN")
@@ -82,20 +96,76 @@ describe("a review is posted only while one is still due", () => {
     expect([starts().length, g.record().mails.filter((one) => one.to === reviewer).map((one) => one.body), again.kind, reviewsSent(g).map(([event]) => event)]).toEqual([1, [ASKED_AGAIN_LETTER], "done", ["APPROVE", "APPROVE"]] as never)
   })
 
-  test("with Auto Review off, a Reviewer the person started posts as usual after the head has moved", async () => {
-    const { g, head: lead, look, starts } = plantedOn(false, "reviewers.desk")
-    await look([opened(7, 1, KIM)])
+  test("with Auto Review off, when the head moves under a Reviewer the person started, it is told once not to post, the row offers Start again, and its post is refused in those words", async () => {
+    const { g, head: lead, look, reviewer, as } = await pressStarted()
+    await look([opened(7, 2, KIM)])
+    await look([opened(7, 2, KIM)])
+    const rows = await deskRows(g, lead)
+    await read(g, as, 2)
+    shownAt(g, 2, "OPEN")
+    const posted = await as.call("review.post", { verdict: "approve", words: "Fine." })
+    expect([lettersTo(g, reviewer), rows.map((row) => [row.group, row.press?.label]), refusal(posted), reviewsSent(g)]).toEqual([
+      [STOPPED_LETTER],
+      [[GROUPS.notStarted, "Start its review"]],
+      `invalid: ${STOPPED}`,
+      [],
+    ] as never)
+  })
+
+  test("pressing Start again tells the same living Reviewer to read again, and it posts once at that head", async () => {
+    const { g, head: lead, look, reviewer, as, starts } = await pressStarted()
+    await look([opened(7, 2, KIM)])
     await startIt(g, lead)
-    await look([opened(7, 1, KIM)])
-    const reviewer = starts()[0]?.tendy
-    if (reviewer === undefined) throw new Error("no Reviewer started")
-    const as = g.tendOf(reviewer)
+    await look([opened(7, 2, KIM)])
     await read(g, as, 2)
     shownAt(g, 2, "OPEN")
     shownAt(g, 2, "OPEN")
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
-    const moved = await as.call("review.post", { verdict: "approve", words: "Fine." })
-    expect([moved.kind, reviewsSent(g).map(([event, commit]) => [event, commit])]).toEqual(["done", [["APPROVE", head(7, 2)]]] as never)
+    const posted = await as.call("review.post", { verdict: "approve", words: "Fine." })
+    expect([starts().length, lettersTo(g, reviewer), posted.kind, reviewsSent(g).map(([event, commit]) => [event, commit])]).toEqual([1, [STOPPED_LETTER, changedLetter], "done", [["APPROVE", head(7, 2)]]] as never)
+  })
+
+  test("with Auto Review off, the author asking again at the pressed head stops the Reviewer the same way, until the person presses again", async () => {
+    const { g, head: lead, look, reviewer, as } = await pressStarted()
+    await read(g, as, 1)
+    shownAt(g, 1, "OPEN")
+    shownAt(g, 1, "OPEN")
+    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
+    await as.call("review.post", { verdict: "approve", words: "Fine." })
+    await look([shownWith(opened(7, 1, KIM), askedAgain(1))])
+    const rows = await deskRows(g, lead)
+    expect([lettersTo(g, reviewer), rows.map((row) => [row.group, row.press?.label])]).toEqual([[STOPPED_LETTER], [[GROUPS.notStarted, "Start its review"]]] as never)
+  })
+
+  test("a Reviewer whose pull request no review is due on any more still posts its request for changes", async () => {
+    const { g, as } = await reviewerOn()
+    await read(g, as, 1)
+    shownAtWith(g, 1, { reviewRequests: { nodes: [] } })
+    shownAtWith(g, 1, { reviewRequests: { nodes: [] } })
+    g.world.http.respond("POST", REVIEWS, ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }))
+    const asked = await as.call("review.post", { verdict: "ask for changes", words: "src/kettle.ts:1 boils dry." })
+    expect([asked.kind, reviewsSent(g).map(([event]) => event)]).toEqual(["done", ["REQUEST_CHANGES"]] as never)
+  })
+
+  test("a Reviewer refused because Auto Review was off is told once when Auto Review is on again", async () => {
+    const { g, as, look, reviewer } = await reviewerOn()
+    await read(g, as, 1)
+    g.choose(AUTO_REVIEW, false)
+    shownAt(g, 1, "OPEN")
+    await as.call("review.post", { verdict: "approve", words: "Fine." })
+    g.choose(AUTO_REVIEW, true)
+    await look([opened(7, 1, KIM)])
+    await look([opened(7, 1, KIM)])
+    expect(lettersTo(g, reviewer)).toEqual([CLEAR_LETTER])
+  })
+
+  test("a post for a pull request of a repository the garden no longer looks at is refused in words, and GitHub is not called", async () => {
+    const { g, as } = await reviewerOn()
+    await read(g, as, 1)
+    g.choose("repository", "https://github.com/o/elsewhere")
+    shownAt(g, 1, "OPEN")
+    const posted = await as.call("review.post", { verdict: "ask for changes", words: "Fix it." })
+    expect([refusal(posted), reviewsSent(g)]).toEqual([`invalid: ${REPOSITORY_MOVED}`, []] as never)
   })
 
   test("asks to review again already on a pull request the garden first sees are taken as old, and only a later one starts a Reviewer", async () => {
