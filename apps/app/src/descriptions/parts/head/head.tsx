@@ -3,7 +3,7 @@ import { useLayoutEffect, useState, type ReactNode } from "react"
 import { placedIn } from "../../../../../../packages/kit/src/index"
 import { More } from "../../../../../../packages/kit/src/parts/more/more"
 import type { Glyph } from "../../../../../../packages/kit/src/parts/press/press"
-import type { Tendy as Planted } from "../../../../../../packages/view/src/index"
+import { isListed, type Tendy as Planted } from "../../../../../../packages/view/src/index"
 import { menuGroups, MenuPress, type MenuItem } from "../../../kit/menu"
 import { IconButton, iconButtonClass } from "../../../kit/primitives"
 import { printedFor } from "../../../shell/keys"
@@ -139,7 +139,7 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
             <h1 aria-label={line.name} className="m-0 min-w-0 text-pane-title font-semibold text-ink [overflow-wrap:anywhere]">{isName ? named(line.name) : line.name}</h1>
             <span className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-muted">
               {isName ? null : named(tendy.name)}
-              {who === null ? null : <RoleChip role={who.role} palette={who.palette} />}
+              {who === null || !isListed(tendy) ? null : <RoleChip role={who.role} palette={who.palette} />}
               <span>{machineWords(tendy.machine)}</span>
             </span>
           </Strip>
