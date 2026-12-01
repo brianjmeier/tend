@@ -7,15 +7,27 @@ import { cx, Icon } from "../../kit/icons"
 import { RegionHeading, RENDERS } from "./regions"
 import { changeWords } from "../card"
 
-type Guarded = { readonly name: string; readonly children: ReactNode }
+type Guarded = { readonly name: string; readonly from: string; readonly children: ReactNode }
 
-type Caught = { readonly error: Error | null; readonly drawing: ReactNode }
+type Caught = { readonly error: Error | null; readonly from: string }
+
+const UNREADABLE = "unreadable"
+
+const valueOf = (view: SourceView): string => {
+  try {
+    return JSON.stringify(view)
+  } catch {
+    return UNREADABLE
+  }
+}
+
+const drawnFrom = (region: Region, view: SourceView): string => JSON.stringify([region.id, bindsSource(region) ? region.source : null, valueOf(view)])
 
 class RegionBoundary extends Component<Guarded, Caught> {
-  override state: Caught = { error: null, drawing: this.props.children }
+  override state: Caught = { error: null, from: this.props.from }
 
   static getDerivedStateFromProps(props: Guarded, state: Caught): Caught | null {
-    return props.children === state.drawing ? null : { error: null, drawing: props.children }
+    return props.from === state.from ? null : { error: null, from: props.from }
   }
 
   static getDerivedStateFromError(error: unknown): Pick<Caught, "error"> {
@@ -75,7 +87,7 @@ export function RegionBody({ region, view, trouble }: { readonly region: Region;
   }
   const Render = RENDERS[component] as (props: { readonly title: string | null; readonly view: unknown }) => ReactNode
   return (
-    <RegionBoundary name={name}>
+    <RegionBoundary name={name} from={drawnFrom(region, view)}>
       <Render title={region.title} view={view.view} />
     </RegionBoundary>
   )

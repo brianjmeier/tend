@@ -342,6 +342,7 @@ describe("the region kinds a garden's regions are drawn by", () => {
           tries += 1
           throw new Error("the feed broke")
         },
+        toJSON: () => "the broken feed",
       },
     } as unknown as SourceView
     return { view, tries: () => tries }
