@@ -158,7 +158,7 @@ const barSpots = (ring: Box, bar: Size, open: Box, gap: number): readonly Box[] 
 const clearSpot = (ring: Box, bar: Size, open: Box, cards: readonly Box[], gap: number): Box | null => barSpots(ring, bar, open, gap).find((one) => !cards.some((card) => meets(card, one))) ?? null
 
 export const barBeside = (ring: Box, bar: Size, open: Box, cards: readonly Box[], gap: number): { readonly left: number; readonly top: number } => {
-  const spot = clearSpot(ring, bar, open, cards, gap) ?? barSpots(ring, bar, open, gap)[0] ?? barCorner(ring, bar, open)
+  const spot = clearSpot(ring, bar, open, cards, gap) ?? barCorner(ring, bar, open)
   return { left: spot.x, top: spot.y }
 }
 
