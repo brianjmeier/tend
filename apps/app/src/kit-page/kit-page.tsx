@@ -119,7 +119,7 @@ const holdingMore = (data: Data): Data => ({
   tendies: data.tendies.map((tendy) => (tendy.id === HOLDING ? { ...tendy, holds: { toolkits: [{ toolkit: ToolkitId.spelled("follow-ups"), name: "Follow-ups", from: [{ kind: "garden", at: KIT_HERE }] }], listeners: [], looking: { kind: "looks" } } } : tendy)),
 })
 
-const kitData = (): Data => holdingMore({ ...linkDownFixture(), deletions: deletionsFixture().deletions })
+export const kitData = (): Data => holdingMore({ ...linkDownFixture(), deletions: deletionsFixture().deletions })
 
 const KIT_REPORT: DaemonReport = {
   build: BuildId.spelled("tend-2026.11.11-b4"),
@@ -160,6 +160,8 @@ const KIT_GARDENS: ReadonlyMap<string, TendyId> = new Map([
   ["Proposals", KIT_MOSS],
 ])
 
+export const kitHere = (part: string): TendyId => KIT_GARDENS.get(part) ?? KIT_HERE
+
 export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
   const data = useMemo(kitData, [])
@@ -170,7 +172,7 @@ export function KitPage() {
   const kitPortsOf = (part: Part): Ports => ({
     writer: "tend",
     window,
-    live: { data, now: FIXTURE_NOW, here: KIT_GARDENS.get(part.name) ?? KIT_HERE, inView: GARDEN_IN_VIEW },
+    live: { data, now: FIXTURE_NOW, here: kitHere(part.name), inView: GARDEN_IN_VIEW },
     presses,
     toTendy: (one) => setPressed(toldWords(part, one)),
     seats: KIT_SEATS,

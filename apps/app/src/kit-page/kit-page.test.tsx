@@ -9,7 +9,8 @@ import { portsFor, pressPort, UNSCRIPTED, windowOn } from "../../test-support/de
 import { Surface } from "../descriptions/description"
 import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
-import { KIT_HERE, KitPage as Page } from "./kit-page"
+import { IN_THE_BOX } from "./box"
+import { KIT_HERE, KIT_SEATS, KitPage as Page, kitData, kitHere } from "./kit-page"
 
 const KitPage = () => (
   <WindowGiven window={windowOn(UNSCRIPTED, [])}>
@@ -23,16 +24,35 @@ const FALLBACKS = "[data-unread], [data-settings-elsewhere], [data-problems]"
 
 const NOTHING_HERE = "Nothing here."
 
-const seenIn = (box: Element): boolean => {
+const seenIn = (box: Element): string => {
   const kept = box.cloneNode(true) as Element
   kept.querySelectorAll(FALLBACKS).forEach((line) => line.remove())
   const words = (kept.textContent ?? "").replaceAll(NOTHING_HERE, "").trim()
-  return words.length > 0 || kept.querySelector("button, input, textarea, select, svg, canvas, img") !== null
+  return JSON.stringify([words, kept.querySelectorAll("button, input, textarea, select, svg, canvas, img").length])
 }
 
-const partDrew = (_name: string, _text: string, box: Element): boolean => seenIn(box)
+const kitPortsOf = (name: string) => ({
+  ...portsFor({ data: kitData(), now: FIXTURE_NOW, here: kitHere(name), inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {}),
+  seats: KIT_SEATS,
+  place: IN_THE_BOX,
+})
 
-const FRAME_ONLY = ["Settings"]
+const partDrew = (name: string, text: string, box: Element): boolean => {
+  const without = render(<Surface text={text.replaceAll(new RegExp(`\\b${name}\\(`, "g"), "Unmade(")} ports={kitPortsOf(name)} />)
+  const helpers = seenIn(without.container)
+  without.unmount()
+  return seenIn(box) !== helpers
+}
+
+type Exempt = { readonly name: string; readonly reason: string }
+
+const FRAME_ONLY: Exempt = { name: "Settings", reason: "Tend's settings draw only in the frame, so the sample says once where they open." }
+
+const DRAWS_NOTHING: Exempt = { name: "Details", reason: "Details draws nothing; it is kept so a description that names it still draws." }
+
+const IN_A_MENU: Exempt = { name: "More", reason: "Put in a Head, More is an item of the Head's menu and is seen only once that menu opens." }
+
+const EXEMPT: readonly Exempt[] = [FRAME_ONLY, DRAWS_NOTHING, IN_A_MENU]
 
 afterEach(cleanup)
 
@@ -169,13 +189,22 @@ describe("the kit page", () => {
     ]).toEqual([2, 0, 1, 1])
   })
 
-  test("every part's sample draws something a person sees beyond a line saying what is not here, and a frame-only part says so once", () => {
+  test("every part's sample draws something of its own beyond its helpers' lines and a line saying what is not here, and each exempt part shows why", () => {
     const view = render(<KitPage />)
     const boxesOf = (name: string) => [...view.getByRole("region", { name }).querySelectorAll('[role="group"]')].filter((box) => box.parentElement?.closest('[role="group"]') === null)
-    const empty = KIT.filter((part) => !FRAME_ONLY.includes(part.name) && boxesOf(part.name).some((box) => !partDrew(part.name, part.sample.text, box))).map((part) => part.name)
-    const frameOnly = FRAME_ONLY.map((name) => boxesOf(name).map((box) => box.querySelectorAll(FALLBACKS).length))
-    const gone = render(<Surface text='root = Stack("stack", [Need("ask-gone")])' ports={portsFor({ data: fixture(), now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {})} />)
-    expect([empty, frameOnly, seenIn(gone.container)]).toEqual([[], [[1]], false])
+    const exempt = EXEMPT.map((one) => one.name)
+    const empty = KIT.filter((part) => !exempt.includes(part.name) && boxesOf(part.name).some((box) => !partDrew(part.name, part.sample.text, box))).map((part) => part.name)
+    const frameOnly = boxesOf(FRAME_ONLY.name).map((box) => box.querySelectorAll(FALLBACKS).length)
+    const details = within(view.getByRole("region", { name: DRAWS_NOTHING.name }))
+    const below = details.getAllByText("Below")
+    const between = details.getAllByText("Above").map((one, at) => one.nextElementSibling === below[at])
+    expect([empty, frameOnly, between, EXEMPT.every((one) => one.reason.length > 0)]).toEqual([[], [1], [true, true], true])
+  })
+
+  test("a lone ask that is gone draws only its not-here line, which the guard does not count", () => {
+    const text = 'root = Stack("stack", [Need("ask-gone")])'
+    const gone = render(<Surface text={text} ports={kitPortsOf("Need")} />)
+    expect(partDrew("Need", text, gone.container)).toBe(false)
   })
 
   test("a made-up part that draws nothing beside a helper's line is refused by the guard, because the guard counts what the part drew", () => {
@@ -192,12 +221,4 @@ describe("the kit page", () => {
     })
     expect(branded).toEqual([])
   })
-})
-
-test("the kit page's Details sample draws nothing between the words around it, so no empty box sits there", () => {
-  const view = render(<KitPage />)
-  const details = view.getByRole("region", { name: "Details" })
-  const above = within(details).getAllByText("Above")
-  const below = within(details).getAllByText("Below")
-  expect(above.map((one) => one.nextElementSibling)).toEqual(below)
 })
