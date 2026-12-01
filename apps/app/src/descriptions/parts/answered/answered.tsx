@@ -88,7 +88,7 @@ function Line({ view, own }: { readonly view: AnsweredView; readonly own: boolea
 function Answers({ answered, live }: { readonly answered: readonly AnsweredView[]; readonly live: Live }) {
   if (answered.length === 0) return null
   return (
-    <ul data-answered="" className="m-0 flex min-w-0 list-none flex-col gap-2 p-0">
+    <ul data-answered="" className="m-0 flex w-full min-w-0 list-none flex-col gap-2 p-0">
       {answered.map((view) => (
         <Line key={view.key} view={view} own={view.who.id === live.here} />
       ))}
