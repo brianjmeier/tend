@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, within } from "@testing-library/react"
 
 import { drawnFrom, problemsOf, redrawnPressing } from "../../test-support/descriptions/seen"
+import { metAgain } from "./description"
 
 afterEach(cleanup)
 
@@ -70,6 +71,24 @@ describe("a description drawn with the kit", () => {
     const view = drawnFrom(fanned)
     expect(view.queryByText("x")).toBeNull()
     expect(problemsOf(view)).toEqual(["The description draws more than 2000 parts; a description draws at most 2000"])
+  })
+})
+
+describe("problems met while drawing", () => {
+  const gauge = { about: "part", statement: "root", part: "Gauge", message: 'Unknown component "Gauge"' } as const
+
+  test("the same problems met again, by value, keep what was met as it was, so the drawing is not drawn again for them", () => {
+    const met = { text: "root", problems: [gauge] }
+    expect(metAgain(met, { text: "root", problems: [{ ...gauge }] })).toBe(met)
+  })
+
+  test("other problems, none, or another text are met anew", () => {
+    const met = { text: "root", problems: [gauge] }
+    expect([metAgain(met, { text: "root", problems: [] }), metAgain(met, { text: "root", problems: [{ ...gauge, part: "Dial" }] }), metAgain(met, { text: "other", problems: [gauge] })]).toEqual([
+      { text: "root", problems: [] },
+      { text: "root", problems: [{ ...gauge, part: "Dial" }] },
+      { text: "other", problems: [gauge] },
+    ])
   })
 })
 

@@ -53,8 +53,12 @@ function Problems({ problems }: { readonly problems: readonly Problem[] }) {
   )
 }
 
+type Met = { readonly text: string; readonly problems: readonly Problem[] }
+
+export const metAgain = (_met: Met, next: Met): Met => next
+
 function Drawing({ text, writer, onDo, read }: { readonly text: string; readonly writer: Writer; readonly onDo: (pressed: Pressed) => void; readonly read: readonly Problem[] }) {
-  const [met, setMet] = useState<{ readonly text: string; readonly problems: readonly Problem[] }>({ text, problems: [] })
+  const [met, setMet] = useState<Met>({ text, problems: [] })
   const [drawnFrom, setDrawnFrom] = useState({ text, count: 0 })
   if (drawnFrom.text !== text) setDrawnFrom({ text, count: drawnFrom.count + 1 })
   const problems = [...read, ...(met.text === text ? met.problems : [])]
@@ -70,7 +74,7 @@ function Drawing({ text, writer, onDo, read }: { readonly text: string; readonly
             const pressed = pressedIn(event)
             if (pressed !== null) onDo(pressed)
           }}
-          onError={(errors) => setMet({ text, problems: drawnProblems(errors) })}
+          onError={(errors) => setMet((was) => metAgain(was, { text, problems: drawnProblems(errors) }))}
         />
       </DrawnFrom.Provider>
       {problems.length > 0 ? <Problems problems={problems} /> : null}
