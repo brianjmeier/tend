@@ -77,7 +77,7 @@ describe("the Reviewer, the role a Tendy wears to review one piece of work insid
 
   test("it has one skill, role, in exactly its words, naming only calls the role picks", () => {
     const picked: readonly string[] = reviewer.tools
-    expect([reviewer.skills.map((skill) => skill.name), reviewing(), [...reviewing().matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))]).toEqual([["role"], `You are a Reviewer. ${REVIEWING}`, []] as never)
+    expect([reviewer.skills.map((skill) => skill.name), reviewing(), [...reviewing().matchAll(CALLS_NAMED)].map((found) => found[1]!).filter((call) => !picked.includes(call))]).toEqual([["role"], `You are a Reviewer. ${REVIEWING}\n\nWhen a test, a seed or a run needs a database, read what \`databases.lease\` says first, and do as it says.`, []] as never)
   })
 
   test("its words name no Tendy and no role: whose work it reviews is the toolkit's that handed it, never the Reviewer's", () => {

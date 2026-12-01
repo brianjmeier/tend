@@ -168,7 +168,8 @@ export const readyLetter = (connect: Connect, env: EnvWrite, seeded: readonly st
 export type Mend = { readonly kind: "yours" } | { readonly kind: "the person's"; readonly machine: string }
 
 export const missingWords = (missing: Missing, cli: string, machine: string): string => {
-  if (missing === "program") return `the Supabase program ${cli} is not installed on ${machine}, so no database can be built there`
+  if (missing === "program") return `the Supabase program ${cli} is not installed on ${machine}, or databases.cli names the wrong program, so no database can be built there`
+  if (missing === "denied") return `Tend's user on ${machine} may not use the container runtime there, so no database can be built: a person gives it that right`
   if (missing === "runtime") return `no container runtime answers on ${machine}: Docker, or the runtime Supabase builds with, is not installed or not running there, so no database can be built`
   return `${machine} has no room left on its disk, so no database can be built there`
 }

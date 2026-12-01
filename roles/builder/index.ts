@@ -20,7 +20,7 @@ const SAVING = `When the person asks you to save something that worked, it becom
 
 5. Only then tell the person it is saved: each file, what each part became, how to put it on a role as the examples' readme says, and what you left out and why.`
 
-const DATABASES = `When a test, a seed or a run needs a database, ask Tend for one with \`databases.lease\`: it is yours alone, built from the supabase folder of your worktree, and the only database you use. Never start, stop or reconfigure any other database by any means, by hand, from a config or script in the repository or from a test harness, and never connect to one you did not lease, the repository's shared one included: other Tendies and the person work on them. Tend mails you when yours is ready. If it fails on your migrations, seed or config, fix them and ask again; if the machine lacks something, ask the person with \`messages.ask\`.`
+const DATABASES = `When a test, a seed or a run needs a database, read what \`databases.lease\` says first, and do as it says.`
 
 const OPENING = `You are a Builder. Your brief says what the work is for, the person's words first. You work in your own worktree of the garden's repository, on a branch of your own.
 

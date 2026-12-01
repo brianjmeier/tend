@@ -12,7 +12,7 @@ export type Connect =
 
 export type Activity = { readonly transactions: number; readonly connections: number }
 
-export type Missing = "program" | "runtime" | "room"
+export type Missing = "program" | "runtime" | "denied" | "room"
 
 export type Up = { readonly kind: "up"; readonly connect: Connect } | { readonly kind: "port-taken"; readonly why: string } | { readonly kind: "failed"; readonly why: string } | { readonly kind: "missing"; readonly missing: Missing }
 
@@ -44,7 +44,9 @@ const MIGRATION_FILE = /^(\d+)_.*\.sql$/
 
 const PORT_TAKEN = ["address already in use", "port is already allocated"]
 
-const RUNTIME_GONE = ["Cannot connect to the Docker daemon", "error during connect"]
+const RUNTIME_GONE = ["cannot connect to the docker daemon", "error during connect"]
+
+const RUNTIME_DENIED = "permission denied while trying to connect to the docker daemon"
 
 const NO_ROOM = "no space left on device"
 
@@ -189,8 +191,9 @@ export const isPortTaken = (said: string): boolean => PORT_TAKEN.some((words) =>
 
 export const missingOf = (output: Output): Missing | null => {
   if (output.exit.kind === "not-started") return "program"
-  const said = saidBy(output)
+  const said = saidBy(output).toLowerCase()
   if (said.includes(NO_ROOM)) return "room"
+  if (said.includes(RUNTIME_DENIED)) return "denied"
   return RUNTIME_GONE.some((words) => said.includes(words)) ? "runtime" : null
 }
 
@@ -308,7 +311,7 @@ export const throughLink = async (world: World, root: string, relative: string):
 export const inspect = async (world: World, worktree: string): Promise<Inspected> => {
   const source = `${worktree}/supabase`
   if (await throughLink(world, worktree, "supabase/config.toml")) return { kind: "refused", why: `supabase/config.toml in your worktree ${worktree} ${LINKED}: a database is built only from plain files and folders of your worktree` }
-  if (!(await exists(world, `${source}/config.toml`))) return { kind: "refused", why: `there is no supabase/config.toml in your worktree ${worktree}, so there is no database to build from it` }
+  if (!(await exists(world, `${source}/config.toml`))) return { kind: "refused", why: `Tend has no database to build for this repository: your worktree ${worktree} holds no supabase/config.toml. Follow the repository's own test instructions, and ask the person with messages.ask before you start anything another Tendy on this machine would share, such as a fixed port or a named stack.` }
   const files = await filesUnder(world, source, "")
   const problem = migrationProblemOf(files.filter((file) => file.startsWith("migrations/") && !file.slice("migrations/".length).includes("/")).map((file) => file.slice("migrations/".length)))
   if (problem !== null) return { kind: "refused", why: problem }

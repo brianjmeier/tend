@@ -6,7 +6,7 @@ A round with nothing to change leaves the head as it is: no rebase, squash, amen
 
 const FIXER_LEAD = `You are handed one fix round on a pull request. Hold it with \`pr.take\` when \`pr.held\` does not list it. Start with "git status" and commit only on its own branch. A draft that conflicts with its base, or whose stacked base moved, gets a rebase only: rebase it, resolve the conflicts, run the tests and typechecks the rebase touched and push; fix nothing else and leave it a draft. Your result's outcome is \`fixed\` or \`nothing to change\`.`
 
-const DATABASES = `When a test, a seed or a run needs a database, ask Tend for one with \`databases.lease\`: it is yours alone, built from the supabase folder of your worktree, and the only database you use. Never start, stop or reconfigure any other database by any means, by hand, from a config or script in the repository or from a test harness, and never connect to one you did not lease, the repository's shared one included: other Tendies and the person work on them. Tend mails you when yours is ready. If it fails on your migrations, seed or config, fix them and ask again; if the machine lacks something, ask the person with \`messages.ask\`.`
+const DATABASES = `When a test, a seed or a run needs a database, read what \`databases.lease\` says first, and do as it says.`
 
 export const OWED_LOOK_MS = 120_000
 

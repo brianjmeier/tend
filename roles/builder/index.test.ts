@@ -100,7 +100,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
       "Where your worktree holds no supabase/config.toml, Tend builds no database: follow the repository's own test instructions, and ask the person with messages.ask before you start anything another Tendy on this machine would share, such as a fixed port or a named stack.",
       "You hold one database: a second suite uses it after the first, and for a clean one between them give it back with databases.release and ask again, which builds it fresh and seeds it again.",
     ].filter((sentence) => !says.includes(sentence))).toEqual([])
-    expect(["fix", "add a supabase", "write a supabase", "create a supabase"].filter((word) => says.toLowerCase().includes(word))).toEqual([])
+    expect(["fix what", "fix them", "fix the", "add a supabase", "write a supabase", "create a supabase"].filter((word) => says.toLowerCase().includes(word))).toEqual([])
   })
 
   test("the Builder, the Fixer and the Reviewer pick tendy.proposeName, and none of their skills says when to propose a name", () => {
