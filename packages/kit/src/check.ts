@@ -58,7 +58,7 @@ const saidByTheParser = (value: unknown, issue: z.core.$ZodIssue): boolean => is
 
 const plainKeys = (part: Part): readonly (readonly [string, z.ZodType])[] => Object.entries(shapeOf(part)).filter(([key]) => key !== "children" && !isAction(part, key))
 
-export const wordsWrong = (part: Part, props: Readonly<Record<string, unknown>>): readonly string[] =>
+const keysWrong = (part: Part, props: Readonly<Record<string, unknown>>): readonly string[] =>
   plainKeys(part).flatMap(([key, schema]) => {
     const value = props[key]
     if (!isPlain(value)) return partsDeepIn(value, [key]).map(([at, put]) => `"${at}" holds words, so the ${put} put in it leaves this ${part.name} out`)
@@ -67,6 +67,16 @@ export const wordsWrong = (part: Part, props: Readonly<Record<string, unknown>>)
     const issues = Array.isArray(value) ? checked.error.issues.filter((issue) => !saidByTheParser(value, issue)) : checked.error.issues
     return issues.map((issue) => `"${[key, ...issue.path.map(String)].join("/")}": ${issue.message}`)
   })
+
+const disagreeing = (part: Part, props: Readonly<Record<string, unknown>>): readonly string[] => {
+  const checked = part.props.safeParse(props)
+  return checked.success ? [] : checked.error.issues.filter((issue) => issue.path.length === 0).map((issue) => issue.message)
+}
+
+export const wordsWrong = (part: Part, props: Readonly<Record<string, unknown>>): readonly string[] => {
+  const own = keysWrong(part, props)
+  return own.length > 0 ? own : disagreeing(part, props)
+}
 
 const actionWrong = (part: Part, key: string, value: unknown): readonly string[] => {
   const said = saidIn(value)
