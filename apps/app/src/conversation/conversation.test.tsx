@@ -197,6 +197,14 @@ describe("a program's question in the conversation", () => {
     expect(body().getByRole("region", { name: "Conversation with Thistle" }).querySelector("[data-conversation-asks]")).toBeNull()
   })
 
+  test("when the asks are shown in the foot as cards, one press above them clears the Tendy's Safety asks together", async () => {
+    const safety = (id: string) => ({ ...BRANCH, id: AskId.spelled(id), from: GO_ON.from, askedBy: "safety" as const })
+    talking({}, REED, asking([safety("ask-jam"), safety("ask-fig")]), [])
+    const cards = await waitFor(() => document.querySelector("[data-conversation-asks]") as HTMLElement)
+    const all = within(cards).getByRole("button", { name: "Clear the 2 Safety asks" })
+    expect(all.compareDocumentPosition(cards.querySelector("[data-ask]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   test("Clear sends one dismissal of the ask", async () => {
     const { acts } = talking({}, REED, asking([GO_ON]), [])
     const card = await waitFor(() => document.querySelector(`[data-ask="${GO_ON.id}"]`) as HTMLElement)

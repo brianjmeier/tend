@@ -140,7 +140,7 @@ describe("clearing a question without answering it", () => {
       { said: "You answered: Per plan", at: "answered 2m ago" },
       { said: "Cleared by you", at: "2m ago" },
       { said: "Cleared when you wrote again", at: "2m ago" },
-      { said: "Cleared: the call ran", at: "2m ago" },
+      { said: "Cleared: Safety let the same call through", at: "2m ago" },
     ])
   })
 })

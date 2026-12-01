@@ -137,6 +137,6 @@ test("a question the person cleared is a line of its title, how it closed withou
   expect(linesIn(view.container)).toEqual([
     "Let the tool run?Cleared by you5m agoShow the question",
     "Put jam on the shelf?Cleared when you wrote again20m agoShow the question",
-    "Put figs on the shelf?Cleared: the call ran2h agoShow the question",
+    "Put figs on the shelf?Cleared: Safety let the same call through2h agoShow the question",
   ])
 })

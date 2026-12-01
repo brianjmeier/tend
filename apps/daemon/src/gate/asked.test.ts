@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { CheckId, TendyId, type Answer, type Ask, type Json, type Wait } from "../../../../packages/protocol/src/index"
-import { doneAll } from "../../../../packages/tend/src/answers"
+import { AskId, CheckId, RegionId, RoleId, TendyId, type Answer, type Ask, type Json, type View, type Wait } from "../../../../packages/protocol/src/index"
+import { doneAll, queued } from "../../../../packages/tend/src/answers"
 import { defineRole } from "../../../../packages/tend/src/role"
 import type { Tend } from "../../../../packages/tend/src/tend"
 import { defineToolkit } from "../../../../packages/tend/src/toolkit"
@@ -11,9 +11,13 @@ import { REVIEWER_RUNS_NOTHING } from "../../../../toolkits/safety-rules/judging
 import safetyReviewer from "../../../../roles/safety-reviewer/index"
 import { POLL_MS, WAIT_MS } from "../../../../toolkits/safety-rules/review"
 import { CallName } from "../../../../packages/tend/src/ids"
-import type { Gated, GatedCall } from "../../../../packages/tend/src/ports"
+import { getTendy, tendyCaller, type Gated, type GatedCall, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { safetyDaemon } from "../runtime/test-support/bench"
-import { refusedTrouble, type ToolWords } from "./asked"
+import messages from "../../../../toolkits/messages/index"
+import { fakeRoster } from "../../../../packages/tend/src/testing/fakes"
+import { localMachine } from "../../../../packages/world/src/index"
+import { FAKE_START, manualClock } from "../../../../packages/world/src/fake"
+import { refusalAsks, refusedTrouble, type ToolWords } from "./asked"
 
 const SHELF = defineToolkit({
   id: "shelf",
@@ -395,5 +399,102 @@ describe("an old Safety ask clears up", () => {
     const after = await (await b.tendOf((tend.caller.who as { readonly tendy: TendyId }).tendy)).call("shelf.put", { item: "jam" })
     expect([kindOf(after), (await asksOn(b)).map((one) => one.id)]).toEqual(["done", [fig!.id]])
     expect(closedOf(b)).toMatchObject([{ ask: jam!.id, replies: [], closed: "ran" }])
+  })
+})
+
+describe("only that exact call, by that Tendy, closes its Safety ask", () => {
+  const OWL = TendyId.spelled("t-owl")
+  const ELM = TendyId.spelled("t-elm")
+  const entry = (id: TendyId): RosterEntry => ({ id, name: id === OWL ? "Owl" : "Elm", role: RoleId.spelled("builder"), parent: null, machine: localMachine(), worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null })
+  const ROSTER = fakeRoster([entry(OWL), entry(ELM)])
+  const edit = (content: string): Gated => ({ kind: "program", tool: "Edit", input: { file_path: "/repo/.env", new_string: content }, callKind: "edit", subject: "/repo/.env", cwd: "/repo" })
+  const rm = (cwd: string): Gated => ({ kind: "command", line: "rm -r build", cwd })
+
+  const settled = async (): Promise<void> => {
+    for (let tick = 0; tick < 4; tick += 1) await Promise.resolve()
+  }
+
+  const asking = () => {
+    const opened: Ask[] = []
+    const closed: (readonly [string, string])[] = []
+    let made = 0
+    const asks = refusalAsks({
+      world: { clock: manualClock(FAKE_START) },
+      told: () => ({ kind: "untold" }),
+      entry: (tendy) => getTendy(ROSTER.roster(), tendy),
+      raise: async (tendy, trouble) => {
+        made += 1
+        const id = AskId.spelled(`ask-${made}`)
+        opened.push({ ...trouble, argument: { kind: "none" }, id, from: tendy, askedBy: "safety", version: 1, changes: [], overdue: false, raisedAt: "2026-01-05T09:00:00.000Z" })
+        return queued("the person to answer", { kind: "asks", asks: [id] })
+      },
+      open: () => opened.filter((ask) => !closed.some(([id]) => id === ask.id)),
+      allowOnce: () => doneAll({}),
+      dismiss: () => doneAll({}),
+      clear: async (ask, how) => {
+        closed.push([ask, how])
+      },
+      alwaysAllow: async () => doneAll({}),
+      report: () => {},
+    })
+    const refuse = async (tendy: TendyId, gated: Gated, n: number) => {
+      const call: GatedCall = { check: CheckId.spelled(`check-${n}`), caller: tendyCaller(entry(tendy)), gated, at: "2026-01-05T09:00:00.000Z", madeBy: { kind: "caller" } }
+      asks.refused({ check: call.check, tendy, call, key: JSON.stringify(gated), reason: "it is the person's to decide" })
+      await settled()
+    }
+    return { asks, opened, closed, refuse }
+  }
+
+  test("the same command line in another folder leaves the ask open, and the same call in the same folder closes it", async () => {
+    const { asks, closed, refuse } = asking()
+    await refuse(OWL, rm("/repo/keep"), 1)
+    asks.heard({ kind: "ran", tendy: OWL, gated: rm("/tmp/scratch") })
+    const before = [...closed]
+    asks.heard({ kind: "ran", tendy: OWL, gated: rm("/repo/keep") })
+    expect([before, closed]).toEqual([[], [["ask-1", "ran"]]])
+  })
+
+  test("an edit of the same file with other content leaves the ask open", async () => {
+    const { asks, closed, refuse } = asking()
+    await refuse(OWL, edit("LEAK=1"), 1)
+    asks.heard({ kind: "ran", tendy: OWL, gated: edit("COLOUR=green") })
+    expect(closed).toEqual([])
+  })
+
+  test("the same call made by another Tendy leaves the ask open", async () => {
+    const { asks, closed, refuse } = asking()
+    await refuse(OWL, rm("/repo/keep"), 1)
+    asks.heard({ kind: "ran", tendy: ELM, gated: rm("/repo/keep") })
+    expect(closed).toEqual([])
+  })
+
+  test("a second, different refused edit of a file whose first refusal is still open raises its own ask", async () => {
+    const { opened, refuse } = asking()
+    await refuse(OWL, edit("LEAK=1"), 1)
+    await refuse(OWL, edit("LEAK=2"), 2)
+    expect(opened.map((ask) => String(ask.id))).toEqual(["ask-1", "ask-2"])
+  })
+})
+
+describe("only words the person typed count as writing again", () => {
+  const MAILING = { ...RULES, tend: { ...RULES.tend, tend: { ...TIERS, allow: ["safety-rules.decisions *", "messages.mail *"], deny: ["shelf.put *"] } } }
+  const CANVAS = RegionId.spelled("canvas")
+  const mailPress = (to: string): View => ({ kind: "press", label: "Looks good", tool: "messages.mail", input: { to, body: "Looks good" }, open: [], glyph: null })
+
+  test("a press a Tendy drew that sends mail, to itself and to another Tendy, clears none of their Safety asks", async () => {
+    const b = await safetyDaemon([safetyRules, SHELF, messages], [BUILDER, safetyReviewer])
+    b.choose("safety-rules.rules", MAILING)
+    b.env.set("HOME", "/Users/person")
+    const owl = await b.wear("builder")
+    const elm = await b.wear("builder")
+    const [owlId, elmId] = [owl, elm].map((one) => (one.caller.who as { readonly tendy: TendyId }).tendy)
+    await owl.call("shelf.put", { item: "jam" })
+    await elm.call("shelf.put", { item: "fig" })
+    const before = (await asksOn(b)).map((one) => one.id)
+    await owl.draw(CANVAS, mailPress(owlId!))
+    await b.pressOn(owlId!, { region: CANVAS, at: 0, label: "Looks good", tool: "messages.mail", input: { to: owlId!, body: "Looks good" } })
+    await owl.draw(CANVAS, mailPress(elmId!))
+    await b.pressOn(owlId!, { region: CANVAS, at: 0, label: "Looks good", tool: "messages.mail", input: { to: elmId!, body: "Looks good" } })
+    expect([before.length, (await asksOn(b)).map((one) => one.id)]).toEqual([2, before])
   })
 })

@@ -572,6 +572,17 @@ describe("the person clearing an ask without answering it", () => {
     await settle()
     expect([withdrawn, cleared, b.asks.open(), mail.sent]).toEqual([refused("denied", `${id} was raised by Tend in quiet fern's name, so only the person clears it`), done("cleared", id), [], []])
   })
+
+  test("a toolkit's trouble raised as a Tendy's own question is that Tendy's everywhere: the person's clear tells it once, and it may withdraw one itself", async () => {
+    const mail = recording()
+    const b = await bench(mail.send)
+    const kept = idOf(await b.asks.raiseAs(FERN.id, askOf(FERN, BLOCKS), "tendy"))
+    const cleared = idOf(await b.asks.raiseAs(FERN.id, { ...askOf(FERN, BLOCKS), key: "another" }, "tendy"))
+    const withdrawn = await b.asks.withdraw(handOf(FERN), kept, "not needed now")
+    await b.asks.dismiss(cleared)
+    await settle()
+    expect([withdrawn, b.asks.open(), mail.sent.map((one) => [one.to, one.key])]).toEqual([done("withdrawn", kept), [], [[FERN.id, `ask-cleared-${cleared}`]]])
+  })
 })
 
 describe("when the asker ends", () => {
