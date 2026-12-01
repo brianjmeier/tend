@@ -39,7 +39,7 @@ const noToken = async (name: string, input: Json): Promise<void> => {
   const g = planted(null)
   const answered = await call(g, name, input)
   expect(kindOf(answered)).toBe("invalid")
-  expect(why(answered)).toBe("this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login")
+  expect(why(answered)).toBe("the machine this runs on has no GitHub sign-in that gh or git can use: run gh auth login on it")
   expect(g.world.http.sent()).toEqual([])
 }
 
@@ -152,7 +152,7 @@ describe("pr.view", () => {
     const g = planted("t0ken")
     answer(g.world.http, missingRepository)
     const answered = await call(g, "pr.view", ONE)
-    expect([kindOf(answered), why(answered)]).toEqual(["gone", "GitHub has no repository o/r that this machine's GitHub sign-in can see"])
+    expect([kindOf(answered), why(answered)]).toEqual(["gone", "GitHub has no repository o/r that the sign-in of the machine this runs on can see"])
   })
 })
 

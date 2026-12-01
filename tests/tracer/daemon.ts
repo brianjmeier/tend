@@ -1,3 +1,4 @@
+import { chmod, mkdir, writeFile } from "node:fs/promises"
 import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
@@ -8,6 +9,14 @@ export const CODE = resolve(import.meta.dir, "../acceptance/code")
 export const STAND_IN = resolve(import.meta.dir, "stand-in.ts")
 export const ORIGIN = "http://tend.local"
 export const DAEMON_ENV: Readonly<Record<string, string | undefined>> = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "SHELL"))
+
+export const withoutGitHubSignIn = async (root: string, env: Readonly<Record<string, string | undefined>>): Promise<Readonly<Record<string, string | undefined>>> => {
+  await mkdir(`${root}/signed-out`, { recursive: true })
+  await writeFile(`${root}/signed-out/gh`, "#!/bin/sh\nexit 1\n")
+  await chmod(`${root}/signed-out/gh`, 0o755)
+  await writeFile(`${root}/.gitconfig`, "[credential]\n\thelper =\n")
+  return { ...env, HOME: root, PATH: `${root}/signed-out:${env.PATH ?? "/usr/bin:/bin"}` }
+}
 
 export const PROGRAM = `#!/bin/sh
 printf '%s' "$TEND_TENDY_TOKEN" > token.writing

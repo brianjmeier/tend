@@ -132,7 +132,7 @@ describe("pr.open", () => {
     const g = planted("t0ken")
     answer(g.world.http, missingRepository)
     const answered = await asBuilder(g, ASKED)
-    expect([kindOf(answered), why(answered)]).toEqual(["gone", "GitHub has no repository o/r that this machine's GitHub sign-in can see: nothing was sent"])
+    expect([kindOf(answered), why(answered)]).toEqual(["gone", "GitHub has no repository o/r that the sign-in of the machine this runs on can see: nothing was sent"])
     expect(posts(g)).toEqual([])
   })
 
@@ -141,7 +141,7 @@ describe("pr.open", () => {
     answer(g.world.http, looked(BOTH, []))
     g.world.http.respond("POST", PULLS, status(404, [], '{"message": "Not Found"}'))
     const answered = await asBuilder(g, ASKED)
-    expect([kindOf(answered), why(answered)]).toEqual(["gone", "GitHub has no repository o/r that this machine's GitHub sign-in can see: nothing was sent"])
+    expect([kindOf(answered), why(answered)]).toEqual(["gone", "GitHub has no repository o/r that the sign-in of the machine this runs on can see: nothing was sent"])
   })
 
   test("a send whose answer was lost answers unreachable, says it may have landed and to look with pr.find before repeating, and is never sent again", async () => {
@@ -165,7 +165,7 @@ describe("pr.open", () => {
   test("a missing token is refused invalid, naming the secret, and nothing is sent", async () => {
     const g = planted(null)
     const answered = await asBuilder(g, ASKED)
-    expect([kindOf(answered), why(answered)]).toEqual(["invalid", "this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login"])
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", "the machine this runs on has no GitHub sign-in that gh or git can use: run gh auth login on it"])
     expect(g.world.http.sent()).toEqual([])
   })
 

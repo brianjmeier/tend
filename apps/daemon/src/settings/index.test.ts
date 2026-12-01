@@ -396,6 +396,22 @@ describe("secrets", () => {
     expect(docText(writer)).not.toContain("github.token")
   })
 
+  test("a retired GitHub token the store will not remove is reported, kept listed for the next start, and the start goes on", async () => {
+    const fake = fakeWorld(FAKE_START)
+    const kept = fakeSecretStore()
+    const oldGithub: Toolkit = { ...hours([]), id: ToolkitId.spelled("github"), name: "GitHub", settings: [], secrets: [{ id: id("github.token"), label: "GitHub token" }] }
+    const first = await writerOn(fake)
+    const before = await settingsWith(first, kept, () => declared(registryOf([hours([]), oldGithub], [role(GARDENER, ["hours.now"], []), builder()])), ALL_HERE)
+    await before.keepSecret(id("github.token"), "0ld-t0ken")
+    await first.close()
+    const locked: SecretStore = { read: kept.read, keep: kept.keep, remove: async () => { throw new Error("the keychain is locked") } }
+    const reports: string[] = []
+    const writer = await writerOn(fake)
+    await settingsWith(writer, locked, fixture, { ...ALL_HERE, report: (what, error) => reports.push(`${what}: ${(error as Error).message}`) })
+    expect(reports).toEqual(["the retired secret github.token could not be removed from this machine's secret store, so the next start tries again: the keychain is locked"])
+    expect(docText(writer)).toContain("github.token")
+  })
+
   test("settings whose store cannot read a given secret do not open, saying why", async () => {
     const { fake, writer, settings } = await bench()
     await settings.keepSecret(TOKEN, "s3cret-text")

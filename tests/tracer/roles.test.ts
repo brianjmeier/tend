@@ -5,7 +5,7 @@ import { resolve } from "node:path"
 
 import { lines } from "../../packages/programs/src/lines"
 import { startedBy, type Answer, type Ask, type ListedSetting, type RoleInfo, type TendyLine, type TranscriptPage, type TranscriptRow } from "../../packages/protocol/src/index"
-import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting, type Waiting } from "./daemon"
+import { DAEMON_ENV, MAIN, PROGRAM, programmed, sender, type Sent, standingIn, waiting, withoutGitHubSignIn, type Waiting } from "./daemon"
 import { installUnder } from "../../packages/world/src/install"
 
 let says = 0
@@ -90,7 +90,7 @@ const ran = async (root: string): Promise<Seen> => {
   const program = `${root}/program`
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", ROOT, "--build", "tracer"], { env: { ...DAEMON_ENV, HOME: root }, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", ROOT, "--build", "tracer"], { env: await withoutGitHubSignIn(root, DAEMON_ENV), stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   try {
     const first = await lines(daemon.stdout).next()
     if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
@@ -233,9 +233,9 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.unknownWords).toMatchObject({ status: 404, body: { error: { kind: "unknown" } } })
   })
 
-  test("with no repository chosen a Builder's start is refused naming Home's board as where to choose it, and on a machine with no GitHub sign-in a GitHub read is refused saying how to sign in", () => {
+  test("with no repository chosen a Builder's start is refused naming Home's board as where to choose it, and, on a daemon whose home's git has no credential helper and whose gh exits 1 so no real sign-in of the machine running the test can answer, a GitHub read is refused saying how to sign in", () => {
     expect(seen.builder.unchosen).toEqual({ status: 200, body: { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Home has no repository chosen, and a builder works in a worktree of one: choose the repository on Home's board, then start it again" } } })
-    expect(seen.builder.viewed).toMatchObject({ status: 200, body: { kind: "refused", refusal: { why: "this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login" } } })
+    expect(seen.builder.viewed).toMatchObject({ status: 200, body: { kind: "refused", refusal: { why: "the machine this runs on has no GitHub sign-in that gh or git can use: run gh auth login on it" } } })
   })
 
   test("words to Home launch its program once, however many turns follow", () => {

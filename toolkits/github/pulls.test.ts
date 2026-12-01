@@ -207,9 +207,9 @@ describe("detail reads", () => {
   })
 })
 
-const NO_SIGN_IN = "this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login"
+const NO_SIGN_IN = "the machine this runs on has no GitHub sign-in that gh or git can use: run gh auth login on it"
 
-const REFUSED = "GitHub refused this machine's sign-in (HTTP 401): sign in there again with gh auth login"
+const REFUSED = "GitHub refused the sign-in of the machine this runs on (HTTP 401): run gh auth login on it again"
 
 const bearers = (g: Garden): readonly (string | undefined)[] => g.world.http.sent().map((request) => request.headers.find(([name]) => name === "authorization")?.[1])
 
@@ -251,6 +251,52 @@ describe("the machine's sign-in", () => {
 
     expect([kindOf(answered), why(answered)]).toEqual(["invalid", NO_SIGN_IN])
     expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("gh answering nothing but a line end counts as signed out, and git's helper is asked", async () => {
+    const g = planted(null)
+    g.world.processes.scriptArgs("gh", ["auth", "token"], ends(0, "\n"))
+    g.world.processes.scriptArgs("git", ["credential", "fill"], ends(0, "protocol=https\nhost=github.com\nusername=octo\npassword=git-t0ken\n"))
+    answer(g.world.http, listPage([]))
+
+    expect(itemsOf(await pulls(g.wear("lander")))).toEqual([])
+    expect(bearers(g)).toEqual(["bearer git-t0ken"])
+  })
+
+  test("git's helper answering without a password is no sign-in, and nothing is sent", async () => {
+    const g = planted(null)
+    g.world.processes.scriptArgs("gh", ["auth", "token"], ends(1, ""))
+    g.world.processes.scriptArgs("git", ["credential", "fill"], ends(0, "protocol=https\nhost=github.com\nusername=octo\n"))
+
+    const answered = await pulls(g.wear("lander"))
+
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", NO_SIGN_IN])
+    expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("a git helper that waits for a person is ended once a few seconds pass on the clock, and the read is refused as having no sign-in; git is given no askpass program to fall back on", async () => {
+    const g = planted(null)
+    g.world.processes.scriptArgs("git", ["credential", "fill"], { kind: "runs" })
+
+    const answering = pulls(g.wear("lander"))
+    await flush()
+    g.clock.advance(10_000)
+    const answered = await answering
+
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", NO_SIGN_IN])
+    expect(g.world.http.sent()).toEqual([])
+    expect(g.world.processes.ran().find((cmd) => cmd.program === "git")?.env).toContainEqual(["GIT_ASKPASS", ""])
+  })
+
+  test("when GitHub refuses gh's token and gh gives the same one again, git's helper is asked and its token is used", async () => {
+    const g = planted("stale")
+    g.world.processes.scriptArgs("git", ["credential", "fill"], ends(0, "protocol=https\nhost=github.com\nusername=octo\npassword=g00d\n"))
+    answer(g.world.http, status(401, [], '{"message": "Bad credentials"}'))
+    answer(g.world.http, listPage([]))
+
+    expect(itemsOf(await pulls(g.wear("lander")))).toEqual([])
+    expect(bearers(g)).toEqual(["bearer stale", "bearer g00d"])
+    expect(asked(g)).toEqual(["gh auth token --hostname github.com", "gh auth token --hostname github.com", "git credential fill"])
   })
 
   test("a sign-in GitHub refuses is asked of the machine once more, and the second is used", async () => {

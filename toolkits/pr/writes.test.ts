@@ -49,7 +49,7 @@ describe("every write", () => {
     test(`${write.name}: a machine with no sign-in is refused invalid, saying how to sign in, and nothing is sent`, async () => {
       const g = planted(null)
       const answered = await asWriter(g, write)
-      expect([kindOf(answered), why(answered)]).toEqual(["invalid", "this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login"])
+      expect([kindOf(answered), why(answered)]).toEqual(["invalid", "the machine this runs on has no GitHub sign-in that gh or git can use: run gh auth login on it"])
       expect(g.world.http.sent()).toEqual([])
     })
 
@@ -72,7 +72,7 @@ describe("every write", () => {
     expect(answers.map((one) => [kindOf(one), why(one)])).toEqual([
       ["unreachable", "GitHub answered HTTP 500"],
       ["gone", "o/r has no pull request #1"],
-      ["invalid", "this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login"],
+      ["invalid", "the machine this runs on has no GitHub sign-in that gh or git can use: run gh auth login on it"],
     ])
   })
 
@@ -364,7 +364,7 @@ describe("pr.attach", () => {
     const g = planted(null)
     const fixer = await inCheckout(g, ["demo.mp4"])
     const answered = await call(fixer, "pr.attach", { ...ONE, files: ["demo.mp4"], to: "body" })
-    expect([kindOf(answered), why(answered)]).toEqual(["invalid", "this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login"])
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", "the machine this runs on has no GitHub sign-in that gh or git can use: run gh auth login on it"])
     expect(ghRan(g)).toEqual([])
   })
 })
