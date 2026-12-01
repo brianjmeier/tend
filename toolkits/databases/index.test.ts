@@ -203,11 +203,11 @@ describe("databases.lease", () => {
     expect(why(answer)).toContain("works in no worktree on this machine")
   })
 
-  test("a worktree with no supabase/config.toml is refused", async () => {
-    const { g, tend } = await withBuilder({ "migrations/20260101000000_init.sql": "select 1;" })
+  test("a worktree with no supabase/config.toml is refused: Tend has no database to build for it, and the Tendy follows the repository's own instructions", async () => {
+    const { g, tend, tendy } = await withBuilder({ "migrations/20260101000000_init.sql": "select 1;" })
     const answer = await tend.call("databases.lease", { needs: "db" })
     expect(kindOf(answer)).toBe("invalid")
-    expect(why(answer)).toContain("there is no supabase/config.toml in your worktree")
+    expect(why(answer)).toBe(`Tend has no database to build for this repository: your worktree ${worktreeOf(tendy)} holds no supabase/config.toml. Follow the repository's own test instructions, and ask the person with messages.ask before you start anything another Tendy on this machine would share, such as a fixed port or a named stack.`)
     expect(stateOf(await tend.call("databases.held", {}))).toBe("none")
     expect(g.world.processes.ran()).toEqual([])
   })
@@ -938,7 +938,7 @@ describe("what a machine lacks", () => {
     const { g, tend, tendy } = await withBuilder(PROJECT)
     g.choose("databases.cli", "supabase-elsewhere")
     const [held, told] = await failedWith(g, tend, tendy)
-    const words = "the Supabase program supabase-elsewhere is not installed on mac, so no database can be built there"
+    const words = "the Supabase program supabase-elsewhere is not installed on mac, or databases.cli names the wrong program, so no database can be built there"
     expect([held, told]).toEqual([words, [`Your database could not be built: ${words}\n\n${askThePerson}`]])
     expect(g.world.processes.ran().filter((one) => one.args.includes("rm") || one.args.includes("--no-backup"))).toEqual([])
   })
@@ -961,13 +961,42 @@ describe("what a machine lacks", () => {
     expect([held, told]).toEqual([words, [`Your database could not be built: ${words}\n\n${askThePerson}`]])
   })
 
+  test("the database's own disk-full line, in any letter case, and a runtime that refuses in other case are said as the machine's", async () => {
+    const said = async (line: string): Promise<string> => {
+      const { g, tend, tendy } = await withBuilder(PROJECT)
+      notUpOnce(g, tendy)
+      g.world.processes.scriptArgs("supabase", ["start"], ends(1, "", line))
+      return (await failedWith(g, tend, tendy))[0]
+    }
+    expect([
+      await said('ERROR: could not extend file "base/5/16384": No space left on device\n'),
+      await said("FAILED TO CREATE VOLUME: NO SPACE LEFT ON DEVICE\n"),
+      await said("error: cannot connect to the docker daemon at unix:///var/run/docker.sock\n"),
+      await said("ERROR DURING CONNECT: this error may indicate that the docker daemon is not running\n"),
+    ]).toEqual([
+      "mac has no room left on its disk, so no database can be built there",
+      "mac has no room left on its disk, so no database can be built there",
+      "no container runtime answers on mac: Docker, or the runtime Supabase builds with, is not installed or not running there, so no database can be built",
+      "no container runtime answers on mac: Docker, or the runtime Supabase builds with, is not installed or not running there, so no database can be built",
+    ])
+  })
+
+  test("a container runtime the daemon's user may not use is said as the machine's, and the Tendy is told to ask the person", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    notUpOnce(g, tendy)
+    g.world.processes.scriptArgs("supabase", ["start"], ends(1, "", "failed to inspect service: permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock\n"))
+    const [held, told] = await failedWith(g, tend, tendy)
+    const words = "Tend's user on mac may not use the container runtime there, so no database can be built: a person gives it that right"
+    expect([held, told]).toEqual([words, [`Your database could not be built: ${words}\n\n${askThePerson}`]])
+  })
+
   test("the Databases row shows what the machine lacks, in the same words", async () => {
     const { g, tend, tendy } = await withBuilder(PROJECT)
     g.choose("databases.cli", "supabase-elsewhere")
     await failedWith(g, tend, tendy)
     await look(g, IDLE_LOOK_MS)
     const row = rowsOn(g, g.home)!.find((one) => rowId(one) === tendy) as { readonly word: string; readonly tone: string }
-    expect([row.word, row.tone]).toEqual(["the Supabase program supabase-elsewhere is not installed on mac, so no database can be built there", "warn"])
+    expect([row.word, row.tone]).toEqual(["the Supabase program supabase-elsewhere is not installed on mac, or databases.cli names the wrong program, so no database can be built there", "warn"])
   })
 })
 

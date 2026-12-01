@@ -84,15 +84,23 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect(["tendy.listen", "tendy.unlisten", "tendy.listeners"].filter((call) => !builder.tools.includes(call as never))).toEqual([])
   })
 
-  test("the Builder and the Fixer each ask for, read and give back a database of their own", () => {
+  test("the Builder, the Fixer and the Reviewer hold a database of their own, and each one's first skill points at databases.lease, whose words alone hold the rule", () => {
+    const pointer = "When a test, a seed or a run needs a database, read what `databases.lease` says first, and do as it says."
     const calls = ["databases.lease", "databases.held", "databases.release"]
-    expect([builder, fixer].map((one) => calls.filter((call) => !one.tools.includes(call as never)))).toEqual([[], []])
+    const roles = [builder, fixer, reviewer]
+    expect(roles.map((one) => calls.filter((call) => !one.tools.includes(call as never)))).toEqual([[], [], []])
+    expect(roles.map((one) => one.skills.find((skill) => skill.name === "role")!.body.split(pointer).length - 1)).toEqual([1, 1, 1])
+    expect(roles.map((one) => one.skills.map((skill) => skill.body).join("\n").includes("supabase"))).toEqual([false, false, false])
   })
 
-  test("the Builder's and the Fixer's first skill say a database is asked of Tend, is theirs alone, and is the only one they use, and databases.lease says so too", () => {
-    const rule = "When a test, a seed or a run needs a database, ask Tend for one with `databases.lease`: it is yours alone, built from the supabase folder of your worktree, and the only database you use. Never start, stop or reconfigure any other database by any means, by hand, from a config or script in the repository or from a test harness, and never connect to one you did not lease, the repository's shared one included: other Tendies and the person work on them. Tend mails you when yours is ready. If it fails on your migrations, seed or config, fix them and ask again; if the machine lacks something, ask the person with `messages.ask`."
-    expect([builder, fixer].map((one) => one.skills.find((skill) => skill.name === "role")!.body.includes(rule))).toEqual([true, true])
-    expect(databasesToolkit.tools.lease!.says).toContain("It is the only database you use: never start one any other way, and never use one you did not lease.")
+  test("databases.lease's words scope the rule to a worktree with a supabase/config.toml, say what to do without one, and how two suites share one database", () => {
+    const says = databasesToolkit.tools.lease!.says
+    expect([
+      "Where your worktree holds a supabase/config.toml, this is the only way you get a database: never start, stop or reconfigure a database stack any other way, and never use the repository's shared one, since other Tendies and the person work on it.",
+      "Where your worktree holds no supabase/config.toml, Tend builds no database: follow the repository's own test instructions, and ask the person with messages.ask before you start anything another Tendy on this machine would share, such as a fixed port or a named stack.",
+      "You hold one database: a second suite uses it after the first, and for a clean one between them give it back with databases.release and ask again, which builds it fresh and seeds it again.",
+    ].filter((sentence) => !says.includes(sentence))).toEqual([])
+    expect(["fix", "add a supabase", "write a supabase", "create a supabase"].filter((word) => says.toLowerCase().includes(word))).toEqual([])
   })
 
   test("the Builder, the Fixer and the Reviewer pick tendy.proposeName, and none of their skills says when to propose a name", () => {
