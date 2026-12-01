@@ -1592,6 +1592,30 @@ describe("a message steered into a live run", () => {
     expect([kept.kind === "read" ? kept.held.words.map((one) => one.words) : kept, modes(later)[0]]).toEqual([["and the pears"], ["prompt", "and the pears"]])
   })
 
+  test("a person's stop pressed while it is still being handed over takes its place in order: the stop gives it back once the program has stopped, and it never runs after", async () => {
+    const b = bench(STEERS, null)
+    const fed = fedRunning()
+    const gate = Promise.withResolvers<void>()
+    const gated: Running = { ...fed.running, deliver: async (delivery) => { if (delivery.mode === "steer") await gate.promise; return fed.running.deliver(delivery) } }
+    const conversation = b.kept.open(BUILDER, gated, STEERS, FOUR_IMAGES)
+    await settle()
+    expect(await conversation.deliver(say("put jam on the shelf", "say-jam"))).toEqual({ kind: "started" })
+    for (const event of [{ kind: "turn-started" }, ...tool("item-1")] as const) fed.feed(event)
+    await settle()
+    const steering = conversation.deliver(say("and the pears", "say-pears"))
+    await settle()
+    const stopping = conversation.stop(PERSON)
+    gate.resolve()
+    expect(await steering).toEqual({ kind: "steered" })
+    fed.feed({ kind: "turn-ended" })
+    expect(await stopping).toEqual({ withdrawn: [{ words: "and the pears", files: [] }] })
+    expect(await conversation.deliver(say("next thing", "say-next"))).toEqual({ kind: "started" })
+    fed.feed({ kind: "turn-started" })
+    await settle()
+    await settle()
+    expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["put jam on the shelf", "next thing"])
+  })
+
 })
 
 const fedRunning = (): { readonly running: Running; feed(event: ProgramEvent): void } => {
