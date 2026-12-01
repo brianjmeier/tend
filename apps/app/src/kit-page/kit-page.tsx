@@ -19,8 +19,11 @@ import { IN_THE_BOX } from "./box"
 import type { FoldersOn } from "../kit/folder-picker"
 import type { RoutesOffered } from "../descriptions/parts/routefield/routefield"
 
+const SAMPLE_BOX = "relative isolate flex min-h-[120px] max-h-[880px] min-w-0 flex-col overflow-auto [&>div]:flex-1 [&>div>div]:flex-1"
+
 function Sample({ part, ports }: { readonly part: Part; readonly ports: Ports }) {
   const id = useId()
+  const narrowId = useId()
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2 border-t border-line pt-4">
       <h2 id={id} className="m-0 text-pane-title font-semibold text-ink">
@@ -30,11 +33,17 @@ function Sample({ part, ports }: { readonly part: Part; readonly ports: Ports })
       <div className="flex min-w-0 flex-col gap-3">
         <pre className="m-0 min-w-0 whitespace-pre-wrap break-words rounded-card bg-turn p-3 font-mono text-meta text-ink">{part.sample.text}</pre>
         <div className="flex min-w-0 flex-col gap-4">
-          <Surface text={part.sample.text} ports={ports} />
+          <div role="group" aria-label={`${part.name}, drawn`} className={SAMPLE_BOX}>
+            <Surface text={part.sample.text} ports={ports} />
+          </div>
           {part.sample.narrow ? (
             <div className="flex w-full max-w-[360px] flex-col gap-1.5">
-              <p className="m-0 text-meta text-muted">The same {part.name} in 360px</p>
-              <Surface text={part.sample.text} ports={ports} />
+              <p id={narrowId} className="m-0 text-meta text-muted">
+                The same {part.name} in 360px
+              </p>
+              <div role="group" aria-labelledby={narrowId} className={SAMPLE_BOX}>
+                <Surface text={part.sample.text} ports={ports} />
+              </div>
             </div>
           ) : null}
         </div>
