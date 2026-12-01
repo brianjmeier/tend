@@ -346,6 +346,13 @@ test("a card taller than the open part leaves the board where it is when pressed
   expect([cameraOf(view), barOf(view)!.parentElement!.style.top]).toEqual([{ x: 24, y: 24, scale: 1 }, `${24 + 13 - RING_OUT_PX}px`])
 })
 
+test("a press that selects a card the open part can hold brings its whole ring in, not only the card", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 0, y: 100, width: 970, height: 200 } })
+  fireEvent.click(cardNamed(view, "plan"))
+  const camera = cameraOf(view)
+  expect([camera.x - RING_OUT_PX >= 0, camera.x + 970 + RING_OUT_PX <= 1000]).toEqual([true, true])
+})
+
 test("a press selects a card cut by the pane's edge where it lies, and opening a comment on it brings it into the open part by the shortest move, with the margin", () => {
   const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: -400, y: 100, width: 400, height: 200 } })
   const card = cardNamed(view, "plan")

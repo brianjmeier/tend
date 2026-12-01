@@ -64,13 +64,18 @@ const inMemory = (): Stashed => {
   return (key) => ({ read: () => stashed.get(key) ?? null, write: (text) => void stashed.set(key, text) })
 }
 
+const boxKey = (element: HTMLElement): string => {
+  if (element.hasAttribute("data-zoom")) return "zoom"
+  return element.getAttribute("data-comment-dot") === null ? (element.getAttribute("data-card") ?? "") : `dot ${element.getAttribute("data-comment-dot")}`
+}
+
 const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>, stashes: Stashed = inMemory()) => {
   const client = fakeClient({ live: [], reachable: true, stream: [], script: { "comments.send": () => answered({ sent: 1 }), "boards.page": answersBodies(fixtureBodies()) } })
   const scroll = fakeScroll()
   scroll.wide = 1000
   scroll.tall = 600
   scroll.extent = { width: 600, height: 900 }
-  scroll.boxOf = (element) => boxes[element.getAttribute("data-comment-dot") === null ? (element.getAttribute("data-card") ?? "") : `dot ${element.getAttribute("data-comment-dot")}`] ?? NOTHING
+  scroll.boxOf = (element) => boxes[boxKey(element)] ?? NOTHING
   scroll.sizeOf = (element) => (element.hasAttribute("data-card-bar") ? { width: 80, height: 32 } : null)
   const recorded = recordedPresses(client.call)
   const ids = seqIds()
@@ -248,3 +253,60 @@ test("a reply that comes while its open thread is panned out of view is not read
   expect([drawn, away, dotOf(shown.view, "p:nth-of-type(1)")!.hasAttribute("data-unread")]).toEqual([true, true, true])
 })
 
+
+const THREAD_SIZE = { width: 320, height: 200 }
+
+const sizedThreads = (shown: Awaited<ReturnType<typeof mounted>>): void => {
+  shown.scroll.sizeOf = (element) => {
+    if (element.hasAttribute("data-card-bar")) return { width: 80, height: 32 }
+    return element.hasAttribute("data-dot-thread") || element.hasAttribute("data-dot-held") ? THREAD_SIZE : null
+  }
+}
+
+test("a dot in the band beside the zoom bar, outside the open part, opens its thread with one press: the press brings the dot in first", async () => {
+  const drawn: boolean[] = []
+  for (const below of [6, 26]) {
+    const boxes: Record<string, Box> = { canvas: { x: 0, y: 0, width: 600, height: 700 }, zoom: { x: 0, y: 560, width: 300, height: 40 } }
+    const shown = await mounted(withThreads([WHOLE, ON_WORDS]), boxes)
+    sizedThreads(shown)
+    const camera = cameraOf(shown.view)
+    boxes["dot p:nth-of-type(1)"] = { x: 560, y: (560 + below - camera.y) / camera.scale, width: 24, height: 24 }
+    fireEvent.click(dotOf(shown.view, "p:nth-of-type(1)")!)
+    drawn.push(shown.view.container.querySelector("[data-dot-thread]") !== null)
+    cleanup()
+  }
+  expect(drawn).toEqual([true, true])
+})
+
+test("a block's dot stands on the board past its card's right edge: nothing between the dot and the card clips it", async () => {
+  const shown = await mounted(withThreads([WHOLE, ON_WORDS]), {})
+  const dot = dotOf(shown.view, "p:nth-of-type(1)")!
+  const card = cardOf(shown.view)
+  const clipping: string[] = []
+  for (let at = dot.parentElement; at !== null && at !== card; at = at.parentElement) clipping.push(...[...at.classList].filter((one) => one.startsWith("overflow-")))
+  expect([clipping, dot.className.includes("left-full")]).toEqual([[], true])
+})
+
+test("the list quotes the page as written, wraps every line, and says which card a resolved thread is on", async () => {
+  const shown = await mounted(withThreads([WHOLE, ON_HEAD, DONE]), {})
+  fireEvent.click(listPress(shown.view)!)
+  const list = shown.view.container.querySelector<HTMLElement>("[data-comments-list]")!
+  const head = within(list).getAllByRole("button", { name: /^Open the comment/ }).find((one) => one.getAttribute("aria-label")!.includes("Words of th-head"))!
+  const whole = within(list).getAllByRole("button", { name: /^Open the comment/ }).find((one) => one.getAttribute("aria-label")!.includes("Words of th-whole"))!
+  const wholeLine = whole.querySelector("span")!.textContent!
+  fireEvent.click(within(list).getByRole("button", { name: /^Resolved/ }))
+  const resolved = list.querySelector<HTMLElement>('[data-resolved-thread="th-done"]')!.textContent!
+  expect([head.getAttribute("aria-label")!.includes('"Rounding"'), list.querySelectorAll(".truncate").length, wholeLine.endsWith(", on the page as a whole"), resolved.includes(wholeLine)]).toEqual([true, 0, true, true])
+})
+
+test("a row brings its dot in with a thread's width free to its right, and the thread opens there, not over what it is on", async () => {
+  const shown = await mounted(withThreads([WHOLE, ON_WORDS]), { canvas: { x: 0, y: 0, width: 960, height: 3000 }, "dot p:nth-of-type(1)": { x: 930, y: 2800, width: 24, height: 24 } })
+  sizedThreads(shown)
+  fireEvent.click(listPress(shown.view)!)
+  const list = shown.view.container.querySelector<HTMLElement>("[data-comments-list]")!
+  fireEvent.click(within(list).getAllByRole("button", { name: /^Open the comment/ }).find((one) => one.getAttribute("aria-label")!.includes("Words of th-words"))!)
+  const camera = cameraOf(shown.view)
+  const dot = { x: camera.x + 930 * camera.scale, width: 24 * camera.scale }
+  const left = Number.parseFloat(shown.view.container.querySelector<HTMLElement>("[data-dot-thread]")!.parentElement!.style.left)
+  expect([left >= dot.x + dot.width, dotOf(shown.view, "p:nth-of-type(1)")!.getAttribute("aria-expanded")]).toEqual([true, "true"])
+})
