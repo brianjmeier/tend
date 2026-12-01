@@ -182,7 +182,7 @@ const spotOnWords = (one: Extract<On, { readonly kind: "spot" }>): string => {
 export const onWords = (one: On): string => {
   if (one.kind === "page") return "the page as a whole"
   if (one.kind === "spot") return spotOnWords(one)
-  return one.quote.trim() === "" ? `the element ${one.selector}` : `the words "${one.quote}"`
+  return one.quote.trim() === "" ? `the element ${one.selector}` : `the words "${spotWords(one.quote)}"`
 }
 
 const whereOn = (one: On): string => (one.kind === "spot" && one.words === "" ? "" : `, on ${onWords(one)}`)

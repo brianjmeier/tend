@@ -23,7 +23,6 @@ const WHOLE_PAGE_ON: On = { kind: "page" }
 
 const WHOLE = "page"
 
-const LABEL_CHARS = 80
 
 const WORDS_CHANGED = "The words it was on have changed."
 
@@ -145,7 +144,7 @@ function BlockShown({
           tabIndex={0}
           data-comment-target={block.selector}
           aria-pressed={picked}
-          aria-label={`Select ${onWords({ kind: "element", selector: block.selector, quote: quoteOf(block.words, "").slice(0, LABEL_CHARS) })}`}
+          aria-label={`Select ${onWords({ kind: "element", selector: block.selector, quote: quoteOf(block.words, "") })}`}
           className={cx(TARGET, picked && "bg-selected")}
           onClick={(event) => onPick(selectedIn(event.currentTarget))}
           onKeyDown={(event) => {
@@ -425,7 +424,7 @@ export function CommentablePage({
     )
   }
   const wholeDotted = floats && (open.some((each) => each.spot === WHOLE) || drafts.some((each) => each.spot === WHOLE)) ? dotFor(WHOLE, WHOLE_PAGE_ON, DOT_IN_HEAD) : null
-  const blockOn = (block: PageBlock): On => ({ kind: "element", selector: block.selector, quote: quoteOf(block.words, "").slice(0, LABEL_CHARS) })
+  const blockOn = (block: PageBlock): On => ({ kind: "element", selector: block.selector, quote: quoteOf(block.words, "") })
   const headDotted = floats && heads !== null && pinned.includes(heads.selector) ? dotFor(heads.selector, blockOn(heads), DOT_IN_HEAD) : null
 
   return (
