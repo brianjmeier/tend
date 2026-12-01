@@ -4121,18 +4121,18 @@ describe("devbox judges a Tendy it hosts by its own record, and Home shows it as
     const far = await startOn(pair.home, garden, "devbox", "yolo")
     await listedOn(pair.home, far)
     await pair.home.stop()
-    const lied = [await onFar(pair, "tendies.takeRole", { tendy: far, role: "fixer" }), await onFar(pair, "tendies.rename", { tendy: far, name: "Thistle" })]
+    const lied = [await onFar(pair, "tendies.takeRole", { tendy: far, role: "fixer" }), await onFar(pair, "tendies.rename", { tendy: far, name: "Shelf Lead" })]
     const nowhere: ThisMachine = { kind: "dialing", far: { kind: "told", far: FAR_COMMAND, reach: () => socketPipe(`${pair.home.under}/nowhere.sock`) } }
     const unreached = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, nowhere, pair.home.under, [], pair.clock), pair.home.under)
     const before = await lineOn(unreached, far)
     await unreached.stop()
     const reached = await daemonOf(await composedWith(ACCEPTANCE, () => imported, FAKE_REPO, pair.told, pair.home.under, pair.reports, pair.clock), pair.home.under)
-    const after = await leapedUntil(pair.clock, () => lineOn(reached, far), (seen) => seen?.name === "Thistle")
+    const after = await leapedUntil(pair.clock, () => lineOn(reached, far), (seen) => seen?.name === "Shelf Lead")
     await reached.stop()
     await pair.stopFar()
     expect(lied).toEqual(["done", "done"])
-    expect([before?.name === "Thistle", String(before?.role), before?.parent]).toEqual([false, "builder", garden])
-    expect([after?.name, String(after?.role), after?.parent, after?.machine]).toEqual(["Thistle", "fixer", garden, "devbox"])
+    expect([before?.name === "Shelf Lead", String(before?.role), before?.parent]).toEqual([false, "builder", garden])
+    expect([after?.name, String(after?.role), after?.parent, after?.machine]).toEqual(["Shelf Lead", "fixer", garden, "devbox"])
     expect(pair.reports).toEqual([])
   })
 })
