@@ -239,10 +239,11 @@ describe("the words of a check", () => {
         `Why the rules left it open:\n${fence}\n${LEFT_OPEN}\n${fence}`,
         `The Tendy that made the call. Its id:\n${fence}\n${id}\n${fence}`,
         `Its brief:\n${fence}\n\n${fence}`,
-        `A line the person typed to it:\n${fence}\nput the \`\`\`cup\`\`\` up\n${fence}`,
-        `The words that line answered:\n${fence}\nWhere?\n${fence}`,
         `A Tendy above it. Its id:\n${fence}\n${g.home}\n${fence}`,
         `Its brief:\n${fence}\n\n${fence}`,
+        `The Tendy that made the call. Its id:\n${fence}\n${id}\n${fence}`,
+        `A line the person typed to it:\n${fence}\nput the \`\`\`cup\`\`\` up\n${fence}`,
+        `The words that line answered:\n${fence}\nWhere?\n${fence}`,
         "Answer it once with `safety-rules.verdict` { check, verdict, reason, words }, giving the check's id as check. A verdict written as text is never read.",
       ].join("\n\n"),
     )
