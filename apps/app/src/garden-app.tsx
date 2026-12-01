@@ -231,9 +231,14 @@ const setAsideBy = (called: Answer | Refused | Waits): boolean => {
 
 const NEW_TENDY = "New Tendy"
 
-const STEPS_ON: Readonly<Record<ScreenKind, StepsPlace>> = { phone: "in the bar", tablet: "in each pane", desktop: "in each pane" }
+type Walking = { readonly steps: StepsPlace; readonly behind: BehindTheStart }
 
-const BEHIND_ON: Readonly<Record<ScreenKind, BehindTheStart>> = { phone: "Home", tablet: "nothing", desktop: "nothing" }
+const WALKING_ON: Readonly<Record<ScreenKind, Walking>> = {
+  phone: { steps: "in the bar", behind: "Home" },
+  tablet: { steps: "in each pane", behind: "nothing" },
+  desktop: { steps: "in each pane", behind: "nothing" },
+}
+
 
 function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, appearance, stashes, stored, files, reveal, alerts, updates, overlay, scroll, visibility, starts, pages, drafting, data, home, tabs, holds, holding, lost, archiving, layout, steps, behind, platform }: ShellProps) {
   const reach = useReach()
@@ -919,7 +924,7 @@ export function GardenApp(props: GardenAppProps) {
         </div>
       )
     const lost = daemon.kind === "lost" ? { since: daemon.since, redial } : null
-    return <Shell {...props} pages={pages} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} steps={STEPS_ON[screen.kind]} behind={BEHIND_ON[screen.kind]} />
+    return <Shell {...props} pages={pages} drafting={drafting} data={data} home={known.home} tabs={tabs} holds={holds} holding={holding} lost={lost} archiving={archiving} layout={screen.layout} {...WALKING_ON[screen.kind]} />
   }
   return (
     <ReachContext.Provider value={props.reach}>
