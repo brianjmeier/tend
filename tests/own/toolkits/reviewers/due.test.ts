@@ -79,4 +79,18 @@ describe("a review is posted only while one is still due", () => {
     const again = await as.call("review.post", { verdict: "approve", words: "Still fine." })
     expect([starts().length, g.record().mails.filter((one) => one.to === reviewer).map((one) => one.body), again.kind, reviewsSent(g).map(([event]) => event)]).toEqual([1, [ASKED_AGAIN_LETTER], "done", ["APPROVE", "APPROVE"]] as never)
   })
+
+  test("with Auto Review off, a Reviewer the person started for one head is refused its post once the head has moved", async () => {
+    const { g, head: lead, look, starts } = plantedOn(false, "reviewers.desk")
+    await look([opened(7, 1, KIM)])
+    await g.press(idOf(lead)).call("reviewers.start", { pullRequest: LINK })
+    await look([opened(7, 1, KIM)])
+    const reviewer = starts()[0]?.tendy
+    if (reviewer === undefined) throw new Error("no Reviewer started")
+    const as = g.tendOf(reviewer)
+    await read(g, as, 2)
+    shownAt(g, 2, "OPEN")
+    const moved = await as.call("review.post", { verdict: "approve", words: "Fine." })
+    expect([refusal(moved), reviewsSent(g)]).toEqual([`invalid: ${AUTO_OFF}`, []] as never)
+  })
 })
