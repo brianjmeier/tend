@@ -50,7 +50,7 @@ export const missingRefusal = (ref: PrRef, fault: Fault): Refused | null => {
 
 export const readRefusal = (ref: PrRef, fault: Fault): Refused => missingRefusal(ref, fault) ?? faultRefusal(fault)
 
-const GITHUB_REPOSITORY = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i
+const GITHUB_REPOSITORY = /^(?:(?:https?|ssh|git):\/\/)?(?:[^@/\s]+@)?github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i
 
 export const repositoryIn = (address: string): string | null => {
   const found = GITHUB_REPOSITORY.exec(address.trim())
