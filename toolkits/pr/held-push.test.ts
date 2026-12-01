@@ -133,6 +133,13 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     expect([doneOf(await taker.call("pr.take", ONE)), g.world.http.sent(), g.record().moves]).toEqual([{ holds: LINK }, [], []])
   })
 
+  test("a remote that only names github.com inside its host or path is another repository: the take moves nothing", async () => {
+    const g = planted()
+    const takers = ["https://evilgithub.com/o/r.git", "https://example.com/github.com/o/r.git", "git@notgithub.com:o/r.git"].map((remote) => fixer(g, remote))
+    const took = await Promise.all(takers.map(async (one, at) => doneOf(await one.call("pr.take", { ...ONE, number: at + 1 }))))
+    expect([took.length, g.world.http.sent(), g.record().moves]).toEqual([3, [], []])
+  })
+
   test("a Tendy that leaves the pull request it took stands on its own branch again and no longer pushes the head branch", async () => {
     const g = planted()
     const taker = fixer(g, ORIGIN)
