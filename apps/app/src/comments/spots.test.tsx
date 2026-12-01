@@ -22,6 +22,8 @@ import { recordedPresses } from "../../test-support/descriptions/seen-live"
 import { answersBodies } from "../../test-support/pages"
 import { fakeScroll } from "../../test-support/scroll"
 
+import { readsOf } from "../../test-support/comments"
+
 afterEach(cleanup)
 
 const REED = TendyId.spelled("t-reed")
@@ -133,7 +135,7 @@ test("after Comment, a press on the drawing places pin 1 at that percent, and it
   const asked = [layerOf(shown), pinsOf(shown), within(boxOf(shown)!).getByText("Comment 1") !== null]
   typed(boxOf(shown)!, "Make the door blue.")
   const draft = boxOf(shown)!.querySelector<HTMLElement>("[data-draft]")!
-  expect([asked, draft.querySelector("p")!.textContent]).toEqual([[null, [["1", "150px", "450px"]], true], "On Invoice preview: Make the door blue."])
+  expect([asked, readsOf(draft)]).toEqual([[null, [["1", "150px", "450px"]], true], "On Invoice preview: Make the door blue."])
   fireEvent.click(within(shown.view.container.querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
   expect(shown.sent()).toEqual([{ letter: { kind: "comments", to: REED, comments: [{ about: { kind: "page", page: PREVIEW, on: { kind: "spot", x: 25, y: 50, words: "", heading: "" } }, body: "Make the door blue." }] }, key: "id-2" }])
 })
@@ -224,21 +226,21 @@ test("a pin keeps the number of the order it was placed in: one sent before two 
   ])
 })
 
-test("a dropped pin's number is not given again, and the box, its draft and the pin's tooltip name the pin", async () => {
+test("a dropped pin's number is not given again; the pin's tooltip names it, and the draft beside the pin does not say its number again", async () => {
   const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   fireEvent.click(shown.card)
   placeAt(shown, 150, 450, "First.")
   placeAt(shown, 300, 90, "Second.")
   placeAt(shown, 450, 520, "Third.")
   const second = shown.view.container.querySelector<HTMLElement>('[data-spot-pin="50% 10%"]')!
-  const said = [second.getAttribute("aria-label"), within(boxOf(shown)!).queryByText("Comment 3") !== null]
+  const said = [second.getAttribute("aria-label"), within(boxOf(shown)!).queryByText("Third.") !== null]
   fireEvent.click(second)
   const named = within(boxOf(shown)!).queryAllByText("Comment 2").length
   fireEvent.click(within(boxOf(shown)!).getByRole("button", { name: "Delete" }))
   placeAt(shown, 540, 360, "Fourth.")
-  expect([said, named, numbered(shown), within(boxOf(shown)!).queryByText("Comment 4") !== null]).toEqual([
+  expect([said, named, numbered(shown), within(boxOf(shown)!).queryByText("Fourth.") !== null]).toEqual([
     ["Comment 2, at a spot on the page", true],
-    1,
+    0,
     [["1", "25% 50%"], ["3", "75% 57.8%"], ["4", "90% 40%"]],
     true,
   ])
@@ -892,7 +894,7 @@ test("a press on a page's words names those words and the heading above them, re
   typed(boxOf(shown)!, "Per account, not per seat.")
   const draft = boxOf(shown)!.querySelector<HTMLElement>("[data-draft]")!
   fireEvent.click(within(shown.view.container.querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
-  expect([pressed.at, draft.querySelector("p")!.textContent, shown.sent()]).toEqual([
+  expect([pressed.at, readsOf(draft), shown.sent()]).toEqual([
     { x: 150, y: 450 },
     'On Invoice preview, on the words "Credits -12.25" under "Invoice 1042, as it will print": Per account, not per seat.',
     [{ letter: { kind: "comments", to: REED, comments: [{ about: { kind: "page", page: PREVIEW, on: { kind: "spot", x: 25, y: 50, words: "Credits -12.25", heading: "Invoice 1042, as it will print" } }, body: "Per account, not per seat." }] }, key: "id-2" }],

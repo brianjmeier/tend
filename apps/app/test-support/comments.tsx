@@ -50,3 +50,5 @@ export function WindowOf({ call, ids, threads, waiting, named, now, children }: 
   const pages = usePageBook(call, WHOLE_PAGES, named)
   return children(windowOf({ ...windowFactsOn(call, named), pages, comments: { drafting, threads, waiting, whoOf, naming: namingIn(fixture()), now }, viewer: VIEWER, aims: { kind: "kept", aim, keep: setAim } }))
 }
+
+export const readsOf = (draft: Element): string => `${draft.querySelector("[data-draft-place]")?.textContent ?? ""}: ${draft.querySelector("[data-draft-words]")?.textContent ?? ""}`

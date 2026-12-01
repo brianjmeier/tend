@@ -74,7 +74,7 @@ export function CardComments({ tendy, about, name, writing, card, onClose }: { r
         <ThreadShown key={thread.id} thread={thread} named={null} changed={null} />
       ))}
       {drafts.map((draft) => (
-        <DraftShown key={draft.id} draft={draft} named={null} onEdit={() => edit(draft)} />
+        <DraftShown key={draft.id} draft={draft} onEdit={() => edit(draft)} />
       ))}
     </>
   )

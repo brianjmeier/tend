@@ -21,6 +21,8 @@ import { MOSS_GARDEN, recordedPresses } from "../../../../test-support/descripti
 import { answersBodies } from "../../../../test-support/pages"
 import { fakeScroll } from "../../../../test-support/scroll"
 
+import { readsOf } from "../../../../test-support/comments"
+
 afterEach(cleanup)
 
 const FERN = TendyId.spelled("t-fern")
@@ -240,7 +242,7 @@ test("a comment on Working here shows the sentence Moss reads, and one Send send
   fireEvent.keyDown(box, { key: "Enter", metaKey: true })
   const draft = draftBehindDot(view, card).closest<HTMLElement>("[data-dot-thread]")!
   const line = view.container.querySelector<HTMLElement>("[data-canvas-send] [data-send-line]")!
-  expect([within(draft).getByText("Moss reads:") !== null, draft.querySelector("p")!.textContent, within(line).getByText("1 comment not sent") !== null]).toEqual([true, "On Working here: Is fern still needed?", true])
+  expect([(draft.querySelector("[data-draft-state]")?.textContent ?? "").startsWith("Not sent · to Moss"), readsOf(draft), within(line).getByText("1 comment to send") !== null]).toEqual([true, "On Working here: Is fern still needed?", true])
   fireEvent.click(within(line).getByRole("button", { name: "Send" }))
   expect(sent("comments.send")).toEqual([{ letter: { kind: "comments", to: MOSS_GARDEN, comments: [{ about: { kind: "part", name: "Working here" }, body: "Is fern still needed?" }] }, key: "id-2" }])
 })
@@ -253,7 +255,7 @@ test("a region's card comments on the region, and the draft names it by its titl
   const box = within(barOf(view)!).getByRole("textbox", { name: "Comment" })
   fireEvent.change(box, { target: { value: "Drop the second one." } })
   fireEvent.keyDown(box, { key: "Enter", metaKey: true })
-  expect(draftBehindDot(view, card).querySelector("p")!.textContent).toBe("On Plan: Drop the second one.")
+  expect(readsOf(draftBehindDot(view, card))).toBe("On Plan: Drop the second one.")
 })
 
 test("a proposed card says once what the change does, holds no empty-canvas words, and keeps Keep and Drop in its bar, which send keep and drop", async () => {
@@ -336,7 +338,7 @@ test("off the canvas, comments on two of Moss's cards make one Send line for the
   }
   commented("Working here", "Is fern still needed?")
   commented("plan", "Drop the second one.")
-  expect([...view.container.querySelectorAll("[data-send-line]")].map((line) => line.querySelector("span")?.textContent)).toEqual(["2 comments not sent"])
+  expect([...view.container.querySelectorAll("[data-send-line]")].map((line) => line.querySelector("span")?.textContent)).toEqual(["2 comments to send"])
 })
 
 test("the Send line is one more thing the open part is clear of: a card brought in lands below it with the margin, its bar stands below it, and it and the draft are on the bar's neutral surface", () => {

@@ -22,6 +22,8 @@ import { fakeVisibility } from "../../test-support/visibility"
 import { memoryNotes } from "../../test-support/starts"
 import { fakeStored } from "../stored/fake"
 
+import { readsOf } from "../../test-support/comments"
+
 afterEach(cleanup)
 
 const OTTER = TendyId.spelled("t-dusk-otter")
@@ -96,7 +98,7 @@ const keyed = (words: string, name: string) => {
   fireEvent.keyDown(box(name), { key: "Enter", metaKey: true })
 }
 
-const draftWords = () => [...canvas().querySelectorAll("[data-draft] p")].map((each) => (each.textContent ?? "").slice((each.textContent ?? "").indexOf(": ") + 2))
+const draftWords = () => [...canvas().querySelectorAll("[data-draft-words]")].map((each) => each.textContent ?? "")
 
 const behindDots = (): readonly string[] =>
   [...canvas().querySelectorAll<HTMLElement>("[data-comment-dot]")].flatMap((dot) => {
@@ -180,7 +182,7 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     fireEvent.click(await waitFor(() => willow()))
     await waitFor(() => expect(canvas()?.querySelector("[data-comment-dot]")).not.toBeNull())
     expect(behindDots()).toEqual(["Kept for later."])
-    expect(within(canvas().querySelector("[data-send-line]") as HTMLElement).getByText("1 comment not sent")).toBeDefined()
+    expect(within(canvas().querySelector("[data-send-line]") as HTMLElement).getByText("1 comment to send")).toBeDefined()
     expect(sent("comments.send")).toEqual([])
   })
 })
@@ -223,13 +225,13 @@ describe("unsent comments are kept on this device through a reload", () => {
   test("a draft on a spot and one on the whole card come back after the page is mounted again, behind the spot's pin with its number, counted in the Send line", async () => {
     const stashes = kept()
     const before = await drafted(stashes)
-    expect(before).toEqual([["Move this up."], [["1", "25% 50%"]], "2 comments not sentSend"])
+    expect(before).toEqual([["Move this up."], [["1", "25% 50%"]], "2 comments to sendSend"])
     cleanup()
     mountedWith([], fixture(), stashes, drawn())
     await openReed()
     const back = [behindDots(), pins(), sendLine()]
     fireEvent.click(canvas().querySelector<HTMLElement>("[data-spot-pin]")!)
-    expect([back, canvas().querySelector("[data-spot-box] [data-draft] p")?.textContent]).toEqual([[["Clear handoff."], [["1", "25% 50%"]], "2 comments not sentSend"], "On Invoice preview: Move this up."])
+    expect([back, readsOf(canvas().querySelector("[data-spot-box] [data-draft]")!)]).toEqual([[["Clear handoff."], [["1", "25% 50%"]], "2 comments to sendSend"], "On Invoice preview: Move this up."])
   })
 
   const placedAt = (offsetX: number, words: string) => {
@@ -367,7 +369,7 @@ describe("unsent comments are kept on this device through a reload", () => {
     cleanup()
     mountedWith([], fixture(), stashes, drawn())
     await openReed()
-    expect([away, behindDots(), pins(), sendLine()]).toEqual([[["Not sent, on invoice-preview, no longer drawn", "Not sent, on invoice-preview, no longer drawn"], "2 comments not sentSend"], ["Clear handoff."], [["1", "25% 50%"]], "2 comments not sentSend"])
+    expect([away, behindDots(), pins(), sendLine()]).toEqual([[["Not sent, on invoice-preview, no longer drawn", "Not sent, on invoice-preview, no longer drawn"], "2 comments to sendSend"], ["Clear handoff."], [["1", "25% 50%"]], "2 comments to sendSend"])
   })
 })
 
@@ -539,7 +541,7 @@ describe("a comment on an ask outlives the ask", () => {
     added("Kept.")
     await answerPerPlan()
     await settled()
-    expect([bodiesSent(client), sendLineWords()]).toEqual([[], "1 comment not sentSend"])
+    expect([bodiesSent(client), sendLineWords()]).toEqual([[], "1 comment to sendSend"])
   })
 
   test("an answer that waits on a link sends no comment and keeps the one on the ask", async () => {
@@ -548,7 +550,7 @@ describe("a comment on an ask outlives the ask", () => {
     added("Kept.")
     await answerPerPlan()
     await settled()
-    expect([bodiesSent(client), sendLineWords()]).toEqual([[], "1 comment not sentSend"])
+    expect([bodiesSent(client), sendLineWords()]).toEqual([[], "1 comment to sendSend"])
   })
 
   test("answering an ask sends the comment added on it after the answer, in the same press", async () => {

@@ -436,7 +436,7 @@ describe("Send", () => {
   test("puts every draft in one comments.send to the page's Tendy under a key from the ids handed in", async () => {
     const { region, sent } = await mounted(markdown, [], DONE)
     three(region())
-    expect(within(sendLine(region())!).getByText("3 comments not sent")).toBeDefined()
+    expect(within(sendLine(region())!).getByText("3 comments to send")).toBeDefined()
     expect(within(sendLine(region())!).getByRole("button", { name: "Send" }).querySelector("svg")).not.toBeNull()
     fireEvent.click(within(sendLine(region())!).getByRole("button", { name: "Send" }))
     expect(sent("comments.send")).toEqual([
@@ -477,7 +477,7 @@ describe("Send", () => {
     drafted(region(), "ul:nth-of-type(1)", "four")
     await act(async () => letGo())
     await waitFor(() => expect(drafts(region())).toEqual(["four"]))
-    expect(within(sendLine(region())!).getByText("1 comment not sent")).toBeDefined()
+    expect(within(sendLine(region())!).getByText("1 comment to send")).toBeDefined()
   })
 
   test("refused keeps the drafts and shows why, and Try again sends the same letter under the same key", async () => {

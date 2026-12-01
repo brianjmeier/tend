@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from "react"
 
-import { commentSentence, type CommentAbout, type TendyId } from "../../../../packages/protocol/src/index"
+import { commentPlace, type CommentAbout, type TendyId } from "../../../../packages/protocol/src/index"
 import { Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
 import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
@@ -73,24 +73,25 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
   )
 }
 
-export function DraftShown({ draft, named, onEdit }: { readonly draft: Draft; readonly named: string | null; readonly onEdit: () => void }) {
+export function DraftShown({ draft, onEdit }: { readonly draft: Draft; readonly onEdit: () => void }) {
   const { drafting, whoOf, naming } = useCommenting()
   const namedCard = useNamedCard()
   const frame = useFramed("rounded-card border border-line bg-paper px-3 py-2")
   return (
     <div data-draft={draft.id} className={`flex flex-col gap-1 ${frame}`}>
-      <div className="flex flex-wrap items-center gap-2 text-meta">
-        {named === null ? null : <span className="font-medium text-ink">{named}</span>}
-        <span className="font-medium text-amber">Not sent</span>
-        <span className="min-w-0 flex-1 text-muted">{whoOf({ kind: "tendy", tendy: draft.tendy })} reads:</span>
-        <Press kind="ghost" icon="pencil" onClick={onEdit}>
-          Edit
-        </Press>
-        <Press kind="ghost" icon="trash" onClick={() => drafting.remove(draft.id)}>
-          Delete
-        </Press>
+      <p data-draft-words="" className="m-0 whitespace-pre-wrap break-words text-ui text-ink">{draft.body}</p>
+      <p data-draft-place="" className="m-0 break-words text-meta text-muted">{commentPlace(draft.about, namedCard(naming(draft.tendy), draft.tendy))}</p>
+      <div data-draft-state="" className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-meta">
+        <span className="font-medium text-amber">{`Not sent · to ${whoOf({ kind: "tendy", tendy: draft.tendy })}`}</span>
+        <span className="ml-auto flex items-center gap-1">
+          <Press kind="ghost" icon="pencil" onClick={onEdit}>
+            Edit
+          </Press>
+          <Press kind="ghost" icon="trash" onClick={() => drafting.remove(draft.id)}>
+            Delete
+          </Press>
+        </span>
       </div>
-      <p className="m-0 whitespace-pre-wrap text-ui text-ink">{commentSentence(draft.about, namedCard(naming(draft.tendy), draft.tendy), draft.body)}</p>
     </div>
   )
 }
@@ -135,7 +136,7 @@ export function SendLine({ tendy }: { readonly tendy: TendyId }) {
   const blocked = earlier !== undefined && sends.length === 0
   return (
     <div data-send-line="" className="mb-2 flex flex-none flex-wrap items-center gap-2 rounded-press border border-line bg-paper py-1 pl-3 pr-1 text-meta shadow-card">
-      <span className="font-medium text-amber">{counted(waiting, "comment")} not sent</span>
+      <span className="font-medium text-amber">{counted(waiting, "comment")} to send</span>
       {blocked ? <Waits words={`Earlier comments wait for the link to ${earlier.machine}.`} /> : null}
       {sending?.kind === "waits" ? <Waits words={`Earlier comments wait for the link to ${sending.machine}.`} /> : null}
       {sending?.kind === "refused" ? (

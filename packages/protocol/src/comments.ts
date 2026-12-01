@@ -209,18 +209,21 @@ export const askKeptOf = (ask: Ask, waiting: boolean): AskKept => ({ from: ask.f
 
 export type CardNaming = { readonly page: (page: PageId) => string; readonly region: (region: RegionId) => string; readonly ask: (ask: AskId) => AskKept | null }
 
-const askSentence = (kept: AskKept | null, body: string): string => {
-  if (kept === null) return `On an ask that is no longer kept: ${body}`
-  if (kept.waiting) return `On the ask "${kept.question}": ${body}`
-  return `On the ask "${kept.question}", which no longer waits on the person: ${body}`
+
+const askPlace = (kept: AskKept | null): string => {
+  if (kept === null) return "On an ask that is no longer kept"
+  if (kept.waiting) return `On the ask "${kept.question}"`
+  return `On the ask "${kept.question}", which no longer waits on the person`
 }
 
-export const commentSentence = (about: CommentAbout, naming: CardNaming, body: string): string => {
-  if (about.kind === "page") return `On ${naming.page(about.page)}${whereOn(about.on)}: ${body}`
-  if (about.kind === "region") return `On ${naming.region(about.region)}: ${body}`
-  if (about.kind === "ask") return askSentence(naming.ask(about.ask), body)
-  return `On ${about.name}: ${body}`
+export const commentPlace = (about: CommentAbout, naming: CardNaming): string => {
+  if (about.kind === "page") return `On ${naming.page(about.page)}${whereOn(about.on)}`
+  if (about.kind === "region") return `On ${naming.region(about.region)}`
+  if (about.kind === "ask") return askPlace(naming.ask(about.ask))
+  return `On ${about.name}`
 }
+
+export const commentSentence = (about: CommentAbout, naming: CardNaming, body: string): string => `${commentPlace(about, naming)}: ${body}`
 
 const aboutWords = (about: CommentAbout, whose: string): string => {
   if (about.kind === "page") return `${whose} page "${about.page}"`
