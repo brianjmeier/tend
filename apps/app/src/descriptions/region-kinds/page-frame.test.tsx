@@ -424,6 +424,14 @@ const measuredFrame = (measure: Measuring, body: FramedBody) => {
 
 const boxOf = (frame: HTMLIFrameElement): readonly string[] => [frame.style.width, frame.style.height]
 
+const boxAt = (top: number, width: number) => ({ left: 0, top, width, height: 32 })
+
+const boxes = (inside: Document, sizes: readonly { readonly left: number; readonly top: number; readonly width: number; readonly height: number }[]): void =>
+  [...inside.querySelectorAll("summary")].forEach((summary, at) => {
+    const size = sizes[at]!
+    summary.getBoundingClientRect = () => ({ ...size, right: size.left + size.width, bottom: size.top + size.height, x: size.left, y: size.top, toJSON: () => size }) as DOMRect
+  })
+
 const sizes = (from: Window, width: number, height: number): void =>
   act(() => {
     window.dispatchEvent(new window.MessageEvent("message", { data: { kind: "size", width, height }, source: from as never }))
@@ -565,6 +573,7 @@ describe("a page's frame", () => {
     const { frame, container } = measuredFrame(measuring(), { kind: "html", html: "<p>Alder</p><details><summary>Birch</summary><p>Cedar</p></details><details open><summary>Rowan</summary><p>Ash</p></details>" })
     const inside = frame().contentDocument!
     inside.body.innerHTML = "<p>Alder</p><details><summary>Birch</summary><p>Cedar</p></details><details open><summary>Rowan</summary><p>Ash</p></details>"
+    boxes(inside, [boxAt(20, 300), boxAt(60, 300)])
     fireEvent.load(frame())
     const presses = within(container).getAllByRole("button")
     const folds = [...inside.querySelectorAll("details")]
@@ -580,6 +589,38 @@ describe("a page's frame", () => {
       [true, "true"],
       false,
     ])
+  })
+
+  test("without scripts gives no press to a summary that is hidden, has no size or is larger than its frame, and moves its presses when the page's width changes with its height the same", () => {
+    const measure = measuring()
+    const { frame, container } = measuredFrame(measure, { kind: "html", html: "<details><summary>Alder</summary></details>" })
+    const inside = frame().contentDocument!
+    inside.body.innerHTML = "<details><summary>Alder</summary></details><details><summary>Birch</summary></details><details><summary>Cedar</summary></details><details><summary style='visibility:hidden'>Rowan</summary></details>"
+    boxes(inside, [boxAt(0, 300), { left: 0, top: 40, width: 0, height: 0 }, { left: 0, top: 0, width: 50_000, height: 50_000 }, boxAt(80, 300)])
+    fireEvent.load(frame())
+    measure.reads({ width: 600, height: 200 })
+    const named = within(container).getAllByRole("button").map((press) => press.getAttribute("aria-label"))
+    boxes(inside, [boxAt(0, 500), { left: 0, top: 40, width: 0, height: 0 }, { left: 0, top: 0, width: 50_000, height: 50_000 }, boxAt(80, 500)])
+    measure.reads({ width: 800, height: 200 })
+    expect([named, within(container).getByRole("button", { name: "Alder" }).style.width]).toEqual([["Alder"], "500px"])
+  })
+
+  test("without scripts lays its drawing in a layer as wide as the page inside the holder, so a press past the holder's first 720 px still lands on the drawing", () => {
+    const client = fakeClient({ live: [], reachable: true, script: {}, stream: [] })
+    const { container } = drawnWith(
+      <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
+        <Card tendy={TendyId.spelled("t-otter")} about={{ kind: "part", name: "Wide" }} name="Wide" proposals={[]} as="div" look="" marks={{}}>
+          <PressesIn presses={recordedPresses(client.call).presses}>
+            <StartNotesContext.Provider value={memoryNotes().notes}>
+              <PageFrame title="Wide" name="Wide" body={{ kind: "html", html: "<svg width='1400' height='300'></svg>" }} on={ON} tendyName="Willow" />
+            </StartNotesContext.Provider>
+          </PressesIn>
+        </Card>
+      </CommentsGiven>,
+    ).view
+    const drawing = container.querySelector("iframe")!.closest<HTMLElement>("[data-drawing]")!
+    const layer = drawing.parentElement!
+    expect([layer.className.split(" ").includes("w-max"), layer.parentElement!.hasAttribute("data-page-room")]).toEqual([true, true])
   })
 
   test("without scripts in a selected card puts the words of its page on the clipboard from the card's bar, and says so, or says what was not copied with the clipboard's own reason whole; an unselected card offers no copy", async () => {
