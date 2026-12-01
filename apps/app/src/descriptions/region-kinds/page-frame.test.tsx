@@ -609,22 +609,22 @@ describe("a page's frame", () => {
     expect([elsewhere, own, boxOf(frame()), script.includes("ResizeObserver"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([["720px", "160px"], ["501px", "1200px"], ["720px", "9000px"], true, false])
   })
 
-  test("wider than the room its card gives it, as far as everything in it reaches, scrolls sideways in a holder at most 720 wide, with its words held to that room: without scripts the room is set on its root", () => {
+  test("wider than its frame, as far as its root scrolls, scrolls sideways in a holder at most 720 wide, with its words held to that room: without scripts the room is set on its root", () => {
     const measure = measuring()
     const { frame, container } = measuredFrame(measure, { kind: "html", html: "<svg width='1400' height='300'></svg>" })
     fireEvent.load(frame())
     const doc = frame().contentDocument!
-    doc.createRange = () => ({ selectNodeContents: () => {}, getBoundingClientRect: () => ({ left: 0, right: 1400, top: 0, bottom: 300, width: 1400, height: 300 }) }) as never
+    Object.defineProperties(doc.documentElement, { scrollWidth: { value: 1400 }, clientWidth: { value: 720 } })
     measure.room(640)
     measure.reads({ width: 640, height: 300 })
     const holder = container.querySelector<HTMLElement>("[data-page-room]")!
     expect([boxOf(frame()), holder.contains(frame()), holder.style.maxWidth, holder.className.includes("overflow-x-auto"), frame().contentDocument!.documentElement.style.getPropertyValue("--room")]).toEqual([["1400px", "300px"], true, "720px", true, "640px"])
   })
 
-  test("with scripts scrolls sideways in its own frame, which takes the pointer, and Tend's script in it counts a sideways scrollbar into the height it reports", () => {
+  test("with scripts scrolls sideways in its own frame, which takes the pointer, and Tend's script in it counts a sideways scrollbar into the height it reports only when the page is wider than its frame", () => {
     windowGives(NONCE)
     const { frame } = measuredFrame(measuring(), scripted([], false))
     const script = scriptsOf(frame().getAttribute("srcdoc")!)[0]!.textContent!
-    expect([script.includes("box.height + innerHeight - root.clientHeight"), frame().getAttribute("srcdoc")!.includes("html::-webkit-scrollbar{height:8px}"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([true, true, false])
+    expect([script.includes("box.height + (box.width > innerWidth ? innerHeight - root.clientHeight : 0)"), frame().getAttribute("srcdoc")!.includes("html::-webkit-scrollbar{height:8px}"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([true, true, false])
   })
 })
