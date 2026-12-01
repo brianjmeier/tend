@@ -5,7 +5,7 @@ import { boardOf, type Posted, type Standing } from "./board"
 import { CLEARED, heldCard, hold, REASONS, reviewBoard, type HeldStanding, type Hold, type Settled } from "./hold"
 import { asksOf, facts, intakeOf, isBot, roundAt, type Facts, type Intake } from "./intake"
 import { POST_OR_HOLD } from "./judgment"
-import { ALREADY_POSTED, APPROVAL_KEPT, ASKED_AGAIN_LETTER, POSTED_ENDS, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, NOT_DUE_WHY, UNKNOWN_WHY, waitLetter, waitsWords, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
+import { ALREADY_POSTED, APPROVAL_KEPT, ASKED_AGAIN_LETTER, ONLY_ITS_OWN_PRESS, POSTED_ENDS, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, NOT_DUE_WHY, UNKNOWN_WHY, waitLetter, waitsWords, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
 
 export { ALREADY_POSTED, ONLY_ITS_OWN_PRESS, APPROVAL_KEPT, ASK_INSTEAD, POST_ASKS, ASKED_AGAIN_LETTER, AUTO_OFF, NOT_WANTED, briefOf, CLEAR_LETTER, waitLetter, waitsWords, changedLetter, CLOSER_LOOK, notAnAuthor, ONLY_HERE, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, NOTHING_HANDED, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
 
@@ -62,6 +62,8 @@ const CANVAS = "canvas"
 const GITHUB_REPOSITORY = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i
 
 const PASSED = ["PATH", "HOME"]
+
+const drawnHere = (tend: Tend): boolean => tend.madeBy.kind === "pressed" && tend.madeBy.pressed.drawnBy.kind === "toolkit" && String(tend.madeBy.pressed.drawnBy.toolkit) === "reviewers"
 
 const whoOf = (tend: Tend): TendyId | null => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null)
 
@@ -423,6 +425,7 @@ const isPressed = (found: Pressed | Answer): found is Pressed => "hold" in found
 
 const personApproves = async (tend: Tend, input: { readonly pullRequest: string; readonly head: string }): Promise<Answer> => {
   if (tend.caller.kind !== "person") return refused("denied", ONLY_THE_PERSON)
+  if (!drawnHere(tend)) return refused("denied", ONLY_ITS_OWN_PRESS)
   const found = await heldAt(tend, input.pullRequest, input.head)
   if (!isPressed(found)) return found
   const view = await viewed(tend, found.kept)
@@ -467,6 +470,7 @@ const pullsOf = async (tend: Tend): Promise<Json> => {
 
 const startOf = async (tend: Tend, input: { readonly pullRequest: string }): Promise<Answer> => {
   if (tend.caller.kind !== "person") return refused("denied", STARTED_BY_THE_PERSON)
+  if (!drawnHere(tend)) return refused("denied", ONLY_ITS_OWN_PRESS)
   const garden = tend.caller.garden
   const seen = await snapshotOf(tend, garden)
   const one = seen?.pulls.find((pull) => pull.url === input.pullRequest) ?? null
@@ -487,6 +491,7 @@ const listOwner = async (tend: Tend): Promise<string | null> => {
 type Change = { readonly kind: "changed"; readonly login: string } | { readonly kind: "refused"; readonly answer: Answer }
 
 const listChanged = async (tend: Tend, author: string, on: boolean): Promise<Answer> => {
+  if (tend.caller.kind === "person" && !drawnHere(tend)) return refused("denied", ONLY_ITS_OWN_PRESS)
   const garden = await listOwner(tend)
   if (garden === null) return refused("denied", ONLY_HERE)
   const change: { current: Change } = { current: { kind: "refused", answer: refused("unreachable", UNKEPT) } }
