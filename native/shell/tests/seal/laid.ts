@@ -110,7 +110,7 @@ const RULES = {
   tallBar: "a tall thread's box leaves its card's bar clear, and on the phone the bar's row free",
   clear: "at every size a pane with no tab strip gives its arrows no row of their own: a point beside them in their row reaches the page, the page starts at the pane's top, the head's left edge reaches the page, no arrow meets the head and where they float their middle is on the middle of the head's name, and in a window they stand as far from the pane's left as they do leading a strip",
   selectedRing: "a selected card's ring sits on the card it draws, and its bar stands clear of the ring",
-  wordsSelect: "in a window a mouse drag that starts on a card's words leaves the canvas where it was, the words can be selected, and a press on them with words selected keeps the selection and leaves the card unselected",
+  wordsSelect: "in a window a mouse drag that starts on a card's words leaves the canvas where it was, the words can be selected, a press on them with words selected keeps the selection and leaves the card unselected, and the words of a press in a card cannot be selected",
   groundPans: "in a window a mouse drag that starts on the canvas's ground moves the canvas by the drag",
 } as const
 
@@ -1207,11 +1207,14 @@ const wordsFound = async (holder: HTMLElement, where: string): Promise<readonly 
   const kept = document.getSelection()?.toString() ?? ""
   const selects = getComputedStyle(line).getPropertyValue("-webkit-user-select")
   document.getSelection()?.removeAllRanges()
+  const label = [...holder.querySelectorAll<HTMLElement>("[data-board-column] [data-card] button span")].find((one) => (one.textContent ?? "").trim() !== "")
+  const labelSelects = label === undefined ? "none" : getComputedStyle(label).getPropertyValue("-webkit-user-select")
   return [
     ...(before === after ? [] : [{ rule: "wordsSelect" as const, said: `${where}: a drag on the words of ${card.dataset.card} moved the canvas from ${before} to ${after}` }]),
     ...(selects === "none" ? [{ rule: "wordsSelect" as const, said: `${where}: the words of ${card.dataset.card} take user-select ${selects}` }] : []),
     ...(chosen === "" || kept !== chosen ? [{ rule: "wordsSelect" as const, said: `${where}: the words selected in ${card.dataset.card} read ${JSON.stringify(chosen.slice(0, 40))}, and after a press on them ${JSON.stringify(kept.slice(0, 40))}` }] : []),
     ...(card.hasAttribute("data-selected") ? [{ rule: "wordsSelect" as const, said: `${where}: a press on words selected in ${card.dataset.card} selected the card` }] : []),
+    ...(labelSelects === "text" ? [{ rule: "wordsSelect" as const, said: `${where}: the label "${(label?.textContent ?? "").trim().slice(0, 30)}" of a press in a card takes user-select text` }] : []),
   ]
 }
 

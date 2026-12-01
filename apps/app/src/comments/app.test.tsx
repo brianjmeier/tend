@@ -4,7 +4,7 @@ import { WINDOW_REACH } from "../kit/offered"
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
-import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
+import { answered, failed, fakeClient, waiting, type Script } from "../../../../packages/client/src/fake"
 import { PageId, TendyId, ThreadId, type Letter, type LiveLine, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
@@ -44,8 +44,10 @@ const tallScroll = () => {
   return scroll
 }
 
-const mountedWith = (live: readonly LiveLine[], data: Data, stashes: Stashes = () => NOWHERE, scroll = tallScroll()) => {
-  const client = fakeClient({ live, reachable: true, script: SCRIPT, stream: [data] })
+const mountedWith = (live: readonly LiveLine[], data: Data, stashes: Stashes = () => NOWHERE, scroll = tallScroll()) => mountedOn(SCRIPT, live, data, stashes, scroll)
+
+const mountedOn = (script: Script, live: readonly LiveLine[], data: Data, stashes: Stashes, scroll: ReturnType<typeof tallScroll>) => {
+  const client = fakeClient({ live, reachable: true, script, stream: [data] })
   render(
     <GardenApp
       stashes={stashes}
@@ -433,6 +435,121 @@ describe("a comment on an ask outlives the ask", () => {
     })
   }
   const rowsOf = (list: HTMLElement): readonly string[] => [...list.querySelectorAll("li")].map((row) => row.textContent ?? "")
+  const bodiesSent = (client: ReturnType<typeof mountedWith>["client"]) => client.calls.filter((call) => call.name === "comments.send").map((call) => (call.input as { readonly letter: Letter }).letter.comments.map((comment) => comment.body))
+  const sendLineWords = () => document.querySelector<HTMLElement>("[data-send-line]")?.textContent ?? null
+  const pressSendLine = async () => {
+    await act(async () => {
+      fireEvent.click(within(document.querySelector<HTMLElement>("[data-send-line]")!).getByRole("button", { name: "Send" }))
+      await Promise.resolve()
+    })
+  }
+  const settled = async () => {
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+  }
+  const leftTwice = async (client: ReturnType<typeof mountedWith>["client"]) => {
+    commentOnAsk("First.")
+    await act(async () => client.show(withdrawn(fixture())))
+    await act(async () => client.show(fixture()))
+    await waitFor(() => expect(board().querySelector(`[data-ask="${ASK.id}"]`)).not.toBeNull())
+    commentOnAsk("Second.")
+    await act(async () => client.show(withdrawn(fixture())))
+  }
+  const firstOnce = (script: (input: never) => ReturnType<typeof answered>): Script => {
+    const calls = { made: 0 }
+    return {
+      ...SCRIPT,
+      "comments.send": (input: never) => {
+        calls.made += 1
+        return calls.made === 1 ? script(input) : answered({ sent: 1 })
+      },
+    } as Script
+  }
+
+  test("words typed on an ask reach its Tendy once when the frame without the ask lands before the answer returns, and nothing of them is left unsent", async () => {
+    const { client } = mountedWith([], fixture())
+    await openLinden()
+    commentOnAsk("Half a thought on the cap.")
+    const release = client.holds()
+    await answerPerPlan()
+    await act(async () => client.show(answeredData(fixture())))
+    await act(async () => release())
+    await settled()
+    await waitFor(() => expect(bodiesSent(client)).toEqual([["Half a thought on the cap."]]), { timeout: 500 })
+    await settled()
+    expect([bodiesSent(client), sendLineWords(), document.querySelector("[data-comments-list-press]") === null]).toEqual([[["Half a thought on the cap."]], null, true])
+  })
+
+  test("the same ask leaving twice with words typed on it leaves two unsent rows, each discarded by itself", async () => {
+    const { client } = mountedWith([], fixture())
+    await openLinden()
+    await leftTwice(client)
+    const list = listed()
+    const both = rowsOf(list).map((row) => row.replace(/^Not sent, on an ask that is no longer kept/, "").replace(/SendDiscard$/, ""))
+    fireEvent.click(within(list.querySelectorAll<HTMLElement>("[data-left-draft]")[0]!).getByRole("button", { name: "Discard" }))
+    expect([both, rowsOf(list).map((row) => row.replace(/^Not sent, on an ask that is no longer kept/, "").replace(/SendDiscard$/, ""))]).toEqual([["First.", "Second."], ["Second."]])
+  })
+
+  test("a left row's Send sends that row and nothing else", async () => {
+    const { client } = mountedWith([], fixture())
+    await openLinden()
+    await leftTwice(client)
+    const list = listed()
+    await act(async () => {
+      fireEvent.click(within(list.querySelectorAll<HTMLElement>("[data-left-draft]")[0]!).getByRole("button", { name: /^Send/ }))
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(bodiesSent(client)).toEqual([["First."]]), { timeout: 500 })
+    await settled()
+    expect(rowsOf(list).map((row) => row.includes("Second."))).toEqual([true])
+  })
+
+  test("answering while an earlier send to the same Tendy was refused sends only the new comment, and the refusal and its Try again stay", async () => {
+    const { client } = mountedOn(firstOnce(() => failed(409, "refused", "Linden's inbox is full.")), [], fixture(), () => NOWHERE, tallScroll())
+    await openLinden()
+    added("First.")
+    await pressSendLine()
+    await waitFor(() => expect(sendLineWords()).toContain("Linden's inbox is full."), { timeout: 500 })
+    added("Second.")
+    await answerPerPlan()
+    await waitFor(() => expect(bodiesSent(client)).toEqual([["First."], ["Second."]]), { timeout: 500 })
+    await settled()
+    const line = document.querySelector<HTMLElement>("[data-send-line]")!
+    expect([line.textContent?.includes("Linden's inbox is full."), within(line).queryByRole("button", { name: "Try again" }) !== null]).toEqual([true, true])
+  })
+
+  test("answering while an earlier send to the same Tendy waits on a link sends only the new comment, and the earlier one still waits", async () => {
+    const { client } = mountedOn(firstOnce(() => waiting("call-w", "devbox")), [], fixture(), () => NOWHERE, tallScroll())
+    await openLinden()
+    added("First.")
+    await pressSendLine()
+    await waitFor(() => expect(sendLineWords()).toContain("for the link to devbox"), { timeout: 500 })
+    added("Second.")
+    await answerPerPlan()
+    await waitFor(() => expect(bodiesSent(client)).toEqual([["First."], ["Second."]]), { timeout: 500 })
+    await settled()
+    expect(sendLineWords()).toContain("for the link to devbox")
+  })
+
+  test("an answer that is refused sends no comment and keeps the one on the ask", async () => {
+    const { client } = mountedOn({ ...SCRIPT, "asks.answer": () => failed(409, "refused", "That ask was already answered.") }, [], fixture(), () => NOWHERE, tallScroll())
+    await openLinden()
+    added("Kept.")
+    await answerPerPlan()
+    await settled()
+    expect([bodiesSent(client), sendLineWords()]).toEqual([[], "1 comment not sentSend"])
+  })
+
+  test("an answer that waits on a link sends no comment and keeps the one on the ask", async () => {
+    const { client } = mountedOn({ ...SCRIPT, "asks.answer": () => waiting("call-a", "devbox") }, [], fixture(), () => NOWHERE, tallScroll())
+    await openLinden()
+    added("Kept.")
+    await answerPerPlan()
+    await settled()
+    expect([bodiesSent(client), sendLineWords()]).toEqual([[], "1 comment not sentSend"])
+  })
 
   test("answering an ask sends the comment added on it after the answer, in the same press", async () => {
     const { client } = mountedWith([], fixture())
