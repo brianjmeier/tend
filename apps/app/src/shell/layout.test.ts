@@ -349,6 +349,16 @@ describe("back and forward", () => {
     expect([shown(forward), focus(forward)]).toEqual([[["tendy:moss"]], "tendy:moss"])
   })
 
+  test("on a phone, Back to Home from a full trail keeps the tab you were on, so Forward returns to it", () => {
+    const ended = Array.from({ length: TRAIL_CAP - 1 }, (_, index) => garden(`ended-${index}`))
+    const full = opened(ended.slice(1).reduce((held, each) => opened(held, each), workspaceOf([ended[0]!], ended[0]!)), SETTINGS)
+    expect(focusedLeaf(full).trail.entries).toHaveLength(TRAIL_CAP)
+    const live = (tab: Subject) => tab.kind !== "tendy"
+    const home = walked(full, -1, live, "Home")
+    expect(focus(home)).toBe("home")
+    expect(focus(walked(home, 1, live, "Home"))).toBe("settings")
+  })
+
   test("a Tendy that is gone is walked past", () => {
     const one = opened(opened(opened(workspaceOf([HOME], HOME), MOSS), FERN), REED)
     const live = (tab: Subject) => !sameTab(tab, FERN)
