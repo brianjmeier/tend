@@ -1,5 +1,5 @@
 ID: AFTER-121
-Status: done
+Status: in-review
 Type: bug
 Created: 2026-11-30
 Project: upkeep
@@ -21,3 +21,4 @@ Spec: [After the first install](../spec.md)
 
 **Landed**: 30 Nov (FD-R299, FD-R301), kit samples and touch sizes both. What they leave: AFTER-147, AFTER-148, AFTER-151.
 - 2026-12-01: the audit of unlanded work found one piece of this ticket on a branch only: the dev page's phone-screen watcher and bounded frame (`apps/app/kit-dev/frame.tsx` and its test). A dev tool; not on main.
+- 2026-12-01: the parts batch (brian/design-fix-parts, never landed) is rebased onto main: a region card fills its place, up to 720 px and never past its room; a board in a parent with no height settles; a line for a missing question, garden or Tendy says it in words with no id; a narrow head lies on two rows with the repository and Open terminal behind its More, Answered after them. Main had already fixed the code line's break, so that commit is dropped, and main sets the board column's width, so the lane's 720 px column is dropped too. It has not been reviewed yet.
