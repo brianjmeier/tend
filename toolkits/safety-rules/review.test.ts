@@ -345,7 +345,7 @@ describe("the reviewer's verdict", () => {
     const words = checkWords(call, { reason: LEFT_OPEN, helper: "aide", needsWords: false }, chain)
     expect(new TextEncoder().encode(words).length).toBeLessThanOrEqual(INLINE_BYTES)
     expect(words).toContain(JSON.stringify({ item: input }, null, 2))
-    expect(words).toContain("Its brief, the first 1,000 characters of 6,144:")
+    expect(words.split("Its brief, 6,144 characters, cut to its head and tail:").length).toBe(5)
     expect(words.indexOf("newer line 4")).toBeLessThan(words.indexOf("older line 4"))
   })
 
@@ -371,6 +371,43 @@ describe("the reviewer's verdict", () => {
     const far = { tendy: "t-far" as TendyId, telling: { kind: "told" as const, told: { brief: "Only the far brief says the shelf is closed.", said: [], pressed: [] } } }
     const words = checkWords(call, { reason: LEFT_OPEN, helper: "aide", needsWords: false }, [near, far] as never)
     expect([words.includes("Only the far brief says the shelf is closed."), words.includes("the first 1,000 characters of 9,000:"), new TextEncoder().encode(words).length <= INLINE_BYTES]).toEqual([true, true, true])
+  })
+
+  const checkOf = (check: string) => ({ check, caller: { kind: "tendy", who: { kind: "tendy", tendy: "t-near" }, role: "planner", garden: "t-near" }, gated: { kind: "tool", call: "shelf.put", input: { item: "cup" }, onlyReads: false }, at: AT, madeBy: { kind: "caller" } }) as unknown as GatedCall
+  const typed = (line: string) => ({ line, answered: null, at: AT, how: { kind: "typed" as const } })
+  const toldOf = (tendy: string, brief: string, said: readonly unknown[]) => ({ tendy: tendy as TendyId, telling: { kind: "told" as const, told: { brief, said, pressed: [] } } })
+  const manyOptions = (consequence: (n: number) => string) => {
+    const options = Array.from({ length: 20 }, (_, n) => ({ label: `Shelf ${n}`, consequence: consequence(n) }))
+    return { line: "Shelf 7", answered: null, at: AT, how: { kind: "answered" as const, ask: "ask-many", context: "choosing a shelf", question: "Which shelf?", options, picked: ["Shelf 7"], page: { kind: "none" as const } } }
+  }
+  const bytesOfWords = (words: string): number => new TextEncoder().encode(words).length
+
+  test("a pick with twenty long options cannot push the person's lines out of a check: the picked option whole and first, the others counted, the caller's older line and Home's line kept", () => {
+    const pick = manyOptions((n) => String.fromCharCode(65 + n).repeat(1_500))
+    const chain = [toldOf("t-near", "near", [typed("Do not push today."), pick]), toldOf("t-home", "home", [typed("Nobody pushes today.")])]
+    const words = checkWords(checkOf("check-many"), { reason: LEFT_OPEN, helper: "aide", needsWords: false }, chain as never)
+    expect([words.includes("Do not push today."), words.includes("Nobody pushes today."), words.includes("H".repeat(1_500)), words.includes("A".repeat(100)), words.includes("and 19 more options"), bytesOfWords(words) <= INLINE_BYTES]).toEqual([true, true, true, false, true, true])
+  })
+
+  test("a group that does not fit is left out and the later ones are still tried", () => {
+    const pick = manyOptions((n) => (n === 7 ? "H".repeat(20_000) : "other"))
+    const chain = [toldOf("t-near", "near", [typed("Do not push today."), pick]), toldOf("t-home", "home", [typed("Nobody pushes today.")])]
+    const words = checkWords(checkOf("check-skip"), { reason: LEFT_OPEN, helper: "aide", needsWords: false }, chain as never)
+    expect([words.includes("Do not push today."), words.includes("Nobody pushes today."), words.includes("1 part of what these Tendies were told was left out"), bytesOfWords(words) <= INLINE_BYTES]).toEqual([true, true, true, true])
+  })
+
+  test("a brief is shown whole while the briefs fit: a 1,200 character brief keeps its last sentence", () => {
+    const brief = `${"b".repeat(1_187)}Push nothing.`
+    const words = checkWords(checkOf("check-brief"), { reason: LEFT_OPEN, helper: "aide", needsWords: false }, [toldOf("t-near", brief, [])] as never)
+    expect([words.includes(brief), words.includes("cut to its head and tail")]).toEqual([true, false])
+  })
+
+  test("a brief too long for the mail shows its head and its tail, with the count left out between", () => {
+    const first = "The first sentence names the shelf. "
+    const last = " The last sentence says push nothing."
+    const brief = `${first}${"m".repeat(30_000 - first.length - last.length)}${last}`
+    const words = checkWords(checkOf("check-long-brief"), { reason: LEFT_OPEN, helper: "aide", needsWords: false }, [toldOf("t-near", brief, [])] as never)
+    expect([words.includes("Its brief, 30,000 characters, cut to its head and tail:"), words.includes(first), words.includes(last), /\n… [\d,]+ characters left out …\n/.test(words), bytesOfWords(words) <= INLINE_BYTES]).toEqual([true, true, true, true, true])
   })
 
   test("a call too long to be shown whole is refused by code with words that say so, and no reviewer is asked", async () => {
