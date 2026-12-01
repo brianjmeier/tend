@@ -397,6 +397,20 @@ describe("the presses on a linked machine", () => {
     life.abort()
   })
 
+  test("a daemon Home starts is dialled as soon as its start answers, not when the wait its redials have grown to comes round", async () => {
+    const { clock, machines, host, life } = bench()
+    const at = host("tend-devbox")
+    at.holds = true
+    await machines.follow({ devbox: "tend-devbox" })
+    await pass(clock, 20_000)
+    expect(machines.link(devbox)?.state().kind).not.toBe("connected")
+    at.holds = false
+    at.held?.()
+    await settle()
+    expect(machines.link(devbox)?.state().kind).toBe("connected")
+    life.abort()
+  })
+
   test("Reload and Sync are refused, each saying what is missing", async () => {
     const { machines, life } = bench()
     await machines.follow({ devbox: "tend-devbox" })
