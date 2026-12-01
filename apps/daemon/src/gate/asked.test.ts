@@ -203,7 +203,7 @@ const wordsOf = (gated: Gated, told: ToolWords) => {
   return { question: trouble.questions[0]?.question, context: trouble.context, holdsUp: trouble.holdsUp, wait: trouble.wait }
 }
 
-const WAIT: Wait = { kind: "assumption", assumption: "the call did not run, and is made again exactly as it was only if this answer allows it" }
+const WAIT: Wait = { kind: "assumption", assumption: "Safety stopped this call and it did not run, so make it again exactly as made only if this answer allows it" }
 
 describe("a Safety ask says what the Tendy wanted in plain words, with no procedure's name, no JSON and no escaped quote", () => {
   test("a call to one of Tend's tools reads as its toolkit and its tool's first sentence, with the inputs that tell it apart; a long input is named by its first line, and the call as it was made comes last, written out whole", () => {
