@@ -1,5 +1,5 @@
 ID: AFTER-113
-Status: todo
+Status: in-review
 Type: improvement
 Created: 2026-11-30
 Project: upkeep
@@ -20,3 +20,5 @@ Spec: [After the first install](../spec.md)
 - 30 Nov, 10:03: "you can even use all that https://github.com/emilkowalski/skills/blob/main/skills is great", and he named `find-animation-opportunities`. The whole folder was fetched (29 files). Order of use: the design thinking read once; the finding pass first, read-only, with its table of what was rejected; removal of movement that should not be; building by `animate`; `choreograph` where things move together; the performance one; and its review skill on the diff as the last check. Drag and swipe (`gestures`) are listed, not built, since they would need a library.
 
 - 30 Nov, 10:05: "you cna add motion if it's justified." The brief now allows the Motion library under the skill's own cheapest-tool rule (FD-R250).
+
+- 2026-12-01: built on brian/titlebar and rebased onto main: one set of curves and durations, the frame's glide, presses, menus, covers and the sheet; a page's folding marker, new on main, now reads the pop duration and the out curve from the tokens instead of a written 150ms ease.
