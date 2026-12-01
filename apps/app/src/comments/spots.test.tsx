@@ -914,3 +914,16 @@ test("an open comment on a page's words stands clear of the words it is on, not 
   const open = placedBox(boxOf(shown)!, { width: 300, height: 200 })
   expect([crossing(open, words), open.x + 300 <= 1000 - 8, open.y >= 8]).toEqual([false, true, true])
 })
+
+test("the comment opened by a press on a page's words heads itself with what the Tendy will read, its number only in its chip; with no words it names the card", async () => {
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
+  shown.scroll.pointedAt = (document) => document.querySelectorAll("td")[2] ?? null
+  commentOn(shown)
+  pressAt(shown, 150, 450)
+  const worded = boxOf(shown)!.querySelector("[data-composer-head]")?.textContent
+  fireEvent.keyDown(within(boxOf(shown)!).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
+  shown.scroll.pointedAt = () => null
+  commentOn(shown)
+  pressAt(shown, 300, 90)
+  expect([worded, boxOf(shown)!.querySelector("[data-composer-head]")?.textContent]).toEqual(['1On Invoice preview, on the words "Credits -12.25" under "Invoice 1042, as it will print"', "1On Invoice preview"])
+})
