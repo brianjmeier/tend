@@ -45,6 +45,7 @@ export const enteredOnWords = (machine: string): string => `Entered on ${machine
 export type Place = {
   readonly here: From
   readonly name: string
+  readonly importsRules: boolean
   readonly repositoryBack: string
   readonly nameOf: (at: TendyId) => string
   readonly secrets: SecretWords
@@ -219,7 +220,7 @@ function ListRow({ listed, control, state, place }: { readonly listed: ListedSet
         write={(own) => state.write(setting, { kind: "value", value: [...own] })}
         save={(own) => state.save(setting, own)}
       />
-      {setting.id === SAFETY_RULES ? <ImportRules place={place.name} own={(listed.items ?? []).filter((item) => isHere(item.from, place.here)).length} onImport={(value) => state.write(setting, { kind: "value", value })} /> : null}
+      {setting.id === SAFETY_RULES && place.importsRules ? <ImportRules own={(listed.items ?? []).filter((item) => isHere(item.from, place.here)).length} onImport={(value) => state.save(setting, value)} /> : null}
       {replaced === null ? null : <p className="m-0 pb-1 text-meta text-muted">{replaced}</p>}
       {adds === null ? null : <p className="m-0 pb-1 text-meta text-muted">{adds}</p>}
       <Note notice={state.notes.get(setting.id) ?? null} />

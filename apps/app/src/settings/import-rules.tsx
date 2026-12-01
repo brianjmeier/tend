@@ -2,26 +2,20 @@ import { useRef, useState } from "react"
 
 import { isRecord, type Json } from "../../../../packages/protocol/src/index"
 import { thrownWords } from "../../../../packages/world/src/index"
+import { decodeRules, olderRows } from "../../../../toolkits/safety-rules/rules"
 import { Press } from "../kit/primitives"
+import type { Notice } from "../kit/refusal"
+import { Note } from "./note"
 
-type Counts = { readonly allow: number; readonly refuse: number; readonly review: number }
+type Row = { readonly kind: string; readonly tier: string; readonly pattern: string }
 
-type Picked = { readonly kind: "none" } | { readonly kind: "read"; readonly name: string; readonly value: Json; readonly counts: Counts } | { readonly kind: "refused"; readonly words: string }
+type Picked = { readonly kind: "none" } | { readonly kind: "read"; readonly name: string; readonly value: Json; readonly rows: readonly Row[] } | { readonly kind: "refused"; readonly words: string }
 
 const NONE: Picked = { kind: "none" }
 
-const lengthOf = (value: unknown): number => (Array.isArray(value) ? value.length : 0)
+const WIDE_SHOWN = 12
 
-const tiersIn = (value: unknown): Counts => {
-  if (!isRecord(value)) return { allow: 0, refuse: 0, review: 0 }
-  return { allow: lengthOf(value.allow), refuse: lengthOf(value.deny) + lengthOf(value.denyAbsolute), review: lengthOf(value.check) }
-}
-
-const summed = (all: readonly Counts[]): Counts => all.reduce((sum, one) => ({ allow: sum.allow + one.allow, refuse: sum.refuse + one.refuse, review: sum.review + one.review }), { allow: 0, refuse: 0, review: 0 })
-
-const countsOf = (file: Readonly<Record<string, unknown>>): Counts => summed([tiersIn(file.bash), ...(isRecord(file.tend) ? Object.values(file.tend).map(tiersIn) : [])])
-
-const total = (counts: Counts): number => counts.allow + counts.refuse + counts.review
+const KIND_WORDS: Readonly<Record<string, string>> = { command: "Commands", tool: "Tend's tools", edit: "File edits", read: "File reads", mcp: "MCP tools", web: "Web requests", other: "Other calls" }
 
 const listed = (keys: readonly string[]): string => (keys.length < 2 ? (keys[0] ?? "nothing") : `${keys.slice(0, -1).join(", ")} and ${keys.at(-1)}`)
 
@@ -30,6 +24,10 @@ const heldWords = (value: Json): string => {
   if (isRecord(value)) return listed(Object.keys(value))
   return "a single value"
 }
+
+const tiered = (rows: readonly Row[], tiers: readonly string[]): number => rows.filter((row) => tiers.includes(row.tier)).length
+
+const allowsEvery = (row: Row): boolean => row.tier === "allow" && (row.pattern.trim() === "*" || (row.kind === "command" && /^[^\s*]+ ?\*$/.test(row.pattern.trim())))
 
 const readOf = (name: string, text: string): Picked => {
   const parsed = ((): { readonly kind: "json"; readonly value: Json } | { readonly kind: "broken"; readonly why: string } => {
@@ -41,23 +39,58 @@ const readOf = (name: string, text: string): Picked => {
   })()
   if (parsed.kind === "broken") return { kind: "refused", words: `${name} is not JSON, so no rules were read: ${parsed.why}` }
   const value = parsed.value
-  if (!isRecord(value) || (!("bash" in value) && !("tend" in value))) return { kind: "refused", words: `${name} holds ${heldWords(value)}, and rules are read from its bash and tend.` }
-  return { kind: "read", name, value, counts: countsOf(value) }
+  if (!isRecord(value) || (!("bash" in value) && !("tend" in value))) return { kind: "refused", words: `${name} holds ${heldWords(value)}, and rules are read from its bash and tend sections.` }
+  const rules = decodeRules(value)
+  if (typeof rules === "string") return { kind: "refused", words: `${name} cannot be read as rules: ${rules}` }
+  const rows = olderRows(value) as readonly Row[]
+  if (rows.length === 0) return { kind: "refused", words: `${name} holds no rules; importing it would remove every rule Home has.` }
+  return { kind: "read", name, value, rows }
 }
 
 const counted = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`
 
-const holdsWords = (name: string, counts: Counts): string =>
-  `${name} holds ${counted(counts.allow, "rule that allows", "rules that allow")}, ${counted(counts.refuse, "that refuses", "that refuse")} and ${counted(counts.review, "that asks the reviewer", "that ask the reviewer")}.`
+const holdsWords = (name: string, rows: readonly Row[]): string =>
+  `${name} holds ${counted(tiered(rows, ["allow"]), "rule that allows", "rules that allow")}, ${counted(tiered(rows, ["deny", "denyAbsolute"]), "that refuses", "that refuse")} and ${counted(tiered(rows, ["check"]), "that asks the reviewer", "that ask the reviewer")}.`
 
-const replacesWords = (place: string, own: number): string => (own === 0 ? `${place} has no rules of its own, so nothing is replaced.` : `Importing it replaces ${place}'s ${counted(own, "rule", "rules")}.`)
+const writeWords = (own: number, rows: number): string => (own === 0 ? `Import these ${counted(rows, "rule", "rules")}` : `Replace Home's ${counted(own, "rule", "rules")} with these ${rows}`)
 
-export function ImportRules({ place, own, onImport }: { readonly place: string; readonly own: number; readonly onImport: (value: Json) => void }) {
+function WideAllows({ rows }: { readonly rows: readonly Row[] }) {
+  const [open, setOpen] = useState(false)
+  if (rows.length === 0) return null
+  const shown = open ? rows : rows.slice(0, WIDE_SHOWN)
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="m-0 text-meta text-muted">These allow every call of a program:</p>
+      <ul data-wide-allows className="m-0 flex list-none flex-col gap-0.5 p-0">
+        {shown.map((row, at) => (
+          <li key={at} className="whitespace-pre-wrap break-words font-mono text-meta">{`${KIND_WORDS[row.kind] ?? row.kind}: ${row.pattern}`}</li>
+        ))}
+      </ul>
+      {rows.length > shown.length ? (
+        <div>
+          <Press kind="ghost" icon="chevron_d" onClick={() => setOpen(true)}>
+            {`Show ${rows.length - shown.length} more`}
+          </Press>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+export function ImportRules({ own, onImport }: { readonly own: number; readonly onImport: (value: Json) => Promise<Notice | null> }) {
   const [picked, setPicked] = useState<Picked>(NONE)
+  const [refusal, setRefusal] = useState<Notice | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const read = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return
+    setRefusal(null)
     setPicked(readOf(file.name, await file.text()))
+  }
+  const write = async (value: Json): Promise<void> => {
+    setRefusal(null)
+    const told = await onImport(value)
+    if (told === null) return setPicked(NONE)
+    setRefusal(told)
   }
   return (
     <div className="flex flex-col gap-1 pb-1">
@@ -80,18 +113,12 @@ export function ImportRules({ place, own, onImport }: { readonly place: string; 
       {picked.kind === "refused" ? <p className="m-0 text-meta text-muted">{picked.words}</p> : null}
       {picked.kind === "read" ? (
         <>
-          <p className="m-0 text-meta text-muted">{holdsWords(picked.name, picked.counts)}</p>
-          <p className="m-0 text-meta text-muted">{replacesWords(place, own)}</p>
+          <p className="m-0 text-meta text-muted">{holdsWords(picked.name, picked.rows)}</p>
+          <WideAllows key={picked.name} rows={picked.rows.filter(allowsEvery)} />
+          <Note notice={refusal} />
           <div className="flex flex-wrap gap-2">
-            <Press
-              kind="quiet"
-              icon="check"
-              onClick={() => {
-                onImport(picked.value)
-                setPicked(NONE)
-              }}
-            >
-              {`Import these ${counted(total(picked.counts), "rule", "rules")}`}
+            <Press kind="quiet" icon="check" onClick={() => void write(picked.value)}>
+              {writeWords(own, picked.rows.length)}
             </Press>
             <Press kind="ghost" icon="x" onClick={() => setPicked(NONE)}>
               Keep the rules as they are

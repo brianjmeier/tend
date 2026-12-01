@@ -310,15 +310,15 @@ function EverySetting({
     return outcome.kind === "refused" && outcome.cause !== "unreachable" ? { kind: "refused", why: outcome.why } : { kind: "unheard" }
   }, [call])
   const reviewer = { served, keep: keepReviewer, startsOn }
-  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, repositoryBack: from.kind === "chosen" ? repositoryBack(from.at) : backWords(from), nameOf: placeName, secrets, secretsOn, machines, roles, mapRoles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer, ...asked })
-  const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.machine), SECRETS_HERE, LINKING_NONE)
+  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace, importsRules: boolean): Place => ({ here: from, name, importsRules, repositoryBack: from.kind === "chosen" ? repositoryBack(from.at) : backWords(from), nameOf: placeName, secrets, secretsOn, machines, roles, mapRoles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer, ...asked })
+  const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.machine), SECRETS_HERE, LINKING_NONE, false)
   const linkedPlace = (machine: Choice<string>): Place => ({
-    ...placeOf(MACHINE, machine.label, homePicks, askedOn(machine.value), { kind: "away", machine: machine.label }, { kind: "away", machine: machine.label }),
+    ...placeOf(MACHINE, machine.label, homePicks, askedOn(machine.value), { kind: "away", machine: machine.label }, { kind: "away", machine: machine.label }, false),
     secrets: { given: `given on ${machine.label}`, notGiven: `not given on ${machine.label}` },
   })
   const homeHere = (here === null ? UNHEARD : (daemons.get(here) ?? UNHEARD)).home
   const homeOn = placeWordsOf(homeMachineOf(homeHere, here ?? DIALING_MACHINE))
-  const homePlace = placeOf(chosenAt(home), HOME_NAME, homePicks, keptIn(home, homeOn), SECRETS_HERE, LINKING_NONE)
+  const homePlace = placeOf(chosenAt(home), HOME_NAME, homePicks, keptIn(home, homeOn), SECRETS_HERE, LINKING_NONE, true)
   const thisMachine = machines.find((machine) => machine.value === here) ?? null
   const everyMachine = thisMachine === null ? linked : [thisMachine, ...linked]
   const drawnOf = (kind: TabKind): ReactNode => {
@@ -358,7 +358,7 @@ function EverySetting({
               <MoveHome call={call} machine={here} name={placeWordsOf(here)} home={homeHere} />
             </Group>
           )}
-          <MachineSettings call={call} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere)} />
+          <MachineSettings call={call} place={placeOf(MACHINE, THIS_MACHINE, homePicks, askedOn(here), SECRETS_HERE, linkingHere, false)} />
           {linked.map((machine) => (
             <LinkedMachine key={machine.value} call={call} links={links} ours={ours} machine={machine} place={linkedPlace(machine)} facts={daemons.get(machine.value) ?? UNHEARD} />
           ))}
