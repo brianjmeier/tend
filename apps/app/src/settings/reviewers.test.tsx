@@ -68,7 +68,7 @@ const factsIn = (view: ReturnType<typeof render>): string => view.getByRole("lis
 
 test("a reviewer that is neither idle nor working says its state in its row, so a stuck one is seen where reviewers are listed", () => {
   const seen = [
-    { kind: "held", why: "no account is free" } as const,
+    { kind: "held", until: { kind: "checking" } } as const,
     { kind: "stalled", silentFor: 20 * 60_000 } as const,
     { kind: "working", verb: "judging a check" } as const,
     { kind: "idle" } as const,
@@ -94,7 +94,7 @@ test("a reviewer that has not judged since it started says so, never a time it j
 test("a reviewer moved to the next card while Settings is open shows the program and model it moved to", async () => {
   let hosting = HOSTING
   const client = fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.hosting": () => answered(hosting) } })
-  const first = withSedge(oneReviewer(fixture()), (sedge) => ({ ...sedge, state: { kind: "held", why: "no account is free" } as never }))
+  const first = withSedge(oneReviewer(fixture()), (sedge) => ({ ...sedge, state: { kind: "held", until: { kind: "checking" } } }))
   const view = render(<Reviewers data={first} now={FIXTURE_NOW} call={client.call} onOpen={() => {}} />)
   await waitFor(() => expect(factsIn(view)).toContain("opus-mid"))
   hosting = { ...HOSTING, runsOn: { program: ProgramName.spelled("pi"), model: "deepseek-v4", effort: null }, programs: [...HOSTING.programs, { name: ProgramName.spelled("pi"), kind: "pi", shown: "Pi" }] }
