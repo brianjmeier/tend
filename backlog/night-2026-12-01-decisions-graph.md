@@ -269,6 +269,12 @@ flowchart TD
     Q53 ==> A53["Code refuses a page over 200 words showing, 1,200 with folds, 40 a paragraph, and says what a board is for"]
     Q53 --> B53["The app folds a long page by itself"]
     Q53 --> C53["A line in each role's brief"]
+
+    Q54{"11:18: a third hand-written page, wrong a third way. Your words: better tools so agents need not think as much. Which tools?"}
+    Q54 ==> A54["Kit parts that take data: a table with folded groups, lanes of steps with arrows, a legend. Tend owns colour, fit and folds"]
+    Q54 --> B54["Only make the html page safe: stylesheet, refusals, bounds"]
+    Q54 --> C54["A general graph with free-routed edges"]
+    Q54 --> D54["One new tool per shape: board.table, board.lanes"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
@@ -440,6 +446,7 @@ flowchart TD
 | 51 | Your old rule list comes in by an import press at Home | One press, it reaches the far machine by the listing it already reads, and no Tendy can do it. A file in the set-up folder can be written by a Tendy, so a Tendy could loosen Safety. | Say the set-up folder should be read as a layer. |
 | 52 | A page takes its colours from Tend and a colour of its own is refused | A Tendy cannot know which face you use, so any colour it picks is wrong on one of them; tones named by meaning are right on both. A refusal that names the fix teaches where a skill is forgotten. A graph part is the better long answer and a larger build. | Say Tendies may colour freely, or ask for the graph part first. |
 | 53 | 200 words showing, 1,200 with folds, 40 a paragraph | You said illegal, so it is an if and not advice. Folding by the app would hide an essay that was still written and paid for. The numbers are a first guess from your boards: a diagram with a legend and a table fits, a report does not. | Say other numbers. |
+| 54 | A Tendy gives data, Tend draws: table, lanes, legend as kit parts | A safe html page still makes the Tendy lay out and style, and three tries showed what that gives. Parts are the kit you ruled the one vocabulary; a new tool per shape would be a sixth and seventh way to draw. Lanes with arrows between neighbours cover a plan and a stack without an edge-routing engine. | Say which shapes you want first, or that a real graph with crossing lines is needed. |
 | 47 | The old Tend's Safety config comes back, exactly as it was | The old list let reads and ordinary commands through by rule, with no model asked; that is what a Builder needs. You ruled at 10:31 that pushes pass by rule as before; my lean to send them to the reviewer is withdrawn. | Nothing to choose. |
 | 46 | Answering an ask sends the comments written on it | Both go to the same Tendy and you meant both. You confirmed it at 10:19. | Nothing to choose. |
 | 45 | I read that garden's data raw; the builder gets a scrubbed copy | You allowed it twice in chat, the second time after the permission check refused the listing. The scrubbed copy keeps what a drawing can fail on (structure, marks, lengths) and none of the words. | Say the builder may read it raw, or that nobody should and the guard's line at the next install is enough. |
