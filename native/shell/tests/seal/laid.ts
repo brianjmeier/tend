@@ -201,6 +201,15 @@ const SPOTS: Scene = { name: "Moss's garden, a words page with two comments clos
 
 const TALL: Scene = { name: "Moss's garden, a words page with a tall thread", into: { kind: "garden", tendy: MOSS }, data: mossWithATallThread(), bodies: bodiesWithAWordsPage(), seen: [MOSS], handled: false }
 
+const SEEING: Scene = {
+  name: "Moss's garden, an ask above a short page and a plan, both changed",
+  into: { kind: "garden", tendy: MOSS },
+  data: mossWithCards(),
+  bodies: fixtureBodies(),
+  seen: [MOSS],
+  handled: false,
+}
+
 const SCENES: readonly Scene[] = [
   { name: "Moss's garden, an ask beside a tall page and a plan", into: { kind: "garden", tendy: MOSS }, data: mossWithCards(), bodies: bodiesWithTallNotes(), seen: [MOSS], handled: true },
   { name: "Moss's garden, an ask alone on the canvas", into: { kind: "garden", tendy: MOSS }, data: mossAskingAlone(), bodies: fixtureBodies(), seen: [], handled: false },
@@ -363,10 +372,11 @@ const askFound = (holder: HTMLElement, where: string): { readonly asks: number; 
   const column = holder.querySelector<HTMLElement>("[data-board-column]")
   const asks = column === null ? [] : [...column.querySelectorAll<HTMLElement>("[data-ask]")]
   if (column === null || asks.length === 0) return { asks: 0, found: [{ rule: "ask", said: `${where}: no ask's card stood on the canvas` }] }
-  const allowed = parseFloat(getComputedStyle(column).maxWidth)
-  const measure = Number.isNaN(allowed) ? column.offsetWidth : allowed
   const found = asks.flatMap((ask) => {
-    const wide = outermostIn(column, ask).offsetWidth
+    const part = outermostIn(column, ask)
+    const allowed = parseFloat(getComputedStyle(part).maxWidth)
+    const measure = Number.isNaN(allowed) ? column.offsetWidth : Math.min(allowed, column.offsetWidth)
+    const wide = part.offsetWidth
     const narrow = Math.abs(wide - measure) > LEEWAY_PX ? [{ rule: "ask" as const, said: `${where}: the ask's card is ${wide} px wide where the column's measure is ${Math.round(measure)} px` }] : []
     const broken = brokenWords(ask)
     const cut = broken.length === 0 ? [] : [{ rule: "ask" as const, said: `${where}: the ask's card is ${wide} px wide and breaks ${broken.length} words over lines, first ${JSON.stringify(broken.slice(0, 3))}` }]
@@ -697,6 +707,8 @@ const spotsFound = async (holder: HTMLElement, where: string, touch: boolean): P
   const drawing = holder.querySelector<HTMLElement>("[data-board-column] [data-card] [data-drawing]")
   const card = drawing?.closest<HTMLElement>("[data-card]") ?? null
   if (drawing === null || card === null || pane === null) return { ...NOTHING_HANDLED, found: [{ rule: "still", said: `${where}: no words page with a drawing stood on the canvas` }] }
+  const reached = touch ? openOn(holder) : null
+  if (reached !== null && boxOf(card).top > reached.bottom - NEAR_PX) await panned(holder, boxOf(card).top - reached.top - NEAR_PX)
   const pressComment = async (): Promise<void> => {
     const press = holder.querySelector<HTMLElement>('[data-card-bar] button[aria-label^="Comment on"]')
     if (press !== null) pointerClick(press, 0, 0)
@@ -873,7 +885,7 @@ const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => 
   const reopened = handles ? await reopenFound(scene, named, face, where) : NOTHING_HANDLED
   const spotted = handles ? await spotsOn(named, face) : NOTHING_HANDLED
   const fixed = handles && !named.touch ? await fixerOn(named) : { fixers: 0, found: [] }
-  const seenAt = handles ? await seenAtOpeningOn(scene, named, face, where) : { seens: 0, found: [] }
+  const seenAt = handles ? await seenAtOpeningOn(SEEING, named, face, `${SEEING.name}, ${named.name}, ${face}`) : { seens: 0, found: [] }
   found.push(...handled.found, ...reopened.found, ...spotted.found, ...fixed.found, ...seenAt.found)
   return { found, outlined: outline.outlined, pressed, steps: sizes.length, asks: asked.asks, homes: garden ? 0 : sizes.length, bars: handled.bars, sends: handled.sends, reopens: reopened.reopens, spots: spotted.spots, phones: spotted.phones, headBars: handled.headBars, rows, fixers: fixed.fixers, seens: seenAt.seens }
 }
