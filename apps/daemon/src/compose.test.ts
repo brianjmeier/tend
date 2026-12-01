@@ -55,7 +55,7 @@ import { startRelay } from "../../relay/src/program"
 import type { SecretStore } from "./settings/index"
 import { fakeOAuthMcpServer, type FakeOAuthMcpServer, type FakeTool } from "./mcp-proxy/fake-server"
 import { worktrees } from "./worktrees/index"
-import { HIDDEN_ANSWER } from "./asks/index"
+import { HIDDEN_ANSWER, IN_THEIR_WORDS } from "./asks/index"
 import { cutOffWords } from "./machines/applied"
 import { notWritten } from "./machines/route"
 import { PLANT_NAMES } from "./tendies/names"
@@ -12003,5 +12003,63 @@ describe("an option the person picks on a Tendy's question is a line they said t
     const open = await listedAsks(daemon)
     await daemon.stop()
     expect([rows, open]).toEqual([[[], []], []])
+  })
+})
+
+const ANSWERED_AT = "2026-11-30T08:15:00.000Z"
+
+const OLD_ASK = "ask-picked-on-0-1-24"
+
+const oldAsk = (asker: TendyId, id: string, question: Json): Json => ({
+  id,
+  from: asker,
+  askedBy: "tendy",
+  key: `five-${id}`,
+  holdsUp: "the five gardens",
+  version: 1,
+  changes: [],
+  overdue: false,
+  argument: { kind: "none" },
+  context: "starting the project gardens",
+  questions: [question],
+  wait: { kind: "blocks" },
+  raisedAt: "2026-11-30T08:00:00.000Z",
+  answerBy: "2026-11-30T09:00:00.000Z",
+  field: { kind: "choice" },
+})
+
+const FIVE_KEPT = { question: FIVE.question, options: [{ label: "Yes, start all five", consequence: "the five gardens start", lean: true, whole: null }, { label: "Change first", consequence: "nothing starts yet", lean: false, whole: null }], several: false, ownWords: "none" }
+
+const keptOn = async (under: string, parts: readonly (readonly [string, Json])[]): Promise<void> => {
+  const writing = await openWriter(realWorld(), `${under}/state`, "the compose test, as 0.1.24 kept it")
+  if (writing.kind !== "opened") throw new Error(writing.kind)
+  await writing.writer.commit(() => new Map(parts.map(([id, part]) => [partKey(["asks", id]), part] as const)))
+  await writing.writer.close()
+}
+
+const oldPart = (asker: TendyId, id: string, n: number, state: Json): Json => ({ n, asker: "the asker", ask: oldAsk(asker, id, FIVE_KEPT), raisedBy: "itself", programId: null, state })
+
+const oldLetter = (id: string): Json => ({ from: { kind: "tend" }, key: `ask-answer-${id}`, body: `[tend answer] ${id} — 1. ${FIVE.question} → Yes, start all five`, handed: true })
+
+const pickRows = async (daemon: Daemon, tendy: TendyId): Promise<readonly Json[]> =>
+  (await rpcAnswer(daemon, "tendies.transcript", daemon.app, { tendy, at: null })).rows.flatMap((one) => (one.row.kind === "person" && one.row.how.kind === "answered" ? [{ words: one.row.words, at: one.at, how: one.row.how as Json }] : []))
+
+describe("an option the person picked before this build, kept only in the asks, becomes a line said to the asker at the next start", () => {
+  test("a daemon started over an ask answered by a pick on 0.1.24 shows that pick in what the Tendy was told, at the time Tend kept for the answer, citable in the check of the call it asked", async () => {
+    const first = await picking()
+    const asker = await startUnder(first, "asker", await homeOf(first))
+    await first.stop()
+    await keptOn(first.under, [[OLD_ASK, oldPart(asker, OLD_ASK, 1, { kind: "answered", at: ANSWERED_AT, values: ["Yes, start all five"], typed: [], order: 1, letter: oldLetter(OLD_ASK) })]])
+    const second = await first.restart()
+    await startUnder(second, "asker", await homeOf(second))
+    const told = await toldOn(second, tendyToken(second, 0), asker)
+    const rows = await pickRows(second, asker)
+    await second.stop()
+    const picked = { kind: "answered", ask: OLD_ASK, question: FIVE.question } as Json
+    expect(told.said.map((line) => [line.line, line.how as Json])).toEqual([["Yes, start all five", picked]])
+    expect(rows).toEqual([{ words: "Yes, start all five", at: ANSWERED_AT, how: picked }])
+    const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy: asker, telling: { kind: "told", told } }])
+    expect(words).toContain(`which an allow may cite as words: [{ tendy, quote }] for a call that does what the question asked. The question as they saw it, then the option they picked:`)
+    expect(words).toContain(`${FIVE.question}\nYes, start all five`)
   })
 })
