@@ -32,6 +32,10 @@ const repliesWord = (count: number): string => (count === 1 ? "1 reply" : `${cou
 
 export const ResolvedShownContext = createContext(false)
 
+export const NumbersContext = createContext<ReadonlyMap<string, number>>(new Map())
+
+export const numbersOf = (drafts: readonly Draft[], threads: readonly Thread[]): ReadonlyMap<string, number> => new Map(rowsOf(drafts, threads, []).map((row) => [row.key, row.number]))
+
 export type Held = { readonly back: ReadonlySet<string>; readonly hold: (draft: string, held: boolean) => void }
 
 export const useHeldBack = (): Held => {

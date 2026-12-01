@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import type { CommentAbout, Thread, ThreadId } from "../../../../packages/protocol/src/index"
@@ -11,6 +11,7 @@ import { readKept, writeKept } from "../composer/stash"
 import type { Place } from "../shell/tabs"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import type { Draft } from "./book"
+import { NumbersContext } from "./panel"
 import { BoxedContext, focusKept, useCommenting } from "./context"
 import type { CardFacts } from "./naming"
 import { onLine, ResolvedFold, timeOf } from "./thread"
@@ -169,27 +170,69 @@ function DotThread({ dot, bar, title, name, threads, onClose, children }: { read
   )
 }
 
-export function Dotted({ spot, place, bar, on, count, threads, open, onToggle, onClose, children }: { readonly spot: string; readonly place: string; readonly bar: Size | null; readonly on: string; readonly count: number; readonly threads: readonly Thread[]; readonly open: boolean; readonly onToggle: () => void; readonly onClose: () => void; readonly children: ReactNode }) {
+export type Mark = { readonly id: string; readonly state: "draft" | "sent" | "resolved"; readonly replies: number }
+
+export const marksOf = (threads: readonly Thread[], drafts: readonly Draft[]): readonly Mark[] => [
+  ...threads.map((thread): Mark => ({ id: thread.id, state: thread.resolved === null ? "sent" : "resolved", replies: thread.replies.length })),
+  ...drafts.map((draft): Mark => ({ id: draft.id, state: "draft", replies: 0 })),
+]
+
+const NEW_MARK: Mark = { id: "new", state: "draft", replies: 0 }
+
+const PIN_LOOK: Readonly<Record<Mark["state"], string>> = {
+  draft: "bg-paper text-accent ring-1 ring-accent",
+  sent: "bg-accent text-accent-foreground",
+  resolved: "bg-paper text-muted ring-1 ring-line",
+}
+
+const PIN_PRESS = cx("absolute top-0 left-[calc(var(--pin-step)*var(--pin-index))] flex size-6 cursor-pointer items-center justify-center rounded-full outline-none touch:size-11", "group")
+
+const PIN_SEEN = cx("pointer-events-none flex size-6 items-center justify-center rounded-full rounded-bl-[3px] font-mono text-fact shadow-card", "group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus", "group-aria-expanded:outline-2 group-aria-expanded:outline-offset-2 group-aria-expanded:outline-focus")
+
+const factsOf = (mark: Mark, unread: boolean): string => [mark.state, ...(mark.replies === 0 ? [] : [mark.replies === 1 ? "1 reply" : `${mark.replies} replies`]), ...(unread ? ["a reply not yet read"] : [])].join(" · ")
+
+export function Dotted({ spot, place, bar, on, marks, threads, open, onToggle, onClose, children }: { readonly spot: string; readonly place: string; readonly bar: Size | null; readonly on: string; readonly marks: readonly Mark[]; readonly threads: readonly Thread[]; readonly open: boolean; readonly onToggle: () => void; readonly onClose: () => void; readonly children: ReactNode }) {
   const board = useContext(BoardCommentsContext)
+  const numbers = useContext(NumbersContext)
   const seat = useCanvasSeat()
   const grow = 1 / Math.min(1, seat === null ? 1 : seat.scale)
   const [dot, setDot] = useState<HTMLButtonElement | null>(null)
-  const unread = board !== null && threads.some(board.unread)
-  const words = `${commentsWord(count)} ${on}${unread ? ", with a reply not yet read" : ""}`
+  const unreadOf = (mark: Mark): boolean => board !== null && threads.some((thread) => thread.id === mark.id && board.unread(thread))
+  const count = Math.max(1, marks.length)
+  const shown = marks.length === 0 ? [NEW_MARK] : marks
+  const numberOf = (mark: Mark): number | undefined => (mark === NEW_MARK ? numbers.size + 1 : numbers.get(mark.id))
   return (
     <>
-      <Tip text={words}>
-        <button ref={setDot} type="button" data-comment-dot={spot} data-unread={unread ? "" : undefined} aria-expanded={open} aria-label={words} className={cx(DOT_PRESS, place)}
-          style={{ transform: `scale(${grow})` }}
-          onClick={() => {
-            if (!open && dot !== null) seat?.bring(dot)
-            onToggle()
-          }}
-        >
-          <span className={DOT_SEEN}>{count === 1 ? <Icon name="comment" size={12} /> : count}</span>
-          {unread ? <span className="pointer-events-none absolute top-[calc(50%-14px)] right-[calc(50%-14px)] size-2.5 rounded-full bg-waits ring-2 ring-card" /> : null}
-        </button>
-      </Tip>
+      <div data-comment-pins={spot} className={cx("flex size-6 flex-none [--pin-step:22px] touch:size-11 touch:[--pin-step:44px]", place)} style={{ transform: `scale(${grow})` }}>
+        {shown.map((mark, index) => {
+          const number = numberOf(mark)
+          const unread = unreadOf(mark)
+          const words = mark === NEW_MARK ? `New comment ${on}` : `Comment ${number ?? ""} (${factsOf(mark, unread)}) ${on}`
+          return (
+            <Tip key={mark.id} text={words}>
+              <button
+                ref={index === 0 ? setDot : undefined}
+                type="button"
+                data-comment-pin={mark.id}
+                data-state={mark.state}
+                data-comment-dot={index === 0 ? spot : undefined}
+                data-unread={index === 0 && shown.some(unreadOf) ? "" : undefined}
+                aria-expanded={open}
+                aria-label={words}
+                className={PIN_PRESS}
+                style={{ "--pin-index": index } as CSSProperties}
+                onClick={() => {
+                  if (!open && dot !== null) seat?.bring(dot)
+                  onToggle()
+                }}
+              >
+                <span className={cx(PIN_SEEN, PIN_LOOK[mark.state])}>{mark.state === "resolved" ? <Icon name="check" size={12} /> : number}</span>
+                {unread ? <span className="pointer-events-none absolute top-[calc(50%-14px)] right-[calc(50%-14px)] size-2.5 rounded-full bg-waits ring-2 ring-card" /> : null}
+              </button>
+            </Tip>
+          )
+        })}
+      </div>
       {open && dot !== null ? (
         <DotThread dot={dot} bar={bar} title={commentsWord(count)} name={`Comments ${on}`} threads={threads} onClose={onClose}>
           {children}

@@ -7,7 +7,7 @@ import { useCanvasSeat } from "../descriptions/selection"
 import { sameAbout, type Draft } from "./book"
 import { useCommenting } from "./context"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
-import { Dotted, THREAD_ROOM_PX, useCommented } from "./dots"
+import { Dotted, marksOf, THREAD_ROOM_PX, useCommented } from "./dots"
 import { onLine, ResolvedFold, ThreadShown } from "./thread"
 
 export function CardComments({ tendy, about, name, writing, card, onClose }: { readonly tendy: TendyId; readonly about: CommentAbout; readonly name: string; readonly writing: boolean; readonly card: CardSeat; readonly onClose: () => void }) {
@@ -82,7 +82,7 @@ export function CardComments({ tendy, about, name, writing, card, onClose }: { r
     if (open.length + drafts.length === 0) return null
     return (
       <div ref={holder} data-card-comments="" className="absolute right-1.5 top-1.5 z-[1]">
-        <Dotted spot="card" place="relative" bar={card.bar} on={`on ${name}`} count={open.length + drafts.length} threads={open} open={boxed} onToggle={() => setBoxed(!boxed)} onClose={() => setBoxed(false)}>
+        <Dotted spot="card" place="relative" bar={card.bar} on={`on ${name}`} marks={marksOf(open, drafts)} threads={open} open={boxed} onToggle={() => setBoxed(!boxed)} onClose={() => setBoxed(false)}>
           {shown}
         </Dotted>
       </div>

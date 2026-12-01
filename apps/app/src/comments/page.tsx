@@ -16,7 +16,7 @@ import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
 import { ResolvedShownContext } from "./panel"
 import { focusKept, useCommenting } from "./context"
 import { MarksContext, pinName, spotKeyOf, type Marks, type SpotOn } from "./spots"
-import { Dotted, THREAD_ROOM_PX, useCommented } from "./dots"
+import { Dotted, marksOf, THREAD_ROOM_PX, useCommented } from "./dots"
 import { onLine, ResolvedFold, ThreadShown } from "./thread"
 
 const WHOLE_PAGE_ON: On = { kind: "page" }
@@ -403,14 +403,13 @@ export function CommentablePage({
 
   const dotFor = (spot: string, on: On, place: string): ReactNode => {
     const here = open.filter((each) => each.spot === spot).map((each) => each.item)
-    const count = here.length + drafts.filter((each) => each.spot === spot).length
     return (
       <Dotted
         spot={spot}
         place={place}
         bar={card.bar}
         on={`on ${onWords(on)}`}
-        count={Math.max(1, count)}
+        marks={marksOf(here, drafts.filter((each) => each.spot === spot).map((each) => each.item))}
         threads={here}
         open={beside === spot}
         onToggle={() => setBeside((was) => (was === spot ? null : spot))}

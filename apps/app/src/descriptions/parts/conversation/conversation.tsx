@@ -26,7 +26,7 @@ import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
 import { CanvasSeatContext, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
-import { BAR_TALL_PX, CommentBar, CommentPanel, PANEL_FLOAT_PX, PANEL_WIDE_PX, panelReserveOf, ResolvedShownContext, useHeldBack, type Layout } from "../../../comments/panel"
+import { BAR_TALL_PX, CommentBar, CommentPanel, PANEL_FLOAT_PX, PANEL_WIDE_PX, panelReserveOf, NumbersContext, numbersOf, ResolvedShownContext, useHeldBack, type Layout } from "../../../comments/panel"
 import { standsIn } from "../../../comments/book"
 import { useCommenting } from "../../../comments/context"
 import { BoardCommentsContext, COMMENTS_SEEN_KEY, useBoardComments } from "../../../comments/dots"
@@ -618,7 +618,9 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
             <CanvasSeatContext.Provider value={seat}>
               <BoardCommentsContext.Provider value={comments.board}>
                 <ResolvedShownContext.Provider value={showResolved}>
-                  <Bare held={held} />
+                  <NumbersContext.Provider value={numbersOf(boardDrafts, boardThreads)}>
+                    <Bare held={held} />
+                  </NumbersContext.Provider>
                 </ResolvedShownContext.Provider>
               </BoardCommentsContext.Provider>
             </CanvasSeatContext.Provider>
