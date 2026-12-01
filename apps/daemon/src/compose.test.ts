@@ -12075,4 +12075,19 @@ describe("an option the person picked before this build, kept only in the asks, 
     await third.stop()
     expect([once.length, twice.length]).toEqual([1, 1])
   })
+
+  test("an ask closed or withdrawn without an answer, or answered in the person's own words, adds no line", async () => {
+    const first = await picking()
+    const asker = await startUnder(first, "asker", await homeOf(first))
+    await first.stop()
+    await keptOn(first.under, [
+      ["ask-closed-on-0-1-24", oldPart(asker, "ask-closed-on-0-1-24", 1, { kind: "closed", at: ANSWERED_AT, why: "it went stale", closer: "quiet fern", order: 1, letter: { from: { kind: "tend" }, key: "ask-closed-ask-closed-on-0-1-24", body: "[closed ask]", handed: true } })],
+      ["ask-withdrawn-on-0-1-24", oldPart(asker, "ask-withdrawn-on-0-1-24", 2, { kind: "withdrawn", at: ANSWERED_AT, why: "the person said it in chat", order: 2 })],
+      ["ask-words-on-0-1-24", oldPart(asker, "ask-words-on-0-1-24", 3, { kind: "answered", at: ANSWERED_AT, values: [IN_THEIR_WORDS], typed: ["only the kitchen for now"], order: 3, letter: oldLetter("ask-words-on-0-1-24") })],
+    ])
+    const second = await first.restart()
+    const rows = await personRows(second, asker)
+    await second.stop()
+    expect(rows).toEqual([])
+  })
 })
