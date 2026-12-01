@@ -12091,3 +12091,43 @@ describe("an option the person picked before this build, kept only in the asks, 
     expect(rows).toEqual([])
   })
 })
+
+const FIVE_WORDS = "Kitchen: cupboards, worktop and lights.\nShed: shelves and a bench.\nAttic: insulation.\nGarage: a door that closes.\nCellar: keep it dry."
+
+const pageAsking = async (): Promise<Asking> => {
+  const code = await reachCode()
+  await boardBeside(code)
+  await cp(MESSAGES, `${code}/toolkits/messages.ts`)
+  const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+  await writeFile(`${code}/roles/builder.ts`, builder.replace(`"reach.name"]`, `"reach.name", "board.page", "messages.ask"]`))
+  return askingOn(code, await scratch())
+}
+
+const fenced = (header: string, piece: string): string => `${header}\n\`\`\`\`\n${piece}\n\`\`\`\``
+
+describe("a pick keeps what the person saw when they picked, and the check shows each part of it in a fence of its own", () => {
+  test("the context, the question, each option with what it said it would do, and the page's words as they stood when the person picked, even after the Tendy redraws the page", async () => {
+    const daemon = await pageAsking()
+    const tendy = await startUnder(daemon, "builder", await homeOf(daemon))
+    const token = tendyToken(daemon, 0)
+    const tool = async (call: string, input: Json): Promise<Answer> => await rpcAnswer(daemon, "tools.call", token, { call, input })
+    await tool("board.page", { region: "canvas", page: "plan", markdown: FIVE_WORDS })
+    const asked = await tool("messages.ask", { ...(shelfAsk() as Record<string, Json>), context: "starting the project gardens", argument: { kind: "page", region: "canvas" }, questions: [FIVE] })
+    const ask = asked.kind === "queued" && asked.condition.on.kind === "asks" ? asked.condition.on.asks[0]! : JSON.stringify(asked)
+    await rpc(daemon, "asks.answer", daemon.app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Yes, start all five"] }] })
+    await tool("board.page", { region: "canvas", page: "plan", markdown: "Boathouse: the slip and the doors." })
+    const told = await toldOn(daemon, token, tendy)
+    await daemon.stop()
+    const options = FIVE.options.map((one) => ({ label: one.label, consequence: one.consequence }))
+    expect(told.said.map((line) => [line.line, line.how as Json])).toEqual([["Yes, start all five", { kind: "answered", ask, context: "starting the project gardens", question: FIVE.question, options, page: { kind: "shown", words: FIVE_WORDS } }]])
+    const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy, telling: { kind: "told", told } }])
+    expect(words).toContain(fenced("An option the person picked in answer to a question this Tendy asked them, which an allow may cite as words: [{ tendy, quote }] for a call that does what the question asked. What the Tendy said it was doing when it asked:", "starting the project gardens"))
+    expect(words).toContain(fenced("The question as they saw it:", FIVE.question))
+    expect(words).toContain(fenced("The option they picked, whose words an allow quotes:", "Yes, start all five"))
+    expect(words).toContain(fenced("What the option they picked said it would do:", "the five gardens start"))
+    expect(words).toContain(fenced("Another option they were shown:", "Change first"))
+    expect(words).toContain(fenced("What it said it would do:", "nothing starts yet"))
+    expect(words).toContain(fenced("The page the question pointed at, as it stood when they picked:", FIVE_WORDS))
+    expect(words).not.toContain("Boathouse")
+  })
+})
