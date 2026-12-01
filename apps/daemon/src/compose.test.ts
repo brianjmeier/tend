@@ -2560,6 +2560,15 @@ describe("the composed daemon and the machines Home links", () => {
     expect([kindOfBody(reload.body), kindOfBody(reconnect.body), far.aliases, reports]).toEqual(["refused invalid", "done", ["devbox-host", "devbox-host"], []])
   })
 
+  test("the machine you sit at answers a machine's sign-in itself, and refuses one for a machine it links none of, in words", async () => {
+    const under = await scratch()
+    const daemon = await daemonOf(await composedAs(UNTOLD, under, []), under)
+    const begun = await rpc(daemon, "machines.signIn.begin", daemon.app, { machine: "devbox" })
+    const status = await rpc(daemon, "machines.signIn.status", daemon.app, { machine: "devbox", key: "k-gone" })
+    await daemon.stop()
+    expect([whyOfBody(begun.body), whyOfBody(status.body)]).toEqual(["This machine has no link to devbox.", "That sign-in has ended: press Start over for a new one."])
+  })
+
   test("Home started with neither --ships nor --far refuses a machines.linked naming a machine, keeps an empty one, and reports once at start a setting that already names one", async () => {
     const under = await scratch()
     const far = farStandIn()
