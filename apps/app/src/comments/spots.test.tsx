@@ -132,7 +132,7 @@ test("after Comment, a press on the drawing places pin 1 at that percent, and it
   const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   commentOn(shown)
   pressAt(shown, 150, 450)
-  const asked = [layerOf(shown), pinsOf(shown), within(boxOf(shown)!).getByText("Comment 1") !== null]
+  const asked = [layerOf(shown), pinsOf(shown), within(boxOf(shown)!).getByText("On Invoice preview") !== null]
   typed(boxOf(shown)!, "Make the door blue.")
   const draft = boxOf(shown)!.querySelector<HTMLElement>("[data-draft]")!
   expect([asked, readsOf(draft)]).toEqual([[null, [["1", "150px", "450px"]], true], "On Invoice preview: Make the door blue."])

@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import { useOffered } from "../kit/offered"
-import { onWords, type At, type On, type PageBody, type PageId, type TendyId, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
+import { commentPlace, onWords, type At, type On, type PageBody, type PageId, type TendyId, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
 import type { PageBar } from "../pages/shown"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, pressClass } from "../kit/primitives"
@@ -15,6 +15,7 @@ import type { Draft } from "./book"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
 import { ResolvedShownContext } from "./numbered"
 import { focusKept, useCommenting } from "./context"
+import { useNamedCard } from "./naming"
 import { MarksContext, pinName, spotKeyOf, type Marks, type SpotOn } from "./spots"
 import { Dotted, marksOf, THREAD_ROOM_PX, useCommented } from "./dots"
 import { onLine, ResolvedFold, ThreadShown } from "./thread"
@@ -210,6 +211,7 @@ export function CommentablePage({
   readonly frame: ReactNode
 }) {
   const { drafting, threads, aim, spend, naming } = useCommenting()
+  const namedCard = useNamedCard()
   const comments = useOffered().commentPages
   const card = useCard()
   const seat = useCanvasSeat()
@@ -334,7 +336,7 @@ export function CommentablePage({
     composer: (now) => (
       <Composer
         key={now.editing?.id ?? now.spot}
-        heading={named(now.spot) ?? `On ${onWords(now.on)}`}
+        heading={now.on.kind === "spot" ? commentPlace({ kind: "page", page, on: now.on }, namedCard(naming(tendy), tendy)) : `On ${onWords(now.on)}`}
         spot={now.spot}
         editing={now.editing}
         unsent={{ key: spotKey(now.spot), tendy, about: { kind: "page", page, on: now.on }, number: now.on.kind === "spot" ? numberOf(now.spot) : null }}
