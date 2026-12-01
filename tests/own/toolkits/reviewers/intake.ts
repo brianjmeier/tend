@@ -9,6 +9,7 @@ export type Comment = { readonly id: string; readonly by: Author; readonly body:
 export type Facts = {
   readonly number: number
   readonly url: string
+  readonly title: string
   readonly head: string
   readonly state: string
   readonly author: Author
@@ -39,6 +40,7 @@ const author = shape<Author>({ login: text, bot: flag })
 export const facts = shape<Facts>({
   number: whole,
   url: text,
+  title: text,
   head: text,
   state: text,
   author,

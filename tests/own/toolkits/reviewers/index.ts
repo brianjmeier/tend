@@ -1,7 +1,9 @@
 import { decodeWith, defineToolkit, doneAll, done, fill, flag, isRecord, json, list, nullable, outcomeOf, refused, refusesNothing, REPOSITORY, struct, succeeded, text, valueOf, whole, getTendy, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
+import { heldCard, hold, REASONS, settledCard, type Hold, type Settled } from "./hold"
 import { facts, intakeOf, type Facts } from "./intake"
-import { briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, UNKEPT } from "./words"
+import { POST_OR_HOLD } from "./judgment"
+import { APPROVAL_KEPT, briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, ONLY_THE_PERSON, PRESS_MOVED, UNKEPT } from "./words"
 
 export { briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, NOTHING_HANDED, ONLY_THE_PERSON, PRESS_MOVED } from "./words"
 
@@ -26,7 +28,7 @@ type Pull = Repository & { readonly number: number; readonly link: string }
 
 type Reviewing = { readonly tendy: string; readonly head: string; readonly round: number; readonly shown: string | null }
 
-type Kept = Pull & { readonly review: Reviewing | null; readonly posted: string | null; readonly told: string | null; readonly asks: readonly string[] }
+type Kept = Pull & { readonly review: Reviewing | null; readonly posted: string | null; readonly told: string | null; readonly asks: readonly string[]; readonly hold: Hold | null }
 
 const kept = struct<Kept>({
   owner: text,
@@ -37,11 +39,14 @@ const kept = struct<Kept>({
   posted: nullable(text),
   told: nullable(text),
   asks: list(text),
+  hold: nullable(hold),
 })
 
 type Listed = { readonly kind: "read"; readonly facts: Facts } | { readonly kind: "failed"; readonly number: number }
 
 const SETTLED: Outcome = { kind: "settled" }
+
+const CANVAS = "canvas"
 
 const GITHUB_REPOSITORY = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i
 
@@ -132,7 +137,7 @@ const answered = async (tend: Tend, key: string, was: Kept, told: string, words:
 const taken = async (tend: Tend, me: TendyId, repository: Repository, one: Facts): Promise<Answer> => {
   const pull = pullOf(repository, one)
   const key = keyOf(me, pull)
-  const was = keptIn(await tend.store.get(key)) ?? { ...pull, review: null, posted: null, told: null, asks: [] }
+  const was = keptIn(await tend.store.get(key)) ?? { ...pull, review: null, posted: null, told: null, asks: [], hold: null }
   const intake = intakeOf(one, was.asks)
   if (intake.kind === "conflicts") return answered(tend, key, was, `conflicts at ${one.head}`, conflictLine(intake.base))
   if (intake.kind === "failing") return answered(tend, key, was, `failing at ${one.head}`, failingLine(intake.checks, one.head))
@@ -225,7 +230,32 @@ const workOf = async (tend: Tend, owner: Tend): Promise<Answer> => {
   return doneAll({ pullRequest: found.kept.link, head: view.facts.head, facts: view.whole, diff: diff.done })
 }
 
-const postOf = async (tend: Tend, input: { readonly verdict: "approve" | "ask for changes"; readonly words: string }, owner: Tend): Promise<Answer> => {
+type Verdict = "approve" | "ask for changes"
+
+const SETTLED_BY: Readonly<Record<Verdict, Settled>> = { approve: "approved", "ask for changes": "changes asked" }
+
+const pulledOf = (kept: Kept, view: Facts) => ({ link: kept.link, title: view.title })
+
+const posted = async (tend: Tend, owner: Tend, found: Handed, view: Facts, verdict: Verdict, words: string): Promise<Answer> => {
+  const sent = await owner.call("pr.review", { ...refOf(found.kept), commit: view.head, verdict: GITHUB_VERDICT[verdict], body: words })
+  if (sent.kind !== "done") return sent
+  const written = await owner.store.put(found.key, { ...found.kept, posted: view.head, hold: null })
+  if (written.kind !== "written") return refused("unreachable", UNKEPT)
+  if ((found.kept.hold?.words ?? null) !== null) await tend.draw(CANVAS, settledCard(pulledOf(found.kept, view), SETTLED_BY[verdict], view.head))
+  return done("posted", verdict)
+}
+
+const keptForThePerson = async (tend: Tend, owner: Tend, found: Handed, view: Facts, was: Hold, words: string): Promise<Answer> => {
+  const keeping = { ...was, words }
+  const written = await owner.store.put(found.key, { ...found.kept, hold: keeping })
+  if (written.kind !== "written") return refused("unreachable", UNKEPT)
+  const drawn = await tend.draw(CANVAS, heldCard(pulledOf(found.kept, view), keeping))
+  if (drawn.kind === "refused") return drawn
+  const told = await answered(owner, found.key, { ...found.kept, hold: keeping }, `held at ${view.head}`, heldLine(view.head))
+  return told.kind === "refused" ? told : done("kept", APPROVAL_KEPT)
+}
+
+const postOf = async (tend: Tend, input: { readonly verdict: Verdict; readonly words: string }, owner: Tend): Promise<Answer> => {
   const found = await handedTo(tend, owner)
   if (!isHanded(found)) return found
   if (found.review.shown === null) return refused("invalid", HEAD_MOVED)
@@ -233,10 +263,53 @@ const postOf = async (tend: Tend, input: { readonly verdict: "approve" | "ask fo
   if (view.kind !== "facts") return view
   if (view.facts.state !== "open") return refused("gone", NOT_OPEN)
   if (view.facts.head !== found.review.shown) return refused("invalid", HEAD_MOVED)
-  const posted = await owner.call("pr.review", { ...refOf(found.kept), commit: view.facts.head, verdict: GITHUB_VERDICT[input.verdict], body: input.words })
-  if (posted.kind !== "done") return posted
-  const written = await owner.store.put(found.key, { ...found.kept, posted: view.facts.head })
-  return written.kind === "written" ? done("posted", input.verdict) : refused("unreachable", UNKEPT)
+  const hold = found.kept.hold
+  if (input.verdict === "approve" && hold !== null && hold.head === view.facts.head) return keptForThePerson(tend, owner, found, view.facts, hold, input.words)
+  return posted(tend, owner, found, view.facts, input.verdict, input.words)
+}
+
+const holdOf = async (tend: Tend, input: { readonly reasons: readonly (typeof REASONS)[number][]; readonly weakSpots: readonly string[] }, owner: Tend): Promise<Answer> => {
+  const found = await handedTo(tend, owner)
+  if (!isHanded(found)) return found
+  if (found.review.shown === null) return refused("invalid", HEAD_MOVED)
+  if (input.reasons.length === 0) return refused("invalid", NO_REASON)
+  const reasons = [...new Set(input.reasons)]
+  return keeping(owner, found.key, { ...found.kept, hold: { head: found.review.shown, reasons, spots: input.weakSpots, words: null } }, done("held", HOLD_TAKEN))
+}
+
+type Pressed = { readonly key: string; readonly kept: Kept; readonly hold: Hold & { readonly words: string } }
+
+const heldAt = async (tend: Tend, link: string, head: string): Promise<Pressed | Answer> => {
+  const keys = await tend.store.keys()
+  const all = await Promise.all(keys.map(async (key) => ({ key, kept: keptIn(await tend.store.get(key)) })))
+  const found = all.find((one) => one.kept?.link === link && one.kept.hold?.head === head && one.kept.hold.words !== null)
+  const was = found?.kept?.hold ?? null
+  return found === undefined || found.kept === null || was === null || was.words === null ? refused("gone", NOTHING_HELD) : { key: found.key, kept: found.kept, hold: { ...was, words: was.words } }
+}
+
+const isPressed = (found: Pressed | Answer): found is Pressed => "hold" in found
+
+const movedOn = async (tend: Tend, found: Pressed, view: Facts): Promise<Answer> => {
+  await tend.store.put(found.key, { ...found.kept, hold: null })
+  await tend.draw(CANVAS, settledCard(pulledOf(found.kept, view), "moved", found.hold.head))
+  return refused("invalid", PRESS_MOVED)
+}
+
+const personPosts = async (tend: Tend, input: { readonly pullRequest: string; readonly head: string }, verdict: Verdict, words: string | null): Promise<Answer> => {
+  if (tend.caller.kind !== "person") return refused("denied", ONLY_THE_PERSON)
+  const found = await heldAt(tend, input.pullRequest, input.head)
+  if (!isPressed(found)) return found
+  const view = await viewed(tend, found.kept)
+  if (view.kind !== "facts") return view
+  if (view.facts.state !== "open") return refused("gone", NOT_OPEN)
+  if (view.facts.head !== found.hold.head) return movedOn(tend, found, view.facts)
+  const body = words ?? found.hold.words
+  const sent = await tend.call("pr.review", { ...refOf(found.kept), commit: found.hold.head, verdict: GITHUB_VERDICT[verdict], body })
+  if (sent.kind !== "done") return sent
+  const written = await tend.store.put(found.key, { ...found.kept, posted: found.hold.head, hold: null })
+  if (written.kind !== "written") return refused("unreachable", UNKEPT)
+  await tend.draw(CANVAS, settledCard(pulledOf(found.kept, view.facts), SETTLED_BY[verdict], found.hold.head))
+  return done("posted", verdict)
 }
 
 const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
@@ -249,17 +322,37 @@ export default defineToolkit({
   name: "Reviewers",
   settings: [{ id: AUTO_REVIEW, label: "Auto Review", default: false, control: { kind: "toggle" }, refuses: refusesNothing }],
   secrets: [],
-  tools: {},
+  tools: {
+    approve: {
+      says: "Posts a held approval as it was kept, for the person alone: its press is on the card of the Reviewer that held it.",
+      input: { pullRequest: "string", head: "string" },
+      onlyReads: false,
+      call: async (tend, input) => personPosts(tend, input, "approve", null),
+    },
+    askForChanges: {
+      says: "Posts a request for changes in place of a held approval, with the words given, for the person alone: its press is on the card of the Reviewer that held it.",
+      input: { pullRequest: "string", head: "string", words: { type: "string", description: "What must change before this merges." } },
+      onlyReads: false,
+      call: async (tend, input) => personPosts(tend, input, "ask for changes", input.words),
+    },
+  },
   listens: [{ id: "look", every: LOOK_MS, when: looking, then: lookThen }],
   publishes: {},
   base: false,
   supervises: null,
   parts: {
     reviewer: {
-      tools: {},
+      tools: {
+        hold: {
+          says: "Holds your approval of the head you read for the person, by your skill post-or-hold: the reasons that apply, and each weak spot as one numbered line. Then post \"approve\" with review.post; it is kept, not posted.",
+          input: { reasons: { type: "array", items: { type: "string", enum: [...REASONS] }, description: "The reasons that apply, at least one." }, weakSpots: { type: "array", items: "string", description: "Each weak spot as one numbered line: what could go wrong, and what you could not show." } },
+          onlyReads: false,
+          call: holdOf,
+        },
+      },
       fills: { "review.work": fill(work, async (tend, _input, owner) => workOf(tend, owner)), "review.post": fill(post, postOf) },
       listens: [],
-      skills: [],
+      skills: [{ name: "post-or-hold", description: "When an approval of yours posts by itself and when you hold it for the person. Read it before you post a review.", body: POST_OR_HOLD }],
       owes: "review.post",
     },
   },

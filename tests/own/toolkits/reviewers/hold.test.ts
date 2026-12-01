@@ -7,7 +7,7 @@ import { RegionId } from "../../../../packages/protocol/src/index"
 
 import { head, ok } from "../../../../toolkits/github/fixtures"
 import { changedLetter, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
-import { COMMENTS, LINK, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt } from "./fixtures"
+import { COMMENTS, KIM, LINK, opened, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt } from "./fixtures"
 
 const CANVAS = RegionId.spelled("canvas")
 
@@ -74,7 +74,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
 
   test("a hold answers the Reviewer in words that say what to do next", async () => {
     const { hold } = await held()
-    expect(hold.kind === "done" ? hold.done : null).toEqual(HOLD_TAKEN as never)
+    expect(hold.kind === "done" ? hold.done : null).toEqual({ held: HOLD_TAKEN } as never)
   })
 
   test("a second approve at the same held head tells the author nothing more", async () => {
@@ -120,12 +120,13 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     expect([pressed.kind, reviewsSent(g)]).toEqual(["done", [["REQUEST_CHANGES", head(7, 1), "Round after summing."]]] as never)
   })
 
-  test("a press at a head that moved posts nothing, and the Reviewer is told to read it again", async () => {
-    const { g, reviewer } = await held()
+  test("a press at a head that moved posts nothing, leaves no press on the card, and the next look tells the Reviewer to read it again", async () => {
+    const { g, reviewer, look } = await held()
     shownAt(g, 2, "OPEN")
     const pressed = await press(g, reviewer, "Approve it", "reviewers.approve", { pullRequest: LINK, head: head(7, 1) })
+    await look([opened(7, 2, KIM)])
     const letters = g.record().mails.filter((one) => one.to === reviewer).map((one) => one.body)
-    expect([refusal(pressed), reviewsSent(g), letters]).toEqual([`invalid: ${PRESS_MOVED}`, [], [changedLetter]] as never)
+    expect([refusal(pressed), reviewsSent(g), pressesOn(cardOn(g, reviewer)), letters]).toEqual([`invalid: ${PRESS_MOVED}`, [], [], [changedLetter]] as never)
   })
 
   test("either press called by a Tendy, the Reviewer or the head of the garden, is refused and GitHub is not called", async () => {
@@ -137,6 +138,6 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
       asTendy(as, "reviewers.askForChanges", { pullRequest: LINK, head: head(7, 1), words: "No." }),
       asTendy(lead, "reviewers.askForChanges", { pullRequest: LINK, head: head(7, 1), words: "No." }),
     ])
-    expect([tries.map(refusal), g.world.http.sent().length]).toEqual([Array(4).fill(`denied: ${ONLY_THE_PERSON}`), sent] as never)
+    expect([tries.map((one) => one.kind), refusal(tries[1]!), refusal(tries[3]!), g.world.http.sent().length]).toEqual([Array(4).fill("refused"), `denied: ${ONLY_THE_PERSON}`, `denied: ${ONLY_THE_PERSON}`, sent] as never)
   })
 })
