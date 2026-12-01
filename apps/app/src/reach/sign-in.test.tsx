@@ -21,7 +21,7 @@ const WORDS: Words = { open: () => {}, copy: async () => {}, file: async () => (
 const TOP = "box has been out of reach since 06:00: its sign-in has run out."
 const CHAT = "box needs you to sign in. This chat stopped updating."
 
-test("one sign-in shows in every place: a press in one opens it in the other, a code finished in either reads signed in in both until the machine is back, and a redial refused again offers Sign in again", async () => {
+test("one sign-in shows in every place: a press in one opens it in the other, a code finished in either reads signed in in both, calm and busy, until the machine is back, and a redial refused again offers Sign in again", async () => {
   let open: SignInOpen | null = null
   const sent: string[] = []
   const call = (async (procedure: string, _input: Json) => {
@@ -64,7 +64,7 @@ test("one sign-in shows in every place: a press in one opens it in the other, a 
   fireEvent.change(chat.getByLabelText(CODE), { target: { value: "code-from-the-page" } })
   await act(async () => void fireEvent.click(chat.getByRole("button", { name: "Finish signing in" })))
   await act(async () => clock.advance(2_000))
-  const held = [top.getByRole("status").textContent, chat.getByRole("alert").textContent, view.queryAllByLabelText(CODE).length, pressesNamed("Sign in")]
+  const held = [top.getByRole("status").textContent, chat.getByRole("status").textContent, view.queryAllByLabelText(CODE).length, pressesNamed("Sign in")]
   open = null
   await act(async () => clock.advance(2_000))
   const again = [top.getByRole("status").textContent, chat.getByRole("alert").textContent, pressesNamed("Sign in")]

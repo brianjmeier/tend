@@ -187,6 +187,6 @@ describe("a machine whose sign-in has run out offers the sign-in in its banner",
       { procedure: "machines.signIn.begin", input: { machine: "devbox" } },
       { procedure: "machines.signIn.complete", input: { machine: "devbox", key: "k-1", code: "code-from-the-page" } },
     ])
-    expect([view.queryByLabelText("Code from the sign-in page"), view.queryByRole("button", { name: "Sign in" }), said(view)]).toEqual([null, null, ["alert:Signed in. Reconnecting to devbox…Retry"]])
+    expect([view.queryByLabelText("Code from the sign-in page"), view.queryByRole("button", { name: "Sign in" }), said(view)]).toEqual([null, null, ["status:Signed in. Reconnecting to devbox…Retry"]])
   })
 })
