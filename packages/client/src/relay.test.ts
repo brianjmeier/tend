@@ -141,7 +141,7 @@ describe("the client over the relay", () => {
     test(`a daemon that seals the line and then never answers the ${quiet === "health" ? "health read" : "proof"} is given up on in time, and the ladder dials again`, async () => {
       const side = await sideOf(sceneOf({}))
       side.daemon.quiet(quiet)
-      await until(() => side.client.state().kind === (quiet === "health" ? "sealing" : "proving"))
+      await until(() => side.daemon.held() > 0)
       side.fake.clock.advance(PROVE_MS)
       await until(() => side.client.state().kind === "waiting")
       expect([side.client.state(), side.daemon.pipes()]).toEqual([expect.objectContaining({ kind: "waiting", down: { kind: "refused", refusal: "unproved" }, attempt: 1 }), 0])
