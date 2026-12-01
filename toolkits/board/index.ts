@@ -58,8 +58,8 @@ const [ROWS_EXAMPLE, GROUPS_EXAMPLE, LANES_EXAMPLE, LEGEND_EXAMPLE] = DATA_EXAMP
 
 const SHOWN_FROM_DATA = [
   "For a state, a plan or many like things, hand Tend the data and it draws it, in its own colours and at every width: never write html for it. Write each part as a statement, name = Part(...), statements joined by line breaks.",
-  `A Table is rows of short cells under headings, as ${ROWS_EXAMPLE}, or rows in groups that fold behind their name and a count Tend keeps, as ${GROUPS_EXAMPLE}; a cell is words or ["words", tone], and the last argument opens the first group when true, and is false for plain rows.`,
-  `Lanes are pieces of work side by side, each lane a name and its steps in order, as ${LANES_EXAMPLE}; a step is its title, one short line or "", a tone, and the titles of the steps it comes after. Name the step just before it in its lane to draw an arrow from it, and a step of another lane to show what it waits on; every title differs from every other.`,
+  `A Table is rows of short cells under headings, as ${ROWS_EXAMPLE}, or rows in groups that fold behind their name and a count Tend keeps, as ${GROUPS_EXAMPLE}; a cell is words or ["words", tone], and the last argument is true to open the first group, false to keep every group folded, and false for plain rows.`,
+  `Lanes are pieces of work side by side, each lane a name and its steps in order, as ${LANES_EXAMPLE}; a step is its title, one short line or "", a tone, and the titles of the steps it comes after, and steps stand in the order written. Name the step just before it in its lane to draw an arrow from it, and a step of another lane to show what it waits on; every title differs from every other.`,
   `Put a Legend beside any part with tones, saying what each tone means here, as ${LEGEND_EXAMPLE}. A tone is plain, good, warn or waits, and waits is only for what waits on the person.`,
 ].join(" ")
 
