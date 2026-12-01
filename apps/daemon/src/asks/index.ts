@@ -173,6 +173,8 @@ const PREFIX = "asks/"
 
 const TEND: Hand = { kind: "tend" }
 
+const SEEN = "asks-seen/"
+
 const keyOf = (id: AskId): PartKey => {
   const key = parsePartKey(`${PREFIX}${id}`)
   if (typeof key !== "string") throw new Error(`${id} cannot be kept on the state document`)
@@ -181,6 +183,14 @@ const keyOf = (id: AskId): PartKey => {
 
 const answeredOf = (part: Part): readonly (AnsweredAsk & { readonly order: number })[] =>
   part.state.kind === "answered" || part.state.kind === "handed" ? [{ ask: part.ask, at: part.state.at, replies: part.state.replies, order: part.state.order }] : []
+
+const seenKeyOf = (id: AskId): PartKey => {
+  const key = parsePartKey(`${SEEN}${id}`)
+  if (typeof key !== "string") throw new Error(`${id} cannot be kept on the state document`)
+  return key
+}
+
+const onPage = (part: Part): boolean => part.ask.argument.kind === "page"
 
 const orderOf = (part: Part): number => (part.state.kind === "open" ? 0 : part.state.order)
 
@@ -312,7 +322,8 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     const all = [...others, ...changed]
     const settled = all.filter((part) => part.state.kind !== "open").sort((a, b) => orderOf(b) - orderOf(a))
     const dropped = settled.slice(ASKS_KEPT)
-    await writer.commit(() => new Map<PartKey, Json | null>([...changed.map((part) => [keyOf(part.ask.id), asJson(part)] as const), ...dropped.map((part) => [keyOf(part.ask.id), null] as const)]))
+    const unseen = [...changed.filter((part) => part.state.kind !== "open"), ...dropped].filter(onPage).map((part) => [seenKeyOf(part.ask.id), null] as const)
+    await writer.commit(() => new Map<PartKey, Json | null>([...changed.map((part) => [keyOf(part.ask.id), asJson(part)] as const), ...dropped.map((part) => [keyOf(part.ask.id), null] as const), ...unseen]))
     changed.forEach((part) => parts.set(part.ask.id, part))
     dropped.forEach((part) => parts.delete(part.ask.id))
     touched()
@@ -331,10 +342,16 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       await keep([{ ...part, state: { ...state, letter: { ...state.letter, handed: true } } }])
     })
 
+  const seenWhenAsked = async (ask: Ask): Promise<void> => {
+    const words = ask.argument.kind === "page" ? pageWords(ask.from, ask.argument.region) : null
+    await writer.commit(() => new Map<PartKey, Json | null>([[seenKeyOf(ask.id), words]]))
+  }
+
   const pageNow = (ask: Ask): PickPage => {
     if (ask.argument.kind === "none") return { kind: "none" }
     const words = pageWords(ask.from, ask.argument.region)
-    return words === null ? { kind: "unkept", region: ask.argument.region } : { kind: "shown", words }
+    const seen = writer.doc().part(seenKeyOf(ask.id))
+    return words !== null && words === seen ? { kind: "shown", words } : { kind: "unkept", region: ask.argument.region }
   }
 
   const pageKept = (ask: Ask): PickPage => (ask.argument.kind === "none" ? { kind: "none" } : { kind: "unkept", region: ask.argument.region })
@@ -486,6 +503,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     const ask: Ask = { id, from: tendy, askedBy: "tendy", key, holdsUp, version: 1, changes: [], overdue: false, argument, context, questions, wait, raisedAt: nowAt(world.clock), answerBy, field }
     const part: Part = { n, asker: asker.name, ask, raisedBy, programId: null, state: { kind: "open" } }
     await keep([part])
+    await seenWhenAsked(ask)
     timed(part)
     return queued("the person to answer", { kind: "asks", asks: [id] })
   }
@@ -524,6 +542,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (pageless !== null) return pageless
       const next: Part = { ...part, ask: revised(part.ask, revision, nowAt(world.clock)) }
       await keep([next])
+      await seenWhenAsked(next.ask)
       timed(next)
       return queued("the person to answer the changed question", { kind: "asks", asks: [part.ask.id] })
     })
@@ -549,8 +568,9 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (held !== null) return { kind: "refused", refusal: held }
       const now = nowAt(world.clock)
       const letter: Letter = { from: TEND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, values), handed: false }
+      const page = pageNow(seen.ask)
       const settled = await settle(seen, { kind: "answered", at: now, values, typed, replies: keptOf(seen.ask, given.replies), order: nextOrder(), letter })
-      await heardPicks(seen.ask, given.replies, now, pageNow(seen.ask))
+      await heardPicks(seen.ask, given.replies, now, page)
       send(settled)
       return { kind: "answered", answered: { ask: seen.ask.id, by: "person", at: now, replies: given.replies, undoUntil: now } }
     })

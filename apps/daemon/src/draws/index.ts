@@ -71,7 +71,6 @@ const heldAt = (doc: Doc, tendy: TendyId): Held => {
   return read.kind === "decoded" ? { kind: "kept", part: read.value } : { kind: "unread" }
 }
 
-const bodyWords = (body: PageBody): string => (body.kind === "markdown" ? body.markdown : body.html)
 
 const pointsAt = (view: View, tendy: TendyId, page: PageId): boolean => view.kind === "page" && view.tendy === tendy && view.page === page
 
@@ -257,7 +256,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
         .filter((one) => one.tendy === tendy)
         .flatMap(({ part }) => part.draws.filter((one) => one.region === region).flatMap((one) => part.pages.filter((kept) => pointsAt(one.view, tendy, kept.page))))
       const kept = shown[0]
-      return kept === undefined ? null : bodyWords(kept.body)
+      return kept === undefined || kept.body.kind !== "markdown" ? null : kept.body.markdown
     },
     regionName: (tendy, page) => {
       const doc = writer.doc()
