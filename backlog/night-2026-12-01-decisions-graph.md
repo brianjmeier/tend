@@ -197,6 +197,27 @@ flowchart TD
     Q38 ==> A38["Two calls: list what the machine holds, choose one for a garden; a Gardener chooses after the start. A garden inside already follows its parent by code"]
     Q38 --> B38["A required repository on every start"]
     Q38 --> C38["Words only: ask the parent's Tendy"]
+
+    Q39{"09:32: the window freezes at every start, because it restores the tab that freezes it. Wait for the fix?"}
+    Q39 ==> A39["Your word: the window's saved state is moved aside, twice, nothing deleted; it opens on Home; a watcher runs beside each try"]
+    Q39 --> B39["Leave Tend closed until the fix is installed"]
+
+    Q40{"09:51: what starts the loop when the composer opens?"}
+    Q40 ==> A40["Measured in the log: an update pushed into the page while the conversation's three reads to the far machine are unanswered. From then no request is ever answered"]
+    Q40 --> B40["Withdrawn: something written in that garden's conversation fails to draw. The transcript is not read"]
+    Q40 --> C40["Focus in the text field: it follows the mount by 11 to 21 ms and the page does not react to it"]
+
+    Q41{"The builder was refused the garden's data and asked me to read it for it. My own decode of the saved state was refused too"}
+    Q41 ==> A41["Neither is done. Both wait on your word in chat"]
+    Q41 --> B41["Read it and pass on the shape"]
+
+    Q42{"The bar that offers a comment lands outside the view near an edge. Follow the selection, or move once?"}
+    Q42 ==> A42["The board moves once, from the press that selects"]
+    Q42 --> B42["An effect that keeps the bar in view"]
+
+    Q43{"A toolkit's trouble is now the Tendy's own question. May the Tendy still close it?"}
+    Q43 ==> A43["Yes, as on main; only clearing by you changed"]
+    Q43 --> B43["Only you close it"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
@@ -362,6 +383,11 @@ flowchart TD
 | 20 | Short name, toolkit, telling inputs | Example: Safety stopped Foxglove from using "start" in Garden, with role "builder", brief starting "…", place "inside". Let it run? Five asks are told apart by their inputs. The option C is the right long-term shape, and a large one. | Wording in one file of the daemon's gate. |
 | 21 | The stop after five refusals stays | The stop exists so a Tendy cannot hammer variants; not counting asked refusals would let one Tendy raise asks without end. With the pick fix, your yes is cited and the five starts should not be refused at all. | One condition in the gate, on your word. |
 | 22 | Two rules | This is the one ask you answer with "Always allow", so what it says must be what runs. Plain words made that weaker than the raw JSON was; the rules put the guarantee back without the JSON. Patching case by case is the treadmill your rule warns about. | Raw JSON again is a one-line change. |
+| 43 | A Tendy may still close an ask its own program raised | That is how it is on main, and a Tendy that solved its own trouble should not wait on you to tidy it. | Say only you may close one. |
+| 42 | The board moves once when you select | An effect that measures and moves again is the kind of loop the frozen window is being hunted for. On touch it still leaves about 16 px too little. | Say the bar should follow the selection. |
+| 41 | I read nothing a peer was refused, and retry nothing I was refused | A refusal is final for whoever asks next too. | Say in chat that I may read the copied garden data, or decode the saved state. |
+| 40 | The loop starts on a pushed update while reads are unanswered | The log shows it to the millisecond. It explains why the test window never froze (its answers are instant) and why only a far garden does. My reading about the conversation's words is withdrawn. | Nothing to choose; your test of Home's composer and another devbox garden's checks it. |
+| 39 | The window's saved state is set aside, twice | Your words. Both copies are kept in your home folder; the window opens on Home. | Move a folder back to restore those tabs, after the fix is installed. |
 | 38 | Repositories by two calls, no start field | A garden inside already follows its parent; what was missing was a way for a Tendy to choose. A field on every start would touch about 115 callers for the same result. | Say every start must name its repository. |
 | 37 | The garden's data read raw, on your word | The builder built the exact state by hand five ways and the window always answered; only the real data has the throw. | Nothing to choose; the data stays outside the repository. |
 | 36 | A board's parts take their width from the room the board has | All four measures have one cause: parts fixed at 720 px. An open conversation narrows the room, so the board gives the bubble space. | Say the bubble should keep floating over the board. |
