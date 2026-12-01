@@ -58,3 +58,28 @@ describe("the stoplights' room in a titled desktop window", () => {
     expect(roomOf(root)).toEqual(["", ""])
   })
 })
+
+const touchWindow = (device: number, unmarked: number, root: HTMLElement): globalThis.Window => {
+  const made = new Window({ url: "http://localhost", width: device, height: 844 })
+  const marked = (): boolean => root.dataset.phone !== undefined || root.dataset.tablet !== undefined
+  Object.defineProperty(made, "innerWidth", { configurable: true, get: () => (marked() ? device : Math.max(device, unmarked)) })
+  Object.defineProperty(made, "matchMedia", { configurable: true, value: () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }) })
+  Object.defineProperty(made.document, "readyState", { configurable: true, get: () => "complete" })
+  return made as unknown as globalThis.Window
+}
+
+describe("the first reading of a touch screen", () => {
+  test("a phone 390 wide is a phone on its first drawing, though the page stood 720 wide until its root was marked, with no resize and no load to come", () => {
+    const root = document.createElement("div")
+    const screens = screensOf(windowScreenOf(touchWindow(390, 720, root), UNLIT), root)
+    expect(screens.now()).toEqual({ kind: "phone", layout: "one" })
+    expect({ phone: root.dataset.phone, tablet: root.dataset.tablet }).toEqual({ phone: "", tablet: undefined })
+  })
+
+  test("a tablet 820 wide opens as the tablet it is by the same path", () => {
+    const root = document.createElement("div")
+    const screens = screensOf(windowScreenOf(touchWindow(820, 720, root), UNLIT), root)
+    expect(screens.now()).toEqual({ kind: "tablet", layout: "one" })
+    expect({ phone: root.dataset.phone, tablet: root.dataset.tablet }).toEqual({ phone: undefined, tablet: "" })
+  })
+})
