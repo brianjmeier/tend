@@ -11,6 +11,7 @@ import { drawnWith } from "../../../test-support/boards"
 import { memoryNotes, type MemoryNotes } from "../../../test-support/starts"
 import type { Keep } from "../../../../../packages/client/src/pairing"
 import { NONCE_NAME, type PageAnswer, type PageAsks } from "./framing"
+import { pageLook } from "./page-look"
 import { ASKS_AREA, NO_NONCE, NOTHING_ASKED, PageFrame, RUN_ANYWAY, STOPPED_LAST_TIME, TELL_PENDING, unkeptWords, type FramedBody } from "./page-frame"
 import { StartNotesContext } from "../starts"
 import { PressesIn } from "../presses"
@@ -77,10 +78,26 @@ const asks = (from: Window, asked: PageAsks["asked"], id: number): void => {
 const scriptsOf = (srcdoc: string): readonly Element[] => [...new window.DOMParser().parseFromString(srcdoc, "text/html").querySelectorAll("script")] as never
 
 describe("a page in a region", () => {
-  test("without scripts is sandboxed to exactly allow-same-origin and holds no script of Tend's: only its policy, the colour scheme the app is in, its base, a style that lets it take its own width, and its words", () => {
+  test("without scripts is sandboxed to exactly allow-same-origin and holds no script of Tend's: only its policy, the colour scheme the app is in, its base, Tend's look and a style that lets it take its own width, and its words", () => {
     windowGives(NONCE)
     const { frame } = framed({ kind: "html", html: "<h1>Invoice 1042</h1>" }, {})
-    expect([frame.getAttribute("sandbox"), frame.getAttribute("srcdoc")]).toEqual(["allow-same-origin", `<meta http-equiv="Content-Security-Policy" content="${PAGE_CONTRACT.words.policy}"><meta name="color-scheme" content="light"><base target="_blank"><style>html{width:fit-content}</style><h1>Invoice 1042</h1>`])
+    const look = pageLook("light", () => "")
+    expect([frame.getAttribute("sandbox"), frame.getAttribute("srcdoc")]).toEqual(["allow-same-origin", `<meta http-equiv="Content-Security-Policy" content="${PAGE_CONTRACT.words.policy}"><meta name="color-scheme" content="light"><base target="_blank"><style>html{width:fit-content}${look}</style><h1>Invoice 1042</h1>`])
+  })
+
+  test("with or without scripts carries Tend's look as the app's tokens are now, in the app's face, so a change of token reaches the next page drawn", () => {
+    windowGives(NONCE)
+    const root = document.documentElement.style
+    root.setProperty("--color-ink", "#102030")
+    root.setProperty("--color-green-wash", "#203040")
+    const words = framed({ kind: "html", html: "<p class='tone-good'>Alder</p>" }, {}).frame.getAttribute("srcdoc")!
+    const withScripts = framed(scripted([], false), {}).frame.getAttribute("srcdoc")!
+    root.setProperty("--color-ink", "#405060")
+    cleanup()
+    const after = framed({ kind: "html", html: "<p>Alder</p>" }, {}).frame.getAttribute("srcdoc")!
+    root.removeProperty("--color-ink")
+    root.removeProperty("--color-green-wash")
+    expect([words.includes("--ink:#102030;"), words.includes("--tone-good-fill:#203040;"), withScripts.includes("--ink:#102030;"), withScripts.includes("color-scheme:light"), after.includes("--ink:#405060;")]).toEqual([true, true, true, true, true])
   })
 
   test("with scripts runs them under the window's nonce and the page's own policy first in its head, Tend's object the only script before its own", () => {
@@ -324,15 +341,15 @@ describe("a scripted page that may stop the app", () => {
   })
 })
 
-type Measuring = { readonly scroll: Scroll; readonly roots: HTMLElement[]; readonly reads: (size: Size) => void }
+type Measuring = { readonly scroll: Scroll; readonly roots: HTMLElement[]; readonly reads: (size: Size) => void; readonly room: (width: number) => void }
 
 const measuring = (): Measuring => {
-  const read = { size: { width: 0, height: 0 } }
+  const read = { size: { width: 0, height: 0 }, room: 0 }
   const watchers = new Set<() => void>()
   const roots: HTMLElement[] = []
   const scroll: Scroll = {
     ...fakeScroll(),
-    size: () => read.size,
+    size: (element) => (element.hasAttribute("data-page-room") ? { width: read.room, height: read.size.height } : read.size),
     resized: (element, changed) => {
       roots.push(element)
       watchers.add(changed)
@@ -345,6 +362,11 @@ const measuring = (): Measuring => {
     reads: (size) =>
       act(() => {
         read.size = size
+        watchers.forEach((changed) => changed())
+      }),
+    room: (width) =>
+      act(() => {
+        read.room = width
         watchers.forEach((changed) => changed())
       }),
   }
@@ -377,7 +399,7 @@ const sizes = (from: Window, width: number, height: number): void =>
   })
 
 describe("a page's frame", () => {
-  test("without scripts is as big as the app reads its document's root from outside, once loaded and again as the page grows, in whole pixels, at most 720 wide and as tall as its page", () => {
+  test("without scripts is as big as the app reads its document's root from outside, once loaded and again as the page grows, in whole pixels, as wide and as tall as its page", () => {
     const measure = measuring()
     const { frame } = measuredFrame(measure, { kind: "html", html: "<svg width='300' height='250'></svg>" })
     const before = boxOf(frame())
@@ -387,7 +409,7 @@ describe("a page's frame", () => {
     measure.reads({ width: 300, height: 900 })
     const grown = boxOf(frame())
     measure.reads({ width: 2000, height: 9000 })
-    expect([before, measure.roots[0] === frame().contentDocument!.documentElement, loaded, grown, boxOf(frame())]).toEqual([["720px", "160px"], true, ["301px", "251px"], ["301px", "900px"], ["720px", "9000px"]])
+    expect([before, measure.roots.includes(frame().contentDocument!.documentElement), loaded, grown, boxOf(frame())]).toEqual([["720px", "160px"], true, ["301px", "251px"], ["301px", "900px"], ["2000px", "9000px"]])
   })
 
   test("without scripts a page taller than 4,000 px is drawn to its last line, so its card is as tall as its page and the canvas pans to its end, and no press says there is more", () => {
@@ -554,7 +576,7 @@ describe("a page's frame", () => {
     expect([boxOf(frame()), within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["700px", "40000px"], 1])
   })
 
-  test("with scripts takes the size Tend's own script in it reports, only from its own frame's window, at most 720 wide and as tall as its page", () => {
+  test("with scripts takes the size Tend's own script in it reports, only from its own frame's window, as wide and as tall as its page", () => {
     windowGives(NONCE)
     const { frame } = measuredFrame(measuring(), scripted([], false))
     sizes(window as never, 500, 1200)
@@ -563,6 +585,27 @@ describe("a page's frame", () => {
     const own = boxOf(frame())
     sizes(frame().contentWindow!, 9000, 9000)
     const script = scriptsOf(frame().getAttribute("srcdoc")!)[0]!.textContent!
-    expect([elsewhere, own, boxOf(frame()), script.includes("ResizeObserver"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([["720px", "160px"], ["501px", "1200px"], ["720px", "9000px"], true, false])
+    expect([elsewhere, own, boxOf(frame()), script.includes("ResizeObserver"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([["720px", "160px"], ["501px", "1200px"], ["9000px", "9000px"], true, false])
+  })
+
+  test("wider than the room its card gives it, scrolls sideways in a holder at most 720 wide, with its words held to that room: without scripts the room is set on its root", () => {
+    const measure = measuring()
+    const { frame, container } = measuredFrame(measure, { kind: "html", html: "<svg width='1400' height='300'></svg>" })
+    fireEvent.load(frame())
+    measure.room(640)
+    measure.reads({ width: 1400, height: 300 })
+    const holder = container.querySelector<HTMLElement>("[data-page-room]")!
+    expect([boxOf(frame()), holder.contains(frame()), holder.style.maxWidth, holder.className.includes("overflow-x-auto"), frame().contentDocument!.documentElement.style.getPropertyValue("--room")]).toEqual([["1400px", "300px"], true, "720px", true, "640px"])
+  })
+
+  test("with scripts is told its room by a message to its own window, which Tend's script in it sets on its root", () => {
+    windowGives(NONCE)
+    const measure = measuring()
+    const { frame } = measuredFrame(measure, scripted([], false))
+    const heard: unknown[] = []
+    frame().contentWindow!.addEventListener("message", (event) => heard.push((event as MessageEvent).data))
+    measure.room(520)
+    const script = scriptsOf(frame().getAttribute("srcdoc")!)[0]!.textContent!
+    expect([heard.at(-1), script.includes('"--room"')]).toEqual([{ kind: "room", width: 520 }, true])
   })
 })
