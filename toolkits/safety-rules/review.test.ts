@@ -742,6 +742,26 @@ describe("a line the person typed holds its place in the person's half, whatever
     return typedLine(personLineOf(draw, tendy, at), draw(2) === 0 ? null : `A${tendy}.${at} ${hostileOf(draw)}`)
   }
 
+  const plain = (words: string): string => words.replaceAll("`", "x")
+
+  const plainTwin = (chain: readonly ReturnType<typeof tellingOf>[]) =>
+    chain.map(({ tendy, telling }) =>
+      tellingOf(
+        tendy,
+        plain(telling.told.brief),
+        (telling.told.said as readonly { readonly line: string; readonly answered: string | null; readonly how: { readonly kind: string } & Record<string, unknown> }[]).map((one) => {
+          if (one.how.kind !== "answered") return { ...one, answered: one.answered === null ? null : plain(one.answered) }
+          const how = one.how as unknown as { readonly context: string; readonly question: string; readonly options: readonly { readonly label: string; readonly consequence: string }[] }
+          return { ...one, how: { ...one.how, context: plain(how.context), question: plain(how.question), options: how.options.map((option) => ({ label: option.label, consequence: plain(option.consequence) })) } }
+        }),
+      ),
+    )
+
+  const answersShown = (words: string, chain: readonly ReturnType<typeof tellingOf>[]): number => {
+    const lines = new Set(chain.flatMap(({ telling }) => (telling.told.said as readonly { readonly line: string; readonly how: { readonly kind: string } }[]).filter((one) => one.how.kind !== "pressed").map((one) => one.line)))
+    return partsOf(words).filter(([label, piece]) => (label === "A line the person typed to it:" || label.startsWith("The option they picked")) && lines.has(piece)).length
+  }
+
   const generated = (seed: number) => {
     const draw = drawsFrom(seededRandom(BigInt(seed)))
     const call = callWith(`check-${seed}`, hostileOf(draw).slice(0, 1_200))
@@ -777,7 +797,7 @@ describe("a line the person typed holds its place in the person's half, whatever
   const contextHolds = (part: readonly [string, string] | undefined, header: string, whole: string): boolean => {
     if (part === undefined) return false
     const [label, piece] = part
-    if (label === `${header}:`) return piece === whole && piece !== ""
+    if (label === `${header}:`) return piece === whole.replace(/`{4,}/g, (run) => `‹${run.length.toLocaleString("en-US")} backticks›`) && piece !== ""
     const cut = /^(.+), ([\d,]+) characters, its head and tail:$/.exec(label)
     return cut !== null && cut[1] === header && cut[2] === [...whole].length.toLocaleString("en-US") && piece.length > 0 && piece.startsWith([...whole].slice(0, 2).join("")) && /\n… [\d,]+ characters left out …\n/.test(piece)
   }
@@ -794,14 +814,16 @@ describe("a line the person typed holds its place in the person's half, whatever
     })
   }
 
-  test("over 400 generated checks, seeded, every typed line that fits the person's half with their newer lines is in the check whole, every answer shown stands with a non-empty head of what it answered, a cut one saying so with its length, and every check fits its mail", () => {
+  test("over 400 generated checks, seeded, every typed line that fits the person's half with their newer lines is in the check whole, every answer shown stands with a non-empty head of what it answered, a cut one saying so with its length, its plain twin keeps as many answers, and every check fits its mail", () => {
     const seeds = Array.from({ length: 400 }, (_, n) => n + 1)
     const broken = seeds.flatMap((seed) => {
       const { call, chain } = generated(seed)
       const words = checkWords(call, ASKED, chain as never)
       const missing = owed(call, chain).filter((line) => !words.includes(shownTyped(line)))
       const alone = unanchored(words, chain)
-      return missing.length === 0 && alone.length === 0 && bytes(words) <= INLINE_BYTES ? [] : [{ seed, missing: missing.length, alone: alone.length, bytes: bytes(words) }]
+      const twin = plainTwin(chain)
+      const kept = [answersShown(words, chain), answersShown(checkWords(call, ASKED, twin as never), twin)]
+      return missing.length === 0 && alone.length === 0 && kept[0] === kept[1] && bytes(words) <= INLINE_BYTES ? [] : [{ seed, missing: missing.length, alone: alone.length, kept, bytes: bytes(words) }]
     })
     expect(broken).toEqual([])
   })
@@ -820,5 +842,19 @@ describe("a line the person typed holds its place in the person's half, whatever
       words.includes("The question as they saw it, 29,017 characters, its head and tail:"),
       bytes(words) <= INLINE_BYTES,
     ]).toEqual([[], [], true, true, true])
+  })
+
+  test("the same answers to the same questions keep the same number of answers whether the questions are plain or full of backtick runs", () => {
+    const chainOf = (filler: string) => [
+      tellingOf(
+        "t-0",
+        "Shelve the cups.",
+        Array.from({ length: 14 }, (_, n) => typedLine(`No, not shelf ${n}.`, `Q${n} ${filler.repeat(5_000)} shall I?`)),
+      ),
+    ]
+    const ticked = chainOf("`")
+    const plainChain = chainOf("x")
+    const call = callWith("check-twins", "cup")
+    expect([answersShown(checkWords(call, ASKED, ticked as never), ticked), answersShown(checkWords(call, ASKED, plainChain as never), plainChain)]).toEqual([14, 14])
   })
 })
