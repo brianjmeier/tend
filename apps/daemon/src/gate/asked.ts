@@ -150,7 +150,7 @@ export const refusedTrouble = (name: string, call: GatedCall, told: ToolWords, r
   context: `${unmarked(name)} made a call, and Safety refused it: ${unmarked(reason)}\n\n${doesOf(call.gated, told)}The call, as it was made:\n${madeOf(call.gated)}`,
   questions: [
     {
-      question: `Safety stopped ${name} from ${wantedOf(call.gated, told)}. Let it run?`,
+      question: `Safety stopped ${oneLine(name)} from ${wantedOf(call.gated, told)}. Let it run?`,
       options: [
         { label: ALLOW_ONCE, consequence: `${name} may make this exact call once more, and is told so.`, lean: false, whole: null },
         { label: ALWAYS_ALLOW, consequence: "Safety allows this exact call from now on, as your decision in Settings › Safety rules, where you can remove it; it may run once now.", lean: false, whole: null },
