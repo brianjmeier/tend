@@ -795,6 +795,24 @@ describe("the conversation region", () => {
     expect([...document.querySelectorAll("[data-queued]")].map((row) => row.getAttribute("data-queued"))).toEqual(["steer", "queue"])
   })
 
+  test("his message and a Tendy's letter being steered say Steering… in one face with one ellipsis; a waiting message's two presses stand together, apart from its words", async () => {
+    const queued: readonly QueuedSay[] = [
+      { id: ID_1, words: "and also this", files: [], waits: { kind: "queued" }, from: { kind: "person" }, about: { kind: "nothing" } },
+      { id: ID_2, words: "and the honey", files: [], waits: { kind: "steering" }, from: { kind: "person" }, about: { kind: "nothing" } },
+      { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], waits: { kind: "steering" }, from: { kind: "tendy", tendy: FERN }, about: { kind: "nothing" } },
+    ]
+    talking({}, REED, fixture(), [], queued)
+    const steering = await waitFor(() => {
+      const both = body().getAllByText("Steering…")
+      expect(both.length).toBe(2)
+      return both
+    })
+    expect([new Set(steering.map((caption) => caption.className)).size, steering.some((caption) => caption.className.includes("font-mono"))]).toEqual([1, false])
+    const words = body().getByText("Waits for the turn to end")
+    const presses = words.parentElement!.querySelector("[data-queued-presses]") as HTMLElement
+    expect([within(presses).getAllByRole("button").map((press) => press.textContent), presses.contains(words)]).toEqual([["Steer now", "Take back"], false])
+  })
+
   test("Steer now asks the daemon to steer that one message by its id; a refusal is said in its words", async () => {
     const steer: { current: "steer" | "refuse" } = { current: "steer" }
     const { client, notices } = talking(
