@@ -55,7 +55,7 @@ export const machineSignIns = (options: MachineSignInsOptions): MachineSignIns =
     const { cure } = state
     const joined = open(cure)
     if (joined !== null) return { kind: "answered", value: joined.started }
-    return options.signing.begin({ program: cure.executable, shown: cure.shown, account: { kind: "own" }, executable: cure.executable, signIn: cure.signIn, env: options.env(), slot: cure.executable, signedIn: () => redialSignedOut(cure.executable) })
+    return options.signing.begin({ program: cure.executable, shown: cure.shown, account: { kind: "own" }, executable: cure.executable, signIn: cure.signIn, env: options.env(), slot: cure.executable, pages: { kind: "on", hosts: cure.pages }, signedIn: () => redialSignedOut(cure.executable) })
   }
 
   return { begin, complete: options.signing.complete, status: options.signing.status, cancel: options.signing.cancel, underWay: (machine) => {

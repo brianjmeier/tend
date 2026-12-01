@@ -105,7 +105,7 @@ describe("a machine's sign-in", () => {
     fake.processes.end(program.group, { kind: "code", code: 1 })
     const started = await begun
     stop()
-    expect(started).toEqual({ kind: "refused", why: "Sky ended without offering a sign-in page." })
+    expect(started).toEqual({ kind: "refused", why: "Sky stopped before the sign-in finished. It printed: Go to the following link in your browser: · https://elsewhere.example.test/authorize?client=sky · Enter the verification code:" })
   })
 
   test("a machine this one has no link to, one not signed out, or a name that is no machine's, offers no sign-in, in words that never repeat the name sent", async () => {

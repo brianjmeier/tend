@@ -157,7 +157,7 @@ export const accounts = (options: AccountsOptions): Accounts => {
     if (!(await world.files.isProgram(entry.executable).catch(() => false))) return { kind: "refused", why: `${shown} is not installed where this machine's list of programs says.` }
     const credential: Credential = account.kind === "own" ? { kind: "own" } : { kind: "home", name: CredentialName.spelled(account.name) }
     const slot = account.kind === "own" ? `${program}/own` : `${program}/home/${account.name}`
-    return signing.begin({ program, shown, account, executable: entry.executable, signIn: takes.home.signIn, env: onDaemon(world.env.vars(), home.vars), slot, signedIn: () => models.signedIn({ program, credential }) })
+    return signing.begin({ program, shown, account, executable: entry.executable, signIn: takes.home.signIn, env: onDaemon(world.env.vars(), home.vars), slot, pages: { kind: "any" }, signedIn: () => models.signedIn({ program, credential }) })
   }
 
   return {

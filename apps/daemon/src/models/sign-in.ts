@@ -34,6 +34,8 @@ const REDACTION = "•••"
 
 export type Signing<A> = { readonly kind: "answered"; readonly value: A } | { readonly kind: "refused"; readonly why: string }
 
+export type SignInPages = { readonly kind: "any" } | { readonly kind: "on"; readonly hosts: readonly string[] }
+
 export type SignInPlan = {
   readonly program: string
   readonly shown: string
@@ -42,6 +44,7 @@ export type SignInPlan = {
   readonly signIn: SignIn
   readonly env: Vars
   readonly slot: string
+  readonly pages: SignInPages
   readonly signedIn: () => Promise<void>
 }
 
@@ -113,8 +116,14 @@ const shownCode = (lines: readonly string[]): string | null => {
   return found === null ? null : found[0]
 }
 
-const offerIn = (lines: readonly string[], device: boolean, loopbackSettled: boolean, said: () => readonly string[]): Offer | null => {
-  const addresses = lines.flatMap((line) => line.match(ADDRESS) ?? [])
+const allowedOn = (hosts: readonly string[]) => (address: string): boolean => {
+  const parsed = URL.parse(address)
+  return parsed !== null && parsed.protocol === "https:" && hosts.includes(parsed.hostname)
+}
+
+const offerIn = (lines: readonly string[], device: boolean, pages: SignInPages, loopbackSettled: boolean, said: () => readonly string[]): Offer | null => {
+  const printed = lines.flatMap((line) => line.match(ADDRESS) ?? [])
+  const addresses = pages.kind === "any" ? printed : printed.filter(allowedOn(pages.hosts))
   const shown = device ? shownCode(lines) : null
   if (device && shown === null) return null
   const code: SignInCode = shown === null ? { kind: "asked" } : { kind: "shown", code: shown }
@@ -183,7 +192,7 @@ export const signIns = (options: SignInsOptions): SignIns => {
     }
     const offerHeard = (): void => {
       if (offeredYet) return
-      const found = offerIn(lines, plan.signIn.device, loopbackSettled, () => shown(0))
+      const found = offerIn(lines, plan.signIn.device, plan.pages, loopbackSettled, () => shown(0))
       if (found === null) return waitForLoopback()
       offeredYet = true
       since = lines.length
