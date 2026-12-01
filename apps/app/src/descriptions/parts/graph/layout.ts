@@ -145,7 +145,8 @@ const banded = (given: ToLay): Laid => {
       lane.flatMap((stack) =>
         stack.map((node, place) => {
           const before = sum(stack.slice(0, place).map((one) => axes.breadth(one) + SPACE.nodes))
-          return [node.id, axes.box(keyOf(node.id) + head - axes.length(node) / 2, bandStart[at]! + SPACE.pad + before, axes.length(node), axes.breadth(node))] as const
+          const room = thickness[at]! - sum(stack.map(axes.breadth)) - SPACE.nodes * (stack.length - 1)
+          return [node.id, axes.box(keyOf(node.id) + head - axes.length(node) / 2, bandStart[at]! + room / 2 + before, axes.length(node), axes.breadth(node))] as const
         }),
       ),
     ),
