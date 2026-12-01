@@ -39,15 +39,20 @@ const ATTRIBUTE = /([^\s"'=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/
 
 const attributesOf = (written: string): ReadonlyMap<string, string> => new Map([...written.matchAll(ATTRIBUTE)].map((match) => [match[1]!.toLowerCase(), match[2] ?? match[3] ?? match[4] ?? ""]))
 
-const TAG = /^<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/
+const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/y
+
+const tagAt = (html: string, at: number): RegExpExecArray | null => {
+  TAG.lastIndex = at
+  return TAG.exec(html)
+}
 
 const piecesOf = (html: string): readonly Piece[] => {
+  const lower = html.toLowerCase()
   const pieces: Piece[] = []
   let at = 0
   while (at < html.length) {
-    const rest = html.slice(at)
-    const tag = TAG.exec(rest)
-    if (rest.startsWith("<!--")) {
+    const tag = html[at] === "<" ? tagAt(html, at) : null
+    if (html.startsWith("<!--", at)) {
       const end = html.indexOf("-->", at + 4)
       at = end === -1 ? html.length : end + 3
     } else if (tag !== null) {
@@ -56,7 +61,7 @@ const piecesOf = (html: string): readonly Piece[] => {
       pieces.push({ kind: "tag", tag: { name, closing, attributes: attributesOf(tag[3]!) } })
       at += tag[0].length
       if (!closing && RAW_TEXT.has(name)) {
-        const end = html.toLowerCase().indexOf(`</${name}`, at)
+        const end = lower.indexOf(`</${name}`, at)
         const stop = end === -1 ? html.length : end
         pieces.push({ kind: "text", text: html.slice(at, stop), raw: name })
         at = stop
