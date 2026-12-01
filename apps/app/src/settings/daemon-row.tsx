@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 
 import type { Call } from "../../../../packages/client/src/index"
 import { machineStartWords, type BuildId, type MachineEntry, type MachineLink, type MachineVerb } from "../../../../packages/protocol/src/index"
-import { homeOf, type Data } from "../../../../packages/view/src/index"
+import { homeOf, isListed, type Data } from "../../../../packages/view/src/index"
 import { buildWords } from "../../../../packages/view/src/machines"
 import { Confirm } from "../kit/confirm"
 import { Icon, type IconName } from "../kit/icons"
@@ -54,7 +54,12 @@ export const daemonView = (machine: string, entry: MachineEntry | null, link: Ma
 
 const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
 
-export const stopLines = (machine: string, atWork: AtWork): readonly string[] => {
+const judgingLines = (machine: string, judging: number): readonly string[] => {
+  if (judging === 0) return []
+  return [judging === 1 ? `1 Safety reviewer is judging a call on ${machine}; stopping ends that judgment.` : `${judging} Safety reviewers are judging calls on ${machine}; stopping ends those judgments.`]
+}
+
+const tendyLines = (machine: string, atWork: AtWork): readonly string[] => {
   const all = [...atWork.continues, ...atWork.waits]
   if (all.length === 0) return [`No Tendy is at work on ${machine}.`]
   const one = all.length === 1
@@ -65,13 +70,16 @@ export const stopLines = (machine: string, atWork: AtWork): readonly string[] =>
   return lines
 }
 
+export const stopLines = (machine: string, atWork: AtWork): readonly string[] => [...tendyLines(machine, atWork), ...judgingLines(machine, atWork.judging)]
+
 export const atWorkOn = (data: Data, machine: string): AtWork => {
-  const working = data.tendies.filter((tendy) => tendy.machine === machine && tendy.state.kind === "working")
+  const busy = data.tendies.filter((tendy) => tendy.machine === machine && tendy.state.kind === "working")
+  const working = busy.filter(isListed)
   const continues = (garden: string): boolean => data.automations.some((one) => one.garden === garden && one.automations === "on")
   return {
     continues: working.filter((tendy) => continues(tendy.parent ?? tendy.id)).map((tendy) => tendy.name),
     waits: working.filter((tendy) => !continues(tendy.parent ?? tendy.id)).map((tendy) => tendy.name),
-    judging: 0,
+    judging: busy.length - working.length,
   }
 }
 
