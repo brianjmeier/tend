@@ -194,35 +194,37 @@ const foldStart = (lines: readonly string[], index: number): FoldStart | null =>
   return summary === null ? null : { summary: (summary[1] ?? "").trim(), body: at + 1 }
 }
 
-const readFold = (lines: readonly string[], start: FoldStart): Read => {
-  let depth = 1
+export const MOST_FOLDED = 4
+
+const readFold = (lines: readonly string[], start: FoldStart, depth: number): Read => {
+  let open = 1
   let at = start.body
-  while (at < lines.length && depth > 0) {
+  while (at < lines.length && open > 0) {
     const line = lines[at] ?? ""
-    if (OPENS_FOLD.test(line)) depth += 1
-    if (CLOSES_FOLD.test(line)) depth -= 1
+    if (OPENS_FOLD.test(line)) open += 1
+    if (CLOSES_FOLD.test(line)) open -= 1
     at += 1
   }
-  const end = depth === 0 ? at - 1 : at
-  return { block: { kind: "fold", summary: start.summary, blocks: parseMarkdownBlocks(lines.slice(start.body, end).join("\n")) }, next: at }
+  const end = open === 0 ? at - 1 : at
+  return { block: { kind: "fold", summary: start.summary, blocks: blocksAt(lines.slice(start.body, end), depth + 1) }, next: at }
 }
 
-const endsParagraph = (lines: readonly string[], index: number): boolean => {
+const endsParagraph = (lines: readonly string[], index: number, depth: number): boolean => {
   const next = lines[index] ?? ""
-  return next.trim() === "" || fenceOf(next) !== null || /^#{1,6}\s/.test(next) || LIST_ITEM.test(next) || next.startsWith(">") || tableStart(lines, index) !== null || foldStart(lines, index) !== null
+  return next.trim() === "" || fenceOf(next) !== null || /^#{1,6}\s/.test(next) || LIST_ITEM.test(next) || next.startsWith(">") || tableStart(lines, index) !== null || (depth < MOST_FOLDED && foldStart(lines, index) !== null)
 }
 
-const readParagraph = (lines: readonly string[], index: number): Read => {
+const readParagraph = (lines: readonly string[], index: number, depth: number): Read => {
   const body: string[] = [lines[index] ?? ""]
   let at = index + 1
-  while (at < lines.length && !endsParagraph(lines, at)) {
+  while (at < lines.length && !endsParagraph(lines, at, depth)) {
     body.push(lines[at] ?? "")
     at += 1
   }
   return { block: { kind: "paragraph", lines: body }, next: at }
 }
 
-const readBlock = (lines: readonly string[], index: number): Read => {
+const readBlock = (lines: readonly string[], index: number, depth: number): Read => {
   const line = lines[index] ?? ""
   const fence = fenceOf(line)
   if (fence !== null) {
@@ -236,19 +238,20 @@ const readBlock = (lines: readonly string[], index: number): Read => {
   const table = tableStart(lines, index)
   if (table !== null) return readTable(lines, index, table)
   if (line.trim() === "") return { block: null, next: index + 1 }
-  const fold = foldStart(lines, index)
-  if (fold !== null) return readFold(lines, fold)
-  return readParagraph(lines, index)
+  const fold = depth < MOST_FOLDED ? foldStart(lines, index) : null
+  if (fold !== null) return readFold(lines, fold, depth)
+  return readParagraph(lines, index, depth)
 }
 
-export function parseMarkdownBlocks(markdown: string): readonly MarkdownBlock[] {
+function blocksAt(lines: readonly string[], depth: number): readonly MarkdownBlock[] {
   const blocks: MarkdownBlock[] = []
-  const lines = markdown.split("\n")
   let index = 0
   while (index < lines.length) {
-    const read = readBlock(lines, index)
+    const read = readBlock(lines, index, depth)
     if (read.block !== null) blocks.push(read.block)
     index = read.next
   }
   return blocks
 }
+
+export const parseMarkdownBlocks = (markdown: string): readonly MarkdownBlock[] => blocksAt(markdown.split("\n"), 0)
