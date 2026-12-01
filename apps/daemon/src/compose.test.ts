@@ -12030,12 +12030,16 @@ const oldAsk = (asker: TendyId, id: string, question: Json): Json => ({
 
 const FIVE_KEPT = { question: FIVE.question, options: [{ label: "Yes, start all five", consequence: "the five gardens start", lean: true, whole: null }, { label: "Change first", consequence: "nothing starts yet", lean: false, whole: null }], several: false, ownWords: "none" }
 
-const keptOn = async (under: string, parts: readonly (readonly [string, Json])[]): Promise<void> => {
+const PICKS_PASSED = partKey(["asks-picks", "kept"])
+
+const keptBeside = async (under: string, parts: readonly (readonly [string, Json])[], passed: readonly (readonly [PartKey, Json | null])[]): Promise<void> => {
   const writing = await openWriter(realWorld(), `${under}/state`, "the compose test, as 0.1.24 kept it")
   if (writing.kind !== "opened") throw new Error(writing.kind)
-  await writing.writer.commit(() => new Map(parts.map(([id, part]) => [partKey(["asks", id]), part] as const)))
+  await writing.writer.commit(() => new Map<PartKey, Json | null>([...parts.map(([id, part]) => [partKey(["asks", id]), part] as const), ...passed]))
   await writing.writer.close()
 }
+
+const keptOn = (under: string, parts: readonly (readonly [string, Json])[]): Promise<void> => keptBeside(under, parts, [[PICKS_PASSED, null]])
 
 const oldPart = (asker: TendyId, id: string, n: number, state: Json): Json => ({ n, asker: "the asker", ask: oldAsk(asker, id, FIVE_KEPT), raisedBy: "itself", programId: null, state })
 
@@ -12194,5 +12198,21 @@ describe("the page a pick keeps is only words Tend can show were the ones in vie
   test("a page redrawn while the ask was open is not kept, since the person may have answered on either", async () => {
     const page = await pagePicked(async (tool) => { await tool("board.page", { region: "canvas", page: "plan", markdown: FIVE_WORDS }) }, async (tool) => { await tool("board.page", { region: "canvas", page: "plan", markdown: "Boathouse: the slip and the doors." }) })
     expect(page).toEqual({ kind: "unkept", region: "canvas" })
+  })
+})
+
+describe("the start-up pass that writes picks kept before this build", () => {
+  test("runs once: an answered ask found at a later start, after the pass was done, writes no line", async () => {
+    const first = await picking()
+    const asker = await startUnder(first, "asker", await homeOf(first))
+    await first.stop()
+    await keptOn(first.under, [])
+    const second = await first.restart()
+    await second.stop()
+    await keptBeside(first.under, [[OLD_ASK, oldPart(asker, OLD_ASK, 1, { kind: "answered", at: ANSWERED_AT, values: ["Yes, start all five"], typed: [], order: 1, letter: oldLetter(OLD_ASK) })]], [])
+    const third = await second.restart()
+    const rows = await pickRows(third, asker)
+    await third.stop()
+    expect(rows).toEqual([])
   })
 })
