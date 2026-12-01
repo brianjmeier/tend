@@ -9,8 +9,10 @@ export const TONE_LOOK: Readonly<Record<(typeof TONES)[number], string>> = {
   waits: "bg-waits-wash text-waits-text",
 }
 
+export const chipLook = (tone: (typeof TONES)[number]): string => cx("inline-flex h-5 items-center whitespace-nowrap rounded-chip px-[7px] text-meta font-semibold", TONE_LOOK[tone])
+
 export function BadgeChip({ words, tone }: { readonly words: string; readonly tone: (typeof TONES)[number] }) {
-  return <span className={cx("inline-flex h-5 items-center whitespace-nowrap rounded-chip px-[7px] text-meta font-semibold", TONE_LOOK[tone])}>{words}</span>
+  return <span className={chipLook(tone)}>{words}</span>
 }
 
 export const DrawnBadge = drawn(Badge, ({ props }) => <BadgeChip words={props.words} tone={props.tone} />)

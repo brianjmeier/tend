@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 import { Explain, explainedOf, type Answered, type Change, type Choice, type Claim, type Mark, type Risk, type Seen } from "../../../../../../packages/kit/src/parts/explain/explain"
 import { cx } from "../../../kit/icons"
 import { Trouble } from "../../could-not-draw"
-import { TONE_LOOK } from "../badge/badge"
+import { chipLook, TONE_LOOK } from "../badge/badge"
 import { drawn } from "../drawing"
 
 const WRAPS = "[overflow-wrap:anywhere]"
@@ -22,16 +22,20 @@ const MARK_TONE: Readonly<Record<Mark, Tone>> = { "read in code": "plain", teste
 
 const SEEN_WORDS: Readonly<Record<Seen, { readonly words: string; readonly tone: Tone }>> = { seen: { words: "would be seen", tone: "plain" }, unseen: { words: "would go unseen", tone: "warn" } }
 
-function Chip({ words, tone, marks }: { readonly words: string; readonly tone: Tone; readonly marks: Readonly<Record<string, string>> }) {
+function Marks({ seen, mark }: { readonly seen: Seen | null; readonly mark: Mark }) {
+  const said = seen === null ? null : SEEN_WORDS[seen]
   return (
-    <span {...marks} data-tone={tone} className={cx("inline-flex shrink-0 items-center whitespace-nowrap rounded-chip px-[7px] py-px text-meta font-semibold", TONE_LOOK[tone])}>
-      {words}
+    <span data-marks="" className="inline-flex shrink-0 flex-nowrap items-center gap-2">
+      {said === null ? null : (
+        <span data-seen={seen} data-tone={said.tone} className={chipLook(said.tone)}>
+          {said.words}
+        </span>
+      )}
+      <span data-mark="" data-tone={MARK_TONE[mark]} className={chipLook(MARK_TONE[mark])}>
+        {mark}
+      </span>
     </span>
   )
-}
-
-function Marked({ mark }: { readonly mark: Mark }) {
-  return <Chip words={mark} tone={MARK_TONE[mark]} marks={{ "data-mark": "" }} />
 }
 
 function Field({ heading, children }: { readonly heading: string; readonly children: ReactNode }) {
@@ -47,7 +51,7 @@ function ClaimRow({ claim, name }: { readonly claim: Claim; readonly name: strin
   return (
     <li data-claim={name} className={ROW}>
       <p className={cx(LINE, "flex-1 basis-48")}>{claim.words}</p>
-      <Marked mark={claim.mark} />
+      <Marks seen={null} mark={claim.mark} />
     </li>
   )
 }
@@ -58,7 +62,7 @@ function QuestionRow({ answered, at }: { readonly answered: Answered; readonly a
       <p className={STRONG}>{answered.question}</p>
       <div className={ROW}>
         <p className={cx(LINE, "flex-1 basis-48")}>{answered.answer.words}</p>
-        <Marked mark={answered.answer.mark} />
+        <Marks seen={null} mark={answered.answer.mark} />
       </div>
     </li>
   )
@@ -74,29 +78,25 @@ function ChangeRow({ change, at }: { readonly change: Change; readonly at: numbe
           <dt className="text-meta font-semibold text-muted">Before</dt>
           <dd className={LINE}>{change.before}</dd>
         </div>
-        <div className={SIDE}>
-          <dt className="text-meta font-semibold text-muted">After</dt>
+        <div data-side="after" className={SIDE}>
+          <dt className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-meta font-semibold text-muted">
+            After
+            <Marks seen={null} mark={change.mark} />
+          </dt>
           <dd className={LINE}>{change.after}</dd>
         </div>
       </dl>
-      <div>
-        <Marked mark={change.mark} />
-      </div>
     </li>
   )
 }
 
 function RiskRow({ risk, at }: { readonly risk: Risk; readonly at: number }) {
-  const seen = SEEN_WORDS[risk.seen]
   return (
     <li data-claim={`risk ${at}`} className={cx("flex min-w-0 flex-col gap-0.5", WRAPS)}>
       <p className={STRONG}>{risk.who}</p>
       <div className={ROW}>
         <p className={cx(LINE, "flex-1 basis-48")}>{risk.happens}</p>
-        <span data-marks="" className="inline-flex shrink-0 flex-nowrap items-baseline gap-2">
-          <Chip words={seen.words} tone={seen.tone} marks={{ "data-seen": risk.seen }} />
-          <Marked mark={risk.mark} />
-        </span>
+        <Marks seen={risk.seen} mark={risk.mark} />
       </div>
     </li>
   )
@@ -124,12 +124,10 @@ export const DrawnExplain = drawn(Explain, ({ props }) => {
   const { finding, questions, context, uses, change, open, risks, untested, decisions } = read.value
   return (
     <section data-explain="" className="@container/explain flex w-full min-w-0 flex-col gap-4">
-      {finding === null ? null : (
-        <div data-claim="finding" className={ROW}>
-          <h3 className={cx("m-0 min-w-0 flex-1 basis-48 text-page-heading font-semibold text-ink", WRAPS)}>{finding.words}</h3>
-          <Marked mark={finding.mark} />
-        </div>
-      )}
+      <div data-claim="finding" className={ROW}>
+        <h3 className={cx("m-0 min-w-0 flex-1 basis-48 text-page-heading font-semibold text-ink", WRAPS)}>{finding.words}</h3>
+        <Marks seen={null} mark={finding.mark} />
+      </div>
       {shownWhen(questions.length, <Field heading="Your questions">{questions.map((answered, at) => <QuestionRow key={at} answered={answered} at={at + 1} />)}</Field>)}
       {shownWhen(context.length, <Field heading="Context">{context.map((claim, at) => <ClaimRow key={at} claim={claim} name={`context ${at + 1}`} />)}</Field>)}
       {shownWhen(uses.length, <Field heading="What it does for a user">{uses.map((claim, at) => <ClaimRow key={at} claim={claim} name={`use ${at + 1}`} />)}</Field>)}
