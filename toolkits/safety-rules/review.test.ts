@@ -357,6 +357,21 @@ describe("the reviewer's verdict", () => {
     expect([body.includes(JSON.stringify({ item }, null, 2)), new TextEncoder().encode(body).length <= INLINE_BYTES]).toEqual([true, true])
   })
 
+  test("a call whose own backticks would grow the check past the mail is refused by code, and no reviewer is asked", async () => {
+    const { g, planner } = bench()
+    const answer = await planner.call("shelf.put", { item: "`".repeat(3_000) })
+    expect([kindOf(answer), why(answer).includes("so it is refused without review"), mailCount(g)]).toEqual(["denied", true, 0])
+  })
+
+  test("a Tendy's own long question cannot push its parents' briefs out of the check: every brief comes before any line, and the words a Tendy wrote are cut to a stated bound", () => {
+    const call = { check: "check-crowd", caller: { kind: "tendy", who: { kind: "tendy", tendy: "t-near" }, role: "planner", garden: "t-near" }, gated: { kind: "tool", call: "shelf.put", input: { item: "cup" }, onlyReads: false }, at: AT, madeBy: { kind: "caller" } } as unknown as GatedCall
+    const picked = (n: number) => ({ line: "Yes", answered: null, at: AT, how: { kind: "answered" as const, ask: `ask-${n}`, context: "c".repeat(9_000), question: `Shall I ${n}?`, options: [{ label: "Yes", consequence: "it goes" }], picked: ["Yes"], page: { kind: "none" as const } } })
+    const near = { tendy: "t-near" as TendyId, telling: { kind: "told" as const, told: { brief: "near", said: [picked(1), picked(2), picked(3)], pressed: [] } } }
+    const far = { tendy: "t-far" as TendyId, telling: { kind: "told" as const, told: { brief: "Only the far brief says the shelf is closed.", said: [], pressed: [] } } }
+    const words = checkWords(call, { reason: LEFT_OPEN, helper: "aide", needsWords: false }, [near, far] as never)
+    expect([words.includes("Only the far brief says the shelf is closed."), words.includes("the first 1,000 characters of 9,000:"), new TextEncoder().encode(words).length <= INLINE_BYTES]).toEqual([true, true, true])
+  })
+
   test("a call too long to be shown whole is refused by code with words that say so, and no reviewer is asked", async () => {
     const { g, planner } = bench()
     const answer = await planner.call("shelf.put", { item: "x".repeat(40 * 1024) })
