@@ -2,11 +2,18 @@ import { Badge, TONES } from "../../../../../../packages/kit/src/parts/badge/bad
 import { cx } from "../../../kit/icons"
 import { drawn } from "../drawing"
 
-const TONE_LOOK: Readonly<Record<(typeof TONES)[number], string>> = {
+export const TONE_LOOK: Readonly<Record<(typeof TONES)[number], string>> = {
   plain: "bg-paper-deep text-muted",
   good: "bg-green-wash text-green",
   warn: "bg-amber-wash text-amber",
   waits: "bg-waits-wash text-waits-text",
+}
+
+export const TONE_BOX: Readonly<Record<(typeof TONES)[number], string>> = {
+  plain: "border-line-strong bg-paper-deep",
+  good: "border-green bg-green-wash",
+  warn: "border-amber bg-amber-wash",
+  waits: "border-waits bg-waits-wash",
 }
 
 export function BadgeChip({ words, tone }: { readonly words: string; readonly tone: (typeof TONES)[number] }) {

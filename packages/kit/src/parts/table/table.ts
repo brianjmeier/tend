@@ -87,11 +87,11 @@ export const Table = part({
   signed: SIGNED,
   sample: {
     text: lines(
-      'root = Stack("stack", [tickets, machines])',
+      'root = Stack("stack", [tickets, gardens])',
       'tickets = Table("Tickets this week", ["Ticket", "What happens"], [kitchen, garden], true)',
       'kitchen = ["Kitchen", [["KIT-4", ["Lands today", "good"]], ["KIT-7", ["Held by a failing check", "warn"]], ["KIT-9", "Moves to next week"]]]',
       'garden = ["Garden", [["GDN-2", ["Waits on your answer", "waits"]], ["GDN-3", "Closed as done"]]]',
-      'machines = Table("Machines", ["Machine", "Where", "State"], [["Mossbank", "This Mac", ["Linked", "good"]], ["Fernhill", "A machine in the cloud this Mac reaches over its link", "Asleep"]], false)',
+      'gardens = Table("Gardens", ["Garden", "Who heads it", "State"], [["Mossbank", "Fern", ["Working", "good"]], ["Fernhill", "Reed, who waits for a repository to be picked first", "Idle"]], false)',
     ),
     narrow: true,
   },

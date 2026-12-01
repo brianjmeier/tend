@@ -115,6 +115,37 @@ const CELL = "min-w-[8rem] max-w-[40rem] border-b border-r border-line px-[10px]
 
 export const FOLD_SUMMARY = "flex min-h-7 cursor-pointer list-none items-center gap-1.5 font-semibold text-ink touch:min-h-10 [&::-webkit-details-marker]:hidden"
 
+export type TableCell = { readonly shown: ReactNode; readonly look: string | null }
+
+export function TableFace({ head, rows }: { readonly head: readonly TableCell[]; readonly rows: readonly (readonly TableCell[])[] }) {
+  return (
+    <div className="my-2 w-full min-w-0 max-w-full overflow-x-auto rounded-card border border-line">
+      <table className="w-full border-collapse text-meta leading-[1.45]">
+        <thead>
+          <tr>
+            {head.map((cell, at) => (
+              <th className={cx(CELL, "bg-paper-deep font-semibold", cell.look)} key={at} scope="col">
+                {cell.shown}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="[&>tr:last-child>td]:border-b-0">
+          {rows.map((row, rowAt) => (
+            <tr key={rowAt}>
+              {row.map((cell, at) => (
+                <td className={cx(CELL, cell.look)} key={at}>
+                  {cell.shown}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 export type DrawnIn = "row" | "page"
 
 const PAGE_HEADING: readonly string[] = ["mb-2 mt-5 text-wordmark leading-[1.25]", "mb-1.5 mt-5 text-page-heading leading-[1.3]", "mb-1 mt-4 text-touch leading-[1.4]"]
@@ -154,30 +185,11 @@ const blockOf = (block: MarkdownBlock, key: string, links: Links, drawnIn: Drawn
       )
     case "table":
       return (
-        <div className="my-2 w-full min-w-0 max-w-full overflow-x-auto rounded-card border border-line" key={key}>
-          <table className="w-full border-collapse text-meta leading-[1.45]">
-            <thead>
-              <tr>
-                {(block.rows[0] ?? []).map((cell, cellIndex) => (
-                  <th className={cx(CELL, "bg-paper-deep font-semibold", tableCellClass(block.alignments[cellIndex] ?? null))} key={`${key}-head-${cellIndex}`} scope="col">
-                    {renderMarkdownInline(cell, `${key}-head-${cellIndex}`, links)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="[&>tr:last-child>td]:border-b-0">
-              {block.rows.slice(1).map((row, rowIndex) => (
-                <tr key={`${key}-row-${rowIndex}`}>
-                  {row.map((cell, cellIndex) => (
-                    <td className={cx(CELL, tableCellClass(block.alignments[cellIndex] ?? null))} key={`${key}-row-${rowIndex}-${cellIndex}`}>
-                      {renderMarkdownInline(cell, `${key}-row-${rowIndex}-${cellIndex}`, links)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <TableFace
+          key={key}
+          head={(block.rows[0] ?? []).map((cell, cellIndex) => ({ shown: renderMarkdownInline(cell, `${key}-head-${cellIndex}`, links), look: tableCellClass(block.alignments[cellIndex] ?? null) }))}
+          rows={block.rows.slice(1).map((row, rowIndex) => row.map((cell, cellIndex) => ({ shown: renderMarkdownInline(cell, `${key}-row-${rowIndex}-${cellIndex}`, links), look: tableCellClass(block.alignments[cellIndex] ?? null) })))}
+        />
       )
     case "paragraph":
       return (
