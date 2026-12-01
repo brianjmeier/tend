@@ -144,7 +144,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 - The part `reviewer` fills the open tools `review.work` and `review.post`, declared in `toolkits/review`. A verdict on work that changed since the Reviewer read it is refused.
 - On approve the Builder becomes a Fixer and is handed the part `fixer`, whose listener `ready` marks its pull request ready once its checks are green. After three rounds no fourth starts, and one question is raised on the Builder.
 - The letters are in `tests/own/toolkits/review-loop/words.ts`, from Tend, naming no Tendy. `bun run check-deps` refuses a role file that imports another role or names one (`tooling/check-boundaries.ts`).
-- The first `review-loop.start` places the graph "Who builds what" on its caller's board with `tend.place`, below what the board holds, unless the board shows it already. The graph is read from what the loop keeps: one card for each Builder and each Reviewer, the role each wears now, and where each stands in words. A press on a card opens that Tendy, and `review-loop.flow` answers an agent the same graph.
+- The first `review-loop.start` proposes the graph on its caller's board, below what the board holds, unless the board shows it already: "Who builds what: each Builder, its Reviewer and where it stands". A proposal you drop is not proposed again; the head's agent can still show it with `board.show`. The graph is read from what the loop keeps: one card for each Builder and each Reviewer, the role each wears now, and where each stands in words. A press on a card opens that Tendy, and `review-loop.flow` answers an agent the same graph.
 - The head that carries the loop holds the skill `from-a-plan-to-builders`: one start for each ticket the person asks for, then one line that points at the graph.
 
 **What an agent still does.** The Builder builds and hands its work in. The Reviewer reads it and posts approve or ask for changes. The head of the garden takes one turn, the one that starts the loop.
@@ -154,7 +154,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 2. Give every other toolkit in your folder `skills: []` beside its `components`, unless it hands skills of its own. Tend refuses a toolkit without `skills` and names it.
 3. Point Tend at your folder.
 4. In the garden's settings, under "Toolkits each role carries here", add "Review loop" to the role that heads the garden.
-5. That head starts a Builder with `review-loop.start`, giving it the brief and a key. A new key starts another Builder. After the first start, the graph "Who builds what" stands at the foot of the head's board. When the Builder hands its work in, a Reviewer shows beside it there.
+5. That head starts a Builder with `review-loop.start`, giving it the brief and a key. A new key starts another Builder. After the first start, keep the proposal at the foot of the head's board: it is the graph "Who builds what". When the Builder hands its work in, a Reviewer shows beside it there.
 6. For reviews of pull requests, choose the garden's repository on the line at the top of its board. The Builder and the Reviewer each work in a worktree of it.
 
 **Know before you rely on it.** From the install after 0.1.2, the stock Builder holds no review: a Builder started any other way is reviewed by nothing. Approved work with no pull request tells you once, and nothing leaves draft. A key whose Builder has ended answers that ended Builder, so start its work again under a new key.
