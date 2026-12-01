@@ -27,7 +27,7 @@ import type { TendyRowView } from "../../../../packages/view/src/index"
 import { worktrees, type Worktrees } from "../worktrees/index"
 import { refusesNothing } from "../../../../packages/tend/src/declare"
 import { type Role } from "../../../../packages/tend/src/role"
-import { holding, programToolsFor, programToolsOf } from "../../../../packages/tend/src/holding"
+import { holding, programToolsFor, programToolsOf, type KeptCarry } from "../../../../packages/tend/src/holding"
 import { nameKey, tendiesNamed, type MadeBy, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { BACK_ASKED, BACK_PERSON, CONTINUE_WORDS, DELETION_PROPOSED_BY_A_TENDY, homeRunsWords, keptFor, openTendies, roleChangedWords, type OpenedTendies, type Tendies } from "./index"
 import { nameOf, PLANT_NAMES } from "./names"
@@ -135,11 +135,12 @@ type Setup = {
   readonly compactsInATurn: boolean
   readonly forksRead: "at-launch" | "when-released"
   readonly gated: boolean
+  readonly carried: readonly KeptCarry[]
 }
 
 const SOLO: Ladder = { name: LadderName.spelled("solo"), rungs: [{ program: STAND_IN, credential: { kind: "own" }, model: null, effort: null }], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: [REST] }
 
-const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false }
+const OPEN: Setup = { machine: "local" as MachineId, can: STEERS, fence: ANYTHING, name: STAND_IN, names: true, launches: "every", registry: REGISTRY, elsewhere: [], endedElsewhere: new Map(), repo: fakeRepo(), chosen: new Map(), starts: new Map(), ladders: [SOLO], fences: new Map(), credentials: [], reported: null, listed: [], silent: [], compactsInATurn: false, forksRead: "at-launch", gated: false, carried: [] }
 
 const REMOTE = parseRemote("ssh://git.example/shelf.git") as Remote
 const TREES = "/under/worktrees"
@@ -315,7 +316,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
       dismissed.push(tendy)
     },
     holds: () => HOLDS_NOTHING,
-    skills: (role, under, handed) => holding(() => setup.registry, () => [], () => []).starting(role, under, handed).skills,
+    skills: (role, under, handed) => holding(() => setup.registry, (entry) => setup.carried.filter((one) => one.at === entry.id), () => []).starting(role, under, handed).skills,
     readings: () => [],
     keptPrograms: () => [setup.name, ...setup.listed].map((name) => ({ name, kind: program.kind, shown: String(name) })),
     fenced: () => null,
@@ -1047,6 +1048,22 @@ describe("what a Tendy was handed is kept with it", () => {
     await b.roster.start({ name: null, role: BUILDER, parent: lead, brief: "build the shelf", machine: "local", route: null, once: null }, { kind: "tendy", tendy: lead }, null, [work])
     expect(skillNames(b)).toEqual(["building", "lighting", "working"])
     await b.stop()
+  })
+
+  test("a head whose own garden carries a toolkit by its setting is launched again with that toolkit's skills, as it holds its tools", async () => {
+    const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { look: { says: "Looks at the lamp.", input: {}, onlyReads: true, call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [{ name: "lighting", description: "How the lamp is lit.", body: "Look at it first." }], components: {}, ended: async () => {} })
+    const loaded: Setup = { ...HANDED, registry: { ...HANDED.registry, toolkit: (id) => (id === lamp.id ? lamp : HANDED.registry.toolkit(id)) } }
+    const fake = fakeWorld(FAKE_START)
+    const first = await bench(fake, loaded)
+    const head = await builderUnder(first, first.roster.root()!)
+    await named(first, head)
+    await first.stop()
+    const again = await bench(fake, { ...loaded, carried: [{ role: BUILDER, toolkit: lamp.id, at: head }] })
+    again.program.play([{ kind: "say", text: "on it" }])
+    await again.roster.say({ tendy: head, words: "go on", id: sayOf("go on"), goes: "now", files: [] }, [])
+    await settle()
+    expect(skillNames(again)).toEqual(["building", "lighting"])
+    await again.stop()
   })
 
   test("the turns a Tendy has ended without a call its work owes are kept with it through a restart, and end with it", async () => {
