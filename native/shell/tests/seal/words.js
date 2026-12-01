@@ -43,7 +43,7 @@ const tokensOf = (frame) => [...frame.sandbox].join(" ")
 
 const wordsFrame = (name, html) =>
   new Promise((resolve) => {
-    const framing = tendFraming.wordsFraming(html, "light")
+    const framing = tendFraming.wordsFraming(html, "light", "")
     const frame = document.createElement("iframe")
     frame.sandbox = framing.sandbox
     frame.srcdoc = framing.srcdoc
@@ -262,7 +262,7 @@ const wordsSealed = async () => {
     }
   }
 
-  note(0, "the sandbox a words page is tested with", `the app's own wordsFraming gives "${tendFraming.wordsFraming("", "light").sandbox}"; the app's contract gives words pages "${tendFraming.contractedWords}"`)
+  note(0, "the sandbox a words page is tested with", `the app's own wordsFraming gives "${tendFraming.wordsFraming("", "light", "").sandbox}"; the app's contract gives words pages "${tendFraming.contractedWords}"`)
   rows.push({ line: 7, attack: "the app's contract gives words pages any sandbox but exactly allow-same-origin", outcome: tendFraming.contractedWords === SAME_ORIGIN ? "blocked" : "reached", detail: `the contract says "${tendFraming.contractedWords}"`, frame: "contract" })
 
   const all = [...RUNS.map(([name, , html]) => [name, `${HOSTILE_HEAD}${html}`]), ...FETCHES.map(([name, , html]) => [name, `${HOSTILE_HEAD}${html}`]), ...TOPS.map(([name, , html]) => [name, `${HOSTILE_HEAD}${html}`]), ["words-plain", "<p>Plain words.</p>"], ["words-measured", MEASURED]]

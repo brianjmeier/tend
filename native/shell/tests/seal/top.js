@@ -25,7 +25,7 @@ const heard = []
 const NONCE = tendFraming.windowNonce(document)
 
 const framed = ({ name, html }) => {
-  const framing = tendFraming.scriptedFraming(html, NONCE, new DOMParser())
+  const framing = tendFraming.scriptedFraming(html, NONCE, new DOMParser(), "")
   const frame = document.createElement("iframe")
   frame.sandbox = framing.sandbox
   frame.srcdoc = framing.srcdoc

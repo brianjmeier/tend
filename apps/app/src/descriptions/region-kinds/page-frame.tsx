@@ -3,8 +3,9 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import type { PageBody, Press } from "../../../../../packages/protocol/src/index"
 import { presser, type PressedOn, type PressShown } from "../../../../../packages/view/src/index"
 import { asksOf, scriptedFraming, sizeOf, windowNonce, wordsFraming, type Asked, type PageAnswer } from "./framing"
+import { pageLook } from "./page-look"
 import type { Size } from "../../kit/measure"
-import { useScroll } from "../../transcript/scroll"
+import { useScroll, useSizeOf } from "../../transcript/scroll"
 import { Press as PressButton } from "../../kit/primitives"
 import { useTimers } from "../../kit/timers"
 import type { TellAnswer } from "../acts"
@@ -25,18 +26,20 @@ export const RUN_ANYWAY = "Run it anyway"
 
 export const unkeptWords = (why: string): string => `Tend could not keep a note that this page is starting, so if its script stops the app it runs again when the app opens: ${why}`
 
-const FRAME = "block max-w-full flex-none border-0"
+const FRAME = "block flex-none border-0"
+
+const SCRIPTED_FRAME = `${FRAME} max-w-full`
 
 const WORDS_FRAME = `${FRAME} pointer-events-none`
 
 const MOST_WIDE = 720
 
-const MOST_TALL = 40_000
+const CEILING = 40_000
 
 const UNMEASURED: Size = { width: MOST_WIDE, height: 160 }
 
-const grownTo = (was: Size | null, read: Size): Size | null => {
-  const seen = { width: Math.min(Math.ceil(read.width), MOST_WIDE), height: Math.ceil(read.height) }
+const grownTo = (was: Size | null, read: Size, wide: number): Size | null => {
+  const seen = { width: Math.min(Math.ceil(read.width), wide), height: Math.ceil(read.height) }
   if (seen.width <= 0 || seen.height <= 0) return was
   if (was === null) return seen
   if (seen.width <= was.width && seen.height <= was.height) return was
@@ -47,15 +50,15 @@ const boxOf = (size: Size): CSSProperties => ({ width: `${size.width}px`, height
 
 type Held = { readonly html: string; readonly size: Size; readonly beyond: number; readonly most: number; readonly rest: Size | null }
 
-const heldAfter = (was: Held | null, html: string, read: Size): Held | null => {
+const heldAfter = (was: Held | null, html: string, read: Size, wide: number): Held | null => {
   const before = was !== null && was.html === html ? was : null
   if (before !== null && before.rest !== null) {
-    const rest = grownTo(before.rest, read)
+    const rest = grownTo(before.rest, read, wide)
     return rest === before.rest ? was : { ...before, rest }
   }
   const shown = was === null ? UNMEASURED : was.size
-  const most = before === null ? MOST_TALL : before.most
-  const next = grownTo(before === null ? null : before.size, read)
+  const most = before === null ? CEILING : before.most
+  const next = grownTo(before === null ? null : before.size, read, wide)
   if (next === null || (before !== null && next === before.size)) return was
   const beyond = next.height - shown.height
   if (next.height > most) return { html, size: { width: next.width, height: most }, beyond, most, rest: next }
@@ -64,19 +67,46 @@ const heldAfter = (was: Held | null, html: string, read: Size): Held | null => {
 }
 
 const restShown = (held: Held, rest: Size): Held => {
-  const most = held.size.height + MOST_TALL
+  const most = held.size.height + CEILING
   const height = Math.min(rest.height, most)
   return { html: held.html, size: { width: rest.width, height }, beyond: height - held.size.height, most, rest: rest.height > most ? rest : null }
 }
 
 type Sized = { readonly box: CSSProperties; readonly read: (size: Size) => void; readonly rest: (() => void) | null }
 
-const useFrameSize = (html: string): Sized => {
+const useFrameSize = (html: string, wide: number): Sized => {
   const [held, setHeld] = useState<Held | null>(null)
-  const read = useCallback((size: Size) => setHeld((was) => heldAfter(was, html, size)), [html])
+  const read = useCallback((size: Size) => setHeld((was) => heldAfter(was, html, size, wide)), [html, wide])
   const waiting = held !== null && held.html === html ? held.rest : null
   const rest = held === null || waiting === null ? null : () => setHeld(restShown(held, waiting))
   return { box: boxOf(held === null ? UNMEASURED : held.size), read, rest }
+}
+
+const ROOM = "max-w-full flex-none overflow-x-auto overflow-y-hidden [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line-strong"
+
+type Roomed = { readonly holder: (element: HTMLDivElement | null) => void; readonly room: number }
+
+const useRoom = (): Roomed => {
+  const scroll = useScroll()
+  const [holder, setHolder] = useState<HTMLDivElement | null>(null)
+  const width = Math.floor(useSizeOf(holder, scroll.size).width)
+  return { holder: setHolder, room: width > 0 ? Math.min(width, MOST_WIDE) : MOST_WIDE }
+}
+
+function Room({ holder, children }: { readonly holder: Roomed["holder"]; readonly children: ReactNode }) {
+  return (
+    <div ref={holder} data-page-room="" className={ROOM} style={{ maxWidth: `${MOST_WIDE}px` }}>
+      {children}
+    </div>
+  )
+}
+
+const usePageLook = (): string => {
+  const face = useFace()
+  return useMemo(() => {
+    const style = window.getComputedStyle(document.documentElement)
+    return pageLook(face, (token) => style.getPropertyValue(token).trim())
+  }, [face])
 }
 
 function Rest({ name, rest }: { readonly name: string; readonly rest: (() => void) | null }) {
@@ -170,8 +200,9 @@ function ScriptedFrame({ title, name, body, nonce, on, tendyName, start }: Shown
   const [asked, setAsked] = useState<readonly number[]>([])
   const [told, setTold] = useState<Told>({ kind: "none" })
   const telling = useRef(false)
-  const framing = useMemo(() => scriptedFraming(body.html, nonce, new window.DOMParser()), [body.html, nonce])
-  const { box, read, rest } = useFrameSize(body.html)
+  const look = usePageLook()
+  const framing = useMemo(() => scriptedFraming(body.html, nonce, new window.DOMParser(), look), [body.html, nonce, look])
+  const { box, read, rest } = useFrameSize(body.html, MOST_WIDE)
   const shown: readonly PressShown[] = useMemo(() => {
     const showing = presser()
     return body.presses.map(showing)
@@ -220,7 +251,7 @@ function ScriptedFrame({ title, name, body, nonce, on, tendyName, start }: Shown
     <>
       {noted.kind === "unkept" ? <p role="alert" className="m-0 py-1 text-meta text-amber">{unkeptWords(noted.why)}</p> : null}
       <Marked>
-        <iframe ref={frame} title={title} sandbox={framing.sandbox} srcDoc={framing.srcdoc} onLoad={loaded} data-scripted="" className={FRAME} style={box} />
+        <iframe ref={frame} title={title} sandbox={framing.sandbox} srcDoc={framing.srcdoc} onLoad={loaded} data-scripted="" className={SCRIPTED_FRAME} style={box} />
       </Marked>
       <Rest name={name} rest={rest} />
       {reaches ? (
@@ -272,17 +303,25 @@ function FrameLinks({ frame, root }: { readonly frame: HTMLIFrameElement; readon
 function WordsFrame({ title, name, html }: { readonly title: string; readonly name: string; readonly html: string }) {
   const face = useFace()
   const selected = useCardSelected()
-  const words = useMemo(() => wordsFraming(html, face), [html, face])
+  const look = usePageLook()
+  const words = useMemo(() => wordsFraming(html, face, look), [html, face, look])
+  const { holder, room } = useRoom()
   const scroll = useScroll()
-  const { box, read, rest } = useFrameSize(html)
+  const { box, read, rest } = useFrameSize(html, CEILING)
   const [loaded, setLoaded] = useState<{ readonly html: string; readonly frame: HTMLIFrameElement; readonly root: HTMLElement } | null>(null)
   const root = loaded !== null && loaded.html === html ? loaded.root : null
   useEffect(() => {
     if (root === null) return
-    const measured = (): void => read(scroll.size(root))
+    const measured = (): void => {
+      const size = scroll.size(root)
+      read({ width: Math.max(size.width, root.scrollWidth), height: size.height })
+    }
     measured()
     return scroll.resized(root, measured)
   }, [root, scroll, read])
+  useEffect(() => {
+    root?.style.setProperty("--room", `${room}px`)
+  }, [root, room])
   const offer = useCardSeat()?.offerWords ?? null
   useEffect(() => {
     if (offer === null || root === null) return
@@ -296,9 +335,11 @@ function WordsFrame({ title, name, html }: { readonly title: string; readonly na
   }
   return (
     <>
-      <Marked>
-        <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={-1} className={WORDS_FRAME} style={box} />
-      </Marked>
+      <Room holder={holder}>
+        <Marked>
+          <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={-1} className={WORDS_FRAME} style={box} />
+        </Marked>
+      </Room>
       <Rest name={name} rest={rest} />
       {selected && loaded !== null && root !== null ? <FrameLinks frame={loaded.frame} root={root} /> : null}
     </>

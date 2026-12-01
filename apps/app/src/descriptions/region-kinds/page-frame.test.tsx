@@ -576,7 +576,7 @@ describe("a page's frame", () => {
     expect([boxOf(frame()), within(container).queryAllByRole("button", { name: "Show the rest of Pick" }).length]).toEqual([["700px", "40000px"], 1])
   })
 
-  test("with scripts takes the size Tend's own script in it reports, only from its own frame's window, as wide and as tall as its page", () => {
+  test("with scripts takes the size Tend's own script in it reports, only from its own frame's window, at most 720 wide and as tall as its page", () => {
     windowGives(NONCE)
     const { frame } = measuredFrame(measuring(), scripted([], false))
     sizes(window as never, 500, 1200)
@@ -585,7 +585,7 @@ describe("a page's frame", () => {
     const own = boxOf(frame())
     sizes(frame().contentWindow!, 9000, 9000)
     const script = scriptsOf(frame().getAttribute("srcdoc")!)[0]!.textContent!
-    expect([elsewhere, own, boxOf(frame()), script.includes("ResizeObserver"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([["720px", "160px"], ["501px", "1200px"], ["9000px", "9000px"], true, false])
+    expect([elsewhere, own, boxOf(frame()), script.includes("ResizeObserver"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([["720px", "160px"], ["501px", "1200px"], ["720px", "9000px"], true, false])
   })
 
   test("wider than the room its card gives it, scrolls sideways in a holder at most 720 wide, with its words held to that room: without scripts the room is set on its root", () => {
@@ -598,14 +598,10 @@ describe("a page's frame", () => {
     expect([boxOf(frame()), holder.contains(frame()), holder.style.maxWidth, holder.className.includes("overflow-x-auto"), frame().contentDocument!.documentElement.style.getPropertyValue("--room")]).toEqual([["1400px", "300px"], true, "720px", true, "640px"])
   })
 
-  test("with scripts is told its room by a message to its own window, which Tend's script in it sets on its root", () => {
+  test("with scripts scrolls sideways in its own frame, which takes the pointer, and Tend's script in it counts a sideways scrollbar into the height it reports", () => {
     windowGives(NONCE)
-    const measure = measuring()
-    const { frame } = measuredFrame(measure, scripted([], false))
-    const heard: unknown[] = []
-    frame().contentWindow!.addEventListener("message", (event) => heard.push((event as MessageEvent).data))
-    measure.room(520)
+    const { frame } = measuredFrame(measuring(), scripted([], false))
     const script = scriptsOf(frame().getAttribute("srcdoc")!)[0]!.textContent!
-    expect([heard.at(-1), script.includes('"--room"')]).toEqual([{ kind: "room", width: 520 }, true])
+    expect([script.includes("box.height + innerHeight - root.clientHeight"), frame().getAttribute("srcdoc")!.includes("html::-webkit-scrollbar{height:8px}"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([true, true, false])
   })
 })

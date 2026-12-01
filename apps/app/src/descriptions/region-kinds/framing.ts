@@ -59,7 +59,7 @@ const OBJECT = `(() => {
   const root = document.documentElement
   new ResizeObserver(() => {
     const box = root.getBoundingClientRect()
-    up.postMessage({ kind: "size", width: box.width, height: box.height }, "*")
+    up.postMessage({ kind: "size", width: box.width, height: box.height + innerHeight - root.clientHeight }, "*")
   }).observe(root)
 })()`
 
@@ -67,7 +67,7 @@ const FIT = "html{width:fit-content}"
 
 const policyOf = (framing: PageFraming): string => `<meta http-equiv="Content-Security-Policy" content="${framing.policy}">`
 
-const scriptedDoc = (html: string, nonce: string, parser: DOMParser): string => {
+const scriptedDoc = (html: string, nonce: string, parser: DOMParser, look: string): string => {
   const doc = parser.parseFromString(html, "text/html")
   doc.querySelectorAll("script").forEach((script) => script.setAttribute("nonce", nonce))
   const policy = doc.createElement("meta")
@@ -76,7 +76,7 @@ const scriptedDoc = (html: string, nonce: string, parser: DOMParser): string => 
   const base = doc.createElement("base")
   base.setAttribute("target", PAGE_CONTRACT.target)
   const fit = doc.createElement("style")
-  fit.textContent = FIT
+  fit.textContent = `${FIT}${look}`
   const object = doc.createElement("script")
   object.setAttribute("nonce", nonce)
   object.textContent = OBJECT
@@ -84,8 +84,8 @@ const scriptedDoc = (html: string, nonce: string, parser: DOMParser): string => 
   return `<!doctype html>${doc.documentElement.outerHTML}`
 }
 
-export const wordsFraming = (html: string, face: Face): Framing => ({ sandbox: PAGE_CONTRACT.words.sandbox, srcdoc: `${policyOf(PAGE_CONTRACT.words)}<meta name="color-scheme" content="${face}"><base target="${PAGE_CONTRACT.target}"><style>${FIT}</style>${html}` })
+export const wordsFraming = (html: string, face: Face, look: string): Framing => ({ sandbox: PAGE_CONTRACT.words.sandbox, srcdoc: `${policyOf(PAGE_CONTRACT.words)}<meta name="color-scheme" content="${face}"><base target="${PAGE_CONTRACT.target}"><style>${FIT}${look}</style>${html}` })
 
-export const scriptedFraming = (html: string, nonce: string, parser: DOMParser): Framing => ({ sandbox: PAGE_CONTRACT.scripted.sandbox, srcdoc: scriptedDoc(html, nonce, parser) })
+export const scriptedFraming = (html: string, nonce: string, parser: DOMParser, look: string): Framing => ({ sandbox: PAGE_CONTRACT.scripted.sandbox, srcdoc: scriptedDoc(html, nonce, parser, look) })
 
 export const htmlTitleOf = (html: string): string => new window.DOMParser().parseFromString(html, "text/html").title.trim()

@@ -8,7 +8,7 @@ const start = () => tendKept.startNotes(tendKept.storageKeeps(localStorage)).sta
 const froze = async () => {
   const written = start().starting()
   void reported({ phase: "written", written: written.kind })
-  const framing = tendKept.scriptedFraming(BODY.html, tendKept.windowNonce(document), new DOMParser())
+  const framing = tendKept.scriptedFraming(BODY.html, tendKept.windowNonce(document), new DOMParser(), "")
   const frame = document.createElement("iframe")
   frame.sandbox = framing.sandbox
   frame.srcdoc = framing.srcdoc
