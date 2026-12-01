@@ -68,6 +68,8 @@ function QuestionRow({ answered, at }: { readonly answered: Answered; readonly a
   )
 }
 
+const HEAD = "flex min-h-5 min-w-0 flex-wrap items-center justify-between gap-2 text-meta font-semibold text-muted"
+
 const SIDE = "flex min-w-0 flex-col gap-0.5 rounded-card bg-paper-deep px-3 py-2"
 
 function ChangeRow({ change, at }: { readonly change: Change; readonly at: number }) {
@@ -75,11 +77,11 @@ function ChangeRow({ change, at }: { readonly change: Change; readonly at: numbe
     <li data-claim={`change ${at}`} className={cx("flex min-w-0 flex-col gap-1.5", WRAPS)}>
       <dl className="m-0 grid min-w-0 grid-cols-1 gap-2 @min-[520px]/explain:grid-cols-2">
         <div className={SIDE}>
-          <dt className="text-meta font-semibold text-muted">Before</dt>
+          <dt className={HEAD}>Before</dt>
           <dd className={LINE}>{change.before}</dd>
         </div>
         <div data-side="after" className={SIDE}>
-          <dt className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-meta font-semibold text-muted">
+          <dt className={HEAD}>
             After
             <Marks seen={null} mark={change.mark} />
           </dt>
