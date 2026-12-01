@@ -27,7 +27,7 @@ type PullRequest = { readonly link: string; readonly owner: string; readonly rep
 
 const pullRequest = struct<PullRequest>({ link: text, owner: text, repo: text, number: whole })
 
-type PullEnded = "open" | "ready" | "gone"
+type PullEnded = "open" | "ready" | "gone" | "settled"
 
 type Loop = {
   readonly reviewer: string | null
@@ -46,13 +46,13 @@ type Loop = {
   readonly drafts: { readonly [link: string]: string }
 }
 
-const loop = struct<Loop>({ reviewer: nullable(text), starting: nullable(text), rounds: whole, read: nullable(whole), work: text, asked: flag, pull: nullable(pullRequest), approved: nullable(text), noted: flag, posted: nullable(whole), told: flag, warned: nullable(whole), pullEnded: oneOf<PullEnded>(["open", "ready", "gone"]), drafts: dict(text, text) })
+const loop = struct<Loop>({ reviewer: nullable(text), starting: nullable(text), rounds: whole, read: nullable(whole), work: text, asked: flag, pull: nullable(pullRequest), approved: nullable(text), noted: flag, posted: nullable(whole), told: flag, warned: nullable(whole), pullEnded: oneOf<PullEnded>(["open", "ready", "gone", "settled"]), drafts: dict(text, text) })
 
 type Older = Omit<Loop, "pullEnded"> & { readonly settled: boolean }
 
 const older = struct<Older>({ reviewer: nullable(text), starting: nullable(text), rounds: whole, read: nullable(whole), work: text, asked: flag, pull: nullable(pullRequest), approved: nullable(text), noted: flag, posted: nullable(whole), told: flag, warned: nullable(whole), settled: flag, drafts: dict(text, text) })
 
-const fromOlder = ({ settled, ...rest }: Older): Loop => ({ ...rest, pullEnded: settled ? "ready" : "open" })
+const fromOlder = ({ settled, ...rest }: Older): Loop => ({ ...rest, pullEnded: settled ? "settled" : "open" })
 
 type Kept = { readonly key: string; readonly builder: TendyId; readonly loop: Loop }
 
@@ -345,7 +345,7 @@ const approvedPullRequest = async (tend: Tend, owner: Tend): Promise<PullRequest
   return found.loop.pull
 }
 
-const settle = async (tend: Tend, owner: Tend, ended: Exclude<PullEnded, "open">): Promise<Outcome> => {
+const settle = async (tend: Tend, owner: Tend, ended: "ready" | "gone"): Promise<Outcome> => {
   const found = await fixing(tend, owner)
   if (found !== null) await keep(owner, found.key, { ...found.loop, pullEnded: ended })
   return SETTLED
@@ -392,20 +392,14 @@ const spent = (tend: Tend, key: string, kept: Loop | null, tendy: TendyId): bool
   return kept.reviewer === tendy && getTendy(tend.roster(), builder) === null
 }
 
-const waitsOnYou = (entry: RosterEntry): boolean => entry.state.kind === "waitingOnYou"
+const APPROVED_STEPS: Readonly<Record<PullEnded, string>> = { open: "approved", settled: "approved", ready: "pull request ready", gone: "pull request gone" }
 
-const approvedStep = (entry: RosterEntry, kept: Loop): string => {
-  if (kept.pullEnded === "ready") return "pull request ready"
-  if (kept.pullEnded === "gone") return "pull request gone"
-  return kept.pull === null && kept.noted && waitsOnYou(entry) ? "approved, waits for you" : "approved"
-}
-
-const builderStep = (entry: RosterEntry, kept: Loop | null): string => {
+const builderStep = (kept: Loop | null, reviewing: boolean): string => {
   if (kept === null) return "building"
-  if (kept.approved !== null) return approvedStep(entry, kept)
-  if (kept.asked && waitsOnYou(entry)) return `${ROUNDS_AT_MOST} rounds done, waits for you`
-  if (kept.warned === kept.rounds && waitsOnYou(entry)) return "Reviewer ended, waits for you"
+  if (kept.approved !== null) return APPROVED_STEPS[kept.pullEnded]
+  if (kept.asked) return `${ROUNDS_AT_MOST} rounds done`
   if (kept.posted === kept.rounds) return "changes asked"
+  if (kept.reviewer !== null && !reviewing) return "Reviewer ended"
   return kept.read === kept.rounds ? `in review, round ${kept.rounds} of ${ROUNDS_AT_MOST}` : "handed in"
 }
 
@@ -424,7 +418,7 @@ const flowOf = async (tend: Tend, head: TendyId): Promise<Json> => {
     builders.map(async (entry) => {
       const kept = await keptAt(tend, keyOf(head, entry.id))
       const reviewer = kept !== null && alive(tend, kept.reviewer) ? kept.reviewer : null
-      const nodes: readonly Json[] = [lined(entry.id, builderStep(entry, kept)), ...(reviewer === null || kept === null ? [] : [lined(reviewer, reviewerStep(kept))])]
+      const nodes: readonly Json[] = [lined(entry.id, builderStep(kept, reviewer !== null)), ...(reviewer === null || kept === null ? [] : [lined(reviewer, reviewerStep(kept))])]
       const edges: readonly Json[] = [[head, entry.id, "started"], ...(reviewer === null ? [] : [[reviewer, entry.id, "reviews"]])]
       return { nodes, edges }
     }),
