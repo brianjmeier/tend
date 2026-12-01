@@ -1,6 +1,7 @@
 import { ABOUT_NOTHING, about, at, closest, decodeWith, hand, json, KEPT_NAMES, letterFrom, mailing, placeWordsOf, list, nullable, refusal as refusalCodec, struct, text, words, type Address, type Answer, type At, type Decoder, type Hand, type Json, type KeptName, type LetterFrom, type MailAbout, type Refusal, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { done, refusal, refused, type Refusing } from "../../../../packages/tend/src/answers"
 import { nowAt, sleep, type Clock, type MachineId } from "../../../../packages/world/src/index"
+import { spanWords } from "../../../../packages/view/src/age"
 import type { Link } from "../link/index"
 import type { Report } from "../scope/task"
 import type { Read, ReadError } from "../serve/index"
@@ -125,7 +126,7 @@ export const openWaits = (options: WaitsOptions): Waits => {
 
   const keptWords = (call: Waiting): string => KEPT_WORDS[call.procedure](aboutWords(call.about, named))
 
-  const waitedWords = (call: Waiting): string => `waiting since ${call.at} for the link to ${placeWordsOf(call.machine)}`
+  const waitedWords = (call: Waiting): string => `after waiting ${spanWords(clock.now() - Date.parse(call.at))} for the link to ${placeWordsOf(call.machine)}`
 
   const written = async (): Promise<void> => {
     await writer.commit(() => new Map<PartKey, Json | null>([[WAITING, calls.length === 0 ? null : (calls as unknown as Json)]]))
