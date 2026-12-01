@@ -43,13 +43,13 @@ export const DrawnTable = drawn(Table, ({ props }) => {
   if (shaped.kind === "wrong") return null
   if (shaped.value.kind === "rows")
     return (
-      <Card tendy={live.here} about={{ kind: "part", name: props.name }} name={props.name} proposals={[]} as="section" look="flex min-w-0 flex-col gap-1 rounded-card" marks={{ "data-table": "" }}>
+      <Card tendy={live.here} about={{ kind: "part", name: props.name }} name={props.name} proposals={[]} as="section" look="flex w-full min-w-0 flex-col gap-1 rounded-card" marks={{ "data-table": "" }}>
         <h3 className={NAME}>{props.name}</h3>
         <Cells columns={columns} rows={shaped.value.rows} />
       </Card>
     )
   return (
-    <section data-table="" className="flex min-w-0 flex-col gap-1">
+    <section data-table="" className="flex w-full min-w-0 flex-col gap-1">
       <h3 className={NAME}>{props.name}</h3>
       {shaped.value.groups.map((group, at) => (
         <Folded key={group.name} table={props.name} columns={columns} group={group} open={props.opensFirst && at === 0} />

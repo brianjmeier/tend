@@ -37,7 +37,7 @@ export const DrawnLanes = drawn(Lanes, ({ props }) => {
   const lanes = lanesOf(props.lanes)
   if (lanes.kind === "wrong") return null
   return (
-    <section data-lanes="" className="@container/lanes flex min-w-0 flex-col gap-3">
+    <section data-lanes="" className="@container/lanes flex w-full min-w-0 flex-col gap-3">
       <h3 className="m-0 text-pane-title font-semibold text-ink">{props.name}</h3>
       {lanes.value.map((lane) => (
         <div key={lane.name} className="flex min-w-0 flex-col gap-1.5 @min-[36rem]/lanes:flex-row @min-[36rem]/lanes:items-start @min-[36rem]/lanes:gap-3">
