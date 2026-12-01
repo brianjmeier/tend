@@ -1,7 +1,7 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, within } from "@testing-library/react"
+import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { AskId, TendyId, type Ask, type AskField, type AskReply, type Question } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
@@ -78,7 +78,7 @@ test("a worker's template draws each of its own questions as a kit Decision, and
   expect(secret.getByText("https://keys.example.test/new")).toBeTruthy()
   fireEvent.change(secret.getByLabelText(/hidden as you type/), { target: { value: "sk-1" } })
   fireEvent.click(secret.getByRole("button", { name: "Answer" }))
-  fireEvent.click(opened("Let the tool run?").getByRole("button", { name: "Dismiss" }))
+  fireEvent.click(opened("Let the tool run?").getByRole("button", { name: "Clear" }))
   expect(seen.acts).toEqual([
     answering("ask-one", [{ kind: "picked", labels: ["Per plan"] }]),
     answering("ask-several", [{ kind: "picked", labels: ["Per endpoint", "Per plan"] }]),
@@ -87,6 +87,18 @@ test("a worker's template draws each of its own questions as a kit Decision, and
     answering("ask-secret", [{ kind: "words", words: "sk-1" }]),
     { kind: "dismiss", ask: AskId.spelled("ask-program") },
   ])
+})
+
+test("a question waiting as a line offers Clear beside Open, and the open card, as the oldest of its Tendy's several, offers Clear all, which asks first and then clears each", async () => {
+  const { view, seen } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(EVERY_KIND.slice(0, 2)), WREN)
+  const line = view.container.querySelector<HTMLElement>('[data-asks-line="Which caps?"]')!
+  fireEvent.click(within(line).getByRole("button", { name: "Clear" }))
+  const card = within(view.getByRole("region", { name: "One cap?" }))
+  fireEvent.click(card.getByRole("button", { name: "Clear all 2" }))
+  const confirm = within(view.getByRole("alertdialog", { name: "Clear these 2 questions?" }))
+  expect(confirm.getByText(/without an answer/)).toBeTruthy()
+  fireEvent.click(confirm.getByRole("button", { name: "Clear all 2" }))
+  await waitFor(() => expect(seen.acts).toEqual([{ kind: "dismiss", ask: AskId.spelled("ask-several") }, { kind: "dismiss", ask: AskId.spelled("ask-one") }, { kind: "dismiss", ask: AskId.spelled("ask-several") }]))
 })
 
 test("the first question is open and the rest wait as lines that open in place", () => {

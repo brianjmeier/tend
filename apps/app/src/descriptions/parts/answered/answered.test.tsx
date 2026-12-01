@@ -125,3 +125,18 @@ test("opened, why it was asked keeps its lines and indents", () => {
   const why = within(line).getByText((_, element) => element?.tagName === "P" && element.textContent === context)
   expect(why.className.includes("whitespace-pre-wrap")).toBe(true)
 })
+
+test("a question the person cleared is a line of its title, how it closed without an answer and when", () => {
+  const cleared = (ask: Ask, at: string, closed: AnsweredAsk["closed"]): AnsweredAsk => ({ ask, at, replies: [], closed })
+  const CLEARED: readonly AnsweredAsk[] = [
+    cleared(asked("ask-tool", "Let the tool run?", {}), "2026-11-11T11:25:00Z", "cleared"),
+    cleared(asked("ask-shelf", "Put jam on the shelf?", {}), "2026-11-11T11:10:00Z", "wrote"),
+    cleared(asked("ask-fig", "Put figs on the shelf?", {}), "2026-11-11T09:30:00Z", "ran"),
+  ]
+  const { view } = drawnLiveAt('root = Stack("stack", [Answered("own")])', withAnswered(fixture(), CLEARED), WREN)
+  expect(linesIn(view.container)).toEqual([
+    "Let the tool run?Cleared by you5m agoShow the question",
+    "Put jam on the shelf?Cleared when you wrote again20m agoShow the question",
+    "Put figs on the shelf?Cleared: the call ran2h agoShow the question",
+  ])
+})

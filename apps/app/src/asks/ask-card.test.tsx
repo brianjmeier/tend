@@ -1,10 +1,10 @@
 import { ringOf } from "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { AskId, PageId, RegionId, TendyId } from "../../../../packages/protocol/src/index"
-import { askViewOf } from "../../../../packages/view/src/asks"
+import { askViewOf, tendyAsks } from "../../../../packages/view/src/asks"
 import { FIXTURE_NOW, fixture } from "../../../../packages/view/src/fake"
 import type { Act, AskView } from "../../../../packages/view/src/index"
 import { AskCard } from "./ask-card"
@@ -100,4 +100,30 @@ test("an ask naming a page offers Show and the page's name with a glyph, reached
   cleanup()
   const none = render(<AskCard ask={CARD} onAct={() => {}} opens={false} />).queryByRole("button", { name: /^Show / })
   expect([tip, glyphs, reached, acts, none]).toEqual(["Bring Pond notes into view on Linden's canvas", 1, [0, false], [SHOWS_NOTES!.show], null])
+})
+
+test("a card offers Clear with a glyph, and the oldest of a Tendy's several asks offers Clear all, which asks first saying what clearing does, sends nothing on Cancel, and clears each once confirmed", async () => {
+  const data = fixture()
+  const own = data.asks.find((one) => one.id === CAP)!
+  const program = { ...own, id: AskId.spelled("ask-tool"), askedBy: "program" as const, context: "Quill asks" }
+  const [first, second] = tendyAsks({ ...data, asks: [own, program] }, WREN, FIXTURE_NOW)
+  const acts: Act[] = []
+  const view = render(
+    <>
+      <AskCard ask={first!} onAct={(act) => void acts.push(act)} opens={false} />
+      <AskCard ask={second!} onAct={(act) => void acts.push(act)} opens={false} />
+    </>,
+  )
+  const [firstCard, secondCard] = view.container.querySelectorAll("article")
+  fireEvent.click(within(secondCard as HTMLElement).getByRole("button", { name: "Clear" }))
+  expect(within(secondCard as HTMLElement).queryByRole("button", { name: /Clear all/ })).toBeNull()
+  const all = within(firstCard as HTMLElement).getByRole("button", { name: "Clear all 2" })
+  fireEvent.click(all)
+  fireEvent.click(within(view.getByRole("alertdialog", { name: "Clear these 2 questions?" })).getByRole("button", { name: "Cancel" }))
+  fireEvent.click(all)
+  const confirm = within(view.getByRole("alertdialog", { name: "Clear these 2 questions?" }))
+  expect(confirm.getByText("They close without an answer: a call Safety refused stays refused, and a Tendy is told when you clear its own question.")).toBeTruthy()
+  fireEvent.click(confirm.getByRole("button", { name: "Clear all 2" }))
+  await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: program.id }, { kind: "dismiss", ask: CAP }, { kind: "dismiss", ask: program.id }]))
+  expect([all.querySelectorAll("svg").length, view.queryByRole("alertdialog")]).toEqual([1, null])
 })

@@ -65,10 +65,10 @@ test("Enter answers only once something is picked, and sends what was picked", (
   expect(seen.acts).toEqual([answer("Per plan")])
 })
 
-test("Enter on a press inside a Decision is left to the press: Dismiss dismisses and sends no answer, and a checkbox toggles", () => {
+test("Enter on a press inside a Decision is left to the press: Clear clears and sends no answer, and a checkbox toggles", () => {
   const { view, seen } = drawnLive(DECIDES, asking((ask) => ({ ...reshaped({ several: true })(ask), askedBy: "program" })))
   fireEvent.click(view.getByRole("checkbox", { name: /Per endpoint/ }))
-  const [onDismiss, onBox] = [fireEvent.keyDown(view.getByRole("button", { name: "Dismiss" }), { key: "Enter" }), fireEvent.keyDown(view.getByRole("checkbox", { name: /Per plan/ }), { key: "Enter" })]
+  const [onDismiss, onBox] = [fireEvent.keyDown(view.getByRole("button", { name: "Clear" }), { key: "Enter" }), fireEvent.keyDown(view.getByRole("checkbox", { name: /Per plan/ }), { key: "Enter" })]
   expect([onDismiss, onBox, seen.acts]).toEqual([true, true, []])
 })
 
@@ -249,15 +249,17 @@ test("a sign-in ask shows its address in full and offers nothing to send, since 
   expect([view.getByText("https://login.example.test/device?code=WREN-42") !== null, view.queryByRole("radio"), view.queryByRole("textbox"), view.queryByRole("button", { name: /Answer|Write/ })]).toEqual([true, null, null, null])
 })
 
-test("a program's ask can be dismissed, through the asks call", () => {
+test("a program's ask is cleared through the asks call", () => {
   const { view, seen } = drawnLive(DECIDES, asking((ask) => ({ ...ask, askedBy: "program" })))
-  fireEvent.click(view.getByRole("button", { name: "Dismiss" }))
+  fireEvent.click(view.getByRole("button", { name: "Clear" }))
   expect(seen.acts).toEqual([{ kind: "dismiss", ask: CAP }])
 })
 
-test("a Tendy's own ask has no Dismiss", () => {
-  const { view } = drawnLive(DECIDES, fixture())
-  expect(view.queryByRole("button", { name: "Dismiss" })).toBeNull()
+test("a Tendy's own ask is cleared through the same asks call, with a glyph beside the word", () => {
+  const { view, seen } = drawnLive(DECIDES, fixture())
+  const press = view.getByRole("button", { name: "Clear" })
+  fireEvent.click(press)
+  expect([press.querySelectorAll("svg").length, seen.acts]).toEqual([1, [{ kind: "dismiss", ask: CAP }]])
 })
 
 test("what each option leads to is shown beside it", () => {

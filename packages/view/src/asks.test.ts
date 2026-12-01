@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { AskId, PageId, RegionId, RoleId, type Ask, type Question, type TendyId, type WaitingCall } from "../../protocol/src/index"
-import { askLineOf, boxAnswerOf, chose, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
+import { answeredBy, askLineOf, boxAnswerOf, chose, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
 import { FIXTURE_NOW, fixture } from "./fake"
 import type { Data } from "./index"
 import { KIT_VERSION } from "../../kit/src/version"
@@ -87,6 +87,34 @@ describe("a program's question, seen as an ask", () => {
   test("a dismissal waiting for a link holds the card as an answer does", () => {
     const call: WaitingCall = { id: "call-d", procedure: "asks.dismiss", about: { kind: "kept", what: "ask", id: "ask-group" }, machine: "devbox", at: new Date(FIXTURE_NOW).toISOString(), hand: { kind: "person" }, from: { kind: "person" }, refused: null }
     expect(viewsOf({ ...holding([GROUP]), waiting: [call] }, WREN)[0]?.waitsFor).toBe("devbox")
+  })
+})
+
+describe("clearing a question without answering it", () => {
+  const OWN = data.asks.find((ask) => ask.id === "ask-cap")!
+
+  test("every ask offers Clear, which sends its dismissal, and only the oldest of a Tendy's several open asks offers to clear them all, oldest first", () => {
+    const dismissal = (ask: Ask) => ({ kind: "dismiss", ask: ask.id })
+    const several = viewsOf(holding([OWN, GROUP, WORDS]), WREN)
+    const alone = viewsOf(holding([WORDS]), WREN)
+    expect(several).toMatchObject([
+      { clear: dismissal(OWN), clearAll: { count: 3, acts: [dismissal(OWN), dismissal(GROUP), dismissal(WORDS)] } },
+      { clear: dismissal(GROUP), clearAll: null },
+      { clear: dismissal(WORDS), clearAll: null },
+    ])
+    expect(alone).toMatchObject([{ clear: dismissal(WORDS), clearAll: null }])
+  })
+
+  test("one the person cleared is listed with the answered ones, saying how it closed, and one he answered says what he answered", () => {
+    const at = new Date(FIXTURE_NOW - 120_000).toISOString()
+    const closing = (closed: "answered" | "cleared" | "wrote" | "ran", ask: Ask) => ({ ask, at, replies: closed === "answered" ? [{ kind: "picked" as const, labels: ["Per plan"] }] : [], closed })
+    const shown: Data = { ...data, answered: [closing("answered", OWN), closing("cleared", GROUP), closing("wrote", WORDS), closing("ran", NOTHING)] }
+    expect(answeredBy(shown, [WREN], FIXTURE_NOW)).toMatchObject([
+      { said: "You answered: Per plan", at: "answered 2m ago" },
+      { said: "Cleared by you", at: "2m ago" },
+      { said: "Cleared when you wrote again", at: "2m ago" },
+      { said: "Cleared: the call ran", at: "2m ago" },
+    ])
   })
 })
 

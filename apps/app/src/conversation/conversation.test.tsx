@@ -186,7 +186,7 @@ describe("a program's question in the conversation", () => {
   test("is drawn after the last row as the same card Needs you draws, answers through the page's acts, and is gone once the data drops it", async () => {
     const { acts, show } = talking({}, REED, asking([GO_ON]), ROWS)
     const card = await waitFor(() => body().getByRole("region", { name: "Conversation with Thistle" }).querySelector(`[data-conversation-asks] [data-ask="${GO_ON.id}"]`) as HTMLElement)
-    expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Yes", "B · No", "C · Later", "Dismiss"])
+    expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual(["A · Yes", "B · No", "C · Later", "Clear"])
     for (const key of ["ArrowRight", "ArrowRight", "Enter"]) {
       await act(async () => {
         fireEvent.keyDown(card, { key })
@@ -197,11 +197,11 @@ describe("a program's question in the conversation", () => {
     expect(body().getByRole("region", { name: "Conversation with Thistle" }).querySelector("[data-conversation-asks]")).toBeNull()
   })
 
-  test("Dismiss sends one dismissal of the ask", async () => {
+  test("Clear sends one dismissal of the ask", async () => {
     const { acts } = talking({}, REED, asking([GO_ON]), [])
     const card = await waitFor(() => document.querySelector(`[data-ask="${GO_ON.id}"]`) as HTMLElement)
     await act(async () => {
-      fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }))
+      fireEvent.click(within(card).getByRole("button", { name: "Clear" }))
     })
     expect(acts).toEqual([{ kind: "dismiss", ask: GO_ON.id }])
   })
@@ -267,8 +267,8 @@ describe("a program's question in the conversation", () => {
     expect(JSON.stringify(notices)).toContain(ANSWER_TAKES_WORDS)
   })
 
-  const leftToTheGarden = async (): Promise<HTMLElement> => {
-    const data = asking([GO_ON])
+  const leftToTheGarden = async (asks: readonly Ask[], acts: Act[]): Promise<HTMLElement> => {
+    const data = asking(asks)
     const client = fakeClient({ live: [standOf([], [])], reachable: true, script: {}, stream: [] })
     const clock = manualClock(0)
     const scroll = fakeScroll()
@@ -299,7 +299,9 @@ describe("a program's question in the conversation", () => {
                 stashAt={NOWHERE}
                 sendsAt={NOWHERE}
                 boxes={NO_BOXES}
-                onAct={async () => {}}
+                onAct={async (act) => {
+                  acts.push(act)
+                }}
                 files={pickingNothing}
               />
             </div>
@@ -311,7 +313,7 @@ describe("a program's question in the conversation", () => {
   }
 
   test("when asks are left to the garden, Talk repeats no ask card and instead draws one line with a glyph that leads focus to the board's card", async () => {
-    const talkRegion = await leftToTheGarden()
+    const talkRegion = await leftToTheGarden([GO_ON], [])
     expect(talkRegion.querySelector("[data-conversation-asks]")).toBeNull()
     expect(talkRegion.querySelector(`[data-ask="${GO_ON.id}"]`)).toBeNull()
     const link = within(talkRegion).getByRole("button", { name: "Go on?" })
@@ -321,9 +323,22 @@ describe("a program's question in the conversation", () => {
   })
 
   test("the line leading to the board's ask is as tall as the foot's presses on a phone", async () => {
-    const talkRegion = await leftToTheGarden()
+    const talkRegion = await leftToTheGarden([GO_ON], [])
     const link = within(talkRegion).getByRole("button", { name: "Go on?" })
     expect(link.className.split(" ")).toContain("touch:min-h-11")
+  })
+
+  test("beside each line leading to the board's ask is Clear with a glyph, as tall as the foot's presses on a phone; with several, Clear all asks first and then clears each", async () => {
+    const BRANCHED = { ...BRANCH, from: GO_ON.from }
+    const acts: Act[] = []
+    const talkRegion = await leftToTheGarden([GO_ON, BRANCHED], acts)
+    const row = talkRegion.querySelector<HTMLElement>(`[data-ask-link="${BRANCHED.id}"]`)!.parentElement!
+    const clear = within(row).getByRole("button", { name: "Clear" })
+    fireEvent.click(clear)
+    fireEvent.click(within(talkRegion).getByRole("button", { name: "Clear all 2" }))
+    fireEvent.click(within(body().getByRole("alertdialog", { name: "Clear these 2 questions?" })).getByRole("button", { name: "Clear all 2" }))
+    await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: BRANCHED.id }, { kind: "dismiss", ask: GO_ON.id }, { kind: "dismiss", ask: BRANCHED.id }]))
+    expect([clear.querySelectorAll("svg").length, clear.className.split(" ").includes("touch:min-h-11")]).toEqual([1, true])
   })
 
   test("when the bubble hides its transcript (composer alone), left-to-the-garden ask link lines are omitted too", async () => {
