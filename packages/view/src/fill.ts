@@ -304,7 +304,7 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
     tendy: owner.id,
     name: isHome ? HOME_NAME : shownNameOf(data, owner),
     palette: isHome ? "home" : role.palette,
-    role: isHome ? null : role.name,
+    role: isHome || !isListed(owner) ? null : role.name,
     facts,
     heard,
   }

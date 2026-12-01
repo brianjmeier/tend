@@ -5,6 +5,7 @@ import type { TendyHosting, TendyId } from "../../../../packages/protocol/src/in
 import { whenWords } from "../../../../packages/view/src/age"
 import { HOME_NAME, isListed, type Data, type Tendy } from "../../../../packages/view/src/index"
 import { machineWords } from "../../../../packages/view/src/machines"
+import { cx } from "../kit/icons"
 import { Press } from "../kit/primitives"
 import { outcomeOf } from "../outcome"
 import { LABEL, MARK, ROW } from "./row"
@@ -47,8 +48,8 @@ function Reviewer({ data, now, call, reviewer, onOpen }: { readonly data: Data; 
   const program = useProgram(call, reviewer.id)
   const facts = [`On ${machineWords(reviewer.machine)}`, ...(program.kind === "read" ? [program.words] : []), `Last judged ${whenWords(reviewer.activeAt, now)}`]
   return (
-    <li data-reviewer={reviewer.id} className={ROW}>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <li data-reviewer={reviewer.id} className={cx(ROW, "flex-wrap")}>
+      <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">
         <span className={LABEL}>{reviewedName(data, reviewer)}</span>
         <span className={MARK}>{facts.join(" · ")}</span>
         {program.kind === "refused" ? <span className="text-meta text-red">{program.why}</span> : null}
