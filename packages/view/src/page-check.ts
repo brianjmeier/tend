@@ -41,6 +41,8 @@ const attributesOf = (written: string): ReadonlyMap<string, string> => new Map([
 
 const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/y
 
+const TAG_START = /^<\/?[a-zA-Z]/
+
 const tagAt = (html: string, at: number): RegExpExecArray | null => {
   TAG.lastIndex = at
   return TAG.exec(html)
@@ -51,8 +53,11 @@ const piecesOf = (html: string): readonly Piece[] => {
   const pieces: Piece[] = []
   let at = 0
   while (at < html.length) {
-    const tag = html[at] === "<" ? tagAt(html, at) : null
-    if (html.startsWith("<!--", at)) {
+    const opens = html[at] === "<" && TAG_START.test(html.slice(at, at + 3))
+    const tag = opens ? tagAt(html, at) : null
+    if (opens && tag === null) {
+      at = html.length
+    } else if (html.startsWith("<!--", at)) {
       const end = html.indexOf("-->", at + 4)
       at = end === -1 ? html.length : end + 3
     } else if (tag !== null) {
