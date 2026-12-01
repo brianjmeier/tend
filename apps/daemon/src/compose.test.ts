@@ -4349,8 +4349,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     await pair.stop()
     const words = told[0]?.kind === "mail" ? told[0].words : ""
     expect([kindOfBody(ended), told.length, later.length, bodiesOn(pair.far())]).toEqual(["done", 1, 1, []])
-    expect(words).toStartWith(`Mail to ${named}, waiting since `)
-    expect(words).toContain(" for the link to devbox, was refused when it was asked again: ")
+    expect(words.replace(/waiting since \S+ for/, "waiting since AT for")).toBe(`Mail to ${named}, waiting since AT for the link to devbox, was refused when it was asked again: it has ended; mail to it is not delivered`)
   })
 
   test("a letter with no key cut off on devbox after it landed and before devbox wrote its answer is not delivered again: its sender is told once, as mail from Tend, that it may or may not have been applied", async () => {
