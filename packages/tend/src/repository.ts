@@ -29,4 +29,14 @@ export const chooserRefusal = (roster: Roster, chooser: TendyId, garden: TendyId
   return `${getTendy(roster, garden)?.name ?? garden} is neither your own garden nor one you started: choose for your own garden or one started inside it`
 }
 
+const personsWords = (name: string, works: Works): string => {
+  if (works.kind === "none") return `${name} works in no repository yet: choosing one is the person's, on ${name}'s board`
+  return `${name} works in ${works.repository}: changing it is the person's, on ${name}'s board`
+}
+
+export const choiceRefusal = (name: string, works: Works, home: boolean): string | null => {
+  if (home) return personsWords("Home", works)
+  return works.kind === "own" ? `${name} already works in ${works.repository}: changing it is the person's, on ${name}'s board` : null
+}
+
 export const REPOSITORY_BY_A_TENDY = "a garden's repository is read and chosen here by a Tendy; the person chooses it on the garden's board"

@@ -6,7 +6,7 @@ import { programToolsRefusal } from "../../../packages/programs/src/index"
 import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { done, doneAll, refusal as refusalWith, refused } from "../../../packages/tend/src/answers"
-import { heldRefusal, repositoriesAnswer, type Works } from "../../../packages/tend/src/repository"
+import { choiceRefusal, heldRefusal, repositoriesAnswer, type Works } from "../../../packages/tend/src/repository"
 import { pressElsewhereWords } from "../../../packages/tend/src/press"
 import { cannotTake, refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
 import { getTendy, standsIn, type Gated, type Roster } from "../../../packages/tend/src/ports"
@@ -669,6 +669,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return seen.from.kind === "chosen" && seen.from.at === garden ? { kind: "own", repository: seen.repository } : { kind: "above", repository: seen.repository }
   }
   const chooseRepositoryFor = async (garden: TendyId, repository: string): Promise<Answer> => {
+    const chosenAlready = choiceRefusal(getTendy(roster.roster(), garden)?.name ?? garden, worksOf(garden), garden === roster.root())
+    if (chosenAlready !== null) return refused("denied", chosenAlready)
     const unheld = heldRefusal(repository, await heldRepositories())
     if (unheld !== null) return refused("invalid", unheld)
     const written = await writeSetting(garden, REPOSITORY, [], repository)

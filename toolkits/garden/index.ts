@@ -137,7 +137,7 @@ export default defineToolkit({
       call: async (tend) => tend.repositories(),
     },
     chooseRepository: {
-      says: "Chooses the repository a garden works in, one of those garden.repositories lists as held that your brief or the person names, never one you pick yourself, a path of your own or a new clone. garden is own for your own garden, or the name of a garden you started inside it, as garden.peers lists it. From then on that garden works in it and no longer follows the garden above, and every garden inside it with none of its own follows it: so choose once, with own, for gardens inside that share one, and name a garden inside only when the work gives it another.",
+      says: "Chooses the repository a garden works in when it has none of its own: one of those garden.repositories lists as held that your brief or the person names, never one you pick yourself, a path of your own or a new clone. Once a garden has its own, and for Home always, changing it is the person's, on that garden's board. garden is own for your own garden, or the name of a garden you started inside it, as garden.peers lists it. From then on that garden works in it and no longer follows the garden above, and every garden inside it with none of its own follows it: so choose once, with own, for gardens inside that share one, and name a garden inside only when the work gives it another.",
       input: { garden: "string", repository: "string" },
       onlyReads: false,
       call: async (tend, input) => {
