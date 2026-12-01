@@ -35,5 +35,15 @@
         "at": "2026-11-14T09:00:00.000Z"
       }
     }
+  },
+  {
+    "line": "Yes, ship it tonight",
+    "answered": null,
+    "at": "2026-11-14T09:02:00.000Z",
+    "how": {
+      "kind": "answered",
+      "ask": "ask-shelf-1",
+      "question": "Ship the shelf tonight?"
+    }
   }
 ]
