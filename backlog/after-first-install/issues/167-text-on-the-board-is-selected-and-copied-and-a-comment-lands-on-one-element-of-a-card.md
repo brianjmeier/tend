@@ -1,5 +1,5 @@
 ID: AFTER-167
-Status: todo
+Status: doing
 Type: feature
 Created: 2026-12-01
 Project: upkeep
@@ -12,3 +12,5 @@ Spec: [After the first install](../spec.md)
 **What**: A drag that starts on text selects it and Copy takes the words as written; a drag that starts on the board's ground pans, and the wheel pans everywhere. Selected words in any card offer "Comment": the comment is on the element that holds the words and quotes them. Each element a card is made of (a paragraph, a list item, a table row, one question of an ask, one option) takes a comment of its own, drawn as a dot beside it and listed with what it is on.
 
 **How**: After the comment dots (AFTER-161) land, on the same code (`brian/selection-ring` holds the dots and the selecting press). First what each kind of card already allows; then the drag rule, tested with real presses in the WebKit bed, since a pan that eats a text selection is exactly what a unit test misses.
+
+1 Dec: done on `brian/selection-ring`: a drag on words selects them for Copy, and the ground still pans. In the comment mode (AFTER-181) a press comments on a page's block or on the words under it in a frame, quoting them. Still to do: a "Comment" offered on selected words, and comments on one question or option of an ask.
