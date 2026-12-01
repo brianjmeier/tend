@@ -1,5 +1,5 @@
 ID: AFTER-152
-Status: todo
+Status: in-review
 Type: bug
 Created: 2026-11-30
 Project: upkeep
@@ -12,3 +12,7 @@ Spec: [After the first install](../spec.md)
 **What**: The ask names what the Tendy wanted to do in plain words ("start a garden for <project>"), with the call's details behind a press. Asks raised by one turn for the same tool are one ask, or at least each says which call it is. The Tendy is told Safety refused and that the person was asked, not that the person refused.
 
 **How**: The title and body come from the safety-rules toolkit's refused words; the per-program text of a refused call from the program's adapter. Agent-read text: try it before it lands.
+
+## Comments
+
+- 2026-12-01: Built on brian/safety-ask-words: the ask's question names what the Tendy wanted from its tool's first sentence and the inputs that tell the call apart, the call as it was made is written out plainly at the end of the context, and a Tendy whose refused call raised an ask is told the person did not refuse it, was asked, and to leave the call until told. One ask per call stays; the call details stay in the context, since the ask surface has no press for a longer body.
