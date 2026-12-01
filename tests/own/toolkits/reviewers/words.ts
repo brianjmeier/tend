@@ -24,10 +24,9 @@ export const conflictLine = (base: string): string => `This pull request has con
 
 const listed = (names: readonly string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
 
-const failingOf = (checks: readonly string[], at: string): string => {
-  if (checks.length === 0) return `Its checks fail at ${at}, so it is not reviewed yet: it is reviewed once they pass.`
+export const failingLine = (checks: readonly string[], head: string): string => {
+  const at = `\`${head.slice(0, 7)}\``
+  if (checks.length === 0) return `This pull request's checks fail at ${at}, so it is not reviewed yet: it is reviewed once they pass.`
   if (checks.length === 1) return `The check ${listed(checks)} fails at ${at}, so it is not reviewed yet: it is reviewed once it passes.`
   return `The checks ${listed(checks)} fail at ${at}, so it is not reviewed yet: it is reviewed once they pass.`
 }
-
-export const failingLine = (checks: readonly string[], head: string): string => failingOf(checks, `\`${head.slice(0, 7)}\``)
