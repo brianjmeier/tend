@@ -56,7 +56,7 @@ import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../..
 import type { Owing } from "../owing/index"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pageRefusal, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
-import { onceOf, startedAgain, type StartedOnce } from "../../../../packages/tend/src/once"
+import { onceOf, startedAgain, type Once, type StartedOnce } from "../../../../packages/tend/src/once"
 import { partKey, partKeyIn, storeOver } from "./stores"
 import { openRecentCalls } from "./calls"
 import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
@@ -199,11 +199,16 @@ const partsKept = (parts: Json | undefined): readonly string[] | null => {
   return Array.isArray(parts) && parts.every((one) => typeof one === "string") ? (parts as string[]) : null
 }
 
-const keptOf = (part: Json | null): StartedOnce | null => {
+const nameKept = (name: Json | undefined, asked: Once): string | null => {
+  if (name === undefined) return asked.name
+  return typeof name === "string" ? name : null
+}
+
+const keptOf = (part: Json | null, asked: Once): StartedOnce | null => {
   if (!isRecord(part) || typeof part.tendy !== "string" || typeof part.role !== "string" || typeof part.brief !== "string" || typeof part.place !== "string") return null
   const place = parsePlace(part.place)
   const parts = partsKept(part.parts)
-  const name = typeof part.name === "string" ? part.name : null
+  const name = nameKept(part.name, asked)
   return place === null || parts === null ? null : { tendy: part.tendy as TendyId, role: part.role, name, brief: part.brief, place, parts }
 }
 
@@ -369,7 +374,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const part = partKeyIn(["starts", ...scope, key])
     if (part === null) return refused("invalid", START_KEY_TOO_LONG)
     const asked = onceOf(role, name, brief, place, handed)
-    const first = keptOf(writer.doc().part(part))
+    const first = keptOf(writer.doc().part(part), asked)
     if (first !== null) return startedAgain(key, first, asked)
     return start(by, parent, role, name, brief, helping, handed, pressed, (tendy) => [part, { tendy, ...asked }])
   }
