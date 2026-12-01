@@ -503,7 +503,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       const placed = barAt(card, bar)
       return placed === null ? null : { left: placed.x, top: placed.y }
     },
-    besideOf: (drawing, at, pin, box, bar) => {
+    besideOf: (drawing, at, pin, box, bar, about) => {
       if (covering || world.current === null) return null
       const card = drawing.closest<HTMLElement>("[data-card]") ?? drawing
       const shown = onScreen(scroll.box(drawing, world.current), camera)
@@ -512,12 +512,13 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       if (whollyOut({ x: open.x + anchor.left, y: open.y + anchor.top - seenPin, width: seenPin, height: seenPin }, open)) return null
       const barred = bar === null ? null : barAt(card, bar)
       const kept = barred === null ? [] : [{ ...barred, x: barred.x - open.x, y: barred.y - open.y }]
+      const words = about === null ? null : { x: shown.x + about.x * camera.scale - open.x, y: shown.y + about.y * camera.scale - open.y, width: about.width * camera.scale, height: about.height * camera.scale }
       const tallest = Math.max(0, open.height - 2 * MARGIN_PX)
       const maxWidth = Math.max(0, open.width - 2 * MARGIN_PX)
       const sized = { width: box.width, height: Math.min(box.height, tallest) }
-      const free = freeBeside(anchor, seenPin, sized, open, kept)
+      const free = freeBeside(anchor, seenPin, sized, open, kept, words)
       if (free !== null || barred === null) {
-        const placed = free ?? placeBeside(anchor, seenPin, sized, open, kept)
+        const placed = free ?? placeBeside(anchor, seenPin, sized, open, kept, words)
         return { left: open.x + placed.left, top: open.y + placed.top, maxWidth, maxHeight: tallest }
       }
       const rowFoot = Math.max(0, barred.y + barred.height - open.y)
@@ -528,7 +529,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       ]
       const band = bands.reduce((most, one) => (one.height > most.height ? one : most))
       const lower = Math.max(0, band.height - 2 * MARGIN_PX)
-      const placed = placeBeside({ left: anchor.left, top: anchor.top - band.top }, seenPin, { width: box.width, height: Math.min(box.height, lower) }, { width: open.width, height: Math.max(0, band.height) }, [])
+      const placed = placeBeside({ left: anchor.left, top: anchor.top - band.top }, seenPin, { width: box.width, height: Math.min(box.height, lower) }, { width: open.width, height: Math.max(0, band.height) }, [], null)
       return { left: open.x + placed.left, top: open.y + band.top + placed.top, maxWidth, maxHeight: lower }
     },
     composerOf: (card, bar, composer) => {

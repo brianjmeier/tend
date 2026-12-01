@@ -1,5 +1,5 @@
 import { spotWords } from "../../../../packages/protocol/src/index"
-import type { Spot } from "../transcript/scroll"
+import type { Box, Scroll, Spot } from "../transcript/scroll"
 
 export type Worded = { readonly words: string; readonly heading: string }
 
@@ -29,4 +29,16 @@ export const wordsAt = (frame: HTMLIFrameElement | null, at: Spot, pointed: (doc
   const document = frame?.contentDocument ?? null
   const under = document === null ? null : pointed(document, at)
   return under === null ? NO_WORDS : wordsUnder(under)
+}
+
+const drawn = (element: Element): element is HTMLElement => "offsetWidth" in element
+
+export const wordsBoxAt = (frame: HTMLIFrameElement | null, drawing: HTMLElement, at: Spot, scroll: Scroll): Box | null => {
+  const document = frame?.contentDocument ?? null
+  const under = document === null ? null : scroll.pointed(document, at)
+  const block = under === null ? null : (under.closest(BLOCK) ?? under)
+  if (frame === null || document === null || block === null || !drawn(block) || document.body === null) return null
+  const inFrame = scroll.box(block, document.body)
+  const placed = scroll.box(frame, drawing)
+  return { x: placed.x + inFrame.x, y: placed.y + inFrame.y, width: inFrame.width, height: inFrame.height }
 }

@@ -135,7 +135,7 @@ function DotThread({ dot, bar, title, name, threads, onClose, children }: { read
     onClose()
     focusKept(dot)
   }
-  const style = seat === null || seat.sheet !== null ? null : seat.besideOf(dot, { left: 0, top: DOT_SEEN_PX }, DOT_SEEN_PX, size, bar)
+  const style = seat === null || seat.sheet !== null ? null : seat.besideOf(dot, { left: 0, top: DOT_SEEN_PX }, DOT_SEEN_PX, size, bar, null)
   const drawn = seat !== null && (seat.sheet !== null || (style !== null && seat.layer !== null))
   const read = JSON.stringify(threads.map((thread) => [thread.id, thread.replies.length]))
   const saw = board?.saw

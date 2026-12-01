@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 
 import type { Size } from "../kit/measure"
+import type { Box } from "../transcript/scroll"
 import { isEditable, ownerOf } from "../shell/keys"
 
 export const SELECTED_RING = "rounded-card outline-[3px] outline-offset-4 data-selected:outline-ink"
@@ -74,7 +75,7 @@ export type CanvasSeat = {
   readonly sheet: HTMLElement | null
   readonly scale: number
   readonly barOf: (card: HTMLElement, bar: Size) => CSSProperties | null
-  readonly besideOf: (drawing: HTMLElement, at: { readonly left: number; readonly top: number }, pin: number, box: Size, bar: Size | null) => CSSProperties | null
+  readonly besideOf: (drawing: HTMLElement, at: { readonly left: number; readonly top: number }, pin: number, box: Size, bar: Size | null, about: Box | null) => CSSProperties | null
   readonly composerOf: (card: HTMLElement, bar: Size, composer: Size) => { readonly left: number; readonly top: number; readonly maxWidth: number } | null
   readonly bring: (card: HTMLElement) => void
   readonly bringAbove: (element: HTMLElement, below: number) => void

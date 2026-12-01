@@ -51,11 +51,27 @@ const sidesOf = (anchor: Place, pin: number, size: Room, room: Room): { readonly
   }
 }
 
-export const freeBeside = (anchor: Place, pin: number, size: Room, room: Room, kept: readonly Box[]): Place | null => {
+const reach = (anchor: Place, place: Place, size: Room): number => Math.hypot(Math.max(place.left - anchor.left, 0, anchor.left - place.left - size.width), Math.max(place.top - anchor.top, 0, anchor.top - place.top - size.height))
+
+const aroundOf = (anchor: Place, pin: number, size: Room, room: Room, about: Box): readonly Place[] => {
+  const top = within(anchor.top - pin, size.height, room.height)
+  const across = within(anchor.left + pin - size.width, size.width, room.width)
+  return [
+    { left: about.x - GAP_PX - size.width, top },
+    { left: about.x + about.width + GAP_PX, top },
+    { left: across, top: about.y - GAP_PX - size.height },
+    { left: across, top: about.y + about.height + GAP_PX },
+  ]
+}
+
+export const freeBeside = (anchor: Place, pin: number, size: Room, room: Room, kept: readonly Box[], about: Box | null): Place | null => {
   const { beside, over } = sidesOf(anchor, pin, size, room)
-  const clear: readonly Box[] = [pinnedAt(anchor, pin), ...kept]
+  const clear: readonly Box[] = about === null ? [pinnedAt(anchor, pin), ...kept] : [pinnedAt(anchor, pin), about, ...kept]
+  const isClear = (side: Place): boolean => clear.every((box) => coverOf(side, size, box) === 0)
   const tried = [...beside.filter((side) => fits(side.left, size.width, room.width)), ...over.filter((side) => fits(side.top, size.height, room.height))]
-  return tried.find((side) => clear.every((box) => coverOf(side, size, box) === 0)) ?? null
+  const around = about === null ? [] : aroundOf(anchor, pin, size, room, about).filter((side) => fits(side.left, size.width, room.width) && fits(side.top, size.height, room.height) && isClear(side))
+  const nearest = around.reduce<Place | null>((best, side) => (best === null || reach(anchor, side, size) < reach(anchor, best, size) ? side : best), null)
+  return tried.find(isClear) ?? nearest
 }
 
 export const placeClear = (card: Box, bar: Box, size: Room, room: Room): Place => {
@@ -72,9 +88,9 @@ export const placeClear = (card: Box, bar: Box, size: Room, room: Room): Place =
   return free ?? held.reduce((least, side) => (coverOf(side, size, card) < coverOf(least, size, card) ? side : least))
 }
 
-export const placeBeside = (anchor: Place, pin: number, size: Room, room: Room, kept: readonly Box[]): Place => {
+export const placeBeside = (anchor: Place, pin: number, size: Room, room: Room, kept: readonly Box[], about: Box | null): Place => {
   const { beside, over } = sidesOf(anchor, pin, size, room)
   const pinned = pinnedAt(anchor, pin)
   const held = [...beside, ...over].map((side) => ({ left: within(side.left, size.width, room.width), top: within(side.top, size.height, room.height) }))
-  return freeBeside(anchor, pin, size, room, kept) ?? held.reduce((least, side) => (coverOf(side, size, pinned) < coverOf(least, size, pinned) ? side : least))
+  return freeBeside(anchor, pin, size, room, kept, about) ?? held.reduce((least, side) => (coverOf(side, size, pinned) < coverOf(least, size, pinned) ? side : least))
 }

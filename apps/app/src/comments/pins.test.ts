@@ -30,32 +30,32 @@ describe("the comment's box beside its pin", () => {
   test("stands to the right of its pin as wide as it is drawn, flips left at the right edge, and never leaves the room", () => {
     const size = { width: 304, height: 200 }
     const room = { width: 1000, height: 600 }
-    expect(placeBeside({ left: 100, top: 300 }, 24, size, room, [])).toEqual({ left: 100 + 24 + 12, top: 300 - 24 })
-    expect(placeBeside({ left: 100, top: 300 }, 48, size, room, [])).toEqual({ left: 100 + 48 + 12, top: 300 - 48 })
-    expect(placeBeside({ left: 800, top: 300 }, 24, size, room, [])).toEqual({ left: 800 - 12 - 304, top: 300 - 24 })
-    expect(placeBeside({ left: 100, top: 10 }, 24, size, room, []).top).toBe(8)
-    expect(placeBeside({ left: 100, top: 590 }, 24, size, room, []).top).toBe(600 - 200 - 8)
+    expect(placeBeside({ left: 100, top: 300 }, 24, size, room, [], null)).toEqual({ left: 100 + 24 + 12, top: 300 - 24 })
+    expect(placeBeside({ left: 100, top: 300 }, 48, size, room, [], null)).toEqual({ left: 100 + 48 + 12, top: 300 - 48 })
+    expect(placeBeside({ left: 800, top: 300 }, 24, size, room, [], null)).toEqual({ left: 800 - 12 - 304, top: 300 - 24 })
+    expect(placeBeside({ left: 100, top: 10 }, 24, size, room, [], null).top).toBe(8)
+    expect(placeBeside({ left: 100, top: 590 }, 24, size, room, [], null).top).toBe(600 - 200 - 8)
   })
 
   test("with no room on either side, stands below its pin, or above it when below has no room, and never over it", () => {
     const size = { width: 304, height: 200 }
-    expect(placeBeside({ left: 100, top: 300 }, 44, size, { width: 380, height: 600 }, [])).toEqual({ left: 68, top: 312 })
-    expect(placeBeside({ left: 100, top: 500 }, 44, size, { width: 380, height: 600 }, [])).toEqual({ left: 68, top: 500 - 44 - 12 - 200 })
+    expect(placeBeside({ left: 100, top: 300 }, 44, size, { width: 380, height: 600 }, [], null)).toEqual({ left: 68, top: 312 })
+    expect(placeBeside({ left: 100, top: 500 }, 44, size, { width: 380, height: 600 }, [], null)).toEqual({ left: 68, top: 500 - 44 - 12 - 200 })
   })
 
   test("with its pin out of the room, stands wholly inside the room on the side that has it", () => {
     const size = { width: 304, height: 200 }
     const room = { width: 1000, height: 600 }
-    expect(placeBeside({ left: 1030, top: 300 }, 24, size, room, [])).toEqual({ left: 1000 - 304 - 8, top: 312 })
-    expect(placeBeside({ left: -40, top: 300 }, 24, size, room, [])).toEqual({ left: 8, top: 312 })
+    expect(placeBeside({ left: 1030, top: 300 }, 24, size, room, [], null)).toEqual({ left: 1000 - 304 - 8, top: 312 })
+    expect(placeBeside({ left: -40, top: 300 }, 24, size, room, [], null)).toEqual({ left: 8, top: 312 })
   })
 
   test("takes the first of beside, under and over that covers neither its pin nor a box kept clear, such as its card's bar", () => {
     const size = { width: 304, height: 200 }
     const room = { width: 1000, height: 600 }
     const bar = { x: 400, y: 260, width: 80, height: 32 }
-    expect(placeBeside({ left: 380, top: 300 }, 24, size, room, [bar])).toEqual({ left: 380 - 12 - 304, top: 300 - 24 })
+    expect(placeBeside({ left: 380, top: 300 }, 24, size, room, [bar], null)).toEqual({ left: 380 - 12 - 304, top: 300 - 24 })
     const narrow = { width: 380, height: 600 }
-    expect(placeBeside({ left: 100, top: 300 }, 44, size, narrow, [{ x: 60, y: 400, width: 80, height: 32 }])).toEqual({ left: 68, top: 300 - 44 - 12 - 200 })
+    expect(placeBeside({ left: 100, top: 300 }, 44, size, narrow, [{ x: 60, y: 400, width: 80, height: 32 }], null)).toEqual({ left: 68, top: 300 - 44 - 12 - 200 })
   })
 })

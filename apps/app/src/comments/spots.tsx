@@ -11,7 +11,7 @@ import { useCardSeat } from "../descriptions/card"
 import { useCanvasSeat } from "../descriptions/selection"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { BoxedContext, focusKept } from "./context"
-import { wordsAt } from "./frame-words"
+import { wordsAt, wordsBoxAt } from "./frame-words"
 import { nearestPin, placeBeside, spreadPins } from "./pins"
 
 export type SpotOn = Extract<On, { readonly kind: "spot" }>
@@ -56,7 +56,8 @@ function SpotBox({ at, pin, opener, drawing, room, children }: { readonly at: { 
   const [own, setOwn] = useState<HTMLDivElement | null>(null)
   const [held, setHeld] = useState<HTMLDivElement | null>(null)
   const size = { width: useSizeOf(own, scroll.size).width, height: useSizeOf(held, scroll.size).height }
-  const style = seat === null || seat.layer === null ? null : seat.besideOf(drawing, at, pin, size, card === null ? null : card.bar)
+  const about = wordsBoxAt(drawing.querySelector("iframe"), drawing, { x: at.left, y: at.top }, scroll)
+  const style = seat === null || seat.layer === null ? null : seat.besideOf(drawing, at, pin, size, card === null ? null : card.bar, about)
   const roomy = size.height > 0
   useLayoutEffect(() => {
     if (style === null) seat?.makeRoom(scroll.box(drawing, drawing))
@@ -90,7 +91,7 @@ function SpotBox({ at, pin, opener, drawing, room, children }: { readonly at: { 
   )
   if (seat === null) {
     const bar = drawing.closest<HTMLElement>("[data-card]")?.querySelector<HTMLElement>("[data-card-bar]") ?? null
-    const placed = placeBeside(at, pin, size, room, bar === null ? [] : [scroll.box(bar, drawing)])
+    const placed = placeBeside(at, pin, size, room, bar === null ? [] : [scroll.box(bar, drawing)], about)
     return (
       <div className="absolute z-[2]" style={{ left: `${placed.left}px`, top: `${placed.top}px` }}>
         {drawn}
