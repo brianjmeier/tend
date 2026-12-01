@@ -20,9 +20,11 @@ const lanesIn = (nodes: readonly Node[]): readonly string[] => [...new Set(nodes
 
 const GONE = "A Tendy no longer here"
 
-const titleOf = (live: Live, node: Node): string => (node.kind === "work" ? node.title : (grownOf(live, node.id)?.who.name ?? GONE))
+type EndedName = (id: string) => string
 
-const afterWords = (live: Live, from: Node, edge: Edge): string => (edge.words === "" ? `After ${titleOf(live, from)}` : `After ${titleOf(live, from)}, ${edge.words}`)
+const titleOf = (live: Live, ended: EndedName, node: Node): string => (node.kind === "work" ? node.title : (grownOf(live, node.id)?.who.name ?? ended(node.id)))
+
+const afterWords = (live: Live, ended: EndedName, from: Node, edge: Edge): string => (edge.words === "" ? `After ${titleOf(live, ended, from)}` : `After ${titleOf(live, ended, from)}, ${edge.words}`)
 
 const pathOf = (points: readonly Point[]): string => points.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ")
 
@@ -35,7 +37,7 @@ const toLay = (graph: Drawn, measured: Measured, direction: ToLay["direction"]):
 
 const placedAt = (point: Point): { readonly left: number; readonly top: number } => ({ left: point.x, top: point.y })
 
-type Shown<N extends Node> = { readonly name: string; readonly node: N; readonly before: readonly string[] }
+type Shown<N extends Node> = { readonly name: string; readonly node: N; readonly before: readonly string[]; readonly ended: EndedName }
 
 function Before({ before }: { readonly before: readonly string[] }) {
   return before.map((said, at) => (
@@ -45,26 +47,28 @@ function Before({ before }: { readonly before: readonly string[] }) {
   ))
 }
 
-const useEndedName = (id: string, ended: boolean): string => {
+type Kept = { readonly id: string; readonly name: string }
+
+const useEndedNames = (live: Live, graph: Drawn): EndedName => {
   const asking = useRef(usePresses().ask)
-  const [name, setName] = useState(GONE)
+  const [kept, setKept] = useState<readonly Kept[]>([])
+  const asks = graph.nodes.some((node) => node.kind === "tendy" && grownOf(live, node.id) === null)
   useEffect(() => {
-    if (!ended) return
+    if (!asks) return
     let mounted = true
     void asking.current({ kind: "readArchive" }).then((answer) => {
-      if (mounted && answer.kind === "read") setName(answer.lines.find((line) => line.id === id)?.name ?? GONE)
+      if (mounted && answer.kind === "read") setKept(answer.lines.map((line) => ({ id: line.id, name: line.name })))
     })
     return () => {
       mounted = false
     }
-  }, [id, ended])
-  return name
+  }, [asks])
+  return (id) => kept.find((line) => line.id === id)?.name ?? GONE
 }
 
-function TendyShown({ node, before }: Shown<TendyNode>) {
+function TendyShown({ node, before, ended }: Shown<TendyNode>) {
   const live = useLive()
   const grown = grownOf(live, node.id)
-  const ended = useEndedName(node.id, grown === null)
   if (grown !== null)
     return (
       <div className="w-56">
@@ -74,7 +78,7 @@ function TendyShown({ node, before }: Shown<TendyNode>) {
     )
   return (
     <div className="flex w-max min-w-32 max-w-48 flex-col items-start gap-1 rounded-card border border-line bg-paper-deep px-2.5 py-2">
-      <h4 className="m-0 text-row-title font-semibold text-muted [overflow-wrap:anywhere]">{ended}</h4>
+      <h4 className="m-0 text-row-title font-semibold text-muted [overflow-wrap:anywhere]">{ended(node.id)}</h4>
       <span data-state="" data-tone="plain">
         <BadgeChip words="ended" tone="plain" />
       </span>
@@ -100,12 +104,12 @@ function WorkShown({ name, node, before }: Shown<WorkNode>) {
   )
 }
 
-function NodeShown({ graph, name, node, at, measure }: { readonly graph: Drawn; readonly name: string; readonly node: Node; readonly at: Point; readonly measure: (element: HTMLDivElement | null) => void }) {
+function NodeShown({ graph, name, node, at, ended, measure }: { readonly graph: Drawn; readonly name: string; readonly node: Node; readonly at: Point; readonly ended: EndedName; readonly measure: (element: HTMLDivElement | null) => void }) {
   const live = useLive()
-  const before = graph.edges.filter((edge) => edge.to === node.id).map((edge) => afterWords(live, graph.nodes.find((one) => one.id === edge.from)!, edge))
+  const before = graph.edges.filter((edge) => edge.to === node.id).map((edge) => afterWords(live, ended, graph.nodes.find((one) => one.id === edge.from)!, edge))
   return (
     <div ref={measure} data-node={node.id} data-kind={node.kind} className="absolute" style={placedAt(at)}>
-      {node.kind === "work" ? <WorkShown name={name} node={node} before={before} /> : <TendyShown name={name} node={node} before={before} />}
+      {node.kind === "work" ? <WorkShown name={name} node={node} before={before} ended={ended} /> : <TendyShown name={name} node={node} before={before} ended={ended} />}
       {node.lane === null ? null : (
         <span data-lane-said="" className="sr-only">
           In {node.lane}
@@ -136,6 +140,7 @@ const sameSizes = (one: readonly Size[], other: readonly Size[]): boolean => one
 const sameMeasure = (one: Measured, other: Measured): boolean => sameSizes(one.nodes, other.nodes) && sameSizes(one.words, other.words) && sameSizes(one.lanes, other.lanes)
 
 function GraphShown({ name, graph }: { readonly name: string; readonly graph: Drawn }) {
+  const ended = useEndedNames(useLive(), graph)
   const scroll = useScroll()
   const room = useRef<HTMLDivElement>(null)
   const nodes = useRef(new Map<number, HTMLDivElement | null>())
@@ -185,7 +190,7 @@ function GraphShown({ name, graph }: { readonly name: string; readonly graph: Dr
               ),
             )}
             {graph.nodes.map((node, index) => (
-              <NodeShown key={index} graph={graph} name={name} node={node} at={laid.nodes[index] ?? { x: 0, y: 0 }} measure={(element) => void nodes.current.set(index, element)} />
+              <NodeShown key={index} graph={graph} name={name} node={node} at={laid.nodes[index] ?? { x: 0, y: 0 }} ended={ended} measure={(element) => void nodes.current.set(index, element)} />
             ))}
           </div>
         </div>
