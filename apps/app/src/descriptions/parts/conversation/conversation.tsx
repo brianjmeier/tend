@@ -30,6 +30,13 @@ import { freeBeside, MARGIN_PX, placeBeside, placeClear } from "../../../comment
 import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
 import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
 
+const scrollsAside = (target: EventTarget | null, toward: number, until: Element): boolean => {
+  if (!(target instanceof HTMLElement) || target === until) return false
+  const scrolls = ["auto", "scroll"].includes(getComputedStyle(target).overflowX)
+  const room = toward > 0 ? target.scrollLeft + target.clientWidth < target.scrollWidth : target.scrollLeft > 0
+  return (scrolls && room) || scrollsAside(target.parentElement, toward, until)
+}
+
 const LEAST_TALL = 420
 
 const DOT_PX = 18
@@ -238,11 +245,15 @@ function Canvas({ tendy, held, covers, crowds, uncover, over }: { readonly tendy
     if (element === null) return
     const wheeled = (event: WheelEvent): void => {
       if (!onCanvas(event.target)) return
+      const pixels = wheelPixels(event, now.current.pane.height)
+      const zoom = event.ctrlKey || event.metaKey
+      const sideways = !zoom && event.shiftKey && pixels.x === 0
+      const deltaX = sideways ? pixels.y : pixels.x
+      const deltaY = sideways ? 0 : pixels.y
+      if (!zoom && Math.abs(deltaX) > Math.abs(deltaY) && scrollsAside(event.target, deltaX, element)) return
       event.preventDefault()
       const box = element.getBoundingClientRect()
-      const pixels = wheelPixels(event, now.current.pane.height)
-      const sideways = !event.ctrlKey && !event.metaKey && event.shiftKey && pixels.x === 0
-      moveTo(wheelCamera(now.current.camera, { deltaX: sideways ? pixels.y : pixels.x, deltaY: sideways ? 0 : pixels.y, zoom: event.ctrlKey || event.metaKey, at: { x: event.clientX - box.left, y: event.clientY - box.top } }))
+      moveTo(wheelCamera(now.current.camera, { deltaX, deltaY, zoom, at: { x: event.clientX - box.left, y: event.clientY - box.top } }))
     }
     element.addEventListener("wheel", wheeled, { passive: false })
     return () => element.removeEventListener("wheel", wheeled)
