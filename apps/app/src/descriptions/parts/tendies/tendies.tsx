@@ -21,7 +21,7 @@ function Kanban({ name, live }: { readonly name: string; readonly live: Live }) 
   const columns = COLUMNS.map((column) => ({ ...column, held: grown.filter((one) => stateOf(one) === column.state) })).filter((column) => column.held.length > 0)
   if (columns.length === 0) return null
   return (
-    <Card tendy={live.here} about={{ kind: "part", name }} name={name} proposals={[]} as="section" look="@container/tendies flex min-w-0 flex-col gap-2.5" marks={{ "aria-label": name }}>
+    <Card tendy={live.here} about={{ kind: "part", name }} name={name} proposals={[]} as="section" look="@container/tendies flex min-w-0 flex-col gap-2.5" marks={{ "aria-label": name, "data-tendies": "" }}>
       <h3 className="m-0 text-pane-title font-semibold text-ink">{name}</h3>
       <div className="flex min-w-0 flex-col gap-3">
           {columns.map((column) => (
