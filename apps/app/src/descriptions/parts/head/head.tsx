@@ -132,7 +132,7 @@ export const DrawnHead = drawn(Head, ({ props, held, kept }) => {
               <span data-head-cluster="" className="flex max-w-full items-center gap-1">
                 <Chip live={live} garden={tendy.id} />
                 {offered.openTerminals ? <IconButton name="terminal" label={OPEN_TERMINAL} size={14} box={24} className="" onClick={() => void live.act({ kind: "open", subject: { kind: "terminal", tendy: tendy.id } })} /> : null}
-                <MoreFor live={live} tendy={tendy.id} name={line.name} home={!isName} opens={opens} answered={{ word: ANSWERED, glyph: "check", waits: 0, held: <AnsweredHeld live={live} tendy={tendy} /> }} />
+                <MoreFor live={live} tendy={tendy.id} name={line.name} home={!isName} opens={opens} answered={{ word: ANSWERED, glyph: "clock", waits: 0, held: <AnsweredHeld live={live} tendy={tendy} /> }} />
               </span>
             }
           >
