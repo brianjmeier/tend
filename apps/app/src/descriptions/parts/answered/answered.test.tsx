@@ -51,16 +51,16 @@ const linesIn = (container: HTMLElement): readonly string[] => [...container.que
 test("each question the person answered is a line of its title, what he answered and when, newest first, a hidden answer in the words the decision uses", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Answered("own")])', withAnswered(fixture(), THREE), WREN)
   expect(linesIn(view.container)).toEqual([
-    "The rate limiter's key?You answered: your own words, kept hiddenanswered 5m agoOpen",
-    "How many a minute?You answered: Ten, and twenty at nightanswered 20m agoOpen",
-    "One cap?You answered: Per plananswered 2h agoOpen",
+    "The rate limiter's key?You answered: your own words, kept hiddenanswered 5m agoShow the question",
+    "How many a minute?You answered: Ten, and twenty at nightanswered 20m agoShow the question",
+    "One cap?You answered: Per plananswered 2h agoShow the question",
   ])
 })
 
-test("a line opens in place to the question as it stood, each option with its consequence and his answer marked, and nothing in it can be answered", () => {
+test("Show the question opens a line in place to the question as it stood, each option with its consequence and his answer marked, nothing in it can be answered, and Hide folds it", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Answered("own")])', withAnswered(fixture(), THREE), WREN)
   const line = view.container.querySelector<HTMLElement>('[data-answered-line="One cap?"]')!
-  fireEvent.click(within(line).getByRole("button", { name: /Open/ }))
+  fireEvent.click(within(line).getByRole("button", { name: /^Show the question/ }))
   const options = [...line.querySelectorAll<HTMLElement>("[data-answered-option]")].map((one) => [one.textContent, one.dataset.answeredOption])
   expect([line.textContent?.includes("Why One cap?"), options]).toEqual([
     true,
@@ -69,8 +69,8 @@ test("a line opens in place to the question as it stood, each option with its co
       ["Your answerPer planOne limit covers every call a plan makes.", "picked"],
     ],
   ])
-  expect([line.textContent?.includes("You answered: Per plan"), within(line).queryAllByRole("radio"), within(line).queryAllByRole("checkbox"), within(line).queryAllByRole("textbox"), within(line).getAllByRole("button").map((one) => one.textContent)]).toEqual([false, [], [], [], ["Close"]])
-  fireEvent.click(within(line).getByRole("button", { name: /Close/ }))
+  expect([line.textContent?.includes("You answered: Per plan"), within(line).queryAllByRole("radio"), within(line).queryAllByRole("checkbox"), within(line).queryAllByRole("textbox"), within(line).getAllByRole("button").map((one) => [one.textContent, [...one.querySelectorAll("svg")].map((glyph) => glyph.dataset.glyph)])]).toEqual([false, [], [], [], [["Hide", ["chevron_u"]]]])
+  fireEvent.click(within(line).getByRole("button", { name: /^Hide/ }))
   expect([line.querySelector("[data-answered-option]"), seen.acts]).toEqual([null, []])
 })
 
@@ -78,7 +78,7 @@ test("opened, an answer in his own words shows them as his answer, and a hidden 
   const { view } = drawnLiveAt('root = Stack("stack", [Answered("own")])', withAnswered(fixture(), THREE), WREN)
   const opened = (title: string) => {
     const line = view.container.querySelector<HTMLElement>(`[data-answered-line="${title}"]`)!
-    fireEvent.click(within(line).getByRole("button", { name: /Open/ }))
+    fireEvent.click(within(line).getByRole("button", { name: /^Show the question/ }))
     return line.querySelector<HTMLElement>("[data-answered-reply]")?.textContent
   }
   expect([opened("How many a minute?"), opened("The rate limiter's key?")]).toEqual(["Your answerTen, and twenty at night", "Your answeryour own words, kept hidden"])
@@ -94,7 +94,13 @@ test("with own, a question a helper asked names who asked it, and one asked furt
   cleanup()
   const inside = drawnLiveAt('root = Stack("stack", [Answered("inside")])', data, MOSS)
   const asker = `${standInName(WREN)} asked`
-  expect([ownLines, helpedLines, linesIn(inside.view.container)]).toEqual([[], [`One cap?You answered: Per plan${asker} · answered 2h agoOpen`], [`One cap?You answered: Per plan${asker} · answered 2h agoOpen`]])
+  expect([ownLines, helpedLines, linesIn(inside.view.container)]).toEqual([[], [`One cap?You answered: Per plan${asker} · answered 2h agoShow the question`], [`One cap?You answered: Per plan${asker} · answered 2h agoShow the question`]])
+})
+
+test("a closed line's press reads Show the question with a chevron down, never a word an open ask or the sheet's Close uses", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Answered("own")])', withAnswered(fixture(), THREE), WREN)
+  const presses = [...view.container.querySelectorAll<HTMLElement>("[data-answered-line] button")].map((one) => [one.textContent, [...one.querySelectorAll("svg")].map((glyph) => glyph.dataset.glyph)])
+  expect(presses).toEqual(THREE.map(() => ["Show the question", ["chevron_d"]]))
 })
 
 test("a garden with nothing answered draws nothing", () => {
