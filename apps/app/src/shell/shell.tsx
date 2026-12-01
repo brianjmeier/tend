@@ -199,8 +199,8 @@ const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, float
       row.style.setProperty("--steps-drop", "0px")
     }
     const measure = (): void => {
-      const head = holder.querySelector<HTMLElement>(HEAD_ROWS)
-      const name = head?.querySelector<HTMLElement>(HEAD_NAMES) ?? null
+      const name = holder.querySelector<HTMLElement>(HEAD_NAMES)
+      const head = name?.closest<HTMLElement>(HEAD_ROWS) ?? name?.parentElement ?? null
       if (head !== marked.head) unmark()
       if (head === null || name === null) return
       const steps = scroll.box(arrows, holder)
