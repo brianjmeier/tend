@@ -12139,8 +12139,8 @@ describe("the update hold on the real daemon (from apps/daemon/src/transport/dae
     const own = tendyToken(daemon, 0)
     const hold = await holdOn(daemon, "/v1/update/hold-when-idle")
     await until(() => hold.line(), (line) => line.startsWith("ready"))
-    const byPerson = await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, "Moss", null, "local"))
-    const byTendy = await mcpCalled(daemon, own, "garden_start", oneStart(daemon.home, "Fern", null, "local"))
+    const byPerson = await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, NAMED.first, null, "local"))
+    const byTendy = await mcpCalled(daemon, own, "garden_start", oneStart(daemon.home, NAMED.second, null, "local"))
     hold.close()
     await daemon.stop()
     expect([byPerson, byTendy]).toEqual([refused("invalid", FENCED), refused("invalid", FENCED)])
@@ -12191,6 +12191,8 @@ const ONCE_TAKEN = "the key shelf already stands for another start: give this st
 
 const SHELF_BRIEF = "\"Check the second shelf.\" Count what stands on it."
 
+const NAMED = { first: "Moss", second: "Fern", third: "Bramble", fourth: "Thorn" } as const
+
 const oneStart = (parent: TendyId, name: string | null, once: string | null, machine: string | null): Json => ({ role: "builder", parent, name, brief: SHELF_BRIEF, machine, route: null, once })
 
 const mcpCalled = async (daemon: Pick<Daemon, "socket">, token: string, name: string, input: Json): Promise<Answer> => {
@@ -12215,33 +12217,37 @@ const gardenCode = async (): Promise<string> => {
 }
 
 describe("starting a Tendy is one procedure: the form calls it as the person, and a Tendy calls garden.start, the tool derived from it", () => {
+  test("no name these starts give is one Tend gives Home or a Tendy started with none, so a start is never refused for a name its daemon drew", () => {
+    expect(Object.values(NAMED).filter((name) => PLANT_NAMES.includes(name))).toEqual([])
+  })
+
   test("the form and a Tendy's garden.start take one input, and start the same Tendy but for its name", async () => {
     const daemon = await buildersAtHome()
     const own = tendyToken(daemon, 0)
-    const byPerson = startedBy(await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, "Moss", null, "local")))
-    const byTendy = startedBy(await mcpCalled(daemon, own, "garden_start", oneStart(daemon.home, "Fern", null, "local")))
+    const byPerson = startedBy(await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, NAMED.first, null, "local")))
+    const byTendy = startedBy(await mcpCalled(daemon, own, "garden_start", oneStart(daemon.home, NAMED.second, null, "local")))
     const lines = await linesOf(daemon)
     await daemon.stop()
-    expect([shapeOf(lines, byPerson), shapeOf(lines, byTendy)]).toEqual([["Moss", "builder", daemon.home, "local", null], ["Fern", "builder", daemon.home, "local", null]])
+    expect([shapeOf(lines, byPerson), shapeOf(lines, byTendy)]).toEqual([[NAMED.first, "builder", daemon.home, "local", null], [NAMED.second, "builder", daemon.home, "local", null]])
   })
 
   test("garden.start lists the form's input, and a Tendy that names no machine or route starts on its own machine", async () => {
     const daemon = await buildersAtHome()
     const own = tendyToken(daemon, 0)
     const tool = (await mcpListed(daemon, own)).find((one) => one.name === "garden_start")
-    const inside = startedBy(await mcpCalled(daemon, own, "garden_start", oneStart(daemon.builder, "Bramble", null, null)))
+    const inside = startedBy(await mcpCalled(daemon, own, "garden_start", oneStart(daemon.builder, NAMED.third, null, null)))
     const line = (await linesOf(daemon)).find((one) => one.id === inside)
     await daemon.stop()
     expect([Object.keys(tool?.inputSchema.properties ?? {}).sort(), [...(tool?.inputSchema.required ?? [])].sort()]).toEqual([["brief", "machine", "name", "once", "parent", "role", "route"], ["brief", "machine", "name", "once", "parent", "role", "route"]])
     expect(tool?.inputSchema.properties.name).toEqual({ anyOf: [{ type: "string" }, { type: "null" }] })
-    expect([line?.parent, line?.machine, line?.name]).toEqual([daemon.builder, "local", "Bramble"])
+    expect([line?.parent, line?.machine, line?.name]).toEqual([daemon.builder, "local", NAMED.third])
   })
 
   test("once by key holds for either caller: the same key and input answer the first Tendy, another brief under it is refused, and garden.startOnce is the same tool", async () => {
     const daemon = await buildersAtHome()
     const own = tendyToken(daemon, 0)
-    const keyed = oneStart(daemon.home, "Moss", "second shelf", "local")
-    const keyedByTendy = { ...(keyed as Record<string, Json>), name: "Fern" }
+    const keyed = oneStart(daemon.home, NAMED.first, "second shelf", "local")
+    const keyedByTendy = { ...(keyed as Record<string, Json>), name: NAMED.second }
     const first = startedBy(await rpcAnswer(daemon, "tendies.start", daemon.app, keyed))
     const again = startedBy(await rpcAnswer(daemon, "tendies.start", daemon.app, keyed))
     const otherBrief = await rpcAnswer(daemon, "tendies.start", daemon.app, { ...(keyed as Record<string, Json>), brief: "Sweep the floor." })
@@ -12256,9 +12262,9 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
     const daemon = await buildersAtHome()
     const own = tendyToken(daemon, 0)
     const asked = async (names: readonly [string, string], machine: string | null): Promise<readonly Answer[]> => [await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, names[0], "shelf", machine)), await mcpCalled(daemon, own, "garden_start", oneStart(daemon.home, names[1], "shelf", machine))]
-    const first = (await asked(["Moss", "Bramble"], null)).map(startedBy)
-    const named = (await asked(["Moss", "Bramble"], "local")).map(startedBy)
-    const renamed = await asked(["Fern", "Thorn"], null)
+    const first = (await asked([NAMED.first, NAMED.third], null)).map(startedBy)
+    const named = (await asked([NAMED.first, NAMED.third], "local")).map(startedBy)
+    const renamed = await asked([NAMED.second, NAMED.fourth], null)
     const started = (await linesOf(daemon)).filter((one) => one.parent === daemon.home).length
     await daemon.stop()
     expect([first.every((one) => one !== null), named]).toEqual([true, first])
@@ -12282,7 +12288,7 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
   test("every check that binds both callers refuses the form and a Tendy's garden.start in the same words, row by row", async () => {
     const daemon = await buildersAtHome()
     const own = tendyToken(daemon, 0)
-    const base = oneStart(daemon.home, "Moss", null, "local") as Record<string, Json>
+    const base = oneStart(daemon.home, NAMED.first, null, "local") as Record<string, Json>
     const rows: readonly (readonly [string, Json])[] = [
       ["a role Tend does not know", { ...base, role: "buildr" }],
       ["a helper's role", { ...base, role: "safety-reviewer" }],
@@ -12301,8 +12307,8 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
     const own = tendyToken(daemon, 0)
     const asked = async (input: Json, name: string): Promise<readonly Answer[]> => [await rpcAnswer(daemon, "tendies.start", daemon.app, input), await mcpCalled(daemon, own, "garden_start", { ...(input as Record<string, Json>), name })]
     const peer = startedBy(await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, null, null, "local")))!
-    const unbriefed = await asked({ ...(oneStart(daemon.home, null, null, "local") as Record<string, Json>), brief: "" }, "Fern")
-    const notItsOwn = await asked(oneStart(peer, null, null, "local"), "Thorn")
+    const unbriefed = await asked({ ...(oneStart(daemon.home, null, null, "local") as Record<string, Json>), brief: "" }, NAMED.second)
+    const notItsOwn = await asked(oneStart(peer, null, null, "local"), NAMED.fourth)
     await daemon.stop()
     expect([unbriefed.map((one) => one.kind), notItsOwn.map((one) => one.kind)]).toEqual([["done", "refused"], ["done", "refused"]])
   })
@@ -12312,11 +12318,11 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
     const home = await homeOf(pair.home)
     const starter = await startOn(pair.home, home, "local", "yolo")
     const own = pair.home.program.launches()[0]!.mcp.env[TOKEN_VARIABLE]!
-    const there = startedBy(await mcpCalled(pair.home, own, "garden_start", oneStart(starter, "Bramble", null, "devbox")))
+    const there = startedBy(await mcpCalled(pair.home, own, "garden_start", oneStart(starter, NAMED.third, null, "devbox")))
     const listed = there === null ? [] : await listedOn(pair.home, there)
-    const unlinked = await mcpCalled(pair.home, own, "garden_start", oneStart(starter, "Thorn", null, "devbx"))
+    const unlinked = await mcpCalled(pair.home, own, "garden_start", oneStart(starter, NAMED.fourth, null, "devbx"))
     await pair.stop()
-    expect(shapeOf(listed, there)).toEqual(["Bramble", "builder", starter, "devbox", null])
+    expect(shapeOf(listed, there)).toEqual([NAMED.third, "builder", starter, "devbox", null])
     expect(unlinked.kind === "refused" ? unlinked.refusal.kind : null).toEqual({ kind: "unknown", closest: ["devbox", "local"] })
   })
 
@@ -12325,9 +12331,9 @@ describe("starting a Tendy is one procedure: the form calls it as the person, an
     const home = await homeOf(pair.home)
     const starter = await startOn(pair.home, home, "local", "yolo")
     const own = pair.home.program.launches()[0]!.mcp.env[TOKEN_VARIABLE]!
-    const there = startedBy(await mcpCalled(pair.home, own, "garden_start", oneStart(starter, "Bramble", "shelf", "devbox")))
-    const again = startedBy(await mcpCalled(pair.home, own, "garden_start", oneStart(starter, "Bramble", "shelf", "devbox")))
-    const here = await mcpCalled(pair.home, own, "garden_start", oneStart(starter, "Bramble", "shelf", null))
+    const there = startedBy(await mcpCalled(pair.home, own, "garden_start", oneStart(starter, NAMED.third, "shelf", "devbox")))
+    const again = startedBy(await mcpCalled(pair.home, own, "garden_start", oneStart(starter, NAMED.third, "shelf", "devbox")))
+    const here = await mcpCalled(pair.home, own, "garden_start", oneStart(starter, NAMED.third, "shelf", null))
     const under = (await linesOf(pair.home)).filter((one) => one.parent === starter).length
     await pair.stop()
     expect([there !== null, again === there, here, under]).toEqual([true, true, refused("invalid", ONCE_TAKEN), 1])
@@ -12418,8 +12424,8 @@ describe("a toolkit's own code starts a Tendy through the one start", () => {
     const daemon = await buildersOn(await scratch(), NONE, code)
     const own = tendyToken(daemon, 0)
     const byCode = async (input: Json): Promise<Answer> => await rpcAnswer(daemon, "tools.call", own, { call: "own.start", input: { asked: JSON.stringify(input) } })
-    const byPage = startedBy(await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, "Moss", null, "local")))
-    const fromCode = startedBy(await byCode(oneStart(daemon.home, "Fern", null, "local")))
+    const byPage = startedBy(await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, NAMED.first, null, "local")))
+    const fromCode = startedBy(await byCode(oneStart(daemon.home, NAMED.second, null, "local")))
     const base = oneStart(daemon.home, null, null, "local") as Record<string, Json>
     const rows: readonly (readonly [string, Json])[] = [
       ["a role Tend does not know", { ...base, role: "buildr" }],
@@ -12432,7 +12438,7 @@ describe("a toolkit's own code starts a Tendy through the one start", () => {
     for (const [row, input] of rows) answered.push([row, await rpcAnswer(daemon, "tendies.start", daemon.app, input), await byCode(input)] as const)
     const lines = await linesOf(daemon)
     await daemon.stop()
-    expect([shapeOf(lines, byPage), shapeOf(lines, fromCode)]).toEqual([["Moss", "builder", daemon.home, "local", null], ["Fern", "builder", daemon.home, "local", null]])
+    expect([shapeOf(lines, byPage), shapeOf(lines, fromCode)]).toEqual([[NAMED.first, "builder", daemon.home, "local", null], [NAMED.second, "builder", daemon.home, "local", null]])
     expect(answered.filter(([, byPerson, fromOwn]) => byPerson.kind !== "refused" || JSON.stringify(byPerson) !== JSON.stringify(fromOwn)).map(([row]) => row)).toEqual([])
   })
 })
