@@ -1711,6 +1711,28 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
     expect(wideGroups()).toEqual([["Commands", wide]])
   })
 
+  test("the fold never hides a rule that allows the most: every bare * shows first, then one rule of each kind, then the file's order", async () => {
+    await opened()
+    const wide = Array.from({ length: 20 }, (_, n) => `tool${n} *`)
+    await picked("wide.json", JSON.stringify({ bash: { allow: wide }, tend: { mcp: { allow: ["mcp__shelf__*"] }, web: { allow: ["*"] }, other: { allow: ["pr-tools *"] }, tend: { allow: ["board.*"] } } }))
+    await waitFor(() => expect(wideShown().length).toBe(12))
+    expect(wideGroups()).toEqual([
+      ["Commands", wide.slice(0, 8)],
+      ["Tools of connected servers", ["mcp__shelf__*"]],
+      ["Web requests", ["*"]],
+      ["A program's own tools", ["pr-tools *"]],
+      ["Tend's tools", ["board.*"]],
+    ])
+  })
+
+  test("more bare * rules than the fold holds are all shown before it", async () => {
+    await opened()
+    const kinds = ["edit", "read", "web", "mcp", "other", "tend"] as const
+    const bare = Object.fromEntries(kinds.map((kind) => [kind, { allow: ["*", "*"] }]))
+    await picked("bare.json", JSON.stringify({ bash: { allow: ["*", ...Array.from({ length: 5 }, (_, n) => `tool${n} *`)] }, tend: bare }))
+    await waitFor(() => expect(wideShown().filter((one) => one === "*").length).toBe(13))
+  })
+
   test("a rule of every kind that allows every call of what it names is listed under a line naming its kind, and a narrower rule is not", async () => {
     await opened()
     const every = {
