@@ -96,6 +96,8 @@ export const roundsTrouble = (name: string, now: number): Trouble => ({
 
 export const FLOW_NAME = "Who builds what"
 
+export const FLOW_PROPOSED = `${FLOW_NAME}: each Builder, its Reviewer and where it stands`
+
 export const NOTHING_STARTED = "No Builder yet: agree a plan with this garden's Tendy, and one Builder starts for each ticket."
 
 export const FLOW_SAYS = "The Builders you started with review-loop.start and their Reviewers, as the person sees them on your board: each one's id and where its work stands, and who started or reviews whom. The person reads the same graph, so do not tell them what it shows."

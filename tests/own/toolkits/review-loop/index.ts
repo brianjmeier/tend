@@ -1,6 +1,6 @@
 import { actsFor, decodeWith, defineToolkit, own, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId, type RosterEntry, words as oneOf, ComponentId, type Region } from "tend"
 
-import { FLOW_NAME, FLOW_SAYS, NOTHING_STARTED, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
+import { FLOW_NAME, FLOW_PROPOSED, FLOW_SAYS, NOTHING_STARTED, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
 export { FLOW_NAME, NOTHING_STARTED, PLAN_TO_BUILDERS } from "./words"
 
@@ -71,11 +71,14 @@ const FLOW = "review-loop.flow"
 
 const showsFlow = (regions: readonly Region[]): boolean => regions.some((region) => region.component === FLOW || ("source" in region && region.source.name === FLOW))
 
+const proposedKey = (head: TendyId): string => `flow/${head}`
+
 const placeFlow = async (tend: Tend, head: TendyId): Promise<void> => {
   const board = tend.board(head)
-  if (board.kind !== "board" || showsFlow(board.regions)) return
+  if (board.kind !== "board" || showsFlow(board.regions) || (await tend.store.get(proposedKey(head))) !== null) return
   const below = Math.max(1, ...board.regions.map((region) => region.area.row + region.area.rows))
-  await tend.propose({ kind: "add", region: { id: "flow", title: null, area: { column: 1, row: below, columns: 12, rows: 1 }, component: ComponentId.spelled(FLOW) } })
+  const proposed = await tend.propose({ kind: "add", region: { id: "flow", title: FLOW_PROPOSED, area: { column: 1, row: below, columns: 12, rows: 1 }, component: ComponentId.spelled(FLOW) } })
+  if (proposed.kind === "done") await tend.store.put(proposedKey(head), "proposed")
 }
 
 const whoOf = (tend: Tend): TendyId | null => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null)
