@@ -179,6 +179,8 @@ const said = (delivery: Delivery): TurnRow =>
 
 const isPick = (row: TurnRow, how: PickedHow): boolean => row.kind === "person" && row.how.kind === "answered" && row.how.ask === how.ask && row.how.question === how.question
 
+const isMarkAfter = (one: Row, at: At): boolean => (one.row.kind === "wentBack" || one.row.kind === "startedOver") && Date.parse(one.at) > Date.parse(at)
+
 const returnedOf = (delivery: Delivery): Returned => ({ words: delivery.words, files: delivery.files })
 
 export const limitsRefusal = (files: readonly KeptFile[], limits: TurnLimits): string | null => {
@@ -1269,7 +1271,7 @@ export const conversations = (
     said: (tendy) => spoken.get(tendy) ?? "",
     note: (tendy, words) => written(tendy, async (kept) => kept.append([{ kind: "note", words, detail: null }])),
     picked: (tendy, option, how, at) =>
-      written(tendy, async (kept) => ((await kept.every()).some(({ row }) => isPick(row, how)) ? [] : kept.appendAt(at, [{ kind: "person", words: option, id: null, files: [], how }]))),
+      written(tendy, async (kept) => ((await kept.every()).some((one) => isPick(one.row, how) || isMarkAfter(one, at)) ? [] : kept.appendAt(at, [{ kind: "person", words: option, id: null, files: [], how }]))),
     startedOver: (tendy) => {
       const owner = ownerOf(tendy)
       owner.facts = []
