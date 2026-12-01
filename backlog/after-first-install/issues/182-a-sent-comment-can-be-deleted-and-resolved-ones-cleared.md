@@ -41,3 +41,5 @@ Spec: [After the first install](../spec.md)
   - Their answers in `apps/app/src/answers.ts`.
 
 Test first, per verb. Estimated at about 200 lines with tests: over the 150 the 181 lane allowed.
+
+**Known flaw, kept from the old app:** on a narrow screen a pin stands where it was pressed, on the page's words (pin 1 over "Invoice" at 390 px), as the old app's `pinPlace` did at every width.
