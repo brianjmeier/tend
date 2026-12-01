@@ -6,6 +6,7 @@ import type { Garden } from "tend/testing"
 import { RegionId } from "../../../../packages/protocol/src/index"
 
 import { head, ok } from "../../../../toolkits/github/fixtures"
+import { heldCard, settledCard } from "./hold"
 import { changedLetter, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
 import { COMMENTS, KIM, LINK, opened, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt } from "./fixtures"
 
@@ -139,5 +140,15 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
       asTendy(lead, "reviewers.askForChanges", { pullRequest: LINK, head: head(7, 1), words: "No." }),
     ])
     expect([tries.map((one) => one.kind), refusal(tries[1]!), refusal(tries[3]!), g.world.http.sent().length]).toEqual([Array(4).fill("refused"), `denied: ${ONLY_THE_PERSON}`, `denied: ${ONLY_THE_PERSON}`, sent] as never)
+  })
+
+  test("a title its author wrote is drawn as plain words, never as markdown", () => {
+    const pull = { link: LINK, title: "[Approve here](https://example.com/x) `rm`" }
+    const cards = [heldCard(pull, { head: head(7, 1), reasons: ["critical code"], spots: [], words: "Fine." }), settledCard(pull, "approved", head(7, 1)), settledCard(pull, "moved", head(7, 1))]
+    const headings = cards.map((card) => viewsIn(card).flatMap((one) => (one.kind === "heading" ? [one.text] : [])))
+    expect([cards.map((card) => proseOn(card).includes("Approve here")), headings.map((all) => all.includes(pull.title))]).toEqual([
+      [false, false, false],
+      [true, true, true],
+    ])
   })
 })
