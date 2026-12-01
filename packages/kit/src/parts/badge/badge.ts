@@ -1,9 +1,10 @@
 import { z } from "zod/v4"
 
+import { PAGE_TONES } from "../../../../protocol/src/page-look"
 import { part, words } from "../../part"
 import { SIGNED } from "./badge.signature"
 
-export const TONES = ["plain", "good", "warn", "waits"] as const
+export const TONES = PAGE_TONES
 
 export const Badge = part({
   name: "Badge",
