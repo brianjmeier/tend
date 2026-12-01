@@ -427,12 +427,12 @@ describe("a message steered into Claude Code's running turn", () => {
     await said(bench, { type: "system", subtype: "init", session_id: "conversation-1" })
     await said(bench, replayed("late words"))
     await said(bench, { type: "result", subtype: "error_during_execution", is_error: true, usage: { input_tokens: 0, output_tokens: 0 } })
-    expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"])
+    expect(await kindsUntil(bench, "steered-in")).toEqual(["turn-ended", "steered-in"])
     expect(await bench.running.deliver(prompt("next"))).toEqual({ kind: "taken" })
     await nextWritten(bench)
     await said(bench, replayed("next"))
     await said(bench, RESULT)
-    expect(await kindsUntil(bench, "turn-ended")).toEqual(["steered-in", "turn-started", "turn-ended"])
+    expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-started", "turn-ended"])
   })
 
   test("a steer Claude Code read just as the stop was asked is said read, though the run was stopped", async () => {

@@ -21,6 +21,8 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
   let unread = 0
   let between = false
   let stopping = false
+  let folding = false
+  let stopAnswered = false
   let known = false
   let requests = 0
 
@@ -64,13 +66,19 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
 
   const started = (line: string): readonly ProgramEvent[] => {
     between = false
-    if (open) return readIn(messagesReplayed(line))
+    if (!open && stopping) folding = true
+    if (open || stopping) return readIn(messagesReplayed(line))
     open = true
     return [{ kind: "turn-started" }, ...readIn(messagesReplayed(line) - 1)]
   }
 
   const ended = (): readonly ProgramEvent[] => {
-    if (stopping) {
+    if (folding) {
+      folding = false
+      stopping = false
+      return []
+    }
+    if (stopping && stopAnswered) {
       stopping = false
       unread = 0
     }
@@ -89,6 +97,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
     const answer = stopAnswer(line)
     if (answer === null || !stops.has(answer.request)) return
     settle(answer.request, answer.interrupt)
+    stopAnswered = answer.interrupt.kind === "accepted"
     if (between && answer.interrupt.kind === "accepted") for (const event of runEnded()) push(event)
   }
 
@@ -146,6 +155,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
       if (framed.kind === "refused") return framed
       busy = true
       stopping = false
+      unread = 0
       if (await send(framed.frame)) return { kind: "taken" }
       busy = false
       return { kind: "gone" }
@@ -155,6 +165,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
       if (gone || !busy) return Promise.resolve({ kind: "nothing-running" })
       takenBack("stopped")
       stopping = true
+      stopAnswered = false
       requests += 1
       const request = `${STOP_PREFIX}${requests}`
       const answered = new Promise<Interrupt>((resolve) => { stops.set(request, resolve) })
