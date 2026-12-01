@@ -1,4 +1,4 @@
-import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, commentAboutWords, onWords, refused, unreadIn, type Answer, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type ThreadId, type View } from "tend"
+import { statements, ambiguousTendy, own, BOARD_COMPONENTS, ComponentId, COMPONENTS, CORE_SOURCES, GRID_COLUMNS, GRID_ROWS, decodeView, decodeWith, DRAWN_KINDS, defineToolkit, findTendy, list, PAGE_TOLD, press, PRESS_LABEL_CHARS, VIEW_DEPTH, viewTooDeep, done, getTendy, commentAboutWords, onWords, refused, unreadIn, type Answer, type Tend, type ComponentName, type Hand, type Json, type PageBody, type Press, type Region, type Roster, type ThreadId, type View } from "tend"
 
 export const HOME_TEMPLATE = statements('root = Stack("stack", [head, asks, waiting, gardens, databases, safety, regions])', "head = Head([strips])", "strips = Strips()", 'asks = Asks("own")', 'waiting = Proposals("asks")', 'gardens = Plots("Growing here", "cards")', 'databases = Listed("databases")', 'safety = Listed("safety")', "regions = Regions()")
 
@@ -26,6 +26,49 @@ const SHOWS = `A component shows the source of its own name, as canvas shows gar
 
 const NEEDS = Object.keys(CORE_SOURCES).flatMap((source) => CORE_SOURCES[source]!.params.map((param) => `${source} needs ${param}=<a name of yours>`)).join("; ")
 
+const NOTE_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
+
+const statementOf = (name: string): string => name.replace(/-([a-z0-9])/g, (_, next: string) => next.toUpperCase())
+
+const STATEMENT = /^([A-Za-z_][A-Za-z0-9_]*) = ([A-Za-z]+)\(/
+
+const NOTE_BEFORE = ["Tendies", "Plots", "Page"]
+
+const headOf = (line: string): { readonly name: string; readonly part: string } | null => {
+  const found = STATEMENT.exec(line)
+  return found === null ? null : { name: found[1]!, part: found[2]! }
+}
+
+const listedIn = (line: string, name: string): boolean => new RegExp(`[[,]\\s*${name}\\s*[,\\]]`).test(line)
+
+const holderWith = (lines: readonly string[], name: string): string | null => {
+  const anchor = lines.map(headOf).find((head) => head !== null && NOTE_BEFORE.includes(head.part))
+  if (anchor === undefined || anchor === null) {
+    const root = lines.find((line) => line.startsWith("root = ") && line.endsWith("])"))
+    return root === undefined || listedIn(root, name) ? (root ?? null) : `${root.slice(0, -2)}, ${name}])`
+  }
+  const holder = lines.find((line) => listedIn(line, anchor.name))
+  if (holder === undefined) return null
+  return listedIn(holder, name) ? holder : holder.replace(new RegExp(`([[,]\\s*)${anchor.name}(\\s*[,\\]])`), `$1${name}, ${anchor.name}$2`)
+}
+
+const noteRefusal = (lines: readonly string[], name: string): Answer | null => {
+  if (!NOTE_NAME.test(name)) return refused("invalid", `the name ${JSON.stringify(name)} is not a note's name: name a note with small letters and digits, its words joined by -, as plan or project-order`)
+  const taken = lines.map(headOf).find((head) => head !== null && head.name === statementOf(name))
+  return taken === undefined || taken === null || taken.part === "Card" ? null : refused("invalid", `the name ${JSON.stringify(name)} already names a part of your board that is not a note: name the note with another word`)
+}
+
+const noted = async (tend: Tend, name: string, title: string, markdown: string): Promise<Answer> => {
+  const read = tend.description()
+  const text = read.kind === "done" && typeof read.done.description === "string" ? read.done.description : ""
+  const lines = text.split("\n")
+  const wrong = noteRefusal(lines, name)
+  if (wrong !== null) return wrong
+  const holder = holderWith(lines, statementOf(name))
+  if (holder === null) return refused("invalid", "your board has no place a note can stand: write it into your garden's description with board.describe")
+  return tend.describe([`${statementOf(name)} = Card([Title(${JSON.stringify(title)}), Markdown(${JSON.stringify(markdown)})])`, holder].join("\n"))
+}
+
 const PAGED_IN = "region is a region of your board whose source is garden.canvas or garden.drawing"
 
 type Params = { readonly kind: "params"; readonly params: Readonly<Record<string, string>> } | { readonly kind: "twice"; readonly name: string }
@@ -49,7 +92,7 @@ const oneBody = (): Answer => refused("invalid", "a page is written as html or a
 
 export const DRAWN_BY_A_TENDY = "board.draw draws on the board of the Tendy that calls it, so only a Tendy calls it; a toolkit's own code draws with tend.draw: nothing was drawn"
 
-const LASTING = "A proposal is for a change that should last beyond this piece of work, such as a new way to show a review; a list, a table or a note for the work at hand is written with board.describe instead."
+const LASTING = "A proposal is for a change that should last beyond this piece of work, such as a new way to show a review; a list, a table or a note for the work at hand is shown with board.note instead."
 const RULE = "What you draw is this garden's. Before making a new one, look for a kept component or a tool that draws it; keeping one is the person's to ask for."
 
 type Read = { readonly kind: "view"; readonly view: View } | { readonly kind: "refused"; readonly answer: Answer }
@@ -137,10 +180,16 @@ export default defineToolkit({
       },
     },
     describe: {
-      says: "Writes your garden's description, in OpenUI Lang: one statement per line, written name = Part(...), with root = ... the entry, from the parts of Tend's kit, and a press written Press(\"word\", \"glyph\", @Do(\"what\")). Statements are merged by name into what your garden shows now, its role's template until you write your own: a name sent again replaces its statement, a new one is added, name = null takes one out, and a statement root no longer reaches is dropped and named in the answer; so sending everything rewrites the garden, and sending two lines changes two. A description with any problem is refused whole, each problem named by its statement, and your garden keeps what it said. When the person presses a press, you are told which. Your garden is yours to write; no lock is asked for. It is the way to show a list, a table or a note for the work at hand: write it as a Card of a Title and Markdown under a name of your own, and send with it the statement that holds it, as board.description answers it, with your name where it should stand, such as before work; nothing waits on the person.",
+      says: "Writes your garden's description, in OpenUI Lang: one statement per line, written name = Part(...), with root = ... the entry, from the parts of Tend's kit, and a press written Press(\"word\", \"glyph\", @Do(\"what\")). Statements are merged by name into what your garden shows now, its role's template until you write your own: a name sent again replaces its statement, a new one is added, name = null takes one out, and a statement root no longer reaches is dropped and named in the answer; so sending everything rewrites the garden, and sending two lines changes two. A description with any problem is refused whole, each problem named by its statement, and your garden keeps what it said. When the person presses a press, you are told which. Your garden is yours to write; no lock is asked for.",
       input: { statements: "string" },
       onlyReads: false,
       call: async (tend, input) => tend.describe(input.statements),
+    },
+    note: {
+      says: "Shows a list, a table or a note for the work at hand on your own board, as a card of a title and markdown (headings, ordered lists, tables and links), above the Tendies working here, the gardens growing here or your page, and nothing waits on the person: it is the way to show what organizes the work. The name is yours, in small letters with its words joined by -, as project-order; the same name again rewrites that card where it stands, and board.describe with its name written as one word, as projectOrder = null, takes it off. A change that should last beyond this piece of work, such as a new way to show every review from now on, is a proposal, made with board.add or board.show.",
+      input: { name: "string", title: "string", markdown: "string" },
+      onlyReads: false,
+      call: async (tend, input) => noted(tend, input.name, input.title, input.markdown),
     },
     description: {
       says: "Answers the description your garden shows now, with the kit version it was written against: yours once you write one, until then the template your role's board ships, or that it shows none.",

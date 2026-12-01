@@ -129,7 +129,7 @@ export const regionRefusal = (name: string, board: GardenBoard, tendy: TendyId, 
   const open = fillable(board, tendy)
   if (open.includes(region)) return null
   if (proposedFillable(board, region)) return `"${region}" is a change to ${name}'s board that waits on the person, so it cannot be filled yet: it can once the person presses Keep on it, or "Lock layout" on the board`
-  if (open.length === 0) return `${name}'s board has no region for ${name} to fill, so "${region}" cannot be filled: a list, a table or a note for the work at hand is written with board.describe, as a Card of a Title and Markdown; a place for pages that should last beyond this piece of work is proposed with board.add (component canvas, source garden.canvas)`
+  if (open.length === 0) return `${name}'s board has no region for ${name} to fill, so "${region}" cannot be filled: a list, a table or a note for the work at hand is shown with board.note; a place for pages that should last beyond this piece of work is proposed with board.add (component canvas, source garden.canvas)`
   return `${name}'s board has no region "${region}" left to ${name} to fill: ${name} can fill ${open.join(", ")}`
 }
 
