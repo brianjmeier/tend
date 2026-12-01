@@ -13,7 +13,6 @@ import { installUnder } from "../../packages/world/src/install"
 
 const ALIAS = "devbox-host"
 const LOOK_MS = 50
-const QUIET_MS = 15_000
 
 type Seen = { readonly pid: number; readonly pgid: number; readonly command: string }
 
@@ -145,6 +144,8 @@ afterAll(async () => {
 describe("the tracer: Home links a second daemon on this Mac, starts it and keeps it started", () => {
   let first = 0
 
+  const press = (verb: string): Promise<Answer> => running().send("machines.press", { machine: "devbox", verb }) as Promise<Answer>
+
   test("Home told by --far links devbox when machines.linked names it: devbox reads connected, a daemon runs under the far folder as devbox, and no process shows a credential on its command line", async () => {
     expect((await writeLinked({ devbox: ALIAS })).kind).toBe("done")
     expect(await heard("devbox connected", linkOf, (kind) => kind === "connected")).toBe("connected")
@@ -209,11 +210,12 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     await heard("the far Builder listed", listed, (seen) => seen.some((one) => one.id === farTendy))
   }, 60_000)
 
-  test("the far daemon killed reads down: words to its Builder wait for the link to devbox and Home still lists it; then devbox is connected again, with a new daemon running there", async () => {
+  test("the far daemon killed reads down: words to its Builder wait for the link to devbox and Home still lists it; then Restart connects devbox again, with a new daemon running there", async () => {
     process.kill(first, "SIGKILL")
     expect(await heard("devbox down", linkOf, (kind) => kind === "down")).toBe("down")
     const said = (await running().send("tendies.say", { tendy: farTendy, words: "are you there?", id: "say-212", goes: "now", files: [] })) as { readonly waits: { readonly machine: string } }
     expect([said.waits.machine, (await listed()).map((one) => String(one.id))]).toEqual(["devbox", [tendy, farTendy]])
+    expect(await press("restart")).toEqual(done("started", "devbox"))
     expect(await heard("devbox connected", linkOf, (kind) => kind === "connected")).toBe("connected")
     const daemons = farDaemons()
     expect([daemons.length, daemons[0]?.pid === first, alive(first)]).toEqual([1, false, false])
@@ -231,7 +233,6 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
   }, 60_000)
 
   test("machines.press Reconnect answers done; Reload and Sync are refused in their words", async () => {
-    const press = (verb: string) => running().send("machines.press", { machine: "devbox", verb }) as Promise<Answer>
     const [reconnect, reload, sync] = [await press("reconnect"), await press("reload"), await press("sync")]
     expect([reconnect.kind, whyOf(reload), whyOf(sync)]).toEqual([
       "done",
@@ -239,8 +240,6 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
       "devbox cannot be synced: this Tend stages no builds on other machines yet",
     ])
   })
-
-  const press = (verb: string): Promise<Answer> => running().send("machines.press", { machine: "devbox", verb }) as Promise<Answer>
 
   const lockFree = async (): Promise<boolean> => {
     const taken = await realWorld().files.lock(`${farUnder()}/state/writer.lock`, "the tracer's look")
@@ -251,21 +250,19 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
 
   const startOf = async (): Promise<MachineLink["start"] | null> => (await links()).find((one) => one.machine === "devbox")?.start ?? null
 
-  test("Stop through Home ends devbox's daemon through the helper there: its folder's lock is free, and Home does not start it again when the wait that used to restart it passes", async () => {
+  test("Stop through Home ends devbox's daemon through the helper there: its folder's lock is free, no daemon runs there, and its row reads down and steady", async () => {
     expect(((await running().send("settings.write", { tendy, id: "automations", path: [], value: "on" })) as Answer).kind).toBe("done")
     expect(((await running().send("tendies.say", { tendy: farTendy, words: "wait until stopped", id: "say-stop-1", goes: "now", files: [] })) as Answer).kind).toBe("done")
     expect((await heard("the far Builder at work", async () => (await running().send("tendies.state", { tendy: farTendy })) as WorkState, (state) => state.kind === "working")).kind).toBe("working")
     expect(await press("stop")).toEqual(done("stopped", "devbox"))
     expect([alive(first), await lockFree(), await heard("devbox no longer connected", linkOf, (kind) => kind !== "connected")]).toEqual([false, true, "down"])
-    await Bun.sleep(QUIET_MS)
     expect([farDaemons(), await linkOf(), await startOf()]).toEqual([[], "down", { kind: "steady" }])
   }, 60_000)
 
-  test("Home restarted while devbox is stopped keeps it stopped: nothing is started there, and a second Stop answers that nothing runs", async () => {
+  test("Home restarted while devbox is stopped keeps it stopped: nothing is being started there, and a second Stop answers that nothing runs", async () => {
     await stopHome()
     home = await startHome()
-    await Bun.sleep(QUIET_MS)
-    expect([farDaemons(), await linkOf(), await press("stop")]).toEqual([[], "down", done("nothingRunning", "devbox")])
+    expect([farDaemons(), await linkOf(), await startOf(), await press("stop")]).toEqual([[], "down", { kind: "steady" }, done("nothingRunning", "devbox")])
   }, 60_000)
 
   test("Start through Home starts devbox again, and the Builder whose turn the stop cut is revived as a restart revives it", async () => {
@@ -282,13 +279,12 @@ describe("the tracer: Home links a second daemon on this Mac, starts it and keep
     expect(whyOf(await press("forceStop"))).toBe("Force stop ends a daemon that would not stop when asked, and devbox's was not refused a stop: press Stop first")
   })
 
-  test("devbox taken out of the setting reads none, its daemon keeps running, and once that daemon is gone nothing is started there again", async () => {
+  test("devbox taken out of the setting reads none, its daemon keeps running, and once that daemon is gone none runs there", async () => {
     expect((await writeLinked({})).kind).toBe("done")
     expect(await links()).toEqual([])
     expect(alive(first)).toBe(true)
     process.kill(first, "SIGKILL")
     await until(() => alive(first), (up) => !up, 5_000)
-    await Bun.sleep(QUIET_MS)
     expect(farDaemons()).toEqual([])
   }, 30_000)
 
