@@ -271,6 +271,7 @@ export type ProgramEvent =
   | { readonly kind: "launched"; readonly launched: Launched }
   | { readonly kind: "resumable"; readonly token: ResumeToken }
   | { readonly kind: "turn-started" }
+  | { readonly kind: "steered-in" }
   | { readonly kind: "item-opened"; readonly item: ItemRef; readonly what: ItemKind }
   | { readonly kind: "text-delta"; readonly item: ItemRef; readonly text: string }
   | { readonly kind: "tool-input"; readonly item: ItemRef; readonly input: Json }

@@ -7,7 +7,7 @@ import { ModelId, SkillName } from "../../../protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type PipedProgram } from "../../../world/src/fake"
 import { realWorld } from "../../../world/src/real"
 import { programContract } from "../contract"
-import { askedId, CredentialName, prompt, tendGuidance, type Asked, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
+import { askedId, CredentialName, prompt, tendGuidance, type Asked, type Delivery, type LaunchPlan, type ProgramEvent, type Route, type Running } from "../index"
 import { DISMISSED } from "./asks"
 import { CLAUDE_CODE, claudeCode } from "./index"
 import { lineBytes, lines } from "../lines"
@@ -151,13 +151,20 @@ describe("Claude Code launched through the world", () => {
     expect(w.processes.ran()).toEqual([])
   })
 
-  test("writes a prompt as one line, refuses a second while the turn runs and every mode it does not take", async () => {
+  test("writes a prompt as one line, refuses a second while the turn runs, writes a steer into the turn as a line of its own, and takes no queue or follow-up", async () => {
     const bench = await launched()
     expect((await nextEvent(bench)).kind).toBe("launched")
+    expect(await bench.running.deliver(steer("before any turn"))).toEqual({ kind: "busy" })
     expect(await bench.running.deliver(prompt("put jam on the shelf"))).toEqual({ kind: "taken" })
     expect(await nextWritten(bench)).toEqual({ type: "user", message: { role: "user", content: [{ type: "text", text: "put jam on the shelf" }] } })
     expect(await bench.running.deliver(prompt("again"))).toEqual({ kind: "busy" })
-    expect(await bench.running.deliver({ text: "now", mode: "steer", attachments: [] })).toEqual({ kind: "unsupported", mode: "steer" })
+    expect(await bench.running.deliver(steer("and the pears"))).toEqual({ kind: "taken" })
+    expect(await nextWritten(bench)).toEqual({ type: "user", message: { role: "user", content: [{ type: "text", text: "and the pears" }] } })
+    for (const mode of ["queue", "followUp"] as const) expect(await bench.running.deliver({ text: "later", mode, attachments: [] })).toEqual({ kind: "unsupported", mode })
+  })
+
+  test("says it steers", () => {
+    expect(claudeCode(fakeWorld(FAKE_START).world, { name: CLAUDE_CODE, executable: EXECUTABLE, homes: "/homes" }).can().steer).toBe(true)
   })
 
   test("once Claude Code has said its turn ended, before anyone has taken that, a prompt is taken and a stop finds nothing running", async () => {
@@ -176,7 +183,7 @@ describe("Claude Code launched through the world", () => {
     await bench.running.deliver(prompt("count to forty"))
     await nextWritten(bench)
     const stopping = bench.running.stop()
-    expect(await nextWritten(bench)).toEqual({ type: "control_request", request_id: "tend-stop-1", request: { subtype: "interrupt" } })
+    expect(await nextWritten(bench)).toEqual({ type: "control_request", request_id: "tend-stop-1", request: { subtype: "interrupt", cancel_queued: true } })
     await said(bench, { type: "control_response", response: { subtype: "success", request_id: "tend-stop-1", response: {} } })
     expect(await stopping).toEqual({ kind: "accepted" })
   })
@@ -318,6 +325,96 @@ const untilKind = async (bench: Bench, kind: ProgramEvent["kind"]): Promise<Prog
   while (got.kind !== kind) got = await nextEvent(bench)
   return got
 }
+
+const steer = (text: string): Delivery => ({ text, mode: "steer", attachments: [] })
+
+const replayed = (...texts: readonly string[]): object => ({ type: "user", message: { role: "user", content: texts.map((text) => ({ type: "text", text })) }, session_id: "conversation-1", isReplay: true })
+
+const RESULT = { type: "result", subtype: "success", usage: { input_tokens: 1, output_tokens: 2 } }
+
+const SKIPPED: readonly ProgramEvent["kind"][] = ["resumable", "usage", "facts", "commands"]
+
+const kindsUntil = async (bench: Bench, kind: ProgramEvent["kind"]): Promise<readonly string[]> => {
+  const kinds: string[] = []
+  let got = await nextEvent(bench)
+  while (got.kind !== kind) {
+    if (!SKIPPED.includes(got.kind)) kinds.push(got.kind)
+    got = await nextEvent(bench)
+  }
+  return [...kinds, kind]
+}
+
+const steering = async (): Promise<Bench & { readonly end: (code: number) => void }> => {
+  const bench = await launched()
+  expect((await nextEvent(bench)).kind).toBe("launched")
+  await bench.running.deliver(prompt("run `sleep 6` three times"))
+  await nextWritten(bench)
+  await said(bench, replayed("run `sleep 6` three times"))
+  expect(await kindsUntil(bench, "turn-started")).toEqual(["turn-started"])
+  return bench
+}
+
+describe("a message steered into Claude Code's running turn", () => {
+  test("is read at its next step inside the turn, said read there, and the turn ends once at its result", async () => {
+    const bench = await steering()
+    expect(await bench.running.deliver(steer("stop after this one"))).toEqual({ kind: "taken" })
+    await nextWritten(bench)
+    await said(bench, replayed("stop after this one"))
+    await said(bench, RESULT)
+    expect(await kindsUntil(bench, "turn-ended")).toEqual(["steered-in", "turn-ended"])
+    expect(await bench.running.deliver(prompt("next"))).toEqual({ kind: "taken" })
+  })
+
+  test("still unread at the result, runs as Claude Code's next turn inside the same run: no end until that turn's result", async () => {
+    const bench = await steering()
+    await bench.running.deliver(steer("and then say done"))
+    await nextWritten(bench)
+    await said(bench, RESULT)
+    await said(bench, { type: "system", subtype: "init", session_id: "conversation-1" })
+    await said(bench, replayed("and then say done"))
+    expect(await kindsUntil(bench, "steered-in")).toEqual(["steered-in"])
+    expect(await bench.running.deliver(prompt("too soon"))).toEqual({ kind: "busy" })
+    await said(bench, RESULT)
+    expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"])
+    expect(await bench.running.deliver(prompt("next"))).toEqual({ kind: "taken" })
+  })
+
+  test("two steered before Claude Code reads either arrive as one message, each said read", async () => {
+    const bench = await steering()
+    await bench.running.deliver(steer("the jam"))
+    await bench.running.deliver(steer("and the pears"))
+    await nextWritten(bench)
+    await nextWritten(bench)
+    await said(bench, replayed("the jam", "and the pears"))
+    await said(bench, RESULT)
+    expect(await kindsUntil(bench, "turn-ended")).toEqual(["steered-in", "steered-in", "turn-ended"])
+  })
+
+  test("a stop cancels what was steered and not yet read, and once its turn has had its result the stop's answer ends the run", async () => {
+    const bench = await steering()
+    await bench.running.deliver(steer("never read"))
+    await nextWritten(bench)
+    await said(bench, RESULT)
+    const stopping = bench.running.stop()
+    expect(await nextWritten(bench)).toEqual({ type: "control_request", request_id: "tend-stop-1", request: { subtype: "interrupt", cancel_queued: true } })
+    await said(bench, { type: "control_response", response: { subtype: "success", request_id: "tend-stop-1", response: { still_queued: [] } } })
+    expect(await stopping).toEqual({ kind: "accepted" })
+    expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"])
+    expect(await bench.running.deliver(prompt("next"))).toEqual({ kind: "taken" })
+  })
+
+  test("a stop mid-turn ends the run at the stopped turn's result, though a steer was never read", async () => {
+    const bench = await steering()
+    await bench.running.deliver(steer("never read"))
+    await nextWritten(bench)
+    const stopping = bench.running.stop()
+    await nextWritten(bench)
+    await said(bench, { type: "control_response", response: { subtype: "success", request_id: "tend-stop-1", response: { still_queued: [] } } })
+    expect(await stopping).toEqual({ kind: "accepted" })
+    await said(bench, { type: "result", subtype: "error_during_execution", is_error: true, usage: { input_tokens: 0, output_tokens: 0 } })
+    expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"])
+  })
+})
 
 const COMPACT_FRAMES = [
   { type: "system", subtype: "status", status: "compacting", session_id: "conversation-1" },

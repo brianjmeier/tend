@@ -290,6 +290,7 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     event = await eventWithin(opened.events, world, STOP_GRACE_MS)
     while (event.kind !== "turn-ended") {
       if (shown(event).includes(STEERED_WORD)) fail(`a message steered into the stopped run ran in it: ${shown(event)}`)
+      if (event.kind === "steered-in") fail("a message steered into the stopped run was read in it")
       event = await eventWithin(opened.events, world, STOP_GRACE_MS)
     }
     await prompted(opened, THEN_STOP)
@@ -298,6 +299,27 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
       if (shown(event).includes(STEERED_WORD)) fail(`a message steered into the stopped run ran after it: ${shown(event)}`)
       event = await nextEvent(opened.events, world)
     }
+  },
+
+  "a message steered into a running turn is read once in that run, which ends once, and the next prompt is taken": async (bench) => {
+    const { world, program } = bench.subject
+    if (!program.can().steer) return
+    const opened = await launch(bench, bench.plan)
+    await prompted(opened, RUN_A_COMMAND)
+    const started = await nextEvent(opened.events, world)
+    if (started.kind !== "turn-started") fail(`a prompt's turn did not start first: ${shown(started)}`)
+    const steered = await opened.running.deliver({ text: STEERED, mode: "steer", attachments: [] })
+    if (steered.kind !== "taken") fail(`a message steered into a running turn was not taken: ${shown(steered)}`)
+    let read = 0
+    let event = await nextEvent(opened.events, world)
+    while (event.kind !== "turn-ended") {
+      if (event.kind === "exited") fail("the program ended while a steered message waited")
+      if (event.kind === "turn-started") fail("a steered message started a turn of its own")
+      if (event.kind === "steered-in") read += 1
+      event = await nextEvent(opened.events, world)
+    }
+    if (read !== 1) fail(`a message steered into the run was said read ${read} times, not once`)
+    await prompted(opened, THEN_STOP)
   },
 
   "asked for its models, it lists each once with a name and a default effort among its own levels, or says why it has none": async (bench) => {

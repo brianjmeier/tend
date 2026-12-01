@@ -492,6 +492,7 @@ const main = async (): Promise<void> => {
     if (!waiting) return
     waiting = false
     say({ type: "result", subtype: "error_during_execution", is_error: true, session_id: conversation, usage: { input_tokens: 0, output_tokens: 0 } })
+    settled()
   }
 
   const responded = (frame: Fields): void => {
@@ -533,15 +534,54 @@ const main = async (): Promise<void> => {
     const thing = SHELF.exec(text.trim())?.[1] ?? null
     const line = COMMAND.exec(text)?.[1] ?? null
     const question = ASK.exec(text.trim())?.[1] ?? null
-    const reply = await replyTo(text, thing, line, question)
+    const answered = await replyTo(text, thing, line, question)
+    const steered = line === null ? null : takenIn()
+    const reply = steered === null ? answered : `${answered} I heard: ${steered}`
     written("text", reply)
     say({ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn", session_id: conversation, result: reply, usage: { input_tokens: 0, output_tokens: 0 } })
   }
 
+  const held: Fields[] = []
+  let running = false
+
+  const merged = (frames: readonly Fields[]): Fields => ({
+    type: "user",
+    message: {
+      role: "user",
+      content: frames.flatMap((one) => {
+        const content = fieldsOf(one.message).content
+        return Array.isArray(content) ? content : [{ type: "text", text: String(content ?? "") }]
+      }),
+    },
+  })
+
+  const takenIn = (): string | null => {
+    if (held.length === 0) return null
+    const frame = merged(held.splice(0))
+    say(tagged({ type: "user", message: fieldsOf(frame.message), parent_tool_use_id: null, isReplay: true }))
+    return textOf(frame)
+  }
+
   let turns: Promise<void> = Promise.resolve()
+
+  const settled = (): void => {
+    if (waiting) return
+    running = false
+    if (held.length > 0) begin(merged(held.splice(0)))
+  }
+
+  const begin = (frame: Fields): void => {
+    running = true
+    turns = turns.then(() => turn(frame)).then(settled)
+  }
+
+  const cancelsQueued = (frame: Fields): boolean => fieldsOf(frame.request).subtype === "interrupt" && fieldsOf(frame.request).cancel_queued === true
+
   for await (const line of lines(Bun.stdin.stream())) {
     const frame = line.trim() === "" ? {} : fieldsOf(JSON.parse(line))
-    if (frame.type === "user") turns = turns.then(() => turn(frame))
+    if (frame.type === "user" && running) held.push(frame)
+    if (frame.type === "user" && !running) begin(frame)
+    if (frame.type === "control_request" && cancelsQueued(frame)) held.splice(0)
     if (frame.type === "control_request" && asking !== null) controlled(frame)
     if (frame.type === "control_request" && asking === null) turns = turns.then(() => controlled(frame))
     if (frame.type === "control_response") responded(frame)
