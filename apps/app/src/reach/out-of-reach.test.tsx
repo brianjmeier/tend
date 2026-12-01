@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react"
 import type { MachineEntry } from "../../../../packages/protocol/src/index"
 import type { AskNote, AskNotifier } from "../asks/alerts"
 import { OutOfReachBanners, OutOfReachNotes, type Naming } from "./out-of-reach"
-import type { SignInCalls } from "../settings/sign-in"
+import type { MachineSignInCalls } from "./sign-in"
 import { TimersContext } from "../kit/tip"
 import { WordsContext, type Words } from "../transcript/markdown"
 import { NO_TENDY_REFS } from "../transcript/tendy-refs"
@@ -138,7 +138,7 @@ test("a machine the person stopped draws no banner and sends no notification, ho
 
 test("a machine whose sign-in has run out offers Sign in for that machine first and Try again now beside it, and the sign-in opens under its banner", async () => {
   const begun: string[] = []
-  const calls = (machine: string): SignInCalls => ({
+  const calls = (machine: string): MachineSignInCalls => ({
     begin: async () => {
       begun.push(machine)
       return { key: "k-1", page: { kind: "anywhere", url: "https://sign-in.example.test/authorize" }, code: { kind: "asked" } }
@@ -146,6 +146,7 @@ test("a machine whose sign-in has run out offers Sign in for that machine first 
     finish: async () => ({ step: 1, status: { kind: "checking", startOver: false } }),
     status: async () => ({ step: 0, status: { kind: "waiting" } }),
     cancel: async () => ({ step: 1, status: { kind: "failed", why: "The sign-in was cancelled.", said: [] } }),
+    underWay: async () => null,
   })
   const signedOut: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "signedOut", since: SINCE, cause: "its sign-in has run out", alerting: true }, redials: true }
   const words: Words = { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }

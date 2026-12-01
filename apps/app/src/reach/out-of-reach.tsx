@@ -4,8 +4,7 @@ import type { Client } from "../../../../packages/client/src/index"
 import type { At, MachineEntry } from "../../../../packages/protocol/src/index"
 import type { AskNote, AskNotifier } from "../asks/alerts"
 import { StandingBanner, type BannerPress } from "../kit/banner"
-import type { SignInCalls } from "../settings/sign-in"
-import { pressesOf, SignInBanner } from "./sign-in"
+import { pressesOf, SignInBanner, type MachineSignInCalls } from "./sign-in"
 import { noticeOf } from "../outcome"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { thrownWords } from "../../../../packages/world/src/index"
@@ -25,7 +24,7 @@ export const outOfReachSentence = (one: Alerting, naming: Naming): string => `${
 
 export const fullTimeWords = (at: At, viewer: ViewerClock): string => new Intl.DateTimeFormat(viewer.locale, { timeZone: viewer.timeZone, dateStyle: "full", timeStyle: "medium" }).format(Date.parse(at))
 
-export function OutOfReachBanners({ machines, naming, redial, signIn, onRefuse }: { readonly machines: readonly MachineEntry[]; readonly naming: Naming; readonly redial: Redial | null; readonly signIn: ((machine: string) => SignInCalls) | null; readonly onRefuse: (why: string) => void }) {
+export function OutOfReachBanners({ machines, naming, redial, signIn, onRefuse }: { readonly machines: readonly MachineEntry[]; readonly naming: Naming; readonly redial: Redial | null; readonly signIn: ((machine: string) => MachineSignInCalls) | null; readonly onRefuse: (why: string) => void }) {
   const running = useRef(new Set<string>())
   const [busy, setBusy] = useState<ReadonlySet<string>>(running.current)
   const shown = (): void => setBusy(new Set(running.current))

@@ -157,7 +157,7 @@ describe("a machine whose sign-in has run out offers the sign-in in its banner",
       return ANSWERS[procedure] ?? null
     }) as unknown as Client["call"]
 
-  test("Sign in starts that machine's sign-in on the machine you sit at, links its page, takes the code where nothing else sees it, and closes once signed in", async () => {
+  test("Sign in starts that machine's sign-in on the machine you sit at, links its page, takes the code where nothing else sees it, and once signed in says so until the machine is back", async () => {
     const pressed: Pressed[] = []
     const opened: string[] = []
     const words: Words = { open: (href) => void opened.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
@@ -179,11 +179,11 @@ describe("a machine whose sign-in has run out offers the sign-in in its banner",
     expect([opened, code.getAttribute("type"), view.queryByRole("button", { name: "Sign in" })]).toEqual([[PAGE], "password", null])
     fireEvent.change(code, { target: { value: "code-from-the-page" } })
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Finish signing in" })))
-    expect(pressed).toEqual([
+    expect(pressed.filter((one) => one.procedure !== "machines.signIn.underWay")).toEqual([
       { procedure: "machines.press", input: { machine: "devbox", verb: "reconnect" } },
       { procedure: "machines.signIn.begin", input: { machine: "devbox" } },
       { procedure: "machines.signIn.complete", input: { machine: "devbox", key: "k-1", code: "code-from-the-page" } },
     ])
-    expect([view.queryByLabelText("Code from the sign-in page"), view.getByRole("button", { name: "Sign in" }).textContent]).toEqual([null, "Sign in"])
+    expect([view.queryByLabelText("Code from the sign-in page"), view.queryByRole("button", { name: "Sign in" }), said(view)]).toEqual([null, null, ["alert:Signed in. Reconnecting to devbox…Retry"]])
   })
 })

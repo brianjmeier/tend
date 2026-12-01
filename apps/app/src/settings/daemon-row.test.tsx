@@ -246,6 +246,7 @@ describe("the daemon row of a machine whose sign-in has run out", () => {
         "machines.links": () => answered([linkOf({ kind: "steady" })]),
         "machines.signIn.begin": () => answered({ key: "k-1", page: { kind: "anywhere", url: "https://sign-in.example.test/authorize" }, code: { kind: "asked" } }),
         "machines.signIn.status": () => answered({ step: 0, status: { kind: "waiting" } }),
+        "machines.signIn.underWay": () => answered(null),
       },
     })
     const view = render(
@@ -255,7 +256,7 @@ describe("the daemon row of a machine whose sign-in has run out", () => {
         </TimersContext.Provider>
       </WordsContext.Provider>,
     )
-    await waitFor(() => expect(view.getByText("Signed out of devbox: sign in to it again")).toBeTruthy())
+    await waitFor(() => expect(view.getByText("The sign-in to devbox has run out.")).toBeTruthy())
     expect(pressesIn(view)).toEqual(["Sign in:glyph", "Stop:glyph", "Restart:glyph"])
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Sign in" })))
     expect(client.calls.filter((one) => one.name === "machines.signIn.begin").map((one) => one.input)).toEqual([{ machine: "devbox" }])

@@ -14,8 +14,7 @@ import { linkOn, type MachineLinks } from "../use-machine-links"
 import type { HomeIs } from "./move-home"
 import { Note } from "./note"
 import { ROW } from "./row"
-import type { SignInCalls } from "./sign-in"
-import { useMachineSignIn, type SignInOffer } from "../reach/sign-in"
+import { useMachineSignIn, type MachineSignInCalls, type SignInOffer } from "../reach/sign-in"
 
 export type DaemonPress = Extract<MachineVerb, "stop" | "start" | "restart" | "forceStop">
 
@@ -112,7 +111,7 @@ export const useBuildOn = (call: Call, machine: string | null): BuildId | null =
   return build
 }
 
-type DaemonRowProps = { readonly call: Call; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock; readonly signIn: SignInCalls | null }
+type DaemonRowProps = { readonly call: Call; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock; readonly signIn: MachineSignInCalls | null }
 
 const NOT_OFFERED: SignInOffer = { press: null, panel: null }
 
@@ -122,7 +121,7 @@ export function DaemonRow(props: DaemonRowProps) {
   return <Row {...props} offering={NOT_OFFERED} />
 }
 
-function SigningIn(props: DaemonRowProps & { readonly calls: SignInCalls }) {
+function SigningIn(props: DaemonRowProps & { readonly calls: MachineSignInCalls }) {
   return <Row {...props} offering={useMachineSignIn(props.calls, props.name)} />
 }
 
