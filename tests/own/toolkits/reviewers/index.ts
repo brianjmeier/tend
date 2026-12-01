@@ -472,12 +472,12 @@ const posted = async (tend: Tend, owner: Tend, found: Handed, view: Facts, verdi
 const keepingHold = (tend: Tend, key: string, hold: Hold): Promise<Answer> => keeping(tend, key, (now) => ({ ...now, hold }), done("held", hold.head))
 
 const keptForThePerson = async (tend: Tend, owner: Tend, found: Handed, view: Facts, was: Hold, words: string): Promise<Answer> => {
-  const keeping = { ...was, words }
-  const written = await keepingHold(owner, found.key, keeping)
+  const held = { ...was, words }
+  const written = await keepingHold(owner, found.key, held)
   if (written.kind === "refused") return written
-  const drawn = await tend.draw(CANVAS, heldCard(pulledOf(found.kept, view), keeping))
+  const drawn = await tend.draw(CANVAS, heldCard(pulledOf(found.kept, view), held))
   if (drawn.kind === "refused") return drawn
-  const told = await answered(owner, found.key, { ...found.kept, hold: keeping }, `held at ${view.head}`, heldLine(view.head))
+  const told = await answered(owner, found.key, { ...found.kept, hold: held }, `held at ${view.head}`, heldLine(view.head))
   return told.kind === "refused" ? told : done("kept", APPROVAL_KEPT)
 }
 
