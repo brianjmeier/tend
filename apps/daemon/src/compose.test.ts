@@ -6110,14 +6110,19 @@ export default defineToolkit({
     const unanswered = refusalOfBody(await stopped(home, "ask"))
     const kept = await stopped(home, "keep")
     const moved = await movedTo(home, "box2")
+    three.holdCallBacksFrom(DEVBOX)
     three.mend(DEVBOX)
     await leapedUntil(three.clock, () => linkTo(home, "devbox"), (kind) => kind === "connected")
+    const stale = (await leapedUntil(three.clock, () => rootsOn(home), (seen) => seen.length === 2)).map(([id, machine]) => `${id} ${machine}`).sort()
+    three.holdListingsTo(DEVBOX)
+    three.letCallBacksFromGo(DEVBOX)
     three.clock.leap(MOVE_AGAIN_MS)
     await leapedUntil(three.clock, async () => (await holdsHome(three.far(DEVBOX), root))[0], (still) => still === false).catch(() => null)
+    three.letListingsToGo(DEVBOX)
     const held = [await holdsHome(home, root), await holdsHome(three.far(DEVBOX), root), await holdsHome(three.far(BOX2), root)]
     const roots = [await rootsOn(home), await rootsOn(three.far(DEVBOX)), await rootsOn(three.far(BOX2))]
     await three.stop()
-    expect([unanswered[0], kept, moved]).toEqual(["unreachable", { kind: "done", done: { kept: "devbox" } }, { kind: "done", done: { moved: "box2" } }])
+    expect([unanswered[0], kept, moved, stale]).toEqual(["unreachable", { kind: "done", done: { kept: "devbox" } }, { kind: "done", done: { moved: "box2" } }, [`${root} box2`, `${root} devbox`]])
     expect([held, roots]).toEqual([[[false, false], [false, false], [true, false]], [[[root, "box2"]], [[root, "box2"]], [[root, "box2"]]]])
   })
 
@@ -10796,6 +10801,10 @@ type Three = {
   readonly reports: string[]
   holdListings(): void
   letListingsGo(): void
+  holdCallBacksFrom(machine: MachineId): void
+  letCallBacksFromGo(machine: MachineId): void
+  holdListingsTo(machine: MachineId): void
+  letListingsToGo(machine: MachineId): void
   stall(machine: MachineId): void
   mend(machine: MachineId): void
   restartHome(): Promise<Daemon>
@@ -10815,6 +10824,13 @@ const linkedThree = async (code: string, build: (under: string) => Build): Promi
   const daemons = new Map<MachineId, Daemon>()
   const handed = new Map<MachineId, string>()
   const holding = listingsHeld()
+  const callBacks = new Map<MachineId, ListingsHeld>([[DEVBOX, listingsHeld()], [BOX2, listingsHeld()]])
+  const listingsOut = new Map<MachineId, ListingsHeld>([[DEVBOX, listingsHeld()], [BOX2, listingsHeld()]])
+  const heldOn = (held: ReadonlyMap<MachineId, ListingsHeld>, machine: MachineId): ListingsHeld => {
+    const one = held.get(machine)
+    if (one === undefined) throw new Error(`the bench has no machine ${machine}`)
+    return one
+  }
   const stalled = new Set<string>()
   const clock = leapingClock()
   const quietWhileStalled = (machine: string, channel: Channel): Channel => ({ outgoing: channel.outgoing, incoming: channel.incoming.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform: (bytes, onward) => { if (!stalled.has(machine)) onward.enqueue(bytes) } })) })
@@ -10834,7 +10850,7 @@ const linkedThree = async (code: string, build: (under: string) => Build): Promi
     hand: async () => ({ kind: "unreachable" }),
     open: async (machine, lane, signal) => {
       const opened = await socketPipe(installUnder(underOf(machine)).linkSocket).open(machine, lane, signal)
-      return opened.kind === "opened" ? { kind: "opened", channel: listingHeldIn(quietWhileStalled(machine, opened.channel), holding, LISTING_ASKED) } : opened
+      return opened.kind === "opened" ? { kind: "opened", channel: heldOutIn(listingHeldIn(listingHeldIn(quietWhileStalled(machine, opened.channel), holding, LISTING_ASKED), heldOn(callBacks, machine), CALL_BACK_ASKED), [[heldOn(listingsOut, machine), LISTING_ASKED]], () => false, []) } : opened
     },
     run: async (machine, script) => {
       const said = /<<'TEND'\n([0-9a-f]+)\n/.exec(new TextDecoder().decode(script))?.[1] ?? ""
@@ -10868,6 +10884,14 @@ const linkedThree = async (code: string, build: (under: string) => Build): Promi
       holding.held = true
     },
     letListingsGo: () => listingsLetGo(holding),
+    holdCallBacksFrom: (machine) => {
+      heldOn(callBacks, machine).held = true
+    },
+    letCallBacksFromGo: (machine) => listingsLetGo(heldOn(callBacks, machine)),
+    holdListingsTo: (machine) => {
+      heldOn(listingsOut, machine).held = true
+    },
+    letListingsToGo: (machine) => listingsLetGo(heldOn(listingsOut, machine)),
     stall: (machine) => {
       stalled.add(machine)
     },
