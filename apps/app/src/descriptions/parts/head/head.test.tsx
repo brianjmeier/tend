@@ -247,6 +247,29 @@ test("a head narrower than its presses keeps the repository and Open terminal be
   expect(within(document.body).getByRole("dialog")).toBeTruthy()
 })
 
+test("a head crossing the narrow width either way keeps a name being typed and its More open", async () => {
+  const { presses } = recordedPresses(UNSCRIPTED)
+  const scroll = fakeScroll()
+  scroll.wide = 900
+  const window = windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll })
+  const view = render(<Surface text={GARDEN_HEAD} ports={{ ...portsFor({ data: fixture(), now: FIXTURE_NOW, here: FERN, inView: GARDEN_IN_VIEW }, presses, () => {}), window, renaming: { tendy: FERN, spot: "head", refusal: null } }} />)
+  const typed = () => view.getByRole("textbox", { name: "Tendy name" }) as HTMLInputElement
+  fireEvent.change(typed(), { target: { value: "Bracken" } })
+  await opened(moreIn(view.container))
+  const crossed = async (wide: number) => {
+    scroll.wide = wide
+    await act(async () => {
+      scroll.resize()
+      await frame()
+    })
+    return [typed().value, within(document.body).queryAllByRole("menuitem").length > 0]
+  }
+  expect([await crossed(360), await crossed(900)]).toEqual([
+    ["Bracken", true],
+    ["Bracken", true],
+  ])
+})
+
 test("where terminals are not offered the cluster draws no Open terminal", () => {
   const { presses } = recordedPresses(UNSCRIPTED)
   const offered = offeredBy((name) => EVERY_CALL(name) && !name.startsWith("terminals."))
