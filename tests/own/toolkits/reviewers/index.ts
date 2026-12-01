@@ -3,7 +3,7 @@ import { decodeWith, defineToolkit, own, words, doneAll, done, fill, flag, isRec
 import { authors, authorsBoard, authorsKey, isListed, NO_AUTHORS, sameLogin, withSeen, type Authors } from "./authors"
 import { boardOf, type Posted, type Standing } from "./board"
 import { heldCard, hold, REASONS, settledCard, type Hold, type Settled } from "./hold"
-import { facts, intakeOf, isBot, roundAt, type Facts, type Intake } from "./intake"
+import { asksOf, facts, intakeOf, isBot, roundAt, type Facts, type Intake } from "./intake"
 import { POST_OR_HOLD } from "./judgment"
 import { ALREADY_POSTED, APPROVAL_KEPT, ASKED_AGAIN_LETTER, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, NOT_DUE_WHY, UNKNOWN_WHY, waitLetter, waitsWords, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
 
@@ -188,10 +188,23 @@ const toldAndWaiting = async (tend: Tend, key: string, was: Kept, told: string, 
   return waiting(tend, key, now, why)
 }
 
+const firstSight = (pull: Pull, one: Facts): Kept => ({ ...pull, review: null, posted: null, told: null, asks: one.tend === null ? [] : asksOf(one, one.tend, []), hold: null, pressed: null })
+
+const recordOf = async (tend: Tend, key: string, pull: Pull, one: Facts): Promise<Kept | Answer> => {
+  const found = keptIn(await tend.store.get(key))
+  if (found !== null) return found
+  const first = firstSight(pull, one)
+  const written = await tend.store.put(key, first)
+  return written.kind === "written" ? first : refused("unreachable", UNKEPT)
+}
+
+const isKept = (found: Kept | Answer): found is Kept => "link" in found
+
 const taken = async (tend: Tend, me: TendyId, repository: Repository, one: Facts, auto: boolean): Promise<Answer> => {
   const pull = pullOf(repository, one)
   const key = keyOf(me, pull)
-  const was = keptIn(await tend.store.get(key)) ?? { ...pull, review: null, posted: null, told: null, asks: [], hold: null, pressed: null }
+  const was = await recordOf(tend, key, pull, one)
+  if (!isKept(was)) return was
   const intake = intakeOf(one, was.asks)
   if (!auto && (was.pressed !== one.head || intake.kind !== "review")) return done("not taken", one.url)
   if (intake.kind === "conflicts") return toldAndWaiting(tend, key, was, `conflicts at ${one.head}`, conflictLine(intake.base), conflictWhy(intake.base))
@@ -425,7 +438,7 @@ const startOf = async (tend: Tend, input: { readonly pullRequest: string }): Pro
   if (seen === null || one === null) return refused("gone", NOT_SEEN)
   const pull = pullOf(repositoryOf(seen), one)
   const key = keyOf(garden, pull)
-  const was = keptIn(await tend.store.get(key)) ?? { ...pull, review: null, posted: null, told: null, asks: [], hold: null, pressed: null }
+  const was = keptIn(await tend.store.get(key)) ?? firstSight(pull, one)
   if (intakeOf(one, was.asks).kind !== "review") return refused("invalid", NOT_WANTED)
   return keeping(tend, key, { ...was, pressed: one.head }, done("asked", STARTS_ON_THE_NEXT_LOOK))
 }

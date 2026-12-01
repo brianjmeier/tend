@@ -78,7 +78,7 @@ export const isBot = (author: Author): boolean => author.bot || author.login.toL
 
 const mentions = (body: string, login: string): boolean => body.toLowerCase().split(/[^a-z0-9@_[\]-]+/).includes(`@${loginKey(login)}`)
 
-const asksOf = (one: Facts, owner: string, taken: readonly string[]): readonly string[] =>
+export const asksOf = (one: Facts, owner: string, taken: readonly string[]): readonly string[] =>
   one.comments.filter((comment) => same(comment.by.login, one.author.login) && mentions(comment.body, owner) && REASK.test(comment.body) && !taken.includes(comment.id)).map((comment) => comment.id)
 
 const isOurs = (one: Facts, owner: string): boolean => one.state === "open" && !one.draft && !isBot(one.author) && !same(one.author.login, owner) && !one.labels.some((label) => label.toLowerCase() === "adr")
