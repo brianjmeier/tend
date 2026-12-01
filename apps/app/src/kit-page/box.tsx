@@ -1,7 +1,7 @@
 import { cx } from "../kit/icons"
 import { ITEM, POPUP } from "../kit/menu"
 import type { Place } from "../descriptions/place"
-import { Checked, Heading, Note, Word, type Listed, type Row } from "../descriptions/parts/menu/listed"
+import { Checked, Heading, Note, Title, Word, type Listed, type Row } from "../descriptions/parts/menu/listed"
 import { useField } from "../descriptions/parts/fields"
 import { Sentence } from "../descriptions/parts/press/press"
 import { SURFACE, type Covering } from "../descriptions/parts/overlay/covering"
@@ -54,7 +54,7 @@ function BoxMenu({ name, rows, close }: Listed) {
       className={cx(POPUP, "w-max min-w-[200px] max-w-full self-start bg-surface")}
       onKeyDown={closesOnEscape(close.act, NOTHING_MORE)}
     >
-      <Heading name={name} />
+      <Title name={name} />
       {rows.map((entry, index) =>
         entry.kind === "group" ? (
           <div key={index} role="group" aria-label={entry.name}>

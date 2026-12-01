@@ -33,6 +33,14 @@ export function Checked({ glyph, word, checked }: { readonly glyph: Glyph; reado
   )
 }
 
+export function Title({ name }: { readonly name: string }) {
+  return (
+    <div aria-hidden="true" className="break-words px-[10px] pb-1 pt-1.5 text-meta font-semibold text-ink">
+      {name}
+    </div>
+  )
+}
+
 export function Heading({ name }: { readonly name: string }) {
   return (
     <div aria-hidden="true" className="break-words px-[10px] pb-1 pt-1.5 text-eyebrow uppercase text-faint">
@@ -81,7 +89,7 @@ export function WindowMenu({ name, rows, close }: Listed) {
       <BaseMenu.Portal>
         <BaseMenu.Positioner anchor={opener} side="bottom" align="start" sideOffset={4} collisionPadding={8} collisionAvoidance={{ side: "flip", align: "shift" }} className="z-[var(--z-menu)]">
           <BaseMenu.Popup aria-label={name} aria-labelledby={undefined} finalFocus={opener === null ? true : { current: opener }} className={cx(POPUP, "w-max min-w-[200px] max-w-[min(340px,calc(100vw-16px))] bg-surface")}>
-            <Heading name={name} />
+            <Title name={name} />
             {rows.map((entry, index) =>
               entry.kind === "group" ? (
                 <BaseMenu.Group key={index} aria-label={entry.name}>
