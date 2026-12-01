@@ -349,6 +349,18 @@ test("a long question in the corner notice is shown whole, wrapping at any width
   expect([line.textContent, cuts]).toEqual([question, []])
 })
 
+test("a long question in the corner notice scrolls in a part of its own the keyboard reaches, while the name and the presses stay outside it", async () => {
+  const question = Array.from({ length: 8 }, () => "Ship the shelf tonight with the new border, or hold it until someone has looked at the phone layout?").join(" ")
+  const world = worldOf()
+  const { frame } = mount(world, [])
+  await frame([ask("ask-1", FIXER, asking(question))])
+  const notice = only()
+  const scrolling = within(notice).getByText(question).closest<HTMLElement>("[data-suggestion-body]")
+  const outside = (one: HTMLElement): boolean => scrolling === null || !scrolling.contains(one)
+  const presses = within(notice).getAllByRole("button")
+  expect([scrolling?.textContent ?? null, scrolling?.tabIndex ?? null, outside(within(notice).getByText("Fixer")), presses.map((one) => one.getAttribute("aria-label") ?? one.textContent), presses.every(outside)]).toEqual([question, 0, true, ["Open", "Dismiss"], true])
+})
+
 test("an error posting to the system is swallowed and the corner notice still stands", async () => {
   const world = worldOf()
   world.focused = false
