@@ -536,6 +536,29 @@ describe("a garden's repository, among those the machine holds", () => {
     ])
   })
 
+  test("a garden that works in a repository of its own is never chosen for again: its own Tendy and the one that started it are refused, naming what it works in and that changing it is the person's, on its board", async () => {
+    const g = holding()
+    const { lead, tend } = await startedInside(g)
+    const first = await lead.call("garden.chooseRepository", { garden: "Mossfield", repository: BRAMBLE })
+    const again = await lead.call("garden.chooseRepository", { garden: "Mossfield", repository: ORCHARD })
+    const itself = await tend.call("garden.chooseRepository", { garden: "own", repository: ORCHARD })
+    const refusal = ["denied", "Mossfield already works in /work/bramblegate: changing it is the person's, on Mossfield's board"]
+    expect([kindOf(first), [kindOf(again), whyOf(again)], [kindOf(itself), whyOf(itself)], read(await tend.call("garden.repositories", {}))]).toEqual(["done", refusal, refusal, { held: [BRAMBLE, ORCHARD], works: BRAMBLE, from: "own" }] as never)
+  })
+
+  test("Home's repository is never chosen by a Tendy, chosen or not: it is the person's, on Home's board", async () => {
+    const chosen = holding()
+    const none = planted()
+    none.clone(BRAMBLE)
+    const homeOf = (g: ReturnType<typeof planted>) => g.tendOf(g.roster.roster().entries.find((one) => one.parent === null)!.id)
+    const over = await homeOf(chosen).call("garden.chooseRepository", { garden: "own", repository: BRAMBLE })
+    const first = await homeOf(none).call("garden.chooseRepository", { garden: "own", repository: BRAMBLE })
+    expect([over, first].map((one) => [kindOf(one), whyOf(one)])).toEqual([
+      ["denied", "Home works in /work/orchard: changing it is the person's, on Home's board"],
+      ["denied", "Home works in no repository yet: choosing one is the person's, on Home's board"],
+    ])
+  })
+
   test("on a machine that holds none, garden.repositories says so", async () => {
     const { tend } = await startedInside(planted())
     expect(read(await tend.call("garden.repositories", {}))).toEqual({ held: [], works: null, from: "none" })

@@ -6097,6 +6097,27 @@ describe("a garden's repository, chosen by a Tendy among those its machine holds
     expect(of(seen, inside!)).toEqual({ garden: inside, repository: daemon.remote, from: { kind: "chosen", at: inside }, above: { kind: "chosen", at: home } } as never)
     expect(of(seen, lead)?.from).toEqual({ kind: "chosen", at: home } as never)
   })
+
+  test("a garden the person gave a repository of its own, and Home, are never chosen for by a Tendy: each is refused naming what it works in, and the person's choice stands", async () => {
+    const daemon = await keeperDaemon(null)
+    const home = await homeOf(daemon)
+    await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "repository", path: [], value: daemon.remote })
+    const lead = await startUnder(daemon, "reader", home)
+    await rpc(daemon, "settings.write", daemon.app, { tendy: lead, id: "repository", path: [], value: "/work/orchard" })
+    const leadName = await nameOn(daemon, lead)
+    const over = await rpcAnswer(daemon, "tools.call", tendyToken(daemon, 0), { call: "garden.chooseRepository", input: { garden: "own", repository: daemon.remote } })
+    daemon.program.play([{ kind: "say", text: "hello" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [] })
+    await until(() => rowsOf(daemon, home), (rows) => rows.some((row) => row.kind === "agent"))
+    const atHome = await rpcAnswer(daemon, "tools.call", tendyToken(daemon, daemon.program.launches().length - 1), { call: "garden.chooseRepository", input: { garden: "own", repository: "/work/orchard" } })
+    const seen = (await firstData(daemon)).data.repositories
+    await daemon.stop()
+    expect([over, atHome]).toEqual([
+      refused("denied", `${leadName} already works in /work/orchard: changing it is the person's, on ${leadName}'s board`),
+      refused("denied", `Home works in ${daemon.remote}: changing it is the person's, on Home's board`),
+    ] as never)
+    expect([of(seen, lead)?.repository, of(seen, home)?.repository]).toEqual(["/work/orchard", daemon.remote])
+  })
 })
 
 const missing = (path: string): Promise<boolean> => stat(path).then(() => false, () => true)
