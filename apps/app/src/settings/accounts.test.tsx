@@ -115,7 +115,7 @@ const kept = (start: readonly ProgramAccounts[], signing: Signing) => {
     signInStatus: async () => stood(signing.status(change)),
     cancelSignIn: async (key) => {
       sent.push(`cancel ${key}`)
-      return { step: 9, status: { kind: "failed", why: "The sign-in was cancelled." } }
+      return { step: 9, status: { kind: "failed", why: "The sign-in was cancelled.", said: [] } }
     },
   }
   return { calls, sent }
@@ -347,14 +347,15 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     expect([fake.sent, panel.queryByRole("link"), signInPress("claude-code", "night")]).toEqual([["sign in claude-code night", "finish k-1 good-code"], null, null])
   })
 
-  test("a refused code is said with the program's own lines and Start over, which begins a new sign-in", async () => {
-    const fake = kept(SIGNING_IN, { started: pageCode({ kind: "asked" }), finish: () => ({ kind: "failed", why: "claude-code did not accept that code. It printed: Trying ••• now · OAuth error: Invalid code •••" }), status: () => ({ kind: "waiting" }) })
+  test("a refused code is said in one sentence with the program's own lines under it, one to a line, and Start over, which begins a new sign-in", async () => {
+    const fake = kept(SIGNING_IN, { started: pageCode({ kind: "asked" }), finish: () => ({ kind: "failed", why: "That code was not accepted.", said: ["Trying ••• now", "OAuth error: Invalid code •••"] }), status: () => ({ kind: "waiting" }) })
     await shown(fake.calls)
     await press(signInPress("claude-code", "night")!)
     const panel = within(rowOf("claude-code", "night"))
     fireEvent.change(panel.getByLabelText("Code from the sign-in page"), { target: { value: "wrong-code" } })
     await press(panel.getByRole("button", { name: "Finish signing in" }))
-    await waitFor(() => expect(panel.getByRole("alert").textContent).toBe("claude-code did not accept that code. It printed: Trying ••• now · OAuth error: Invalid code •••"))
+    await waitFor(() => expect(panel.getByRole("alert").textContent).toBe("That code was not accepted."))
+    expect([panel.getByText("It printed:").tagName, panel.getByText("Trying ••• now").tagName, panel.getByText("OAuth error: Invalid code •••").tagName]).toEqual(["P", "P", "P"])
     await press(panel.getByRole("button", { name: "Start over" }))
     expect([fake.sent, panel.queryByRole("alert"), panel.getByLabelText("Code from the sign-in page") !== null]).toEqual([["sign in claude-code night", "finish k-1 wrong-code", "sign in claude-code night"], null, true])
   })
@@ -398,9 +399,9 @@ describe("an account signs in from its row (from AccountSettings.tsx)", () => {
     await shownOn(fake.calls, clock)
     await press(signInPress("claude-code", "own")!)
     const panel = within(rowOf("claude-code", "own"))
-    status = { kind: "failed", why: "claude-code stopped before the sign-in finished." }
+    status = { kind: "failed", why: "The sign-in stopped before it finished.", said: [] }
     await waited(clock)
-    await waitFor(() => expect(panel.getByRole("alert").textContent).toBe("claude-code stopped before the sign-in finished."))
+    await waitFor(() => expect(panel.getByRole("alert").textContent).toBe("The sign-in stopped before it finished."))
     expect(panel.getByRole("button", { name: "Start over" })).toBeDefined()
     await press(panel.getByRole("button", { name: "Cancel" }))
     expect([panel.queryByRole("alert"), panel.queryByRole("link"), fake.sent]).toEqual([null, null, ["sign in claude-code own"]])

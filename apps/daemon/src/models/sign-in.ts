@@ -227,9 +227,9 @@ export const signIns = (options: SignInsOptions): SignIns => {
     const verdictOf = (exit: Exit): SignInStatus => {
       flushed()
       if (exit.kind === "code" && exit.code === 0) return { kind: "signedIn" }
-      if (rejected && afterCode !== null) return { kind: "failed", why: withLines(`${plan.shown} did not accept that code.`, shown(afterCode)) }
-      if (stopped !== null) return { kind: "failed", why: stopped }
-      return { kind: "failed", why: withLines(`${plan.shown} stopped before the sign-in finished.`, shown(since)) }
+      if (rejected && afterCode !== null) return { kind: "failed", why: withLines(`${plan.shown} did not accept that code.`, shown(afterCode)), said: [] }
+      if (stopped !== null) return { kind: "failed", why: stopped, said: [] }
+      return { kind: "failed", why: withLines(`${plan.shown} stopped before the sign-in finished.`, shown(since)), said: [] }
     }
     const settled = Promise.all([piped.group.wait(), drained]).then(async ([exit]) => {
       const verdict = verdictOf(exit)

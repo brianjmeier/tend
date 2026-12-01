@@ -145,7 +145,7 @@ test("a machine whose sign-in has run out offers Sign in for that machine first 
     },
     finish: async () => ({ step: 1, status: { kind: "checking", startOver: false } }),
     status: async () => ({ step: 0, status: { kind: "waiting" } }),
-    cancel: async () => ({ step: 1, status: { kind: "failed", why: "The sign-in was cancelled." } }),
+    cancel: async () => ({ step: 1, status: { kind: "failed", why: "The sign-in was cancelled.", said: [] } }),
   })
   const signedOut: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "signedOut", since: SINCE, cause: "its sign-in has run out", alerting: true }, redials: true }
   const words: Words = { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }

@@ -11364,7 +11364,7 @@ describe("an account signs in from Settings, through the program's own sign-in, 
     const again = (await signInOf(pair.home, "begin", { machine: "local", program: "stand-in", account: { kind: "own" } })) as { key: string; page: Json }
     const done = await signInOf(pair.home, "complete", { machine: "local", key: again.key, code: "good-code" })
     await pair.stop()
-    expect(refused).toEqual({ step: 2, status: { kind: "failed", why: "Claude Code did not accept that code. It printed: OAuth error: Invalid code ••• for https://sign-in.example.test/oauth/authorize?code=•••" } })
+    expect(refused).toEqual({ step: 2, status: { kind: "failed", why: "That code was not accepted.", said: ["OAuth error: Invalid code ••• for https://sign-in.example.test/oauth/authorize?code=•••"] } })
     expect([again.key === begun.key, again.page, done]).toEqual([false, { kind: "anywhere", url: SIGN_IN_PAGE }, { step: 2, status: { kind: "signedIn" } }])
   })
 
@@ -11381,7 +11381,7 @@ describe("an account signs in from Settings, through the program's own sign-in, 
     await pair.stop()
     expect([checking, status]).toEqual([{ step: 2, status: { kind: "checking", startOver: true } }, { step: 2, status: { kind: "checking", startOver: true } }])
     expect(readWhy(second)).toBe("This sign-in is still checking its first code: press Start over for a new page.")
-    expect([again.page, replaced, fresh]).toEqual([{ kind: "anywhere", url: SIGN_IN_PAGE }, { step: 3, status: { kind: "failed", why: "A newer sign-in replaced this one." } }, { step: 0, status: { kind: "waiting" } }])
+    expect([again.page, replaced, fresh]).toEqual([{ kind: "anywhere", url: SIGN_IN_PAGE }, { step: 3, status: { kind: "failed", why: "A newer sign-in replaced this one.", said: [] } }, { step: 0, status: { kind: "waiting" } }])
   })
 
   test("a program gone mid-way says it stopped before the sign-in finished", async () => {
@@ -11389,7 +11389,7 @@ describe("an account signs in from Settings, through the program's own sign-in, 
     const begun = (await signInOf(pair.home, "begin", { machine: "local", program: "stand-in", account: { kind: "own" } })) as { key: string }
     const gone = await signInOf(pair.home, "complete", { machine: "local", key: begun.key, code: "good-code" })
     await pair.stop()
-    expect(gone).toEqual({ step: 2, status: { kind: "failed", why: "Claude Code stopped before the sign-in finished." } })
+    expect(gone).toEqual({ step: 2, status: { kind: "failed", why: "The sign-in stopped before it finished.", said: [] } })
   })
 
   test("a sign-in under way is listed with the account it signs in until it ends, so Settings opened again finds it; Cancel ends the program at once", async () => {
@@ -11402,7 +11402,7 @@ describe("an account signs in from Settings, through the program's own sign-in, 
     const after = await accountsOn(pair.home, "local")
     await pair.stop()
     expect(listed).toEqual([{ program: "stand-in", shown: "Claude Code", adapter: "claude-code", takes: "home", signsIn: "here", underWay: [{ account: { kind: "own" }, started: begun, standing: { step: 0, status: { kind: "waiting" } } }], accounts: [{ kind: "own", spent: null }] }])
-    expect([cancelled, gone, after]).toEqual([{ step: 1, status: { kind: "failed", why: "The sign-in was cancelled." } }, true, [{ program: "stand-in", shown: "Claude Code", adapter: "claude-code", takes: "home", signsIn: "here", underWay: [], accounts: [{ kind: "own", spent: null }] }]])
+    expect([cancelled, gone, after]).toEqual([{ step: 1, status: { kind: "failed", why: "The sign-in was cancelled.", said: [] } }, true, [{ program: "stand-in", shown: "Claude Code", adapter: "claude-code", takes: "home", signsIn: "here", underWay: [], accounts: [{ kind: "own", spent: null }] }]])
   })
 
   test("an address is taken only once its line is whole, even when the program writes it in two parts", async () => {
@@ -11431,14 +11431,14 @@ describe("an account signs in from Settings, through the program's own sign-in, 
     const begun = (await signInOf(pair.home, "begin", { machine: "local", program: "stand-in", account: { kind: "own" } })) as { key: string }
     const refused = await signInOf(pair.home, "complete", { machine: "local", key: begun.key, code: "abcd1234part#efgh5678state" })
     await pair.stop()
-    expect(refused).toEqual({ step: 2, status: { kind: "failed", why: "Claude Code did not accept that code. It printed: Trying ••• now · Using ••• for the account · Sent token=••• with Bearer ••• · Writing ~/.claude/.credentials.json · OAuth error: Invalid code •••" } })
+    expect(refused).toEqual({ step: 2, status: { kind: "failed", why: "That code was not accepted.", said: ["Trying ••• now", "Using ••• for the account", "Sent token=••• with Bearer •••", "Writing ~/.claude/.credentials.json", "OAuth error: Invalid code •••"] } })
   })
 
   test("a program that offers no page within thirty seconds is refused with what it printed", async () => {
     const { pair } = await signInPair(OFFERS_NO_PAGE)
     const refused = await leaping(pair.clock, signInOf(pair.home, "begin", { machine: "local", program: "stand-in", account: { kind: "own" } }))
     await pair.stop()
-    expect(readWhy(refused)).toBe("Claude Code did not offer a sign-in page within 30 seconds. It printed: Choose a sign-in method: · 1. A subscription account")
+    expect(readWhy(refused)).toBe("No sign-in page was offered within 30 seconds. It printed: Choose a sign-in method: · 1. A subscription account")
   })
 
   test("a finished sign-in is dropped once its end is read, and one nobody reads is dropped after ten minutes", async () => {
@@ -11453,7 +11453,7 @@ describe("an account signs in from Settings, through the program's own sign-in, 
     pair.clock.leap(10 * 60_000)
     const later = await signInOf(pair.home, "status", { machine: "local", key: unread.key })
     await pair.stop()
-    expect([end, readWhy(readAgain), readWhy(later)]).toEqual([{ step: 1, status: { kind: "failed", why: "Claude Code stopped before the sign-in finished." } }, ENDED, ENDED])
+    expect([end, readWhy(readAgain), readWhy(later)]).toEqual([{ step: 1, status: { kind: "failed", why: "The sign-in stopped before it finished.", said: [] } }, ENDED, ENDED])
   })
 
   test("an account Tend never added, a key nobody began, and devbox out of reach are refused in words", async () => {

@@ -26,7 +26,7 @@ const openOn = (now: Signing, key: string): now is Extract<Signing, { readonly k
 
 const later = (now: Signing, key: string, standing: SignInStanding): Signing => (openOn(now, key) && standing.step > now.standing.step ? { ...now, standing } : now)
 
-const failedOn = (now: Signing, key: string, why: string): Signing => (openOn(now, key) ? { ...now, standing: { step: now.standing.step + 1, status: { kind: "failed", why } } } : now)
+const failedOn = (now: Signing, key: string, why: string): Signing => (openOn(now, key) ? { ...now, standing: { step: now.standing.step + 1, status: { kind: "failed", why, said: [] } } } : now)
 
 export type SignInCalls = {
   readonly begin: () => Promise<SignInStarted | Refused | Waits>

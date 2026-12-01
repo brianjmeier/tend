@@ -150,7 +150,8 @@
     "step": 2,
     "status": {
       "kind": "failed",
-      "why": "The sign-in was cancelled."
+      "why": "The sign-in was cancelled.",
+      "said": []
     }
   },
   "machines.programs": [

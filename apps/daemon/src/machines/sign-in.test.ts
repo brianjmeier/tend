@@ -5,7 +5,7 @@ import type { SignInCure } from "../../../../packages/pipe/src/index"
 import { FAKE_START, fakeWorld, type PipedProgram } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import { link, mintLinkCredential, type Link } from "../link/index"
-import { signIns } from "../models/sign-in"
+import { SIGN_IN_DEADLINE_MS, signIns } from "../models/sign-in"
 import { createDaemonRuntime } from "../scope/daemon-runtime"
 import { machineSignIns } from "./sign-in"
 
@@ -105,7 +105,39 @@ describe("a machine's sign-in", () => {
     fake.processes.end(program.group, { kind: "code", code: 1 })
     const started = await begun
     stop()
-    expect(started).toEqual({ kind: "refused", why: "Sky stopped before the sign-in finished. It printed: Go to the following link in your browser: · https://elsewhere.example.test/authorize?client=sky · Enter the verification code:" })
+    expect(started).toEqual({ kind: "refused", why: "The sign-in stopped before it finished. It printed: Go to the following link in your browser: · https://elsewhere.example.test/authorize?client=sky · Enter the verification code:" })
+  })
+
+  test("a refused code is said in one sentence that names no program, with what it printed as lines of their own", async () => {
+    const { fake, machines, stop } = await bench()
+    fake.processes.scriptArgs("/bin/sh", ["-c", MERGED, "sky", "login", "--no-browser"], { kind: "runs" })
+    const begun = machines.begin(box)
+    const program = await fake.processes.piped()
+    await printed(program, `Go to the following link in your browser:\n\n    ${PAGE}\n\nEnter the verification code:`)
+    await begun
+    const finishing = machines.complete("k-1", "wrong-code")
+    await firstSent(program)
+    await printed(program, "Checking the code\nERROR: invalid_grant: Bad Request\n")
+    fake.processes.end(program.group, { kind: "code", code: 1 })
+    const finished = await finishing
+    stop()
+    expect(finished).toEqual({ kind: "answered", value: { step: 2, status: { kind: "failed", why: "That code was not accepted.", said: ["Checking the code", "ERROR: invalid_grant: Bad Request"] } } })
+  })
+
+  test("a sign-in left past its deadline reads that it ran out of time and quotes nothing from the old page", async () => {
+    const { fake, machines, stop } = await bench()
+    fake.processes.scriptArgs("/bin/sh", ["-c", MERGED, "sky", "login", "--no-browser"], { kind: "runs" })
+    const begun = machines.begin(box)
+    const program = await fake.processes.piped()
+    await printed(program, `Go to the following link in your browser:\n\n    ${PAGE}\n\nEnter the verification code:`)
+    await begun
+    fake.clock.advance(SIGN_IN_DEADLINE_MS)
+    await settle()
+    fake.processes.end(program.group, { kind: "signal", signal: 15 })
+    await settle()
+    const status = machines.status("k-1")
+    stop()
+    expect(status).toEqual({ kind: "answered", value: { step: 1, status: { kind: "failed", why: "The sign-in ran out of time. Press Start over for a new page.", said: [] } } })
   })
 
   test("a machine this one has no link to, one not signed out, or a name that is no machine's, offers no sign-in, in words that never repeat the name sent", async () => {
