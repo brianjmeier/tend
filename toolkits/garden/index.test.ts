@@ -527,7 +527,7 @@ describe("a garden's repository, among those the machine holds", () => {
     const unheld = await tend.call("garden.chooseRepository", { garden: "own", repository: "/work/quillworth" })
     const notTheirs = await tend.call("garden.chooseRepository", { garden: otherName, repository: BRAMBLE })
     const nobody = await tend.call("garden.chooseRepository", { garden: "Quillworth", repository: BRAMBLE })
-    const empty = await (await startedInside(planted())).tend.call("garden.chooseRepository", { garden: "Mossfield", repository: BRAMBLE })
+    const empty = await (await startedInside(planted())).tend.call("garden.chooseRepository", { garden: "own", repository: BRAMBLE })
     expect([unheld, notTheirs, nobody, empty].map((one) => [kindOf(one), whyOf(one)])).toEqual([
       ["invalid", '"/work/quillworth" is not a repository this machine holds: name one of /work/bramblegate, /work/orchard'],
       ["unknown", `${otherName} names none of the Tendies one level down in your garden, and you have none`],
@@ -561,8 +561,9 @@ describe("a garden's repository, among those the machine holds", () => {
 
   test("a garden is named among those one level down in the caller's own, so one of the same name started elsewhere never stands in for it", async () => {
     const g = holding()
-    await g.wear("builder").call("garden.start", { name: "Mossfield", role: "helper", brief: "read the tide tables", place: "inside" })
     const { lead, tend } = await startedInside(g)
+    const far = getTendy(g.roster.roster(), tendyOf(lead))!
+    g.roster.put({ ...far, id: "t-far-mossfield" as TendyId, name: "Mossfield", machine: "m-far" as never })
     const chose = await lead.call("garden.chooseRepository", { garden: "Mossfield", repository: BRAMBLE })
     expect([chose.kind, read(await tend.call("garden.repositories", {}))]).toEqual(["done", { held: [BRAMBLE, ORCHARD], works: BRAMBLE, from: "own" }] as never)
   })
