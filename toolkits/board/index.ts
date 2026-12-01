@@ -100,6 +100,8 @@ export const databasesOn = (row: number): Region => ({ id: "databases", title: "
 
 export const SAFETY_ON: Region = { id: "safety", title: "Safety", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own("safety-rules.refused") }
 
+const PAGE_LAST = "A page is the last resort: what a list, a grid, chips, notes or progress shows is drawn with board.draw, in Tend's own parts; a page is for what they cannot show, as a diagram."
+
 const SHOWN_TALL = "shown to its end up to a ceiling the app keeps; an html page taller than that, or one that grows with its own frame as one whose height is 100vh does, stops there until the person presses to see the rest"
 
 export default defineToolkit({
@@ -109,7 +111,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     page: {
-      says: `Draws a page you wrote, as html or as markdown, in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${PAGE_COLOURS}; ${PAGE_BOUNDS}. Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
+      says: `Draws a page you wrote, as html or as markdown, in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_BOUNDS}. Its scripts do not run: a page whose scripts run is drawn with board.scripted. ${RULE}`,
       input: { region: "string", page: "string", html: { type: "string", optional: true }, markdown: { type: "string", optional: true } },
       onlyReads: false,
       call: async (tend, input) => {
@@ -118,7 +120,7 @@ export default defineToolkit({
       },
     },
     scripted: {
-      says: `Draws a page you wrote as html whose own scripts run in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${PAGE_COLOURS}; ${PAGE_BOUNDS}. presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
+      says: `Draws a page you wrote as html whose own scripts run in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and ${SHOWN_TALL}; the person comments on its elements; ${PAGED_IN}. ${PAGE_LAST} ${PAGE_COLOURS}; ${PAGE_BOUNDS}. presses is a JSON array of the presses its script may ask the person for, each a label, a tool, the input you fix, the fields you leave open and a glyph (trash, play, on, off or null), as a press in board.draw, or [] for none; tells says whether its script may send you words. ${PAGE_TOLD} ${RULE}`,
       input: { region: "string", page: "string", html: "string", presses: "string", tells: "boolean" },
       onlyReads: false,
       call: async (tend, input) => {
