@@ -777,6 +777,13 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
           <div className="mx-auto min-h-0 w-full max-w-[800px] overflow-y-auto">
             {asks.length > 0 && asked === "left to the garden" && drawsTranscript !== "hidden" ? (
               <div data-conversation-ask-links="" className="flex min-w-0 flex-col gap-1.5 pt-2">
+                {allAsks === null ? null : (
+                  <div className="flex justify-end">
+                    <Press kind="quiet" icon="close_all" onClick={clearingAll.ask}>
+                      {clearAllWord(allAsks)}
+                    </Press>
+                  </div>
+                )}
                 {asks.map((ask) => (
                   <div key={ask.key} className="flex min-w-0 items-start gap-1.5">
                     <button
@@ -795,13 +802,6 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                     </Press>
                   </div>
                 ))}
-                {allAsks === null ? null : (
-                  <div className="flex justify-end">
-                    <Press kind="quiet" icon="close_all" onClick={clearingAll.ask}>
-                      {clearAllWord(allAsks)}
-                    </Press>
-                  </div>
-                )}
                 {clearingAll.confirm}
               </div>
             ) : null}
