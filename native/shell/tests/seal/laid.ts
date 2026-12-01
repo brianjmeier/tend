@@ -460,12 +460,21 @@ const homeFound = (holder: HTMLElement, where: string): readonly Finding[] => {
 const cardsIn = (holder: HTMLElement): readonly { readonly key: string; readonly box: Box }[] =>
   [...holder.querySelectorAll<HTMLElement>("[data-board-column] [data-card]")].map((one) => ({ key: one.dataset.card ?? "", box: boxOf(one) }))
 
-const openOn = (holder: HTMLElement): Box | null => {
+const openAround = (holder: HTMLElement): Box | null => {
   const ground = holder.querySelector<HTMLElement>("[data-conversation]")
   if (ground === null) return null
   const bubble = holder.querySelector<HTMLElement>("[data-bubble]")
   const foot = [...holder.querySelectorAll<HTMLElement>("[data-zoom], [data-tendy-press]")].map(boxOf)
   return openPartOf(boxOf(ground), bubble === null ? null : boxOf(bubble), foot)
+}
+
+const openOn = (holder: HTMLElement): Box | null => {
+  const open = openAround(holder)
+  if (open === null) return null
+  const send = holder.querySelector<HTMLElement>("[data-canvas-send]")
+  const strip = send === null ? null : boxOf(send)
+  if (strip === null || !crossing(strip, open)) return open
+  return strip.top - open.top < open.bottom - strip.bottom ? { ...open, top: Math.max(open.top, strip.bottom) } : { ...open, bottom: Math.min(open.bottom, strip.top) }
 }
 
 const AIMED = /changed drawings? (above|below|to the left|to the right)|asks: go to the question|questions (above|below|to the left|to the right) wait on you/
@@ -564,7 +573,7 @@ const panned = async (holder: HTMLElement, down: number): Promise<void> => {
 }
 
 const inOpen = (holder: HTMLElement, card: HTMLElement): boolean => {
-  const open = openOn(holder)
+  const open = openAround(holder)
   return open !== null && crossing(boxOf(card), open)
 }
 
