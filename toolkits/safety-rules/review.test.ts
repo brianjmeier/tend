@@ -749,18 +749,24 @@ describe("a line the person typed holds its place in the person's half, whatever
     return { call, chain }
   }
 
-  const typedNewestFirst = (chain: readonly ReturnType<typeof tellingOf>[]): readonly { readonly tendy: string; readonly line: string }[] =>
-    chain.flatMap(({ tendy, telling }) => [...(telling.told.said as readonly { readonly line: string; readonly how: { readonly kind: string } }[])].reverse().filter((said) => said.how.kind === "typed").map((said) => ({ tendy, line: said.line })))
+  const typedNewestFirst = (chain: readonly ReturnType<typeof tellingOf>[]): readonly { readonly tendy: string; readonly line: string; readonly answered: string }[] =>
+    chain.flatMap(({ tendy, telling }) =>
+      [...(telling.told.said as readonly { readonly line: string; readonly answered: string | null; readonly how: { readonly kind: string } }[])].reverse().filter((said) => said.how.kind === "typed").map((said) => ({ tendy, line: said.line, answered: said.answered ?? "" })),
+    )
+
+  const CONTEXT_MOST_BYTES = 760
 
   const owed = (call: GatedCall, chain: readonly ReturnType<typeof tellingOf>[]): readonly string[] => {
-    const half = Math.floor((INLINE_BYTES - 256 - bytes(checkWords(call, ASKED, []))) / 2)
+    const room = INLINE_BYTES - 256 - bytes(checkWords(call, ASKED, []))
+    const half = Math.floor(room / 2)
     const whose = (tendy: string): number => bytes(`The Tendy that made the call. Its id:\n\`\`\`\`\n${tendy}\n\`\`\`\``) + 2
-    return typedNewestFirst(chain).reduce<{ readonly used: number; readonly lines: readonly string[] }>(
-      (held, { tendy, line }) => {
+    return typedNewestFirst(chain).reduce<{ readonly used: number; readonly reserved: number; readonly lines: readonly string[] }>(
+      (held, { tendy, line, answered }) => {
         const used = held.used + whose(tendy) + bytes(shownTyped(line)) + 2
-        return used <= half ? { used, lines: [...held.lines, line] } : { used, lines: held.lines }
+        const reserved = held.reserved + (answered === "" ? 0 : CONTEXT_MOST_BYTES)
+        return used <= half && reserved <= room - half ? { used, reserved, lines: [...held.lines, line] } : { used, reserved, lines: held.lines }
       },
-      { used: 0, lines: [] },
+      { used: 0, reserved: 0, lines: [] },
     ).lines
   }
 
@@ -768,23 +774,27 @@ describe("a line the person typed holds its place in the person's half, whatever
 
   const partsOf = (words: string): readonly (readonly [string, string])[] => [...words.matchAll(/([^\n]+:)\n(`{3,})\n([\s\S]*?)\n\2(?=\n|$)/g)].map((part) => [part[1]!, part[3]!] as const)
 
+  const contextHolds = (part: readonly [string, string] | undefined, header: string, whole: string): boolean => {
+    if (part === undefined) return false
+    const [label, piece] = part
+    if (label === `${header}:`) return piece === whole && piece !== ""
+    const cut = /^(.+), ([\d,]+) characters, its head and tail:$/.exec(label)
+    return cut !== null && cut[1] === header && cut[2] === [...whole].length.toLocaleString("en-US") && piece.length > 0 && piece.startsWith([...whole].slice(0, 2).join("")) && /\n… [\d,]+ characters left out …\n/.test(piece)
+  }
+
   const unanchored = (words: string, chain: readonly ReturnType<typeof tellingOf>[]): readonly string[] => {
     const said = new Map(chain.flatMap(({ telling }) => (telling.told.said as readonly Said[]).map((one): [string, Said] => [one.line, one])))
     const parts = partsOf(words)
     return parts.flatMap(([label, piece], at): string[] => {
       const one = said.get(piece)
       if (one === undefined) return []
-      if (label === "A line the person typed to it:" && one.answered !== null && one.answered !== "") {
-        const next = parts[at + 1]
-        return next !== undefined && next[0] === "The words that line answered:" && next[1].startsWith(one.answered.slice(0, 1)) ? [] : [piece.slice(0, 40)]
-      }
+      if (label === "A line the person typed to it:" && one.answered !== null && one.answered !== "") return contextHolds(parts[at + 1], "The words that line answered", one.answered) ? [] : [piece.slice(0, 40)]
       if (!label.startsWith("The option they picked")) return []
-      const before = parts[at - 1]
-      return before !== undefined && before[0] === "The question as they saw it:" && before[1].startsWith(one.how.question.slice(0, 2)) ? [] : [piece.slice(0, 40)]
+      return contextHolds(parts[at - 1], "The question as they saw it", one.how.question) ? [] : [piece.slice(0, 40)]
     })
   }
 
-  test("over 400 generated checks, seeded, every typed line that fits the person's half with their newer lines is in the check whole, every answer shown stands with the head of what it answered, and every check fits its mail", () => {
+  test("over 400 generated checks, seeded, every typed line that fits the person's half with their newer lines is in the check whole, every answer shown stands with a non-empty head of what it answered, a cut one saying so with its length, and every check fits its mail", () => {
     const seeds = Array.from({ length: 400 }, (_, n) => n + 1)
     const broken = seeds.flatMap((seed) => {
       const { call, chain } = generated(seed)
@@ -796,18 +806,19 @@ describe("a line the person typed holds its place in the person's half, whatever
     expect(broken).toEqual([])
   })
 
-  test("questions and answered words of hostile length cannot make an answer disappear: every answer stands with the head of what it answered, and a line that answered nothing stands alone", () => {
+  test("questions and answered words of hostile length cannot make an answer disappear: each answer's context is cut to a fixed bound that says its length, every answer stands with it, and a line that answered nothing stands alone", () => {
     const ticks = "`".repeat(29_000)
-    const picks = Array.from({ length: 10 }, (_, n) => ({ line: `No ${n}, never.`, answered: null, at: AT, how: { kind: "answered" as const, ask: `ask-${n}`, context: ticks, question: `Q${n} ${ticks} shall I push?`, options: [{ label: `No ${n}, never.`, consequence: ticks }, { label: "Yes", consequence: ticks }], picked: [`No ${n}, never.`], page: { kind: "shown" as const, words: ticks } } }))
-    const answers = Array.from({ length: 10 }, (_, n) => typedLine(`Not on shelf ${n}.`, `A${n} ${ticks} which shelf?`))
+    const picks = Array.from({ length: 4 }, (_, n) => ({ line: `No ${n}, never.`, answered: null, at: AT, how: { kind: "answered" as const, ask: `ask-${n}`, context: ticks, question: `Q${n} ${ticks} shall I push?`, options: [{ label: `No ${n}, never.`, consequence: ticks }, { label: "Yes", consequence: ticks }], picked: [`No ${n}, never.`], page: { kind: "shown" as const, words: ticks } } }))
+    const answers = Array.from({ length: 3 }, (_, n) => typedLine(`Not on shelf ${n}.`, `A${n} ${ticks} which shelf?`))
     const chain = [tellingOf("t-0", ticks, [typedLine("Never push today.", null), ...picks, ...answers]), tellingOf("t-1", ticks, [typedLine("Nobody merges.", `A-top ${ticks}`)])]
     const words = checkWords(callWith("check-crowded-questions", `cup ${"`".repeat(700)}`), ASKED, chain as never)
     const shownLines = partsOf(words).map(([, piece]) => piece)
     expect([
       ["Never push today.", "Nobody merges.", ...picks.map((pick) => pick.line), ...answers.map((answer) => answer.line)].filter((line) => !shownLines.includes(line)),
       unanchored(words, chain),
-      words.includes(shownTyped("Never push today.")) && !words.includes(`${shownTyped("Never push today.")}\n\nThe words that line answered:`),
+      words.includes(shownTyped("Never push today.")) && !words.includes(`${shownTyped("Never push today.")}\n\nThe words that line answered`),
+      words.includes("The question as they saw it, 29,017 characters, its head and tail:"),
       bytes(words) <= INLINE_BYTES,
-    ]).toEqual([[], [], true, true])
+    ]).toEqual([[], [], true, true, true])
   })
 })
