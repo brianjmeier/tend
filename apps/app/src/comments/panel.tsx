@@ -144,11 +144,11 @@ function GoneShown({ row, thread, board }: { readonly row: Row; readonly thread:
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span data-panel-place="" className="text-fact text-muted [overflow-wrap:anywhere]">{label}</span>
-          <span data-panel-words="" className="text-ui text-ink [overflow-wrap:anywhere]">{row.body.split("\n")[0] ?? ""}</span>
-          <Fresh thread={thread} board={board} />
+          {open ? null : <span data-panel-words="" className="text-ui text-ink [overflow-wrap:anywhere]">{row.body.split("\n")[0] ?? ""}</span>}
+          {open ? null : <Fresh thread={thread} board={board} />}
         </span>
       </button>
-      {open ? <ThreadShown thread={thread} named={place} changed={null} /> : null}
+      {open ? <ThreadShown thread={thread} named={place} headed={false} changed={null} /> : null}
     </li>
   )
 }

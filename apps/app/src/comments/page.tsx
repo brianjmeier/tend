@@ -96,7 +96,7 @@ function Spot({ spot, spots }: { readonly spot: string; readonly spots: Spots })
   return (
     <div data-comments-on={spot} className="my-2 flex flex-col gap-2">
       {threads.map(({ item, changed }) => (
-        <ThreadShown key={item.id} thread={item} named={spots.named(spot)} changed={changed} />
+        <ThreadShown key={item.id} thread={item} named={spots.named(spot)} headed={true} changed={changed} />
       ))}
       {drafts.map(({ item }) => (
         <DraftShown key={item.id} draft={item} onEdit={() => spots.edit(item, spot)} />

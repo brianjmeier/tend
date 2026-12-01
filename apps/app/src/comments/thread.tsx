@@ -95,7 +95,7 @@ export const onLine = (thread: Thread): string => {
   return thread.about.kind === "part" ? `On ${thread.about.name}` : "On the card as a whole"
 }
 
-export function ThreadShown({ thread, named, changed }: { readonly thread: Thread; readonly named: string | null; readonly changed: string | null }) {
+export function ThreadShown({ thread, named, headed, changed }: { readonly thread: Thread; readonly named: string | null; readonly headed: boolean; readonly changed: string | null }) {
   const commenting = useCommenting()
   const unsent = `reply:${thread.id}`
   const [reply, setReply] = useState(() => commenting.drafting.book.unsent.get(unsent)?.words ?? "")
@@ -112,7 +112,7 @@ export function ThreadShown({ thread, named, changed }: { readonly thread: Threa
   }
   return (
     <article data-thread={thread.id} aria-label={named ?? onLine(thread)} className={`flex flex-col gap-2 ${frame}`}>
-      <p className="m-0 text-meta text-muted">{named ?? onLine(thread)}</p>
+      {headed ? <p className="m-0 text-meta text-muted">{named ?? onLine(thread)}</p> : null}
       {changed === null ? null : <p className="m-0 text-meta text-amber">{changed}</p>}
       <Said who="you" at={thread.at} body={thread.body} />
       {thread.replies.map((one, index) => (
