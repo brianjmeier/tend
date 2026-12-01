@@ -55,6 +55,10 @@ export type Delivered =
 
 export type Stopped = { readonly withdrawn: readonly Returned[] }
 
+type Stopping = { readonly now: Stopped; readonly back: Promise<readonly Returned[]> }
+
+const NOTHING_BACK: Promise<readonly Returned[]> = Promise.resolve([])
+
 export type Withdrawn = { readonly kind: "taken"; readonly words: string; readonly files: readonly KeptFile[] } | { readonly kind: "refused"; readonly refusal: Refusal }
 
 export type Written = { readonly kind: "wrote"; readonly words: string } | { readonly kind: "stopped" } | { readonly kind: "unasked"; readonly why: string }
@@ -343,6 +347,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   let loaded = false
   let queue: Delivery[] = []
   let unread: Delivery[] = []
+  let owed: ((back: readonly Returned[]) => void) | null = null
   let stopped = false
   let notice: Notice = NO_NOTICE
   let kept = ""
@@ -472,8 +477,9 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     const live = turn
     const left = items.rest(live?.aborted === true ? { kind: "stopped" } : { kind: "whole" })
     turn = null
-    if (live?.aborted === true || gone) unreadBack()
-    else await writeUnread()
+    const verdictOwed = live?.aborted === true && live.interrupted && !gone
+    if (!verdictOwed && (live?.aborted === true || gone)) unreadBack()
+    if (!verdictOwed && live?.aborted !== true && !gone) await writeUnread()
     if (live !== null) {
       inTurn = afterTurn
       afterTurn = new Set()
@@ -516,11 +522,13 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   const outlasted = (was: Draining): void => {
     if (rested || draining !== was) return
     draining = ENDING
+    settleStop()
     endRun()
   }
 
   const drain = (): void => {
-    if (draining !== null || items.programIdle()) return
+    if (draining !== null) return
+    if (items.programIdle()) return settleStop()
     const grace = clock.setTimeout(() => {
       void job(async () => outlasted(was)).catch(noted)
     }, STOP_GRACE_MS)
@@ -535,10 +543,12 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     const was = draining
     if (was === null) return
     minded(event)
+    if (event.kind === "steered-in") await readIn()
     if (event.kind === "context-reset") await keepRows([compacted(event.summary)], [null])
     if (event.kind !== "exited" && (event.kind !== "turn-ended" || was.kind === "ending")) return
     draining = null
     if (was.kind === "waiting") clock.clearTimeout(was.grace)
+    settleStop()
     if (was.kind === "waiting" && gone) endRun()
     await dispatch()
   }
@@ -630,6 +640,23 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   const unreadBack = (): void => {
     queue = [...unread, ...queue]
     unread = []
+  }
+
+  const settleStop = (): void => {
+    const waiting = owed
+    owed = null
+    const back = waiting === null ? [] : unread.filter(isPerson)
+    unread = unread.filter((delivery) => !back.includes(delivery))
+    unreadBack()
+    showQueue()
+    waiting?.(back.map(returnedOf))
+  }
+
+  const owe = (): Promise<readonly Returned[]> => {
+    if (owed !== null) return NOTHING_BACK
+    const back = Promise.withResolvers<readonly Returned[]>()
+    owed = back.resolve
+    return back.promise
   }
 
   const steerWaiting = async (): Promise<boolean> => {
@@ -852,12 +879,11 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     touched()
   }
 
-  const stopNow = (by: Hand): Stopped => {
+  const stopNow = (by: Hand): Stopping => {
     const person = by.kind === "person"
     const live = turn
-    const taken = person ? [...unread, ...queue].filter(isPerson).map(returnedOf) : []
-    if (person) unread = unread.filter((delivery) => !isPerson(delivery))
-    unreadBack()
+    const taken = person ? queue.filter(isPerson).map(returnedOf) : []
+    const back = person && unread.some(isPerson) ? owe() : NOTHING_BACK
     if (person) {
       stopped = true
       queue = queue.filter((delivery) => !isPerson(delivery) && delivery !== continuing)
@@ -870,10 +896,11 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       live.interrupted = person
     }
     if (live !== null && person) drain()
+    if (live === null && person) settleStop()
     if (live !== null && !person) graced(live)
     tell(tendy, { kind: "stopped", by })
     showQueue()
-    return { withdrawn: [...unanswered, ...taken] }
+    return { now: { withdrawn: [...unanswered, ...taken] }, back }
   }
 
   const steerRefusal = (live: Live | null): string | null => {
@@ -985,15 +1012,16 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     },
     withdraw: (id) => job(async () => withdrawOne(id)),
     steer: (id) => job(() => steerOne(id)),
-    stop: (by) => {
+    stop: async (by) => {
       void running.stop().catch(noted)
       stops += 1
       stoppedBy = by
-      return job(async () => {
-        const answer = stopNow(by)
+      const answer = await job(async () => {
+        const stopping = stopNow(by)
         await restIfStoppedAndOver()
-        return answer
+        return stopping
       })
+      return { withdrawn: [...answer.now.withdrawn, ...(await answer.back)] }
     },
     resume: () =>
       job(async () => {
@@ -1021,6 +1049,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     rest: (by) =>
       job(async () => {
         if (rested) return []
+        settleStop()
         if (switching !== null && !switching.begun) switching.answer({ kind: { kind: "gone" }, why: `${tendy}'s conversation was put to rest before it moved` })
         switching = null
         const live = turn
@@ -1120,6 +1149,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     supersede: () => {
       void run(async () => {
         if (rested) return
+        settleStop()
         if (switching !== null && !switching.begun) switching.answer({ kind: { kind: "gone" }, why: `${tendy}'s conversation was replaced before it moved` })
         switching = null
         retired([])

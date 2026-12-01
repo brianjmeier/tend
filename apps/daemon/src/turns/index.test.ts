@@ -285,7 +285,9 @@ describe("a stalled turn", () => {
     expect(conversation.state()).toEqual({ kind: "stalled", silentFor: STALL_SILENCE_MS })
     expect(modes(steering)).toEqual([["prompt", "waiting one"], ["steer", "waiting two"]])
     expect(await conversation.deliver(mail("over to you"))).toEqual({ kind: "steered" })
-    await conversation.stop(PERSON)
+    const stopped = conversation.stop(PERSON)
+    b.freeCalls()
+    expect(await stopped).toEqual({ withdrawn: [{ words: "waiting two", files: [] }] })
     expect(await conversation.deliver(mail("too late"))).toEqual({ kind: "held", why: "stopped" })
     expect(steering.deliveries().length).toBe(3)
   })
@@ -1528,11 +1530,13 @@ describe("a message steered into a live run", () => {
     expect((await b.rows()).map((row) => (row.kind === "person" ? row.words : row.kind))).toEqual(["put jam on the shelf", "tool", "and the pears", "tool"])
   })
 
-  test("a stop by the person gives back what the program had not read, and writes no row for it", async () => {
+  test("a stop by the person gives back what the program had not read once its run has ended, and writes no row for it", async () => {
     const { b, fed, conversation, stop } = await steeredInto()
     for (const event of tool("item-1")) fed.feed(event)
     await settle()
-    const answer = await conversation.stop(PERSON)
+    const stopping = conversation.stop(PERSON)
+    fed.feed({ kind: "turn-ended" })
+    const answer = await stopping
     stop.abort()
     expect(answer).toEqual({ withdrawn: [{ words: "and the pears", files: [] }] })
     expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["put jam on the shelf"])
