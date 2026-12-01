@@ -72,7 +72,11 @@ function RowShown({ row, data, held, pinOf, onOpen }: { readonly row: Row; reado
   const open = row.open ?? (stands ? () => pinOf(row.key)?.click() : null)
   return (
     <li className="flex items-start gap-2 py-1">
-      {row.state === "draft" ? <input type="checkbox" aria-label={`Send draft ${row.number}`} className={cx("m-0 mt-1 size-4 flex-none cursor-pointer accent-accent touch:size-6", FOCUS_RING)} checked={!held.back.has(row.key)} onChange={(event) => held.hold(row.key, !event.target.checked)} /> : null}
+      {row.state === "draft" ? (
+        <label data-panel-tick="" className="flex flex-none cursor-pointer justify-center pt-1 touch:size-11 touch:items-center touch:pt-0">
+          <input type="checkbox" aria-label={`Send draft ${row.number}`} className={cx("m-0 size-4 cursor-pointer accent-accent touch:size-6", FOCUS_RING)} checked={!held.back.has(row.key)} onChange={(event) => held.hold(row.key, !event.target.checked)} />
+        </label>
+      ) : null}
       {open === null ? (
         <div data-panel-comment={row.key} className="flex min-w-0 flex-1 items-start gap-2">
           {parts}
