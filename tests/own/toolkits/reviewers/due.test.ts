@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
 import { head, ok } from "../../../../toolkits/github/fixtures"
-import { ASKED_AGAIN_LETTER, AUTO_OFF, AUTO_REVIEW, CLEAR_LETTER, waitLetter, waitsWords } from "./index"
-import { askedAgain, failing, FILES, idOf, KIM, LINK, opened, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
+import type { Json } from "tend"
+
+import { ASKED_AGAIN_LETTER, NOT_WANTED, AUTO_OFF, AUTO_REVIEW, CLEAR_LETTER, waitLetter, waitsWords } from "./index"
+import { askedAgain, planted, failing, FILES, idOf, KIM, LINK, opened, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
 
 const posting = (g: Parameters<typeof shownAt>[0]): void => {
   shownAt(g, 1, "OPEN")
@@ -92,5 +94,22 @@ describe("a review is posted only while one is still due", () => {
     shownAt(g, 2, "OPEN")
     const moved = await as.call("review.post", { verdict: "approve", words: "Fine." })
     expect([refusal(moved), reviewsSent(g)]).toEqual([`invalid: ${AUTO_OFF}`, []] as never)
+  })
+
+  test("asks to review again already on a pull request the garden first sees are taken as old, and only a later one starts a Reviewer", async () => {
+    const { look, starts } = planted(true)
+    await look([shownWith(opened(7, 1, KIM), askedAgain(1))])
+    const old = starts().length
+    const later = askedAgain(1)
+    await look([shownWith(opened(7, 1, KIM), { ...later, comments: { nodes: [...(later["comments"] as { readonly nodes: readonly Json[] }).nodes, { id: "C-later", author: KIM, body: "@tend-agent re-review please", createdAt: "2026-01-05T09:00:00Z" }] } })])
+    expect([old, starts().length]).toEqual([0, 1])
+  })
+
+  test("a press on a pull request the garden first sees does not count its old asks as new", async () => {
+    const { g, head: lead, look, starts } = plantedOn(false, "reviewers.desk")
+    await look([shownWith(opened(7, 1, KIM), askedAgain(1))])
+    const pressed = await g.press(idOf(lead)).call("reviewers.start", { pullRequest: LINK })
+    await look([shownWith(opened(7, 1, KIM), askedAgain(1))])
+    expect([refusal(pressed), starts().length]).toEqual([`invalid: ${NOT_WANTED}`, 0] as never)
   })
 })
