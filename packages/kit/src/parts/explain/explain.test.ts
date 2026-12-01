@@ -70,6 +70,13 @@ describe("an Explain", () => {
     expect(said(explain({ ...NONE, uses: '[["A crew hangs rows in order."]]' }))).toEqual(['In root, Explain "uses": row 1 of uses is written ["one line", "how you know it"], how you know it being "read in code", "tested" or "assumed", and this one is ["A crew hangs rows in order."]'])
   })
 
+  test("refuses a row written bare, outside its own brackets, saying how one row alone is written", () => {
+    expect(said(explain({ ...NONE, uses: '["A crew hangs rows in order.", "tested"]' }))).toEqual([
+      'In root, Explain "uses": row 1 of uses is "A crew hangs rows in order.", words alone: every row is a list in its own brackets, so one row alone is written [["one line", "how you know it"]]',
+      'In root, Explain "uses": row 2 of uses is "tested", words alone: every row is a list in its own brackets, so one row alone is written [["one line", "how you know it"]]',
+    ])
+  })
+
   test(`a question is at most ${QUESTION_WORDS} words, a risk's who at most ${WHO_WORDS}, and a risk says seen or unseen`, () => {
     expect(said(explain({ ...NONE, questions: JSON.stringify([[words(QUESTION_WORDS + 1), "Yes.", "tested"]]) }))).toEqual([`In root, Explain "questions": question 1 is at most ${QUESTION_WORDS} words, and "${words(QUESTION_WORDS + 1)}" holds ${QUESTION_WORDS + 1}`])
     expect(said(explain({ ...NONE, risks: JSON.stringify([[words(WHO_WORDS + 1), "Rows hang late.", "seen", "assumed"]]) }))).toEqual([`In root, Explain "risks": who meets risk 1 is at most ${WHO_WORDS} words, and "${words(WHO_WORDS + 1)}" holds ${WHO_WORDS + 1}`])
