@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
+import { CLOUD_SIGN_IN } from "../../../../packages/pipe/src/ssh"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { BuildId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
@@ -240,7 +241,7 @@ describe("what machines.links answers for a link", () => {
 
   test("a machine signed out reads signed out", async () => {
     const { machines, host, life } = bench()
-    host("tend-devbox").pipe.refuse(devbox, { kind: "signed-out" })
+    host("tend-devbox").pipe.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN })
     await machines.follow({ devbox: "tend-devbox" })
     await settle()
     expect(machines.links()[0]?.link).toEqual({ kind: "signedOut" })

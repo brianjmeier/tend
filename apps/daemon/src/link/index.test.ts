@@ -4,6 +4,7 @@ import type { Hand } from "../../../../packages/protocol/src/answer"
 import type { Json } from "../../../../packages/protocol/src/decode"
 import { TendyId } from "../../../../packages/protocol/src/ids"
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
+import { CLOUD_SIGN_IN } from "../../../../packages/pipe/src/ssh"
 import type { Lane, Outgoing, Pipe } from "../../../../packages/pipe/src/index"
 import { FAKE_START, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
@@ -574,7 +575,7 @@ describe("the stream", () => {
 
 describe("signed out", () => {
   test("a machine that answers signed out reads signed-out with the reason and is not redialed until someone says to try again", async () => {
-    const { clock, fake, near, pipe } = await bench((at) => at.refuse(devbox, { kind: "signed-out" }))
+    const { clock, fake, near, pipe } = await bench((at) => at.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN }))
     const state = near.state()
     expect(state.kind).toBe("signed-out")
     if (state.kind === "signed-out") expect(state.why).toContain("sign in to devbox again")

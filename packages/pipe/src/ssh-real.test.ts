@@ -8,7 +8,7 @@ import { realWorld } from "../../world/src/real"
 import { handContract, pipeContract, shellContract } from "./contract"
 import { farEnds } from "./far"
 import type { FarEnds, Pipe } from "./index"
-import { sshPipe } from "./ssh"
+import { CLOUD_SIGN_IN, sshPipe } from "./ssh"
 import { RUNS_HERE, standInSsh } from "./stand-in-ssh"
 import { installUnder } from "../../world/src/install"
 
@@ -90,7 +90,7 @@ handContract("ssh, through a stand-in ssh on this machine,", async () => ({ pipe
 
 describe("the real ssh pipe, beyond the shared contract", () => {
   test("an ssh that ends before the ready line saying gcloud is signed out is signed out, for a lane, a script and a hand-over alike", async () => {
-    expect([await piped().open(signedOut, "control", null), await piped().run(signedOut, new TextEncoder().encode("true\n"), null), await piped().hand(signedOut, new Uint8Array(3), `${folder}/never`, null)]).toEqual([{ kind: "signed-out" }, { kind: "signed-out" }, { kind: "signed-out" }])
+    expect([await piped().open(signedOut, "control", null), await piped().run(signedOut, new TextEncoder().encode("true\n"), null), await piped().hand(signedOut, new Uint8Array(3), `${folder}/never`, null)]).toEqual([{ kind: "signed-out", cure: CLOUD_SIGN_IN }, { kind: "signed-out", cure: CLOUD_SIGN_IN }, { kind: "signed-out", cure: CLOUD_SIGN_IN }])
   })
 
   test("a far end that is not Tend is refused, and its ssh does not linger", async () => {

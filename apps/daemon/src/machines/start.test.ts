@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
+import { CLOUD_SIGN_IN } from "../../../../packages/pipe/src/ssh"
 import { FAKE_START, manualClock, seededRandom, seqIds, type ManualClock } from "../../../../packages/world/src/fake"
 import type { MachineId, Output } from "../../../../packages/world/src/index"
 import { LISTS_NOTHING, link, mintLinkCredential, serveLink, type Link, type LinkCredential, type Served } from "../link/index"
@@ -71,7 +72,7 @@ describe("the script that starts a machine's daemon", () => {
     const lost = await startFar(pipe, devbox, FAR, credential, clock, new AbortController().signal)
     expect(lost).toEqual({ kind: "refused", refusal: { kind: { kind: "machine", fault: { id: "devbox", procedure: "the start", reason: { kind: "deadline" }, waited: 0 } }, why: "devbox did not answer within 0 s; it may have run" } })
 
-    pipe.refuse(devbox, { kind: "signed-out" })
+    pipe.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN })
     const out = await startFar(pipe, devbox, FAR, credential, clock, new AbortController().signal)
     expect(out.kind === "refused" ? out.refusal.kind : null).toEqual({ kind: "machine", fault: { id: "devbox", procedure: "the start", reason: { kind: "signedOut" }, waited: 0 } })
   })

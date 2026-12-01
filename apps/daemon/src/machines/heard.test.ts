@@ -4,6 +4,7 @@ import type { At, Json, MachineEntry } from "../../../../packages/protocol/src/i
 import { FAKE_START, fakeWorld } from "../../../../packages/world/src/fake"
 import type { MachineId } from "../../../../packages/world/src/index"
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
+import { CLOUD_SIGN_IN } from "../../../../packages/pipe/src/ssh"
 import { manualClock, seededRandom, type ManualClock } from "../../../../packages/world/src/fake"
 import { AWAY_AFTER_MS, link, mintLinkCredential, serveLink, servingNothing, type Link, type LinkState } from "../link/index"
 import { openWriter, type PartKey, type Writer } from "../state/index"
@@ -221,7 +222,7 @@ describe("a machine out of reach (from apps/daemon/src/machines/machine-out-of-r
   })
 
   test("a link that waits for a sign-in says so at once, with its cause, and alerts from ten minutes too", async () => {
-    const { clock, heard } = await reaching({ kind: "signed-out" }, null)
+    const { clock, heard } = await reaching({ kind: "signed-out", cure: CLOUD_SIGN_IN }, null)
     expect(reachIn(heard.entry())).toEqual({ kind: "signedOut", since: START, cause: "its sign-in has run out", alerting: false })
     await pass(clock, AWAY_AFTER_MS)
     expect(reachIn(heard.entry())).toEqual({ kind: "signedOut", since: START, cause: "its sign-in has run out", alerting: true })

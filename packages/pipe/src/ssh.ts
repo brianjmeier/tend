@@ -1,5 +1,5 @@
 import { shellWord, sleep, type Command, type MachineId, type Piped, type SpawnFault, type Timers, type World } from "../../world/src/index"
-import { handMs, handRefusal, prefixed, type Channel, type Handed, type Lane, type LinkFault, type Outgoing, type Pipe } from "./index"
+import { handMs, handRefusal, prefixed, type Channel, type Handed, type Lane, type LinkFault, type Outgoing, type Pipe, type SignInCure } from "./index"
 
 export type SshConfig = {
   readonly ssh: string
@@ -25,15 +25,18 @@ const SSH_LOST = 255
 
 const ALIAS = /^[A-Za-z0-9][A-Za-z0-9._@+-]{0,254}$/
 
-const SIGN_IN: readonly string[] = [
-  "There was a problem refreshing your current auth tokens: ",
-  "There was a problem refreshing auth tokens for account ",
-  "There was a problem reauthenticating while refreshing your current auth tokens: ",
-  "You do not currently have an active account selected.",
-  "Please run:",
-]
+export const CLOUD_SIGN_IN: SignInCure = { shown: "Google Cloud", executable: "gcloud", signIn: { login: ["auth", "login", "--no-launch-browser"], device: false } }
 
-const SAID_ALONE: readonly string[] = ["There was a problem refreshing your current auth tokens: Reauthentication failed."]
+type SignOut = { readonly said: string; readonly where: "after-error" | "alone"; readonly needs: string | null; readonly cure: SignInCure }
+
+const SIGNS_OUT: readonly SignOut[] = [
+  { said: "There was a problem refreshing your current auth tokens: ", where: "after-error", needs: null, cure: CLOUD_SIGN_IN },
+  { said: "There was a problem refreshing auth tokens for account ", where: "after-error", needs: null, cure: CLOUD_SIGN_IN },
+  { said: "There was a problem reauthenticating while refreshing your current auth tokens: ", where: "after-error", needs: null, cure: CLOUD_SIGN_IN },
+  { said: "You do not currently have an active account selected.", where: "after-error", needs: null, cure: CLOUD_SIGN_IN },
+  { said: "Please run:", where: "after-error", needs: "gcloud auth login", cure: CLOUD_SIGN_IN },
+  { said: "There was a problem refreshing your current auth tokens: Reauthentication failed.", where: "alone", needs: null, cure: CLOUD_SIGN_IN },
+]
 
 const GCLOUD_ERROR = "ERROR: (gcloud."
 
@@ -54,16 +57,22 @@ const UNREACHABLE: LinkFault = { kind: "unreachable" }
 
 const refused = (why: string): LinkFault => ({ kind: "refused", why })
 
-const signsOut = (line: string, said: string): boolean => {
-  if (SAID_ALONE.some((phrase) => line.startsWith(phrase))) return true
-  if (!line.startsWith(GCLOUD_ERROR)) return false
+const afterError = (line: string): string | null => {
+  if (!line.startsWith(GCLOUD_ERROR)) return null
   const named = line.indexOf(") ", GCLOUD_ERROR.length)
-  if (named < 0) return false
-  const rest = line.slice(named + 2)
-  return SIGN_IN.some((phrase) => rest.startsWith(phrase)) && (!rest.startsWith("Please run:") || said.includes("gcloud auth login"))
+  return named < 0 ? null : line.slice(named + 2)
 }
 
-export const faultOf = (said: string): LinkFault => (said.split("\n").some((line) => signsOut(line, said)) ? { kind: "signed-out" } : UNREACHABLE)
+const says = (one: SignOut, line: string, said: string): boolean => {
+  const text = one.where === "alone" ? line : afterError(line)
+  return text !== null && text.startsWith(one.said) && (one.needs === null || said.includes(one.needs))
+}
+
+export const faultOf = (said: string): LinkFault => {
+  const lines = said.split("\n")
+  const known = SIGNS_OUT.find((one) => lines.some((line) => says(one, line, said)))
+  return known === undefined ? UNREACHABLE : { kind: "signed-out", cure: known.cure }
+}
 
 const given = (signal: AbortSignal | null): void => {
   if (signal !== null && signal.aborted) throw signal.reason

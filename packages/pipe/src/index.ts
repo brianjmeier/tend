@@ -1,11 +1,14 @@
+import type { SignIn } from "../../programs/src/index"
 import type { MachineId, Output } from "../../world/src/index"
 
 export type Lane = "control" | "streams" | "bulk"
 
 export const LANES: readonly Lane[] = ["control", "streams", "bulk"]
 
+export type SignInCure = { readonly shown: string; readonly executable: string; readonly signIn: SignIn }
+
 export type LinkFault =
-  | { readonly kind: "signed-out" }
+  | { readonly kind: "signed-out"; readonly cure: SignInCure }
   | { readonly kind: "unreachable" }
   | { readonly kind: "refused"; readonly why: string }
 

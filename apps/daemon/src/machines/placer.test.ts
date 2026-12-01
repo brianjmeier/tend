@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { fakePipe, type FakePipe } from "../../../../packages/pipe/src/fake"
+import { CLOUD_SIGN_IN } from "../../../../packages/pipe/src/ssh"
 import type { Pipe } from "../../../../packages/pipe/src/index"
 import { BuildId, type MachineStart } from "../../../../packages/protocol/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
@@ -194,7 +195,7 @@ describe("placing Tend on a machine before it is started", () => {
 
   test("a machine that cannot be reached, or whose home is not a folder's path, is refused in words", async () => {
     const b = await bench()
-    b.far.pipe.refuse(devbox, { kind: "signed-out" })
+    b.far.pipe.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN })
     const signedOut = await readied(b)
     b.far.pipe.admit(devbox)
     b.far.home = "nowhere"

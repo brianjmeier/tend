@@ -4,6 +4,7 @@ import { manualClock, FAKE_START } from "../../world/src/fake"
 import { parseMachineId, succeeded, type Clock, type MachineId, type Output } from "../../world/src/index"
 import { handClauses, handContract, type HandSubject, OWNER_ONLY, patterned, pipeClauses, pipeContract, SCRIPT, shellClauses, shellContract, WAIT_MS, type PipeSubject, type ShellSubject } from "./contract"
 import { fakePipe, type FakePipe } from "./fake"
+import { CLOUD_SIGN_IN } from "./ssh"
 import type { Channel, FarEnd, Lane, Pipe } from "./index"
 
 const devbox = parseMachineId("devbox") as MachineId
@@ -210,8 +211,8 @@ describe("the fake pipe", () => {
 
     expect(await run()).toEqual({ kind: "unreachable" })
     pipe.shell(devbox, sh)
-    pipe.refuse(devbox, { kind: "signed-out" })
-    expect(await run()).toEqual({ kind: "signed-out" })
+    pipe.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN })
+    expect(await run()).toEqual({ kind: "signed-out", cure: CLOUD_SIGN_IN })
     pipe.admit(devbox)
     expect(await run()).toEqual({ kind: "ran", output: sh(script) })
   })
@@ -298,8 +299,8 @@ describe("the fake pipe", () => {
 
     expect(await pipe.open(devbox, "control", null)).toEqual({ kind: "unreachable" })
     pipe.serve(devbox)
-    pipe.refuse(devbox, { kind: "signed-out" })
-    expect(await pipe.open(devbox, "control", null)).toEqual({ kind: "signed-out" })
+    pipe.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN })
+    expect(await pipe.open(devbox, "control", null)).toEqual({ kind: "signed-out", cure: CLOUD_SIGN_IN })
     pipe.admit(devbox)
     expect((await pipe.open(devbox, "control", null)).kind).toBe("opened")
   })
@@ -379,11 +380,11 @@ describe("the fake pipe's hand-over", () => {
     const pipe = fakePipe()
     const unshelled = await pipe.hand(devbox, patterned(4, 1), "/x/one", null)
     pipe.shell(devbox, sh)
-    pipe.refuse(devbox, { kind: "signed-out" })
+    pipe.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN })
     const signedOut = await pipe.hand(devbox, patterned(4, 1), "/x/one", null)
     const stop = new AbortController()
     stop.abort("no longer wanted")
-    expect([unshelled, signedOut]).toEqual([{ kind: "unreachable" }, { kind: "signed-out" }])
+    expect([unshelled, signedOut]).toEqual([{ kind: "unreachable" }, { kind: "signed-out", cure: CLOUD_SIGN_IN }])
     await expect(pipe.hand(devbox, patterned(4, 1), "/x/one", stop.signal)).rejects.toBe("no longer wanted")
     expect(pipe.landed(devbox).size).toBe(0)
   })

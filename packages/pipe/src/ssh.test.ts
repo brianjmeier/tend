@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { FAKE_START, fakeWorld, type FakeWorld, type PipedProgram } from "../../world/src/fake"
 import { KILLED, type Exit, type MachineId, type Output } from "../../world/src/index"
 import type { Channel, Lane, LinkFault } from "./index"
-import { CONNECT_MS, READY, faultOf, hostRefusal, sshPipe } from "./ssh"
+import { CLOUD_SIGN_IN, CONNECT_MS, READY, faultOf, hostRefusal, sshPipe } from "./ssh"
 import { handMs } from "./index"
 
 const encoded = (words: string): Uint8Array => new TextEncoder().encode(words)
@@ -152,7 +152,7 @@ describe("ready, or a fault, once", () => {
   }
 
   test("an ssh that ends before the ready line is read into a fault from what it said, and no text of it travels further", async () => {
-    expect(await failedOpen(SIGNED_OUT, { kind: "code", code: 255 })).toEqual({ kind: "signed-out" })
+    expect(await failedOpen(SIGNED_OUT, { kind: "code", code: 255 })).toEqual({ kind: "signed-out", cure: CLOUD_SIGN_IN })
     expect(await failedOpen("ssh: Could not resolve hostname tend-devbox: nodename nor servname provided\n", { kind: "code", code: 255 })).toEqual({ kind: "unreachable" })
   })
 
@@ -244,7 +244,7 @@ describe("a script is one more ssh", () => {
     ]
     const notStarted = (await ranWith(null)).ran
 
-    expect(answers).toEqual([{ kind: "signed-out" }, { kind: "unreachable" }, { kind: "unreachable" }])
+    expect(answers).toEqual([{ kind: "signed-out", cure: CLOUD_SIGN_IN }, { kind: "unreachable" }, { kind: "unreachable" }])
     expect(notStarted.kind === "refused" && notStarted.why.includes("ssh could not start")).toBe(true)
   })
 
@@ -353,7 +353,7 @@ describe("a hand-over is one more ssh", () => {
     const lost = (await handedWith(output({ kind: "code", code: 255 }, "", SIGNED_OUT))).handed
     const killed = (await handedWith(output({ kind: "signal", signal: KILLED }, "", ""))).handed
     const notStarted = (await handedWith(null)).handed
-    expect([failed, lost, killed]).toEqual([{ kind: "refused", why: `${PATH_THERE} was not handed to devbox: gzip: stdin: unexpected end of file` }, { kind: "signed-out" }, { kind: "unreachable" }])
+    expect([failed, lost, killed]).toEqual([{ kind: "refused", why: `${PATH_THERE} was not handed to devbox: gzip: stdin: unexpected end of file` }, { kind: "signed-out", cure: CLOUD_SIGN_IN }, { kind: "unreachable" }])
     expect(notStarted.kind === "refused" && notStarted.why.includes("ssh could not start")).toBe(true)
   })
 
