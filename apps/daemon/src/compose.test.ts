@@ -12131,3 +12131,22 @@ describe("a pick keeps what the person saw when they picked, and the check shows
     expect(words).not.toContain("Boathouse")
   })
 })
+
+describe("a pick kept before this build on an ask that pointed at a page", () => {
+  test("keeps the context and the options from the kept ask, and the check says Tend did not keep the page as the person saw it, so the pick does not cover what the question leaves to it", async () => {
+    const first = await picking()
+    const asker = await startUnder(first, "asker", await homeOf(first))
+    await first.stop()
+    const onPage = { ...(oldPart(asker, OLD_ASK, 1, { kind: "answered", at: ANSWERED_AT, values: ["Yes, start all five"], typed: [], order: 1, letter: oldLetter(OLD_ASK) }) as Record<string, Json>) }
+    const ask = { ...(onPage.ask as Record<string, Json>), argument: { kind: "page", region: "canvas" } }
+    await keptOn(first.under, [[OLD_ASK, { ...onPage, ask }]])
+    const second = await first.restart()
+    await startUnder(second, "asker", await homeOf(second))
+    const told = await toldOn(second, tendyToken(second, 0), asker)
+    await second.stop()
+    const options = FIVE_KEPT.options.map((one) => ({ label: one.label, consequence: one.consequence }))
+    expect(told.said.map((line) => line.how as Json)).toEqual([{ kind: "answered", ask: OLD_ASK, context: "starting the project gardens", question: FIVE.question, options, page: { kind: "unkept", region: "canvas" } }])
+    const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy: asker, telling: { kind: "told", told } }])
+    expect(words).toContain(fenced("The question pointed at a page on the board that Tend did not keep as the person saw it, so what the question leaves to that page is not covered by this pick. Where the page was:", "canvas"))
+  })
+})
