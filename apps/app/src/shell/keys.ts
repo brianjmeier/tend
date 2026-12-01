@@ -124,6 +124,7 @@ const LISTED_ONLY: readonly KeyRow[] = [
   { keys: chord("none", "⇧↵", []), group: "Composer", words: "New line" },
   { keys: chord("none", "/", []), group: "Composer", words: "Commands" },
   { keys: chord("none", "M", []), group: "Garden", words: "Comment on what is selected" },
+  { keys: chord("none", "N", []), group: "Garden", words: "Comment mode on or off" },
 ]
 
 export const KEY_ROWS: readonly KeyRow[] = [...SHORTCUTS, ...LISTED_ONLY]

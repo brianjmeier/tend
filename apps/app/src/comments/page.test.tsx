@@ -285,16 +285,14 @@ describe("a comment on a markdown block", () => {
     expect([before, within(region()).getByText('On the words "const rounded = 1"') !== null]).toEqual(["false", true])
   })
 
-  test("Esc closes the composer, keeps the card and the block selected, and lets go of what was typed", async () => {
+  test("Esc closes the composer, keeps the card and the block selected, and keeps what was typed as a draft, as the old app did", async () => {
     const { region } = await mounted(markdown, [], DONE)
     fireEvent.click(cardOf(region()))
     opened(region(), "ul:nth-of-type(1)")
     type(composer(region())!, "half a thought")
     fireEvent.keyDown(composer(region())!, { key: "Escape" })
     expect([composer(region()), cardOf(region()).hasAttribute("data-selected"), target(region(), "ul:nth-of-type(1)").getAttribute("aria-pressed")]).toEqual([null, true, "true"])
-    opened(region(), "ul:nth-of-type(1)")
-    expect(composer(region())!.value).toBe("")
-    expect(drafts(region())).toEqual([])
+    expect(drafts(region())).toEqual(["half a thought"])
   })
 
   test("Tab and the arrow keys move between every block of the selected card, in page order", async () => {
@@ -322,7 +320,7 @@ describe("a comment on a markdown block", () => {
     expect(document.activeElement).toBe(composer(region()))
   })
 
-  test("rewording a draft leaves the block's unsent words as they were", async () => {
+  test("rewording a draft leaves the block's unsent words as they were, and Esc keeps the new wording, as the old app did", async () => {
     const { region } = await mounted(markdown, [], DONE)
     fireEvent.click(cardOf(region()))
     drafted(region(), "p:nth-of-type(2)", "first words")
@@ -333,7 +331,7 @@ describe("a comment on a markdown block", () => {
     fireEvent.keyDown(composer(region())!, { key: "Escape" })
     opened(region(), "p:nth-of-type(2)")
     expect(composer(region())!.value).toBe("unsent words")
-    expect(drafts(region())).toEqual(["first words"])
+    expect(drafts(region())).toEqual(["reworded"])
   })
 
   test("clearing the selection closes an open composer", async () => {

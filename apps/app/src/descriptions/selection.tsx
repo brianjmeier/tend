@@ -29,7 +29,7 @@ export const wordsSelectedIn = (element: Element): boolean => {
 
 export type Selected = { readonly card: string; readonly inner: string | null }
 
-export type Selection = { readonly selected: Selected | null; readonly select: (next: Selected | null) => void }
+export type Selection = { readonly selected: Selected | null; readonly select: (next: Selected | null) => void; readonly commenting: boolean; readonly comment: (on: boolean) => void }
 
 const SelectionContext = createContext<Selection | null>(null)
 
@@ -43,20 +43,23 @@ const outerOf = (selected: Selected): Selected | null => (selected.inner === nul
 
 export function SelectionIn({ children }: { readonly children: ReactNode }) {
   const [selected, select] = useState<Selected | null>(null)
-  const held = useRef(selected)
-  held.current = selected
+  const [commenting, comment] = useState(false)
+  const held = useRef({ selected, commenting })
+  held.current = { selected, commenting }
   useEffect(() => {
     const escaped = (event: KeyboardEvent): void => {
       const now = held.current
-      if (event.key !== "Escape" || now === null || event.defaultPrevented || isEditable(event.target) || aiming(event.target) || threadOpen(event.target) || talking(event.target) || ownerOf(event.target) !== "page") return
+      if (event.key !== "Escape" || (now.selected === null && !now.commenting) || event.defaultPrevented || isEditable(event.target) || threadOpen(event.target) || talking(event.target) || ownerOf(event.target) !== "page") return
+      if (!now.commenting && aiming(event.target)) return
       event.preventDefault()
       event.stopPropagation()
-      select(outerOf(now))
+      if (now.commenting) comment(false)
+      select(now.commenting || now.selected === null ? null : outerOf(now.selected))
     }
     window.addEventListener("keydown", escaped, true)
     return () => window.removeEventListener("keydown", escaped, true)
   }, [])
-  return <SelectionContext.Provider value={{ selected, select }}>{children}</SelectionContext.Provider>
+  return <SelectionContext.Provider value={{ selected, select, commenting, comment }}>{children}</SelectionContext.Provider>
 }
 
 export const useSelection = (): Selection => {

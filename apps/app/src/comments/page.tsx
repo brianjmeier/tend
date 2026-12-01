@@ -9,7 +9,7 @@ import { Tip } from "../kit/tip"
 import { printedFor } from "../shell/keys"
 import { MARKDOWN_LOOK, MarkdownBlockShown } from "../transcript/markdown"
 import { useCard, useCommentClaim, type StandIn } from "../descriptions/card"
-import { useCanvasSeat } from "../descriptions/selection"
+import { useCanvasSeat, useSelection } from "../descriptions/selection"
 import { blocksOf, headOf, placeOn, quoteOf, type PageBlock } from "./blocks"
 import type { Draft } from "./book"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
@@ -213,6 +213,7 @@ export function CommentablePage({
   const comments = useOffered().commentPages
   const card = useCard()
   const seat = useCanvasSeat()
+  const commenting = useSelection().commenting && seat !== null
   const [composing, setComposing] = useState<Composing | null>(null)
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const [picked, setPicked] = useState<Picked | null>(null)
@@ -272,8 +273,13 @@ export function CommentablePage({
     region.current?.querySelector(`[data-thread="${CSS.escape(seek)}"]`)?.scrollIntoView?.({ block: "center" })
     setSeek(null)
   }, [seek])
+  const leftNumber = (left: Composing): number | null => (left.on.kind === "spot" ? numberOf(left.spot) : null)
+  const leaving = useRef<Composing | null>(null)
+  leaving.current = composing
   useEffect(() => {
     if (card.selected) return
+    const left = leaving.current
+    if (left !== null && left.editing === null) drafting.keepAsDraft(spotKey(left.spot), leftNumber(left))
     setComposing(null)
     setAiming(false)
     setBeside(null)
@@ -293,6 +299,7 @@ export function CommentablePage({
 
   const backTo = (spot: string): void => focusKept(region.current?.querySelector<HTMLElement>(`[data-comment-target="${spot}"]`) ?? region.current?.closest<HTMLElement>("[data-card]"))
   const compose = (next: Composing): void => {
+    if (composing !== null && composing.editing === null && composing.spot !== next.spot) drafting.keepAsDraft(spotKey(composing.spot), leftNumber(composing))
     setComposing(next)
     setOpened((was) => new Set([...was, next.spot]))
     if (floats && next.spot !== WHOLE) setBeside(next.spot)
@@ -329,7 +336,7 @@ export function CommentablePage({
         heading={named(now.spot) ?? `On ${onWords(now.on)}`}
         spot={now.spot}
         editing={now.editing}
-        unsent={{ key: spotKey(now.spot), tendy, about: { kind: "page", page, on: now.on } }}
+        unsent={{ key: spotKey(now.spot), tendy, about: { kind: "page", page, on: now.on }, number: now.on.kind === "spot" ? numberOf(now.spot) : null }}
         onCommit={(words) => {
           if (now.editing === null) drafting.add(tendy, { kind: "page", page, on: now.on }, words, now.on.kind === "spot" ? numberOf(now.spot) : null)
           if (now.editing !== null) drafting.reword(now.editing.id, words)
@@ -352,11 +359,12 @@ export function CommentablePage({
   }
 
   const marks: Marks = {
-    aiming,
+    aiming: aiming || commenting,
     pins: spotsIn([...open.map((each) => threadOn(each.item)), ...drafts.map((each) => onOf(each.item)), ...(composing === null ? [] : [composing.on])]).map((on) => ({ on, number: numberOf(spotKeyOf(on)) })),
     open: beside,
     box: beside === null ? null : <Spot spot={beside} spots={spots} />,
     onAim: (on) => {
+      if (!card.selected) card.pick(null)
       setAiming(false)
       setBeside(spotKeyOf(on))
       compose({ spot: spotKeyOf(on), on, editing: null })
@@ -445,7 +453,7 @@ export function CommentablePage({
                   key={`${index}-${block.selector}`}
                   block={block}
                   index={index}
-                  targets={comments && card.selected}
+                  targets={comments && (card.selected || commenting)}
                   picked={card.inner === block.selector}
                   pin={pin === -1 ? null : pin + 1}
                   dotted={pin === -1 || !floats ? null : dotFor(block.selector, blockOn(block), DOT_ON_BLOCK)}
@@ -453,8 +461,10 @@ export function CommentablePage({
                   spots={spots}
                   onPin={() => setOpened((was) => new Set(was.has(block.selector) ? [...was].filter((spot) => spot !== block.selector) : [...was, block.selector]))}
                   onPick={(selected) => {
-                    setPicked({ selector: block.selector, quote: quoteOf(block.words, selected) })
+                    const quote = quoteOf(block.words, selected)
+                    setPicked({ selector: block.selector, quote })
                     card.pick(block.selector)
+                    if (commenting) compose({ spot: block.selector, on: { kind: "element", selector: block.selector, quote }, editing: null })
                   }}
                 />
               )

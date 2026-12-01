@@ -19,7 +19,7 @@ const ringOf = (phone: boolean): readonly string[] => {
   if (phone) document.documentElement.dataset.phone = ""
   const view = render(
     <CommentsGiven call={fakeClient({ live: [], reachable: true, script: {}, stream: [] }).call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
-      <Composer heading="On the page as a whole" spot="page" editing={null} unsent={{ key: "page", tendy: TendyId.spelled("t-reed"), about: { kind: "page", page: PageId.spelled("notes"), on: { kind: "page" } } }} onCommit={() => {}} onClose={() => {}} />
+      <Composer heading="On the page as a whole" spot="page" editing={null} unsent={{ key: "page", tendy: TendyId.spelled("t-reed"), about: { kind: "page", page: PageId.spelled("notes"), on: { kind: "page" } }, number: null }} onCommit={() => {}} onClose={() => {}} />
     </CommentsGiven>,
   )
   const field = view.getByRole("textbox", { name: "Comment" })

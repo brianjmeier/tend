@@ -29,6 +29,7 @@ export type Drafting = {
   readonly reword: (draft: string, body: string) => void
   readonly remove: (draft: string) => void
   readonly keepUnsent: (spot: string, unsent: Unsent) => void
+  readonly keepAsDraft: (spot: string, number: number | null) => void
   readonly send: (tendy: TendyId) => void
   readonly sendDraft: (draft: string) => void
   readonly sendOn: (about: CommentAbout) => void
@@ -176,6 +177,12 @@ export const useDrafting = (call: Call, ids: Ids, data: Data | null, place: Plac
         return { ...was, drafts, sends: new Map(settled) }
       }),
     keepUnsent: (spot, unsent) => setBook((was) => ({ ...was, unsent: unsent.words === "" ? without(was.unsent, spot) : new Map(was.unsent).set(spot, unsent) })),
+    keepAsDraft: (spot, number) => {
+      const typed = latest.current.unsent.get(spot)
+      if (typed === undefined || typed.words.trim() === "") return
+      const id = ids.mint()
+      setBook((was) => (was.unsent.has(spot) ? { ...was, drafts: [...was.drafts, { id, tendy: typed.tendy, about: typed.about, body: typed.words, number }], unsent: without(was.unsent, spot) } : was))
+    },
     send: (tendy) => deliver(tendy, ids.mint(), free().filter((draft) => draft.tendy === tendy)),
     sendDraft: (id) => {
       const draft = free().find((one) => one.id === id)

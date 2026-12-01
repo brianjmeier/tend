@@ -16,7 +16,7 @@ import { useWords } from "../transcript/markdown"
 import { useLive } from "./live"
 import { CARD_WORDS_SELECT, onCardWords, SELECTED_RING, selectsWords, useCanvasSeat, useSelection, wordsSelectedIn, type CanvasSeat } from "./selection"
 
-export type How = "pointer" | "keyboard"
+export type How = "pointer" | "keyboard" | "press"
 
 export type Commenter = (how: How, inner: string | null) => void
 
@@ -64,6 +64,8 @@ const commentKey = (): string => {
 export const COMMENT_KEY = commentKey()
 
 const PRESSES = "button, a, input, textarea, select, label, summary, iframe, [contenteditable], [role=button]"
+
+const landsInside = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-comment-target], [data-spot-layer], [data-composer], [data-card-bar]") !== null
 
 export type CardShape = {
   readonly tendy: TendyId
@@ -194,7 +196,7 @@ function Bar({ shape, inner, card, seat, commentable, words, instead, size, onOw
 }
 
 function Selectable({ shape }: { readonly shape: CardShape }) {
-  const { selected, select } = useSelection()
+  const { selected, select, commenting } = useSelection()
   const seat = useCanvasSeat()
   const key = keyOf(shape.tendy, shape.about)
   const mine = selected !== null && selected.card === key
@@ -240,9 +242,24 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   const pressed = (event: MouseEvent<HTMLElement>): void => {
     const fromWords = fromWordsPress.current
     fromWordsPress.current = false
+    if (commenting && seat !== null) return pressedToComment(event)
     if (mine || pressedOn(event.target, event.currentTarget) || (fromWords && wordsSelectedIn(event.currentTarget))) return
     selecting(event.currentTarget)
   }
+  const pressedToComment = (event: MouseEvent<HTMLElement>): void => {
+    if (!commentable || landsInside(event.target) || pressedOn(event.target, event.currentTarget)) return
+    if (!mine) select({ card: key, inner: null })
+    if (claimed !== null) return claimed("press", null)
+    setWriting(true)
+  }
+  const turnedOn = useRef(commenting)
+  useEffect(() => {
+    const was = turnedOn.current
+    turnedOn.current = commenting
+    if (!commenting || was || !held.current || !commentable) return
+    if (claimed !== null) return claimed("keyboard", inner)
+    setWriting(true)
+  }, [commenting])
   const linked = (event: MouseEvent<HTMLElement>): void => {
     if (mine || !(event.target instanceof Element) || event.target.closest("a[href]") === null) return
     event.preventDefault()

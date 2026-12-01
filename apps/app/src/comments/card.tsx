@@ -30,7 +30,7 @@ export function CardComments({ tendy, about, name, writing, card, onClose }: { r
       heading={`On ${name}`}
       spot={unsentKey}
       editing={editing}
-      unsent={{ key: unsentKey, tendy, about }}
+      unsent={{ key: unsentKey, tendy, about, number: null }}
       onCommit={(words) => {
         if (editing === null) drafting.add(tendy, about, words, null)
         if (editing !== null) drafting.reword(editing.id, words)
@@ -39,6 +39,11 @@ export function CardComments({ tendy, about, name, writing, card, onClose }: { r
       onClose={close}
     />
   ) : null
+  const leftOpen = useRef(composing && editing === null)
+  leftOpen.current = composing && editing === null
+  useEffect(() => {
+    if (!card.selected && leftOpen.current) drafting.keepAsDraft(unsentKey, null)
+  }, [card.selected])
   const standIn = card.standIn
   useEffect(() => {
     if (!composing) return

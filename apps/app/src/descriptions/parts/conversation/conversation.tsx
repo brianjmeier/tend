@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { CARDS, HoldsContext, type Holds } from "../../canvas-holds"
 import { cardsOn, OutlinedContext } from "../../outlined"
 
@@ -13,6 +13,7 @@ import { FOCUS_RING, iconButtonClass, pressClass } from "../../../kit/primitives
 import { Tip } from "../../../kit/tip"
 import { CardsContext, type CardsBeside } from "../../../transcript/cards"
 import { useScroll, useSizeOf, type Box } from "../../../transcript/scroll"
+import { isEditable, ownerOf } from "../../../shell/keys"
 import { useWindowPorts } from "../../window"
 import { askIn, boardIn, helpersOf, useLive } from "../../live"
 import { useSeats } from "../../seats"
@@ -212,7 +213,19 @@ function ZoomPress({ way, camera, onCamera, pane }: { readonly way: ZoomWay; rea
   )
 }
 
-function Zoom({ camera, onCamera, pane, extent, comments }: { readonly camera: Camera; readonly onCamera: (camera: Camera) => void; readonly pane: Size; readonly extent: Size; readonly comments: ReactNode }) {
+export const COMMENT_MODE_WORDS = "Comment mode (N)"
+
+function CommentMode({ on, onTurn }: { readonly on: boolean; readonly onTurn: (on: boolean) => void }) {
+  return (
+    <Tip text={COMMENT_MODE_WORDS}>
+      <button type="button" aria-label={COMMENT_MODE_WORDS} aria-pressed={on} className={iconButtonClass(on, "")} style={{ width: 24, height: 24 }} onClick={() => onTurn(!on)}>
+        <Icon name="comment" size={14} />
+      </button>
+    </Tip>
+  )
+}
+
+function Zoom({ camera, onCamera, pane, extent, mode, comments }: { readonly camera: Camera; readonly onCamera: (camera: Camera) => void; readonly pane: Size; readonly extent: Size; readonly mode: ReactNode; readonly comments: ReactNode }) {
   return (
     <div data-zoom="" className="absolute bottom-3 left-3 z-[1] flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
       <ZoomPress way="out" camera={camera} onCamera={onCamera} pane={pane} />
@@ -228,6 +241,7 @@ function Zoom({ camera, onCamera, pane, extent, comments }: { readonly camera: C
           Fit
         </button>
       </Tip>
+      {mode}
       {comments}
     </div>
   )
@@ -341,7 +355,20 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     event.preventDefault()
     event.stopPropagation()
   }
-  const { select } = useSelection()
+  const { select, commenting, comment } = useSelection()
+  const turned = useRef(commenting)
+  turned.current = commenting
+  const mayComment = offered.commentPages
+  useEffect(() => {
+    if (!mayComment) return
+    const keyed = (event: KeyboardEvent): void => {
+      if (event.key.toLowerCase() !== "n" || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || isEditable(event.target) || ownerOf(event.target) !== "page") return
+      event.preventDefault()
+      comment(!turned.current)
+    }
+    window.addEventListener("keydown", keyed)
+    return () => window.removeEventListener("keydown", keyed)
+  }, [comment, mayComment])
   const grounded = (event: ReactMouseEvent<HTMLDivElement>): void => {
     if (!onCanvas(event.target) || (event.target instanceof Element && event.target.closest("[data-card]") !== null)) return
     if (fromWords.current && wordsSelectedIn(event.currentTarget)) return
@@ -554,10 +581,12 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     <div
       ref={ground}
       data-conversation=""
+      data-commenting={commenting ? "" : undefined}
       tabIndex={-1}
       style={{ height: room === null ? undefined : Math.max(LEAST_TALL, room), backgroundSize: `${dots}px ${dots}px`, backgroundPosition: `${camera.x}px ${camera.y}px` }}
       className={cx(
         "relative min-w-0 flex-none touch-none overflow-clip outline-none bg-[radial-gradient(var(--color-line)_1px,transparent_1px)] select-none",
+        commenting && "cursor-crosshair [&_[data-card]]:cursor-crosshair",
         room === null && "h-[min(calc(var(--screen-height,100dvh)-220px),880px)]",
       )}
       onPointerDown={pressed}
@@ -589,7 +618,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
           ))}
         </div>
       )}
-      <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} comments={<CommentsList entries={comments.entries} left={left} sheet={phone ? sheet : null} />} />
+      <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} mode={offered.commentPages ? <CommentMode on={commenting} onTurn={comment} /> : null} comments={<CommentsList entries={comments.entries} left={left} sheet={phone ? sheet : null} />} />
       <Compass
         changed={covering ? [] : compassOf(changed, camera, pane, measured.covered, open)}
         asked={covering ? [] : compassOf(measured.asks, camera, pane, measured.covered, open)}

@@ -12,7 +12,7 @@ const counted = (count: number, one: string): string => (count === 1 ? `1 ${one}
 
 const isCommit = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => event.key === "Enter" && (event.metaKey || event.ctrlKey)
 
-export type UnsentAt = { readonly key: string; readonly tendy: TendyId; readonly about: CommentAbout }
+export type UnsentAt = { readonly key: string; readonly tendy: TendyId; readonly about: CommentAbout; readonly number: number | null }
 
 export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: {
   readonly heading: string
@@ -34,6 +34,7 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
     onCommit(words)
   }
   const close = (): void => {
+    if (words.trim() !== "" && (editing === null || editing.body !== words)) return commit()
     keep("")
     onClose()
   }

@@ -177,6 +177,7 @@ describe("the shell's keys", () => {
       "← ↑ → ↓ Move between what is here",
       "↵ · Space Open what is focused",
       "M Comment on what is selected",
+      "N Comment mode on or off",
     ])
   })
 
