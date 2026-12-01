@@ -23,16 +23,18 @@ function Kanban({ name, live }: { readonly name: string; readonly live: Live }) 
   return (
     <Card tendy={live.here} about={{ kind: "part", name }} name={name} proposals={[]} as="section" look="@container/tendies flex min-w-0 flex-col gap-2.5" marks={{ "aria-label": name }}>
       <h3 className="m-0 text-pane-title font-semibold text-ink">{name}</h3>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(var(--container-plot),100%),1fr))] items-start gap-3">
+      <div className="flex min-w-0 flex-col gap-3">
           {columns.map((column) => (
             <section key={column.state} data-column={column.state} aria-label={column.name} className="flex min-w-0 flex-col gap-2 rounded-card bg-paper-deep p-2.5">
               <h4 className="m-0 flex items-center gap-2 text-row-title font-semibold text-ink">
                 {column.name}
                 <span className="font-mono text-fact font-normal text-muted">{column.held.length}</span>
               </h4>
-              {column.held.map((one) => (
-                <Grows key={one.tendy.id} grown={one} live={live} ties={null} as="card" needs="boxes" column={column.name} />
-              ))}
+              <div className="grid min-w-0 gap-3 grid-cols-[repeat(auto-fill,minmax(min(var(--container-plot),100%),1fr))] items-start">
+                {column.held.map((one) => (
+                  <Grows key={one.tendy.id} grown={one} live={live} ties={null} as="card" needs="boxes" column={column.name} />
+                ))}
+              </div>
             </section>
           ))}
       </div>
