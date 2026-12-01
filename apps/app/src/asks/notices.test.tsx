@@ -337,6 +337,18 @@ test("the corner notice for a program's question shows what it asks, not its tit
   expect(only().textContent).not.toContain("Pi asks")
 })
 
+test("a long question in the corner notice is shown whole, wrapping at any width rather than cut", async () => {
+  const question = "Ship the shelf tonight with the new border, or hold it until someone has looked at the phone layout and the dark theme of every board?"
+  const world = worldOf()
+  const { frame } = mount(world, [])
+  await frame([ask("ask-1", FIXER, asking(question))])
+  const notice = only()
+  const line = within(notice).getByText(question)
+  const around = (at: HTMLElement): readonly HTMLElement[] => (at === notice || at.parentElement === null ? [at] : [at, ...around(at.parentElement)])
+  const cuts = around(line).flatMap((one) => one.className.split(" ")).filter((one) => one === "truncate" || one.includes("nowrap") || one.includes("line-clamp") || one.includes("ellipsis"))
+  expect([line.textContent, cuts]).toEqual([question, []])
+})
+
 test("an error posting to the system is swallowed and the corner notice still stands", async () => {
   const world = worldOf()
   world.focused = false
