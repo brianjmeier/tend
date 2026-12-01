@@ -97,6 +97,13 @@ describe("the person's own words", () => {
     expect(bubble.parentElement!.parentElement!.className).toContain("justify-end")
   })
 
+  test("an option they picked on an ask is drawn under its question as their pick, and offers no going back to it", () => {
+    const how = { kind: "answered" as const, ask: "ask-five" as never, context: "starting the project gardens", question: "Start these five project gardens, with these words?", options: [{ label: "Yes, start all five", consequence: "the five gardens start" }], picked: ["Yes, start all five"], page: { kind: "none" as const } }
+    const view = wrapped(<Entry n={0} row={{ kind: "person", words: "Yes, start all five", id: null, files: [], how }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={() => {}} />)
+    expect(view.container.textContent).toBe("Start these five project gardens, with these words?You picked: Yes, start all five")
+    expect(view.queryByRole("button", { name: "Edit message" })).toBeNull()
+  })
+
   test("mail the person sent is their own bubble, not a letter", () => {
     const view = wrapped(<Entry n={0} row={{ kind: "mail", from: { kind: "person" }, words: "typed into the board", about: { kind: "nothing" } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     expect(view.container.querySelector("div.rounded-pane")!.textContent).toBe("typed into the board")
