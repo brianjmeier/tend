@@ -1,4 +1,4 @@
-import { decodeWith, DIALING_MACHINE, PROCEDURES, type Decoder, type Hand, type Json, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, DIALING_MACHINE, placeWordsOf, PROCEDURES, type Decoder, type Hand, type Json, type ProcedureName, type TendyId } from "../../../../packages/protocol/src/index"
 import { farEnds } from "../../../../packages/pipe/src/far"
 import type { MachineId, World } from "../../../../packages/world/src/index"
 import { farLink, type Link, type LinkCredential, type ListedAt, type Served } from "../link/index"
@@ -50,8 +50,8 @@ export type ListedHere = {
   caughtUp(from: MachineId, listed: ListedAt, signal: AbortSignal): Promise<boolean>
 }
 
-export const unreadWords = (here: MachineId, from: MachineId, procedure: string): string =>
-  `${here} had not yet read what ${from} changed before it sent ${procedure}, so nothing was done: send it again`
+export const unreadWords = (here: MachineId, from: MachineId): string =>
+  `${placeWordsOf(here)} had not yet read what ${placeWordsOf(from)} changed before this was sent, so nothing was done: send it again`
 
 export const unservedWords = (procedure: string): string => `this machine serves no ${procedure} over its link`
 
@@ -68,7 +68,7 @@ export const farServed = (procedures: Readonly<Record<string, Procedure>>, socke
     if (door.kind === "closed") return failed(door.why)
     const relayed = unrelayed(by, procedure, from)
     if (relayed !== null) return failed(relayed)
-    if (!(await listed.caughtUp(from, sent, signal))) return failed(unreadWords(listed.machine, from, procedure))
+    if (!(await listed.caughtUp(from, sent, signal))) return failed(unreadWords(listed.machine, from))
     const doubted = unbelieved(by, from, runsOn)
     if (doubted !== null) return failed(doubted)
     const { handler } = door
