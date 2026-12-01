@@ -1849,7 +1849,8 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
     await until(async () => (await shown(b, tendy)).some((row) => row.kind === "agent"))
     const steered = [await b.roster.say({ tendy, words: "steer one", id: sayOf("steer one"), goes: "now", files: [] }, []), await b.roster.say({ tendy, words: "steer two", id: sayOf("steer two"), goes: "now", files: [] }, [])]
     b.program.refuseStop("it carries on")
-    const stopped = await b.roster.stop(tendy, PERSON)
+    const stopped = b.roster.stop(tendy, PERSON)
+    await until(async () => b.roster.state(tendy).kind === "idle")
     const atThePress = [b.roster.state(tendy).kind, (await shown(b, tendy)).at(-1)]
     b.fake.processes.scriptArgs("/bun", [], ENDS)
     for (let turns = 0; turns < 20; turns += 1) await settle()
@@ -1858,9 +1859,10 @@ describe("the person stops a Tendy's turn and lets it go on", () => {
   }
 
   test("a program that ignores the Stop reads stopped at the press, what it still says draws nothing, it is ended at the grace, and the next words launch it again from its conversation", async () => {
-    const { b, tendy, token, steered, stopped, atThePress, lateRows } = await ignoring(OPEN)
+    const { b, tendy, token, steered, stopped: stopping, atThePress, lateRows } = await ignoring(OPEN)
     const beforeGrace = [b.roster.state(tendy).kind, lateRows.at(-1), b.ran.live(tendy) !== null]
     b.fake.clock.advance(STOP_GRACE_MS)
+    const stopped = await stopping
     await until(async () => b.ran.live(tendy) === null)
     for (let turns = 0; turns < 20; turns += 1) await settle()
     const ended = [b.roster.state(tendy).kind, (await shown(b, tendy)).at(-1), b.program.launches().length]
