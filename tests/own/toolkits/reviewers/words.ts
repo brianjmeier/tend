@@ -19,3 +19,15 @@ export const VERDICT_LINE = { approve: "Verdict: approve", "ask for changes": "V
 export const reviewBody = (verdict: keyof typeof VERDICT_LINE, words: string): string => `${VERDICT_LINE[verdict]}\n\n${words}`
 
 export const noRepositoryWords = (chosen: string): string => `The repository this garden works in is ${chosen}, which names no repository on GitHub, nor a checkout whose origin is one: choose another on the garden's board`
+
+export const conflictLine = (base: string): string => `This pull request has conflicts with \`${base}\`, so it is not reviewed yet: it is reviewed once they are resolved.`
+
+const listed = (names: readonly string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
+
+const failingOf = (checks: readonly string[], at: string): string => {
+  if (checks.length === 0) return `Its checks fail at ${at}, so it is not reviewed yet: it is reviewed once they pass.`
+  if (checks.length === 1) return `The check ${listed(checks)} fails at ${at}, so it is not reviewed yet: it is reviewed once it passes.`
+  return `The checks ${listed(checks)} fail at ${at}, so it is not reviewed yet: it is reviewed once they pass.`
+}
+
+export const failingLine = (checks: readonly string[], head: string): string => failingOf(checks, `\`${head.slice(0, 7)}\``)

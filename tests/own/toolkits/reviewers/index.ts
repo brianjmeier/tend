@@ -2,9 +2,11 @@ import { decodeWith, defineToolkit, doneAll, done, fill, flag, isRecord, json, l
 
 import { briefOf, changedLetter, CLOSED_ENDS, HEAD_MOVED, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, reviewBody, UNKEPT } from "./words"
 
-export { briefOf, changedLetter, CLOSED_ENDS, HEAD_MOVED, NOT_OPEN, NOTHING_HANDED, reviewBody, VERDICT_LINE } from "./words"
+export { briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, NOT_OPEN, NOTHING_HANDED, reviewBody, VERDICT_LINE } from "./words"
 
 export const LOOK_MS = 5 * 60_000
+
+export const AUTO_REVIEW = "reviewers.autoReview"
 
 const work = { says: "The work you were handed to review: what its author says it does, and where the change is.", input: {}, onlyReads: true, call: null } as const
 
