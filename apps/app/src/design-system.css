@@ -193,6 +193,10 @@
   --color-chrome-focus: #35591d;
   --color-chrome-field: #e9eee3;
   --color-chrome-edge: #cdd7c2;
+  --color-chrome-chip: #c9d4bd;
+  --color-chrome-chip-ink: #4a5950;
+  --color-chip: color-mix(in srgb, currentColor 12%, transparent);
+  --color-chip-ink: currentColor;
   --color-toast: #16221b;
   --color-toast-ink: #e1e9db;
   --color-toast-muted: #a5b6a8;
@@ -451,6 +455,8 @@
   --color-chrome-focus: #a9d480;
   --color-chrome-field: #172019;
   --color-chrome-edge: transparent;
+  --color-chrome-chip: color-mix(in srgb, currentColor 12%, transparent);
+  --color-chrome-chip-ink: currentColor;
   --color-toast: #e6ede0;
   --color-toast-ink: #151d18;
   --color-toast-muted: #4a5950;
@@ -563,6 +569,8 @@
     --color-selected: var(--color-chrome-high);
     --color-focus: var(--color-chrome-focus);
     --color-accent: var(--color-chrome-focus);
+    --color-chip: var(--color-chrome-chip);
+    --color-chip-ink: var(--color-chrome-chip-ink);
   }
   * {
     box-sizing: border-box;
