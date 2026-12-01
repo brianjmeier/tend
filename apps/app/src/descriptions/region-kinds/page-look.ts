@@ -6,13 +6,13 @@ export type TokenOf = (token: string) => string
 const INK_TOKENS: Readonly<Record<PageInk, string>> = { paper: "--color-surface", ink: "--color-ink", "quiet-ink": "--color-muted", line: "--color-line" }
 
 const TONE_TOKENS: Readonly<Record<PageTone, Readonly<Record<TonePart, string>>>> = {
-  plain: { fill: "--color-paper-deep", edge: "--color-line-strong", ink: "--color-ink" },
+  plain: { fill: "--color-turn", edge: "--color-line-strong", ink: "--color-ink" },
   good: { fill: "--color-green-wash", edge: "--color-green", ink: "--color-green" },
   warn: { fill: "--color-amber-wash", edge: "--color-amber", ink: "--color-amber" },
   waits: { fill: "--color-waits-wash", edge: "--color-waits", ink: "--color-waits-text" },
 }
 
-const OWN = { link: "--color-accent-text", deep: "--color-paper-deep", sans: "--font-sans", mono: "--font-mono", prose: "--text-prose", meta: "--text-meta", heading: "--text-page-heading", subheading: "--text-touch" } as const
+const OWN = { link: "--color-accent-text", raised: "--color-turn", sans: "--font-sans", mono: "--font-mono", prose: "--text-prose", meta: "--text-meta", heading: "--text-page-heading", subheading: "--text-touch" } as const
 
 export const PAGE_TOKENS: readonly string[] = [...Object.values(INK_TOKENS), ...Object.values(TONE_TOKENS).flatMap((parts) => Object.values(parts)), ...Object.values(OWN)]
 
@@ -37,8 +37,8 @@ export const pageLook = (face: Face, read: TokenOf): string => {
     "p,ul,ol,dl,table,pre,blockquote,details{margin:.5em 0}ul,ol{padding-left:22px}",
     `small,figcaption,.quiet{color:${quiet}}`,
     `a{color:${read(OWN.link)}}`,
-    `code,kbd,pre{font-family:${read(OWN.mono)};font-size:${read(OWN.meta)}}code{background:${read(OWN.deep)};border-radius:4px;padding:0 3px}pre{white-space:pre-wrap;background:${read(OWN.deep)};border:1px solid ${line};border-radius:8px;padding:8px}pre code{padding:0;background:none}`,
-    `table{border-collapse:collapse;max-width:100%}th,td{border:1px solid ${line};padding:4px 8px;text-align:left;vertical-align:top}th{background:${read(OWN.deep)}}`,
+    `code,kbd,pre{font-family:${read(OWN.mono)};font-size:${read(OWN.meta)}}code{background:${read(OWN.raised)};border-radius:4px;padding:0 3px}pre{white-space:pre-wrap;background:${read(OWN.raised)};border:1px solid ${line};border-radius:8px;padding:8px}pre code{padding:0;background:none}`,
+    `table{border-collapse:collapse;max-width:100%}th,td{border:1px solid ${line};padding:4px 8px;text-align:left;vertical-align:top}th{background:${read(OWN.raised)}}`,
     `blockquote{margin-left:0;padding-left:10px;color:${quiet}}hr{border:0;border-top:1px solid ${line}}`,
     `img,video,canvas{max-width:100%;height:auto}svg[viewBox]{max-width:100%;height:auto}svg[viewBox]:not([width]){width:calc(var(--room,100vw) - 16px)}svg{color:${ink}}svg text{fill:currentColor}`,
     `details{border:1px solid ${line};border-radius:8px;padding:0 10px}`,
