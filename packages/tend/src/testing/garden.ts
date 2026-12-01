@@ -391,11 +391,15 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const automated = new Map<TendyId, Automations>()
   const automationsIn = (garden: TendyId): Json | null => automated.get(garden) ?? chosen.get(AUTOMATIONS) ?? null
   const openAsks = new Map<AskId, Hand>()
-  const openOn = (tendy: TendyId) => kept.asks.find((raised) => raised.from === tendy && openAsks.has(raised.id)) ?? null
+  const blockingOn = (tendy: TendyId) => {
+    const mine = kept.asks.filter((raised) => raised.from === tendy && openAsks.has(raised.id) && raised.wait.kind === "blocks")
+    return mine.find((raised) => raised.askedBy === "program") ?? mine[0] ?? null
+  }
   const waitingIn = (seen: Roster): Roster => ({
     entries: seen.entries.map((entry) => {
-      const open = entry.state.kind === "idle" ? openOn(entry.id) : null
-      return open === null ? entry : { ...entry, state: { kind: "waitingOnYou", ask: open.id, since: open.raisedAt } }
+      const open = blockingOn(entry.id)
+      const waits = open !== null && (entry.state.kind === "idle" || open.askedBy === "program")
+      return waits ? { ...entry, state: { kind: "waitingOnYou", ask: open.id, since: open.raisedAt } } : entry
     }),
   })
   const refusals: RefusedCall[] = []
