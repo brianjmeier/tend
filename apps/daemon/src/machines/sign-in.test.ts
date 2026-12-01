@@ -124,7 +124,7 @@ describe("a machine's sign-in", () => {
     expect([both, fake.processes.ran().length]).toEqual([[started, started], 1] as never)
   })
 
-  test("once signed in, every place reading the sign-in reads signed in, and it stays under way as signed in until the redial answers", async () => {
+  test("once signed in, every place reading the sign-in reads signed in, a press meanwhile answers that sign-in and starts none, and it stays under way as signed in until the redial answers", async () => {
     const fake = fakeWorld(FAKE_START)
     let state: LinkState = { kind: "signed-out", since: "2026-12-01T06:00:00.000Z" as At, why: "signed out", cause: "its sign-in has run out", cure: SKY }
     let redials = 0
@@ -143,8 +143,10 @@ describe("a machine's sign-in", () => {
     await finishing
     await settle()
     const read = [machines.status("k-1"), machines.status("k-1"), machines.underWay(box)]
+    const pressedMeanwhile = await machines.begin(box)
     state = { ...state, since: "2026-12-01T06:00:05.000Z" as At }
     const refusedAgain = machines.underWay(box)
+    expect([pressedMeanwhile, fake.processes.ran().length]).toEqual([{ kind: "answered", value: { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } } }, 1] as never)
     expect([redials, ...read, refusedAgain]).toEqual([
       1,
       { kind: "answered", value: { step: 2, status: { kind: "signedIn" } } },
