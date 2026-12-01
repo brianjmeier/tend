@@ -689,6 +689,7 @@ export default defineToolkit({
       owes: "review.post",
     },
   },
+  skills: [],
   components: {
     desk: {
       params: [],

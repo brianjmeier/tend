@@ -12,7 +12,7 @@ import { defineToolkit, type Toolkit } from "./toolkit"
 const GARDEN = TendyId.spelled("t-garden")
 
 const kit = (id: string, base: boolean): Toolkit =>
-  defineToolkit({ id, name: id, settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base, supervises: null, parts: {}, components: {}, ended: async () => {} })
+  defineToolkit({ id, name: id, settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
 
 const role = (id: string, carries: readonly string[], tools: readonly string[] = []): Role => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.blank", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -36,6 +36,7 @@ const handing = defineToolkit({
   base: false,
   supervises: null,
   parts: { author: { tools: { post: { says: "Posts the work.", input: {}, onlyReads: false, call: async () => done("posted", 0) } }, fills: {}, listens: [], skills: [], owes: null } },
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -69,6 +70,25 @@ describe("what a Tendy holds of what its role carries, and what the settings pag
     expect(held.holds(wearing("keeper")).why).toEqual(why)
     expect(held.starting(RoleId.spelled("keeper"), wearing("keeper"), handed).why).toEqual(why)
     expect(held.holds(wearing("keeper")).toolkits).toEqual(why.map((one) => one.toolkit))
+  })
+})
+
+describe("the skills a Tendy holds", () => {
+  const skilled = (id: string, skill: string): Toolkit =>
+    defineToolkit({ id, name: id, settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [{ name: skill, description: `How ${id} is used.`, body: "Look first." }], components: {}, ended: async () => {} })
+  const wearer = (id: string, carries: readonly string[], tools: readonly string[]): Role => defineRole({ id, tools, listens: [], skills: [{ name: "planning", description: "How to plan.", body: "Plan." }], settings: [], secrets: [], board: "board.blank", helpers: [], carries, worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+  const named = (held: { readonly skills: readonly { readonly name: string }[] }): readonly string[] => held.skills.map((one) => String(one.name))
+
+  test("are its role's, then those of each toolkit it carries by its role's file or a garden's setting, then those of each part it was handed; a toolkit it only picks a tool of gives none", () => {
+    const author = { tools: { post: { says: "Posts the work.", input: {}, onlyReads: false, call: async () => done("posted", 0) } }, fills: {}, listens: [], skills: [{ name: "handing-in", description: "How work is handed in.", body: "Hand it in." }], owes: null }
+    const handOver = defineToolkit({ id: "review", name: "Review", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { author }, skills: [], components: {}, ended: async () => {} })
+    const code = codeOf([skilled("lamp", "lighting"), skilled("bell", "ringing"), skilled("hours", "timing"), handOver], [wearer("keeper", ["lamp"], ["hours.look"])])
+    const handed: readonly Handed[] = [{ toolkit: ToolkitId.spelled("review"), part: PartName.spelled("author"), by: SAGE }]
+    const held = holding(() => code, () => [keptAt("keeper", "bell")], () => handed)
+    expect([named(held.holds(wearing("keeper"))), named(held.starting(RoleId.spelled("keeper"), wearing("keeper"), handed))]).toEqual([
+      ["planning", "lighting", "ringing", "handing-in"],
+      ["planning", "lighting", "ringing", "handing-in"],
+    ])
   })
 })
 

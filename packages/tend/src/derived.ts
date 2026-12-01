@@ -32,6 +32,7 @@ export const derivedToolkit = <N extends ToolProcedureName>(name: N, toolkitName
     base: false,
     supervises: null,
     parts: {},
+    skills: [],
     components: {},
     ended: async () => {},
   })

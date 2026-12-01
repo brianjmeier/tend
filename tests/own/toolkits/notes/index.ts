@@ -22,6 +22,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {
     kind: { params: ["kind"], regions: [{ id: "list", title: null, area: at(1), component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] },
     desk: [

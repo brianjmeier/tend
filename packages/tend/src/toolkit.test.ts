@@ -16,6 +16,7 @@ const toolkit = (change: Partial<ToolkitDeclaration<ToolInputs>>): ToolkitDeclar
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
   ...change,
@@ -321,6 +322,15 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(silent)).toThrow('toolkit "hours": parts must be a record of parts, each { tools, fills, listens, skills, owes }: {} when the toolkit hands none')
   })
 
+  test("a toolkit declares skills of its own, for every Tendy that carries it, and one written before skills is told to write them", () => {
+    const loaded = defineToolkit(toolkit({ skills: [{ name: "keeping-hours", description: "When the hours are kept.", body: "Read hours.now first." }] }))
+    expect(loaded.skills.map((one) => [one.name, one.body.includes("Read hours.now first.")])).toEqual([["keeping-hours", true]] as never)
+    expect(() => defineToolkit(toolkit({ skills: [{ name: "two words", description: "When.", body: "How." }] }))).toThrow('toolkit "hours": skills[0].name')
+    const { skills: _skills, ...silent } = toolkit({})
+    // @ts-expect-error
+    expect(() => defineToolkit(silent)).toThrow('toolkit "hours": skills')
+  })
+
   test("a part names the one call its Tendy owes before its work is done, or null; a name that is no call is refused, and a part written before owes is told to write it", () => {
     const author = { tools: { handIn: { says: "Hands your work in.", input: {}, onlyReads: false, call: async () => done("in", true) } }, fills: {}, listens: [], skills: [] }
     const owing = defineToolkit(toolkit({ parts: { author: { ...author, owes: "hours.handIn" }, idle: { ...author, tools: { rest: author.tools.handIn }, owes: null } } }))
@@ -379,6 +389,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       base: false,
       supervises: null,
       parts: {},
+      skills: [],
       components: {},
       ended: async () => {},
     })
@@ -410,6 +421,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
       base: false,
       supervises: null,
       parts: {},
+      skills: [],
       components: {},
       ended: async () => {},
     })

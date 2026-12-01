@@ -20,6 +20,7 @@ const deck = defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: { values: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }, drawing("holds", 2), drawing("notes", 3)] },
   ended: async () => {},
 })
@@ -501,6 +502,7 @@ describe("code that runs on one machine for a garden hosted on another", () => {
       helpers: [],
     },
     parts: {},
+    skills: [],
     components: {},
     ended: async () => {},
   })

@@ -58,6 +58,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {
     list: { params: ["which"], regions: [{ id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "pulls.waiting", params: { which: "{which}" } } }] },
     reviews: startingWith("review", "Waiting on a review"),

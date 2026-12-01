@@ -222,6 +222,7 @@ export default defineToolkit({
       owes: "step-back.propose",
     },
   },
+  skills: [],
   components: {},
   ended,
 })

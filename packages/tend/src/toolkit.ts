@@ -114,6 +114,7 @@ export type Toolkit<A extends ToolInputs = ToolInputs> = {
   readonly base: Base
   readonly supervises: Supervising | null
   readonly parts: { readonly [name: string]: Part }
+  readonly skills: readonly Skill[]
   readonly components: Components
   readonly templates: Templates
   ended(tend: Tend, ending: Ending): Promise<void>
@@ -144,6 +145,7 @@ export type ToolkitDeclaration<A extends ToolInputs, Ls extends readonly unknown
   readonly base: Base
   readonly supervises: SupervisingDeclaration<Ss> | null
   readonly parts: { readonly [Part in keyof Ps]: PartDeclaration<Ps[Part]> }
+  readonly skills: readonly SkillDeclaration[]
   readonly components: ComponentsDeclaration
   readonly ended: (tend: Tend, ending: Ending) => Promise<void>
 }
@@ -169,7 +171,7 @@ export const defineToolkit = <const A extends ToolInputs, const Ls extends reado
     once([...names, ...parts.flatMap((part) => Object.keys(part.tools))], "tools and parts", fault)
     once([...listens, ...parts.flatMap((part) => part.listens)].map((listener) => listener.id), "listens and parts", fault)
     if (names.length === 0 && listens.length === 0 && publishes.length === 0 && supervises === null && parts.length === 0 && Object.keys(components).length === 0) fault("tools", HOLDS_NOTHING)
-    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], opens, listens, publishes, base, supervises, parts: Object.fromEntries(parts.map((part) => [part.name, part])), components, templates, ended: fn(declaration.ended, "ended", fault) }
+    return { id, name, settings, secrets, tools: tools as Toolkit<A>["tools"], opens, listens, publishes, base, supervises, parts: Object.fromEntries(parts.map((part) => [part.name, part])), skills: [], components, templates, ended: fn(declaration.ended, "ended", fault) }
   })
 
 const NAME_WORDS = 'must be the toolkit\'s name in the words a person reads, as name: "Pull requests" for a toolkit with the id pr'

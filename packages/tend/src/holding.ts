@@ -18,7 +18,7 @@ export type Described = Pick<Tool, "says" | "input" | "onlyReads">
 
 export type HeldWhy = { readonly toolkit: ToolkitId; readonly from: HeldFrom }
 
-export type Held = { readonly toolkits: readonly ToolkitId[]; readonly why: readonly HeldWhy[]; readonly tools: readonly HeldTool[]; readonly listens: readonly HeldListener[]; readonly owes: readonly CallName[] }
+export type Held = { readonly toolkits: readonly ToolkitId[]; readonly why: readonly HeldWhy[]; readonly tools: readonly HeldTool[]; readonly listens: readonly HeldListener[]; readonly owes: readonly CallName[]; readonly skills: readonly Skill[] }
 
 export type Holding = {
   holds(entry: RosterEntry): Held
@@ -33,7 +33,7 @@ export type Code = {
   toolkit(id: ToolkitId): Toolkit | null
 }
 
-export const NOTHING_HELD: Held = { toolkits: [], why: [], tools: [], listens: [], owes: [] }
+export const NOTHING_HELD: Held = { toolkits: [], why: [], tools: [], listens: [], owes: [], skills: [] }
 
 const toolsOf = (toolkit: Toolkit): readonly HeldTool[] => Object.keys(toolkit.tools).map((name) => ({ call: callName(toolkit.id, name as ToolName), tool: toolkit.tools[name]!, handed: null }))
 
@@ -64,7 +64,7 @@ const heldOf = (code: Code, picks: readonly CallName[], carries: readonly HeldWh
   )
   const toolkits = why.map((one) => one.toolkit)
   const listening = toolkits.flatMap((id) => (code.toolkit(id)?.listens ?? []).map((listener): HeldListener => ({ toolkit: id, listener, handed: null })))
-  return { toolkits, why, tools: [...picks.map((call) => picked(code, call)), ...carried.flatMap((one) => toolsOf(one.toolkit))], listens: listening, owes: [] }
+  return { toolkits, why, tools: [...picks.map((call) => picked(code, call)), ...carried.flatMap((one) => toolsOf(one.toolkit))], listens: listening, owes: [], skills: [] }
 }
 
 const carriedBy = (code: Code, role: RoleId, kept: readonly KeptCarry[]): readonly HeldWhy[] =>
@@ -111,6 +111,7 @@ const joined = (helds: readonly Held[]): Held => ({
     (one) => `${one.toolkit}.${one.listener.id}`,
   ),
   owes: [...new Set(helds.flatMap((held) => held.owes))],
+  skills: [],
 })
 
 export type Carried = { readonly role: RoleId; readonly toolkit: ToolkitId }
@@ -165,6 +166,7 @@ const partHeld = (code: Code, handed: Handed, role: RoleId): Held => {
     tools: [...own, ...filled],
     listens: part.listens.map((listener): HeldListener => ({ toolkit: handed.toolkit, listener, handed })),
     owes: part.owes === null ? [] : [part.owes],
+    skills: [],
   }
 }
 

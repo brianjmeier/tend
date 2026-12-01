@@ -245,6 +245,7 @@ const WARDEN = defineToolkit({
   base: false,
   supervises: { covers: "owner", supervisors: [{ id: "not-today", when: async (_tend, call) => (call.gated.kind === "tool" && refusing.calls.includes(call.gated.call) ? true : null), then: async () => ({ kind: "refuse", reason: "Not today.", stands: "until the person speaks" }) }], helpers: [] },
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })
@@ -672,6 +673,7 @@ const CRASH = defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })

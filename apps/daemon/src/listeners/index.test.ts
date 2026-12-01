@@ -70,6 +70,7 @@ const guarding = (supervisors: readonly Supervisor[]): Toolkit =>
     base: false,
     supervises: { covers: "owner", supervisors, helpers: [] },
     parts: {},
+    skills: [],
     components: {},
     ended: async () => {},
   })
@@ -117,6 +118,7 @@ const tally = (version: string, t: Tally, listener: string): Toolkit =>
     base: false,
     supervises: null,
     parts: {},
+    skills: [],
     components: {},
     ended: async () => {},
   })
@@ -782,6 +784,7 @@ const notes = (shelf: Shelf): Toolkit =>
     base: false,
     supervises: null,
     parts: {},
+    skills: [],
     components: {},
     ended: async () => {},
   })
@@ -792,9 +795,9 @@ const stockedWith = (toolkit: Toolkit): Registry => registryOf([toolkit], [picki
 
 const notesCode = (shelf: Shelf): Registry => stockedWith(notes(shelf))
 
-const countOnly = defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } }, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })
+const countOnly = defineToolkit({ id: "notes", name: "Notes", settings: [], secrets: [], tools: {}, listens: [], publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "everyone", items: [] }) } }, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
 
-const jars = defineToolkit({ id: "jars", name: "Jars", settings: [], secrets: [], tools: {}, listens: [], publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "jars", items: [] }) } }, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })
+const jars = defineToolkit({ id: "jars", name: "Jars", settings: [], secrets: [], tools: {}, listens: [], publishes: { count: { shape: "list", every: MINUTE, read: async () => ({ from: "jars", items: [] }) } }, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
 
 const kept = (kind: string): SourceBinding => ({ name: "notes.kept", params: { kind } })
 
@@ -1347,6 +1350,7 @@ const bell = defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })

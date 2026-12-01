@@ -28,6 +28,7 @@ const chore = defineToolkit({
   base: false,
   supervises: null,
   parts: { job: { tools: { finish: { says: "Says the job is finished.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: "chore.finish" } },
+  skills: [],
   components: {},
   ended: async () => {},
 })

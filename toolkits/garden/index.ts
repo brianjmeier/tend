@@ -157,6 +157,7 @@ export default defineToolkit({
   base: true,
   supervises: null,
   parts: {},
+  skills: [],
   components: {},
   ended: async () => {},
 })

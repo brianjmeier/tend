@@ -10606,7 +10606,7 @@ describe("the call a program's tool spelling names", () => {
   })
 
   test("a tool a Tendy holds only by a hand reads as its call too, as a tool its role picks does", () => {
-    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { work: { tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: null } }, components: {}, ended: async () => {} })
+    const crew = defineToolkit({ id: "crew", name: "Crew", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { work: { tools: { finish: { says: "Finishes the work.", input: {}, onlyReads: false, call: async () => done("finished", true) } }, fills: {}, listens: [], skills: [], owes: null } }, skills: [], components: {}, ended: async () => {} })
     const named = callOf(() => ({ toolkits: () => [crew] }))
     expect(["crew_finish", "mcp__tend_0123456789abcdef__crew_finish"].map(named)).toEqual(["crew.finish", "crew.finish"])
   })

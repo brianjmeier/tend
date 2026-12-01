@@ -470,11 +470,12 @@ const toolkitWith = (id: string, publishes: Readonly<Record<string, string>>) =>
     base: false,
     supervises: null,
     parts: {},
+    skills: [],
     components: {},
     ended: async () => {},
   })
 
-const BOARD_KIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { garden: [] }, ended: async () => {} })
+const BOARD_KIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: { garden: [] }, ended: async () => {} })
 
 const roleWith = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -533,6 +534,7 @@ describe("a region of a source or a component that takes parameters", () => {
     base: false,
     supervises: null,
     parts: {},
+    skills: [],
     components: { kind: { params: ["kind"], regions: [{ id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] } },
     ended: async () => {},
   })
@@ -577,7 +579,7 @@ describe("the stock board a Fixer gets", () => {
 
 describe("what each Tendy holds, as a garden's board reads it", () => {
   const kit = (id: string, name: string, base: boolean): Toolkit =>
-    defineToolkit({ id, name, settings: [], secrets: [], tools: { look: { says: "Looks.", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base, supervises: null, parts: {}, components: {}, ended: async () => {} })
+    defineToolkit({ id, name, settings: [], secrets: [], tools: { look: { says: "Looks.", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
   const review = defineToolkit({
     id: "review",
     name: "Review",
@@ -589,6 +591,7 @@ describe("what each Tendy holds, as a garden's board reads it", () => {
     base: false,
     supervises: null,
     parts: { author: { tools: {}, fills: {}, listens: [{ id: "nudge", every: 60_000, when: async () => null, then: async () => ({ kind: "settled" }) }], skills: [], owes: null } },
+    skills: [],
     components: {},
     ended: async () => {},
   })

@@ -172,6 +172,7 @@ export default defineToolkit({
       owes: null,
     },
   },
+  skills: [],
   components: {},
   ended,
 })

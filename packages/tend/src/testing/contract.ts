@@ -172,7 +172,7 @@ const role = (id: string, tools: readonly string[], declared: Declared): Role =>
 const plain = (id: string, tools: readonly string[]): Role => role(id, tools, { listens: [] })
 
 const toolkit = <const A extends ToolInputs>(id: string, tools: ToolkitDeclaration<A>["tools"], listens: readonly ListenerDeclaration<unknown>[]): Toolkit =>
-  defineToolkit({ id, name: `Toolkit ${id}`, settings: [], secrets: [], tools, listens, publishes: {}, base: false, supervises: null, parts: {}, components: {}, ended: async () => {} })
+  defineToolkit({ id, name: `Toolkit ${id}`, settings: [], secrets: [], tools, listens, publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
 
 const tendyOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("the bench wore no Tendy")
@@ -368,7 +368,7 @@ export const listeners = (make: MakeBench): void => {
 
     test("a toolkit only a garden's setting carries publishes its values and hears a Tendy it was carried for end, as a toolkit a role picks does", async () => {
       const endedFor: TendyId[] = []
-      const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: {}, listens: [], publishes: { lit: { shape: "list", every: MINUTE, read: async () => ["on"] } }, base: false, supervises: null, parts: {}, components: {}, ended: async (_tend, { tendy }) => {
+      const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: {}, listens: [], publishes: { lit: { shape: "list", every: MINUTE, read: async () => ["on"] } }, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async (_tend, { tendy }) => {
         endedFor.push(tendy)
       } })
       const b = await make([lamp], [plain("planner", [])])
@@ -591,6 +591,7 @@ export const published = (make: MakeBench): void => {
         base: false,
         supervises: null,
         parts: {},
+        skills: [],
         components: {},
         ended: async () => {},
       })
@@ -617,6 +618,7 @@ export const published = (make: MakeBench): void => {
         base: false,
         supervises: null,
         parts: {},
+        skills: [],
         components: {
           kind: { params: ["kind"], regions: [{ ...row("list", 1), component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] },
           desk: [
@@ -654,6 +656,7 @@ export const published = (make: MakeBench): void => {
         base: false,
         supervises: null,
         parts: {},
+        skills: [],
         components: {
           kind: { params: ["kind"], regions: [{ ...row("list", 1), component: "bound-list", source: { name: "notes.kept", params: { kind: "{kind}" } } }] },
           desk: [{ ...row("todo", 1), component: "notes.kind", params: { kind: "todo" } }],
@@ -736,6 +739,7 @@ const supervising = (id: string, covers: Covers, supervisors: readonly Superviso
     base: false,
     supervises: { covers, supervisors, helpers },
     parts: {},
+    skills: [],
     components: {},
     ended: async () => {},
   })
@@ -920,6 +924,7 @@ export const supervisors = (make: MakeBench): void => {
         base: false,
         supervises: { covers: "owner", supervisors: [shut], helpers: [] },
         parts: {},
+        skills: [],
         components: {},
         ended: async () => {},
       })
@@ -959,6 +964,7 @@ export const briefs = (make: MakeBench): void => {
         base: false,
         supervises: null,
         parts: { pen: { tools: { sign: { says: "Signs the page.", input: {}, onlyReads: false, call: async () => done("signed", 1) } }, fills: {}, listens: [], skills: [], owes: null } },
+        skills: [],
         components: {},
         ended: async () => {},
       })
@@ -1066,6 +1072,7 @@ export const tendies = (make: MakeBench): void => {
         base: false,
         supervises: null,
         parts: {},
+        skills: [],
         components: {},
         ended: async (_tend, ending) => {
           heard.push(ending)
@@ -1140,7 +1147,7 @@ export const roles = (make: MakeBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineToolkit({ id: "own", name: "Own", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { taken: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.takeRole("fixer")) } }, parts: {}, components: {}, ended: async () => {} })
+      const own = defineToolkit({ id: "own", name: "Own", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { taken: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.takeRole("fixer")) } }, parts: {}, skills: [], components: {}, ended: async () => {} })
       const b = await make([turning, own, supervising("watcher", "owner", [taking], [])], [plain("builder", ["turn.take", "turn.build", "own.nothing"]), plain("fixer", ["turn.fix"])])
       const builder = await b.wear("builder")
       expect(await builder.call("turn.build", {})).toEqual(done("built", true))
@@ -1231,7 +1238,7 @@ export const results = (make: MakeBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineToolkit({ id: "own", name: "Own", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { left: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.leaveResult("approved", "from a toolkit")) } }, parts: {}, components: {}, ended: async () => {} })
+      const own = defineToolkit({ id: "own", name: "Own", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { left: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.leaveResult("approved", "from a toolkit")) } }, parts: {}, skills: [], components: {}, ended: async () => {} })
       const b = await make([leaving, own, supervising("watcher", "owner", [leavingOne], [])], [plain("worker", ["work.leave", "work.read", "own.nothing"])])
       const builder = await b.wear("worker")
       expect(await builder.call("own.nothing", {})).toEqual(done("nothing", null))
@@ -1328,7 +1335,7 @@ export const naming = (make: MakeNamingBench): void => {
           return { kind: "allow", reason: "seen", words: null }
         },
       }
-      const own = defineToolkit({ id: "hand", name: "Hand", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { named: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.proposeName("from a toolkit")) } }, parts: {}, components: {}, ended: async () => {} })
+      const own = defineToolkit({ id: "hand", name: "Hand", settings: [], secrets: [], tools: { nothing: { says: "Does nothing.", input: {}, onlyReads: true, call: async () => done("nothing", null) } }, listens: [], base: false, supervises: null, publishes: { named: { shape: "list", every: MINUTE, read: async (tend) => ownWords(await tend.proposeName("from a toolkit")) } }, parts: {}, skills: [], components: {}, ended: async () => {} })
       const b = await make([proposing, own, supervising("watcher", "owner", [naming], [])], [plain("worker", ["own.name", "hand.nothing"])])
       const worker = await b.wear("worker")
       expect(await worker.call("hand.nothing", {})).toEqual(done("nothing", null))
@@ -1579,6 +1586,7 @@ export const boardStarts = (make: MakeProposingBench): void => {
       base: false,
       supervises: null,
       parts: {},
+      skills: [],
       components: {
         plain: [{ id: "chat", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "conversation", source: { name: "garden.conversation", params: {} } }],
         wide: [{ id: "canvas", title: null, area: { column: 1, row: 1, columns: 12, rows: 2 }, component: "canvas", source: { name: "garden.canvas", params: {} } }],
@@ -1634,6 +1642,7 @@ export const boardReads = (make: MakeProposingBench): void => {
       base: false,
       supervises: null,
       parts: {},
+      skills: [],
       components: {
         plain: [{ id: "chat", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "conversation", source: { name: "garden.conversation", params: {} } }],
         wide: [{ id: "canvas", title: "Canvas", area: { column: 1, row: 1, columns: 12, rows: 2 }, component: "canvas", source: { name: "garden.canvas", params: {} } }],
@@ -1912,6 +1921,7 @@ export const handing = (make: MakeBench): void => {
       publishes: {},
       base: false,
       supervises: null,
+      skills: [],
       components: {},
       ended: async () => {},
       tools: {
@@ -1947,6 +1957,7 @@ export const handing = (make: MakeBench): void => {
         publishes: {},
         base: false,
         supervises: null,
+        skills: [],
         components: {},
         ended: async () => {},
         tools: {
@@ -1999,6 +2010,7 @@ export const handing = (make: MakeBench): void => {
       publishes: {},
       base: false,
       supervises: null,
+      skills: [],
       components: {},
       ended: async () => {},
       tools: {
@@ -2043,6 +2055,7 @@ export const handing = (make: MakeBench): void => {
           write: { says: "Writes to the Tendy named.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(input.tendy as TendyId, "From the lead.") },
         },
         parts: { stamp: { tools: { note: { says: "Notes the work to its holder.", input: {}, onlyReads: false, call: async (tend: Tend, _input: unknown, handedBy: Tend) => handedBy.mail(tendyOf(tend), "The work is noted.") } }, fills: {}, listens: [], skills: [], owes: null } },
+        skills: [],
         components: {},
       })
       const b = await make([post], [plain("lead", ["post.start", "post.write"]), plain("worker", [])])
@@ -2072,6 +2085,7 @@ export const handing = (make: MakeBench): void => {
             held: { says: "The parts the Tendy named holds.", input: { tendy: "string" }, onlyReads: true, call: async (tend, input) => done("held", [...tend.holds(input.tendy as TendyId)]) },
           },
           parts: Object.fromEntries(parts.map((part) => [part, { tools: { [`use${part}`]: { says: "Uses the part.", input: {}, onlyReads: true, call: async () => done("used", part) } }, fills: {}, listens: [], skills: [], owes: null }])),
+          skills: [],
           components: {},
         })
       const b = await make([kit("left", ["pen", "ink"]), kit("right", ["nib"])], [plain("lead", ["left.start", "left.hand", "left.back", "left.held", "right.hand"]), plain("worker", [])])
@@ -2328,6 +2342,7 @@ export const handing = (make: MakeBench): void => {
           held: { says: "The parts the Tendy named holds.", input: { tendy: "string" }, onlyReads: true, call: async (tend, input) => done("held", [...tend.holds(input.tendy as TendyId)]) },
         },
         parts: Object.fromEntries(parts.map((part) => [part, { tools: { [`use${part}`]: { says: "Uses the part.", input: {}, onlyReads: true, call: async () => done("used", part) } }, fills: {}, listens: [], skills: [], owes: null }])),
+        skills: [],
         components: {},
       })
 
@@ -2708,6 +2723,7 @@ export const pressing = (make: MakePressingBench): void => {
           helpers: [],
         },
         parts: {},
+        skills: [],
         components: {},
         ended: async () => {},
       })
@@ -2909,6 +2925,7 @@ export const values = (make: MakeValuesBench, kit: Toolkit): void => {
       base: false,
       supervises: { covers: "owner", supervisors: [holding], helpers: [] },
       parts: {},
+      skills: [],
       components: {},
       ended: async () => {},
     })
@@ -3025,6 +3042,7 @@ export const baseReads = (make: MakeReadingBench, garden: Toolkit): void => {
           helpers: [],
         },
         parts: {},
+        skills: [],
         components: {},
         ended: async () => {},
       })
@@ -3177,6 +3195,7 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
         ended: async () => {},
         tools: { start: { says: "Starts a worker holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }, ["stamp"]) } },
         parts: { stamp: { tools: { note: { says: "Notes the work on its hander's board.", input: {}, onlyReads: false, call: async (_tend: Tend, _input: unknown, handedBy: Tend) => handedBy.drawAsCaller(CANVAS, noted) } }, fills: {}, listens: [], skills: [], owes: null } },
+        skills: [],
         components: {},
       })
       const b = await make([board, post], [plain("lead", ["post.start"]), plain("worker", [])])
@@ -3482,6 +3501,7 @@ export const listedPresses = (make: MakeListingBench): void => {
       base: false,
       supervises: null,
       parts: {},
+      skills: [],
       components: {
         desk: [{ id: "list", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "ledger.items", params: { shelf: "top" } } }],
         shelf: { params: ["shelf"], regions: [{ id: "items", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "ledger.items", params: { shelf: "{shelf}" } } }] },
@@ -3740,7 +3760,7 @@ export const programTools = (make: MakeOwnCallsBench): void => {
       const reaching = defineToolkit({ id: "reach", name: "Reach", settings: [], secrets: [], tools: { out: { says: "Reaches past Tend.", input: {}, onlyReads: false, call: async (tend) => {
         ran.push(tendyOf(tend))
         return done("reached", true)
-      } } }, listens: [], publishes: {}, base: "withProgramTools", supervises: null, parts: {}, components: {}, ended: async () => {} })
+      } } }, listens: [], publishes: {}, base: "withProgramTools", supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
       const b = await make([counting(), reaching], [plain("fixer", ["count.add", "count.peek"]), holdingNone("reader", ["count.peek"])])
       const [reader, fixer] = [await b.wear("reader"), await b.wear("fixer")]
       const called = [kindOf(await reader.call("reach.out", {})), await fixer.call("reach.out", {})]
@@ -3803,7 +3823,7 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
 
     test("a first description is merged onto the template the garden shows: a statement alone extends it, and a new root drops what it no longer reaches and names it", async () => {
       const TEMPLATE = `root = Stack("stack", [title, tidy])\ntitle = Title("Desk")\ntidy = Press("Tidy it", "check", @Do("${SHIP}"))`
-      const desks = defineToolkit({ id: "desks", name: "Desks", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { desk: { params: [], regions: [], template: TEMPLATE } }, ended: async () => {} })
+      const desks = defineToolkit({ id: "desks", name: "Desks", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: { desk: { params: [], regions: [], template: TEMPLATE } }, ended: async () => {} })
       const b = await make([board, desks], [defineRole({ id: "clerk", tools: ["board.describe", "board.description"], listens: [], skills: [], settings: [], secrets: [], board: "desks.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })])
       const [first, second] = [await b.wear("clerk"), await b.wear("clerk")]
       expect(await first.call("board.describe", { statements: 'title = Title("My desk")' })).toEqual(doneAll({ statements: ["root", "title", "tidy"], dropped: [] }))
@@ -3813,7 +3833,7 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
 
     test("a garden whose Tendy wrote none shows the template of the component its board starts from, Home's at Home whatever its role names; a component with no template shows the worker's, without a Page or a Listed over a region the component does not have", async () => {
       const TEMPLATE = `root = Stack("stack", [Title("Desk"), Press("Tidy it", "check", @Do("${SHIP}"))])`
-      const desks = defineToolkit({ id: "desks", name: "Desks", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { desk: { params: [], regions: [], template: TEMPLATE }, bare: [] }, ended: async () => {} })
+      const desks = defineToolkit({ id: "desks", name: "Desks", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: { desk: { params: [], regions: [], template: TEMPLATE }, bare: [] }, ended: async () => {} })
       const seated = (id: string, component: string): Role => defineRole({ id, tools: ["board.describe"], listens: [], skills: [], settings: [], secrets: [], board: component, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
       const b = await make([board, desks], [seated("clerk", "desks.desk"), seated("idler", "desks.bare")])
       const idling = await b.wear("idler")
@@ -3831,7 +3851,7 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
 
     test("a description written replaces the template the garden showed, and the template's presses no longer reach the Tendy", async () => {
       const TEMPLATE = `root = Stack("stack", [Press("Tidy it", "check", @Do("${SHIP}"))])`
-      const desks = defineToolkit({ id: "desks", name: "Desks", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { desk: { params: [], regions: [], template: TEMPLATE } }, ended: async () => {} })
+      const desks = defineToolkit({ id: "desks", name: "Desks", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: { desk: { params: [], regions: [], template: TEMPLATE } }, ended: async () => {} })
       const b = await make([board, desks], [defineRole({ id: "clerk", tools: ["board.describe"], listens: [], skills: [], settings: [], secrets: [], board: "desks.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })])
       const clerk = await b.wear("clerk")
       const own = tendyOf(clerk)

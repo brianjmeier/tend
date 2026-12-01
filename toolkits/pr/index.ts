@@ -50,6 +50,7 @@ export default defineToolkit({
       owes: null,
     },
   },
+  skills: [],
   components: {
     "pull-request": {
       params: [],

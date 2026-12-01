@@ -605,7 +605,7 @@ describe("the roster", () => {
   test("a component a toolkit declared is shown by name: two Tendies' kept boards show it, and when its toolkit changes both list its new regions with nothing written to either board", async () => {
     const asksAt = (row: number): Region => ({ id: `asks-${row}`, title: null, area: { column: 1, row, columns: 12, rows: 1 }, component: "needs-you", source: { name: "garden.asks", params: {} } })
     const shelfWith = (small: readonly Region[]) =>
-      defineToolkit({ id: "shelf", name: "Shelf", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { small, desk: [{ id: "small", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "shelf.small" }] }, ended: async () => {} })
+      defineToolkit({ id: "shelf", name: "Shelf", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: { small, desk: [{ id: "small", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "shelf.small" }] }, ended: async () => {} })
     const withShelf = (small: readonly Region[]): Registry => {
       const shelf = shelfWith(small)
       return { ...REGISTRY, toolkit: (id) => (id === shelf.id ? shelf : REGISTRY.toolkit(id)), toolkits: () => [...REGISTRY.toolkits(), shelf] }
@@ -638,7 +638,7 @@ describe("the roster", () => {
 
   test("a Tendy whose board cannot be read is listed with its board in trouble, saying why, and every other Tendy is listed as it is", async () => {
     const desk = { id: "desk", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "canvas", source: { name: "garden.canvas", params: {} } }
-    const defined = defineToolkit({ id: "broken", name: "Broken", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, components: { desk: [desk] }, ended: async () => {} })
+    const defined = defineToolkit({ id: "broken", name: "Broken", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: { desk: [desk] }, ended: async () => {} })
     const broken = { ...defined, components: { desk: { params: [], regions: [{ ...desk, source: { name: "garden.canvas", params: { read: (() => "not a value") as never } } }] } } }
     const registry: Registry = { ...REGISTRY, toolkit: (id) => (id === broken.id ? broken : REGISTRY.toolkit(id)), role: (id) => (id === BUILDER ? { ...REGISTRY.role(BUILDER)!, board: ComponentId.spelled("broken.desk") } : REGISTRY.role(id)) }
     const b = await bench(fakeWorld(FAKE_START), { ...OPEN, registry })
@@ -950,6 +950,7 @@ describe("what a Tendy was handed is kept with it", () => {
       work: { tools: {}, fills: {}, listens: [], skills: [{ name: "working", description: "How to work the part.", body: "Work it." }], owes: null },
       closing: { tools: { finish: { says: "Says the work is finished.", input: {}, onlyReads: false, call: async (): Promise<Answer> => ({ kind: "done", done: { finished: true } as never }) } }, fills: {}, listens: [], skills: [], owes: "crew.finish" },
     },
+    skills: [],
     components: {},
     ended: async () => {},
   })
@@ -1034,6 +1035,17 @@ describe("what a Tendy was handed is kept with it", () => {
     const relaunched = skillNames(again)
     expect([launched, relaunched]).toEqual([["building", "working"], ["building", "working"]])
     await again.stop()
+  })
+
+  test("a toolkit's own skills are launched with every Tendy whose role carries it, after its role's own and before a part's", async () => {
+    const lamp = defineToolkit({ id: "lamp", name: "Lamp", settings: [], secrets: [], tools: { look: { says: "Looks at the lamp.", input: {}, onlyReads: true, call: async (): Promise<Answer> => ({ kind: "done", done: { lit: true } as never }) } }, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [{ name: "lighting", description: "How the lamp is lit.", body: "Look at it first." }], components: {}, ended: async () => {} })
+    const carrying: Setup = { ...HANDED, registry: { ...HANDED.registry, toolkit: (id) => (id === lamp.id ? lamp : HANDED.registry.toolkit(id)), role: (id) => (id === BUILDER ? { ...REGISTRY.role(id)!, carries: [lamp.id] } : REGISTRY.role(id)) } }
+    const b = await bench(fakeWorld(FAKE_START), carrying)
+    const lead = await builderUnder(b, b.roster.root()!)
+    const work = { toolkit: crew.id, part: PartName.spelled("work"), by: lead }
+    await b.roster.start({ name: null, role: BUILDER, parent: lead, brief: "build the shelf", machine: "local", route: null, once: null }, { kind: "tendy", tendy: lead }, null, [work])
+    expect(skillNames(b)).toEqual(["building", "lighting", "working"])
+    await b.stop()
   })
 
   test("the turns a Tendy has ended without a call its work owes are kept with it through a restart, and end with it", async () => {

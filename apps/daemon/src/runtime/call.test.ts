@@ -112,6 +112,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     base: false,
     supervises: null,
     parts: {},
+    skills: [],
     components: {},
     ended: async (tend, ending) => c.byTool(tend, ending),
   })
@@ -179,6 +180,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     base: false,
     supervises: null,
     parts: {},
+    skills: [],
     components: {},
     ended: async () => {},
   })
@@ -201,6 +203,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     base: false,
     supervises: null,
     parts: {},
+    skills: [],
     components: {},
     ended: async () => {},
   })
@@ -232,6 +235,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     base: false,
     supervises: { covers: "owner", supervisors: [look], helpers: ["fixer"] },
     parts: {},
+    skills: [],
     components: {},
     ended: async () => {},
   })

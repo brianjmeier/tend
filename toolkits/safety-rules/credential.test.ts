@@ -98,6 +98,7 @@ describe("the window's credential is never a Tendy's to read", () => {
       base: false,
       supervises: null,
       parts: {},
+      skills: [],
       components: {},
       ended: async () => {},
     })
@@ -122,6 +123,7 @@ describe("the window's credential is never a Tendy's to read", () => {
       base: false,
       supervises: null,
       parts: {},
+      skills: [],
       components: {},
       ended: async () => {},
     })
@@ -146,6 +148,7 @@ describe("the window's credential is never a Tendy's to read", () => {
       base: false,
       supervises: null,
       parts: {},
+      skills: [],
       components: {},
       ended: async () => {},
     })

@@ -15,6 +15,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {
     desk: [
       { id: "asks", title: "Needs you", area: { column: 1, row: 1, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },

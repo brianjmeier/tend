@@ -295,6 +295,7 @@ export default defineToolkit({
   base: false,
   supervises: null,
   parts: {},
+  skills: [],
   components: {
     ...BOARD_COMPONENTS,
     home: { params: [], regions: [...BOARD_COMPONENTS.home, databasesOn(2), SAFETY_ON], template: HOME_TEMPLATE },
