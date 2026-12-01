@@ -7,7 +7,7 @@ import { drawn, type Pressing, type PropsOf } from "../drawing"
 import { WaitsMark } from "../need/need"
 import { PressButton } from "../press/press"
 
-export const NO_TENDY: Missing = { words: "That Tendy is not here." }
+export const NO_TENDY: Missing = { words: "That Tendy is no longer there." }
 
 function Holding({ who, hold, press }: { readonly who: AskWho; readonly hold: PropsOf<typeof Hold>; readonly press: Pressing<typeof Hold.props> }) {
   return (
