@@ -40,3 +40,12 @@ test("every role a person talks to holds board.note and board.unnote, so it show
     ["safety-reviewer", []],
   ])
 })
+
+test("every shipped role that holds files.give also holds board.note, so files.give's word to draw on the board instead is a thing that role can do", async () => {
+  const code = await registry()
+  const giving = code.roles().flatMap((info) => {
+    const role = code.role(info.id)
+    return role !== null && role.tools.some((tool) => tool === "files.give") ? [[info.id, role.tools.some((tool) => tool === "board.note")] as const] : []
+  })
+  expect([giving.length > 0, giving.filter(([, notes]) => !notes).map(([id]) => id)]).toEqual([true, []])
+})

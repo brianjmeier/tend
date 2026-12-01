@@ -82,9 +82,9 @@ describe("Tend's guidance", () => {
     expect(tendGuidance({ ...FERN, tools: [] }).items).not.toContain(FILES_GIVE)
   })
 
-  test("a role that holds a board tool is told once what a board is for, after its first words and before files.give", () => {
+  test("a role that holds a tool that draws the parts, board.note or board.describe, is told once what a board is for, after its first words and before files.give", () => {
     const BOARD = "Your board is what the person looks at instead of reading you. Show a state, a plan or a choice there: a table for many like things, a graph of boxes and arrows when things lead to, hand to or wait on one another, or one short line for each thing; and say each thing once: on the board or in this chat, never both. When the person asks to be shown or to understand something, as \"show me\", \"explain\", \"visually\" or \"what does this do\", draw the answer on your board with these parts and say one line in chat that points there, never the same again. Hand over a file only when the person asked for the file itself. An html page, on the board or as a file, is never how you explain; it is the last resort for what no part of Tend's kit can draw. Long reference goes in a table's groups, which fold."
-    expect([tendGuidance({ ...FERN, tools: ["board.page", "files.give"] }).items, tendGuidance({ ...FERN, tools: ["board.threads"] }).items]).toEqual([
+    expect([tendGuidance({ ...FERN, tools: ["board.note", "files.give"] }).items, tendGuidance({ ...FERN, tools: ["board.describe"] }).items]).toEqual([
       [SAME, BOARD, FILES_GIVE],
       [SAME, BOARD],
     ])
@@ -92,6 +92,10 @@ describe("Tend's guidance", () => {
 
   test("a role that holds no board tool is not told what a board is for", () => {
     expect(tendGuidance(FERN).items).toEqual([SAME, FILES_GIVE])
+  })
+
+  test("a role whose board tools draw no parts, as board.page or board.threads, is not told to draw an answer with them", () => {
+    expect(tendGuidance({ ...FERN, tools: ["board.page", "board.threads", "files.give"] }).items).toEqual([SAME, FILES_GIVE])
   })
 
   test("it names no tool or place of one program's setup", () => {
