@@ -105,6 +105,17 @@ export function PersonWords({ words, caption, carried, edit }: { readonly words:
   )
 }
 
+export const YOU_PICKED = "You picked"
+
+function PickedWords({ question, words }: { readonly question: string; readonly words: string }) {
+  return (
+    <UserTurn caption={NO_CAPTION} edit={null}>
+      <span className="block text-meta text-muted [overflow-wrap:anywhere]">{question}</span>
+      <span className="whitespace-pre-wrap">{`${YOU_PICKED}: ${words}`}</span>
+    </UserTurn>
+  )
+}
+
 export const WAITING = "waiting"
 
 export const STEER_NOW = "Steer now"
@@ -583,6 +594,7 @@ export const WENT_BACK = "Went back to an earlier point in the conversation"
 export function Entry({ n, row, nameOf, programOf, edit }: { readonly n: number; readonly row: TranscriptRow; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly edit: (() => void) | null }) {
   switch (row.kind) {
     case "person":
+      if (row.how.kind === "answered") return <PickedWords question={row.how.question} words={row.words} />
       return <PersonWords words={row.words} caption={NO_CAPTION} carried={{ kind: "sent", files: row.files }} edit={edit} />
     case "agent":
       return <Said words={row.words} ended={row.ended} />
