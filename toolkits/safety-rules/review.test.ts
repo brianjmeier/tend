@@ -3,10 +3,10 @@ import { describe, expect, test } from "bun:test"
 import { defineRole, defineToolkit, done, ListenerId, queued, refused, type Answer, type GatedCall, type Json, type Ruling, type Tend, type RoleId, type TendyId, type Toolkit } from "tend"
 import { garden, type Garden } from "tend/testing"
 
-import { startedBy } from "../../packages/protocol/src/index"
+import { INLINE_BYTES, startedBy } from "../../packages/protocol/src/index"
 
 import safetyRulesToolkit, { safetyRules } from "./index"
-import { CHECKS_PER_REVIEWER, POLL_MS, STANDING_BRIEF, WAIT_MS } from "./review"
+import { CHECKS_PER_REVIEWER, checkWords, POLL_MS, STANDING_BRIEF, WAIT_MS } from "./review"
 
 const LEFT_OPEN = "No allow, deny or check rule matched."
 const AT = "2026-01-05T09:00:00.000Z"
@@ -334,6 +334,33 @@ describe("the reviewer's verdict", () => {
     const { answer, check, reviewer } = await checking(g, planner, "cup")
     await verdict(g, reviewer, allow(check, [{ tendy: g.home, quote: "Shelve every cup" }]))
     expect(await polled(g, answer, 4)).toEqual(done("shelved", "cup"))
+  })
+
+  test("a check of a Tendy four levels under Home, each with a 6 KiB brief, is mailed whole: the call's input entire, briefs cut to a stated bound, the person's lines newest first", async () => {
+    const input = "shelve the blue cup ".repeat(100)
+    const call = { check: "check-deep", caller: { kind: "tendy", who: { kind: "tendy", tendy: "t-4" }, role: "planner", garden: "t-4" }, gated: { kind: "tool", call: "shelf.put", input: { item: input }, onlyReads: false }, at: AT, madeBy: { kind: "caller" } } as unknown as GatedCall
+    const told = (level: number) => ({ kind: "told" as const, told: { brief: `${level}`.repeat(6 * 1024), said: [{ line: `older line ${level}`, answered: null, at: AT, how: { kind: "typed" as const } }, { line: `newer line ${level}`, answered: null, at: AT, how: { kind: "typed" as const } }], pressed: [] } })
+    const chain = [4, 3, 2, 1].map((level) => ({ tendy: `t-${level}` as TendyId, telling: told(level) }))
+    const words = checkWords(call, { reason: LEFT_OPEN, helper: "aide", needsWords: false }, chain)
+    expect(new TextEncoder().encode(words).length).toBeLessThanOrEqual(INLINE_BYTES)
+    expect(words).toContain(JSON.stringify({ item: input }, null, 2))
+    expect(words).toContain("Its brief, the first 1,000 characters of 6,144:")
+    expect(words.indexOf("newer line 4")).toBeLessThan(words.indexOf("older line 4"))
+  })
+
+  test("a check holding a Tendy's 6 KiB brief reaches the reviewer in the mail itself, with the call's whole input", async () => {
+    const { g, planner, id } = bench()
+    g.words.brief(id, "b".repeat(6 * 1024))
+    g.words.brief(g.home, "h".repeat(6 * 1024))
+    const item = "cup ".repeat(1_000)
+    const { body } = await checking(g, planner, item)
+    expect([body.includes(JSON.stringify({ item }, null, 2)), new TextEncoder().encode(body).length <= INLINE_BYTES]).toEqual([true, true])
+  })
+
+  test("a call too long to be shown whole is refused by code with words that say so, and no reviewer is asked", async () => {
+    const { g, planner } = bench()
+    const answer = await planner.call("shelf.put", { item: "x".repeat(40 * 1024) })
+    expect([kindOf(answer), why(answer).includes("so it is refused without review"), mailCount(g)]).toEqual(["denied", true, 0])
   })
 
   test("safety-rules.review refuses every caller that is not a supervisor", async () => {
