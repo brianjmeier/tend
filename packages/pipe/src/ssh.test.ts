@@ -80,6 +80,11 @@ describe("what an ssh that failed by itself said, as a fault", () => {
     ]
     expect(said.map((words) => faultOf(words).kind)).toEqual(["signed-out", "signed-out", "signed-out", "signed-out", "signed-out", "unreachable", "unreachable", "unreachable", "unreachable", "unreachable"])
   })
+
+  test("the sign-in that ran out overnight, said without gcloud's error mark, reads as signed out", () => {
+    const said = "There was a problem refreshing your current auth tokens: Reauthentication failed. cannot prompt during non-interactive execution\nConnection closed by UNKNOWN port 65535\n"
+    expect(faultOf(said).kind).toBe("signed-out")
+  })
 })
 
 describe("a lane is its own ssh", () => {
