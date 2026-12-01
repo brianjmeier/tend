@@ -128,6 +128,12 @@ function FoldPresses({ root, height }: { readonly root: HTMLElement; readonly he
   return folds.map((one, at) => <button key={at} type="button" aria-expanded={one.open} aria-label={one.words} className={FOLD_PRESS} style={one.box} onClick={() => pressed(one.fold)} />)
 }
 
+const reach = (root: HTMLElement): number => {
+  const all = root.ownerDocument.createRange()
+  all.selectNodeContents(root)
+  return all.getBoundingClientRect().right - root.getBoundingClientRect().left
+}
+
 const usePageLook = (): string => {
   const face = useFace()
   return useMemo(() => {
@@ -341,7 +347,7 @@ function WordsFrame({ title, name, html }: { readonly title: string; readonly na
     if (root === null) return
     const measured = (): void => {
       const size = scroll.size(root)
-      read({ width: Math.max(size.width, root.scrollWidth), height: size.height })
+      read({ width: Math.max(size.width, reach(root)), height: size.height })
     }
     measured()
     return scroll.resized(root, measured)

@@ -32,7 +32,7 @@ export const pageLook = (face: Face, read: TokenOf): string => {
     `:root{color-scheme:${face};${properties(read)}}`,
     "*,*::before,*::after{box-sizing:border-box}",
     `html{background:var(${inkProperty("paper")});color:${ink};font-family:${read(OWN.sans)};font-size:${read(OWN.prose)};line-height:1.55;overflow-wrap:anywhere}`,
-    "body{margin:0;padding:8px;max-width:var(--room,100vw)}",
+    "body{margin:0;max-width:var(--room,100vw)}",
     `html::-webkit-scrollbar{height:8px}html::-webkit-scrollbar-thumb{background:var(${toneProperty("plain", "edge")});border-radius:4px}`,
     `h1,h2,h3,h4,h5,h6{color:${ink};line-height:1.3;margin:.9em 0 .4em}h1{font-size:${read(OWN.heading)}}h2,h3{font-size:${read(OWN.subheading)}}h4,h5,h6{font-size:${read(OWN.prose)}}`,
     "p,ul,ol,dl,table,pre,blockquote,details{margin:.5em 0}ul,ol{padding-left:22px}",
