@@ -879,3 +879,22 @@ test("a resolved thread keeps its number from the pins after it, and its number 
     [["1", "20% 30%"], ["3", "80% 30%"], ["4", "50% 66.7%"]],
   ])
 })
+
+test("a press on a page's words names those words and the heading above them, read through the page's frame, and the Tendy gets them, never a percent", async () => {
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
+  const pressed: { at: unknown } = { at: null }
+  shown.scroll.pointedAt = (document, at) => {
+    pressed.at = at
+    return document.querySelectorAll("td")[2] ?? null
+  }
+  commentOn(shown)
+  pressAt(shown, 150, 450)
+  typed(boxOf(shown)!, "Per account, not per seat.")
+  const draft = boxOf(shown)!.querySelector<HTMLElement>("[data-draft]")!
+  fireEvent.click(within(shown.view.container.querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
+  expect([pressed.at, draft.querySelector("p")!.textContent, shown.sent()]).toEqual([
+    { x: 150, y: 450 },
+    'On Invoice preview, on the words "Credits -12.25" under "Invoice 1042, as it will print": Per account, not per seat.',
+    [{ letter: { kind: "comments", to: REED, comments: [{ about: { kind: "page", page: PREVIEW, on: { kind: "spot", x: 25, y: 50, words: "Credits -12.25", heading: "Invoice 1042, as it will print" } }, body: "Per account, not per seat." }] }, key: "id-2" }],
+  ])
+})

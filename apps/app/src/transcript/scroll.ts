@@ -27,7 +27,10 @@ export type Scroll = {
   readonly under: (element: HTMLElement, changed: (room: number | null) => void) => () => void
   readonly glide: (element: HTMLElement, move: Glide) => Promise<Glided>
   readonly still: (element: HTMLElement) => void
+  readonly pointed: (document: Document, at: Spot) => Element | null
 }
+
+export type Spot = { readonly x: number; readonly y: number }
 
 export const ScrollContext = createContext<Scroll | null>(null)
 
