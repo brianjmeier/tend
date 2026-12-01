@@ -267,7 +267,7 @@ describe("a program's question in the conversation", () => {
     expect(JSON.stringify(notices)).toContain(ANSWER_TAKES_WORDS)
   })
 
-  test("when asks are left to the garden, Talk repeats no ask card and instead draws one line with a glyph that leads focus to the board's card", async () => {
+  const leftToTheGarden = async (): Promise<HTMLElement> => {
     const data = asking([GO_ON])
     const client = fakeClient({ live: [standOf([], [])], reachable: true, script: {}, stream: [] })
     const clock = manualClock(0)
@@ -307,13 +307,23 @@ describe("a program's question in the conversation", () => {
         </VisibilityContext.Provider></ScrollContext.Provider>
       </TimersContext.Provider>,
     )
-    const talkRegion = await waitFor(() => body().getByRole("region", { name: "Conversation with Thistle" }))
+    return await waitFor(() => body().getByRole("region", { name: "Conversation with Thistle" }))
+  }
+
+  test("when asks are left to the garden, Talk repeats no ask card and instead draws one line with a glyph that leads focus to the board's card", async () => {
+    const talkRegion = await leftToTheGarden()
     expect(talkRegion.querySelector("[data-conversation-asks]")).toBeNull()
     expect(talkRegion.querySelector(`[data-ask="${GO_ON.id}"]`)).toBeNull()
     const link = within(talkRegion).getByRole("button", { name: "Go on?" })
     expect(link.querySelector("[data-glyph]")).not.toBeNull()
     fireEvent.click(link)
     expect(document.activeElement).toBe(document.querySelector(`[data-ask="${GO_ON.id}"]`))
+  })
+
+  test("the line leading to the board's ask is as tall as the foot's presses on a phone", async () => {
+    const talkRegion = await leftToTheGarden()
+    const link = within(talkRegion).getByRole("button", { name: "Go on?" })
+    expect(link.className.split(" ")).toContain("touch:min-h-11")
   })
 
   test("when the bubble hides its transcript (composer alone), left-to-the-garden ask link lines are omitted too", async () => {
