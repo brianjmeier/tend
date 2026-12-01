@@ -126,6 +126,7 @@ import {
   type GatedCall,
   type MadeBy,
   type RoleBook,
+  type Roster,
   type RosterEntry,
 } from "../ports"
 import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, awayCallsWords, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, TOOLKIT_MOVES_OFF, runToolOutcome, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
@@ -389,6 +390,13 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const automated = new Map<TendyId, Automations>()
   const automationsIn = (garden: TendyId): Json | null => automated.get(garden) ?? chosen.get(AUTOMATIONS) ?? null
   const openAsks = new Map<AskId, Hand>()
+  const openOn = (tendy: TendyId) => kept.asks.find((raised) => raised.from === tendy && openAsks.has(raised.id)) ?? null
+  const waitingIn = (seen: Roster): Roster => ({
+    entries: seen.entries.map((entry) => {
+      const open = entry.state.kind === "idle" ? openOn(entry.id) : null
+      return open === null ? entry : { ...entry, state: { kind: "waitingOnYou", ask: open.id, since: open.raisedAt } }
+    }),
+  })
   const refusals: RefusedCall[] = []
   const recentCalls = new Map<TendyId, RecentCall[]>()
   const troubles: ReportedGroup[] = []
@@ -1118,7 +1126,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const items = (values: readonly Json[], from: ListItem["from"]): readonly ListItem[] => values.map((value) => ({ value, from }))
       return [...items(kept.items, { kind: "chosen", at: HOME }), ...items(fallen, { kind: "default" })]
     },
-    roster: (tend) => seenBy(roster.roster(), tend.caller.who),
+    roster: (tend) => seenBy(waitingIn(roster.roster()), tend.caller.who),
     startable: () => startable(),
     opensRole: (tend) => {
       const own = tend.caller.kind === "tendy" ? roles.get(tend.caller.role) : undefined

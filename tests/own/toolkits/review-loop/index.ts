@@ -1,6 +1,6 @@
-import { actsFor, decodeWith, defineToolkit, own, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId } from "tend"
+import { actsFor, decodeWith, defineToolkit, own, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId, type RosterEntry } from "tend"
 
-import { APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
+import { FLOW_NAME, FLOW_SAYS, NOTHING_STARTED, APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
 export { FLOW_NAME, NOTHING_STARTED } from "./words"
 
@@ -370,6 +370,46 @@ const spent = (tend: Tend, key: string, kept: Loop | null, tendy: TendyId): bool
   return kept.reviewer === tendy && getTendy(tend.roster(), builder) === null
 }
 
+const waitsOnYou = (entry: RosterEntry): boolean => entry.state.kind === "waitingOnYou"
+
+const approvedStep = (entry: RosterEntry, kept: Loop): string => {
+  if (kept.settled && kept.pull !== null) return "pull request ready"
+  return kept.pull === null && kept.noted && waitsOnYou(entry) ? "approved, waits for you" : "approved"
+}
+
+const builderStep = (entry: RosterEntry, kept: Loop | null): string => {
+  if (kept === null) return "building"
+  if (kept.approved !== null) return approvedStep(entry, kept)
+  if (kept.asked && waitsOnYou(entry)) return `${ROUNDS_AT_MOST} rounds done, waits for you`
+  if (kept.warned === kept.rounds && waitsOnYou(entry)) return "Reviewer ended, waits for you"
+  if (kept.posted === kept.rounds) return "changes asked"
+  return kept.read === kept.rounds ? `in review, round ${kept.rounds} of ${ROUNDS_AT_MOST}` : "handed in"
+}
+
+const reviewerStep = (kept: Loop): string => {
+  if (kept.posted === kept.rounds) return "review posted"
+  return kept.read === kept.rounds ? "reviewing" : "not read yet"
+}
+
+const lined = (id: TendyId, line: string): Json => (line === "" ? ["tendy", id, ""] : ["tendy", id, "", line])
+
+const builderOf = (tend: Tend, head: TendyId, entry: RosterEntry): boolean => entry.parent === head && tend.holds(entry.id).some((part) => part === "author" || part === "fixer")
+
+const flowOf = async (tend: Tend, head: TendyId): Promise<Json> => {
+  const builders = tend.roster().entries.filter((entry) => builderOf(tend, head, entry))
+  const drawn = await Promise.all(
+    builders.map(async (entry) => {
+      const kept = await keptAt(tend, keyOf(head, entry.id))
+      const reviewer = kept !== null && alive(tend, kept.reviewer) ? kept.reviewer : null
+      const nodes: readonly Json[] = [lined(entry.id, builderStep(entry, kept)), ...(reviewer === null || kept === null ? [] : [lined(reviewer, reviewerStep(kept))])]
+      const edges: readonly Json[] = [[head, entry.id, "started"], ...(reviewer === null ? [] : [[reviewer, entry.id, "reviews"]])]
+      return { nodes, edges }
+    }),
+  )
+  const nodes = drawn.length === 0 ? [] : [lined(head, ""), ...drawn.flatMap((one) => one.nodes)]
+  return { name: FLOW_NAME, none: NOTHING_STARTED, nodes, edges: drawn.flatMap((one) => one.edges) }
+}
+
 const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   const keys = await tend.store.keys()
   const kept = await Promise.all(keys.map(async (key) => [key, await keptAt(tend, key)] as const))
@@ -388,9 +428,18 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => tend.startHanded({ role: "builder", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: String(input.key) }, ["author"]),
     },
+    flow: {
+      says: FLOW_SAYS,
+      input: {},
+      onlyReads: true,
+      call: async (tend) => {
+        const head = whoOf(tend)
+        return head === null ? NOT_A_TENDY : done("flow", await flowOf(tend, head))
+      },
+    },
   },
   listens: [],
-  publishes: { flow: { shape: "graph", every: FLOW_EVERY_MS, params: [], read: async () => null } },
+  publishes: { flow: { shape: "graph", every: FLOW_EVERY_MS, params: [], read: async (tend) => flowOf(tend, tend.caller.garden) } },
   base: false,
   supervises: null,
   parts: {

@@ -811,6 +811,7 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
       await post(reviewerOf(1), "ask for changes", `Round ${round}: src/crates.ts:4 counts twice.`)
     }
     await handIn(waiting, "Ready, round 4.")
+    g.endTurn(waiting)
     await g.advance(LOOK_MS)
     expect(flowOf(g, head)).toEqual({
       name: FLOW_NAME,
@@ -842,8 +843,8 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     await handIn(asked, WORK)
     await post(reviewerOf(1), "ask for changes", "src/nets.ts:9 hangs one net low.")
     await g.advance(LOOK_MS)
-    const steps = (flowOf(g, head) as { readonly nodes: readonly (readonly string[])[] }).nodes.filter((node) => node[1] === approved || node[1] === asked).map((node) => node[3])
-    expect(steps).toEqual(["approved", "changes asked"])
+    const stepOf = (id: TendyId) => (flowOf(g, head) as { readonly nodes: readonly (readonly string[])[] }).nodes.find((node) => node[1] === id)?.[3]
+    expect([stepOf(approved), stepOf(asked)]).toEqual(["approved", "changes asked"])
   })
 
   test("a Tendy reads the same flow the person sees with review-loop.flow", async () => {
