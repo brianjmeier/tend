@@ -16,7 +16,7 @@ Spec: [After the first install](../spec.md)
 ## Comments
 
 2026-12-01: built on `brian/databases-ready`, with one fix round after review.
-- Each toolkit's code now has a folder of its own on its machine (`Tend.folder`, bound in compose as `<under>/toolkits`, SDK_INTERFACE 5). Databases are kept in `<under>/toolkits/databases/<tendy>` with nothing set, a far machine included.
+- Each toolkit's code now has a folder of its own on its machine (`Tend.folder`, bound in compose as `<under>/toolkits`; SDK_INTERFACE stays 4, as it counts runtime exports only). Databases are kept in `<under>/toolkits/databases/<tendy>` with nothing set, a far machine included.
 - `databases.folder` is gone. A lease built under an old chosen folder keeps its own path.
 - When a machine lacks the program, the container runtime, the runtime's permission or disk room (any letter case), the words name the thing and the machine, and the Tendy is sent to the person. The Databases row shows the same words.
 - The one copy of the rule is `databases.lease`'s description, scoped to a worktree with a `supabase/config.toml`. Without one, Tend builds none, and the Tendy follows the repository's own instructions and asks before starting anything shared. The Builder, the Fixer and the Reviewer each point at it, and the Reviewer now holds lease, held and release.
