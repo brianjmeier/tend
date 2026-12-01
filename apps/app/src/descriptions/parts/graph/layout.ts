@@ -54,7 +54,16 @@ const centreOf = (box: Box): Point => ({ x: box.x + box.width / 2, y: box.y + bo
 
 const centred = (label: { readonly x?: number; readonly y?: number; readonly width: number; readonly height: number }): Box => ({ x: (label.x ?? 0) - label.width / 2, y: (label.y ?? 0) - label.height / 2, width: label.width, height: label.height })
 
-const distinct = (points: readonly Point[]): readonly Point[] => points.filter((point, index) => index === 0 || Math.abs(point.x - points[index - 1]!.x) + Math.abs(point.y - points[index - 1]!.y) > 0.01)
+const same = (one: number, other: number): boolean => Math.abs(one - other) < 0.01
+
+const distinct = (given: readonly Point[]): readonly Point[] => {
+  const points = given.filter((point, index) => index === 0 || !same(point.x, given[index - 1]!.x) || !same(point.y, given[index - 1]!.y))
+  return points.filter((point, index) => {
+    const [before, after] = [points[index - 1], points[index + 1]]
+    if (before === undefined || after === undefined) return true
+    return !((same(before.x, point.x) && same(point.x, after.x)) || (same(before.y, point.y) && same(point.y, after.y)))
+  })
+}
 
 const routed = (axes: Axes, boxes: readonly Box[], from: Box, to: Box, inner: readonly Point[]): readonly Point[] => {
   const half = (box: Box): number => axes.length(box) / 2
