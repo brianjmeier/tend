@@ -370,7 +370,7 @@ describe("markdown block characterization", () => {
 const rowsOf = (table: HTMLElement): string[][] => within(table).getAllByRole("row").map((row) => Array.from(row.querySelectorAll("th, td")).map((cell) => cell.textContent ?? ""))
 
 describe("markdown pipe tables", () => {
-  test("keeps a long result table inside its own scroller with readable columns", () => {
+  test("wraps a long result table to the width it is given, with readable columns, and keeps it in its own scroller for the columns that cannot fit", () => {
     const { view } = md(
       [
         "| Round | Result |",
@@ -382,8 +382,8 @@ describe("markdown pipe tables", () => {
     const scroller = table.parentElement
     expect(scroller?.className).toContain("overflow-x-auto")
     expect(scroller?.className).toContain("w-full")
-    expect(table.className).toContain("w-max")
-    expect(table.className).toContain("min-w-full")
+    expect(table.className.split(" ")).toContain("w-full")
+    expect(table.className).not.toContain("w-max")
     expect(within(table).getAllByRole("columnheader")[0]?.className).toContain("min-w-[8rem]")
     expect(view.container.firstElementChild?.className).toContain("max-w-full")
   })
