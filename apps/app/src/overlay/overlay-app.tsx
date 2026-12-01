@@ -165,6 +165,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
       const called = act.kind === "answer" ? await client.call("asks.answer", { ask: act.ask, version: act.version, replies: act.replies }) : await client.call("asks.dismiss", { ask: act.ask })
       const outcome = outcomeOf(called)
       if (outcome.kind === "refused") throw new Error(outcome.why)
+      if (act.kind === "answer" && outcome.kind === "answer") drafting.sendOn({ kind: "ask", ask: act.ask })
       return
     }
     setNotice({ words: FROM_TEND, tone: "info" })

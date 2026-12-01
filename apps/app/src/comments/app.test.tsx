@@ -337,7 +337,7 @@ describe("unsent comments are kept on this device through a reload", () => {
     expect([back, closed, wholeOpened().value]).toEqual(["Half a thought", "", ""])
   })
 
-  test("words typed into a comment and not added are dropped when their card is gone as the page comes back", async () => {
+  test("words typed into a comment and not added become an unsent comment when their card is gone, and come back as that comment with the page", async () => {
     const stashes = kept()
     mountedWith([], fixture(), stashes, drawn())
     await openReed()
@@ -350,10 +350,10 @@ describe("unsent comments are kept on this device through a reload", () => {
     cleanup()
     mountedWith([], fixture(), stashes, drawn())
     await openReed()
-    expect(wholeOpened().value).toBe("")
+    expect([behindDots(), wholeOpened().value]).toEqual([["Half a thought"], ""])
   })
 
-  test("a kept draft whose card is gone when the page comes back is dropped, and no Send line is left", async () => {
+  test("a kept draft whose card is gone when the page comes back stays in the list, unsent and named, and is back on its card when the page is", async () => {
     const stashes = kept()
     await drafted(stashes)
     cleanup()
@@ -361,11 +361,11 @@ describe("unsent comments are kept on this device through a reload", () => {
     mountedWith([], { ...gone, drawn: gone.drawn.filter((one) => one.by !== REED), pages: gone.pages.filter((one) => one.tendy !== REED) }, stashes, drawn())
     fireEvent.click(await waitFor(() => thistle()))
     await waitFor(() => expect(document.querySelector("[data-conversation]")).not.toBeNull())
-    expect([document.querySelector("[data-draft]"), document.querySelector("[data-send-line]")]).toEqual([null, null])
+    const away = [[...listed().querySelectorAll("[data-left-draft]")].map((row) => row.firstChild?.textContent), document.querySelector("[data-send-line]")?.textContent]
     cleanup()
     mountedWith([], fixture(), stashes, drawn())
     await openReed()
-    expect([draftWords(), sendLine()]).toEqual([[], null])
+    expect([away, behindDots(), pins(), sendLine()]).toEqual([[["Not sent, on invoice-preview, no longer drawn", "Not sent, on invoice-preview, no longer drawn"], "2 comments not sentSend"], ["Clear handoff."], [["1", "25% 50%"]], "2 comments not sentSend"])
   })
 })
 
@@ -432,7 +432,7 @@ describe("a comment on an ask outlives the ask", () => {
       await Promise.resolve()
     })
   }
-  const listRows = (): readonly string[] => [...listed().querySelectorAll("li, [data-left-draft]")].map((row) => row.textContent ?? "")
+  const rowsOf = (list: HTMLElement): readonly string[] => [...list.querySelectorAll("li")].map((row) => row.textContent ?? "")
 
   test("answering an ask sends the comment added on it after the answer, in the same press", async () => {
     const { client } = mountedWith([], fixture())
@@ -458,9 +458,10 @@ describe("a comment on an ask outlives the ask", () => {
     added("Per endpoint reads better.")
     await act(async () => client.show(withdrawn(fixture())))
     expect(board().querySelector(`[data-ask="${ASK.id}"]`)).toBeNull()
-    expect(listRows()).toEqual(["Not sent, on an ask that is no longer keptPer endpoint reads better.SendDiscard"])
-    fireEvent.click(within(listed()).getByRole("button", { name: "Discard" }))
-    expect([document.querySelector("[data-left-draft]"), document.querySelector("[data-send-line]"), sent("comments.send")]).toEqual([null, null, []])
+    const list = listed()
+    const rows = rowsOf(list)
+    fireEvent.click(within(list).getByRole("button", { name: "Discard" }))
+    expect([rows, document.querySelector("[data-left-draft]") === null, document.querySelector("[data-send-line]") === null, sent("comments.send")]).toEqual([["Not sent, on an ask that is no longer keptPer endpoint reads better.SendDiscard"], true, true, []])
   })
 
   test("a comment added on an ask answered elsewhere names the ask as answered, and its Send sends it", async () => {
@@ -468,8 +469,9 @@ describe("a comment on an ask outlives the ask", () => {
     await openLinden()
     added("Per endpoint reads better.")
     await act(async () => client.show(answeredData(fixture())))
-    expect(listRows()).toEqual([`Not sent, on the ask "${QUESTION}", answeredPer endpoint reads better.SendDiscard`])
-    fireEvent.click(within(listed()).getByRole("button", { name: "Send" }))
+    const list = listed()
+    expect(rowsOf(list)).toEqual([`Not sent, on the ask "${QUESTION}", answeredPer endpoint reads better.SendDiscard`])
+    fireEvent.click(within(list).getByRole("button", { name: "Send" }))
     await waitFor(() => expect(sent("comments.send").length).toBe(1), { timeout: 500 })
   })
 
@@ -478,6 +480,6 @@ describe("a comment on an ask outlives the ask", () => {
     mountedWith([], threadsAfter(answeredData(fixture()), [thread]))
     fireEvent.click(await waitFor(() => within(document.body).getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: /Linden/ })).find((one) => one !== null)!))
     await waitFor(() => expect(document.querySelector("[data-comments-list-press]")).not.toBeNull(), { timeout: 500 })
-    expect(listRows()).toEqual([expect.stringContaining(`on the ask "${QUESTION}", answeredWhy per plan?`)])
+    expect(rowsOf(listed())).toEqual([expect.stringContaining(`on the ask "${QUESTION}", answeredWhy per plan?`)])
   })
 })

@@ -20,7 +20,9 @@ export const namingIn =
       region: (region) => titleOf(regions, region),
       ask: (ask) => {
         const held = data.asks.find((one) => one.id === ask)
-        return held === undefined ? null : askKeptOf(held, true)
+        if (held !== undefined) return askKeptOf(held, true)
+        const answered = data.answered.find((one) => one.ask.id === ask)
+        return answered === undefined ? null : askKeptOf(answered.ask, false)
       },
       drawnAt: (page) => latest(drawnOf(page).flatMap((one) => (one.at === null ? [] : [one.at]))),
     }

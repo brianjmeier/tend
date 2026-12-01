@@ -35,7 +35,7 @@ export const UNSCRIPTED: Call = fakeClient({ live: [], reachable: true, stream: 
 
 export const pressPort = ({ sent, answers }: { readonly sent: Send; readonly answers: Call }): Presses => pressesOf(sent, answersOn(answers), seqIds())
 
-const NO_DRAFTS: Drafting = { book: { drafts: [], unsent: new Map(), sends: new Map() }, add: () => {}, reword: () => {}, remove: () => {}, keepUnsent: () => {}, send: () => {}, retry: () => {} }
+const NO_DRAFTS: Drafting = { book: { drafts: [], unsent: new Map(), sends: new Map() }, add: () => {}, reword: () => {}, remove: () => {}, keepUnsent: () => {}, send: () => {}, sendOn: () => {}, retry: () => {} }
 
 export const NO_FOLDS: Listing = { current: null, folds: new Map(), fold: () => {} }
 

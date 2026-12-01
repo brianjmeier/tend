@@ -31,6 +31,7 @@ export type Drafting = {
   readonly remove: (draft: string) => void
   readonly keepUnsent: (spot: string, unsent: Unsent) => void
   readonly send: (tendy: TendyId) => void
+  readonly sendOn: (about: CommentAbout) => void
   readonly retry: (tendy: TendyId, key: string) => void
 }
 
@@ -105,7 +106,9 @@ const keptOf = (book: Book): KeptBook => ({
   unsent: [...book.unsent].map(([spot, unsent]) => ({ spot, letter: { kind: "comments", to: unsent.tendy, comments: [{ about: unsent.about, body: unsent.words }] } })),
 })
 
-const standsIn = (data: Data, draft: { readonly tendy: TendyId; readonly about: CommentAbout }): boolean => {
+export const sameAbout = (one: CommentAbout, other: CommentAbout): boolean => JSON.stringify(one) === JSON.stringify(other)
+
+export const standsIn = (data: Data, draft: { readonly tendy: TendyId; readonly about: CommentAbout }): boolean => {
   const about = draft.about
   const tendy = data.tendies.find((one) => one.id === draft.tendy)
   if (tendy === undefined) return false
@@ -115,10 +118,14 @@ const standsIn = (data: Data, draft: { readonly tendy: TendyId; readonly about: 
   return true
 }
 
+const tendyIn = (data: Data, tendy: TendyId): boolean => data.tendies.some((one) => one.id === tendy)
+
 const standing = (book: Book, data: Data): Book => {
-  const drafts = book.drafts.filter((draft) => standsIn(data, draft))
-  const unsent = [...book.unsent].filter(([, one]) => standsIn(data, one))
-  return drafts.length === book.drafts.length && unsent.length === book.unsent.size ? book : { ...book, drafts, unsent: new Map(unsent) }
+  const drafts = book.drafts.filter((draft) => tendyIn(data, draft.tendy))
+  const kept = [...book.unsent].filter(([, one]) => tendyIn(data, one.tendy))
+  const unsent = kept.filter(([, one]) => standsIn(data, one))
+  const left = kept.filter(([, one]) => !standsIn(data, one)).map(([spot, one]): Draft => ({ id: `unsent ${spot}`, tendy: one.tendy, about: one.about, body: one.words, number: null }))
+  return drafts.length === book.drafts.length && unsent.length === book.unsent.size ? book : { ...book, drafts: [...drafts, ...left], unsent: new Map(unsent) }
 }
 
 export const useDrafting = (call: Call, ids: Ids, data: Data | null, place: Place): Drafting => {
@@ -129,8 +136,7 @@ export const useDrafting = (call: Call, ids: Ids, data: Data | null, place: Plac
     if (data !== null) setBook((was) => standing(was, data))
   }, [data])
   useEffect(() => writeKept(place, keptOf(book)), [place, book])
-  const deliver = (tendy: TendyId, key: string): void => {
-    const drafts = book.drafts.filter((draft) => draft.tendy === tendy)
+  const deliver = (tendy: TendyId, key: string, drafts: readonly Draft[]): void => {
     const going = drafts.map((draft) => draft.id)
     setBook((was) => ({ ...was, sends: new Map(was.sends).set(tendy, { kind: "going", key }) }))
     void call("comments.send", { letter: letterOf(tendy, drafts), key }).then((called) => {
@@ -156,7 +162,14 @@ export const useDrafting = (call: Call, ids: Ids, data: Data | null, place: Plac
         return { ...was, drafts, sends: new Map(settled) }
       }),
     keepUnsent: (spot, unsent) => setBook((was) => ({ ...was, unsent: unsent.words === "" ? without(was.unsent, spot) : new Map(was.unsent).set(spot, unsent) })),
-    send: (tendy) => deliver(tendy, ids.mint()),
-    retry: deliver,
+    send: (tendy) => deliver(tendy, ids.mint(), book.drafts.filter((draft) => draft.tendy === tendy)),
+    sendOn: (about) => {
+      const typed = [...book.unsent].filter(([, one]) => sameAbout(one.about, about))
+      const made = typed.map(([, one]): Draft => ({ id: ids.mint(), tendy: one.tendy, about: one.about, body: one.words, number: null }))
+      const on = [...book.drafts.filter((draft) => sameAbout(draft.about, about)), ...made]
+      setBook((was) => ({ ...was, drafts: [...was.drafts, ...made], unsent: new Map([...was.unsent].filter(([spot]) => !typed.some(([held]) => held === spot))) }))
+      new Set(on.map((draft) => draft.tendy)).forEach((tendy) => deliver(tendy, ids.mint(), on.filter((draft) => draft.tendy === tendy)))
+    },
+    retry: (tendy, key) => deliver(tendy, key, book.drafts.filter((draft) => draft.tendy === tendy)),
   }
 }

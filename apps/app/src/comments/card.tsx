@@ -4,13 +4,11 @@ import type { CommentAbout, TendyId } from "../../../../packages/protocol/src/in
 import { useOffered } from "../kit/offered"
 import type { CardSeat } from "../descriptions/card"
 import { useCanvasSeat } from "../descriptions/selection"
-import type { Draft } from "./book"
+import { sameAbout, type Draft } from "./book"
 import { useCommenting } from "./context"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
 import { Dotted, THREAD_ROOM_PX, useCommented } from "./dots"
 import { onLine, ResolvedFold, ThreadShown } from "./thread"
-
-const sameAbout = (one: CommentAbout, other: CommentAbout): boolean => JSON.stringify(one) === JSON.stringify(other)
 
 export function CardComments({ tendy, about, name, writing, card, onClose }: { readonly tendy: TendyId; readonly about: CommentAbout; readonly name: string; readonly writing: boolean; readonly card: CardSeat; readonly onClose: () => void }) {
   const { drafting, threads } = useCommenting()

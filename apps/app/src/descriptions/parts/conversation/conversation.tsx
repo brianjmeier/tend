@@ -14,7 +14,7 @@ import { Tip } from "../../../kit/tip"
 import { CardsContext, type CardsBeside } from "../../../transcript/cards"
 import { useScroll, useSizeOf, type Box } from "../../../transcript/scroll"
 import { useWindowPorts } from "../../window"
-import { askIn, boardIn, useLive } from "../../live"
+import { askIn, boardIn, helpersOf, useLive } from "../../live"
 import { useSeats } from "../../seats"
 import { Corner, useBubble } from "../tendy/tendy"
 import { aboveSmallest, besideOf, coversPane, onPhone, smallestOf } from "../tendy/sizes"
@@ -25,6 +25,7 @@ import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
 import { CanvasSeatContext, RING_OUT_PX, useSelection, type CanvasSeat } from "../../selection"
 import { SendLine } from "../../../comments/composer"
+import { standsIn } from "../../../comments/book"
 import { useCommenting } from "../../../comments/context"
 import { BoardCommentsContext, CommentsList, COMMENTS_SEEN_KEY, useBoardComments } from "../../../comments/dots"
 import { freeBeside, MARGIN_PX, placeBeside, placeClear } from "../../../comments/pins"
@@ -539,7 +540,9 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     },
     land: () => ground.current?.focus({ preventScroll: true }),
   }
-  const { drafting } = useCommenting()
+  const { drafting, threads } = useCommenting()
+  const mine = [tendy, ...helpersOf(live.data, tendy)]
+  const left = { drafts: drafting.book.drafts.filter((draft) => mine.includes(draft.tendy) && !standsIn(live.data, draft)), threads: threads.filter((thread) => mine.includes(thread.tendy) && !standsIn(live.data, thread)) }
   const sending = [...new Set([...drafting.book.drafts.map((draft) => draft.tendy), ...drafting.book.sends.keys()])]
   const dots = DOT_PX * camera.scale
   const column = columnOf(pane, talk(pane))
@@ -582,7 +585,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
           ))}
         </div>
       )}
-      <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} comments={<CommentsList entries={comments.entries} sheet={phone ? sheet : null} />} />
+      <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} comments={<CommentsList entries={comments.entries} left={left} sheet={phone ? sheet : null} />} />
       <Compass
         changed={covering ? [] : compassOf(changed, camera, pane, measured.covered, open)}
         asked={covering ? [] : compassOf(measured.asks, camera, pane, measured.covered, open)}

@@ -90,7 +90,7 @@ const cameraOf = (view: View) => {
 
 test("nothing on the canvas is selected at first and no Comment press stands anywhere on it", () => {
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
-  expect([selectedCards(view), view.queryAllByRole("button", { name: /^Comment/ }), barOf(view)]).toEqual([[], [], null])
+  expect([selectedCards(view), view.queryAllByRole("button", { name: /^Comment on/ }).length, barOf(view)]).toEqual([[], 0, null])
 })
 
 test("a press on a card selects it, and its bar holds Comment: a glyph alone, named with its whole action and its key", () => {

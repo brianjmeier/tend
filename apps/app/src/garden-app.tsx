@@ -432,7 +432,11 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     if (act.kind === "adopt") return client.call("tendies.adopt", { tendy: act.tendy, parent: act.parent }).then(told("tendies.adopt", act.tendy))
     if (act.kind === "restart") return startOver(act.tendy)
     if (act.kind === "archive") return archive(act.tendy, "Archived from its row's menu.")
-    if (act.kind === "answer") return client.call("asks.answer", { ask: act.ask, version: act.version, replies: act.replies }).then((called) => answeredWithUndo(act.ask, called))
+    if (act.kind === "answer")
+      return client.call("asks.answer", { ask: act.ask, version: act.version, replies: act.replies }).then((called) => {
+        answeredWithUndo(act.ask, called)
+        if (outcomeOf(called).kind === "answer") drafting.sendOn({ kind: "ask", ask: act.ask })
+      })
     if (act.kind === "dismiss") return client.call("asks.dismiss", { ask: act.ask }).then(answeredOrRefused)
     if (act.kind === "keepName") return client.call("tendies.keepName", { tendy: act.tendy }).then(saidOrThrown)
     if (act.kind === "dropName") return client.call("tendies.dropName", { tendy: act.tendy }).then(saidOrThrown)
