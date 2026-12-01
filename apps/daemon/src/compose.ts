@@ -1,6 +1,7 @@
 import { type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, type Reading, type SourceBinding, isRecord } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, shownNamesOf, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
+import { onDaemon } from "../../../packages/programs/src/environment"
 import { programToolsRefusal } from "../../../packages/programs/src/index"
 import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
@@ -39,6 +40,7 @@ import { heardKept } from "./machines/heard"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { ownPacked } from "./machines/own"
+import { machineSignIns } from "./machines/sign-in"
 import { handedAt, handedFolders, handedYours } from "./machines/handed"
 import { FAR_BUILD } from "./machines/linking"
 import { FAR_LIVE, farLive, liveFollow } from "./machines/live"
@@ -50,6 +52,7 @@ import { openWaits } from "./machines/waiting"
 import { mail } from "./mail/index"
 import { ANYTHING, laddersIn, models, type FallbackItem, type ModelsOptions, type Usable } from "./models/index"
 import { accounts } from "./models/accounts"
+import { signIns } from "./models/sign-in"
 import { recents } from "./models/recents"
 import { listedOf, loadedCatalogue, mcpName, toolkitsInUse, type Listed, type Registry } from "./registry/index"
 import { runs, type Helper } from "./runs/index"
@@ -342,6 +345,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   const listedAt = (): ListedAt => ({ instance, revision: changes.sequence() })
   const fromPeers: Served = { call: (id, by, procedure, input, signal, from, listed) => peersServed.call(id, by, procedure, input, signal, from, listed), frames: (from, signal) => peersServed.frames(from, signal), listedAt }
   const machines = machinesHere(here, { world, own: ownPacked(world, named), report, life: life.signal, listings: farListings, heard: heardKept(writer, report), serves: fromPeers, upward: () => upward, build: buildId, log: diagnostics.log, touched: changes.touch })
+  const machineSigning = machineSignIns({ signing: signIns({ processes: world.processes, clock: world.clock, scope: runtime.scope("programs"), report, key: () => unguessable(world), home: world.env.var("HOME") }), link: machines.link, reaches: machines.reaches, env: () => onDaemon(world.env.vars()) })
   const programsIn = (garden: TendyId): readonly ProgramEntry[] => entriesIn(valueOf(settings.read(garden, PROGRAMS)))
   const keptCatalogs = catalogs({ writer, clock: world.clock, machine, gardens: () => showing.roster().entries.map((entry) => entry.id), entries: programsIn, ask: (entry, signal) => programOf(adapters, { world, homes: `${under}/homes` }, entry).models(signal), report })
   catalogued = keptCatalogs
@@ -845,6 +849,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("machines.links", "app", async () => machines.links()),
       procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), { groups: healthGroups })),
       procedure("machines.press", "app", (input) => machines.press(input)),
+      reading("machines.signIn.begin", "app", async (input) => answeredRead(await machineSigning.begin(input.machine as MachineId))),
+      reading("machines.signIn.complete", "app", async (input) => answeredRead(await machineSigning.complete(input.key, input.code))),
+      reading("machines.signIn.status", "app", async (input) => answeredRead(machineSigning.status(input.key))),
+      reading("machines.signIn.cancel", "app", async (input) => answeredRead(await machineSigning.cancel(input.key))),
       reading("machines.hosts", "app", async () => (here.kind === "linked" ? { kind: "refused", error: "invalid", why: `the ssh hosts are read on the machine you sit at, and ${machine} is a machine it links` } : answered(await sshHostsOf(world)))),
       procedure("machines.programs", "app", async () => programsFound(adapters, world.files, world.env.var("PATH"))),
       procedure("settings.listOn", "app", async () => settings.listedHere()),

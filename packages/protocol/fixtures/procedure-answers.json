@@ -123,6 +123,36 @@
       "~/.ssh/config.d/work could not be read: it is not a file Tend may read"
     ]
   },
+  "machines.signIn.begin": {
+    "key": "k-machine-sign-in",
+    "page": {
+      "kind": "anywhere",
+      "url": "https://sign-in.example.test/authorize?client=sky"
+    },
+    "code": {
+      "kind": "asked"
+    }
+  },
+  "machines.signIn.complete": {
+    "step": 1,
+    "status": {
+      "kind": "checking",
+      "startOver": false
+    }
+  },
+  "machines.signIn.status": {
+    "step": 2,
+    "status": {
+      "kind": "signedIn"
+    }
+  },
+  "machines.signIn.cancel": {
+    "step": 2,
+    "status": {
+      "kind": "failed",
+      "why": "The sign-in was cancelled."
+    }
+  },
   "machines.programs": [
     {
       "kind": "found",

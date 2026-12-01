@@ -32,6 +32,22 @@
     "verb": "reconnect"
   },
   "machines.hosts": {},
+  "machines.signIn.begin": {
+    "machine": "devbox"
+  },
+  "machines.signIn.complete": {
+    "machine": "devbox",
+    "key": "k-machine-sign-in",
+    "code": "code-from-the-page"
+  },
+  "machines.signIn.status": {
+    "machine": "devbox",
+    "key": "k-machine-sign-in"
+  },
+  "machines.signIn.cancel": {
+    "machine": "devbox",
+    "key": "k-machine-sign-in"
+  },
   "machines.programs": {
     "machine": "mac"
   },
