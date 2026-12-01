@@ -12,7 +12,7 @@ import { useOffered } from "../../../kit/offered"
 import { FOCUS_RING, iconButtonClass, pressClass } from "../../../kit/primitives"
 import { Tip } from "../../../kit/tip"
 import { CardsContext, type CardsBeside } from "../../../transcript/cards"
-import { useScroll, type Box } from "../../../transcript/scroll"
+import { useScroll, useSizeOf, type Box } from "../../../transcript/scroll"
 import { useWindowPorts } from "../../window"
 import { askIn, boardIn, useLive } from "../../live"
 import { useSeats } from "../../seats"
@@ -27,7 +27,7 @@ import { CanvasSeatContext, useSelection, type CanvasSeat } from "../../selectio
 import { SendLine } from "../../../comments/composer"
 import { useCommenting } from "../../../comments/context"
 import { freeBeside, MARGIN_PX, placeBeside, placeClear } from "../../../comments/pins"
-import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
+import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, ringAround, slidClear, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
 import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Side, type Point, type ZoomStep, type ZoomWay } from "./camera"
 
 const scrollsAside = (target: EventTarget | null, toward: number, until: Element): boolean => {
@@ -58,9 +58,9 @@ type Moving = { readonly kind: "still" } | { readonly kind: "press" | "drag"; re
 
 const STILL: Moving = { kind: "still" }
 
-type Measured = { readonly cards: readonly Card[]; readonly asks: readonly Card[]; readonly covered: Box; readonly foot: readonly Box[]; readonly head: readonly Box[] }
+type Measured = { readonly cards: readonly Card[]; readonly asks: readonly Card[]; readonly covered: Box; readonly foot: readonly Box[]; readonly head: readonly Box[]; readonly selected: Box | null }
 
-const NOTHING_MEASURED_YET: Measured = { cards: [], asks: [], covered: NO_BOX, foot: [], head: [] }
+const NOTHING_MEASURED_YET: Measured = { cards: [], asks: [], covered: NO_BOX, foot: [], head: [], selected: null }
 
 const shownBy = ({ kept, moved, extent, pane }: Viewed): Camera => {
   if (moved !== null) return moved
@@ -87,6 +87,24 @@ const LAID: Readonly<Record<Side, string>> = {
   ),
 }
 
+const BESIDE_PX = 4
+
+const backOf = (length: number, beside: boolean): number => (beside ? length * 1.5 + BESIDE_PX : length / 2)
+
+const CHIP_BOX: Readonly<Record<Edge, (open: Box, size: Size, beside: boolean) => Box>> = {
+  up: (open, size, beside) => ({ x: open.x + open.width / 2 - backOf(size.width, beside), y: open.y + EDGE_PX, ...size }),
+  right: (open, size, beside) => ({ x: open.x + open.width - EDGE_PX - size.width, y: open.y + open.height / 2 - backOf(size.height, beside), ...size }),
+  down: (open, size, beside) => ({ x: open.x + open.width / 2 - backOf(size.width, beside), y: open.y + open.height - EDGE_PX - size.height, ...size }),
+  left: (open, size, beside) => ({ x: open.x + EDGE_PX, y: open.y + open.height / 2 - backOf(size.height, beside), ...size }),
+}
+
+const chipStyle = (edge: Edge, open: Box, pane: Size, size: Size, beside: boolean, ring: Box | null): CSSProperties => {
+  const slid = slidClear(CHIP_BOX[edge](open, size, beside), edge, ring, open, BAR_GAP_PX)
+  if (slid !== null) return { left: slid.x, top: slid.y }
+  const placed = PLACED[edge](open, pane)
+  return beside ? { ...placed, transform: BESIDE[edge] } : placed
+}
+
 const PLACED: Readonly<Record<Edge, (open: Box, pane: Size) => CSSProperties>> = {
   up: (open) => ({ left: open.x + open.width / 2, top: open.y + EDGE_PX, transform: "translateX(-50%)" }),
   right: (open, pane) => ({ right: pane.width - open.x - open.width + EDGE_PX, top: open.y + open.height / 2, transform: "translateY(-50%)" }),
@@ -107,29 +125,35 @@ const cardIn = (world: HTMLElement, region: string): HTMLElement | null => cards
 
 type Aimed = { readonly pointer: Pointer; readonly words: string; readonly look: string; readonly beside: boolean }
 
-function Compass({ changed, asked, askerOf, open, pane, onGo }: { readonly changed: readonly Pointer[]; readonly asked: readonly Pointer[]; readonly askerOf: (ask: string) => string; readonly open: Box; readonly pane: Size; readonly onGo: (box: Box) => void }) {
+function Chip({ aimed, open, pane, ring, onGo }: { readonly aimed: Aimed; readonly open: Box; readonly pane: Size; readonly ring: Box | null; readonly onGo: (box: Box) => void }) {
+  const scroll = useScroll()
+  const [chip, setChip] = useState<HTMLButtonElement | null>(null)
+  const size = useSizeOf(chip, scroll.size)
+  const { pointer, words, look, beside } = aimed
+  return (
+    <Tip text={words}>
+      <button
+        ref={setChip}
+        type="button"
+        data-compass={pointer.edge}
+        aria-label={words}
+        className={cx("absolute z-[1] flex cursor-pointer items-center gap-1 rounded-press border border-line bg-paper px-1.5 py-1 text-meta shadow-card", look, FOCUS_RING)}
+        style={chipStyle(pointer.edge, open, pane, size, beside, ring)}
+        onClick={() => onGo(pointer.nearest.box)}
+      >
+        <Icon name={pointer.edge} size={14} />
+        {pointer.count > 1 ? <span className="tabular-nums">{pointer.count}</span> : null}
+      </button>
+    </Tip>
+  )
+}
+
+function Compass({ changed, asked, askerOf, open, pane, ring, onGo }: { readonly changed: readonly Pointer[]; readonly asked: readonly Pointer[]; readonly askerOf: (ask: string) => string; readonly open: Box; readonly pane: Size; readonly ring: Box | null; readonly onGo: (box: Box) => void }) {
   const aimed: readonly Aimed[] = [
     ...asked.map((pointer) => ({ pointer, words: askWords(pointer, askerOf(pointer.nearest.region)), look: "text-waits", beside: changed.some((one) => one.edge === pointer.edge) })),
     ...changed.map((pointer) => ({ pointer, words: compassWords(pointer), look: "text-accent", beside: false })),
   ]
-  return aimed.map(({ pointer, words, look, beside }) => {
-    const placed = PLACED[pointer.edge](open, pane)
-    return (
-      <Tip key={`${look} ${pointer.edge}`} text={words}>
-        <button
-          type="button"
-          data-compass={pointer.edge}
-          aria-label={words}
-          className={cx("absolute z-[1] flex cursor-pointer items-center gap-1 rounded-press border border-line bg-paper px-1.5 py-1 text-meta shadow-card", look, FOCUS_RING)}
-          style={beside ? { ...placed, transform: BESIDE[pointer.edge] } : placed}
-          onClick={() => onGo(pointer.nearest.box)}
-        >
-          <Icon name={pointer.edge} size={14} />
-          {pointer.count > 1 ? <span className="tabular-nums">{pointer.count}</span> : null}
-        </button>
-      </Tip>
-    )
-  })
+  return aimed.map((one) => <Chip key={`${one.look} ${one.pointer.edge}`} aimed={one} open={open} pane={pane} ring={ring} onGo={onGo} />)
 }
 
 function Bare({ held }: { readonly held: ReactNode }) {
@@ -349,7 +373,8 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     const grew = lastStrip.current === null ? 0 : tall - lastStrip.current
     lastStrip.current = tall
     if (grew > 0 && onPhone(now.current.pane)) setViewed((was) => movedTo(was, { ...shownBy(was), y: shownBy(was).y + grew }))
-    const next: Measured = { cards, asks, covered: bubble === null ? NO_BOX : scroll.box(bubble, element), foot, head }
+    const selected = content.querySelector<HTMLElement>("[data-selected]")
+    const next: Measured = { cards, asks, covered: bubble === null ? NO_BOX : scroll.box(bubble, element), foot, head, selected: selected === null ? null : scroll.box(selected, content) }
     latest.current = next
     setMeasured((was) => (sameMeasured(was, next) ? was : next))
   })
@@ -418,7 +443,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     if (covering || world.current === null) return null
     const shown = onScreen(scroll.box(card, world.current), camera)
     if (whollyOut(shown, seen)) return null
-    const placed = barBeside(shown, bar, open, measured.cards.map((one) => onScreen(one.box, camera)), BAR_GAP_PX)
+    const placed = barBeside(ringAround(shown, camera.scale), bar, open, measured.cards.map((one) => onScreen(one.box, camera)), BAR_GAP_PX)
     return { x: placed.left, y: placed.top, ...bar }
   }
   const brought = useRef<{ readonly asked: HTMLElement | null; readonly top: number }>({ asked: null, top: 0 })
@@ -539,6 +564,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
         askerOf={(ask) => askIn(live, ask)?.who.name ?? ""}
         open={open}
         pane={pane}
+        ring={measured.selected === null ? null : ringAround(onScreen(measured.selected, camera), camera.scale)}
         onGo={(box) => moveTo(broughtIn(box, camera, open))}
       />
       <CardsContext.Provider value={covering ? null : beside}>{over(pane)}</CardsContext.Provider>

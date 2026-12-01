@@ -3,6 +3,10 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import type { Size } from "../kit/measure"
 import { isEditable, ownerOf } from "../shell/keys"
 
+export const SELECTED_RING = "rounded-card outline-[3px] outline-offset-4 data-selected:outline-ink"
+
+export const RING_OUT_PX = 7
+
 export type Selected = { readonly card: string; readonly inner: string | null }
 
 export type Selection = { readonly selected: Selected | null; readonly select: (next: Selected | null) => void }

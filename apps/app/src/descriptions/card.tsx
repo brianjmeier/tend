@@ -14,7 +14,7 @@ import type { Size } from "../kit/measure"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { useWords } from "../transcript/markdown"
 import { useLive } from "./live"
-import { useCanvasSeat, useSelection, type CanvasSeat } from "./selection"
+import { SELECTED_RING, useCanvasSeat, useSelection, type CanvasSeat } from "./selection"
 
 export type How = "pointer" | "keyboard"
 
@@ -64,8 +64,6 @@ const commentKey = (): string => {
 export const COMMENT_KEY = commentKey()
 
 const PRESSES = "button, a, input, textarea, select, label, summary, iframe, [contenteditable], [role=button]"
-
-const SELECTED = "rounded-card outline-[3px] outline-offset-4 data-selected:outline-ink"
 
 export type CardShape = {
   readonly tendy: TendyId
@@ -249,7 +247,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
         data-card={shape.name}
         data-selected={mine ? "" : undefined}
         tabIndex={0}
-        className={cx(shape.look, "relative", FOCUS_RING, mine && SELECTED)}
+        className={cx(shape.look, "relative", FOCUS_RING, mine && SELECTED_RING)}
         {...shape.marks}
         onFocus={(event) => {
           if (event.target !== event.currentTarget || !event.currentTarget.matches(":focus-visible")) return

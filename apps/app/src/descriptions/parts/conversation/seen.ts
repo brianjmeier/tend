@@ -9,6 +9,7 @@ import type { Stored } from "../../../stored/stored"
 import type { Box } from "../../../transcript/scroll"
 import type { Seen, Visibility } from "../../../transcript/visibility"
 import { seenKey } from "../../seen-key"
+import { RING_OUT_PX } from "../../selection"
 import type { Camera } from "./camera"
 
 export type Edge = "up" | "right" | "down" | "left"
@@ -130,18 +131,41 @@ const sameCards = (before: readonly Card[], after: readonly Card[]): boolean => 
 
 const within = (inner: Box, outer: Box): boolean => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
 
-export const barBeside = (card: Box, bar: Size, open: Box, cards: readonly Box[], gap: number): { readonly left: number; readonly top: number } => {
-  const top = clampTo(card.y, open.y, open.y + open.height - bar.height)
-  const right = clampTo(card.x + card.width - bar.width, open.x, open.x + open.width - bar.width)
+const meets = (one: Box, other: Box): boolean => areaOf(overlapOf(one, other)) > 0
+
+export const ringAround = (card: Box, scale: number): Box => {
+  const out = RING_OUT_PX * scale
+  return { x: card.x - out, y: card.y - out, width: card.width + 2 * out, height: card.height + 2 * out }
+}
+
+export const barBeside = (ring: Box, bar: Size, open: Box, cards: readonly Box[], gap: number): { readonly left: number; readonly top: number } => {
+  const top = clampTo(ring.y, open.y, open.y + open.height - bar.height)
+  const right = clampTo(ring.x + ring.width - bar.width, open.x, open.x + open.width - bar.width)
   const spots = [
-    { x: card.x + card.width + gap, y: top },
-    { x: card.x - gap - bar.width, y: top },
-    { x: right, y: card.y - gap - bar.height },
-    { x: right, y: card.y + card.height + gap },
-  ].map((spot) => ({ ...spot, ...bar }))
-  const free = spots.find((spot) => within(spot, open) && !cards.some((one) => areaOf(overlapOf(one, spot)) > 0))
-  const spot = free ?? { x: right, y: top }
+    { x: ring.x + ring.width + gap, y: top },
+    { x: ring.x - gap - bar.width, y: top },
+    { x: right, y: ring.y - gap - bar.height },
+    { x: right, y: ring.y + ring.height + gap },
+  ]
+    .map((spot) => ({ ...spot, ...bar }))
+    .filter((spot) => within(spot, open) && !meets(spot, ring))
+  const spot = spots.find((one) => !cards.some((card) => meets(card, one))) ?? spots[0] ?? { x: right, y: top }
   return { left: spot.x, top: spot.y }
+}
+
+export const slidClear = (chip: Box, edge: Edge, ring: Box | null, open: Box, gap: number): Box | null => {
+  if (ring === null || !meets(chip, ring)) return null
+  const along =
+    edge === "up" || edge === "down"
+      ? [
+          { ...chip, x: ring.x + ring.width + gap },
+          { ...chip, x: ring.x - gap - chip.width },
+        ]
+      : [
+          { ...chip, y: ring.y + ring.height + gap },
+          { ...chip, y: ring.y - gap - chip.height },
+        ]
+  return along.find((one) => within(one, open)) ?? null
 }
 
 export const keptStill = (before: readonly Card[], after: readonly Card[], camera: Camera, pane: Size): Camera => {

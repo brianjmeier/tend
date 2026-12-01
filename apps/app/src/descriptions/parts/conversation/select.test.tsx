@@ -244,7 +244,7 @@ test("a selected card is as wide as the card it draws: it fits what it holds and
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
   fireEvent.click(cardNamed(view, "plan"))
   const sizing = [...cardNamed(view, "plan").classList].filter((one) => /^(min-w|max-w|w)-/.test(one)).sort()
-  expect(sizing).toEqual(["min-w-0", "w-fit"])
+  expect(sizing).toEqual(["min-w-0", "w-auto"])
 })
 
 test("a link in a markdown card opens nothing while the card is not selected, and opens the app's way once it is", async () => {
@@ -285,7 +285,7 @@ test("the Send line is one more thing the open part is clear of: a card brought 
   const looks = [line, draft].map((one) => [one.classList.contains("bg-paper"), one.classList.contains("border-line"), one.className.includes("amber-wash")])
   expect([cameraOf(view), barOf(view)!.parentElement!.style.top, looks]).toEqual([
     { x: 44, y: 52 + 44 + 500, scale: 1 },
-    `${52 + 44}px`,
+    `${52 + 44 - 7}px`,
     [
       [true, true, false],
       [true, true, false],
@@ -311,15 +311,15 @@ test("a selected card with only its head in the pane, under the zoom corner's ba
   expect([selectedCards(view), style === undefined ? null : Number.parseFloat(style.top) + 32 <= 560]).toEqual([["plan"], true])
 })
 
-test("the bar covers no words: it stands beside its card's top right on the ground the column leaves free, not on the card above nor on its own head", () => {
+test("the bar covers no words: it stands beside its card's ring at the ring's top on the ground the column leaves free, not on the card above nor on its own head", () => {
   const { view } = drawnIn(MOSS_GARDEN, fixture(), { "Working here": { x: 0, y: 0, width: 600, height: 100 }, plan: { x: 0, y: 112, width: 400, height: 200 } })
   fireEvent.click(cardNamed(view, "plan"))
   const beside = [barOf(view)!.parentElement!.style.left, barOf(view)!.parentElement!.style.top]
   fireEvent.wheel(groundOf(view), { deltaX: 0, deltaY: 300, deltaMode: 0 })
   const style = barOf(view)!.parentElement!.style
   expect([beside, [style.left, style.top]]).toEqual([
-    [`${24 + 400 + 4}px`, `${24 + 112}px`],
-    [`${24 + 400 + 4}px`, "0px"],
+    [`${24 + 400 + 7 + 4}px`, `${24 + 112 - 7}px`],
+    [`${24 + 400 + 7 + 4}px`, "0px"],
   ])
 })
 
