@@ -116,7 +116,7 @@ type Box = { readonly left: number; readonly top: number; readonly right: number
 
 type Finding = { readonly rule: Rule; readonly said: string }
 
-type Into = { readonly kind: "home" } | { readonly kind: "garden"; readonly tendy: TendyId } | { readonly kind: "home with a tab"; readonly tendy: TendyId }
+type Into = { readonly kind: "home" } | { readonly kind: "settings" } | { readonly kind: "garden"; readonly tendy: TendyId } | { readonly kind: "home with a tab"; readonly tendy: TendyId }
 
 type Scene = { readonly name: string; readonly into: Into; readonly data: Data; readonly bodies: readonly FixtureBody[]; readonly seen: readonly TendyId[]; readonly handled: boolean }
 
@@ -273,6 +273,7 @@ const screenOf = (named: Named): ScreenWindow => ({
 const openingInto = (into: Into): Opening => {
   if (into.kind === "garden") return openingOf([{ kind: "tendy", tendy: into.tendy }], { kind: "tendy", tendy: into.tendy })
   if (into.kind === "home with a tab") return openingOf([{ kind: "tendy", tendy: into.tendy }], { kind: "home" })
+  if (into.kind === "settings") return openingOf([{ kind: "settings" }], { kind: "settings" })
   return HOME_OPENING
 }
 
@@ -897,6 +898,8 @@ const walked = async (scene: Scene, named: Named, face: Face): Promise<Seen> => 
 
 const RINGS: Scene = SCENES.find((one) => one.into.kind === "home")!
 
+const SETTINGS_ALONE: Scene = { name: "Settings in a pane with no tab strip", into: { kind: "settings" }, data: fixture(), bodies: fixtureBodies(), seen: [], handled: false }
+
 const HOME_ALONE: Scene = { name: "Home in a pane with no tab strip", into: { kind: "home" }, data: fixture(), bodies: fixtureBodies(), seen: [], handled: false }
 
 const HOME_TABBED: Scene = { name: "Home in a pane with a tab strip", into: { kind: "home with a tab", tendy: MOSS }, data: fixture(), bodies: fixtureBodies(), seen: [], handled: false }
@@ -913,8 +916,15 @@ const ON_THE_LINE_PX = 2
 
 const HEAD_NAMES = "h1, [data-page-title]"
 
+const nameOf = (page: HTMLElement): HTMLElement | null => page.querySelector<HTMLElement>(HEAD_NAMES)
+
+const headOf = (page: HTMLElement): HTMLElement | null => {
+  const name = nameOf(page)
+  return name === null ? null : (name.closest<HTMLElement>(HEAD_ROWS) ?? name.parentElement)
+}
+
 const lineFound = (steps: HTMLElement, page: HTMLElement, where: string): readonly Finding[] => {
-  const name = page.querySelector<HTMLElement>(HEAD_ROWS)?.querySelector<HTMLElement>(HEAD_NAMES) ?? null
+  const name = nameOf(page)
   if (name === null) return [{ rule: "clear", said: `${where}: its head drew no name` }]
   const nameBox = boxOf(name)
   const stepsBox = boxOf(steps)
@@ -925,7 +935,7 @@ const lineFound = (steps: HTMLElement, page: HTMLElement, where: string): readon
 const tagOf = (hit: Element | null): string => (hit === null ? "nothing" : `<${hit.tagName.toLowerCase()}${[...hit.attributes].map((one) => ` ${one.name}`).join("")}>`)
 
 const headFound = (pane: HTMLElement, steps: HTMLElement, page: HTMLElement, where: string): readonly Finding[] => {
-  const head = page.querySelector<HTMLElement>(HEAD_ROWS)
+  const head = headOf(page)
   if (head === null) return [{ rule: "clear", said: `${where}: drew no head on its page` }]
   const headBox = boxOf(head)
   const x = headBox.left + HEAD_EDGE_PX
@@ -971,12 +981,18 @@ const clearOn = async (named: Named, face: Face): Promise<{ readonly clears: num
   const alone = await openedOn(HOME_ALONE, named, face, new Map())
   const lone = alone.ready ? stepsPlaced(alone.drawn.holder, `${HOME_ALONE.name}, ${named.name}, ${face}`, false) : { found: [{ rule: "clear" as const, said: `${HOME_ALONE.name}, ${named.name}, ${face}: Home was not drawn` }], at: null }
   alone.drawn.remove()
-  if (named.touch) return { clears: lone.at === null ? 0 : 1, found: lone.found }
+  const settings = drawnOn(SETTINGS_ALONE, named, face, new Map())
+  const shown = await until(() => settings.holder.querySelector('[role="tabpanel"] h1') !== null, performance.now() + WAIT_MS)
+  await rendered()
+  await settledOn(settings.holder)
+  const set = shown ? stepsPlaced(settings.holder, `${SETTINGS_ALONE.name}, ${named.name}, ${face}`, false) : { found: [{ rule: "clear" as const, said: `${SETTINGS_ALONE.name}, ${named.name}, ${face}: Settings was not drawn` }], at: null }
+  settings.remove()
+  if (named.touch) return { clears: [lone, set].filter((one) => one.at !== null).length, found: [...lone.found, ...set.found] }
   const tabbed = await openedOn(HOME_TABBED, named, face, new Map())
   const led = tabbed.ready ? stepsPlaced(tabbed.drawn.holder, `${HOME_TABBED.name}, ${named.name}, ${face}`, true) : { found: [{ rule: "clear" as const, said: `${HOME_TABBED.name}, ${named.name}, ${face}: Home was not drawn` }], at: null }
   tabbed.drawn.remove()
   const moved = lone.at !== null && led.at !== null && lone.at !== led.at ? [{ rule: "clear" as const, said: `Home, ${named.name}, ${face}: the arrows stand ${lone.at} px from the pane's left in a pane with no tab strip and ${led.at} px leading a strip` }] : []
-  return { clears: lone.at === null ? 0 : 1, found: [...lone.found, ...led.found, ...moved] }
+  return { clears: [lone, set].filter((one) => one.at !== null).length, found: [...lone.found, ...set.found, ...led.found, ...moved] }
 }
 
 const ringOn = async (named: Named, face: Face): Promise<{ readonly rings: number; readonly found: readonly Finding[] }> => {
