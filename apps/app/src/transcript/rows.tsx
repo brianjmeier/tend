@@ -107,10 +107,10 @@ export function PersonWords({ words, caption, carried, edit }: { readonly words:
 
 export const YOU_PICKED = "You picked"
 
-function PickedWords({ question, words }: { readonly question: string; readonly words: string }) {
+function PickedWords({ question, words }: { readonly question: string | null; readonly words: string }) {
   return (
     <UserTurn caption={NO_CAPTION} edit={null}>
-      <span className="block text-meta text-muted [overflow-wrap:anywhere]">{question}</span>
+      {question === null ? null : <span className="block text-meta text-muted [overflow-wrap:anywhere]">{question}</span>}
       <span className="whitespace-pre-wrap">{`${YOU_PICKED}: ${words}`}</span>
     </UserTurn>
   )
@@ -591,10 +591,12 @@ function Asked({ question }: { readonly question: string }) {
 
 export const WENT_BACK = "Went back to an earlier point in the conversation"
 
-export function Entry({ n, row, nameOf, programOf, edit }: { readonly n: number; readonly row: TranscriptRow; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly edit: (() => void) | null }) {
+const askedRightAbove = (above: TranscriptRow | null, question: string): boolean => above !== null && above.kind === "tool" && above.outcome.kind === "done" && askedOf(above.tool, above.input) === question
+
+export function Entry({ n, row, above, nameOf, programOf, edit }: { readonly n: number; readonly row: TranscriptRow; readonly above: TranscriptRow | null; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly edit: (() => void) | null }) {
   switch (row.kind) {
     case "person":
-      if (row.how.kind === "answered") return <PickedWords question={row.how.question} words={row.words} />
+      if (row.how.kind === "answered") return <PickedWords question={askedRightAbove(above, row.how.question) ? null : row.how.question} words={row.words} />
       return <PersonWords words={row.words} caption={NO_CAPTION} carried={{ kind: "sent", files: row.files }} edit={edit} />
     case "agent":
       return <Said words={row.words} ended={row.ended} />

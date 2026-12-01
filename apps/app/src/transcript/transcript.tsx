@@ -54,13 +54,14 @@ function Rows({ rows, gaps, loading, onGap, nameOf, programOf, now, viewer, back
   const times = turnTimesOf(rows)
   return (
     <>
-      {rows.map((one) => {
+      {rows.map((one, index) => {
         const at = times.get(one.n)
+        const before = rows[index - 1]
         return (
           <div key={one.n}>
             <div data-entry-key={one.n} data-turn={one.row.kind === "agent" ? "agent" : undefined}>
               {at === undefined ? null : <TurnTime at={at} words={turnTimeWords(at, now, viewer)} side={one.row.kind === "person" ? "end" : "start"} />}
-              <Entry n={one.n} row={one.row} nameOf={nameOf} programOf={programOf} edit={editOf(back, one)} />
+              <Entry n={one.n} row={one.row} above={before !== undefined && before.n === one.n - 1 ? before.row : null} nameOf={nameOf} programOf={programOf} edit={editOf(back, one)} />
             </div>
             {gaps.includes(one.n) ? (
               <DividerPress icon="chevron_d" expanded={null} onPress={() => onGap(one.n)}>

@@ -70,7 +70,7 @@ const given = (node: ReactNode, scroll: FakeScroll, wholes: Wholes) => (
   </WordsContext.Provider>
 )
 
-const drawnRow = (n: number, row: TranscriptRow, wholes: Wholes = NOTHING) => render(given(<Entry n={n} row={row} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, fakeScroll(), wholes))
+const drawnRow = (n: number, row: TranscriptRow, wholes: Wholes = NOTHING) => render(given(<Entry above={null} n={n} row={row} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, fakeScroll(), wholes))
 
 const AT = "2026-11-19T11:00:00.000Z"
 
