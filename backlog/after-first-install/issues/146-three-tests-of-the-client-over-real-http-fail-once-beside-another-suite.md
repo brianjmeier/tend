@@ -1,5 +1,5 @@
 ID: AFTER-146
-Status: todo
+Status: in-review
 Type: bug
 Created: 2026-11-30
 Project: upkeep
@@ -12,3 +12,7 @@ Spec: [After the first install](../spec.md)
 **What**: The three tests pass every time, or the fault they show in the client is fixed.
 
 **How**: Each test serves on a port the system picks and the client reads the answer's body; in the failing run the status was right for one test and the body was not readable, and one test got a status its own stand-in never gives. Find who answered: a stand-in that outlived its test, a body read twice, or a port given to two servers. Fix the cause, never the limit.
+
+## Comments
+
+2026-12-01: the stand-in daemons of real.test.ts bound every address, so another server bound to 127.0.0.1 on the same port answered the client in their place (a 401, words that are not JSON); they now bind 127.0.0.1, which refuses any later server on that port, and a test holds that.
