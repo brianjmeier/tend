@@ -138,3 +138,12 @@ test("in the mode a press beside an open comment closes it and keeps its typed w
   fireEvent.click(ground(board))
   expect([composer(board), unsentLine(board).includes("1 comment to send")]).toEqual([null, true])
 })
+
+test("a new comment's box is its composer alone: one Close, and no count of comments it does not hold", async () => {
+  const board = await boardWith(fixture(), WILLOW, {}, 1440)
+  fireEvent.keyDown(document.body, { key: "n" })
+  fireEvent.click(blocks(board)[1]!.querySelector("[data-comment-target]")!)
+  const box = document.querySelector<HTMLElement>("[data-dot-thread]")!
+  const closes = within(box).getAllByRole("button").filter((press) => (press.getAttribute("aria-label") ?? "").startsWith("Close"))
+  expect([closes.length, box.textContent?.includes("1 comment")]).toEqual([1, false])
+})
