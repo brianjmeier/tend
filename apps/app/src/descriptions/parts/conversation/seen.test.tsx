@@ -456,11 +456,11 @@ test("the garden's own canvas drawn by its Page is a card like any other: outlin
   expect([changed, cardsOutlinedIn(view), await keptIn(stored)]).toEqual([[["canvas"], [["down", "A changed drawing below: go to it", ""]]], [], { plan: PLAN_AT, canvas: NOTES_MARK }])
 })
 
-test("the outline hugs the card: the outlined card is as wide as what it holds, not the board column", async () => {
+test("the outline is the card's own: an outlined card takes the board column's width like every card", async () => {
   const stored = await seeded({ plan: STALE, canvas: STALE })
   const { view } = drawnBoard(PAGED, stored, withNotes(1), BELOW, fakeVisibility(), WIDE)
-  const hugs = (region: string) => view.container.querySelector(`[data-card="${region}"]`)?.classList.contains("w-fit") ?? false
-  expect([cardsOutlinedIn(view), hugs("plan"), hugs("canvas")]).toEqual([["canvas", "plan"], true, true])
+  const fills = (region: string) => view.container.querySelector(`[data-card="${region}"]`)?.classList.contains("w-full") ?? false
+  expect([cardsOutlinedIn(view), fills("plan"), fills("canvas")]).toEqual([["canvas", "plan"], true, true])
 })
 
 test("a fling keeps 48 px of a card in the open part, so a card always shows, not an empty corner of the column", async () => {

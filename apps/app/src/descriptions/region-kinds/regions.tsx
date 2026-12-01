@@ -847,7 +847,7 @@ function NotPaged({ view, drawing }: { readonly view: DrawingView; readonly draw
   return <Quiet words={UNHELD} />
 }
 
-export const CARD = "box-content flex w-fit min-w-0 max-w-[min(720px,calc(100%-26px))] flex-col gap-2 rounded-card border border-line bg-card p-3"
+export const CARD = "box-content flex w-full min-w-0 max-w-[min(720px,calc(100%-26px))] flex-col gap-2 rounded-card border border-line bg-card p-3"
 
 const commentedOn = (drawing: Drawing, name: string): { readonly tendy: TendyId; readonly about: CommentAbout } | null => {
   if (drawing.kind === "page") return { tendy: drawing.tendy, about: { kind: "page", page: drawing.page, on: { kind: "page" } } }

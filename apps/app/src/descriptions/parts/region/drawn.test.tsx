@@ -84,12 +84,12 @@ describe("Region of a drawing", () => {
     expect(view.container.querySelector("header")!.textContent).toBe("Plan · Moss drew this")
   })
 
-  test("sits in a card of the kit's look, as wide as its drawing up to 720 pixels or its region's room, its head one line in the UI font naming the region and who drew it", () => {
+  test("sits in a card of the kit's look, as wide as its place gives it up to 720 pixels or its region's room, its head one line in the UI font naming the region and who drew it", () => {
     const { view } = drawnLiveAt(PLAN, drawing(words, BY_MOSS), MOSS)
     const card = view.container.querySelector("[data-drawing-card]")!
     const head = card.querySelector("header")!
     const classes = card.className.split(" ")
-    expect([["rounded-card", "border", "border-line", "bg-card", "w-fit", "max-w-[min(720px,calc(100%-26px))]"].filter((one) => classes.includes(one)), card.contains(view.container.querySelector("[data-drawn]")), head.textContent, view.container.querySelector(".font-mono")]).toEqual([["rounded-card", "border", "border-line", "bg-card", "w-fit", "max-w-[min(720px,calc(100%-26px))]"], true, "Plan · Moss drew this · 12m ago", null])
+    expect([["rounded-card", "border", "border-line", "bg-card", "w-full", "max-w-[min(720px,calc(100%-26px))]"].filter((one) => classes.includes(one)), card.contains(view.container.querySelector("[data-drawn]")), head.textContent, view.container.querySelector(".font-mono")]).toEqual([["rounded-card", "border", "border-line", "bg-card", "w-full", "max-w-[min(720px,calc(100%-26px))]"], true, "Plan · Moss drew this · 12m ago", null])
   })
 
   test("is never wider than the room its region gives: on a phone its drawing is held to the pane, and 720 pixels is only the most where the room is wider", () => {
