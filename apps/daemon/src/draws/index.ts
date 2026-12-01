@@ -209,7 +209,8 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
       const chars = body.kind === "markdown" ? body.markdown.length : body.html.length
       if (chars > PAGE_CHARS) return refused("invalid", `page ${page} has ${chars} characters, and a page holds at most ${PAGE_CHARS}: keep on it only what is true now and what still runs or waits; an answered question is kept with its ask and a finished piece of work with its result, so neither is written on a page`)
       const wrong = pageRefusal(page, body)
-      if (wrong !== null) return refused("invalid", wrong)
+      const onBoard = sent().some((one) => one.tendy === tendy && one.part.pages.some((held) => held.page === page))
+      if (wrong !== null) return refused("invalid", onBoard ? `${wrong}. Page ${page} on your board stays as it was until a draw of it is kept` : wrong)
       const view: View = { kind: "page", tendy, page }
       return fill(
         tendy,
