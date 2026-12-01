@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 
 import type { Refused, Waits } from "../../../../packages/client/src/index"
-import type { SignInStanding, SignInStarted, SignInUnderWay } from "../../../../packages/protocol/src/index"
+import type { SignInOpen, SignInStanding, SignInStarted } from "../../../../packages/protocol/src/index"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import { Press, pressClass } from "../kit/primitives"
@@ -35,17 +35,28 @@ export type SignInCalls = {
   readonly cancel: (key: string) => Promise<SignInStanding | Refused | Waits>
 }
 
-export type SignInOpen = Pick<SignInUnderWay, "started" | "standing">
+export type { SignInOpen }
 
-export const useSignIn = (calls: SignInCalls, underWay: SignInOpen | null, signedIn: () => Promise<void>) => {
+export type SignInFollows =
+  | { readonly kind: "own"; readonly signedIn: () => Promise<void> }
+  | { readonly kind: "shared"; readonly underWay: () => Promise<SignInOpen | null | Refused | Waits> }
+
+const openOf = (open: SignInOpen): Signing => ({ kind: "open", started: open.started, standing: open.standing })
+
+const heldBy = (now: Signing, open: SignInOpen | null): Signing => {
+  if (open === null) return now.kind === "open" && now.standing.status.kind === "signedIn" ? IDLE : now
+  return openOn(now, open.started.key) ? later(now, open.started.key, open.standing) : openOf(open)
+}
+
+export const useSignIn = (calls: SignInCalls, underWay: SignInOpen | null, follows: SignInFollows) => {
   const every = useEvery()
-  const [signing, setSigning] = useState<Signing>(underWay === null ? IDLE : { kind: "open", started: underWay.started, standing: underWay.standing })
+  const [signing, setSigning] = useState<Signing>(underWay === null ? IDLE : openOf(underWay))
   const heard = async (key: string, called: SignInStanding | Refused | Waits): Promise<void> => {
     const outcome = outcomeOf(called)
     if (outcome.kind !== "answer") return setSigning((now) => failedOn(now, key, outcome.why))
     setSigning((now) => later(now, key, outcome.answer))
-    if (outcome.answer.status.kind !== "signedIn") return
-    await signedIn()
+    if (outcome.answer.status.kind !== "signedIn" || follows.kind !== "own") return
+    await follows.signedIn()
     setSigning((now) => (openOn(now, key) ? IDLE : now))
   }
   const begin = async (): Promise<void> => {
@@ -65,12 +76,24 @@ export const useSignIn = (calls: SignInCalls, underWay: SignInOpen | null, signe
     if (outcome.kind !== "answer") setSigning((now) => (now.kind === "idle" ? { kind: "refused", why: outcome.why } : now))
   }
   const watched = live(signing)
+  const read = (key: string): void => {
+    void calls.status(key).then((called) => heard(key, called))
+  }
+  const followed = async (underWayNow: () => Promise<SignInOpen | null | Refused | Waits>): Promise<void> => {
+    const outcome = outcomeOf(await underWayNow())
+    if (outcome.kind !== "answer") return
+    setSigning((now) => heldBy(now, outcome.answer))
+    if (outcome.answer === null && watched !== null) read(watched)
+  }
   useEffect(() => {
+    if (follows.kind === "shared") {
+      const tick = (): void => void followed(follows.underWay)
+      tick()
+      return every(SIGN_IN_POLL_MS, tick)
+    }
     if (watched === null) return
-    return every(SIGN_IN_POLL_MS, () => {
-      void calls.status(watched).then((called) => heard(watched, called))
-    })
-  }, [watched, every])
+    return every(SIGN_IN_POLL_MS, () => read(watched))
+  }, [watched, every, follows.kind])
   return { signing, begin, finish, cancel }
 }
 
@@ -92,6 +115,8 @@ function CodeEntry({ onFinish, onCancel }: { readonly onFinish: (code: string) =
     if (given !== "") onFinish(given)
   }
   return (
+    <>
+    <p className="m-0 text-meta text-muted">Paste the code the page gives you here.</p>
     <div className="flex flex-wrap items-center gap-2">
       <input
         type="password"
@@ -112,6 +137,7 @@ function CodeEntry({ onFinish, onCancel }: { readonly onFinish: (code: string) =
       </Press>
       <CancelPress onCancel={onCancel} />
     </div>
+    </>
   )
 }
 

@@ -150,10 +150,13 @@ describe("a machine whose sign-in has run out offers the sign-in in its banner",
   const ANSWERS: Readonly<Record<string, Json>> = {
     "machines.signIn.begin": { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } },
     "machines.signIn.complete": { step: 2, status: { kind: "signedIn" } },
+    "machines.signIn.status": { step: 0, status: { kind: "waiting" } },
   }
   const signing = (pressed: Pressed[]): Client["call"] =>
     (async (procedure: string, input: Json) => {
       pressed.push({ procedure, input })
+      const signedIn = pressed.some((one) => one.procedure === "machines.signIn.complete")
+      if (procedure === "machines.signIn.underWay") return signedIn ? { started: ANSWERS["machines.signIn.begin"], standing: ANSWERS["machines.signIn.complete"] } : null
       return ANSWERS[procedure] ?? null
     }) as unknown as Client["call"]
 
@@ -179,7 +182,7 @@ describe("a machine whose sign-in has run out offers the sign-in in its banner",
     expect([opened, code.getAttribute("type"), view.queryByRole("button", { name: "Sign in" })]).toEqual([[PAGE], "password", null])
     fireEvent.change(code, { target: { value: "code-from-the-page" } })
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Finish signing in" })))
-    expect(pressed.filter((one) => one.procedure !== "machines.signIn.underWay")).toEqual([
+    expect(pressed.filter((one) => one.procedure !== "machines.signIn.underWay" && one.procedure !== "machines.signIn.status")).toEqual([
       { procedure: "machines.press", input: { machine: "devbox", verb: "reconnect" } },
       { procedure: "machines.signIn.begin", input: { machine: "devbox" } },
       { procedure: "machines.signIn.complete", input: { machine: "devbox", key: "k-1", code: "code-from-the-page" } },

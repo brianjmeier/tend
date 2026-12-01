@@ -195,7 +195,7 @@ function UpdateFirst({ where }: { readonly where: AccountsWhere }) {
 
 function SignableAccount({ row, program, signs, underWay, spent, calls, act, reread }: { readonly row: Signable; readonly program: ProgramName; readonly signs: Signs; readonly underWay: SignInUnderWay | null; readonly spent: ReactNode; readonly calls: AccountCalls; readonly act: Act; readonly reread: () => Promise<void> }) {
   const account = signInAccountOf(row)
-  const { signing, begin, finish, cancel } = useSignIn({ begin: () => calls.signIn(program, account), finish: calls.finishSignIn, status: calls.signInStatus, cancel: calls.cancelSignIn }, underWay, reread)
+  const { signing, begin, finish, cancel } = useSignIn({ begin: () => calls.signIn(program, account), finish: calls.finishSignIn, status: calls.signInStatus, cancel: calls.cancelSignIn }, underWay, { kind: "own", signedIn: reread })
   const mayBeOut = offersSignIn(row)
   const resting = signing.kind === "idle" || signing.kind === "refused"
   const press = signs.signsIn === "here" && mayBeOut && resting ? <SignInPress onPress={() => void begin()} /> : null

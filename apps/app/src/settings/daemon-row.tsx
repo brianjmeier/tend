@@ -38,7 +38,7 @@ const stateView = (machine: string, entry: MachineEntry | null, link: MachineLin
   if (entry?.kind === "notConnected" && entry.reach.kind === "stopped") return { words: stoppedWords(entry.reach.at, now, viewer), presses: offered(["start"]) }
   if (start !== null && start.kind !== "steady") return { words: machineStartWords(machine, start) ?? "", presses: offered(start.kind === "failed" ? RUNNING : []) }
   if (entry?.kind === "notConnected" && entry.reach.kind === "down") return { words: `Out of reach since ${at(entry.reach.since)}: ${entry.reach.cause}`, presses: offered(RUNNING) }
-  if (entry?.kind === "notConnected" && entry.reach.kind === "signedOut") return { words: `Signed out of ${machine}: sign in to it again`, presses: offered(RUNNING) }
+  if (entry?.kind === "notConnected" && entry.reach.kind === "signedOut") return { words: `The sign-in to ${machine} has run out.`, presses: offered(RUNNING) }
   if (entry?.kind === "notConnected") return { words: "Connecting", presses: offered(RUNNING) }
   const build = link?.build ?? null
   const since = link?.seen ?? null
@@ -113,7 +113,7 @@ export const useBuildOn = (call: Call, machine: string | null): BuildId | null =
 
 type DaemonRowProps = { readonly call: Call; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock; readonly signIn: MachineSignInCalls | null }
 
-const NOT_OFFERED: SignInOffer = { press: null, panel: null }
+const NOT_OFFERED: SignInOffer = { press: null, panel: null, said: null }
 
 export function DaemonRow(props: DaemonRowProps) {
   const { signIn, entry } = props
@@ -154,7 +154,7 @@ function Row({ call, links, ours, machine, name, entry, atWork, now, viewer, off
         </span>
         <span className="flex min-w-0 flex-1 flex-col py-1">
           <span className="font-medium">Daemon</span>
-          <span className="text-meta text-muted">{view.words}</span>
+          <span className="text-meta text-muted">{offering.said ?? view.words}</span>
         </span>
         {offering.press === null ? null : (
           <Press kind="quiet" icon={offering.press.icon} onClick={offering.press.onPress}>
