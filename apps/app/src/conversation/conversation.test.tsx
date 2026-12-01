@@ -328,14 +328,16 @@ describe("a program's question in the conversation", () => {
     expect(link.className.split(" ")).toContain("touch:min-h-11")
   })
 
-  test("beside each line leading to the board's ask is Clear with a glyph, as tall as the foot's presses on a phone; with several, Clear all asks first and then clears each", async () => {
+  test("beside each line leading to the board's ask is Clear with a glyph, as tall as the foot's presses on a phone; with several, Clear all stands above the lines, asks first and then clears each", async () => {
     const BRANCHED = { ...BRANCH, from: GO_ON.from }
     const acts: Act[] = []
     const talkRegion = await leftToTheGarden([GO_ON, BRANCHED], acts)
     const row = talkRegion.querySelector<HTMLElement>(`[data-ask-link="${BRANCHED.id}"]`)!.parentElement!
     const clear = within(row).getByRole("button", { name: "Clear" })
+    const all = within(talkRegion).getByRole("button", { name: "Clear all 2" })
+    expect(all.compareDocumentPosition(talkRegion.querySelector("[data-ask-link]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(clear)
-    fireEvent.click(within(talkRegion).getByRole("button", { name: "Clear all 2" }))
+    fireEvent.click(all)
     fireEvent.click(within(body().getByRole("alertdialog", { name: "Clear these 2 questions?" })).getByRole("button", { name: "Clear all 2" }))
     await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: BRANCHED.id }, { kind: "dismiss", ask: GO_ON.id }, { kind: "dismiss", ask: BRANCHED.id }]))
     expect([clear.querySelectorAll("svg").length, clear.className.split(" ").includes("touch:min-h-11")]).toEqual([1, true])
