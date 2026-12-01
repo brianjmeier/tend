@@ -104,6 +104,20 @@ describe("the person's own words", () => {
     expect(view.queryByRole("button", { name: "Edit message" })).toBeNull()
   })
 
+  test("a pick drawn right under its question says only the pick, and a pick far from it keeps the question", () => {
+    const question = "Start these five project gardens, with these words?"
+    const how = { kind: "answered" as const, ask: "ask-five" as never, context: "starting the project gardens", question, options: [{ label: "Yes, start all five", consequence: "the five gardens start" }], picked: ["Yes, start all five"], page: { kind: "none" as const } }
+    const pick: TranscriptRow = { kind: "person", words: "Yes, start all five", id: null, files: [], how }
+    const asked: TranscriptRow = { kind: "tool", tool: "messages.ask", input: { kind: "said", input: { questions: [{ question }] } }, output: "", outcome: { kind: "done" }, cut: WHOLE, edits: { files: [], cut: { kind: "whole" } } }
+    const times = (text: string): number => text.split(question).length - 1
+    const under = drawn(page([asked, pick]), [])
+    expect(times(under.container.textContent ?? "")).toBe(1)
+    expect(under.container.textContent).toContain("You picked: Yes, start all five")
+    cleanup()
+    const far = drawn(page([asked, { kind: "agent", words: "Starting them now.", ended: { kind: "whole" } }, pick]), [])
+    expect(times(far.container.textContent ?? "")).toBe(2)
+  })
+
   test("mail the person sent is their own bubble, not a letter", () => {
     const view = wrapped(<Entry n={0} row={{ kind: "mail", from: { kind: "person" }, words: "typed into the board", about: { kind: "nothing" } }} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />)
     expect(view.container.querySelector("div.rounded-pane")!.textContent).toBe("typed into the board")
