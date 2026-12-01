@@ -74,7 +74,7 @@ export const machineSignIns = (options: MachineSignInsOptions): MachineSignIns =
     const out = signedOutOf(linked)
     if (out === null) return { kind: "refused", why: `${machine} is not signed out, so there is nothing to sign in to.` }
     const { cure } = out
-    const joined = waitingFor(cure)
+    const joined = waitingFor(cure) ?? heldSignedIn(machine, out)?.started ?? null
     if (joined !== null) return { kind: "answered", value: joined }
     const already = starting.get(cure.executable)
     if (already !== undefined) return already
