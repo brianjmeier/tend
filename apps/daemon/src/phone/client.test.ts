@@ -41,11 +41,13 @@ const LADDER_STEPS = 30
 
 const bothUp = (side: Side, client: RelayClient): boolean => side.owner.state().kind === "up" && client.state().kind === "up"
 
+const bothSettled = (side: Side, client: RelayClient): boolean => !ON_ITS_WAY.has(client.state().kind) && (side.owner.state().kind === "up" || side.fake.lines.open() === 0)
+
 const dialledBack = async (side: Side, client: RelayClient): Promise<void> => {
   await until(() => side.owner.state().kind !== "up")
   for (let step = 0; step < LADDER_STEPS && !bothUp(side, client); step += 1) {
     side.fake.clock.advance(rungOf(1))
-    await until(() => !ON_ITS_WAY.has(client.state().kind))
+    await until(() => bothSettled(side, client))
   }
 }
 
