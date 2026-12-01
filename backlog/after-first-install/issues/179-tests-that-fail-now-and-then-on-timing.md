@@ -16,6 +16,7 @@ Spec: [After the first install](../spec.md)
 - the notes the renderer tests print about timing.
 - the WebKit bed again, 1 Dec: a red run was 10.5 s into Home's Tendy on a step that took 1.4 s in a green run of the same code.
 - the layout bed on main timed out at 220 s twice in one afternoon beside another suite.
+- compose, 1 Dec 15:27, beside four lanes running folders: "a Tendy on devbox under a Tendy at Home, ended, is restored under that Tendy from either socket" answered "refused invalid" on the first restore, and "the peer leaves a result in its turn and tells nobody; the Builder's listener sees it rest…" woke nobody. Both passed in the same file run alone (476 of 476).
 - a daemon test of the Table and Graph lane fails beside a running suite and passes three times of three alone.
 
 **How**: Time each alone first, then twenty runs in a row beside a running suite. Where a test leaps a clock, wait on the thing the leap is meant to cause, through the same injected interface. Where the bed measures seconds, find what the row really waits for. The missing nonce is its own question: why Tauri served one window's page with the nonce meta unfilled. Fix the test or the code under it; no limit is raised.
