@@ -1,7 +1,7 @@
 import "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, within } from "@testing-library/react"
+import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
@@ -107,4 +107,16 @@ test("on a board too narrow for the panel, the bar of comments to send stands at
   add(board, "Say which review.")
   const bar = board.view.container.querySelector<HTMLElement>("[data-canvas-send]")!
   expect([bar.style.top, bar.style.bottom]).toEqual(["", "58px"])
+})
+
+test("in the mode, words typed into a comment on a page stay in its box: the board never takes the focus back while they are typed", async () => {
+  const board = await boardWith(fixture(), TendyId.spelled("t-reed"), {}, 1440)
+  fireEvent.keyDown(document.body, { key: "n" })
+  await waitFor(() => expect(page(board).querySelector("[data-spot-layer]")).not.toBeNull())
+  fireEvent.click(page(board).querySelector<HTMLElement>("[data-spot-layer]")!, { offsetX: 40, offsetY: 40 })
+  const box = within(composer(board)!).getByRole("textbox", { name: "Comment" })
+  box.focus()
+  typeIn(board, "W")
+  typeIn(board, "Wo")
+  expect([document.activeElement === box, composer(board) !== null]).toEqual([true, true])
 })
