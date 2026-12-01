@@ -3558,6 +3558,37 @@ describe("Always allow on a Safety ask of a Builder on devbox keeps the person's
     expect([waiting, patternsOf(kept)]).toEqual([[], []])
   })
 
+  test("with Home's machine out of reach, and after devbox's daemon starts again with Home still unheard, devbox's gate still allows without a review a call Home's rules allow and the call Home's kept decision allows", async () => {
+    const { pair, far, token, ask } = await refusedOnFar()
+    await rpc(pair.home, "asks.answer", pair.home.app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Always allow"] }] })
+    await rpc(pair.home, "settings.write", pair.home.app, { tendy: await homeOf(pair.home), id: "safety-rules.rules", path: [], value: [{ kind: "tool", tier: "allow", pattern: "shelf.peek*" }] })
+    const rulesAt = async (daemon: Daemon): Promise<Json> => listedOf((await rpc(daemon, "settings.list", daemon.app, {})).body).find(([id]) => id === "safety-rules.rules")?.[1] ?? null
+    await until(async () => ({ rules: await rulesAt(pair.far()), decisions: await decisionsAt(pair.far()) }), (heard) => Array.isArray(heard.rules) && heard.rules.length === 1 && patternsOf(heard.decisions).length === 1)
+    await cutOff(pair)
+    await until(async () => (await rpcAnswer(pair.far(), "machines.links", pair.far().app, {})).every((one) => one.link.kind !== "connected"), (gone) => gone)
+    const callsOn = async (daemon: Daemon, key: string): Promise<readonly Json[]> => [
+      (await rpc(daemon, "tools.call", key, { call: "shelf.peek", input: {} })).body,
+      (await rpc(daemon, "tools.call", key, { call: "shelf.put", input: { item: "jam" } })).body,
+    ]
+    const checksOn = (daemon: Daemon): number => daemon.program.deliveries().filter((one) => RULES_CHECK.test(one.text)).length
+    const cut = await callsOn(pair.far(), token)
+    const before = checksOn(pair.far())
+    const restarted = await pair.restartFar()
+    restarted.program.play([{ kind: "say", text: "on it" }])
+    await rpc(restarted, "tendies.say", restarted.app, { tendy: far, words: "stock the shelf", id: sayOf("stock the shelf"), goes: "now", files: [] })
+    await until(async () => restarted.program.launches().length, (count) => count > 0)
+    const again = await callsOn(restarted, tendyToken(restarted, 0))
+    const allowedChecks = checksOn(restarted)
+    const pickles = rpc(restarted, "tools.call", tendyToken(restarted, 0), { call: "shelf.put", input: { item: "pickles" } }).catch(() => null)
+    const reviewed = await leapedUntil(pair.clock, async () => checksOn(restarted), (count) => count > allowedChecks)
+    const checks = [before, allowedChecks, reviewed]
+    await pair.stop()
+    await pickles
+    expect(cut).toEqual([{ kind: "done", done: { items: [] } }, { kind: "done", done: { items: ["jam"] } }])
+    expect(again).toEqual([{ kind: "done", done: { items: ["jam"] } }, { kind: "done", done: { items: ["jam", "jam"] } }])
+    expect(checks).toEqual([1, 0, 1])
+  })
+
   test("with Home's machine out of reach, Always allow answered on devbox is refused saying so and that Allow once still works, nothing is kept to write later, and Allow once lets the call run", async () => {
     const { pair, token, ask } = await refusedOnFar()
     await pair.cut()
