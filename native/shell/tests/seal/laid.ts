@@ -107,7 +107,7 @@ const RULES = {
   askingOff: "on the phone the line asking for a spot lies on no part of the drawing it asks about",
   halfBox: "on the phone a box opened with the bubble at half covers neither its pin nor its card's bar",
   tallBar: "a tall thread's box leaves its card's bar clear, and on the phone the bar's row free",
-  clear: "in a window, a pane with no tab strip gives its arrows no row of their own: a point beside them in their row reaches the page, the page starts at the pane's top, and they stand where they stand leading a strip",
+  clear: "at every size a pane with no tab strip gives its arrows no row of their own: a point beside them in their row reaches the page, the page starts at the pane's top, the head's left edge reaches the page and no arrow meets the head, and in a window they stand where they stand leading a strip",
 } as const
 
 type Rule = keyof typeof RULES
@@ -905,9 +905,30 @@ const BESIDE_PX = 48
 
 type Placed = { readonly found: readonly Finding[]; readonly at: string | null }
 
+const HEAD_ROWS = "[data-garden-strip], [data-page-header]"
+
+const HEAD_EDGE_PX = 4
+
+const tagOf = (hit: Element | null): string => (hit === null ? "nothing" : `<${hit.tagName.toLowerCase()}${[...hit.attributes].map((one) => ` ${one.name}`).join("")}>`)
+
+const headFound = (pane: HTMLElement, steps: HTMLElement, page: HTMLElement, where: string): readonly Finding[] => {
+  const head = page.querySelector<HTMLElement>(HEAD_ROWS)
+  if (head === null) return [{ rule: "clear", said: `${where}: drew no head on its page` }]
+  const headBox = boxOf(head)
+  const x = headBox.left + HEAD_EDGE_PX
+  const y = headBox.top + HEAD_EDGE_PX
+  const hit = document.elementFromPoint(x, y)
+  const reached = hit !== null && page.contains(hit)
+  const met = [...steps.querySelectorAll<HTMLElement>("button")].filter((arrow) => crossing(boxOf(arrow), headBox))
+  return [
+    ...(reached ? [] : [{ rule: "clear" as const, said: `${where}: a point at the head's left edge, ${Math.round(x)},${Math.round(y)}, reaches ${tagOf(hit)}, not the page` }]),
+    ...met.map((arrow) => ({ rule: "clear" as const, said: `${where}: "${arrow.getAttribute("aria-label")}" at ${said(boxOf(arrow))} meets the head at ${said(headBox)}` })),
+  ]
+}
+
 const stepsPlaced = (holder: HTMLElement, where: string, strip: boolean): Placed => {
-  const pane = holder.querySelector<HTMLElement>("[data-pane]")
-  const steps = pane?.querySelector<HTMLElement>("[data-pane-steps]") ?? null
+  const pane = holder.querySelector<HTMLElement>('[data-pane], [data-layout="one"]')
+  const steps = holder.querySelector<HTMLElement>("[data-pane-steps]")
   const page = pane?.querySelector<HTMLElement>('[role="tabpanel"]') ?? null
   const stripped = pane?.querySelector("[data-pane-strip]") !== null
   if (pane === null || steps === null || page === null || stripped !== strip) return { found: [{ rule: "clear", said: `${where}: drew ${pane === null ? "no pane" : "a pane"}, ${steps === null ? "no arrows" : "its arrows"}, ${page === null ? "no page" : "its page"} and ${stripped ? "a tab strip" : "no tab strip"}` }], at: null }
@@ -915,6 +936,8 @@ const stepsPlaced = (holder: HTMLElement, where: string, strip: boolean): Placed
   const stepsBox = boxOf(steps)
   const at = `${Math.round(stepsBox.left - paneBox.left)},${Math.round(stepsBox.top - paneBox.top)}`
   if (strip) return { found: [], at }
+  const head = headFound(pane, steps, page, where)
+  if (!pane.contains(steps)) return { found: head, at }
   const x = stepsBox.right + BESIDE_PX
   const y = (stepsBox.top + stepsBox.bottom) / 2
   const hit = document.elementFromPoint(x, y)
@@ -923,8 +946,9 @@ const stepsPlaced = (holder: HTMLElement, where: string, strip: boolean): Placed
   return {
     at,
     found: [
-      ...(reached ? [] : [{ rule: "clear" as const, said: `${where}: a point at ${Math.round(x)},${Math.round(y)}, ${BESIDE_PX} px beside the arrows in their row, reaches ${hit === null ? "nothing" : `<${hit.tagName.toLowerCase()}${[...hit.attributes].map((one) => ` ${one.name}`).join("")}>`}, not the page` }]),
+      ...(reached ? [] : [{ rule: "clear" as const, said: `${where}: a point at ${Math.round(x)},${Math.round(y)}, ${BESIDE_PX} px beside the arrows in their row, reaches ${tagOf(hit)}, not the page` }]),
       ...(below > LEEWAY_PX ? [{ rule: "clear" as const, said: `${where}: the page starts ${below} px below its pane's top, under the arrows' row` }] : []),
+      ...head,
     ],
   }
 }
@@ -933,6 +957,7 @@ const clearOn = async (named: Named, face: Face): Promise<{ readonly clears: num
   const alone = await openedOn(HOME_ALONE, named, face, new Map())
   const lone = alone.ready ? stepsPlaced(alone.drawn.holder, `${HOME_ALONE.name}, ${named.name}, ${face}`, false) : { found: [{ rule: "clear" as const, said: `${HOME_ALONE.name}, ${named.name}, ${face}: Home was not drawn` }], at: null }
   alone.drawn.remove()
+  if (named.touch) return { clears: lone.at === null ? 0 : 1, found: lone.found }
   const tabbed = await openedOn(HOME_TABBED, named, face, new Map())
   const led = tabbed.ready ? stepsPlaced(tabbed.drawn.holder, `${HOME_TABBED.name}, ${named.name}, ${face}`, true) : { found: [{ rule: "clear" as const, said: `${HOME_TABBED.name}, ${named.name}, ${face}: Home was not drawn` }], at: null }
   tabbed.drawn.remove()
@@ -1139,7 +1164,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
       ringed.push(named.touch ? { rings: 0, found: [] } : await ringOn(named, face))
       showed.push(named.touch ? { shown: 0, found: [] } : await showsOn(named, face))
       showedWhole.push(named.touch ? { shown: 0, found: [] } : await showsWholeOn(named, face))
-      cleared.push(named.touch ? { clears: 0, found: [] } : await clearOn(named, face))
+      cleared.push(await clearOn(named, face))
     }
   }
   const found = [...seen.flatMap((one) => one.found), ...ringed.flatMap((one) => one.found), ...showed.flatMap((one) => one.found), ...showedWhole.flatMap((one) => one.found), ...cleared.flatMap((one) => one.found)]
@@ -1195,7 +1220,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     askingOff: `${phones} phone drawings measured the line asking for a spot off the drawing it asks about, folded and with the bubble at half`,
     halfBox: `${phones} phone drawings measured a box opened with the bubble at half clear of its pin and its card's bar`,
     tallBar: `the tall thread's box measured clear of its card's bar, and on the phone of the bar's row, at ${SIZES.length} sizes`,
-    clear: `${clears} panes with no tab strip measured with nothing but the arrows over their page, the page at the pane's top and the arrows where they lead a strip`,
+    clear: `${clears} panes with no tab strip measured with nothing but the arrows over their page, the page at the pane's top, the head clear of every arrow and the arrows where they lead a strip`,
   }
   return (Object.keys(RULES) as Rule[]).map((rule) => ({ rule: RULES[rule], seen: seenBy[rule], found: all.filter((one) => one.rule === rule).map((one) => one.said) }))
 }
