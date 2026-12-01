@@ -69,3 +69,10 @@ test("on a board too narrow for the panel a bar at the foot says what waits and 
   fireEvent.click(within(shownBar).getByRole("button", { name: "Comment list" }))
   expect([...before, panel(board)?.getAttribute("data-comment-panel")]).toEqual([null, true, "float"])
 })
+
+test("a draft's row opens its pin, showing the draft's words beside it", async () => {
+  const board = await twoWritten(1440)
+  fireEvent.click(within(panel(board)!).getByRole("button", { name: /^Open comment 2:/ }))
+  const opened = [...board.view.container.ownerDocument.querySelectorAll<HTMLElement>("[data-dot-thread] [data-draft-words]")].map((words) => words.textContent)
+  expect(opened).toContain("Name the reviewer.")
+})
