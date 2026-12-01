@@ -17,7 +17,7 @@ export const OWES_NOT_READ = "what it owes is read at the next look"
 export const OWES_NOTHING = "it owes nothing"
 
 export const LEAVE_SAYS =
-  "Leave a pull request alone, with why: no Fixer is started for it until it is taken again. You may leave one you hold, one a Tendy one level down in your garden holds (it is told), or one nobody holds in your garden. Ending the Tendy that holds one hands it on to be fixed while the garden's Automations are on: leave it first only when it should not be fixed."
+  "Leave a pull request alone, with why: no Fixer is started for it until it is taken again. You may leave one you hold, one a Tendy one level down in your garden holds (it is told), or one nobody holds in your garden. Leaving one puts its holder's worktree back on the holder's own branch. Ending the Tendy that holds one hands it on to be fixed while the garden's Automations are on: leave it first only when it should not be fixed."
 
 export const byPersonWords = (holder: string): string => `you ended ${holder}, which held it`
 

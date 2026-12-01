@@ -128,7 +128,7 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
   test("it picks tendy.leaveResult and tendy.result; its fixing skill says to leave its result when the round is done, fixed or nothing to change, with the link, the head and what changed, and nothing of whose result to read", () => {
     const words = fixer.skills.map((skill) => skill.body).join("\n").toLowerCase()
     expect(["tendy.leaveResult", "tendy.result"].filter((call) => !fixer.tools.includes(call as never))).toEqual([])
-    expect([said().includes("commit only on its own branch."), said().includes("Your result's outcome is `fixed` or `nothing to change`."), said().includes("leave your result with `tendy.leaveResult`: in its words the link, the head commit and what you changed.")]).toEqual([true, true, true])
+    expect([said().includes("taking it puts your worktree on its branch."), said().includes("Your result's outcome is `fixed` or `nothing to change`."), said().includes("leave your result with `tendy.leaveResult`: in its words the link, the head commit and what you changed.")]).toEqual([true, true, true])
     expect(["tendy.result", "reviewer", "approved", "what happens next"].filter((word) => words.includes(word))).toEqual([])
   })
 
