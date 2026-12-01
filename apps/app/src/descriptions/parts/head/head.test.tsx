@@ -3,7 +3,7 @@ import "../../../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
-import { TendyId } from "../../../../../../packages/protocol/src/index"
+import { shippedBoard, TendyId } from "../../../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture, waitsBehindDetailsFixture } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { EVERY_CALL, offeredBy } from "../../../../../../packages/view/src/offered"
@@ -13,7 +13,7 @@ import { frame, openMenu } from "../../../../test-support/dom"
 import { portsFor, windowFactsOn, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
 import { windowOf } from "../../window"
 import { WINDOW_REACH } from "../../../kit/offered"
-import { drawnLive, drawnLiveAt, recordedPresses } from "../../../../test-support/descriptions/seen-live"
+import { drawnLive, drawnLiveAt, recordedPresses, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
@@ -183,11 +183,12 @@ test("where a garden chose its own repository the picker offers Home's back, nam
   expect([backIn(own), backIn(homeHasNone)]).toEqual(["Use Home's repository: shelf", "Use Home's choice: no repository"])
 })
 
-test("More holds Details, Rename, Start over and Archive, each with its glyph and its whole words", async () => {
+test("More holds Details, Answered, Rename, Start over and Archive, each with its glyph and its whole words", async () => {
   const { view } = drawnLiveAt(GARDEN_HEAD, fixture(), FERN)
   await opened(moreIn(view.container))
   expect(itemsOf()).toEqual([
     ["Details", true],
+    ["Answered", true],
     ["RenameR", true],
     ["Start over", true],
     ["Archive", true],
@@ -229,7 +230,7 @@ test("what waits on the person behind Details is counted on More while it is clo
 test("at Home More holds no Archive, since Home is never archived", async () => {
   const { view } = drawnLive(GARDEN_HEAD, fixture())
   await opened(moreIn(view.container))
-  expect(itemsOf().map(([words]) => words)).toEqual(["Details", "RenameR", "Start over"])
+  expect(itemsOf().map(([words]) => words)).toEqual(["Details", "Answered", "RenameR", "Start over"])
 })
 
 test("where terminals are not offered the cluster draws no Open terminal", () => {
@@ -314,4 +315,50 @@ test("the cluster is the strip's last thing: Home's automations words come befor
   const before = (one: Element) => one.compareDocumentPosition(cluster) === Node.DOCUMENT_POSITION_FOLLOWING
   const last = [...strip.querySelectorAll("*")].filter((one) => !cluster.contains(one)).every((one) => one.contains(cluster) || before(one))
   expect([before(automations), cluster.contains(automations), last, view.container.querySelector("[data-head-corner]")]).toEqual([true, false, true, null])
+})
+
+const OWN_BOARD = 'root = Stack("stack", [Head([]), Text("What I keep here")])'
+
+const answeredSheet = async (container: HTMLElement): Promise<HTMLElement> => {
+  await opened(moreIn(container))
+  await chosen(/^Answered/)
+  return within(document.body).getByRole("dialog", { name: "Answered" })
+}
+
+const titlesIn = (sheet: HTMLElement): readonly string[] => [...sheet.querySelectorAll<HTMLElement>("[data-answered-line]")].map((line) => line.dataset.answeredLine ?? "")
+
+const NIGHTLY = "What should the nightly report say when a slice fails?"
+
+const ROUNDING = "Round invoice lines half up, or half to even?"
+
+const PASSWORD = "The staging database's password?"
+
+const asLead = (data: Data, lead: TendyId): Data => ({ ...data, tendies: data.tendies.map((one) => (one.id === lead ? { ...one, board: shippedBoard("lead") } : one)) })
+
+test("on a board whose Tendy wrote its own description, More still holds Answered, which opens a sheet named Answered drawing every question answered further in, and Close puts it away", async () => {
+  const { view } = drawnLive(OWN_BOARD, fixture())
+  const sheet = await answeredSheet(view.container)
+  expect([view.getByText("What I keep here") !== null, titlesIn(sheet)]).toEqual([true, [PASSWORD, NIGHTLY, ROUNDING]])
+  fireEvent.click(within(sheet).getAllByRole("button", { name: /^Close/ })[0]!)
+  expect(view.queryByRole("dialog", { name: "Answered" })).toBeNull()
+})
+
+test("a garden's Answered reaches every garden further in, and a lead's only its own and its helpers'", async () => {
+  const titlesAt = async (data: Data): Promise<readonly string[]> => {
+    const { view } = drawnLiveAt(OWN_BOARD, data, at("t-moss"))
+    const titles = titlesIn(await answeredSheet(view.container))
+    cleanup()
+    return titles
+  }
+  expect([await titlesAt(fixture()), await titlesAt(asLead(fixture(), at("t-moss"))), await titlesAt(asLead(wrenHelpsMoss(fixture()), at("t-moss")))]).toEqual([
+    [NIGHTLY, ROUNDING],
+    [NIGHTLY],
+    [NIGHTLY, ROUNDING],
+  ])
+})
+
+test("with nothing answered in reach More still holds Answered, and its sheet says so in one sentence", async () => {
+  const { view } = drawnLiveAt(OWN_BOARD, { ...fixture(), answered: [] }, FERN)
+  const sheet = await answeredSheet(view.container)
+  expect([titlesIn(sheet), within(sheet).getByText("You have not answered any question here yet.") !== null]).toEqual([[], true])
 })
