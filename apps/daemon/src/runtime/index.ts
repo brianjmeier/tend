@@ -528,8 +528,9 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const startBy = async (tend: Tend, input: TendyStart, handing: Handing): Promise<Answer> => {
     const made = madeOf(tend, handing)
-    const away = input.machine !== null && input.machine !== machine && (made.kind === "helping" || made.kind === "handing")
-    if (away) return refused("invalid", `a helper and a start that hands parts run on this machine, ${machine}, beside the toolkit that starts them: name ${machine} or no machine`)
+    const elsewhere = input.machine !== null && input.machine !== machine
+    if (elsewhere && (made.kind === "helping" || made.kind === "handing")) return refused("invalid", `a helper and a start that hands parts run on this machine, ${machine}, beside the toolkit that starts them: name ${machine} or no machine`)
+    if (elsewhere && made.kind === "pressed") return refused("invalid", `a press starts its Tendy on the machine its board is on, ${machine}: draw it naming ${machine} or no machine, or on the board of a Tendy on ${input.machine} to start it there`)
     return options.startIn(tend.caller.who, made, input, tend.signal)
   }
 
