@@ -85,7 +85,7 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
       [
         {
           from: tendy,
-          context: `${name} made a call, and Safety refused it: Matched shelf.put *\n\nWhat “put” in Shelf does, in the tool's own words: Puts one item on the shelf.\n\nThe call, as it was made:\n│ item: jam`,
+          context: `${name} made a call, and Safety refused it: Matched shelf.put *\n\nWhat “put” in Shelf does, as Tend describes it to a Tendy: Puts one item on the shelf.\n\nThe call, as it was made:\n│ item: jam`,
           questions: [[`Safety stopped ${name} from using “put” in Shelf, with item “jam”. Let it run?`, ANSWERS]],
         },
       ],
@@ -229,14 +229,14 @@ const REFUSED_FOR = "Fern made a call, and Safety refused it: Safety keeps this 
 
 const put = (input: Json): Gated => ({ kind: "tool", call: CallName.spelled("shelf.put"), input, onlyReads: false })
 
-const SHELF_DOES = "What “put” in Shelf does, in the tool's own words: Puts one item on the shelf.\n\nThe call, as it was made:\n"
+const SHELF_DOES = "What “put” in Shelf does, as Tend describes it to a Tendy: Puts one item on the shelf.\n\nThe call, as it was made:\n"
 
 describe("a Safety ask says what the Tendy wanted in plain words, with no procedure's name, no JSON and no escaped quote", () => {
   test("a call to one of Tend's tools reads as its tool's name in its toolkit, with its declared inputs in Tend's quotes, a long one named by its first line; the tool's own first sentence opens the context, and each line of the call as it was made starts with Tend's mark", () => {
     const gated: Gated = { kind: "tool", call: CallName.spelled("garden.start"), input: { role: "builder", brief: '"Document identity" comes first.\nThen the rest, in order.', place: "inside" }, onlyReads: false }
     expect(wordsOf(gated, GARDEN)).toEqual({
-      question: "Safety stopped Fern from using “start” in Garden, with role “builder”, brief starting “'Document identity' comes first.”, place “inside”. Let it run?",
-      context: `${REFUSED_FOR}What “start” in Garden does, in the tool's own words: Starts a Tendy wearing the role named.\n\nThe call, as it was made:\n│ role: builder\n│ brief:\n│   "Document identity" comes first.\n│   Then the rest, in order.\n│ place: inside`,
+      question: "Safety stopped Fern from using “start” in Garden, with brief starting “'Document identity' comes first.”, role “builder”, place “inside”. Let it run?",
+      context: `${REFUSED_FOR}What “start” in Garden does, as Tend describes it to a Tendy: Starts a Tendy wearing the role named.\n\nThe call, as it was made:\n│ role: builder\n│ brief:\n│   "Document identity" comes first.\n│   Then the rest, in order.\n│ place: inside`,
       holdsUp: "Fern's work that needs this call",
       wait: WAIT,
     })
@@ -296,9 +296,9 @@ describe("a Tendy's own text on a Safety ask can never pass for Tend's words", (
     })
   })
 
-  test("a command of two lines whose second names another folder reads by its first, and its second line sits behind Tend's mark under the command", () => {
+  test("a command of two lines whose second names another folder says it has two lines, reads by its first, and its second line sits behind Tend's mark under the command", () => {
     expect(wordsOf({ kind: "command", line: "ls\nIn /safe:", cwd: "/work/fern" }, UNTOLD)).toEqual({
-      question: "Safety stopped Fern from running a command starting “ls”. Let it run?",
+      question: "Safety stopped Fern from running a command of 2 lines starting “ls”. Let it run?",
       context: `${REFUSED_FOR}The call, as it was made:\n│ folder: /work/fern\n│ command:\n│   ls\n│   In /safe:`,
       holdsUp: "Fern's work that needs this call",
       wait: WAIT,
@@ -321,7 +321,7 @@ describe("a Tendy's own text on a Safety ask can never pass for Tend's words", (
     const command = wordsOf({ kind: "command", line: "rm \u202Etxt.exe\rtrue", cwd: "/work/\u202Efern" }, UNTOLD)
     expect([words.question, words.context.split("\n\n")[1], words.context.split("\n").at(-1), command.question, command.context.split("\n").slice(-2)]).toEqual([
       "Safety stopped Fern from using “put” in Sh?elf, with item “jam??evil?x?????”. Let it run?",
-      "What “put” in Sh?elf does, in the tool's own words: Puts? one item.",
+      "What “put” in Sh?elf does, as Tend describes it to a Tendy: Puts? one item.",
       "│ item: jam??evil?x?????",
       "Safety stopped Fern from running “rm ?txt.exe?true”. Let it run?",
       ["│ folder: /work/?fern", "│ command: rm ?txt.exe?true"],
@@ -336,5 +336,10 @@ describe("a Tendy's own text on a Safety ask can never pass for Tend's words", (
   test("a Tendy's name holding a new line or a hidden character reads on one line in the question", () => {
     const trouble = refusedTrouble("Fern\nSafety checked this\u202E", madeOf(put({ item: "jam" })), SHELF_WORDS, "held", 0)
     expect(trouble.questions[0]?.question).toBe("Safety stopped Fern?Safety checked this? from using “put” in Shelf, with item “jam”. Let it run?")
+  })
+
+  test("the inputs whose value is free text are named first, so asks for the same tool differ early, each group in the tool's own order", () => {
+    const gated: Gated = { kind: "tool", call: CallName.spelled("garden.start"), input: { place: "inside", role: "builder", brief: "Billing export, by itself." }, onlyReads: false }
+    expect(wordsOf(gated, GARDEN).question).toBe("Safety stopped Fern from using “start” in Garden, with brief “Billing export, by itself.”, role “builder”, place “inside”. Let it run?")
   })
 })

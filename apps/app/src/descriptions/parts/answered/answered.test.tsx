@@ -116,3 +116,12 @@ test("a garden with nothing answered draws nothing", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Answered("inside")])', withAnswered(fixture(), []), MOSS)
   expect(view.container.querySelector("[data-answered]")).toBeNull()
 })
+
+test("opened, why it was asked keeps its lines and indents", () => {
+  const context = "Fern made a call, and Safety refused it: it is held.\n  set in\n│ item: jam"
+  const { view } = drawnLiveAt('root = Stack("stack", [Answered("own")])', withAnswered(fixture(), [answered({ ...asked("ask-cap", "One cap?", {}), context }, "2026-11-11T09:30:00Z", [{ kind: "picked", labels: ["Per plan"] }])]), WREN)
+  const line = view.container.querySelector<HTMLElement>('[data-answered-line="One cap?"]')!
+  fireEvent.click(within(line).getByRole("button", { name: /^Show the question/ }))
+  const why = within(line).getByText((_, element) => element?.tagName === "P" && element.textContent === context)
+  expect(why.className.includes("whitespace-pre-wrap")).toBe(true)
+})

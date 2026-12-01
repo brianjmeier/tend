@@ -340,9 +340,11 @@ test("a Decision naming no page, or a page no longer on its asker's board, offer
   expect([named, drawnLive(DECIDES, fixture()).view.queryByRole("button", { name: /^Show / })]).toEqual([null, null])
 })
 
-test("a Decision keeps the lines of why it is asked, as the ask card does, so a context of three lines draws as three", () => {
-  const context = "Fern made a call, and Safety refused it: it is held.\n\nThe call, as it was made:\n│ item: jam"
+test("a Decision keeps the lines and indents of why it is asked, and a long word in its title or its context wraps instead of being cut", () => {
+  const context = "Fern made a call, and Safety refused it: it is held.\n  set in\n│ item: jam"
   const { view } = drawnLive(DECIDES, asking((ask) => ({ ...ask, context })))
-  const why = within(view.getByRole("region", { name: "Cap per endpoint, or per plan?" })).getByText((_, element) => element?.tagName === "P" && element.textContent === context)
-  expect(why.className.includes("whitespace-pre-line")).toBe(true)
+  const decision = within(view.getByRole("region", { name: "Cap per endpoint, or per plan?" }))
+  const why = decision.getByText((_, element) => element?.tagName === "P" && element.textContent === context)
+  const title = decision.getByRole("heading", { name: "Cap per endpoint, or per plan?" })
+  expect([why.className.includes("whitespace-pre-wrap"), why.className.includes("[overflow-wrap:anywhere]"), title.className.includes("[overflow-wrap:anywhere]")]).toEqual([true, true, true])
 })

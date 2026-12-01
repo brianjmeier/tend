@@ -3856,12 +3856,12 @@ describe("an ask Safety's refusal raised", () => {
   const shown = (): Data => ({ ...fixture(), asks: [refusalAsk()] })
   const card = () => askIn("ask-refused") as HTMLElement
 
-  test("shows on the blocked Tendy's garden with the call and Safety's reason whole, and its answer reaches the daemon", async () => {
+  test("shows on the blocked Tendy's garden with the call and Safety's reason whole, its lines and indents kept, and its answer reaches the daemon", async () => {
     const { client } = narrowIn(MOSS, { stream: [shown()], script: { ...NO_TRANSCRIPT, "asks.answer": (input) => answered({ ask: input.ask, by: "person", at: "2026-11-11T11:00:00.000Z", replies: input.replies, undoUntil: "2026-11-11T11:00:10.000Z" }) } })
     await talkedTo(MOSS)
     await waitFor(() => card())
     const body = card().querySelector("[data-ask-why]")
-    expect([card().querySelector("p")?.textContent, body?.textContent, body?.className.includes("whitespace-pre-line")]).toEqual(['Safety refused "make deploy-docs": let it run?', CONTEXT, true])
+    expect([card().querySelector("p")?.textContent, body?.textContent, body?.className.includes("whitespace-pre-wrap")]).toEqual(['Safety refused "make deploy-docs": let it run?', CONTEXT, true])
     await act(async () => {
       fireEvent.click(within(card()).getByRole("button", { name: "A · Allow once" }))
       await frame()
