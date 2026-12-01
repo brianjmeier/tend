@@ -231,8 +231,8 @@ describe("where an ask's argument is", () => {
   })
 })
 
-test("an ask card from a Safety reviewer names it for the Tendy it reviews, never by its plant name", () => {
+test("an ask card from a Safety reviewer names it for the Tendy it reviews, never by its plant name, and its name says its role once", () => {
   const data = fixture()
   const reviewer = data.tendies.find((one) => one.id === "t-still-sedge")!
-  expect([askWhoOf(data, reviewer).name, askWhoOf(data, reviewer).garden]).toEqual(["Safety reviewer for Fern", "Fern"])
+  expect([askWhoOf(data, reviewer).name, askWhoOf(data, reviewer).role, askWhoOf(data, reviewer).garden]).toEqual(["Safety reviewer for Fern", null, "Fern"])
 })

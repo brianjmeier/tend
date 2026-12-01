@@ -13,7 +13,7 @@ const HOLD = 'root = Stack("stack", [Hold("t-pale-rush", "Thistle\'s migration o
 test("a Hold shows the reviewer who holds it, read live, with what it holds and why", () => {
   const { view } = drawnLive(HOLD, fixture())
   const hold = within(view.getByRole("region", { name: "Safety reviewer for Thistle is holding Thistle's migration of the charges table" }))
-  expect(hold.getByText("Safety reviewer")).toBeTruthy()
+  expect(hold.queryAllByText(/Safety reviewer/).map((one) => one.textContent)).toEqual(["Safety reviewer for Thistle"])
   expect(hold.getByText("It drops a column three services still read.")).toBeTruthy()
   expect(view.container.querySelector('[data-sprite="role-5"][data-pose="attentive"]')).not.toBeNull()
 })
