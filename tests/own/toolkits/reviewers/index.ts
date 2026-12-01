@@ -5,7 +5,7 @@ import { facts, intakeOf, type Facts } from "./intake"
 import { POST_OR_HOLD } from "./judgment"
 import { APPROVAL_KEPT, briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, ONLY_THE_PERSON, PRESS_MOVED, UNKEPT } from "./words"
 
-export { briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, NOTHING_HANDED, ONLY_THE_PERSON, PRESS_MOVED } from "./words"
+export { briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, NOTHING_HANDED, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON } from "./words"
 
 export const LOOK_MS = 5 * 60_000
 

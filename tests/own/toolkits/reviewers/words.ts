@@ -43,3 +43,5 @@ export const ONLY_THE_PERSON = "only the person posts a held review, with a pres
 export const NOTHING_HELD = "nothing is held at that commit of this pull request any more, so nothing was posted"
 
 export const PRESS_MOVED = "the pull request has a new head since it was reviewed, so nothing was posted: its Reviewer reads it again"
+
+export const STARTED_BY_THE_PERSON = "only the person starts a review with Auto Review off, with the press on its row of the garden's board"

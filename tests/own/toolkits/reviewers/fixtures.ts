@@ -10,6 +10,8 @@ import pr from "../../../../toolkits/pr/index"
 import review from "../../../../toolkits/review/index"
 import reviewers, { AUTO_REVIEW, LOOK_MS } from "./index"
 
+export const LOOKED = 60_000
+
 export const REST = "https://api.github.com/repos/o/r"
 
 export const REVIEWS = `${REST}/pulls/7/reviews`
@@ -22,7 +24,7 @@ export const LINK = "https://github.com/o/r/pull/7"
 
 export const KIM = { __typename: "User", login: "kim-okafor" }
 
-export const lead = defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+const leadOn = (board: string) => defineRole({ id: "lead", tools: [], listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 export const idOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("worn by a Tendy")
@@ -41,8 +43,8 @@ export const failing = (names: readonly string[]): { readonly [field: string]: J
   commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE", contexts: { pageInfo: { hasNextPage: false }, nodes: names.map((name) => ({ __typename: "CheckRun", name, status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-01-01T10:00:00Z" })) } } } }] },
 })
 
-export const planted = (auto: boolean) => {
-  const g: Garden = garden({ toolkits: [reviewers, github, pr, review], roles: [lead, reviewerRole] })
+export const plantedOn = (auto: boolean, board: string) => {
+  const g: Garden = garden({ toolkits: [reviewers, github, pr, review], roles: [leadOn(board), reviewerRole] })
   g.choose("github.token", "t0ken")
   g.choose("repository", "https://github.com/o/r")
   g.choose(AUTO_REVIEW, auto)
@@ -83,6 +85,8 @@ export const planted = (auto: boolean) => {
       .map((one) => (JSON.parse(new TextDecoder().decode(one.body ?? new Uint8Array())) as { readonly body: string }).body)
   return { g, head, look, lookAnswering, starts, living, said }
 }
+
+export const planted = (auto: boolean) => plantedOn(auto, "board.garden")
 
 export const refusal = (answered: Answer): string => (answered.kind === "refused" ? `${answered.refusal.kind.kind}: ${answered.refusal.why}` : answered.kind)
 

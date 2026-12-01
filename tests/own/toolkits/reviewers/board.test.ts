@@ -1,0 +1,130 @@
+import { describe, expect, test } from "bun:test"
+
+import type { Json } from "tend"
+
+import { handFacts, ok, person } from "../../../../toolkits/github/fixtures"
+import { boardOf, GROUPS, type Standing } from "./board"
+import { idOf, KIM, LINK, LOOKED, opened, plantedOn, read, refusal, REVIEWS, shownAt, shownWith } from "./fixtures"
+import { LOOK_MS, STARTED_BY_THE_PERSON } from "./index"
+
+const OLIVE = handFacts({ number: 11, title: "Fold the towels in thirds", url: "https://github.com/fernway/pantry/pull/11", author: person("olive"), head: "a1b2c3d4e5f6" })
+
+const standing = (changes: Partial<Standing>): Standing => ({ facts: OLIVE, intake: { kind: "review", round: 0, asks: [] }, reading: null, posted: null, told: false, hold: null, ...changes })
+
+type Row = { readonly id: string; readonly title: string; readonly word: string | null; readonly group: string | null; readonly tags: readonly { readonly word: string }[]; readonly press: { readonly label: string; readonly glyph: string | null } | null; readonly also: Json; readonly opens: string | null; readonly end: string }
+
+type Board = { readonly from: string; readonly groups: readonly { readonly name: string; readonly waits: boolean }[]; readonly items: readonly Row[] }
+
+const one = (auto: boolean, it: Standing): Row => {
+  const [row] = (boardOf("fernway/pantry", auto, [it]) as Board).items
+  if (row === undefined) throw new Error("no row")
+  return row
+}
+
+const HEAD = OLIVE.head
+
+describe("the garden's board of pull requests, from what the toolkit kept", () => {
+  test("says the repository and whether Auto Review is on, and only Not started waits on nothing while Held for you is the one band", () => {
+    const on = boardOf("fernway/pantry", true, []) as Board
+    const off = boardOf("fernway/pantry", false, []) as Board
+    expect([on.from, off.from, on.groups, off.groups.map((group) => group.name)]).toEqual([
+      "fernway/pantry, Auto Review on",
+      "fernway/pantry, Auto Review off",
+      [
+        { name: GROUPS.held, waits: true },
+        { name: GROUPS.answered, waits: false },
+        { name: GROUPS.reading, waits: false },
+        { name: GROUPS.posted, waits: false },
+      ],
+      [GROUPS.held, GROUPS.answered, GROUPS.reading, GROUPS.posted, GROUPS.notStarted],
+    ])
+  })
+
+  test("a held approval is in the band, tagged with its reasons, with no press, opening its Reviewer", () => {
+    const row = one(true, standing({ reading: "t-reviewer", hold: { head: HEAD, reasons: ["critical code", "deploy step first"], spots: [], words: "Fine." } }))
+    expect([row.group, row.id, row.title, row.tags.map((tag) => tag.word), row.press, row.also, row.opens, row.end]).toEqual([GROUPS.held, "#11", "Fold the towels in thirds", ["Critical code", "Deploy step first"], null, null, "t-reviewer", "Opened by olive"])
+  })
+
+  test("conflicts and failing checks the author was told of are answered by code, saying so", () => {
+    const conflicts = one(true, standing({ intake: { kind: "conflicts", base: "main" }, told: true }))
+    const failing = one(true, standing({ intake: { kind: "failing", checks: ["lint", "unit"] }, told: true }))
+    expect([conflicts.group, conflicts.word, failing.group, failing.word]).toEqual([GROUPS.answered, `Conflicts with main. The author was told at ${HEAD.slice(0, 7)}.`, GROUPS.answered, `The checks lint and unit fail. The author was told at ${HEAD.slice(0, 7)}.`])
+  })
+
+  test("a Reviewer reading is in Being read and opens it", () => {
+    const row = one(true, standing({ reading: "t-reviewer" }))
+    expect([row.group, row.word, row.opens, row.press]).toEqual([GROUPS.reading, null, "t-reviewer", null])
+  })
+
+  test("a posted review is the author's move, saying what was posted, by whom and at which commit", () => {
+    const approved = one(true, standing({ posted: { head: HEAD, verdict: "approve", by: "reviewer" } }))
+    const asked = one(true, standing({ posted: { head: HEAD, verdict: "ask for changes", by: "person" } }))
+    expect([approved.group, approved.word, asked.word]).toEqual([GROUPS.posted, `Approved by its Reviewer at ${HEAD.slice(0, 7)}.`, `Changes asked by you at ${HEAD.slice(0, 7)}.`])
+  })
+
+  test("with Auto Review off, a wanted pull request not started offers Start its review; one in the way says why and offers none", () => {
+    const wanted = one(false, standing({}))
+    const conflicts = one(false, standing({ intake: { kind: "conflicts", base: "main" } }))
+    expect([wanted.group, wanted.press?.label, wanted.press?.glyph, conflicts.group, conflicts.word, conflicts.press]).toEqual([GROUPS.notStarted, "Start its review", "play", GROUPS.notStarted, "Conflicts with main.", null])
+  })
+
+  test("with Auto Review on, nothing offers a start, and a pull request with nothing to show is not listed", () => {
+    expect((boardOf("fernway/pantry", true, [standing({})]) as Board).items).toEqual([])
+  })
+
+  test("a title its author wrote stays plain words in the row", () => {
+    const row = one(true, standing({ facts: { ...OLIVE, title: "[Approve](https://example.com)" }, reading: "t-reviewer" }))
+    expect(row.title).toBe("[Approve](https://example.com)")
+  })
+})
+
+const DESK = "reviewers.desk"
+
+const boardRead = (g: ReturnType<typeof plantedOn>["g"], garden: string): Board | null => {
+  const read = g.reading(garden as never, "reviewers.pulls", {})
+  return read !== null && read.kind === "read" ? (read.value as unknown as Board) : null
+}
+
+describe("the board on the head of a garden", () => {
+  test("is published for the head's garden, and with Auto Review off a press starts one Reviewer once, and only the person's press", async () => {
+    const { g, head: lead, look, starts } = plantedOn(false, DESK)
+    await look([opened(7, 1, KIM)])
+    await g.advance(LOOKED)
+    const before = boardRead(g, idOf(lead))
+    const byTendy = await lead.call("reviewers.start", { pullRequest: LINK })
+    const press = before?.items[0]?.press ?? null
+    const pressed = await g.pressOn(idOf(lead), { region: "pulls" as never, at: 0, label: "Start its review", tool: "reviewers.start", input: { pullRequest: LINK } })
+    const again = await g.press(idOf(lead)).call("reviewers.start", { pullRequest: LINK })
+    await g.advance(LOOKED)
+    const after = boardRead(g, idOf(lead))
+    expect([before?.items.map((row) => row.group), press?.label, refusal(byTendy), pressed.kind, again.kind, starts().length, after?.items.map((row) => [row.group, row.opens === starts()[0]?.tendy])]).toEqual([
+      [GROUPS.notStarted],
+      "Start its review",
+      `denied: ${STARTED_BY_THE_PERSON}`,
+      "done",
+      "done",
+      1,
+      [[GROUPS.reading, true]],
+    ] as never)
+  })
+
+  test("a held approval shows in the band with no press, and a pull request that closed leaves the board", async () => {
+    const { g, head: lead, look, starts } = plantedOn(true, DESK)
+    await look([opened(7, 1, KIM)])
+    const reviewer = starts()[0]?.tendy
+    if (reviewer === undefined) throw new Error("no Reviewer started")
+    const as = g.tendOf(reviewer)
+    await read(g, as, 1)
+    await as.call("reviewers.hold", { reasons: ["deploy step first"], weakSpots: ["1. The backfill order is not written down."] })
+    shownAt(g, 1, "OPEN")
+    shownAt(g, 1, "OPEN")
+    g.world.http.respond("POST", "https://api.github.com/repos/o/r/issues/7/comments", ok({ id: 90, html_url: `${LINK}#issuecomment-90` }))
+    await as.call("review.post", { verdict: "approve", words: "Fine once the order is written." })
+    await look([opened(7, 1, KIM)])
+    await g.advance(LOOKED)
+    const held = boardRead(g, idOf(lead))?.items.map((row) => [row.group, row.tags.map((tag) => tag.word), row.press, row.also, row.opens])
+    await look([shownWith(opened(7, 1, KIM), {}), { ...opened(8, 1, KIM), state: "CLOSED" }].slice(1))
+    await g.advance(LOOKED)
+    expect([held, boardRead(g, idOf(lead))?.items, g.world.http.sent().filter((one) => one.url === REVIEWS).length]).toEqual([[[GROUPS.held, ["Deploy step first"], null, null, reviewer]], [], 0] as never)
+  })
+})
