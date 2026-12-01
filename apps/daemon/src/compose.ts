@@ -850,6 +850,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       return answered(await writeSetting(input.tendy, input.id, input.path, input.value))
     }),
     reading("settings.add", "app", async (input) => {
+      if (input.id !== DECISIONS_SETTING) return answered(refused("invalid", `settings.add only adds a decision the person's Always allow made to ${DECISIONS}, so it adds nothing to ${input.id}: change that setting with settings.write`))
       const at = showing.host(input.tendy)
       if (at.kind === "ended") return answered({ kind: "refused", refusal: endedRefusal(at.name, at.machine) })
       const held = showing.roster()
