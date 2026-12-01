@@ -43,21 +43,22 @@ const bench = async () => {
 
 describe("a machine's sign-in", () => {
   test("runs the sign-in its fault names on this machine, offers its page and asks for the code, and once signed in the link redials at once", async () => {
-    const { fake, pipe, machines, reported, stop } = await bench()
+    const { fake, pipe, machines, reported, near, stop } = await bench()
     fake.processes.scriptArgs("/bin/sh", ["-c", MERGED, "sky", "login", "--no-browser"], { kind: "runs" })
     const begun = machines.begin(box)
     const program = await fake.processes.piped()
     await printed(program, `Go to the following link in your browser:\n\n    ${PAGE}\n\nEnter the verification code:`)
     const started = await begun
-    const dialled = pipe.opened(box).length
     const finishing = machines.complete("k-1", "good-code")
     const sent = await firstSent(program)
+    pipe.admit(box)
+    const before = near.state().kind
     fake.processes.end(program.group, { kind: "code", code: 0 })
     const finished = await finishing
     await settle()
     expect([started, sent, finished]).toEqual([{ kind: "answered", value: { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } } }, "good-code\n", { kind: "answered", value: { step: 2, status: { kind: "signedIn" } } }] as never)
     expect(fake.processes.ran().at(-1)?.env).toEqual([["PATH", "/usr/bin:/bin"]])
-    expect(pipe.opened(box).length).toBe(dialled + 1)
+    expect([before, near.state().kind]).toEqual(["signed-out", "down"])
     expect(reported).toEqual([])
     stop()
   })
