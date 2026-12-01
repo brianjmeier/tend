@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from "react"
 import type { Subject, TendyId } from "../../../../packages/protocol/src/index"
 import type { IconName } from "../kit/icons"
 import type { Layout } from "../screen/screen"
-import { archivedEverywhere, closedEverywhere, focusedLeaf, HOME, openedNext, pruned, steppedTo, tabsOf, workspaceOf, workspaceRead, workspaceText, type Workspace } from "./layout"
+import { archivedEverywhere, closedEverywhere, focusedLeaf, HOME, openedNext, pruned, steppedTo, tabsOf, workspaceOf, workspaceRead, type Workspace } from "./layout"
 import { startedIn } from "./shown"
 import { tabOffered, type Offered } from "../../../../packages/view/src/offered"
+import { readText, writeKept } from "../composer/stash"
 
 export { tabKey } from "./layout"
 
@@ -64,7 +65,7 @@ const leftIn = (workspace: Workspace): TendyId | null => {
 }
 
 const keptOf = (opening: Opening, offered: Offered): Kept => {
-  const text = opening.place.read()
+  const text = readText(opening.place)
   const whole = text === null ? null : workspaceRead(text)
   const read = whole === null ? null : pruned(whole, (tab) => tabOffered(tab, offered))
   const workspace = read ?? opening.start
@@ -89,7 +90,7 @@ export const useTabs = (opening: Opening, nameOf: (tendy: TendyId) => string | n
     prune.current = false
     setWorkspace((held) => pruned(held, (tab) => (tab.kind !== "tendy" && tab.kind !== "terminal") || nameOf(tab.tendy) !== null))
   }, [known, nameOf])
-  useEffect(() => place.write(workspaceText(workspace)), [place, workspace])
+  useEffect(() => writeKept(place, workspace), [place, workspace])
   useEffect(() => {
     const fresh = tabsOf(workspace).flatMap((tab) => {
       if (tab.kind !== "tendy" && tab.kind !== "terminal") return []

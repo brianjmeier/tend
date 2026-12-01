@@ -19,7 +19,7 @@ const parsed = (raw: string): unknown => {
   }
 }
 
-const read = (place: Place): string | null => {
+export const readText = (place: Place): string | null => {
   try {
     return place.read()
   } catch {
@@ -28,7 +28,7 @@ const read = (place: Place): string | null => {
 }
 
 export const readKept = (place: Place): unknown => {
-  const raw = read(place)
+  const raw = readText(place)
   return raw === null ? [] : parsed(raw)
 }
 
