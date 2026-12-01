@@ -2,7 +2,7 @@ import type { Json } from "tend"
 
 import { reasonWords, type Hold } from "./hold"
 import type { Facts, Intake } from "./intake"
-import { ASK_INSTEAD, listed, POST_ASKS, STARTS_ON_THE_NEXT_LOOK } from "./words"
+import { listed, STARTS_ON_THE_NEXT_LOOK } from "./words"
 
 export const GROUPS = { held: "Held for you", answered: "Waiting on a fix", reading: "Being read", posted: "Waiting on the author", notStarted: "Not started" } as const
 
@@ -30,13 +30,11 @@ type Pressing = { readonly press: Json; readonly asks: Json }
 
 const START = (link: string): Pressing => ({ press: { label: "Start its review", tool: "reviewers.start", input: { pullRequest: link }, open: [], glyph: "play" }, asks: START_ASKS })
 
-const APPROVE = (link: string, head: string): Pressing => ({ press: { label: "Approve it", tool: "reviewers.approve", input: { pullRequest: link, head }, open: [], glyph: "play" }, asks: POST_ASKS })
-
 type Placed = { readonly group: Group; readonly word: string | null; readonly tone: "plain" | "ok" | "warn" | "waits"; readonly tags: readonly string[]; readonly pressing: Pressing | null; readonly opens: string | null }
 
 const placed = (auto: boolean, it: Standing): Placed | null => {
   const blocked = blockedWords(it.intake)
-  if (it.hold !== null && it.hold.words !== null && it.hold.head === it.facts.head) return { group: GROUPS.held, word: ASK_INSTEAD, tone: "plain", tags: it.hold.reasons.map(reasonWords), pressing: APPROVE(it.facts.url, it.hold.head), opens: it.reading }
+  if (it.hold !== null && it.hold.words !== null && it.hold.head === it.facts.head) return { group: GROUPS.held, word: null, tone: "waits", tags: it.hold.reasons.map(reasonWords), pressing: null, opens: it.reading }
   if (it.reading !== null) return { group: GROUPS.reading, word: null, tone: "plain", tags: [], pressing: null, opens: it.reading }
   if (it.told && blocked !== null) return { group: GROUPS.answered, word: `${blocked} The author was told.`, tone: "warn", tags: [], pressing: null, opens: null }
   if (it.posted !== null) return { group: GROUPS.posted, word: `${POSTED_WORDS[it.posted.verdict]} ${BY_WORDS[it.posted.by]}.`, tone: it.posted.verdict === "approve" ? "ok" : "warn", tags: [], pressing: null, opens: null }

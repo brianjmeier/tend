@@ -1,4 +1,6 @@
-import { list, nullable, struct, text, words, type View } from "tend"
+import { list, nullable, struct, text, words, type Json, type View } from "tend"
+
+import { ASK_INSTEAD, POST_ASKS } from "./words"
 
 export const REASONS = ["not shown safe", "critical code", "deploy step first"] as const
 
@@ -40,11 +42,39 @@ const SETTLED_HEADINGS: Readonly<Record<Settled, string>> = { approved: "Approve
 
 const settledWords = (what: Settled): string => (what === "moved" ? "New commits came in after the review, so its Reviewer reads it again." : "Posted on GitHub under your name.")
 
-export const settledCard = (pull: Pulled, what: Settled): View => ({
-  kind: "card",
-  items: [
-    { kind: "heading", text: SETTLED_HEADINGS[what], level: 2 },
-    { kind: "heading", text: pull.title, level: 1 },
-    { kind: "prose", markdown: settledWords(what) },
-  ],
+export const CLEARED: View = { kind: "stack", items: [] }
+
+export type HeldStanding = { readonly kind: "held"; readonly hold: Hold & { readonly words: string } } | { readonly kind: "settled"; readonly what: Settled } | { readonly kind: "none" }
+
+export type Shown = { readonly number: number; readonly link: string; readonly title: string; readonly author: string }
+
+const HELD_GROUP = "Approval held for you"
+
+const rowOf = (pull: Shown, group: string, word: string, press: Json, asks: Json, tags: readonly string[]): Json => ({
+  id: `#${pull.number}`,
+  title: pull.title,
+  end: `Opened by ${pull.author}`,
+  word,
+  tone: "plain",
+  press,
+  also: null,
+  address: null,
+  opens: null,
+  asks,
+  group,
+  tags: tags.map((tag) => ({ word: tag, tone: "warn" })),
+  progress: null,
+})
+
+const rowsOf = (pull: Shown, standing: HeldStanding): readonly Json[] => {
+  if (standing.kind === "none") return []
+  if (standing.kind === "settled") return [rowOf(pull, SETTLED_HEADINGS[standing.what], settledWords(standing.what), null, null, [])]
+  const press = { label: "Approve it", tool: "reviewers.approve", input: { pullRequest: pull.link, head: standing.hold.head }, open: [], glyph: "play" }
+  return [rowOf(pull, HELD_GROUP, ASK_INSTEAD, press, POST_ASKS, standing.hold.reasons.map(reasonWords))]
+}
+
+export const reviewBoard = (repository: string, pull: Shown, standing: HeldStanding): Json => ({
+  from: repository,
+  groups: [{ name: HELD_GROUP, waits: true }, ...Object.values(SETTLED_HEADINGS).map((name) => ({ name, waits: false }))],
+  items: rowsOf(pull, standing),
 })

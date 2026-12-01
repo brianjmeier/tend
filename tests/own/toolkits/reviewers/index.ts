@@ -2,7 +2,7 @@ import { decodeWith, defineToolkit, own, words, doneAll, done, fill, flag, isRec
 
 import { authors, authorsBoard, authorsKey, isListed, NO_AUTHORS, sameLogin, withSeen, type Authors } from "./authors"
 import { boardOf, type Posted, type Standing } from "./board"
-import { heldCard, hold, REASONS, settledCard, type Hold, type Settled } from "./hold"
+import { CLEARED, heldCard, hold, REASONS, reviewBoard, type HeldStanding, type Hold, type Settled } from "./hold"
 import { asksOf, facts, intakeOf, isBot, roundAt, type Facts, type Intake } from "./intake"
 import { POST_OR_HOLD } from "./judgment"
 import { ALREADY_POSTED, APPROVAL_KEPT, ASKED_AGAIN_LETTER, POSTED_ENDS, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, NOT_DUE_WHY, UNKNOWN_WHY, waitLetter, waitsWords, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
@@ -14,6 +14,8 @@ export const LOOK_MS = 5 * 60_000
 const BOARD_MS = 60_000
 
 const DESK = ['root = Stack("stack", [head, pulls, authors, talk])', "head = Head([strips])", "strips = Strips()", 'pulls = Columns("pulls")', 'authors = Columns("authors")', 'asks = Asks("inside")', 'talk = Conversation("Talk", [asks, page])', 'page = Page("canvas")'].join("\n")
+
+const REVIEW = ['root = Stack("stack", [head, held, talk])', "head = Head([strips])", "strips = Strips()", 'held = Columns("held")', 'asks = Asks("inside")', 'talk = Conversation("Talk", [asks, page])', 'page = Page("canvas")'].join("\n")
 
 export const AUTO_REVIEW = "reviewers.autoReview"
 
@@ -315,15 +317,37 @@ const workOf = async (tend: Tend, owner: Tend): Promise<Answer> => {
   const diff = await tend.call("pr.diff", { ...refOf(found.kept), page: 1 })
   if (diff.kind !== "done") return diff
   const stale = found.kept.hold !== null && found.kept.hold.words !== null && found.kept.hold.head !== view.facts.head
-  const shown = await owner.store.put(found.key, { ...found.kept, review: { ...found.review, shown: view.facts.head }, hold: stale ? null : found.kept.hold })
+  const shown = await owner.store.put(found.key, { ...found.kept, review: { ...found.review, shown: view.facts.head } })
   if (shown.kind !== "written") return refused("unreachable", UNKEPT)
-  if (stale) await tend.draw(CANVAS, settledCard(pulledOf(found.kept, view.facts), "moved"))
+  if (stale) await tend.draw(CANVAS, CLEARED)
   return doneAll({ pullRequest: found.kept.link, head: view.facts.head, facts: view.whole, diff: diff.done })
 }
 
 type Verdict = "approve" | "ask for changes"
 
 const SETTLED_BY: Readonly<Record<Verdict, Settled>> = { approve: "approved", "ask for changes": "changes asked" }
+
+const standingHere = (was: Kept, review: Reviewing, now: Facts): HeldStanding => {
+  const held = was.hold
+  if (held !== null && held.words !== null && held.head === now.head && held.head === review.shown) return { kind: "held", hold: { ...held, words: held.words } }
+  if (held !== null && held.words !== null) return { kind: "settled", what: "moved" }
+  const posted = was.posted
+  if (posted !== null && posted.head === review.head && posted.round === review.round) return { kind: "settled", what: SETTLED_BY[posted.verdict] }
+  return { kind: "none" }
+}
+
+const heldRead = async (tend: Tend): Promise<Json> => {
+  const garden = tend.caller.garden
+  const keys = await tend.store.keys()
+  const all = await Promise.all(keys.map(async (key) => ({ key, kept: keptIn(await tend.store.get(key)) })))
+  const mine = all.find((one) => one.kept?.review?.tendy === garden)
+  const was = mine?.kept ?? null
+  const review = was?.review ?? null
+  const seen = mine === undefined ? null : await snapshotOf(tend, mine.key.slice(0, mine.key.indexOf("/")))
+  const now = seen?.pulls.find((one) => one.number === was?.number) ?? null
+  if (was === null || review === null || seen === null || now === null) return reviewBoard("this Reviewer's pull request", { number: 0, link: "", title: "", author: "" }, { kind: "none" })
+  return reviewBoard(seen.repository, { number: now.number, link: was.link, title: now.title, author: now.author.login }, standingHere(was, review, now))
+}
 
 const pulledOf = (kept: Kept, view: Facts) => ({ link: kept.link, title: view.title })
 
@@ -332,7 +356,7 @@ const posted = async (tend: Tend, owner: Tend, found: Handed, view: Facts, verdi
   if (sent.kind !== "done") return sent
   const written = await owner.store.put(found.key, { ...found.kept, posted: { head: view.head, round: found.review.round, verdict, by: "reviewer" }, hold: null })
   if (written.kind !== "written") return refused("unreachable", UNKEPT)
-  if ((found.kept.hold?.words ?? null) !== null) await tend.draw(CANVAS, settledCard(pulledOf(found.kept, view), SETTLED_BY[verdict]))
+  if ((found.kept.hold?.words ?? null) !== null) await tend.draw(CANVAS, CLEARED)
   return done("posted", verdict)
 }
 
@@ -515,14 +539,14 @@ export default defineToolkit({
       call: startOf,
     },
     approve: {
-      says: "Posts a held approval as it was kept, for the person alone: its press is on the pull request's row in Held for you on the garden's board.",
+      says: "Posts a held approval as it was kept, for the person alone: its press is on the board of the Reviewer that held it.",
       input: { pullRequest: "string", head: "string" },
       onlyReads: false,
       call: personApproves,
     },
   },
   listens: [{ id: "look", every: LOOK_MS, when: looking, then: lookThen }],
-  publishes: { pulls: { shape: "list", every: BOARD_MS, params: [], read: async (tend) => pullsOf(tend) }, authors: { shape: "list", every: BOARD_MS, params: [], read: authorsRead } },
+  publishes: { pulls: { shape: "list", every: BOARD_MS, params: [], read: async (tend) => pullsOf(tend) }, authors: { shape: "list", every: BOARD_MS, params: [], read: authorsRead }, held: { shape: "list", every: BOARD_MS, params: [], read: heldRead } },
   base: false,
   supervises: null,
   parts: {
@@ -552,6 +576,16 @@ export default defineToolkit({
         { id: "conversation", title: null, area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "conversation", source: own("garden.conversation") },
       ],
       template: DESK,
+    },
+    review: {
+      params: [],
+      regions: [
+        { id: "held", title: "Your decision", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: own("reviewers.held") },
+        { id: "canvas", title: null, area: { column: 1, row: 2, columns: 8, rows: 1 }, component: "canvas", source: own("garden.canvas") },
+        { id: "asks", title: "Needs you", area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+        { id: "conversation", title: null, area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+      ],
+      template: REVIEW,
     },
   },
   ended,
