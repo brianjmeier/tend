@@ -10,7 +10,7 @@ import { localMachine, type Files } from "../../../../packages/world/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld, type Script } from "../../../../packages/world/src/fake"
 import { CLOSES, HISTORY_FILE, NO_NOTICE, OPENS, type HandOffWhy } from "./hand-off"
 import { readHeld, writeHeld } from "./held"
-import { BACK_CUT, BACK_NOT_YOURS, BACK_UNSETTLED, BACK_WORDS_WAIT, NO_LONGER_QUEUED, STALL_SILENCE_MS, noLongerAsked, conversations, routeNamesOf, type Conversation, type Conversations, type Delivery, type Ender, type Launcher, type TurnRow } from "./index"
+import { BACK_CUT, BACK_NOT_YOURS, BACK_UNSETTLED, BACK_WORDS_WAIT, NO_LONGER_QUEUED, SAYS_KEPT, STALL_SILENCE_MS, noLongerAsked, conversations, routeNamesOf, type Conversation, type Conversations, type Delivery, type Ender, type Launcher, type TurnRow } from "./index"
 import { DRAFT_FILE, SENT_BYTES, SENT_KEPT } from "./draft"
 import { followed } from "./live"
 import { KEPT_BYTES } from "./caps"
@@ -1619,6 +1619,15 @@ describe("a message steered into a live run", () => {
     await settle()
     await settle()
     expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["put jam on the shelf", "next thing"])
+  })
+
+  test("sent again with its id once the conversation has forgotten the first send, it is answered as steering and not steered twice", async () => {
+    const { conversation, seen, stop } = await steeredInto()
+    for (const n of Array.from({ length: SAYS_KEPT }, (_, at) => at)) await conversation.deliver(say(`and more ${n}`, `say-more-${n}`))
+    const again = await conversation.deliver(say("and the pears", "say-pears"))
+    await settle()
+    stop.abort()
+    expect([again, (queuesIn(seen).at(-1) ?? []).filter((one) => String(one.id) === "say-pears").length]).toEqual([{ kind: "steered" }, 1])
   })
 
   test("said read by the program only after the person's stop has ended its run and given it back, it is said all the same", async () => {
