@@ -520,34 +520,25 @@ describe("a page's frame", () => {
     expect([taken, commenting, card.hasAttribute("data-selected")]).toEqual([[true, true, "-1"], 1, false])
   })
 
-  test("without scripts in a selected card opens a fold when its summary is pressed and closes it on the next press, and a press elsewhere in the page leaves it as it is", () => {
-    const client = fakeClient({ live: [], reachable: true, script: {}, stream: [] })
-    const { container } = drawnWith(
-      <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
-        <Card tendy={TendyId.spelled("t-otter")} about={{ kind: "part", name: "Pick" }} name="Pick" proposals={[]} as="div" look="" marks={{}}>
-          <PressesIn presses={recordedPresses(client.call).presses}>
-            <StartNotesContext.Provider value={memoryNotes().notes}>
-              <PageFrame title="Pick" name="Pick" body={{ kind: "html", html: "<p>Alder</p><details><summary>Birch</summary><p>Cedar</p></details>" }} on={ON} tendyName="Willow" />
-            </StartNotesContext.Provider>
-          </PressesIn>
-        </Card>
-      </CommentsGiven>,
-    ).view
-    const card = container.querySelector<HTMLElement>("[data-card]")!
-    fireEvent.click(card)
-    const frame = container.querySelector("iframe")!
-    fireEvent.load(frame)
-    const inside = frame.contentDocument!
-    inside.body.innerHTML = "<p>Alder</p><details><summary><span>Birch</span></summary><p>Cedar</p></details>"
-    const fold = inside.querySelector("details")!
-    frame.getBoundingClientRect = () => ({ left: 0, top: 0, right: 300, bottom: 200, width: 300, height: 200, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
-    Object.defineProperty(frame, "offsetWidth", { value: 300 })
-    const pressOn = (element: Element): boolean => {
-      inside.elementFromPoint = () => element as never
-      fireEvent.click(frame.parentElement!, { clientX: 10, clientY: 10 })
-      return fold.open
-    }
-    expect([pressOn(inside.querySelector("summary span")!), pressOn(inside.querySelector("p")!), pressOn(inside.querySelector("summary")!)]).toEqual([true, true, false])
+  test("without scripts has a press over each fold's summary, named by its words, that opens the fold with one press, by pointer or by keyboard, and closes it with the next, whether its card is selected or not", () => {
+    const { frame, container } = measuredFrame(measuring(), { kind: "html", html: "<p>Alder</p><details><summary>Birch</summary><p>Cedar</p></details><details open><summary>Rowan</summary><p>Ash</p></details>" })
+    const inside = frame().contentDocument!
+    inside.body.innerHTML = "<p>Alder</p><details><summary>Birch</summary><p>Cedar</p></details><details open><summary>Rowan</summary><p>Ash</p></details>"
+    fireEvent.load(frame())
+    const presses = within(container).getAllByRole("button")
+    const folds = [...inside.querySelectorAll("details")]
+    const before = presses.map((press) => [press.getAttribute("aria-label"), press.getAttribute("aria-expanded"), press.getAttribute("type")])
+    fireEvent.click(presses[0]!)
+    const opened = [folds[0]!.open, within(container).getAllByRole("button")[0]!.getAttribute("aria-expanded")]
+    fireEvent.click(within(container).getAllByRole("button")[1]!)
+    expect([before, opened, folds[1]!.open]).toEqual([
+      [
+        ["Birch", "false", "button"],
+        ["Rowan", "true", "button"],
+      ],
+      [true, "true"],
+      false,
+    ])
   })
 
   test("without scripts in a selected card puts the words of its page on the clipboard from the card's bar, and says so, or says what was not copied with the clipboard's own reason whole; an unselected card offers no copy", async () => {
