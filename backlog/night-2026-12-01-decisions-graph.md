@@ -299,6 +299,12 @@ flowchart TD
     Q58 --> B58["Keep the token setting as a fallback: the optionality you ruled out"]
     Q58 --> C58["Send Home's token over the link to far machines"]
     Q58 --> D58["Make the pull request toolkit forge-neutral now: larger, written up and not built"]
+
+    Q59{"12:40: your words: an html page to explain is an anti-pattern; check the old page skill. What comes over from it?"}
+    Q59 ==> A59["Every role draws the parts on its board; explaining has one fixed shape Tend draws from fields; no legend, a state is a word"]
+    Q59 --> B59["Bring the old skill over as a text every Tendy loads: a skill before a tool, which you ruled against"]
+    Q59 --> C59["Refuse an html file by code: a person may ask for the file itself"]
+    Q59 --> D59["Leave it to the parts and the board text alone, with no shape for explaining"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
@@ -475,6 +481,7 @@ flowchart TD
 | 56 | Safety's reviewers are in no list; one Reviewers list on Settings › Safety opens them | You look for a reviewer by the Tendy it guards and only when a judgment puzzles you, so one place is enough and the sidebar stays yours. A fold in the sidebar keeps them in view; a line per Tendy and a press per ask touch files other lanes hold now. | Say you want the press on the ask itself, and it comes after the ask-card lanes land. |
 | 57 | Taking a pull request puts the worktree on its branch | The rule that a worktree pushes only the branch it holds is what keeps a Tendy off the default branch; making the take move the worktree keeps that rule whole. Reading the branch from git would let any Tendy check out a branch and push it. | Say a Fixer should keep its own branch and push across, and it becomes a grant the toolkit gives. |
 | 58 | No GitHub token in Tend; the machine's sign-in is used | Your ruling. A machine that can already reach its remote needs nothing typed into Tend, and a secret kept at Home never reached a far machine anyway. | Say other forges should work now, and the pull request toolkit gets its own lane. |
+| 59 | Explaining is drawn: every role holds the parts, and one fixed shape carries the old decision page | The old skill worked because it fixed the order and made each claim say how it was checked; as a shape Tend draws, a Tendy fills fields and cannot write an essay or a file. A text to load is what you ruled against on 30 Nov. | Say the order is wrong for you, and the fields change in one place. |
 | 47 | The old Tend's Safety config comes back, exactly as it was | The old list let reads and ordinary commands through by rule, with no model asked; that is what a Builder needs. You ruled at 10:31 that pushes pass by rule as before; my lean to send them to the reviewer is withdrawn. | Nothing to choose. |
 | 46 | Answering an ask sends the comments written on it | Both go to the same Tendy and you meant both. You confirmed it at 10:19. | Nothing to choose. |
 | 45 | I read that garden's data raw; the builder gets a scrubbed copy | You allowed it twice in chat, the second time after the permission check refused the listing. The scrubbed copy keeps what a drawing can fail on (structure, marks, lengths) and none of the words. | Say the builder may read it raw, or that nobody should and the guard's line at the next install is enough. |
