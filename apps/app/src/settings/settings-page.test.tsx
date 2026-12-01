@@ -1626,3 +1626,48 @@ describe("the kit", () => {
     expect(asked).toEqual(["kit"])
   })
 })
+
+describe("Home's Safety rules are imported whole from a file the person picks", () => {
+  const RULE_FIELDS: readonly ItemField[] = [
+    { path: ["kind"], label: "Calls", control: { kind: "text", trims: false }, when: null },
+    { path: ["tier"], label: "Then", control: { kind: "text", trims: false }, when: null },
+    { path: ["pattern"], label: "Pattern", control: { kind: "text", trims: false }, when: null },
+  ]
+  const RULES: Declared = { id: "safety-rules.rules", heading: "Safety rules", label: "The rules Safety judges every call by", control: { kind: "list", titledBy: "pattern", shows: [], starts: { kind: "command", tier: "allow", pattern: "" }, fields: RULE_FIELDS }, default: [] }
+  const OLD = { bash: { allow: ["ls*", "wc*"], deny: ["drop *"], check: ["hg push*"] }, tend: { read: { allow: ["*"], denyAbsolute: ["~/.ssh/*"] } } }
+  const picked = async (name: string, text: string): Promise<void> => {
+    const input = row("safety-rules.rules").querySelector('input[type="file"]') as HTMLInputElement
+    await act(async () => void fireEvent.change(input, { target: { files: [new File([text], name, { type: "application/json" })] } }))
+  }
+  const opened = async () => {
+    const home = atHome([RULES], (choice) => (choice.id === "safety-rules.rules" && !Array.isArray(choice.value) ? answered({ kind: "done", done: { written: choice.id } }) : null))
+    await home.client.call("settings.write", { tendy: HOME, id: SettingId.spelled("safety-rules.rules"), path: [], value: [{ kind: "command", tier: "allow", pattern: "git *" }] })
+    await openHome(home.client)
+    return home
+  }
+
+  test("a picked file in the old shape shows what it holds and what it replaces, and only a second press writes it at Home", async () => {
+    const home = await opened()
+    const before = home.writes().length
+    await press(within(row("safety-rules.rules")).getByRole("button", { name: "Import rules from a file" }))
+    await picked("old-rules.json", JSON.stringify(OLD))
+    await waitFor(() => expect(within(row("safety-rules.rules")).getByText("old-rules.json holds 3 rules that allow, 2 that refuse and 1 that asks the reviewer.")).toBeTruthy())
+    expect(within(row("safety-rules.rules")).getByText("Importing it replaces Home's 1 rule.")).toBeTruthy()
+    expect(home.writes().length).toBe(before)
+    await press(within(row("safety-rules.rules")).getByRole("button", { name: "Import these 6 rules" }))
+    await waitFor(() => expect(home.writes().at(-1)).toEqual({ tendy: HOME, id: SettingId.spelled("safety-rules.rules"), path: [], value: OLD }))
+  })
+
+  test("a file that is not JSON, or not in the old shape, is refused in words that say what was read, and nothing is written", async () => {
+    const home = await opened()
+    const before = home.writes().length
+    await press(within(row("safety-rules.rules")).getByRole("button", { name: "Import rules from a file" }))
+    await picked("notes.txt", "ls is fine")
+    await waitFor(() => expect(within(row("safety-rules.rules")).getByText(/^notes\.txt is not JSON, so no rules were read:/)).toBeTruthy())
+    await picked("other.json", JSON.stringify({ reviewer: {}, models: [] }))
+    await waitFor(() => expect(within(row("safety-rules.rules")).getByText("other.json holds reviewer and models, and rules are read from its bash and tend.")).toBeTruthy())
+    await picked("list.json", JSON.stringify(["ls*"]))
+    await waitFor(() => expect(within(row("safety-rules.rules")).getByText("list.json holds a list, and rules are read from its bash and tend.")).toBeTruthy())
+    expect([within(row("safety-rules.rules")).queryByRole("button", { name: /^Import these/ }), home.writes().length]).toEqual([null, before])
+  })
+})

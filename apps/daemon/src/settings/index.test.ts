@@ -1274,6 +1274,23 @@ describe("Safety's rules listed by a Home on main's code", () => {
     ])
   })
 
+  test("a list setting that reads an older shape takes a whole value in that shape and keeps it as its rows, and refuses one it cannot read in the setting's own words", async () => {
+    const ROOT = TendyId.spelled("t-root-import")
+    const RULES = id("safety-rules.rules")
+    const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => [], root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
+    const old = { bash: { allow: ["ls*"], deny: ["rm -rf *"], check: ["hg push*"] }, tend: { other: { allow: ["Skill *"] } } }
+    expect(await settings.write(HOME_SCOPE, RULES, [], old)).toEqual(done("written", RULES))
+    expect(settings.read(ROOT, RULES)?.chosen).toEqual([
+      { kind: "command", tier: "allow", pattern: "ls*" },
+      { kind: "command", tier: "deny", pattern: "rm -rf *" },
+      { kind: "command", tier: "check", pattern: "hg push*" },
+      { kind: "other", tier: "allow", pattern: "Skill *" },
+    ])
+    const refusal = await settings.write(HOME_SCOPE, RULES, [], { bash: { allow: "ls*" } })
+    expect(refusal.kind === "refused" ? refusal.refusal.why : refusal.kind).toBe("The rules Safety judges every call by cannot take that value: bash.allow must be a list of patterns.")
+    expect(settings.read(ROOT, RULES)?.chosen).toHaveLength(4)
+  })
+
   test("the items of a setting nothing declares are refused as its value is, not answered as none", async () => {
     const ROOT = TendyId.spelled("t-root-on-main")
     const settings = await opened({ writer: await writerOn(fakeWorld(FAKE_START)), declarations: () => declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()])), above: () => [], root: () => ROOT, secrets: fakeSecretStore(), thisMachine: [], gardenAlone: [], hosts: () => true, far: () => null, touched: () => {}, chosenElsewhere: NOTHING_ELSEWHERE, report: () => {} })
