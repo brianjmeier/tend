@@ -20,7 +20,7 @@ import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Progr
 import { UNSAID } from "../../../packages/programs/src/models"
 import { fakePipe } from "../../../packages/pipe/src/fake"
 import type { Channel, Pipe } from "../../../packages/pipe/src/index"
-import { fakeRepo } from "../../../packages/repo/src/fake"
+import { fakeRepo, type FakeRepo } from "../../../packages/repo/src/fake"
 import { parseRemote, type Remote, type Repo } from "../../../packages/repo/src/index"
 import { gitRepo } from "../../../packages/repo/src/real"
 import type { Data } from "../../../packages/view/src/index"
@@ -9007,12 +9007,18 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   type Loop = Daemon & { readonly clock: ManualClock; readonly code: string; readonly home: TendyId; readonly github: GitHubStandIn }
 
-  const openLoop = async (code: string, under: string, clock: ManualClock, github: GitHubStandIn): Promise<Daemon> => {
+  const servedShelf = (): FakeRepo => {
+    const repo = fakeRepo()
+    repo.serve(parseRemote(SHELF) as Remote)
+    return repo
+  }
+
+  const openLoop = (code: string, under: string, clock: ManualClock, github: GitHubStandIn): Promise<Daemon> => openOn(servedShelf(), code, under, clock, github)
+
+  const openOn = async (repo: FakeRepo, code: string, under: string, clock: ManualClock, github: GitHubStandIn): Promise<Daemon> => {
     const world = githubStandIn({ ...helperStandIn(realWorld()), clock }, github)
     const runtime = createDaemonRuntime()
     const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
-    const repo = fakeRepo()
-    repo.serve(parseRemote(SHELF) as Remote)
     const composed = running(await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo, worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return automationsOn(await yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() }))
@@ -9300,6 +9306,37 @@ describe("the review loop, kept in your folder and started by a head that carrie
   }
 
   const owedLetters = (daemon: Daemon): readonly string[] => delivered(daemon, OWES)
+
+  const ON_GITHUB = parseRemote("https://github.com/acme/shelf.git") as Remote
+  const HEAD_BRANCH = parseBranch("robin/shelf") as Branch
+
+  test("a Fixer the person started takes a pull request another Tendy opened: its worktree stands on the head branch, its push of that branch under a lease lands, and its own branch is refused", async () => {
+    const repo = fakeRepo()
+    repo.serve(ON_GITHUB)
+    const advanced = repo.advance(ON_GITHUB, HEAD_BRANCH)
+    if (advanced.kind !== "advanced") throw new Error("the stand-in remote did not take the head branch")
+    const under = await scratch()
+    const github: GitHubStandIn = { shown: shownPull("SUCCESS", [], []), asked: [], opened: [] }
+    const daemon = await openOn(repo, await realRolesCode(), under, manualClock(FAKE_START), github)
+    const home = await homeOf(daemon)
+    for (const [id, value] of [["gate.safety", "yolo"], ["repository", ON_GITHUB]] as const) {
+      const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id, path: [], value })
+      if (kindOfBody(written.body) !== "done") throw new Error(JSON.stringify(written.body))
+    }
+    const fixer = await startUnder(daemon, "fixer", home)
+    await launched(daemon, 1)
+    const took = await act(daemon, AS_FIXER, "pr.take", TAKEN)
+    repo.commit(`${under}/worktrees/${fixer}`)
+    const pushed = await act(daemon, AS_FIXER, "push.push", { branch: HEAD_BRANCH, lease: advanced.commit })
+    const own = await act(daemon, AS_FIXER, "push.push", { branch: fixer })
+    await daemon.stop()
+    expect([took, pushed, own.kind === "refused" ? own.refusal.kind.kind : own.kind]).toEqual([
+      { kind: "done", done: { holds: PR_LINK, branch: HEAD_BRANCH } },
+      { kind: "done", done: { pushed: `refs/heads/${HEAD_BRANCH}` } },
+      "denied",
+    ] as never)
+    expect(repo.tip(ON_GITHUB, `refs/heads/${HEAD_BRANCH}` as never)).not.toBe(advanced.commit)
+  })
 
   const TAKEN = { owner: "acme", repo: "shelf", number: 7 }
 
