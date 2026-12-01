@@ -69,15 +69,6 @@ const NOT_A_TENDY = refused("denied", "the review loop is run by the Tendies it 
 
 const FLOW = "review-loop.flow"
 
-const showsFlow = (regions: readonly Region[]): boolean => regions.some((region) => region.component === FLOW || ("source" in region && region.source.name === FLOW))
-
-const placeFlow = async (tend: Tend, head: TendyId): Promise<void> => {
-  const board = tend.board(head)
-  if (board.kind !== "board" || showsFlow(board.regions)) return
-  const below = Math.max(1, ...board.regions.map((region) => region.area.row + region.area.rows))
-  await tend.propose({ kind: "add", region: { id: "flow", title: null, area: { column: 1, row: below, columns: 12, rows: 1 }, component: ComponentId.spelled(FLOW) } })
-}
-
 const whoOf = (tend: Tend): TendyId | null => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null)
 
 const keyOf = (head: TendyId, builder: TendyId): string => `${head}/${builder}`
@@ -445,8 +436,7 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => {
         const started = await tend.startHanded({ role: "builder", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: String(input.key) }, ["author"])
-        const head = whoOf(tend)
-        if (started.kind === "done" && head !== null) await placeFlow(tend, head)
+        if (started.kind === "done") await tend.place("flow")
         return started
       },
     },

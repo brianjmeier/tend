@@ -19,7 +19,7 @@ import { openPaletteRuns } from "./palette/index"
 import { reviveCut } from "./boot/revive"
 import { madeHere, refusedUnder } from "./boot/folder"
 import { catalogs, type Catalogs } from "./catalogs/index"
-import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, forgetSavedTemplates, heldShown, type Place } from "./boards/index"
+import { answerOf, placedAnswer, boardShownOn, boards, boardsShown, catalogueOf, forgetSavedTemplates, heldShown, type Place } from "./boards/index"
 import { comments } from "./comments/index"
 import type { Diagnostics, LogGroup, Stamp } from "./diagnostics/index"
 import { isStartPhase, reportedGroupsOf, reportOf, stepsOf, type Steps } from "./diagnostics/start-phases"
@@ -635,6 +635,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     say: async (to, words, pressed) => (roster.known(to) ? roster.sayPressed(to, words, SayId.spelled(`press-${world.ids.mint()}`), pressed) : refused("unreachable", pressElsewhereWords(to))),
     page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
+    place: async (tendy, component) => placedAnswer(await layouts.place({ kind: "tendy", tendy }, component)),
     describe: describing.write,
     described: describing.read,
     board: (tendy) => layouts.read(tendy),

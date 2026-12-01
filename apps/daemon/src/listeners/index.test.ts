@@ -235,6 +235,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
     say: async () => refused("unreachable", "no words are said in this test"),
     page: async () => refused("unreachable", "no board is filled in this test"),
     propose: async () => refused("unreachable", "no board is changed in this test"),
+    place: async () => refused("unreachable", "no board is changed in this test"),
     describe: async () => refused("unreachable", "no garden is described in this test"),
     described: () => NOT_DESCRIBED,
     board: () => ({ kind: "refused", why: "no board is read in this test" }),

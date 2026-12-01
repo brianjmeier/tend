@@ -425,6 +425,10 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
       c.events.push(`propose ${tendy} ${edit.kind} ${edit.kind === "add" ? edit.region.id : edit.region}`)
       return done("proposed", "proposal-1")
     },
+    place: async (tendy, component) => {
+      c.events.push(`place ${tendy} ${component}`)
+      return done("placed", "flow")
+    },
     describe: async () => refused("unreachable", "no garden is described in this test"),
     described: () => NOT_DESCRIBED,
     board: () => ({ kind: "refused", why: "no board is read in this test" }),
