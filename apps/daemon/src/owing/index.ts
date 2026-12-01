@@ -1,4 +1,4 @@
-import type { Answer, TendyId } from "../../../../packages/protocol/src/index"
+import type { Answer, RaisedAs, TendyId } from "../../../../packages/protocol/src/index"
 import type { TurnEvent, TurnEvents } from "../../../../packages/programs/src/index"
 import type { Handed, Holding } from "../../../../packages/tend/src/holding"
 import type { CallName, ToolkitId } from "../../../../packages/tend/src/ids"
@@ -16,7 +16,7 @@ export type OwingOptions = {
   readonly missed: (tendy: TendyId) => readonly Missed[]
   readonly keepMissed: (tendy: TendyId, missed: readonly Missed[]) => Promise<void>
   readonly remind: (tendy: TendyId, words: string) => Promise<Answer>
-  readonly raise: (tendy: TendyId, trouble: Trouble) => Promise<Answer>
+  readonly raise: (tendy: TendyId, trouble: Trouble, by: RaisedAs) => Promise<Answer>
   readonly note: (tendy: TendyId, words: string) => Promise<void>
   readonly report: Report
 }
@@ -34,7 +34,7 @@ export const owing = ({ world, turns, roster, holding, handedTo, missed, keepMis
   const made = new Map<TendyId, readonly string[]>()
   const began = new Map<TendyId, readonly CallName[]>()
 
-  const told = (due: Owed): Promise<Answer> => (due.kind === "remind" ? remind(due.tendy, due.words) : raise(due.tendy, due.trouble))
+  const told = (due: Owed): Promise<Answer> => (due.kind === "remind" ? remind(due.tendy, due.words) : raise(due.tendy, due.trouble, "reminder"))
 
   const start = (tendy: TendyId): void => {
     const entry = getTendy(roster(), tendy)
@@ -66,7 +66,7 @@ export const owing = ({ world, turns, roster, holding, handedTo, missed, keepMis
     made: (tendy, call) => {
       made.set(tendy, [...(made.get(tendy) ?? []), call])
     },
-    trouble: (owner, toolkit, named, trouble) => shown(nearest(roster(), handedTo, owner, toolkit, named), trouble, { raise, note }),
+    trouble: (owner, toolkit, named, trouble) => shown(nearest(roster(), handedTo, owner, toolkit, named), trouble, { raise: (tendy, raised) => raise(tendy, raised, "tendy"), note }),
     follow: async (signal) => {
       for await (const { tendy, event } of turns.subscribe(signal)) {
         if (event.kind === "started") start(tendy)

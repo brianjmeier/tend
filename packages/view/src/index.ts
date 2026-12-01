@@ -215,7 +215,7 @@ export type AskView = {
   readonly wentAheadOn: string | null
 }
 
-export type ClearAll = { readonly count: number; readonly acts: readonly Act[] }
+export type ClearAll = { readonly press: string; readonly named: string; readonly title: string; readonly body: string; readonly acts: readonly Act[] }
 
 export type BoxAnswer = { readonly ask: AskId; readonly version: number; readonly placeholder: string }
 

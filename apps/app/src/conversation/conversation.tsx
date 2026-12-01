@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type KeptProgram, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
-import { boxAnswerOf, tendyAsks, turnOpen } from "../../../../packages/view/src/asks"
+import { boxAnswerOf, clearAllsOf, tendyAsks, turnOpen } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
 import type { Acts, BoxAnswer, Data, Tendy } from "../../../../packages/view/src/index"
 import { stampOf, type Ids } from "../../../../packages/world/src/index"
@@ -77,7 +77,7 @@ import { Banner } from "../kit/banner"
 import { MachineAwayBanner, retryOf, useMachineAway } from "../reach/away"
 import { machineSignInCalls } from "../reach/sign-in"
 import { AskCard } from "../asks/ask-card"
-import { clearAllWord, useClearAll } from "../asks/clear-all"
+import { ClearTogether } from "../asks/clear-all"
 
 export type Held = { readonly draft: string; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null; readonly goingBack: GoingBack | null; readonly notes: readonly DiffNote[] }
 
@@ -314,8 +314,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   }
 
   const asks = tendyAsks(data, tendy.id, now)
-  const allAsks = asks[0]?.clearAll ?? null
-  const clearingAll = useClearAll(allAsks, onAct)
+  const clearTogether = clearAllsOf(asks)
   const boxAnswer = boxAnswerOf(data, tendy.id)
 
   const typedFor = useRef<BoxAnswer | null>(null)
@@ -777,13 +776,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
           <div className="mx-auto min-h-0 w-full max-w-[800px] overflow-y-auto">
             {asks.length > 0 && asked === "left to the garden" && drawsTranscript !== "hidden" ? (
               <div data-conversation-ask-links="" className="flex min-w-0 flex-col gap-1.5 pt-2">
-                {allAsks === null ? null : (
-                  <div className="flex justify-end">
-                    <Press kind="quiet" icon="close_all" onClick={clearingAll.ask}>
-                      {clearAllWord(allAsks)}
-                    </Press>
-                  </div>
-                )}
+                <ClearTogether alls={clearTogether} said="press" onAct={onAct} />
                 {asks.map((ask) => (
                   <div key={ask.key} className="flex min-w-0 items-start gap-1.5">
                     <button
@@ -802,11 +795,11 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                     </Press>
                   </div>
                 ))}
-                {clearingAll.confirm}
               </div>
             ) : null}
             {asks.length > 0 && asked === "shown" ? (
               <div data-conversation-asks="" className="min-h-0 divide-y divide-line overflow-y-auto pt-2">
+                <ClearTogether alls={clearTogether} said="press" onAct={onAct} />
                 {asks.map((ask) => (
                   <AskCard key={ask.key} ask={ask} onAct={onAct} opens={false} />
                 ))}

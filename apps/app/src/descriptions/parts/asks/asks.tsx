@@ -4,7 +4,7 @@ import { Asks } from "../../../../../../packages/kit/src/parts/asks/asks"
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { askerWords, tendyAsks } from "../../../../../../packages/view/src/asks"
 import type { Act, AskView, Data } from "../../../../../../packages/view/src/index"
-import { clearAllWord, useClearAll } from "../../../asks/clear-all"
+import { useClearAll } from "../../../asks/clear-all"
 import { helpersOf, neededOfAsk, Reading, tendyIn, type Live } from "../../live"
 import { Decided } from "../decision/decision"
 import { drawn } from "../drawing"
@@ -30,7 +30,7 @@ const waitingIn = (live: Live, reach: Reach): Waiting | null => {
 }
 
 function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly own: boolean; readonly onOpen: () => void; readonly onAct: (act: Act) => Promise<void> | void }) {
-  const clearing = useClearAll(ask.clearAll, onAct)
+  const clearing = useClearAll(ask.clearAll, "press", onAct)
   return (
     <div data-asks-line={ask.title} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-card border border-line bg-card px-3 py-2.5">
       <AlertMark size={15} />
@@ -39,7 +39,7 @@ function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly o
         {own ? null : <span className="text-meta text-muted">{askerWords(ask.who.name)}</span>}
       </span>
       <PressButton look="plain" glyph="x" word="Clear" onPress={() => void onAct(ask.clear)} />
-      {ask.clearAll === null ? null : <PressButton look="plain" glyph="close_all" word={clearAllWord(ask.clearAll)} onPress={clearing.ask} />}
+      {ask.clearAll === null ? null : <PressButton look="plain" glyph="close_all" word={ask.clearAll.press} onPress={clearing.ask} />}
       <PressButton look="plain" glyph="chevron_d" word="Open" onPress={onOpen} />
       {clearing.confirm}
     </div>

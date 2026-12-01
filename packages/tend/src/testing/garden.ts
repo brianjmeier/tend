@@ -71,6 +71,7 @@ import {
   type RoleId,
   type Setting,
   SettingId,
+  type RaisedAs,
   type SourceCatalogue,
   type SourceRead,
   type TendyResult,
@@ -454,10 +455,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const ownAsks = new Set<AskId>()
   const pageless = (tendy: TendyId, argument: Ask["argument"]): Answer | null => (argument.kind === "page" && (pagesShown.get(`${tendy}\u0000${argument.region}`) ?? null) === null ? refused("invalid", ARGUMENT_WITHOUT_PAGE(argument.region)) : null)
   const openKeyed = (tendy: TendyId, key: string): Ask | undefined => kept.asks.find((one) => one.from === tendy && one.key === key && openAsks.has(one.id) && ownAsks.has(one.id))
-  const raiseAs = (tendy: TendyId, trouble: Trouble): Answer => {
+  const raiseAs = (tendy: TendyId, trouble: Trouble, askedBy: RaisedAs): Answer => {
     const id = `ask-${mint()}` as AskId
     openAsks.set(id, { kind: "tendy", tendy })
-    kept.asks.push({ ...trouble, argument: { kind: "none" }, id, from: tendy, askedBy: "tendy", raisedAt: at(), version: 1, changes: [], overdue: false })
+    kept.asks.push({ ...trouble, argument: { kind: "none" }, id, from: tendy, askedBy, raisedAt: at(), version: 1, changes: [], overdue: false })
     return queued("the person to answer", { kind: "asks", asks: [id] })
   }
   const madeAs = (caller: Caller, call: CallName, answer: Answer): void => {
@@ -470,7 +471,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     missed.set(entry.id, after.missed)
     for (const due of after.due) {
       if (due.kind === "remind") kept.mails.push({ by: { kind: "tend" }, to: due.tendy, body: due.words })
-      if (due.kind === "ask") raiseAs(due.tendy, due.trouble)
+      if (due.kind === "ask") raiseAs(due.tendy, due.trouble, "reminder")
     }
   }
   const carryNow = (garden: TendyId, role: string, toolkit: string): Answer => {
@@ -879,7 +880,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const owner = tend.caller.who
       if (owner.kind !== "tendy") return refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)
       return shown(nearest(roster.roster(), handedTo, owner.tendy, toolkit, tendies), trouble, {
-        raise: async (to, raised) => raiseAs(to, raised),
+        raise: async (to, raised) => raiseAs(to, raised, "tendy"),
         note: async (on, words) => {
           kept.notes.push({ tendy: on, words })
         },

@@ -25,6 +25,8 @@ import {
   type Answered,
   type AnsweredAsk,
   type AskClosed,
+  type AskedBy,
+  type RaisedAs,
   type Answering,
   type Ask,
   type AskKept,
@@ -94,7 +96,7 @@ export type Waiting = { readonly ask: AskId; readonly since: At; readonly progra
 
 export type Asks = {
   raise(by: Hand, asked: Raising): Promise<Answer>
-  raiseAs(tendy: TendyId, raised: Trouble): Promise<Answer>
+  raiseAs(tendy: TendyId, raised: Trouble, by: RaisedAs): Promise<Answer>
   revise(by: Hand, revision: Revision): Promise<Answer>
   answer(answering: Answering): Promise<AnswerRead>
   undo(ask: AskId): Promise<Refusal>
@@ -473,7 +475,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   }
 
   const timed = (part: Part): void => {
-    if (part.ask.askedBy !== "tendy" || part.state.kind !== "open" || part.ask.overdue) return
+    if (part.ask.askedBy === "program" || part.state.kind !== "open" || part.ask.overdue) return
     const was = deadlines.get(part.ask.id)
     if (was !== undefined) world.clock.clearTimeout(was)
     deadlines.set(part.ask.id, world.clock.setTimeout(() => pastItsTime(part.ask.id), Math.max(0, Date.parse(part.ask.answerBy) - world.clock.now())))
@@ -523,13 +525,13 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     for await (const told of programAsks) await heard(told).catch((error: unknown) => report(`a question from ${told.tendy}'s program was not kept`, error))
   }
 
-  const raising = async (tendy: TendyId, raised: Raising, raisedBy: RaisedBy): Promise<Answer> => {
+  const raising = async (tendy: TendyId, raised: Raising, raisedBy: RaisedBy, askedBy: AskedBy): Promise<Answer> => {
     const asker = lookup.get(tendy)
     if (asker === null) return refused("gone", `${tendy} is not on the roster, so nothing would hear the answer`)
     const id = AskId.spelled(`ask-${world.ids.mint()}`)
     const n = Math.max(0, ...[...parts.values()].map((part) => part.n)) + 1
     const { key, holdsUp, context, questions, wait, answerBy, argument, field } = raised
-    const ask: Ask = { id, from: tendy, askedBy: "tendy", key, holdsUp, version: 1, changes: [], overdue: false, argument, context, questions, wait, raisedAt: nowAt(world.clock), answerBy, field }
+    const ask: Ask = { id, from: tendy, askedBy, key, holdsUp, version: 1, changes: [], overdue: false, argument, context, questions, wait, raisedAt: nowAt(world.clock), answerBy, field }
     const part: Part = { n, asker: asker.name, ask, raisedBy, programId: null, state: { kind: "open" } }
     await keep([part])
     await seenWhenAsked(ask)
@@ -537,7 +539,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     return queued("the person to answer", { kind: "asks", asks: [id] })
   }
 
-  const raiseAs = (tendy: TendyId, raised: Trouble): Promise<Answer> => serial(() => raising(tendy, { ...raised, argument: { kind: "none" } }, "code"))
+  const raiseAs = (tendy: TendyId, raised: Trouble, by: RaisedAs): Promise<Answer> => serial(() => raising(tendy, { ...raised, argument: { kind: "none" } }, "code", by))
 
   const ownKeyed = (tendy: TendyId, key: string) => (part: Part): boolean => part.ask.from === tendy && part.raisedBy === "itself" && part.ask.key === key
 
@@ -557,7 +559,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (same !== null) return refused("invalid", REVISE_THE_ASK(asked.key, same.ask.id))
       const pageless = argumentRefusal(tendy, asked.argument)
       if (pageless !== null) return pageless
-      return raising(tendy, asked, "itself")
+      return raising(tendy, asked, "itself", "tendy")
     })
 
   const raise = (by: Hand, asked: Raising): Promise<Answer> => (by.kind === "tendy" ? raiseOwn(by.tendy, asked) : Promise.resolve(refused("denied", "an ask is raised by a Tendy, as its own")))

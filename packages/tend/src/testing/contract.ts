@@ -2203,7 +2203,7 @@ export const handing = (make: MakeBench): void => {
       await b.endTurn(worker)
       await b.advance(0)
       const raised = b.asks().filter((ask) => ask.from === worker)
-      expect([await b.letters(worker), raised.map((ask) => [ask.askedBy, ask.context]), turnsOf(lead, tendyOf(lead))]).toEqual([[owedReminder(FINISH)], [["tendy", owedContext(name, FINISH)]], before])
+      expect([await b.letters(worker), raised.map((ask) => [ask.askedBy, ask.context]), turnsOf(lead, tendyOf(lead))]).toEqual([[owedReminder(FINISH)], [["reminder", owedContext(name, FINISH)]], before])
     })
 
     test("the turns ended without the owed call are kept with the Tendy: once it is asked, a restart and a further such turn raise nothing more", async () => {

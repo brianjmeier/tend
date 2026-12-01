@@ -166,12 +166,12 @@ describe("raising an ask", () => {
   test("code raises an ask as a Tendy's own: it is listed as that Tendy's, and its answer goes to that Tendy by mail as one the Tendy raised; one for a Tendy not on the roster is gone", async () => {
     const mailer = recording()
     const b = await bench(mailer.send)
-    const id = idOf(await b.asks.raiseAs(FERN.id, askOf(MOSS, BLOCKS)))
-    const gone = await b.asks.raiseAs(TendyId.spelled("t-gone"), askOf(FERN, BLOCKS))
+    const id = idOf(await b.asks.raiseAs(FERN.id, askOf(MOSS, BLOCKS), "reminder"))
+    const gone = await b.asks.raiseAs(TendyId.spelled("t-gone"), askOf(FERN, BLOCKS), "reminder")
     const open = b.asks.open().map((ask) => [ask.id, ask.from, ask.askedBy])
     await b.asks.answer({ ask: id, version: 1, replies: [pickedReply("Nightly")] })
     await settle()
-    expect([open, kindOf(gone), mailer.sent.map((one) => [one.from, one.to])]).toEqual([[[id, FERN.id, "tendy"]], "gone", [[TEND, FERN.id]]])
+    expect([open, kindOf(gone), mailer.sent.map((one) => [one.from, one.to])]).toEqual([[[id, FERN.id, "reminder"]], "gone", [[TEND, FERN.id]]])
   })
 
   test("an ask is read back by its id with who asked it, its question and whether it still waits, while it is kept", async () => {
@@ -449,7 +449,7 @@ describe("revising an ask", () => {
   test("an ask code raised in a Tendy's name, as Safety's refusal is, cannot be revised by that Tendy, and its key does not stop the Tendy asking", async () => {
     const b = await bench(recording().send)
     const trouble = askOf(FERN, BLOCKS)
-    const id = idOf(await b.asks.raiseAs(FERN.id, trouble))
+    const id = idOf(await b.asks.raiseAs(FERN.id, trouble, "safety"))
     const revisedTrouble = await b.asks.revise(handOf(FERN), revisionOf(trouble, "Allow this other call instead", ["Nightly", "Hourly"]))
     expect([kindOf(revisedTrouble), kindOf(await b.asks.raise(handOf(FERN), trouble))]).toEqual(["invalid", "queued"])
     expect(b.asks.open().find((one) => one.id === id)?.version).toBe(1)
@@ -566,7 +566,7 @@ describe("the person clearing an ask without answering it", () => {
   test("an ask code raised in a Tendy's name is cleared mailing nobody, and that Tendy cannot withdraw it", async () => {
     const mail = recording()
     const b = await bench(mail.send)
-    const id = idOf(await b.asks.raiseAs(FERN.id, askOf(FERN, BLOCKS)))
+    const id = idOf(await b.asks.raiseAs(FERN.id, askOf(FERN, BLOCKS), "safety"))
     const withdrawn = await b.asks.withdraw(handOf(FERN), id, "not needed")
     const cleared = await b.asks.dismiss(id)
     await settle()

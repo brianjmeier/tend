@@ -479,7 +479,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const found = data.asks.find((one) => one.id === ask)
     if (found === undefined || outcomeOf(called).kind !== "answer") return
     const words: Notice = { words: `You answered ${nameIn(data, found.from)}.`, tone: "info" }
-    if (found.askedBy !== "tendy") return setNotice(words)
+    if (found.askedBy === "program") return setNotice(words)
     offer(words, { kind: "takeBack", asker: found.from, question: found.questions.map((one) => one.question).join(" ") })
   }
 

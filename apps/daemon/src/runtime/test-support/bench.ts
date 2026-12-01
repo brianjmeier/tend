@@ -290,7 +290,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     missed: (tendy) => roster.missed(tendy),
     keepMissed: (tendy, missed) => roster.keepMissed(tendy, missed),
     remind: (tendy, words) => send({ kind: "tend" }, tendy, words, null),
-    raise: (tendy, trouble) => asks.raiseAs(tendy, trouble),
+    raise: (tendy, trouble, by) => asks.raiseAs(tendy, trouble, by),
     note: async (tendy, words) => {
       notes.push({ tendy, words })
       await talks.note(tendy, words)
@@ -401,7 +401,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     world,
     told: (call) => toolWordsIn(registry, call),
     entry: (tendy) => getTendy(roster.roster(), tendy),
-    raise: (tendy, trouble) => asks.raiseAs(tendy, trouble),
+    raise: (tendy, trouble) => asks.raiseAs(tendy, trouble, "safety"),
     open: () => asks.open(),
     allowOnce: (check, by) => calls.allowOnce(check, by),
     dismiss: (check, by) => calls.dismiss(check, by),

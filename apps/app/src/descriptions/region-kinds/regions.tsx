@@ -31,6 +31,8 @@ import type {
 } from "../../../../../packages/view/src/index"
 import { Sprite } from "../../face/sprite"
 import { AskCard } from "../../asks/ask-card"
+import { ClearTogether } from "../../asks/clear-all"
+import { clearAllsOf } from "../../../../../packages/view/src/asks"
 import { RoleChip } from "../../kit/role-chip"
 import { LastHeard } from "../../kit/heard"
 import { cx, Icon } from "../../kit/icons"
@@ -264,6 +266,7 @@ function WentAhead({ assumption, asks }: { readonly assumption: string; readonly
   return (
     <section aria-labelledby={line} className="mt-3 flex min-w-0 flex-col">
       <p id={line} className="m-0 text-meta font-semibold text-muted [overflow-wrap:anywhere]">Went ahead on: {assumption}</p>
+      <ClearTogether alls={clearAllsOf(asks)} said="named" onAct={act} />
       <div className="divide-y divide-line">
         {asks.map((ask) => (
           <AskCard key={ask.key} ask={ask} onAct={act} opens />
@@ -299,6 +302,7 @@ function NeedsYou({ title, view }: { readonly title: string | null; readonly vie
       {view.troubles.map((trouble) => (
         <TroubleLine key={trouble.role} trouble={trouble} />
       ))}
+      <ClearTogether alls={clearAllsOf(blocking)} said="named" onAct={act} />
       <div className="divide-y divide-line">
         {blocking.map((ask) => (
           <AskCard key={ask.key} ask={ask} onAct={act} opens />

@@ -87,10 +87,30 @@ const shownPageOf = (data: Data, tendy: Tendy, ask: Ask): ShownPage | null => {
 
 const clearing = (ask: Ask): Act => ({ kind: "dismiss", ask: ask.id })
 
-const clearAllOf = (data: Data, ask: Ask): ClearAll | null => {
-  const together = data.asks.filter((one) => one.from === ask.from)
-  return together.length < 2 || together[0]?.id !== ask.id ? null : { count: together.length, acts: together.map(clearing) }
+type RaisedInName = Extract<Ask["askedBy"], "safety" | "reminder">
+
+const KINDS: { readonly [K in RaisedInName]: (count: number) => string } = {
+  safety: (count) => `${count} Safety asks`,
+  reminder: (count) => `${count} reminders`,
 }
+
+const AFTER: { readonly [K in RaisedInName]: (name: string) => string } = {
+  safety: (name) => `They close without an answer, ${name} is not told, and the calls Safety refused stay refused.`,
+  reminder: (name) => `They close without an answer, and ${name} is not told.`,
+}
+
+const raisedInName = (ask: Ask): RaisedInName | null => (ask.askedBy === "safety" || ask.askedBy === "reminder" ? ask.askedBy : null)
+
+const clearAllOf = (data: Data, tendy: Tendy, ask: Ask): ClearAll | null => {
+  const kind = raisedInName(ask)
+  if (kind === null) return null
+  const together = data.asks.filter((one) => one.from === ask.from && one.askedBy === kind)
+  if (together.length < 2 || together[0]?.id !== ask.id) return null
+  const what = KINDS[kind](together.length)
+  return { press: `Clear the ${what}`, named: `Clear ${tendy.name}'s ${what}`, title: `Clear these ${what}?`, body: AFTER[kind](tendy.name), acts: together.map(clearing) }
+}
+
+export const clearAllsOf = (asks: readonly AskView[]): readonly ClearAll[] => asks.flatMap((ask) => (ask.clearAll === null ? [] : [ask.clearAll]))
 
 export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskView => ({
   key: ask.id,
@@ -107,7 +127,7 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskV
   questions: ask.questions.map((question, index) => questionView(ask, question, index)),
   sendsOnPick: sendsOnPick(ask),
   clear: clearing(ask),
-  clearAll: clearAllOf(data, ask),
+  clearAll: clearAllOf(data, tendy, ask),
   open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
   argument: shownPageOf(data, tendy, ask),
   waitsFor: waitsFor(data, ask),

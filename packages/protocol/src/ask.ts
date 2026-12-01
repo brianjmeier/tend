@@ -52,6 +52,8 @@ export type AskedBy = "tendy" | "program" | "safety" | "reminder"
 
 export const askedByCodec = words<AskedBy>(["tendy", "program", "safety", "reminder"])
 
+export type RaisedAs = Exclude<AskedBy, "program">
+
 export type OptionsChanged = "changed" | "kept"
 
 export type AskChange = { readonly at: At; readonly why: string; readonly options: OptionsChanged }

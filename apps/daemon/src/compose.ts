@@ -552,7 +552,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     names: routeNames,
   })
   routed = following
-  const owed = owing({ world, turns: talks.events, roster: roster.roster, holding: held, handedTo: (tendy) => roster.handedTo(tendy), missed: (tendy) => roster.missed(tendy), keepMissed: (tendy, missed) => roster.keepMissed(tendy, missed), remind: toldByTend, raise: (tendy, trouble) => asks.raiseAs(tendy, trouble), note: (tendy, words) => talks.note(tendy, words), report })
+  const owed = owing({ world, turns: talks.events, roster: roster.roster, holding: held, handedTo: (tendy) => roster.handedTo(tendy), missed: (tendy) => roster.missed(tendy), keepMissed: (tendy, missed) => roster.keepMissed(tendy, missed), remind: toldByTend, raise: (tendy, trouble, by) => asks.raiseAs(tendy, trouble, by), note: (tendy, words) => talks.note(tendy, words), report })
   const releaser = releasing({
     world,
     turns: talks.events,
@@ -661,7 +661,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     world,
     told: (call) => toolWordsIn(registry(), call),
     entry: (tendy) => getTendy(roster.roster(), tendy),
-    raise: (tendy, trouble) => asks.raiseAs(tendy, trouble),
+    raise: (tendy, trouble) => asks.raiseAs(tendy, trouble, "safety"),
     open: () => asks.open(),
     allowOnce: (check, by) => running.allowOnce(check, by),
     dismiss: (check, by) => running.dismiss(check, by),

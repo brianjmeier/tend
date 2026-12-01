@@ -86,7 +86,7 @@ const KEPT_WORDS: { readonly [N in KeptName]: (about: string) => string } = {
   "tendies.pin": (about) => `Pinning ${about} to an Accounts map`,
   "tendies.unpin": (about) => `Unpinning ${about}`,
   "asks.answer": (about) => `An answer to ${about}'s ask`,
-  "asks.dismiss": (about) => `A dismissal of ${about}'s ask`,
+  "asks.dismiss": (about) => `Clearing ${about}'s ask`,
   "comments.send": (about) => `Comments to ${about}`,
   "comments.reply": (about) => `A reply on a comment to ${about}`,
   "comments.resolve": (about) => `Resolving or reopening a comment to ${about}`,

@@ -11,7 +11,6 @@ import { FOCUS_RING, pressClass } from "../kit/primitives"
 import { RoleChip } from "../kit/role-chip"
 import { Tip } from "../kit/tip"
 import { useShowWords } from "./shown-page"
-import { clearAllWord, useClearAll } from "./clear-all"
 
 const FACT = "font-mono text-fact text-muted"
 
@@ -118,7 +117,6 @@ function ShowPress({ shown, asker, onAct }: { readonly shown: ShownPage; readonl
 
 export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly onAct: (act: Act) => Promise<void> | void; readonly opens: boolean }) {
   const { chosen, pressed, held, replies, pick, write, send, clear } = useAnswering(ask, onAct)
-  const clearing = useClearAll(ask.clearAll, onAct)
   const [cursor, setCursor] = useState<Cursor | null>(null)
   const who = ask.who
   const argument = ask.argument
@@ -218,13 +216,6 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
             <Icon name="x" size={14} />
             Clear
           </button>
-          {ask.clearAll === null ? null : (
-            <button type="button" disabled={held || pressed !== null} className={pressClass("quiet")} onClick={clearing.ask}>
-              <Icon name="close_all" size={14} />
-              {clearAllWord(ask.clearAll)}
-            </button>
-          )}
-          {clearing.confirm}
           {argument === null ? null : <ShowPress shown={argument} asker={who.name} onAct={onAct} />}
           {opens ? (
             <button type="button" aria-label={`Open ${who.name}`} className={cx(pressClass("ghost"), "ml-auto")} onClick={() => onAct(ask.open)}>
