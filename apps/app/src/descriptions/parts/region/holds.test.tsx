@@ -77,7 +77,6 @@ describe("Region of what a garden's Tendies hold", () => {
       ["H3", "What runs here"],
       ["H4", "Fern"],
       ["H4", "Poppy"],
-      ["H4", "Alder"],
     ])
     expect([within(held).queryAllByRole("region").length, held.querySelectorAll("section, b").length]).toEqual([0, 0])
   })

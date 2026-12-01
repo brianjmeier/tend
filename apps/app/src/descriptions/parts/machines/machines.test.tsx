@@ -19,7 +19,7 @@ test("Machines as a list give each machine a row: in reach or not, when it was l
   const rows = view.getAllByRole("listitem")
   expect(rows.map((row) => row.querySelector("b")?.textContent)).toEqual(["the machine you sit at", "devbox"])
   expect(within(rows[0]!).getByText("In reach")).toBeTruthy()
-  expect(within(rows[0]!).getByText("10 Tendies")).toBeTruthy()
+  expect(within(rows[0]!).getByText("8 Tendies")).toBeTruthy()
   expect(within(rows[1]!).getByText("Out of reach")).toBeTruthy()
   expect(within(rows[1]!).getByText("1 Tendy · last heard 5m ago")).toBeTruthy()
 })
