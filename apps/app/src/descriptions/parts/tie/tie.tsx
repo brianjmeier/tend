@@ -16,7 +16,7 @@ function TiedTo({ tendy, live, words }: { readonly tendy: Planted; readonly live
         ref={useActAt("ties", along)}
         type="button"
         data-tie=""
-        className={cx("relative z-[1] -mx-1.5 flex min-w-0 max-w-full cursor-pointer items-start gap-1.5 rounded-row border-0 bg-transparent px-1.5 py-1 text-left text-meta text-muted hover:bg-hover", FOCUS_RING)}
+        className={cx("relative z-[1] -mx-1.5 flex min-w-0 max-w-full cursor-pointer items-start gap-1.5 rounded-row border-0 bg-transparent px-1.5 py-1 text-left text-meta text-muted hover:bg-hover touch:min-h-11 touch:items-center", FOCUS_RING)}
         onClick={along}
       >
         <span className="mt-px flex-none text-faint">
