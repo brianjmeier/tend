@@ -43,7 +43,7 @@ describe("Lanes", () => {
   test("refuses two steps of one title, a lane with no step, a step written another way, and a tone the kit does not have", () => {
     expect(said(lanes('[["Alder", [["Cut", "", "plain", []]]], ["Birch", [["Cut", "", "plain", []]]]]'))).toEqual(['In root, Lanes "lanes": two steps are called Cut: give each step its own title, so another step can say it comes after it'])
     expect(said(lanes('[["Alder", []]]'))).toEqual(['In root, Lanes "lanes": the lane Alder holds no step'])
-    expect(said(lanes('[["Alder", [["Cut", "good", []]]]]'))).toEqual(['In root, Lanes "lanes": a step of Alder is written ["title", "one short line, or \\"\\"", "tone", ["titles of the steps it comes after"]], and this one is ["Cut","good",[]]'])
+    expect(said(lanes('[["Alder", [["Cut", "good", []]]]]'))).toEqual(['In root, Lanes "lanes": a step of Alder is written ["title", "one short line", "tone", ["titles of the steps it comes after"]], its line "" when it has none, and this one is ["Cut","good",[]]'])
     expect(said(lanes('[["Alder", [["Cut", "", "blue", []]]]]'))).toEqual(['In root, Lanes "lanes": the tone of Cut is blue, and a tone is plain, good, warn or waits'])
     expect(said(lanes("[]"))).toEqual(['In root, Lanes "lanes": Lanes holds at least one lane'])
   })

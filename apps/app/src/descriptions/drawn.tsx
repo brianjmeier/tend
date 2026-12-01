@@ -77,6 +77,9 @@ import { DrawnMenuGroup } from "./parts/menugroup/menugroup"
 import { DrawnProgramMark } from "./parts/programmark/programmark"
 import { DrawnRouteField } from "./parts/routefield/routefield"
 import { DrawnMarkdown } from "./parts/markdown/markdown"
+import { DrawnTable } from "./parts/table/table"
+import { DrawnLanes } from "./parts/lanes/lanes"
+import { DrawnLegend } from "./parts/legend/legend"
 import { DrawnItem, DrawnRecords } from "./parts/records/records"
 import { DrawnRegions } from "./parts/regions/regions"
 import { DrawnConversation } from "./parts/conversation/conversation"
@@ -168,6 +171,9 @@ const DRAWINGS = {
   ProgramMark: DrawnProgramMark,
   RouteField: DrawnRouteField,
   Markdown: DrawnMarkdown,
+  Table: DrawnTable,
+  Lanes: DrawnLanes,
+  Legend: DrawnLegend,
   Records: DrawnRecords,
   Item: DrawnItem,
   Plots: DrawnPlots,
