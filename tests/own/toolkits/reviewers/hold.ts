@@ -73,8 +73,14 @@ const rowsOf = (pull: Shown, standing: HeldStanding): readonly Json[] => {
   return [rowOf(pull, HELD_GROUP, ASK_INSTEAD, press, POST_ASKS, standing.hold.reasons.map(reasonWords))]
 }
 
+const groupsOf = (standing: HeldStanding): readonly Json[] => {
+  if (standing.kind === "held") return [{ name: HELD_GROUP, waits: true }]
+  if (standing.kind === "settled") return [{ name: SETTLED_HEADINGS[standing.what], waits: false }]
+  return []
+}
+
 export const reviewBoard = (repository: string, pull: Shown, standing: HeldStanding): Json => ({
   from: repository,
-  groups: [{ name: HELD_GROUP, waits: true }, ...Object.values(SETTLED_HEADINGS).map((name) => ({ name, waits: false }))],
+  groups: groupsOf(standing),
   items: rowsOf(pull, standing),
 })
