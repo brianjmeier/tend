@@ -2677,6 +2677,7 @@ type Severable = Pair & {
   cut(): Promise<void>
   mend(): void
   stall(): void
+  silenceAfter(heard: string): void
   older(on: boolean): void
   holdListings(): void
   letListingsGo(): void
@@ -2799,6 +2800,8 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
   let farDaemon: Daemon | null = null
   let severed = false
   let stalled = false
+  let silencedAfter: string | null = null
+  let silenced = false
   let older = false
   const holding = listingsHeld()
   const callBacks = listingsHeld()
@@ -2809,7 +2812,18 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
   const heard: string[] = []
   const clock = leapingClock()
   const lanes = new Set<Channel>()
-  const heardUnlessStalled = (channel: Channel): Channel => ({ outgoing: channel.outgoing, incoming: channel.incoming.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform: (bytes, onward) => { if (!stalled) onward.enqueue(bytes) } })) })
+  const heardUnlessStalled = (channel: Channel): Channel => ({
+    outgoing: { send: (bytes) => (silenced ? Promise.resolve({ kind: "sent" }) : channel.outgoing.send(bytes)), close: () => channel.outgoing.close() },
+    incoming: channel.incoming.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform: (bytes, onward) => {
+          if (stalled || silenced) return
+          onward.enqueue(bytes)
+          silenced = silencedAfter !== null && new TextDecoder().decode(bytes).includes(silencedAfter)
+        },
+      }),
+    ),
+  })
   const pipe: Pipe = {
     hand: async () => ({ kind: "unreachable" }),
     open: async (machine, lane, signal) => {
@@ -2870,9 +2884,14 @@ const linkedPairOn = async (code: string, build: (under: string) => Build, repoO
     mend: () => {
       severed = false
       stalled = false
+      silenced = false
+      silencedAfter = null
     },
     stall: () => {
       stalled = true
+    },
+    silenceAfter: (heard) => {
+      silencedAfter = heard
     },
     older: (on) => {
       older = on
@@ -3487,6 +3506,8 @@ const rulesCode = async (): Promise<string> => {
 
 const RULES_CHECK = /The check's id:\n`+\n(\S+)\n/
 
+const STOPPED_ANSWERING = "Home's machine stopped answering, so Always allow may not have been kept. Allow once still lets this call run."
+
 describe("Always allow on a Safety ask of a Builder on the far machine keeps the person's decision at Home", () => {
   const refusedOnFar = async () => {
     const pair = await linkedPairOn(await rulesCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "reviewing", "dialing")
@@ -3537,7 +3558,7 @@ describe("Always allow on a Safety ask of a Builder on the far machine keeps the
     expect(patternsOf(kept)).toEqual(['shelf.put {"item":"pickles"}', 'shelf.put {"item":"honey"}', 'shelf.put {"item":"jam"}'])
   })
 
-  test("with the link silent between the check and the send, Always allow on the far machine is refused saying Home's machine cannot be reached, nothing waits to be sent, and Home never keeps it", async () => {
+  test("with the link silent between the check and the send, Always allow on the far machine is refused saying Home's machine stopped answering so it may not have been kept, nothing waits to be sent, and Home never keeps it", async () => {
     const { pair, ask } = await refusedOnFar()
     pair.stall()
     const answering = rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Always allow"] }] })
@@ -3554,8 +3575,39 @@ describe("Always allow on a Safety ask of a Builder on the far machine keeps the
     await leapedFor(pair.clock, QUIET_MS)
     const kept = await decisionsAt(pair.home)
     await pair.stop()
-    expect((always.body as { readonly error: { readonly why: string } }).error.why).toBe("Home's machine cannot be reached now, so Always allow was not kept. Allow once still lets this call run.")
+    expect((always.body as { readonly error: { readonly why: string } }).error.why).toBe(STOPPED_ANSWERING)
     expect([waiting, patternsOf(kept)]).toEqual([[], []])
+  })
+
+  test("with the link silent once Home has the send, Always allow on the far machine says Home's machine stopped answering so it may not have been kept, and Home has kept it", async () => {
+    const { pair, ask } = await refusedOnFar()
+    pair.silenceAfter('"procedure":"settings.add"')
+    const answering = rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Always allow"] }] })
+    const settled: { body: Json | null } = { body: null }
+    void answering.then((answered) => {
+      settled.body = answered.body
+    })
+    const kept = await until(() => decisionsAt(pair.home), (seen) => patternsOf(seen).length === 1)
+    await leapedFor(pair.clock, QUIET_MS)
+    await cutOff(pair)
+    await leapedUntil(pair.clock, async () => settled.body, (body) => body !== null)
+    const always = await answering
+    await pair.stop()
+    expect((always.body as { readonly error: { readonly why: string } }).error.why).toBe(STOPPED_ANSWERING)
+    expect(patternsOf(kept)).toEqual(['shelf.put {"item":"jam"}'])
+  })
+
+  test("settings.add takes only Always allow's decisions: on the model ladders and on Home's rules it is refused in words that say what it is for, at Home and from the far machine across the link", async () => {
+    const pair = await linkedPairOn(await rulesCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "reviewing", "dialing")
+    const home = await homeOf(pair.home)
+    const adds: readonly (readonly [string, Json])[] = [
+      ["models.ladders", { name: "spare", rungs: [], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] }],
+      ["safety-rules.rules", { kind: "tool", tier: "allow", pattern: "shelf.*" }],
+    ]
+    const whys: string[] = []
+    for (const daemon of [pair.home, pair.far()]) for (const [id, item] of adds) whys.push(whyOfBody((await rpc(daemon, "settings.add", daemon.app, { tendy: home, id, item })).body))
+    await pair.stop()
+    expect(whys).toEqual([...adds, ...adds].map(([id]) => `settings.add only adds a decision the person's Always allow made to safety-rules.decisions, so it adds nothing to ${id}: change that setting with settings.write`))
   })
 
   test("with Home's machine out of reach, and after the far machine's daemon starts again with Home still unheard, the far machine's gate still allows without a review a call Home's rules allow and the call Home's kept decision allows", async () => {
