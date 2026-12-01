@@ -4462,7 +4462,7 @@ describe("a row that cannot draw, in the bubble", () => {
     fireEvent.change(box, { target: { value: "where is the crate" } })
     await act(async () => void fireEvent.keyDown(box, { key: "Enter" }))
     await waitFor(() => expect(callsTo(client, "tendies.say")).toHaveLength(1))
-    fireEvent.click(within(frameOf()).getByRole("button", { name: /^Fold Moss's bubble/ }))
+    fireEvent.click(frameOf().querySelector<HTMLElement>("[data-tendy-press]")!)
 
     expect([shown, body().queryByRole("dialog", { name: "Talking to Moss" })]).toEqual([[true, [true], true], null])
   })
