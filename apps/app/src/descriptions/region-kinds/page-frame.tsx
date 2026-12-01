@@ -28,8 +28,6 @@ export const unkeptWords = (why: string): string => `Tend could not keep a note 
 
 const FRAME = "block flex-none border-0"
 
-const SCRIPTED_FRAME = `${FRAME} max-w-full`
-
 const WORDS_FRAME = `${FRAME} pointer-events-none`
 
 const MOST_WIDE = 720
@@ -92,6 +90,8 @@ const useRoom = (): Roomed => {
   const width = Math.floor(useSizeOf(holder, scroll.size).width)
   return { holder: setHolder, room: width > 0 ? Math.min(width, MOST_WIDE) : MOST_WIDE }
 }
+
+const UNMEASURED_ROOM: Roomed["holder"] = () => {}
 
 function Room({ holder, children }: { readonly holder: Roomed["holder"]; readonly children: ReactNode }) {
   return (
@@ -278,9 +278,11 @@ function ScriptedFrame({ title, name, body, nonce, on, tendyName, start }: Shown
   return (
     <>
       {noted.kind === "unkept" ? <p role="alert" className="m-0 py-1 text-meta text-amber">{unkeptWords(noted.why)}</p> : null}
-      <Marked>
-        <iframe ref={frame} title={title} sandbox={framing.sandbox} srcDoc={framing.srcdoc} onLoad={loaded} data-scripted="" className={SCRIPTED_FRAME} style={box} />
-      </Marked>
+      <Room holder={UNMEASURED_ROOM}>
+        <Marked>
+          <iframe ref={frame} title={title} sandbox={framing.sandbox} srcDoc={framing.srcdoc} onLoad={loaded} data-scripted="" className={FRAME} style={box} />
+        </Marked>
+      </Room>
       <Rest name={name} rest={rest} />
       {reaches ? (
         <AsksArea>
