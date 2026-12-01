@@ -63,7 +63,7 @@ test("machine report cards align with the Health header on the left rather than 
   })
   const presses = pressesOf(() => {}, answersOn(client.call), seqIds())
   const view = render(<Surface text='root = Stack("stack", [Reports("Health")])' ports={{ ...portsFor({ data, now: FIXTURE_NOW, here: homeOf(data)!.id, inView: GARDEN_IN_VIEW }, presses, () => {}), writer: "tend" }} />)
-  const card = await view.findByRole("region", { name: "Home's machine" })
+  const card = await view.findByRole("region", { name: "the machine you sit at" })
   const listStyle = computedStyleOf(card.parentElement!, DESKTOP_LIGHT)
   expect([listStyle.get("margin-inline") === "auto", listStyle.get("margin-left") === "auto"]).toEqual([false, false])
 })
