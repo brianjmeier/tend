@@ -1014,7 +1014,7 @@ describe("the garden shell on the daemon's data", () => {
     const { client } = mountedIn(REED, { stream: [fixture()], script: { ...NO_TRANSCRIPT, "waiting.drop": () => answered({ kind: "done", done: { dropped: true } }) } })
     const line = await waitFor(() => proposals().querySelector('[data-waiting-call="call-1"]') as HTMLElement)
     expect(line.textContent).toContain("Words to Thistle")
-    expect(within(proposals().querySelector('[data-waiting-call="call-2"]') as HTMLElement).getByRole("alert").textContent).toBe("Refused on devbox: t-reed has ended on devbox")
+    expect(within(proposals().querySelector('[data-waiting-call="call-2"]') as HTMLElement).getByRole("alert").textContent).toBe("Refused on devbox: Thistle has ended on devbox")
     await act(async () => {
       fireEvent.click(within(line).getByRole("button", { name: "Drop Words to Thistle" }))
       await frame()

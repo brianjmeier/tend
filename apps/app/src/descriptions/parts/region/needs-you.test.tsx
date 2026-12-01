@@ -168,7 +168,7 @@ describe("Region of a garden's Needs you, calls that wait for a link", () => {
     const pending = callLine(view.container, "call-1")
     const refused = callLine(view.container, "call-2")
     expect([pending.textContent, pending.getAttribute("data-refused"), within(pending).queryByRole("alert")]).toEqual(["Words to ThistleWaits for the link to devbox5mDrop", null, null])
-    expect([refused.getAttribute("data-refused"), within(refused).getByRole("alert").textContent]).toEqual(["", "Refused on devbox: t-reed has ended on devbox"])
+    expect([refused.getAttribute("data-refused"), within(refused).getByRole("alert").textContent]).toEqual(["", "Refused on devbox: Thistle has ended on devbox"])
     expect(heading(view.container)).toBe("Needs you2")
   })
 

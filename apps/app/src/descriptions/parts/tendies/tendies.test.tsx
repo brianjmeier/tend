@@ -52,7 +52,7 @@ test("a card with nothing waiting is itself the press into its garden, named by 
 test("a card's own question is the box's whole text, without its own name again; a name it proposes is a box too", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
   const boxes = (at: number) => [...view.getAllByRole("article")[at]!.querySelectorAll("[data-need]")].map((box) => box.textContent)
-  expect([boxes(0), boxes(2)]).toEqual([["Cap per endpoint, or per plan?Open"], ["Proposes the name “rate limiter”Open", "Rename Thistle was refused on devbox: t-reed has ended on devboxOpen"]])
+  expect([boxes(0), boxes(2)]).toEqual([["Cap per endpoint, or per plan?Open"], ["Proposes the name “rate limiter”Open", "Rename Thistle was refused on devbox: Thistle has ended on devboxOpen"]])
 })
 
 test("a card's line is its Tendy's own state, short and quiet, without its column's word", () => {

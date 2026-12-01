@@ -738,7 +738,7 @@ describe("calls that wait for a link", () => {
   test("Needs you lists each call in plain words, the machine it waits for, how long, why it was refused if it was, and a press that drops it", () => {
     expect(waitingIn(data, opened(REED))).toEqual([
       { key: SAY.id, what: "Words to Thistle", machine: "devbox", since: "5m", refused: null, drop: { kind: "dropWaiting", waiting: SAY.id } },
-      { key: RENAME.id, what: "Rename Thistle", machine: "devbox", since: "4m", refused: "t-reed has ended on devbox", drop: { kind: "dropWaiting", waiting: RENAME.id } },
+      { key: RENAME.id, what: "Rename Thistle", machine: "devbox", since: "4m", refused: "Thistle has ended on devbox", drop: { kind: "dropWaiting", waiting: RENAME.id } },
     ])
   })
 

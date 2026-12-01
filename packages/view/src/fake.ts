@@ -381,7 +381,7 @@ export const fixture = (): Data => ({
       at: "2026-11-11T11:26:00.000Z",
       hand: { kind: "person" },
       from: { kind: "person" },
-      refused: { kind: { kind: "gone" }, why: "t-reed has ended on devbox" },
+      refused: { kind: { kind: "gone" }, why: "Thistle has ended on devbox" },
     },
   ],
   machines: [
