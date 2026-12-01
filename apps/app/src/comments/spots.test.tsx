@@ -900,3 +900,17 @@ test("a press on a page's words names those words and the heading above them, re
     [{ letter: { kind: "comments", to: REED, comments: [{ about: { kind: "page", page: PREVIEW, on: { kind: "spot", x: 25, y: 50, words: "Credits -12.25", heading: "Invoice 1042, as it will print" } }, body: "Per account, not per seat." }] }, key: "id-2" }],
   ])
 })
+
+test("an open comment on a page's words stands clear of the words it is on, not only of its pin", async () => {
+  const shown = await mounted(withThreads([]), { drawing: { x: 0, y: 0, width: 600, height: 900 }, card: { x: 0, y: 0, width: 600, height: 900 } }, MOUSE_PIN)
+  const row: Box = { x: 0, y: 180, width: 600, height: 40 }
+  shown.scroll.pointedAt = (document) => document.querySelectorAll("td")[2] ?? null
+  const boxed = shown.scroll.boxOf
+  shown.scroll.boxOf = (element) => (element.tagName === "TR" ? row : boxed(element))
+  commentOn(shown)
+  pressAt(shown, 60, 200)
+  const camera = cameraOn(shown)
+  const words = { x: camera.x + row.x * camera.scale, y: camera.y + row.y * camera.scale, width: row.width * camera.scale, height: row.height * camera.scale }
+  const open = placedBox(boxOf(shown)!, { width: 300, height: 200 })
+  expect([crossing(open, words), open.x + 300 <= 1000 - 8, open.y >= 8]).toEqual([false, true, true])
+})
