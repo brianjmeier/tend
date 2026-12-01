@@ -26,7 +26,7 @@ export const grownOf = (live: Live, id: string): Grown | null => {
   const who = whoIn(live.data, id)
   if (tendy === null || who === null) return null
   const said = stateWordsOf(tendy, live.now)
-  return { tendy, who, pose: faceOf(tendy.state).pose, standing: standingOf(tendy.standing, live.now), word: said.word, since: [...said.age, ...whereWords(live, tendy)], needs: needsUnder(live, tendy.id) }
+  return { tendy, who, pose: faceOf(tendy.state).pose, standing: standingOf(tendy.standing, live.now), word: said.word, since: [...(tendy.standing.kind === "set" ? [] : said.age), ...whereWords(live, tendy)], needs: needsUnder(live, tendy.id) }
 }
 
 const statusOf = (grown: Grown, column: string | null): string => [...(grown.word === column ? [] : [grown.word]), ...grown.since].join(" · ")
