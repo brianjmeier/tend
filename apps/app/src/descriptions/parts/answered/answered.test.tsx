@@ -94,7 +94,7 @@ test("with own, a question a helper asked names who asked it, and one asked furt
   cleanup()
   const inside = drawnLiveAt('root = Stack("stack", [Answered("inside")])', data, MOSS)
   const asker = `${standInName(WREN)} asked`
-  expect([ownLines, helpedLines, linesIn(inside.view.container)]).toEqual([[], [`One cap?You answered: Per plan${asker}answered 2h agoOpen`], [`One cap?You answered: Per plan${asker}answered 2h agoOpen`]])
+  expect([ownLines, helpedLines, linesIn(inside.view.container)]).toEqual([[], [`One cap?You answered: Per plan${asker} · answered 2h agoOpen`], [`One cap?You answered: Per plan${asker} · answered 2h agoOpen`]])
 })
 
 test("a garden with nothing answered draws nothing", () => {
