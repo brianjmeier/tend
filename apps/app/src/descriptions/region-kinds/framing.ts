@@ -59,7 +59,7 @@ const OBJECT = `(() => {
   const root = document.documentElement
   new ResizeObserver(() => {
     const box = root.getBoundingClientRect()
-    up.postMessage({ kind: "size", width: box.width, height: box.height + innerHeight - root.clientHeight }, "*")
+    up.postMessage({ kind: "size", width: box.width, height: box.height + (box.width > innerWidth ? innerHeight - root.clientHeight : 0) }, "*")
   }).observe(root)
 })()`
 

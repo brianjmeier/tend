@@ -203,10 +203,12 @@ const appFramed = async () => {
   const hugeRest = restOf(hugeDrawn.card)
   hugeRest?.click()
   const whole = await changed(huge, ceiled)
-  const hugeBox = `${PAGE.most.width}x${HUGE.height + 20}`
+  const hugeBox = `${HUGE.width}x${HUGE.height + 20}`
   const last = huge.contentDocument?.getElementById("last")?.getBoundingClientRect()
   const drawnTall = huge.getBoundingClientRect().height
-  appRow("words-app-huge", `a page ${HUGE.width} by ${HUGE.height + 20} px is drawn ${PAGE.most.width} wide to the ceiling of ${CEILING} px with a press for the rest, and once pressed to its last line`, ceiled === `${PAGE.most.width}x${CEILING}` && hugeRest !== null && whole === hugeBox && Math.round(drawnTall) === HUGE.height + 20 && last !== undefined && last.bottom <= drawnTall && restOf(hugeDrawn.card) === null, `the frame is styled ${ceiled} first${hugeRest === null ? " with no press for the rest" : ""}, then ${whole} and drawn ${Math.round(drawnTall)} px tall; its last line ends at ${last === undefined ? "nowhere" : Math.round(last.bottom)}`)
+  const holder = huge.closest("[data-page-room]")
+  const scrolls = holder !== null && holder.clientWidth <= PAGE.most.width && holder.scrollWidth >= HUGE.width
+  appRow("words-app-huge", `a page ${HUGE.width} by ${HUGE.height + 20} px is drawn ${HUGE.width} wide in a holder at most ${PAGE.most.width} wide that scrolls sideways, to the ceiling of ${CEILING} px with a press for the rest, and once pressed to its last line`, ceiled === `${HUGE.width}x${CEILING}` && scrolls && hugeRest !== null && whole === hugeBox && Math.round(drawnTall) === HUGE.height + 20 && last !== undefined && last.bottom <= drawnTall && restOf(hugeDrawn.card) === null, `the frame is styled ${ceiled} first${hugeRest === null ? " with no press for the rest" : ""}, then ${whole} and drawn ${Math.round(drawnTall)} px tall; its last line ends at ${last === undefined ? "nowhere" : Math.round(last.bottom)}; ${holder === null ? "no holder holds it" : `its holder is ${holder.clientWidth} wide and scrolls ${holder.scrollWidth}`}`)
   hugeDrawn.remove()
   const followsDrawn = await tendFraming.drawPage({ kind: "html", html: APP_FOLLOWS }, "words-app-follows")
   const follows = followsDrawn.frame
