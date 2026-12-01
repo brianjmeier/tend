@@ -24,7 +24,7 @@
   ],
   "settings.add": {
     "kind": "done",
-    "done": { "added": "safety-rules.decisions" }
+    "done": { "written": "safety-rules.decisions" }
   },
   "settings.write": {
     "kind": "done",
