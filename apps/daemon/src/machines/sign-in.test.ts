@@ -82,14 +82,17 @@ describe("a machine's sign-in", () => {
     expect([fake.processes.ran().length, reported]).toEqual([1, []])
   })
 
-  test("a machine this one has no link to, or one not signed out, offers no sign-in, in words", async () => {
+  test("a machine this one has no link to, one not signed out, or a name that is no machine's, offers no sign-in, in words that never repeat the name sent", async () => {
     const { pipe, machines, near, stop } = await bench()
+    const unknown = await machines.begin("../<b>not one</b>")
+    const unknownOpen = machines.underWay("../<b>not one</b>")
     const unlinked = await machines.begin(other)
     pipe.admit(box)
     near.redial()
     await settle()
     const reached = await machines.begin(box)
     stop()
+    expect([unknown, unknownOpen]).toEqual([{ kind: "refused", why: "That is not a machine Tend knows." }, null])
     expect([unlinked, reached]).toEqual([{ kind: "refused", why: "This machine has no link to other." }, { kind: "refused", why: "box is not signed out, so there is nothing to sign in to." }])
   })
 })

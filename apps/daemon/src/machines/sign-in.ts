@@ -8,11 +8,11 @@ import type { SignIns, Signing } from "../models/sign-in"
 export type SignInOpen = Pick<SignInUnderWay, "started" | "standing">
 
 export type MachineSignIns = {
-  begin(machine: MachineId): Promise<Signing<SignInStarted>>
+  begin(machine: string): Promise<Signing<SignInStarted>>
   complete(key: string, code: string): Promise<Signing<SignInStanding>>
   status(key: string): Signing<SignInStanding>
   cancel(key: string): Promise<Signing<SignInStanding>>
-  underWay(machine: MachineId): SignInOpen | null
+  underWay(machine: string): SignInOpen | null
 }
 
 export type MachineSignInsOptions = {
@@ -41,7 +41,8 @@ export const machineSignIns = (options: MachineSignInsOptions): MachineSignIns =
     return found === undefined ? null : { started: found.started, standing: found.standing }
   }
 
-  const begin = async (machine: MachineId): Promise<Signing<SignInStarted>> => {
+  const begin = async (named: string): Promise<Signing<SignInStarted>> => {
+    const machine = named as MachineId
     const state = options.link(machine)?.state() ?? null
     if (state === null) return { kind: "refused", why: `This machine has no link to ${machine}.` }
     if (state.kind !== "signed-out") return { kind: "refused", why: `${machine} is not signed out, so there is nothing to sign in to.` }
@@ -52,7 +53,7 @@ export const machineSignIns = (options: MachineSignInsOptions): MachineSignIns =
   }
 
   return { begin, complete: options.signing.complete, status: options.signing.status, cancel: options.signing.cancel, underWay: (machine) => {
-    const cure = cureOf(machine)
+    const cure = cureOf(machine as MachineId)
     return cure === null ? null : open(cure)
   } }
 }

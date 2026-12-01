@@ -849,7 +849,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("machines.links", "app", async () => machines.links()),
       procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), { groups: healthGroups })),
       procedure("machines.press", "app", (input) => machines.press(input)),
-      reading("machines.signIn.begin", "app", async (input) => answeredRead(await machineSigning.begin(input.machine as MachineId))),
+      reading("machines.signIn.begin", "app", async (input) => answeredRead(await machineSigning.begin(input.machine))),
       reading("machines.signIn.complete", "app", async (input) => answeredRead(await machineSigning.complete(input.key, input.code))),
       reading("machines.signIn.status", "app", async (input) => answeredRead(machineSigning.status(input.key))),
       reading("machines.signIn.cancel", "app", async (input) => answeredRead(await machineSigning.cancel(input.key))),
