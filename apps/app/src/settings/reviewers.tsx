@@ -54,7 +54,7 @@ function Reviewer({ data, now, call, reviewer, onOpen }: { readonly data: Data; 
         <span className={MARK}>
           {facts.map((fact, at) => (
             <Fragment key={fact}>
-              {at === 0 ? null : " · "}
+              {at === 0 ? null : "\u00a0· "}
               <span data-fact="" className="whitespace-nowrap">
                 {fact}
               </span>
