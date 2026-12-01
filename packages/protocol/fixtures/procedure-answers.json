@@ -1494,14 +1494,16 @@
     "step": 3,
     "status": {
       "kind": "failed",
-      "why": "Claude Code did not accept that code: Invalid code."
+      "why": "Claude Code did not accept that code: Invalid code.",
+      "said": []
     }
   },
   "accounts.signIn.cancel": {
     "step": 2,
     "status": {
       "kind": "failed",
-      "why": "The sign-in was cancelled."
+      "why": "The sign-in was cancelled.",
+      "said": []
     }
   },
   "terminals.open": {
