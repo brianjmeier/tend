@@ -166,6 +166,11 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
     push(STEERED_IN)
   }
 
+  const readNow = (): void => {
+    unread = Math.max(0, unread - 1)
+    push(STEERED_IN)
+  }
+
   const heard = (line: string): void => {
     const answer = answerOf(line)
     if (answer !== null && prompts.delete(answer.id) && runs(answer)) busy = true
@@ -226,6 +231,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
       unread += steering
       const command = sendPrompt(promptOf(worded.command, delivery))
       const answer = (await command.written) ? await command.answered : null
+      if (answer?.success === true && steering === 1 && fieldsOf(answer.data).disposition === "started") readNow()
       if (answer?.success === true) return { kind: "taken" }
       unread -= steering
       if (answer === null) return { kind: "gone" }
