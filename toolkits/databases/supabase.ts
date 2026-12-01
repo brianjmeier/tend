@@ -12,7 +12,9 @@ export type Connect =
 
 export type Activity = { readonly transactions: number; readonly connections: number }
 
-export type Up = { readonly kind: "up"; readonly connect: Connect } | { readonly kind: "port-taken"; readonly why: string } | { readonly kind: "failed"; readonly why: string }
+export type Missing = "program" | "runtime" | "room"
+
+export type Up = { readonly kind: "up"; readonly connect: Connect } | { readonly kind: "port-taken"; readonly why: string } | { readonly kind: "failed"; readonly why: string } | { readonly kind: "missing"; readonly missing: Missing }
 
 export type Inspected = { readonly kind: "inspected"; readonly digest: string } | { readonly kind: "refused"; readonly why: string }
 
@@ -41,6 +43,10 @@ const PROJECT_LINE = /^\s*project_id\s*=/
 const MIGRATION_FILE = /^(\d+)_.*\.sql$/
 
 const PORT_TAKEN = ["address already in use", "port is already allocated"]
+
+const RUNTIME_GONE = ["Cannot connect to the Docker daemon", "error during connect"]
+
+const NO_ROOM = "no space left on device"
 
 const SERVER_TROUBLE: readonly RegExp[] = [/\bPANIC:/, /\bFATAL:/, /\bERROR:/]
 
@@ -180,6 +186,13 @@ const isDatabaseTrouble = (line: string): boolean => !CLIENT_LINE.test(line) && 
 export const databaseLinesOf = (logs: string): string => clip(linesOf(logs).filter(isDatabaseTrouble).slice(-3).join("\n"), DATABASE_SAID_AT_MOST)
 
 export const isPortTaken = (said: string): boolean => PORT_TAKEN.some((words) => said.includes(words))
+
+export const missingOf = (output: Output): Missing | null => {
+  if (output.exit.kind === "not-started") return "program"
+  const said = saidBy(output)
+  if (said.includes(NO_ROOM)) return "room"
+  return RUNTIME_GONE.some((words) => said.includes(words)) ? "runtime" : null
+}
 
 const named = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value : null)
 
@@ -385,6 +398,8 @@ const start = async (driver: Driver, workdir: string, project: string, needs: Ne
   try {
     const output = await supabase(driver, workdir, ["start", ...(excluded.length === 0 ? [] : ["-x", excluded.join(",")])], START_LIMIT_MS)
     if (succeeded(output)) return null
+    const missing = missingOf(output)
+    if (missing !== null) return { kind: "missing", missing }
     const said = saidBy(output)
     const database = databaseLinesOf(await graced(driver, logs))
     if (isPortTaken(said)) return { kind: "port-taken", why: causeOf(said) }

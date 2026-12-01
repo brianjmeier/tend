@@ -53,7 +53,10 @@ const migrationsIn = async (world: World, worktree: string): Promise<number> => 
   return (await world.files.list(folder)).filter((path) => /\/\d+_[^/]*\.sql$/.test(path)).length
 }
 
-const upWords = (up: Up): string => (up.kind === "up" ? JSON.stringify(up.connect) : `${up.kind}: ${up.why}`)
+const upWords = (up: Up): string => {
+  if (up.kind === "up") return JSON.stringify(up.connect)
+  return up.kind === "missing" ? `missing: the ${up.missing}` : `${up.kind}: ${up.why}`
+}
 
 const step = async <T>(name: string, work: () => Promise<T>): Promise<T> => {
   console.log(`${name}:`)

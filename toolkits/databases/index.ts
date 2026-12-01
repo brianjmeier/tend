@@ -1,7 +1,7 @@
-import { defineToolkit, done, doneAll, getTendy, refusal, refused, refusesNothing, text, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
+import { defineToolkit, done, doneAll, getTendy, placeWordsOf, refusal, refused, refusesNothing, text, thrownWords as wordsOf, treeBelow, whole, words, type Answer, type Ending, type Decoder, type Json, type Outcome, type Refuses, type RosterEntry, type RowTone, type Tend, type TendyId } from "tend"
 
 import { linesFor, NO_RECIPE, recipeDecoder, recipeRefuses, seedMissingWords, seedNeedsRefusal, withBlock, withoutBlock, type Recipe } from "./checkout"
-import { asJson, asked, failedLetter, freeBlock, heldOf, heldWords, leasesOf, needsWords, readyLetter, runningBesides, sameBuild, type Built, type EnvWrite, type Held, type Lease, type Leases } from "./lease"
+import { asJson, asked, failedLetter, freeBlock, heldOf, heldWords, leasesOf, missingWords, needsWords, readyLetter, runningBesides, sameBuild, type Built, type EnvWrite, type Held, type Lease, type Leases, type Mend } from "./lease"
 import { activity, BLOCKS, bringUp, inspect, LINKED, NEEDS, prepare, projectOf, reblock, remove, seed, stopKeeping, takeDown, throughLink, type Connect, type Driver, type Needs, type Up } from "./supabase"
 
 const LEASES = "leases"
@@ -9,7 +9,6 @@ const LEASES = "leases"
 const DATABASES = "Databases"
 
 const CLI = "databases.cli"
-const FOLDER = "databases.folder"
 const MOST = "databases.maxRunning"
 const IDLE = "databases.idleLimit"
 const CHECKOUT = "databases.checkout"
@@ -23,8 +22,6 @@ export const IDLE_LOOK_MS = MINUTE
 const SETTLED: Outcome = { kind: "settled" }
 
 const NOT_A_TENDY = "a database is built for a Tendy, from the worktree it works in: the person and a toolkit's own hand hold none"
-
-const NO_FOLDER = `no folder is chosen for the databases on this machine: set ${FOLDER} in settings to an absolute path, and each Tendy's database is kept in a folder of its own inside it`
 
 const CLOSED = "the call ended before the lease was kept"
 
@@ -124,9 +121,7 @@ const lease = async (tend: Tend, needs: Needs): Promise<Answer> => {
   const entry = getTendy(tend.roster(), tendy)
   const worktree = entry?.worktree ?? null
   if (worktree === null) return refused("invalid", `${entry?.name ?? tendy} works in no worktree on this machine, and a database is built from the supabase folder of the worktree a Tendy works in`)
-  const folder = read(tend, FOLDER, text)
-  if (folder.kind === "refused") return folder.answer
-  if (folder.value.trim() === "") return refused("invalid", NO_FOLDER)
+  if (tend.folder.kind === "refused") return refused("denied", tend.folder.why)
   const recipe = read(tend, CHECKOUT, recipeDecoder)
   if (recipe.kind === "refused") return recipe.answer
   const short = seedNeedsRefusal(recipe.value, needs)
@@ -135,7 +130,7 @@ const lease = async (tend: Tend, needs: Needs): Promise<Answer> => {
   if (seeding && !(await isThere(tend, `${worktree}/${recipe.value.seedRequires}`))) return refused("invalid", seedMissingWords(recipe.value, worktree))
   const inspected = await inspect(tend.world, worktree)
   if (inspected.kind === "refused") return refused("invalid", inspected.why)
-  const ask = { tendy, needs, wanted: inspected.digest, workdir: `${folder.value.trim()}/${tendy}`, at: tend.world.clock.now() }
+  const ask = { tendy, needs, wanted: inspected.digest, workdir: `${tend.folder.path}/${tendy}`, at: tend.world.clock.now() }
   const changed = await change(tend, (leases) => {
     const next = asked(leases[tendy] ?? null, ask)
     return [withLease(leases, tendy, next), next]
@@ -248,7 +243,7 @@ const startedUp = async (tend: Tend, driver: Driver, claimed: Claimed): Promise<
 
 type Settled =
   | { readonly kind: "ready"; readonly letter: string }
-  | { readonly kind: "failed"; readonly why: string; readonly cleared: string | null }
+  | { readonly kind: "failed"; readonly why: string; readonly cleared: string | null; readonly mend: Mend }
   | { readonly kind: "changed" }
   | { readonly kind: "leaving" }
   | { readonly kind: "gone"; readonly cleared: string | null }
@@ -257,7 +252,18 @@ type CheckedOut = { readonly up: Up; readonly env: EnvWrite; readonly built: Bui
 
 const writtenPath = (env: EnvWrite): string | null => (env.kind === "written" ? env.path : null)
 
-const settle = (tendy: string, checked: CheckedOut, now: number, downWhy: string | null) => (leases: Leases): readonly [Leases, Settled] => {
+type Place = { readonly cli: string; readonly machine: string }
+
+type Failure = { readonly why: string; readonly mend: Mend }
+
+const YOURS: Mend = { kind: "yours" }
+
+const failureOf = (up: Exclude<Up, { readonly kind: "up" }>, place: Place): Failure =>
+  up.kind === "missing" ? { why: missingWords(up.missing, place.cli, place.machine), mend: { kind: "the person's", machine: place.machine } } : { why: up.why, mend: YOURS }
+
+const nothingStarted = (up: Up): boolean => up.kind === "missing" && up.missing !== "room"
+
+const settle = (tendy: string, checked: CheckedOut, now: number, downWhy: string | null, place: Place) => (leases: Leases): readonly [Leases, Settled] => {
   const { up, built } = checked
   const held = leases[tendy] ?? null
   const left = downWhy === null ? null : built
@@ -265,8 +271,9 @@ const settle = (tendy: string, checked: CheckedOut, now: number, downWhy: string
   if (held.state.kind === "leaving") return [withLease(leases, tendy, { ...held, built: up.kind === "up" ? built : left }), { kind: "leaving" }]
   if (held.state.kind !== "asked" || !sameBuild(built, held)) return [withLease(leases, tendy, { ...held, built: left, state: { kind: "asked", building: false } }), { kind: "changed" }]
   if (up.kind === "up") return [withLease(leases, tendy, { ...held, built, usedAt: now, state: { kind: "ready", connect: up.connect, counted: null } }), { kind: "ready", letter: readyLetter(up.connect, checked.env, built.seeded) }]
-  const why = downWhy === null ? up.why : `${up.why}; and what was started could not be taken down: ${downWhy}`
-  return [withLease(leases, tendy, { ...held, built: left, block: null, envFile: null, state: { kind: "failed", why } }), { kind: "failed", why, cleared: held.envFile }]
+  const failure = failureOf(up, place)
+  const why = downWhy === null ? failure.why : `${failure.why}; and what was started could not be taken down: ${downWhy}`
+  return [withLease(leases, tendy, { ...held, built: left, block: null, envFile: null, state: { kind: "failed", why } }), { kind: "failed", why, cleared: held.envFile, mend: failure.mend }]
 }
 
 const tookDown = async (driver: Driver, held: Lease): Promise<string | null> => {
@@ -321,7 +328,7 @@ const checkedOut = async (tend: Tend, driver: Driver, claimed: Claimed, recipe: 
   return { up, env, built: { ...built, seeded: recipe.seed } }
 }
 
-const failedTold = async (tend: Tend, why: string, path: string | null): Promise<Outcome> => tell(tend, failedLetter(why, await blockCleared(tend, path)))
+const failedTold = async (tend: Tend, why: string, path: string | null, mend: Mend): Promise<Outcome> => tell(tend, failedLetter(why, await blockCleared(tend, path), mend))
 
 const build = async (tend: Tend, own: Lease): Promise<Outcome> => {
   const driver = driverOf(tend)
@@ -334,15 +341,15 @@ const build = async (tend: Tend, own: Lease): Promise<Outcome> => {
   const wanted = up.kind === "up" && (await stillWanted(tend, claimed.value))
   const checked: CheckedOut = wanted && up.kind === "up" ? await checkedOut(tend, driver, claimed.value, recipe, up.connect) : { up, env: NO_ENV, built: claimed.value.built }
   const stays = checked.up.kind === "up" && (await stillWanted(tend, claimed.value))
-  const downWhy = stays ? null : await tookDown(driver, claimed.value.lease)
-  const after = await change(tend, settle(own.tendy, checked, tend.world.clock.now(), downWhy))
+  const downWhy = stays || nothingStarted(checked.up) ? null : await tookDown(driver, claimed.value.lease)
+  const after = await change(tend, settle(own.tendy, checked, tend.world.clock.now(), downWhy, { cli: driver.cli, machine: placeWordsOf(tend.machine) }))
   if (after.kind !== "written") return SETTLED
   if (after.value.kind === "gone") {
     await tend.world.files.remove(own.workdir)
     await blockCleared(tend, after.value.cleared)
   }
   if (after.value.kind === "ready") return tell(tend, after.value.letter)
-  if (after.value.kind === "failed") return failedTold(tend, after.value.why, after.value.cleared)
+  if (after.value.kind === "failed") return failedTold(tend, after.value.why, after.value.cleared, after.value.mend)
   return SETTLED
 }
 
@@ -483,7 +490,6 @@ export default defineToolkit({
   name: DATABASES,
   settings: [
     { id: CLI, label: "The Supabase program that builds each database", default: "supabase", control: { kind: "text", trims: true }, refuses: cliRefuses },
-    { id: FOLDER, label: "The folder on this machine where each Tendy's database keeps its own folder", default: "", control: { kind: "folder" }, refuses: refusesNothing },
     { id: MOST, label: "The most databases running or being built at once on this machine", default: 8, control: { kind: "count", least: 1, most: BLOCKS }, refuses: refusesNothing },
     { id: IDLE, label: "Stop a database, keeping its data, once it and its Tendy sit unused this long", default: 7_200_000, control: { kind: "duration", least: MINUTE }, refuses: refusesNothing },
     { id: CHECKOUT, label: "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs", default: NO_RECIPE, control: { kind: "json" }, refuses: recipeRefuses },

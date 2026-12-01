@@ -965,6 +965,7 @@ describe("what a machine lacks", () => {
     const { g, tend, tendy } = await withBuilder(PROJECT)
     g.choose("databases.cli", "supabase-elsewhere")
     await failedWith(g, tend, tendy)
+    await look(g, IDLE_LOOK_MS)
     const row = rowsOn(g, g.home)!.find((one) => rowId(one) === tendy) as { readonly word: string; readonly tone: string }
     expect([row.word, row.tone]).toEqual(["the Supabase program supabase-elsewhere is not installed on mac, so no database can be built there", "warn"])
   })

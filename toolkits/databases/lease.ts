@@ -1,6 +1,6 @@
 import { decodedOr, dict, flag, isRecord, list, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
 
-import { BLOCKS, NEEDS, type Connect, type Needs } from "./supabase"
+import { BLOCKS, NEEDS, type Connect, type Missing, type Needs } from "./supabase"
 
 export type Built = { readonly digest: string; readonly needs: Needs; readonly seeded: readonly string[] | null }
 
@@ -165,5 +165,18 @@ const seededWords = (seeded: readonly string[] | null): readonly string[] => (se
 export const readyLetter = (connect: Connect, env: EnvWrite, seeded: readonly string[] | null): string =>
   [`Your ${connect.needs} database is ready.\n${connectWords(connect)}`, [...envWords(env), ...seededWords(seeded)].join("\n"), "databases.held answers it again whenever you need it."].filter((part) => part !== "").join("\n\n")
 
-export const failedLetter = (why: string, cleared: string | null): string =>
-  [`Your database could not be built: ${why}`, cleared === null ? "" : cleared, "Fix what it says, then ask again with databases.lease."].filter((part) => part !== "").join("\n\n")
+export type Mend = { readonly kind: "yours" } | { readonly kind: "the person's"; readonly machine: string }
+
+export const missingWords = (missing: Missing, cli: string, machine: string): string => {
+  if (missing === "program") return `the Supabase program ${cli} is not installed on ${machine}, so no database can be built there`
+  if (missing === "runtime") return `no container runtime answers on ${machine}: Docker, or the runtime Supabase builds with, is not installed or not running there, so no database can be built`
+  return `${machine} has no room left on its disk, so no database can be built there`
+}
+
+const mendWords = (mend: Mend): string =>
+  mend.kind === "yours"
+    ? "Fix what it says, then ask again with databases.lease."
+    : `Ask the person with messages.ask to mend this on ${mend.machine}, then ask again with databases.lease. Never start, stop or reconfigure a database stack yourself, and never use the repository's shared one.`
+
+export const failedLetter = (why: string, cleared: string | null, mend: Mend): string =>
+  [`Your database could not be built: ${why}`, cleared === null ? "" : cleared, mendWords(mend)].filter((part) => part !== "").join("\n\n")
