@@ -574,17 +574,31 @@ describe("the stream", () => {
 })
 
 describe("signed out", () => {
-  test("a machine that answers signed out reads signed-out with the reason and the sign-in that ends it, and is not redialed until someone says to try again", async () => {
-    const { clock, fake, near, pipe } = await bench((at) => at.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN }))
+  test("a machine that answers signed out reads signed-out with the reason and the sign-in that ends it, and a press tries again at once", async () => {
+    const { fake, near } = await bench((at) => at.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN }))
     const state = near.state()
     expect(state).toMatchObject({ kind: "signed-out", cure: CLOUD_SIGN_IN })
     if (state.kind === "signed-out") expect(state.why).toContain("sign in to devbox again")
-    await pass(clock, 60 * 60_000)
-    expect(pipe.opens("control")).toBe(1)
     fake.admit(devbox)
     near.redial()
     await settle()
     expect(near.state().kind).toBe("connected")
+  })
+
+  test("a signed-out link tries again on its own every 30 s, reading signed out to those who watch it between tries, and connects with no press once a try gets through", async () => {
+    const { clock, fake, near, pipe } = await bench((at) => at.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN }))
+    const seen: string[] = []
+    const watching = new AbortController()
+    near.watch((state) => void seen.push(state.kind), watching.signal)
+    await pass(clock, 30_000 - 1)
+    const before = pipe.opens("control")
+    await pass(clock, 1)
+    const refusedAgain = [pipe.opens("control"), near.state().kind]
+    fake.admit(devbox)
+    await pass(clock, 30_000)
+    watching.abort()
+    expect([before, refusedAgain, near.state().kind]).toEqual([1, [2, "signed-out"], "connected"])
+    expect(seen.slice(0, -1).every((kind) => kind === "signed-out")).toBe(true)
   })
 })
 
