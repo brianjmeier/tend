@@ -1560,6 +1560,25 @@ describe("a message steered into a live run", () => {
     expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["put jam on the shelf", "and the pears"])
     expect(conversation.state()).toEqual({ kind: "working", verb: "working" })
   })
+
+  test("a program that dies before reading it never has it said: it goes first in line, kept on disk, waiting for the program to start again, and runs first when it does", async () => {
+    const { b, fed, seen, stop } = await steeredInto()
+    fed.feed({ kind: "exited", code: 1 })
+    await settle()
+    await settle()
+    const persons = (await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)
+    const kept = await readHeld(b.w.world.files, `${UNDER}/${BUILDER}/held.json`)
+    const later = fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world)
+    later.play([{ kind: "say", text: "pears are on" }])
+    const reopened = b.again().open(BUILDER, (await launched(later)).running, STEERS, FOUR_IMAGES)
+    await settle()
+    await reopened.deliver(say("and the figs", "say-figs"))
+    await settle()
+    stop.abort()
+    expect([persons, kept.kind === "read" ? kept.held.words.map((one) => one.words) : kept, queuesIn(seen).at(-1)?.map((one) => [String(one.id), one.waits])]).toEqual([["put jam on the shelf"], ["and the pears"], [["say-pears", { kind: "held", waitsFor: `${BUILDER} ended` }]]])
+    expect(modes(later)[0]).toEqual(["prompt", "and the pears"])
+  })
+
 })
 
 const fedRunning = (): { readonly running: Running; feed(event: ProgramEvent): void } => {
