@@ -77,7 +77,7 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
 
 describe("a Gardener's one-off, such as the order of its projects and a table of where they touch", () => {
   const planted = () => gardenDescribedBy({ toolkits: [gardenToolkit, messagesToolkit, board, databases], roles: [gardener, builder] }, KIT_DESCRIBER)
-  const ORDER = { name: "plan", title: "Order of the projects", markdown: "1. Mossfield\n2. Bramblegate\n\n| Project | Touches |\n| --- | --- |\n| Mossfield | Bramblegate |" }
+  const ORDER = { name: "plan", title: "Order of the projects", markdown: "1. Mossfield\n2. Bramblegate\n\n| Project | Touches |\n| --- | --- |\n| Mossfield | Bramblegate |", parts: "" }
 
   test("is shown on a lead's board with board.note, as a card after the Tendies working there, and raises no change for the person to keep or drop", async () => {
     const g = planted()

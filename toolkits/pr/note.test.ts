@@ -16,13 +16,13 @@ const tendyOf = (hand: Hand): TendyId => {
 
 const GRAPH = 'Graph("Who reads the list", [["rule", "Read rule", "Only hosts read it", "", ""], ["page", "Event page", "", "", ""]], [["rule", "page", "used by"]])'
 
-test("a Fixer's note stands on its pull-request board: the description its board shows reaches the card from its root, and the kit draws it with no problems", async () => {
+test("a Fixer's note stands on its pull-request board, in its talk before its canvas, and the kit draws it with no problems", async () => {
   const fixer = defineRole({ id: "fixer", tools: ["board.note", "board.unnote"], listens: [], skills: [], settings: [], secrets: [], board: "pr.pull-request", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
   const g = gardenDescribedBy({ toolkits: [github, pr, board, databases], roles: [fixer] }, KIT_DESCRIBER)
   const worn = g.wear("fixer")
   const noted = await worn.call("board.note", { name: "pr-482-reads", title: "What pull request 482 does", markdown: "", parts: GRAPH })
   const shown = g.described(tendyOf(worn.caller.who))
   const text = shown.kind === "described" ? shown.text : ""
-  const root = text.split("\n").find((line) => line.startsWith("root = ")) ?? ""
-  expect([noted.kind, text.includes(`pr_482Reads = Card([Title("What pull request 482 does"), ${GRAPH}])`), root.includes("pr_482Reads"), problemsIn(text)]).toEqual(["done", true, true, []] as never)
+  const talk = text.split("\n").find((line) => line.startsWith("talk = ")) ?? ""
+  expect([noted.kind, text.includes(`pr_482Reads = Card([Title("What pull request 482 does"), ${GRAPH}])`), talk.includes("pr_482Reads, page"), problemsIn(text)]).toEqual(["done", true, true, []] as never)
 })

@@ -3,16 +3,16 @@ import { doneAll, refused } from "./answers"
 
 export type Describing =
   | { readonly kind: "statements"; readonly statements: string }
-  | { readonly kind: "note"; readonly name: string; readonly title: string; readonly markdown: string }
+  | { readonly kind: "note"; readonly name: string; readonly title: string; readonly markdown: string; readonly parts: string }
   | { readonly kind: "unnote"; readonly name: string }
 
 export type Statements = { readonly kind: "statements"; readonly statements: string } | { readonly kind: "refused"; readonly answer: Answer }
 
-const NOTE_NAME = /^[a-z][a-z0-9]*(-[a-z][a-z0-9]*)*$/
+const NOTE_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
 
-const statementOf = (name: string): string => name.replace(/-([a-z])/g, (_, next: string) => next.toUpperCase())
+const statementOf = (name: string): string => name.replace(/-([a-z])/g, (_, next: string) => next.toUpperCase()).replace(/-([0-9])/g, "_$1")
 
-const noteNameOf = (statement: string): string => statement.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
+const noteNameOf = (statement: string): string => statement.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`).replace(/_/g, "-")
 
 const STATEMENT = /^([A-Za-z_][A-Za-z0-9_]*) = ([A-Za-z]+)\(/
 
@@ -71,14 +71,21 @@ const withoutListed = (line: string, name: string): string => {
 
 const refusedWith = (why: string): Statements => ({ kind: "refused", answer: refused("invalid", why) })
 
-const noteStatements = (lines: readonly string[], name: string, title: string, markdown: string): Statements => {
-  if (!NOTE_NAME.test(name)) return refusedWith(`the name ${JSON.stringify(name)} is not a note's name: name a note with small letters and digits, its words joined by - and each begun with a letter, as plan or project-order`)
+export const NOTE_NAMED = "name a note with small letters and digits, its words joined by - and the first begun with a letter, as plan or pr-482-reads"
+
+const cardOf = (title: string, markdown: string, parts: string): string => [`Title(${JSON.stringify(tidiedStanding(title))})`, ...(markdown === "" ? [] : [`Markdown(${JSON.stringify(markdown)})`]), ...(parts.trim() === "" ? [] : [parts.trim()])].join(", ")
+
+const noteStatements = (lines: readonly string[], describer: Describer, note: Extract<Describing, { readonly kind: "note" }>): Statements => {
+  const { name, title, markdown, parts } = note
+  if (!NOTE_NAME.test(name)) return refusedWith(`the name ${JSON.stringify(name)} is not a note's name: ${NOTE_NAMED}`)
+  const wrongParts = describer.noteParts(parts)
+  if (wrongParts.length > 0) return refusedWith(wrongParts.join("; "))
   const statement = statementOf(name)
   const taken = headsIn(lines).find((head) => head.name === statement)
   if (taken !== undefined && taken.part !== "Card") return refusedWith(`the name ${JSON.stringify(name)} already names a part of your board that is not a note: name the note with another word`)
   const holder = holderWith(lines, statement)
   if (holder === null) return refusedWith("your board has no place a note can stand: write it into your garden's description with board.describe")
-  return { kind: "statements", statements: [`${statement} = Card([Title(${JSON.stringify(tidiedStanding(title))}), Markdown(${JSON.stringify(markdown)})])`, holder].join("\n") }
+  return { kind: "statements", statements: [`${statement} = Card([${cardOf(title, markdown, parts)}])`, holder].join("\n") }
 }
 
 const unnoteStatements = (lines: readonly string[], name: string): Statements => {
@@ -90,10 +97,10 @@ const unnoteStatements = (lines: readonly string[], name: string): Statements =>
   return { kind: "statements", statements: [`${statement} = null`, ...holders.map((line) => withoutListed(line, statement))].join("\n") }
 }
 
-const statementsFor = (kept: string, describing: Describing): Statements => {
+const statementsFor = (kept: string, describing: Describing, describer: Describer): Statements => {
   if (describing.kind === "statements") return { kind: "statements", statements: describing.statements }
   const lines = kept.split("\n")
-  return describing.kind === "note" ? noteStatements(lines, describing.name, describing.title, describing.markdown) : unnoteStatements(lines, describing.name)
+  return describing.kind === "note" ? noteStatements(lines, describer, describing) : unnoteStatements(lines, describing.name)
 }
 
 export type Merged =
@@ -112,6 +119,7 @@ export type Describer = {
   readonly merged: (kept: string, statements: string) => Merged
   readonly pressesIn: (text: string) => readonly Pressable[]
   readonly tendiesIn: (text: string) => readonly string[]
+  readonly noteParts: (parts: string) => readonly string[]
   readonly valueChars: number
   readonly kit: number
 }
@@ -148,7 +156,7 @@ export const describedAnswer = (merged: Merged): Answer =>
 export type DescribedBy = { readonly answer: Answer; readonly described: Described | null }
 
 export const describedBy = (describer: Describer, kept: string, describing: Describing, tendies: TendiesKept): DescribedBy => {
-  const statements = statementsFor(kept, describing)
+  const statements = statementsFor(kept, describing, describer)
   if (statements.kind === "refused") return { answer: statements.answer, described: null }
   const merged = tendiesChecked(describer.merged(kept, statements.statements), describer, tendies)
   return { answer: describedAnswer(merged), described: merged.kind === "described" ? describedFrom(merged) : null }

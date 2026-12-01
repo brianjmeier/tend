@@ -47,20 +47,26 @@ const handName = (roster: Roster, hand: Hand): string => {
 
 const oneBody = (): Answer => refused("invalid", "a page is written as html or as markdown: give exactly one of them")
 
-export const DATA_EXAMPLES: readonly string[] = [
-  'status = Table("Where the work stands", ["Work", "Where it stands"], [["Relay", ["lands today", "good"]], ["Phone build", "not started"]], false)',
-  'tickets = Table("Tickets", ["Ticket", "What happens"], [["Kitchen", [["KIT-1", ["lands today", "good"]], ["KIT-2", "Next week"]]], ["Garden", [["GDN-1", ["waits on you", "waits"]]]]], true)',
-  'work = Graph("How the work moves", [["cut", "Cut the branch", "From main", ["merged", "good"], "Alder"], ["tests", "Write the tests", "Waits on the page", ["blocked", "warn"], "Alder"], ["page", "Wire the page", "Needs the branch", "", "Birch"]], [["cut", "tests", ""], ["cut", "page", "branch"], ["tests", "cut", "red again"]])',
-]
+const ROWS_EXAMPLE = 'status = Table("Where the work stands", ["Work", "Where it stands"], [["Relay", ["lands today", "good"]], ["Phone build", "not started"]], false)'
 
-const [ROWS_EXAMPLE, GROUPS_EXAMPLE, GRAPH_EXAMPLE] = DATA_EXAMPLES
+const GROUPS_EXAMPLE = 'tickets = Table("Tickets", ["Ticket", "What happens"], [["Kitchen", [["KIT-1", ["lands today", "good"]], ["KIT-2", "Next week"]]], ["Garden", [["GDN-1", ["waits on you", "waits"]]]]], true)'
 
-const SHOWN_FROM_DATA = [
-  "For a state, a plan or many like things, hand Tend the data and it draws it, in its own colours and at every width: never write html for it. Write each part as a statement, name = Part(...), statements joined by line breaks.",
-  `A Table is rows of short cells under headings, as ${ROWS_EXAMPLE}, or rows in groups that fold behind their name and a count Tend keeps, as ${GROUPS_EXAMPLE}; a cell is words, or a state with its tone, and the last argument is true to open the first group, false to keep every group folded, and false for plain rows. A Table never shows what stacks on or waits on what: that is a Graph.`,
-  `When things lead to, hand to or wait on one another, as pull requests stacked on others, Tendies handing work on, or steps that wait on other steps, draw a Graph, not a Table: boxes joined by arrows, as ${GRAPH_EXAMPLE}. A node is its id, title, one short line or "", its state or "", and its lane or "" (when one node has a lane, all do); an edge is the id it comes from, the id it goes to, and at most three words or "". Give only nodes and edges: Tend places every box and draws every arrow, and an edge may go back round.`,
-  `A state is one to three words, never more, on the cell or node it belongs to, as "waits on you", "merged" or "blocked", given as ["merged", "good"] with a tone of plain, good, warn or waits and drawn as a chip in that tone; a tone never stands alone, so every colour carries its words, and what blocks it is an edge or the line, never more words in the state. waits is only for what waits on the person.`,
-].join(" ")
+const GRAPH_EXAMPLE = 'work = Graph("How the work moves", [["cut", "Cut the branch", "From main", ["merged", "good"], "Alder"], ["tests", "Write the tests", "Waits on the page", ["blocked", "warn"], "Alder"], ["page", "Wire the page", "Needs the branch", "", "Birch"]], [["cut", "tests", ""], ["cut", "page", "branch"], ["tests", "cut", "red again"]])'
+
+export const DATA_EXAMPLES: readonly string[] = [ROWS_EXAMPLE, GROUPS_EXAMPLE, GRAPH_EXAMPLE]
+
+const calledIn = (example: string): string => example.slice(example.indexOf(" = ") + 3)
+
+const dataSentences = (shown: (example: string) => string): string =>
+  [
+    `A Table is rows of short cells under headings, as ${shown(ROWS_EXAMPLE)}, or rows in groups that fold behind their name and a count Tend keeps, as ${shown(GROUPS_EXAMPLE)}; a cell is words, or a state with its tone, and the last argument is true to open the first group, false to keep every group folded, and false for plain rows. A Table never shows what stacks on or waits on what: that is a Graph.`,
+    `When things lead to, hand to or wait on one another, as pull requests stacked on others, Tendies handing work on, or steps that wait on other steps, draw a Graph, not a Table: boxes joined by arrows, as ${shown(GRAPH_EXAMPLE)}. A node is its id, title, one short line or "", its state or "", and its lane or "" (when one node has a lane, all do); an edge is the id it comes from, the id it goes to, and at most three words or "". A Tendy kept here stands as a node written ["tendy", "its id", "lane"]. Give only nodes and edges: Tend places every box and draws every arrow, and an edge may go back round.`,
+    `A state is one to three words, never more, on the cell or node it belongs to, as "waits on you", "merged" or "blocked", given as ["merged", "good"] with a tone of plain, good, warn or waits and drawn as a chip in that tone; a tone never stands alone, so every colour carries its words, and what blocks it is an edge or the line, never more words in the state. waits is only for what waits on the person.`,
+  ].join(" ")
+
+const SHOWN_FROM_DATA = `For a state, a plan or many like things, hand Tend the data and it draws it, in its own colours and at every width: never write html for it. Write each part as a statement, name = Part(...), statements joined by line breaks. ${dataSentences((example) => example)}`
+
+const NOTE_NAME_WORDS = "The name is only a handle and never shown: small letters and digits, its words joined by -, the first begun with a letter, as plan or pr-482-reads; the same name again rewrites that card where it stands."
 
 export const DRAWN_BY_A_TENDY = "board.draw draws on the board of the Tendy that calls it, so only a Tendy calls it; a toolkit's own code draws with tend.draw: nothing was drawn"
 
@@ -160,10 +166,10 @@ export default defineToolkit({
       call: async (tend, input) => tend.describe(input.statements),
     },
     note: {
-      says: "Shows a list, a table or a note for the work at hand on your own board, as a card of a title and markdown (headings, ordered lists, tables and links), beside the Tendies working here or above the gardens growing here or your page, and nothing waits on the person: it is the way to show what organizes the work. The name is yours, in small letters with its words joined by -, as project-order; the same name again rewrites that card where it stands. A change that should last beyond this piece of work, such as a new way to show every review from now on, is a proposal, made with board.add or board.show. Take a note off with board.unnote when the work it was for is done.",
-      input: { name: "string", title: "string", markdown: "string" },
+      says: `Shows a list, a table or a note for the work at hand on your own board, as a card of a title, markdown and parts, beside the Tendies working here or above the gardens growing here or your page, and nothing waits on the person. markdown is headings, ordered lists, tables and links, or "" for none. parts is the data Tend draws for you, or "" for none: Table(...) and Graph(...) calls on one line, separated by commas, never html. ${dataSentences(calledIn)} ${NOTE_NAME_WORDS} A change that should last beyond this piece of work, such as a new way to show every review from now on, is a proposal, made with board.add or board.show. Take a note off with board.unnote when the work it was for is done.`,
+      input: { name: "string", title: "string", markdown: "string", parts: "string" },
       onlyReads: false,
-      call: async (tend, input) => tend.note(input.name, input.title, input.markdown),
+      call: async (tend, input) => tend.note(input.name, input.title, input.markdown, input.parts),
     },
     unnote: {
       says: "Takes a note of yours off your own board, its card and its place, by the name you gave it in board.note: take a note off when the work it was for is done. Nothing waits on the person.",
