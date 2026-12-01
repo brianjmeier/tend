@@ -671,3 +671,37 @@ const describingFake: MakeDescribingBench = async (toolkits, roles) => {
 }
 
 contract.describing(describingFake, board, KIT_VERSION)
+
+describe("board.note", () => {
+  const noting = () => {
+    const g = gardenDescribedBy({ toolkits: [board, databases, refusedListed], roles: [roleOn("noter", ["board.note"], "board.garden")] }, KIT_DESCRIBER)
+    const noter = g.wear("noter")
+    const tendy = tendyOf(noter.caller.who)
+    const text = (): string => {
+      const shown = g.described(tendy)
+      return shown.kind === "described" ? shown.text : ""
+    }
+    return { g, noter, tendy, text }
+  }
+  const PLAN = { name: "plan", title: "Order of the projects", markdown: "1. Mossfield\n2. Bramblegate" }
+
+  test("puts a card of its title and markdown before the garden's page, and the same name again rewrites the card where it stands, with nothing for the person to keep", async () => {
+    const { g, noter, tendy, text } = noting()
+    const first = await noter.call("board.note", PLAN)
+    const again = await noter.call("board.note", { ...PLAN, markdown: "1. Bramblegate" })
+    const now = text()
+    expect([first.kind, again.kind, now.includes('plan = Card([Title("Order of the projects"), Markdown("1. Bramblegate")])'), now.includes("[asks, waiting, plan, page, regions]"), now.split("plan,").length, g.board(tendy).proposals]).toEqual(["done", "done", true, true, 2, []] as never)
+  })
+
+  test("is refused, saying what to pass, for a name that is not one word or that names another part of the board, and the board keeps what it showed", async () => {
+    const { noter, text } = noting()
+    const before = text()
+    const spaced = await noter.call("board.note", { ...PLAN, name: "frost plan" })
+    const taken = await noter.call("board.note", { ...PLAN, name: "page" })
+    expect([kindOf(spaced), kindOf(taken), text()]).toEqual(["invalid", "invalid", before])
+    expect([spaced.kind === "refused" && spaced.refusal.why, taken.kind === "refused" && taken.refusal.why]).toEqual([
+      'the name "frost plan" is not one word: name a note with one word of letters and digits that starts with a small letter, as plan or frostOrder',
+      'the name "page" already names a part of your board that is not a note: name the note with another word',
+    ])
+  })
+})

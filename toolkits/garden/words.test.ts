@@ -65,8 +65,8 @@ describe("the texts a Tendy reads about Tend", () => {
 })
 
 describe("the board, as garden.about says it", () => {
-  test("a list, a table or a note for the work at hand is written with board.describe, and a proposal is only for a change that should last", () => {
+  test("a list, a table or a note for the work at hand is shown with board.note, and a proposal is only for a change that should last", () => {
     const said = WORDS.find((one) => one.word === "board")!.says
-    expect(said).toContain("A list, a table or a note for the work at hand is written into the board with `board.describe`, with no proposal; `board.add` and `board.show` propose regions that should last beyond the work, which the person keeps or drops.")
+    expect(said).toContain("A list, a table or a note for the work at hand is shown on the board with `board.note`, with no proposal; `board.add` and `board.show` propose regions that should last beyond the work, which the person keeps or drops.")
   })
 })

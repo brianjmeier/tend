@@ -21,7 +21,7 @@ const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
 describe("the Gardener, the role a Tendy at the head of a garden wears, Home's among them", () => {
   test("picks no supervisor, starts its board from a lead's (Home's own starts from Home's), and picks only calls that answer today, holding the garden toolkit as every role does", () => {
-    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", ["messages.mail", "messages.ask", "messages.revise", "messages.withdraw", "files.give", "board.page", "board.scripted", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "board.describe", "board.description", "pr.held", "pr.leave", "tendy.standing"], false, [], []] as never)
+    expect(["supervisedBy" in gardener, gardener.board, gardener.tools, "supervises" in gardener, gardener.listens, gardener.helpers]).toEqual([false, "board.lead", ["messages.mail", "messages.ask", "messages.revise", "messages.withdraw", "files.give", "board.page", "board.scripted", "board.threads", "board.reply", "board.resolve", "board.reopen", "board.add", "board.show", "board.move", "board.remove", "board.note", "pr.held", "pr.leave", "tendy.standing"], false, [], []] as never)
   })
 
   test("reads the code of its garden's repository and does not change it: it works in a reading checkout, which Tend tells it of where it is placed and refuses an edit in", () => {
@@ -76,36 +76,34 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
 })
 
 describe("a Gardener's one-off, such as the order of its projects and a table of where they touch", () => {
-  const ORDER = 'order = Card([Title("Order of the projects"), Markdown("1. Mossfield\\n2. Bramblegate\\n3. Lantern Post\\n\\n| Project | Touches | Why |\\n| --- | --- | --- |\\n| Mossfield | Bramblegate | both read the frost tables |")])'
+  const planted = () => gardenDescribedBy({ toolkits: [gardenToolkit, messagesToolkit, board, databases], roles: [gardener, builder] }, KIT_DESCRIBER)
+  const ORDER = { name: "plan", title: "Order of the projects", markdown: "1. Mossfield\n2. Bramblegate\n\n| Project | Touches |\n| --- | --- |\n| Mossfield | Bramblegate |" }
 
-  test("is written on a lead's board with the kit's parts, above the Tendies working there, and raises no change for the person to keep or drop", async () => {
-    const g = gardenDescribedBy({ toolkits: [gardenToolkit, messagesToolkit, board, databases], roles: [gardener, builder] }, KIT_DESCRIBER)
-    const home = g.tendOf(g.home)
-    const started = await home.call("garden.start", { name: "Orchard and shop", role: "gardener", brief: "order the three projects", place: "inside" })
+  test("is shown on a lead's board with board.note, as a card above the Tendies working there, and raises no change for the person to keep or drop", async () => {
+    const g = planted()
+    const started = await g.tendOf(g.home).call("garden.start", { name: "Orchard and shop", role: "gardener", brief: "order the projects", place: "inside" })
     const leadId = (started.kind === "done" ? started.done.started : "") as never
-    const lead = g.tendOf(leadId)
-    const written = await lead.call("board.describe", { statements: [ORDER, 'talk = Conversation("Talk", [asks, waiting, order, regions, work])'].join("\n") })
+    const noted = await g.tendOf(leadId).call("board.note", ORDER)
     const shown = JSON.stringify(g.described(leadId))
-    expect([written.kind, shown.includes("order = Card("), shown.indexOf("order, regions, work") > -1, g.board(leadId).proposals]).toEqual(["done", true, true, []] as never)
+    expect([noted.kind, shown.includes('plan = Card([Title(\\"Order of the projects\\"), Markdown('), shown.includes("[asks, waiting, regions, plan, work]"), g.board(leadId).proposals]).toEqual(["done", true, true, []] as never)
   })
 
-  test("is written on Home's board, which has no page of its own, the same way and with no proposal", async () => {
-    const g = gardenDescribedBy({ toolkits: [gardenToolkit, messagesToolkit, board, databases], roles: [gardener, builder] }, KIT_DESCRIBER)
-    const home = g.tendOf(g.home)
-    const written = await home.call("board.describe", { statements: [ORDER, 'root = Stack("stack", [head, asks, waiting, order, gardens, databases, safety, regions])'].join("\n") })
-    expect([written.kind, JSON.stringify(g.described(g.home)).includes("order = Card("), g.board(g.home).proposals]).toEqual(["done", true, []] as never)
+  test("is shown on Home's board, which has no page of its own, above the gardens growing there, with no proposal", async () => {
+    const g = planted()
+    const noted = await g.tendOf(g.home).call("board.note", ORDER)
+    expect([noted.kind, JSON.stringify(g.described(g.home)).includes("[head, asks, waiting, plan, gardens, databases, safety, regions]"), g.board(g.home).proposals]).toEqual(["done", true, []] as never)
   })
 
-  test("a page Home's Gardener tries on its board, which has no region for one, is refused with words that send it to board.describe before any proposal", async () => {
-    const g = gardenDescribedBy({ toolkits: [gardenToolkit, messagesToolkit, board, databases], roles: [gardener, builder] }, KIT_DESCRIBER)
+  test("a page Home's Gardener tries on its board, which has no region for one, is refused with words that send it to board.note before any proposal", async () => {
+    const g = planted()
     const paged = await g.tendOf(g.home).call("board.page", { region: "canvas", page: "order", markdown: "1. Mossfield" })
     const why = paged.kind === "refused" ? paged.refusal.why : ""
-    expect([why.includes("a list, a table or a note for the work at hand is written with board.describe"), why.indexOf("board.describe") < why.indexOf("board.add"), g.board(g.home).proposals]).toEqual([true, true, []] as never)
+    expect([why.includes("a list, a table or a note for the work at hand is shown with board.note"), why.indexOf("board.note") < why.indexOf("board.add"), g.board(g.home).proposals]).toEqual([true, true, []] as never)
   })
 
-  test("its board tools say a proposal is for a change that should last beyond this piece of work, and name board.describe for a list, a table or a note", () => {
-    const lasting = [board.tools.add, board.tools.show, board.tools.move, board.tools.remove].map((tool) => tool.says.includes("A proposal is for a change that should last beyond this piece of work, such as a new way to show a review; a list, a table or a note for the work at hand is written with board.describe instead."))
-    expect([lasting, board.tools.describe.says.includes("It is the way to show a list, a table or a note for the work at hand")]).toEqual([[true, true, true, true], true])
+  test("its board tools say a proposal is for a change that should last beyond this piece of work, and name board.note for a list, a table or a note", () => {
+    const lasting = [board.tools.add, board.tools.show, board.tools.move, board.tools.remove].map((tool) => tool.says.includes("A proposal is for a change that should last beyond this piece of work, such as a new way to show a review; a list, a table or a note for the work at hand is shown with board.note instead."))
+    expect([lasting, (Object.entries(board.tools).find(([name]) => name === "note")?.[1].says ?? "").startsWith("Shows a list, a table or a note for the work at hand on your own board")]).toEqual([[true, true, true, true], true])
   })
 })
 
