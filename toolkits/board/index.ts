@@ -53,6 +53,25 @@ const GROUPS_EXAMPLE = 'tickets = Table("Tickets", ["Ticket", "What happens"], [
 
 const GRAPH_EXAMPLE = 'work = Graph("How the work moves", [["cut", "Cut the branch", "From main", ["merged", "good"], "Alder"], ["tests", "Write the tests", "Waits on the page", ["blocked", "warn"], "Alder"], ["page", "Wire the page", "Needs the branch", "", "Birch"]], [["cut", "tests", ""], ["cut", "page", "branch"], ["tests", "cut", "red again"]])'
 
+const FIELDS_OF: { readonly [K in (typeof DRAWN_KINDS)[number]]: string } = {
+  stack: "{items}",
+  row: "{items}",
+  card: "{items}",
+  heading: "{text, level}",
+  prose: "{markdown}",
+  list: "{items}",
+  word: "{words, tone}",
+  note: "{by, at, text}",
+  chip: "{state}",
+  progress: "{value, max}",
+  timeLeft: "{startedAt, ms}",
+  opens: "{label, subject}",
+  press: "{label, tool, input, open, glyph}",
+  grid: "{columns, rows}, a grid's column {label, beside} and a grid's row {header, beside, cells, press, menu}",
+}
+
+const VIEW_FIELDS = DRAWN_KINDS.map((kind) => `${kind} ${FIELDS_OF[kind]}`).join(", ")
+
 export const DATA_EXAMPLES: readonly string[] = [ROWS_EXAMPLE, GROUPS_EXAMPLE, GRAPH_EXAMPLE]
 
 const calledIn = (example: string): string => example.slice(example.indexOf(" = ") + 3)
@@ -150,7 +169,7 @@ export default defineToolkit({
       },
     },
     draw: {
-      says: `Draws a view into a region of your own board, written as one JSON view of a kind the board draws (${DRAWN_KINDS.join(", ")}): a stack, row, card or list holds views, and a press calls a tool with the input you fix when the person presses it, and may leave named fields of that input open, as open: ["field"], for the person to fill in; a field is fixed or left open, never both, and a press's label holds at most ${PRESS_LABEL_CHARS} characters. ${RULE}`,
+      says: `Draws a view into a region of your own board, written as one JSON view of a kind the board draws (${DRAWN_KINDS.join(", ")}): its fields by kind are ${VIEW_FIELDS}; a stack, row, card or list holds views in items, and a press calls a tool with the input you fix when the person presses it, and may leave named fields of that input open, as open: ["field"], for the person to fill in; a field is fixed or left open, never both, and a press's label holds at most ${PRESS_LABEL_CHARS} characters. ${RULE}`,
       input: { region: "string", view: "string" },
       onlyReads: false,
       call: async (tend, input) => {
