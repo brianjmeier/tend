@@ -599,7 +599,7 @@ const onThePhone = async (data: Data) => {
   const boxed = shown.scroll.boxOf
   shown.scroll.boxOf = (element) => {
     if (!element.hasAttribute("data-canvas-send")) return boxed(element)
-    const tall = (element.querySelector("[data-asking]") === null ? 0 : 90) + (element.querySelector("[data-send-line]") === null ? 0 : 44)
+    const tall = (element.querySelector("[data-asking]") === null ? 0 : 90) + (element.querySelector("[data-comment-bar]") === null ? 0 : 44)
     return { x: 12, y: 12, width: 356, height: tall }
   }
   shown.scroll.wide = 380
@@ -635,24 +635,24 @@ test("off the phone an open comment dims nothing", async () => {
   expect([boxOf(shown) !== null, shown.view.container.querySelector("[data-scrim]") === null]).toEqual([true, true])
 })
 
-test("on the phone the line asking for a spot is one row at the foot of the open part, off the drawing, and the drawing is brought clear of it", async () => {
+test("on the phone the line asking for a spot is one row at the top of the open part, off the drawing, and what was in view steps down by its height", async () => {
   const shown = await onThePhone(withThreads([]))
   fireEvent.click(shown.card)
   const before = cameraOn(shown).y
   fireEvent.click(within(barOf(shown)).getByRole("button", { name: "Comment on Invoice preview (M)" }), { detail: 1 })
   act(() => shown.scroll.resize())
   const asking = shown.view.container.querySelector<HTMLElement>("[data-asking]")
-  expect([asking?.closest("[data-canvas-send]") !== null, asking?.closest("[data-card-bar]") === null, cameraOn(shown).y - before]).toEqual([true, true, -60])
+  expect([asking?.closest<HTMLElement>("[data-canvas-send]")?.style.top, asking?.closest("[data-card-bar]") === null, cameraOn(shown).y - before]).toEqual(["12px", true, 90])
 })
 
-test("on the phone the bar of comments to send stands at the foot of the open part, and what was in view stays where it was", async () => {
+test("on the phone the bar of comments to send stands at the top of the open part with the asking line, and what was in view steps down by its height", async () => {
   const shown = await onThePhone(withThreads([]))
   fireEvent.click(shown.card)
   fireEvent.keyDown(shown.card, { key: "m" })
   const before = cameraOn(shown).y
   typed(shown.view.container, "Shorter, please.")
   act(() => shown.scroll.resize())
-  expect([shown.view.container.querySelector("[data-canvas-send] [data-comment-bar]") !== null, cameraOn(shown).y - before]).toEqual([true, 0])
+  expect([shown.view.container.querySelector<HTMLElement>("[data-canvas-send]")?.style.top, shown.view.container.querySelector("[data-canvas-send] [data-comment-bar]") !== null, cameraOn(shown).y - before]).toEqual(["12px", true, 44])
 })
 
 const bubbleOn = (shown: Mounted) => shown.view.container.querySelector<HTMLElement>("[data-bubble]")!
