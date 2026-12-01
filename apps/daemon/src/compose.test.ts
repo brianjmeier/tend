@@ -2565,8 +2565,9 @@ describe("the composed daemon and the machines Home links", () => {
     const daemon = await daemonOf(await composedAs(UNTOLD, under, []), under)
     const begun = await rpc(daemon, "machines.signIn.begin", daemon.app, { machine: "devbox" })
     const status = await rpc(daemon, "machines.signIn.status", daemon.app, { machine: "devbox", key: "k-gone" })
+    const underWay = await rpc(daemon, "machines.signIn.underWay", daemon.app, { machine: "devbox" })
     await daemon.stop()
-    expect([readWhy(begun.body), readWhy(status.body)]).toEqual(["This machine has no link to devbox.", "That sign-in has ended: press Start over for a new one."])
+    expect([readWhy(begun.body), readWhy(status.body), underWay.body]).toEqual(["This machine has no link to devbox.", "That sign-in has ended: press Start over for a new one.", null])
   })
 
   test("Home started with neither --ships nor --far refuses a machines.linked naming a machine, keeps an empty one, and reports once at start a setting that already names one", async () => {

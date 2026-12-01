@@ -48,6 +48,9 @@
     "machine": "devbox",
     "key": "k-machine-sign-in"
   },
+  "machines.signIn.underWay": {
+    "machine": "devbox"
+  },
   "machines.programs": {
     "machine": "mac"
   },

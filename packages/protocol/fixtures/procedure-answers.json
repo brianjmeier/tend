@@ -154,6 +154,24 @@
       "said": []
     }
   },
+  "machines.signIn.underWay": {
+    "started": {
+      "key": "k-machine-sign-in",
+      "page": {
+        "kind": "anywhere",
+        "url": "https://sign-in.example.test/authorize?client=sky"
+      },
+      "code": {
+        "kind": "asked"
+      }
+    },
+    "standing": {
+      "step": 0,
+      "status": {
+        "kind": "waiting"
+      }
+    }
+  },
   "machines.programs": [
     {
       "kind": "found",

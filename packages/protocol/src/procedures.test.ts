@@ -318,6 +318,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "machines.signIn.complete": DAEMON,
   "machines.signIn.status": DAEMON,
   "machines.signIn.cancel": DAEMON,
+  "machines.signIn.underWay": DAEMON,
   "machines.programs": machine("mac"),
   "settings.listOn": machine("devbox"),
   "settings.writeOn": machine("devbox"),

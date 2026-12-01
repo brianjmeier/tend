@@ -72,6 +72,10 @@ export const signInStanding = struct<SignInStanding>({ step: whole, status: sign
 
 const signInUnderWay = struct<SignInUnderWay>({ account: signInAccount, started: signInStarted, standing: signInStanding })
 
+export type SignInOpen = Pick<SignInUnderWay, "started" | "standing">
+
+export const signInOpen = struct<SignInOpen>({ started: signInStarted, standing: signInStanding })
+
 const BEFORE_SIGN_IN: Pick<ProgramAccounts, "signsIn" | "underWay"> = { signsIn: "afterUpdate", underWay: [] }
 
 export const programAccounts = filledSince(BEFORE_SIGN_IN, struct<ProgramAccounts>({ program: ProgramName, shown: text, adapter: text, takes: words<AccountsTaken>(["home", "tag", "none"]), signsIn: words<SignsIn>(["here", "none", "afterUpdate"]), underWay: list(signInUnderWay), accounts: list(accountRow) }))

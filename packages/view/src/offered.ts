@@ -54,7 +54,7 @@ export const OFFERS = {
   keepAppearance: ["settings.listHere", "settings.writeHere"],
   openFiles: ["machines.links"],
   reconnectMachines: ["machines.press"],
-  signInMachines: ["machines.signIn.begin", "machines.signIn.complete", "machines.signIn.status", "machines.signIn.cancel"],
+  signInMachines: ["machines.signIn.begin", "machines.signIn.complete", "machines.signIn.status", "machines.signIn.cancel", "machines.signIn.underWay"],
   openTerminals: ["terminals.open", "terminals.read", "terminals.write", "terminals.resize", "terminals.close"],
   setUpHome: ["tendies.startHome", "machines.hosts", "machines.programs", "machines.links", "machines.press", "settings.list", "settings.listHere", "settings.write", "settings.writeHere"],
   readHealth: ["daemon.report", "machines.links"],

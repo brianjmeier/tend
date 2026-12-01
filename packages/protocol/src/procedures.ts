@@ -15,7 +15,7 @@ import { fact, limitShown, type Fact, type LimitShown } from "./facts"
 import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
 import { listedSetting, rolesCarried, rolesStarted, secretGiving, settingChoice, settingHere } from "./settings"
 import { mcpProxyLanding, mcpProxyOn, mcpProxyServerOn, mcpProxyServerRow, mcpProxySignInStarted, mcpProxyToolListed } from "./mcp-proxy"
-import { accountOn, accountSchedule, accountsOn, programAccounts, settingOn, signInCodeOn, signInKeyOn, signInOn, signInStanding, signInStarted } from "./accounts"
+import { accountOn, accountSchedule, accountsOn, programAccounts, settingOn, signInCodeOn, signInKeyOn, signInOn, signInOpen, signInStanding, signInStarted } from "./accounts"
 import { yourFolder, yourFolderOn } from "./your-folder"
 import { pluginAsking, pluginPressing } from "./plugins"
 import { folderListing, foldersAsked, type FoldersAsked } from "./folders"
@@ -330,6 +330,7 @@ export const PROCEDURES = {
   "machines.signIn.complete": procedure(signInCodeOn, signInStanding, daemon, unkept),
   "machines.signIn.status": procedure(signInKeyOn, signInStanding, daemon, unkept),
   "machines.signIn.cancel": procedure(signInKeyOn, signInStanding, daemon, unkept),
+  "machines.signIn.underWay": procedure(accountsOn, nullable(signInOpen), daemon, unkept),
   "machines.programs": procedure(programsOf, list(programFound), itsMachine, unkept),
   "settings.listOn": procedure(accountsOn, list(listedSetting), itsMachine, unkept),
   "settings.writeOn": procedure(settingOn, answer, itsMachine, unkept),
