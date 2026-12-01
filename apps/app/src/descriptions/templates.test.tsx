@@ -76,3 +76,9 @@ test("Home's, a lead's and a worker's template keep the questions the person ans
   }
   expect(seen).toEqual([[false, true], [false, true], [false, true]])
 })
+
+test("Home's Details keeps every question the person answered in the gardens further in, naming who asked", async () => {
+  const { view } = drawnLiveAt(HOME_TEMPLATE, answeredBy(fixture(), WREN), TendyId.spelled("t-juniper"))
+  const sheet = await detailsOpened(view.container)
+  expect([...sheet.querySelectorAll<HTMLElement>("[data-answered-line]")].map((line) => line.textContent?.includes(`${fixture().tendies.find((one) => one.id === WREN)?.name} asked`))).toEqual([true])
+})
