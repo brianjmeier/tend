@@ -506,7 +506,7 @@ describe("a garden's repository, among those the machine holds", () => {
   test("garden.chooseRepository gives a Tendy's own garden one the machine holds, and once chosen it no longer follows the garden above", async () => {
     const g = holding()
     const { tend } = await startedInside(g)
-    const chose = await tend.call("garden.chooseRepository", { garden: "Mossfield", repository: BRAMBLE })
+    const chose = await tend.call("garden.chooseRepository", { garden: "own", repository: BRAMBLE })
     g.clone(LANTERN)
     g.choose("repository", LANTERN)
     expect([chose, read(await tend.call("garden.repositories", {}))]).toEqual([done("chosen", BRAMBLE), { held: [BRAMBLE, LANTERN, ORCHARD], works: BRAMBLE, from: "own" }] as never)
@@ -531,7 +531,7 @@ describe("a garden's repository, among those the machine holds", () => {
     expect([unheld, notTheirs, nobody, empty].map((one) => [kindOf(one), whyOf(one)])).toEqual([
       ["invalid", '"/work/quillworth" is not a repository this machine holds: name one of /work/bramblegate, /work/orchard'],
       ["denied", `${otherName} is neither your own garden nor one you started: choose for your own garden or one started inside it`],
-      ["invalid", 'no garden is called "Quillworth": name your own garden or one you started, as garden.peers lists it'],
+      ["invalid", 'no garden is called "Quillworth": write own for your own garden, or name one you started, as garden.peers lists it'],
       ["invalid", 'this machine holds no repository yet, so "/work/bramblegate" cannot be named: the person chooses one on a garden\'s board'],
     ])
   })

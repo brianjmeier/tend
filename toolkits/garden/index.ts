@@ -131,18 +131,19 @@ export default defineToolkit({
       call: async (tend, input) => onPicked(pick(input.of, ownLive(tend), LIVE), (id) => tend.end(id, input.why)),
     },
     repositories: {
-      says: "Answers the repositories this machine already holds, as held, the one your garden works in, as works, or null, and from: own when it was chosen for your garden, above when it comes from a garden above it, none when there is none. With works null, choose one of held with garden.chooseRepository when the work at hand names it plainly; otherwise, if you were started inside another garden, mail that garden's Tendy and not the person. Mailed that way, choose for your own garden, which serves every garden inside it, and ask the person once only when nothing names one.",
+      says: "Answers the repositories this machine already holds, as held, the one your garden works in, as works, or null, and from: own when it was chosen for your garden, above when it comes from a garden above it, none when there is none. With works null: when the work at hand names one of held plainly, by its path, choose it with garden.chooseRepository and garden own, never guessing from a likeness of names; otherwise, if you were started inside another garden, mail that garden's Tendy that yours has none, and do not ask the person.",
       input: {},
       onlyReads: true,
       call: async (tend) => tend.repositories(),
     },
     chooseRepository: {
-      says: "Chooses the repository a garden works in, one of those garden.repositories lists as held, never a path of your own or a new clone. garden is your own garden's name or that of a garden you started inside it, as garden.peers lists it. From then on that garden works in it and no longer follows the garden above, and every garden inside it with none of its own follows it.",
+      says: "Chooses the repository a garden works in, one of those garden.repositories lists as held that your brief or the person names, never one you pick yourself, a path of your own or a new clone. garden is own for your own garden, or the name of a garden you started inside it, as garden.peers lists it. From then on that garden works in it and no longer follows the garden above, and every garden inside it with none of its own follows it: so choose once, with own, for gardens inside that share one, and name a garden inside only when the work gives it another.",
       input: { garden: "string", repository: "string" },
       onlyReads: false,
       call: async (tend, input) => {
+        if (input.garden === "own") return tend.chooseRepository("own", input.repository)
         const found = findTendy(tend.roster(), input.garden)
-        return found === null ? refused("invalid", `no garden is called ${JSON.stringify(input.garden)}: name your own garden or one you started, as garden.peers lists it`) : tend.chooseRepository(found.id, input.repository)
+        return found === null ? refused("invalid", `no garden is called ${JSON.stringify(input.garden)}: write own for your own garden, or name one you started, as garden.peers lists it`) : tend.chooseRepository(found.id, input.repository)
       },
     },
     rename: {

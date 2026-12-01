@@ -43,6 +43,7 @@ import type { ListenerSource } from "./work"
 import type { Handing } from "./holding"
 import type { Named, Trouble } from "./owing"
 import type { Describing } from "./describe"
+import { REPOSITORY_BY_A_TENDY } from "./repository"
 
 export type Written = { readonly kind: "written" } | { readonly kind: "closed" }
 
@@ -107,7 +108,7 @@ export type Tend = {
   end(tendy: TendyId, why: string): Promise<Answer>
   rename(tendy: TendyId, name: string): Promise<Answer>
   repositories(): Promise<Answer>
-  chooseRepository(garden: TendyId, repository: string): Promise<Answer>
+  chooseRepository(garden: TendyId | "own", repository: string): Promise<Answer>
   proposeDeletion(tendy: TendyId, why: string): Promise<Answer>
   archived(): readonly ArchivedEntry[]
   takeRole(role: string): Promise<Answer>
@@ -392,7 +393,10 @@ export const openTend = (opening: Opening): Opened => {
     end: (tendy, why) => act(() => host.end(tend, tendy, why)),
     rename: (tendy, name) => act(() => host.rename(tend, tendy, name)),
     repositories: () => act(() => host.repositories(tend)),
-    chooseRepository: (garden, repository) => act(() => host.chooseRepository(tend, garden, repository)),
+    chooseRepository: (garden, repository) => {
+      const chosen = garden === "own" ? ownGarden : garden
+      return chosen === null ? Promise.resolve(refused("denied", REPOSITORY_BY_A_TENDY)) : act(() => host.chooseRepository(tend, chosen, repository))
+    },
     proposeDeletion: (tendy, why) => act(() => host.proposeDeletion(tend, tendy, why)),
     archived: () => host.archived(tend),
     takeRole: (role) => spelled(RoleId, role, (id) => host.takeRole(tend, id)),
