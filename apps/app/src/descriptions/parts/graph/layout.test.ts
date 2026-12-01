@@ -226,15 +226,13 @@ describe("the Graph's layout", () => {
     const after = laidOut(plain(["a", "b", "c"], [["a", "b"], ["b", "c"]], "across"))
     expect([at(after, "a").x < at(after, "b").x, at(after, "b").x < at(after, "c").x, through(after)]).toEqual([true, true, []])
   })
-  test("in one column, a graph with no lanes stands one box under another, what comes before above, and its edges run beside the column through no box, with their words clear of every box", () => {
+  test("in one column, a graph with no lanes stands one box under another, what comes before above, and draws no edges, since each is said in words on the box it reaches", () => {
     const given: ToLay = { ...plain(["moss", "thistle", "rowan", "willow", "linden"], [["moss", "thistle"], ["rowan", "thistle"], ["moss", "willow"], ["moss", "linden"]], "down"), edges: [["moss", "thistle"], ["rowan", "thistle"], ["moss", "willow"], ["moss", "linden"]].map(([from, to]) => ({ from: from!, to: to!, label: { width: 60, height: 18 } })) }
     const laid = columned(given)
-    expect(besides(laid)).toEqual([])
-    expect(laid.bands).toEqual([])
+    expect([laid.bands, laid.edges]).toEqual([[], []])
     expect(laid.width).toBeLessThan(2 * BOX.width)
     expect([at(laid, "moss").y < at(laid, "willow").y, at(laid, "moss").y < at(laid, "linden").y, at(laid, "rowan").y < at(laid, "thistle").y]).toEqual([true, true, true])
-    expect(given.edges.filter((edge, index) => !onBorder(laid.edges[index]!.points[0]!, at(laid, edge.from)) || !onBorder(laid.edges[index]!.points.at(-1)!, at(laid, edge.to))).map((edge) => `${edge.from} to ${edge.to}`)).toEqual([])
-    expect([through(laid), parallel(laid), wordsOver(given, laid)]).toEqual([[], [], []])
+    expect(new Set(laid.nodes.map((node) => node.x)).size).toBe(1)
   })
 })
 

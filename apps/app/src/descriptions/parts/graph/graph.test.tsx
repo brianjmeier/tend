@@ -28,6 +28,12 @@ const WORK = [
 
 const nodesOf = (view: ReturnType<typeof drawnFrom>) => [...view.container.querySelectorAll("[data-node]")].map((node) => [node.getAttribute("data-node"), node.querySelector("h4")?.textContent, node.querySelector("[data-state]")?.textContent ?? null, node.querySelector("[data-state]")?.getAttribute("data-tone") ?? null])
 
+const drawnWide = (text: string) => {
+  const scroll = fakeScroll()
+  scroll.placeOf = (element) => (element.hasAttribute("data-graph-room") ? { width: 1200, height: 0 } : null)
+  return render(<Surface text={text} ports={{ ...pressingPorts(() => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }} />)
+}
+
 test("a Graph draws its name and each node as a box with its title, its line and its state as a word in its tone, with no problems", () => {
   const view = drawnFrom(WORK)
   expect(problemsOf(view)).toEqual([])
@@ -41,7 +47,7 @@ test("a Graph draws its name and each node as a box with its title, its line and
 })
 
 test("each edge is a line ending in an arrowhead, its words beside it, the way back of a cycle included", () => {
-  const view = drawnFrom(WORK)
+  const view = drawnWide(WORK)
   const edges = [...view.container.querySelectorAll("[data-edge]")]
   expect(edges.map((edge) => [edge.getAttribute("data-edge"), edge.getAttribute("marker-end")?.startsWith("url(#")])).toEqual([
     ["cut to tests", true],
@@ -52,7 +58,7 @@ test("each edge is a line ending in an arrowhead, its words beside it, the way b
 })
 
 test("a reader that cannot see the lines hears, in each box, what it comes after", () => {
-  const view = drawnFrom(WORK)
+  const view = drawnWide(WORK)
   expect([...view.container.querySelectorAll("[data-node] [data-after]")].map((line) => line.textContent)).toEqual(["After Write the tests, red again", "After Cut the branch", "After Cut the branch, branch"])
 })
 
@@ -131,12 +137,12 @@ test("a Tendy in a Graph that has since ended gives the name the archive keeps f
   expect([gone.querySelector("[data-state]")?.textContent, gone.querySelectorAll("button").length]).toEqual(["ended", 0])
 })
 
-test("the line a screen reader hears for an edge from a Tendy that has since ended names it as its box does", async () => {
+test("the line said for an edge from a Tendy that has since ended names it as its box does", async () => {
   const ended = { ...archivedFixture()[0]!, id: TendyId.spelled("t-gone"), name: "Sorrel" }
   const text = ['root = Stack("stack", [work])', 'work = Graph("Who does what", [["tendy", "t-gone", ""], ["review", "Review", "", "", ""]], [["t-gone", "review", "handed"]])'].join("\n")
   const { view } = drawnLiveCalling(text, fixture(), fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.archived": () => answered([ended]) } }).call)
   const review = view.container.querySelector('[data-node="review"]') as HTMLElement
-  await waitFor(() => expect(review.querySelector("[data-after]")?.textContent).toBe("After Sorrel, handed"))
+  await waitFor(() => expect(review.querySelector("[data-said]")?.textContent).toBe("After Sorrel, handed"))
 })
 
 test("kept data the kit now refuses is never drawn as nothing: the reason is said in words", () => {
@@ -149,6 +155,15 @@ test("a Tendy in a Graph given a line of where it stands says it in words under 
   const { view } = drawnLive(text, fixture())
   const steps = ["t-moss", "t-fern"].map((id) => view.container.querySelector(`[data-node="${id}"] [data-step]`)?.textContent ?? null)
   expect(steps).toEqual(["in review, round 2 of 3", null])
+})
+
+test("in one column a Graph draws no lines: each edge is said on its own line above the node it reaches, in the words given for that end and the other node's name", () => {
+  const text = ['root = Stack("stack", [work])', 'work = Graph("Who builds what", [["tendy", "t-moss", ""], ["tendy", "t-fern", "", "building"], ["check", "Check", "", "", ""]], [["t-moss", "t-fern", "started", "started by"], ["t-fern", "check", "hands to"]])'].join("\n")
+  const { view } = drawnLive(text, fixture())
+  const saidOn = (id: string) => [...view.container.querySelectorAll(`[data-node="${id}"] [data-said]`)].map((line) => line.textContent)
+  expect(view.container.querySelector("[data-graph-room]")?.getAttribute("data-direction")).toBe("column")
+  expect([view.container.querySelectorAll("[data-edge]").length, view.queryByText("started"), view.queryByText("hands to"), view.container.querySelectorAll("[data-after]").length]).toEqual([0, null, null, 0])
+  expect([saidOn("t-moss"), saidOn("t-fern"), saidOn("check")]).toEqual([[], ["started by Moss"], ["After Fern, hands to"]])
 })
 
 const REED = TendyId.spelled("t-reed")
