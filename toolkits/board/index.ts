@@ -47,6 +47,8 @@ const handName = (roster: Roster, hand: Hand): string => {
 
 const oneBody = (): Answer => refused("invalid", "a page is written as html or as markdown: give exactly one of them")
 
+export const DATA_EXAMPLES: readonly string[] = []
+
 export const DRAWN_BY_A_TENDY = "board.draw draws on the board of the Tendy that calls it, so only a Tendy calls it; a toolkit's own code draws with tend.draw: nothing was drawn"
 
 const LASTING = "A proposal is for a change that should last beyond this piece of work, such as a new way to show a review; a list, a table or a note for the work at hand is shown with board.note instead."

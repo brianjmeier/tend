@@ -82,6 +82,18 @@ describe("Tend's guidance", () => {
     expect(tendGuidance({ ...FERN, tools: [] }).items).not.toContain(FILES_GIVE)
   })
 
+  test("a role that holds a board tool is told once what a board is for, after its first words and before files.give", () => {
+    const BOARD = "Your board is what the person looks at instead of reading you. Show a state, a plan or a choice there as a table, as lanes, or as one short line for each thing, and say each thing once: on the board or in this chat, never both. Long reference is a file you hand over, or sits behind a fold. An html page is the last resort, for what no part of Tend's kit shows."
+    expect([tendGuidance({ ...FERN, tools: ["board.page", "files.give"] }).items, tendGuidance({ ...FERN, tools: ["board.threads"] }).items]).toEqual([
+      [SAME, BOARD, FILES_GIVE],
+      [SAME, BOARD],
+    ])
+  })
+
+  test("a role that holds no board tool is not told what a board is for", () => {
+    expect(tendGuidance(FERN).items).toEqual([SAME, FILES_GIVE])
+  })
+
   test("it names no tool or place of one program's setup", () => {
     const rendered = renderGuidance(tendGuidance({ ...FERN, opening: { kind: "open" }, skills: [] }), "PLACE").toLowerCase()
     for (const particular of ["codemode", "code-mode", "code mode", "mcp__", "tool_code"]) expect(rendered).not.toContain(particular)

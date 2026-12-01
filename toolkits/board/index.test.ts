@@ -10,7 +10,7 @@ import { partsIn } from "../../packages/kit/src/presses"
 import { MAIN_REGIONS } from "../../packages/protocol/test-support/garden-boards"
 
 import databases from "../databases/index"
-import board, { componentText, databasesOn, DRAWN_BY_A_TENDY, SAFETY_ON } from "./index"
+import board, { componentText, DATA_EXAMPLES, databasesOn, DRAWN_BY_A_TENDY, SAFETY_ON } from "./index"
 
 const MINUTE = 60_000
 
@@ -783,5 +783,17 @@ describe("board.note", () => {
   test("their words: board.unnote is for a note whose work is done, and board.note names it", () => {
     const says = (name: string): string => Object.entries(board.tools).find(([tool]) => tool === name)?.[1].says ?? ""
     expect([says("unnote").includes("when the work it was for is done"), says("note").includes("board.unnote")]).toEqual([true, true])
+  })
+})
+
+describe("the parts a Tendy hands its data to", () => {
+  test("board.describe names a Table, Lanes and a Legend with an example of each, and says never to write html for them", () => {
+    const says = board.tools.describe.says
+    expect([DATA_EXAMPLES.map((example) => says.includes(example)), ["Table(", "Lanes(", "Legend("].map((part) => DATA_EXAMPLES.some((example) => example.includes(part))), says.includes("never write html for it")]).toEqual([[true, true, true], [true, true, true], true])
+  })
+
+  test("each example is drawn by the kit with no problems", () => {
+    const names = DATA_EXAMPLES.map((example) => example.slice(0, example.indexOf(" =")))
+    expect(problemsIn([`root = Stack("stack", [${names.join(", ")}])`, ...DATA_EXAMPLES].join("\n"))).toEqual([])
   })
 })
