@@ -12218,8 +12218,11 @@ const gardenCode = async (): Promise<string> => {
 }
 
 describe("starting a Tendy is one procedure: the form calls it as the person, and a Tendy calls garden.start, the tool derived from it", () => {
-  test("no name these starts give is one Tend gives Home or a Tendy started with none, so a start is never refused for a name its daemon drew", () => {
-    expect(Object.values(NAMED).filter((name) => PLANT_NAMES.includes(name))).toEqual([])
+  test("no name a compose or tracer test gives or renames to is one Tend draws for Home or a Tendy started with none, so no test is refused or misread for a name its daemon drew", async () => {
+    const tracer = resolve(ROOT, "tests/tracer")
+    const files = [import.meta.path, ...(await readdir(tracer)).filter((file) => file.endsWith(".ts")).map((file) => `${tracer}/${file}`)]
+    const given = (await Promise.all(files.map(async (file) => [...(await readFile(file, "utf8")).matchAll(/\bname: "([^"]*)"/g)].map((found) => found[1]!)))).flat()
+    expect([...Object.values(NAMED), ...given].filter((name) => PLANT_NAMES.includes(name))).toEqual([])
   })
 
   test("the form and a Tendy's garden.start take one input, and start the same Tendy but for its name", async () => {
