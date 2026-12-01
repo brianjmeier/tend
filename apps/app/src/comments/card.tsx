@@ -7,8 +7,8 @@ import { useCanvasSeat } from "../descriptions/selection"
 import type { Draft } from "./book"
 import { useCommenting } from "./context"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
-import { Dotted, useCommented } from "./dots"
-import { ResolvedFold, ThreadShown } from "./thread"
+import { Dotted, THREAD_ROOM_PX, useCommented } from "./dots"
+import { onLine, ResolvedFold, ThreadShown } from "./thread"
 
 const sameAbout = (one: CommentAbout, other: CommentAbout): boolean => JSON.stringify(one) === JSON.stringify(other)
 
@@ -54,7 +54,7 @@ export function CardComments({ tendy, about, name, writing, card, onClose }: { r
   }, [held])
   useCommented(unsentKey, name, mine, () => {
     const dot = holder.current?.querySelector<HTMLElement>("[data-comment-dot]")
-    if (dot !== null && dot !== undefined) seat?.bring(dot)
+    if (dot !== null && dot !== undefined) seat?.bringBeside(dot, THREAD_ROOM_PX)
     setBoxed(true)
   })
   if (!comments || about.kind === "page") return null
@@ -88,7 +88,7 @@ export function CardComments({ tendy, about, name, writing, card, onClose }: { r
   return (
     <div data-card-comments="" className="flex min-w-0 flex-col gap-2">
       {shown}
-      <ResolvedFold threads={mine.filter((thread) => thread.resolved !== null)} />
+      <ResolvedFold threads={mine.filter((thread) => thread.resolved !== null)} lineOf={onLine} />
       {holdsSendLine(drafting.book.drafts, tendy, (one) => sameAbout(one, about)) ? <SendLine tendy={tendy} /> : null}
     </div>
   )

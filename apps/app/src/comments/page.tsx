@@ -15,8 +15,8 @@ import type { Draft } from "./book"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
 import { focusKept, useCommenting } from "./context"
 import { MarksContext, pinName, spotKeyOf, type Marks, type SpotOn } from "./spots"
-import { Dotted, useCommented } from "./dots"
-import { ResolvedFold, ThreadShown } from "./thread"
+import { Dotted, THREAD_ROOM_PX, useCommented } from "./dots"
+import { onLine, ResolvedFold, ThreadShown } from "./thread"
 
 const WHOLE_PAGE_ON: On = { kind: "page" }
 
@@ -30,7 +30,7 @@ const DRAWING_CHANGED = "The drawing changed after this comment."
 
 const DOT_IN_HEAD = "relative touch:-m-2.5"
 
-const DOT_ON_BLOCK = "absolute right-0 top-1 touch:-right-2.5 touch:-top-1.5"
+const DOT_ON_BLOCK = "absolute left-full top-1 ml-6 origin-left touch:-top-1.5 touch:ml-3.5"
 
 const AIMING = "Press the spot on the drawing you want to comment on."
 
@@ -258,7 +258,7 @@ export function CommentablePage({
     }
     const spot = CSS.escape(aimed.spot)
     const dot = region.current?.querySelector<HTMLElement>(`[data-comment-dot="${spot}"], [data-spot-pin="${spot}"]`) ?? region.current?.closest<HTMLElement>("[data-card]")
-    if (dot !== null && dot !== undefined) seat.bring(dot)
+    if (dot !== null && dot !== undefined) seat.bringBeside(dot, THREAD_ROOM_PX)
     setBeside(aimed.spot)
   }
   useCommented(`${tendy} ${page}`, name, mine, openThread)
@@ -387,7 +387,7 @@ export function CommentablePage({
   const lead = floats ? null : (
     <>
       {comments && holdsSendLine(drafting.book.drafts, tendy, (one) => one.kind === "page" && one.page === page) ? <SendLine tendy={tendy} /> : null}
-      <ResolvedFold threads={mine.filter((thread) => thread.resolved !== null)} />
+      <ResolvedFold threads={mine.filter((thread) => thread.resolved !== null)} lineOf={onLine} />
     </>
   )
 
@@ -435,7 +435,7 @@ export function CommentablePage({
       {body.kind !== "markdown" ? (
         <MarksContext.Provider value={comments ? marks : null}>{frame}</MarksContext.Provider>
       ) : (
-        <div data-page={page} className="min-h-0 flex-1 overflow-y-auto" onKeyDown={onArrows}>
+        <div data-page={page} className={cx("min-h-0 flex-1", !floats && "overflow-y-auto")} onKeyDown={onArrows}>
           {floats ? null : <Spot spot={WHOLE} spots={{ ...spots, composing: null }} />}
           <div className={MARKDOWN_LOOK}>
             {blocks.map((block, index) => {

@@ -17,6 +17,8 @@ const DOT_SEEN_PX = 24
 
 export const COMMENTS_SEEN_KEY = "tend.comments.seen"
 
+export const THREAD_ROOM_PX = 332
+
 const CLOSE_WORDS = "Close the comments"
 
 export type Commented = { readonly key: string; readonly name: string; readonly threads: readonly Thread[]; readonly open: (thread: ThreadId) => void }
@@ -78,7 +80,7 @@ export const useCommented = (key: string, name: string, threads: readonly Thread
 
 const DOT_PRESS = cx("flex flex-none size-6 cursor-pointer items-center justify-center rounded-full outline-none touch:size-11", "group")
 
-const DOT_SEEN = cx("pointer-events-none flex size-6 items-center justify-center rounded-full bg-accent font-mono text-fact text-accent-foreground shadow-card", "group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus")
+const DOT_SEEN = cx("pointer-events-none flex size-6 items-center justify-center rounded-full bg-accent font-mono text-fact text-accent-foreground shadow-card", "group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus", "group-aria-expanded:outline-2 group-aria-expanded:outline-offset-2 group-aria-expanded:outline-focus")
 
 const PANEL = "flex min-h-0 flex-col overflow-y-auto border border-line bg-paper shadow-card"
 
@@ -175,7 +177,13 @@ export function Dotted({ spot, place, bar, on, count, threads, open, onToggle, o
   return (
     <>
       <Tip text={words}>
-        <button ref={setDot} type="button" data-comment-dot={spot} data-unread={unread ? "" : undefined} aria-expanded={open} aria-label={words} className={cx(DOT_PRESS, place)} style={{ transform: `scale(${grow})` }} onClick={onToggle}>
+        <button ref={setDot} type="button" data-comment-dot={spot} data-unread={unread ? "" : undefined} aria-expanded={open} aria-label={words} className={cx(DOT_PRESS, place)}
+          style={{ transform: `scale(${grow})` }}
+          onClick={() => {
+            if (!open && dot !== null) seat?.bring(dot)
+            onToggle()
+          }}
+        >
           <span className={DOT_SEEN}>{count === 1 ? <Icon name="comment" size={12} /> : count}</span>
           {unread ? <span className="pointer-events-none absolute top-[calc(50%-14px)] right-[calc(50%-14px)] size-2.5 rounded-full bg-waits ring-2 ring-card" /> : null}
         </button>
@@ -191,21 +199,23 @@ export function Dotted({ spot, place, bar, on, count, threads, open, onToggle, o
 
 const listWords = (open: number): string => `Comments on this board: ${open} open`
 
+const lineIn = (entry: Commented, thread: Thread): string => `${entry.name}, ${onLine(thread).replace(/^On /, "on ")}`
+
 function Row({ entry, thread, onOpen }: { readonly entry: Commented; readonly thread: Thread; readonly onOpen: () => void }) {
   const commenting = useCommenting()
   const last = thread.replies.at(-1)
   const who = last === undefined ? "you" : commenting.whoOf(last.from)
   const when = timeOf(commenting, last?.at ?? thread.at)
   const first = thread.body.split("\n")[0] ?? ""
-  const on = `${entry.name}, ${onLine(thread).toLowerCase()}`
+  const on = lineIn(entry, thread)
   return (
     <li>
       <button type="button" aria-label={`Open the comment on ${on}: ${first} (last from ${who}, ${when})`} className={cx("flex w-full cursor-pointer flex-col items-start gap-0.5 rounded-press px-2 py-1.5 text-left hover:bg-hover touch:min-h-11", FOCUS_RING)} onClick={onOpen}>
         <span className="flex w-full min-w-0 items-center gap-1.5 text-meta text-muted">
           <Icon name="comment" size={12} />
-          <span className="min-w-0 truncate">{on}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{on}</span>
         </span>
-        <span className="w-full truncate text-ui text-ink">{first}</span>
+        <span className="w-full text-ui text-ink [overflow-wrap:anywhere]">{first}</span>
         <span className="flex items-center gap-2 text-meta text-muted">
           <span className="font-medium text-ink">{who}</span>
           <span className="font-mono text-fact">{when}</span>
@@ -248,7 +258,7 @@ export function CommentsList({ entries, sheet }: { readonly entries: readonly Co
         ))}
       </ul>
       <div className="px-2">
-        <ResolvedFold threads={all.flatMap((one) => (one.thread.resolved === null ? [] : [one.thread]))} />
+        <ResolvedFold threads={all.flatMap((one) => (one.thread.resolved === null ? [] : [one.thread]))} lineOf={(thread) => lineIn(all.find((one) => one.thread.id === thread.id)!.entry, thread)} />
       </div>
     </div>
   )

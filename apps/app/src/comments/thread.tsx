@@ -145,13 +145,13 @@ export function ThreadShown({ thread, named, changed }: { readonly thread: Threa
   )
 }
 
-export function ResolvedRow({ thread }: { readonly thread: Thread }) {
+export function ResolvedRow({ thread, line }: { readonly thread: Thread; readonly line: string }) {
   const commenting = useCommenting()
   const reopening = useAttempt(thread.id, () => {})
   const resolved = thread.resolved
   return (
     <div data-resolved-thread={thread.id} className="flex flex-col gap-1 border-t border-line py-2 first:border-t-0">
-      <p className="m-0 text-meta text-muted">{onLine(thread)}</p>
+      <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">{line}</p>
       <p className="m-0 whitespace-pre-wrap text-ui text-ink">{thread.body}</p>
       <div className="flex flex-wrap items-center gap-2">
         {resolved === null ? null : (
@@ -170,7 +170,7 @@ export function ResolvedRow({ thread }: { readonly thread: Thread }) {
   )
 }
 
-export function ResolvedFold({ threads }: { readonly threads: readonly Thread[] }) {
+export function ResolvedFold({ threads, lineOf }: { readonly threads: readonly Thread[]; readonly lineOf: (thread: Thread) => string }) {
   const [open, setOpen] = useState(false)
   if (threads.length === 0) return null
   return (
@@ -183,7 +183,7 @@ export function ResolvedFold({ threads }: { readonly threads: readonly Thread[] 
       {open ? (
         <div className="mb-2 rounded-card border border-line bg-paper px-3">
           {threads.map((thread) => (
-            <ResolvedRow key={thread.id} thread={thread} />
+            <ResolvedRow key={thread.id} thread={thread} line={lineOf(thread)} />
           ))}
         </div>
       ) : null}

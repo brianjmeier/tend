@@ -56,6 +56,7 @@ export type CanvasSeat = {
   readonly bring: (card: HTMLElement) => void
   readonly bringAbove: (element: HTMLElement, below: number) => void
   readonly roomFor: (card: HTMLElement, bar: Size) => void
+  readonly bringBeside: (element: HTMLElement, right: number) => void
   readonly makeRoom: (needed: Size) => void
   readonly ask: (drawing: HTMLElement) => () => void
   readonly land: () => void

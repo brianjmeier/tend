@@ -225,8 +225,8 @@ test("the bar stands beside its card inside the open part, and never under the T
   const alone = placed()
   fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
   expect([alone, placed()]).toEqual([
-    ["735px", "0px"],
-    ["233px", "0px"],
+    ["735px", "44px"],
+    ["233px", "44px"],
   ])
 })
 
@@ -353,13 +353,13 @@ test("a press that selects a card the open part can hold brings its whole ring i
   expect([camera.x - RING_OUT_PX >= 0, camera.x + 970 + RING_OUT_PX <= 1000]).toEqual([true, true])
 })
 
-test("a press selects a card cut by the pane's edge where it lies, and opening a comment on it brings it into the open part by the shortest move, with the margin", () => {
+test("a press on a card cut by the pane's edge brings its whole ring into the open part by the shortest move, with the margin, and opening a comment moves it no further", () => {
   const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: -400, y: 100, width: 400, height: 200 } })
   const card = cardNamed(view, "plan")
   fireEvent.click(card)
   const pressed = cameraOf(view)
   fireEvent.keyDown(card, { key: "m" })
-  expect([pressed, cameraOf(view), within(barOf(view)!).getAllByRole("textbox", { name: "Comment" }).length]).toEqual([{ x: 24, y: 24, scale: 1 }, { x: 44 + 400, y: 24, scale: 1 }, 1])
+  expect([pressed, cameraOf(view), within(barOf(view)!).getAllByRole("textbox", { name: "Comment" }).length]).toEqual([{ x: 44 + 400 + RING_OUT_PX, y: 24, scale: 1 }, { x: 44 + 400 + RING_OUT_PX, y: 24, scale: 1 }, 1])
 })
 
 test("a card brought in by Tab that stands flush against the open part's edge lands with the same margin as one an arrow brings in", () => {

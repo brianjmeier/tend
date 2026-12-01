@@ -23,7 +23,7 @@ import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
-import { CanvasSeatContext, useSelection, type CanvasSeat } from "../../selection"
+import { CanvasSeatContext, RING_OUT_PX, useSelection, type CanvasSeat } from "../../selection"
 import { SendLine } from "../../../comments/composer"
 import { useCommenting } from "../../../comments/context"
 import { BoardCommentsContext, CommentsList, COMMENTS_SEEN_KEY, useBoardComments } from "../../../comments/dots"
@@ -517,8 +517,17 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     },
     roomFor: (card, bar) => {
       if (covering || world.current === null) return
-      const lift = liftForBar(ringAround(onScreen(scroll.box(card, world.current), camera), camera.scale), bar, open, measured.cards.map((one) => onScreen(one.box, camera)), BAR_GAP_PX)
-      if (lift > 0) moveTo({ ...camera, y: camera.y + lift })
+      const box = scroll.box(card, world.current)
+      const ring = { x: box.x - RING_OUT_PX, y: box.y - RING_OUT_PX, width: box.width + 2 * RING_OUT_PX, height: box.height + 2 * RING_OUT_PX }
+      const held = ring.width * camera.scale <= open.width && ring.height * camera.scale <= open.height
+      const shown = held ? broughtIn(ring, camera, open) : camera
+      const lift = liftForBar(ringAround(onScreen(box, shown), shown.scale), bar, open, measured.cards.map((one) => onScreen(one.box, shown)), BAR_GAP_PX)
+      if (shown !== camera || lift > 0) moveTo({ ...shown, y: shown.y + lift })
+    },
+    bringBeside: (element, right) => {
+      if (world.current === null) return
+      const box = scroll.box(element, world.current)
+      moveTo(broughtIn({ ...box, width: box.width + right / camera.scale }, camera, open))
     },
     bringAbove: (element, below) => {
       if (world.current !== null) moveTo(broughtIn(scroll.box(element, world.current), camera, { ...open, height: Math.max(0, open.height - below) }))
