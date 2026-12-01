@@ -20,7 +20,7 @@ import { repositoryLineOf } from "../../../../../../packages/view/src/repository
 import { useOffered } from "../../../kit/offered"
 import { RoleChip } from "../../../kit/role-chip"
 import { Reading, tendyIn, whoIn, type Live } from "../../live"
-import { Icon } from "../../../kit/icons"
+import { cx, Icon } from "../../../kit/icons"
 import { Steps } from "../path/path"
 import { OutPress } from "../out/out"
 import { gardenLineOf } from "../../../../../../packages/view/src/fill"
@@ -114,30 +114,17 @@ function Strip({ live, tendy, name, home, opens, answered, beside, children }: S
       {children}
     </>
   )
-  if (narrow)
-    return (
-      <header ref={setStrip} data-garden-strip="" data-narrow="" className="flex min-h-7 min-w-0 flex-col gap-y-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">{where}</div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {beside}
-          <span data-head-cluster="" className="flex max-w-full flex-wrap items-center gap-1">
-            {chip}
-            {more}
-          </span>
-        </div>
-      </header>
-    )
   return (
-    <header ref={setStrip} data-garden-strip="" className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-      {where}
-      <span className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+    <header ref={setStrip} data-garden-strip="" className={cx("flex min-h-7 min-w-0 gap-x-2 gap-y-1", narrow ? "flex-col" : "flex-wrap items-center")}>
+      <div className={cx("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1", !narrow && "contents")}>{where}</div>
+      <div className={cx("flex min-w-0 max-w-full flex-wrap items-center gap-2", !narrow && "ml-auto justify-end")}>
         {beside}
-        <span data-head-cluster="" className="flex max-w-full items-center gap-1">
+        <span data-head-cluster="" className={cx("flex max-w-full items-center gap-1", narrow && "flex-wrap")}>
           {chip}
-          {terminal === null ? null : terminal.press}
+          {narrow || terminal === null ? null : terminal.press}
           {more}
         </span>
-      </span>
+      </div>
     </header>
   )
 }
