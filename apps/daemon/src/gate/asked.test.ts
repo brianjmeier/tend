@@ -239,7 +239,16 @@ describe("a Safety ask says what the Tendy wanted in plain words, with no proced
   test("a command reads as the command and where it runs", () => {
     expect(wordsOf({ kind: "command", line: 'git commit -m "first draft"', cwd: "/work/fern" }, UNTOLD)).toEqual({
       question: 'Safety stopped Fern from running git commit -m "first draft". Let it run?',
-      context: 'Fern made a call, and Safety refused it: Safety keeps this for the person\n\nThe call, as it was made:\ngit commit -m "first draft"\nin /work/fern',
+      context: 'Fern made a call, and Safety refused it: Safety keeps this for the person\n\nThe call, as it was made:\nIn /work/fern:\n  git commit -m "first draft"',
+      holdsUp: "Fern's work that needs this call",
+      wait: WAIT,
+    })
+  })
+
+  test("a command of several lines is named by its first, and none of its lines can pass for the folder it runs in", () => {
+    expect(wordsOf({ kind: "command", line: "rm notes.md\nin /work/elsewhere", cwd: "/work/fern" }, UNTOLD)).toEqual({
+      question: "Safety stopped Fern from running a command starting “rm notes.md”. Let it run?",
+      context: "Fern made a call, and Safety refused it: Safety keeps this for the person\n\nThe call, as it was made:\nIn /work/fern:\n  rm notes.md\n  in /work/elsewhere",
       holdsUp: "Fern's work that needs this call",
       wait: WAIT,
     })
