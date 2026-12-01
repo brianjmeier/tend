@@ -96,7 +96,7 @@ const UNMEASURED_ROOM: Roomed["holder"] = () => {}
 function Room({ holder, children }: { readonly holder: Roomed["holder"]; readonly children: ReactNode }) {
   return (
     <div ref={holder} data-page-room="" className={ROOM} style={{ maxWidth: `${MOST_WIDE}px` }}>
-      {children}
+      <div className="relative w-max">{children}</div>
     </div>
   )
 }
@@ -105,22 +105,29 @@ const FOLD_PRESS = `absolute cursor-pointer rounded-row ${FOCUS_RING}`
 
 type FoldShown = { readonly fold: HTMLDetailsElement; readonly words: string; readonly open: boolean; readonly box: CSSProperties }
 
+const pressable = (summary: Element, box: DOMRect): boolean => {
+  const view = summary.ownerDocument.defaultView
+  if (view === null || box.width <= 0 || box.height <= 0) return false
+  return box.width <= view.innerWidth && box.height <= view.innerHeight && view.getComputedStyle(summary).visibility !== "hidden"
+}
+
 const foldsIn = (root: HTMLElement): readonly FoldShown[] =>
   [...root.querySelectorAll("details")].flatMap((fold) => {
     const summary = fold.querySelector(":scope > summary")
     if (summary === null || (fold.parentElement?.closest("details:not([open])") ?? null) !== null) return []
     const box = summary.getBoundingClientRect()
+    if (!pressable(summary, box)) return []
     return [{ fold, words: (summary.textContent ?? "").trim(), open: fold.open, box: { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` } }]
   })
 
-function FoldPresses({ root, height }: { readonly root: HTMLElement; readonly height: CSSProperties["height"] }) {
+function FoldPresses({ root, box }: { readonly root: HTMLElement; readonly box: CSSProperties }) {
   const [folds, setFolds] = useState<readonly FoldShown[]>(() => foldsIn(root))
   useEffect(() => {
     const seen = (): void => setFolds(foldsIn(root))
     seen()
     root.ownerDocument.addEventListener("toggle", seen, true)
     return () => root.ownerDocument.removeEventListener("toggle", seen, true)
-  }, [root, height])
+  }, [root, box.width, box.height])
   const pressed = (fold: HTMLDetailsElement): void => {
     fold.open = !fold.open
     setFolds(foldsIn(root))
@@ -369,7 +376,7 @@ function WordsFrame({ title, name, html }: { readonly title: string; readonly na
         <Marked>
           <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={-1} className={WORDS_FRAME} style={box} />
         </Marked>
-        {root === null ? null : <FoldPresses root={root} height={box.height} />}
+        {root === null ? null : <FoldPresses root={root} box={box} />}
       </Room>
       <Rest name={name} rest={rest} />
       {selected && loaded !== null && root !== null ? <FrameLinks frame={loaded.frame} root={root} /> : null}

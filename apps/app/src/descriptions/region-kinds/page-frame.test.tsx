@@ -606,20 +606,8 @@ describe("a page's frame", () => {
   })
 
   test("without scripts lays its drawing in a layer as wide as the page inside the holder, so a press past the holder's first 720 px still lands on the drawing", () => {
-    const client = fakeClient({ live: [], reachable: true, script: {}, stream: [] })
-    const { container } = drawnWith(
-      <CommentsGiven call={client.call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
-        <Card tendy={TendyId.spelled("t-otter")} about={{ kind: "part", name: "Wide" }} name="Wide" proposals={[]} as="div" look="" marks={{}}>
-          <PressesIn presses={recordedPresses(client.call).presses}>
-            <StartNotesContext.Provider value={memoryNotes().notes}>
-              <PageFrame title="Wide" name="Wide" body={{ kind: "html", html: "<svg width='1400' height='300'></svg>" }} on={ON} tendyName="Willow" />
-            </StartNotesContext.Provider>
-          </PressesIn>
-        </Card>
-      </CommentsGiven>,
-    ).view
-    const drawing = container.querySelector("iframe")!.closest<HTMLElement>("[data-drawing]")!
-    const layer = drawing.parentElement!
+    const { frame } = measuredFrame(measuring(), { kind: "html", html: "<svg width='1400' height='300'></svg>" })
+    const layer = frame().parentElement!
     expect([layer.className.split(" ").includes("w-max"), layer.parentElement!.hasAttribute("data-page-room")]).toEqual([true, true])
   })
 
