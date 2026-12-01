@@ -159,7 +159,7 @@ test("the rules are a list of rows, each the calls it covers, what then happens 
     ["tier", "Then", "select"],
     ["pattern", "Pattern", "text"],
   ])
-  expect(safetyRulesToolkit.settings.map((setting) => String(setting.id))).toEqual(["safety-rules.rules", "safety-rules.decisions"])
+  expect(safetyRulesToolkit.settings.map((setting) => String(setting.id))).toEqual(["safety-rules.rules", "safety-rules.decisions", "safety-rules.policy"])
 })
 
 test("with nothing chosen the empty rules allow and deny nothing, so a command goes to review; without HOME, or with a value that is not rules, classify refuses rather than judge", async () => {

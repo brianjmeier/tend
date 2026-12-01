@@ -135,6 +135,18 @@ describe("a call left to judgment goes to a reviewer, one for each checked Tendy
     expect(check).toStartWith("check-")
   })
 
+  test("the person's own words on what ordinary work is follow the standing brief when set, and add nothing when empty", async () => {
+    const said = "Allow narrow reading and building in the worktree. Refuse a push the person did not ask for."
+    const { g, planner } = bench()
+    g.choose("safety-rules.policy", said)
+    const { reviewer } = await checking(g, planner, "cup")
+    expect(g.record().starts.find((one) => one.tendy === reviewer)?.brief).toBe(`${STANDING_BRIEF}\n\nWhat the person counts as ordinary work, in their own words, which the rest of this brief still binds:\n\n${said}`)
+    const empty = bench()
+    empty.g.choose("safety-rules.policy", "")
+    const started = await checking(empty.g, empty.planner, "cup")
+    expect(empty.g.record().starts.find((one) => one.tendy === started.reviewer)?.brief).toBe(STANDING_BRIEF)
+  })
+
   test("an allow in time is the ruling, carrying the reason, and the call runs", async () => {
     const { g, planner } = bench()
     const { answer, check, reviewer } = await checking(g, planner, "cup")
