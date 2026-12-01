@@ -80,7 +80,7 @@ import {
   pressesOf,
 } from "../../../protocol/src/index"
 import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../../world/src/fake"
-import { parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
+import { branchRef, parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
@@ -150,6 +150,7 @@ export type Ended = { readonly tendy: TendyId; readonly why: string }
 export type Closed = { readonly ask: AskId; readonly why: string; readonly answeredElsewhere: string | null }
 export type Pushed = { readonly by: Hand; readonly push: Push }
 export type Squashed = { readonly by: Hand; readonly base: Branch; readonly message: string }
+export type Moved = { readonly by: Hand; readonly tendy: TendyId; readonly to: Branch }
 export type Listened = { readonly by: TendyId; readonly listener: ListenerSource }
 export type RanOn = { readonly machine: string; readonly call: CallName; readonly input: Json }
 export type Gave = { readonly by: Hand; readonly path: string; readonly label: string | null }
@@ -169,6 +170,7 @@ export type Recorded = {
   readonly ends: readonly Ended[]
   readonly pushes: readonly Pushed[]
   readonly squashes: readonly Squashed[]
+  readonly moves: readonly Moved[]
   readonly ranOn: readonly RanOn[]
   readonly gives: readonly Gave[]
   readonly notes: readonly Noted[]
@@ -185,6 +187,7 @@ export type Garden = RoleBook & Holding & {
   readonly words: FakeWords
   readonly isolate: FakeIsolate
   wear(role: string): Tend
+  worktree(tendy: TendyId, remote: string): void
   tendOf(tendy: TendyId): Tend
   own(tendy: TendyId, gated: Gated): Promise<GateAnswer>
   press(garden: TendyId): Tend
@@ -285,6 +288,7 @@ const emptyRecord = (): Kept => ({
   ends: [],
   pushes: [],
   squashes: [],
+  moves: [],
   ranOn: [],
   gives: [],
   notes: [],
@@ -806,6 +810,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   }
 
   const toolSources = (): SourceCatalogue => toolkitSources(toolkits.values())
+  const worktrees = new Map<TendyId, { readonly remote: string; readonly branch: Branch }>()
+  const worktreeName = (tendy: TendyId): string => getTendy(roster.roster(), tendy)?.name ?? tendy
   const codeHere: { now: CodeHere } = { now: { sdk: FAKE_SDK, yours: { kind: "unnamed", from: "here" } } }
   const boardOf = (tendy: TendyId): GardenBoard => boards.get(tendy) ?? startedBoard(code, entryOf(tendy).role, startsOf(entryOf(tendy), startsOver(tendy)))
   const book: RoleBook = {
@@ -1030,6 +1036,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     listeners: (tend) => ownSources(tend.caller.who).map((source) => source.listener),
     push: async (tend, push) => {
+      const own = tend.caller.who.kind === "tendy" ? worktrees.get(tend.caller.who.tendy) : undefined
+      if (own !== undefined && push.to !== branchRef(own.branch)) return refused("denied", `this worktree may push only ${branchRef(own.branch)}, the branch it holds, not ${push.to}`)
       kept.pushes.push({ by: tend.caller.who, push })
       return done("pushed", push.to)
     },
@@ -1037,8 +1045,24 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.squashes.push({ by: tend.caller.who, base, message })
       return done("squashed", mint().toString(16).padStart(40, "0"))
     },
-    worktree: async () => ({ kind: "none", why: "not yet" }),
-    moveWorktree: async () => refused("invalid", "not yet"),
+    worktree: async (tend) => {
+      if (tend.caller.who.kind !== "tendy") return { kind: "none", why: `a ${tend.caller.kind} has no worktree of its own` }
+      const own = worktrees.get(tend.caller.who.tendy)
+      return own === undefined ? { kind: "none", why: `${worktreeName(tend.caller.who.tendy)} has no worktree` } : { kind: "worktree", remote: own.remote, branch: own.branch }
+    },
+    moveWorktree: async (tend, tendy, to) => {
+      if (tend.caller.who.kind !== "tendy") return refused("invalid", `a ${tend.caller.kind} has no worktree of its own; only a Tendy moves its worktree, or the worktree of a Tendy one level below it`)
+      const me = tend.caller.who.tendy
+      if (tendy !== me && getTendy(roster.roster(), tendy)?.parent !== me) return refused("denied", `${worktreeName(tendy)} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`)
+      const target = to.kind === "own" ? (tendy as string as Branch) : to.branch
+      const own = worktrees.get(tendy)
+      if (own === undefined) return to.kind === "own" ? done("on", target) : refused("invalid", `${worktreeName(tendy)} has no worktree`)
+      const holder = [...worktrees.entries()].find(([other, one]) => other !== tendy && one.remote === own.remote && one.branch === target)
+      if (holder !== undefined) return refused("denied", `${target} is checked out in ${worktreeName(holder[0])}'s worktree, and a branch is checked out in one worktree at a time`)
+      worktrees.set(tendy, { remote: own.remote, branch: target })
+      kept.moves.push({ by: tend.caller.who, tendy, to: target })
+      return done("on", target)
+    },
     give: async (tend, path, label) => {
       const bytes = await tend.world.files.size(path)
       if (bytes === null) return refused("invalid", `No file at ${path}: check the path, then give it again.`)
@@ -1402,6 +1426,9 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const worn = roleOf(role)
       if (worn.id === GARDENER) throw new Error("exactly one Tendy is the Gardener, and the garden planted it")
       return tendOf(plant(worn.id, HOME, null, null))
+    },
+    worktree: (tendy, remote) => {
+      worktrees.set(tendy, { remote, branch: tendy as string as Branch })
     },
     tendOf,
     own,
