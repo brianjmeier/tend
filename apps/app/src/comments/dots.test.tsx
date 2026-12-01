@@ -57,7 +57,14 @@ const withThreads = (threads: readonly Thread[]): Data => {
   }
 }
 
-const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>) => {
+type Stashed = (key: string) => { readonly read: () => string | null; readonly write: (text: string) => void }
+
+const inMemory = (): Stashed => {
+  const stashed = new Map<string, string>()
+  return (key) => ({ read: () => stashed.get(key) ?? null, write: (text) => void stashed.set(key, text) })
+}
+
+const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>, stashes: Stashed = inMemory()) => {
   const client = fakeClient({ live: [], reachable: true, stream: [], script: { "comments.send": () => answered({ sent: 1 }), "boards.page": answersBodies(fixtureBodies()) } })
   const scroll = fakeScroll()
   scroll.wide = 1000
@@ -68,7 +75,6 @@ const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>) => {
   const recorded = recordedPresses(client.call)
   const ids = seqIds()
   const given: { set: (next: Data) => void } = { set: () => {} }
-  const stashed = new Map<string, string>()
   const facts = windowFactsOn(client.call, first.pages)
   function Drawn() {
     const [shown, setShown] = useState(first)
@@ -77,14 +83,14 @@ const mounted = async (first: Data, boxes: Readonly<Record<string, Box>>) => {
     const window = windowOf({
       ...facts,
       scroll,
-      stashes: (key) => ({ read: () => stashed.get(key) ?? null, write: (text) => void stashed.set(key, text) }),
+      stashes,
       comments: { drafting, threads: shown.threads, waiting: [], whoOf: (hand) => (hand.kind === "person" ? "you" : (shown.tendies.find((one) => hand.kind === "tendy" && one.id === hand.tendy)?.name ?? hand.kind)), naming: namingIn(shown), now: FIXTURE_NOW },
     })
     return <Surface text={TALK} ports={{ ...portsFor({ data: shown, now: FIXTURE_NOW, here: MOSS_GARDEN, inView: GARDEN_IN_VIEW }, recorded.presses, () => {}), window, seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } } }} />
   }
   const view = render(<Drawn />)
   await waitFor(() => expect(view.container.querySelector('[data-card="canvas"] [data-page]')).not.toBeNull())
-  return { view, redrawn: (next: Data) => act(() => given.set(next)) }
+  return { view, scroll, redrawn: (next: Data) => act(() => given.set(next)) }
 }
 
 type View = Awaited<ReturnType<typeof mounted>>["view"]
@@ -114,7 +120,7 @@ test("comments on a page draw nothing in the page's flow: the page's content is 
   expect([pageFlow(shown.view) === before, threadsInCard, dotOf(shown.view, "page") !== null, dotOf(shown.view, "p:nth-of-type(1)") !== null, dotOf(shown.view, "h1:nth-of-type(1)") !== null]).toEqual([true, 0, true, true, true])
 })
 
-test("a dot sits on the thing it marks at 100 % and zoomed out: the whole page's dot in the card's head, a block's dot in that block, and its thread opens floating beside it, outside the card", async () => {
+test("a dot is drawn inside the thing it marks at 100 % and zoomed out: the whole page's dot in the card's head, a block's dot in that block, and its thread opens floating beside it, outside the card", async () => {
   const shown = await mounted(withThreads([WHOLE, ON_WORDS]), { canvas: { x: 0, y: 0, width: 600, height: 400 }, "dot p:nth-of-type(1)": { x: 560, y: 120, width: 24, height: 24 } })
   const placed = () => {
     const dot = dotOf(shown.view, "p:nth-of-type(1)")
@@ -179,3 +185,66 @@ test("the open thread closes with Escape and with its own Close press, and the d
   fireEvent.click(within(shown.view.container.querySelector<HTMLElement>("[data-dot-thread]")!).getByRole("button", { name: "Close the comments" }))
   expect([afterEscape, shown.view.container.querySelector("[data-dot-thread]"), document.activeElement === dotOf(shown.view, "page")]).toEqual([null, null, true])
 })
+
+test("an open thread beside a selected card with no side free at its full height is placed once: its clamped height never moves it, frame after frame", async () => {
+  const shown = await mounted(withThreads([WHOLE, ON_WORDS]), { canvas: { x: 0, y: 0, width: 100, height: 400 }, "dot p:nth-of-type(1)": { x: 60, y: 76, width: 24, height: 24 } })
+  const natural = 560
+  shown.scroll.sizeOf = (element) => {
+    if (element.hasAttribute("data-card-bar")) return { width: 80, height: 32 }
+    if (element.hasAttribute("data-dot-thread")) return { width: 320, height: Math.min(natural, Number.parseFloat(element.parentElement?.style.maxHeight ?? "") || natural) }
+    return element.hasAttribute("data-dot-held") ? { width: 320, height: natural } : null
+  }
+  fireEvent.click(cardOf(shown.view))
+  fireEvent.click(dotOf(shown.view, "p:nth-of-type(1)")!)
+  const placed = () => shown.view.container.querySelector<HTMLElement>("[data-dot-thread]")?.parentElement?.getAttribute("style") ?? null
+  const first = placed()
+  act(() => shown.scroll.resize())
+  const second = placed()
+  act(() => shown.scroll.resize())
+  expect([first !== null, second, placed()]).toEqual([true, first, first])
+})
+
+test("a saved record of replies read that does not decode, or storage that throws, still draws the board and reads as none read", async () => {
+  const broken: Stashed = () => ({ read: () => "{not json", write: () => {} })
+  const throwing: Stashed = () => ({
+    read: () => {
+      throw new Error("storage denied")
+    },
+    write: () => {
+      throw new Error("storage full")
+    },
+  })
+  const marks: (readonly boolean[])[] = []
+  for (const stashes of [broken, throwing]) {
+    const shown = await mounted(withThreads([WHOLE, ON_WORDS]), {}, stashes)
+    const first = dotOf(shown.view, "p:nth-of-type(1)")!.hasAttribute("data-unread")
+    fireEvent.click(dotOf(shown.view, "p:nth-of-type(1)")!)
+    marks.push([first, dotOf(shown.view, "p:nth-of-type(1)")!.hasAttribute("data-unread")])
+    cleanup()
+  }
+  expect(marks).toEqual([
+    [true, false],
+    [true, false],
+  ])
+})
+
+test("a thread does not open by itself: once its spot is resolved away, the spot coming back draws its dot closed", async () => {
+  const shown = await mounted(withThreads([WHOLE, ON_WORDS]), {})
+  fireEvent.click(dotOf(shown.view, "p:nth-of-type(1)")!)
+  const opened = shown.view.container.querySelector("[data-dot-thread]") !== null
+  shown.redrawn(withThreads([WHOLE, { ...ON_WORDS, resolved: { by: { kind: "person" }, at: "2026-11-11T11:27:00.000Z" } }]))
+  const gone = dotOf(shown.view, "p:nth-of-type(1)") === null
+  shown.redrawn(withThreads([WHOLE, ON_WORDS]))
+  expect([opened, gone, dotOf(shown.view, "p:nth-of-type(1)")?.getAttribute("aria-expanded"), shown.view.container.querySelector("[data-dot-thread]") === null]).toEqual([true, true, "false", true])
+})
+
+test("a reply that comes while its open thread is panned out of view is not read: its dot is marked", async () => {
+  const shown = await mounted(withThreads([WHOLE, { ...ON_WORDS, replies: [] }]), { canvas: { x: 0, y: 0, width: 600, height: 400 }, "dot p:nth-of-type(1)": { x: 560, y: 120, width: 24, height: 24 } })
+  fireEvent.click(dotOf(shown.view, "p:nth-of-type(1)")!)
+  const drawn = shown.view.container.querySelector("[data-dot-thread]") !== null
+  fireEvent.wheel(shown.view.container.querySelector<HTMLElement>("[data-conversation]")!, { deltaX: 0, deltaY: 2000, deltaMode: 0 })
+  const away = shown.view.container.querySelector("[data-dot-thread]") === null
+  shown.redrawn(withThreads([WHOLE, ON_WORDS]))
+  expect([drawn, away, dotOf(shown.view, "p:nth-of-type(1)")!.hasAttribute("data-unread")]).toEqual([true, true, true])
+})
+
