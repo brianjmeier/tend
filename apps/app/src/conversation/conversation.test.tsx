@@ -832,7 +832,7 @@ describe("the conversation region", () => {
     const letter: QueuedSay = { id: SayId.spelled("mail-1"), words: "the shelf is ready", files: [], waits: { kind: "steering" }, from: { kind: "tendy", tendy: FERN }, about: { kind: "nothing" } }
     talking({}, REED, fixture(), [], [letter])
     const said = await waitFor(() => document.querySelector("[data-turn='said']") as HTMLElement)
-    expect([said.textContent, said.querySelectorAll("button").length]).toEqual(["Message fromFernthe shelf is readySteering…", 1])
+    expect([said.textContent, said.querySelectorAll("button").length]).toEqual(["Message fromFernthe shelf is readySteering…", 0])
   })
 
   test("Take back withdraws one queued message by its id: into an empty box, or into a Taken back line over words already typed, which Restore puts above them", async () => {

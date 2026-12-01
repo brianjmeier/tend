@@ -50,7 +50,7 @@ import { OPENS_ON_ROUTE, RoutePicker, type PickerOpens, type Picks, type RouteCh
 import { noticeOf, outcomeOf, picksOf, recentsOf, toldOf } from "../outcome"
 import { fileMachineOf, WordsContext, type Outside } from "../transcript/markdown"
 import { tendyRefsOf } from "../transcript/tendy-refs"
-import type { Carried, ProgramOf, NameOf, SlotShown } from "../transcript/rows"
+import type { Carried, LetterWaits, ProgramOf, NameOf, SlotShown } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
 import { NO_BACK, TranscriptView, type Back, type Mine } from "../transcript/transcript"
 import { Guard, IN_PLACE } from "../descriptions/could-not-draw"
@@ -541,10 +541,15 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
     return { kind: "queued", onSteer: steers ? () => void steer(one.id) : null, onTakeBack: offers.editSent ? () => void takeBack(one.id) : null }
   }
 
+  const letterWaits = (one: QueuedSay): LetterWaits => {
+    if (one.waits.kind === "steering") return { kind: "steering" }
+    return { kind: "waiting", onSteer: steers && one.waits.kind === "queued" ? () => void steer(one.id) : null }
+  }
+
   const queuedMine = (one: QueuedSay): Mine =>
     one.from.kind === "person"
       ? { kind: "words", key: one.id, words: one.words, carried: { kind: "sent", files: one.files }, caption: queuedCaption(one) }
-      : { kind: "letter", key: one.id, from: one.from, words: one.words, about: one.about, onSteer: steers && one.waits.kind === "queued" ? () => void steer(one.id) : null }
+      : { kind: "letter", key: one.id, from: one.from, words: one.words, about: one.about, waits: letterWaits(one) }
 
   const mine: readonly Mine[] = [
     ...inLine(queued).map(queuedMine),

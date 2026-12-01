@@ -23,6 +23,10 @@ export type Caption =
   | { readonly kind: "held"; readonly waitsFor: string; readonly onTakeBack: (() => void) | null }
   | { readonly kind: "steering" }
 
+export const WAITS_FOR_TURN = "Waits for the turn to end"
+
+export const STEERING = "Steering…"
+
 const QUEUED_MARK: Readonly<Record<Caption["kind"], string | undefined>> = {
   none: undefined,
   sending: undefined,
@@ -115,7 +119,7 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
     case "queued":
       return (
         <div className="mt-[3px] flex items-center gap-1 text-meta text-faint">
-          <span data-queued-caption="">Queued…</span>
+          <span data-queued-caption="">{WAITS_FOR_TURN}</span>
           {caption.onSteer === null ? null : (
             <Press kind="ghost" icon="send" onClick={caption.onSteer}>
               Steer now
@@ -142,7 +146,7 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
     case "steering":
       return (
         <span className="mt-[3px] pr-1 text-meta text-faint" data-queued-caption="">
-          Steering…
+          {STEERING}
         </span>
       )
   }

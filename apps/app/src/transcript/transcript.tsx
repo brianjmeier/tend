@@ -8,7 +8,7 @@ import { Guard, IN_PLACE } from "../descriptions/could-not-draw"
 import { Loader } from "../kit/loader"
 import { ConversationDetail, type Detailed } from "./detail"
 import { DetailContext } from "./detail-context"
-import { DividerPress, Entry, Letter, PersonWords, Writing, type Carried, type ProgramOf, type NameOf } from "./rows"
+import { DividerPress, Entry, Letter, PersonWords, Writing, type Carried, type LetterWaits, type ProgramOf, type NameOf } from "./rows"
 import { useScroll, type Anchor } from "./scroll"
 import { useFollowedWhenShown } from "./visibility"
 import type { Caption } from "./turns"
@@ -149,7 +149,7 @@ const failedOf = (transcript: Transcript): ReactNode => {
 
 export type Mine =
   | { readonly kind: "words"; readonly key: string; readonly words: string; readonly carried: Carried; readonly caption: Caption }
-  | { readonly kind: "letter"; readonly key: string; readonly from: Hand; readonly words: string; readonly about: MailAbout; readonly onSteer: (() => void) | null }
+  | { readonly kind: "letter"; readonly key: string; readonly from: Hand; readonly words: string; readonly about: MailAbout; readonly waits: LetterWaits }
 
 const IN_THE_QUEUE: readonly Caption["kind"][] = ["queued", "held", "steering"]
 
@@ -279,7 +279,7 @@ export function TranscriptView({
             one.kind === "words" ? (
               <PersonWords key={one.key} words={one.words} caption={one.caption} carried={one.carried} edit={null} />
             ) : (
-              <Letter key={one.key} from={one.from} words={one.words} about={one.about} waits={{ kind: "waiting", onSteer: one.onSteer }} nameOf={nameOf} />
+              <Letter key={one.key} from={one.from} words={one.words} about={one.about} waits={one.waits} nameOf={nameOf} />
             ),
           )}
         </DetailContext.Provider>

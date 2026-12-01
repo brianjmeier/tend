@@ -14,7 +14,7 @@ import { Markdown, ProseLinks } from "./markdown"
 import { PlacesContext } from "./places"
 import { ToolOutput } from "./tool-output-view"
 import { FoldedHeading, FoldedTurn, ToolHeading, Trace, type TraceWord } from "./trace"
-import { UserTurn, type Caption } from "./turns"
+import { STEERING, UserTurn, WAITS_FOR_TURN, type Caption } from "./turns"
 import { DETAIL_BYTES, useWholes, wholeOf } from "./wholes"
 
 export const MAIL_CALL = "messages.mail"
@@ -116,13 +116,15 @@ function PickedWords({ question, words }: { readonly question: string | null; re
   )
 }
 
-export const WAITING = "waiting"
+export const WAITING = WAITS_FOR_TURN
 
 export const STEER_NOW = "Steer now"
 
 export const WHOLE_PAGE = "The whole page"
 
-export type LetterWaits = { readonly kind: "heard" } | { readonly kind: "waiting"; readonly onSteer: (() => void) | null }
+export type LetterWaits = { readonly kind: "heard" } | { readonly kind: "waiting"; readonly onSteer: (() => void) | null } | { readonly kind: "steering" }
+
+const LETTER_WORDS: Readonly<Record<LetterWaits["kind"], string | null>> = { heard: null, waiting: WAITS_FOR_TURN, steering: STEERING }
 
 const HEARD: LetterWaits = { kind: "heard" }
 
@@ -181,7 +183,8 @@ const commentsOn = (count: number): string => `${count} ${count === 1 ? "comment
 export function Letter({ from, words, about, waits, nameOf }: { readonly from: Hand; readonly words: string; readonly about: MailAbout; readonly waits: LetterWaits; readonly nameOf: NameOf }) {
   const [open, setOpen] = useState(false)
   const toggle = (): void => setOpen((held) => !held)
-  const word = waits.kind === "waiting" ? { words: WAITING, tone: "faint" as const } : null
+  const said = LETTER_WORDS[waits.kind]
+  const word = said === null ? null : { words: said, tone: "faint" as const }
   const action =
     waits.kind === "waiting" && waits.onSteer !== null ? (
       <Press kind="ghost" icon="send" onClick={waits.onSteer}>

@@ -195,7 +195,7 @@ describe("a letter a page's script wrote", () => {
   })
 })
 
-const queuedLetter = (key: string, words: string, about: MailAbout, onSteer: (() => void) | null, from: Hand): Mine => ({ kind: "letter", key, from, words, about, onSteer })
+const queuedLetter = (key: string, words: string, about: MailAbout, onSteer: (() => void) | null, from: Hand): Mine => ({ kind: "letter", key, from, words, about, waits: { kind: "waiting", onSteer } })
 
 const queuedWords = (key: string, words: string): Mine => ({ kind: "words", key, words, carried: { kind: "sent", files: [] }, caption: { kind: "queued", onSteer: () => {}, onTakeBack: () => {} } })
 
