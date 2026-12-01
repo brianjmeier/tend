@@ -471,7 +471,8 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     const live = turn
     const left = items.rest(live?.aborted === true ? { kind: "stopped" } : { kind: "whole" })
     turn = null
-    unreadBack()
+    if (live?.aborted === true) unreadBack()
+    else await writeUnread()
     if (live !== null) {
       inTurn = afterTurn
       afterTurn = new Set()
@@ -615,6 +616,14 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     if (next === undefined) return
     showQueue()
     await write([said(next)])
+  }
+
+  const writeUnread = async (): Promise<void> => {
+    const left = unread
+    unread = []
+    if (left.length === 0) return
+    showQueue()
+    await write(left.map(said))
   }
 
   const unreadBack = (): void => {
