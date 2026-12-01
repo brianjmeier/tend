@@ -16,7 +16,9 @@ const noteNameOf = (statement: string): string => statement.replace(/[A-Z]/g, (l
 
 const STATEMENT = /^([A-Za-z_][A-Za-z0-9_]*) = ([A-Za-z]+)\(/
 
-const NOTE_BEFORE = ["Tendies", "Plots", "Page"]
+const NOTE_AFTER = "Tendies"
+
+const NOTE_BEFORE = ["Plots", "Page"]
 
 type Head = { readonly name: string; readonly part: string }
 
@@ -29,15 +31,37 @@ const headsIn = (lines: readonly string[]): readonly Head[] => lines.flatMap((li
 
 const listedIn = (line: string, name: string): boolean => new RegExp(`[[,]\\s*${name}\\s*[,\\]]`).test(line)
 
+const listedAt = (line: string, name: string): number => line.search(new RegExp(`[[,]\\s*${name}\\s*[,\\]]`))
+
+type Anchor = { readonly line: string; readonly name: string; readonly side: "before" | "after" }
+
+const placed = ({ line, name, side }: Anchor, note: string): string => {
+  const pair = side === "before" ? `${note}, ${name}` : `${name}, ${note}`
+  return line.replace(new RegExp(`([[,]\\s*)${name}(\\s*[,\\]])`), `$1${pair}$2`)
+}
+
+const firstNoteIn = (lines: readonly string[], heads: readonly Head[]): Anchor | null => {
+  const notes = heads.filter((head) => head.part === "Card").map((head) => head.name)
+  const line = lines.find((one) => headOf(one)?.part !== "Card" && notes.some((note) => listedIn(one, note)))
+  if (line === undefined) return null
+  const first = notes.filter((note) => listedIn(line, note)).reduce((one, other) => (listedAt(line, other) < listedAt(line, one) ? other : one))
+  return { line, name: first, side: "before" }
+}
+
+const anchorOf = (lines: readonly string[], heads: readonly Head[], side: Anchor["side"], parts: readonly string[]): Anchor | null => {
+  const head = heads.find((one) => parts.includes(one.part))
+  const line = head === undefined ? undefined : lines.find((one) => listedIn(one, head.name))
+  return head === undefined || line === undefined ? null : { line, name: head.name, side }
+}
+
 const holderWith = (lines: readonly string[], name: string): string | null => {
-  const anchor = headsIn(lines).find((head) => NOTE_BEFORE.includes(head.part))
-  if (anchor === undefined) {
-    const root = lines.find((line) => line.startsWith("root = ") && line.endsWith("])"))
-    return root === undefined || listedIn(root, name) ? (root ?? null) : `${root.slice(0, -2)}, ${name}])`
-  }
-  const holder = lines.find((line) => listedIn(line, anchor.name))
-  if (holder === undefined) return null
-  return listedIn(holder, name) ? holder : holder.replace(new RegExp(`([[,]\\s*)${anchor.name}(\\s*[,\\]])`), `$1${name}, ${anchor.name}$2`)
+  const standing = lines.find((line) => headOf(line)?.name !== name && listedIn(line, name))
+  if (standing !== undefined) return standing
+  const heads = headsIn(lines)
+  const anchor = firstNoteIn(lines, heads) ?? anchorOf(lines, heads, "after", [NOTE_AFTER]) ?? anchorOf(lines, heads, "before", NOTE_BEFORE)
+  if (anchor !== null) return placed(anchor, name)
+  const root = lines.find((line) => line.startsWith("root = ") && line.endsWith("])"))
+  return root === undefined ? null : `${root.slice(0, -2)}, ${name}])`
 }
 
 const withoutListed = (line: string, name: string): string => {

@@ -79,13 +79,13 @@ describe("a Gardener's one-off, such as the order of its projects and a table of
   const planted = () => gardenDescribedBy({ toolkits: [gardenToolkit, messagesToolkit, board, databases], roles: [gardener, builder] }, KIT_DESCRIBER)
   const ORDER = { name: "plan", title: "Order of the projects", markdown: "1. Mossfield\n2. Bramblegate\n\n| Project | Touches |\n| --- | --- |\n| Mossfield | Bramblegate |" }
 
-  test("is shown on a lead's board with board.note, as a card above the Tendies working there, and raises no change for the person to keep or drop", async () => {
+  test("is shown on a lead's board with board.note, as a card after the Tendies working there, and raises no change for the person to keep or drop", async () => {
     const g = planted()
     const started = await g.tendOf(g.home).call("garden.start", { name: "Orchard and shop", role: "gardener", brief: "order the projects", place: "inside" })
     const leadId = (started.kind === "done" ? started.done.started : "") as never
     const noted = await g.tendOf(leadId).call("board.note", ORDER)
     const shown = JSON.stringify(g.described(leadId))
-    expect([noted.kind, shown.includes('plan = Card([Title(\\"Order of the projects\\"), Markdown('), shown.includes("[asks, waiting, regions, plan, work]"), g.board(leadId).proposals]).toEqual(["done", true, true, []] as never)
+    expect([noted.kind, shown.includes('plan = Card([Title(\\"Order of the projects\\"), Markdown('), shown.includes("[asks, waiting, regions, work, plan]"), g.board(leadId).proposals]).toEqual(["done", true, true, []] as never)
   })
 
   test("is shown on Home's board, which has no page of its own, above the gardens growing there, with no proposal", async () => {

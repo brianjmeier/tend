@@ -151,7 +151,7 @@ test("Working here holds its heading and the Needs you band in its card, and the
   const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
   const card = view.container.querySelector("[data-tendies]")!
   const more = view.container.querySelector("[data-tendies-more]")
-  const split = [bandsIn(card), card.querySelector("h3")?.textContent, bandsIn(more), card.nextElementSibling === more, more?.getAttribute("data-card")]
+  const split = [bandsIn(card), card.querySelector("h3")?.textContent, bandsIn(more), card.nextElementSibling === more, more?.getAttribute("data-card-rest")]
   cleanup()
   const idle: Data = { ...fixture(), asks: [], waiting: [], deletions: [], tendies: fixture().tendies.map((one) => ({ ...one, proposedName: null, state: { kind: "idle" } })) }
   const whole = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', idle, MOSS).view

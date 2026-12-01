@@ -28,7 +28,7 @@ import { SendLine } from "../../../comments/composer"
 import { useCommenting } from "../../../comments/context"
 import { freeBeside, MARGIN_PX, placeBeside, placeClear } from "../../../comments/pins"
 import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
-import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Point, type ZoomStep, type ZoomWay } from "./camera"
+import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Side, type Point, type ZoomStep, type ZoomWay } from "./camera"
 
 const scrollsAside = (target: EventTarget | null, toward: number, until: Element): boolean => {
   if (!(target instanceof HTMLElement) || target === until) return false
@@ -77,6 +77,15 @@ const EDGE_PX = 12
 const BESIDE: Readonly<Record<Edge, string>> = { up: "translateX(calc(-150% - 4px))", down: "translateX(calc(-150% - 4px))", right: "translateY(calc(-150% - 4px))", left: "translateY(calc(-150% - 4px))" }
 
 const BAR_GAP_PX = 4
+
+const LAID: Readonly<Record<Side, string>> = {
+  one: "flex flex-col gap-3 [&>*>[data-tendies-more]]:order-1",
+  both: cx(
+    "flow-root [&>*>*]:mb-3",
+    "[&:has(>*>[data-kit-card])>*>:is([data-tendies],[data-tendies-more])]:float-right [&:has(>*>[data-kit-card])>*>:is([data-tendies],[data-tendies-more])]:clear-right",
+    "[&:has(>*>[data-kit-card])>*>:is([data-tendies],[data-tendies-more])]:ml-6 [&:has(>*>[data-kit-card])>*>:is([data-tendies],[data-tendies-more])]:w-[calc(100%-744px)]",
+  ),
+}
 
 const PLACED: Readonly<Record<Edge, (open: Box, pane: Size) => CSSProperties>> = {
   up: (open) => ({ left: open.x + open.width / 2, top: open.y + EDGE_PX, transform: "translateX(-50%)" }),
@@ -502,7 +511,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       onClickCapture={clicked}
       onClick={grounded}
     >
-      <div ref={world} data-board-column="" data-room={column.holds} style={{ transform: cameraTransformOf(camera), width: column.width }} className="absolute top-0 left-0 flex origin-top-left flex-col gap-3 [&>*>*]:max-w-[720px] [&>*>[data-tendies]]:max-w-none">
+      <div ref={world} data-board-column="" data-room={column.holds} style={{ transform: cameraTransformOf(camera), width: column.width }} className={cx("absolute top-0 left-0 origin-top-left [&>*>*]:max-w-[720px] [&>*>[data-tendies-more]]:max-w-none [&>*>[data-tendies]]:max-w-none", LAID[column.holds])}>
         <HoldsContext.Provider value={holds}>
           <OutlinedContext.Provider value={outlined}>
             <CanvasSeatContext.Provider value={seat}>

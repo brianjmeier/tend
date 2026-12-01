@@ -82,9 +82,9 @@ const BAND_PX = 342
 
 const BOTH_PX = COLUMN_PX + BAND_PX + 3 * MARGIN_PX
 
-export type Holds = "both" | "one"
+export type Side = "both" | "one"
 
-export type Room = { readonly width: number; readonly holds: Holds }
+export type Room = { readonly width: number; readonly holds: Side }
 
 export const columnOf = (pane: Size, beside: number): Room => {
   const room = Math.max(0, pane.width - beside)
