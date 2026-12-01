@@ -120,4 +120,12 @@ describe("a review is posted only while one is still due", () => {
     await lookAnswering(shownWith(opened(7, 1, KIM), { mergeable: "CONFLICTING" }))
     expect(said()).toEqual([conflictLine("main"), failingLine(["unit"], head(7, 1))])
   })
+
+  test("once the garden's repository changes, the Reviewers of the one before are ended at the next look", async () => {
+    const { g, look, living } = await reviewerOn()
+    const before = living().length
+    g.choose("repository", "https://github.com/o/elsewhere")
+    await look([])
+    expect([before, living().length]).toEqual([1, 0])
+  })
 })
