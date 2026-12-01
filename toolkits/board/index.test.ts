@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { drawnAnswer, pagedAnswer } from "../../packages/tend/src/answers"
 
-import { defineRole, defineToolkit, done, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
+import { defineRole, defineToolkit, done, PAGE_BOUNDS, PAGE_COLOURS, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
 import { contract, garden, gardenDescribedBy, type MakeDescribingBench, type MakeMakersBench } from "tend/testing"
 import { KIT_DESCRIBER, KIT_VERSION } from "../../packages/kit/src/index"
 import { problemsIn } from "../../packages/kit/src/check"
@@ -120,11 +120,19 @@ describe("board.scripted", () => {
     expect(board.tools.page.says).toContain("Its scripts do not run: a page whose scripts run is drawn with board.scripted.")
   })
 
+  test("tells the agent, on both page tools, that Tend colours the page so it reads in light and dark, by tone classes and custom properties, with a colour written out refused, and how many words a page shows and holds", () => {
+    expect([board.tools.page.says, board.tools.scripted.says].map((says) => [says.includes(PAGE_COLOURS), says.includes(PAGE_BOUNDS)])).toEqual([
+      [true, true],
+      [true, true],
+    ])
+    expect([PAGE_COLOURS.includes('class="tone-good"'), PAGE_COLOURS.includes("var(--ink)"), PAGE_COLOURS.includes("is refused"), PAGE_BOUNDS.includes("200 words"), PAGE_BOUNDS.includes("1,200"), PAGE_BOUNDS.includes("<details>")]).toEqual([true, true, true, true, true, true])
+  })
+
   test("tells the agent that a page is drawn as wide as itself up to 720 pixels and shown to its end up to a ceiling with no number the code does not hold, that a page past it or growing with its frame stops until the person presses for the rest, and says draw once", () => {
     const opening = (says: string): string => says.slice(0, says.indexOf("; the person comments"))
     expect([board.tools.page.says, board.tools.scripted.says].map((says) => [opening(says), opening(says).match(/draw/gi)?.length])).toEqual([
-      [`Draws a page you wrote, as html or as markdown, in a region of your board, as wide as the page up to 720 pixels and shown to its end up to a ceiling the app keeps; an html page taller than that, or one that grows with its own frame as one whose height is 100vh does, stops there until the person presses to see the rest`, 1],
-      [`Draws a page you wrote as html whose own scripts run in a region of your board, as wide as the page up to 720 pixels and shown to its end up to a ceiling the app keeps; an html page taller than that, or one that grows with its own frame as one whose height is 100vh does, stops there until the person presses to see the rest`, 1],
+      [`Draws a page you wrote, as html or as markdown, in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and shown to its end up to a ceiling the app keeps; an html page taller than that, or one that grows with its own frame as one whose height is 100vh does, stops there until the person presses to see the rest`, 1],
+      [`Draws a page you wrote as html whose own scripts run in a region of your board, as wide as the page up to 720 pixels, what is wider scrolling sideways, and shown to its end up to a ceiling the app keeps; an html page taller than that, or one that grows with its own frame as one whose height is 100vh does, stops there until the person presses to see the rest`, 1],
     ])
   })
 })
