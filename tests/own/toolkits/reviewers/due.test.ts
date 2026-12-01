@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { head, ok } from "../../../../toolkits/github/fixtures"
 import type { Json } from "tend"
 
-import { ASKED_AGAIN_LETTER, NOT_WANTED, AUTO_OFF, AUTO_REVIEW, CLEAR_LETTER, waitLetter, waitsWords } from "./index"
+import { ASKED_AGAIN_LETTER, conflictLine, failingLine, NOT_WANTED, AUTO_OFF, AUTO_REVIEW, CLEAR_LETTER, waitLetter, waitsWords } from "./index"
 import { askedAgain, planted, failing, FILES, idOf, KIM, LINK, opened, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
 
 const posting = (g: Parameters<typeof shownAt>[0]): void => {
@@ -111,5 +111,13 @@ describe("a review is posted only while one is still due", () => {
     const pressed = await g.press(idOf(lead)).call("reviewers.start", { pullRequest: LINK })
     await look([shownWith(opened(7, 1, KIM), askedAgain(1))])
     expect([refusal(pressed), starts().length]).toEqual([`invalid: ${NOT_WANTED}`, 0] as never)
+  })
+
+  test("at one head, a conflict, then failing checks, then the conflict again tell the author each line once", async () => {
+    const { lookAnswering, said } = planted(true)
+    await lookAnswering(shownWith(opened(7, 1, KIM), { mergeable: "CONFLICTING" }))
+    await lookAnswering(shownWith(opened(7, 1, KIM), failing(["unit"])))
+    await lookAnswering(shownWith(opened(7, 1, KIM), { mergeable: "CONFLICTING" }))
+    expect(said()).toEqual([conflictLine("main"), failingLine(["unit"], head(7, 1))])
   })
 })
