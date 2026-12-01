@@ -1,5 +1,5 @@
 ID: AFTER-172
-Status: doing
+Status: done
 Type: feature
 Created: 2026-12-01
 Project: upkeep
@@ -20,3 +20,4 @@ Spec: [After the first install](../spec.md)
 - 2026-12-01: Built on brian/board-parts to the brief written before FD-R342: Table and Legend in the kit, drawn from data with limits by code, groups taking comments, a board-is-for text in the first words of every role holding a board tool, and the parts named with examples in board.describe. Lanes was built as the brief asked; the graph of nodes and edges that replaces it is not built. board.note taking the parts waits on the Gardener lane.
 - 2026-12-01, later: the Graph replaces Lanes on brian/board-parts (no twin). A Tendy gives nodes [id, title, line, tone, lane] and edges [from, to, words], with what each tone means as its legend; dagre 3.1.3 places ranks and order behind one function in the app, and code stacks the lanes into bands, routes every edge around the boxes, picks across or down by the card's width and fits or scrolls. Limits by code: 40 nodes, 80 edges, 8 words a title and a line, 3 on an edge; an edge to an id no node has is refused with the ids there are. The Tendy node is not built: it needs a node kind the kit reads, the roster checked when the description is written, and a Tendy card that opens it. board.note taking the parts still waits on the Gardener lane.
 - 2026-12-01, 13:20: per FD-R350 the Legend part is gone and the Graph has no tones: a state is one to three words on its cell or node, drawn as a chip in its tone, and a tone alone is refused. The board text says showing or explaining is drawn with the parts and chat points there in one line; files.give says so from its side. The grant of board.note and board.unnote to the Fixer, the Reviewer and the Reader is written and tested on top of the Gardener lane (board-parts-roles-patches), to land with it.
+- 2026-12-01: landed on main at e72fefc7fd, the whole suite green on the rebased head. Not yet in a published build.
