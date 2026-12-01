@@ -66,9 +66,9 @@ describe("the look Tend gives every page", () => {
     expect([PAGE_TONES.filter((tone) => !look.includes(`.${toneClass(tone)}{`)), look.includes("color-scheme:dark")]).toEqual([[], true])
   })
 
-  test("sets the page's own words: font, size, ink on paper, links, code, tables and folds, and lets nothing run past its box", () => {
+  test("sets the page's own words: font, size, ink on paper, links, code, tables and folds, lets nothing run past its box, and draws an svg given only a viewBox as wide as the page's room", () => {
     const look = pageLook("light", readIn(LIGHT))
-    const rules = ["box-sizing:border-box", "overflow-wrap:anywhere", "font-family:", "summary{", "details[open]>summary::before", "@media (pointer:coarse){summary{min-height:40px}}", "a{color:", "code{", "th,td{", "svg[viewBox]{max-width:100%;height:auto}"]
+    const rules = ["box-sizing:border-box", "overflow-wrap:anywhere", "font-family:", "summary{", "details[open]>summary::before", "@media (pointer:coarse){summary{min-height:40px}}", "a{color:", "code{", "th,td{", "svg[viewBox]{max-width:100%;height:auto}", "svg[viewBox]:not([width]){width:var(--room,100vw)}"]
     expect(rules.filter((rule) => !look.includes(rule))).toEqual([])
   })
 })
