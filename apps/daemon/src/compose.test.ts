@@ -12150,3 +12150,22 @@ describe("a pick kept before this build on an ask that pointed at a page", () =>
     expect(words).toContain(fenced("The question pointed at a page on the board that Tend did not keep as the person saw it, so what the question leaves to that page is not covered by this pick. Where the page was:", "canvas"))
   })
 })
+
+describe("a pick kept before this build, answered before the person's last go-back in that conversation", () => {
+  test("is not written at start, as a typed line from before the go-back stays cut", async () => {
+    const first = await picking()
+    const asker = await startUnder(first, "asker", await homeOf(first))
+    first.program.play([{ kind: "say", text: "on it" }])
+    await rpc(first, "tendies.say", first.app, { tendy: asker, words: "plan the five gardens", id: sayOf("plan the five gardens"), goes: "now", files: [] })
+    const said = await until(async () => (await rpcAnswer(first, "tendies.transcript", first.app, { tendy: asker, at: null })).rows, (rows) => rows.some((one) => one.row.kind === "agent"))
+    const row = said.find((one) => one.row.kind === "person")!.n
+    const back = await until(async () => (await rpc(first, "tendies.goBack", first.app, { tendy: asker, row })).body as { readonly kind: string }, (body) => body.kind !== "refused")
+    await first.stop()
+    await keptOn(first.under, [[OLD_ASK, oldPart(asker, OLD_ASK, 1, { kind: "answered", at: "2025-12-01T08:15:00.000Z", values: ["Yes, start all five"], typed: [], order: 1, letter: oldLetter(OLD_ASK) })]])
+    const second = await first.restart()
+    await startUnder(second, "asker", await homeOf(second))
+    const told = await toldOn(second, tendyToken(second, 0), asker)
+    await second.stop()
+    expect([back.kind, told.said]).toEqual(["done", []])
+  })
+})
