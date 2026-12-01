@@ -6343,7 +6343,8 @@ describe("the archive across machines: a keeper that worked in a worktree on dev
     const kept = await keptOn(async (_pair, home) => home)
     const { pair, keeper, home } = kept
     const boardOf = (data: Data) => data.tendies.find((one) => one.id === keeper)?.board
-    const boardBefore = boardOf((await until(() => firstData(pair.home), (seen) => (boardOf(seen.data)?.template.regions.length ?? 0) > 1 && boardOf(seen.data)?.proposals.length === 0)).data)
+    const locked = JSON.stringify(boardOf((await firstData(pair.far())).data))
+    const boardBefore = boardOf((await until(() => firstData(pair.home), (seen) => JSON.stringify(boardOf(seen.data)) === locked)).data)
     await endedThroughHome(kept)
     const launches = pair.far().program.launches().length
     const restored = await rpc(pair.home, "tendies.restore", pair.home.app, { tendy: keeper })
