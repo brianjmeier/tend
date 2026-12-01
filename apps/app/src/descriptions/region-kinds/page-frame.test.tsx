@@ -715,4 +715,30 @@ describe("a page's frame", () => {
     const holder = container.querySelector<HTMLElement>("[data-page-room]")
     expect([script.includes("box.height + (box.width > innerWidth ? innerHeight - root.clientHeight : 0)"), frame().getAttribute("srcdoc")!.includes("html::-webkit-scrollbar{height:8px}"), frame().className.split(" ").includes("pointer-events-none"), holder?.contains(frame()), holder?.style.maxWidth, frame().className.split(" ").includes("max-w-full")]).toEqual([true, true, false, true, "720px", false])
   })
+
+  test("without scripts takes the room its card gives, never a width of its own: the holder is as wide as the card, a page that does not scroll sideways is framed as wide as the room and wraps to it, and the frame follows the room when it narrows or widens", () => {
+    const measure = measuring()
+    const { frame, container } = measuredFrame(measure, { kind: "html", html: "<p>Birch waits on Cedar</p>" })
+    measure.room(342)
+    fireEvent.load(frame())
+    measure.reads({ width: 900, height: 400 })
+    const phone = boxOf(frame())
+    const holder = container.querySelector<HTMLElement>("[data-page-room]")!
+    const said = frame().contentDocument!.documentElement.style.getPropertyValue("--room")
+    measure.room(600)
+    const wider = boxOf(frame())
+    measure.room(300)
+    expect([phone, said, holder.style.maxWidth, holder.className.split(" ").includes("w-full"), wider, boxOf(frame())]).toEqual([["342px", "400px"], "342px", "", true, ["600px", "400px"], ["300px", "400px"]])
+  })
+
+  test("with scripts takes the room its card gives: it opens as wide as the room and is never wider than it, scrolling inside its own frame past it", () => {
+    windowGives(NONCE)
+    const measure = measuring()
+    const { frame, container } = measuredFrame(measure, scripted([], false))
+    measure.room(342)
+    const opened = boxOf(frame())
+    sizes(frame().contentWindow!, 500, 1200)
+    const holder = container.querySelector<HTMLElement>("[data-page-room]")!
+    expect([opened, boxOf(frame()), holder.style.maxWidth]).toEqual([["342px", "160px"], ["342px", "1200px"], ""])
+  })
 })
