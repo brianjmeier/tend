@@ -1,0 +1,20 @@
+ID: AFTER-189
+Status: doing
+Type: feature
+Created: 2026-12-01
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# The plan-to-Fixer flow comes with a skill and a graph of its Tendies
+
+**Why**: 1 Dec: "how can I trigger flow on tend?" and "for the plan -> fork -> build -> review -> builder turns into fixer flow we have discussed for example. I would expect a skill and want ui to come with it so I can see the tendies on a graph like workflow ui". Today the parts exist and are not joined: his review loop toolkit starts and reviews Builders, `garden.fork` forks a conversation, and nothing shows the flow or teaches the head to run it.
+
+**What**: In the review loop's toolkit (user space, FD-R18), not in core:
+
+- A graph of the flow on the board of the Tendy that heads the garden, live: one node for the head, each Builder and each Reviewer, saying the role worn now (an approved Builder reads Fixer) and the step in words (building; handed in; in review, round 2 of 3; changes asked; approved; pull request ready; waits for you); edges named started and reviews; a press on a node opens its Tendy; an empty flow says how a Builder is started. No legend, no id, phone first.
+- A skill the toolkit hands the head, from a plan to Builders: one Builder a ticket, each by `review-loop.start` with its own key. The tools' own words stay enough without it.
+- `review-loop.start` starts its Builder as a fork of the planner's conversation where the program can carry one over, fresh otherwise and said so.
+
+**How**: Brief `flow-graph-BUILD.md`, branch `brian/flow-graph`. A map first (what the loop keeps, how a toolkit draws on a board, whether a toolkit can hand the head a skill, what the fork needs). The graph is drawn by the kit's Graph part (AFTER-172), never a second drawing. The skill is tried as agent texts are: a reader round and a weak-model trial. The fork waits for the start lane (AFTER-104) to be on main. Core changes only by a generic piece the SDK lacks. After landing, his copy in the setup repository is carried over.
+
+**How it is proved**: With three tickets agreed, the head starts three Builders, and the graph shows each through building, review and Fixer without him opening a Tendy; pictures at 1440 and 390.
