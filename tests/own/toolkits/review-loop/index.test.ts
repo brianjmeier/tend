@@ -15,9 +15,9 @@ import pr from "../../../../toolkits/pr/index"
 import { graphqlOk, missingPull } from "../../../../toolkits/pr/fixtures"
 import review from "../../../../toolkits/review/index"
 import tendyToolkit from "../../../../toolkits/tendy/index"
-import reviewLoop, { APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, LOOK_MS, READY_LOOK_MS, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
+import reviewLoop, { APPROVED_ALREADY, FLOW_NAME, NOTHING_STARTED, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, LOOK_MS, READY_LOOK_MS, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
 
-const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "review-loop.head", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const refusing = { calls: [] as readonly string[] }
 
@@ -783,5 +783,75 @@ describe("the same Reviewer, handed its work by the loop or by a pull request", 
     const [inLoop, inPull] = [listed(looped), listed(onPull)]
     expect([inLoop.role, inLoop.tools.map(([call]) => call).filter((call) => String(call).startsWith("review."))]).toEqual(["reviewer", ["review.work", "review.post"]] as never)
     expect(inPull).toEqual(inLoop)
+  })
+})
+
+describe("the flow on the head's board, read from what the loop keeps", () => {
+  const flowOf = (g: ReturnType<typeof loopGarden>["g"], head: TendyId): Json => {
+    const read = g.reading(head, "review-loop.flow", {})
+    return read !== null && read.kind === "read" ? read.value : null
+  }
+
+  test("with the toolkit carried and nothing started, it draws no Tendy and says in one line how a Builder is started", async () => {
+    const { g, head } = loopGarden()
+    await g.advance(LOOK_MS)
+    expect(flowOf(g, head)).toEqual({ name: FLOW_NAME, none: NOTHING_STARTED, nodes: [], edges: [] })
+  })
+
+  test("three Builders in three steps stand under the head that started them, each Reviewer beside the work it reviews, the role each wears now, and a step that waits on the person in words", async () => {
+    const { g, head, start, reviewerOf, handIn, post, work } = loopGarden()
+    const building = await start("Order the seed.")
+    const reviewed = await start("Hang the nets.")
+    const waiting = await start("Count the crates.")
+    await handIn(reviewed, WORK)
+    await work(reviewerOf(0))
+    await handIn(waiting, WORK)
+    for (const round of [1, 2, 3]) {
+      if (round > 1) await handIn(waiting, `Ready, round ${round}.`)
+      await post(reviewerOf(1), "ask for changes", `Round ${round}: src/crates.ts:4 counts twice.`)
+    }
+    await handIn(waiting, "Ready, round 4.")
+    await g.advance(LOOK_MS)
+    expect(flowOf(g, head)).toEqual({
+      name: FLOW_NAME,
+      none: NOTHING_STARTED,
+      nodes: [
+        ["tendy", head, ""],
+        ["tendy", building, "", "building"],
+        ["tendy", reviewed, "", "in review, round 1 of 3"],
+        ["tendy", reviewerOf(0), "", "reviewing"],
+        ["tendy", waiting, "", "3 rounds done, waits for you"],
+        ["tendy", reviewerOf(1), "", "review posted"],
+      ],
+      edges: [
+        [head, building, "started"],
+        [head, reviewed, "started"],
+        [reviewerOf(0), reviewed, "reviews"],
+        [head, waiting, "started"],
+        [reviewerOf(1), waiting, "reviews"],
+      ],
+    })
+  })
+
+  test("an approved Builder reads approved, and a Builder whose review asked for changes reads changes asked", async () => {
+    const { g, head, start, reviewerOf, handIn, post } = loopGarden()
+    const approved = await start("Order the seed.")
+    const asked = await start("Hang the nets.")
+    await handIn(approved, WORK)
+    await post(reviewerOf(0), "approve", "abc1234: ran the seed tests.")
+    await handIn(asked, WORK)
+    await post(reviewerOf(1), "ask for changes", "src/nets.ts:9 hangs one net low.")
+    await g.advance(LOOK_MS)
+    const steps = (flowOf(g, head) as { readonly nodes: readonly (readonly string[])[] }).nodes.filter((node) => node[1] === approved || node[1] === asked).map((node) => node[3])
+    expect(steps).toEqual(["approved", "changes asked"])
+  })
+
+  test("a Tendy reads the same flow the person sees with review-loop.flow", async () => {
+    const { g, head, lead, start } = loopGarden()
+    const building = await start("Order the seed.")
+    await g.advance(LOOK_MS)
+    const read = await lead.call("review-loop.flow", {})
+    expect(read).toEqual(done("flow", flowOf(g, head)) as never)
+    expect(flowOf(g, head)).toEqual({ name: FLOW_NAME, none: NOTHING_STARTED, nodes: [["tendy", head, ""], ["tendy", building, "", "building"]], edges: [[head, building, "started"]] })
   })
 })

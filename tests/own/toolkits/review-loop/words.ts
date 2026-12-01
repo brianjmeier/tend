@@ -93,3 +93,7 @@ export const roundsTrouble = (name: string, now: number): Trouble => ({
   answerBy: stampOf(now + ANSWER_WITHIN_MS),
   field: { kind: "choice" },
 })
+
+export const FLOW_NAME = "Who builds what"
+
+export const NOTHING_STARTED = ""
