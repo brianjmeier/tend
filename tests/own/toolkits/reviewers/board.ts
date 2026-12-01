@@ -36,7 +36,7 @@ type Placed = { readonly group: Group; readonly word: string | null; readonly to
 
 const placed = (auto: boolean, it: Standing): Placed | null => {
   const blocked = blockedWords(it.intake)
-  if (it.hold !== null && it.hold.words !== null && it.hold.head === it.facts.head) return { group: GROUPS.held, word: ASK_INSTEAD, tone: "waits", tags: it.hold.reasons.map(reasonWords), pressing: APPROVE(it.facts.url, it.hold.head), opens: it.reading }
+  if (it.hold !== null && it.hold.words !== null && it.hold.head === it.facts.head) return { group: GROUPS.held, word: ASK_INSTEAD, tone: "plain", tags: it.hold.reasons.map(reasonWords), pressing: APPROVE(it.facts.url, it.hold.head), opens: it.reading }
   if (it.reading !== null) return { group: GROUPS.reading, word: null, tone: "plain", tags: [], pressing: null, opens: it.reading }
   if (it.told && blocked !== null) return { group: GROUPS.answered, word: `${blocked} The author was told.`, tone: "warn", tags: [], pressing: null, opens: null }
   if (it.posted !== null) return { group: GROUPS.posted, word: `${POSTED_WORDS[it.posted.verdict]} ${BY_WORDS[it.posted.by]}.`, tone: it.posted.verdict === "approve" ? "ok" : "warn", tags: [], pressing: null, opens: null }

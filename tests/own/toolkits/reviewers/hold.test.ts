@@ -20,7 +20,7 @@ const cardOn = (g: Garden, reviewer: string): View | null => g.record().draws.fi
 
 const pressesOn = (view: View | null): readonly string[] => (view === null ? [] : viewsIn(view).flatMap((one) => (one.kind === "press" ? [one.label] : [])))
 
-const tagsOn = (view: View | null): readonly string[] => (view === null ? [] : viewsIn(view).flatMap((one) => (one.kind === "word" ? [one.words] : [])))
+const tagsOn = (view: View | null): readonly string[] => (view === null ? [] : viewsIn(view).flatMap((one) => (one.kind === "word" && one.tone === "amber" ? [one.words] : [])))
 
 const proseOn = (view: View | null): string => (view === null ? "" : viewsIn(view).flatMap((one) => (one.kind === "prose" ? [one.markdown] : [])).join("\n"))
 
@@ -61,7 +61,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
   test("a hold then approve keeps the approval: no review is posted, the author is told once, and the Reviewer's board shows the reasons and the weak spots with no press", async () => {
     const { g, reviewer, hold, approved } = await held()
     const card = cardOn(g, reviewer)
-    expect([refusal(hold), approved.kind, reviewsSent(g), said(g), tagsOn(card), pressesOn(card), proseOn(card).includes("rounds before it sums")]).toEqual([
+    expect([refusal(hold), approved.kind, reviewsSent(g), said(g), tagsOn(card), pressesOn(card), viewsIn(card!).some((one) => one.kind === "word" && one.words.includes("rounds before it sums"))]).toEqual([
       "done",
       "done",
       [],

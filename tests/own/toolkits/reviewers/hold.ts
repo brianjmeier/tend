@@ -14,11 +14,11 @@ export const reasonWords = (reason: Reason): string => REASON_WORDS[reason]
 
 const NUMBERED = /^\s*\d+[.)]\s*/
 
-const PUNCTUATION = /[!-/:-@[-`{-~]/g
+const line = (words: string): View => ({ kind: "word", words, tone: "calm" })
 
-const plain = (words: string): string => words.replace(PUNCTUATION, (mark) => `\\${mark}`)
+const spotsOf = (spots: readonly string[]): View => ({ kind: "stack", items: spots.map((spot, at) => line(`${at + 1}. ${spot.replace(NUMBERED, "")}`)) })
 
-const spotsOf = (spots: readonly string[]): string => spots.map((spot, at) => `${at + 1}. ${plain(spot.replace(NUMBERED, ""))}`).join("\n")
+const wordsOf = (words: string): View => ({ kind: "stack", items: words.split("\n").filter((one) => one.trim() !== "").map(line) })
 
 type Pulled = { readonly link: string; readonly title: string }
 
@@ -28,9 +28,9 @@ export const heldCard = (pull: Pulled, held: Hold & { readonly words: string }):
     { kind: "heading", text: "Approval held for you", level: 2 },
     { kind: "heading", text: pull.title, level: 1 },
     { kind: "row", items: held.reasons.map((reason) => ({ kind: "word", words: reasonWords(reason), tone: "amber" })) },
-    ...(held.spots.length === 0 ? [] : [{ kind: "heading", text: "Weak spots", level: 2 } as const, { kind: "prose", markdown: spotsOf(held.spots) } as const]),
+    ...(held.spots.length === 0 ? [] : [{ kind: "heading", text: "Weak spots", level: 2 } as const, spotsOf(held.spots)]),
     { kind: "heading", text: "The approval", level: 2 },
-    { kind: "prose", markdown: plain(held.words) },
+    wordsOf(held.words),
   ],
 })
 
