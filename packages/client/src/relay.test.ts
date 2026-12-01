@@ -144,7 +144,7 @@ describe("the client over the relay", () => {
       await until(() => side.client.state().kind === (quiet === "health" ? "sealing" : "proving"))
       side.fake.clock.advance(PROVE_MS)
       await until(() => side.client.state().kind === "waiting")
-      expect([side.client.state(), side.daemon.pipes()]).toEqual([expect.objectContaining({ kind: "waiting", down: expect.objectContaining({ kind: "refused" }), attempt: 1 }), 0])
+      expect([side.client.state(), side.daemon.pipes()]).toEqual([expect.objectContaining({ kind: "waiting", down: { kind: "refused", refusal: "unproved" }, attempt: 1 }), 0])
       side.daemon.quiet(null)
       side.fake.clock.advance(rungOf(1))
       await until(() => side.client.state().kind === "up")
