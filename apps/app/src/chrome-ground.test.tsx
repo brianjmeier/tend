@@ -79,4 +79,13 @@ describe("what is drawn on the chrome ground", () => {
     })
     expect(short).toEqual([])
   })
+
+  test("in the light appearance the band above the pane is told from the pane: the pane is the lightest, the band a step deeper, and the pane's edge deeper than both", async () => {
+    const bed = groundBedOf(await drawnFrame(), "light")
+    const pane = bed.root.querySelector("[data-shell-pane]")!
+    const band = bed.ground(bed.root.querySelector("[data-shell-top]")!)
+    const paper = bed.ground(pane)
+    const edge = bed.outline(pane)
+    expect([ratioOf(paper, band) > 1, ratioOf(edge, paper) > ratioOf(band, paper), ratioOf(edge, paper) > ratioOf(edge, band)]).toEqual([true, true, true])
+  })
 })

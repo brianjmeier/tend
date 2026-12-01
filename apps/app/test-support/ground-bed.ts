@@ -42,6 +42,7 @@ export type GroundBed = {
   readonly ground: (element: Element) => readonly number[]
   readonly ink: (element: Element) => readonly number[]
   readonly contrast: (element: Element) => number
+  readonly outline: (element: Element) => readonly number[]
 }
 
 export const groundBedOf = (html: string, appearance: Appearance): GroundBed => {
@@ -50,7 +51,7 @@ export const groundBedOf = (html: string, appearance: Appearance): GroundBed => 
   made.document.write(`<!doctype html><html data-appearance="${appearance}"><head><style>${css}</style></head><body>${html}</body></html>`)
   const view = made as unknown as globalThis.Window
   const style = (element: Element) => view.getComputedStyle(element)
-  const colour = (element: Element, property: "color" | "backgroundColor"): Rgba => {
+  const colour = (element: Element, property: "color" | "backgroundColor" | "outlineColor"): Rgba => {
     const written = style(element)[property]
     const found = parsed(written)
     if (found === null) throw new Error(`the ${property} drawn on <${element.tagName.toLowerCase()} class="${element.getAttribute("class")}"> does not resolve: "${written}"`)
@@ -79,5 +80,5 @@ export const groundBedOf = (html: string, appearance: Appearance): GroundBed => 
     const drawn = colour(element, "color")
     return over({ channels: drawn.channels, alpha: drawn.alpha * faded(element) }, ground(element))
   }
-  return { root: view.document.documentElement, ground, ink, contrast: (element) => ratioOf(ink(element), ground(element)) }
+  return { root: view.document.documentElement, ground, ink, contrast: (element) => ratioOf(ink(element), ground(element)), outline: (element) => over(colour(element, "outlineColor"), ground(element)) }
 }
