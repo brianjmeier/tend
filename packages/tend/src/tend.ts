@@ -1,6 +1,5 @@
 import {
   closest,
-  ComponentId,
   decodeEdit,
   decodeWith,
   idRefusalWords,
@@ -141,7 +140,6 @@ export type Tend = {
   page(region: string, page: string, body: PageBody): Promise<Answer>
   pageAsCaller(region: string, page: string, body: PageBody): Promise<Answer>
   propose(edit: BoardEdit): Promise<Answer>
-  place(component: string): Promise<Answer>
   describe(statements: string): Promise<Answer>
   note(name: string, title: string, markdown: string, parts: string): Promise<Answer>
   unnote(name: string): Promise<Answer>
@@ -202,7 +200,6 @@ export type Host = {
   draw(tend: Tend, toolkit: ToolkitId | null, region: RegionId, view: View): Promise<Answer>
   page(tend: Tend, toolkit: ToolkitId | null, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
   propose(tend: Tend, edit: BoardEdit): Promise<Answer>
-  place(tend: Tend, component: ComponentId): Promise<Answer>
   describe(tendy: TendyId, describing: Describing): Promise<Answer>
   described(tendy: TendyId): Described
   reply(tend: Tend, thread: ThreadId, body: string): Promise<Answer>
@@ -306,8 +303,6 @@ export const DESCRIBED_BY_ITS_TENDY = "a garden's description is written and rea
 export const NO_DESCRIPTION = "your garden has no description yet: write one with board.describe"
 
 const descriptionAnswer = (described: Described): Answer => (described.kind === "described" ? doneAll({ description: described.text, kit: described.kit }) : done("none", NO_DESCRIPTION))
-
-export const PLACED_BY_ITS_TOOLKIT = "a component is placed by its own toolkit's code, on the board of the Tendy that code acts as: a Tendy's agent proposes one with board.show, and the person and a supervisor place none"
 
 export const PROPOSED_BY_ITS_TENDY = "a change to a board is proposed by its own Tendy, in its own hand: the person proposes their own on the board, and a supervisor and a toolkit's own hand propose none"
 
@@ -446,7 +441,6 @@ export const openTend = (opening: Opening): Opened => {
       const read = decodeWith(editCodec, edit)
       return read.kind === "decoded" ? act(() => host.propose(tend, read.value)) : Promise.resolve(refused("invalid", `a board does not take this edit: ${read.why}`))
     },
-    place: (component) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", PLACED_BY_ITS_TOOLKIT)) : spelled(ComponentId, `${toolkit}.${component}`, (id) => host.place(tend, id))),
     describe: (statements) => describing({ kind: "statements", statements }),
     note: (name, title, markdown, parts) => describing({ kind: "note", name, title, markdown, parts }),
     unnote: (name) => describing({ kind: "unnote", name }),

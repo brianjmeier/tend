@@ -6,14 +6,11 @@ import {
   discarded,
   keptOne,
   locked,
-  placedOn,
   readsOf,
   withoutProposal,
   withProposal,
   type Answer,
   type BoardChanged,
-  type ComponentId,
-  type Placed,
   type BoardShown,
   type BoardEdit,
   type Changed,
@@ -64,21 +61,10 @@ export type Boards = {
   keep(board: Subject, proposal: string): Promise<BoardChanged>
   discard(board: Subject): Promise<BoardChanged>
   lock(board: Subject): Promise<BoardChanged>
-  place(board: Subject, component: ComponentId): Promise<PlacedOnBoard>
   read(tendy: TendyId): BoardRead
 }
 
-export type PlacedOnBoard = { readonly kind: "placed" | "shown"; readonly region: string } | { readonly kind: "refused"; readonly reasons: readonly string[] }
-
-export const placedAnswer = (placed: PlacedOnBoard): Answer => (placed.kind === "refused" ? refused("invalid", placed.reasons.join(" ")) : done(placed.kind, placed.region))
-
 export const answerOf = (proposed: Proposed): Answer => (proposed.kind === "proposed" ? done("proposed", proposed.proposal) : refused("invalid", proposed.reasons.join(" ")))
-
-const changedBy = (placed: Placed, held: GardenBoard): Changed => {
-  if (placed.kind === "placed") return { kind: "board", board: placed.board }
-  if (placed.kind === "shown") return { kind: "board", board: held }
-  return placed
-}
 
 export const boardKey = (tendy: TendyId): PartKey => partKey(["boards", tendy])
 
@@ -203,15 +189,6 @@ export const boards = ({ writer, world, root, place, catalogue, touched, forget 
     keep: async (board, proposal) => answered(await changing(board, (held) => keptOne(held, proposal, catalogue()))),
     discard: async (board) => answered(await changing(board, (held) => ({ kind: "board", board: discarded(held) }))),
     lock: async (board) => answered(await changing(board, (held) => locked(held, catalogue()))),
-    place: async (board, component) => {
-      const seen: { placed: Placed } = { placed: { kind: "refused", reasons: [] } }
-      const reasons = await changing(board, (held) => {
-        seen.placed = placedOn(held, component, catalogue())
-        return changedBy(seen.placed, held)
-      })
-      if (reasons !== null) return { kind: "refused", reasons }
-      return seen.placed.kind === "refused" ? seen.placed : { kind: seen.placed.kind, region: seen.placed.region }
-    },
     read: (tendy) => {
       const placed = place(tendy)
       if (placed.kind === "ended") return { kind: "refused", why: `${placed.name} has ended, so its board is not read: restore ${placed.name} first` }

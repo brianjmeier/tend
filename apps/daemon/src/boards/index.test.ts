@@ -29,7 +29,7 @@ const GONE = TendyId.spelled("t-gone")
 const HOME_BOARD: Subject = { kind: "home" }
 const FERN_BOARD: Subject = { kind: "tendy", tendy: FERN }
 
-const STOCKED: Catalogue = { sources: { ...CORE_SOURCES, "pantry.stocked": { shape: "list", params: [] } }, components: { "pantry.shelf": { params: [], regions: [{ id: "pantry", title: "Pantry", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "pantry.stocked", params: {} } }] } } }
+const STOCKED: Catalogue = { sources: { ...CORE_SOURCES, "pantry.stocked": { shape: "list", params: [] } }, components: {} }
 const CORE: Catalogue = { sources: CORE_SOURCES, components: {} }
 
 const running: Region = { id: "running", title: "Always running", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "always-running", source: { name: "garden.running", params: {} } }
@@ -105,16 +105,6 @@ const ids = (regions: readonly Region[]): readonly string[] => regions.map((regi
 const boardParts = (writer: Writer): readonly string[] => writer.doc().keys().filter((key) => key.startsWith("boards/"))
 
 describe("a kept board", () => {
-  test("a toolkit's own component is placed on a Tendy's board at once, below what it holds, and kept through a reopen; placed again it is already shown and nothing changes", async () => {
-    const on = await bench()
-    const shelf = ComponentId.spelled("pantry.shelf")
-    const first = await on.boards.place(FERN_BOARD, shelf)
-    const again = await on.boards.place(FERN_BOARD, shelf)
-    const later = await reopened(on)
-    const board = later.board(FERN)
-    expect([first, again, board.template.regions.at(-1)?.component, board.proposals]).toEqual([{ kind: "placed", region: "shelf" }, { kind: "shown", region: "shelf" }, shelf, []] as never)
-  })
-
   test("a proposal waits on the board by the person, stamped from the world's clock with an id minted from its ids, and the template is left as it was", async () => {
     const on = await bench()
     const id = await proposalOf(on, HOME_BOARD, running, PERSON)

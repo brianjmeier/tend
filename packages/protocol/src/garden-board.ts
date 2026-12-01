@@ -1,5 +1,5 @@
 import { AREA_KEYS, bindsSource, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, expandedBoard, givenIn, goneWords, isComponent, GRID_COLUMNS, paramWords, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type GridArea, type Refused, type Region, type Template } from "./garden-template"
-import { declaredIn, expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, struct, text, type Decoder, type Refuse } from "./decode"
+import { expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, struct, text, type Decoder, type Refuse } from "./decode"
 import { ComponentId } from "./ids"
 
 export type Proposer =
@@ -261,27 +261,4 @@ export const decodeGardenBoard = (value: unknown, where: string, refuse: Refuse)
   const repeated = ids.find((id, index) => ids.indexOf(id) !== index)
   if (repeated !== undefined) refuse(`${where}.proposals repeats "${repeated}"`)
   return { template: decodeTemplate(record.template, `${where}.template`, refuse), proposals }
-}
-
-export type Placed = { readonly kind: "placed"; readonly board: GardenBoard; readonly region: string } | { readonly kind: "shown"; readonly region: string } | Refused
-
-const boundTo = (regions: readonly Region[]): readonly string[] => regions.flatMap((region) => (bindsSource(region) ? [region.source.name] : []))
-
-const showing = (board: GardenBoard, component: ComponentId, declared: readonly Region[]): Region | null => {
-  const binds = boundTo(declared)
-  return board.template.regions.find((region) => region.component === component || (bindsSource(region) && binds.includes(region.source.name))) ?? null
-}
-
-export const placedOn = (board: GardenBoard, component: ComponentId, catalogue: Catalogue): Placed => {
-  const declared = declaredIn(catalogue.components, component)
-  if (declared === null) return refused(`${component} is declared by no toolkit loaded now, so it is not placed.`)
-  const shown = showing(board, component, declared.regions)
-  if (shown !== null) return { kind: "shown", region: shown.id }
-  const id = component.slice(component.indexOf(".") + 1)
-  if (shownRegions(board).some((region) => region.id === id)) return refused(`the board already holds a region called "${id}", so ${component} is not placed.`)
-  const below = Math.max(1, ...pendingOf(board, catalogue).template.regions.map((region) => region.area.row + region.area.rows))
-  const outcome = editTemplate(board.template, { kind: "add", region: { id, title: null, area: { column: 1, row: below, columns: GRID_COLUMNS, rows: 1 }, component } }, catalogue)
-  if (outcome.kind === "refused") return refused(`${component} is not placed: ${outcome.reasons.join(" ")}`)
-  const next = { template: outcome.template, proposals: [] }
-  return { kind: "placed", region: id, board: { ...next, proposals: onShownRegions(next, board.proposals) } }
 }

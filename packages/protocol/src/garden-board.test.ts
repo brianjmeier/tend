@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test"
 
 import { declaring, MAIN_REGIONS, SAMPLE_BOARDS, sourcesOnly } from "../test-support/garden-boards"
 import { CORE_SOURCES } from "./garden-starter-boards"
-import { ComponentId } from "./ids"
+import type { ComponentId } from "./ids"
 import type { BoardEdit, Catalogue, Region } from "./garden-template"
 import { readsOf } from "./readings"
-import { componentsShown, placedOn, decodeEdit, decodeGardenBoard, discarded, keptOne, locked, lockedBoard, regionOf, shownRegions, troublesOf, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "./garden-board"
+import { componentsShown, decodeEdit, decodeGardenBoard, discarded, keptOne, locked, lockedBoard, regionOf, shownRegions, troublesOf, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "./garden-board"
 
 const CORE = sourcesOnly(CORE_SOURCES)
 const PERSON: Proposer = { kind: "person" }
@@ -326,37 +326,6 @@ describe("a kept board whose toolkit changed the parameters under it", () => {
     expect([troublesOf(lockedBoard({ id: "g", regions: [shown] }), more), troublesOf(lockedBoard({ id: "g", regions: [shown] }), none)]).toEqual([
       [{ region: "done", why: "notes.kind needs kind, shelf. Missing: shelf." }],
       [{ region: "done", why: "notes.kind takes no parameters. Not taken: kind." }],
-    ])
-  })
-})
-
-describe("a toolkit placing a component of its own", () => {
-  const glowing: Region = { id: "glow", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "lamp.glow", params: {} } }
-  const LAMP: Catalogue = { sources: { ...CORE_SOURCES, "lamp.glow": { shape: "list", params: [] } }, components: { "lamp.glow": { params: [], regions: [glowing] } } }
-  const GLOW = ComponentId.spelled("lamp.glow")
-  const lowest = (board: GardenBoard): number => Math.max(...board.template.regions.map((region) => region.area.row + region.area.rows))
-
-  test("it stands on the board at once, the whole width, below every region shown and every one waiting, and what waits still waits", () => {
-    const waiting = proposedAll([["p1", ADD, LEAD]])
-    const below = Math.max(lowest(waiting), widget.area.row + widget.area.rows)
-    expect(placedOn(waiting, GLOW, LAMP)).toEqual({ kind: "placed", region: "glow", board: { template: { ...waiting.template, regions: [...waiting.template.regions, { id: "glow", title: null, area: { column: 1, row: below, columns: 12, rows: 1 }, component: GLOW }] }, proposals: waiting.proposals } } as never)
-  })
-
-  test("a board that shows it already, by its name or by the sources it binds, gets nothing placed", () => {
-    const placed = placedOn(GARDEN, GLOW, LAMP)
-    const named = placed.kind === "placed" ? placed.board : GARDEN
-    const bound = { ...GARDEN, template: { ...GARDEN.template, regions: [...GARDEN.template.regions, { ...glowing, id: "lit", area: { ...glowing.area, row: lowest(GARDEN) } }] } }
-    expect([placedOn(named, GLOW, LAMP), placedOn(bound, GLOW, LAMP)]).toEqual([
-      { kind: "shown", region: "glow" },
-      { kind: "shown", region: "lit" },
-    ])
-  })
-
-  test("a component no loaded toolkit declares is refused in words, and so is one whose name a region already holds", () => {
-    const taken = { ...GARDEN, template: { ...GARDEN.template, regions: [...GARDEN.template.regions, { ...widget, id: "glow", area: { ...widget.area, row: lowest(GARDEN) } }] } }
-    expect([placedOn(GARDEN, ComponentId.spelled("lamp.dim"), LAMP), placedOn(taken, GLOW, LAMP)]).toEqual([
-      { kind: "refused", reasons: ["lamp.dim is declared by no toolkit loaded now, so it is not placed."] },
-      { kind: "refused", reasons: ['the board already holds a region called "glow", so lamp.glow is not placed.'] },
     ])
   })
 })

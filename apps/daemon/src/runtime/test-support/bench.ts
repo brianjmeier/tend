@@ -29,7 +29,7 @@ import { localMachine, thrownWords } from "../../../../../packages/world/src/ind
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
 import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks, toolWordsIn } from "../../gate/asked"
 import type { Check } from "../../gate/index"
-import { answerOf, placedAnswer, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } from "../../boards/index"
+import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } from "../../boards/index"
 import { startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
 import { draws, forgotten } from "../../draws/index"
@@ -373,7 +373,6 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     say: (to, words, pressed) => roster.sayPressed(to, words, SayId.spelled(`press-${world.ids.mint()}`), pressed),
     page: (tendy, region, page, body, made) => drawing.page(tendy, region, page, body, made),
     propose: async (tendy, edit) => answerOf(await layouts.propose({ kind: "tendy", tendy }, edit, { kind: "tendy", tendy })),
-    place: async (tendy, component) => placedAnswer(await layouts.place({ kind: "tendy", tendy }, component)),
     describe: describing.write,
     described: describing.read,
     board: (tendy) => layouts.read(tendy),

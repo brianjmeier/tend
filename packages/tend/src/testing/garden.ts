@@ -37,7 +37,6 @@ import {
   ThreadId,
   tidiedName,
   withProposal,
-  placedOn,
   locked,
   ResultId,
   TendyId,
@@ -130,7 +129,7 @@ import {
   type Roster,
   type RosterEntry,
 } from "../ports"
-import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, awayCallsWords, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PLACED_BY_ITS_TOOLKIT, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, TOOLKIT_MOVES_OFF, runToolOutcome, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, awayCallsWords, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, TOOLKIT_MOVES_OFF, runToolOutcome, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, startedFrom, startRefusal, startsOf, templateOf, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
@@ -1036,14 +1035,6 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (changed.kind === "refused") return refused("invalid", changed.reasons.join(" "))
       boards.set(who.tendy, changed.board)
       return done("proposed", changed.board.proposals.at(-1)!.id)
-    },
-    place: async (tend, component) => {
-      const who = tend.caller.who
-      if (who.kind !== "tendy") return refused("denied", PLACED_BY_ITS_TOOLKIT)
-      const placed = placedOn(boardOf(who.tendy), component, { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) })
-      if (placed.kind === "refused") return refused("invalid", placed.reasons.join(" "))
-      if (placed.kind === "placed") boards.set(who.tendy, placed.board)
-      return done(placed.kind, placed.region)
     },
     reply: async (tend, id, body) => {
       const found = threadFor(tend.caller.who, id)
