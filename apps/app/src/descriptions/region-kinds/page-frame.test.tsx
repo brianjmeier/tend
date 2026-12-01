@@ -696,7 +696,7 @@ describe("a page's frame", () => {
     expect([elsewhere, own, boxOf(frame()), script.includes("ResizeObserver"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([["720px", "160px"], ["501px", "1200px"], ["720px", "9000px"], true, false])
   })
 
-  test("wider than its frame, as far as its root scrolls, scrolls sideways in a holder at most 720 wide, with its words held to that room: without scripts the room is set on its root", () => {
+  test("wider than its frame, as far as its root scrolls, scrolls sideways in a holder as wide as its card's room, with its words held to that room: without scripts the room is set on its root", () => {
     const measure = measuring()
     const { frame, container } = measuredFrame(measure, { kind: "html", html: "<svg width='1400' height='300'></svg>" })
     fireEvent.load(frame())
@@ -705,23 +705,23 @@ describe("a page's frame", () => {
     measure.room(640)
     measure.reads({ width: 640, height: 300 })
     const holder = container.querySelector<HTMLElement>("[data-page-room]")!
-    expect([boxOf(frame()), holder.contains(frame()), holder.style.maxWidth, holder.className.includes("overflow-x-auto"), frame().contentDocument!.documentElement.style.getPropertyValue("--room")]).toEqual([["1400px", "300px"], true, "720px", true, "640px"])
+    expect([boxOf(frame()), holder.contains(frame()), holder.style.maxWidth, holder.className.includes("overflow-x-auto"), frame().contentDocument!.documentElement.style.getPropertyValue("--room")]).toEqual([["1400px", "300px"], true, "", true, "640px"])
   })
 
-  test("with scripts is held, as a page without scripts is, in a holder at most 720 wide that scrolls when its card is narrower, scrolls sideways in its own frame past that, takes the pointer, and Tend's script in it counts a sideways scrollbar into the height it reports only when the page is wider than its frame", () => {
+  test("with scripts is held, as a page without scripts is, in a holder as wide as its card's room, scrolls sideways in its own frame past that, takes the pointer, and Tend's script in it counts a sideways scrollbar into the height it reports only when the page is wider than its frame", () => {
     windowGives(NONCE)
     const { frame, container } = measuredFrame(measuring(), scripted([], false))
     const script = scriptsOf(frame().getAttribute("srcdoc")!)[0]!.textContent!
     const holder = container.querySelector<HTMLElement>("[data-page-room]")
-    expect([script.includes("box.height + (box.width > innerWidth ? innerHeight - root.clientHeight : 0)"), frame().getAttribute("srcdoc")!.includes("html::-webkit-scrollbar{height:8px}"), frame().className.split(" ").includes("pointer-events-none"), holder?.contains(frame()), holder?.style.maxWidth, frame().className.split(" ").includes("max-w-full")]).toEqual([true, true, false, true, "720px", false])
+    expect([script.includes("box.height + (box.width > innerWidth ? innerHeight - root.clientHeight : 0)"), frame().getAttribute("srcdoc")!.includes("html::-webkit-scrollbar{height:8px}"), frame().className.split(" ").includes("pointer-events-none"), holder?.contains(frame()), holder?.style.maxWidth, frame().className.split(" ").includes("max-w-full")]).toEqual([true, true, false, true, "", false])
   })
 
-  test("without scripts takes the room its card gives, never a width of its own: the holder is as wide as the card, a page that does not scroll sideways is framed as wide as the room and wraps to it, and the frame follows the room when it narrows or widens", () => {
+  test("without scripts takes the room its card gives, never a width of its own: the holder is as wide as the card, the page's words are held to the room before it is first measured, and the frame takes the room again each time the room narrows or widens", () => {
     const measure = measuring()
     const { frame, container } = measuredFrame(measure, { kind: "html", html: "<p>Birch waits on Cedar</p>" })
     measure.room(342)
     fireEvent.load(frame())
-    measure.reads({ width: 900, height: 400 })
+    measure.reads({ width: 342, height: 400 })
     const phone = boxOf(frame())
     const holder = container.querySelector<HTMLElement>("[data-page-room]")!
     const said = frame().contentDocument!.documentElement.style.getPropertyValue("--room")
@@ -731,14 +731,15 @@ describe("a page's frame", () => {
     expect([phone, said, holder.style.maxWidth, holder.className.split(" ").includes("w-full"), wider, boxOf(frame())]).toEqual([["342px", "400px"], "342px", "", true, ["600px", "400px"], ["300px", "400px"]])
   })
 
-  test("with scripts takes the room its card gives: it opens as wide as the room and is never wider than it, scrolling inside its own frame past it", () => {
+  test("with scripts takes the room its card gives: it is never wider than the room, scrolling inside its own frame past it, and takes the room again when the room widens", () => {
     windowGives(NONCE)
     const measure = measuring()
     const { frame, container } = measuredFrame(measure, scripted([], false))
     measure.room(342)
-    const opened = boxOf(frame())
     sizes(frame().contentWindow!, 500, 1200)
+    const phone = boxOf(frame())
+    measure.room(600)
     const holder = container.querySelector<HTMLElement>("[data-page-room]")!
-    expect([opened, boxOf(frame()), holder.style.maxWidth]).toEqual([["342px", "160px"], ["342px", "1200px"], ""])
+    expect([phone, boxOf(frame()), holder.style.maxWidth]).toEqual([["342px", "1200px"], ["600px", "1200px"], ""])
   })
 })
