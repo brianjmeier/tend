@@ -452,15 +452,21 @@ const heldRead = async (tend: Tend): Promise<Json> => {
 
 const pulledOf = (kept: Kept, view: Facts) => ({ link: kept.link, title: view.title })
 
-const posted = async (tend: Tend, owner: Tend, found: Handed, view: Facts, verdict: Verdict, words: string): Promise<Answer> => {
-  const claim = await claiming(owner, found.key, { head: view.head, round: found.review.round }, () => null)
+type Sending = { readonly verdict: Verdict; readonly words: string; readonly by: Posted["by"] }
+
+const reviewSent = async (owner: Tend, key: string, pull: Pull, at: At, mayPost: (now: Kept) => Answer | null, review: Sending): Promise<Answer> => {
+  const claim = await claiming(owner, key, at, mayPost)
   if (claim.kind === "refused") return claim
-  const sent = await sending(owner, found.key, () => owner.call("pr.review", { ...refOf(found.kept), commit: view.head, verdict: GITHUB_VERDICT[verdict], body: words }))
+  const sent = await sending(owner, key, () => owner.call("pr.review", { ...refOf(pull), commit: at.head, verdict: GITHUB_VERDICT[review.verdict], body: review.words }))
   if (sent.kind !== "done") return sent
-  const written = await keeping(owner, found.key, postedAs({ head: view.head, round: found.review.round }, verdict, "reviewer"), done("posted", verdict))
-  if (written.kind === "refused") return written
+  return keeping(owner, key, postedAs(at, review.verdict, review.by), done("posted", review.verdict))
+}
+
+const posted = async (tend: Tend, owner: Tend, found: Handed, view: Facts, verdict: Verdict, words: string): Promise<Answer> => {
+  const written = await reviewSent(owner, found.key, found.kept, { head: view.head, round: found.review.round }, () => null, { verdict, words, by: "reviewer" })
+  if (written.kind !== "done") return written
   if (isHeld(found.kept.hold)) await tend.draw(CANVAS, CLEARED)
-  return done("posted", verdict)
+  return written
 }
 
 const keepingHold = (tend: Tend, key: string, hold: Hold): Promise<Answer> => keeping(tend, key, (now) => ({ ...now, hold }), done("held", hold.head))
@@ -549,11 +555,7 @@ const personApproves = async (tend: Tend, input: { readonly pullRequest: string;
   const at = { head: found.hold.head, round: found.round }
   const view = await postableAt(tend, tend, found.key, found.kept, at, PRESS_MOVED)
   if (view.kind !== "facts") return view
-  const claim = await claiming(tend, found.key, at, (now) => (isHeld(now.hold) && now.hold.head === at.head ? null : refused("gone", NOTHING_HELD)))
-  if (claim.kind === "refused") return claim
-  const sent = await sending(tend, found.key, () => tend.call("pr.review", { ...refOf(found.kept), commit: at.head, verdict: GITHUB_VERDICT.approve, body: found.hold.words }))
-  if (sent.kind !== "done") return sent
-  return keeping(tend, found.key, postedAs(at, "approve", "person"), done("posted", "approve"))
+  return reviewSent(tend, found.key, found.kept, at, (now) => (isHeld(now.hold) && now.hold.head === at.head ? null : refused("gone", NOTHING_HELD)), { verdict: "approve", words: found.hold.words, by: "person" })
 }
 
 const snapshotOf = async (tend: Tend, garden: string): Promise<Snapshot | null> => {
