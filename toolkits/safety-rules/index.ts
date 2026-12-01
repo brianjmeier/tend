@@ -1,10 +1,10 @@
-import { defineToolkit, doneAll, json, list, nowAt, refused, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type ListItem, type Ruling, type Settle, type Tend } from "tend"
+import { defineToolkit, doneAll, json, list, nowAt, refused, refusesNothing, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type ListItem, type Ruling, type Settle, type Tend } from "tend"
 
 import { alwaysAnswer, noDecisionWords, PERSON_ONLY } from "./always"
 import { NEEDS_HOME, WINDOW_CREDENTIAL } from "./credential"
 import { decisionsRefusal, inForce, ON_OPTIONS, readDecisions, UNTIL_OPTIONS, type Decision, type Read } from "./decisions"
 import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
-import { callOf, reviewCall, reviewedFrom, reviewerEnded, verdictCall, type Asked } from "./review"
+import { callOf, POLICY, reviewCall, reviewedFrom, reviewerEnded, verdictCall, type Asked } from "./review"
 import { MINUTE, refusedList } from "./refused"
 import { decodeRules, narrowing, olderRows, ruleOn, rulesRefusal, type Answered, type Rules } from "./rules"
 
@@ -164,6 +164,7 @@ export default defineToolkit({
   settings: [
     { id: RULES, label: "The rules Safety judges every call by", default: [], control: RULES_LIST, refuses: rulesRefusal, older: olderRows },
     { id: DECISIONS, label: "What Safety allows or refuses, as the person decided", default: [], control: DECISIONS_LIST, refuses: decisionsRefusal },
+    { id: POLICY, label: "What the reviewer is told ordinary work looks like", default: "", control: { kind: "text", trims: false }, refuses: refusesNothing },
   ],
   secrets: [],
   tools: {

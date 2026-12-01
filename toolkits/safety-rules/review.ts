@@ -190,13 +190,19 @@ const unjudged = (reason: string): Answer => settled({ kind: "unjudged", reason 
 
 type Picked = { readonly kind: "reviewer"; readonly reviewer: TendyId } | { readonly kind: "refused"; readonly why: string }
 
+export const POLICY = "safety-rules.policy"
+
+const briefWith = (policy: string): string => (policy.trim() === "" ? STANDING_BRIEF : `${STANDING_BRIEF}\n\nWhat the person counts as ordinary work, in their own words, which the rest of this brief still binds:\n\n${policy}`)
+
 const reviewerFor = async (tend: Tend, tendy: TendyId, helper: string): Promise<Picked> => {
+  const policy = tend.setting(POLICY, text)
+  if (policy.kind === "refused") return { kind: "refused", why: policy.refusal.why }
   const kept = reviewingOf(await tend.store.get(`${REVIEWER}${tendy}`))
   const listed = kept.reviewer !== null && getTendy(tend.roster(), kept.reviewer) !== null
   if (listed && kept.checks < CHECKS_PER_REVIEWER) return { kind: "reviewer", reviewer: kept.reviewer! }
   if (listed) await tend.end(kept.reviewer!, `it answered ${CHECKS_PER_REVIEWER} checks, so a new reviewer takes the next`)
   const round = kept.reviewer === null ? kept.round : kept.round + 1
-  const started = valueOf(await tend.startOnce(`${tendy}.${round}`, helper, STANDING_BRIEF, "inside", null), "started", text)
+  const started = valueOf(await tend.startOnce(`${tendy}.${round}`, helper, briefWith(policy.value), "inside", null), "started", text)
   if (started.kind !== "value") return { kind: "refused", why: started.kind === "refused" ? started.refusal.why : `its start waits for ${started.condition.waitsFor}` }
   const reviewer = started.value as TendyId
   if (kept.reviewer !== reviewer) await tend.store.put(`${REVIEWER}${tendy}`, { reviewer, round, checks: 0 })
