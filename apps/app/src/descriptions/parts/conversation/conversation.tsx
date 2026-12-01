@@ -30,7 +30,7 @@ import { BAR_TALL_PX, CommentBar, CommentPanel, PANEL_FLOAT_PX, PANEL_WIDE_PX, p
 import { NumbersContext, numbersOf, ResolvedShownContext } from "../../../comments/numbered"
 import { standsIn } from "../../../comments/book"
 import { useCommenting } from "../../../comments/context"
-import { BoardCommentsContext, COMMENTS_SEEN_KEY, useBoardComments } from "../../../comments/dots"
+import { BoardCommentsContext, COMMENTS_SEEN_KEY, Dimmed, useBoardComments } from "../../../comments/dots"
 import { freeBeside, MARGIN_PX, placeBeside, placeClear } from "../../../comments/pins"
 import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, ringAround, slidClear, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer, liftForBar } from "./seen"
 import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Side, type Point, type ZoomStep, type ZoomWay } from "./camera"
@@ -648,7 +648,13 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       <CardsContext.Provider value={covering ? null : beside}>{over(pane)}</CardsContext.Provider>
       {panelLayout === null || panelLayout.kind === "sheet" ? null : <CommentPanel layout={panelLayout} board={comments.board} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} pinOf={(key) => world.current?.querySelector<HTMLElement>(`[data-comment-pin="${CSS.escape(key)}"]`) ?? null} onOpen={(opened) => { setListed(false); opened() }} onClose={() => (docked ? comment(false) : setListed(false))} />}
       <div ref={setSheet} data-canvas-sheet="" className="pointer-events-none absolute inset-0 z-[3]" />
-      {panelLayout !== null && panelLayout.kind === "sheet" && sheet !== null ? createPortal(<CommentPanel layout={panelLayout} board={comments.board} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} pinOf={(key) => world.current?.querySelector<HTMLElement>(`[data-comment-pin="${CSS.escape(key)}"]`) ?? null} onOpen={(opened) => { setListed(false); opened() }} onClose={() => setListed(false)} />, sheet) : null}
+      {panelLayout !== null && panelLayout.kind === "sheet" && sheet !== null ? createPortal(
+            <>
+              <Dimmed onTap={null} />
+              <CommentPanel layout={panelLayout} board={comments.board} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} pinOf={(key) => world.current?.querySelector<HTMLElement>(`[data-comment-pin="${CSS.escape(key)}"]`) ?? null} onOpen={(opened) => { setListed(false); opened() }} onClose={() => setListed(false)} />
+            </>,
+            sheet,
+          ) : null}
     </div>
   )
 }

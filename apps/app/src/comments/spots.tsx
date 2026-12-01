@@ -11,6 +11,7 @@ import { useCardSeat } from "../descriptions/card"
 import { useCanvasSeat } from "../descriptions/selection"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { BoxedContext, focusKept } from "./context"
+import { Dimmed } from "./dots"
 import { wordsAt, wordsBoxAt } from "./frame-words"
 import { nearestPin, placeBeside, spreadPins } from "./pins"
 
@@ -29,6 +30,7 @@ export type Marks = {
   readonly onWhole: () => void
   readonly onLeave: () => void
   readonly onPin: (key: string) => void
+  readonly onClose: () => void
 }
 
 export const MarksContext = createContext<Marks | null>(null)
@@ -49,7 +51,7 @@ const PIN_PRESS = "group absolute z-[1] flex outline-none size-[calc(var(--pin-p
 
 const PIN_SEEN = "pointer-events-none flex size-[calc(var(--pin-seen)*var(--pin-grow))] items-center justify-center rounded-full rounded-bl-none bg-accent font-mono text-[length:calc(var(--text-fact)*var(--pin-grow))] text-accent-foreground shadow-card"
 
-function SpotBox({ at, pin, opener, drawing, room, children }: { readonly at: { readonly left: number; readonly top: number }; readonly pin: number; readonly opener: string; readonly drawing: HTMLElement; readonly room: Size; readonly children: ReactNode }) {
+function SpotBox({ at, pin, opener, drawing, room, onClose, children }: { readonly at: { readonly left: number; readonly top: number }; readonly pin: number; readonly opener: string; readonly drawing: HTMLElement; readonly room: Size; readonly onClose: () => void; readonly children: ReactNode }) {
   const scroll = useScroll()
   const seat = useCanvasSeat()
   const card = useCardSeat()
@@ -100,9 +102,12 @@ function SpotBox({ at, pin, opener, drawing, room, children }: { readonly at: { 
   }
   if (style === null || seat.layer === null) return null
   return createPortal(
-    <div className="pointer-events-auto absolute flex flex-col" style={style}>
-      {drawn}
-    </div>,
+    <>
+      {seat.sheet === null ? null : <Dimmed onTap={onClose} />}
+      <div className="pointer-events-auto absolute flex flex-col" style={style}>
+        {drawn}
+      </div>
+    </>,
     seat.layer,
   )
 }
@@ -194,7 +199,7 @@ function SpotMarks({ marks, drawing }: { readonly marks: Marks; readonly drawing
       })}
       {marks.aiming ? <ClearLayer marks={marks} drawing={drawing} /> : null}
       {open === undefined ? null : (
-        <SpotBox at={open} pin={drawn} opener={spotKeyOf(open.on)} drawing={drawing} room={size}>
+        <SpotBox at={open} pin={drawn} opener={spotKeyOf(open.on)} drawing={drawing} room={size} onClose={marks.onClose}>
           {marks.box}
         </SpotBox>
       )}

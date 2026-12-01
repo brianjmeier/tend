@@ -359,6 +359,13 @@ export function CommentablePage({
     focusKept(to)
   }
 
+  const closeBox = (spot: string): void => {
+    setBeside(null)
+    if (composing?.spot !== spot) return
+    if (composing.editing === null) drafting.keepAsDraft(spotKey(spot))
+    setComposing(null)
+  }
+
   const marks: Marks = {
     aiming: aiming || commenting,
     pins: spotsIn([...open.map((each) => threadOn(each.item)), ...drafts.map((each) => onOf(each.item)), ...(composing === null ? [] : [composing.on])]).map((on) => ({ on, number: numberOf(spotKeyOf(on)) })),
@@ -376,18 +383,23 @@ export function CommentablePage({
     },
     onLeave: () => setAiming(false),
     onPin: (key) => setBeside((was) => (was === key ? null : key)),
+    onClose: () => {
+      if (beside !== null) closeBox(beside)
+    },
   }
 
   const standIn = card.standIn
   const whole = useRef(marks.onWhole)
   whole.current = marks.onWhole
+  const closing = useRef(closeBox)
+  closing.current = closeBox
   const composerOf = useRef(spots.composer)
   composerOf.current = spots.composer
   const floating = composing !== null && composing.spot === WHOLE ? composing : null
   useEffect(() => {
     const instead = (): StandIn | null => {
       if (aiming) return { drawn: <Asking onWhole={() => whole.current()} />, bar: "instead" }
-      return floating === null ? null : { drawn: composerOf.current(floating), bar: "with" }
+      return floating === null ? null : { drawn: composerOf.current(floating), bar: "with", close: () => closing.current(WHOLE) }
     }
     standIn(instead())
     return () => standIn(null)
@@ -412,12 +424,7 @@ export function CommentablePage({
         threads={here}
         open={beside === spot}
         onToggle={() => setBeside((was) => (was === spot ? null : spot))}
-        onClose={() => {
-          setBeside(null)
-          if (composing?.spot !== spot) return
-          if (composing.editing === null) drafting.keepAsDraft(spotKey(spot))
-          setComposing(null)
-        }}
+        onClose={() => closeBox(spot)}
       >
         <Spot spot={spot} spots={spot === WHOLE ? { ...spots, composing: null } : spots} />
       </Dotted>

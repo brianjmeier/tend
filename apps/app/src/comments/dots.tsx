@@ -108,6 +108,21 @@ function CloseRow({ title, onClose }: { readonly title: string; readonly onClose
   )
 }
 
+export function Dimmed({ onTap }: { readonly onTap: (() => void) | null }) {
+  return (
+    <div
+      data-scrim=""
+      aria-hidden="true"
+      className="pointer-events-auto absolute inset-0 dims-in bg-scrim"
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation()
+        onTap?.()
+      }}
+    />
+  )
+}
+
 const useClosedOutside = (own: HTMLElement | null, also: HTMLElement | null, onClose: () => void): void => {
   const closing = useRef(onClose)
   closing.current = onClose
@@ -172,7 +187,14 @@ function DotThread({ dot, bar, title, name, threads, onClose, children }: { read
       </div>
     </div>
   )
-  if (seat.sheet !== null) return createPortal(<div className={cx(SHEET_LOOK, "[&>[data-dot-thread]]:w-full [&>[data-dot-thread]]:rounded-b-none")}>{panel}</div>, seat.sheet)
+  if (seat.sheet !== null)
+    return createPortal(
+      <>
+        <Dimmed onTap={null} />
+        <div className={cx(SHEET_LOOK, "[&>[data-dot-thread]]:w-full [&>[data-dot-thread]]:rounded-b-none")}>{panel}</div>
+      </>,
+      seat.sheet,
+    )
   if (style === null || seat.layer === null) return null
   return createPortal(
     <div className="pointer-events-auto absolute flex flex-col" style={style}>

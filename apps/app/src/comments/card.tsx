@@ -47,7 +47,14 @@ export function CardComments({ tendy, about, name, writing, card, onClose }: { r
   const standIn = card.standIn
   useEffect(() => {
     if (!composing) return
-    standIn({ drawn: composer.current, bar: "with" })
+    standIn({
+      drawn: composer.current,
+      bar: "with",
+      close: () => {
+        if (editing === null) drafting.keepAsDraft(unsentKey)
+        close()
+      },
+    })
     return () => standIn(null)
   }, [composing, editing, standIn])
   const mine = comments && about.kind !== "page" ? threads.filter((thread) => thread.tendy === tendy && sameAbout(thread.about, about)) : []

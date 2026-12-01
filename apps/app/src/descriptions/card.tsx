@@ -4,6 +4,7 @@ import { createPortal } from "react-dom"
 import { RegionId, type CommentAbout, type TendyId } from "../../../../packages/protocol/src/index"
 import type { ProposalView } from "../../../../packages/view/src/index"
 import { CardComments } from "../comments/card"
+import { Dimmed } from "../comments/dots"
 import { cx, Icon, type IconName } from "../kit/icons"
 import { useOffered } from "../kit/offered"
 import { Loader } from "../kit/loader"
@@ -20,7 +21,7 @@ export type How = "pointer" | "keyboard" | "press"
 
 export type Commenter = (how: How, inner: string | null) => void
 
-export type StandIn = { readonly drawn: ReactNode; readonly bar: "instead" | "with" }
+export type StandIn = { readonly drawn: ReactNode; readonly bar: "instead" } | { readonly drawn: ReactNode; readonly bar: "with"; readonly close: () => void }
 
 export type CardSeat = {
   readonly selected: boolean
@@ -188,9 +189,12 @@ function Bar({ shape, inner, card, seat, commentable, commenting, words, instead
   if (seat === null) return <div className="absolute -top-4 right-2 z-[2]">{drawn}</div>
   if (barAt === null || seat.layer === null) return null
   return createPortal(
-    <div className="pointer-events-auto absolute" style={barAt}>
-      {drawn}
-    </div>,
+    <>
+      {seat.sheet !== null && instead !== null && instead.bar === "with" ? <Dimmed onTap={instead.close} /> : null}
+      <div className="pointer-events-auto absolute" style={barAt}>
+        {drawn}
+      </div>
+    </>,
     seat.layer,
   )
 }
