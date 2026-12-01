@@ -662,10 +662,11 @@ describe("a page's frame", () => {
     expect([boxOf(frame()), holder.contains(frame()), holder.style.maxWidth, holder.className.includes("overflow-x-auto"), frame().contentDocument!.documentElement.style.getPropertyValue("--room")]).toEqual([["1400px", "300px"], true, "720px", true, "640px"])
   })
 
-  test("with scripts scrolls sideways in its own frame, which takes the pointer, and Tend's script in it counts a sideways scrollbar into the height it reports only when the page is wider than its frame", () => {
+  test("with scripts is held, as a page without scripts is, in a holder at most 720 wide that scrolls when its card is narrower, scrolls sideways in its own frame past that, takes the pointer, and Tend's script in it counts a sideways scrollbar into the height it reports only when the page is wider than its frame", () => {
     windowGives(NONCE)
-    const { frame } = measuredFrame(measuring(), scripted([], false))
+    const { frame, container } = measuredFrame(measuring(), scripted([], false))
     const script = scriptsOf(frame().getAttribute("srcdoc")!)[0]!.textContent!
-    expect([script.includes("box.height + (box.width > innerWidth ? innerHeight - root.clientHeight : 0)"), frame().getAttribute("srcdoc")!.includes("html::-webkit-scrollbar{height:8px}"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([true, true, false])
+    const holder = container.querySelector<HTMLElement>("[data-page-room]")
+    expect([script.includes("box.height + (box.width > innerWidth ? innerHeight - root.clientHeight : 0)"), frame().getAttribute("srcdoc")!.includes("html::-webkit-scrollbar{height:8px}"), frame().className.split(" ").includes("pointer-events-none"), holder?.contains(frame()), holder?.style.maxWidth, frame().className.split(" ").includes("max-w-full")]).toEqual([true, true, false, true, "720px", false])
   })
 })
