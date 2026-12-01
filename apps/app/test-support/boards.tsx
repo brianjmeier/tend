@@ -80,43 +80,9 @@ const rowsUnder = (scene: Scene, parent: TendyId): readonly TendyRowView[] =>
     waiting: [],
     moves: { role: seed.role.id, roles: ROLES, parent: seed.parent, parents: PARENTS },
     started: rowsUnder(scene, seed.id),
-    helpers: [],
   }))
 
 export const rowsOf = (scene: Scene, parent: TendyId): readonly TendyRowView[] => rowsUnder(scene, parent)
-
-const SAFETY_REVIEWER: Role = { id: RoleId.spelled("safety-reviewer"), name: "Safety reviewer", palette: "role-4" }
-
-const HELPER_NAMES: Readonly<Record<string, string>> = { "still-sedge": "Alder", "pale-rush": "Tansy" }
-
-const helperName = (id: TendyId): string => {
-  const name = HELPER_NAMES[id]
-  if (name === undefined) throw new Error(`The helper ${id} has no name.`)
-  return name
-}
-
-const helperRow = (id: TendyId, under: TendyRowView, state: FaceState): TendyRowView => ({
-  id,
-  name: helperName(id),
-  role: SAFETY_REVIEWER.name,
-  palette: SAFETY_REVIEWER.palette,
-  place: under.name,
-  line: "",
-  age: "3m",
-  state,
-  machine: null,
-  heard: null,
-  waiting: [],
-  moves: { role: SAFETY_REVIEWER.id, roles: [], parent: under.id, parents: [] },
-  started: [],
-  helpers: [],
-})
-
-export const withHelper = (rows: readonly TendyRowView[], under: TendyId, helper: TendyId, state: FaceState): readonly TendyRowView[] =>
-  rows.map((row) => {
-    const started = withHelper(row.started, under, helper, state)
-    return row.id === under ? { ...row, started, helpers: [...row.helpers, helperRow(helper, row, state)] } : { ...row, started }
-  })
 
 export const SAMPLE_HOME: Template = {
   id: "home",

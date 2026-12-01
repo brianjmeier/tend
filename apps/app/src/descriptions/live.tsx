@@ -3,7 +3,7 @@ import { createContext, useContext, type ReactNode } from "react"
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { askerWords, askViewOf, askWhoOf } from "../../../../packages/view/src/asks"
 import { fillBoard, gardenFactsOf, gardenLineOf, gardenPathOf, holdsWaits, listWaits, type GardenLine } from "../../../../packages/view/src/fill"
-import { homeOf, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type DetailsView, type HoldsView, type Tendy } from "../../../../packages/view/src/index"
+import { homeOf, isListed, type Act, type AskView, type AskWho, type Board, type BoardRegion, type Data, type DetailsView, type HoldsView, type Tendy } from "../../../../packages/view/src/index"
 import { boardOffered, type Offered } from "../../../../packages/view/src/offered"
 import { nameIn, tendyOfCall, waitingWords, waitsWords } from "../../../../packages/view/src/waiting"
 import type { Send } from "./acts"
@@ -79,7 +79,7 @@ export const askIn = ({ data, now }: Live, id: string): AskView | null => {
   return ask === undefined || asker === null ? null : askViewOf(data, asker, ask, now)
 }
 
-export const helpersOf = (data: Data, tendy: TendyId): readonly TendyId[] => data.tendies.filter((one) => one.parent === tendy && one.helping !== null).map((one) => one.id)
+export const helpersOf = (data: Data, tendy: TendyId): readonly TendyId[] => data.tendies.filter((one) => one.parent === tendy && !isListed(one)).map((one) => one.id)
 
 export const ownAskIn = (live: Live, id: string): AskView | null => {
   const ask = live.data.asks.find((one) => one.id === id)

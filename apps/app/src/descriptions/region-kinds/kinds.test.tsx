@@ -21,7 +21,6 @@ import {
   SAMPLE_HOME,
   SAMPLE_SCENE,
   TIDAL_WREN,
-  withHelper,
   type Scene,
 } from "../../../test-support/boards"
 import { ListingKept } from "../listing"
@@ -596,109 +595,4 @@ describe("a Tendy on a machine whose link is down", () => {
   })
 })
 
-const SEDGE = TendyId.spelled("still-sedge")
-const RUSH = TendyId.spelled("pale-rush")
-
-const inRegion = (board: Board, id: string, change: (rows: readonly TendyRowView[]) => readonly TendyRowView[]): Board => ({
-  ...board,
-  regions: board.regions.map((each) => {
-    const view = each.view
-    if (each.region.id !== id || view === null) return each
-    if (view.shape === "tendies") return { ...each, view: { shape: "tendies", view: { tendies: change(view.view.tendies) } } }
-    return each
-  }),
-})
-
-const helped = (board: Board, region: string, under: TendyId, helper: TendyId, state: TendyRowView["state"]): Board => inRegion(board, region, (rows) => withHelper(rows, under, helper, state))
-
-describe("a Tendy's helpers stand folded under its line", () => {
-  const key = (name: string) => fireEvent.keyDown(document.activeElement!, { key: name })
-  const at = () => document.activeElement!.getAttribute("data-garden") ?? document.activeElement!.getAttribute("data-tendy")
-  const level = (line: HTMLElement) => line.getAttribute("aria-level")
-
-  test("in Home's list a garden with a helper is folded, in the most pressing state among itself and its helper; opened, the helper is a line one step in with its name, role and state, and a press opens it", () => {
-    const { acts } = drawn(helped(homeOn(STARTER_HOME), "gardens", PAIRING, SEDGE, "working"))
-    const pose = gardenLine("pairing").querySelector("[data-sprite]")!.getAttribute("data-pose")
-
-    expect([gardenLines(), gardenLine("pairing").getAttribute("aria-expanded"), said("pairing"), pose]).toEqual([["billing", "tidal-wren", "quiet-heron", "dusk-otter", "pairing"], "false", ["1 of 4 shipped", "working"], "working"])
-    expect(within(gardenLine("pairing")).getAllByRole("button", { name: "Unfold" })).toHaveLength(1)
-
-    fireEvent.click(within(gardenLine("pairing")).getByRole("button", { name: "Unfold" }))
-    const helper = gardenLine(SEDGE)
-    expect([gardenLines().slice(-2), level(helper), helper.hasAttribute("data-helper")]).toEqual([["pairing", SEDGE], "2", true])
-    expect([helper.textContent?.includes("Alder"), helper.textContent?.includes("Safety reviewer"), helper.querySelector("[data-said]")!.getAttribute("data-said")]).toEqual([true, true, "working"])
-
-    fireEvent.click(helper)
-    expect(acts).toEqual([opened(SEDGE)])
-  })
-
-  test("a Tendy inside an open garden folds its helper one step further in, and folded takes the helper's state", () => {
-    drawn(helped(homeOn(STARTER_HOME), "gardens", DUSK_OTTER, RUSH, "working"))
-
-    expect([gardenLine("dusk-otter").getAttribute("aria-expanded"), said("dusk-otter")]).toEqual(["false", ["Done for today.", "working"]])
-    fireEvent.click(within(gardenLine("dusk-otter")).getByRole("button", { name: "Unfold" }))
-    expect([gardenLines().slice(3, 5), level(gardenLine(RUSH))]).toEqual([["dusk-otter", RUSH], "3"])
-  })
-
-  test("a line opens itself where its helper needs you or is where you were last, and once the person folds it, it stays folded", () => {
-    const needing = helped(homeOn(STARTER_HOME), "gardens", PAIRING, SEDGE, "needs")
-    const { view } = drawn(needing)
-    expect([gardenLine("pairing").getAttribute("aria-expanded"), gardenLines().at(-1)]).toEqual(["true", SEDGE])
-
-    fireEvent.click(within(gardenLine("pairing")).getByRole("button", { name: "Fold" }))
-    view.rerender(<Kinds board={helped(homeOn(STARTER_HOME), "gardens", PAIRING, SEDGE, "needs")} presses={QUIET} last={null} />)
-    expect([gardenLine("pairing").getAttribute("aria-expanded"), gardenLines().includes(SEDGE), gardenLine("pairing").textContent?.includes("needs you")]).toEqual(["false", false, true])
-
-    cleanup()
-    drawnFrom(helped(homeOn(STARTER_HOME), "gardens", PAIRING, SEDGE, "idle"), SEDGE)
-    expect([gardenLine("pairing").getAttribute("aria-expanded"), gardenLine(SEDGE).getAttribute("aria-current")]).toEqual(["true", "true"])
-  })
-
-  test("the keyboard reaches a helper's line: Right unfolds, Right again steps onto the helper, Left steps back, and Enter opens it", () => {
-    const { acts } = drawn(helped(homeOn(STARTER_HOME), "gardens", PAIRING, SEDGE, "idle"))
-    act(() => gardenLine("pairing").focus())
-    key("ArrowRight")
-    key("ArrowRight")
-    expect(at()).toBe(SEDGE)
-    key("ArrowLeft")
-    expect(at()).toBe("pairing")
-    key("ArrowDown")
-    key("Enter")
-    expect(acts).toEqual([opened(SEDGE)])
-  })
-
-  test("the marks have none for a helper, and a Tendy's mark takes the most pressing state among itself and its helpers; started counts no helper", async () => {
-    const { view } = drawn(helped(BILLING_BOARD, "tendies", QUIET_HERON, SEDGE, "working"))
-    const tendies = region("tendies")
-    const marks = [...tendies.querySelectorAll("[data-tendy-mark]")].map((each) => [each.getAttribute("data-tendy-mark"), each.getAttribute("data-state")])
-
-    expect([marks, tendies.querySelector("header")!.textContent]).toEqual([[["tidal-wren", "needs"], ["quiet-heron", "working"], ["dusk-otter", "idle"]], "Tendies3Details"])
-    await act(async () => {
-      ;(tendies.querySelector('[data-tendy-mark="quiet-heron"]') as HTMLElement).focus()
-    })
-    expect(view.getByRole("tooltip").textContent).toBe("Workers · Waiting on one Tendy it started. · started 1")
-  })
-
-  test("under Details a line with a helper is folded in the most pressing state among them; opened, the helper is a line one step in that opens its Tendy, and the keyboard walks to it", () => {
-    const { acts } = drawn(helped(BILLING_BOARD, "tendies", QUIET_HERON, SEDGE, "working"))
-    const tendies = region("tendies")
-    unfold(tendies)
-    const line = (id: string) => tendies.querySelector(`[data-tendy="${id}"]`) as HTMLElement
-    const lines = () => [...tendies.querySelectorAll("[data-tendy]")].map((each) => [each.getAttribute("data-tendy"), each.getAttribute("data-depth")])
-
-    expect([line("quiet-heron").getAttribute("aria-expanded"), line("quiet-heron").querySelector("[data-state]")!.getAttribute("data-state"), line(SEDGE) === null]).toEqual(["false", "working", true])
-    fireEvent.click(within(line("quiet-heron")).getByRole("button", { name: "Unfold" }))
-    expect(lines().filter(([id]) => id === SEDGE)).toEqual([[SEDGE, "1"]])
-    expect([line(SEDGE).textContent?.includes("Safety reviewer"), tendies.querySelector("header")!.textContent]).toEqual([true, "Tendies4Hide details"])
-
-    fireEvent.click(within(line("quiet-heron")).getByRole("button", { name: "Fold" }))
-    act(() => line("quiet-heron").focus())
-    key("ArrowRight")
-    key("ArrowRight")
-    expect(at()).toBe(SEDGE)
-    key("Enter")
-    expect(acts).toEqual([opened(SEDGE)])
-  })
-
-})
 

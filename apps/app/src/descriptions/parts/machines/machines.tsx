@@ -1,6 +1,7 @@
 import { Machines } from "../../../../../../packages/kit/src/parts/machines/machines"
 import type { MachineEntry } from "../../../../../../packages/protocol/src/index"
 import { tendiesWords } from "../../../../../../packages/view/src/fill"
+import { isListed } from "../../../../../../packages/view/src/index"
 import { heardWords, machineWords } from "../../../../../../packages/view/src/machines"
 import { cx, Icon } from "../../../kit/icons"
 import { Reading, type Live } from "../../live"
@@ -19,7 +20,7 @@ const lineOf = (live: Live): string => {
 }
 
 const factsOf = (live: Live, entry: MachineEntry): string =>
-  [tendiesWords(live.data.tendies.filter((tendy) => tendy.machine === entry.machine).length), heardWords(live.data, entry.machine, live.now) ?? ""].filter((words) => words !== "").join(" · ")
+  [tendiesWords(live.data.tendies.filter((tendy) => tendy.machine === entry.machine && isListed(tendy)).length), heardWords(live.data, entry.machine, live.now) ?? ""].filter((words) => words !== "").join(" · ")
 
 function Line({ live }: { readonly live: Live }) {
   return (

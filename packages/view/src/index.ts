@@ -88,6 +88,19 @@ export const HOME_NAME = "Home"
 
 export const homeOf = (data: Data): Tendy | null => data.tendies.find((tendy) => tendy.parent === null) ?? null
 
+export const isListed = (tendy: Pick<Tendy, "helping">): boolean => tendy.helping === null
+
+export const listedAt = (data: Pick<Data, "tendies">, id: TendyId): TendyId => {
+  const tendy = data.tendies.find((one) => one.id === id)
+  return tendy === undefined || isListed(tendy) || tendy.parent === null ? id : listedAt(data, tendy.parent)
+}
+
+export const shownNameOf = (data: Pick<Data, "tendies" | "machineRoles">, tendy: Tendy): string => {
+  const reviewed = data.tendies.find((one) => one.id === tendy.parent)
+  if (isListed(tendy) || reviewed === undefined) return tendy.name
+  return `${roleWordsIn(data, tendy).name} for ${reviewed.parent === null ? HOME_NAME : reviewed.name}`
+}
+
 export const appearanceHere = (data: Data): Appearance | null => {
   const here = data.machines.find((one) => one.kind === "here")
   return data.appearances.find((one) => one.machine === here?.machine)?.appearance ?? null
@@ -252,7 +265,6 @@ export type TendyRowView = {
   readonly waiting: readonly string[]
   readonly moves: Moves
   readonly started: readonly TendyRowView[]
-  readonly helpers: readonly TendyRowView[]
 }
 
 export type TendiesView = { readonly tendies: readonly TendyRowView[] }

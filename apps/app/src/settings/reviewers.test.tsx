@@ -43,7 +43,7 @@ test("Reviewers lists one row per reviewer, named for the Tendy it reviews, with
   expect(rows.length).toBe(1)
   expect(rows[0]!.textContent).toContain("Fern")
   expect(rows[0]!.textContent).not.toContain("Alder")
-  expect(rows[0]!.textContent).toContain("local")
+  expect(rows[0]!.textContent).toContain("On the machine you sit at")
   expect(rows[0]!.textContent).toContain("Last judged")
   await waitFor(() => expect(rows[0]!.textContent).toContain("Claude Code · opus-mid"))
 })

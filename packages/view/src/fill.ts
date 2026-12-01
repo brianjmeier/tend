@@ -56,6 +56,8 @@ import {
   type Pose,
   HOME_NAME,
   homeOf,
+  isListed,
+  shownNameOf,
   roleWordsIn,
   rolesOn,
   offeredOn,
@@ -161,8 +163,8 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
   const children = new Map<string, Tendy[]>()
   for (const tendy of data.tendies) if (tendy.parent !== null) children.set(tendy.parent, children.get(tendy.parent) ?? []).get(tendy.parent)!.push(tendy)
   const childrenOf = (id: TendyId): readonly Tendy[] => children.get(id) ?? []
-  const startedOf = (id: TendyId): readonly Tendy[] => childrenOf(id).filter((tendy) => tendy.helping === null)
-  const helpersOf = (id: TendyId): readonly Tendy[] => childrenOf(id).filter((tendy) => tendy.helping !== null)
+  const startedOf = (id: TendyId): readonly Tendy[] => childrenOf(id).filter(isListed)
+  const helpersOf = (id: TendyId): readonly Tendy[] => childrenOf(id).filter((tendy) => !isListed(tendy))
   const insideOf = (id: TendyId): readonly Tendy[] => childrenOf(id).flatMap((child) => [child, ...insideOf(child.id)])
   const waits = new Map<string, string[]>()
   for (const call of data.waiting) {
@@ -211,7 +213,6 @@ const lookupsOf = (data: Data, now: number, owner: Tendy) => {
       waiting: waits.get(tendy.id) ?? [],
       moves: movesOf(tendy),
       started: startedOf(tendy.id).map(rowOf),
-      helpers: helpersOf(tendy.id).map(rowOf),
     }
   }
   return { home, homeId, byId, childrenOf, startedOf, helpersOf, insideOf, placeOf, machineOf, heardOf, lineOf, rowOf }
@@ -228,7 +229,7 @@ const lineIn = (home: TendyId | null, garden: Named): GardenLine =>
 
 const paletteIn = (data: Data, tendy: Tendy): Palette => roleWordsIn(data, tendy).palette
 
-export const gardenLineOf = (data: Data, garden: Tendy): GardenLine => lineIn(homeOf(data)?.id ?? null, { id: garden.id, name: garden.name, palette: paletteIn(data, garden) })
+export const gardenLineOf = (data: Data, garden: Tendy): GardenLine => lineIn(homeOf(data)?.id ?? null, { id: garden.id, name: shownNameOf(data, garden), palette: paletteIn(data, garden) })
 
 export const gardenPathOf = (data: Data, here: TendyId): readonly GardenLine[] => {
   const tendy = data.tendies.find((one) => one.id === here)
@@ -280,9 +281,9 @@ export type GardenFacts = { readonly header: TendyHeaderView; readonly details: 
 
 export const gardenFactsOf = (subject: Subject, data: Data, now: number): GardenFacts => {
   const owner = tendyOf(data, subject)
-  const { homeId, byId, childrenOf, insideOf, placeOf, machineOf, heardOf } = lookupsOf(data, now, owner)
+  const { homeId, byId, startedOf, insideOf, placeOf, machineOf, heardOf } = lookupsOf(data, now, owner)
   const isHome = owner.id === homeId
-  const here = childrenOf(owner.id)
+  const here = startedOf(owner.id)
   const placeIn = (tendy: Tendy): number => {
     const roles = rolesOn(data, tendy.machine)
     const at = roles.findIndex((role) => role.id === tendy.role)
@@ -292,7 +293,7 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
   const running: RunningView = {
     items: [...new Set(wearing)].map((name) => ({ name, line: tendiesWords(wearing.filter((one) => one === name).length), tone: "plain" as const })),
   }
-  const inside = insideOf(owner.id).filter((tendy) => tendy.helping === null).length
+  const inside = insideOf(owner.id).filter(isListed).length
   const machine = machineOf(owner)
   const facts = isHome
     ? [tendiesWords(inside)]
@@ -301,7 +302,7 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
   const role = roleWordsIn(data, owner)
   const header: TendyHeaderView = {
     tendy: owner.id,
-    name: isHome ? HOME_NAME : owner.name,
+    name: isHome ? HOME_NAME : shownNameOf(data, owner),
     palette: isHome ? "home" : role.palette,
     role: isHome ? null : role.name,
     facts,
@@ -310,7 +311,7 @@ export const gardenFactsOf = (subject: Subject, data: Data, now: number): Garden
   const holds = holdsViewOf(
     { garden: header.name, machineOf: (tendy) => machineWords(tendy.machine), nameOf: (id) => (id === homeId ? HOME_NAME : (byId.get(id)?.name ?? null)), roleOf: (tendy) => roleWordsIn(data, tendy), now },
     owner,
-    childrenOf(owner.id),
+    here,
   )
 
   const words = stateWordsOf(owner, now)

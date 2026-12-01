@@ -5,14 +5,14 @@ import type { Folds } from "../listing"
 
 export type Fold = "leaf" | "open" | "folded"
 
-export type ListedLine = { readonly kind: "tendy" | "helper"; readonly row: TendyRowView; readonly depth: number; readonly fold: Fold; readonly hides: readonly TendyRowView[] }
+export type ListedLine = { readonly row: TendyRowView; readonly depth: number; readonly fold: Fold; readonly hides: readonly TendyRowView[] }
 
 
 export const URGENCY: readonly FaceState[] = ["needs", "working", "idle"]
 
 const under = (rows: readonly TendyRowView[]): readonly TendyRowView[] => rows.flatMap((each) => [each, ...below(each)])
 
-export const below = (row: TendyRowView): readonly TendyRowView[] => under([...row.started, ...row.helpers])
+export const below = (row: TendyRowView): readonly TendyRowView[] => under(row.started)
 
 export const pressingAmong = (rows: readonly TendyRowView[]): FaceState => URGENCY.find((state) => rows.some((row) => row.state === state)) ?? "idle"
 
@@ -26,33 +26,26 @@ export const foldOf = (row: TendyRowView, folding: readonly TendyRowView[], { cu
   return (folds.get(row.id) ?? unasked) ? "folded" : "open"
 }
 
-const helperLines = (row: TendyRowView, depth: number): readonly ListedLine[] => row.helpers.map((helper) => ({ kind: "helper", row: helper, depth, fold: "leaf", hides: [] }))
-
-export const withHelpers = (row: TendyRowView, depth: number, unseen: readonly TendyRowView[], folds: Folds): readonly ListedLine[] => {
-  const fold = foldOf(row, row.helpers, folds)
-  const line: ListedLine = { kind: "tendy", row, depth, fold, hides: fold === "folded" ? [...unseen, ...row.helpers] : unseen }
-  return fold === "open" ? [line, ...helperLines(row, depth + 1)] : [line]
-}
+export const leafLine = (row: TendyRowView, depth: number, unseen: readonly TendyRowView[]): ListedLine => ({ row, depth, fold: "leaf", hides: unseen })
 
 export const gardenLines = (rows: readonly TendyRowView[], folds: Folds): readonly ListedLine[] =>
   byPressing(rows).flatMap((row) => {
     const folding = below(row)
     const fold = foldOf(row, folding, folds)
-    const line: ListedLine = { kind: "tendy", row, depth: 0, fold, hides: fold === "folded" ? folding : [] }
+    const line: ListedLine = { row, depth: 0, fold, hides: fold === "folded" ? folding : [] }
     if (fold !== "open") return [line]
-    return [line, ...byPressing(row.started).flatMap((started) => withHelpers(started, 1, under(started.started), folds)), ...helperLines(row, 1)]
+    return [line, ...byPressing(row.started).map((started) => leafLine(started, 1, under(started.started)))]
   })
 
 export const treeLines = (rows: readonly TendyRowView[], depth: number, folds: Folds): readonly ListedLine[] =>
   rows.flatMap((row) => {
     const folding = below(row)
     const fold = foldOf(row, folding, folds)
-    const line: ListedLine = { kind: "tendy", row, depth, fold, hides: fold === "folded" ? folding : [] }
-    return fold === "open" ? [line, ...treeLines(row.started, depth + 1, folds), ...helperLines(row, depth + 1)] : [line]
+    const line: ListedLine = { row, depth, fold, hides: fold === "folded" ? folding : [] }
+    return fold === "open" ? [line, ...treeLines(row.started, depth + 1, folds)] : [line]
   })
 
-export const startedLines = (rows: readonly TendyRowView[], depth: number, folds: Folds): readonly ListedLine[] =>
-  rows.flatMap((row) => [...withHelpers(row, depth, [], folds), ...startedLines(row.started, depth + 1, folds)])
+export const startedLines = (rows: readonly TendyRowView[], depth: number): readonly ListedLine[] => rows.flatMap((row) => [leafLine(row, depth, []), ...startedLines(row.started, depth + 1)])
 
 export const ROW_STATE: Readonly<Record<FaceState, DotState>> = { needs: "needs", working: "working", idle: "resting" }
 

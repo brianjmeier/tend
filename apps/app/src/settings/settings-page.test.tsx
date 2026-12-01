@@ -154,7 +154,7 @@ const pageSaying = async (client: Client, secrets: SecretWords) => {
   const view = await act(async () =>
     renderOnTheMac(
       <TimersContext.Provider value={manualClock(0)}>
-        <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={secrets} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
+        <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={secrets} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
       </TimersContext.Provider>,
     ),
   )
@@ -167,7 +167,7 @@ const pageOn = async (client: Client, machines: readonly { readonly value: strin
   act(async () =>
     renderOnTheMac(
       <TimersContext.Provider value={manualClock(0)}>
-        <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={machines} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
+        <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={machines} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
       </TimersContext.Provider>,
     ),
   )
@@ -220,7 +220,7 @@ const shownOn = (first: FirstSection, client: Client, updates: UpdatesPort | nul
   act(async () =>
     renderOnTheMac(
       <TimersContext.Provider value={manualClock(0)}>
-        <SettingsPage title="Settings" first={first} onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={updates} overlay={null} repositoryBack={() => "Use the way back"} />
+        <SettingsPage title="Settings" first={first} onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={updates} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
       </TimersContext.Provider>,
     ),
   )
@@ -314,7 +314,7 @@ describe("the Phone tab", () => {
     await act(async () =>
       renderOnTheMac(
         <TimersContext.Provider value={manualClock(0)}>
-          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={atHome([], ALWAYS).client.call} here={null} home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
+          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={atHome([], ALWAYS).client.call} here={null} home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
         </TimersContext.Provider>,
       ),
     )
@@ -346,7 +346,7 @@ describe("Home's settings, as they are declared", () => {
       ["Builder", ["builder.mirror"]],
       ["Agents", ["agents.sound", "agents.pace"]],
     ])
-    expect(view.getAllByRole("heading", { level: 3 }).map((one) => one.textContent)).toEqual(["Tend", "Builder", "Agents"])
+    expect(view.getAllByRole("heading", { level: 3 }).map((one) => one.textContent)).toEqual(["Tend", "Builder", "Agents", "Safety's reviewers"])
     expect(within(row("gate.safety")).getByText("Safety")).toBeDefined()
     expect(mark("gate.safety")).toBe("")
   })
@@ -676,7 +676,7 @@ describe("Home's row on each linked machine", () => {
     const view = await act(async () =>
       renderOnTheMac(
         <TimersContext.Provider value={manualClock(0)}>
-          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }, { value: "studio", label: "the machine you sit at" }]} daemons={new Map([["devbox", facts({ kind: "elsewhere", on: "local" })], ["studio", facts({ kind: "here" })]])} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
+          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }, { value: "studio", label: "the machine you sit at" }]} daemons={new Map([["devbox", facts({ kind: "elsewhere", on: "local" })], ["studio", facts({ kind: "here" })]])} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
         </TimersContext.Provider>,
       ),
     )
@@ -697,7 +697,7 @@ describe("Home's row for this machine", () => {
     const view = await act(async () =>
       renderOnTheMac(
         <TimersContext.Provider value={manualClock(0)}>
-          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "local" }, { value: "devbox", label: "the machine you sit at" }]} daemons={new Map([["local", { entry: null, atWork: { continues: [], waits: [] }, home: { kind: "elsewhere", on: "devbox" } }]])} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
+          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={GARDENS} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "local" }, { value: "devbox", label: "the machine you sit at" }]} daemons={new Map([["local", { entry: null, atWork: { continues: [], waits: [] }, home: { kind: "elsewhere", on: "devbox" } }]])} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
         </TimersContext.Provider>,
       ),
     )
@@ -1455,7 +1455,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
 
   const openOn = async (client: Client, section: string) => {
     const view = await act(async () =>
-      renderOnTheMac(timed(<SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />)),
+      renderOnTheMac(timed(<SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[]} appearance={await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />)),
     )
     await go(view, section)
     return view
@@ -1598,7 +1598,7 @@ describe("a linked machine's own section (from CredentialSettings.tsx)", () => {
     await waitFor(() => expect(asked()).toEqual([{ machine: "devbox" }]))
     const appearance = await keptAppearance(fakeAppearanceEdge(DAEMON_HOLDS_NOTHING, false))
     const again = (now: number) =>
-      act(async () => void view.rerender(timed(<SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[]} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={now} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />)))
+      act(async () => void view.rerender(timed(<SettingsPage title="Settings" first="appearance" onShown={() => {}} call={client.call} here="local" home={HOME} gardens={[]} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }, { value: "devbox", label: "devbox" }]} daemons={new Map()} roles={[]} now={now} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => {}} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />)))
     await again(1_000)
     await again(2_000)
     expect(asked()).toEqual([{ machine: "devbox" }])
@@ -1618,7 +1618,7 @@ describe("the kit", () => {
     const view = await act(async () =>
       renderOnTheMac(
         <TimersContext.Provider value={manualClock(0)}>
-          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={atHome([], ALWAYS).client.call} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => asked.push("kit")} updates={null} overlay={null} repositoryBack={() => "Use the way back"} />
+          <SettingsPage title="Settings" first="appearance" onShown={() => {}} call={atHome([], ALWAYS).client.call} here="local" home={HOME} gardens={GARDENS} appearance={appearance} heard={null} secrets={PLAIN} machines={[{ value: "local", label: "the machine you sit at" }]} daemons={new Map()} roles={ROLES} now={0} viewer={TEST_VIEWER} onHealth={() => {}} onKit={() => asked.push("kit")} updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null} />
         </TimersContext.Provider>,
       ),
     )

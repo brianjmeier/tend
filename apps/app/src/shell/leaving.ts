@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 
 import type { TendyId } from "../../../../packages/protocol/src/index"
-import type { Data } from "../../../../packages/view/src/index"
+import { isListed, type Data } from "../../../../packages/view/src/index"
 
 type Tendies = Data["tendies"]
 
 const endsWith = (tendies: Tendies, tendy: TendyId): readonly TendyId[] | null => {
   const under = tendies.filter((one) => one.parent === tendy)
-  if (under.some((one) => one.helping === null)) return null
+  if (under.some(isListed)) return null
   const ended: TendyId[] = [tendy]
   for (const helper of under) {
     const helped = endsWith(tendies, helper.id)

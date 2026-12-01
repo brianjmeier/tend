@@ -3,7 +3,7 @@ import { useState, type KeyboardEvent } from "react"
 import type { TendyId } from "../../../../../../packages/protocol/src/index"
 import { Gardens } from "../../../../../../packages/kit/src/parts/gardens/gardens"
 import { gardenTreeOf, type GardenTree } from "../../../../../../packages/view/src/fill"
-import type { Palette, TendyRowView } from "../../../../../../packages/view/src/index"
+import { listedAt, type Palette, type TendyRowView } from "../../../../../../packages/view/src/index"
 import { cx, Icon } from "../../../kit/icons"
 import { stepOf, treeLines, type ListedLine } from "../../region-kinds/lines"
 import { RowMenu, WaitingCount } from "../../region-kinds/regions"
@@ -30,16 +30,16 @@ const MARK: Readonly<Record<Palette, string>> = {
   unlisted: "text-faint",
 }
 
-type Seen = { readonly live: Live; readonly path: ReadonlySet<TendyId>; readonly tree: GardenTree }
+type Seen = { readonly live: Live; readonly chosen: TendyId | null; readonly path: ReadonlySet<TendyId>; readonly tree: GardenTree }
 
 const parentOf = (seen: Seen, tendy: TendyId): TendyId | null => seen.live.data.tendies.find((one) => one.id === tendy)?.parent ?? null
 
 const marked = (seen: Seen, { row, depth }: ListedLine): boolean =>
-  depth > 0 && row.id !== gardenInView(seen.live) && parentOf(seen, row.id) !== gardenInView(seen.live) && !seen.path.has(row.id) && waitsOnYou(seen.live, row.id)
+  depth > 0 && row.id !== seen.chosen && parentOf(seen, row.id) !== seen.chosen && !seen.path.has(row.id) && waitsOnYou(seen.live, row.id)
 
 const opened = (seen: Seen, row: TendyRowView) => seen.live.act({ kind: "open", subject: seen.tree.lineOf(row).subject })
 
-const homeLine = (tree: GardenTree): ListedLine => ({ kind: "tendy", row: tree.home, depth: 0, fold: "leaf", hides: [] })
+const homeLine = (tree: GardenTree): ListedLine => ({ row: tree.home, depth: 0, fold: "leaf", hides: [] })
 
 const keep = (event: { readonly stopPropagation: () => void }) => event.stopPropagation()
 
@@ -47,7 +47,7 @@ type LineProps = { readonly seen: Seen; readonly line: ListedLine; readonly stop
 
 function Line({ seen, line, stop, onStop, onFold }: LineProps) {
   const { row, depth, fold } = line
-  const here = row.id === gardenInView(seen.live)
+  const here = row.id === seen.chosen
   const said = seen.tree.lineOf(row)
   const name = said.name
   const waits = marked(seen, line)
@@ -109,10 +109,12 @@ function Tree({ name, tree, live }: { readonly name: string; readonly tree: Gard
   const [held, setHeld] = useState<ReadonlyMap<TendyId, boolean>>(new Map())
   const [cursor, setCursor] = useState<TendyId | null>(null)
   const current = gardenInView(live)
-  const seen: Seen = { live, path: new Set(current === null ? [] : pathTo(live.data, current).map((one) => one.id)), tree }
-  const folds = { current: live.here, folds: new Map([...tree.gardens.map((row) => [row.id, false] as const), ...held]) }
+  const chosen = current === null ? null : listedAt(live.data, current)
+  const seen: Seen = { live, chosen, path: new Set(chosen === null ? [] : pathTo(live.data, chosen).map((one) => one.id)), tree }
+  const listed = listedAt(live.data, live.here)
+  const folds = { current: listed, folds: new Map([...tree.gardens.map((row) => [row.id, false] as const), ...held]) }
   const lines = [homeLine(tree), ...treeLines(tree.gardens, 1, folds)]
-  const stop = [cursor, live.here].find((id) => lines.some((line) => line.row.id === id)) ?? tree.home.id
+  const stop = [cursor, listed].find((id) => lines.some((line) => line.row.id === id)) ?? tree.home.id
   const fold = (tendy: TendyId, folded: boolean) => setHeld((was) => new Map([...was, [tendy, folded]]))
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="treeitem"]')]

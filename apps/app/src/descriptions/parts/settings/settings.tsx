@@ -5,6 +5,7 @@ import { homeSettingsWords, machineWords, secretWords } from "../../../../../../
 import { daemonFactsOf } from "../../../settings/daemon-row"
 import { repositoryBackOf } from "../../../../../../packages/view/src/repository"
 import { gardensOf } from "../../../settings/gardens"
+import { Reviewers } from "../../../settings/reviewers"
 import { SettingsPage } from "./settings-page"
 import { Reading, type Live } from "../../live"
 import { usePresses } from "../../presses"
@@ -45,6 +46,7 @@ function Open({ title, port, home, live }: { readonly title: string; readonly po
       updates={port.updates}
       overlay={port.overlay}
       repositoryBack={(garden) => repositoryBackOf(data, garden)}
+      reviewers={<Reviewers data={data} now={now} call={port.call} onOpen={(tendy) => void presses.send({ kind: "open", subject: { kind: "tendy", tendy } })} />}
     />
   )
 }

@@ -1,6 +1,6 @@
 import type { ArchivedLine, RoleId, Subject, TendyId } from "../../protocol/src/index"
 import { tendiesWords } from "./fill"
-import { HOME_NAME, roleWordsIn, type Data, type RoleOn, type Tendy } from "./index"
+import { HOME_NAME, isListed, roleWordsIn, type Data, type RoleOn, type Tendy } from "./index"
 import { paletteQueryKey, type PaletteHistory } from "./palette-history"
 import { compareMatches, exactIdentity, labelParts, searchScorer, type LabelPart, type SearchMatch } from "./search-match"
 import type { Offer, Offered } from "./offered"
@@ -101,7 +101,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
   ] as const satisfies readonly (Candidate & { readonly id: keyof Arrange })[]
   const arranged = arranging.filter((action) => arrange[action.id as keyof Arrange])
   const listed: readonly Candidate[] = data.tendies
-    .filter((tendy) => tendy.id !== home.id)
+    .filter((tendy) => tendy.id !== home.id && isListed(tendy))
     .map((tendy) => ({
       id: `tendy-${tendy.id}`,
       icon: "sprout",
@@ -120,7 +120,7 @@ const groupsOf = (query: string, { data, home, onScreen, archived, offered, arra
     identity: [name, tendy],
     run: { kind: "open", subject: { kind: "terminal", tendy } },
   })
-  const terminals: readonly Candidate[] = !offered.openTerminals || !ASKS_FOR_TERMINAL.test(query) ? [] : [terminalRow(home.id, HOME_NAME, home.machine), ...data.tendies.filter((tendy) => tendy.id !== home.id).map((tendy) => terminalRow(tendy.id, tendy.name, tendy.machine))]
+  const terminals: readonly Candidate[] = !offered.openTerminals || !ASKS_FOR_TERMINAL.test(query) ? [] : [terminalRow(home.id, HOME_NAME, home.machine), ...data.tendies.filter((tendy) => tendy.id !== home.id && isListed(tendy)).map((tendy) => terminalRow(tendy.id, tendy.name, tendy.machine))]
   const homeRow: Candidate = {
     id: "home",
     icon: "home",

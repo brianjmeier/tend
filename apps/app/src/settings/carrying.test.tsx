@@ -112,7 +112,7 @@ const opened = async (client: ReturnType<typeof gardenWith>["client"]) =>
           now={0}
           viewer={TEST_VIEWER}
           onHealth={() => {}} onKit={() => {}}
-          updates={null} overlay={null} repositoryBack={() => "Use the way back"}
+          updates={null} overlay={null} repositoryBack={() => "Use the way back"} reviewers={null}
         />
       </TimersContext.Provider>,
     ),

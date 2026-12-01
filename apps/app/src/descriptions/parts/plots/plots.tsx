@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import { Plots, PLOTS_AS } from "../../../../../../packages/kit/src/parts/plots/plots"
-import type { Tendy } from "../../../../../../packages/view/src/index"
+import { isListed, type Tendy } from "../../../../../../packages/view/src/index"
 import { cx } from "../../../kit/icons"
 import { Segmented } from "../../../kit/segmented"
 import { Reading, type Live } from "../../live"
@@ -12,7 +12,7 @@ type As = (typeof PLOTS_AS)[number]
 
 const WORDS = { show: "Show gardens as", cards: "Cards", rows: "Rows", none: "Nothing grows here yet.", away: "The garden in view is not here." } as const
 
-export const growingIn = (live: Live, garden: string): readonly Tendy[] => live.data.tendies.filter((tendy) => tendy.parent === garden && tendy.helping === null)
+export const growingIn = (live: Live, garden: string): readonly Tendy[] => live.data.tendies.filter((tendy) => tendy.parent === garden && isListed(tendy))
 
 function Planted({ name, starts, live }: { readonly name: string; readonly starts: As; readonly live: Live }) {
   const [as, setAs] = useState<As>(starts)

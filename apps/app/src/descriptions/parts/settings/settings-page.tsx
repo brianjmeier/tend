@@ -240,6 +240,7 @@ function EverySetting({
   updates,
   overlay,
   repositoryBack,
+  reviewers,
 }: {
   readonly title: string
   readonly first: FirstSection
@@ -261,6 +262,7 @@ function EverySetting({
   readonly updates: UpdatesPort | null
   readonly overlay: OverlaySwitch | null
   readonly repositoryBack: (garden: TendyId) => string
+  readonly reviewers: ReactNode
 }) {
   const [tab, setTab] = useState<TabKind>(tabOf(first))
   const [picked, setPicked] = useState<TendyId>(gardenOf(first, home))
@@ -385,7 +387,10 @@ function EverySetting({
           }}
         />
         {garden === null ? (
-          <HomesOwn heard={heard} settings={only(homeSettings, (id) => !HOMES_PROGRAMS.has(id))} place={homePlace} />
+          <>
+            <HomesOwn heard={heard} settings={only(homeSettings, (id) => !HOMES_PROGRAMS.has(id))} place={homePlace} />
+            <Group name="Safety's reviewers">{reviewers}</Group>
+          </>
         ) : (
           <GardenSettings key={garden.id} call={call} garden={garden} place={gardenPlace(garden)} />
         )}

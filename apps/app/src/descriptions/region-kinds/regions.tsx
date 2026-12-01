@@ -50,7 +50,7 @@ import { useDrawingNamer } from "../drawing-name"
 import { usePresses } from "../presses"
 import { ListRow } from "../../kit/list-row"
 import { DrawnPieces } from "./press"
-import { gardenLines, pressingAmong, pressingIn, ROW_STATE, shownOf, startedLines, stateWordsOf, stepOf, withHelpers, type ListedLine } from "./lines"
+import { gardenLines, pressingIn, ROW_STATE, shownOf, leafLine, startedLines, stateWordsOf, stepOf, type ListedLine } from "./lines"
 import { useListing } from "../listing"
 
 import { PageFrame } from "./page-frame"
@@ -506,7 +506,7 @@ const saidOf = (row: TendyRowView): string => `${row.role} · ${row.line === "" 
 
 function TendyMark({ row, order }: { readonly row: TendyRowView; readonly order: number }) {
   const act = usePresses().send
-  const state = pressingAmong([row, ...row.helpers])
+  const state = row.state
   return (
     <Tip text={saidOf(row)}>
       <button
@@ -535,15 +535,14 @@ function TendyCluster({ rows }: { readonly rows: readonly TendyRowView[] }) {
 }
 
 function TendyLines({ label, rows }: { readonly label: string; readonly rows: readonly TendyRowView[] }) {
-  const lines = startedLines(rows, 0, useListing())
+  const lines = startedLines(rows, 0)
   return <LineTree label={label} lines={lines}>{(stopOf) => lines.map((line) => <TendyLine key={line.row.id} line={line} placed={false} {...stopOf(line)} />)}</LineTree>
 }
 
 type Filed = { readonly state: FaceState; readonly placed: boolean; readonly lines: readonly ListedLine[] }
 
 function TendiesByState({ label, rows }: { readonly label: string; readonly rows: readonly TendyRowView[] }) {
-  const listing = useListing()
-  const filed: readonly Filed[] = placedOf(rows, 0).map(({ row, depth }) => ({ state: pressingAmong([row, ...row.helpers]), placed: depth > 0, lines: withHelpers(row, 0, [], listing) }))
+  const filed: readonly Filed[] = placedOf(rows, 0).map(({ row, depth }) => ({ state: row.state, placed: depth > 0, lines: [leafLine(row, 0, [])] }))
   const plates = PLATES.map((plate) => ({ ...plate, held: filed.filter((each) => each.state === plate.state) })).filter((plate) => plate.held.length > 0)
   const lines = plates.flatMap((plate) => plate.held.flatMap((each) => each.lines))
   return (
@@ -704,31 +703,13 @@ function InsideLine(props: LineProps) {
   )
 }
 
-function HelperLine(props: LineProps) {
-  const { row, depth } = props.line
-  const { state, stateWords, item, ground, act } = useItem(props)
-  return (
-    <div {...item} data-helper="" title={`${row.name} · ${tipOf(row)}`} className={cx(ground, "flex min-h-[26px] items-center gap-[6px] py-[3px] touch:min-h-11")} style={{ paddingLeft: insetOf(depth) }}>
-      <Rule />
-      <span data-said={state} className={cx("min-w-0 [overflow-wrap:anywhere]", WORDS_VOICE[state])}>
-        <NameInPlace tendy={row.id} name={row.name} spot={lineSpot(row.id)} act={act}>
-          {row.name}
-        </NameInPlace>
-      </span>
-      <span className={cx(FACT, "min-w-0 flex-1 [overflow-wrap:anywhere]")}>{row.role}</span>
-      <span className="sr-only">{stateWords}</span>
-      <LineEnd row={row} waits={state === "needs"} />
-    </div>
-  )
-}
-
 function Gardens({ title, view }: { readonly title: string | null; readonly view: TendiesView }) {
   const listing = useListing()
   const lines = gardenLines(view.tendies, listing)
   const lineOf = (line: ListedLine, stop: Stop) => {
     const props = { line, current: listing.current, ...stop }
     if (line.depth === 0) return <GardenLine key={line.row.id} {...props} />
-    return line.kind === "helper" ? <HelperLine key={line.row.id} {...props} /> : <InsideLine key={line.row.id} {...props} />
+    return <InsideLine key={line.row.id} {...props} />
   }
   return (
     <>
