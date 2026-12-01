@@ -98,3 +98,10 @@ test("a page of 131,072 characters made of nothing but tags is read in one pass"
   pageRefusal("notes", html(`<style>${"<".repeat(131_000)}`))
   expect(performance.now() - started).toBeLessThan(500)
 })
+
+test("a page of 131,072 characters whose tags never close, as '<a\"' or \"<a '\" over and over, is read in one pass", () => {
+  const started = performance.now()
+  pageRefusal("notes", html(`<a"`.repeat(131_072 / 3)))
+  pageRefusal("notes", html(`<a '`.repeat(131_072 / 4)))
+  expect(performance.now() - started).toBeLessThan(2000)
+})
