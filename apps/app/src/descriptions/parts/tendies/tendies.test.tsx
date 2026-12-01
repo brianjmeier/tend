@@ -10,6 +10,7 @@ import type { Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_IN_VIEW } from "../../live"
 import { drawnLiveAt, recordedPresses } from "../../../../test-support/descriptions/seen-live"
 import { drawnWith, portsFor } from "../../../../test-support/descriptions/ports"
+import { boxHeightPx, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -110,4 +111,10 @@ test("a card whose Tendy changes column right after a line is sent to it still s
   const working: Data = { ...fixture(), tendies: fixture().tendies.map((one) => (one.id === WILLOW ? { ...one, state: { kind: "working", verb: "wrapping up" } } : one)) }
   act(() => view.redraw(KANBAN, at(working)))
   expect([willow().getByRole("status").closest("[data-column]")?.getAttribute("data-column"), willow().getByRole("status").textContent]).toEqual(["working", "Sent to Willow."])
+})
+
+test("on a touch screen a card's line saying how many more wait inside is at least 40 px tall", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const more = view.getByRole("button", { name: "and 1 more inside" })
+  expect(boxHeightPx(more, PHONE_LIGHT) >= 40).toBe(true)
 })
