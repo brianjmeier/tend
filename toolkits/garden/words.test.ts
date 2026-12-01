@@ -29,6 +29,10 @@ const FIRST_WORDS = tendGuidance({ tools: ["files.give"], opening: { kind: "open
 const TEXTS = [FIRST_WORDS, ...WORDS.map((one) => one.says), garden.tools.about.says, garden.tools.start.says, garden.tools.peers.says, messages.tools.mail.says]
 
 describe("the texts a Tendy reads about Tend", () => {
+  test("garden says to name a Tendy one starts for its work, since its garden goes by that name", () => {
+    expect(WORDS.find((one) => one.word === "garden")!.says).toContain("Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it.")
+  })
+
   test("every toolkit.tool they name in backticks is a tool a shipped toolkit has", () => {
     expect(TEXTS.flatMap(named).filter((call) => !TOOLS.has(call))).toEqual([])
   })

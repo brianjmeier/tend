@@ -35,6 +35,10 @@ describe("the Gardener, the role a Tendy at the head of a garden wears, Home's a
     expect([body.includes('description: "You are a Gardener: the person\'s way in to the Tendies of the garden you head. Start a Tendy for each piece of work and do none of it yourself. Open this before your first act."'), body.slice(body.indexOf("---\n\n") + 5).startsWith("You are a Gardener: you head a garden, and the person reaches every Tendy in it through you.\n\nFor each piece of work the person wants done, start a Tendy"), body.includes("Do none of it yourself."), body.includes("Home")]).toEqual([true, true, true, false])
   })
 
+  test("its skill says to name each Tendy it starts for its work, right after starting one for each piece of work", () => {
+    expect(gardener.skills[0]!.body).toContain("in the role that fits it, with a brief that carries the person's words, and let it work. Name a Tendy you start for its work, as the person calls the project or the piece of work: its garden goes by that name wherever the person reads it.")
+  })
+
   test("its skill says to end a Tendy once its work is finished, a pull request it holds is then handed on unless left first, it keeps its own standing, and garden.end takes why it ended", () => {
     const body = gardener.skills[0]!.body
     expect([body.includes("Your board lists the Tendies by itself. Keep it true: set your own standing with `tendy.standing` whenever where you stand changes, the end included, and end a Tendy with `garden.end` once its work is finished."), body.includes("A pull request it still holds is then handed on to be fixed while the garden's Automations are on; when the person wants it left alone, leave it with `pr.leave` first."), body.includes("merged, closed or left alone"), Object.keys(gardenToolkit.tools.end.input).includes("why")]).toEqual([true, true, false, true])
