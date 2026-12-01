@@ -1621,6 +1621,21 @@ describe("a message steered into a live run", () => {
     expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["put jam on the shelf", "next thing"])
   })
 
+  test("said read by the program only after the person's stop has ended its run and given it back, it is said all the same", async () => {
+    const { b, fed, conversation, stop } = await steeredInto()
+    for (const event of tool("item-1")) fed.feed(event)
+    await settle()
+    const stopping = conversation.stop(PERSON)
+    fed.feed({ kind: "turn-ended" })
+    const answer = await stopping
+    fed.feed({ kind: "steered-in" })
+    await settle()
+    await settle()
+    stop.abort()
+    expect(answer).toEqual({ withdrawn: [{ words: "and the pears", files: [] }] })
+    expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["put jam on the shelf", "and the pears"])
+  })
+
   test("read by the program while the person's stop is ending its run, it is said where it was read and not given back", async () => {
     const { b, fed, conversation, stop } = await steeredInto()
     for (const event of tool("item-1")) fed.feed(event)
