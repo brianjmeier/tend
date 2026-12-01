@@ -79,7 +79,6 @@ import { DrawnRouteField } from "./parts/routefield/routefield"
 import { DrawnMarkdown } from "./parts/markdown/markdown"
 import { DrawnTable } from "./parts/table/table"
 import { DrawnGraph } from "./parts/graph/graph"
-import { DrawnLegend } from "./parts/legend/legend"
 import { DrawnItem, DrawnRecords } from "./parts/records/records"
 import { DrawnRegions } from "./parts/regions/regions"
 import { DrawnConversation } from "./parts/conversation/conversation"
@@ -173,7 +172,6 @@ const DRAWINGS = {
   Markdown: DrawnMarkdown,
   Table: DrawnTable,
   Graph: DrawnGraph,
-  Legend: DrawnLegend,
   Records: DrawnRecords,
   Item: DrawnItem,
   Plots: DrawnPlots,

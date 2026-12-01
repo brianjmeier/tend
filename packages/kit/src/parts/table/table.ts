@@ -1,6 +1,6 @@
 import { z } from "zod/v4"
 
-import { all, given, isTone, isWords, quoted, read, TONE_NAMES, wordsIn, wrong, type Read, type Tone } from "../../given"
+import { all, given, isToned, isWords, quoted, read, STATE_WORDS, statedOf, TONE_NAMES, wordsIn, wrong, type Read, type Tone } from "../../given"
 import { lines, part, words } from "../../part"
 import { SIGNED } from "./table.signature"
 
@@ -20,8 +20,8 @@ const cellWords = (said: string, tone: Tone | null, where: string): Read<Cell> =
 
 const cellOf = (value: unknown, where: string): Read<Cell> => {
   if (isWords(value)) return cellWords(value, null, where)
-  if (Array.isArray(value) && value.length === 2 && isWords(value[0]) && isTone(value[1])) return cellWords(value[0], value[1], where)
-  return wrong(`a cell of ${where} is words, or words and a tone written ["words", "good"] with a tone of ${TONE_NAMES}, and this one is ${JSON.stringify(value)}`)
+  if (isToned(value)) return statedOf(value[0], value[1], `in ${where}`, "a cell without a tone")
+  return wrong(`a cell of ${where} is words, or a state of a few words and its tone written ["merged", "good"] with a tone of ${TONE_NAMES}, and this one is ${JSON.stringify(value)}`)
 }
 
 const rowOf = (value: unknown, where: string): Read<Row> => {
@@ -76,7 +76,7 @@ const unmatched = (columns: readonly unknown[], shaped: Rows): readonly string[]
 
 export const Table = part({
   name: "Table",
-  description: `Rows of short cells under column headings, for many like things and what happens to each. Rows may be grouped, each group written ["name", [rows]] and folded behind its name and the count Tend counts; opensFirst opens the first group. A cell is words, at most ${CELL_WORDS}, or ["words", tone] with a tone of ${TONE_NAMES}; at most ${TABLE_ROWS} rows. Put a Legend beside it when cells carry tones.`,
+  description: `Rows of short cells under column headings, for many like things and what happens to each. Rows may be grouped, each group written ["name", [rows]] and folded behind its name and the count Tend counts; opensFirst opens the first group. A cell is words, at most ${CELL_WORDS}, or a state of at most ${STATE_WORDS} words with its tone, ["waits on you", "waits"], drawn as a chip in that tone, with a tone of ${TONE_NAMES}; a tone never stands alone. At most ${TABLE_ROWS} rows.`,
   props: z
     .object({ name: words, columns: given(columnsOf), rows: given(rowsOf), opensFirst: z.boolean() })
     .superRefine((props, context) => {
@@ -89,9 +89,9 @@ export const Table = part({
     text: lines(
       'root = Stack("stack", [tickets, gardens])',
       'tickets = Table("Tickets this week", ["Ticket", "What happens"], [kitchen, garden], true)',
-      'kitchen = ["Kitchen", [["KIT-4", ["Lands today", "good"]], ["KIT-7", ["Held by a failing check", "warn"]], ["KIT-9", "Moves to next week"]]]',
-      'garden = ["Garden", [["GDN-2", ["Waits on your answer", "waits"]], ["GDN-3", "Closed as done"]]]',
-      'gardens = Table("Gardens", ["Garden", "Who heads it", "State"], [["Mossbank", "Fern", ["Working", "good"]], ["Fernhill", "Reed, who waits for a repository to be picked first", "Idle"]], false)',
+      'kitchen = ["Kitchen", [["KIT-4", ["lands today", "good"]], ["KIT-7", ["failing check", "warn"]], ["KIT-9", "Moves to next week"]]]',
+      'garden = ["Garden", [["GDN-2", ["waits on you", "waits"]], ["GDN-3", "Closed as done"]]]',
+      'gardens = Table("Gardens", ["Garden", "Who heads it", "State"], [["Mossbank", "Fern", ["working", "good"]], ["Fernhill", "Reed, who waits for a repository to be picked first", "Idle"]], false)',
     ),
     narrow: true,
   },

@@ -1,13 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 
-import { Graph, graphOf, tonesOf, type Drawn, type Edge, type Node } from "../../../../../../packages/kit/src/parts/graph/graph"
-import type { Meaning } from "../../../../../../packages/kit/src/parts/legend/legend"
-import { cx } from "../../../kit/icons"
+import { Graph, graphOf, type Drawn, type Edge, type Node } from "../../../../../../packages/kit/src/parts/graph/graph"
 import { Card } from "../../card"
 import { useLive } from "../../live"
-import { TONE_BOX } from "../badge/badge"
+import { BadgeChip } from "../badge/badge"
 import { drawn } from "../drawing"
-import { ToneMeanings } from "../legend/legend"
 import { fitted } from "./fit"
 import { laidOut, type Laid, type Point, type Size, type ToLay } from "./layout"
 
@@ -37,9 +34,14 @@ function NodeShown({ graph, name, node, at, measure }: { readonly graph: Drawn; 
   const named = `${node.title} in ${name}`
   const before = graph.edges.filter((edge) => edge.to === node.id).map((edge) => afterWords(graph.nodes.find((one) => one.id === edge.from)!, edge))
   return (
-    <div ref={measure} data-node={node.id} data-tone={node.tone} className="absolute" style={placedAt(at)}>
-      <Card tendy={live.here} about={{ kind: "part", name: named }} name={named} proposals={[]} as="div" look={cx("flex w-max min-w-32 max-w-48 flex-col gap-0.5 rounded-card border px-2.5 py-2", TONE_BOX[node.tone])} marks={{}}>
+    <div ref={measure} data-node={node.id} className="absolute" style={placedAt(at)}>
+      <Card tendy={live.here} about={{ kind: "part", name: named }} name={named} proposals={[]} as="div" look="flex w-max min-w-32 max-w-48 flex-col items-start gap-1 rounded-card border border-line-strong bg-paper px-2.5 py-2" marks={{}}>
         <h4 className="m-0 text-row-title font-semibold text-ink [overflow-wrap:anywhere]">{node.title}</h4>
+        {node.state === null ? null : (
+          <span data-state="" data-tone={node.state.tone}>
+            <BadgeChip words={node.state.words} tone={node.state.tone} />
+          </span>
+        )}
         {node.line === "" ? null : <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">{node.line}</p>}
         {before.map((said) => (
           <span key={said} data-after="" className="sr-only">
@@ -67,7 +69,7 @@ function Lines({ graph, laid }: { readonly graph: Drawn; readonly laid: Laid }) 
   )
 }
 
-function GraphShown({ name, graph, tones }: { readonly name: string; readonly graph: Drawn; readonly tones: readonly Meaning[] }) {
+function GraphShown({ name, graph }: { readonly name: string; readonly graph: Drawn }) {
   const room = useRef<HTMLDivElement>(null)
   const nodes = useRef(new Map<number, HTMLDivElement | null>())
   const words = useRef(new Map<number, HTMLSpanElement | null>())
@@ -120,7 +122,6 @@ function GraphShown({ name, graph, tones }: { readonly name: string; readonly gr
           </div>
         </div>
       </div>
-      {tones.length === 0 ? null : <ToneMeanings meanings={tones} />}
     </section>
   )
 }
@@ -128,7 +129,6 @@ function GraphShown({ name, graph, tones }: { readonly name: string; readonly gr
 export const DrawnGraph = drawn(Graph, ({ props }) => {
   const key = JSON.stringify([props.nodes, props.edges])
   const graph = useMemo(() => graphOf(props.nodes, props.edges), [key])
-  const tones = tonesOf(props.tones)
-  if (graph.kind === "wrong" || tones.kind === "wrong") return null
-  return <GraphShown name={props.name} graph={graph.value} tones={tones.value} />
+  if (graph.kind === "wrong") return null
+  return <GraphShown name={props.name} graph={graph.value} />
 })

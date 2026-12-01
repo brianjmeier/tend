@@ -33,3 +33,15 @@ export const given = <T>(reader: (value: unknown) => Read<T>) =>
   })
 
 export const STATE_WORDS = 3
+
+export type State = { readonly words: string; readonly tone: Tone }
+
+const STATE_SHOWN = '["merged", "good"]'
+
+export const statedOf = (said: string, tone: Tone, of: string, longer: string): Read<State> => {
+  if (said.trim() === "") return wrong(`the state ${of} is a tone with no words: a tone stands only beside its state in words, as ${STATE_SHOWN}`)
+  if (wordsIn(said) > STATE_WORDS) return wrong(`a state is at most ${STATE_WORDS} words, as "waits on you", and the state ${of} holds ${wordsIn(said)}: put longer words in ${longer}`)
+  return read({ words: said, tone })
+}
+
+export const isToned = (value: unknown): value is readonly [string, Tone] => Array.isArray(value) && value.length === 2 && isWords(value[0]) && isTone(value[1])

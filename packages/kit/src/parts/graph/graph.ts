@@ -1,8 +1,7 @@
 import { z } from "zod/v4"
 
-import { all, given, isTone, isWords, read, TONE_NAMES, wordsIn, wrong, type Read, type Tone } from "../../given"
+import { all, given, isTone, isToned, isWords, read, statedOf, STATE_WORDS, TONE_NAMES, wordsIn, wrong, type Read, type State } from "../../given"
 import { lines, part, words } from "../../part"
-import { meaningsOf, type Meaning } from "../legend/legend"
 import { SIGNED } from "./graph.signature"
 
 export const GRAPH_NODES = 40
@@ -15,25 +14,33 @@ export const NODE_LINE_WORDS = 8
 
 export const EDGE_WORDS = 3
 
-export type Node = { readonly id: string; readonly title: string; readonly line: string; readonly tone: Tone; readonly lane: string | null }
+export type Node = { readonly id: string; readonly title: string; readonly line: string; readonly state: State | null; readonly lane: string | null }
 
 export type Edge = { readonly from: string; readonly to: string; readonly words: string }
 
 export type Drawn = { readonly nodes: readonly Node[]; readonly edges: readonly Edge[] }
 
-const NODE_WRITTEN = '["id", "title", "one short line", "tone", "lane"], its line "" when it has none and its lane "" when it stands in none'
+const NODE_WRITTEN = '["id", "title", "one short line", "state", "lane"], its line "" when it has none, its state a few words or ["words", "tone"] or "" for none, and its lane "" when it stands in none'
 
 const EDGE_WRITTEN = '["id it comes from", "id it goes to", "a few words"], its words "" when it has none'
 
 const isSaid = (value: unknown): value is string => isWords(value) && value.length > 0
 
+const stateOf = (value: unknown, id: string): Read<State | null> => {
+  if (value === "") return read(null)
+  if (isTone(value)) return wrong(`the state of ${id} is ${value}, which is a tone and says nothing alone: write the state in words, with its tone if it has one, as ["merged", "good"]`)
+  if (isWords(value)) return statedOf(value, "plain", `of ${id}`, "the node's line")
+  if (isToned(value)) return statedOf(value[0], value[1], `of ${id}`, "the node's line")
+  return wrong(`the state of ${id} is words, or words and a tone written ["merged", "good"] with a tone of ${TONE_NAMES}, and this one is ${JSON.stringify(value)}`)
+}
+
 const nodeOf = (value: unknown): Read<Node> => {
   if (!Array.isArray(value) || value.length !== 5 || !isSaid(value[0]) || !isSaid(value[1]) || !isWords(value[2]) || !isWords(value[4])) return wrong(`a node is written ${NODE_WRITTEN}, and this one is ${JSON.stringify(value)}`)
-  const [id, title, line, tone, lane] = value as [string, string, string, unknown, string]
-  if (!isTone(tone)) return wrong(`the tone of ${id} is ${String(tone)}, and a tone is ${TONE_NAMES}`)
+  const [id, title, line, given, lane] = value as [string, string, string, unknown, string]
   if (wordsIn(title) > NODE_TITLE_WORDS) return wrong(`a node's title holds at most ${NODE_TITLE_WORDS} words, and the title of ${id} holds ${wordsIn(title)}`)
   if (wordsIn(line) > NODE_LINE_WORDS) return wrong(`a node's line holds at most ${NODE_LINE_WORDS} words, and the line of ${id} holds ${wordsIn(line)}`)
-  return read({ id, title, line, tone, lane: lane === "" ? null : lane })
+  const state = stateOf(given, id)
+  return state.kind === "read" ? read({ id, title, line, state: state.value, lane: lane === "" ? null : lane }) : state
 }
 
 export const nodesOf = (value: unknown): Read<readonly Node[]> => {
@@ -60,8 +67,6 @@ export const edgesOf = (value: unknown): Read<readonly Edge[]> => {
   return all(value.map(edgeOf))
 }
 
-export const tonesOf = (value: unknown): Read<readonly Meaning[]> => (Array.isArray(value) && value.length === 0 ? read([]) : meaningsOf(value))
-
 const unnamed = (nodes: readonly Node[], edges: readonly Edge[]): readonly string[] => {
   const ids = nodes.map((node) => node.id)
   return edges.flatMap((edge) => [edge.from, edge.to].filter((id) => !ids.includes(id)).map((id) => `has an edge from ${edge.from} to ${edge.to}, and no node has the id ${id}: the ids are ${ids.join(", ")}`))
@@ -85,9 +90,9 @@ export const graphOf = (nodesGiven: unknown, edgesGiven: unknown): Read<Drawn> =
 
 export const Graph = part({
   name: "Graph",
-  description: `Boxes joined by arrows, for how work moves or what waits on what: Tend places every box and draws every arrow. A node is ${NODE_WRITTEN}, with a tone of ${TONE_NAMES}; an edge is ${EDGE_WRITTEN}, at most ${EDGE_WORDS} words. Nodes that share a lane stand in one labelled band; edges may go back round. tones says what each tone means, drawn as its legend, or [] for none. At most ${GRAPH_NODES} nodes and ${GRAPH_EDGES} edges; a title and a line at most ${NODE_TITLE_WORDS} words each.`,
+  description: `Boxes joined by arrows, for how work moves or what waits on what: Tend places every box and draws every arrow. A node is ${NODE_WRITTEN}; a state is at most ${STATE_WORDS} words, as "waits on you", drawn on the node in its tone, with a tone of ${TONE_NAMES}, and a tone never stands alone. An edge is ${EDGE_WRITTEN}, at most ${EDGE_WORDS} words. Nodes that share a lane stand in one labelled band; edges may go back round. At most ${GRAPH_NODES} nodes and ${GRAPH_EDGES} edges; a title and a line at most ${NODE_TITLE_WORDS} words each.`,
   props: z
-    .object({ name: words, nodes: given(nodesOf), edges: given(edgesOf), tones: given(tonesOf) })
+    .object({ name: words, nodes: given(nodesOf), edges: given(edgesOf) })
     .superRefine((props, context) => {
       const nodes = nodesOf(props.nodes)
       const edges = edgesOf(props.edges)
@@ -98,15 +103,14 @@ export const Graph = part({
   sample: {
     text: lines(
       'root = Stack("stack", [work])',
-      'work = Graph("How the kitchen work moves", [cut, tests, review, draft, page, colours], edges, tones)',
-      'cut = ["cut", "Cut the branch", "From main at noon", "good", "Alder"]',
-      'tests = ["tests", "Write the tests", "Three suites, one still red", "warn", "Alder"]',
-      'review = ["review", "Review", "", "plain", "Alder"]',
-      'draft = ["draft", "Open the draft", "", "plain", "Alder"]',
-      'page = ["page", "Wire the page", "Needs the new branch", "plain", "Birch"]',
-      'colours = ["colours", "Choose the colours", "Your pick of two", "waits", "Birch"]',
+      'work = Graph("How the kitchen work moves", [cut, tests, review, draft, page, colours], edges)',
+      'cut = ["cut", "Cut the branch", "From main at noon", ["done", "good"], "Alder"]',
+      'tests = ["tests", "Write the tests", "Three suites, one still red", ["one red suite", "warn"], "Alder"]',
+      'review = ["review", "Review", "", "", "Alder"]',
+      'draft = ["draft", "Open the draft", "", "", "Alder"]',
+      'page = ["page", "Wire the page", "Needs the new branch", "not started", "Birch"]',
+      'colours = ["colours", "Choose the colours", "Your pick of two", ["waits on you", "waits"], "Birch"]',
       'edges = [["cut", "tests", ""], ["tests", "review", ""], ["review", "tests", "changes asked"], ["review", "draft", "approved"], ["cut", "page", "branch"], ["page", "colours", ""]]',
-      'tones = [["good", "Done"], ["warn", "Held by a check"], ["plain", "Not started"], ["waits", "Waits on you"]]',
     ),
     narrow: false,
   },
