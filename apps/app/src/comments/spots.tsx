@@ -11,6 +11,7 @@ import { useCardSeat } from "../descriptions/card"
 import { useCanvasSeat } from "../descriptions/selection"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { BoxedContext, focusKept } from "./context"
+import { wordsAt } from "./frame-words"
 import { nearestPin, placeBeside, spreadPins } from "./pins"
 
 export type SpotOn = Extract<On, { readonly kind: "spot" }>
@@ -132,7 +133,9 @@ function ClearLayer({ marks, drawing }: { readonly marks: Marks; readonly drawin
       onClick={(event) => {
         event.stopPropagation()
         const size = scroll.place(event.currentTarget)
-        marks.onAim({ kind: "spot", x: shareOf(event.nativeEvent.offsetX, size.width), y: shareOf(event.nativeEvent.offsetY, size.height), words: "", heading: "" })
+        const at = { x: event.nativeEvent.offsetX, y: event.nativeEvent.offsetY }
+        const worded = wordsAt(drawing.querySelector("iframe"), at, scroll.pointed)
+        marks.onAim({ kind: "spot", x: shareOf(at.x, size.width), y: shareOf(at.y, size.height), ...worded })
       }}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return
