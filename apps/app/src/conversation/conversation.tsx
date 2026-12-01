@@ -4,7 +4,7 @@ import type { Client, Refused, Waits } from "../../../../packages/client/src/ind
 import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type KeptProgram, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
 import { boxAnswerOf, clearAllsOf, tendyAsks, turnOpen } from "../../../../packages/view/src/asks"
 import { machineWords } from "../../../../packages/view/src/machines"
-import type { Acts, BoxAnswer, Data, Tendy } from "../../../../packages/view/src/index"
+import { isListed, type Acts, type BoxAnswer, type Data, type Tendy } from "../../../../packages/view/src/index"
 import { stampOf, type Ids } from "../../../../packages/world/src/index"
 import { isAboutTendy, isWaiting, procedureWords } from "../../../../packages/view/src/waiting"
 import {
@@ -881,7 +881,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               stop={stopper.stop}
               carryOn={carryOnOf({ going: goingOn, offered, press: () => void carryOn() })}
               commands={commandsOf(hosting, offers)}
-              tendies={data.tendies}
+              tendies={data.tendies.filter(isListed)}
               own={tendy.id}
               onSend={send}
               onBox={onBox}

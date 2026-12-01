@@ -1410,7 +1410,7 @@ describe("Tend's commands typed in the box (from SessionSurface.tsx runLocalComm
     talking(hostingScript(HOSTING), REED, fixture(), [])
     const field = await typed("ask @l")
     const names = [...body().getByRole("listbox", { name: "Tendies" }).querySelectorAll("[role=option]")].map((row) => row.textContent)
-    expect(names).toEqual(["@Linden", "@Maple", "@Willow", "@Alder"])
+    expect(names).toEqual(["@Linden", "@Maple", "@Willow"])
     fireEvent.keyDown(field, { key: "ArrowDown" })
     fireEvent.keyDown(field, { key: "Enter" })
     expect(field.value).toBe("ask @Maple ")
