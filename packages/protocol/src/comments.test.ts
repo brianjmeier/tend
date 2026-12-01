@@ -164,6 +164,13 @@ describe("the sentence for one comment", () => {
   })
 })
 
+describe("the words a long quote is read by", () => {
+  test("a quote longer than a spot's words is read cut on a word, the cut shown, never in the middle of one", () => {
+    const long = "Endpoint name as the router spells it Requests allowed in each sliding window of one minute What a refused caller is told"
+    expect(commentSentence(onWords(PLAN, long, "x").about, namedBy((page) => page), "Credits too.")).toBe('On plan, on the words "Endpoint name as the router spells it Requests allowed in each sliding…": Credits too.')
+  })
+})
+
 describe("the letter a Tendy is mailed", () => {
   const NAMES = new Map<PageId, string>([
     [PLAN, "Sketch"],
