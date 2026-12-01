@@ -37,6 +37,7 @@ import {
   ThreadId,
   tidiedName,
   withProposal,
+  withoutProposal,
   locked,
   ResultId,
   TendyId,
@@ -203,6 +204,7 @@ export type Garden = RoleBook & Holding & {
   board(tendy: TendyId): GardenBoard
   folder(yours: YourFolder): void
   lock(tendy: TendyId): Answer
+  drop(tendy: TendyId, proposal: string): Answer
   proposedName(tendy: TendyId): string | null
   standing(tendy: TendyId): Standing
   advance(ms: number): Promise<readonly Looked[]>
@@ -1496,6 +1498,12 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (changed.kind === "refused") return refused("invalid", changed.reasons.join(" "))
       boards.set(tendy, changed.board)
       return done("locked", tendy)
+    },
+    drop: (tendy, proposal) => {
+      const changed = withoutProposal(boardOf(tendy), proposal, { kind: "person" })
+      if (changed.kind === "refused") return refused("invalid", changed.reasons.join(" "))
+      boards.set(tendy, changed.board)
+      return done("dropped", proposal)
     },
     proposedName: (tendy) => proposals.get(tendy) ?? null,
     standing: (tendy) => standings.get(tendy) ?? NO_STANDING,

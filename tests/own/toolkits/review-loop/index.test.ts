@@ -913,7 +913,18 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     g.lock(head)
     await start("Count the crates.")
     await g.advance(LOOK_MS)
-    expect([first, waiting, g.board(head).proposals.length, (flowOf(g, head) as { readonly name: Json }).name]).toEqual([[{ kind: "add", region: { id: "flow", title: null, area: { column: 1, row: below, columns: 12, rows: 1 }, component: "review-loop.flow" } }], 1, 0, FLOW_NAME] as never)
+    expect([first, waiting, g.board(head).proposals.length, (flowOf(g, head) as { readonly name: Json }).name]).toEqual([[{ kind: "add", region: { id: "flow", title: "Who builds what: each Builder, its Reviewer and where it stands", area: { column: 1, row: below, columns: 12, rows: 1 }, component: "review-loop.flow" } }], 1, 0, FLOW_NAME] as never)
+  })
+
+  test("a flow the person dropped is not proposed again by the head's next starts", async () => {
+    const { g, head, start } = loopGarden()
+    g.swap({ kind: "role", role: defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) })
+    await start("Order the seed.")
+    const proposed = g.board(head).proposals.map((proposal) => proposal.id)
+    expect(proposed.map((id) => g.drop(head, id).kind)).toEqual(["done"])
+    await start("Hang the nets.")
+    await start("Count the crates.")
+    expect([g.board(head).proposals, g.board(head).template.regions.filter((region) => region.component === "review-loop.flow")]).toEqual([[], []])
   })
 
   test("a head whose board already shows the flow gets no proposal from its starts", async () => {
