@@ -429,6 +429,14 @@ describe("the limits", () => {
     expect(answers.map(why).every((one) => one.startsWith("page p"))).toBe(true)
   })
 
+  test("a kept page whose redraw is refused is read back as it was, and the refusal says the page on the board stays as it was", async () => {
+    const bench = await opened()
+    await bench.draws.page(FERN, CANVAS, NOTES, md("# Plan"), byTendy(FERN))
+    const essay = md(Array.from({ length: 30 }, () => "- Birch waits on Cedar and on the second lane today").join("\n"))
+    const redrawn = await bench.draws.page(FERN, CANVAS, NOTES, essay, byTendy(FERN))
+    expect([why(redrawn), bench.draws.read(FERN, NOTES)] as readonly unknown[]).toEqual([`${pageRefusal("notes", essay)}. Page notes on your board stays as it was until a draw of it is kept`, { kind: "held", read: { revision: 1, body: md("# Plan") } }])
+  })
+
   test("a page body of 131,072 characters is kept, and one more is refused saying to keep on it only what is true now", async () => {
     const bench = await opened()
     const at = await bench.draws.page(FERN, CANVAS, NOTES, md("x".repeat(PAGE_CHARS)), byTendy(FERN))
