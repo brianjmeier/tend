@@ -265,29 +265,39 @@ function ScriptedFrame({ title, name, body, nonce, on, tendyName, start }: Shown
   )
 }
 
-const linkAt = (frame: HTMLIFrameElement, root: HTMLElement, event: MouseEvent): HTMLAnchorElement | null => {
+const pressedAt = (frame: HTMLIFrameElement, root: HTMLElement, event: MouseEvent): Element | null => {
   const box = frame.getBoundingClientRect()
   if (event.clientX < box.left || event.clientX >= box.right || event.clientY < box.top || event.clientY >= box.bottom) return null
   const scale = box.width / frame.offsetWidth
-  return root.ownerDocument.elementFromPoint((event.clientX - box.left) / scale, (event.clientY - box.top) / scale)?.closest<HTMLAnchorElement>("a[href]") ?? null
+  return root.ownerDocument.elementFromPoint((event.clientX - box.left) / scale, (event.clientY - box.top) / scale)
 }
 
-const webLinkAt = (frame: HTMLIFrameElement, root: HTMLElement, event: MouseEvent): string | null => {
-  const link = linkAt(frame, root, event)
+const webLinkAt = (pressed: Element | null): string | null => {
+  const link = pressed?.closest<HTMLAnchorElement>("a[href]") ?? null
   return link !== null && WEB.test(link.href) ? link.href : null
 }
 
-function FrameLinks({ frame, root }: { readonly frame: HTMLIFrameElement; readonly root: HTMLElement }) {
+const foldAt = (pressed: Element | null): HTMLDetailsElement | null => {
+  const summary = pressed?.closest("summary") ?? null
+  const fold = summary?.parentElement ?? null
+  return fold !== null && fold.tagName === "DETAILS" ? (fold as HTMLDetailsElement) : null
+}
+
+function FramePresses({ frame, root }: { readonly frame: HTMLIFrameElement; readonly root: HTMLElement }) {
   const { open } = useWords()
   useEffect(() => {
     const holder = frame.parentElement
     if (holder === null) return
     const pressed = (event: MouseEvent): void => {
-      const href = event.target === holder ? webLinkAt(frame, root, event) : null
+      const at = event.target === holder ? pressedAt(frame, root, event) : null
+      const href = webLinkAt(at)
+      const fold = foldAt(at)
       if (href !== null) open(href)
+      if (fold !== null) fold.open = !fold.open
     }
     const pointed = (event: PointerEvent): void => {
-      holder.style.cursor = event.target === holder && webLinkAt(frame, root, event) !== null ? "pointer" : ""
+      const at = event.target === holder ? pressedAt(frame, root, event) : null
+      holder.style.cursor = webLinkAt(at) !== null || foldAt(at) !== null ? "pointer" : ""
     }
     holder.addEventListener("click", pressed)
     holder.addEventListener("pointermove", pointed)
@@ -341,7 +351,7 @@ function WordsFrame({ title, name, html }: { readonly title: string; readonly na
         </Marked>
       </Room>
       <Rest name={name} rest={rest} />
-      {selected && loaded !== null && root !== null ? <FrameLinks frame={loaded.frame} root={root} /> : null}
+      {selected && loaded !== null && root !== null ? <FramePresses frame={loaded.frame} root={root} /> : null}
     </>
   )
 }
