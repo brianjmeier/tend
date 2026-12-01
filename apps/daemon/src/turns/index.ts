@@ -348,6 +348,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   let queue: Delivery[] = []
   let unread: Delivery[] = []
   let owed: ((back: readonly Returned[]) => void) | null = null
+  let givenBack: Delivery[] = []
   let stopped = false
   let notice: Notice = NO_NOTICE
   let kept = ""
@@ -615,6 +616,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     const answer = await given(delivery.words, delivery.files, mode)
     if (answer.kind !== "taken") return answer
     if (mode === "prompt") items.prompted()
+    if (mode === "prompt") givenBack = []
     took(delivery, mode)
     if (mode === "steer") unread.push(delivery)
     if (mode === "steer") showQueue()
@@ -623,7 +625,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   }
 
   const readIn = async (): Promise<void> => {
-    const next = unread.shift()
+    const next = unread.shift() ?? givenBack.shift()
     if (next === undefined) return
     showQueue()
     await write([said(next)])
@@ -647,6 +649,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     owed = null
     const back = waiting === null ? [] : unread.filter(isPerson)
     unread = unread.filter((delivery) => !back.includes(delivery))
+    givenBack = back
     unreadBack()
     showQueue()
     waiting?.(back.map(returnedOf))
