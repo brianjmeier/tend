@@ -53,7 +53,7 @@ test("a question stands beside its answer, a change shows before and after, a ri
   const view = drawnFrom(FULL)
   const text = (selector: string) => view.container.querySelector(selector)?.textContent
   expect(text('[data-claim="question 1"]')).toBe("Does Fern see the change?Only in the order of her rows.read in code")
-  expect(text('[data-claim="change 1"]')).toBe("BeforeRows hung as they arrived.AfterRows hung by their number.tested")
+  expect(text('[data-claim="change 1"]')).toBe("BeforeRows hung as they arrived.AftertestedRows hung by their number.")
   expect(text('[data-claim="risk 1"]')).toBe("A crew on an old appRows show in the old order until it updates.would go unseenassumed")
   expect(text('[data-claim="risk 2"]')).toBe("FernA row with no number hangs last.would be seenread in code")
   expect(text('[data-decision="1"]')).toBe("Ship it now or wait for the phone list?Recommended: Ship it now.Why: The phone list reads the same order.")
@@ -84,4 +84,19 @@ test("a risk's two marks stand together in one group that wraps as one, so they 
     [true, true, true],
     [true, true, true],
   ])
+})
+
+test("every claim's marks stand in one group that wraps as one, and a change's mark stands in its After box, by the change it marks", () => {
+  const view = drawnFrom(FULL)
+  const marks = [...view.container.querySelectorAll("[data-mark]")]
+  expect(marks.length).toBe(8)
+  expect(marks.filter((mark) => !mark.parentElement?.hasAttribute("data-marks")).map((mark) => mark.closest("[data-claim]")?.getAttribute("data-claim"))).toEqual([])
+  expect(view.container.querySelector('[data-claim="change 1"] [data-side="after"] [data-mark]')?.textContent).toBe("tested")
+})
+
+test("a mark is drawn with the kit's own chip, the one a Badge draws", () => {
+  const badge = drawnFrom('root = Stack("row", [Badge("tested", "good")])').getByText("tested").className
+  cleanup()
+  const mark = drawnFrom(FULL).container.querySelector('[data-claim="finding"] [data-mark]')
+  expect(mark?.className).toBe(badge)
 })

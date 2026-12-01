@@ -18,6 +18,10 @@ export const WHO_WORDS = 8
 
 export const EXPLAIN_ROWS = 6
 
+export const EXPLAIN_WORDS = 300
+
+export const UNSPACED_CHARS_PER_WORD = 3
+
 export const MARKS = ["read in code", "tested", "assumed"] as const
 
 export type Mark = (typeof MARKS)[number]

@@ -3,13 +3,13 @@ import { describe, expect, test } from "bun:test"
 import { said } from "../../said"
 import { inStack } from "../../test-support/stack"
 import { WORD_CHARS } from "../../given"
-import { CONTEXT_SENTENCES, CONTEXT_WORDS, EXPLAIN_ROWS, FINDING_WORDS, LINE_WORDS, QUESTION_WORDS, WHO_WORDS } from "./explain"
+import { CONTEXT_SENTENCES, CONTEXT_WORDS, EXPLAIN_ROWS, EXPLAIN_WORDS, FINDING_WORDS, LINE_WORDS, QUESTION_WORDS, UNSPACED_CHARS_PER_WORD, WHO_WORDS } from "./explain"
 
 const words = (count: number): string => Array.from({ length: count }, (_, at) => `w${at}`).join(" ")
 
 type Fields = { readonly finding: string; readonly questions: string; readonly context: string; readonly uses: string; readonly change: string; readonly open: string; readonly risks: string; readonly untested: string; readonly decisions: string }
 
-const NONE: Fields = { finding: "[]", questions: "[]", context: "[]", uses: "[]", change: "[]", open: "[]", risks: "[]", untested: "[]", decisions: "[]" }
+const NONE: Fields = { finding: '["Rows in Moss hang by their number.", "tested"]', questions: "[]", context: "[]", uses: "[]", change: "[]", open: "[]", risks: "[]", untested: "[]", decisions: "[]" }
 
 const FULL: Fields = {
   finding: '["Nets in Orchard are now ordered before they are hung, so a row never hangs out of turn.", "tested"]',
@@ -36,8 +36,9 @@ describe("an Explain", () => {
     expect(said(explain({ ...NONE, finding: FULL.finding, open: FULL.open, decisions: FULL.decisions }))).toEqual([])
   })
 
-  test("refuses one with nothing in it, since it would draw nothing", () => {
-    expect(said(explain(NONE))).toEqual(['In root, Explain draws nothing with every field []: give at least the finding'])
+  test("takes a finding alone, and refuses an Explain with no finding, since the finding is always given", () => {
+    expect(said(explain(NONE))).toEqual([])
+    expect(said(explain({ ...NONE, finding: "[]", uses: FULL.uses }))).toEqual(['In root, Explain "finding": the finding is one sentence and is always given, written ["one sentence of what you found", "tested"]'])
   })
 
   test(`refuses a finding of more than one sentence or more than ${FINDING_WORDS} words, saying what was given`, () => {
@@ -103,5 +104,58 @@ describe("an Explain", () => {
       `In root, Explain "context": context is at most ${CONTEXT_SENTENCES} sentences, and this one holds 4: keep the ${CONTEXT_SENTENCES} the person needs`,
       'In root, Explain "decisions": why for decision 1 is one sentence, and "It is ready. The list reads it." holds 2: a row is a line, never a paragraph',
     ])
+  })
+
+  test("a sentence ends at a stop followed by a space, whatever letter comes next, and at a stop of a script written without spaces", () => {
+    const finding = (said: string) => explain({ ...NONE, finding: marked(said) })
+    expect(said(finding("Rows hang by number. then Fern sees it. and crews follow."))).toEqual(['In root, Explain "finding": the finding is one sentence, and "Rows hang by number. then Fern sees it. and crews follow." holds 3: say the rest in context or in the rows'])
+    expect(said(finding("Rows hang! then they stop? yes."))).toEqual(['In root, Explain "finding": the finding is one sentence, and "Rows hang! then they stop? yes." holds 3: say the rest in context or in the rows'])
+    expect(said(finding("列は番号順に掛けます。乗組員は上から掛けます。"))).toEqual(['In root, Explain "finding": the finding is one sentence, and "列は番号順に掛けます。乗組員は上から掛けます。" holds 2: say the rest in context or in the rows'])
+  })
+
+  test("a stop inside a number, a version, a path or a file name, or after e.g., i.e., etc., vs., Dr., Mr. or Ms., ends no sentence; semicolons and colons are words, bounded by the word cap", () => {
+    const one = ["Dr. Fern hangs rows by number.", "Small gardens, e.g. Moss, hang rows by number.", "Tend 0.1.6 reads nets.ts in v1.2 now.", "Rows hang by number.Then Fern sees it.", "Rows hang by number; Fern sees it: nothing else moves.", "Mr. Reed and Ms. Fern hang rows, i.e. crews, etc. in turn."]
+    expect(one.flatMap((said_) => said(explain({ ...NONE, finding: marked(said_) })))).toEqual([])
+  })
+
+  test(`a line in a script written without spaces is capped by characters, ${UNSPACED_CHARS_PER_WORD} for each word of its cap, said so in words a Tendy can act on`, () => {
+    const cap = LINE_WORDS * UNSPACED_CHARS_PER_WORD
+    expect(said(explain({ ...NONE, open: JSON.stringify(["列".repeat(cap)]) }))).toEqual([])
+    expect(said(explain({ ...NONE, open: JSON.stringify(["列".repeat(cap + 1)]) }))).toEqual([`In root, Explain "open": row 1 of open is at most ${cap} characters in a script written without spaces, and it holds ${cap + 1}: say it in fewer`])
+  })
+
+  test("refuses a line break in any field, naming the field, so no list rides in on one", () => {
+    expect(said(explain({ ...NONE, finding: marked("Rows change\n- one\n- two"), open: JSON.stringify(["One\rtwo"]) }))).toEqual([
+      'In root, Explain "finding": the finding is one line, and it holds a line break: write each thing as its own row',
+      'In root, Explain "open": row 1 of open is one line, and it holds a line break: write each thing as its own row',
+    ])
+  })
+
+  test("an empty finding is told to be written, and an empty row to be written or left out", () => {
+    expect(said(explain({ ...NONE, finding: marked("   "), open: JSON.stringify([" "]) }))).toEqual([
+      'In root, Explain "finding": the finding is empty: write the one sentence of what you found',
+      'In root, Explain "open": row 1 of open is empty: write it, or leave the whole row out',
+    ])
+  })
+
+  test("refuses the same words said twice, in one field or across fields, naming both places", () => {
+    expect(said(explain({ ...NONE, context: '[["Rows hang by number.", "tested"]]', uses: '[["Rows hang by number.", "tested"]]' }))).toEqual(['In root, Explain "Rows hang by number." is said in sentence 1 of context and in row 1 of uses: say each thing once'])
+  })
+
+  test(`refuses an Explain of more than ${EXPLAIN_WORDS} words in all, though each field is within its own limits`, () => {
+    const row = (at: number) => [`${words(LINE_WORDS - 1)} r${at}.`, "tested"]
+    const many = JSON.stringify(Array.from({ length: EXPLAIN_ROWS }, (_, at) => row(at)))
+    const total = said(explain({ ...NONE, uses: many, change: JSON.stringify(Array.from({ length: EXPLAIN_ROWS }, (_, at) => [`${words(LINE_WORDS - 1)} b${at}.`, `${words(LINE_WORDS - 1)} a${at}.`, "tested"])) }))
+    expect(total.length).toBe(1)
+    expect(total[0]!.startsWith(`In root, Explain holds at most ${EXPLAIN_WORDS} words in all, and this one holds `)).toBe(true)
+    expect(total[0]!.endsWith(": keep what the person needs to decide")).toBe(true)
+  })
+})
+
+describe("a field written as words alone, where a list is asked", () => {
+  test("is refused in words a Tendy can act on, the same way for an Explain, a Table and a Graph", () => {
+    expect(said(explain({ ...NONE, finding: '"Rows hang."' }))).toEqual(['In root, Explain "finding": is words alone, "Rows hang.", and is written as a list in brackets, as ["one sentence of what you found", "tested"]'])
+    expect(said(inStack('Table("Tickets", "Ticket", [["KIT-1"]], false)'))).toEqual(['In root, Table "columns": is words alone, "Ticket", and is written as a list in brackets, as ["Ticket", "What happens"]'])
+    expect(said(inStack('Graph("Work", "cut", [])'))).toEqual(['In root, Graph "nodes": is words alone, "cut", and is written as a list in brackets, as [["cut", "Cut the branch", "", "", ""]]'])
   })
 })

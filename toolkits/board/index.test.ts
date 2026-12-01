@@ -859,6 +859,11 @@ describe("board.note", () => {
     expect([says.includes("Explain("), order.every((at, index) => at > -1 && (index === 0 || at > order[index - 1]!)), ['"read in code"', '"tested"', '"assumed"'].every((mark) => says.includes(mark)), says.includes("then say in chat, in one line, only what you need from the person, and nothing of what is drawn again"), /legend/i.test(says)]).toEqual([true, true, true, true, false])
   })
 
+  test("their words: board.note says the decisions of an Explain wait on the person and are never raised again as an ask, and names what is not an Explain", () => {
+    const says = board.tools.note.says
+    expect([says.includes("and nothing waits on the person"), says.includes("A decision drawn in an Explain waits on the person there and is never raised again with messages.ask"), says.includes("Steps, or what waits on what, are a Graph and many like things a Table, not an Explain")]).toEqual([false, true, true])
+  })
+
   test("their words: board.unnote is for a note whose work is done, and board.note names it", () => {
     const says = (name: string): string => Object.entries(board.tools).find(([tool]) => tool === name)?.[1].says ?? ""
     expect([says("unnote").includes("when the work it was for is done"), says("note").includes("board.unnote")]).toEqual([true, true])
