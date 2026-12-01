@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { drawnAnswer, pagedAnswer } from "../../packages/tend/src/answers"
 
-import { defineRole, defineToolkit, done, PAGE_BOUNDS, PAGE_COLOURS, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
+import { decodeView, defineRole, defineToolkit, done, PAGE_BOUNDS, PAGE_COLOURS, unreadIn, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
 import { contract, garden, gardenDescribedBy, type MakeDescribingBench, type MakeMakersBench } from "tend/testing"
 import { KIT_DESCRIBER, KIT_VERSION } from "../../packages/kit/src/index"
 import { problemsIn } from "../../packages/kit/src/check"
@@ -120,9 +120,10 @@ describe("board.scripted", () => {
     expect(board.tools.page.says).toContain("Its scripts do not run: a page whose scripts run is drawn with board.scripted.")
   })
 
-  test("tells the agent, on both page tools, before colours and bounds, that a page is the last resort after the parts board.draw draws", () => {
-    const first = "A page is the last resort: what a list, a grid, chips, notes or progress shows is drawn with board.draw, in Tend's own parts; a page is for what they cannot show, as a diagram. "
-    expect([board.tools.page.says, board.tools.scripted.says].map((says) => says.includes(`${first}${PAGE_COLOURS}`))).toEqual([true, true])
+  test("tells the agent, on both page tools, before colours and bounds, that a page is the last resort after the parts board.draw draws, with an example the board reads", () => {
+    const first = 'A page is the last resort: short lines are drawn with board.draw, as {"kind":"stack","items":[{"kind":"heading","text":"Birch","level":2},{"kind":"list","items":[{"kind":"prose","markdown":"Order seed: waits on the budget"}]}]}, in Tend\'s own parts; a page is for what they cannot show, as a diagram or a table. '
+    const example = first.slice(first.indexOf("{"), first.lastIndexOf("}") + 1)
+    expect([...[board.tools.page.says, board.tools.scripted.says].map((says) => says.includes(`${first}${PAGE_COLOURS}`)), unreadIn(decodeView(JSON.parse(example))).length]).toEqual([true, true, 0])
   })
 
   test("tells the agent, on both page tools, that Tend colours the page so it reads in light and dark, by tone classes and custom properties, with a colour written out refused, and how many words a page shows and holds", () => {
