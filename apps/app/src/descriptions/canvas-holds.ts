@@ -6,4 +6,4 @@ export const HoldsContext = createContext<Holds>("no card")
 
 export const useHolds = (): Holds => useContext(HoldsContext)
 
-export const CARDS = "[data-ask], [data-drawing-card]"
+export const CARDS = "[data-ask], [data-drawing-card], [data-kit-card], [data-tendies]"
