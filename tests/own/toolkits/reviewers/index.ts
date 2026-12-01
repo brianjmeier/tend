@@ -2,7 +2,7 @@ import { decodeWith, defineToolkit, own, words, doneAll, done, fill, flag, isRec
 
 import { authors, authorsBoard, authorsKey, isListed, NO_AUTHORS, sameLogin, withSeen, type Authors } from "./authors"
 import { boardOf, type Posted, type Standing } from "./board"
-import { CLEARED, heldCard, hold, REASONS, reviewBoard, type HeldStanding, type Hold, type Settled } from "./hold"
+import { CLEARED, heldCard, hold, isHeld, REASONS, reviewBoard, type Held, type HeldStanding, type Hold, type Settled } from "./hold"
 import { asksOf, facts, intakeOf, isBot, roundAt, type Facts, type Intake } from "./intake"
 import { POST_OR_HOLD } from "./judgment"
 import { ADR_WHY, ALREADY_POSTED, BEING_POSTED, RECORD_GONE, APPROVAL_KEPT, ASKED_AGAIN_LETTER, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, POSTED_ENDS, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, UNKNOWN_WHY, waitLetter, waitsWords, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
@@ -210,7 +210,7 @@ const settledClaim =
     if (claim.head !== one.head) return { ...now, posting: null }
     const verdict = oursAtClaim(one, claim)
     if (verdict === null) return now
-    const person = verdict === "approve" && now.hold !== null && now.hold.words !== null && now.hold.head === claim.head
+    const person = verdict === "approve" && isHeld(now.hold) && now.hold.head === claim.head
     return { ...now, posted: { head: claim.head, round: claim.round, verdict, by: person ? "person" : "reviewer" }, hold: null, posting: null }
   }
 
@@ -407,7 +407,7 @@ const workOf = async (tend: Tend, owner: Tend): Promise<Answer> => {
   if (view.kind !== "facts") return view
   const diff = await tend.call("pr.diff", { ...refOf(found.kept), page: 1 })
   if (diff.kind !== "done") return diff
-  const stale = found.kept.hold !== null && found.kept.hold.words !== null && found.kept.hold.head !== view.facts.head
+  const stale = isHeld(found.kept.hold) && found.kept.hold.head !== view.facts.head
   const shown = await keeping(owner, found.key, ofReviewer(found.review.tendy, (review) => ({ ...review, shown: view.facts.head })), done("shown", view.facts.head))
   if (shown.kind === "refused") return shown
   if (stale) await tend.draw(CANVAS, CLEARED)
@@ -420,8 +420,8 @@ const SETTLED_BY: Readonly<Record<Verdict, Settled>> = { approve: "approved", "a
 
 const standingHere = (was: Kept, review: Reviewing, now: Facts): HeldStanding => {
   const held = was.hold
-  if (held !== null && held.words !== null && held.head === now.head && held.head === review.shown) return { kind: "held", hold: { ...held, words: held.words } }
-  if (held !== null && held.words !== null) return { kind: "settled", what: "moved" }
+  if (isHeld(held) && held.head === now.head && held.head === review.shown) return { kind: "held", hold: held }
+  if (isHeld(held)) return { kind: "settled", what: "moved" }
   const posted = was.posted
   if (posted !== null && isAt(posted, review.head, review.round)) return { kind: "settled", what: SETTLED_BY[posted.verdict] }
   return { kind: "none" }
@@ -449,7 +449,7 @@ const posted = async (tend: Tend, owner: Tend, found: Handed, view: Facts, verdi
   if (sent.kind !== "done") return sent
   const written = await keeping(owner, found.key, (now) => ({ ...now, posted: { head: view.head, round: found.review.round, verdict, by: "reviewer" }, hold: null, posting: null }), done("posted", verdict))
   if (written.kind === "refused") return written
-  if ((found.kept.hold?.words ?? null) !== null) await tend.draw(CANVAS, CLEARED)
+  if (isHeld(found.kept.hold)) await tend.draw(CANVAS, CLEARED)
   return done("posted", verdict)
 }
 
@@ -513,15 +513,15 @@ const holdOf = async (tend: Tend, input: { readonly reasons: readonly (typeof RE
   return holding.kind === "refused" ? holding : done("held", HOLD_TAKEN)
 }
 
-type Pressed = { readonly key: string; readonly kept: Kept; readonly round: number; readonly hold: Hold & { readonly words: string } }
+type Pressed = { readonly key: string; readonly kept: Kept; readonly round: number; readonly hold: Held }
 
 const heldAt = async (tend: Tend, link: string, head: string): Promise<Pressed | Answer> => {
   const keys = await tend.store.keys()
   const all = await Promise.all(keys.map(async (key) => ({ key, kept: keptIn(await tend.store.get(key)) })))
   const found = all.find((one) => one.kept?.review?.tendy === tend.caller.garden && one.kept.link === link && one.kept.hold?.head === head && one.kept.hold.words !== null)
-  const was = found?.kept?.hold ?? null
-  const review = found?.kept?.review ?? null
-  return found === undefined || found.kept === null || review === null || was === null || was.words === null ? refused("gone", NOTHING_HELD) : { key: found.key, kept: found.kept, round: review.round, hold: { ...was, words: was.words } }
+  const kept = found?.kept ?? null
+  if (found === undefined || kept === null || kept.review === null || !isHeld(kept.hold)) return refused("gone", NOTHING_HELD)
+  return { key: found.key, kept, round: kept.review.round, hold: kept.hold }
 }
 
 const isPressed = (found: Pressed | Answer): found is Pressed => "hold" in found
@@ -538,7 +538,7 @@ const personApproves = async (tend: Tend, input: { readonly pullRequest: string;
   if (view.facts.head !== found.hold.head) return refused("invalid", PRESS_MOVED)
   if (postedAlready(found.kept, found.round, view.facts)) return keeping(tend, found.key, settledClaim(view.facts), refused("invalid", ALREADY_POSTED))
   const at = { head: found.hold.head, round: found.round }
-  const claim = await claiming(tend, found.key, at, (now) => (now.hold !== null && now.hold.head === at.head && now.hold.words !== null ? null : refused("gone", NOTHING_HELD)))
+  const claim = await claiming(tend, found.key, at, (now) => (isHeld(now.hold) && now.hold.head === at.head ? null : refused("gone", NOTHING_HELD)))
   if (claim.kind === "refused") return claim
   const sent = await sending(tend, found.key, () => tend.call("pr.review", { ...refOf(found.kept), commit: at.head, verdict: GITHUB_VERDICT.approve, body: found.hold.words }))
   if (sent.kind !== "done") return sent

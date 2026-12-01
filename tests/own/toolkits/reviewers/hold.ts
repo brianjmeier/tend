@@ -8,6 +8,10 @@ export type Reason = (typeof REASONS)[number] | "author on your list"
 
 export type Hold = { readonly head: string; readonly reasons: readonly Reason[]; readonly spots: readonly string[]; readonly words: string | null }
 
+export type Held = Hold & { readonly words: string }
+
+export const isHeld = (one: Hold | null): one is Held => one !== null && one.words !== null
+
 export const hold = struct<Hold>({ head: text, reasons: list(words<Reason>([...REASONS, "author on your list"])), spots: list(text), words: nullable(text) })
 
 const REASON_WORDS: Readonly<Record<Reason, string>> = { "not shown safe": "Not proven safe", "critical code": "Critical code", "deploy step first": "Deploy step first", "author on your list": "Author on your list" }
@@ -24,7 +28,7 @@ const wordsOf = (words: string): View => ({ kind: "stack", items: words.split("\
 
 type Pulled = { readonly link: string; readonly title: string }
 
-export const heldCard = (pull: Pulled, held: Hold & { readonly words: string }): View => ({
+export const heldCard = (pull: Pulled, held: Held): View => ({
   kind: "card",
   items: [
     { kind: "heading", text: "Approval held for you", level: 2 },
@@ -44,7 +48,7 @@ const settledWords = (what: Settled): string => (what === "moved" ? "New commits
 
 export const CLEARED: View = { kind: "stack", items: [] }
 
-export type HeldStanding = { readonly kind: "held"; readonly hold: Hold & { readonly words: string } } | { readonly kind: "settled"; readonly what: Settled } | { readonly kind: "none" }
+export type HeldStanding = { readonly kind: "held"; readonly hold: Held } | { readonly kind: "settled"; readonly what: Settled } | { readonly kind: "none" }
 
 export type Shown = { readonly number: number; readonly link: string; readonly title: string; readonly author: string }
 

@@ -1,6 +1,6 @@
 import type { Json } from "tend"
 
-import { reasonWords, type Hold } from "./hold"
+import { isHeld, reasonWords, type Hold } from "./hold"
 import type { Facts, Intake } from "./intake"
 import { listed, STARTS_ON_THE_NEXT_LOOK } from "./words"
 
@@ -34,7 +34,7 @@ type Placed = { readonly group: Group; readonly word: string | null; readonly to
 
 const placed = (auto: boolean, it: Standing): Placed | null => {
   const blocked = blockedWords(it.intake)
-  if (it.hold !== null && it.hold.words !== null && it.hold.head === it.facts.head) return { group: GROUPS.held, word: null, tone: "waits", tags: it.hold.reasons.map(reasonWords), pressing: null, opens: it.reading }
+  if (isHeld(it.hold) && it.hold.head === it.facts.head) return { group: GROUPS.held, word: null, tone: "waits", tags: it.hold.reasons.map(reasonWords), pressing: null, opens: it.reading }
   if (!auto && it.intake.kind === "review" && !it.covered) return { group: GROUPS.notStarted, word: null, tone: "plain", tags: [], pressing: START(it.facts.url), opens: null }
   if (it.reading !== null) return { group: GROUPS.reading, word: null, tone: "plain", tags: [], pressing: null, opens: it.reading }
   if (it.told && blocked !== null) return { group: GROUPS.answered, word: `${blocked} The author was told.`, tone: "warn", tags: [], pressing: null, opens: null }
