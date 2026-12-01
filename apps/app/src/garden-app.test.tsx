@@ -4466,4 +4466,17 @@ describe("a row that cannot draw, in the bubble", () => {
 
     expect([shown, body().queryByRole("dialog", { name: "Talking to Moss" })]).toEqual([[true, [true], true], null])
   })
+
+  test("a row that throws on every draw never mounts the conversation again: over ten seconds of waits its transcript stays the same element and the Tendy's hosting is read once", async () => {
+    const { client, clock } = mounted({ live: [{ kind: "stand", epoch: "e-1", n: 3, page: { rows: ROWS, older: null, newer: null }, open: [], queued: [] }], script: NO_TRANSCRIPT })
+    fireEvent.click(within(await waitFor(() => within(within(frameOf()).getByRole("navigation", { name: "Gardens" })).getByRole("tree", { name: "Gardens" }))).getByRole("treeitem", { name: "Moss" }))
+    fireEvent.click(await within(frameOf()).findByRole("button", { name: "Say something to Moss (S)" }))
+    const bubble = body().getByRole("dialog", { name: "Talking to Moss" })
+    await waitFor(() => within(bubble).getByText("Jam is on the shelf."))
+    const transcript = bubble.querySelector("[data-transcript]")
+    const read = callsTo(client, "tendies.hosting").length
+    for (const _ of Array.from({ length: 10 })) await act(async () => clock.advance(1_000))
+
+    expect([read, callsTo(client, "tendies.hosting").length, bubble.querySelector("[data-transcript]") === transcript, transcript?.isConnected]).toEqual([1, 1, true, true])
+  })
 })
