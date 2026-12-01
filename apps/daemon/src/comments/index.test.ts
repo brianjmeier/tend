@@ -295,6 +295,17 @@ describe("a comment on a region or a part of the page", () => {
     expect([b.comments.threads(WREN), b.mailed]).toEqual([[], []])
   })
 
+  test("a thread is never left out of the data because what it was on is gone: a page no longer held and a region taken off the board keep their threads", async () => {
+    const b = await bench()
+    b.regions.set(WREN, [titled(DATABASES, "Databases")])
+    const id = await sentOne(b, "Which Friday?")
+    await b.comments.deliver(PERSON, letterTo(WREN, [onRegion(DATABASES, "Drop it.")]), "draft-2")
+    b.pages.splice(0, 1)
+    b.regions.set(WREN, [])
+    expect(b.comments.shown().map((one) => one.about.kind)).toEqual(["page", "region"])
+    expect(b.comments.shown()[0]!.id).toBe(id)
+  })
+
   test("the data carries a region's threads while the region is on the board, and a part's threads while its Tendy is here", async () => {
     const b = await bench()
     b.regions.set(WREN, [titled(DATABASES, "Databases")])
