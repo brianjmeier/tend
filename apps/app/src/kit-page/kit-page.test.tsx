@@ -213,6 +213,10 @@ describe("the kit page", () => {
     expect(partDrew("ThePart", text, drawn.container)).toBe(false)
   })
 
+  test("a sample saying it opens in its own windows names no brand", () => {
+    expect("It opens in its own windows, with an apple, a pixel, a galaxy and a dell.".match(BRAND)).toBeNull()
+  })
+
   test("no sample names a brand of computer, phone or system, in its description or in what it draws", () => {
     const view = render(<KitPage />)
     const branded = KIT.flatMap((part) => {
