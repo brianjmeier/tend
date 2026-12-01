@@ -159,3 +159,14 @@ test("a new comment's box is its composer alone: one Close, and no count of comm
   const closes = within(box).getAllByRole("button").filter((press) => (press.getAttribute("aria-label") ?? "").startsWith("Close"))
   expect([closes.length, box.textContent?.includes("1 comment")]).toEqual([1, false])
 })
+
+test("on a phone a card's comment opens over the dimmed backdrop, and a tap on it closes the comment, keeping its words as a draft", async () => {
+  const board = await boardWith(fixture(), FERN, {}, 390)
+  fireEvent.keyDown(document.body, { key: "n" })
+  fireEvent.click(working(board))
+  typeIn(board, "Is the second one still needed?")
+  const dimmed = board.view.container.querySelector<HTMLElement>("[data-scrim]")
+  const was = dimmed !== null
+  fireEvent.click(dimmed ?? ground(board))
+  expect([was, composer(board) === null, board.view.container.querySelector("[data-scrim]") === null, unsentLine(board).includes("1 comment to send")]).toEqual([true, true, true, true])
+})

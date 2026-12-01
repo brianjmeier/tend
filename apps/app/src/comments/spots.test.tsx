@@ -608,6 +608,33 @@ const onThePhone = async (data: Data) => {
   return shown
 }
 
+test("on the phone an open comment stands over the old dimmed backdrop, and a tap on it closes the comment and keeps its words as a draft at its pin, as in the old app", async () => {
+  const shown = await onThePhone(withThreads([]))
+  commentOn(shown)
+  pressAt(shown, 150, 150)
+  fireEvent.change(within(boxOf(shown)!).getByRole("textbox", { name: "Comment" }), { target: { value: "Per account." } })
+  const dimmed = shown.view.container.querySelector<HTMLElement>("[data-scrim]")
+  const was = dimmed !== null
+  fireEvent.click(dimmed ?? shown.card)
+  expect([was, boxOf(shown) === null, shown.view.container.querySelector("[data-scrim]") === null, pinsOf(shown).map(([number]) => number)]).toEqual([true, true, true, ["1"]])
+})
+
+test("on the phone a pin's thread opens over the dimmed backdrop, and a tap on it closes the thread", async () => {
+  const shown = await onThePhone(withThreads([threadAt("th-a", 20, 30, "2026-11-11T11:26:00.000Z")]))
+  fireEvent.click(shown.view.container.querySelector<HTMLElement>("[data-spot-pin]")!)
+  const dimmed = shown.view.container.querySelector<HTMLElement>("[data-scrim]")
+  const was = [dimmed !== null, boxOf(shown) !== null]
+  fireEvent.click(dimmed ?? shown.card)
+  expect([was, boxOf(shown) === null, shown.view.container.querySelector("[data-scrim]") === null]).toEqual([[true, true], true, true])
+})
+
+test("off the phone an open comment dims nothing", async () => {
+  const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
+  commentOn(shown)
+  pressAt(shown, 150, 150)
+  expect([boxOf(shown) !== null, shown.view.container.querySelector("[data-scrim]") === null]).toEqual([true, true])
+})
+
 test("on the phone the line asking for a spot is one row at the foot of the open part, off the drawing, and the drawing is brought clear of it", async () => {
   const shown = await onThePhone(withThreads([]))
   fireEvent.click(shown.card)
