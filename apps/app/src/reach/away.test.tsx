@@ -164,11 +164,12 @@ describe("a machine whose sign-in has run out offers the sign-in in its banner",
     const view = render(
       <WordsContext.Provider value={words}>
         <TimersContext.Provider value={manualClock(START)}>
-          <MachineAwayBanner away="signIn" name="devbox" retry={null} signIn={machineSignInCalls(signing(pressed), "devbox")} />
+          <MachineAwayBanner away="signIn" name="devbox" retry={() => void pressed.push({ procedure: "machines.press", input: { machine: "devbox", verb: "reconnect" } })} signIn={machineSignInCalls(signing(pressed), "devbox")} />
         </TimersContext.Provider>
       </WordsContext.Provider>,
     )
-    expect(said(view)).toEqual(["alert:devbox needs you to sign in. This chat stopped updating.Sign in"])
+    expect(said(view)).toEqual(["alert:devbox needs you to sign in. This chat stopped updating.Sign inRetry"])
+    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Retry" })))
     const press = view.getByRole("button", { name: "Sign in" })
     expect(press.querySelector("svg")).not.toBeNull()
     await act(async () => void fireEvent.click(press))
@@ -179,6 +180,7 @@ describe("a machine whose sign-in has run out offers the sign-in in its banner",
     fireEvent.change(code, { target: { value: "code-from-the-page" } })
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Finish signing in" })))
     expect(pressed).toEqual([
+      { procedure: "machines.press", input: { machine: "devbox", verb: "reconnect" } },
       { procedure: "machines.signIn.begin", input: { machine: "devbox" } },
       { procedure: "machines.signIn.complete", input: { machine: "devbox", key: "k-1", code: "code-from-the-page" } },
     ])

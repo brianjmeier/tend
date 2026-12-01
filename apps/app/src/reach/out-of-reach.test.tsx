@@ -136,7 +136,7 @@ test("a machine the person stopped draws no banner and sends no notification, ho
   expect([view.container.textContent, sent]).toEqual(["", []])
 })
 
-test("a machine whose sign-in has run out offers Sign in for that machine in place of Try again now, and the sign-in opens under its banner", async () => {
+test("a machine whose sign-in has run out offers Sign in for that machine first and Try again now beside it, and the sign-in opens under its banner", async () => {
   const begun: string[] = []
   const calls = (machine: string): SignInCalls => ({
     begin: async () => {
@@ -156,7 +156,7 @@ test("a machine whose sign-in has run out offers Sign in for that machine in pla
       </TimersContext.Provider>
     </WordsContext.Provider>,
   )
-  expect(view.getByRole("status").textContent).toBe("devbox has been out of reach since 21:56: its sign-in has run out.Sign in")
+  expect(view.getByRole("status").textContent).toBe("devbox has been out of reach since 21:56: its sign-in has run out.Sign inTry again now")
   await act(async () => void fireEvent.click(view.getByRole("button", { name: "Sign in" })))
-  expect([begun, view.getByLabelText("Code from the sign-in page").getAttribute("type"), view.queryByRole("button", { name: "Try again now" })]).toEqual([["devbox"], "password", null])
+  expect([begun, view.getByLabelText("Code from the sign-in page").getAttribute("type"), view.getByRole("button", { name: "Try again now" }).textContent]).toEqual([["devbox"], "password", "Try again now"])
 })
