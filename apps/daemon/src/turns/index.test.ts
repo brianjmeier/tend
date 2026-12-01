@@ -1537,13 +1537,26 @@ describe("a message steered into a live run", () => {
     expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["put jam on the shelf"])
   })
 
-  test("a run that ends with it still unread sends it as the next turn, so nothing is lost", async () => {
+  test("a run that ends by itself before saying it read it has it all the same: its row is written at the end, and it is never sent again", async () => {
     const { b, fed, conversation, seen, stop } = await steeredInto()
     fed.feed({ kind: "turn-ended" })
     await settle()
     await settle()
     stop.abort()
     expect(queuesIn(seen).at(-1)).toEqual([])
+    expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["put jam on the shelf", "and the pears"])
+    expect(conversation.state()).toEqual({ kind: "idle" })
+  })
+
+  test("a stop by Tend puts what the program had not read first in line for the next turn", async () => {
+    const { b, fed, conversation, stop } = await steeredInto()
+    for (const event of tool("item-1")) fed.feed(event)
+    await settle()
+    await conversation.stop(TEND)
+    fed.feed({ kind: "turn-ended" })
+    await settle()
+    await settle()
+    stop.abort()
     expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["put jam on the shelf", "and the pears"])
     expect(conversation.state()).toEqual({ kind: "working", verb: "working" })
   })
