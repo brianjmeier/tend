@@ -15,7 +15,7 @@ const NONE: Picked = { kind: "none" }
 
 const WIDE_SHOWN = 12
 
-const KIND_WORDS: Readonly<Record<string, string>> = { command: "Commands", tool: "Tend's tools", edit: "File edits", read: "File reads", mcp: "MCP tools", web: "Web requests", other: "Other calls" }
+const KIND_WORDS: Readonly<Record<string, string>> = { command: "Commands", tool: "Tend's tools", edit: "File edits", read: "File reads", mcp: "Tools of connected servers", web: "Web requests", other: "A program's own tools" }
 
 const listed = (keys: readonly string[]): string => (keys.length < 2 ? (keys[0] ?? "nothing") : `${keys.slice(0, -1).join(", ")} and ${keys.at(-1)}`)
 
@@ -27,7 +27,14 @@ const heldWords = (value: Json): string => {
 
 const tiered = (rows: readonly Row[], tiers: readonly string[]): number => rows.filter((row) => tiers.includes(row.tier)).length
 
-const allowsEvery = (row: Row): boolean => row.tier === "allow" && (row.pattern.trim() === "*" || (row.kind === "command" && /^[^\s*]+ ?\*$/.test(row.pattern.trim())))
+const NAMING_KINDS: readonly string[] = ["command", "other", "mcp", "tool"]
+
+const allowsEvery = (row: Row): boolean => {
+  const pattern = row.pattern.trim()
+  return row.tier === "allow" && (pattern === "*" || (NAMING_KINDS.includes(row.kind) && /^[^\s*]+ ?\*$/.test(pattern)))
+}
+
+const kindsOf = (rows: readonly Row[]): readonly (readonly [string, readonly Row[]])[] => [...new Set(rows.map((row) => row.kind))].map((kind) => [kind, rows.filter((row) => row.kind === kind)])
 
 const readOf = (name: string, text: string): Picked => {
   const parsed = ((): { readonly kind: "json"; readonly value: Json } | { readonly kind: "broken"; readonly why: string } => {
@@ -60,16 +67,25 @@ function WideAllows({ rows }: { readonly rows: readonly Row[] }) {
   const shown = open ? rows : rows.slice(0, WIDE_SHOWN)
   return (
     <div className="flex flex-col gap-1">
-      <p className="m-0 text-meta text-muted">These allow every call of a program:</p>
-      <ul data-wide-allows className="m-0 flex list-none flex-col gap-0.5 p-0">
-        {shown.map((row, at) => (
-          <li key={at} className="whitespace-pre-wrap break-words font-mono text-meta">{`${KIND_WORDS[row.kind] ?? row.kind}: ${row.pattern}`}</li>
+      <p className="m-0 text-meta text-muted">These allow every call of what they name:</p>
+      <div data-wide-allows className="flex flex-col gap-1">
+        {kindsOf(shown).map(([kind, kindRows]) => (
+          <div key={kind} data-wide-kind className="flex flex-col gap-0.5">
+            <p className="m-0 text-meta text-muted">{KIND_WORDS[kind] ?? kind}</p>
+            <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+              {kindRows.map((row, at) => (
+                <li key={at} className="whitespace-pre-wrap break-words font-mono text-meta">
+                  {row.pattern}
+                </li>
+              ))}
+            </ul>
+          </div>
         ))}
-      </ul>
+      </div>
       {rows.length > shown.length ? (
         <div>
           <Press kind="ghost" icon="chevron_d" onClick={() => setOpen(true)}>
-            {`Show ${rows.length - shown.length} more`}
+            {`Show ${rows.length - shown.length} more that allow every call`}
           </Press>
         </div>
       ) : null}
