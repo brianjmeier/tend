@@ -1,4 +1,4 @@
-import { PAGE_ALL_WORDS, PAGE_COLOURS, PAGE_RUN_WORDS, PAGE_SHOWING_WORDS, type PageBody } from "../../protocol/src/index"
+import { PAGE_ALL_WORDS, PAGE_COLOURS, PAGE_PROSE_RUN, PAGE_RUN_WORDS, PAGE_SHOWING_WORDS, type PageBody } from "../../protocol/src/index"
 import { parseMarkdownBlocks, type ListItem, type MarkdownBlock } from "./markdown-blocks"
 
 const NAMED_COLOURS = new Set(
@@ -11,7 +11,7 @@ const RAW_TEXT = new Set(["script", "style", "template", "title", "textarea"])
 
 const UNSHOWN = new Set(["script", "style", "template", "title"])
 
-const BLOCKS = new Set(["address", "article", "aside", "blockquote", "br", "caption", "dd", "details", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav", "ol", "p", "pre", "section", "summary", "table", "td", "th", "tr", "ul", "svg", "text", "tspan", "g", "foreignobject"])
+const BLOCKS = new Set(["address", "article", "aside", "blockquote", "br", "caption", "dd", "details", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav", "ol", "p", "pre", "section", "summary", "table", "td", "th", "tr", "ul", "svg", "text", "tspan", "g", "foreignobject", "span", "button", "label"])
 
 const HEX = /#([0-9a-f]+)(?![\w-])/gi
 
@@ -101,9 +101,9 @@ const piecesOf = (html: string): readonly Piece[] => {
 
 type Fold = { readonly closed: boolean; summary: boolean }
 
-type Run = { words: number; readonly first: string[]; kind: string }
+type Run = { words: number; showing: number; readonly first: string[]; kind: string }
 
-type Count = { showing: number; tables: number; all: number; readonly run: Run; longest: Run; readonly colours: string[]; readonly open: string[] }
+type Count = { prose: number; all: number; readonly run: Run; longest: Run; readonly colours: string[]; readonly open: string[] }
 
 const KINDS: Readonly<Record<string, string>> = { p: "paragraph", li: "list item", dd: "list item", dt: "list item", td: "table cell", th: "table cell", pre: "code block", blockquote: "quote", h1: "heading", h2: "heading", h3: "heading", h4: "heading", h5: "heading", h6: "heading", summary: "summary", caption: "caption", figcaption: "caption" }
 
@@ -125,8 +125,10 @@ const tagColours = (tag: Tag): readonly string[] =>
 const kindOf = (open: readonly string[]): string => KINDS[[...open].reverse().find((name) => name in KINDS) ?? ""] ?? "block of text"
 
 const ended = (count: Count): void => {
-  if (count.run.words > count.longest.words) count.longest = { words: count.run.words, first: [...count.run.first], kind: count.run.kind }
+  if (count.run.words > PAGE_PROSE_RUN) count.prose += count.run.showing
+  if (count.run.words > count.longest.words) count.longest = { words: count.run.words, showing: count.run.showing, first: [...count.run.first], kind: count.run.kind }
   count.run.words = 0
+  count.run.showing = 0
   count.run.first.length = 0
 }
 
@@ -153,13 +155,11 @@ const worded = (count: Count, folds: readonly Fold[], text: string): void => {
   count.run.first.push(...words.slice(0, FIRST_WORDS - count.run.first.length))
   count.all += words.length
   count.run.words += words.length
-  if (hidden(folds)) return
-  count.showing += words.length
-  if (count.open.includes("table")) count.tables += words.length
+  if (!hidden(folds)) count.run.showing += words.length
 }
 
 const counted = (html: string): Count => {
-  const count: Count = { showing: 0, tables: 0, all: 0, run: { words: 0, first: [], kind: "" }, longest: { words: 0, first: [], kind: "" }, colours: [], open: [] }
+  const count: Count = { prose: 0, all: 0, run: { words: 0, showing: 0, first: [], kind: "" }, longest: { words: 0, showing: 0, first: [], kind: "" }, colours: [], open: [] }
   const folds: Fold[] = []
   piecesOf(html).forEach((piece) => {
     if (piece.kind === "tag") return tagged(count, folds, piece.tag)
@@ -198,22 +198,14 @@ const htmlOf = (body: PageBody): string => (body.kind === "markdown" ? parseMark
 
 const BOARD_IS = "A board is a picture, a table, or one short line per item: put reference behind <details> with a <summary> that says what is inside, and draw the page again"
 
-const FOLD_REST = "put the rest behind <details> with a <summary> that says what is inside"
-
 const ADVICE: Readonly<Record<string, string>> = { "table cell": "a cell holds a word or a short line", "code block": "a listing that long is reference, so put it behind <details> or give it as a file", summary: "a summary says in a few words what is inside" }
 
 const numbered = (count: number): string => count.toLocaleString("en-US")
 
-const showingOver = (count: Count): string => {
-  const said = `shows ${numbered(count.showing)} words before anything is pressed`
-  if (count.tables === 0 || count.showing - count.tables > PAGE_SHOWING_WORDS) return `${said}, and a page shows at most ${PAGE_SHOWING_WORDS}`
-  return `${said}, ${numbered(count.tables)} of them in a table, and a page shows at most ${PAGE_SHOWING_WORDS}: show the rows that need the person and ${FOLD_REST}`
-}
-
 const runOver = (run: Run): string => `has a ${run.kind} of ${numbered(run.words)} words, starting "${run.first.join(" ")}…", and one holds at most ${PAGE_RUN_WORDS}: ${ADVICE[run.kind] ?? "say it in one short line"}`
 
 const overBounds = (count: Count): readonly string[] => [
-  ...(count.showing > PAGE_SHOWING_WORDS ? [showingOver(count)] : []),
+  ...(count.prose > PAGE_SHOWING_WORDS ? [`shows ${numbered(count.prose)} words of prose before anything is pressed, and a page shows at most ${PAGE_SHOWING_WORDS} words in runs longer than ${PAGE_PROSE_RUN}`] : []),
   ...(count.all > PAGE_ALL_WORDS ? [`holds ${numbered(count.all)} words in all, and a page holds at most ${numbered(PAGE_ALL_WORDS)}`] : []),
   ...(count.longest.words > PAGE_RUN_WORDS ? [runOver(count.longest)] : []),
 ]
