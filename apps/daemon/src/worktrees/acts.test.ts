@@ -108,3 +108,93 @@ describe("whose worktree", () => {
     expect(b.repo.tip(ORIGIN, ref("refs/heads/builder-1"))).toBeNull()
   })
 })
+
+const FIXER = TendyId.spelled("t-fixer")
+const HOLDER = TendyId.spelled("t-holder")
+const HEAD = parseBranch("fix/shelf-7") as Branch
+const FIXER_AT = "/work/tendies/t-fixer"
+const HOLDER_AT = "/work/tendies/t-holder"
+
+const tendyAt = (id: TendyId, name: string, worktree: string | null): RosterEntry => ({ ...entry(worktree), id, name })
+
+type Moves = { readonly repo: FakeRepo; readonly acts: WorktreeActs; readonly head: CommitId; readonly put: (one: RosterEntry) => void }
+
+const moves = async (): Promise<Moves> => {
+  const repo = fakeRepo()
+  repo.serve(ORIGIN)
+  const made = repo.advance(ORIGIN, HEAD)
+  if (made.kind !== "advanced") throw new Error("the fake remote did not take the pull request's branch")
+  const ensured = await repo.ensure(ORIGIN, null)
+  if (ensured.kind !== "ensured") throw new Error("the fake remote did not clone")
+  await repo.addWorktree(ensured.dir, parseBranch("t-fixer") as Branch, FIXER_AT)
+  const held = new Map<TendyId, RosterEntry>([[FIXER, tendyAt(FIXER, "Fennel", FIXER_AT)], [HOLDER, tendyAt(HOLDER, "Sorrel", HOLDER_AT)]])
+  const acts = worktreeActs({ get: (id) => held.get(id) ?? null }, repo)
+  return { repo, acts, head: made.commit, put: (one) => held.set(one.id, one) }
+}
+
+const onHead = { kind: "branch", branch: HEAD } as const
+
+describe("a Tendy's worktree moved onto a branch", () => {
+  test("pushes that branch under a lease from then on, and no longer its own", async () => {
+    const m = await moves()
+    const moved = await m.acts.move(FIXER, onHead, live())
+    m.repo.commit(FIXER_AT)
+    const pushed = await m.acts.push(FIXER, { to: ref("refs/heads/fix/shelf-7"), lease: m.head }, live())
+    const own = await m.acts.push(FIXER, { to: ref("refs/heads/t-fixer"), lease: null }, live())
+    expect([kindOf(moved), pushed, kindOf(own), whyOf(own)]).toEqual(["done", done("pushed", "refs/heads/fix/shelf-7"), "denied", "this worktree may push only refs/heads/fix/shelf-7, the branch it holds, not refs/heads/t-fixer"])
+    expect(m.repo.tip(ORIGIN, ref("refs/heads/fix/shelf-7"))).not.toBe(m.head)
+  })
+
+  test("moved back onto its own branch, it pushes that one again and the other is refused", async () => {
+    const m = await moves()
+    await m.acts.move(FIXER, onHead, live())
+    const back = await m.acts.move(FIXER, { kind: "own" }, live())
+    const other = await m.acts.push(FIXER, { to: ref("refs/heads/fix/shelf-7"), lease: m.head }, live())
+    const own = await m.acts.push(FIXER, { to: ref("refs/heads/t-fixer"), lease: null }, live())
+    expect([kindOf(back), kindOf(other), whyOf(other), own]).toEqual(["done", "denied", "this worktree may push only refs/heads/t-fixer, the branch it holds, not refs/heads/fix/shelf-7", done("pushed", "refs/heads/t-fixer")])
+  })
+
+  test("answers where the worktree stands, and that a Tendy with none has none", async () => {
+    const m = await moves()
+    const before = await m.acts.here(FIXER)
+    await m.acts.move(FIXER, onHead, live())
+    const after = await m.acts.here(FIXER)
+    m.put(tendyAt(FIXER, "Fennel", null))
+    expect([before, after, await m.acts.here(FIXER)]).toEqual([
+      { kind: "worktree", remote: ORIGIN, branch: parseBranch("t-fixer") as Branch },
+      { kind: "worktree", remote: ORIGIN, branch: HEAD },
+      { kind: "none", why: "Fennel has no worktree" },
+    ])
+  })
+
+  test("a Tendy with no worktree is put on its own branch with nothing to move, and is refused any other", async () => {
+    const m = await moves()
+    m.put(tendyAt(FIXER, "Fennel", null))
+    const own = await m.acts.move(FIXER, { kind: "own" }, live())
+    const other = await m.acts.move(FIXER, onHead, live())
+    expect([kindOf(own), kindOf(other), whyOf(other)]).toEqual(["done", "invalid", "Fennel has no worktree"])
+  })
+
+  test("is refused in words a Tendy acts on, the worktree staying where it was: changes, stranded commits, the default branch, a branch another Tendy's worktree holds, a branch the remote lacks", async () => {
+    const m = await moves()
+    m.repo.touch(FIXER_AT)
+    const dirty = await m.acts.move(FIXER, onHead, live())
+    m.repo.commit(FIXER_AT)
+    const stranded = await m.acts.move(FIXER, onHead, live())
+    await m.acts.push(FIXER, { to: ref("refs/heads/t-fixer"), lease: null }, live())
+    const main = await m.acts.move(FIXER, { kind: "branch", branch: parseBranch("main") as Branch }, live())
+    const absent = await m.acts.move(FIXER, { kind: "branch", branch: parseBranch("fix/nowhere") as Branch }, live())
+    const ensured = await m.repo.ensure(ORIGIN, null)
+    if (ensured.kind !== "ensured") throw new Error("the fake remote did not clone")
+    await m.repo.addWorktree(ensured.dir, HEAD, HOLDER_AT)
+    const taken = await m.acts.move(FIXER, onHead, live())
+    expect([dirty, stranded, main, absent, taken].map((one) => [kindOf(one), whyOf(one)])).toEqual([
+      ["invalid", "Fennel's worktree has changes that are not committed, so it stays on t-fixer: commit them or drop them first"],
+      ["denied", "t-fixer has 1 commit that is on no remote branch, so the worktree stays on t-fixer, and so does the commit"],
+      ["denied", `main is the default branch of ${ORIGIN}, and a worktree is never moved onto it`],
+      ["denied", `${ORIGIN} has no branch fix/nowhere`],
+      ["denied", "fix/shelf-7 is checked out in Sorrel's worktree, and a branch is checked out in one worktree at a time"],
+    ])
+    expect(await m.acts.here(FIXER)).toEqual({ kind: "worktree", remote: ORIGIN, branch: parseBranch("t-fixer") as Branch })
+  })
+})

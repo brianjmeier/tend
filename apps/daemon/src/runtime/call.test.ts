@@ -321,6 +321,8 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     heard: () => {},
     writer: opened.writer,
     worktree: {
+      here: async () => ({ kind: "none", why: "no worktree in this test" }),
+      move: async () => refused("invalid", "no worktree in this test"),
       push: async (tendy, push, signal) => {
         acted.push(`push ${tendy} ${push.to} lease ${push.lease} ${signal.aborted ? "cancelled" : "live"}`)
         return done("pushed", push.to)
