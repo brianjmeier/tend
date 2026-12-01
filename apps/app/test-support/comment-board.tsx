@@ -33,7 +33,7 @@ export const boardWith = async (first: Data, here: TendyId, boxes: Readonly<Reco
   scroll.wide = 1440
   scroll.tall = 900
   scroll.extent = { width: 760, height: 1400 }
-  scroll.boxOf = (element) => boxes[element.getAttribute("data-card") ?? ["drawing", "bubble"].find((mark) => element.hasAttribute(`data-${mark}`)) ?? ""] ?? NOTHING
+  scroll.boxOf = (element) => boxes[element.getAttribute("data-card") ?? ["drawing", "bubble", "zoom", "canvas-send"].find((mark) => element.hasAttribute(`data-${mark}`)) ?? ""] ?? NOTHING
   scroll.sizeOf = (element) => Object.entries(SIZES).find(([mark]) => element.hasAttribute(mark))?.[1] ?? null
   const recorded = recordedPresses(client.call)
   const ids = seqIds()

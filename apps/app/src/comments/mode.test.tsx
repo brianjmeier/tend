@@ -99,3 +99,12 @@ test("turning the mode on with a card selected opens the composer on it", async 
   fireEvent.click(modePress(board))
   expect(composer(board)?.textContent?.includes("Working here")).toBe(true)
 })
+
+test("the bar of comments to send stands at the board's foot, just above the zoom bar, never over the first card's words at the top", async () => {
+  const board = await boardWith(fixture(), WILLOW, { zoom: { x: 12, y: 854, width: 300, height: 34 }, canvas: { x: 24, y: 24, width: 746, height: 600 } })
+  fireEvent.keyDown(document.body, { key: "n" })
+  fireEvent.click(blocks(board)[1]!)
+  add(board, "Say which review.")
+  const bar = board.view.container.querySelector<HTMLElement>("[data-canvas-send]")!
+  expect([bar.style.top, bar.style.bottom]).toEqual(["", "58px"])
+})
