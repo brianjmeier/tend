@@ -85,6 +85,8 @@ type Found = { readonly key: string; readonly kept: Kept | null }
 
 const keptOf = async (tend: Tend, key: string): Promise<Kept | null> => keptIn(await tend.store.get(key))
 
+const keysOf = async (tend: Tend, head: string): Promise<readonly string[]> => (await tend.store.keys()).filter((key) => key.startsWith(`${head}/`.toLowerCase()))
+
 const keptAt = (tend: Tend, keys: readonly string[]): Promise<readonly Found[]> => Promise.all(keys.map(async (key) => ({ key, kept: await keptOf(tend, key) })))
 
 const repositoryIn = (address: string): Repository | null => {
@@ -379,8 +381,7 @@ const lookThen = async (tend: Tend, chosen: Chosen): Promise<Outcome> => {
   if (noted.kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
   const auto = autoReview(tend)
   const reviewing = await inOrder(shown, (one) => taken(tend, me, repository, one, auto))
-  const mine = `${me}/`.toLowerCase()
-  const gone = (await tend.store.keys()).filter((key) => key.startsWith(mine) && key.includes("#") && !open.has(key))
+  const gone = (await keysOf(tend, me)).filter((key) => key.includes("#") && !open.has(key))
   const ending = await inOrder(await keptAt(tend, gone), ({ key, kept: was }) => (was === null ? forgotten(tend, key) : closed(tend, key, was)))
   return firstRefused([...reviewing, ...ending])
 }
@@ -391,7 +392,7 @@ const handedTo = async (tend: Tend, owner: Tend): Promise<Handed | Answer> => {
   const me = whoOf(tend)
   const head = whoOf(owner)
   if (me === null || head === null) return refused("denied", NOT_A_TENDY)
-  const all = await keptAt(owner, (await owner.store.keys()).filter((key) => key.startsWith(`${head}/`.toLowerCase())))
+  const all = await keptAt(owner, await keysOf(owner, head))
   const mine = all.find((one) => one.kept?.review?.tendy === me)
   const review = mine?.kept?.review ?? null
   return mine === undefined || mine.kept === null || review === null ? refused("gone", NOTHING_HANDED) : { key: mine.key, head, kept: mine.kept, review }
@@ -627,7 +628,7 @@ const authorsRead = async (tend: Tend): Promise<Json> => {
 }
 
 const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
-  const spent = (await tend.store.keys()).filter((key) => key.startsWith(`${tendy}/`.toLowerCase()))
+  const spent = await keysOf(tend, tendy)
   await Promise.all(spent.map((key) => tend.store.remove(key)))
 }
 
