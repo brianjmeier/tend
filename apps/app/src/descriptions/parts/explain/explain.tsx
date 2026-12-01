@@ -1,7 +1,6 @@
 import type { ReactNode } from "react"
 
 import { Explain, explainedOf, type Answered, type Change, type Choice, type Claim, type Mark, type Risk, type Seen } from "../../../../../../packages/kit/src/parts/explain/explain"
-import type { Tone } from "../../../../../../packages/kit/src/given"
 import { cx } from "../../../kit/icons"
 import { Trouble } from "../../could-not-draw"
 import { TONE_LOOK } from "../badge/badge"
@@ -16,6 +15,8 @@ const STRONG = cx("m-0 min-w-0 text-ui font-semibold text-ink", WRAPS)
 const ROW = cx("flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1", WRAPS)
 
 const ROWS = "m-0 flex list-none flex-col gap-2.5 p-0"
+
+type Tone = keyof typeof TONE_LOOK
 
 const MARK_TONE: Readonly<Record<Mark, Tone>> = { "read in code": "plain", tested: "good", assumed: "warn" }
 
