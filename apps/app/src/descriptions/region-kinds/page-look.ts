@@ -31,8 +31,7 @@ export const pageLook = (face: Face, read: TokenOf): string => {
   return [
     `:root{color-scheme:${face};${properties(read)}}`,
     "*,*::before,*::after{box-sizing:border-box}",
-    `html{background:var(${inkProperty("paper")});color:${ink};font-family:${read(OWN.sans)};font-size:${read(OWN.prose)};line-height:1.55;overflow-wrap:anywhere}`,
-    "body{margin:0;max-width:var(--room,100vw)}",
+    `html{background:var(${inkProperty("paper")});color:${ink};font-family:${read(OWN.sans)};font-size:${read(OWN.prose)};line-height:1.55;overflow-wrap:anywhere;max-width:var(--room,100vw)}`,
     `html::-webkit-scrollbar{height:8px}html::-webkit-scrollbar-thumb{background:var(${toneProperty("plain", "edge")});border-radius:4px}`,
     `h1,h2,h3,h4,h5,h6{color:${ink};line-height:1.3;margin:.9em 0 .4em}h1{font-size:${read(OWN.heading)}}h2,h3{font-size:${read(OWN.subheading)}}h4,h5,h6{font-size:${read(OWN.prose)}}`,
     "p,ul,ol,dl,table,pre,blockquote,details{margin:.5em 0}ul,ol{padding-left:22px}",
@@ -41,7 +40,7 @@ export const pageLook = (face: Face, read: TokenOf): string => {
     `code,kbd,pre{font-family:${read(OWN.mono)};font-size:${read(OWN.meta)}}code{background:${read(OWN.deep)};border-radius:4px;padding:0 3px}pre{white-space:pre-wrap;background:${read(OWN.deep)};border:1px solid ${line};border-radius:8px;padding:8px}pre code{padding:0;background:none}`,
     `table{border-collapse:collapse;max-width:100%}th,td{border:1px solid ${line};padding:4px 8px;text-align:left;vertical-align:top}th{background:${read(OWN.deep)}}`,
     `blockquote{margin-left:0;padding-left:10px;color:${quiet}}hr{border:0;border-top:1px solid ${line}}`,
-    `img,video,canvas{max-width:100%;height:auto}svg[viewBox]{max-width:100%;height:auto}svg[viewBox]:not([width]){width:var(--room,100vw)}svg{color:${ink}}svg text{fill:currentColor}`,
+    `img,video,canvas{max-width:100%;height:auto}svg[viewBox]{max-width:100%;height:auto}svg[viewBox]:not([width]){width:calc(var(--room,100vw) - 16px)}svg{color:${ink}}svg text{fill:currentColor}`,
     `details{border:1px solid ${line};border-radius:8px;padding:0 10px}`,
     "summary{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer;list-style:none;font-weight:600}summary::-webkit-details-marker{display:none}",
     'summary::before{content:"";flex:none;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform 150ms ease}details[open]>summary::before{transform:rotate(45deg)}',
