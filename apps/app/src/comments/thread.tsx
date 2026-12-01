@@ -90,7 +90,7 @@ function Going({ going, icon, children, onClick }: { readonly going: boolean; re
   )
 }
 
-const onLine = (thread: Thread): string => {
+export const onLine = (thread: Thread): string => {
   if (thread.about.kind === "page") return `On ${onWords(thread.about.on)}`
   return thread.about.kind === "part" ? `On ${thread.about.name}` : "On the card as a whole"
 }

@@ -1,0 +1,262 @@
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { createPortal } from "react-dom"
+
+import type { Thread, ThreadId } from "../../../../packages/protocol/src/index"
+import { cx, Icon } from "../kit/icons"
+import type { Size } from "../kit/measure"
+import { FOCUS_RING, iconButtonClass, pressClass } from "../kit/primitives"
+import { Tip } from "../kit/tip"
+import { useCanvasSeat } from "../descriptions/selection"
+import type { Place } from "../shell/tabs"
+import { useScroll, useSizeOf } from "../transcript/scroll"
+import { BoxedContext, focusKept, useCommenting } from "./context"
+import { onLine, ResolvedFold, timeOf } from "./thread"
+
+const DOT_SEEN_PX = 24
+
+export const COMMENTS_SEEN_KEY = "tend.comments.seen"
+
+const CLOSE_WORDS = "Close the comments"
+
+export type Commented = { readonly key: string; readonly name: string; readonly threads: readonly Thread[]; readonly open: (thread: ThreadId) => void }
+
+export type BoardComments = {
+  readonly enter: (entry: Commented) => () => void
+  readonly unread: (thread: Thread) => boolean
+  readonly saw: (threads: readonly Thread[]) => void
+}
+
+export const BoardCommentsContext = createContext<BoardComments | null>(null)
+
+const readSeen = (stash: Place): ReadonlyMap<string, number> => {
+  const text = stash.read()
+  if (text === null) return new Map()
+  const parsed: unknown = JSON.parse(text)
+  return typeof parsed === "object" && parsed !== null ? new Map(Object.entries(parsed).filter((one): one is [string, number] => typeof one[1] === "number")) : new Map()
+}
+
+const lastHand = (thread: Thread) => thread.replies.at(-1)?.from ?? null
+
+export const useBoardComments = (stash: Place): { readonly board: BoardComments; readonly entries: readonly Commented[] } => {
+  const [entries, setEntries] = useState<ReadonlyMap<string, Commented>>(new Map())
+  const [seen, setSeen] = useState(() => readSeen(stash))
+  const board = useMemo<BoardComments>(
+    () => ({
+      enter: (entry) => {
+        setEntries((was) => new Map(was).set(entry.key, entry))
+        return () =>
+          setEntries((was) => {
+            const next = new Map(was)
+            next.delete(entry.key)
+            return next
+          })
+      },
+      unread: (thread) => thread.resolved === null && lastHand(thread)?.kind !== "person" && thread.replies.length > (seen.get(thread.id) ?? 0),
+      saw: (threads) => {
+        const fresh = threads.filter((thread) => thread.replies.length !== (seen.get(thread.id) ?? 0))
+        if (fresh.length === 0) return
+        const next = new Map([...seen, ...fresh.map((thread) => [thread.id as string, thread.replies.length] as const)])
+        stash.write(JSON.stringify(Object.fromEntries(next)))
+        setSeen(next)
+      },
+    }),
+    [seen, stash],
+  )
+  return { board, entries: [...entries.values()] }
+}
+
+export const useCommented = (key: string, name: string, threads: readonly Thread[], open: (thread: ThreadId) => void): void => {
+  const board = useContext(BoardCommentsContext)
+  const opener = useRef(open)
+  opener.current = open
+  const told = JSON.stringify(threads)
+  const enter = board?.enter
+  useLayoutEffect(() => {
+    if (enter === undefined || threads.length === 0) return
+    return enter({ key, name, threads, open: (thread) => opener.current(thread) })
+  }, [enter, key, name, told])
+}
+
+const DOT_PRESS = cx("flex flex-none size-6 cursor-pointer items-center justify-center rounded-full outline-none touch:size-11", "group")
+
+const DOT_SEEN = cx("pointer-events-none flex size-6 items-center justify-center rounded-full bg-accent font-mono text-fact text-accent-foreground shadow-card", "group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus")
+
+const PANEL = "flex min-h-0 flex-col overflow-y-auto border border-line bg-paper shadow-card"
+
+const SHEET_LOOK = "pointer-events-auto absolute inset-x-0 bottom-0 flex max-h-[70%] flex-col"
+
+const commentsWord = (count: number): string => (count === 1 ? "1 comment" : `${count} comments`)
+
+function CloseRow({ title, onClose }: { readonly title: string; readonly onClose: () => void }) {
+  return (
+    <div className="flex flex-none items-center gap-2 py-1">
+      <span className="min-w-0 flex-1 text-meta font-medium text-muted">{title}</span>
+      <Tip text={CLOSE_WORDS}>
+        <button type="button" aria-label={CLOSE_WORDS} className={iconButtonClass(false, "size-6")} onClick={onClose}>
+          <Icon name="x" size={14} />
+        </button>
+      </Tip>
+    </div>
+  )
+}
+
+const useClosedOutside = (own: HTMLElement | null, also: HTMLElement | null, onClose: () => void): void => {
+  const closing = useRef(onClose)
+  closing.current = onClose
+  useEffect(() => {
+    if (own === null) return
+    const pressed = (event: MouseEvent): void => {
+      if (!(event.target instanceof Node) || own.contains(event.target) || also?.contains(event.target) === true) return
+      closing.current()
+    }
+    window.addEventListener("click", pressed, true)
+    return () => window.removeEventListener("click", pressed, true)
+  }, [own, also])
+}
+
+const escaped = (onClose: () => void) => (event: KeyboardEvent<HTMLElement>): void => {
+  if (event.key !== "Escape") return
+  event.preventDefault()
+  event.stopPropagation()
+  onClose()
+}
+
+function DotThread({ dot, bar, title, name, threads, onClose, children }: { readonly dot: HTMLElement; readonly bar: Size | null; readonly title: string; readonly name: string; readonly threads: readonly Thread[]; readonly onClose: () => void; readonly children: ReactNode }) {
+  const seat = useCanvasSeat()
+  const board = useContext(BoardCommentsContext)
+  const scroll = useScroll()
+  const [own, setOwn] = useState<HTMLDivElement | null>(null)
+  const size = useSizeOf(own, scroll.size)
+  const close = (): void => {
+    onClose()
+    focusKept(dot)
+  }
+  const read = JSON.stringify(threads.map((thread) => [thread.id, thread.replies.length]))
+  const saw = board?.saw
+  useEffect(() => saw?.(threads), [read, saw])
+  useEffect(() => {
+    if (own !== null && !own.contains(document.activeElement)) focusKept(own)
+  }, [own])
+  useClosedOutside(own, dot, onClose)
+  const sheeted = seat !== null && seat.sheet !== null && size.height > 0
+  useLayoutEffect(() => {
+    if (sheeted) seat.bringAbove(dot, size.height)
+  }, [sheeted])
+  if (seat === null) return null
+  const panel = (
+    <div ref={setOwn} data-dot-thread="" role="dialog" aria-label={name} tabIndex={-1} className={cx(PANEL, "w-80 max-w-full rounded-card px-2 pb-2 outline-none")} onKeyDown={escaped(close)}>
+      <CloseRow title={title} onClose={close} />
+      <BoxedContext.Provider value={true}>{children}</BoxedContext.Provider>
+    </div>
+  )
+  if (seat.sheet !== null) return createPortal(<div className={cx(SHEET_LOOK, "[&>[data-dot-thread]]:w-full [&>[data-dot-thread]]:rounded-b-none")}>{panel}</div>, seat.sheet)
+  const style = seat.besideOf(dot, { left: 0, top: DOT_SEEN_PX }, DOT_SEEN_PX, size, bar)
+  if (style === null || seat.layer === null) return null
+  return createPortal(
+    <div className="pointer-events-auto absolute flex flex-col" style={style}>
+      {panel}
+    </div>,
+    seat.layer,
+  )
+}
+
+export function Dotted({ spot, place, bar, on, count, threads, open, onToggle, onClose, children }: { readonly spot: string; readonly place: string; readonly bar: Size | null; readonly on: string; readonly count: number; readonly threads: readonly Thread[]; readonly open: boolean; readonly onToggle: () => void; readonly onClose: () => void; readonly children: ReactNode }) {
+  const board = useContext(BoardCommentsContext)
+  const seat = useCanvasSeat()
+  const grow = 1 / Math.min(1, seat === null ? 1 : seat.scale)
+  const [dot, setDot] = useState<HTMLButtonElement | null>(null)
+  const unread = board !== null && threads.some(board.unread)
+  const words = `${commentsWord(count)} ${on}${unread ? ", with a reply not yet read" : ""}`
+  return (
+    <>
+      <Tip text={words}>
+        <button ref={setDot} type="button" data-comment-dot={spot} data-unread={unread ? "" : undefined} aria-expanded={open} aria-label={words} className={cx(DOT_PRESS, place)} style={{ transform: `scale(${grow})` }} onClick={onToggle}>
+          <span className={DOT_SEEN}>{count === 1 ? <Icon name="comment" size={12} /> : count}</span>
+          {unread ? <span className="pointer-events-none absolute top-[calc(50%-14px)] right-[calc(50%-14px)] size-2.5 rounded-full bg-waits ring-2 ring-card" /> : null}
+        </button>
+      </Tip>
+      {open && dot !== null ? (
+        <DotThread dot={dot} bar={bar} title={commentsWord(count)} name={`Comments ${on}`} threads={threads} onClose={onClose}>
+          {children}
+        </DotThread>
+      ) : null}
+    </>
+  )
+}
+
+const listWords = (open: number): string => `Comments on this board: ${open} open`
+
+function Row({ entry, thread, onOpen }: { readonly entry: Commented; readonly thread: Thread; readonly onOpen: () => void }) {
+  const commenting = useCommenting()
+  const last = thread.replies.at(-1)
+  const who = last === undefined ? "you" : commenting.whoOf(last.from)
+  const when = timeOf(commenting, last?.at ?? thread.at)
+  const first = thread.body.split("\n")[0] ?? ""
+  const on = `${entry.name}, ${onLine(thread).toLowerCase()}`
+  return (
+    <li>
+      <button type="button" aria-label={`Open the comment on ${on}: ${first} (last from ${who}, ${when})`} className={cx("flex w-full cursor-pointer flex-col items-start gap-0.5 rounded-press px-2 py-1.5 text-left hover:bg-hover touch:min-h-11", FOCUS_RING)} onClick={onOpen}>
+        <span className="flex w-full min-w-0 items-center gap-1.5 text-meta text-muted">
+          <Icon name="comment" size={12} />
+          <span className="min-w-0 truncate">{on}</span>
+        </span>
+        <span className="w-full truncate text-ui text-ink">{first}</span>
+        <span className="flex items-center gap-2 text-meta text-muted">
+          <span className="font-medium text-ink">{who}</span>
+          <span className="font-mono text-fact">{when}</span>
+        </span>
+      </button>
+    </li>
+  )
+}
+
+export function CommentsList({ entries, sheet }: { readonly entries: readonly Commented[]; readonly sheet: HTMLElement | null }) {
+  const [shown, setShown] = useState(false)
+  const [press, setPress] = useState<HTMLButtonElement | null>(null)
+  const [own, setOwn] = useState<HTMLDivElement | null>(null)
+  const close = (): void => {
+    setShown(false)
+    focusKept(press)
+  }
+  useClosedOutside(own, press, () => setShown(false))
+  useEffect(() => focusKept(own), [own])
+  const all = entries.flatMap((entry) => entry.threads.map((thread) => ({ entry, thread })))
+  const open = all.filter((one) => one.thread.resolved === null).sort((one, other) => Date.parse(one.thread.at) - Date.parse(other.thread.at))
+  if (all.length === 0) return null
+  const words = listWords(open.length)
+  const panel = (
+    <div ref={setOwn} data-comments-list="" role="dialog" aria-label="Comments on this board" tabIndex={-1} className={cx(PANEL, "w-80 max-w-[calc(100vw-32px)] rounded-card px-1 pb-1 outline-none")} onKeyDown={escaped(close)}>
+      <div className="px-1">
+        <CloseRow title={words} onClose={close} />
+      </div>
+      <ul className="m-0 flex list-none flex-col p-0">
+        {open.map(({ entry, thread }) => (
+          <Row
+            key={thread.id}
+            entry={entry}
+            thread={thread}
+            onOpen={() => {
+              setShown(false)
+              entry.open(thread.id)
+            }}
+          />
+        ))}
+      </ul>
+      <div className="px-2">
+        <ResolvedFold threads={all.flatMap((one) => (one.thread.resolved === null ? [] : [one.thread]))} />
+      </div>
+    </div>
+  )
+  return (
+    <>
+      <Tip text={words}>
+        <button ref={setPress} type="button" data-comments-list-press="" aria-label={words} aria-expanded={shown} className={cx(pressClass("quiet"), "tabular-nums")} onClick={() => setShown(!shown)}>
+          <Icon name="comment" size={14} />
+          {open.length}
+        </button>
+      </Tip>
+      {shown && sheet !== null ? createPortal(<div className={cx(SHEET_LOOK, "[&>[data-comments-list]]:w-full [&>[data-comments-list]]:max-w-full [&>[data-comments-list]]:rounded-b-none")}>{panel}</div>, sheet) : null}
+      {shown && sheet === null ? <div className="absolute bottom-[calc(100%+8px)] left-0 flex max-h-[min(480px,calc(var(--screen-height,100dvh)-160px))] flex-col">{panel}</div> : null}
+    </>
+  )
+}

@@ -33,7 +33,7 @@ const SCRIPT: Script = {
   "boards.page": answersBodies(fixtureBodies()),
 }
 
-const thread = (resolved: Thread["resolved"]): Thread => ({
+const kept = (resolved: Thread["resolved"]): Thread => ({
   id: ThreadId.spelled("th-kept"),
   tendy: OTTER,
   about: { kind: "page", page: PageId.spelled("handoff"), on: { kind: "element", selector: "p:nth-of-type(1)", quote: "The invoice lines now round half to even." } },
@@ -43,13 +43,20 @@ const thread = (resolved: Thread["resolved"]): Thread => ({
   resolved,
 })
 
-const withThread = (resolved: Thread["resolved"]): Data => ({ ...fixture(), threads: [...fixture().threads, thread(resolved)] })
+const withThread = (resolved: Thread["resolved"]): Data => ({ ...fixture(), threads: [...fixture().threads, kept(resolved)] })
 
 const canvas = (): HTMLElement => document.querySelector("[data-commentable]") as HTMLElement
+const thread = (): HTMLElement => document.querySelector("[data-dot-thread]") as HTMLElement
 const willow = (): HTMLElement => {
   const line = within(document.body).getAllByRole("tree", { name: "Gardens" }).reverse().map((tree) => within(tree).queryByRole("treeitem", { name: /Willow/ })).find((one) => one !== null)
   if (line === undefined || line === null) throw new Error("no tree named Gardens lists Willow yet")
   return line
+}
+
+const tallScroll = () => {
+  const scroll = fakeScroll()
+  scroll.tall = 600
+  return scroll
 }
 
 const openedOn = async (client: ReturnType<typeof fakeClient>): Promise<HTMLElement> => {
@@ -67,7 +74,7 @@ const openedOn = async (client: ReturnType<typeof fakeClient>): Promise<HTMLElem
       leaves={{ random: () => 0, still: () => false }}
       appearance={RESTING_APPEARANCE}
       ids={seqIds()}
-      scroll={fakeScroll()}
+      scroll={tallScroll()}
       visibility={fakeVisibility()}
       files={pickingNothing}
       reveal={revealInBrowser}
@@ -81,24 +88,25 @@ const openedOn = async (client: ReturnType<typeof fakeClient>): Promise<HTMLElem
   )
   fireEvent.click(await waitFor(() => willow()))
   await waitFor(() => expect(canvas()).not.toBeNull())
-  const comments = within(canvas()).getByRole("button", { name: "Comments 1" })
-  if (comments.getAttribute("aria-expanded") !== "true") fireEvent.click(comments)
-  return canvas()
+  fireEvent.click(canvas().querySelector<HTMLElement>('[data-comment-dot="p:nth-of-type(1)"]')!)
+  return thread()
 }
 
 test("a reply and a resolve on a page's comment thread reach the daemon from the page as comments.reply and comments.resolve, with the thread and the words", async () => {
   const client = fakeClient({ live: [], reachable: true, script: SCRIPT, stream: [withThread(null)] })
   const sent = (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input)
   await openedOn(client)
-  const reply = await waitFor(() => within(canvas()).getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement)
+  const reply = await waitFor(() => within(thread()).getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement)
   fireEvent.change(reply, { target: { value: "Thanks." } })
   fireEvent.keyDown(reply, { key: "Enter", metaKey: true })
   await waitFor(() => expect(sent("comments.reply")).toEqual([{ thread: "th-kept", body: "Thanks." }]))
-  fireEvent.click(within(canvas()).getByRole("button", { name: "Resolve" }))
+  fireEvent.click(within(thread()).getByRole("button", { name: "Resolve" }))
   await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-kept", resolved: true }]))
   await act(async () => client.show(withThread({ by: { kind: "person" }, at: "2026-11-11T11:30:00.000Z" })))
-  fireEvent.click(within(canvas()).getByRole("button", { name: /Resolved/ }))
-  fireEvent.click(within(canvas()).getByRole("button", { name: "Reopen" }))
+  fireEvent.click(document.querySelector<HTMLElement>("[data-comments-list-press]")!)
+  const list = document.querySelector<HTMLElement>("[data-comments-list]")!
+  fireEvent.click(within(list).getByRole("button", { name: /Resolved/ }))
+  fireEvent.click(within(list).getByRole("button", { name: "Reopen" }))
   await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-kept", resolved: true }, { thread: "th-kept", resolved: false }]))
 })
 
@@ -119,10 +127,10 @@ test("a reply whose call fails before the daemon answers says what failed by the
   const reply = await waitFor(() => within(shown).getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement)
   fireEvent.change(reply, { target: { value: "Thanks." } })
   fireEvent.keyDown(reply, { key: "Enter", metaKey: true })
-  await waitFor(() => expect(within(canvas()).getByRole("alert").textContent).toBe("The reply was not sent: the call failed before the daemon answered: the socket closed"))
-  fireEvent.click(within(canvas()).getByRole("button", { name: "Try again" }))
+  await waitFor(() => expect(within(thread()).getByRole("alert").textContent).toBe("The reply was not sent: the call failed before the daemon answered: the socket closed"))
+  fireEvent.click(within(thread()).getByRole("button", { name: "Try again" }))
   await waitFor(() => expect(sent()).toHaveLength(2))
-  await waitFor(() => expect(within(canvas()).queryByRole("alert")).toBeNull())
+  await waitFor(() => expect(within(thread()).queryByRole("alert")).toBeNull())
   expect(sent()).toEqual([{ thread: "th-kept", body: "Thanks." }, { thread: "th-kept", body: "Thanks." }])
 })
 
@@ -131,9 +139,9 @@ test("a resolve whose call fails before the daemon answers says what failed by t
   const sent = () => client.calls.filter((call) => call.name === "comments.resolve").map((call) => call.input)
   const shown = await openedOn(client)
   fireEvent.click(await waitFor(() => within(shown).getByRole("button", { name: "Resolve" })))
-  await waitFor(() => expect(within(canvas()).getByRole("alert").textContent).toBe("The thread was not resolved: the call failed before the daemon answered: the socket closed"))
-  fireEvent.click(within(canvas()).getByRole("button", { name: "Try again" }))
+  await waitFor(() => expect(within(thread()).getByRole("alert").textContent).toBe("The thread was not resolved: the call failed before the daemon answered: the socket closed"))
+  fireEvent.click(within(thread()).getByRole("button", { name: "Try again" }))
   await waitFor(() => expect(sent()).toHaveLength(2))
-  await waitFor(() => expect(within(canvas()).queryByRole("alert")).toBeNull())
+  await waitFor(() => expect(within(thread()).queryByRole("alert")).toBeNull())
   expect(sent()).toEqual([{ thread: "th-kept", resolved: true }, { thread: "th-kept", resolved: true }])
 })

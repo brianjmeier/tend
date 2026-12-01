@@ -15,6 +15,7 @@ import type { Draft } from "./book"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
 import { focusKept, useCommenting } from "./context"
 import { MarksContext, pinName, spotKeyOf, type Marks, type SpotOn } from "./spots"
+import { Dotted, useCommented } from "./dots"
 import { ResolvedFold, ThreadShown } from "./thread"
 
 const WHOLE_PAGE_ON: On = { kind: "page" }
@@ -26,6 +27,10 @@ const LABEL_CHARS = 80
 const WORDS_CHANGED = "The words it was on have changed."
 
 const DRAWING_CHANGED = "The drawing changed after this comment."
+
+const DOT_IN_HEAD = "relative touch:-m-2.5"
+
+const DOT_ON_BLOCK = "absolute right-0 top-1 touch:-right-2.5 touch:-top-1.5"
 
 const AIMING = "Press the spot on the drawing you want to comment on."
 
@@ -113,6 +118,7 @@ function BlockShown({
   targets,
   picked,
   pin,
+  dotted,
   open,
   spots,
   onPin,
@@ -123,6 +129,7 @@ function BlockShown({
   readonly targets: boolean
   readonly picked: boolean
   readonly pin: number | null
+  readonly dotted: ReactNode
   readonly open: boolean
   readonly spots: Spots
   readonly onPin: () => void
@@ -151,7 +158,8 @@ function BlockShown({
       ) : (
         shown
       )}
-      {pin === null ? null : (
+      {dotted}
+      {pin === null || dotted !== null ? null : (
         <button
           type="button"
           data-pin={pin}
@@ -240,13 +248,24 @@ export function CommentablePage({
   const numberOf = (spot: string): number => numbers.get(spot) ?? next
   const named = (spot: string): string | null => (numbers.has(spot) || (composing !== null && composing.on.kind === "spot" && composing.spot === spot) ? pinName(numberOf(spot)) : null)
   const [seek, setSeek] = useState<ThreadId | null>(null)
+  const floats = seat !== null
+  const openThread = (thread: ThreadId): void => {
+    const aimed = open.find((each) => each.item.id === thread)
+    if (aimed === undefined) return
+    if (!floats) {
+      setOpened((was) => new Set([...was, aimed.spot]))
+      return setSeek(thread)
+    }
+    const spot = CSS.escape(aimed.spot)
+    const dot = region.current?.querySelector<HTMLElement>(`[data-comment-dot="${spot}"], [data-spot-pin="${spot}"]`) ?? region.current?.closest<HTMLElement>("[data-card]")
+    if (dot !== null && dot !== undefined) seat.bring(dot)
+    setBeside(aimed.spot)
+  }
+  useCommented(`${tendy} ${page}`, name, mine, openThread)
   useEffect(() => {
     if (aim === null || aim.tendy !== tendy || aim.page !== page) return
     spend(aim)
-    const aimed = open.find((each) => each.item.id === aim.thread)
-    if (aimed === undefined) return
-    setOpened((was) => new Set([...was, aimed.spot]))
-    setSeek(aim.thread)
+    openThread(aim.thread)
   }, [aim])
   useEffect(() => {
     if (seek === null) return
@@ -266,12 +285,13 @@ export function CommentablePage({
     return () => offer(null)
   }, [offer, body])
   const spotKey = (spot: string): string => `${tendy}\u0000${page}\u0000${spot}`
-  const pinned = blocks.filter((block) => open.some((each) => each.spot === block.selector) || drafts.some((each) => each.spot === block.selector)).map((block) => block.selector)
+  const pinned = blocks.filter((block) => open.some((each) => each.spot === block.selector) || drafts.some((each) => each.spot === block.selector) || (floats && composing?.spot === block.selector)).map((block) => block.selector)
 
   const backTo = (spot: string): void => focusKept(region.current?.querySelector<HTMLElement>(`[data-comment-target="${spot}"]`) ?? region.current?.closest<HTMLElement>("[data-card]"))
   const compose = (next: Composing): void => {
     setComposing(next)
     setOpened((was) => new Set([...was, next.spot]))
+    if (floats && next.spot !== WHOLE) setBeside(next.spot)
   }
   const closeComposer = (spot: string): void => {
     setComposing(null)
@@ -360,28 +380,59 @@ export function CommentablePage({
     return () => standIn(null)
   }, [aiming, floating, standIn])
 
-  const lead = (
+  const lead = floats ? null : (
     <>
-      {comments && seat === null && holdsSendLine(drafting.book.drafts, tendy, (one) => one.kind === "page" && one.page === page) ? <SendLine tendy={tendy} /> : null}
+      {comments && holdsSendLine(drafting.book.drafts, tendy, (one) => one.kind === "page" && one.page === page) ? <SendLine tendy={tendy} /> : null}
       <ResolvedFold threads={mine.filter((thread) => thread.resolved !== null)} />
     </>
   )
 
+  const dotFor = (spot: string, on: On, place: string): ReactNode => {
+    const here = open.filter((each) => each.spot === spot).map((each) => each.item)
+    const count = here.length + drafts.filter((each) => each.spot === spot).length
+    return (
+      <Dotted
+        spot={spot}
+        place={place}
+        bar={card.bar}
+        on={`on ${onWords(on)}`}
+        count={Math.max(1, count)}
+        threads={here}
+        open={beside === spot}
+        onToggle={() => setBeside((was) => (was === spot ? null : spot))}
+        onClose={() => {
+          setBeside(null)
+          if (composing?.spot === spot) setComposing(null)
+        }}
+      >
+        <Spot spot={spot} spots={spot === WHOLE ? { ...spots, composing: null } : spots} />
+      </Dotted>
+    )
+  }
+  const wholeDotted = floats && (open.some((each) => each.spot === WHOLE) || drafts.some((each) => each.spot === WHOLE)) ? dotFor(WHOLE, WHOLE_PAGE_ON, DOT_IN_HEAD) : null
+  const blockOn = (block: PageBlock): On => ({ kind: "element", selector: block.selector, quote: quoteOf(block.words, "").slice(0, LABEL_CHARS) })
+  const headDotted = floats && heads !== null && pinned.includes(heads.selector) ? dotFor(heads.selector, blockOn(heads), DOT_IN_HEAD) : null
+
   return (
     <div ref={region} data-commentable={page} className="flex min-h-0 flex-1 flex-col outline-none">
       {bar(
-        null,
+        wholeDotted === null && headDotted === null ? null : (
+          <>
+            {headDotted}
+            {wholeDotted}
+          </>
+        ),
         <>
           {above}
           {lead}
-          {body.kind !== "markdown" ? <Spot spot={WHOLE} spots={{ ...spots, composing: null }} /> : null}
+          {body.kind !== "markdown" && !floats ? <Spot spot={WHOLE} spots={{ ...spots, composing: null }} /> : null}
         </>,
       )}
       {body.kind !== "markdown" ? (
         <MarksContext.Provider value={comments ? marks : null}>{frame}</MarksContext.Provider>
       ) : (
         <div data-page={page} className="min-h-0 flex-1 overflow-y-auto" onKeyDown={onArrows}>
-          <Spot spot={WHOLE} spots={{ ...spots, composing: null }} />
+          {floats ? null : <Spot spot={WHOLE} spots={{ ...spots, composing: null }} />}
           <div className={MARKDOWN_LOOK}>
             {blocks.map((block, index) => {
               const pin = pinned.indexOf(block.selector)
@@ -393,7 +444,8 @@ export function CommentablePage({
                   targets={comments && card.selected}
                   picked={card.inner === block.selector}
                   pin={pin === -1 ? null : pin + 1}
-                  open={opened.has(block.selector)}
+                  dotted={pin === -1 || !floats ? null : dotFor(block.selector, blockOn(block), DOT_ON_BLOCK)}
+                  open={!floats && opened.has(block.selector)}
                   spots={spots}
                   onPin={() => setOpened((was) => new Set(was.has(block.selector) ? [...was].filter((spot) => spot !== block.selector) : [...was, block.selector]))}
                   onPick={(selected) => {

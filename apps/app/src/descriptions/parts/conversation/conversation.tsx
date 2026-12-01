@@ -26,6 +26,7 @@ import { EmptyPlace } from "../empty/empty"
 import { CanvasSeatContext, useSelection, type CanvasSeat } from "../../selection"
 import { SendLine } from "../../../comments/composer"
 import { useCommenting } from "../../../comments/context"
+import { BoardCommentsContext, CommentsList, COMMENTS_SEEN_KEY, useBoardComments } from "../../../comments/dots"
 import { freeBeside, MARGIN_PX, placeBeside, placeClear } from "../../../comments/pins"
 import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, ringAround, slidClear, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer } from "./seen"
 import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Side, type Point, type ZoomStep, type ZoomWay } from "./camera"
@@ -209,7 +210,7 @@ function ZoomPress({ way, camera, onCamera, pane }: { readonly way: ZoomWay; rea
   )
 }
 
-function Zoom({ camera, onCamera, pane, extent }: { readonly camera: Camera; readonly onCamera: (camera: Camera) => void; readonly pane: Size; readonly extent: Size }) {
+function Zoom({ camera, onCamera, pane, extent, comments }: { readonly camera: Camera; readonly onCamera: (camera: Camera) => void; readonly pane: Size; readonly extent: Size; readonly comments: ReactNode }) {
   return (
     <div data-zoom="" className="absolute bottom-3 left-3 z-[1] flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
       <ZoomPress way="out" camera={camera} onCamera={onCamera} pane={pane} />
@@ -225,6 +226,7 @@ function Zoom({ camera, onCamera, pane, extent }: { readonly camera: Camera; rea
           Fit
         </button>
       </Tip>
+      {comments}
     </div>
   )
 }
@@ -430,6 +432,9 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   }, [wished, measured, covering])
   const [layer, setLayer] = useState<HTMLDivElement | null>(null)
   const [strip, setStrip] = useState<HTMLDivElement | null>(null)
+  const [sheet, setSheet] = useState<HTMLDivElement | null>(null)
+  const commentsSeen = useMemo(() => stashes(COMMENTS_SEEN_KEY), [stashes])
+  const comments = useBoardComments(commentsSeen)
   const [asked, setAsked] = useState<HTMLElement | null>(null)
   const [, setStripTall] = useState(0)
   const phone = onPhone(pane)
@@ -465,6 +470,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const seat: CanvasSeat = {
     layer,
     strip: phone && !covering ? strip : null,
+    sheet: phone ? sheet : null,
     scale: camera.scale,
     barOf: (card, bar) => {
       const placed = barAt(card, bar)
@@ -509,6 +515,9 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     bring: (card) => {
       if (world.current !== null) moveTo(broughtIn(scroll.box(card, world.current), camera, open))
     },
+    bringAbove: (element, below) => {
+      if (world.current !== null) moveTo(broughtIn(scroll.box(element, world.current), camera, { ...open, height: Math.max(0, open.height - below) }))
+    },
     makeRoom,
     ask: (drawing) => {
       if (phone) setAsked(drawing)
@@ -544,7 +553,9 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
         <HoldsContext.Provider value={holds}>
           <OutlinedContext.Provider value={outlined}>
             <CanvasSeatContext.Provider value={seat}>
-              <Bare held={held} />
+              <BoardCommentsContext.Provider value={comments.board}>
+                <Bare held={held} />
+              </BoardCommentsContext.Provider>
             </CanvasSeatContext.Provider>
           </OutlinedContext.Provider>
         </HoldsContext.Provider>
@@ -557,7 +568,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
           ))}
         </div>
       )}
-      <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} />
+      <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} comments={<CommentsList entries={comments.entries} sheet={phone ? sheet : null} />} />
       <Compass
         changed={covering ? [] : compassOf(changed, camera, pane, measured.covered, open)}
         asked={covering ? [] : compassOf(measured.asks, camera, pane, measured.covered, open)}
@@ -568,6 +579,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
         onGo={(box) => moveTo(broughtIn(box, camera, open))}
       />
       <CardsContext.Provider value={covering ? null : beside}>{over(pane)}</CardsContext.Provider>
+      <div ref={setSheet} data-canvas-sheet="" className="pointer-events-none absolute inset-0 z-[3]" />
     </div>
   )
 }

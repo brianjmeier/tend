@@ -162,6 +162,11 @@ test("M comments on the selected card, and an M typed into its comment box is on
   expect([within(barOf(view)!).getAllByRole("textbox", { name: "Comment" }).length, within(barOf(view)!).getByText("On Working here") !== null]).toEqual([1, true])
 })
 
+const draftBehindDot = (view: ReturnType<typeof drawnIn>["view"], card: HTMLElement): HTMLElement => {
+  fireEvent.click(card.querySelector<HTMLElement>('[data-comment-dot="card"]')!)
+  return view.container.querySelector<HTMLElement>("[data-dot-thread] [data-draft]")!
+}
+
 test("a comment on Working here shows the sentence Moss reads, and one Send sends it as a comment on that card", () => {
   const { view, sent } = drawnIn(MOSS_GARDEN, fixture(), {})
   const card = cardNamed(view, "Working here")
@@ -170,7 +175,7 @@ test("a comment on Working here shows the sentence Moss reads, and one Send send
   const box = within(barOf(view)!).getByRole("textbox", { name: "Comment" })
   fireEvent.change(box, { target: { value: "Is fern still needed?" } })
   fireEvent.keyDown(box, { key: "Enter", metaKey: true })
-  const draft = card.querySelector<HTMLElement>("[data-draft]")!
+  const draft = draftBehindDot(view, card).closest<HTMLElement>("[data-dot-thread]")!
   const line = view.container.querySelector<HTMLElement>("[data-canvas-send] [data-send-line]")!
   expect([within(draft).getByText("Moss reads:") !== null, draft.querySelector("p")!.textContent, within(line).getByText("1 comment not sent") !== null]).toEqual([true, "On Working here: Is fern still needed?", true])
   fireEvent.click(within(line).getByRole("button", { name: "Send" }))
@@ -185,7 +190,7 @@ test("a region's card comments on the region, and the draft names it by its titl
   const box = within(barOf(view)!).getByRole("textbox", { name: "Comment" })
   fireEvent.change(box, { target: { value: "Drop the second one." } })
   fireEvent.keyDown(box, { key: "Enter", metaKey: true })
-  expect(card.querySelector("[data-draft] p")!.textContent).toBe("On Plan: Drop the second one.")
+  expect(draftBehindDot(view, card).querySelector("p")!.textContent).toBe("On Plan: Drop the second one.")
 })
 
 test("a proposed card says once what the change does, holds no empty-canvas words, and keeps Keep and Drop in its bar, which send keep and drop", async () => {
@@ -281,7 +286,7 @@ test("the Send line is one more thing the open part is clear of: a card brought 
   fireEvent.keyDown(box, { key: "Enter", metaKey: true })
   act(() => cardNamed(view, "plan").focus())
   const line = view.container.querySelector<HTMLElement>("[data-send-line]")!
-  const draft = view.container.querySelector<HTMLElement>("[data-draft]")!
+  const draft = draftBehindDot(view, card).closest<HTMLElement>("[data-dot-thread]")!
   const looks = [line, draft].map((one) => [one.classList.contains("bg-paper"), one.classList.contains("border-line"), one.className.includes("amber-wash")])
   expect([cameraOf(view), barOf(view)!.parentElement!.style.top, looks]).toEqual([
     { x: 44, y: 52 + 44 + 500, scale: 1 },

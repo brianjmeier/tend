@@ -37,7 +37,13 @@ const SCRIPT: Script = {
 
 type Stashes = Parameters<typeof GardenApp>[0]["stashes"]
 
-const mountedWith = (live: readonly LiveLine[], data: Data, stashes: Stashes = () => NOWHERE, scroll = fakeScroll()) => {
+const tallScroll = () => {
+  const scroll = fakeScroll()
+  scroll.tall = 600
+  return scroll
+}
+
+const mountedWith = (live: readonly LiveLine[], data: Data, stashes: Stashes = () => NOWHERE, scroll = tallScroll()) => {
   const client = fakeClient({ live, reachable: true, script: SCRIPT, stream: [data] })
   render(
     <GardenApp
@@ -89,6 +95,19 @@ const keyed = (words: string, name: string) => {
 
 const draftWords = () => [...canvas().querySelectorAll("[data-draft] p")].map((each) => (each.textContent ?? "").slice((each.textContent ?? "").indexOf(": ") + 2))
 
+const behindDots = (): readonly string[] =>
+  [...canvas().querySelectorAll<HTMLElement>("[data-comment-dot]")].flatMap((dot) => {
+    fireEvent.click(dot)
+    const words = draftWords()
+    fireEvent.click(within(document.querySelector<HTMLElement>("[data-dot-thread]")!).getByRole("button", { name: "Close the comments" }))
+    return words
+  })
+
+const listed = (): HTMLElement => {
+  fireEvent.click(document.querySelector<HTMLElement>("[data-comments-list-press]")!)
+  return document.querySelector<HTMLElement>("[data-comments-list]")!
+}
+
 const pageCard = (): HTMLElement => canvas().querySelector<HTMLElement>("[data-commentable]")!.closest<HTMLElement>("[data-card]")!
 
 const threadsAfter = (data: Data, threads: readonly Thread[]): Data => ({ ...data, threads: [...data.threads, ...threads] })
@@ -120,7 +139,7 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Escape" })
     fireEvent.keyDown(document.activeElement!, { key: "m" })
     keyed("Clear handoff.", "Comment")
-    expect(draftWords()).toEqual(["Clear handoff.", "Who asked?", "Credits too?"])
+    expect(behindDots()).toEqual(["Clear handoff.", "Who asked?", "Credits too?"])
     fireEvent.click(within(canvas().querySelector("[data-send-line]") as HTMLElement).getByRole("button", { name: "Send" }))
     await waitFor(() => expect(canvas().querySelector("[data-send-line]")).toBeNull())
     const letters = sent("comments.send") as readonly { readonly letter: { readonly to: string; readonly comments: readonly unknown[] } }[]
@@ -129,15 +148,18 @@ describe("comments on a Tendy's page, on the fake's data", () => {
             { from: { kind: "tendy", tendy: OTTER }, body: "Finance did.", at: "2026-11-11T11:29:00.000Z" },
             { from: { kind: "tend" }, body: "Delivered.", at: "2026-11-11T11:29:00.000Z" },
           ])])))
-    expect(within(canvas()).getByRole("button", { name: "Comments 1" }).getAttribute("aria-expanded")).toBe("true")
-    expect([...canvas().querySelectorAll("[data-said-by]")].map((said) => said.getAttribute("data-said-by"))).toEqual(["you", "Willow", "Tend"])
+    const dot = canvas().querySelector<HTMLElement>('[data-comment-dot="p:nth-of-type(1)"]')!
+    const unread = dot.hasAttribute("data-unread")
+    fireEvent.click(dot)
+    expect([unread, dot.hasAttribute("data-unread"), [...document.querySelectorAll("[data-dot-thread] [data-said-by]")].map((said) => said.getAttribute("data-said-by"))]).toEqual([true, false, ["you", "Willow", "Tend"]])
     keyed("Thanks.", "Reply")
     fireEvent.click(within(canvas()).getByRole("button", { name: "Resolve" }))
     await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-sent", resolved: true }]))
     await act(async () => client.show(threadsAfter(fixture(), [sentThread("th-sent", { by: { kind: "person" }, at: "2026-11-11T11:30:00.000Z" }, [])])))
-    fireEvent.click(within(canvas()).getByRole("button", { name: /Resolved/ }))
-    expect(canvas().querySelector('[data-resolved-thread="th-sent"]')!.textContent).toContain("Resolved by you at 11:30 AM")
-    fireEvent.click(within(canvas()).getByRole("button", { name: "Reopen" }))
+    const list = listed()
+    fireEvent.click(within(list).getByRole("button", { name: /Resolved/ }))
+    expect(list.querySelector('[data-resolved-thread="th-sent"]')!.textContent).toContain("Resolved by you at 11:30 AM")
+    fireEvent.click(within(list).getByRole("button", { name: "Reopen" }))
     await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-sent", resolved: true }, { thread: "th-sent", resolved: false }]))
     expect(sent("comments.reply")).toEqual([{ thread: "th-sent", body: "Thanks." }])
   })
@@ -153,7 +175,8 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     client.reaches(false)
     await act(async () => client.breaks("the daemon ended the data stream"))
     fireEvent.click(await waitFor(() => willow()))
-    await waitFor(() => expect(draftWords()).toEqual(["Kept for later."]))
+    await waitFor(() => expect(canvas()?.querySelector("[data-comment-dot]")).not.toBeNull())
+    expect(behindDots()).toEqual(["Kept for later."])
     expect(within(canvas().querySelector("[data-send-line]") as HTMLElement).getByText("1 comment not sent")).toBeDefined()
     expect(sent("comments.send")).toEqual([])
   })
@@ -165,7 +188,7 @@ describe("unsent comments are kept on this device through a reload", () => {
     return (key: string) => ({ read: () => held.get(key) ?? null, write: (text: string) => void held.set(key, text) })
   }
   const drawn = () => {
-    const scroll = fakeScroll()
+    const scroll = tallScroll()
     scroll.placeOf = (element) => (element.hasAttribute("data-spot-layer") ? { width: 400, height: 800 } : null)
     return scroll
   }
@@ -197,11 +220,11 @@ describe("unsent comments are kept on this device through a reload", () => {
   test("a draft on a spot and one on the whole card come back after the page is mounted again, behind the spot's pin with its number, counted in the Send line", async () => {
     const stashes = kept()
     const before = await drafted(stashes)
-    expect(before).toEqual([["Clear handoff.", "Move this up."], [["1", "25% 50%"]], "2 comments not sentSend"])
+    expect(before).toEqual([["Move this up."], [["1", "25% 50%"]], "2 comments not sentSend"])
     cleanup()
     mountedWith([], fixture(), stashes, drawn())
     await openReed()
-    const back = [draftWords(), pins(), sendLine()]
+    const back = [behindDots(), pins(), sendLine()]
     fireEvent.click(canvas().querySelector<HTMLElement>("[data-spot-pin]")!)
     expect([back, canvas().querySelector("[data-spot-box] [data-draft] p")?.textContent]).toEqual([[["Clear handoff."], [["1", "25% 50%"]], "2 comments not sentSend"], "On Invoice preview, at the spot 25% across and 50% down: Move this up."])
   })

@@ -15,6 +15,8 @@ const SelectionContext = createContext<Selection | null>(null)
 
 const aiming = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-spot-layer]") !== null
 
+const threadOpen = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-dot-thread], [data-comments-list]") !== null
+
 const talking = (target: EventTarget | null): boolean => target instanceof Element && (target.closest("[data-tendy-corner]")?.querySelector("[data-bubble]") ?? null) !== null
 
 const outerOf = (selected: Selected): Selected | null => (selected.inner === null ? null : { card: selected.card, inner: null })
@@ -26,7 +28,7 @@ export function SelectionIn({ children }: { readonly children: ReactNode }) {
   useEffect(() => {
     const escaped = (event: KeyboardEvent): void => {
       const now = held.current
-      if (event.key !== "Escape" || now === null || event.defaultPrevented || isEditable(event.target) || aiming(event.target) || talking(event.target) || ownerOf(event.target) !== "page") return
+      if (event.key !== "Escape" || now === null || event.defaultPrevented || isEditable(event.target) || aiming(event.target) || threadOpen(event.target) || talking(event.target) || ownerOf(event.target) !== "page") return
       event.preventDefault()
       event.stopPropagation()
       select(outerOf(now))
@@ -46,11 +48,13 @@ export const useSelection = (): Selection => {
 export type CanvasSeat = {
   readonly layer: HTMLElement | null
   readonly strip: HTMLElement | null
+  readonly sheet: HTMLElement | null
   readonly scale: number
   readonly barOf: (card: HTMLElement, bar: Size) => CSSProperties | null
   readonly besideOf: (drawing: HTMLElement, at: { readonly left: number; readonly top: number }, pin: number, box: Size, bar: Size | null) => CSSProperties | null
   readonly composerOf: (card: HTMLElement, bar: Size, composer: Size) => { readonly left: number; readonly top: number; readonly maxWidth: number } | null
   readonly bring: (card: HTMLElement) => void
+  readonly bringAbove: (element: HTMLElement, below: number) => void
   readonly makeRoom: (needed: Size) => void
   readonly ask: (drawing: HTMLElement) => () => void
   readonly land: () => void

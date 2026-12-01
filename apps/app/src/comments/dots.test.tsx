@@ -136,9 +136,9 @@ test("one press at the board's foot says how many comments are open; resolved on
   fireEvent.click(listPress(shown.view)!)
   const list = shown.view.container.querySelector<HTMLElement>("[data-comments-list]")!
   const rows = within(list).getAllByRole("button", { name: /^Open the comment/ }).length
-  const resolvedPress = within(list).getByRole("button", { name: /^Resolved/ })
+  const resolvedPress = within(list).getByRole("button", { name: /^Resolved/ }).textContent
   shown.redrawn(withThreads([{ ...WHOLE, resolved: { by: { kind: "person" }, at: "2026-11-11T11:27:00.000Z" } }, ON_WORDS, DONE]))
-  expect([first, rows, resolvedPress.textContent, said()]).toEqual(["Comments on this board: 2 open", 2, "Resolved1", "Comments on this board: 1 open"])
+  expect([first, rows, resolvedPress, said()]).toEqual(["Comments on this board: 2 open", 2, "Resolved1", "Comments on this board: 1 open"])
 })
 
 test("with no comment on the board the list's press is not drawn", async () => {
