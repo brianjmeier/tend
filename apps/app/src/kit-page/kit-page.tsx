@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from "react"
 
 import { KIT, KIT_DESCRIBER, KIT_VERSION, type Part } from "../../../../packages/kit/src/index"
 import { pressFoundIn } from "../../../../packages/tend/src/describe"
-import { archivedFixture, FIXTURE_NOW, linkDownFixture } from "../../../../packages/view/src/fake"
+import { archivedFixture, deletionsFixture, FIXTURE_NOW, fixtureBodies, linkDownFixture, standInName } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
 import type { Act } from "../../../../packages/view/src/index"
@@ -11,10 +11,11 @@ import { NOTHING_COVERED } from "../descriptions/covered"
 import { NO_SETTINGS, Surface, type Ports, type Pressed } from "../descriptions/description"
 import { useFolds } from "../descriptions/listing"
 import { useWindowPorts } from "../descriptions/window"
-import { GARDEN_IN_VIEW, type Moment } from "../descriptions/live"
+import { GARDEN_IN_VIEW } from "../descriptions/live"
 import { NOTHING_BESIDE, type Seat, type Seats } from "../descriptions/seats"
 import { PressButton } from "../descriptions/parts/press/press"
-import { BuildId, LadderName, ProgramName, TendyId, ToolkitId, type DaemonReport } from "../../../../packages/protocol/src/index"
+import { BuildId, LadderName, PageId, ProgramName, TendyId, ToolkitId, type DaemonReport } from "../../../../packages/protocol/src/index"
+import type { PageBook, PageShown } from "../pages/book"
 import { IN_THE_BOX } from "./box"
 import type { FoldersOn } from "../kit/folder-picker"
 import type { RoutesOffered } from "../descriptions/parts/routefield/routefield"
@@ -67,11 +68,25 @@ const toldWords = (part: Part, pressed: Pressed): string => {
 
 export const KIT_HERE = TendyId.spelled("t-juniper")
 
+const KIT_MOSS = TendyId.spelled("t-moss")
+const KIT_LINDEN = TendyId.spelled("t-tidal-wren")
+const KIT_WILLOW = TendyId.spelled("t-dusk-otter")
+
 const KIT_TALK: Seat = (tendy) => (
   <p className="m-0 text-meta text-muted">
-    In the app, what was said with <code className="font-mono">{tendy}</code> and the field to say more sit here.
+    In the app, what was said with {standInName(tendy)} and the field to say more sit here.
   </p>
 )
+
+const pageKey = (tendy: TendyId, page: PageId): string => JSON.stringify([tendy, page])
+
+const KIT_PAGE_BODIES: ReadonlyMap<string, PageShown> = new Map(fixtureBodies().map(({ tendy, page, body }) => [pageKey(tendy, page), { kind: "shown", body, refused: null }]))
+
+const NOT_IN_THE_KIT: PageShown = { kind: "refused", why: "That page is not in the kit page's stand-in gardens." }
+
+const kitPageShown = (tendy: TendyId, page: PageId): PageShown => KIT_PAGE_BODIES.get(pageKey(tendy, page)) ?? NOT_IN_THE_KIT
+
+const KIT_PAGES: PageBook = { shown: kitPageShown, want: () => {}, retry: () => {}, keep: () => {}, subscribe: () => () => {} }
 
 export const KIT_SEATS: Seats = {
   beside: { ...NOTHING_BESIDE, talk: KIT_TALK },
@@ -104,7 +119,7 @@ const holdingMore = (data: Data): Data => ({
   tendies: data.tendies.map((tendy) => (tendy.id === HOLDING ? { ...tendy, holds: { toolkits: [{ toolkit: ToolkitId.spelled("follow-ups"), name: "Follow-ups", from: [{ kind: "garden", at: KIT_HERE }] }], listeners: [], looking: { kind: "looks" } } } : tendy)),
 })
 
-const kitData = (): Data => holdingMore(linkDownFixture())
+const kitData = (): Data => holdingMore({ ...linkDownFixture(), deletions: deletionsFixture().deletions })
 
 const KIT_REPORT: DaemonReport = {
   build: BuildId.spelled("tend-2026.11.11-b4"),
@@ -134,18 +149,28 @@ const kitAnswers = (did: (words: string) => void): Answering => ({
 
 const kitPresses = (did: (words: string) => void): Presses => pressesOf((act) => did(actWords(act)), kitAnswers(did), seqIds())
 
+const KIT_GARDENS: ReadonlyMap<string, TendyId> = new Map([
+  ["Out", KIT_LINDEN],
+  ["Path", KIT_LINDEN],
+  ["Bar", KIT_LINDEN],
+  ["Decision", KIT_LINDEN],
+  ["Need", KIT_LINDEN],
+  ["Page", KIT_WILLOW],
+  ["Conversation", KIT_WILLOW],
+  ["Proposals", KIT_MOSS],
+])
+
 export function KitPage() {
   const [pressed, setPressed] = useState<string | null>(null)
   const data = useMemo(kitData, [])
   const presses = kitPresses((words) => setPressed(`The last press did ${JSON.stringify(words)}.`))
-  const window = useWindowPorts()
+  const given = useWindowPorts()
+  const window = useMemo(() => ({ ...given, pages: KIT_PAGES }), [given])
   const listing = useFolds(null)
-  const live: Moment = { data, now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW }
-  const kitPortsOf = (part: Part): Ports =>
-    ({
+  const kitPortsOf = (part: Part): Ports => ({
     writer: "tend",
     window,
-    live,
+    live: { data, now: FIXTURE_NOW, here: KIT_GARDENS.get(part.name) ?? KIT_HERE, inView: GARDEN_IN_VIEW },
     presses,
     toTendy: (one) => setPressed(toldWords(part, one)),
     seats: KIT_SEATS,

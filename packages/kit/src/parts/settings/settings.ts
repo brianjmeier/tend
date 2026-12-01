@@ -9,5 +9,5 @@ export const Settings = part({
   props: z.object({ title: words }),
   controls: {},
   signed: SIGNED,
-  sample: { text: 'root = Stack("stack", [Settings("Settings")])', narrow: true },
+  sample: { text: 'root = Stack("stack", [Settings("Settings")])', narrow: false },
 })

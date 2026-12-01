@@ -136,7 +136,7 @@ describe("the kit page", () => {
       region("Proposals").getAllByText(/proposes deleting Sorrel for good/).length,
       region("Conversation").getAllByRole("heading", { name: "Rounding handed to review" }).length,
       view.getByRole("region", { name: "Settings" }).querySelectorAll("[data-settings-elsewhere]").length,
-    ]).toEqual([1, 2, 2, 2, 2, 2, 1])
+    ]).toEqual([1, 2, 2, 2, 2, 4, 1])
   })
 
   test("Decision and Need draw the ask the fixture has, and Need shows one ask that is gone on purpose", () => {
