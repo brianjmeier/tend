@@ -75,8 +75,6 @@ export const DRAFT_WHY = "it is a draft"
 
 export const UNKNOWN_WHY = "GitHub does not yet know whether it merges cleanly"
 
-export const NOT_DUE_WHY = "no review of it is due now"
-
 export const conflictWhy = (base: string): string => `it conflicts with \`${base}\``
 
 export const failingWhy = (checks: readonly string[], head: string): string => {
