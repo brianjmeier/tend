@@ -144,10 +144,10 @@ const stateCodec = union<State>({
 const answeredBefore = filledSince({ typed: [], replies: [] }, stateCodec)
 
 const replyBefore = (value: string, typed: readonly string[]): KeptReply => {
-  if (value === KEPT_FROM_YOU) return { kind: "withheld" }
+  if (value === KEPT_FROM_YOU || value === "") return { kind: "withheld" }
   if (value !== IN_THEIR_WORDS) return { kind: "picked", labels: [value] }
   const [words] = typed
-  return words === undefined ? { kind: "picked", labels: [] } : { kind: "words", words }
+  return words === undefined ? { kind: "withheld" } : { kind: "words", words }
 }
 
 const repliesBefore = (values: readonly string[], typed: readonly string[]): readonly KeptReply[] =>
