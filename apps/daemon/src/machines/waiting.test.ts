@@ -122,7 +122,7 @@ const bench = async (start: Start): Promise<Bench> => {
   const touches: number[] = []
   const ids = seqIds()
   const tell = async (tendy: TendyId, words: string, key: string): Promise<void> => { told.push({ tendy, words, key }) }
-  const waitsOn = (writer: Writer): Waits => openWaits({ writer, clock: w.clock, link: (machine) => (machine === devbox ? b.linkNow : null), tell, touched: () => touches.push(touches.length), report })
+  const waitsOn = (writer: Writer): Waits => openWaits({ writer, clock: w.clock, link: (machine) => (machine === devbox ? b.linkNow : null), named: (tendy) => (tendy === FAR ? FAR_NAME : "Fern"), tell, touched: () => touches.push(touches.length), report })
   const table: readonly Handler[] = [
     reading("mail.deliver", "runtime", async (input) => {
       here.push(input.body)

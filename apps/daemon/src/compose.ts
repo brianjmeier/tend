@@ -508,7 +508,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const told = await letters.send(TEND, tendy, words, key, ABOUT_NOTHING)
     if (told.kind === "refused") throw new Error(told.refusal.why)
   }
-  const waits = openWaits({ writer, clock: world.clock, link: machines.link, tell, touched: changes.touch, report })
+  const tendyNamed = (tendy: TendyId): string => getTendy(showing.roster(), tendy)?.name ?? farListings.ended(tendy)?.name ?? roster.archived().find((one) => one.id === tendy)?.name ?? "a Tendy no longer listed"
+  const waits = openWaits({ writer, clock: world.clock, link: machines.link, named: tendyNamed, tell, touched: changes.touch, report })
   const askOpening = await openAsks({
     world,
     writer,

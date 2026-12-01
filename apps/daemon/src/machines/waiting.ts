@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, about, at, closest, decodeWith, hand, json, KEPT_NAMES, letterFrom, mailing, list, nullable, refusal as refusalCodec, struct, text, words, type Address, type Answer, type At, type Decoder, type Hand, type Json, type KeptName, type LetterFrom, type MailAbout, type Refusal, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, about, at, closest, decodeWith, hand, json, KEPT_NAMES, letterFrom, mailing, placeWordsOf, list, nullable, refusal as refusalCodec, struct, text, words, type Address, type Answer, type At, type Decoder, type Hand, type Json, type KeptName, type LetterFrom, type MailAbout, type Refusal, type TendyId, type WaitingCall } from "../../../../packages/protocol/src/index"
 import { done, refusal, refused, type Refusing } from "../../../../packages/tend/src/answers"
 import { nowAt, sleep, type Clock, type MachineId } from "../../../../packages/world/src/index"
 import type { Link } from "../link/index"
@@ -36,6 +36,7 @@ export type WaitsOptions = {
   readonly writer: Writer
   readonly clock: Pick<Clock, "now" | "setTimeout" | "clearTimeout">
   readonly link: (machine: MachineId) => Link | null
+  readonly named: (tendy: TendyId) => string
   readonly tell: Tell
   readonly touched: () => void
   readonly report: Report
@@ -64,14 +65,32 @@ export const refusalOf = (read: Read<unknown>): Refusal | null => {
   return reasons.kind === "decoded" ? refusal("invalid", reasons.value.reasons.join(" ")) : null
 }
 
-export const aboutWords = (address: Address): string => {
-  if (address.kind === "tendy") return address.tendy
+const aboutWords = (address: Address, named: (tendy: TendyId) => string): string => {
+  if (address.kind === "tendy") return named(address.tendy)
   if (address.kind === "kept") return `${address.what} ${address.id}`
-  if (address.kind === "machine") return `the machine ${address.machine}`
+  if (address.kind === "machine") return placeWordsOf(address.machine)
   return address.kind === "daemon" ? "this daemon" : "its caller"
 }
 
-const refusedWords = (call: Waiting, why: Refusal): string => `${call.procedure} about ${aboutWords(call.about)}, waiting since ${call.at} for the link to ${call.machine}, was refused when it was asked again: ${why.why}`
+const KEPT_WORDS: { readonly [N in KeptName]: (about: string) => string } = {
+  "settings.write": (about) => `A setting for ${about}`,
+  "boards.propose": (about) => `A change proposed to ${about}'s board`,
+  "boards.drop": (about) => `A proposal dropped from ${about}'s board`,
+  "boards.keep": (about) => `A proposal kept on ${about}'s board`,
+  "tendies.end": (about) => `Ending ${about}`,
+  "tendies.say": (about) => `Words to ${about}`,
+  "tendies.takeRole": (about) => `A new role for ${about}`,
+  "tendies.rename": (about) => `Renaming ${about}`,
+  "tendies.adopt": (about) => `Moving ${about} to another garden`,
+  "tendies.pin": (about) => `Pinning ${about} to an Accounts map`,
+  "tendies.unpin": (about) => `Unpinning ${about}`,
+  "asks.answer": (about) => `An answer to ${about}'s ask`,
+  "asks.dismiss": (about) => `A dismissal of ${about}'s ask`,
+  "comments.send": (about) => `Comments to ${about}`,
+  "comments.reply": (about) => `A reply on a comment to ${about}`,
+  "comments.resolve": (about) => `Resolving or reopening a comment to ${about}`,
+  "mail.deliver": (about) => `Mail to ${about}`,
+}
 
 
 type Asking = { readonly again: AskAgain; readonly signal: AbortSignal }
@@ -97,12 +116,16 @@ const lineOf = (call: Waiting): WaitingCall => {
 }
 
 export const openWaits = (options: WaitsOptions): Waits => {
-  const { writer, clock, link, tell, touched, report } = options
+  const { writer, clock, link, named, tell, touched, report } = options
   let calls: readonly Waiting[] = storedOf(writer, report).map((one) => ({ ...one, machine: one.machine as MachineId }))
   let asking: Asking | null = null
   const watched = new Map<MachineId, Link>()
   const draining = new Set<MachineId>()
   const beingAsked = new Map<string, AbortController>()
+
+  const keptWords = (call: Waiting): string => KEPT_WORDS[call.procedure](aboutWords(call.about, named))
+
+  const waitedWords = (call: Waiting): string => `waiting since ${call.at} for the link to ${placeWordsOf(call.machine)}`
 
   const written = async (): Promise<void> => {
     await writer.commit(() => new Map<PartKey, Json | null>([[WAITING, calls.length === 0 ? null : (calls as unknown as Json)]]))
@@ -115,21 +138,21 @@ export const openWaits = (options: WaitsOptions): Waits => {
 
   const removed = async (call: Waiting): Promise<void> => {
     calls = calls.filter((one) => one.id !== call.id)
-    await written().catch((error: unknown) => report(`${call.procedure} for ${call.machine} was answered, but this daemon's state document still keeps it to ask again`, error))
+    await written().catch((error: unknown) => report(`${keptWords(call)} for ${placeWordsOf(call.machine)} was answered, but this daemon's state document still keeps it to ask again`, error))
   }
 
   const marked = async (call: Waiting, why: Refusal): Promise<void> => {
     calls = calls.map((one) => (one.id === call.id ? { ...one, refused: why } : one))
-    await written().catch((error: unknown) => report(`${call.procedure} for ${call.machine} was refused, and this daemon's state document did not keep that it was, so it is asked again`, error))
+    await written().catch((error: unknown) => report(`${keptWords(call)} for ${placeWordsOf(call.machine)} was refused, and this daemon's state document did not keep that it was, so it is asked again`, error))
   }
 
   const told = async (call: Waiting, why: Refusal): Promise<void> => {
     const by = call.hand
     if (by.kind !== "tendy") {
-      report(`${call.procedure} made in Tend's hand about ${aboutWords(call.about)}, waiting since ${call.at} for the link to ${call.machine}, was refused when it was asked again`, new Error(why.why))
+      report(`${keptWords(call)} made in Tend's hand, ${waitedWords(call)}, was refused when it was asked again`, new Error(why.why))
       return
     }
-    await tell(by.tendy, refusedWords(call, why), `refused-${call.id}`).catch((error: unknown) => report(`${by.tendy} could not be told that ${call.procedure} was refused`, error))
+    await tell(by.tendy, `${keptWords(call)}, ${waitedWords(call)}, was refused when it was asked again: ${why.why}`, `refused-${call.id}`).catch((error: unknown) => report(`${named(by.tendy)} could not be told that ${keptWords(call)} was refused`, error))
   }
 
   const settled = async (call: Waiting, answered: Read<unknown>): Promise<void> => {
@@ -152,7 +175,7 @@ export const openWaits = (options: WaitsOptions): Waits => {
     try {
       return await again(call, AbortSignal.any([signal, stop.signal]))
     } catch (error) {
-      if (!signal.aborted && !stop.signal.aborted) report(`${call.procedure} kept for ${call.machine} could not be asked again`, error)
+      if (!signal.aborted && !stop.signal.aborted) report(`${keptWords(call)} kept for ${placeWordsOf(call.machine)} could not be asked again`, error)
       return null
     } finally {
       beingAsked.delete(call.id)
@@ -175,7 +198,7 @@ export const openWaits = (options: WaitsOptions): Waits => {
 
   const askNow = (machine: MachineId): void => {
     if (asking === null) return
-    void drain(machine, asking).catch((error: unknown) => report(`asking again what waits for ${machine} failed`, error))
+    void drain(machine, asking).catch((error: unknown) => report(`asking again what waits for ${placeWordsOf(machine)} failed`, error))
   }
 
   const watch = (machine: MachineId): void => {
@@ -215,7 +238,7 @@ export const openWaits = (options: WaitsOptions): Waits => {
         await written()
       } catch (error) {
         calls = before
-        return refused("invalid", `${found.procedure} waiting under ${id} was not dropped: this daemon's state document did not write: ${String(error)}`)
+        return refused("invalid", `${keptWords(found)} waiting under ${id} was not dropped: this daemon's state document did not write: ${String(error)}`)
       }
       beingAsked.get(id)?.abort()
       return done("dropped", id)

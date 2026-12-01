@@ -705,7 +705,7 @@ describe("with the link down, what each entry of the table says", () => {
     pipe.refuse(devbox, { kind: "unreachable" })
     const life = new AbortController()
     const down = link(devbox, pipe, mintLinkCredential({ random: seededRandom(9n) }), { clock: w.clock }, report, life.signal)
-    const waits = openWaits({ writer: opened.writer, clock: w.clock, link: () => down, tell: async () => {}, touched: () => {}, report })
+    const waits = openWaits({ writer: opened.writer, clock: w.clock, link: () => down, named: () => "Fern", tell: async () => {}, touched: () => {}, report })
     const handlers = route(ALL.map((name) => reading(name, "app", async () => { throw new Error(`${name} ran here`) })), {
       machine: home,
       host: () => ({ kind: "away", machine: devbox }),
