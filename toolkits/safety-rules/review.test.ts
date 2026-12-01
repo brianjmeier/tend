@@ -696,7 +696,7 @@ describe("a line the person typed holds its place in the person's half, whatever
   test("a call whose own backticks would leave the person's lines under their floor is refused by code in words that name the floor, and no reviewer is asked", async () => {
     const { g, planner } = bench()
     const answer = await planner.call("shelf.put", { item: "`".repeat(3_500) })
-    expect([kindOf(answer), why(answer).includes("less than the 3,072 bytes kept for the lines the person typed"), mailCount(g)]).toEqual(["denied", true, 0])
+    expect([kindOf(answer), why(answer).includes("less than the 3,328 bytes kept for the lines the person typed"), mailCount(g)]).toEqual(["denied", true, 0])
   })
 
   test("a plain call of nearly 8 KiB keeps the floor and is shown whole beside the person's line", () => {
