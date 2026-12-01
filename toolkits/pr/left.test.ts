@@ -4,7 +4,7 @@ import { garden, type Garden } from "tend/testing"
 
 import { GARDENER, RegionId } from "../../packages/protocol/src/index"
 import github from "../github/index"
-import { answer, detailOf, pull, TEND, type Answered } from "../github/fixtures"
+import { answer, type Answered, detailOf, pull, signedIn, TEND } from "../github/fixtures"
 import { opening, scriptOpen } from "./fixtures"
 import pr from "./index"
 import { LANDABLE } from "./bar"
@@ -31,7 +31,7 @@ const role = (id: string, board: string) => defineRole({ id, tools: CALLS, liste
 
 const planted = (): Garden => {
   const g = garden({ toolkits: [github, pr], roles: [role(GARDENER, "board.garden"), role("builder", "board.garden"), role("fixer", "pr.pull-request")] })
-  g.choose("github.token", "t0ken")
+  signedIn(g.world.processes, "t0ken")
   return g
 }
 

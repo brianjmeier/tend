@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import { answer, detail, detailOf, drive, flush, head, heads, itemsOf, kindOf, listPage, ok, planted, pull, pulls, status, why } from "./fixtures"
+import type { Garden } from "tend/testing"
+
+import { answer, detail, detailOf, drive, ends, flush, head, heads, itemsOf, kindOf, listPage, ok, planted, pull, pulls, status, why } from "./fixtures"
+import github from "./index"
 import { caughtUp, DETAIL_STALL_MS } from "./pulls"
 
 const MINUTE = 60_000
@@ -204,54 +207,96 @@ describe("detail reads", () => {
   })
 })
 
-describe("the token", () => {
-  test("a read without the token is refused naming the secret to set, and sends nothing", async () => {
+const NO_SIGN_IN = "this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login"
+
+const REFUSED = "GitHub refused this machine's sign-in (HTTP 401): sign in there again with gh auth login"
+
+const bearers = (g: Garden): readonly (string | undefined)[] => g.world.http.sent().map((request) => request.headers.find(([name]) => name === "authorization")?.[1])
+
+const asked = (g: Garden): readonly string[] => g.world.processes.ran().map((cmd) => [cmd.program, ...cmd.args].join(" "))
+
+describe("the machine's sign-in", () => {
+  test("the toolkit declares no secret and no setting, so settings show no GitHub row", () => {
+    expect({ secrets: github.secrets, settings: github.settings }).toEqual({ secrets: [], settings: [] })
+  })
+
+  test("with gh signed in, a read goes to GitHub with gh's token, and git is not asked", async () => {
+    const g = planted("gh-t0ken")
+    answer(g.world.http, listPage([]))
+
+    expect(itemsOf(await pulls(g.wear("lander")))).toEqual([])
+    expect(bearers(g)).toEqual(["bearer gh-t0ken"])
+    expect(asked(g)).toEqual(["gh auth token --hostname github.com"])
+  })
+
+  test("with gh missing and git's credential helper answering, a read goes to GitHub with git's token, and git is told never to prompt", async () => {
     const g = planted(null)
-    const tend = g.wear("lander")
+    g.world.processes.scriptArgs("git", ["credential", "fill"], ends(0, "protocol=https\nhost=github.com\nusername=octo\npassword=git-t0ken\n"))
+    answer(g.world.http, listPage([]))
 
-    const answered = await pulls(tend)
+    expect(itemsOf(await pulls(g.wear("lander")))).toEqual([])
+    expect(bearers(g)).toEqual(["bearer git-t0ken"])
+    expect(asked(g)).toEqual(["gh auth token --hostname github.com", "git credential fill"])
+    const git = g.world.processes.ran()[1]!
+    expect(new TextDecoder().decode(git.stdin)).toBe("protocol=https\nhost=github.com\n\n")
+    expect(git.env).toContainEqual(["GIT_TERMINAL_PROMPT", "0"])
+  })
 
-    expect(kindOf(answered)).toBe("invalid")
-    expect(why(answered)).toBe("github.token is not given yet: set the GitHub token in settings")
+  test("with gh signed out and git's helper holding nothing, a read is refused in words a person can act on, and nothing is sent", async () => {
+    const g = planted(null)
+    g.world.processes.scriptArgs("gh", ["auth", "token"], ends(1, ""))
+    g.world.processes.scriptArgs("git", ["credential", "fill"], ends(128, ""))
+
+    const answered = await pulls(g.wear("lander"))
+
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", NO_SIGN_IN])
     expect(g.world.http.sent()).toEqual([])
   })
 
-  test("a token GitHub refuses is refused naming the secret, and the pass starts no read after the refusal", async () => {
+  test("a sign-in GitHub refuses is asked of the machine once more, and the second is used", async () => {
+    const g = planted("n3w")
+    g.world.processes.scriptOnce("gh", ["auth", "token"], ends(0, "old\n"))
+    answer(g.world.http, status(401, [], '{"message": "Bad credentials"}'))
+    answer(g.world.http, listPage([]))
+
+    expect(itemsOf(await pulls(g.wear("lander")))).toEqual([])
+    expect(bearers(g)).toEqual(["bearer old", "bearer n3w"])
+    expect(asked(g)).toEqual(["gh auth token --hostname github.com", "gh auth token --hostname github.com"])
+  })
+
+  test("a sign-in GitHub refuses again after asking once more is refused in words a person can act on, and nothing more is sent", async () => {
     const g = planted("expired")
-    const tend = g.wear("lander")
+    answer(g.world.http, status(401, [], '{"message": "Bad credentials"}'))
+    answer(g.world.http, status(401, [], '{"message": "Bad credentials"}'))
+
+    const answered = await pulls(g.wear("lander"))
+
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", REFUSED])
+    expect(g.world.http.sent().length).toBe(2)
+  })
+
+  test("a pass of several reads asks the machine once", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, listPage([[1, 1], [2, 1]]))
+    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, detail(2, 1))
+
+    expect(itemsOf(await pulls(g.wear("lander"))).length).toBe(2)
+    expect(asked(g)).toEqual(["gh auth token --hostname github.com"])
+  })
+
+  test("reads refused at once are asked of the machine once more between them, and the pass starts no read after the refusal", async () => {
+    const g = planted("expired")
     const http = g.world.http
     answer(http, listPage([[1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1]]))
-    answer(http, status(401, [], '{"message": "Bad credentials"}'))
+    for (const _ of [1, 2, 3, 4, 5, 6, 7, 8]) answer(http, status(401, [], '{"message": "Bad credentials"}'))
 
-    const answered = await pulls(tend)
+    const answered = await pulls(g.wear("lander"))
 
-    expect(kindOf(answered)).toBe("invalid")
-    expect(why(answered)).toBe("GitHub refused github.token (HTTP 401): set a token GitHub accepts in settings")
-    const asked = http.sent().map((request) => (JSON.parse(new TextDecoder().decode(request.body)) as { variables: { number?: number } }).variables.number ?? "list")
-    expect(asked).toEqual(["list", 1, 2, 3, 4])
-  })
-
-  test("a list read GitHub refuses the token for sends nothing after it", async () => {
-    const g = planted("expired")
-    const tend = g.wear("lander")
-    const http = g.world.http
-    answer(http, status(401, [], '{"message": "Bad credentials"}'))
-
-    const answered = await pulls(tend)
-
-    expect(kindOf(answered)).toBe("invalid")
-    expect(http.sent().length).toBe(1)
-  })
-
-  test("the token goes to GitHub as a bearer header", async () => {
-    const g = planted("s3cret")
-    const tend = g.wear("lander")
-    const http = g.world.http
-    answer(http, listPage([]))
-
-    await pulls(tend)
-
-    expect(http.sent()[0]?.headers).toContainEqual(["authorization", "bearer s3cret"])
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", REFUSED])
+    const numbers = http.sent().map((request) => (JSON.parse(new TextDecoder().decode(request.body)) as { variables: { number?: number } }).variables.number ?? "list")
+    expect(numbers).toEqual(["list", 1, 2, 3, 4, 1, 2, 3, 4])
+    expect(asked(g).length).toBe(2)
   })
 })
 

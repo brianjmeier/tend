@@ -6,7 +6,7 @@ import { garden, type Garden } from "tend/testing"
 import { RegionId } from "../../../../packages/protocol/src/index"
 import reviewerRole from "../../../../roles/reviewer/index"
 import github from "../../../../toolkits/github/index"
-import { answer, detailOf, head, listed, ok, pull, startOf, TEND } from "../../../../toolkits/github/fixtures"
+import { answer, detailOf, head, listed, ok, pull, signedIn, startOf, TEND } from "../../../../toolkits/github/fixtures"
 import pr from "../../../../toolkits/pr/index"
 import review from "../../../../toolkits/review/index"
 import reviewers, { AUTO_REVIEW, LOOK_MS } from "./index"
@@ -46,7 +46,7 @@ export const failing = (names: readonly string[]): { readonly [field: string]: J
 
 export const plantedOn = (auto: boolean, board: string) => {
   const g: Garden = garden({ toolkits: [reviewers, github, pr, review], roles: [leadOn(board), reviewerRole] })
-  g.choose("github.token", "t0ken")
+  signedIn(g.world.processes, "t0ken")
   g.choose("repository", "https://github.com/o/r")
   g.choose(AUTO_REVIEW, auto)
   const head = g.wear("lead")

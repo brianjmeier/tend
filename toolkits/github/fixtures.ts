@@ -15,13 +15,19 @@ export type Answered = Parameters<Http["respond"]>[2]
 
 const picks = (id: string) => defineRole({ id, tools: ["github.pulls"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
+const bytes = (body: string): Uint8Array => new TextEncoder().encode(body)
+
+export type Processes = FakeWorld["processes"]
+
+export const ends = (code: number, stdout: string): Parameters<Processes["script"]>[1] => ({ kind: "ends", output: { exit: { kind: "code", code }, stdout: bytes(stdout), stderr: new Uint8Array() } })
+
+export const signedIn = (processes: Processes, token: string): void => processes.scriptArgs("gh", ["auth", "token"], ends(0, `${token}\n`))
+
 export const planted = (token: string | null): Garden => {
   const g = garden({ toolkits: [github], roles: [picks("lander"), picks("reviewer")] })
-  if (token !== null) g.choose("github.token", token)
+  if (token !== null) signedIn(g.world.processes, token)
   return g
 }
-
-const bytes = (body: string): Uint8Array => new TextEncoder().encode(body)
 
 export const ok = (body: Json): Answered => ({ kind: "response", status: 200, headers: [], body: bytes(JSON.stringify(body)) })
 

@@ -2,7 +2,7 @@ import { defineRole, defineToolkit, done, isRecord, type Answer, type GatedCall,
 import { garden, type contract, type Garden } from "tend/testing"
 
 import github from "../github/index"
-import { answer, detailOf, GRAPHQL, ok, pull, status, TEND, type Answered, type Http } from "../github/fixtures"
+import { answer, detailOf, GRAPHQL, ok, pull, signedIn, status, TEND, type Answered, type Http } from "../github/fixtures"
 import { LANDABLE } from "./bar"
 import pr from "./index"
 import { FIXERS_IN_A_ROW, LEFT_TITLE } from "./left"
@@ -50,7 +50,7 @@ export const lookalikeSafety = allowing("lookalike-safety", "pr.requestReview", 
 
 const plant = (token: string | null, supervising: readonly Toolkit[]): Garden => {
   const g = garden({ toolkits: [github, pr, ...supervising], roles: [role("fixer"), role("reviewer")] })
-  if (token !== null) g.choose("github.token", token)
+  if (token !== null) signedIn(g.world.processes, token)
   return g
 }
 
@@ -131,7 +131,7 @@ export const HOLDING: contract.HoldingGiven = {
   toolkits: [github, pr],
   roles: [role("builder"), role("reviewer"), role("fixer")],
   carried: "pr",
-  token: { id: "github.token", value: "t0ken" },
+  signIn: (processes) => signedIn(processes, "t0ken"),
   every: ORPHAN_LOOK_MS,
   opener: "builder",
   taker: "reviewer",

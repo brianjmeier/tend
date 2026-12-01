@@ -40,7 +40,7 @@ import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } 
 import { getTendy, peersOf } from "../ports"
 import { BESIDE_NEEDS_A_TENDY, HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
-import type { FakeHttp } from "../../../world/src/fake"
+import type { FakeHttp, FakeProcesses } from "../../../world/src/fake"
 import type { Taught } from "./fakes"
 
 export type Seen = "nothing" | "skipped" | "acting" | "crashed"
@@ -3160,6 +3160,7 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
 export type HoldingBench = {
   readonly home: TendyId
   readonly http: FakeHttp
+  readonly processes: FakeProcesses
   wear(role: string): Tend | Promise<Tend>
   tendOf(tendy: TendyId): Tend | Promise<Tend>
   press(call: string, input: Json): Promise<Answer>
@@ -3198,7 +3199,7 @@ export type HoldingGiven = {
   readonly toolkits: readonly Toolkit[]
   readonly roles: readonly Role[]
   readonly carried: string
-  readonly token: { readonly id: string; readonly value: string }
+  readonly signIn: (processes: FakeProcesses) => void
   readonly every: number
   readonly opener: string
   readonly taker: string
@@ -3289,7 +3290,7 @@ export const holders = (make: MakeHoldingBench, given: HoldingGiven): void => {
         given.toolkits,
         given.roles.filter((role) => row.fixer === "loaded" || role.id !== given.fixer),
       )
-      b.choose(given.token.id, given.token.value)
+      given.signIn(b.processes)
       const gardener = getTendy((await b.tendOf(b.home)).roster(), b.home)?.role ?? null
       if (gardener === null) throw new Error("the bench has no Home")
       const carried = await b.carry(b.home, gardener, given.carried)

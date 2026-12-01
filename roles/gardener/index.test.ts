@@ -4,7 +4,7 @@ import { defineRole } from "tend"
 import { garden } from "tend/testing"
 
 import github from "../../toolkits/github/index"
-import { answer, detailOf, pull, TEND } from "../../toolkits/github/fixtures"
+import { answer, detailOf, pull, signedIn, TEND } from "../../toolkits/github/fixtures"
 import board from "../../toolkits/board/index"
 import gardenToolkit from "../../toolkits/garden/index"
 import messagesToolkit from "../../toolkits/messages/index"
@@ -105,7 +105,7 @@ describe("the Gardener looks for a pull request nobody holds in its garden", () 
 
   test("a Builder opens a pull request in Home and Home ends it: Home's look starts one Fixer inside Home for it", async () => {
     const g = planted()
-    g.choose("github.token", "t0ken")
+    signedIn(g.world.processes, "t0ken")
     const builder = g.wear("builder")
     scriptOpen(g, 1)
     await builder.call("pr.open", opening(1))

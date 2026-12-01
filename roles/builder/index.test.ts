@@ -165,7 +165,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     const answers = await Promise.all(["builder", "fixer", "reviewer"].map((role) => g.wear(role).call("pr.open", input)))
     expect([builder.tools.includes(CallName.spelled("pr.open")), said.includes("Open it with `pr.open`"), prToolkit.tools.open.says.includes("already pushed")]).toEqual([true, true, true])
     expect(answers.map((one) => (one.kind === "refused" ? [one.refusal.kind.kind, one.refusal.why] : one.kind))).toEqual([
-      ["invalid", "github.token is not given yet: set the GitHub token in settings"],
+      ["invalid", "this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login"],
       ["denied", "fixer does not pick pr.open"],
       ["denied", "reviewer does not pick pr.open"],
     ])

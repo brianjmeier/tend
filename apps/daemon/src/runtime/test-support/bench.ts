@@ -482,6 +482,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   return {
     home: up.home,
     http: fake.http,
+    processes: fake.processes,
     env: fake.env,
     choose: (id, value) => {
       chosen.set(id, value)

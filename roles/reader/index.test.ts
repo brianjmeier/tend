@@ -7,7 +7,7 @@ import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/inde
 import { RoleId, type Answer, type Json, type TendyId } from "../../packages/protocol/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
-import { answer, detailOf, head, pull, startOf, TEND, type Answered } from "../../toolkits/github/fixtures"
+import { answer, type Answered, detailOf, head, pull, signedIn, startOf, TEND } from "../../toolkits/github/fixtures"
 import messagesToolkit from "../../toolkits/messages/index"
 import pr from "../../toolkits/pr/index"
 import { READER_BRIEF } from "../../toolkits/pr/reading"
@@ -64,7 +64,7 @@ const refusedOf = (answered: Answer): string => (answered.kind === "refused" ? `
 
 const readerGarden = async (threadWords: string) => {
   const g = garden({ toolkits: [github, pr, tendyToolkit, messagesToolkit], roles: [gardener, fixer, reader] })
-  g.choose("github.token", "t0ken")
+  signedIn(g.world.processes, "t0ken")
   g.choose("pr.readFirst", true)
   const holder = g.wear("fixer")
   const fixing = (holder.caller.who.kind === "tendy" ? holder.caller.who.tendy : g.home) as TendyId

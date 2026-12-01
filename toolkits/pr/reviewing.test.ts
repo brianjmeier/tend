@@ -4,7 +4,7 @@ import { garden } from "tend/testing"
 
 import reviewer from "../../roles/reviewer/index"
 import github from "../github/index"
-import { answer, detail, head, kindOf, ok, why } from "../github/fixtures"
+import { answer, detail, head, kindOf, ok, signedIn, why } from "../github/fixtures"
 import review from "../review/index"
 import { ONE, planted as plantedPr, REST, reviewWords, supervisedBy, writesSent } from "./fixtures"
 import pr from "./index"
@@ -38,7 +38,7 @@ const gitRemote = (url: string) => ({ kind: "ends", output: { exit: { kind: "cod
 
 const planted = () => {
   const g = garden({ toolkits: [github, pr, review], roles: [LEAD, reviewer] })
-  g.choose("github.token", "t0ken")
+  signedIn(g.world.processes, "t0ken")
   return g
 }
 
@@ -165,7 +165,7 @@ const movedWords = (read: string, now: string): string => `o/r#1's head is ${now
 
 const writing = async () => {
   const g = garden({ toolkits: [github, pr, review], roles: [LEAD, reviewer] })
-  g.choose("github.token", "t0ken")
+  signedIn(g.world.processes, "t0ken")
   g.choose("repository", "https://github.com/o/r.git")
   const lead = g.wear("lead")
   const as = g.tendOf(startedOf(await lead.call("pr.startReviewer", ONE)))

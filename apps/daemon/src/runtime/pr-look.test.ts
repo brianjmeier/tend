@@ -17,7 +17,7 @@ const inAFolder = { kind: "folder" } as const
 describe("on the daemon, the real Gardener at Home looks for a pull request nobody holds", () => {
   test("a Builder in Home opens one, the Gardener ends the finished Builder, GitHub says it owes something: one look starts one Fixer under Home that holds it, the next look sees nothing, and Home's conversation gets nothing", async () => {
     const b = await holdingDaemon([github, pr], [gardener, { ...builder, worksIn: inAFolder }, { ...fixer, worksIn: inAFolder }])
-    b.choose(HOLDING.token.id, HOLDING.token.value)
+    HOLDING.signIn(b.processes)
     const opener = await b.wear("builder")
     HOLDING.open.script(b.http)
     const opened = await opener.call(HOLDING.open.call, HOLDING.open.input)
@@ -45,7 +45,7 @@ describe("on the daemon, the real Gardener at Home looks for a pull request nobo
 
   test("a Builder in Home opens one, the person ends the Builder, GitHub says it owes something: no look starts a Fixer, and the pull request is listed as left alone with what it owes", async () => {
     const b = await holdingDaemon([github, pr], [gardener, { ...builder, worksIn: inAFolder }, { ...fixer, worksIn: inAFolder }])
-    b.choose(HOLDING.token.id, HOLDING.token.value)
+    HOLDING.signIn(b.processes)
     const opener = await b.wear("builder")
     HOLDING.open.script(b.http)
     await opener.call(HOLDING.open.call, HOLDING.open.input)

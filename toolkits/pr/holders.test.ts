@@ -21,6 +21,7 @@ const fakeHolding: contract.MakeHoldingBench = async (toolkits, roles) => {
   return {
     home: g.home,
     http: g.world.http,
+    processes: g.world.processes,
     wear: g.wear,
     tendOf: (tendy) => {
       noted()

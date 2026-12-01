@@ -46,10 +46,10 @@ describe("every write", () => {
       expect([kindOf(answered), why(answered)]).toEqual(["unreachable", "GitHub answered HTTP 500"])
     })
 
-    test(`${write.name}: a missing token is refused invalid, naming the secret, and nothing is sent`, async () => {
+    test(`${write.name}: a machine with no sign-in is refused invalid, saying how to sign in, and nothing is sent`, async () => {
       const g = planted(null)
       const answered = await asWriter(g, write)
-      expect([kindOf(answered), why(answered)]).toEqual(["invalid", "github.token is not given yet: set the GitHub token in settings"])
+      expect([kindOf(answered), why(answered)]).toEqual(["invalid", "this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login"])
       expect(g.world.http.sent()).toEqual([])
     })
 
@@ -61,7 +61,7 @@ describe("every write", () => {
     })
   })
 
-  test("pr.requestReview: a GitHub fault, a missing token and a missing pull request are refused like every write", async () => {
+  test("pr.requestReview: a GitHub fault, a machine with no sign-in and a missing pull request are refused like every write", async () => {
     const input = { ...ONE, reviewers: ["kim"] }
     const faulted = planted("t0ken")
     faulted.world.http.respond("POST", `${PULL}/requested_reviewers`, broken)
@@ -72,7 +72,7 @@ describe("every write", () => {
     expect(answers.map((one) => [kindOf(one), why(one)])).toEqual([
       ["unreachable", "GitHub answered HTTP 500"],
       ["gone", "o/r has no pull request #1"],
-      ["invalid", "github.token is not given yet: set the GitHub token in settings"],
+      ["invalid", "this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login"],
     ])
   })
 
@@ -281,7 +281,7 @@ const inCheckout = async (g: Garden, files: readonly string[]) => {
   return fixer
 }
 
-const ghRan = (g: Garden) => g.world.processes.ran().filter((cmd) => cmd.program === "gh")
+const ghRan = (g: Garden) => g.world.processes.ran().filter((cmd) => cmd.program === "gh" && cmd.args[0] === "attach")
 
 describe("pr.attach", () => {
   test("attach uploads a demo mp4 through gh attach and answers its link, posting no comment and pushing nothing", async () => {
@@ -291,7 +291,7 @@ describe("pr.attach", () => {
     const fixer = await inCheckout(g, ["videos/demo.mp4"])
     const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["videos/demo.mp4"], to: "body", caption: "MFA reset demo" }))
     expect(ghRan(g).map((cmd) => [cmd.args, cmd.cwd])).toEqual([[["attach", "--repo", "o/r", "--json", "--title", "MFA reset demo", "1", `${CHECKOUT}/videos/demo.mp4`], CHECKOUT]])
-    expect(ghRan(g)[0]!.env).toContainEqual(["GH_TOKEN", "t0ken"])
+    expect(ghRan(g)[0]!.env.map(([name]) => name)).not.toContain("GH_TOKEN")
     expect([done.files, done.markdown]).toEqual([[{ file: "videos/demo.mp4", url }], `[MFA reset demo](${url})`])
     expect(String(done.how)).toContain("pr.edit")
     expect(writesSent(g)).toEqual([])
@@ -360,11 +360,11 @@ describe("pr.attach", () => {
     expect(allSent(g)).toEqual([])
   })
 
-  test("a missing token is refused invalid, naming the secret, and nothing is uploaded", async () => {
+  test("a machine with no sign-in is refused invalid, saying how to sign in, and nothing is uploaded", async () => {
     const g = planted(null)
     const fixer = await inCheckout(g, ["demo.mp4"])
     const answered = await call(fixer, "pr.attach", { ...ONE, files: ["demo.mp4"], to: "body" })
-    expect([kindOf(answered), why(answered)]).toEqual(["invalid", "github.token is not given yet: set the GitHub token in settings"])
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", "this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login"])
     expect(ghRan(g)).toEqual([])
   })
 })

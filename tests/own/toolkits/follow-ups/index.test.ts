@@ -7,7 +7,7 @@ import { startedBy } from "../../../../packages/protocol/src/index"
 import fixerRole from "../../../../roles/fixer/index"
 import gardenToolkit from "../../../../toolkits/garden/index"
 import github from "../../../../toolkits/github/index"
-import { answer, detailOf, pull, TEND } from "../../../../toolkits/github/fixtures"
+import { answer, detailOf, pull, signedIn, TEND } from "../../../../toolkits/github/fixtures"
 import messages from "../../../../toolkits/messages/index"
 import pr from "../../../../toolkits/pr/index"
 import push from "../../../../toolkits/push/index"
@@ -39,7 +39,7 @@ const idOf = (tend: Tend): TendyId => {
 
 const plantedWith = async (fixer: Role, fixers: number, reads: number) => {
   const g: Garden = garden({ toolkits: [followUps, pr, github, push, gardenToolkit, tendyToolkit, messages], roles: [role("lead", [], "follow-ups.queue"), fixer, role("builder", [], "board.garden")] })
-  g.choose("github.token", "t0ken")
+  signedIn(g.world.processes, "t0ken")
   const lead = g.wear("lead")
   expect(g.carry(idOf(lead), "fixer", "follow-ups").kind).toBe("done")
   const started = await Promise.all(Array.from({ length: fixers }, async () => startedBy(await lead.start("fixer", "Fix what the shelf's pull request owes.", "inside"))!))

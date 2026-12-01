@@ -9,7 +9,7 @@ import { CallName } from "../../packages/tend/src/ids"
 import { defineToolkit, done } from "../../packages/tend/src/index"
 import { realWorld } from "../../packages/world/src/real"
 import github from "../../toolkits/github/index"
-import { answer, detailOf, GRAPHQL, head, ok, pull, startOf, status, TEND, type Answered } from "../../toolkits/github/fixtures"
+import { answer, type Answered, detailOf, GRAPHQL, head, ok, pull, signedIn, startOf, status, TEND } from "../../toolkits/github/fixtures"
 import { missingPull, opening, scriptOpen } from "../../toolkits/pr/fixtures"
 import { WATCH_LOOK_MS } from "../../toolkits/pr/watch"
 import pr from "../../toolkits/pr/index"
@@ -255,7 +255,7 @@ const owedGarden = (wearing: "fixer" | "builder") => owedGardenOf(wearing, EVERY
 const owedGardenOf = (wearing: "fixer" | "builder", roles: typeof EVERY_ROLE) => {
   refusing.calls = []
   const g = garden({ toolkits: [github, pr, tendyToolkit, messagesToolkit, WARDEN], roles })
-  g.choose("github.token", "t0ken")
+  signedIn(g.world.processes, "t0ken")
   const tend = g.wear(wearing)
   const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
   const look = async (answers: readonly Answered[]): Promise<readonly string[]> => {

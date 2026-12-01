@@ -7,7 +7,7 @@ import { startedBy } from "../../../../packages/protocol/src/index"
 import fixerRole from "../../../../roles/fixer/index"
 import gardenToolkit from "../../../../toolkits/garden/index"
 import github from "../../../../toolkits/github/index"
-import { answer, detailOf, head, pull, startOf, TEND } from "../../../../toolkits/github/fixtures"
+import { answer, detailOf, head, pull, signedIn, startOf, TEND } from "../../../../toolkits/github/fixtures"
 import messages from "../../../../toolkits/messages/index"
 import pr from "../../../../toolkits/pr/index"
 import push from "../../../../toolkits/push/index"
@@ -50,7 +50,7 @@ const DROPPING = { ...stepBack, tools: { drop: { says: "Takes the advisor's part
 
 const plantedWith = async (fixer: typeof FIXER, kit: Toolkit, carried: boolean, reads: number) => {
   const g: Garden = garden({ toolkits: [kit, pr, github, push, gardenToolkit, tendyToolkit, messages], roles: [LEAD, fixer, PUSHER, advisor] })
-  g.choose("github.token", "t0ken")
+  signedIn(g.world.processes, "t0ken")
   const lead = g.wear("lead")
   if (carried) expect(g.carry(idOf(lead), "fixer", "step-back").kind).toBe("done")
   const started = startedBy(await lead.start("fixer", "Fix what the shelf's pull request owes.", "inside"))

@@ -9,7 +9,7 @@ import gardener from "../../../../roles/gardener/index"
 import reviewer from "../../../../roles/reviewer/index"
 import gardenToolkit from "../../../../toolkits/garden/index"
 import github from "../../../../toolkits/github/index"
-import { answer, detailOf, GRAPHQL, ok, pull, status, TEND, type Answered } from "../../../../toolkits/github/fixtures"
+import { answer, type Answered, detailOf, GRAPHQL, ok, pull, signedIn, status, TEND } from "../../../../toolkits/github/fixtures"
 import messagesToolkit from "../../../../toolkits/messages/index"
 import pr from "../../../../toolkits/pr/index"
 import { graphqlOk, missingPull } from "../../../../toolkits/pr/fixtures"
@@ -55,7 +55,7 @@ const kindOf = (answer: Answer): string => (answer.kind === "refused" ? `${answe
 const loopGarden = () => {
   refusing.calls = []
   const g = garden({ toolkits: [review, reviewLoop, github, pr, gardenToolkit, tendyToolkit, messagesToolkit, WARDEN], roles: [gardener, LEAD, builder, reviewer, fixer] })
-  g.choose("github.token", "t0ken")
+  signedIn(g.world.processes, "t0ken")
   const lead = g.wear("lead")
   const head = idOf(lead)
   const entry = (id: TendyId) => g.roster.roster().entries.find((one) => one.id === id) ?? null

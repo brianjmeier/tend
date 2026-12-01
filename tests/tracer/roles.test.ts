@@ -90,7 +90,7 @@ const ran = async (root: string): Promise<Seen> => {
   const program = `${root}/program`
   await writeFile(program, PROGRAM)
   await chmod(program, 0o755)
-  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", ROOT, "--build", "tracer"], { env: DAEMON_ENV, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
+  const daemon = Bun.spawn([process.execPath, MAIN, "--under", under, "--code", ROOT, "--build", "tracer"], { env: { ...DAEMON_ENV, HOME: root }, stdin: "ignore", stdout: "pipe", stderr: "inherit" })
   try {
     const first = await lines(daemon.stdout).next()
     if (first.done || !first.value.includes(socket)) throw new Error(`the daemon did not say it listens on ${socket}: ${first.value ?? "it ended"}`)
@@ -200,9 +200,9 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.wearable).toEqual(["builder", "fixer", "gardener"])
   })
 
-  test("settings list the garden's repository, a folder or a repository's address left empty, and the tokens the Builder's GitHub and Linear calls read", () => {
+  test("settings list the garden's repository, a folder or a repository's address left empty, and the token the Builder's Linear calls read, and nothing of GitHub's", () => {
     expect(seen.repository).toMatchObject({ setting: { label: "The repository this garden's Tendies work in, each in a worktree of its own", control: { kind: "repository" }, value: "" }, default: "" })
-    expect(["github.token", "tickets.linear.token"].filter((id) => !seen.settings.includes(id))).toEqual([])
+    expect([seen.settings.includes("tickets.linear.token"), seen.settings.filter((id) => id.startsWith("github."))]).toEqual([true, []])
   })
 
   test("a Builder started from Home is listed under Home's Tendy, wearing the Builder, and is launched in its worktree with its four skills, role, pull-requests, fixing and saving, where its program reads them", () => {
@@ -233,9 +233,9 @@ describe("the tracer: the Gardener, Safety, the Builder and the Fixer are the re
     expect(seen.unknownWords).toMatchObject({ status: 404, body: { error: { kind: "unknown" } } })
   })
 
-  test("with no repository chosen a Builder's start is refused naming Home's board as where to choose it, and with no token given a GitHub read is refused in the GitHub tool's own words", () => {
+  test("with no repository chosen a Builder's start is refused naming Home's board as where to choose it, and on a machine with no GitHub sign-in a GitHub read is refused saying how to sign in", () => {
     expect(seen.builder.unchosen).toEqual({ status: 200, body: { kind: "refused", refusal: { kind: { kind: "invalid" }, why: "Home has no repository chosen, and a builder works in a worktree of one: choose the repository on Home's board, then start it again" } } })
-    expect(seen.builder.viewed).toMatchObject({ status: 200, body: { kind: "refused", refusal: { why: "github.token is not given yet: set the GitHub token in settings" } } })
+    expect(seen.builder.viewed).toMatchObject({ status: 200, body: { kind: "refused", refusal: { why: "this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login" } } })
   })
 
   test("words to Home launch its program once, however many turns follow", () => {
