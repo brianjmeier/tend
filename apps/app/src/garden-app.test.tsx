@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 import { answered, failed, fakeClient, waiting, type Scene, type Script } from "../../../packages/client/src/fake"
 import { lines } from "../../../packages/kit/src/part"
 import { databasesOn, GARDEN_TEMPLATE, HOME_TEMPLATE, LEAD_TEMPLATE, SAFETY_ON } from "../../../toolkits/board/index"
-import { addRegion, AskId, GIVE_CALL, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, ProgramName, RegionId, RoleId, TendyId, type ArchivedLine, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
+import { addRegion, AskId, GIVE_CALL, shippedBoard, ToolkitId, HOLDS_NOTHING, lockedBoard, NO_EDITS, PageId, ProgramName, RegionId, RoleId, TendyId, type ArchivedLine, type Row, type TranscriptRow, type WaitingCall } from "../../../packages/protocol/src/index"
 import type { Data, Tendy } from "../../../packages/view/src/index"
 import { archivedFixture, CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, planted, fixtureBodies, fromDevboxFixture, linkDownFixture } from "../../../packages/view/src/fake"
 import { manualClock, seqIds } from "../../../packages/world/src/fake"
@@ -4017,6 +4017,28 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     await waitFor(() => expect(boardColumn()).not.toBeNull())
     const work = within(boardColumn()!).getByRole("region", { name: "Working here" })
     expect(boardColumn()!.querySelector("section[aria-label]")).toBe(work)
+  })
+
+  test("a lead's board that holds a note, or Tendies working there, does not say nothing is drawn on it, wide and narrow", async () => {
+    const NOTED = [LEAD_TEMPLATE.replace("[asks, waiting, regions, work]", "[asks, waiting, regions, plan, work]"), 'plan = Card([Title("The order"), Markdown("1. Mossfield")])'].join("\n")
+    const seen: unknown[] = []
+    for (const widened of [true, false]) {
+      for (const [who, text] of [[REED, NOTED], [MOSS, LEAD_TEMPLATE]] as const) {
+        const data = described(fixture(), [[who, text]])
+        const leading = { ...data, tendies: data.tendies.map((one) => (one.id === who ? { ...one, board: shippedBoard("lead") } : one)), drawn: data.drawn.filter((one) => one.by !== who) }
+        const { scroll } = mountedIn(who, { stream: [leading], script: NO_TRANSCRIPT })
+        if (widened) await wide(scroll)
+        await waitFor(() => expect(main().querySelector("article, [data-tendies]")).not.toBeNull())
+        seen.push([widened, who, within(main()).queryAllByText(BARE).length])
+        cleanup()
+      }
+    }
+    expect(seen).toEqual([
+      [true, REED, 0],
+      [true, MOSS, 0],
+      [false, REED, 0],
+      [false, MOSS, 0],
+    ])
   })
 
   test("folded, a garden's body holds its board and its Tendy, no conversation; S opens the bubble with the cursor in its composer, and what is typed there reaches the Tendy", async () => {
