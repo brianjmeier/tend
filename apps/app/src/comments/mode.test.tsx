@@ -1,0 +1,101 @@
+import "../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, fireEvent, within } from "@testing-library/react"
+
+import { TendyId } from "../../../../packages/protocol/src/index"
+import { fixture } from "../../../../packages/view/src/fake"
+import { boardWith } from "../../test-support/comment-board"
+
+afterEach(cleanup)
+
+const WILLOW = TendyId.spelled("t-dusk-otter")
+
+const FERN = TendyId.spelled("t-fern")
+
+type Board = Awaited<ReturnType<typeof boardWith>>
+
+const modePress = (board: Board): HTMLElement => within(board.view.container.querySelector<HTMLElement>("[data-zoom]")!).getByRole("button", { name: "Comment mode (N)" })
+
+const on = (board: Board): string | null => modePress(board).getAttribute("aria-pressed")
+
+const ground = (board: Board): HTMLElement => board.view.container.querySelector<HTMLElement>("[data-conversation]")!
+
+const blocks = (board: Board): readonly HTMLElement[] => [...board.view.container.querySelectorAll<HTMLElement>("[data-block]")]
+
+const working = (board: Board): HTMLElement => board.view.container.querySelector<HTMLElement>('[data-card="Working here"]')!
+
+const page = (board: Board): HTMLElement => board.view.container.querySelector<HTMLElement>('[data-card="canvas"]')!
+
+const composer = (board: Board): HTMLElement | null => board.view.container.ownerDocument.querySelector<HTMLElement>("[data-composer]")
+
+const typeIn = (board: Board, words: string): void => {
+  fireEvent.change(within(composer(board)!).getByRole("textbox", { name: "Comment" }), { target: { value: words } })
+}
+
+const add = (board: Board, words: string): void => {
+  typeIn(board, words)
+  fireEvent.keyDown(within(composer(board)!).getByRole("textbox", { name: "Comment" }), { key: "Enter", metaKey: true })
+}
+
+const unsentLine = (board: Board): string => board.view.container.querySelector("[data-canvas-send]")?.textContent ?? ""
+
+test("N turns the comment mode on, shown pressed in the zoom bar with a crosshair over the board; Esc leaves it, and so does the press", async () => {
+  const board = await boardWith(fixture(), WILLOW, {})
+  const before = on(board)
+  fireEvent.keyDown(document.body, { key: "n" })
+  const keyed = [on(board), ground(board).hasAttribute("data-commenting")]
+  fireEvent.keyDown(document.body, { key: "Escape" })
+  const escaped = on(board)
+  fireEvent.click(modePress(board))
+  const pressed = on(board)
+  fireEvent.click(modePress(board))
+  expect([before, keyed, escaped, pressed, on(board), ground(board).hasAttribute("data-commenting")]).toEqual(["false", ["true", true], "false", "true", "false", false])
+})
+
+test("in the mode one press on a block opens its composer at once, and after Add the mode stays: the next press opens the next comment", async () => {
+  const board = await boardWith(fixture(), WILLOW, {})
+  fireEvent.keyDown(document.body, { key: "n" })
+  fireEvent.click(blocks(board)[1]!)
+  const first = composer(board) !== null
+  add(board, "Say which review.")
+  fireEvent.click(blocks(board)[2]!)
+  const second = composer(board) !== null
+  add(board, "Half to even, or half up?")
+  expect([first, second, on(board), unsentLine(board).includes("2 comments not sent")]).toEqual([true, true, "true", true])
+})
+
+test("a press on another card while words are typed keeps them as a draft on what they were about, and opens the next composer", async () => {
+  const board = await boardWith(fixture(), FERN, {})
+  fireEvent.keyDown(document.body, { key: "n" })
+  fireEvent.click(working(board))
+  const first = composer(board)?.textContent?.includes("Working here")
+  typeIn(board, "Is the second one still needed?")
+  fireEvent.click(page(board))
+  expect([first, composer(board) !== null, composer(board)?.textContent?.includes("Working here"), unsentLine(board).includes("1 comment not sent")]).toEqual([true, true, false, true])
+})
+
+test("Esc in the composer closes it and keeps the words as a draft; the next Esc leaves the mode", async () => {
+  const board = await boardWith(fixture(), WILLOW, {})
+  fireEvent.keyDown(document.body, { key: "n" })
+  fireEvent.click(blocks(board)[1]!)
+  typeIn(board, "Say which review.")
+  fireEvent.keyDown(within(composer(board)!).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
+  const closed = [composer(board), on(board), unsentLine(board).includes("1 comment not sent")]
+  fireEvent.keyDown(document.body, { key: "Escape" })
+  expect([closed, on(board)]).toEqual([[null, "true", true], "false"])
+})
+
+test("a press on the board's ground in the mode opens nothing", async () => {
+  const board = await boardWith(fixture(), WILLOW, {})
+  fireEvent.keyDown(document.body, { key: "n" })
+  fireEvent.click(ground(board))
+  expect([composer(board), on(board)]).toEqual([null, "true"])
+})
+
+test("turning the mode on with a card selected opens the composer on it", async () => {
+  const board = await boardWith(fixture(), FERN, {})
+  fireEvent.click(working(board))
+  fireEvent.click(modePress(board))
+  expect(composer(board)?.textContent?.includes("Working here")).toBe(true)
+})
