@@ -20,6 +20,11 @@ describe("the fixture", () => {
   const data = fixture()
   const below = (parent: string) => data.tendies.filter((tendy) => tendy.parent === parent)
 
+  test("says a Tendy by its name in a refusal, never by its id", () => {
+    const ids = data.tendies.map((tendy) => tendy.id)
+    expect(data.waiting.flatMap((call) => (call.refused === null ? [] : ids.filter((id) => call.refused!.why.includes(id))))).toEqual([])
+  })
+
   test("answers a fresh copy each time", () => {
     const first = fixture()
     expect(first).toEqual(fixture())
