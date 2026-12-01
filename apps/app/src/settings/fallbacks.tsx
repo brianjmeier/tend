@@ -939,7 +939,7 @@ const withClashes = (read: readonly Read[]): readonly Read[] => {
   return read.map((one) => {
     if (one.kind === "unread") return one
     const rows = one.rows.map((row) => {
-      const clash = earlier.map((other) => appliesClash([other, row.map])).find((words) => words !== null) ?? null
+      const clash = earlier.map((other) => appliesClash([other, row.map], { role: (role) => role, garden: (garden) => garden })).find((words) => words !== null) ?? null
       earlier.push(row.map)
       return { ...row, clash: clash === null ? null : capital(clash) }
     })
@@ -959,7 +959,7 @@ const refusalIn = (next: readonly Json[], own: readonly Json[], readKept: ReadKe
   const maps = mapsIn(next, readKept)
   const twice = duplicateMap([], maps)
   if (twice !== null) return duplicateWords(twice, "another")
-  return appliesClash(maps)
+  return appliesClash(maps, { role: (role) => role, garden: (garden) => garden })
 }
 
 const mapsIn = (items: readonly Json[], readKept: ReadKept): readonly ShownItem[] =>

@@ -714,6 +714,16 @@ describe("a map's name and what it applies to", () => {
     expect([within(mapRow("accounts", "spare")).queryByText("The Accounts maps daily and spare both apply to everything: one map of a kind applies to everything") !== null, within(mapRow("accounts", "daily")).queryByText(/both apply to/), writes]).toEqual([true, null, []])
   })
 
+  test("two maps applying to Safety's reviewer say so by the role's name, never its id", async () => {
+    await hosted({ ...DAILY, applies: { kind: "roles", roles: ["safety-reviewer"] } }, { ...DAILY, name: "spare", applies: { kind: "roles", roles: ["safety-reviewer"] } })
+    expect(within(mapRow("accounts", "spare")).getByText(/both apply to/).textContent).toBe("The Accounts maps daily and spare both apply to the role Safety reviewer: a role takes one")
+  })
+
+  test("two maps applying to one garden say so by the garden's name, never its id", async () => {
+    await hosted({ ...DAILY, applies: { kind: "gardens", gardens: ["t-shop"] } }, { ...DAILY, name: "spare", applies: { kind: "gardens", gardens: ["t-shop"] } })
+    expect(within(mapRow("accounts", "spare")).getByText(/both apply to/).textContent).toBe("The Accounts maps daily and spare both apply to the garden Shop: a garden takes one")
+  })
+
   test("two maps of one kind applying to the same Tendies is said under the map that clashes, and nothing is written", async () => {
     const { writes } = await hosted(DAILY, { ...DAILY, name: "spare", applies: { kind: "roles", roles: [] } })
     await press(within(mapRow("accounts", "spare")).getByRole("radio", { name: "Everything" }))

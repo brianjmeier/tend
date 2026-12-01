@@ -378,7 +378,9 @@ const ruleFor = (both: string): string => {
   return both.startsWith("the role") ? APPLIES_WORDS.role : APPLIES_WORDS.garden
 }
 
-export const appliesClash = <C>(maps: readonly FallbackItem<C>[]): string | null => {
+export type AppliesNamer = { readonly role: (role: RoleId) => string; readonly garden: (garden: TendyId) => string }
+
+export const appliesClash = <C>(maps: readonly FallbackItem<C>[], _named: AppliesNamer): string | null => {
   const clashes = maps.flatMap((map, at) =>
     maps
       .slice(0, at)

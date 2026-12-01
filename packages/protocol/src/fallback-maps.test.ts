@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeWith } from "./decode"
-import { appliesClash, fallbackItemCodec, isMapOfAKind, keptFallbacksOf, limitOf, limitsReportedBy, machineStartOf, modelRunBy, pairOfChain, pairOfLadder, refusalTakes, securityMoveOf, type AccountCondition, type AccountsMap, type FallbackItem, type KeptLadder, type ModelsMap } from "./fallback-maps"
+import { appliesClash, type AppliesNamer, fallbackItemCodec, isMapOfAKind, keptFallbacksOf, limitOf, limitsReportedBy, machineStartOf, modelRunBy, pairOfChain, pairOfLadder, refusalTakes, securityMoveOf, type AccountCondition, type AccountsMap, type FallbackItem, type KeptLadder, type ModelsMap } from "./fallback-maps"
 import { CardId, Effort, LadderName, ModelId, ProgramName, RoleId, TendyId } from "./ids"
 import { pickedCredential, REST, samePicked, type Picked, type PickedCredential } from "./picks"
 
@@ -209,16 +209,18 @@ describe("two maps of one kind applying to the same Tendies", () => {
   const models = (name: string, applies: unknown) => decodeWith(codec, modelsItem({ name, applies }))
   const kept = (...reads: ReturnType<typeof accounts>[]): readonly FallbackItem<PickedCredential>[] => reads.flatMap((one) => (one.kind === "decoded" ? [one.value] : []))
 
-  test("are refused for one role, one garden, or both everything; one of each kind is not", () => {
+  const NAMED: AppliesNamer = { role: (role) => (role === "builder" ? "Builder" : "Fixer"), garden: (garden) => (garden === TendyId.spelled("home") ? "Home" : "Moss") }
+
+  test("are refused for one role, one garden, or both everything, each named by the words the caller hands in; one of each kind is not", () => {
     const builder = { kind: "roles", roles: ["builder"] }
     expect([
-      appliesClash(kept(accounts("a", builder), accounts("b", { kind: "roles", roles: ["fixer", "builder"] }))),
-      appliesClash(kept(accounts("a", { kind: "gardens", gardens: ["home"] }), accounts("b", { kind: "gardens", gardens: ["home"] }))),
-      appliesClash(kept(models("a", { kind: "everything" }), models("b", { kind: "everything" }))),
-      appliesClash(kept(accounts("a", builder), models("b", builder))),
+      appliesClash(kept(accounts("a", builder), accounts("b", { kind: "roles", roles: ["fixer", "builder"] })), NAMED),
+      appliesClash(kept(accounts("a", { kind: "gardens", gardens: ["home"] }), accounts("b", { kind: "gardens", gardens: ["home"] })), NAMED),
+      appliesClash(kept(models("a", { kind: "everything" }), models("b", { kind: "everything" })), NAMED),
+      appliesClash(kept(accounts("a", builder), models("b", builder)), NAMED),
     ]).toEqual([
-      "the Accounts maps a and b both apply to the role builder: a role takes one",
-      `the Accounts maps a and b both apply to the garden ${TendyId.spelled("home")}: a garden takes one`,
+      "the Accounts maps a and b both apply to the role Builder: a role takes one",
+      "the Accounts maps a and b both apply to the garden Home: a garden takes one",
       "the Models maps a and b both apply to everything: one map of a kind applies to everything",
       null,
     ])
