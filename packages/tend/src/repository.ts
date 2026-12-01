@@ -26,7 +26,7 @@ export const heldRefusal = (named: string, held: readonly string[]): string | nu
 
 export const chooserRefusal = (roster: Roster, chooser: TendyId, garden: TendyId): string | null => {
   if (garden === chooser || getTendy(roster, garden)?.parent === chooser) return null
-  return `${getTendy(roster, garden)?.name ?? garden} is neither your own garden nor one you started: choose for your own garden or one started inside it`
+  return `${getTendy(roster, garden)?.name ?? garden} is neither your own garden nor one inside it: choose for your own garden or one inside it`
 }
 
 const personsWords = (name: string, works: Works): string => {
