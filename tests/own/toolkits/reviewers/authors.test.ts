@@ -84,6 +84,7 @@ describe("the list of authors who get the closer look", () => {
     const reviewer = starts()[0]?.tendy
     if (reviewer === undefined) throw new Error("no Reviewer started")
     const other = g.wear("lead")
+    expect(g.carry(idOf(other), "lead", "reviewers").kind).toBe("done")
     const [byReviewer, byOther] = await Promise.all([g.tendOf(reviewer).call("reviewers.addAuthor", { author: "basil" }), other.call("reviewers.addAuthor", { author: "basil" })])
     expect([byReviewer.kind, refusal(byOther)]).toEqual(["refused", `denied: ${ONLY_HERE}`])
   })

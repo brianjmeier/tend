@@ -1,10 +1,11 @@
 import { decodeWith, defineToolkit, own, words, doneAll, done, fill, flag, isRecord, json, list, nullable, outcomeOf, refused, refusesNothing, REPOSITORY, struct, succeeded, text, valueOf, whole, getTendy, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId } from "tend"
 
+import { authors, authorsBoard, authorsKey, isListed, NO_AUTHORS, sameLogin, withSeen, type Authors } from "./authors"
 import { boardOf, type Posted, type Standing } from "./board"
 import { heldCard, hold, REASONS, settledCard, type Hold, type Settled } from "./hold"
-import { facts, intakeOf, type Facts } from "./intake"
+import { facts, intakeOf, isBot, type Facts } from "./intake"
 import { POST_OR_HOLD } from "./judgment"
-import { APPROVAL_KEPT, briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, NOT_SEEN, NOT_WANTED, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
+import { APPROVAL_KEPT, briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
 
 export { briefOf, changedLetter, CLOSER_LOOK, notAnAuthor, ONLY_HERE, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, NOTHING_HANDED, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK } from "./words"
 
@@ -12,7 +13,7 @@ export const LOOK_MS = 5 * 60_000
 
 const BOARD_MS = 60_000
 
-const DESK = ['root = Stack("stack", [head, pulls, talk])', "head = Head([strips])", "strips = Strips()", 'pulls = Columns("pulls")', 'asks = Asks("inside")', 'talk = Conversation("Talk", [asks, page])', 'page = Page("canvas")'].join("\n")
+const DESK = ['root = Stack("stack", [head, pulls, authors, talk])', "head = Head([strips])", "strips = Strips()", 'pulls = Columns("pulls")', 'authors = Columns("authors")', 'asks = Asks("inside")', 'talk = Conversation("Talk", [asks, page])', 'page = Page("canvas")'].join("\n")
 
 export const AUTO_REVIEW = "reviewers.autoReview"
 
@@ -113,6 +114,11 @@ type Snapshot = { readonly repository: string; readonly pulls: readonly Facts[] 
 
 const snapshot = struct<Snapshot>({ repository: text, pulls: list(facts) })
 
+const authorsOf = async (tend: Tend, head: string): Promise<Authors> => {
+  const read = decodeWith(authors, await tend.store.get(authorsKey(head)))
+  return read.kind === "decoded" ? read.value : NO_AUTHORS
+}
+
 const autoReview = (tend: Tend): boolean => {
   const auto = tend.setting(AUTO_REVIEW, flag)
   return auto.kind === "value" && auto.value
@@ -125,10 +131,10 @@ const keeping = async (tend: Tend, key: string, record: Kept, answer: Answer): P
   return written.kind === "written" ? answer : refused("unreachable", UNKEPT)
 }
 
-type Round = { readonly head: string; readonly round: number; readonly asks: readonly string[] }
+type Round = { readonly head: string; readonly round: number; readonly asks: readonly string[]; readonly closer: boolean }
 
 const started = async (tend: Tend, key: string, was: Kept, at: Round): Promise<Answer> => {
-  const answer = await tend.startHandedOnce(startKey(was, at.head, at.round), "reviewer", briefOf(was.link, was.posted, false), ["reviewer"])
+  const answer = await tend.startHandedOnce(startKey(was, at.head, at.round), "reviewer", briefOf(was.link, was.posted, at.closer), ["reviewer"])
   const reviewer = valueOf(answer, "started", text)
   if (reviewer.kind !== "value") return answer
   return keeping(tend, key, { ...was, review: { tendy: reviewer.value, head: at.head, round: at.round, shown: null }, asks: [...was.asks, ...at.asks] }, answer)
@@ -162,7 +168,7 @@ const taken = async (tend: Tend, me: TendyId, repository: Repository, one: Facts
   if (!auto && (was.pressed !== one.head || intake.kind !== "review")) return done("not taken", one.url)
   if (intake.kind === "conflicts") return answered(tend, key, was, `conflicts at ${one.head}`, conflictLine(intake.base))
   if (intake.kind === "failing") return answered(tend, key, was, `failing at ${one.head}`, failingLine(intake.checks, one.head))
-  if (intake.kind === "review") return reviewed(tend, key, was, { head: one.head, round: intake.round, asks: intake.asks })
+  if (intake.kind === "review") return reviewed(tend, key, was, { head: one.head, round: intake.round, asks: intake.asks, closer: isListed(await authorsOf(tend, me), one.author.login) })
   return done("not taken", one.url)
 }
 
@@ -208,6 +214,9 @@ const lookThen = async (tend: Tend, chosen: Chosen): Promise<Outcome> => {
   const shown = items.flatMap((one) => (one.kind === "read" && one.facts.state === "open" ? [one.facts] : []))
   const written = await tend.store.put(boardKey(me), { repository: `${repository.owner}/${repository.repo}`, pulls: shown })
   if (written.kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
+  const others = shown.filter((one) => !isBot(one.author) && !sameLogin(one.author.login, one.tend ?? "")).map((one) => one.author.login)
+  const noted = await tend.store.put(authorsKey(me), withSeen(await authorsOf(tend, me), others))
+  if (noted.kind !== "written") return outcomeOf(refused("unreachable", UNKEPT))
   const auto = autoReview(tend)
   const reviewing = await inOrder(shown, (one) => taken(tend, me, repository, one, auto))
   const prefix = prefixOf(me, repository)
@@ -286,8 +295,10 @@ const postOf = async (tend: Tend, input: { readonly verdict: Verdict; readonly w
   if (view.kind !== "facts") return view
   if (view.facts.state !== "open") return refused("gone", NOT_OPEN)
   if (view.facts.head !== found.review.shown) return refused("invalid", HEAD_MOVED)
-  const hold = found.kept.hold
-  if (input.verdict === "approve" && hold !== null && hold.head === view.facts.head) return keptForThePerson(tend, owner, found, view.facts, hold, input.words)
+  const hold = found.kept.hold !== null && found.kept.hold.head === view.facts.head ? found.kept.hold : null
+  const listed = isListed(await authorsOf(owner, whoOf(owner) ?? ""), view.facts.author.login)
+  const held = listed ? { head: view.facts.head, reasons: [...(hold?.reasons ?? []), "author on your list" as const], spots: hold?.spots ?? [], words: null } : hold
+  if (input.verdict === "approve" && held !== null) return keptForThePerson(tend, owner, found, view.facts, held, input.words)
   return posted(tend, owner, found, view.facts, input.verdict, input.words)
 }
 
@@ -375,6 +386,28 @@ const startOf = async (tend: Tend, input: { readonly pullRequest: string }): Pro
   return keeping(tend, key, { ...was, pressed: one.head }, done("asked", STARTS_ON_THE_NEXT_LOOK))
 }
 
+const listOwner = async (tend: Tend): Promise<string | null> => {
+  if (tend.caller.kind === "person") return tend.caller.garden
+  const me = whoOf(tend)
+  return me !== null && (await snapshotOf(tend, me)) !== null ? me : null
+}
+
+const listChanged = async (tend: Tend, author: string, on: boolean): Promise<Answer> => {
+  const garden = await listOwner(tend)
+  if (garden === null) return refused("denied", ONLY_HERE)
+  const was = await authorsOf(tend, garden)
+  const login = was.seen.find((one) => sameLogin(one, author)) ?? null
+  if (login === null) return refused("invalid", notAnAuthor(author, was.seen))
+  const listed = on ? [...was.listed.filter((one) => !sameLogin(one, login)), login] : was.listed.filter((one) => !sameLogin(one, login))
+  const written = await tend.store.put(authorsKey(garden), { ...was, listed })
+  return written.kind === "written" ? done(on ? "added" : "taken off", login) : refused("unreachable", UNKEPT)
+}
+
+const authorsRead = async (tend: Tend): Promise<Json> => {
+  const garden = tend.caller.garden
+  return authorsBoard(await authorsOf(tend, garden), (await snapshotOf(tend, garden))?.pulls ?? [])
+}
+
 const ended = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   const spent = (await tend.store.keys()).filter((key) => key.startsWith(`${tendy}/`.toLowerCase()))
   await Promise.all(spent.map((key) => tend.store.remove(key)))
@@ -386,6 +419,18 @@ export default defineToolkit({
   settings: [{ id: AUTO_REVIEW, label: "Auto Review", default: false, control: { kind: "toggle" }, refuses: refusesNothing }],
   secrets: [],
   tools: {
+    addAuthor: {
+      says: "Gives an author the closer look in this garden: every approval of their pull requests waits for the person, and their Reviewers read each against its ticket and for security more strictly. Pick among the authors whose pull requests this garden has seen.",
+      input: { author: { type: "string", description: "The login of an author this garden has seen." } },
+      onlyReads: false,
+      call: async (tend, input) => listChanged(tend, input.author, true),
+    },
+    removeAuthor: {
+      says: "Takes an author off this garden's list of authors who get the closer look.",
+      input: { author: { type: "string", description: "The login of an author on the list." } },
+      onlyReads: false,
+      call: async (tend, input) => listChanged(tend, input.author, false),
+    },
     start: {
       says: "Starts the review of a pull request this garden is waiting to review while Auto Review is off, for the person alone: its press is on the pull request's row of the garden's board.",
       input: { pullRequest: "string" },
@@ -406,7 +451,7 @@ export default defineToolkit({
     },
   },
   listens: [{ id: "look", every: LOOK_MS, when: looking, then: lookThen }],
-  publishes: { pulls: { shape: "list", every: BOARD_MS, params: [], read: async (tend) => pullsOf(tend) } },
+  publishes: { pulls: { shape: "list", every: BOARD_MS, params: [], read: async (tend) => pullsOf(tend) }, authors: { shape: "list", every: BOARD_MS, params: [], read: authorsRead } },
   base: false,
   supervises: null,
   parts: {
@@ -430,9 +475,10 @@ export default defineToolkit({
       params: [],
       regions: [
         { id: "pulls", title: "Pull requests", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: own("reviewers.pulls") },
-        { id: "canvas", title: null, area: { column: 1, row: 2, columns: 8, rows: 1 }, component: "canvas", source: own("garden.canvas") },
-        { id: "asks", title: "Needs you", area: { column: 9, row: 2, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-        { id: "conversation", title: null, area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "conversation", source: own("garden.conversation") },
+        { id: "authors", title: "Closer look", area: { column: 1, row: 2, columns: 12, rows: 1 }, component: "bound-list", source: own("reviewers.authors") },
+        { id: "canvas", title: null, area: { column: 1, row: 3, columns: 8, rows: 1 }, component: "canvas", source: own("garden.canvas") },
+        { id: "asks", title: "Needs you", area: { column: 9, row: 3, columns: 4, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+        { id: "conversation", title: null, area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "conversation", source: own("garden.conversation") },
       ],
       template: DESK,
     },
