@@ -87,7 +87,7 @@ describe("board.page", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     expect(kindOf(await drawer.call("board.page", { region: "canvas", page: "plan", markdown: "a", shapes: [] }))).toBe("invalid")
-    expect(Object.keys(board.tools).sort()).toEqual(["add", "component", "describe", "description", "draw", "move", "page", "remove", "reopen", "reply", "resolve", "scripted", "show", "threads"])
+    expect(Object.keys(board.tools).sort()).toEqual(["add", "component", "describe", "description", "draw", "move", "note", "page", "remove", "reopen", "reply", "resolve", "scripted", "show", "threads"])
   })
 })
 
@@ -693,14 +693,21 @@ describe("board.note", () => {
     expect([first.kind, again.kind, now.includes('plan = Card([Title("Order of the projects"), Markdown("1. Bramblegate")])'), now.includes("[asks, waiting, plan, page, regions]"), now.split("plan,").length, g.board(tendy).proposals]).toEqual(["done", "done", true, true, 2, []] as never)
   })
 
-  test("is refused, saying what to pass, for a name that is not one word or that names another part of the board, and the board keeps what it showed", async () => {
+  test("takes a name of words joined by -, and the same name again rewrites the one card", async () => {
+    const { noter, text } = noting()
+    await noter.call("board.note", { ...PLAN, name: "project-order" })
+    const again = await noter.call("board.note", { ...PLAN, name: "project-order", title: "The order" })
+    expect([again.kind, text().includes('projectOrder = Card([Title("The order"), '), text().includes("[asks, waiting, projectOrder, page, regions]")]).toEqual(["done", true, true] as never)
+  })
+
+  test("is refused, saying what to pass, for a name that is not a note name or that names another part of the board, and the board keeps what it showed", async () => {
     const { noter, text } = noting()
     const before = text()
     const spaced = await noter.call("board.note", { ...PLAN, name: "frost plan" })
     const taken = await noter.call("board.note", { ...PLAN, name: "page" })
     expect([kindOf(spaced), kindOf(taken), text()]).toEqual(["invalid", "invalid", before])
     expect([spaced.kind === "refused" && spaced.refusal.why, taken.kind === "refused" && taken.refusal.why]).toEqual([
-      'the name "frost plan" is not one word: name a note with one word of letters and digits that starts with a small letter, as plan or frostOrder',
+      'the name "frost plan" is not a note\'s name: name a note with small letters and digits, its words joined by -, as plan or project-order',
       'the name "page" already names a part of your board that is not a note: name the note with another word',
     ])
   })
