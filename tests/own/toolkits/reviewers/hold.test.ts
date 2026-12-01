@@ -5,9 +5,9 @@ import type { Garden } from "tend/testing"
 
 import { RegionId } from "../../../../packages/protocol/src/index"
 
-import { head, ok } from "../../../../toolkits/github/fixtures"
+import { head, ok, status } from "../../../../toolkits/github/fixtures"
 import { heldCard } from "./hold"
-import { ALREADY_POSTED, APPROVAL_KEPT, ASK_INSTEAD, AUTO_OFF, POST_ASKS, AUTO_REVIEW, changedLetter, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
+import { ALREADY_POSTED, APPROVAL_KEPT, BEING_POSTED, ASK_INSTEAD, AUTO_OFF, POST_ASKS, AUTO_REVIEW, changedLetter, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
 import { COMMENTS, failing, KIM, LINK, LOOKED, opened, oursAt, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith } from "./fixtures"
 
 const CANVAS = RegionId.spelled("canvas")
@@ -175,6 +175,28 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     await look([opened(7, 2, KIM)])
     const letters = g.record().mails.filter((one) => one.to === reviewer).map((one) => one.body)
     expect([refusal(pressed), reviewsSent(g), letters]).toEqual([`invalid: ${PRESS_MOVED}`, [], [changedLetter]] as never)
+  })
+
+  test("GitHub refusing Approve it gives the claim back: the row still offers Approve it, and the next press posts once", async () => {
+    const { g, reviewer } = await held()
+    shownAt(g, 1, "OPEN")
+    shownAt(g, 1, "OPEN")
+    g.world.http.respond("POST", REVIEWS, status(422, [], '{"message": "Validation Failed"}'))
+    const first = await approveIt(g, reviewer)
+    const rows = await heldRows(g, reviewer)
+    posting(g)
+    const second = await approveIt(g, reviewer)
+    expect([first.kind, rows.map((row) => row.press !== null), second.kind, reviewsSent(g).map(([event]) => event)]).toEqual(["refused", [true], "done", ["APPROVE", "APPROVE"]] as never)
+  })
+
+  test("two presses of Approve it at once post one approval, and the other is refused in words", async () => {
+    const { g, reviewer } = await held()
+    posting(g)
+    posting(g)
+    await g.advance(LOOKED)
+    const press = () => g.pressOn(reviewer as never, { region: HELD, at: 0, label: "Approve it", tool: "reviewers.approve", input: { pullRequest: LINK, head: head(7, 1) } })
+    const both = await Promise.all([press(), press()])
+    expect([both.map((one) => one.kind).sort(), both.map(refusal).filter((one) => one !== "done"), reviewsSent(g).length]).toEqual([["done", "refused"], [`invalid: ${BEING_POSTED}`], 1] as never)
   })
 
   test("Approve it called by a Tendy, the Reviewer or the head of the garden, is refused and GitHub is not called", async () => {

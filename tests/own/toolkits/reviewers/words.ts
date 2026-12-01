@@ -99,3 +99,5 @@ export const STOPPED_LETTER = "The pull request has new commits since the person
 export const STOPPED = "the pull request has new commits since the person started this review, so this is not posted: you are told if they start it again"
 
 export const REPOSITORY_MOVED = "this garden now looks at another repository than this pull request's, so this is not posted"
+
+export const BEING_POSTED = "this approval is already being posted from another press, so this press did nothing"
