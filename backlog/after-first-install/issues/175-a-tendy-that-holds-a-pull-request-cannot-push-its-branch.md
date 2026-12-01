@@ -15,6 +15,17 @@ Spec: [After the first install](../spec.md)
 
 **Added 1 Dec** (FD-R349): "a tendy should be able to hold any number of prs". The limit of one take a Tendy goes in this lane: what a Tendy keeps is a set, an old record of one still reads, a pull request still has one holder. One worktree is on one branch at a time; taking a pull request already held moves the worktree onto it.
 
+## Leftovers
+- A remote with a port or `www` (`ssh://git@github.com:22/o/r.git`, `https://github.com:443/o/r`, `https://www.github.com/o/r`) is not matched to its repository. It fails closed: the take holds without moving, and the Tendy cannot push the head branch.
+- pr keeps a toolkit's records per machine, so one pull request can have one holder on each machine. A leave now runs on the machines its Tendies one level down run on, but nothing stops a Tendy on another machine from taking a pull request that is already held.
+
 ## Comments
 - 2026-12-01: built on brian/held-push. pr.take moves a Tendy's worktree of the pull request's repository onto its head branch, and Tend's record moves with it (repo `move`, SDK `worktree`/`moveWorktree`). It is refused for uncommitted changes, stranded commits, the default branch, a branch another worktree holds, and a fork, and nothing moves. Taking again puts a hand checkout right; pr.leave puts the worktree back on its own branch. The Fixer text says it, and the haiku trial passed 6 of 6.
 - 2026-12-01 (owner ruling 12:40): a Tendy now holds any number of pull requests; a pull request still has one holder. The one-take ledger is gone and old `take:` records are left inert. Taking again a pull request you hold moves the worktree onto its branch. A holding keeps the branch the take put the worktree on, so leaving moves the worktree home only when it stands there. The texts say this, and in the two-pull-request haiku trial 6 of 6 runs moved with pr.take and pushed with push.push (without a lease, as a fast-forward).
+- 2026-12-01 (fix round from the review):
+  - A worktree leaves a branch that landed and was deleted.
+  - A worktree is never moved from a HEAD on no branch, or while a rebase, merge or cherry-pick is under way.
+  - pr.take moves a worktree only onto the branch of an open pull request. It holds first and lets go when the move is refused.
+  - A leave runs on the machine that keeps the hold, and moves the holder's worktree there.
+  - pr.held names the pull request the worktree stands on.
+  - The texts say this. Haiku passed 6 of 6 on both tasks.
