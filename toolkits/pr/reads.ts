@@ -50,6 +50,13 @@ export const missingRefusal = (ref: PrRef, fault: Fault): Refused | null => {
 
 export const readRefusal = (ref: PrRef, fault: Fault): Refused => missingRefusal(ref, fault) ?? faultRefusal(fault)
 
+const GITHUB_REPOSITORY = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i
+
+export const repositoryIn = (address: string): string | null => {
+  const found = GITHUB_REPOSITORY.exec(address.trim())
+  return found === null ? null : `${found[1]}/${found[2]}`
+}
+
 export const repoPath = (ref: { readonly owner: string; readonly repo: string }): string => `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`
 
 export const fresh = async (github: Client, ref: PrRef): Promise<Found> => {

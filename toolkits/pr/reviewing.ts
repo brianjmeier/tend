@@ -5,7 +5,7 @@ import { handedToChildren } from "../github/sign-in"
 import { post, work, type Verdict } from "../review/index"
 import { sameRef, sourceOf } from "./holder"
 import { short } from "./landing"
-import { diff, fresh } from "./reads"
+import { diff, fresh, repositoryIn } from "./reads"
 import { inputRefusal, review, type LineComment, type Verdict as GitHubVerdict } from "./review"
 import { invalid, named, type Wrote } from "./send"
 import { answered, PR, refOf as refOfInput, refusing } from "./tools/answers"
@@ -20,13 +20,6 @@ export const UNCHOSEN = "This garden has no repository chosen, so a Reviewer has
 export const notThisGarden = (asked: string, mine: string): string => `${asked} is not this garden's repository, ${mine}: a Reviewer started here reviews only its pull requests`
 
 const VERDICT_LINE: { readonly [V in Verdict]: string } = { approve: "Verdict: approve", "ask for changes": "Verdict: changes asked" }
-
-const GITHUB_REPOSITORY = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i
-
-const repositoryIn = (address: string): string | null => {
-  const found = GITHUB_REPOSITORY.exec(address.trim())
-  return found === null ? null : `${found[1]}/${found[2]}`
-}
 
 const chosenRepository = (tend: Tend): string => {
   const read = tend.setting(REPOSITORY, text)

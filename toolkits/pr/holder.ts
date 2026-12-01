@@ -1,7 +1,9 @@
-import { decodeWith, getTendy, list, struct, text, whole, words, type Ending, type Tend, type TendyId } from "tend"
+import { decodeWith, getTendy, list, parseBranch, struct, text, whole, words, type Answer, type Branch, type Ending, type Tend, type TendyId } from "tend"
+
+import { client } from "../github/client"
 
 import { byHeadWords, byHolderWords, byPersonWords, leftByYouWords, pickedUpWords, toldHolderWords, unheldLeftWords } from "./left"
-import type { PrRef, Refused } from "./reads"
+import { fresh, repositoryIn, type PrRef, type Refused } from "./reads"
 import { changeAt, decodeRecord, keyOf, RECORD_PREFIX, type Fixers, type Holding, type PrRecord } from "./record"
 import { blank, invalid, named, wrote, type Wrote } from "./send"
 
@@ -180,10 +182,42 @@ const pickUp = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   return invalid(`only a Tendy holds a pull request, and the person called pr.take: the person's take picks up only a pull request left alone, and ${named(ref)} is not`)
 }
 
+const refusingOf = (answer: Answer): Refused["refusing"] => {
+  if (answer.kind !== "refused") return "unreachable"
+  const kind = answer.refusal.kind.kind
+  return kind === "invalid" || kind === "denied" || kind === "gone" ? kind : "unreachable"
+}
+
+const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "Tend did not answer whether the worktree moved")
+
+const isRepository = (remote: string, ref: PrRef): boolean => repositoryIn(remote)?.toLowerCase() === `${ref.owner}/${ref.repo}`.toLowerCase()
+
+const forkWords = (ref: PrRef): string =>
+  `${named(ref)} comes from a fork, so its branch lives in another repository than ${ref.owner}/${ref.repo}: your worktree cannot push it, so it is not taken and your worktree stays where it was`
+
+const takeOnto = async (tend: Tend, ref: PrRef, me: TendyId, from: Branch): Promise<Wrote> => {
+  const found = await fresh(client(tend), ref)
+  if (found.kind !== "found") return found
+  if (found.facts.fork) return invalid(forkWords(ref))
+  const branch = parseBranch(found.facts.headRef)
+  if (typeof branch !== "string") return invalid(`${named(ref)}'s head, ${found.facts.headRef}, names no branch a worktree can stand on, so it is not taken`)
+  const moved = await tend.moveWorktree(me, { kind: "branch", branch })
+  if (moved.kind !== "done") return { kind: "refused", refusing: refusingOf(moved), why: `${named(ref)} is not taken: ${whyOf(moved)}` }
+  const took = await takeAs(tend, ref, me)
+  if (took.kind === "done") return wrote({ ...took.done, branch })
+  const back = await tend.moveWorktree(me, { kind: "branch", branch: from })
+  return back.kind === "done" ? took : { ...took, why: `${took.why}; and your worktree stays on ${branch}: ${whyOf(back)}` }
+}
+
 export const take = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const me = callerOf(tend)
   if (me === null && tend.caller.kind === "person") return pickUp(tend, ref)
   if (me === null) return invalid("only a Tendy holds a pull request, and Tend's own code called pr.take")
+  const here = await tend.worktree()
+  return here.kind === "worktree" && isRepository(here.remote, ref) ? takeOnto(tend, ref, me, here.branch) : takeAs(tend, ref, me)
+}
+
+const takeAs = async (tend: Tend, ref: PrRef, me: TendyId): Promise<Wrote> => {
   const took = await holdOnce(tend, ref, tend.caller.garden, me, "taken", keptFixers)
   if (took.kind === "held") return wrote({ holds: linkOf(ref) })
   if (took.kind === "taken") return { kind: "refused", refusing: "denied", why: heldWords(tend, ref, took.by) }
@@ -252,10 +286,19 @@ export const actRefusal = async (tend: Tend, ref: PrRef, act: string): Promise<R
   return denied(`${named(ref)} is held by ${name}, and ${mayWords(act)}: ask ${name} with messages.mail, or the person with messages.ask`)
 }
 
+const backHome = async (tend: Tend, me: TendyId, ref: PrRef): Promise<Refused | null> => {
+  const holder = await recordedHolder(tend, ref)
+  if (holder === null || (holder !== me && getTendy(tend.roster(), holder)?.parent !== me)) return null
+  const moved = await tend.moveWorktree(holder, { kind: "own" })
+  return moved.kind === "done" ? null : { kind: "refused", refusing: refusingOf(moved), why: `${named(ref)} is not left alone: ${whyOf(moved)}` }
+}
+
 export const leave = async (tend: Tend, ref: PrRef, why: string): Promise<Wrote> => {
   const me = callerOf(tend)
   if (me === null) return invalid("only a Tendy calls pr.leave: you leave a pull request alone by ending the Tendy that holds it")
   if (blank(why)) return invalid(`say why ${named(ref)} is left alone: the person reads it where the pull request is listed`)
+  const unmoved = await backHome(tend, me, ref)
+  if (unmoved !== null) return unmoved
   const said = why.trim()
   const changed = await changeAt<Leaving>(tend, keyOf(ref), (record) => {
     const leaving = leavingOf(tend, me, ref, record.holding, said)
