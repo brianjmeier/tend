@@ -2,17 +2,15 @@ import type { Json } from "tend"
 
 import { reasonWords, type Hold } from "./hold"
 import type { Facts, Intake } from "./intake"
-import { listed, STARTS_ON_THE_NEXT_LOOK } from "./words"
+import { ASK_INSTEAD, listed, POST_ASKS, STARTS_ON_THE_NEXT_LOOK } from "./words"
 
-export const GROUPS = { held: "Held for you", answered: "Answered by code", reading: "Being read", posted: "Posted, the author's move", notStarted: "Not started" } as const
+export const GROUPS = { held: "Held for you", answered: "Waiting on a fix", reading: "Being read", posted: "Waiting on the author", notStarted: "Not started" } as const
 
 type Group = (typeof GROUPS)[keyof typeof GROUPS]
 
 export type Posted = { readonly head: string; readonly verdict: "approve" | "ask for changes"; readonly by: "reviewer" | "person" }
 
 export type Standing = { readonly facts: Facts; readonly intake: Intake; readonly reading: string | null; readonly posted: Posted | null; readonly told: boolean; readonly hold: Hold | null; readonly asked: boolean }
-
-const short = (head: string): string => head.slice(0, 7)
 
 const POSTED_WORDS: Readonly<Record<Posted["verdict"], string>> = { approve: "Approved", "ask for changes": "Changes asked" }
 
@@ -26,21 +24,25 @@ const blockedWords = (intake: Intake): string | null => {
   return null
 }
 
-const START = (link: string) => ({ label: "Start its review", tool: "reviewers.start", input: { pullRequest: link }, open: [], glyph: "play" })
-
-type Placed = { readonly group: Group; readonly word: string | null; readonly tone: "plain" | "ok" | "warn" | "waits"; readonly tags: readonly string[]; readonly press: Json; readonly opens: string | null }
-
 const START_ASKS = { question: "Start its review?", says: STARTS_ON_THE_NEXT_LOOK }
+
+type Pressing = { readonly press: Json; readonly asks: Json }
+
+const START = (link: string): Pressing => ({ press: { label: "Start its review", tool: "reviewers.start", input: { pullRequest: link }, open: [], glyph: "play" }, asks: START_ASKS })
+
+const APPROVE = (link: string, head: string): Pressing => ({ press: { label: "Approve it", tool: "reviewers.approve", input: { pullRequest: link, head }, open: [], glyph: "play" }, asks: POST_ASKS })
+
+type Placed = { readonly group: Group; readonly word: string | null; readonly tone: "plain" | "ok" | "warn" | "waits"; readonly tags: readonly string[]; readonly pressing: Pressing | null; readonly opens: string | null }
 
 const placed = (auto: boolean, it: Standing): Placed | null => {
   const blocked = blockedWords(it.intake)
-  if (it.hold !== null && it.hold.words !== null) return { group: GROUPS.held, word: null, tone: "waits", tags: it.hold.reasons.map(reasonWords), press: null, opens: it.reading }
-  if (it.reading !== null) return { group: GROUPS.reading, word: null, tone: "plain", tags: [], press: null, opens: it.reading }
-  if (it.told && blocked !== null) return { group: GROUPS.answered, word: `${blocked} The author was told at ${short(it.facts.head)}.`, tone: "warn", tags: [], press: null, opens: null }
-  if (it.posted !== null) return { group: GROUPS.posted, word: `${POSTED_WORDS[it.posted.verdict]} ${BY_WORDS[it.posted.by]} at ${short(it.posted.head)}.`, tone: it.posted.verdict === "approve" ? "ok" : "warn", tags: [], press: null, opens: null }
+  if (it.hold !== null && it.hold.words !== null && it.hold.head === it.facts.head) return { group: GROUPS.held, word: ASK_INSTEAD, tone: "waits", tags: it.hold.reasons.map(reasonWords), pressing: APPROVE(it.facts.url, it.hold.head), opens: it.reading }
+  if (it.reading !== null) return { group: GROUPS.reading, word: null, tone: "plain", tags: [], pressing: null, opens: it.reading }
+  if (it.told && blocked !== null) return { group: GROUPS.answered, word: `${blocked} The author was told.`, tone: "warn", tags: [], pressing: null, opens: null }
+  if (it.posted !== null) return { group: GROUPS.posted, word: `${POSTED_WORDS[it.posted.verdict]} ${BY_WORDS[it.posted.by]}.`, tone: it.posted.verdict === "approve" ? "ok" : "warn", tags: [], pressing: null, opens: null }
   if (auto || it.intake.kind === "out") return null
-  if (it.asked) return { group: GROUPS.notStarted, word: STARTS_ON_THE_NEXT_LOOK, tone: "plain", tags: [], press: null, opens: null }
-  return { group: GROUPS.notStarted, word: blocked, tone: "plain", tags: [], press: it.intake.kind === "review" ? START(it.facts.url) : null, opens: null }
+  if (it.asked) return { group: GROUPS.notStarted, word: STARTS_ON_THE_NEXT_LOOK, tone: "plain", tags: [], pressing: null, opens: null }
+  return { group: GROUPS.notStarted, word: blocked, tone: "plain", tags: [], pressing: it.intake.kind === "review" ? START(it.facts.url) : null, opens: null }
 }
 
 const rowOf = (auto: boolean, it: Standing): Json | null => {
@@ -52,11 +54,11 @@ const rowOf = (auto: boolean, it: Standing): Json | null => {
     end: `Opened by ${it.facts.author.login}`,
     word: at.word,
     tone: at.tone,
-    press: at.press,
+    press: at.pressing?.press ?? null,
     also: null,
     address: null,
     opens: at.opens,
-    asks: at.press === null ? null : START_ASKS,
+    asks: at.pressing?.asks ?? null,
     group: at.group,
     tags: at.tags.map((word) => ({ word, tone: "warn" })),
     progress: null,

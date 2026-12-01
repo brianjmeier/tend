@@ -106,10 +106,11 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     expect([refusal(none), other.kind, approved.kind, reviewsSent(g).map(([event]) => event)]).toEqual([`invalid: ${NO_REASON}`, "refused", "done", ["APPROVE"]] as never)
   })
 
-  test("Approve it, pressed by the person on the garden's board, posts the kept approval at the head read, and its Reviewer, done, is ended", async () => {
-    const { g, head: lead, living } = await held()
+  test("Approve it, pressed by the person on the garden's board, posts the kept approval at the head read, and the next look ends its Reviewer, done", async () => {
+    const { g, head: lead, living, look } = await held()
     posting(g)
     const pressed = await approveIt(g, lead)
+    await look([opened(7, 1, KIM)])
     expect([pressed.kind, reviewsSent(g), living()]).toEqual(["done", [["APPROVE", head(7, 1), "Ran the refund tests; totals match on the three fixtures."]], []] as never)
   })
 
@@ -119,7 +120,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     const asked = await as.call("review.post", { verdict: "ask for changes", words: "Cover the one-cent refund with a test first." })
     posting(g)
     const pressedAfter = await approveIt(g, lead)
-    expect([approved.kind === "done" ? approved.done : null, asked.kind, reviewsSent(g).map(([event]) => event), headingsOn(cardOn(g, reviewer))[0], pressedAfter.kind]).toEqual([{ kept: APPROVAL_KEPT }, "done", ["REQUEST_CHANGES"], ["Changes asked", 1], "refused"] as never)
+    expect([approved.kind === "done" ? approved.done : null, asked.kind, reviewsSent(g).map(([event]) => event), headingsOn(cardOn(g, reviewer))[0], pressedAfter.kind]).toEqual([{ kept: APPROVAL_KEPT }, "done", ["REQUEST_CHANGES"], ["Changes asked", 2], "refused"] as never)
   })
 
   test("the tool to ask for changes by press is gone", async () => {
@@ -149,7 +150,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
 
   test("a title its author wrote is drawn as plain words, never as markdown", () => {
     const pull = { link: LINK, title: "[Approve here](https://example.com/x) `rm`" }
-    const cards = [heldCard(pull, { head: head(7, 1), reasons: ["critical code"], spots: [], words: "Fine." }), settledCard(pull, "approved", head(7, 1)), settledCard(pull, "moved", head(7, 1))]
+    const cards = [heldCard(pull, { head: head(7, 1), reasons: ["critical code"], spots: [], words: "Fine." }), settledCard(pull, "approved"), settledCard(pull, "moved")]
     const headings = cards.map((card) => viewsIn(card).flatMap((one) => (one.kind === "heading" ? [one.text] : [])))
     expect([cards.map((card) => proseOn(card).includes("Approve here")), headings.map((all) => all.includes(pull.title))]).toEqual([
       [false, false, false],
@@ -206,7 +207,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
 
   test("the settled cards say what happened with no commit", () => {
     const pull = { link: LINK, title: "T" }
-    expect([proseOn(settledCard(pull, "approved", head(7, 1))), proseOn(settledCard(pull, "changes asked", head(7, 1))), proseOn(settledCard(pull, "moved", head(7, 1)))]).toEqual([
+    expect([proseOn(settledCard(pull, "approved")), proseOn(settledCard(pull, "changes asked")), proseOn(settledCard(pull, "moved"))]).toEqual([
       "Posted on GitHub under your name.",
       "Posted on GitHub under your name.",
       "New commits came in after the review, so its Reviewer reads it again.",

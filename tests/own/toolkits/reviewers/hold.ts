@@ -8,30 +8,29 @@ export type Hold = { readonly head: string; readonly reasons: readonly Reason[];
 
 export const hold = struct<Hold>({ head: text, reasons: list(words<Reason>([...REASONS, "author on your list"])), spots: list(text), words: nullable(text) })
 
-const REASON_WORDS: Readonly<Record<Reason, string>> = { "not shown safe": "Not shown safe", "critical code": "Critical code", "deploy step first": "Deploy step first", "author on your list": "Author on your list" }
+const REASON_WORDS: Readonly<Record<Reason, string>> = { "not shown safe": "Not proven safe", "critical code": "Critical code", "deploy step first": "Deploy step first", "author on your list": "Author on your list" }
 
 export const reasonWords = (reason: Reason): string => REASON_WORDS[reason]
 
 const NUMBERED = /^\s*\d+[.)]\s*/
 
-const spotsOf = (spots: readonly string[]): string => spots.map((spot, at) => `${at + 1}. ${spot.replace(NUMBERED, "")}`).join("\n")
+const PUNCTUATION = /[!-/:-@[-`{-~]/g
 
-const short = (head: string): string => `\`${head.slice(0, 7)}\``
+const plain = (words: string): string => words.replace(PUNCTUATION, (mark) => `\\${mark}`)
+
+const spotsOf = (spots: readonly string[]): string => spots.map((spot, at) => `${at + 1}. ${plain(spot.replace(NUMBERED, ""))}`).join("\n")
 
 type Pulled = { readonly link: string; readonly title: string }
 
 export const heldCard = (pull: Pulled, held: Hold & { readonly words: string }): View => ({
   kind: "card",
   items: [
-    { kind: "heading", text: "Approval held for you", level: 3 },
-    { kind: "heading", text: pull.title, level: 4 },
+    { kind: "heading", text: "Approval held for you", level: 2 },
+    { kind: "heading", text: pull.title, level: 1 },
     { kind: "row", items: held.reasons.map((reason) => ({ kind: "word", words: reasonWords(reason), tone: "amber" })) },
-    { kind: "prose", markdown: `Reviewed at ${short(held.head)}.` },
-    ...(held.spots.length === 0 ? [] : [{ kind: "heading", text: "Weak spots", level: 4 } as const, { kind: "prose", markdown: spotsOf(held.spots) } as const]),
-    { kind: "heading", text: "The approval", level: 4 },
-    { kind: "prose", markdown: held.words },
-    { kind: "press", label: "Approve it", tool: "reviewers.approve", input: { pullRequest: pull.link, head: held.head }, open: [], glyph: "play" },
-    { kind: "press", label: "Ask for changes", tool: "reviewers.askForChanges", input: { pullRequest: pull.link, head: held.head }, open: ["words"], glyph: "play" },
+    ...(held.spots.length === 0 ? [] : [{ kind: "heading", text: "Weak spots", level: 2 } as const, { kind: "prose", markdown: spotsOf(held.spots) } as const]),
+    { kind: "heading", text: "The approval", level: 2 },
+    { kind: "prose", markdown: plain(held.words) },
   ],
 })
 
@@ -39,13 +38,13 @@ export type Settled = "approved" | "changes asked" | "moved"
 
 const SETTLED_HEADINGS: Readonly<Record<Settled, string>> = { approved: "Approved", "changes asked": "Changes asked", moved: "The held approval is out of date" }
 
-const settledWords = (what: Settled, head: string): string => (what === "moved" ? `It has a new head since ${short(head)}, and its Reviewer reads it again.` : `Posted at ${short(head)}.`)
+const settledWords = (what: Settled): string => (what === "moved" ? "New commits came in after the review, so its Reviewer reads it again." : "Posted on GitHub under your name.")
 
-export const settledCard = (pull: Pulled, what: Settled, head: string): View => ({
+export const settledCard = (pull: Pulled, what: Settled): View => ({
   kind: "card",
   items: [
-    { kind: "heading", text: SETTLED_HEADINGS[what], level: 3 },
-    { kind: "heading", text: pull.title, level: 4 },
-    { kind: "prose", markdown: settledWords(what, head) },
+    { kind: "heading", text: SETTLED_HEADINGS[what], level: 2 },
+    { kind: "heading", text: pull.title, level: 1 },
+    { kind: "prose", markdown: settledWords(what) },
   ],
 })

@@ -26,9 +26,9 @@ const openWords = (count: number): string => {
 const rowOf = (record: Authors, open: readonly Facts[], login: string): Json => {
   const on = isListed(record, login)
   return {
-    id: login,
-    title: openWords(open.filter((one) => sameLogin(one.author.login, login)).length),
-    end: "",
+    id: "",
+    title: login,
+    end: openWords(open.filter((one) => sameLogin(one.author.login, login)).length),
     word: null,
     tone: "plain",
     press: on ? { label: `Take ${login} off`, tool: "reviewers.removeAuthor", input: { author: login }, open: [], glyph: "off" } : { label: `Add ${login}`, tool: "reviewers.addAuthor", input: { author: login }, open: [], glyph: "on" },

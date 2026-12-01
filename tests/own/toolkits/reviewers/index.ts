@@ -5,7 +5,7 @@ import { boardOf, type Posted, type Standing } from "./board"
 import { heldCard, hold, REASONS, settledCard, type Hold, type Settled } from "./hold"
 import { asksOf, facts, intakeOf, isBot, roundAt, type Facts, type Intake } from "./intake"
 import { POST_OR_HOLD } from "./judgment"
-import { ALREADY_POSTED, APPROVAL_KEPT, ASKED_AGAIN_LETTER, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, NOT_DUE_WHY, UNKNOWN_WHY, waitLetter, waitsWords, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
+import { ALREADY_POSTED, APPROVAL_KEPT, ASKED_AGAIN_LETTER, POSTED_ENDS, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, NOT_DUE_WHY, UNKNOWN_WHY, waitLetter, waitsWords, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
 
 export { ALREADY_POSTED, APPROVAL_KEPT, ASK_INSTEAD, POST_ASKS, ASKED_AGAIN_LETTER, AUTO_OFF, NOT_WANTED, briefOf, CLEAR_LETTER, waitLetter, waitsWords, changedLetter, CLOSER_LOOK, notAnAuthor, ONLY_HERE, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, NOTHING_HANDED, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
 
@@ -208,11 +208,19 @@ const recordOf = async (tend: Tend, key: string, pull: Pull, one: Facts): Promis
 
 const isKept = (found: Kept | Answer): found is Kept => "link" in found
 
+const postedByThePerson = (was: Kept): string | null => {
+  const review = was.review
+  const posted = was.posted
+  return review !== null && posted !== null && posted.by === "person" && posted.head === review.head && posted.round === review.round ? review.tendy : null
+}
+
 const taken = async (tend: Tend, me: TendyId, repository: Repository, one: Facts, auto: boolean): Promise<Answer> => {
   const pull = pullOf(repository, one)
   const key = keyOf(me, pull)
   const was = await recordOf(tend, key, pull, one)
   if (!isKept(was)) return was
+  const finished = postedByThePerson(was)
+  if (finished !== null && alive(tend, finished)) return tend.end(finished as TendyId, POSTED_ENDS)
   const intake = intakeOf(one, was.asks)
   if (!auto && (was.pressed !== one.head || intake.kind !== "review")) return done("not taken", one.url)
   if (intake.kind === "conflicts") return toldAndWaiting(tend, key, was, `conflicts at ${one.head}`, conflictLine(intake.base), conflictWhy(intake.base))
@@ -322,7 +330,7 @@ const posted = async (tend: Tend, owner: Tend, found: Handed, view: Facts, verdi
   if (sent.kind !== "done") return sent
   const written = await owner.store.put(found.key, { ...found.kept, posted: { head: view.head, round: found.review.round, verdict, by: "reviewer" }, hold: null })
   if (written.kind !== "written") return refused("unreachable", UNKEPT)
-  if ((found.kept.hold?.words ?? null) !== null) await tend.draw(CANVAS, settledCard(pulledOf(found.kept, view), SETTLED_BY[verdict], view.head))
+  if ((found.kept.hold?.words ?? null) !== null) await tend.draw(CANVAS, settledCard(pulledOf(found.kept, view), SETTLED_BY[verdict]))
   return done("posted", verdict)
 }
 
@@ -387,28 +395,20 @@ const heldAt = async (tend: Tend, link: string, head: string): Promise<Pressed |
 
 const isPressed = (found: Pressed | Answer): found is Pressed => "hold" in found
 
-const movedOn = async (tend: Tend, found: Pressed, view: Facts): Promise<Answer> => {
-  await tend.store.put(found.key, { ...found.kept, hold: null })
-  await tend.draw(CANVAS, settledCard(pulledOf(found.kept, view), "moved", found.hold.head))
-  return refused("invalid", PRESS_MOVED)
-}
-
-const personPosts = async (tend: Tend, input: { readonly pullRequest: string; readonly head: string }, verdict: Verdict, words: string | null): Promise<Answer> => {
+const personApproves = async (tend: Tend, input: { readonly pullRequest: string; readonly head: string }): Promise<Answer> => {
   if (tend.caller.kind !== "person") return refused("denied", ONLY_THE_PERSON)
   const found = await heldAt(tend, input.pullRequest, input.head)
   if (!isPressed(found)) return found
   const view = await viewed(tend, found.kept)
   if (view.kind !== "facts") return view
   if (view.facts.state !== "open") return refused("gone", NOT_OPEN)
-  if (view.facts.head !== found.hold.head) return movedOn(tend, found, view.facts)
+  if (view.facts.head !== found.hold.head) return refused("invalid", PRESS_MOVED)
   if (postedAlready(found.kept, found.kept.review?.round ?? 0, view.facts)) return refused("invalid", ALREADY_POSTED)
-  const body = words ?? found.hold.words
-  const sent = await tend.call("pr.review", { ...refOf(found.kept), commit: found.hold.head, verdict: GITHUB_VERDICT[verdict], body })
+  const sent = await tend.call("pr.review", { ...refOf(found.kept), commit: found.hold.head, verdict: GITHUB_VERDICT.approve, body: found.hold.words })
   if (sent.kind !== "done") return sent
-  const written = await tend.store.put(found.key, { ...found.kept, posted: { head: found.hold.head, round: found.kept.review?.round ?? 0, verdict, by: "person" }, hold: null })
+  const written = await tend.store.put(found.key, { ...found.kept, posted: { head: found.hold.head, round: found.kept.review?.round ?? 0, verdict: "approve", by: "person" }, hold: null })
   if (written.kind !== "written") return refused("unreachable", UNKEPT)
-  await tend.draw(CANVAS, settledCard(pulledOf(found.kept, view.facts), SETTLED_BY[verdict], found.hold.head))
-  return done("posted", verdict)
+  return done("posted", "approve")
 }
 
 const snapshotOf = async (tend: Tend, garden: string): Promise<Snapshot | null> => {
@@ -513,16 +513,10 @@ export default defineToolkit({
       call: startOf,
     },
     approve: {
-      says: "Posts a held approval as it was kept, for the person alone: its press is on the card of the Reviewer that held it.",
+      says: "Posts a held approval as it was kept, for the person alone: its press is on the pull request's row in Held for you on the garden's board.",
       input: { pullRequest: "string", head: "string" },
       onlyReads: false,
-      call: async (tend, input) => personPosts(tend, input, "approve", null),
-    },
-    askForChanges: {
-      says: "Posts a request for changes in place of a held approval, with the words given, for the person alone: its press is on the card of the Reviewer that held it.",
-      input: { pullRequest: "string", head: "string", words: { type: "string", description: "What must change before this merges." } },
-      onlyReads: false,
-      call: async (tend, input) => personPosts(tend, input, "ask for changes", input.words),
+      call: personApproves,
     },
   },
   listens: [{ id: "look", every: LOOK_MS, when: looking, then: lookThen }],

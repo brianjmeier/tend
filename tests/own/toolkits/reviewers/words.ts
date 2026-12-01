@@ -36,7 +36,7 @@ export const heldLine = (head: string): string => `This pull request was reviewe
 
 export const HOLD_TAKEN = "Your hold is kept at the head you read. Now post \"approve\" with `review.post`: it is kept for the person instead of posted."
 
-export const APPROVAL_KEPT = "Your approval is kept for the person and not posted. Nothing more is needed from you."
+export const APPROVAL_KEPT = 'Your approval is kept for the person and not posted. If the person tells you what must change, post "ask for changes" with `review.post`.'
 
 export const NO_REASON = "a hold names at least one reason, and nothing was kept: hold only for a reason your skill post-or-hold names, otherwise post \"approve\" with `review.post`"
 
@@ -52,7 +52,7 @@ export const NOT_WANTED = "this pull request is not waiting on a review now, so 
 
 export const NOT_SEEN = "this garden has not seen that pull request open in its repository, so no review was started"
 
-export const STARTS_ON_THE_NEXT_LOOK = "Its review starts at the garden's next look, within five minutes."
+export const STARTS_ON_THE_NEXT_LOOK = "Its review starts within five minutes."
 
 export const CLOSER_LOOK = "The author gets the closer look: judge the change against the ticket it links, and read it for security more strictly than usual."
 
@@ -91,3 +91,5 @@ export const ASKED_AGAIN_LETTER = "The author of the pull request you review ask
 export const POST_ASKS = { question: "Post this approval?", says: "It is posted on GitHub under your name, at the commit that was read." }
 
 export const ASK_INSTEAD = "To ask for changes instead, tell this Reviewer what must change. It posts the request."
+
+export const POSTED_ENDS = "the person posted the approval it held"
