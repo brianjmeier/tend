@@ -89,7 +89,7 @@ const fieldOut = (field: string, value: Json): readonly string[] => {
 }
 
 const madeOf = (gated: Gated): string => {
-  if (gated.kind === "command") return `${gated.line}\nin ${gated.cwd}`
+  if (gated.kind === "command") return [`In ${gated.cwd}:`, ...indented(gated.line.split("\n"))].join("\n")
   const lines = writtenOut(gated.input)
   return lines.length === 0 ? "It gave no input." : lines.join("\n")
 }
