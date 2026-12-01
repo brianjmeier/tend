@@ -19,13 +19,13 @@ export const UNKEPT = "the Reviewers toolkit could not keep what it did, so noth
 
 export const noRepositoryWords = (chosen: string): string => `The repository this garden works in is ${chosen}, which names no repository on GitHub, nor a checkout whose origin is one: choose another on the garden's board`
 
-export const conflictLine = (base: string): string => `This pull request has conflicts with \`${base}\`, so it is not reviewed yet: it is reviewed once they are resolved.`
+export const conflictLine = (base: string): string => `This pull request conflicts with \`${base}\`. It is reviewed once the conflicts are resolved.`
 
 const listed = (names: readonly string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
 
 export const failingLine = (checks: readonly string[], head: string): string => {
   const at = `\`${head.slice(0, 7)}\``
-  if (checks.length === 0) return `This pull request's checks fail at ${at}, so it is not reviewed yet: it is reviewed once they pass.`
-  if (checks.length === 1) return `The check ${listed(checks)} fails at ${at}, so it is not reviewed yet: it is reviewed once it passes.`
-  return `The checks ${listed(checks)} fail at ${at}, so it is not reviewed yet: it is reviewed once they pass.`
+  if (checks.length === 0) return `This pull request's checks fail at ${at}. It is reviewed once they pass.`
+  if (checks.length === 1) return `The check ${listed(checks)} fails at ${at}. This pull request is reviewed once it passes.`
+  return `The checks ${listed(checks)} fail at ${at}. This pull request is reviewed once they pass.`
 }
