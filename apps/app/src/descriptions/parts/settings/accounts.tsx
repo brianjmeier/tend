@@ -1,23 +1,20 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react"
+import { Fragment, useState, type ReactNode } from "react"
 
 import type { Call, Refused, Waits } from "../../../../../../packages/client/src/index"
 import { CREDENTIAL_WORDS, limitKindWords, OWN_SIGN_IN_WORDS, type AccountRow, type AccountSpent, type AccountsTaken, type Answer, type DailyReset, type ProgramAccounts, type ProgramName, type SignInAccount, type SignInStanding, type SignInStarted, type SignInUnderWay, type SignsIn } from "../../../../../../packages/protocol/src/index"
 import { TimeOfDay } from "../../../kit/time-field"
 import { cx } from "../../../kit/icons"
-import { FIELD } from "../../../kit/field"
-import { Icon } from "../../../kit/icons"
-import { FOCUS_RING, IconButton, Press, pressClass, TYPED } from "../../../kit/primitives"
-import { useEvery } from "../../../kit/timers"
+import { FOCUS_RING, IconButton, Press, TYPED } from "../../../kit/primitives"
 import { ComboboxFace, type HeldPress } from "../combobox/combobox"
 import { IN_THE_WINDOW, OverlaysIn } from "../../place"
-import { noticeOf, outcomeOf } from "../../../outcome"
+import { noticeOf } from "../../../outcome"
 import { instantWords, type ViewerClock } from "../../../transcript/turn-time"
 import { Note } from "../../../settings/note"
 import { MARK, ROW } from "../../../settings/row"
 import { ProgramMark } from "../../../kit/program-mark"
 import { RecordLine, Records, RemovePress } from "../../../kit/records"
 import { useAccounts } from "./use-accounts"
-import { OutsideLink } from "../../../transcript/outside-link"
+import { SignInPanel, SignInPress, useSignIn, type SignInWhere } from "../../../settings/sign-in"
 
 export type AccountCalls = {
   readonly list: () => Promise<readonly ProgramAccounts[] | Refused | Waits>
@@ -164,15 +161,6 @@ function AddForm({ program, kind, onAdd, onClose }: { readonly program: string; 
   )
 }
 
-const SIGN_IN_POLL_MS = 2_000
-
-const CODE_LABEL = "Code from the sign-in page"
-
-export type AccountsWhere = { readonly kind: "here" } | { readonly kind: "away"; readonly name: string }
-
-type Signing = { readonly kind: "idle" } | { readonly kind: "starting" } | { readonly kind: "refused"; readonly why: string } | { readonly kind: "open"; readonly started: SignInStarted; readonly standing: SignInStanding }
-
-const IDLE: Signing = { kind: "idle" }
 
 type Signable = Exclude<AccountRow, { readonly kind: "tag" }>
 
@@ -184,189 +172,11 @@ const signInAccountOf = (row: Signable): SignInAccount => (row.kind === "own" ? 
 
 const sameSignIn = (one: SignInAccount, other: SignInAccount): boolean => (one.kind === "own" ? other.kind === "own" : other.kind === "home" && other.name === one.name)
 
-const live = (signing: Signing): string | null => (signing.kind === "open" && (signing.standing.status.kind === "waiting" || signing.standing.status.kind === "checking") ? signing.started.key : null)
 
-const openOn = (now: Signing, key: string): now is Extract<Signing, { readonly kind: "open" }> => now.kind === "open" && now.started.key === key
-
-const later = (now: Signing, key: string, standing: SignInStanding): Signing => (openOn(now, key) && standing.step > now.standing.step ? { ...now, standing } : now)
-
-const failedOn = (now: Signing, key: string, why: string): Signing => (openOn(now, key) ? { ...now, standing: { step: now.standing.step + 1, status: { kind: "failed", why } } } : now)
+export type AccountsWhere = SignInWhere
 
 const placeName = (where: AccountsWhere): string => (where.kind === "here" ? "This machine" : where.name)
 
-const useSignIn = (calls: AccountCalls, program: ProgramName, account: SignInAccount, underWay: SignInUnderWay | null, reread: () => Promise<void>) => {
-  const every = useEvery()
-  const [signing, setSigning] = useState<Signing>(underWay === null ? IDLE : { kind: "open", started: underWay.started, standing: underWay.standing })
-  const heard = async (key: string, called: SignInStanding | Refused | Waits): Promise<void> => {
-    const outcome = outcomeOf(called)
-    if (outcome.kind !== "answer") return setSigning((now) => failedOn(now, key, outcome.why))
-    setSigning((now) => later(now, key, outcome.answer))
-    if (outcome.answer.status.kind !== "signedIn") return
-    await reread()
-    setSigning((now) => (openOn(now, key) ? IDLE : now))
-  }
-  const begin = async (): Promise<void> => {
-    setSigning({ kind: "starting" })
-    const outcome = outcomeOf(await calls.signIn(program, account))
-    setSigning(outcome.kind === "answer" ? { kind: "open", started: outcome.answer, standing: { step: 0, status: { kind: "waiting" } } } : { kind: "refused", why: outcome.why })
-  }
-  const finish = async (started: SignInStarted, code: string): Promise<void> => {
-    setSigning((now) => (openOn(now, started.key) ? { ...now, standing: { step: now.standing.step, status: { kind: "checking", startOver: false } } } : now))
-    await heard(started.key, await calls.finishSignIn(started.key, code))
-  }
-  const cancel = async (): Promise<void> => {
-    const key = live(signing)
-    setSigning(IDLE)
-    if (key === null) return
-    const outcome = outcomeOf(await calls.cancelSignIn(key))
-    if (outcome.kind !== "answer") setSigning((now) => (now.kind === "idle" ? { kind: "refused", why: outcome.why } : now))
-  }
-  const watched = live(signing)
-  useEffect(() => {
-    if (watched === null) return
-    return every(SIGN_IN_POLL_MS, () => {
-      void calls.signInStatus(watched).then((called) => heard(watched, called))
-    })
-  }, [watched, every])
-  return { signing, begin, finish, cancel }
-}
-
-function PageLink({ url }: { readonly url: string }) {
-  return (
-    <div>
-      <OutsideLink href={url} className={cx(pressClass("quiet"), "no-underline")}>
-        <Icon name="external" size={14} />
-        Open the sign-in page
-      </OutsideLink>
-    </div>
-  )
-}
-
-function CodeEntry({ onFinish, onCancel }: { readonly onFinish: (code: string) => void; readonly onCancel: () => void }) {
-  const [code, setCode] = useState("")
-  const finish = (): void => {
-    const given = code.trim()
-    if (given !== "") onFinish(given)
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <input
-        type="password"
-        aria-label={CODE_LABEL}
-        autoComplete="off"
-        autoFocus
-        placeholder={CODE_LABEL}
-        value={code}
-        className={cx(FIELD, "w-[250px] max-w-full font-mono text-fact placeholder:font-sans placeholder:text-ui placeholder:text-faint")}
-        onChange={(event) => setCode(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing) finish()
-          if (event.key === "Escape") onCancel()
-        }}
-      />
-      <Press kind="primary" icon="check" onClick={finish}>
-        Finish signing in
-      </Press>
-      <CancelPress onCancel={onCancel} />
-    </div>
-  )
-}
-
-function CancelPress({ onCancel }: { readonly onCancel: () => void }) {
-  return (
-    <Press kind="ghost" icon="x" onClick={onCancel}>
-      Cancel
-    </Press>
-  )
-}
-
-function StartOver({ onStartOver }: { readonly onStartOver: () => void }) {
-  return (
-    <Press kind="quiet" icon="retry" onClick={onStartOver}>
-      Start over
-    </Press>
-  )
-}
-
-function FinishThere({ shown, name, said, onCancel }: { readonly shown: string; readonly name: string; readonly said: readonly string[]; readonly onCancel: () => void }) {
-  const where = `${shown} offers its sign-in page only on ${name} itself, so this sign-in must be finished on ${name}.`
-  return (
-    <>
-      <p className="m-0 text-meta text-muted">{said.length === 0 ? where : `${where} It printed:`}</p>
-      {said.map((line, at) => (
-        <p key={at} className="m-0 font-mono text-meta text-ink [overflow-wrap:anywhere]">
-          {line}
-        </p>
-      ))}
-      <div>
-        <CancelPress onCancel={onCancel} />
-      </div>
-    </>
-  )
-}
-
-function Waiting({ shown, started, where, onFinish, onCancel }: { readonly shown: string; readonly started: SignInStarted; readonly where: AccountsWhere; readonly onFinish: (code: string) => void; readonly onCancel: () => void }) {
-  if (started.page.kind === "onItsMachine" && where.kind === "away") return <FinishThere shown={shown} name={where.name} said={started.page.said} onCancel={onCancel} />
-  return (
-    <>
-      <PageLink url={started.page.url} />
-      {started.code.kind === "asked" ? (
-        <CodeEntry onFinish={onFinish} onCancel={onCancel} />
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="m-0 text-meta text-muted">
-            Enter the code <span className="font-mono text-ink">{started.code.code}</span> on that page; this row reads signed in once you have.
-          </p>
-          <CancelPress onCancel={onCancel} />
-        </div>
-      )}
-    </>
-  )
-}
-
-function SignInPanel({ shown, signing, where, onFinish, onStartOver, onCancel }: { readonly shown: string; readonly signing: Signing; readonly where: AccountsWhere; readonly onFinish: (started: SignInStarted, code: string) => void; readonly onStartOver: () => void; readonly onCancel: () => void }) {
-  if (signing.kind === "idle") return null
-  if (signing.kind === "refused") return <Note notice={{ words: signing.why, tone: "error" }} />
-  if (signing.kind === "starting")
-    return (
-      <p role="status" className="m-0 py-1 text-meta text-muted">
-        Starting the sign-in…
-      </p>
-    )
-  const { started } = signing
-  const { status } = signing.standing
-  return (
-    <div data-account-sign-in="" className="flex flex-col gap-2 py-1">
-      {status.kind === "waiting" ? <Waiting shown={shown} started={started} where={where} onFinish={(code) => onFinish(started, code)} onCancel={onCancel} /> : null}
-      {status.kind === "checking" ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <p role="status" className="m-0 text-meta text-muted">
-            Checking the code…
-          </p>
-          {status.startOver ? <StartOver onStartOver={onStartOver} /> : null}
-          <CancelPress onCancel={onCancel} />
-        </div>
-      ) : null}
-      {status.kind === "failed" ? (
-        <>
-          <Note notice={{ words: status.why, tone: "error" }} />
-          <div className="flex flex-wrap items-center gap-2">
-            <StartOver onStartOver={onStartOver} />
-            <CancelPress onCancel={onCancel} />
-          </div>
-        </>
-      ) : null}
-    </div>
-  )
-}
-
-function SignInPress({ onPress }: { readonly onPress: () => void }) {
-  return (
-    <Press kind="ghost" icon="sign-in" onClick={onPress}>
-      Sign in
-    </Press>
-  )
-}
 
 type Act = (call: () => Promise<Answer | Refused | Waits>) => Promise<string | null>
 
@@ -384,7 +194,8 @@ function UpdateFirst({ where }: { readonly where: AccountsWhere }) {
 }
 
 function SignableAccount({ row, program, signs, underWay, spent, calls, act, reread }: { readonly row: Signable; readonly program: ProgramName; readonly signs: Signs; readonly underWay: SignInUnderWay | null; readonly spent: ReactNode; readonly calls: AccountCalls; readonly act: Act; readonly reread: () => Promise<void> }) {
-  const { signing, begin, finish, cancel } = useSignIn(calls, program, signInAccountOf(row), underWay, reread)
+  const account = signInAccountOf(row)
+  const { signing, begin, finish, cancel } = useSignIn({ begin: () => calls.signIn(program, account), finish: calls.finishSignIn, status: calls.signInStatus, cancel: calls.cancelSignIn }, underWay, reread)
   const mayBeOut = offersSignIn(row)
   const resting = signing.kind === "idle" || signing.kind === "refused"
   const press = signs.signsIn === "here" && mayBeOut && resting ? <SignInPress onPress={() => void begin()} /> : null
