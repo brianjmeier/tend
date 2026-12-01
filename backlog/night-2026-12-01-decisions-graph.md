@@ -182,6 +182,21 @@ flowchart TD
     Q35{"08:55: Clear on a Tendy's own question is one press, 4 px from Send answer. Guard it?"}
     Q35 ==> A35["It confirms first; Safety asks and reminders keep one press; each Clear states its whole message"]
     Q35 --> B35["One press everywhere, with a Take back afterwards"]
+
+    Q36{"09:12: the design look: questions 1,100 px down, 37 % of the board empty, the talk covers the note, a phone at 46 %. One fix or four?"}
+    Q36 ==> A36["One rule: a board's parts take their width from the room the board has, the canvas less an open conversation; Needs you stays on the first screen"]
+    Q36 --> B36["Four separate patches of sizes"]
+    Q36 --> C36["Leave the bubble floating over the board and fix only the phone and the empty right"]
+
+    Q37{"09:05: the freeze does not reproduce. What gets us the exact throw?"}
+    Q37 ==> A37["Your word at 09:17: the garden's asks are not sensitive, read them raw from the devbox. Done, read-only, kept outside the repository"]
+    Q37 --> B37["Only the guard: a failed part stays failed and says why, and the next install names the part"]
+    Q37 --> C37["Set the window's saved tabs aside and avoid that garden"]
+
+    Q38{"09:10: repositories by a required field on every start (about 115 callers again), or two calls?"}
+    Q38 ==> A38["Two calls: list what the machine holds, choose one for a garden; a Gardener chooses after the start. A garden inside already follows its parent by code"]
+    Q38 --> B38["A required repository on every start"]
+    Q38 --> C38["Words only: ask the parent's Tendy"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
@@ -347,6 +362,9 @@ flowchart TD
 | 20 | Short name, toolkit, telling inputs | Example: Safety stopped Foxglove from using "start" in Garden, with role "builder", brief starting "…", place "inside". Let it run? Five asks are told apart by their inputs. The option C is the right long-term shape, and a large one. | Wording in one file of the daemon's gate. |
 | 21 | The stop after five refusals stays | The stop exists so a Tendy cannot hammer variants; not counting asked refusals would let one Tendy raise asks without end. With the pick fix, your yes is cited and the five starts should not be refused at all. | One condition in the gate, on your word. |
 | 22 | Two rules | This is the one ask you answer with "Always allow", so what it says must be what runs. Plain words made that weaker than the raw JSON was; the rules put the guarantee back without the JSON. Patching case by case is the treadmill your rule warns about. | Raw JSON again is a one-line change. |
+| 38 | Repositories by two calls, no start field | A garden inside already follows its parent; what was missing was a way for a Tendy to choose. A field on every start would touch about 115 callers for the same result. | Say every start must name its repository. |
+| 37 | The garden's data read raw, on your word | The builder built the exact state by hand five ways and the window always answered; only the real data has the throw. | Nothing to choose; the data stays outside the repository. |
+| 36 | A board's parts take their width from the room the board has | All four measures have one cause: parts fixed at 720 px. An open conversation narrows the room, so the board gives the bubble space. | Say the bubble should keep floating over the board. |
 | 35 | Clearing a Tendy's own question asks first | One slip on the question that matters would drop it for good, and it sat 4 px from "Send answer". Safety asks are the clutter you wanted gone, so they keep one press. | Say one press everywhere. |
 | 34 | A garden inside takes its parent's repository | One missing choice at the top became five asks below. Choosing is yours because it decides where a Tendy may make worktrees and push. | You answered at 08:57: a Gardener may choose among the repositories the machine holds, and a garden inside may override the default. Built that way. |
 | 33 | The freeze is fixed at its cause, and your saved state waits for you | The window's saved tabs are the installed app's data; setting them aside is yours to allow. My 07:33 "opened fine" was wrong and I said so. | Say yes to setting the saved state aside, and the window opens on Home before the fix lands. |
