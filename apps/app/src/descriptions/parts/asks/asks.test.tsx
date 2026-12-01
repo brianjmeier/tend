@@ -8,6 +8,7 @@ import { fixture } from "../../../../../../packages/view/src/fake"
 import type { Act, Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_TEMPLATE } from "../../../../../../toolkits/board/index"
 import { drawnLiveAt, wrenHelpsMoss } from "../../../../test-support/descriptions/seen-live"
+import { boxHeightPx, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -117,4 +118,10 @@ test("with inside, a question asked further in is a line that steps into the gar
 test("with own, nothing asked further in is drawn, and a garden with no question of its own draws nothing", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', fixture(), MOSS)
   expect([view.container.querySelector("[data-need]"), view.container.querySelector("[data-asks]")]).toEqual([null, null])
+})
+
+test("on a touch screen each question waiting further in is a line at least 40 px tall", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Asks("inside")])', fixture(), MOSS)
+  const lines = [...view.container.querySelectorAll("[data-need]")]
+  expect(lines.map((line) => boxHeightPx(line, PHONE_LIGHT) >= 40)).toEqual([true, true])
 })
