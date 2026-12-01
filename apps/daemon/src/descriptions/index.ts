@@ -1,6 +1,6 @@
 import { decodeWith, described as describedCodec, NOT_DESCRIBED, type Answer, type Described, type GardenDescription, type GardenPress, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { describedAnswer, describedFrom, keptText, pressFoundIn, type Describer, type Merged } from "../../../../packages/tend/src/describe"
+import { describedBy, keptText, pressFoundIn, type DescribedBy, type Describer, type Describing } from "../../../../packages/tend/src/describe"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
@@ -16,7 +16,7 @@ export type DescriptionsOptions = {
 }
 
 export type Descriptions = {
-  write(tendy: TendyId, statements: string): Promise<Answer>
+  write(tendy: TendyId, describing: Describing): Promise<Answer>
   read(tendy: TendyId): Described
   press(press: GardenPress): Promise<Answer>
   shown(live: readonly TendyId[]): readonly GardenDescription[]
@@ -47,21 +47,22 @@ const shownOf = (doc: Doc, tendy: TendyId, describer: Describer, template: (tend
 }
 
 export const descriptions = ({ describer, writer, place, touched, tell, template }: DescriptionsOptions): Descriptions => ({
-  write: async (tendy, statements) => {
+  write: async (tendy, describing) => {
     const placed = placedOf(place(tendy), tendy, "described")
     if (placed.kind === "refused") return placed.answer
-    const outcome: { merged: Merged } = { merged: { kind: "refused", reasons: [] } }
+    const outcome: { written: DescribedBy | null } = { written: null }
     try {
       await writer.commit((doc) => {
-        outcome.merged = describer.merged(keptText(shownOf(doc, tendy, describer, template)), statements)
-        if (outcome.merged.kind === "refused") return new Map()
-        return new Map([[descriptionKey(tendy), describedFrom(outcome.merged) as unknown as Json]])
+        const written = describedBy(describer, keptText(shownOf(doc, tendy, describer, template)), describing)
+        outcome.written = written
+        return written.described === null ? new Map() : new Map([[descriptionKey(tendy), written.described as unknown as Json]])
       })
     } catch (error) {
       return refused("unreachable", `${placed.name}'s description could not be kept: ${thrownWords(error)}`)
     }
-    if (outcome.merged.kind === "described") touched()
-    return describedAnswer(outcome.merged)
+    if (outcome.written === null) return refused("unreachable", `${placed.name}'s description was not read`)
+    if (outcome.written.described !== null) touched()
+    return outcome.written.answer
   },
   read: (tendy) => shownOf(writer.doc(), tendy, describer, template),
   shown: (live) => {

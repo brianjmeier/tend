@@ -51,6 +51,7 @@ import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
 import { belowRefusal, handedBy, handerCaller, handRefusal, givenRoleRefusal, isOpen, notOnRoster, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
 import { repositoryOf } from "../../../../packages/tend/src/repository"
+import type { Describing } from "../../../../packages/tend/src/describe"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
 import type { Owing } from "../owing/index"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pageRefusal, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
@@ -105,7 +106,7 @@ export type RuntimeOptions = {
   readonly say: (to: TendyId, words: string, pressed: Pressed) => Promise<Answer>
   readonly page: (tendy: TendyId, region: RegionId, page: PageId, body: PageBody, made: Maker) => Promise<Answer>
   readonly propose: (tendy: TendyId, edit: BoardEdit) => Promise<Answer>
-  readonly describe: (tendy: TendyId, statements: string) => Promise<Answer>
+  readonly describe: (tendy: TendyId, describing: Describing) => Promise<Answer>
   readonly described: (tendy: TendyId) => Described
   readonly board: (tendy: TendyId) => BoardRead
   readonly code: () => Promise<CodeHere>
@@ -200,7 +201,8 @@ const keptOf = (part: Json | null): StartedOnce | null => {
   if (!isRecord(part) || typeof part.tendy !== "string" || typeof part.role !== "string" || typeof part.brief !== "string" || typeof part.place !== "string") return null
   const place = parsePlace(part.place)
   const parts = partsKept(part.parts)
-  return place === null || parts === null ? null : { tendy: part.tendy as TendyId, role: part.role, brief: part.brief, place, parts }
+  const name = typeof part.name === "string" ? part.name : null
+  return place === null || parts === null ? null : { tendy: part.tendy as TendyId, role: part.role, name, brief: part.brief, place, parts }
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
@@ -364,7 +366,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   const startKept = async (scope: readonly string[], by: Hand, parent: TendyId, role: RoleId, name: string | null, brief: string, place: Place, key: string, helping: ToolkitId | null, pressed: Pressed | null, handed: readonly Handed[]): Promise<Answer> => {
     const part = partKeyIn(["starts", ...scope, key])
     if (part === null) return refused("invalid", START_KEY_TOO_LONG)
-    const asked = onceOf(role, brief, place, handed)
+    const asked = onceOf(role, name, brief, place, handed)
     const first = keptOf(writer.doc().part(part))
     if (first !== null) return startedAgain(key, first, asked)
     return start(by, parent, role, name, brief, helping, handed, pressed, (tendy) => [part, { tendy, ...asked }])

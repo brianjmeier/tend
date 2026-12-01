@@ -42,6 +42,7 @@ import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, RecentCal
 import type { ListenerSource } from "./work"
 import type { Handing } from "./holding"
 import type { Named, Trouble } from "./owing"
+import type { Describing } from "./describe"
 
 export type Written = { readonly kind: "written" } | { readonly kind: "closed" }
 
@@ -125,6 +126,8 @@ export type Tend = {
   pageAsCaller(region: string, page: string, body: PageBody): Promise<Answer>
   propose(edit: BoardEdit): Promise<Answer>
   describe(statements: string): Promise<Answer>
+  note(name: string, title: string, markdown: string): Promise<Answer>
+  unnote(name: string): Promise<Answer>
   description(): Answer
   reply(thread: ThreadId, body: string): Promise<Answer>
   resolve(thread: ThreadId, resolved: boolean): Promise<Answer>
@@ -178,7 +181,7 @@ export type Host = {
   draw(tend: Tend, toolkit: ToolkitId | null, region: RegionId, view: View): Promise<Answer>
   page(tend: Tend, toolkit: ToolkitId | null, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
   propose(tend: Tend, edit: BoardEdit): Promise<Answer>
-  describe(tendy: TendyId, statements: string): Promise<Answer>
+  describe(tendy: TendyId, describing: Describing): Promise<Answer>
   described(tendy: TendyId): Described
   reply(tend: Tend, thread: ThreadId, body: string): Promise<Answer>
   resolve(tend: Tend, thread: ThreadId, resolved: boolean): Promise<Answer>
@@ -316,6 +319,7 @@ export const openTend = (opening: Opening): Opened => {
       const parsed = kind.parse(text)
       return parsed.kind === "id" ? verb(parsed.id) : Promise.resolve(refused("invalid", idRefusalWords(parsed.refusal)))
     })
+  const describing = (change: Describing): Promise<Answer> => (ownGarden === null ? Promise.resolve(refused("denied", DESCRIBED_BY_ITS_TENDY)) : act(() => host.describe(ownGarden, change)))
   const inItsOwnName = (verb: () => Promise<Answer>): Promise<Answer> => {
     const why = inItsOwnNameRefusal(caller, madeBy)
     return why === null ? verb() : Promise.resolve(refused("denied", why))
@@ -406,7 +410,9 @@ export const openTend = (opening: Opening): Opened => {
       const read = decodeWith(editCodec, edit)
       return read.kind === "decoded" ? act(() => host.propose(tend, read.value)) : Promise.resolve(refused("invalid", `a board does not take this edit: ${read.why}`))
     },
-    describe: (statements) => (ownGarden === null ? Promise.resolve(refused("denied", DESCRIBED_BY_ITS_TENDY)) : act(() => host.describe(ownGarden, statements))),
+    describe: (statements) => describing({ kind: "statements", statements }),
+    note: (name, title, markdown) => describing({ kind: "note", name, title, markdown }),
+    unnote: (name) => describing({ kind: "unnote", name }),
     description: () => (ownGarden === null ? refused("denied", DESCRIBED_BY_ITS_TENDY) : descriptionAnswer(host.described(ownGarden))),
     reply: (thread, body) => act(() => host.reply(tend, thread, body)),
     resolve: (thread, resolved) => act(() => host.resolve(tend, thread, resolved)),

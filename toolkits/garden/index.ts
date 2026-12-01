@@ -96,7 +96,7 @@ export default defineToolkit({
       },
     },
     startOnce: {
-      says: "Starts a Tendy as garden.start does, inside or beside, at most once for the key you give: asked again with the same key, role, brief and place it answers the Tendy it started and starts none. For a start that may be asked twice, as from a listener that looks again. A key is yours alone, and another role, brief or place takes another key.",
+      says: "Starts a Tendy as garden.start does, inside or beside, at most once for the key you give: asked again with the same key, role, name, brief and place it answers the Tendy it started and starts none. For a start that may be asked twice, as from a listener that looks again. A key is yours alone, and another role, name, brief or place takes another key.",
       input: { key: "string", name: "string", role: "string", brief: "string", place: "string" },
       onlyReads: false,
       call: async (tend, input) => {

@@ -1413,7 +1413,7 @@ export const places = (make: MakeBench): void => {
       const brief = await lead.startOnce("week", "planner", "Plan the month.", "beside", null)
       expect([whyOf(other)[0], whyOf(brief)[0]]).toEqual(["invalid", "invalid"])
       expect(whyOf(other)[1]).toBe(whyOf(brief)[1])
-      expect(whyOf(other)[1]).toEndWith("another role, brief or place takes another key")
+      expect(whyOf(other)[1]).toEndWith("another role, name, brief or place takes another key")
       expect(parentIn(lead, startedOf(await lead.startOnce("day", "planner", "Plan the day.", "inside", null)))).toBe(tendyOf(lead))
     })
 
@@ -2372,7 +2372,7 @@ export const handing = (make: MakeBench): void => {
       ]
       const worker = started(first)
       expect([reordered, refusals.map(kindOf), workersUnder(lead, tendyOf(lead)), await lead.call("shelf.held", { tendy: worker })]).toEqual([first, ["invalid", "invalid", "invalid", "invalid"], [worker], done("held", ["ink", "pen"])])
-      expect(refusals.map(ownWords).every((words) => words.startsWith(`desk-1 already started ${worker}`) && words.endsWith("another role, brief, place or parts takes another key"))).toBe(true)
+      expect(refusals.map(ownWords).every((words) => words.startsWith(`desk-1 already started ${worker}`) && words.endsWith("another role, name, brief, place or parts takes another key"))).toBe(true)
     })
 
     test("a key that started a Tendy holding nothing refuses a handed start under it", async () => {
@@ -2380,7 +2380,7 @@ export const handing = (make: MakeBench): void => {
       const lead = await b.wear("lead")
       const first = await lead.call("shelf.plain", { key: "desk-1" })
       const handedAfter = await lead.call("shelf.start", keyedStart("desk-1", "pen"))
-      expect([kindOf(handedAfter), ownWords(handedAfter).endsWith("another role, brief, place or parts takes another key"), workersUnder(lead, tendyOf(lead))]).toEqual(["invalid", true, [started(first)]])
+      expect([kindOf(handedAfter), ownWords(handedAfter).endsWith("another role, name, brief, place or parts takes another key"), workersUnder(lead, tendyOf(lead))]).toEqual(["invalid", true, [started(first)]])
     })
 
     test("the key is the caller's: another Tendy using the same key starts its own, and two toolkits acting as one Tendy share it, so the other toolkit's parts are other parts", async () => {

@@ -1,5 +1,76 @@
-import type { Answer, Described, PressDone, SetValue } from "../../protocol/src/index"
+import { tidiedStanding, type Answer, type Described, type PressDone, type SetValue } from "../../protocol/src/index"
 import { doneAll, refused } from "./answers"
+
+export type Describing =
+  | { readonly kind: "statements"; readonly statements: string }
+  | { readonly kind: "note"; readonly name: string; readonly title: string; readonly markdown: string }
+  | { readonly kind: "unnote"; readonly name: string }
+
+export type Statements = { readonly kind: "statements"; readonly statements: string } | { readonly kind: "refused"; readonly answer: Answer }
+
+const NOTE_NAME = /^[a-z][a-z0-9]*(-[a-z][a-z0-9]*)*$/
+
+const statementOf = (name: string): string => name.replace(/-([a-z])/g, (_, next: string) => next.toUpperCase())
+
+const noteNameOf = (statement: string): string => statement.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
+
+const STATEMENT = /^([A-Za-z_][A-Za-z0-9_]*) = ([A-Za-z]+)\(/
+
+const NOTE_BEFORE = ["Tendies", "Plots", "Page"]
+
+type Head = { readonly name: string; readonly part: string }
+
+const headOf = (line: string): Head | null => {
+  const found = STATEMENT.exec(line)
+  return found === null ? null : { name: found[1]!, part: found[2]! }
+}
+
+const headsIn = (lines: readonly string[]): readonly Head[] => lines.flatMap((line) => headOf(line) ?? [])
+
+const listedIn = (line: string, name: string): boolean => new RegExp(`[[,]\\s*${name}\\s*[,\\]]`).test(line)
+
+const holderWith = (lines: readonly string[], name: string): string | null => {
+  const anchor = headsIn(lines).find((head) => NOTE_BEFORE.includes(head.part))
+  if (anchor === undefined) {
+    const root = lines.find((line) => line.startsWith("root = ") && line.endsWith("])"))
+    return root === undefined || listedIn(root, name) ? (root ?? null) : `${root.slice(0, -2)}, ${name}])`
+  }
+  const holder = lines.find((line) => listedIn(line, anchor.name))
+  if (holder === undefined) return null
+  return listedIn(holder, name) ? holder : holder.replace(new RegExp(`([[,]\\s*)${anchor.name}(\\s*[,\\]])`), `$1${name}, ${anchor.name}$2`)
+}
+
+const withoutListed = (line: string, name: string): string => {
+  const after = line.replace(new RegExp(`,\\s*${name}(?=\\s*[,\\]])`), "")
+  return after === line ? line.replace(new RegExp(`(?<=\\[)\\s*${name}\\s*(,\\s*)?`), "") : after
+}
+
+const refusedWith = (why: string): Statements => ({ kind: "refused", answer: refused("invalid", why) })
+
+const noteStatements = (lines: readonly string[], name: string, title: string, markdown: string): Statements => {
+  if (!NOTE_NAME.test(name)) return refusedWith(`the name ${JSON.stringify(name)} is not a note's name: name a note with small letters and digits, its words joined by - and each begun with a letter, as plan or project-order`)
+  const statement = statementOf(name)
+  const taken = headsIn(lines).find((head) => head.name === statement)
+  if (taken !== undefined && taken.part !== "Card") return refusedWith(`the name ${JSON.stringify(name)} already names a part of your board that is not a note: name the note with another word`)
+  const holder = holderWith(lines, statement)
+  if (holder === null) return refusedWith("your board has no place a note can stand: write it into your garden's description with board.describe")
+  return { kind: "statements", statements: [`${statement} = Card([Title(${JSON.stringify(tidiedStanding(title))}), Markdown(${JSON.stringify(markdown)})])`, holder].join("\n") }
+}
+
+const unnoteStatements = (lines: readonly string[], name: string): Statements => {
+  const notes = headsIn(lines).flatMap((head) => (head.part === "Card" ? [noteNameOf(head.name)] : []))
+  if (notes.length === 0) return refusedWith(`your board holds no note, so ${JSON.stringify(name)} is not taken off`)
+  if (!notes.includes(name)) return refusedWith(`${JSON.stringify(name)} is not a note of your board: its notes are ${notes.join(", ")}`)
+  const statement = statementOf(name)
+  const holders = lines.filter((line) => headOf(line)?.name !== statement && listedIn(line, statement))
+  return { kind: "statements", statements: [`${statement} = null`, ...holders.map((line) => withoutListed(line, statement))].join("\n") }
+}
+
+const statementsFor = (kept: string, describing: Describing): Statements => {
+  if (describing.kind === "statements") return { kind: "statements", statements: describing.statements }
+  const lines = kept.split("\n")
+  return describing.kind === "note" ? noteStatements(lines, describing.name, describing.title, describing.markdown) : unnoteStatements(lines, describing.name)
+}
 
 export type Merged =
   | { readonly kind: "described"; readonly text: string; readonly kit: number; readonly statements: readonly string[]; readonly dropped: readonly string[] }
@@ -30,6 +101,15 @@ export const describedAnswer = (merged: Merged): Answer =>
   merged.kind === "described"
     ? doneAll({ statements: [...merged.statements], dropped: [...merged.dropped] })
     : refused("invalid", `The description was refused, so nothing was kept and your garden still shows what it did: ${merged.reasons.join("; ")}.`)
+
+export type DescribedBy = { readonly answer: Answer; readonly described: Described | null }
+
+export const describedBy = (describer: Describer, kept: string, describing: Describing): DescribedBy => {
+  const statements = statementsFor(kept, describing)
+  if (statements.kind === "refused") return { answer: statements.answer, described: null }
+  const merged = describer.merged(kept, statements.statements)
+  return { answer: describedAnswer(merged), described: merged.kind === "described" ? describedFrom(merged) : null }
+}
 
 const quoted = (words: string): string => JSON.stringify(words)
 

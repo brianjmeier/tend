@@ -80,9 +80,11 @@ export const tendyLine = struct<TendyLine>({
 
 export const NAME_AT_MOST = 64
 
-export const tidiedName = (name: string): string => name.trim().replace(/\s+/g, " ")
+export const tidiedName = (name: string): string => name.replace(/(?!\s)[\p{Cc}\p{Cf}]/gu, "").trim().replace(/\s+/g, " ")
 
 const KIND_WORD = "Tendy"
+
+const TENDS_WORDS = ["tend", "safety", "home"]
 
 export type NameHolder = { readonly name: string; readonly ended: boolean }
 
@@ -91,6 +93,7 @@ export const nameRefusal = (name: string, goesBy: string, holder: NameHolder | n
   const length = [...name].length
   if (length > NAME_AT_MOST) return `A name is at most ${NAME_AT_MOST} characters, and this one has ${length}: type a shorter one.`
   if (name.toLowerCase() === KIND_WORD.toLowerCase()) return `${name} is the word for what every Tendy is, not a name: type the name ${goesBy} should go by.`
+  if (TENDS_WORDS.includes(name.toLowerCase())) return `${name} is a word Tend keeps for its own, not a name: type the name ${goesBy} should go by.`
   if (holder === null) return null
   return `${name} is taken by ${holder.name}${holder.ended ? ", which has ended" : ""}: type a name no other Tendy here goes by.`
 }
@@ -103,7 +106,7 @@ export const NO_STANDING: Standing = { kind: "none" }
 
 export const STANDING_AT_MOST = 80
 
-export const tidiedStanding = (line: string): string => tidiedName(line.replace(/(?!\s)[\p{Cc}\p{Cf}]/gu, ""))
+export const tidiedStanding = tidiedName
 
 export const standingRefusal = (line: string): string | null => {
   if (line === "") return "A standing cannot be empty: say in one short line where your work stands."

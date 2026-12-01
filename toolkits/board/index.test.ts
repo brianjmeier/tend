@@ -87,7 +87,7 @@ describe("board.page", () => {
     const g = planted()
     const drawer = g.wear("drawer")
     expect(kindOf(await drawer.call("board.page", { region: "canvas", page: "plan", markdown: "a", shapes: [] }))).toBe("invalid")
-    expect(Object.keys(board.tools).sort()).toEqual(["add", "component", "describe", "description", "draw", "move", "note", "page", "remove", "reopen", "reply", "resolve", "scripted", "show", "threads"])
+    expect(Object.keys(board.tools).sort()).toEqual(["add", "component", "describe", "description", "draw", "move", "note", "page", "remove", "reopen", "reply", "resolve", "scripted", "show", "threads", "unnote"])
   })
 })
 

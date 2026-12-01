@@ -131,7 +131,7 @@ import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, star
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { describedAnswer, describedFrom, keptText, pressFoundIn, type Describer } from "../describe"
+import { describedBy, keptText, pressFoundIn, type Describer } from "../describe"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type StartedOnce } from "../once"
@@ -577,7 +577,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const missing = handing === null ? [] : handing.parts.flatMap((part) => partRefusal(code, handing.toolkit, part) ?? [])
     if (missing[0] !== undefined) return missing[0]
     const key = once === null ? null : `${scopeOf(tend.caller)}\u0000${once}`
-    const asked = onceOf(role, brief, place, handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
+    const asked = onceOf(role, name, brief, place, handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
     const first = key === null ? undefined : keyed.get(key)
     if (first !== undefined && once !== null) return startedAgain(once, first, asked)
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, `no role is called ${role}: you can start ${oneOf(startable())}`)
@@ -943,11 +943,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       pagesShown.set(`${drawer.board}\u0000${region}`, page)
       return pagedAnswer(page, region)
     },
-    describe: async (tendy, statements) => {
-      const kept = gardenShows(tendy)
-      const written = describer.merged(keptText(kept), statements)
-      if (written.kind === "described") descriptions.set(tendy, describedFrom(written))
-      return describedAnswer(written)
+    describe: async (tendy, describing) => {
+      const written = describedBy(describer, keptText(gardenShows(tendy)), describing)
+      if (written.described !== null) descriptions.set(tendy, written.described)
+      return written.answer
     },
     described: (tendy) => gardenShows(tendy),
     propose: async (tend, edit) => {
