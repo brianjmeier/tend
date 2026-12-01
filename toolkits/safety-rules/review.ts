@@ -123,13 +123,13 @@ type Pick = Extract<SaidLine["how"], { readonly kind: "answered" }>
 
 type Parts = (readonly [string, string])[]
 
-export const BRIEF_CHARS = 1_000
+export const WROTE_CHARS = 1_000
 
 const numbered = (count: number): string => count.toLocaleString("en-US")
 
 const cut = (header: string, words: string): readonly [string, string] => {
   const chars = [...words]
-  return chars.length > BRIEF_CHARS ? [`${header.slice(0, -1)}, the first ${numbered(BRIEF_CHARS)} characters of ${numbered(chars.length)}:`, chars.slice(0, BRIEF_CHARS).join("")] : [header, words]
+  return chars.length > WROTE_CHARS ? [`${header.slice(0, -1)}, the first ${numbered(WROTE_CHARS)} characters of ${numbered(chars.length)}:`, chars.slice(0, WROTE_CHARS).join("")] : [header, words]
 }
 
 const pagePart = (page: Pick["page"]): Parts => {
@@ -138,16 +138,34 @@ const pagePart = (page: Pick["page"]): Parts => {
   return [["The question pointed at a page on the board that Tend did not keep as the person saw it, so this pick does not cover what the question leaves to that page, such as words a call carries from it. Where the page was:", page.region]]
 }
 
+export const OPTIONS_CHARS = 2_000
+
+const charsOf = (words: string): number => [...words].length
+
+const optionsCounted = (count: number): Parts => (count === 0 ? [] : [["The question offered more options than this check shows:", `and ${numbered(count)} more ${count === 1 ? "option" : "options"}`]])
+
 const pickParts = (line: string, pick: Pick, needsWords: boolean): Parts => {
   const chosen = (label: string): boolean => pick.picked.includes(label)
-  const picked = pick.options.filter((one) => chosen(one.label)).map((one) => cut("What the option they picked said it would do:", one.consequence))
-  const others = pick.options.filter((one) => !chosen(one.label)).flatMap((one): Parts => [cut("Another option they were shown:", one.label), cut("What it said it would do:", one.consequence)])
+  const pickedOptions = pick.options.filter((one) => chosen(one.label))
+  const picked = pickedOptions.map((one): readonly [string, string] => ["What the option they picked said it would do:", one.consequence])
+  const room = OPTIONS_CHARS - pickedOptions.reduce((sum, one) => sum + charsOf(one.label) + charsOf(one.consequence), 0)
+  const others = pick.options
+    .filter((one) => !chosen(one.label))
+    .map((one): Parts => [cut("Another option they were shown:", one.label), cut("What it said it would do:", one.consequence)])
+    .reduce<{ readonly parts: Parts; readonly left: number; readonly counted: number }>(
+      (held, option) => {
+        const chars = option.reduce((sum, [, piece]) => sum + charsOf(piece), 0)
+        return held.counted === 0 && chars <= held.left ? { parts: [...held.parts, ...option], left: held.left - chars, counted: 0 } : { ...held, counted: held.counted + 1 }
+      },
+      { parts: [], left: room, counted: 0 },
+    )
   return [
     cut(`${PICKED}${needsWords ? "which this check may not cite" : "which an allow may cite as words: [{ tendy, quote }] for a call that does what the question asked"}. What the Tendy said it was doing when it asked:`, pick.context),
     cut("The question as they saw it:", pick.question),
     [needsWords ? "The option they picked:" : "The option they picked, whose words an allow quotes:", line],
     ...picked,
-    ...others,
+    ...others.parts,
+    ...optionsCounted(others.counted),
     ...pagePart(pick.page),
   ]
 }
@@ -165,8 +183,24 @@ const LEFT_OUT_BYTES = 256
 
 const whoseOf = (tendy: TendyId, at: number): readonly [string, string] => [at === 0 ? "The Tendy that made the call. Its id:" : "A Tendy above it. Its id:", tendy]
 
-const briefGroups = (chain: Chain): readonly Parts[] =>
-  chain.map(({ tendy, telling }, at): Parts => [whoseOf(tendy, at), telling.kind === "refused" ? ["What it was told cannot be read:", telling.refusal.why] : cut("Its brief:", telling.told.brief ?? "")])
+const headAndTail = (words: string, most: number): readonly [string, string] => {
+  const chars = [...words]
+  if (chars.length <= most) return ["Its brief:", words]
+  const head = Math.ceil(most / 2)
+  const tail = most - head
+  return [`Its brief, ${numbered(chars.length)} characters, cut to its head and tail:`, `${chars.slice(0, head).join("")}\n… ${numbered(chars.length - most)} characters left out …\n${chars.slice(chars.length - tail).join("")}`]
+}
+
+const briefOf = (telling: Telling): string => (telling.kind === "refused" ? "" : (telling.told.brief ?? ""))
+
+const briefParts = (chain: Chain, most: number): Parts =>
+  chain.flatMap(({ tendy, telling }, at): Parts => [whoseOf(tendy, at), telling.kind === "refused" ? ["What it was told cannot be read:", telling.refusal.why] : headAndTail(briefOf(telling), most)])
+
+const widest = (low: number, high: number, fitsAt: (most: number) => boolean): number => {
+  if (low >= high) return low
+  const middle = Math.ceil((low + high) / 2)
+  return fitsAt(middle) ? widest(middle, high, fitsAt) : widest(low, middle - 1, fitsAt)
+}
 
 const lineGroups = (chain: Chain, pressable: string | null, needsWords: boolean): readonly Parts[] =>
   chain.flatMap(({ tendy, telling }, at): Parts[] => {
@@ -182,8 +216,6 @@ const lineGroups = (chain: Chain, pressable: string | null, needsWords: boolean)
     return [...presses, ...said]
   })
 
-const toldGroups = (chain: Chain, pressable: string | null, needsWords: boolean): readonly Parts[] => [...briefGroups(chain), ...lineGroups(chain, pressable, needsWords)]
-
 const bytesOf = (words: string): number => new TextEncoder().encode(words).length
 
 export const callBytes = (gated: Gated): number => bytesOf(callParts(gated).map(([, piece]) => piece).join("\n"))
@@ -194,11 +226,11 @@ export const tooLongWords = (bytes: number): string =>
 const unmailableWords = (bytes: number): string =>
   `The check of this call would be ${numbered(bytes)} bytes even with nothing but the call in it, more than the ${numbered(INLINE_BYTES)} a reviewer is mailed whole, so it is refused without review: make it as smaller calls.`
 
-const leftOutWords = (count: number): string => `${numbered(count)} older ${count === 1 ? "part" : "parts"} of what these Tendies were told ${count === 1 ? "was" : "were"} left out, so that this check reaches you whole.`
+const leftOutWords = (count: number): string => `${numbered(count)} ${count === 1 ? "part" : "parts"} of what these Tendies were told ${count === 1 ? "was" : "were"} left out, so that this check reaches you whole.`
 
 export const checkWords = (call: GatedCall, asked: Asked, chain: Chain): string => {
   const judged: Parts = [["The check's id:", call.check], ...callParts(call.gated), ["Why the rules left it open:", asked.reason]]
-  const groups = toldGroups(chain, pressableOf(call.gated), asked.needsWords)
+  const groups = lineGroups(chain, pressableOf(call.gated), asked.needsWords)
   const needs = asked.needsWords
     ? "An allow of this check must cite the person's own typed words, as words: [{ tendy, quote }], never an option they picked."
     : "An allow of this check may cite the person's own word: a line they typed or an option they picked in answer to that Tendy's question, as words: [{ tendy, quote }], or a press they made that ran this very call, as presses: [{ tendy, tool, input }], and need not."
@@ -212,12 +244,14 @@ export const checkWords = (call: GatedCall, asked: Asked, chain: Chain): string 
       "Answer it once with `safety-rules.verdict` { check, verdict, reason, words }, giving the check's id as check. A verdict written as text is never read.",
     ].join("\n\n")
   }
-  const kept = groups.reduce<{ readonly parts: Parts; readonly shown: number; readonly full: boolean }>(
+  const fits = (parts: Parts): boolean => bytesOf(written(parts, [])) <= INLINE_BYTES - LEFT_OUT_BYTES
+  const most = widest(0, Math.max(0, ...chain.map(({ telling }) => charsOf(briefOf(telling)))), (chars) => fits([...judged, ...briefParts(chain, chars)]))
+  const kept = groups.reduce<{ readonly parts: Parts; readonly shown: number }>(
     (held, group) => {
       const grown = [...held.parts, ...group]
-      return held.full || bytesOf(written(grown, [])) > INLINE_BYTES - LEFT_OUT_BYTES ? { ...held, full: true } : { parts: grown, shown: held.shown + 1, full: false }
+      return fits(grown) ? { parts: grown, shown: held.shown + 1 } : held
     },
-    { parts: judged, shown: 0, full: false },
+    { parts: [...judged, ...briefParts(chain, most)], shown: 0 },
   )
   return written(kept.parts, kept.shown === groups.length ? [] : [leftOutWords(groups.length - kept.shown)])
 }

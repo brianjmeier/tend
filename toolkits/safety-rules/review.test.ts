@@ -337,7 +337,7 @@ describe("the reviewer's verdict", () => {
     expect(await polled(g, answer, 4)).toEqual(done("shelved", "cup"))
   })
 
-  test("a check of a Tendy four levels under Home, each with a 6 KiB brief, is mailed whole: the call's input entire, briefs cut to a stated bound, the person's lines newest first", async () => {
+  test("a check of a Tendy four levels under Home, each with a 6 KiB brief, is mailed whole: the call's input entire, the briefs sharing the room left before any line, the lines left out counted", async () => {
     const input = "shelve the blue cup ".repeat(100)
     const call = { check: "check-deep", caller: { kind: "tendy", who: { kind: "tendy", tendy: "t-4" }, role: "planner", garden: "t-4" }, gated: { kind: "tool", call: "shelf.put", input: { item: input }, onlyReads: false }, at: AT, madeBy: { kind: "caller" } } as unknown as GatedCall
     const told = (level: number) => ({ kind: "told" as const, told: { brief: `${level}`.repeat(6 * 1024), said: [{ line: `older line ${level}`, answered: null, at: AT, how: { kind: "typed" as const } }, { line: `newer line ${level}`, answered: null, at: AT, how: { kind: "typed" as const } }], pressed: [] } })
@@ -346,7 +346,7 @@ describe("the reviewer's verdict", () => {
     expect(new TextEncoder().encode(words).length).toBeLessThanOrEqual(INLINE_BYTES)
     expect(words).toContain(JSON.stringify({ item: input }, null, 2))
     expect(words.split("Its brief, 6,144 characters, cut to its head and tail:").length).toBe(5)
-    expect(words.indexOf("newer line 4")).toBeLessThan(words.indexOf("older line 4"))
+    expect(words).toContain("8 parts of what these Tendies were told were left out")
   })
 
   test("a check holding a Tendy's 6 KiB brief reaches the reviewer in the mail itself, with the call's whole input", async () => {
@@ -386,7 +386,7 @@ describe("the reviewer's verdict", () => {
     const pick = manyOptions((n) => String.fromCharCode(65 + n).repeat(1_500))
     const chain = [toldOf("t-near", "near", [typed("Do not push today."), pick]), toldOf("t-home", "home", [typed("Nobody pushes today.")])]
     const words = checkWords(checkOf("check-many"), { reason: LEFT_OPEN, helper: "aide", needsWords: false }, chain as never)
-    expect([words.includes("Do not push today."), words.includes("Nobody pushes today."), words.includes("H".repeat(1_500)), words.includes("A".repeat(100)), words.includes("and 19 more options"), bytesOfWords(words) <= INLINE_BYTES]).toEqual([true, true, true, false, true, true])
+    expect([words.includes("Do not push today."), words.includes("Nobody pushes today."), words.includes("H".repeat(1_500)), words.includes("A".repeat(100)), words.includes("and 19 more options"), words.indexOf("H".repeat(1_500)) < words.indexOf("Do not push today."), bytesOfWords(words) <= INLINE_BYTES]).toEqual([true, true, true, false, true, true, true])
   })
 
   test("a group that does not fit is left out and the later ones are still tried", () => {
