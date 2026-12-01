@@ -8,9 +8,9 @@ import { KIT_VERSION } from "./version"
 
 const tendiesIn = (text: string): readonly string[] => [...new Set(placedDeepIn(KIT_LANGUAGE.parse(text).root).flatMap((placed) => (placed.part === "Graph" ? tendiesOf(placed.props.nodes) : [])))]
 
-const NOTE_PARTS: readonly string[] = ["Table", "Graph"]
+const NOTE_PARTS: readonly string[] = ["Table", "Graph", "Explain"]
 
-const NOTE_PARTS_WORDS = 'parts holds Table(...) and Graph(...) calls only, on one line and separated by commas, as Graph("Who reads the list", [["rule", "Read rule", "", "", ""]], []), or "" for none: write anything else in the markdown'
+const NOTE_PARTS_WORDS = 'parts holds Table(...), Graph(...) and Explain(...) calls only, on one line and separated by commas, as Graph("Who reads the list", [["rule", "Read rule", "", "", ""]], []), or "" for none: write anything else in the markdown'
 
 const noteParts = (parts: string): readonly string[] => {
   if (parts.trim() === "") return []
