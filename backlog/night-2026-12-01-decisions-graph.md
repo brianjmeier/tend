@@ -232,6 +232,12 @@ flowchart TD
     Q46 ==> A46["It sends the comments written on that ask with the answer; a draft whose card left for another reason stays in the list as unsent"]
     Q46 --> B46["Only keep the draft as unsent in the list"]
     Q46 --> C46["Hold the answer until the comment is sent or dropped"]
+
+    Q47{"10:27: Safety refuses a Builder's plain reads. Reinvent, or bring back the old Tend's config?"}
+    Q47 ==> A47["Your words: bring the old one back. Its rule list whole as your configuration, the reader's fix, the old reviewer text as a setting"]
+    Q47 ==> B47["My lean inside it: pushes and gh calls that write go to the reviewer, since the old guards in front of them are gone"]
+    Q47 --> C47["Port the whole old Safety station, leases and all"]
+    Q47 --> D47["Only press Always allow on each refusal"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
@@ -397,7 +403,8 @@ flowchart TD
 | 20 | Short name, toolkit, telling inputs | Example: Safety stopped Foxglove from using "start" in Garden, with role "builder", brief starting "…", place "inside". Let it run? Five asks are told apart by their inputs. The option C is the right long-term shape, and a large one. | Wording in one file of the daemon's gate. |
 | 21 | The stop after five refusals stays | The stop exists so a Tendy cannot hammer variants; not counting asked refusals would let one Tendy raise asks without end. With the pick fix, your yes is cited and the five starts should not be refused at all. | One condition in the gate, on your word. |
 | 22 | Two rules | This is the one ask you answer with "Always allow", so what it says must be what runs. Plain words made that weaker than the raw JSON was; the rules put the guarantee back without the JSON. Patching case by case is the treadmill your rule warns about. | Raw JSON again is a one-line change. |
-| 46 | Answering an ask sends the comments written on it | Both go to the same Tendy and you meant both; holding the answer would add a press, and keeping the draft only in a list would leave the Tendy acting without your words. | Say the draft should only be kept, or that the answer should wait. |
+| 47 | The old Tend's Safety config comes back, with pushes sent to the reviewer | The old list let reads and ordinary commands through by rule, with no model asked; that is what a Builder needs. The old guards in front of pushes are gone and your hold on pushes stands, so those go to the reviewer. | Say pushes and gh writes should pass by rule as before, or that reads should go to the reviewer too. |
+| 46 | Answering an ask sends the comments written on it | Both go to the same Tendy and you meant both. You confirmed it at 10:19. | Nothing to choose. |
 | 45 | I read that garden's data raw; the builder gets a scrubbed copy | You allowed it twice in chat, the second time after the permission check refused the listing. The scrubbed copy keeps what a drawing can fail on (structure, marks, lengths) and none of the words. | Say the builder may read it raw, or that nobody should and the guard's line at the next install is enough. |
 | 44 | Only that garden's data freezes the chat | Home, the parent and two gardens beside it opened fine under the watcher, and the parent showed the same timing with no loop. My timing reading (40) was wrong. | Nothing to choose. |
 | 43 | A Tendy may still close an ask its own program raised | That is how it is on main, and a Tendy that solved its own trouble should not wait on you to tidy it. | Say only you may close one. |
