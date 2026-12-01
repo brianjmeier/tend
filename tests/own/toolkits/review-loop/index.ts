@@ -410,7 +410,7 @@ const flowOf = async (tend: Tend, head: TendyId): Promise<Json> => {
       const kept = await keptAt(tend, keyOf(head, entry.id))
       const reviewer = kept !== null && alive(tend, kept.reviewer) ? kept.reviewer : null
       const nodes: readonly Json[] = [lined(entry.id, builderStep(kept, reviewer !== null)), ...(reviewer === null || kept === null ? [] : [lined(reviewer, reviewerStep(kept))])]
-      const edges: readonly Json[] = [[head, entry.id, "started"], ...(reviewer === null ? [] : [[reviewer, entry.id, "reviews"]])]
+      const edges: readonly Json[] = [[head, entry.id, "started", "started by"], ...(reviewer === null ? [] : [[reviewer, entry.id, "reviews", "reviewed by"]])]
       return { nodes, edges }
     }),
   )
