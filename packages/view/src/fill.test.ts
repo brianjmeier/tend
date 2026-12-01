@@ -751,6 +751,12 @@ describe("calls that wait for a link", () => {
     expect([rowIn(shown, MOSS).state, rowIn(shown, MOSS).line]).toEqual(["needs", 'Safety refused "make deploy-docs": let it run?'])
   })
 
+  test("a Tendy whose Safety reviewer asks the person needs you on a board, though the reviewer has no row of its own", () => {
+    const asked = { ...data.asks[0]!, id: AskId.spelled("ask-sedge"), from: STILL_SEDGE }
+    const shown: Data = { ...data, asks: [asked], tendies: data.tendies.map((tendy) => (tendy.id === FERN ? { ...tendy, state: { kind: "idle" as const } } : tendy)) }
+    expect([rowIn(data, FERN).state, rowIn(shown, FERN).state]).toEqual(["idle", "needs"])
+  })
+
   test("an ask whose answer waits is marked with the machine it waits for, and not once the answer is refused", () => {
     const askIn = (shown: Data) => viewOf(filled(shown, HOME), "asks", "asks").asks.find((ask) => ask.key === "ask-cap")!.waitsFor
     expect([askIn({ ...data, waiting: [answering(null)] }), askIn({ ...data, waiting: [answering({ kind: { kind: "gone" }, why: "the ask was withdrawn" })] }), askIn(data)]).toEqual(["devbox", null, null])
