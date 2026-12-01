@@ -15,3 +15,4 @@ Spec: [After the first install](../spec.md)
 
 ## Comments
 2026-12-01: built on `brian/board-pages` (board-pages). A page showing over 200 words, holding over 1,200 or with a paragraph or list item over 40 is refused with the counts and what a board is for, html, markdown and scripted alike; markdown holds a fold as `<details>`/`<summary>` lines. A fold on a page opens and closes with one press or Enter/Space, says whether it is open, and its comments land inside it. The prompt work (FD-R339) is not done. Report: `/Users/brianmeier/dev/tend-worktrees/board-pages-REPORT.md`.
+2026-12-01: `board.page` and `board.scripted` say, before colours and bounds, that a page is the last resort, with an example of a stack holding a heading and a list that `board.draw` draws. On haiku the first try was accepted 6/6 for the plan, 6/6 for the tickets write-up and 5/6 for the two-minute status. The shared text on what a board is for went to the `brian/board-parts` lane.
