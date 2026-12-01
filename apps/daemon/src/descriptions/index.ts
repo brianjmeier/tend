@@ -1,6 +1,6 @@
-import { decodeWith, described as describedCodec, NOT_DESCRIBED, type Answer, type Described, type GardenDescription, type GardenPress, type Json, type TendyId } from "../../../../packages/protocol/src/index"
+import { decodeWith, described as describedCodec, NOT_DESCRIBED, TendyId as TendyIds, type Answer, type Described, type GardenDescription, type GardenPress, type Json, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
-import { describedBy, keptText, pressFoundIn, type DescribedBy, type Describer, type Describing } from "../../../../packages/tend/src/describe"
+import { describedBy, keptText, pressFoundIn, type DescribedBy, type Describer, type Describing, type KeptTendy, type TendyKept } from "../../../../packages/tend/src/describe"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Place } from "../boards/index"
 import { partKey } from "../runtime/stores"
@@ -13,6 +13,7 @@ export type DescriptionsOptions = {
   readonly touched: () => void
   readonly tell: (tendy: TendyId, words: string) => Promise<Answer>
   readonly template: (tendy: TendyId) => string | null
+  readonly kept: () => readonly KeptTendy[]
 }
 
 export type Descriptions = {
@@ -46,14 +47,19 @@ const shownOf = (doc: Doc, tendy: TendyId, describer: Describer, template: (tend
   return handed === null ? NOT_DESCRIBED : { kind: "described", text: handed, kit: describer.kit }
 }
 
-export const descriptions = ({ describer, writer, place, touched, tell, template }: DescriptionsOptions): Descriptions => ({
+const standingIn = (id: string, place: (tendy: TendyId) => Place): TendyKept => {
+  const parsed = TendyIds.parse(id)
+  return parsed.kind === "id" ? place(parsed.id).kind : "unknown"
+}
+
+export const descriptions = ({ describer, writer, place, touched, tell, template, kept }: DescriptionsOptions): Descriptions => ({
   write: async (tendy, describing) => {
     const placed = placedOf(place(tendy), tendy, "described")
     if (placed.kind === "refused") return placed.answer
     const outcome: { written: DescribedBy | null } = { written: null }
     try {
       await writer.commit((doc) => {
-        const written = describedBy(describer, keptText(shownOf(doc, tendy, describer, template)), describing)
+        const written = describedBy(describer, keptText(shownOf(doc, tendy, describer, template)), describing, { standingOf: (id) => standingIn(id, place), kept })
         outcome.written = written
         return written.described === null ? new Map() : new Map([[descriptionKey(tendy), written.described as unknown as Json]])
       })

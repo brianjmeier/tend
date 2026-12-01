@@ -122,6 +122,24 @@ export const keptText = (described: Described): string => (described.kind === "d
 
 export const describedFrom = (merged: Merged & { readonly kind: "described" }): Described => ({ kind: "described", text: merged.text, kit: merged.kit })
 
+export type TendyKept = "here" | "ended" | "unknown"
+
+export type KeptTendy = { readonly id: string; readonly name: string }
+
+const unkeptWords = (id: string, standing: TendyKept, kept: readonly KeptTendy[]): readonly string[] => {
+  if (standing === "here") return []
+  if (standing === "ended") return [`the Graph names ${id}, a Tendy that has ended: a Graph names only the Tendies kept here`]
+  return [`the Graph names ${id}, and no Tendy kept here has that id: the Tendies kept here are ${kept.map((one) => `${one.name} (${one.id})`).join(", ")}`]
+}
+
+export type TendiesKept = { readonly standingOf: (id: string) => TendyKept; readonly kept: () => readonly KeptTendy[] }
+
+const tendiesChecked = (merged: Merged, describer: Describer, tendies: TendiesKept): Merged => {
+  if (merged.kind === "refused") return merged
+  const reasons = describer.tendiesIn(merged.text).flatMap((id) => unkeptWords(id, tendies.standingOf(id), tendies.kept()))
+  return reasons.length === 0 ? merged : { kind: "refused", reasons }
+}
+
 export const describedAnswer = (merged: Merged): Answer =>
   merged.kind === "described"
     ? doneAll({ statements: [...merged.statements], dropped: [...merged.dropped] })
@@ -129,10 +147,10 @@ export const describedAnswer = (merged: Merged): Answer =>
 
 export type DescribedBy = { readonly answer: Answer; readonly described: Described | null }
 
-export const describedBy = (describer: Describer, kept: string, describing: Describing): DescribedBy => {
+export const describedBy = (describer: Describer, kept: string, describing: Describing, tendies: TendiesKept): DescribedBy => {
   const statements = statementsFor(kept, describing)
   if (statements.kind === "refused") return { answer: statements.answer, described: null }
-  const merged = describer.merged(kept, statements.statements)
+  const merged = tendiesChecked(describer.merged(kept, statements.statements), describer, tendies)
   return { answer: describedAnswer(merged), described: merged.kind === "described" ? describedFrom(merged) : null }
 }
 

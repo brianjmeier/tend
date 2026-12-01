@@ -224,7 +224,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const trees = worktrees(fakeRepo(), world.files, `${UNDER}/worktrees`)
   if ("kind" in trees) throw new Error(trees.why)
   let asking: Asks | null = null
-  const describing = descriptions({ describer: KIT_DESCRIBER, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words) => send(TEND_HAND, tendy, words, null), template: (tendy) => roster.template(tendy) })
+  const describing = descriptions({ describer: KIT_DESCRIBER, writer, place: (tendy) => roster.boardPlace(tendy), touched: changes.touch, tell: (tendy, words) => send(TEND_HAND, tendy, words, null), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries })
   const tending = await openTendies({
     world,
     machine,

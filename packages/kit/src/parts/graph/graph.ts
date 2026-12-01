@@ -14,13 +14,19 @@ export const NODE_LINE_WORDS = 8
 
 export const EDGE_WORDS = 3
 
-export type Node = { readonly id: string; readonly title: string; readonly line: string; readonly state: State | null; readonly lane: string | null }
+export type WorkNode = { readonly kind: "work"; readonly id: string; readonly title: string; readonly line: string; readonly state: State | null; readonly lane: string | null }
+
+export type TendyNode = { readonly kind: "tendy"; readonly id: string; readonly lane: string | null }
+
+export type Node = WorkNode | TendyNode
 
 export type Edge = { readonly from: string; readonly to: string; readonly words: string }
 
 export type Drawn = { readonly nodes: readonly Node[]; readonly edges: readonly Edge[] }
 
-const NODE_WRITTEN = '["id", "title", "one short line", "state", "lane"], its line "" when it has none, its state a few words or ["words", "tone"] or "" for none, and its lane "" when it stands in none'
+const NODE_WRITTEN = '["id", "title", "one short line", "state", "lane"], its line "" when it has none, its state a few words or ["words", "tone"] or "" for none, and its lane "" when it stands in none; a Tendy is written ["tendy", "its id", "lane"]'
+
+const TENDY_WRITTEN = '["tendy", "its id", "lane"], its lane "" when it stands in none'
 
 const EDGE_WRITTEN = '["id it comes from", "id it goes to", "a few words"], its words "" when it has none'
 
@@ -34,13 +40,21 @@ const stateOf = (value: unknown, id: string): Read<State | null> => {
   return wrong(`the state of ${id} is words, or words and a tone written ["merged", "good"] with a tone of ${TONE_NAMES}, and this one is ${JSON.stringify(value)}`)
 }
 
+const laneOf = (lane: string): string | null => (lane === "" ? null : lane)
+
+const tendyOf = (value: readonly unknown[]): Read<Node> => {
+  if (value.length !== 3 || !isSaid(value[1]) || !isWords(value[2])) return wrong(`a Tendy is written ${TENDY_WRITTEN}, and this one is ${JSON.stringify(value)}`)
+  return read({ kind: "tendy", id: value[1], lane: laneOf(value[2]) })
+}
+
 const nodeOf = (value: unknown): Read<Node> => {
+  if (Array.isArray(value) && value[0] === "tendy" && value.length !== 5) return tendyOf(value)
   if (!Array.isArray(value) || value.length !== 5 || !isSaid(value[0]) || !isSaid(value[1]) || !isWords(value[2]) || !isWords(value[4])) return wrong(`a node is written ${NODE_WRITTEN}, and this one is ${JSON.stringify(value)}`)
   const [id, title, line, given, lane] = value as [string, string, string, unknown, string]
   if (wordsIn(title) > NODE_TITLE_WORDS) return wrong(`a node's title holds at most ${NODE_TITLE_WORDS} words, and the title of ${id} holds ${wordsIn(title)}`)
   if (wordsIn(line) > NODE_LINE_WORDS) return wrong(`a node's line holds at most ${NODE_LINE_WORDS} words, and the line of ${id} holds ${wordsIn(line)}`)
   const state = stateOf(given, id)
-  return state.kind === "read" ? read({ id, title, line, state: state.value, lane: lane === "" ? null : lane }) : state
+  return state.kind === "read" ? read({ kind: "work", id, title, line, state: state.value, lane: laneOf(lane) }) : state
 }
 
 export const nodesOf = (value: unknown): Read<readonly Node[]> => {
@@ -90,7 +104,7 @@ export const graphOf = (nodesGiven: unknown, edgesGiven: unknown): Read<Drawn> =
 
 export const Graph = part({
   name: "Graph",
-  description: `Boxes joined by arrows, for how work moves or what waits on what: Tend places every box and draws every arrow. A node is ${NODE_WRITTEN}; a state is at most ${STATE_WORDS} words, as "waits on you", drawn on the node in its tone, with a tone of ${TONE_NAMES}, and a tone never stands alone. An edge is ${EDGE_WRITTEN}, at most ${EDGE_WORDS} words. Nodes that share a lane stand in one labelled band; edges may go back round. At most ${GRAPH_NODES} nodes and ${GRAPH_EDGES} edges; a title and a line at most ${NODE_TITLE_WORDS} words each.`,
+  description: `Boxes joined by arrows, for how work moves or what waits on what: Tend places every box and draws every arrow. A node is ${NODE_WRITTEN}; a state is at most ${STATE_WORDS} words, as "waits on you", drawn on the node in its tone, with a tone of ${TONE_NAMES}, and a tone never stands alone. A Tendy kept here stands as a node written ${TENDY_WRITTEN}, drawn as its card, which opens it; edges name it by its id. An edge is ${EDGE_WRITTEN}, at most ${EDGE_WORDS} words. Nodes that share a lane stand in one labelled band; edges may go back round. At most ${GRAPH_NODES} nodes and ${GRAPH_EDGES} edges; a title and a line at most ${NODE_TITLE_WORDS} words each.`,
   props: z
     .object({ name: words, nodes: given(nodesOf), edges: given(edgesOf) })
     .superRefine((props, context) => {
@@ -115,3 +129,8 @@ export const Graph = part({
     narrow: false,
   },
 })
+
+export const tendiesOf = (nodes: unknown): readonly string[] => {
+  const read = nodesOf(nodes)
+  return read.kind === "read" ? read.value.flatMap((node) => (node.kind === "tendy" ? [node.id] : [])) : []
+}

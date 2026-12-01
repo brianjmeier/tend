@@ -1,10 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 
-import { Graph, graphOf, type Drawn, type Edge, type Node } from "../../../../../../packages/kit/src/parts/graph/graph"
+import { Graph, graphOf, type Drawn, type Edge, type Node, type TendyNode, type WorkNode } from "../../../../../../packages/kit/src/parts/graph/graph"
 import { Card } from "../../card"
-import { useLive } from "../../live"
+import { useLive, type Live } from "../../live"
 import { BadgeChip } from "../badge/badge"
 import { drawn } from "../drawing"
+import { grownOf, Grows } from "../plot/plot"
 import { fitted } from "./fit"
 import { laidOut, type Laid, type Point, type Size, type ToLay } from "./layout"
 
@@ -16,7 +17,11 @@ const sizeOf = (element: HTMLElement | null): Size => (element === null ? NONE :
 
 const lanesIn = (nodes: readonly Node[]): readonly string[] => [...new Set(nodes.flatMap((node) => (node.lane === null ? [] : [node.lane])))]
 
-const afterWords = (from: Node, edge: Edge): string => (edge.words === "" ? `After ${from.title}` : `After ${from.title}, ${edge.words}`)
+const GONE = "A Tendy no longer here"
+
+const titleOf = (live: Live, node: Node): string => (node.kind === "work" ? node.title : (grownOf(live, node.id)?.who.name ?? GONE))
+
+const afterWords = (live: Live, from: Node, edge: Edge): string => (edge.words === "" ? `After ${titleOf(live, from)}` : `After ${titleOf(live, from)}, ${edge.words}`)
 
 const pathOf = (points: readonly Point[]): string => points.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ")
 
@@ -29,26 +34,60 @@ const toLay = (graph: Drawn, measured: Measured, direction: ToLay["direction"]):
 
 const placedAt = (point: Point): { readonly left: number; readonly top: number } => ({ left: point.x, top: point.y })
 
-function NodeShown({ graph, name, node, at, measure }: { readonly graph: Drawn; readonly name: string; readonly node: Node; readonly at: Point; readonly measure: (element: HTMLDivElement | null) => void }) {
+type Shown<N extends Node> = { readonly name: string; readonly node: N; readonly before: readonly string[] }
+
+function Before({ before }: { readonly before: readonly string[] }) {
+  return before.map((said) => (
+    <span key={said} data-after="" className="sr-only">
+      {said}
+    </span>
+  ))
+}
+
+function TendyShown({ node, before }: Shown<TendyNode>) {
+  const live = useLive()
+  const grown = grownOf(live, node.id)
+  if (grown !== null)
+    return (
+      <div className="w-56">
+        <Grows grown={grown} live={live} ties={null} as="card" needs="lines" column={null} />
+        <Before before={before} />
+      </div>
+    )
+  return (
+    <div className="flex w-max min-w-32 max-w-48 flex-col items-start gap-1 rounded-card border border-line bg-paper-deep px-2.5 py-2">
+      <h4 className="m-0 text-row-title font-semibold text-muted">{GONE}</h4>
+      <span data-state="" data-tone="plain">
+        <BadgeChip words="ended" tone="plain" />
+      </span>
+      <Before before={before} />
+    </div>
+  )
+}
+
+function WorkShown({ name, node, before }: Shown<WorkNode>) {
   const live = useLive()
   const named = `${node.title} in ${name}`
-  const before = graph.edges.filter((edge) => edge.to === node.id).map((edge) => afterWords(graph.nodes.find((one) => one.id === edge.from)!, edge))
   return (
-    <div ref={measure} data-node={node.id} className="absolute" style={placedAt(at)}>
-      <Card tendy={live.here} about={{ kind: "part", name: named }} name={named} proposals={[]} as="div" look="flex w-max min-w-32 max-w-48 flex-col items-start gap-1 rounded-card border border-line-strong bg-paper px-2.5 py-2" marks={{}}>
-        <h4 className="m-0 text-row-title font-semibold text-ink [overflow-wrap:anywhere]">{node.title}</h4>
-        {node.state === null ? null : (
-          <span data-state="" data-tone={node.state.tone}>
-            <BadgeChip words={node.state.words} tone={node.state.tone} />
-          </span>
-        )}
-        {node.line === "" ? null : <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">{node.line}</p>}
-        {before.map((said) => (
-          <span key={said} data-after="" className="sr-only">
-            {said}
-          </span>
-        ))}
-      </Card>
+    <Card tendy={live.here} about={{ kind: "part", name: named }} name={named} proposals={[]} as="div" look="flex w-max min-w-32 max-w-48 flex-col items-start gap-1 rounded-card border border-line-strong bg-paper px-2.5 py-2" marks={{}}>
+      <h4 className="m-0 text-row-title font-semibold text-ink [overflow-wrap:anywhere]">{node.title}</h4>
+      {node.state === null ? null : (
+        <span data-state="" data-tone={node.state.tone}>
+          <BadgeChip words={node.state.words} tone={node.state.tone} />
+        </span>
+      )}
+      {node.line === "" ? null : <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">{node.line}</p>}
+      <Before before={before} />
+    </Card>
+  )
+}
+
+function NodeShown({ graph, name, node, at, measure }: { readonly graph: Drawn; readonly name: string; readonly node: Node; readonly at: Point; readonly measure: (element: HTMLDivElement | null) => void }) {
+  const live = useLive()
+  const before = graph.edges.filter((edge) => edge.to === node.id).map((edge) => afterWords(live, graph.nodes.find((one) => one.id === edge.from)!, edge))
+  return (
+    <div ref={measure} data-node={node.id} data-kind={node.kind} className="absolute" style={placedAt(at)}>
+      {node.kind === "work" ? <WorkShown name={name} node={node} before={before} /> : <TendyShown name={name} node={node} before={before} />}
     </div>
   )
 }

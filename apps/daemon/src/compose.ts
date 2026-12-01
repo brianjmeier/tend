@@ -408,7 +408,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     answer: (tendy) => programToolsFor(registry(), roster.roster(), tendy),
   })
   await steps.next("the Tendies")
-  const describing = descriptions({ describer: KIT_DESCRIBER, writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words) => toldByTend(tendy, words), template: (tendy) => roster.template(tendy) })
+  const describing = descriptions({ describer: KIT_DESCRIBER, writer, place: (tendy) => placeOf(tendy), touched: changes.touch, tell: (tendy, words) => toldByTend(tendy, words), template: (tendy) => roster.template(tendy), kept: () => roster.roster().entries })
   const opening = await openTendies({
     world,
     machine,

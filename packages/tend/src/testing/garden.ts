@@ -131,7 +131,7 @@ import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, star
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
 import { fakeIsolate, fakeRoster, fakeWords, handKey, sameHand, type FakeIsolate, type FakeRoster, type FakeWords } from "./fakes"
-import { describedBy, keptText, pressFoundIn, type Describer } from "../describe"
+import { describedBy, keptText, pressFoundIn, type Describer, type TendyKept } from "../describe"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, heldPress, pageRefusal, pagePresses, pressEndedOf, regionPresses, regionRefusal, tellWaitsWords, type Drawing, type InputOf, type Sent } from "../press"
 import { basePicks, helperStartWords, holdingBase, notAHelperWords, startersOf } from "../helpers"
 import { onceOf, startedAgain, type StartedOnce } from "../once"
@@ -674,6 +674,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return done("proposed", tendy)
   }
 
+  const standingOf = (id: string): TendyKept => {
+    if (roster.roster().entries.some((entry) => entry.id === id)) return "here"
+    return [...archive.keys()].some((ended) => ended === id) ? "ended" : "unknown"
+  }
+
   const archivedFor = (tend: Tend): readonly ArchivedEntry[] => {
     const own = actsFor(tend.caller)
     return [...archive.values()].filter((one) => one.helping === null && one.entry.parent === own).map((one) => one.entry)
@@ -981,7 +986,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return pagedAnswer(page, region)
     },
     describe: async (tendy, describing) => {
-      const written = describedBy(describer, keptText(gardenShows(tendy)), describing)
+      const written = describedBy(describer, keptText(gardenShows(tendy)), describing, { standingOf, kept: () => roster.roster().entries })
       if (written.described !== null) descriptions.set(tendy, written.described)
       return written.answer
     },
