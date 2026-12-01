@@ -41,7 +41,7 @@ const laneOf = (value: unknown): Read<WrittenLane> => {
   return steps.kind === "read" ? read({ name, steps: steps.value }) : steps
 }
 
-const BEFORE_IN_LANE = "a step comes after the step before it in its own lane, or after a step of another lane"
+const BEFORE_IN_LANE = "a step comes after a step before it in its own lane, or after a step of another lane"
 
 const placedStep = (lanes: readonly WrittenLane[], lane: WrittenLane, at: number): Read<Step> => {
   const step = lane.steps[at]!
@@ -49,7 +49,8 @@ const placedStep = (lanes: readonly WrittenLane[], lane: WrittenLane, at: number
   const reasons = step.after.flatMap((title) => {
     const holder = lanes.find((one) => one.steps.some((other) => other.title === title))
     if (holder === undefined) return [`${step.title} comes after ${title}, and no lane holds a step called ${title}`]
-    return holder === lane && title !== before ? [`${step.title} comes after ${title}, which is not the step before it in ${lane.name}: ${BEFORE_IN_LANE}`] : []
+    if (title === step.title) return [`${step.title} comes after itself: ${BEFORE_IN_LANE}`]
+    return holder === lane && lane.steps.findIndex((other) => other.title === title) > at ? [`${step.title} comes after ${title}, which stands after it in ${lane.name}: ${BEFORE_IN_LANE}`] : []
   })
   if (reasons.length > 0) return wrong(...reasons)
   const waits = step.after.flatMap((title) => lanes.filter((one) => one !== lane && one.steps.some((other) => other.title === title)).map((one) => ({ title, lane: one.name })))
