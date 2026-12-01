@@ -42,7 +42,8 @@ import { updatesPortOf } from "./updates/updates"
 import { keptOverlay, overlayKept, overlayShellOf, type OverlaySwitch } from "./overlay/switch"
 import { OverlayApp } from "./overlay/overlay-app"
 import { browserScroll as scroll, browserVisibility as visibility } from "./browser-window"
-import { screensOf, type ScreenWindow } from "./screen/screen"
+import { screensOf } from "./screen/screen"
+import { browserScreen } from "./browser-screen"
 import type { Leaves } from "./transcript/tail-loader"
 import type { ViewerClock } from "./transcript/turn-time"
 
@@ -59,35 +60,7 @@ const every: Every = (ms, act) => {
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
 
-const coarse = window.matchMedia("(pointer: coarse)")
-
-const screenWindow: ScreenWindow = {
-  measure: () => {
-    const seen = window.visualViewport
-    return { width: window.innerWidth, height: window.innerHeight, touch: coarse.matches, settled: document.readyState === "complete", seen: { height: seen?.height ?? window.innerHeight, top: seen?.offsetTop ?? 0 } }
-  },
-  onChange: (changed) => {
-    const seen = window.visualViewport
-    window.addEventListener("load", changed)
-    window.addEventListener("resize", changed)
-    coarse.addEventListener("change", changed)
-    seen?.addEventListener("resize", changed)
-    seen?.addEventListener("scroll", changed)
-    return () => {
-      window.removeEventListener("load", changed)
-      window.removeEventListener("resize", changed)
-      coarse.removeEventListener("change", changed)
-      seen?.removeEventListener("resize", changed)
-      seen?.removeEventListener("scroll", changed)
-    }
-  },
-  reveal: () => {
-    const field = document.activeElement
-    if (field instanceof HTMLElement && field.matches("textarea, input")) field.scrollIntoView({ block: "nearest" })
-  },
-}
-
-const screens = screensOf(screenWindow, document.documentElement)
+const screens = screensOf(browserScreen, document.documentElement)
 
 const leaves: Leaves = { random: () => Math.random(), still: () => reducedMotion.matches }
 
