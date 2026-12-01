@@ -144,6 +144,44 @@ flowchart TD
     Q27 ==> A27["A Clear press everywhere an ask is listed, one press for all; a Safety ask also closes when its call later runs or when you write to that Tendy again"]
     Q27 --> B27["A plain age limit in hours"]
     Q27 --> C27["Only the press"]
+
+    Q28{"07:33: the Gardener's five gardens carry plant words, its organizing page is at the bottom, the cards are one narrow column. What changes?"}
+    Q28 ==> A28["A start takes a required name for the work; pages before 'Working here'; cards flow across the width; the table is not cut. Branch brian/gardener-organizes"]
+    Q28 --> B28["Only teach the Gardener to rename what it starts"]
+    Q28 --> C28["Leave the names and have the Gardener's page map plant word to project"]
+
+    Q29{"08:02: the Gardener proposed a layout change to show one table. You: propose is for what lasts; a one-off uses the kit. How?"}
+    Q29 ==> A29["A one-off is drawn with the kit's parts and raises no proposal; a missing part (a table that wraps) is added to the kit; the board tools say when to propose; both sides tried on a weak model. Same branch, gates the install"]
+    Q29 --> B29["Only reword the tools and leave the page needing a proposed region"]
+
+    Q30{"08:40: which door does a Tendy use for a one-off?"}
+    Q30 ==> A30["A tool of its own, board.note: a card of a title and markdown, placed by code before the Tendies working there. Haiku 6 of 6 both ways"]
+    Q30 --> B30["Open board.describe to the Gardener: tried, a weak model rewrote the whole board in 4 of 6 runs"]
+    Q30 --> C30["A standing place for pages on every board, Home too"]
+
+    Q31{"08:05: the selection's ring is open at the right and the bar sits on the card. Where is the fault?"}
+    Q31 ==> A31["Cards were capped at 720 px, a page card is 746 px. A card takes its own width; the bar is placed from the ring. Branch brian/selection-ring"]
+    Q31 --> B31["Widen the board's column to fit a page"]
+    Q31 --> C31["Draw the ring inside the card"]
+
+    Q32{"08:08: a comment drew its whole thread inside the page. You expected a dot and one floating list. How?"}
+    Q32 ==> A32["A dot at the spot, taking no room; the thread floats from it; one list of all the board's comments scrolls to a dot; resolved behind a press"]
+    Q32 --> B32["Keep the thread in place, folded to one line"]
+    Q32 --> C32["A fixed panel at the side of the board"]
+
+    Q33{"08:20: the window freezes when it opens on one garden, at every start. What do I do?"}
+    Q33 ==> A33["Sample the frozen process, a builder reproduces and fixes at the cause, the region's error boundary first; the install waits for it; your saved window state is not touched without your yes"]
+    Q33 --> B33["Set aside the window's saved state myself so it opens on Home"]
+    Q33 --> C33["Install main as it is and see"]
+
+    Q34{"08:50: five gardens inside each ask for the same repository. Who chooses?"}
+    Q34 ==> A34["A garden started inside takes the repository of the garden it starts in, by code; with none there, asked once at the parent"]
+    Q34 ==> B34["Your answer at 08:57: the parent's is only the default; a Gardener or the garden inside may choose another among the repositories the machine already holds"]
+    Q34 --> C34["Each garden keeps asking for its own"]
+
+    Q35{"08:55: Clear on a Tendy's own question is one press, 4 px from Send answer. Guard it?"}
+    Q35 ==> A35["It confirms first; Safety asks and reminders keep one press; each Clear states its whole message"]
+    Q35 --> B35["One press everywhere, with a Take back afterwards"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
@@ -309,6 +347,14 @@ flowchart TD
 | 20 | Short name, toolkit, telling inputs | Example: Safety stopped Foxglove from using "start" in Garden, with role "builder", brief starting "…", place "inside". Let it run? Five asks are told apart by their inputs. The option C is the right long-term shape, and a large one. | Wording in one file of the daemon's gate. |
 | 21 | The stop after five refusals stays | The stop exists so a Tendy cannot hammer variants; not counting asked refusals would let one Tendy raise asks without end. With the pick fix, your yes is cited and the five starts should not be refused at all. | One condition in the gate, on your word. |
 | 22 | Two rules | This is the one ask you answer with "Always allow", so what it says must be what runs. Plain words made that weaker than the raw JSON was; the rules put the guarantee back without the JSON. Patching case by case is the treadmill your rule warns about. | Raw JSON again is a one-line change. |
+| 35 | Clearing a Tendy's own question asks first | One slip on the question that matters would drop it for good, and it sat 4 px from "Send answer". Safety asks are the clutter you wanted gone, so they keep one press. | Say one press everywhere. |
+| 34 | A garden inside takes its parent's repository | One missing choice at the top became five asks below. Choosing is yours because it decides where a Tendy may make worktrees and push. | You answered at 08:57: a Gardener may choose among the repositories the machine holds, and a garden inside may override the default. Built that way. |
+| 33 | The freeze is fixed at its cause, and your saved state waits for you | The window's saved tabs are the installed app's data; setting them aside is yours to allow. My 07:33 "opened fine" was wrong and I said so. | Say yes to setting the saved state aside, and the window opens on Home before the fix lands. |
+| 32 | A comment is a dot, the thread floats, one list holds all | Your words; a thread inside the page pushed its content down by about 290 px. | Nothing to choose. |
+| 31 | A card takes its own width | The ring was measured on a box 26 px narrower than the card you see. | Nothing to choose. |
+| 30 | A one-off is a note placed by code | Where a card goes is something an if can decide; a weak model given the whole description wiped the board. | Say a Gardener should write its whole board itself. |
+| 29 | A one-off needs no proposal | Your ruling: a proposal is for what outlives the session. | Nothing to choose. |
+| 28 | A start names what it is for, by a required input | A name the tool demands cannot be forgotten by a Tendy; a taught rename can. The started Tendy and its garden both go by that name; no separate plant word. The ask of several questions titled by its first question waits for the old-asks lane, which is in the same parts. | Say the plant words stay and the Gardener maps them. |
 | 27 | Old asks clear by a press, and Safety asks by two events | An age limit would also remove an overnight ask you meant to answer in the morning; the two events are exactly when nothing is left to decide. A Tendy's own question never leaves by itself. | Say a number of hours and it is added. |
 | 26 | I do not answer Foxglove's question | Refused by the permission check; final. | Press it, or say in chat that I may. |
 | 25 | The sign-in command sits beside the sign-out it cures | The link code already knows the vendor's message there; callers stay free of the vendor. Branch `brian/machine-sign-in`. | Say it belongs in your set-up instead. |
