@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { AskId, PageId, RegionId, RoleId, type Ask, type Question, type TendyId, type WaitingCall } from "../../protocol/src/index"
-import { answeredBy, askLineOf, boxAnswerOf, chose, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
+import { answeredBy, askLineOf, askWhoOf, boxAnswerOf, chose, NOTHING_CHOSEN, repliesOf, tendyAsks } from "./asks"
 import { FIXTURE_NOW, fixture } from "./fake"
 import type { Data } from "./index"
 import { KIT_VERSION } from "../../kit/src/version"
@@ -229,4 +229,10 @@ describe("where an ask's argument is", () => {
     const shown: Data = { ...held, descriptions: [...held.descriptions.filter((one) => one.tendy !== WREN), { tendy: WREN, text: listed, kit: KIT_VERSION }], drawn: [...data.drawn, { by: WREN, region: canvas, view: { kind: "page", tendy: WREN, page: PageId.spelled("rounding-notes") }, made: { kind: "tendy", tendy: WREN }, at: null }] }
     expect(viewsOf(shown, WREN).map((one) => one.argument)).toEqual([null])
   })
+})
+
+test("an ask card from a Safety reviewer names it for the Tendy it reviews, never by its plant name", () => {
+  const data = fixture()
+  const reviewer = data.tendies.find((one) => one.id === "t-still-sedge")!
+  expect([askWhoOf(data, reviewer).name, askWhoOf(data, reviewer).garden]).toEqual(["Safety reviewer for Fern", "Fern"])
 })

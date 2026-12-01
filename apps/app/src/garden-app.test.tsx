@@ -4448,7 +4448,7 @@ describe("an ask that names a page", () => {
     const bubble = await body().findByRole("dialog", { name: /^Talking to / })
     await waitFor(() => within(bubble).getByText("Allowed: it reads the pond log."))
     const empty = [...document.querySelectorAll("[data-board-column] p")].filter((line) => line.textContent === "Nothing is drawn on this board yet.")
-    expect([selected(), bubble.getAttribute("aria-label"), empty.length]).toEqual(["Linden", "Talking to Linden", 1])
+    expect([selected(), bubble.getAttribute("aria-label"), empty.length]).toEqual(["Safety reviewer for Moss", "Talking to Safety reviewer for Moss", 1])
   })
 
   test("pressed with the asker's garden in a second pane, Show focuses that pane and brings the card in there, marked", async () => {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { ABOUT_NOTHING, AskId, KEPT_NAMES, letterFrom, PageId, RegionId, TendyId, ThreadId, type Address, type Hand, type KeptName, type WaitingCall } from "../../protocol/src/index"
 import { fixture } from "./fake"
-import { tendyOfCall, waitingWords } from "./waiting"
+import { nameIn, tendyOfCall, waitingWords } from "./waiting"
 
 const JUNIPER = TendyId.spelled("t-juniper")
 const MOSS = TendyId.spelled("t-moss")
@@ -84,4 +84,9 @@ describe("the words for a call that waits", () => {
     expect(tendyOfCall(data, callOf("asks.answer", { kind: "kept", what: "ask", id: "ask-gone" }, person))).toBeNull()
     expect(tendyOfCall(data, callOf("boards.drop", { kind: "daemon" }, person))).toBeNull()
   })
+})
+
+test("a Safety reviewer is named for the Tendy it reviews wherever the needs lines and alerts name a Tendy, never by its plant name", () => {
+  const data = fixture()
+  expect([nameIn(data, TendyId.spelled("t-still-sedge")), nameIn(data, TendyId.spelled("t-fern"))]).toEqual(["Safety reviewer for Fern", "Fern"])
 })
