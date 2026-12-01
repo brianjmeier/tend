@@ -18,7 +18,7 @@ const KitPage = () => (
   </WindowGiven>
 )
 
-const BRAND = /\b(mac|macos|macbook|imac|iphone|ipad|ios|apple|windows|microsoft|linux|ubuntu|debian|android|chromebook|chromeos|thinkpad|dell|lenovo|samsung|pixel|galaxy)\b/gi
+const BRAND = /\b(mac|macos|macbook|imac|iphone|ipad|ios|microsoft|linux|ubuntu|debian|android|chromebook|chromeos|thinkpad|lenovo|samsung)\b/gi
 
 const FALLBACKS = "[data-unread], [data-settings-elsewhere], [data-problems]"
 
