@@ -199,10 +199,16 @@ export const MOST_FOLDED = 4
 const readFold = (lines: readonly string[], start: FoldStart, depth: number): Read => {
   let open = 1
   let at = start.body
+  let fence: Fence | null = null
   while (at < lines.length && open > 0) {
     const line = lines[at] ?? ""
-    if (OPENS_FOLD.test(line)) open += 1
-    if (CLOSES_FOLD.test(line)) open -= 1
+    if (fence !== null) {
+      fence = closes(line, fence) ? null : fence
+    } else {
+      fence = fenceOf(line)
+      if (fence === null && OPENS_FOLD.test(line)) open += 1
+      if (fence === null && CLOSES_FOLD.test(line)) open -= 1
+    }
     at += 1
   }
   const end = open === 0 ? at - 1 : at
