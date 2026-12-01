@@ -12191,7 +12191,7 @@ const ONCE_TAKEN = "the key shelf already stands for another start: give this st
 
 const SHELF_BRIEF = "\"Check the second shelf.\" Count what stands on it."
 
-const NAMED = { first: "Moss", second: "Fern", third: "Bramble", fourth: "Thorn" } as const
+const NAMED = { first: "Shelf check", second: "Jam shelf", third: "Pantry door", fourth: "Spice rack" } as const
 
 const oneStart = (parent: TendyId, name: string | null, once: string | null, machine: string | null): Json => ({ role: "builder", parent, name, brief: SHELF_BRIEF, machine, route: null, once })
 
