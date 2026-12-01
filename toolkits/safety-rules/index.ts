@@ -1,16 +1,17 @@
-import { defineToolkit, doneAll, json, list, nowAt, refused, refusesNothing, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type ListItem, type Ruling, type Settle, type Tend } from "tend"
+import { defineToolkit, doneAll, json, list, nowAt, refused, refusesNothing, text, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type ListItem, type Ruling, type Settle, type Tend } from "tend"
 
 import { alwaysAnswer, noDecisionWords, PERSON_ONLY } from "./always"
 import { NEEDS_HOME, WINDOW_CREDENTIAL } from "./credential"
 import { decisionsRefusal, inForce, ON_OPTIONS, readDecisions, UNTIL_OPTIONS, type Decision, type Read } from "./decisions"
 import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
-import { callOf, POLICY, reviewCall, reviewedFrom, reviewerEnded, verdictCall, type Asked } from "./review"
+import { briefWith, callOf, reviewCall, reviewedFrom, reviewerEnded, verdictCall, type Asked } from "./review"
 import { MINUTE, refusedList } from "./refused"
 import { decodeRules, narrowing, olderRows, ruleOn, rulesRefusal, type Answered, type Rules } from "./rules"
 
 const RULES = "safety-rules.rules"
 const OWN_RULES = ".pi/permissions.json"
 const DECISIONS = "safety-rules.decisions"
+const POLICY = "safety-rules.policy"
 
 type Loaded = { readonly kind: "loaded"; readonly rules: readonly Rules[]; readonly narrow: Rules | null; readonly home: string } | { readonly kind: "refused"; readonly why: string }
 
@@ -198,7 +199,10 @@ export default defineToolkit({
       says: "A supervisor's own: hands a call the shared rules leave to judgment to the reviewer of the Tendy that made it, as mail from Tend, and waits for its verdict.",
       input: { call: "string", reason: "string", helper: "string", needsWords: "boolean" },
       onlyReads: false,
-      call: (tend, input) => reviewCall(tend, input),
+      call: async (tend, input) => {
+        const policy = tend.setting(POLICY, text)
+        return policy.kind === "refused" ? refused("invalid", policy.refusal.why) : reviewCall(tend, input, briefWith(policy.value))
+      },
     },
     verdict: {
       says: 'Your answer to one check, once: verdict "allow" or "refuse", a short reason the person reads, and what an allow rests on: words: [] or one { tendy, quote } citing a line the person typed, or presses: [] or one { tendy, tool, input } citing a press they made that ran the very call judged, its input written as JSON.',

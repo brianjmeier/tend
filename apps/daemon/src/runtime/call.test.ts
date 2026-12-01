@@ -24,7 +24,7 @@ import { ASK_AGAIN_MS } from "../machines/waiting"
 import { runtime, UNFINISHED, UNFINISHED_AT_MOST, type Runtime } from "./index"
 import { codeHolding } from "./ports"
 import safetyRulesToolkit from "../../../../toolkits/safety-rules/index"
-import { POLL_MS, reviewCall, reviewedFrom, WAIT_MS } from "../../../../toolkits/safety-rules/review"
+import { POLL_MS, reviewCall, reviewedFrom, STANDING_BRIEF, WAIT_MS } from "../../../../toolkits/safety-rules/review"
 
 const HOME = TendyId.spelled("t-home")
 const BUILDER = TendyId.spelled("t-builder")
@@ -224,7 +224,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     secrets: [],
     tools: {
       seen: { says: "What the watch has seen.", input: {}, onlyReads: true, call: async (tend) => done("seen", (await tend.store.get("seen")) ?? 0) },
-      review: { says: "Hands a call to the watch's reviewer.", input: { call: "string", reason: "string", helper: "string", needsWords: "boolean" }, onlyReads: true, call: (tend, input) => reviewCall(tend, input) },
+      review: { says: "Hands a call to the watch's reviewer.", input: { call: "string", reason: "string", helper: "string", needsWords: "boolean" }, onlyReads: true, call: (tend, input) => reviewCall(tend, input, STANDING_BRIEF) },
     },
     listens: [],
     publishes: {},

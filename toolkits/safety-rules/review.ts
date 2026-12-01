@@ -190,19 +190,15 @@ const unjudged = (reason: string): Answer => settled({ kind: "unjudged", reason 
 
 type Picked = { readonly kind: "reviewer"; readonly reviewer: TendyId } | { readonly kind: "refused"; readonly why: string }
 
-export const POLICY = "safety-rules.policy"
+export const briefWith = (policy: string): string => (policy.trim() === "" ? STANDING_BRIEF : `${STANDING_BRIEF}\n\nWhat the person counts as ordinary work, in their own words, which the rest of this brief still binds:\n\n${policy}`)
 
-const briefWith = (policy: string): string => (policy.trim() === "" ? STANDING_BRIEF : `${STANDING_BRIEF}\n\nWhat the person counts as ordinary work, in their own words, which the rest of this brief still binds:\n\n${policy}`)
-
-const reviewerFor = async (tend: Tend, tendy: TendyId, helper: string): Promise<Picked> => {
-  const policy = tend.setting(POLICY, text)
-  if (policy.kind === "refused") return { kind: "refused", why: policy.refusal.why }
+const reviewerFor = async (tend: Tend, tendy: TendyId, helper: string, brief: string): Promise<Picked> => {
   const kept = reviewingOf(await tend.store.get(`${REVIEWER}${tendy}`))
   const listed = kept.reviewer !== null && getTendy(tend.roster(), kept.reviewer) !== null
   if (listed && kept.checks < CHECKS_PER_REVIEWER) return { kind: "reviewer", reviewer: kept.reviewer! }
   if (listed) await tend.end(kept.reviewer!, `it answered ${CHECKS_PER_REVIEWER} checks, so a new reviewer takes the next`)
   const round = kept.reviewer === null ? kept.round : kept.round + 1
-  const started = valueOf(await tend.startOnce(`${tendy}.${round}`, helper, briefWith(policy.value), "inside", null), "started", text)
+  const started = valueOf(await tend.startOnce(`${tendy}.${round}`, helper, brief, "inside", null), "started", text)
   if (started.kind !== "value") return { kind: "refused", why: started.kind === "refused" ? started.refusal.why : `its start waits for ${started.condition.waitsFor}` }
   const reviewer = started.value as TendyId
   if (kept.reviewer !== reviewer) await tend.store.put(`${REVIEWER}${tendy}`, { reviewer, round, checks: 0 })
@@ -233,14 +229,14 @@ const waited = async (tend: Tend, check: string, reviewer: TendyId, said: string
   return unjudged(`${said} did not answer within ${WAIT_MS / 1000} s, so the call is refused.`)
 }
 
-export const reviewCall = async (tend: Tend, input: { readonly call: string; readonly reason: string; readonly helper: string; readonly needsWords: boolean }): Promise<Answer> => {
+export const reviewCall = async (tend: Tend, input: { readonly call: string; readonly reason: string; readonly helper: string; readonly needsWords: boolean }, brief: string): Promise<Answer> => {
   if (tend.caller.kind !== "supervisor") return refused("denied", "safety-rules.review is a supervisor's: only a supervising toolkit's own rule hands a call to its reviewer")
   const until = tend.world.clock.now() + WAIT_MS
   const call = callOf(input.call)
   if (call === null) return refused("invalid", "call is not a gated call written as JSON")
   const who = call.caller.who
   if (who.kind !== "tendy") return refused("invalid", "a check is of a Tendy's call")
-  const picked = await reviewerFor(tend, who.tendy, input.helper)
+  const picked = await reviewerFor(tend, who.tendy, input.helper, brief)
   if (picked.kind === "refused") return unjudged(`No reviewer could be started, so the call is refused: ${picked.why}`)
   const key = `${CHECK}${picked.reviewer}`
   const said = reviewerWords(tend, picked.reviewer)
