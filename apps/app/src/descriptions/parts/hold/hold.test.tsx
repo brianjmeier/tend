@@ -29,7 +29,7 @@ test("a Hold's presses only report what the description named, since no daemon c
 test("a Hold by a reviewer who is not here draws one plain line", () => {
   const { view } = drawnLive('root = Stack("stack", [Hold("t-nobody", "the migration", "It drops a column.", @Do("lift"), @Do("keep"))])', fixture())
   expect(view.queryByRole("button")).toBeNull()
-  expect([view.container.querySelector("[data-unread]")?.textContent, view.queryByText("t-nobody")]).toEqual(["That Tendy is not here.", null])
+  expect([view.container.querySelector("[data-unread]")?.textContent, view.queryByText("t-nobody")]).toEqual(["That Tendy is no longer there.", null])
 })
 
 test("a Hold waits on the person, so it carries the waits mark once, and a Piece holding it adds none", () => {

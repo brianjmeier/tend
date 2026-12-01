@@ -35,7 +35,7 @@ test("a Piece with no reference and no checks draws neither, and holds its Ties 
 test("a Piece whose Tendy is not here draws one plain line", () => {
   const { view } = drawnLive('root = Stack("stack", [Piece("Rate limiter", "t-nobody", "Written.", "", 0, 0, [])])', fixture())
   expect(view.queryByRole("article")).toBeNull()
-  expect([view.container.querySelector("[data-unread]")?.textContent, view.queryByText("t-nobody")]).toEqual(["That Tendy is not here.", null])
+  expect([view.container.querySelector("[data-unread]")?.textContent, view.queryByText("t-nobody")]).toEqual(["That Tendy is no longer there.", null])
 })
 
 test("on a touch screen a Tie a Piece holds is a line at least 40 px tall", () => {
