@@ -23,6 +23,7 @@ const FAR = TendyId.spelled("t-far")
 const ASTRAY = TendyId.spelled("t-astray")
 const NEAR = TendyId.spelled("t-near")
 const FERN = TendyId.spelled("t-fern")
+const FAR_NAME = "Willow"
 const STATE = "/tend/state"
 const reported: string[] = []
 const report = (what: string, error: unknown): void => { reported.push(`${what}: ${String(error)}`) }
@@ -427,15 +428,15 @@ describe("one rule tells what became of a call refused when it was asked again",
     expect([b.heard.map((one) => one.body), b.kept()]).toEqual([["first", "second"], [`tendies.say devbox first ${AT} refused: ${GONE}`]])
   })
 
-  test("made in a Tendy's hand, that Tendy is told once as mail from Tend, naming the procedure, what it is about, the machine, since when and why, under a key made from the call's id; then it is dropped", async () => {
+  test("made in a Tendy's hand, that Tendy is told once as mail from Tend, naming what was sent, to whom by name, the machine, since when and why, under a key made from the call's id; then it is dropped", async () => {
     const b = await refusedLate("tendy")
-    expect([b.told, b.kept()]).toEqual([[{ tendy: FERN, words: `mail.deliver about ${FAR}, waiting since ${AT} for the link to devbox, was refused when it was asked again: ${GONE}`, key: "refused-id-1" }], []])
+    expect([b.told, b.kept()]).toEqual([[{ tendy: FERN, words: `Mail to ${FAR_NAME}, waiting since ${AT} for the link to devbox, was refused when it was asked again: ${GONE}`, key: "refused-id-1" }], []])
   })
 
   test("made in Tend's hand, it is reported, then dropped", async () => {
     const b = await refusedLate("tend")
     const said = reported.splice(0)
-    expect([said, b.told, b.kept()]).toEqual([[`mail.deliver made in Tend's hand about ${FAR}, waiting since ${AT} for the link to devbox, was refused when it was asked again: Error: ${GONE}`], [], []])
+    expect([said, b.told, b.kept()]).toEqual([[`Mail to ${FAR_NAME} made in Tend's hand, waiting since ${AT} for the link to devbox, was refused when it was asked again: Error: ${GONE}`], [], []])
   })
 })
 
