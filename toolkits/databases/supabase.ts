@@ -311,7 +311,7 @@ export const throughLink = async (world: World, root: string, relative: string):
 export const inspect = async (world: World, worktree: string): Promise<Inspected> => {
   const source = `${worktree}/supabase`
   if (await throughLink(world, worktree, "supabase/config.toml")) return { kind: "refused", why: `supabase/config.toml in your worktree ${worktree} ${LINKED}: a database is built only from plain files and folders of your worktree` }
-  if (!(await exists(world, `${source}/config.toml`))) return { kind: "refused", why: `Tend has no database to build for this repository: your worktree ${worktree} holds no supabase/config.toml. Follow the repository's own test instructions, and ask the person with messages.ask before you start anything another Tendy on this machine would share, such as a fixed port or a named stack.` }
+  if (!(await exists(world, `${source}/config.toml`))) return { kind: "refused", why: `Tend has no database to build for this repository: your worktree ${worktree} holds no supabase/config.toml. Follow the repository's own test instructions, and ask the person with messages.ask before you start, stop or change anything another Tendy on this machine would share, such as a fixed port or a named stack.` }
   const files = await filesUnder(world, source, "")
   const problem = migrationProblemOf(files.filter((file) => file.startsWith("migrations/") && !file.slice("migrations/".length).includes("/")).map((file) => file.slice("migrations/".length)))
   if (problem !== null) return { kind: "refused", why: problem }

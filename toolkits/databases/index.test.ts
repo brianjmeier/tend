@@ -207,7 +207,7 @@ describe("databases.lease", () => {
     const { g, tend, tendy } = await withBuilder({ "migrations/20260101000000_init.sql": "select 1;" })
     const answer = await tend.call("databases.lease", { needs: "db" })
     expect(kindOf(answer)).toBe("invalid")
-    expect(why(answer)).toBe(`Tend has no database to build for this repository: your worktree ${worktreeOf(tendy)} holds no supabase/config.toml. Follow the repository's own test instructions, and ask the person with messages.ask before you start anything another Tendy on this machine would share, such as a fixed port or a named stack.`)
+    expect(why(answer)).toBe(`Tend has no database to build for this repository: your worktree ${worktreeOf(tendy)} holds no supabase/config.toml. Follow the repository's own test instructions, and ask the person with messages.ask before you start, stop or change anything another Tendy on this machine would share, such as a fixed port or a named stack.`)
     expect(stateOf(await tend.call("databases.held", {}))).toBe("none")
     expect(g.world.processes.ran()).toEqual([])
   })

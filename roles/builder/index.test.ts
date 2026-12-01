@@ -96,11 +96,12 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
   test("databases.lease's words scope the rule to a worktree with a supabase/config.toml, say what to do without one, and how two suites share one database", () => {
     const says = databasesToolkit.tools.lease!.says
     expect([
-      "Where your worktree holds a supabase/config.toml, this is the only way you get a database: never start, stop or reconfigure a database stack any other way, and never use the repository's shared one, since other Tendies and the person work on it.",
-      "Where your worktree holds no supabase/config.toml, Tend builds no database: follow the repository's own test instructions, and ask the person with messages.ask before you start anything another Tendy on this machine would share, such as a fixed port or a named stack.",
-      "You hold one database: a second suite uses it after the first, and for a clean one between them give it back with databases.release and ask again, which builds it fresh and seeds it again.",
+      "Where your worktree holds a supabase/config.toml, this is the only way you get a database: never start, stop or reconfigure a database stack any other way, and never connect to one you did not lease, the repository's shared one included, since other Tendies and the person work on them.",
+      "Where your worktree holds no supabase/config.toml, Tend builds no database and you never add one: follow the repository's own test instructions, and ask the person with messages.ask before you start, stop or change anything another Tendy on this machine would share, such as a fixed port or a named stack.",
+      "You hold one database: run suites against it one at a time, and for a clean one between them give it back with databases.release and ask again, which builds it fresh and seeds it again.",
+      "If it fails because the machine lacks something, ask the person with messages.ask, and never install or start that thing yourself.",
     ].filter((sentence) => !says.includes(sentence))).toEqual([])
-    expect(["fix what", "fix them", "fix the", "add a supabase", "write a supabase", "create a supabase"].filter((word) => says.toLowerCase().includes(word))).toEqual([])
+    expect(["fix what", "fix them", "fix the", "write a supabase", "create a supabase"].filter((word) => says.toLowerCase().includes(word))).toEqual([])
   })
 
   test("the Builder, the Fixer and the Reviewer pick tendy.proposeName, and none of their skills says when to propose a name", () => {
