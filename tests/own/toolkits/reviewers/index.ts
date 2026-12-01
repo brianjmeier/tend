@@ -202,6 +202,10 @@ const oursAtClaim = (one: Facts, claim: At): Verdict | null => {
   return state === null ? null : (VERDICT_OF[state] ?? null)
 }
 
+const postedAs =
+  (at: At, verdict: Verdict, by: Posted["by"]): Step =>
+  (now) => ({ ...now, posted: { head: at.head, round: at.round, verdict, by }, hold: null, posting: null })
+
 const settledClaim =
   (one: Facts): Step =>
   (now) => {
@@ -211,7 +215,7 @@ const settledClaim =
     const verdict = oursAtClaim(one, claim)
     if (verdict === null) return now
     const person = verdict === "approve" && isHeld(now.hold) && now.hold.head === claim.head
-    return { ...now, posted: { head: claim.head, round: claim.round, verdict, by: person ? "person" : "reviewer" }, hold: null, posting: null }
+    return postedAs(claim, verdict, person ? "person" : "reviewer")(now)
   }
 
 const settling = async (tend: Tend, key: string, was: Kept, one: Facts): Promise<Kept | Answer> => {
@@ -447,7 +451,7 @@ const posted = async (tend: Tend, owner: Tend, found: Handed, view: Facts, verdi
   if (claim.kind === "refused") return claim
   const sent = await sending(owner, found.key, () => owner.call("pr.review", { ...refOf(found.kept), commit: view.head, verdict: GITHUB_VERDICT[verdict], body: words }))
   if (sent.kind !== "done") return sent
-  const written = await keeping(owner, found.key, (now) => ({ ...now, posted: { head: view.head, round: found.review.round, verdict, by: "reviewer" }, hold: null, posting: null }), done("posted", verdict))
+  const written = await keeping(owner, found.key, postedAs({ head: view.head, round: found.review.round }, verdict, "reviewer"), done("posted", verdict))
   if (written.kind === "refused") return written
   if (isHeld(found.kept.hold)) await tend.draw(CANVAS, CLEARED)
   return done("posted", verdict)
@@ -542,7 +546,7 @@ const personApproves = async (tend: Tend, input: { readonly pullRequest: string;
   if (claim.kind === "refused") return claim
   const sent = await sending(tend, found.key, () => tend.call("pr.review", { ...refOf(found.kept), commit: at.head, verdict: GITHUB_VERDICT.approve, body: found.hold.words }))
   if (sent.kind !== "done") return sent
-  return keeping(tend, found.key, (now) => ({ ...now, posted: { ...at, verdict: "approve", by: "person" }, hold: null, posting: null }), done("posted", "approve"))
+  return keeping(tend, found.key, postedAs(at, "approve", "person"), done("posted", "approve"))
 }
 
 const snapshotOf = async (tend: Tend, garden: string): Promise<Snapshot | null> => {
