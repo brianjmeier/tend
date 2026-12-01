@@ -13,6 +13,7 @@ import { keyedAfter, troublesOf, TroublesIn } from "../could-not-draw"
 import { KIT_DRAWN } from "../drawn"
 import { drawn, drawnFrame, DrawnFrom } from "./drawing"
 import { PressesIn } from "../presses"
+import { CanvasSeatContext, type CanvasSeat } from "../selection"
 import { pressPort, UNSCRIPTED } from "../../../test-support/descriptions/ports"
 import type { Act } from "../acts"
 
@@ -162,4 +163,17 @@ test("a screen reader hears a failure once: the line is an alert on its first sh
   const line = "Badge could not draw in 2 places: the badge broke"
 
   expect([first, alertsIn(view.container), view.getByText(line) !== null, [...view.container.querySelectorAll("[data-could-not-draw-mark]")].map((mark) => [mark.getAttribute("aria-hidden"), mark.getAttribute("title")])]).toEqual([[line], [], true, [["true", line]]])
+})
+
+test("Try again is at least 40 px tall on touch wherever the line is drawn: the kit's touch height off the canvas, and on a canvas at half zoom its presses are drawn twice as tall so they show the same", () => {
+  const { drawnAt } = brokenBadge()
+  const seat: CanvasSeat = { layer: null, strip: null, scale: 0.5, barOf: () => null, besideOf: () => null, composerOf: () => null, bring: () => {}, makeRoom: () => {}, ask: () => () => {}, land: () => {} }
+  const off = render(drawnAt(ONE, {}))
+  const offPress = off.getByRole("button", { name: "Try again" })
+  const offScale = offPress.closest<HTMLElement>("[data-could-not-draw-presses]")?.style.getPropertyValue("--unscale")
+  cleanup()
+  const on = render(<CanvasSeatContext.Provider value={seat}>{drawnAt(ONE, {})}</CanvasSeatContext.Provider>)
+  const presses = on.getByRole("button", { name: "Try again" }).closest<HTMLElement>("[data-could-not-draw-presses]")
+
+  expect([offPress.className.split(" ").includes("touch:min-h-11"), offScale, presses?.style.getPropertyValue("--unscale"), presses?.className.split(" ").includes("touch:[&>button]:min-h-[calc(44px*var(--unscale))]")]).toEqual([true, "1", "2", true])
 })
