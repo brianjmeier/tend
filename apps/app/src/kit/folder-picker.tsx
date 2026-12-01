@@ -63,7 +63,7 @@ function GroupHeading({ group }: { readonly group: FolderGroup }) {
     )
   return (
     <div aria-hidden="true" className={cx("px-3 pb-1 pt-[6px] font-mono text-meta text-muted", BREAKABLE_WORDS)}>
-      {group.at}
+      <Breakable text={group.at} />
     </div>
   )
 }

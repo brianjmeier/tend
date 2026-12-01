@@ -229,7 +229,7 @@ describe("a folder is browsed, on the machine it is on", () => {
     await opened(shown.client, "machine")
     const dialog = await browse(OWN.id)
     await listed(dialog, "code")
-    const saying = (text: string) => [...dialog.querySelectorAll<HTMLElement>("*")].filter((one) => one.children.length === 0 && one.textContent === text)
+    const saying = (text: string) => [...dialog.querySelectorAll<HTMLElement>("*")].filter((one) => [...one.children].every((child) => child.tagName === "WBR") && one.textContent === text)
     const long = saying(LONG)
     expect([saying(ME).length, long.length, long.map((one) => one.className.split(" ").includes("truncate"))]).toEqual([1, 1, [false]])
   })
