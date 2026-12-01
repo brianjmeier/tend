@@ -16,3 +16,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: FD-R258. `apps/app/kit-dev/`, `apps/app/src/kit-page/kit-page.tsx`, `packages/kit/src/parts/regions/regions.ts`.
 
 ## Comments
+
+**30 Nov (FD-R299)**: the kit-samples batch is on main. The touch-sizes batch is not: it turns one row of the real-webview bed red (on a phone, a selected words page's card drew no Comment press), and a builder is on the cause.

@@ -1,7 +1,7 @@
 # UPK-505 — No procedure's name in the unread, mail and tunnels words a person reads
 
 ID: UPK-505
-Status: todo
+Status: done
 Type: bug
 Created: 2026-11-29
 Project: upkeep
@@ -25,3 +25,5 @@ Tests at the three sentences; the Health line in the composed test reads one way
 
 ## Comments
 2026-11-29: filed when the batch joined main.
+
+**Landed**: 30 Nov (FD-R300), for the unread refusal, the mail sentence (no id, a span in place of a raw time) and the tunnels and timeout lines in Health. What is left is on AFTER-149.

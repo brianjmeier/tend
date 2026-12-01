@@ -1,5 +1,5 @@
 ID: AFTER-32
-Status: todo
+Status: done
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: `apps/app/src/garden-app.tsx` (the talk opened from the foot shows asks), the Asks part; `/Users/brianmeier/dev/tend-worktrees/night-render6a-REPORT.md`.
 
 ## Comments
+
+**Landed**: 30 Nov (FD-R300). On a phone the line to the ask never shows, because the large bubble shows the whole ask and the small one hides the transcript; that and what else is left are on AFTER-149.

@@ -25,3 +25,5 @@ Since that night a toast already leaves once its Tendy's garden is open, so the 
 **Ref**: `brian/night-eye` commits 969d3340af and 6f41a40608 (the top-centre placement, not on main); the look by eye in `/Users/brianmeier/dev/tend-worktrees/eye1-REPORT.md` (shots 15, 17, 28).
 
 ## Comments
+
+**30 Nov (FD-R300)**: two commits on main carry this ticket's number without settling it. The notice now shows the whole question, bounded to two fifths of its pane with the question scrolling. Where it stands is still open, and a long one covers the Tendy's press in the corner while it stands.

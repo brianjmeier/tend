@@ -1,5 +1,5 @@
 ID: AFTER-31
-Status: todo
+Status: done
 Type: bug
 Created: 2026-11-28
 Project: upkeep
@@ -17,3 +17,5 @@ Spec: [After the first install](../spec.md)
 **Ref**: `packages/view/src/fill.ts`, `apps/app/src/descriptions/parts/plot/plot.tsx`; `/Users/brianmeier/dev/tend-worktrees/night-render6a-REPORT.md`, "Gaps a person would meet".
 
 ## Comments
+
+**Landed**: 30 Nov (FD-R300).
