@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from "react"
 
-import { commentPlace, type AskId, type CommentAbout, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
+import { commentPlace, onWords, type AskId, type CommentAbout, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, iconButtonClass, pressClass } from "../kit/primitives"
@@ -12,6 +12,7 @@ import { useCommenting } from "./context"
 import type { Commented } from "./dots"
 import { useNamedCard, type CardFacts } from "./naming"
 import { NumberChip, rowsOf, type Row, type State } from "./numbered"
+import { ThreadShown } from "./thread"
 
 export const PANEL_RESERVE_PX = 312
 
@@ -97,6 +98,36 @@ function RowShown({ row, data, held, pinOf, onOpen }: { readonly row: Row; reado
   )
 }
 
+const goneWords = (facts: CardFacts, about: CommentAbout): string => {
+  if (about.kind === "ask") return askLeftWords(facts, about.ask)
+  if (about.kind === "region") return `On ${facts.region(about.region)}, no longer on the board`
+  if (about.kind === "part") return `On ${about.name}`
+  const worded = about.on.kind === "element" || (about.on.kind === "spot" && about.on.words !== "")
+  return worded ? `On ${onWords(about.on)}, no longer on the board` : `On ${facts.page(about.page)}, no longer on the board`
+}
+
+function GoneShown({ row, thread }: { readonly row: Row; readonly thread: Thread }) {
+  const { naming } = useCommenting()
+  const namedCard = useNamedCard()
+  const [open, setOpen] = useState(false)
+  const place = goneWords(namedCard(naming(row.tendy), row.tendy), row.about)
+  const label = row.replies > 0 ? `${place} · ${repliesWord(row.replies)}` : place
+  return (
+    <li className="flex flex-col gap-1 py-1">
+      <button type="button" data-panel-comment={row.key} aria-expanded={open} aria-label={`Open comment ${row.number}: ${label}`} className={cx("m-0 flex min-w-0 cursor-pointer items-start gap-2 rounded-press border-0 bg-transparent p-0 text-left hover:bg-hover touch:min-h-11", FOCUS_RING)} onClick={() => setOpen(!open)}>
+        <span className="mt-0.5">
+          <NumberChip number={row.number} state={row.state} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span data-panel-place="" className="text-fact text-muted [overflow-wrap:anywhere]">{label}</span>
+          <span data-panel-words="" className="text-ui text-ink [overflow-wrap:anywhere]">{row.body.split("\n")[0] ?? ""}</span>
+        </span>
+      </button>
+      {open ? <ThreadShown thread={thread} named={place} changed={null} /> : null}
+    </li>
+  )
+}
+
 function Group({ title, count, children }: { readonly title: string; readonly count: number; readonly children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col">
@@ -136,9 +167,14 @@ export function CommentPanel({ layout, data, tendy, drafts, threads, entries, he
   const going = goingOf(drafts, held, heldIn(drafting.book))
   const backs = drafts.filter((draft) => held.back.has(draft.id)).length
   const sending = [...drafting.book.sends.values()].some((one) => one.kind === "going" && drafts.some((draft) => one.going.includes(draft.id)))
-  const shown = (state: State) => rows.filter((row) => row.state === state)
+  const stands = (row: Row): boolean => row.state === "draft" || standsIn(data, row)
+  const shown = (state: State) => rows.filter((row) => row.state === state && stands(row))
   const listOf = (state: State) => shown(state).map((row) => <RowShown key={row.key} row={row} data={data} held={held} pinOf={pinOf} onOpen={onOpen} />)
-  const resolved = shown("resolved").length
+  const resolved = rows.filter((row) => row.state === "resolved").length
+  const gone = rows.flatMap((row) => {
+    const thread = threads.find((one) => one.id === row.key)
+    return thread === undefined || stands(row) || (row.state === "resolved" && !showResolved) ? [] : [{ row, thread }]
+  })
   const count = going.length === 0 && drafts.length > 0 ? "Every draft held back" : `${toSendWords(going.length)}${backs === 0 ? "" : ` · ${backs} held back`}`
   const tendies = [...new Set(drafts.map((draft) => draft.tendy))]
   return (
@@ -156,7 +192,14 @@ export function CommentPanel({ layout, data, tendy, drafts, threads, entries, he
         {rows.length === 0 ? <p className="m-0 pb-2 text-ui text-muted">Press a card, or the words on a page, to leave a comment. Drafts stay yours until you send them.</p> : null}
         {shown("draft").length > 0 ? <Group title="Drafts" count={shown("draft").length}>{listOf("draft")}</Group> : null}
         {shown("sent").length > 0 ? <Group title="Sent" count={shown("sent").length}>{listOf("sent")}</Group> : null}
-        {resolved > 0 && showResolved ? <Group title="Resolved" count={resolved}>{listOf("resolved")}</Group> : null}
+        {shown("resolved").length > 0 && showResolved ? <Group title="Resolved" count={shown("resolved").length}>{listOf("resolved")}</Group> : null}
+        {gone.length > 0 ? (
+          <Group title="No longer on the board" count={gone.length}>
+            {gone.map(({ row, thread }) => (
+              <GoneShown key={row.key} row={row} thread={thread} />
+            ))}
+          </Group>
+        ) : null}
         {resolved > 0 && !showResolved ? <p data-resolved-hidden={resolved} className="m-0 pt-2 text-fact text-muted">{`${resolved} resolved, hidden`}</p> : null}
       </div>
       <div className="flex flex-none flex-col gap-2 border-t border-line px-3 py-2">
