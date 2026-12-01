@@ -1616,6 +1616,19 @@ describe("a message steered into a live run", () => {
     expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["put jam on the shelf", "next thing"])
   })
 
+  test("read by the program while the person's stop is ending its run, it is said where it was read and not given back", async () => {
+    const { b, fed, conversation, stop } = await steeredInto()
+    for (const event of tool("item-1")) fed.feed(event)
+    await settle()
+    const stopping = conversation.stop(PERSON)
+    await settle()
+    fed.feed({ kind: "steered-in" })
+    fed.feed({ kind: "turn-ended" })
+    const answer = await stopping
+    stop.abort()
+    expect(answer).toEqual({ withdrawn: [] })
+    expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["put jam on the shelf", "and the pears"])
+  })
 })
 
 const fedRunning = (): { readonly running: Running; feed(event: ProgramEvent): void } => {
