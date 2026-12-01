@@ -328,4 +328,8 @@ export const laidOut = (given: ToLay): Laid => {
   return given.direction === "down" ? stacked(given) : banded(given)
 }
 
-export const columned = (given: ToLay): Laid => laidOut(given)
+export const columned = (given: ToLay): Laid => {
+  if (given.lanes.length > 0) return stacked(given)
+  const laid = stacked({ ...given, nodes: given.nodes.map((node) => ({ ...node, lane: "" })), lanes: [{ name: "", width: 0, height: 0 }] })
+  return { ...laid, bands: [] }
+}

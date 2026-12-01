@@ -8,6 +8,7 @@ export type Fit = { readonly direction: Direction | "column"; readonly scale: nu
 
 export const fitted = (room: number, across: Size, down: Size, column: Size): Fit => {
   if (room >= ACROSS_FROM && across.width * SMALLEST <= room) return { direction: "across", scale: Math.min(1, room / across.width), scrolls: false }
-  if (down.width * SMALLEST > room) return { direction: "down", scale: 1, scrolls: true }
-  return { direction: "down", scale: Math.min(1, room / down.width), scrolls: false }
+  if (down.width * SMALLEST <= room) return { direction: "down", scale: Math.min(1, room / down.width), scrolls: false }
+  if (column.width * SMALLEST > room) return { direction: "column", scale: 1, scrolls: true }
+  return { direction: "column", scale: Math.min(1, room / column.width), scrolls: false }
 }

@@ -10,7 +10,7 @@ import { BadgeChip } from "../badge/badge"
 import { drawn } from "../drawing"
 import { grownOf, Grows } from "../plot/plot"
 import { fitted } from "./fit"
-import { laidOut, type Laid, type Point, type Size, type ToLay } from "./layout"
+import { columned, laidOut, type Laid, type Point, type Size, type ToLay } from "./layout"
 
 const NONE: Size = { width: 0, height: 0 }
 
@@ -171,8 +171,9 @@ export function GraphShown({ name, graph }: { readonly name: string; readonly gr
   }, [graph, scroll])
   const across = useMemo(() => laidOut(toLay(graph, measured, "across")), [graph, measured])
   const down = useMemo(() => laidOut(toLay(graph, measured, "down")), [graph, measured])
-  const fit = fitted(width, across, down, down)
-  const laid = fit.direction === "across" ? across : down
+  const column = useMemo(() => columned(toLay(graph, measured, "down")), [graph, measured])
+  const fit = fitted(width, across, down, column)
+  const laid = { across, down, column }[fit.direction]
   return (
     <section data-graph="" className="flex w-full min-w-0 flex-col gap-3">
       <h3 className="m-0 text-pane-title font-semibold text-ink">{name}</h3>
