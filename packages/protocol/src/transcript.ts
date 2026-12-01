@@ -1,6 +1,6 @@
 import { at, isRecord, json, list, nullable, struct, text, union, whole, words, type At, type Decoder, type Json } from "./decode"
 import { hand, type Hand } from "./answer"
-import { ProgramName, SayId, TendyId } from "./ids"
+import { AskId, ProgramName, SayId, TendyId } from "./ids"
 import { fileFacts, type FileFacts } from "./files"
 import { mailAbout, type MailAbout } from "./comments"
 import { pressed, type Pressed } from "./view"
@@ -51,9 +51,11 @@ export type Ended = { readonly kind: "whole" } | { readonly kind: "stopped" } | 
 
 export const ended = union<Ended>({ whole: {}, stopped: {}, failed: { why: text } })
 
-export type HowSaid = { readonly kind: "typed" } | { readonly kind: "pressed"; readonly pressed: Pressed }
+export type PickedHow = { readonly kind: "answered"; readonly ask: AskId; readonly question: string }
 
-export const howSaid = union<HowSaid>({ typed: {}, pressed: { pressed } })
+export type HowSaid = { readonly kind: "typed" } | { readonly kind: "pressed"; readonly pressed: Pressed } | PickedHow
+
+export const howSaid = union<HowSaid>({ typed: {}, pressed: { pressed }, answered: { ask: AskId, question: text } })
 
 export const TYPED: HowSaid = { kind: "typed" }
 
