@@ -34,6 +34,7 @@ import type { DeclaredState, Listing } from "./use-declared"
 import { LABEL, ROW } from "./row"
 import { Group, SettingsCard } from "./group"
 import { addsToWords, GATE_SAFETY, SAFETY_RULES, SafetyRow, type ReviewerPlace } from "./safety-row"
+import { ImportRules } from "./import-rules"
 
 export type SecretsOn = { readonly kind: "here" } | { readonly kind: "away"; readonly machine: string }
 
@@ -218,6 +219,7 @@ function ListRow({ listed, control, state, place }: { readonly listed: ListedSet
         write={(own) => state.write(setting, { kind: "value", value: [...own] })}
         save={(own) => state.save(setting, own)}
       />
+      {setting.id === SAFETY_RULES ? <ImportRules place={place.name} own={(listed.items ?? []).filter((item) => isHere(item.from, place.here)).length} onImport={(value) => state.write(setting, { kind: "value", value })} /> : null}
       {replaced === null ? null : <p className="m-0 pb-1 text-meta text-muted">{replaced}</p>}
       {adds === null ? null : <p className="m-0 pb-1 text-meta text-muted">{adds}</p>}
       <Note notice={state.notes.get(setting.id) ?? null} />

@@ -324,11 +324,18 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
         return new Map([[part.key, without(choices, id)]])
       }
       const now = part.now(doc)
-      const whole = writeAt(now, path, value)
-      if (whole === null) {
+      const written = writeAt(now, path, value)
+      if (written === null) {
         answer = refused("invalid", `${id} holds no place at ${path.join(".")}`)
         return new Map()
       }
+      const olderShape = declared.older !== null && isRecord(written)
+      const unread = olderShape ? declared.refuses(written) : null
+      if (unread !== null) {
+        answer = refused("invalid", cannotTake(id, declared, unread))
+        return new Map()
+      }
+      const whole = olderShape ? [...declared.older!(written)] : written
       const outside = kindRefusal(declared.control, whole)
       if (outside !== null) {
         answer = refused("invalid", cannotTake(id, declared, outside))
