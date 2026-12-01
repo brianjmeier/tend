@@ -86,9 +86,15 @@ const drawnAs = ([field, value]: readonly [string, Json], told: ToolWords): read
   return []
 }
 
+const freeText = ([, value]: readonly [string, Json]): boolean => typeof value === "string" && /\s/.test(value)
+
+const inToolOrder = (fields: readonly (readonly [string, Json])[], told: ToolWords): readonly (readonly [string, Json])[] =>
+  told.kind === "told" ? told.fields.flatMap((name) => fields.filter(([field]) => field === name)) : fields
+
 const tellingOf = (input: Json, told: ToolWords): string => {
   const fields = isRecord(input) ? Object.entries(input) : []
-  const drawn = fields.flatMap((one) => drawnAs(one, told))
+  const ordered = inToolOrder(fields, told)
+  const drawn = [...ordered.filter(freeText), ...ordered.filter((one) => !freeText(one))].flatMap((one) => drawnAs(one, told))
   const more = drawn.length < fields.length
   if (drawn.length === 0) return more ? ", with its input below" : ""
   return `, with ${drawn.join(", ")}${more ? ", and more below" : ""}`
@@ -105,6 +111,8 @@ const usedIn = (call: CallName, told: ToolWords): string => (told.kind === "told
 
 const commandWords = (line: string): string => {
   const quoted = quotedOf(line)
+  const lines = line.split("\n").length
+  if (lines > 1) return `running a command of ${lines} lines starting ${quoted.shown}`
   return quoted.whole ? `running ${quoted.shown}` : `running a command starting ${quoted.shown}`
 }
 
@@ -119,7 +127,7 @@ const wantedOf = (gated: Gated, told: ToolWords): string => {
   return `using ${usedIn(gated.call, told)}${tellingOf(gated.input, told)}`
 }
 
-const doesOf = (gated: Gated, told: ToolWords): string => (gated.kind === "tool" && told.kind === "told" ? `What ${usedIn(gated.call, told)} does, in the tool's own words: ${oneLine(firstSentence(told.says))}\n\n` : "")
+const doesOf = (gated: Gated, told: ToolWords): string => (gated.kind === "tool" && told.kind === "told" ? `What ${usedIn(gated.call, told)} does, as Tend describes it to a Tendy: ${oneLine(firstSentence(told.says))}\n\n` : "")
 
 const indented = (lines: readonly string[]): readonly string[] => lines.map((line) => `  ${line}`)
 

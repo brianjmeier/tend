@@ -87,7 +87,7 @@ function Line({ view, own }: { readonly view: AnsweredView; readonly own: boolea
       </div>
       {open ? (
         <div className="flex min-w-0 flex-col gap-3">
-          {view.why === null ? null : <p className="m-0 max-w-[72ch] text-ui text-muted [overflow-wrap:anywhere]">{view.why}</p>}
+          {view.why === null ? null : <p className="m-0 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">{view.why}</p>}
           {view.questions.map((question) => (
             <Asked key={question.key} view={view} question={question} />
           ))}

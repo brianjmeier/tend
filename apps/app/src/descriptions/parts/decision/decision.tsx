@@ -181,10 +181,10 @@ function Deciding({ asked, live, onAnswered }: { readonly asked: Asked; readonly
             <WaitsMark words={written(view) ? WORDS.answer : WORDS.decision} />
           </>
         )}
-        <h3 id={heading} className="m-0 text-page-heading font-semibold text-ink">
+        <h3 id={heading} className="m-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]">
           {view.title}
         </h3>
-        {asked.why === "" || asked.why === view.title ? null : <p className="m-0 max-w-[72ch] whitespace-pre-line text-ui text-muted">{asked.why}</p>}
+        {asked.why === "" || asked.why === view.title ? null : <p className="m-0 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">{asked.why}</p>}
         <AskStanding view={view} />
         {view.questions.map((question, at) => (
           <Choices
@@ -224,7 +224,7 @@ function Done({ answered, gone }: { readonly answered: Answered; readonly gone: 
           <Icon name="check" size={14} />
           Answered
         </p>
-        <h3 id={heading} className="m-0 text-page-heading font-semibold text-ink">
+        <h3 id={heading} className="m-0 text-page-heading font-semibold text-ink [overflow-wrap:anywhere]">
           {answered.question}
         </h3>
         <p className="m-0 text-ui text-muted">

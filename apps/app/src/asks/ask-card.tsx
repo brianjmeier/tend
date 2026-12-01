@@ -181,7 +181,7 @@ export function AskCard({ ask, onAct, opens }: { readonly ask: AskView; readonly
         </div>
         <p className="m-0 mt-1 text-ui font-medium text-ink [overflow-wrap:anywhere]">{ask.title}</p>
         {ask.why === null ? null : (
-          <p data-ask-why="" className="m-0 mt-1 max-w-[72ch] whitespace-pre-line text-ui text-muted [overflow-wrap:anywhere]">
+          <p data-ask-why="" className="m-0 mt-1 max-w-[72ch] whitespace-pre-wrap text-ui text-muted [overflow-wrap:anywhere]">
             {ask.why}
           </p>
         )}
