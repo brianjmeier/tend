@@ -1,4 +1,4 @@
-import { actsFor, decodeWith, defineToolkit, own, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId, type RosterEntry, words as oneOf } from "tend"
+import { actsFor, decodeWith, defineToolkit, own, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId, type RosterEntry, words as oneOf, ComponentId, type Region } from "tend"
 
 import { FLOW_NAME, FLOW_SAYS, NOTHING_STARTED, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
@@ -66,6 +66,17 @@ const PULL_LINK = /^https:\/\/[^\s/]+\/([^\s/]+)\/([^\s/]+)\/pull\/(\d+)\/?$/
 const SETTLED: Outcome = { kind: "settled" }
 
 const NOT_A_TENDY = refused("denied", "the review loop is run by the Tendies it hands its parts to")
+
+const FLOW = "review-loop.flow"
+
+const showsFlow = (regions: readonly Region[]): boolean => regions.some((region) => region.component === FLOW || ("source" in region && region.source.name === FLOW))
+
+const placeFlow = async (tend: Tend, head: TendyId): Promise<void> => {
+  const board = tend.board(head)
+  if (board.kind !== "board" || showsFlow(board.regions)) return
+  const below = Math.max(1, ...board.regions.map((region) => region.area.row + region.area.rows))
+  await tend.propose({ kind: "add", region: { id: "flow", title: null, area: { column: 1, row: below, columns: 12, rows: 1 }, component: ComponentId.spelled(FLOW) } })
+}
 
 const whoOf = (tend: Tend): TendyId | null => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null)
 
@@ -438,7 +449,12 @@ export default defineToolkit({
       says: "Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds all the Builder needs, since it never reads your conversation. Asked again with the same key and brief it answers the Builder it started and starts none. Its work is reviewed when it hands it in, and approved work leaves draft once its checks pass. After your last start, tell the person in one line that the Builders stand on your board's graph, where they speak to each one: do not relay what a Builder says.",
       input: { brief: "string", key: { type: "string", description: "Names this Builder's start, yours alone: another Builder takes another key, and a key that started a Builder on another brief is refused." } },
       onlyReads: false,
-      call: async (tend, input) => tend.startHanded({ role: "builder", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: String(input.key) }, ["author"]),
+      call: async (tend, input) => {
+        const started = await tend.startHanded({ role: "builder", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: String(input.key) }, ["author"])
+        const head = whoOf(tend)
+        if (started.kind === "done" && head !== null) await placeFlow(tend, head)
+        return started
+      },
     },
     flow: {
       says: FLOW_SAYS,
@@ -486,6 +502,7 @@ export default defineToolkit({
     },
   },
   components: {
+    flow: [{ id: "flow", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-graph", source: own(FLOW) }],
     head: {
       params: [],
       regions: [
