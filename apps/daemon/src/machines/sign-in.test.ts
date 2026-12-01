@@ -1,0 +1,75 @@
+import { describe, expect, test } from "bun:test"
+
+import { fakePipe } from "../../../../packages/pipe/src/fake"
+import type { SignInCure } from "../../../../packages/pipe/src/index"
+import { FAKE_START, fakeWorld, type PipedProgram } from "../../../../packages/world/src/fake"
+import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
+import { link, mintLinkCredential, type Link } from "../link/index"
+import { signIns } from "../models/sign-in"
+import { createDaemonRuntime } from "../scope/daemon-runtime"
+import { machineSignIns } from "./sign-in"
+
+const box = parseMachineId("box") as MachineId
+const other = parseMachineId("other") as MachineId
+const MERGED = 'exec "$0" "$@" 2>&1'
+const PAGE = "https://sign-in.example.test/authorize?client=sky"
+const SKY: SignInCure = { shown: "Sky", executable: "sky", signIn: { login: ["login", "--no-browser"], device: false } }
+
+const printed = (program: PipedProgram, text: string): Promise<void> => program.says.write(new TextEncoder().encode(text))
+
+const firstSent = async (program: PipedProgram): Promise<string> => {
+  const read = await program.sent.getReader().read()
+  return read.done ? "" : new TextDecoder().decode(read.value)
+}
+
+const settle = async (): Promise<void> => {
+  for (let tick = 0; tick < 300; tick += 1) await Promise.resolve()
+}
+
+const bench = async () => {
+  const fake = fakeWorld(FAKE_START)
+  fake.env.set("PATH", "/usr/bin:/bin")
+  const pipe = fakePipe()
+  pipe.refuse(box, { kind: "signed-out", cure: SKY })
+  const life = new AbortController()
+  const reported: string[] = []
+  const links = new Map<MachineId, Link>([[box, link(box, pipe, mintLinkCredential(fake.world), fake.world, (what) => void reported.push(what), life.signal)]])
+  await settle()
+  let keys = 0
+  const signing = signIns({ processes: fake.processes, clock: fake.clock, scope: createDaemonRuntime().scope("programs"), report: (what) => void reported.push(what), key: () => `k-${(keys += 1)}`, home: null })
+  const machines = machineSignIns({ signing, link: (machine) => links.get(machine) ?? null, reaches: () => [...links.keys()], env: () => [["PATH", "/usr/bin:/bin"]] })
+  return { fake, pipe, machines, reported, near: links.get(box) as Link, stop: () => life.abort() }
+}
+
+describe("a machine's sign-in", () => {
+  test("runs the sign-in its fault names on this machine, offers its page and asks for the code, and once signed in the link redials at once", async () => {
+    const { fake, pipe, machines, reported, stop } = await bench()
+    fake.processes.scriptArgs("/bin/sh", ["-c", MERGED, "sky", "login", "--no-browser"], { kind: "runs" })
+    const begun = machines.begin(box)
+    const program = await fake.processes.piped()
+    await printed(program, `Go to the following link in your browser:\n\n    ${PAGE}\n\nEnter the verification code:`)
+    const started = await begun
+    const dialled = pipe.opened(box).length
+    const finishing = machines.complete("k-1", "good-code")
+    const sent = await firstSent(program)
+    fake.processes.end(program.group, { kind: "code", code: 0 })
+    const finished = await finishing
+    await settle()
+    expect([started, sent, finished]).toEqual([{ kind: "answered", value: { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } } }, "good-code\n", { kind: "answered", value: { step: 2, status: { kind: "signedIn" } } }] as never)
+    expect(fake.processes.ran().at(-1)?.env).toEqual([["PATH", "/usr/bin:/bin"]])
+    expect(pipe.opened(box).length).toBe(dialled + 1)
+    expect(reported).toEqual([])
+    stop()
+  })
+
+  test("a machine this one has no link to, or one not signed out, offers no sign-in, in words", async () => {
+    const { pipe, machines, near, stop } = await bench()
+    const unlinked = await machines.begin(other)
+    pipe.admit(box)
+    near.redial()
+    await settle()
+    const reached = await machines.begin(box)
+    stop()
+    expect([unlinked, reached]).toEqual([{ kind: "refused", why: "This machine has no link to other." }, { kind: "refused", why: "box is not signed out, so there is nothing to sign in to." }])
+  })
+})
