@@ -150,16 +150,19 @@ const heldIn = async (secrets: SecretStore, ids: readonly string[]): Promise<Hel
 
 const RETIRED_SECRETS: readonly string[] = ["github.token"]
 
-const retire = async (writer: Writer, secrets: SecretStore): Promise<void> => {
+const retire = async (writer: Writer, secrets: SecretStore, report: SettingsOptions["report"]): Promise<void> => {
   const kept = givenIn(writer.doc().part(GIVEN_PART))
-  const removed = await Promise.all(kept.filter((id) => RETIRED_SECRETS.includes(id)).map((id) => secrets.remove(SettingId.spelled(id)).then(() => id, () => null)))
+  const removed = await Promise.all(kept.filter((id) => RETIRED_SECRETS.includes(id)).map((id) => secrets.remove(SettingId.spelled(id)).then(() => id, (error: unknown) => {
+    report(`the retired secret ${id} could not be removed from this machine's secret store, so the next start tries again`, error)
+    return null
+  })))
   const gone = removed.filter((id): id is string => id !== null)
-  if (gone.length > 0) await writer.commit(() => new Map([[GIVEN_PART, kept.filter((id) => !gone.includes(id))]])).catch(() => undefined)
+  if (gone.length > 0) await writer.commit(() => new Map([[GIVEN_PART, kept.filter((id) => !gone.includes(id))]])).catch((error: unknown) => report(`the retired secret ${gone.join(", ")} was removed from the secret store, but the state could not record it, so the next start removes it again`, error))
 }
 
 export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpening> => {
   const { writer, root, secrets } = options
-  await retire(writer, secrets)
+  await retire(writer, secrets, options.report)
   const opening = await heldIn(secrets, givenIn(writer.doc().part(GIVEN_PART)))
   if (opening.kind === "refused") return opening
   const { held } = opening

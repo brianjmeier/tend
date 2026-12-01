@@ -3,6 +3,7 @@ import { extname, join, normalize } from "node:path"
 import { decodeWith, list, succeeded, text, type Json, type Tend } from "tend"
 
 import { client, type Client } from "../github/client"
+import { handedToChildren } from "../github/sign-in"
 import { shape, type PrFacts } from "../github/facts"
 import { sourceOf } from "./holder"
 import { fresh, type PrRef, type Refused } from "./reads"
@@ -136,14 +137,6 @@ export const requestReview = async (tend: Tend, ref: PrRef, asked: readonly stri
 const OUTSIDE = /^\/|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$)/
 const IMAGES = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]
 const VIDEOS = [".mp4", ".mov", ".webm"]
-const PASSED = ["PATH", "HOME"]
-
-export const passedEnv = (tend: Tend): readonly (readonly [string, string])[] =>
-  PASSED.flatMap((name) => {
-    const value = tend.world.env.var(name)
-    return value === null ? [] : [[name, value] as const]
-  })
-
 const kindOf = (file: string): "image" | "video" | null => {
   const extension = extname(file).toLowerCase()
   if (IMAGES.includes(extension)) return "image"
@@ -194,7 +187,7 @@ export const attach = async (tend: Tend, ref: PrRef, files: readonly string[], t
   const escaped = files.filter((_, at) => !real[at]!.startsWith(`${root}/`))
   if (escaped.length > 0) return invalid(`pr.attach reads files only inside your workspace; ${escaped.join(", ")} leads outside it, through a link. Copy the file into your workspace and attach the copy.`)
   const title = caption === null || blank(caption) ? [] : ["--title", caption]
-  const output = await tend.world.processes.run({ program: "gh", args: ["attach", "--repo", `${ref.owner}/${ref.repo}`, "--json", ...title, String(ref.number), ...(real as string[])], cwd: root, env: passedEnv(tend), stdin: new Uint8Array() }, tend.signal)
+  const output = await tend.world.processes.run({ program: "gh", args: ["attach", "--repo", `${ref.owner}/${ref.repo}`, "--json", ...title, String(ref.number), ...(real as string[])], cwd: root, env: handedToChildren(tend.world.env), stdin: new Uint8Array() }, tend.signal)
   const decoder = new TextDecoder()
   const stdout = decoder.decode(output.stdout).trim()
   if (!succeeded(output)) {

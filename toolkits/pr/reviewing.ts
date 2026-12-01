@@ -1,13 +1,13 @@
 import { decodeWith, defineTool, doneAll, fill, nullable, refused, REPOSITORY, struct, succeeded, text, valueOf, whole, type Answer, type Tend, type TendyId } from "tend"
 
 import { client } from "../github/client"
+import { handedToChildren } from "../github/sign-in"
 import { post, work, type Verdict } from "../review/index"
 import { sameRef, sourceOf } from "./holder"
 import { short } from "./landing"
 import { diff, fresh } from "./reads"
 import { inputRefusal, review, type LineComment, type Verdict as GitHubVerdict } from "./review"
 import { invalid, named, type Wrote } from "./send"
-import { passedEnv } from "./writes"
 import { answered, PR, refOf as refOfInput, refusing } from "./tools/answers"
 import type { PrRef } from "./reads"
 
@@ -34,7 +34,7 @@ const chosenRepository = (tend: Tend): string => {
 }
 
 const originOf = async (tend: Tend, folder: string): Promise<string | null> => {
-  const output = await tend.world.processes.run({ program: "git", args: ["-C", folder, "remote", "get-url", "origin"], cwd: folder, env: passedEnv(tend), stdin: new Uint8Array() }, tend.signal)
+  const output = await tend.world.processes.run({ program: "git", args: ["-C", folder, "remote", "get-url", "origin"], cwd: folder, env: handedToChildren(tend.world.env), stdin: new Uint8Array() }, tend.signal)
   return succeeded(output) ? repositoryIn(new TextDecoder().decode(output.stdout)) : null
 }
 

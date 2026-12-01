@@ -342,7 +342,7 @@ describe("the machine's sign-in", () => {
     expect([kindOf(answered), why(answered)]).toEqual(["invalid", REFUSED])
     const numbers = http.sent().map((request) => (JSON.parse(new TextDecoder().decode(request.body)) as { variables: { number?: number } }).variables.number ?? "list")
     expect(numbers).toEqual(["list", 1, 2, 3, 4, 1, 2, 3, 4])
-    expect(asked(g).length).toBe(2)
+    expect(asked(g)).toEqual(["gh auth token --hostname github.com", "gh auth token --hostname github.com", "git credential fill"])
   })
 })
 

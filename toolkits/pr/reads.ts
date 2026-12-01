@@ -40,7 +40,7 @@ export const isMissing = (fault: Fault): boolean => missingOf(fault) !== "neithe
 
 export const isMissingRepository = (fault: Fault): boolean => missingOf(fault) === "repository"
 
-export const unseenRepository = (ref: { readonly owner: string; readonly repo: string }): string => `GitHub has no repository ${ref.owner}/${ref.repo} that this machine's GitHub sign-in can see`
+export const unseenRepository = (ref: { readonly owner: string; readonly repo: string }): string => `GitHub has no repository ${ref.owner}/${ref.repo} that the sign-in of the machine this runs on can see`
 
 export const missingRefusal = (ref: PrRef, fault: Fault): Refused | null => {
   const what = missingOf(fault)

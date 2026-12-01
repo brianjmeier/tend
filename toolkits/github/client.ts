@@ -53,9 +53,9 @@ export type Client = {
 export const faultWords = (fault: Fault): string => {
   switch (fault.kind) {
     case "no-sign-in":
-      return "this machine has no GitHub sign-in that git or gh can use: sign in there with gh auth login"
+      return "the machine this runs on has no GitHub sign-in that gh or git can use: run gh auth login on it"
     case "sign-in-refused":
-      return `GitHub refused this machine's sign-in (HTTP ${fault.status}): sign in there again with gh auth login`
+      return `GitHub refused the sign-in of the machine this runs on (HTTP ${fault.status}): run gh auth login on it again`
     case "resting":
       return `GitHub rate limit hit, resting until ${fault.until}`
     case "unreachable":
@@ -147,7 +147,7 @@ const pause = (reach: Reach, ms: number): Promise<"slept" | "cancelled"> =>
     reach.signal.addEventListener("abort", onAbort, { once: true })
   })
 
-type Shared = { spent: number; signInRefused: boolean; signIn: Promise<SignIn> | null; readonly ask: () => Promise<SignIn> }
+type Shared = { spent: number; signInRefused: boolean; signIn: Promise<SignIn> | null; readonly ask: (refused: string | null) => Promise<SignIn> }
 
 type Asking = "asks again" | "asked again"
 
@@ -182,7 +182,7 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
   }
 
   const signedIn = (): Promise<SignIn> => {
-    const asked = shared.signIn ?? shared.ask()
+    const asked = shared.signIn ?? shared.ask(null)
     shared.signIn = asked
     return asked
   }
@@ -218,7 +218,7 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
       return faulted({ kind: "sign-in-refused", status: answer.status })
     }
     if (answer.status === 401) {
-      if (shared.signIn === asked) shared.signIn = shared.ask()
+      if (shared.signIn === asked) shared.signIn = shared.ask(signIn.token)
       return sendRaw(method, url, body, "asked again")
     }
     if (answer.status < 200 || answer.status >= 300) return faulted({ kind: "status", status: answer.status })
@@ -308,4 +308,4 @@ const clientOver = (reach: Reach, shared: Shared): Client => {
   }
 }
 
-export const client = (reach: Reach): Client => clientOver(reach, { spent: 0, signInRefused: false, signIn: null, ask: () => machineSignIn(reach.world, reach.signal) })
+export const client = (reach: Reach): Client => clientOver(reach, { spent: 0, signInRefused: false, signIn: null, ask: (refused) => machineSignIn(reach.world, reach.signal, refused) })
