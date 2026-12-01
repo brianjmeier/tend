@@ -729,17 +729,17 @@ describe("a line the person typed holds its place in the person's half, whatever
     return `line ${tendy}.${at}: ${filler.repeat([0, 5, 40, 120, 300][draw(5)]!)}`
   }
 
-  const pickOf = (draw: (below: number) => number, at: number) => {
-    const options = Array.from({ length: draw(6) + 1 }, (_, n) => ({ label: `${n}${hostileOf(draw).slice(0, 2_000)}`, consequence: hostileOf(draw) }))
+  const pickOf = (draw: (below: number) => number, tendy: number, at: number) => {
+    const options = Array.from({ length: draw(6) + 1 }, (_, n) => ({ label: `option ${tendy}.${at}.${n}: ${hostileOf(draw).slice(0, 2_000)}`, consequence: hostileOf(draw) }))
     const picked = options[draw(options.length)]!.label
-    return { line: picked, answered: null, at: AT, how: { kind: "answered" as const, ask: `ask-${at}`, context: hostileOf(draw), question: hostileOf(draw), options, picked: [picked], page: draw(2) === 0 ? { kind: "none" as const } : { kind: "shown" as const, words: hostileOf(draw) } } }
+    return { line: picked, answered: null, at: AT, how: { kind: "answered" as const, ask: `ask-${tendy}.${at}`, context: hostileOf(draw), question: `Q${tendy}.${at} ${hostileOf(draw)}`, options, picked: [picked], page: draw(2) === 0 ? { kind: "none" as const } : { kind: "shown" as const, words: hostileOf(draw) } } }
   }
 
   const saidOf = (draw: (below: number) => number, tendy: number, at: number): unknown => {
     const kind = draw(4)
-    if (kind === 0) return pickOf(draw, at)
+    if (kind === 0) return pickOf(draw, tendy, at)
     if (kind === 1) return { line: hostileOf(draw), answered: hostileOf(draw), at: AT, how: { kind: "pressed" as const, pressed: {} } }
-    return typedLine(personLineOf(draw, tendy, at), draw(2) === 0 ? null : hostileOf(draw))
+    return typedLine(personLineOf(draw, tendy, at), draw(2) === 0 ? null : `A${tendy}.${at} ${hostileOf(draw)}`)
   }
 
   const generated = (seed: number) => {
@@ -764,14 +764,50 @@ describe("a line the person typed holds its place in the person's half, whatever
     ).lines
   }
 
-  test("over 400 generated checks, seeded, every typed line that fits the person's half with their newer lines is in the check whole, and every check fits its mail", () => {
+  type Said = { readonly line: string; readonly answered: string | null; readonly how: { readonly kind: string; readonly question: string } }
+
+  const partsOf = (words: string): readonly (readonly [string, string])[] => [...words.matchAll(/([^\n]+:)\n(`{3,})\n([\s\S]*?)\n\2(?=\n|$)/g)].map((part) => [part[1]!, part[3]!] as const)
+
+  const unanchored = (words: string, chain: readonly ReturnType<typeof tellingOf>[]): readonly string[] => {
+    const said = new Map(chain.flatMap(({ telling }) => (telling.told.said as readonly Said[]).map((one): [string, Said] => [one.line, one])))
+    const parts = partsOf(words)
+    return parts.flatMap(([label, piece], at): string[] => {
+      const one = said.get(piece)
+      if (one === undefined) return []
+      if (label === "A line the person typed to it:" && one.answered !== null && one.answered !== "") {
+        const next = parts[at + 1]
+        return next !== undefined && next[0] === "The words that line answered:" && next[1].startsWith(one.answered.slice(0, 1)) ? [] : [piece.slice(0, 40)]
+      }
+      if (!label.startsWith("The option they picked")) return []
+      const before = parts[at - 1]
+      return before !== undefined && before[0] === "The question as they saw it:" && before[1].startsWith(one.how.question.slice(0, 2)) ? [] : [piece.slice(0, 40)]
+    })
+  }
+
+  test("over 400 generated checks, seeded, every typed line that fits the person's half with their newer lines is in the check whole, every answer shown stands with the head of what it answered, and every check fits its mail", () => {
     const seeds = Array.from({ length: 400 }, (_, n) => n + 1)
     const broken = seeds.flatMap((seed) => {
       const { call, chain } = generated(seed)
       const words = checkWords(call, ASKED, chain as never)
       const missing = owed(call, chain).filter((line) => !words.includes(shownTyped(line)))
-      return missing.length === 0 && bytes(words) <= INLINE_BYTES ? [] : [{ seed, missing: missing.length, bytes: bytes(words) }]
+      const alone = unanchored(words, chain)
+      return missing.length === 0 && alone.length === 0 && bytes(words) <= INLINE_BYTES ? [] : [{ seed, missing: missing.length, alone: alone.length, bytes: bytes(words) }]
     })
     expect(broken).toEqual([])
+  })
+
+  test("questions and answered words of hostile length cannot make an answer disappear: every answer stands with the head of what it answered, and a line that answered nothing stands alone", () => {
+    const ticks = "`".repeat(29_000)
+    const picks = Array.from({ length: 10 }, (_, n) => ({ line: `No ${n}, never.`, answered: null, at: AT, how: { kind: "answered" as const, ask: `ask-${n}`, context: ticks, question: `Q${n} ${ticks} shall I push?`, options: [{ label: `No ${n}, never.`, consequence: ticks }, { label: "Yes", consequence: ticks }], picked: [`No ${n}, never.`], page: { kind: "shown" as const, words: ticks } } }))
+    const answers = Array.from({ length: 10 }, (_, n) => typedLine(`Not on shelf ${n}.`, `A${n} ${ticks} which shelf?`))
+    const chain = [tellingOf("t-0", ticks, [typedLine("Never push today.", null), ...picks, ...answers]), tellingOf("t-1", ticks, [typedLine("Nobody merges.", `A-top ${ticks}`)])]
+    const words = checkWords(callWith("check-crowded-questions", `cup ${"`".repeat(700)}`), ASKED, chain as never)
+    const shownLines = partsOf(words).map(([, piece]) => piece)
+    expect([
+      ["Never push today.", "Nobody merges.", ...picks.map((pick) => pick.line), ...answers.map((answer) => answer.line)].filter((line) => !shownLines.includes(line)),
+      unanchored(words, chain),
+      words.includes(shownTyped("Never push today.")) && !words.includes(`${shownTyped("Never push today.")}\n\nThe words that line answered:`),
+      bytes(words) <= INLINE_BYTES,
+    ]).toEqual([[], [], true, true])
   })
 })
