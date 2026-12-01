@@ -3864,6 +3864,21 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       expect([refusedSaying(long, "a garden's description holds at most 131072"), await b.described(own)]).toEqual([["invalid", true], kept(GARDEN)])
     })
 
+    test("a Graph's Tendies are checked as the description is written: one kept here is kept, and one that has ended or that no Tendy is is refused in words naming the Tendies kept here, and nothing is kept", async () => {
+      const b = await writers()
+      const writer = await b.wear("writer")
+      const own = tendyOf(writer)
+      const child = field(await writer.start("writer", "Write the plan.", "inside", null), "started") as TendyId
+      await writer.end(child, "planned")
+      const naming = (id: string): string => ['root = Stack("stack", [work])', `work = Graph("Who does what", [["tendy", "${id}", ""], ["plan", "Plan", "", "", ""]], [["${id}", "plan", ""]])`].join("\n")
+      const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
+      expect(kindOf(await writer.call("board.describe", { statements: naming(own) }))).toBe("done")
+      const gone = await writer.call("board.describe", { statements: naming(child) })
+      const nobody = await writer.call("board.describe", { statements: naming("t-nobody") })
+      expect([kindOf(gone), kindOf(nobody), await b.described(own)]).toEqual(["invalid", "invalid", kept(naming(own))])
+      expect([whyOf(gone).includes(`the Graph names ${child}, a Tendy that has ended`), whyOf(nobody).includes(`the Graph names t-nobody, and no Tendy kept here has that id: the Tendies kept here are`), whyOf(nobody).includes(own)]).toEqual([true, true, true])
+    })
+
     test("a Tendy writes only its own garden: a second Tendy's write lands in its own, naming another garden is refused, and the person's press of the tool is refused", async () => {
       const b = await writers()
       const first = await b.wear("writer")

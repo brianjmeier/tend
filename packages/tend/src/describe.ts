@@ -111,6 +111,7 @@ export type Pressable = { readonly word: string; readonly what: string; readonly
 export type Describer = {
   readonly merged: (kept: string, statements: string) => Merged
   readonly pressesIn: (text: string) => readonly Pressable[]
+  readonly tendiesIn: (text: string) => readonly string[]
   readonly valueChars: number
   readonly kit: number
 }

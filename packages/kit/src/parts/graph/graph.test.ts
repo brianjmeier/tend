@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { said } from "../../said"
 import { inStack } from "../../test-support/stack"
 import { STATE_WORDS } from "../../given"
+import { KIT_DESCRIBER } from "../../describer"
 import { EDGE_WORDS, GRAPH_EDGES, GRAPH_NODES, NODE_LINE_WORDS, NODE_TITLE_WORDS } from "./graph"
 
 const graph = (nodes: string, edges: string) => inStack(`Graph("How the work moves", ${nodes}, ${edges})`)
@@ -60,9 +61,23 @@ describe("Graph", () => {
   })
 
   test("refuses a node or an edge written another way, a tone the kit does not have, and no nodes", () => {
-    expect(said(graph('[["a", "A", "good"]]', "[]"))).toEqual([`${PROBLEM}: a node is written ["id", "title", "one short line", "state", "lane"], its line "" when it has none, its state a few words or ["words", "tone"] or "" for none, and its lane "" when it stands in none, and this one is ["a","A","good"]`])
+    expect(said(graph('[["a", "A", "good"]]', "[]"))).toEqual([`${PROBLEM}: a node is written ["id", "title", "one short line", "state", "lane"], its line "" when it has none, its state a few words or ["words", "tone"] or "" for none, and its lane "" when it stands in none; a Tendy is written ["tendy", "its id", "lane"], and this one is ["a","A","good"]`])
     expect(said(graph('[["a", "A", "", "", ""], ["b", "B", "", "", ""]]', '[["a", "b"]]'))).toEqual(['In root, Graph "edges": an edge is written ["id it comes from", "id it goes to", "a few words"], its words "" when it has none, and this one is ["a","b"]'])
     expect(said(graph('[["a", "A", "", ["done", "blue"], ""]]', "[]"))).toEqual([`${PROBLEM}: the state of a is words, or words and a tone written ["merged", "good"] with a tone of plain, good, warn or waits, and this one is ["done","blue"]`])
     expect(said(graph("[]", "[]"))).toEqual([`${PROBLEM}: a Graph holds at least one node`])
+  })
+  test("takes a Tendy as a node, written with its id and its lane, which edges name by that id", () => {
+    expect(said(graph('[["tendy", "t-moss", "Alder"], ["review", "Review", "", "", "Alder"], ["tendy", "t-fern", "Birch"]]', '[["t-moss", "review", "hands to"], ["review", "t-fern", ""]]'))).toEqual([])
+    expect(said(graph('[["tendy", "t-moss", ""], ["ship", "Ship", "", "", ""]]', '[["t-moss", "ship", ""]]'))).toEqual([])
+  })
+
+  test("refuses a Tendy with no id, and the same Tendy twice", () => {
+    expect(said(graph('[["tendy", "", ""]]', "[]"))).toEqual([`${PROBLEM}: a Tendy is written ["tendy", "its id", "lane"], its lane "" when it stands in none, and this one is ["tendy","",""]`])
+    expect(said(graph('[["tendy", "t-moss", ""], ["tendy", "t-moss", ""]]', "[]"))).toEqual([`${PROBLEM}: two nodes have the id t-moss: give each node its own id, so an edge can name it`])
+  })
+
+  test("the kit names every Tendy a description's Graphs hold, once each, so the daemon can check them against the Tendies it keeps", () => {
+    const text = ['root = Stack("stack", [work, more])', 'work = Graph("Who does what", [["tendy", "t-moss", ""], ["review", "Review", "", "", ""], ["tendy", "t-fern", ""]], [])', 'more = Graph("Again", [moss], [])', 'moss = ["tendy", "t-moss", ""]'].join("\n")
+    expect([KIT_DESCRIBER.tendiesIn(text), KIT_DESCRIBER.tendiesIn('root = Stack("stack", [Title("Nothing here")])')]).toEqual([["t-moss", "t-fern"], []])
   })
 })
