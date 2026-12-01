@@ -77,6 +77,7 @@ const opened = async (client: ReturnType<typeof home>["client"]) =>
           ]}
           daemons={new Map()}
           roles={[{ value: RoleId.spelled("fixer"), label: "Fixer" }]}
+          mapRoles={[{ value: RoleId.spelled("fixer"), label: "Fixer" }]}
           now={0}
           viewer={TEST_VIEWER}
           onHealth={() => {}} onKit={() => {}}

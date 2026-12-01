@@ -5,6 +5,7 @@ import { homeSettingsWords, machineWords, secretWords } from "../../../../../../
 import { daemonFactsOf } from "../../../settings/daemon-row"
 import { repositoryBackOf } from "../../../../../../packages/view/src/repository"
 import { gardensOf } from "../../../settings/gardens"
+import { mapRolesOf } from "../../../settings/fallbacks"
 import { Reviewers } from "../../../settings/reviewers"
 import { SettingsPage } from "./settings-page"
 import { Reading, type Live } from "../../live"
@@ -40,6 +41,7 @@ function Open({ title, port, home, live }: { readonly title: string; readonly po
       machines={data.machines.map((one) => ({ value: one.machine, label: machineWords(one.machine) }))}
       daemons={new Map(data.machines.map((one) => [one.machine, daemonFactsOf(data, one.machine)]))}
       roles={roles}
+      mapRoles={mapRolesOf(data.roles)}
       now={now}
       viewer={viewer}
       onHealth={() => void presses.send({ kind: "open", subject: { kind: "health" } })}

@@ -233,6 +233,7 @@ function EverySetting({
   machines,
   daemons,
   roles,
+  mapRoles,
   now,
   onHealth,
   onKit,
@@ -255,6 +256,7 @@ function EverySetting({
   readonly machines: readonly Choice<string>[]
   readonly daemons: ReadonlyMap<string, DaemonFacts>
   readonly roles: readonly Choice<RoleId>[]
+  readonly mapRoles: readonly Choice<RoleId>[]
   readonly now: number
   readonly onHealth: () => void
   readonly onKit: () => void
@@ -308,7 +310,7 @@ function EverySetting({
     return outcome.kind === "refused" && outcome.cause !== "unreachable" ? { kind: "refused", why: outcome.why } : { kind: "unheard" }
   }, [call])
   const reviewer = { served, keep: keepReviewer, startsOn }
-  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, repositoryBack: from.kind === "chosen" ? repositoryBack(from.at) : backWords(from), nameOf: placeName, secrets, secretsOn, machines, roles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer, ...asked })
+  const placeOf = (from: From, name: string, picks: ReadMachinePicks, asked: AskedOn, secretsOn: SecretsOn, linking: LinkingPlace): Place => ({ here: from, name, repositoryBack: from.kind === "chosen" ? repositoryBack(from.at) : backWords(from), nameOf: placeName, secrets, secretsOn, machines, roles, mapRoles, gardens: gardenChoices, now, viewer, recents, readPicks: picks, hosts, linking, programsOn: programsOnMachine, readCarried, readStarts, reviewer, ...asked })
   const gardenPlace = (garden: Garden): Place => placeOf(chosenAt(garden.id), garden.name, gardenPicks.get(garden.id) ?? homePicks, keptIn(garden.id, garden.machine), SECRETS_HERE, LINKING_NONE)
   const linkedPlace = (machine: Choice<string>): Place => ({
     ...placeOf(MACHINE, machine.label, homePicks, askedOn(machine.value), { kind: "away", machine: machine.label }, { kind: "away", machine: machine.label }),

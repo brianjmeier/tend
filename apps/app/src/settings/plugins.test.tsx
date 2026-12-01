@@ -81,6 +81,7 @@ const opened = async (client: ReturnType<typeof daemonWith>) => {
           machines={[{ value: "mac", label: "This machine" }]}
           daemons={new Map()}
           roles={[]}
+          mapRoles={[]}
           now={0}
           viewer={TEST_VIEWER}
           onHealth={() => {}}

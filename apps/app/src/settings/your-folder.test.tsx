@@ -86,6 +86,7 @@ const openedAt = async (client: ReturnType<typeof daemonWith>["client"], here: s
         ]}
         daemons={new Map()}
         roles={[]}
+        mapRoles={[]}
         now={now}
         viewer={TEST_VIEWER}
         onHealth={() => {}} onKit={() => {}}

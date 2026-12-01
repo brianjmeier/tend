@@ -109,6 +109,7 @@ const opened = async (client: ReturnType<typeof gardenWith>["client"]) =>
           machines={[{ value: "mac", label: "This machine" }]}
           daemons={new Map()}
           roles={ROLES}
+          mapRoles={ROLES}
           now={0}
           viewer={TEST_VIEWER}
           onHealth={() => {}} onKit={() => {}}

@@ -123,6 +123,7 @@ const page = (client: ReturnType<typeof gardenWith>["client"], gardens: Gardens,
       machines={[{ value: "mac", label: "This machine" }]}
       daemons={new Map()}
       roles={roles}
+      mapRoles={roles}
       now={0}
       viewer={TEST_VIEWER}
       onHealth={() => {}} onKit={() => {}}

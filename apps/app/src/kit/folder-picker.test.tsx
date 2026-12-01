@@ -87,6 +87,7 @@ const opened = async (client: ReturnType<typeof page>["client"], first: FirstSec
           ]}
           daemons={new Map()}
           roles={[]}
+          mapRoles={[]}
           now={0}
           viewer={TEST_VIEWER}
           onHealth={() => {}} onKit={() => {}}

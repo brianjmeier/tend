@@ -50,6 +50,7 @@ export type Place = {
   readonly secretsOn: SecretsOn
   readonly machines: readonly Choice<string>[]
   readonly roles: readonly Choice<RoleId>[]
+  readonly mapRoles: readonly Choice<RoleId>[]
   readonly gardens: readonly Choice<TendyId>[]
   readonly now: number
   readonly viewer: ViewerClock
@@ -231,7 +232,7 @@ function FallbackSetting({ listed, state, place, picks }: { readonly listed: Lis
   const measure = useMemo((): Measure => ({ size: scroll.size, resized: scroll.resized }), [scroll])
   return (
     <div data-setting={setting.id}>
-      <FallbackMaps maps={maps} offers={{ picks, machines: place.machines, roles: place.roles, gardens: place.gardens }} picker={{ now: place.now, viewer: place.viewer, recents: place.recents }} measure={measure} write={(own) => state.save(setting, own)} />
+      <FallbackMaps maps={maps} offers={{ picks, machines: place.machines, roles: place.mapRoles, gardens: place.gardens }} picker={{ now: place.now, viewer: place.viewer, recents: place.recents }} measure={measure} write={(own) => state.save(setting, own)} />
       <Note notice={state.notes.get(setting.id) ?? null} />
     </div>
   )

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
-import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, duplicateMap, duplicateWords, LadderName, LIMIT_KINDS, MAP_KIND_WORDS, modelOfTarget, modelRunBy, sameTarget, SettingId, sameCredential, securityMoveOf, targetOf, type CardId, type Effort, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type RoleInfo, type TendyId } from "../../../../packages/protocol/src/index"
+import { accountCardWords, appliesClash, CONDITION_WORDS, credentialWords, duplicateMap, duplicateWords, LadderName, LIMIT_KINDS, MAP_KIND_WORDS, modelOfTarget, modelRunBy, sameTarget, SettingId, sameCredential, securityMoveOf, targetOf, type CardId, type Effort, type Json, type MapApplies, type ModelTarget, type Picked, type PickedCredential, type PickEntry, type ProgramName, type RoleId, type RoleInfo, type TendyId, roleNameOf } from "../../../../packages/protocol/src/index"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
 import type { Measure } from "../kit/measure"
@@ -476,12 +476,12 @@ const appliesOfKind = (kind: MapApplies["kind"]): MapApplies => {
 
 const toggledIn = <T,>(list: readonly T[], one: T): readonly T[] => (list.includes(one) ? list.filter((other) => other !== one) : [...list, one])
 
-export const mapRolesOf = (roles: readonly RoleInfo[]): readonly Choice<RoleId>[] => roles.filter((role) => role.pickable).map((role) => ({ value: role.id, label: role.name }))
+export const mapRolesOf = (roles: readonly RoleInfo[]): readonly Choice<RoleId>[] => roles.map((role) => ({ value: role.id, label: role.name }))
 
 const labelOf = <T,>(choices: readonly Choice<T>[], value: T & string): string => choices.find((one) => one.value === value)?.label ?? value
 
 const namedIn = (applies: Exclude<MapApplies, { readonly kind: "everything" }>, offers: MapOffers): readonly string[] => {
-  if (applies.kind === "roles") return applies.roles.map((role) => labelOf(offers.roles, role))
+  if (applies.kind === "roles") return applies.roles.map((role) => offers.roles.find((one) => one.value === role)?.label ?? roleNameOf(role))
   return applies.gardens.map((garden) => labelOf(offers.gardens, garden))
 }
 
