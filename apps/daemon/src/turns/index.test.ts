@@ -1488,6 +1488,60 @@ describe("steering one queued message", () => {
   })
 })
 
+describe("a message steered into a live run", () => {
+  const PEARS = { id: SayId.spelled("say-pears"), words: "and the pears", files: [], waits: { kind: "steering" }, from: { kind: "person" }, about: { kind: "nothing" } } as const
+
+  const steeredInto = async () => {
+    const b = bench(STEERS, null)
+    const fed = fedRunning()
+    const conversation = b.kept.open(BUILDER, fed.running, STEERS, FOUR_IMAGES)
+    await settle()
+    const stop = new AbortController()
+    const seen = following(b.kept, stop.signal)
+    expect(await conversation.deliver(say("put jam on the shelf", "say-jam"))).toEqual({ kind: "started" })
+    fed.feed({ kind: "turn-started" })
+    await settle()
+    expect(await conversation.deliver(say("and the pears", "say-pears"))).toEqual({ kind: "steered" })
+    await settle()
+    return { b, fed, conversation, seen, stop }
+  }
+
+  const tool = (item: string): readonly ProgramEvent[] => [{ kind: "item-opened", item: itemRef(item), what: { kind: "tool", tool: "shelf_peek" } }, { kind: "item-closed", item: itemRef(item), outcome: { kind: "done" } }]
+
+  test("stands on the line as steering until the program says it read it, and its row is written where it was read", async () => {
+    const { b, fed, seen, stop } = await steeredInto()
+    const whileSteering = queuesIn(seen).at(-1)
+    const rowsWhileSteering = (await b.rows()).map((row) => row.kind)
+    for (const event of [...tool("item-1"), { kind: "steered-in" }, ...tool("item-2"), { kind: "turn-ended" }] as const) fed.feed(event)
+    await settle()
+    await settle()
+    stop.abort()
+    expect([whileSteering, rowsWhileSteering, queuesIn(seen).at(-1)]).toEqual([[PEARS], ["person"], []])
+    expect((await b.rows()).map((row) => (row.kind === "person" ? row.words : row.kind))).toEqual(["put jam on the shelf", "tool", "and the pears", "tool"])
+  })
+
+  test("a stop by the person gives back what the program had not read, and writes no row for it", async () => {
+    const { b, fed, conversation, stop } = await steeredInto()
+    for (const event of tool("item-1")) fed.feed(event)
+    await settle()
+    const answer = await conversation.stop(PERSON)
+    stop.abort()
+    expect(answer).toEqual({ withdrawn: [{ words: "and the pears", files: [] }] })
+    expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["put jam on the shelf"])
+  })
+
+  test("a run that ends with it still unread sends it as the next turn, so nothing is lost", async () => {
+    const { b, fed, conversation, seen, stop } = await steeredInto()
+    fed.feed({ kind: "turn-ended" })
+    await settle()
+    await settle()
+    stop.abort()
+    expect(queuesIn(seen).at(-1)).toEqual([])
+    expect((await b.rows()).filter((row) => row.kind === "person").map((row) => row.words)).toEqual(["put jam on the shelf", "and the pears"])
+    expect(conversation.state()).toEqual({ kind: "working", verb: "working" })
+  })
+})
+
 const fedRunning = (): { readonly running: Running; feed(event: ProgramEvent): void } => {
   const queue: ProgramEvent[] = []
   const wakes: (() => void)[] = []
