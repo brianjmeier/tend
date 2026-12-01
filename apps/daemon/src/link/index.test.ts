@@ -574,10 +574,10 @@ describe("the stream", () => {
 })
 
 describe("signed out", () => {
-  test("a machine that answers signed out reads signed-out with the reason and is not redialed until someone says to try again", async () => {
+  test("a machine that answers signed out reads signed-out with the reason and the sign-in that ends it, and is not redialed until someone says to try again", async () => {
     const { clock, fake, near, pipe } = await bench((at) => at.refuse(devbox, { kind: "signed-out", cure: CLOUD_SIGN_IN }))
     const state = near.state()
-    expect(state.kind).toBe("signed-out")
+    expect(state).toMatchObject({ kind: "signed-out", cure: CLOUD_SIGN_IN })
     if (state.kind === "signed-out") expect(state.why).toContain("sign in to devbox again")
     await pass(clock, 60 * 60_000)
     expect(pipe.opens("control")).toBe(1)
