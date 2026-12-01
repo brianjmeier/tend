@@ -35,6 +35,7 @@ export type Troubles = {
   readonly hold: (key: string, held: Held) => () => void
   readonly watch: (changed: () => void) => () => void
   readonly now: (key: string) => readonly Held[]
+  readonly said: (key: string) => boolean
 }
 
 const NONE: readonly Held[] = []
@@ -65,6 +66,7 @@ export const troublesOf = (say: (line: string, error: Error) => void): Troubles 
       return () => watchers.delete(watcher)
     },
     now: (key) => groups.get(key) ?? NONE,
+    said: (key) => said.has(key),
   }
 }
 
@@ -96,12 +98,13 @@ function Failed({ name, why, troubles, failing, again }: { readonly name: string
   const latest = useRef(again)
   latest.current = again
   const [held] = useState<Held>(() => ({ again: () => latest.current() }))
+  const [heard] = useState(() => troubles.said(key))
   useEffect(() => troubles.hold(key, held), [troubles, key, held])
   const group = useSyncExternalStore(troubles.watch, () => troubles.now(key))
   const line = lineOf(name, why, group.length)
   if (group.length > 0 && group[0] !== held)
     return (
-      <span data-could-not-draw-mark="" title={line} role="img" aria-label={line} className="inline-flex text-red">
+      <span data-could-not-draw-mark="" title={line} aria-hidden="true" className="inline-flex text-red">
         <Icon name="x" size={13} />
       </span>
     )
@@ -112,7 +115,7 @@ function Failed({ name, why, troubles, failing, again }: { readonly name: string
         <span className="mt-[2px] flex-none">
           <Icon name="x" size={13} />
         </span>
-        <span role="alert" data-could-not-draw="" className="min-w-0 [overflow-wrap:anywhere]">
+        <span role={heard ? undefined : "alert"} data-could-not-draw="" className="min-w-0 [overflow-wrap:anywhere]">
           {line}
         </span>
       </span>

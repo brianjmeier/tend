@@ -370,7 +370,7 @@ describe("the region kinds a garden's regions are drawn by", () => {
     view.rerender(<Kinds board={moved} presses={QUIET} last={null} />)
 
     expect(broken.tries()).toBe(2 * first)
-    expect(within(region("tendies")).getByRole("alert").textContent).toBe("Tendies could not draw: the feed broke")
+    expect(region("tendies").querySelector("[data-could-not-draw]")?.textContent).toBe("Tendies could not draw: the feed broke")
   })
 
   test("a region whose source has sent nothing says so in words, inside the region, never naming the source by its id", () => {
