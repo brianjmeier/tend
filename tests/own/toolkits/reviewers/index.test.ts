@@ -135,7 +135,7 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
-    g.breakOnce({ keep: "reviewers" }, 0)
+    g.breakOnce({ keep: "reviewers" }, 1)
     const first = await as.call("review.post", { verdict: "approve", words: "Fine." })
     oursAt(g, 1)
     oursAt(g, 1)

@@ -100,4 +100,6 @@ export const STOPPED = "the pull request has new commits since the person starte
 
 export const REPOSITORY_MOVED = "this garden now looks at another repository than this pull request's, so this is not posted"
 
-export const BEING_POSTED = "this approval is already being posted from another press, so this press did nothing"
+export const BEING_POSTED = "this review is being posted already, so nothing more was posted"
+
+export const RECORD_GONE = "this pull request is no longer kept in this garden, so nothing was done"
