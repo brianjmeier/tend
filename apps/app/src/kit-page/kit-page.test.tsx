@@ -103,6 +103,13 @@ describe("the kit page", () => {
     expect(view.getByRole("status").textContent).toBe('Its Tendy is told: The person set "Runs on" to "strong" in your garden: Run this Tendy on what the person chose from now on.')
   })
 
+  test("the Outlet sample draws the seat's line on the page's own ground, with no frame's chrome around it", () => {
+    const view = render(<KitPage />)
+    const outlet = view.getByRole("region", { name: "Outlet" })
+    const line = within(outlet).getByText("In the app, the gardens in their tabs and panes, and Tend's own pages, sit here.")
+    expect([line.closest('[data-ground="chrome"]'), outlet.querySelectorAll("[data-ground]").length]).toEqual([null, 0])
+  })
+
   test("no sample names a brand of computer, phone or system, in its description or in what it draws", () => {
     const view = render(<KitPage />)
     const branded = KIT.flatMap((part) => {
