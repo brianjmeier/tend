@@ -799,7 +799,7 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     expect(flowOf(g, head)).toEqual({ name: FLOW_NAME, none: NOTHING_STARTED, nodes: [], edges: [] })
   })
 
-  test("three Builders in three steps stand under the head that started them, each Reviewer beside the work it reviews, the role each wears now, and a step that waits on the person in words", async () => {
+  test("three Builders in three steps stand under the head that started them, each Reviewer beside the work it reviews, the role each wears now, and where each stands in words, while what waits on the person is its card's to say", async () => {
     const { g, head, start, reviewerOf, handIn, post, work } = loopGarden()
     const building = await start("Order the seed.")
     const reviewed = await start("Hang the nets.")
@@ -822,7 +822,7 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
         ["tendy", building, "", "building"],
         ["tendy", reviewed, "", "in review, round 1 of 3"],
         ["tendy", reviewerOf(0), "", "reviewing"],
-        ["tendy", waiting, "", "3 rounds done, waits for you"],
+        ["tendy", waiting, "", "3 rounds done"],
         ["tendy", reviewerOf(1), "", "review posted"],
       ],
       edges: [
@@ -875,7 +875,7 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     expect([await stepAfter(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), READIED), await stepAfter(shownAs(1), shownAs(1)), await stepAfter(missingPull, missingPull), await stepAfter(shownAs(1, DRAFT, { state: "CLOSED" }), shownAs(1, DRAFT, { state: "CLOSED" }))]).toEqual(["pull request ready", "pull request ready", "pull request gone", "pull request gone"])
   })
 
-  test("a record kept before ready and gone were told apart is still read: its pull request reads ready, and nothing more is sent to GitHub", async () => {
+  test("a record kept before ready and gone were told apart is still read: it claims neither ready nor gone, reading approved, and nothing more is sent to GitHub", async () => {
     const ageing = (head: TendyId): Toolkit =>
       ({
         ...reviewLoop,
@@ -900,7 +900,7 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     expect((await lead.call("review-loop.age", { builder: built })).kind).toBe("done")
     await look(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), READIED)
     await g.advance(LOOK_MS)
-    expect([stepOf(flowOf(g, head), built), readied()]).toEqual(["pull request ready", []])
+    expect([stepOf(flowOf(g, head), built), readied()]).toEqual(["approved", []])
   })
   test("a head whose board does not show the flow gets it proposed by its first start, below what the board holds; a start while it waits proposes nothing more; once kept it draws the flow, and no start proposes it again", async () => {
     const { g, head, start } = loopGarden()
@@ -921,5 +921,21 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     await start("Order the seed.")
     await start("Hang the nets.")
     expect(g.board(head).proposals).toEqual([])
+  })
+  test("a Builder whose Reviewer ended reads Reviewer ended, before the person answers and after, with no Reviewer drawn, and so does one whose Reviewer ended before it read the work", async () => {
+    const { g, head, start, reviewerOf, handIn, work, asksOf } = loopGarden()
+    const read = await start("Order the seed.")
+    const unread = await start("Hang the nets.")
+    await handIn(read, WORK)
+    await work(reviewerOf(0))
+    await handIn(unread, WORK)
+    await g.leave(reviewerOf(0), { kind: "person" })
+    await g.leave(reviewerOf(1), { kind: "person" })
+    await g.advance(LOOK_MS)
+    const before = [stepOf(flowOf(g, head), read), stepOf(flowOf(g, head), unread)]
+    expect((await g.answer(asksOf(read)[0]!.id, "Go on unreviewed")).kind).toBe("done")
+    await g.advance(LOOK_MS)
+    const after = flowOf(g, head) as { readonly nodes: readonly Json[]; readonly edges: readonly (readonly Json[])[] }
+    expect([before, stepOf(after, read), after.nodes.length, after.edges.map((edge) => edge[2])]).toEqual([["Reviewer ended", "Reviewer ended"], "Reviewer ended", 3, ["started", "started"]] as never)
   })
 })
