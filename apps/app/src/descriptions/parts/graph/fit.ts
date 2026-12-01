@@ -8,5 +8,6 @@ export type Fit = { readonly direction: Direction; readonly scale: number; reado
 
 export const fitted = (room: number, across: Size, down: Size): Fit => {
   if (room >= ACROSS_FROM && across.width * SMALLEST <= room) return { direction: "across", scale: Math.min(1, room / across.width), scrolls: false }
-  return { direction: "down", scale: Math.max(SMALLEST, Math.min(1, room / down.width)), scrolls: down.width * SMALLEST > room }
+  if (down.width * SMALLEST > room) return { direction: "down", scale: 1, scrolls: true }
+  return { direction: "down", scale: Math.min(1, room / down.width), scrolls: false }
 }
