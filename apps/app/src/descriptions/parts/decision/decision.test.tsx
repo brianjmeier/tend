@@ -288,20 +288,22 @@ test("a Decision in a garden whose Tendy neither asked nor has the asker as its 
 test("asked by a helper of the garden's own Tendy, the Decision says who asks", () => {
   const { view } = drawnLiveAt(DECIDES, wrenHelpsMoss(fixture()), MOSS_GARDEN)
   const decision = view.getByRole("region", { name: "Cap per endpoint, or per plan?" })
-  expect([decision.querySelector("[data-sprite]") !== null, decision.textContent!.includes("Linden"), decision.textContent!.includes("asked 41m ago")]).toEqual([true, true, true])
+  expect([decision.querySelector("[data-sprite]") !== null, decision.textContent!.includes("Safety reviewer for Moss"), decision.textContent!.includes("asked 41m ago")]).toEqual([true, true, true])
 })
 
 const named = (text: string | null): number => (text ?? "").split("Linden").length - 1
+
+const reviewerNamed = (text: string | null): number => (text ?? "").split("Safety reviewer for Moss").length - 1
 
 test("a program's ask and a helper's own ask are headed by the first question and name the Tendy that asks once, open and answered", async () => {
   const unleaned = (ask: Ask): Ask => ({ ...ask, questions: ask.questions.map((question) => ({ ...question, options: question.options.map((option) => ({ ...option, lean: false })) })) })
   const seen = []
   for (const askedBy of ["program", "tendy"] as const) {
     const { view } = drawnLiveAt(DECIDES, asking((ask) => ({ ...unleaned(ask), askedBy, context: askedBy === "program" ? "Quill asks" : ask.context }), wrenHelpsMoss(fixture())), MOSS_GARDEN)
-    const open = [view.getByRole("heading", { level: 3 }).textContent, named(view.container.textContent)]
+    const open = [view.getByRole("heading", { level: 3 }).textContent, reviewerNamed(view.container.textContent)]
     fireEvent.click(view.getByRole("radio", { name: /Per plan/ }))
     await act(async () => {})
-    const answered = [view.getByRole("heading", { level: 3 }).textContent, named(view.container.textContent), view.getByText(/You answered/).textContent]
+    const answered = [view.getByRole("heading", { level: 3 }).textContent, reviewerNamed(view.container.textContent), view.getByText(/You answered/).textContent]
     cleanup()
     seen.push([open, answered])
   }
@@ -334,7 +336,7 @@ test("a Decision naming a page offers Show and the page's name, in its asker's g
   const here = drawnLive(DECIDES, showingNotes(fixture()))
   fireEvent.click(here.view.getByRole("button", { name: "Show Rounding notes" }))
   const shown: Act = { kind: "show", tendy: WREN, region: CANVAS }
-  expect([tip, away.seen.acts, here.seen.acts]).toEqual(["Bring Rounding notes into view on Linden's canvas", [shown], [shown]])
+  expect([tip, away.seen.acts, here.seen.acts]).toEqual(["Bring Rounding notes into view on Safety reviewer for Moss's canvas", [shown], [shown]])
 })
 
 test("a Decision naming no page, or a page no longer on its asker's board, offers no Show press", () => {

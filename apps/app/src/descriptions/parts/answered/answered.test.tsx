@@ -94,7 +94,7 @@ test("with own, a question a helper asked names who asked it, and one asked furt
   cleanup()
   const inside = drawnLiveAt('root = Stack("stack", [Answered("inside")])', data, MOSS)
   const asker = `${standInName(WREN)} asked`
-  expect([ownLines, helpedLines, linesIn(inside.view.container)]).toEqual([[], [`One cap?You answered: Per plan${asker} · answered 2h agoShow the question`], [`One cap?You answered: Per plan${asker} · answered 2h agoShow the question`]])
+  expect([ownLines, helpedLines, linesIn(inside.view.container)]).toEqual([[], [`One cap?You answered: Per planSafety reviewer for Moss asked · answered 2h agoShow the question`], [`One cap?You answered: Per plan${asker} · answered 2h agoShow the question`]])
 })
 
 test("a closed line's press reads Show the question with a chevron down, never a word an open ask or the sheet's Close uses", () => {

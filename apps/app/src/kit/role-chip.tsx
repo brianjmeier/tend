@@ -12,7 +12,8 @@ const CHIP: Readonly<Record<Palette, { readonly chip: string; readonly scarf: st
   unlisted: { chip: "border border-line bg-card text-muted", scarf: "bg-faint" },
 }
 
-export function RoleChip({ role, palette }: { readonly role: string; readonly palette: Palette }) {
+export function RoleChip({ role, palette }: { readonly role: string | null; readonly palette: Palette }) {
+  if (role === null) return null
   return (
     <span data-role-chip={palette} className={cx("inline-flex h-[18px] flex-none items-center gap-[5px] whitespace-nowrap rounded-chip px-[6px] text-fact font-medium", CHIP[palette].chip)}>
       <span data-scarf="" aria-hidden="true" className={cx("size-2 flex-none rounded-full", CHIP[palette].scarf)} />

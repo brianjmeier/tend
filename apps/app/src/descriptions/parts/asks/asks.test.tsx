@@ -128,7 +128,7 @@ test("a question waiting as a line carries the alert mark, and in the asker's ow
 test("a helper's program ask waiting as a line is its question, with the Tendy that asks named once below it", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', wrenHelpsMoss(withAsks([asked("ask-one", "One cap?", {}, CHOICE, "program"), asked("ask-two", "Which caps?", {}, CHOICE, "program")])), MOSS)
   const line = view.container.querySelector<HTMLElement>("[data-asks-line]")!
-  expect([line.dataset.asksLine, line.textContent]).toEqual(["Which caps?", "Which caps?Linden asksClearOpen"])
+  expect([line.dataset.asksLine, line.textContent]).toEqual(["Which caps?", "Which caps?Safety reviewer for Moss asksClearOpen"])
 })
 
 test("with inside, a question asked further in is a line that steps into the garden it arose in, never answered here", () => {

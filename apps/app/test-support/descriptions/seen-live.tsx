@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react"
 
-import { TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
+import { RoleId, TendyId, ToolkitId } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW } from "../../../../packages/view/src/fake"
 import type { Call } from "../../../../packages/client/src/index"
 import { seqIds } from "../../../../packages/world/src/fake"
@@ -61,4 +61,4 @@ export const WREN = TendyId.spelled("t-tidal-wren")
 
 export const MOSS_GARDEN = TendyId.spelled("t-moss")
 
-export const wrenHelpsMoss = (data: Data): Data => ({ ...data, tendies: data.tendies.map((one) => (one.id === WREN ? { ...one, helping: ToolkitId.spelled("safety-rules") } : one)) })
+export const wrenHelpsMoss = (data: Data): Data => ({ ...data, tendies: data.tendies.map((one) => (one.id === WREN ? { ...one, role: RoleId.spelled("safety-reviewer"), helping: ToolkitId.spelled("safety-rules") } : one)) })
