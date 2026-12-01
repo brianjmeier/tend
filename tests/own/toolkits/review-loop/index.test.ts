@@ -826,11 +826,11 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
         ["tendy", reviewerOf(1), "", "review posted"],
       ],
       edges: [
-        [head, building, "started"],
-        [head, reviewed, "started"],
-        [reviewerOf(0), reviewed, "reviews"],
-        [head, waiting, "started"],
-        [reviewerOf(1), waiting, "reviews"],
+        [head, building, "started", "started by"],
+        [head, reviewed, "started", "started by"],
+        [reviewerOf(0), reviewed, "reviews", "reviewed by"],
+        [head, waiting, "started", "started by"],
+        [reviewerOf(1), waiting, "reviews", "reviewed by"],
       ],
     })
   })
@@ -861,7 +861,7 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     await g.advance(LOOK_MS)
     const read = await lead.call("review-loop.flow", {})
     expect(read).toEqual(done("flow", flowOf(g, head)) as never)
-    expect(flowOf(g, head)).toEqual({ name: FLOW_NAME, none: NOTHING_STARTED, nodes: [["tendy", head, ""], ["tendy", building, "", "building"]], edges: [[head, building, "started"]] })
+    expect(flowOf(g, head)).toEqual({ name: FLOW_NAME, none: NOTHING_STARTED, nodes: [["tendy", head, ""], ["tendy", building, "", "building"]], edges: [[head, building, "started", "started by"]] })
   })
   const stepOf = (flow: Json, tendy: TendyId): Json => ((flow as { readonly nodes: readonly (readonly Json[])[] }).nodes.find((node) => node[1] === tendy) ?? [])[3] ?? null
 
