@@ -1,11 +1,9 @@
-import type { SignInStanding, SignInStarted, SignInUnderWay } from "../../../../packages/protocol/src/index"
+import type { SignInOpen, SignInStanding, SignInStarted } from "../../../../packages/protocol/src/index"
 import type { SignInCure } from "../../../../packages/pipe/src/index"
 import type { Vars } from "../../../../packages/programs/src/environment"
 import { parseMachineId, type MachineId } from "../../../../packages/world/src/index"
 import type { Link, LinkState } from "../link/index"
 import type { SignIns, Signing } from "../models/sign-in"
-
-export type SignInOpen = Pick<SignInUnderWay, "started" | "standing">
 
 export type MachineSignIns = {
   begin(machine: string): Promise<Signing<SignInStarted>>

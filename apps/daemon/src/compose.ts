@@ -853,6 +853,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       reading("machines.signIn.complete", "app", async (input) => answeredRead(await machineSigning.complete(input.key, input.code))),
       reading("machines.signIn.status", "app", async (input) => answeredRead(machineSigning.status(input.key))),
       reading("machines.signIn.cancel", "app", async (input) => answeredRead(await machineSigning.cancel(input.key))),
+      reading("machines.signIn.underWay", "app", async (input) => answered(machineSigning.underWay(input.machine))),
       reading("machines.hosts", "app", async () => (here.kind === "linked" ? { kind: "refused", error: "invalid", why: `the ssh hosts are read on the machine you sit at, and ${machine} is a machine it links` } : answered(await sshHostsOf(world)))),
       procedure("machines.programs", "app", async () => programsFound(adapters, world.files, world.env.var("PATH"))),
       procedure("settings.listOn", "app", async () => settings.listedHere()),
