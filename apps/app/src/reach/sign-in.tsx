@@ -1,5 +1,8 @@
+import type { ReactNode } from "react"
+
 import type { Client } from "../../../../packages/client/src/index"
-import type { SignInCalls } from "../settings/sign-in"
+import { StandingBanner, type BannerPress, type StandingTone } from "../kit/banner"
+import { SignInPanel, useSignIn, type SignInCalls, type SignInWhere } from "../settings/sign-in"
 
 export const machineSignInCalls = (call: Client["call"], machine: string): SignInCalls => ({
   begin: () => call("machines.signIn.begin", { machine }),
@@ -7,3 +10,32 @@ export const machineSignInCalls = (call: Client["call"], machine: string): SignI
   status: (key) => call("machines.signIn.status", { machine, key }),
   cancel: (key) => call("machines.signIn.cancel", { machine, key }),
 })
+
+const SAT_AT: SignInWhere = { kind: "here" }
+
+const nothingToRead = async (): Promise<void> => {}
+
+export const useMachineSignIn = (calls: SignInCalls, name: string): { readonly press: BannerPress | null; readonly panel: ReactNode } => {
+  const { signing, begin, finish, cancel } = useSignIn(calls, null, nothingToRead)
+  const resting = signing.kind === "idle" || signing.kind === "refused"
+  return {
+    press: resting ? { label: "Sign in", icon: "sign-in", onPress: () => void begin() } : null,
+    panel: signing.kind === "idle" ? null : <SignInPanel shown={name} signing={signing} where={SAT_AT} onFinish={(started, code) => void finish(started, code)} onStartOver={() => void begin()} onCancel={() => void cancel()} />,
+  }
+}
+
+export function SignInBanner({ calls, name, tone, title, children }: { readonly calls: SignInCalls; readonly name: string; readonly tone: StandingTone; readonly title: string | null; readonly children: ReactNode }) {
+  const { press, panel } = useMachineSignIn(calls, name)
+  return (
+    <>
+      <StandingBanner tone={tone} busy={false} title={title} press={press}>
+        {children}
+      </StandingBanner>
+      {panel === null ? null : (
+        <div data-machine-sign-in={name} className="border-b border-line bg-paper-deep px-3 pb-[6px] text-ui">
+          {panel}
+        </div>
+      )}
+    </>
+  )
+}

@@ -9,6 +9,8 @@ import { manualClock, type ManualClock } from "../../../../packages/world/src/fa
 import { TimersContext } from "../kit/tip"
 import { awaySentence, MachineAwayBanner, retryOf, UNREACHABLE_AFTER_MS, useMachineAway } from "./away"
 import { machineSignInCalls } from "./sign-in"
+import { WordsContext, type Words } from "../transcript/markdown"
+import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 
 afterEach(cleanup)
 
@@ -157,10 +159,14 @@ describe("a machine whose sign-in has run out offers the sign-in in its banner",
 
   test("Sign in starts that machine's sign-in on the machine you sit at, links its page, takes the code where nothing else sees it, and closes once signed in", async () => {
     const pressed: Pressed[] = []
+    const opened: string[] = []
+    const words: Words = { open: (href) => void opened.push(href), copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
     const view = render(
-      <TimersContext.Provider value={manualClock(START)}>
-        <MachineAwayBanner away="signIn" name="devbox" retry={null} signIn={machineSignInCalls(signing(pressed), "devbox")} />
-      </TimersContext.Provider>,
+      <WordsContext.Provider value={words}>
+        <TimersContext.Provider value={manualClock(START)}>
+          <MachineAwayBanner away="signIn" name="devbox" retry={null} signIn={machineSignInCalls(signing(pressed), "devbox")} />
+        </TimersContext.Provider>
+      </WordsContext.Provider>,
     )
     expect(said(view)).toEqual(["alert:devbox needs you to sign in. This chat stopped updating.Sign in"])
     const press = view.getByRole("button", { name: "Sign in" })
@@ -168,7 +174,8 @@ describe("a machine whose sign-in has run out offers the sign-in in its banner",
     await act(async () => void fireEvent.click(press))
     const page = view.getByRole("link", { name: "Open the sign-in page" })
     const code = view.getByLabelText("Code from the sign-in page")
-    expect([page.getAttribute("href"), code.getAttribute("type"), view.queryByRole("button", { name: "Sign in" })]).toEqual([PAGE, "password", null])
+    fireEvent.click(page)
+    expect([opened, code.getAttribute("type"), view.queryByRole("button", { name: "Sign in" })]).toEqual([[PAGE], "password", null])
     fireEvent.change(code, { target: { value: "code-from-the-page" } })
     await act(async () => void fireEvent.click(view.getByRole("button", { name: "Finish signing in" })))
     expect(pressed).toEqual([
