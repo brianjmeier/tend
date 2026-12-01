@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { drawnAnswer, pagedAnswer } from "../../packages/tend/src/answers"
 
-import { decodeView, defineRole, defineToolkit, done, PAGE_BOUNDS, PAGE_COLOURS, unreadIn, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
+import { decodeView, defineRole, defineToolkit, done, DRAWN_KINDS, PAGE_BOUNDS, PAGE_COLOURS, unreadIn, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
 import { contract, garden, gardenDescribedBy, type MakeDescribingBench, type MakeMakersBench } from "tend/testing"
 import { KIT_DESCRIBER, KIT_VERSION } from "../../packages/kit/src/index"
 import { problemsIn } from "../../packages/kit/src/check"
@@ -145,6 +145,31 @@ describe("board.scripted", () => {
 
 describe("board.draw", () => {
   const ready: View = { kind: "stack", items: [{ kind: "prose", markdown: "The branch is green." }, { kind: "press", label: "Merge", tool: "pr.merge", input: { pr: 12 }, open: [], glyph: null }] }
+
+  test("names the fields each kind it draws is written with, the grid's columns and rows included, so a view is written right the first time", () => {
+    const merge = { label: "Merge", tool: "pr.merge", input: {}, open: [], glyph: null } as const
+    const column = { label: "Branch", beside: [] }
+    const row = { header: "Alder", beside: [], cells: [], press: null, menu: [] }
+    const written: { readonly [K in (typeof DRAWN_KINDS)[number]]: Extract<View, { readonly kind: K }> } = {
+      stack: { kind: "stack", items: [] },
+      row: { kind: "row", items: [] },
+      card: { kind: "card", items: [] },
+      heading: { kind: "heading", text: "Plan", level: 2 },
+      prose: { kind: "prose", markdown: "" },
+      list: { kind: "list", items: [] },
+      word: { kind: "word", words: "ready", tone: "calm" },
+      note: { kind: "note", by: "Alder", at: "2026-01-01T00:00:00.000Z", text: "" },
+      chip: { kind: "chip", state: { kind: "idle" } },
+      progress: { kind: "progress", value: 1, max: 2 },
+      timeLeft: { kind: "timeLeft", startedAt: "2026-01-01T00:00:00.000Z", ms: 1000 },
+      opens: { kind: "opens", label: "Settings", subject: { kind: "settings" } },
+      press: { kind: "press", ...merge },
+      grid: { kind: "grid", columns: [column], rows: [row] },
+    }
+    const fieldsOf = (shape: object): string => `{${Object.keys(shape).filter((key) => key !== "kind").join(", ")}}`
+    const named = [...Object.entries(written).map(([kind, shape]) => `${kind} ${fieldsOf(shape)}`), `column ${fieldsOf(column)}`, `row ${fieldsOf(row)}`]
+    expect(named.filter((said) => !board.tools.draw.says.includes(said))).toEqual([])
+  })
 
   test("draws the view it is given, written as JSON, into a region of the caller's own board, named as the caller", async () => {
     const g = planted()
