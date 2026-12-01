@@ -5,6 +5,8 @@ import type { ToolkitId } from "./ids"
 import { getTendy, type Roster } from "./ports"
 import { HOME_STANDS_IN_NO_GARDEN, PLACES, type Place } from "./tend"
 
+export const NAMED_BY_A_TENDY = "name is what the person will know the new Tendy by: give the project or the piece of work it is for, not null"
+
 export type Briefed = (role: RoleId, brief: string, parent: TendyId) => Answer | null
 
 export const tendyStartRefusal = (roster: Roster, code: Pick<Code, "role">, by: TendyId, input: TendyStart, briefed: Briefed): Place | Answer => {

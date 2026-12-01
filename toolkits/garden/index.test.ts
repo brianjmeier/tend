@@ -4,6 +4,7 @@ import { defineRole, done, doneAll, getTendy, refused, type Answer, type Json, t
 import { contract, garden as planting } from "tend/testing"
 
 import { PROCEDURES } from "../../packages/protocol/src/index"
+import { NAMED_BY_A_TENDY } from "../../packages/tend/src/starting"
 import gardenToolkit from "./index"
 import { WORDS } from "./words"
 
@@ -257,6 +258,15 @@ describe("garden.start", () => {
       `${taken.toUpperCase()} is taken by ${taken}: type a name no other Tendy here goes by.`,
       [],
     ])
+  })
+
+  test("a Tendy's start named null is refused in words that say to name it, and nothing starts, while a toolkit's own start may leave the name to Tend", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const unnamed = await builder.call("garden.start", { ...(inside(builder, "helper", "build the jam shelf") as Record<string, Json>), name: null })
+    const unnamedOnce = await builder.call("garden.startOnce", { ...(inside(builder, "helper", "build the jam shelf") as Record<string, Json>), name: null, once: "jam" })
+    const byCode = await builder.start({ role: "helper", parent: tendyOf(builder), name: null, brief: "build the jam shelf", machine: null, route: null, once: null })
+    expect([whyOf(unnamed), whyOf(unnamedOnce), byCode.kind, g.record().starts.length]).toEqual([NAMED_BY_A_TENDY, NAMED_BY_A_TENDY, "done", 1])
   })
 
   test("its words say to name a start for the work it is for", () => {

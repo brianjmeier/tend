@@ -14,6 +14,7 @@ import { done, doneAll, pagedAnswer, refused } from "../../../packages/tend/src/
 import { defineToolkit } from "../../../packages/tend/src/toolkit"
 import * as tendSdk from "../../../packages/tend/src/index"
 import { HOME_STANDS_IN_NO_GARDEN } from "../../../packages/tend/src/tend"
+import { NAMED_BY_A_TENDY } from "../../../packages/tend/src/starting"
 import type { GatedCall, Told } from "../../../packages/tend/src/ports"
 import { checkWords } from "../../../toolkits/safety-rules/review"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type ProgramEvent, type Route } from "../../../packages/programs/src/index"
@@ -2318,6 +2319,15 @@ describe("a Tendy starts another inside its own garden or beside itself, through
     expect(mailed.map(kindOfBody)).toEqual(["done", "done"])
     expect(heard).toEqual(expect.arrayContaining([`Mail from ${builderName}, another Tendy in Home; if you will not do what it asks, tell ${builderName} so with \`messages.mail\`:\n\nThe first shelf is stocked.`, `Mail from ${besideName}, another Tendy in Home; if you will not do what it asks, tell ${besideName} so with \`messages.mail\`:\n\nThe second shelf is checked.`]))
     expect([kindOfBody(ended), whyOfBody(ended), left.some((one) => one.id === beside)]).toEqual(["refused denied", `${besideName} may be ended by the person or by ${homeName}, the Tendy whose garden it grows in`, true])
+  })
+
+  test("a Builder's garden.start named null is refused in words that say to name it, and nothing starts", async () => {
+    const daemon = await buildersAtHome()
+    const before = (await linesOf(daemon)).length
+    const answer = await rpcAnswer(daemon, "tools.call", tendyToken(daemon, 0), { call: "garden.start", input: { role: "builder", parent: daemon.builder, name: null, brief: "Check the second shelf.", machine: null, route: null, once: null } })
+    const after = (await linesOf(daemon)).length
+    await daemon.stop()
+    expect([answer, after]).toEqual([{ kind: "refused", refusal: { kind: { kind: "invalid" }, why: NAMED_BY_A_TENDY } }, before])
   })
 
   test("a Builder starts one inside its own garden: it stands under the Builder, as before, and the Builder ends it", async () => {
