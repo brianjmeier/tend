@@ -57,11 +57,11 @@ export type PickPage = { readonly kind: "none" } | { readonly kind: "shown"; rea
 
 export const pickPage = union<PickPage>({ none: {}, shown: { words: text }, unkept: { region: RegionId } })
 
-export type PickedHow = { readonly kind: "answered"; readonly ask: AskId; readonly context: string; readonly question: string; readonly options: readonly PickedOption[]; readonly page: PickPage }
+export type PickedHow = { readonly kind: "answered"; readonly ask: AskId; readonly context: string; readonly question: string; readonly options: readonly PickedOption[]; readonly picked: readonly string[]; readonly page: PickPage }
 
 export type HowSaid = { readonly kind: "typed" } | { readonly kind: "pressed"; readonly pressed: Pressed } | PickedHow
 
-export const howSaid = union<HowSaid>({ typed: {}, pressed: { pressed }, answered: { ask: AskId, context: text, question: text, options: list(struct<PickedOption>({ label: text, consequence: text })), page: pickPage } })
+export const howSaid = union<HowSaid>({ typed: {}, pressed: { pressed }, answered: { ask: AskId, context: text, question: text, options: list(struct<PickedOption>({ label: text, consequence: text })), picked: list(text), page: pickPage } })
 
 export const TYPED: HowSaid = { kind: "typed" }
 

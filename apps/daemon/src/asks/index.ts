@@ -289,7 +289,7 @@ const picksOf = (ask: Ask, replies: readonly KeptReply[], page: PickPage): reado
     if (reply === undefined || reply.kind !== "picked" || reply.labels.length === 0) return []
     if (!reply.labels.every((label) => one.options.some((option) => option.label === label))) return []
     const options = one.options.map((option) => ({ label: option.label, consequence: option.consequence }))
-    return [{ option: reply.labels.join(", "), how: { kind: "answered", ask: ask.id, context: ask.context, question: one.question, options, page } }]
+    return [{ option: reply.labels.join(", "), how: { kind: "answered", ask: ask.id, context: ask.context, question: one.question, options, picked: reply.labels, page } }]
   })
 
 const tendyRefusal = (ask: Ask, replies: readonly AskReply[]): string | null => {

@@ -130,7 +130,7 @@ const pagePart = (page: Pick["page"]): Parts => {
 }
 
 const pickParts = (line: string, pick: Pick, needsWords: boolean): Parts => {
-  const chosen = (label: string): boolean => label === line || line.split(", ").includes(label)
+  const chosen = (label: string): boolean => pick.picked.includes(label)
   const picked = pick.options.filter((one) => chosen(one.label)).map((one): readonly [string, string] => ["What the option they picked said it would do:", one.consequence])
   const others = pick.options.filter((one) => !chosen(one.label)).flatMap((one): Parts => [["Another option they were shown:", one.label], ["What it said it would do:", one.consequence]])
   return [

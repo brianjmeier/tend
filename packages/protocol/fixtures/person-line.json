@@ -55,6 +55,9 @@
           "consequence": "it waits for morning"
         }
       ],
+      "picked": [
+        "Yes, ship it tonight"
+      ],
       "page": {
         "kind": "none"
       }
@@ -78,6 +81,9 @@
           "label": "No",
           "consequence": "nothing ships"
         }
+      ],
+      "picked": [
+        "No"
       ],
       "page": {
         "kind": "shown",
@@ -103,6 +109,9 @@
           "label": "No",
           "consequence": "nothing ships"
         }
+      ],
+      "picked": [
+        "Yes"
       ],
       "page": {
         "kind": "unkept",

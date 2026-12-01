@@ -11960,7 +11960,7 @@ describe("an option the person picks on a Tendy's question is a line they said t
     const rows = await personRows(daemon, asker)
     const heard = daemon.program.deliveries().map((one) => one.text)
     await daemon.stop()
-    const picked = { kind: "answered", ask, context: "shipping the shelf", question: FIVE.question, options: FIVE.options.map((one) => ({ label: one.label, consequence: one.consequence })), page: { kind: "none" } } as Json
+    const picked = { kind: "answered", ask, context: "shipping the shelf", question: FIVE.question, options: FIVE.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: ["Yes, start all five"], page: { kind: "none" } } as Json
     expect(rows).toEqual([
       { words: "Start nothing else, no Tendy and no work, until I answer", how: { kind: "typed" } },
       { words: "Yes, start all five", how: picked },
@@ -11984,8 +11984,8 @@ describe("an option the person picks on a Tendy's question is a line they said t
     const rows = await personRows(daemon, asker)
     await daemon.stop()
     expect(rows).toEqual([
-      { words: "Yes, start all five", how: { kind: "answered", ask, context: "shipping the shelf", question: FIVE.question, options: FIVE.options.map((one) => ({ label: one.label, consequence: one.consequence })), page: { kind: "none" } } },
-      { words: "Tomorrow", how: { kind: "answered", ask, context: "shipping the shelf", question: WHEN.question, options: WHEN.options.map((one) => ({ label: one.label, consequence: one.consequence })), page: { kind: "none" } } },
+      { words: "Yes, start all five", how: { kind: "answered", ask, context: "shipping the shelf", question: FIVE.question, options: FIVE.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: ["Yes, start all five"], page: { kind: "none" } } },
+      { words: "Tomorrow", how: { kind: "answered", ask, context: "shipping the shelf", question: WHEN.question, options: WHEN.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: ["Tomorrow"], page: { kind: "none" } } },
     ])
   })
 
@@ -12055,7 +12055,7 @@ describe("an option the person picked before this build, kept only in the asks, 
     const told = await toldOn(second, tendyToken(second, 0), asker)
     const rows = await pickRows(second, asker)
     await second.stop()
-    const picked = { kind: "answered", ask: OLD_ASK, context: "starting the project gardens", question: FIVE.question, options: FIVE_KEPT.options.map((one) => ({ label: one.label, consequence: one.consequence })), page: { kind: "none" } } as Json
+    const picked = { kind: "answered", ask: OLD_ASK, context: "starting the project gardens", question: FIVE.question, options: FIVE_KEPT.options.map((one) => ({ label: one.label, consequence: one.consequence })), picked: ["Yes, start all five"], page: { kind: "none" } } as Json
     expect(told.said.map((line) => [line.line, line.how as Json])).toEqual([["Yes, start all five", picked]])
     expect(rows).toEqual([{ words: "Yes, start all five", at: ANSWERED_AT, how: picked }])
     const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy: asker, telling: { kind: "told", told } }])
@@ -12119,7 +12119,7 @@ describe("a pick keeps what the person saw when they picked, and the check shows
     const told = await toldOn(daemon, token, tendy)
     await daemon.stop()
     const options = FIVE.options.map((one) => ({ label: one.label, consequence: one.consequence }))
-    expect(told.said.map((line) => [line.line, line.how as Json])).toEqual([["Yes, start all five", { kind: "answered", ask, context: "starting the project gardens", question: FIVE.question, options, page: { kind: "shown", words: FIVE_WORDS } }]])
+    expect(told.said.map((line) => [line.line, line.how as Json])).toEqual([["Yes, start all five", { kind: "answered", ask, context: "starting the project gardens", question: FIVE.question, options, picked: ["Yes, start all five"], page: { kind: "shown", words: FIVE_WORDS } }]])
     const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy, telling: { kind: "told", told } }])
     expect(words).toContain(fenced("An option the person picked in answer to a question this Tendy asked them, which an allow may cite as words: [{ tendy, quote }] for a call that does what the question asked. What the Tendy said it was doing when it asked:", "starting the project gardens"))
     expect(words).toContain(fenced("The question as they saw it:", FIVE.question))
@@ -12145,7 +12145,7 @@ describe("a pick kept before this build on an ask that pointed at a page", () =>
     const told = await toldOn(second, tendyToken(second, 0), asker)
     await second.stop()
     const options = FIVE_KEPT.options.map((one) => ({ label: one.label, consequence: one.consequence }))
-    expect(told.said.map((line) => line.how as Json)).toEqual([{ kind: "answered", ask: OLD_ASK, context: "starting the project gardens", question: FIVE.question, options, page: { kind: "unkept", region: "canvas" } }])
+    expect(told.said.map((line) => line.how as Json)).toEqual([{ kind: "answered", ask: OLD_ASK, context: "starting the project gardens", question: FIVE.question, options, picked: ["Yes, start all five"], page: { kind: "unkept", region: "canvas" } }])
     const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy: asker, telling: { kind: "told", told } }])
     expect(words).toContain(fenced("The question pointed at a page on the board that Tend did not keep as the person saw it, so what the question leaves to that page is not covered by this pick. Where the page was:", "canvas"))
   })
