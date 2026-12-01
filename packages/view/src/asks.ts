@@ -1,5 +1,5 @@
 import { shownRegions, type AnsweredAsk, type Ask, type AskClosed, type AskReply, type KeptReply, type Question, type TendyId } from "../../protocol/src/index"
-import { HOME_NAME, homeOf, roleWordsIn, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type ClearAll, type Data, type ShownPage, type Tendy } from "./index"
+import { HOME_NAME, homeOf, roleWordsIn, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
 import { partsIn } from "../../kit/src/presses"
 import { ageOf, whenWords } from "./age"
 import { isAboutKept, isWaiting } from "./waiting"
@@ -110,6 +110,8 @@ const clearAllOf = (data: Data, tendy: Tendy, ask: Ask): ClearAll | null => {
   return { press: `Clear the ${what}`, named: `Clear ${tendy.name}'s ${what}`, title: `Clear these ${what}?`, body: AFTER[kind](tendy.name), acts: together.map(clearing) }
 }
 
+const clearOne = (ask: Ask): ClearOne => ({ act: clearing(ask), says: "Clear", asks: null })
+
 export const clearAllsOf = (asks: readonly AskView[]): readonly ClearAll[] => asks.flatMap((ask) => (ask.clearAll === null ? [] : [ask.clearAll]))
 
 export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskView => ({
@@ -126,7 +128,8 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskV
   why: whyOf(ask),
   questions: ask.questions.map((question, index) => questionView(ask, question, index)),
   sendsOnPick: sendsOnPick(ask),
-  clear: clearing(ask),
+  raisedBy: "itself",
+  clear: clearOne(ask),
   clearAll: clearAllOf(data, tendy, ask),
   open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
   argument: shownPageOf(data, tendy, ask),

@@ -790,7 +790,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                       </span>
                       <span className="min-w-0 [overflow-wrap:anywhere]">{ask.title}</span>
                     </button>
-                    <Press kind="quiet" icon="x" onClick={() => void onAct(ask.clear)}>
+                    <Press kind="quiet" icon="x" onClick={() => void onAct(ask.clear.act)}>
                       Clear
                     </Press>
                   </div>

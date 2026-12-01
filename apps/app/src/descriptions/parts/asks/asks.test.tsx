@@ -102,6 +102,12 @@ test("a question waiting as a line offers Clear beside Open, and the open card, 
   await waitFor(() => expect(seen.acts).toEqual([{ kind: "dismiss", ask: AskId.spelled("ask-several") }, { kind: "dismiss", ask: AskId.spelled("ask-one") }, { kind: "dismiss", ask: AskId.spelled("ask-several") }]))
 })
 
+test("on a phone a question waiting as a line keeps room for its words, so its presses wrap under it", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(EVERY_KIND.slice(0, 2)), WREN)
+  const line = view.container.querySelector<HTMLElement>('[data-asks-line="Which caps?"]')!
+  expect(within(line).getByText("Which caps?").parentElement!.className.split(" ")).toContain("basis-[16rem]")
+})
+
 test("a Tendy's own questions are cleared one at a time, with no press clearing several", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Asks("own")])', withAsks(EVERY_KIND.slice(0, 2)), WREN)
   expect(view.queryByRole("button", { name: /^Clear (the|all)/ })).toBeNull()

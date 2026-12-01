@@ -30,7 +30,8 @@ const CARD: AskView = {
   why: null,
   questions: [{ key: "cap-0", words: "Cap per endpoint, or per plan?", options: [{ key: "A", label: "Per endpoint", consequence: "", lean: false }, { key: "B", label: "Per plan", consequence: "", lean: true }], several: false, ownWords: "none" }],
   sendsOnPick: true,
-  clear: { kind: "dismiss", ask: CAP },
+  raisedBy: "itself",
+  clear: { act: { kind: "dismiss", ask: CAP }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
   clearAll: null,
   open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
   argument: null,
@@ -110,8 +111,23 @@ test("a card offers Clear with a glyph and never a press clearing several, which
   const [first, second] = tendyAsks({ ...data, asks: [safety("ask-jam"), safety("ask-fig")] }, WREN, FIXTURE_NOW)
   const acts: Act[] = []
   const view = render(<AskCard ask={first!} onAct={(act) => void acts.push(act)} opens={false} />)
-  const clear = view.getByRole("button", { name: "Clear" })
+  const clear = view.getByRole("button", { name: "Clear without answering: the call stays refused and Linden is not told" })
   fireEvent.click(clear)
   await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: AskId.spelled("ask-jam") }]))
   expect([first!.clearAll === null, second!.clearAll, view.queryByRole("button", { name: /Safety asks/ }), clear.querySelectorAll("svg").length]).toEqual([false, null, null, 1])
+})
+
+test("Clear on a Tendy's own question states its whole message and asks first: Cancel sends nothing, and only the confirm clears it", async () => {
+  const acts: Act[] = []
+  const view = render(<AskCard ask={CARD} onAct={(act) => void acts.push(act)} opens={false} />)
+  const clear = view.getByRole("button", { name: "Clear without answering: Linden is told you cleared it" })
+  fireEvent.click(clear)
+  const asked = () => within(view.getByRole("alertdialog", { name: "Clear Linden's question?" }))
+  expect(asked().getByText("It closes without an answer, and Linden is told you cleared it.")).toBeTruthy()
+  fireEvent.click(asked().getByRole("button", { name: "Cancel" }))
+  expect(acts).toEqual([])
+  fireEvent.click(clear)
+  fireEvent.click(asked().getByRole("button", { name: "Clear" }))
+  await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: CAP }]))
+  expect([clear.textContent, clear.getAttribute("title")]).toEqual(["Clear", "Clear without answering: Linden is told you cleared it"])
 })

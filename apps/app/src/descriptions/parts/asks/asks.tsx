@@ -38,7 +38,7 @@ function Closed({ ask, own, onOpen, onAct }: { readonly ask: AskView; readonly o
         <span className="text-ui font-semibold text-ink [overflow-wrap:anywhere]">{ask.title}</span>
         {own ? null : <span className="text-meta text-muted">{askerWords(ask.who.name)}</span>}
       </span>
-      <PressButton look="plain" glyph="x" word="Clear" onPress={() => void onAct(ask.clear)} />
+      <PressButton look="plain" glyph="x" word="Clear" onPress={() => void onAct(ask.clear.act)} />
       {ask.clearAll === null ? null : <PressButton look="plain" glyph="close_all" word={ask.clearAll.press} onPress={clearing.ask} />}
       <PressButton look="plain" glyph="chevron_d" word="Open" onPress={onOpen} />
       {clearing.confirm}

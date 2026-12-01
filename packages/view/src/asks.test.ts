@@ -71,7 +71,8 @@ describe("a program's question, seen as an ask", () => {
         { key: "ask-group-1", words: "Your npm token?", options: [], several: false, ownWords: "masked" },
       ],
       sendsOnPick: false,
-      clear: { kind: "dismiss", ask: AskId.spelled("ask-group") },
+      raisedBy: "itself",
+      clear: { act: { kind: "dismiss", ask: AskId.spelled("ask-group") }, says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } },
       clearAll: null,
       open: { kind: "open", subject: { kind: "tendy", tendy: WREN } },
       argument: null,
@@ -82,7 +83,7 @@ describe("a program's question, seen as an ask", () => {
 
   test("an ask with nothing to pick is headed by what the program told, and is only a dismissal", () => {
     const [view] = viewsOf(holding([NOTHING]), WREN)
-    expect([view?.title, view?.why, view?.questions, view?.sendsOnPick, view?.clear]).toEqual([NOTHING.context, null, [], false, { kind: "dismiss", ask: NOTHING.id }])
+    expect([view?.title, view?.why, view?.questions, view?.sendsOnPick, view?.clear.act]).toEqual([NOTHING.context, null, [], false, { kind: "dismiss", ask: NOTHING.id }])
   })
 
   test("a dismissal waiting for a link holds the card as an answer does", () => {
@@ -99,7 +100,7 @@ describe("clearing a question without answering it", () => {
     const raised = (id: string, askedBy: Ask["askedBy"]): Ask => ({ ...OWN, id: AskId.spelled(id), key: id, askedBy })
     const [jam, fig, owed, late] = [raised("ask-jam", "safety"), raised("ask-fig", "safety"), raised("ask-owed", "reminder"), raised("ask-late", "reminder")]
     const several = viewsOf(holding([OWN, jam!, GROUP, fig!, owed!, late!]), WREN)
-    expect<unknown>(several.map((one) => [one.clear, one.clearAll])).toEqual([
+    expect<unknown>(several.map((one) => [one.clear.act, one.clearAll])).toEqual([
       [dismissal(OWN), null],
       [
         dismissal(jam!),
@@ -117,6 +118,18 @@ describe("clearing a question without answering it", () => {
       [dismissal(late!), null],
     ])
     expect(viewsOf(holding([OWN, GROUP, WORDS, jam!]), WREN).map((one) => one.clearAll)).toEqual([null, null, null, null])
+  })
+
+  test("a single Clear states its whole message; on a Tendy's own or its program's question it asks first, and on an ask Tend raised it clears at once", () => {
+    const raised = (id: string, askedBy: Ask["askedBy"]): Ask => ({ ...OWN, id: AskId.spelled(id), key: id, askedBy })
+    const views = viewsOf(holding([OWN, raised("ask-jam", "safety"), raised("ask-owed", "reminder"), GROUP]), WREN)
+    const OWN_CLEAR = { says: "Clear without answering: Linden is told you cleared it", asks: { title: "Clear Linden's question?", body: "It closes without an answer, and Linden is told you cleared it." } }
+    expect(views.map((one) => [one.raisedBy, one.clear.says, one.clear.asks])).toEqual([
+      ["itself", OWN_CLEAR.says, OWN_CLEAR.asks],
+      ["tend", "Clear without answering: the call stays refused and Linden is not told", null],
+      ["tend", "Clear without answering: Linden is not told", null],
+      ["itself", OWN_CLEAR.says, OWN_CLEAR.asks],
+    ])
   })
 
   test("one the person cleared is listed with the answered ones, saying how it closed, and one he answered says what he answered", () => {

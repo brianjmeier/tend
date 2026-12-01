@@ -68,6 +68,6 @@ export const useAnswering = (ask: AskView, act: Acts): Answering => {
     acting(key, { kind: "answer", ask: ask.ask, version: ask.version, replies: picked }, () => setSent(picked))
   }
   const write = (at: number, words: string) => setChosen((was) => was.map((one, index) => (index === at ? { ...one, words } : one)))
-  const clear = () => acting("clear", ask.clear, () => {})
+  const clear = () => acting("clear", ask.clear.act, () => {})
   return { chosen, pressed, held, replies, sent, choose, pick, write, send, clear }
 }

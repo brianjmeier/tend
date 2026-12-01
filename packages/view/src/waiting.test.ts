@@ -54,7 +54,7 @@ describe("the words for a call that waits", () => {
       "tendies.pin": "Pin Fern to an Accounts map",
       "tendies.unpin": "Unpin Fern",
       "asks.answer": "An answer to Linden's ask",
-      "asks.dismiss": "Clear Linden's ask",
+      "asks.dismiss": "Clearing Linden's ask",
       "comments.send": "Comments to Fern",
       "comments.reply": "A reply on a comment to Moss",
       "comments.resolve": "Resolve or reopen a comment to Moss",

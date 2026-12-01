@@ -346,6 +346,16 @@ describe("a program's question in the conversation", () => {
     expect([clear.querySelectorAll("svg").length, clear.className.split(" ").includes("touch:min-h-11")]).toEqual([1, true])
   })
 
+  test("Clear beside the line of the Tendy's own question states its whole message and asks first, then clears it", async () => {
+    const acts: Act[] = []
+    const talkRegion = await leftToTheGarden([GO_ON], acts)
+    fireEvent.click(within(talkRegion).getByRole("button", { name: "Clear without answering: Thistle is told you cleared it" }))
+    const asked = within(body().getByRole("alertdialog", { name: "Clear Thistle's question?" }))
+    expect(acts).toEqual([])
+    fireEvent.click(asked.getByRole("button", { name: "Clear" }))
+    await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: GO_ON.id }]))
+  })
+
   test("with only the Tendy's own questions open, the foot offers no press clearing several", async () => {
     const talkRegion = await leftToTheGarden([GO_ON, { ...BRANCH, from: GO_ON.from }], [])
     expect([within(talkRegion).getAllByRole("button", { name: "Clear" }).length, within(talkRegion).queryByRole("button", { name: /^Clear (the|all)/ })]).toEqual([2, null])

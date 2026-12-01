@@ -207,13 +207,20 @@ export type AskView = {
   readonly why: string | null
   readonly questions: readonly AskQuestionView[]
   readonly sendsOnPick: boolean
-  readonly clear: Act
+  readonly raisedBy: AskRaisedBy
+  readonly clear: ClearOne
   readonly clearAll: ClearAll | null
   readonly open: Act
   readonly argument: ShownPage | null
   readonly waitsFor: string | null
   readonly wentAheadOn: string | null
 }
+
+export type AskRaisedBy = "itself" | "tend"
+
+export type ClearAsked = { readonly title: string; readonly body: string }
+
+export type ClearOne = { readonly act: Act; readonly says: string; readonly asks: ClearAsked | null }
 
 export type ClearAll = { readonly press: string; readonly named: string; readonly title: string; readonly body: string; readonly acts: readonly Act[] }
 

@@ -41,6 +41,16 @@ test("past two waiting questions a Plot says how many more wait inside", () => {
   expect(view.getByText("and 1 more inside")).toBeTruthy()
 })
 
+test("a Plot lists a Tendy's own questions before the asks Tend raised in its name, so the question that matters is never behind the count of more", () => {
+  const data = fixture()
+  const cap = data.asks.find((ask) => ask.id === "ask-cap")!
+  const safety = (id: string, question: string) => ({ ...cap, id: AskId.spelled(id), key: id, askedBy: "safety" as const, questions: [{ ...cap.questions[0]!, question }] })
+  const asks = [safety("ask-jam", "Let the jam run?"), safety("ask-fig", "Let the fig run?"), ...data.asks]
+  const { view } = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', { ...data, asks, tendies: data.tendies.map((tendy) => ({ ...tendy, proposedName: null })), waiting: [] })
+  expect(view.getAllByRole("button", { name: / asks: / }).map((line) => line.textContent)).toEqual(["Linden asks: Cap per endpoint, or per plan?", "Maple asks: Let Maple run bun install?"])
+  expect(view.getByText("and 2 more inside")).toBeTruthy()
+})
+
 test("a Plot holds its Ties, and a garden with nothing waiting has no need lines", () => {
   const { view } = drawnLive('root = Stack("stack", [Plot("t-fern", [Tie("waits for the rate limiter to land", "t-reed")])])', fixture())
   const plot = within(view.getByRole("article"))
