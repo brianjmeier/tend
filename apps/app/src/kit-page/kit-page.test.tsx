@@ -124,6 +124,33 @@ describe("the kit page", () => {
     expect([line.closest('[data-ground="chrome"]'), outlet.querySelectorAll("[data-ground]").length]).toEqual([null, 0])
   })
 
+  test("Out, Path, Page, Proposals and Conversation draw what the fixture holds, and Settings says once that it opens from the frame", async () => {
+    const view = render(<KitPage />)
+    const region = (name: string) => within(view.getByRole("region", { name }))
+    await waitFor(() => expect(region("Page").getAllByRole("heading", { name: "Rounding handed to review" }).length).toBe(2))
+    expect([
+      region("Out").getAllByRole("button", { name: "Out" }).length,
+      region("Path").getAllByRole("button", { name: "Home" }).length,
+      region("Path").getAllByRole("button", { name: "Moss" }).length,
+      region("Proposals").getAllByText(/proposes deleting Clover for good/).length,
+      region("Proposals").getAllByText(/proposes deleting Sorrel for good/).length,
+      region("Conversation").getAllByRole("heading", { name: "Rounding handed to review" }).length,
+      view.getByRole("region", { name: "Settings" }).querySelectorAll("[data-settings-elsewhere]").length,
+    ]).toEqual([1, 2, 2, 2, 2, 2, 1])
+  })
+
+  test("Decision and Need draw the ask the fixture has, and Need shows one ask that is gone on purpose", () => {
+    const view = render(<KitPage />)
+    const decision = view.getByRole("region", { name: "Decision" })
+    const need = view.getByRole("region", { name: "Need" })
+    expect([
+      within(decision).getAllByRole("heading", { name: "Cap per endpoint, or per plan?" }).length,
+      decision.querySelectorAll("[data-unread]").length,
+      within(need).getAllByText("Linden asks: Cap per endpoint, or per plan?").length,
+      need.querySelectorAll("[data-unread]").length,
+    ]).toEqual([2, 0, 1, 1])
+  })
+
   test("no sample names a brand of computer, phone or system, in its description or in what it draws", () => {
     const view = render(<KitPage />)
     const branded = KIT.flatMap((part) => {
