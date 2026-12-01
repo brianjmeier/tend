@@ -1,6 +1,6 @@
 import { hand, type Hand } from "../../../../packages/protocol/src/answer"
 import { decodeWith, json, struct, text, union, whole, type At, type Decoder, type Json } from "../../../../packages/protocol/src/decode"
-import type { Channel, FarEnd, FarEnds, LinkFault, Outgoing, Pipe } from "../../../../packages/pipe/src/index"
+import type { Channel, FarEnd, FarEnds, LinkFault, Outgoing, Pipe, SignInCure } from "../../../../packages/pipe/src/index"
 import { sleep, stampOf, thrownWords, tokenOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 
@@ -8,7 +8,7 @@ export type LinkState =
   | { readonly kind: "dialing"; readonly since: At }
   | { readonly kind: "connected"; readonly since: At }
   | { readonly kind: "down"; readonly since: At; readonly why: string; readonly cause: string; readonly retryAt: At }
-  | { readonly kind: "signed-out"; readonly since: At; readonly why: string; readonly cause: string }
+  | { readonly kind: "signed-out"; readonly since: At; readonly why: string; readonly cause: string; readonly cure: SignInCure }
 
 export type MachineFault = { readonly machine: MachineId; readonly procedure: string; readonly reason: string; readonly waitMs: number | null }
 
@@ -364,7 +364,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     schedule()
   }
 
-  const failed = (why: string, cause: string, signedOut: boolean): void => {
+  const failed = (why: string, cause: string, signedOut: SignInCure | null): void => {
     const was = wire
     wire = null
     was?.ended.abort()
@@ -375,9 +375,9 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     lostSince ??= now
     lastWhy = why
     armAway()
-    if (signedOut) {
+    if (signedOut !== null) {
       retryAt = null
-      become({ kind: "signed-out", since: stampOf(lostSince), why, cause })
+      become({ kind: "signed-out", since: stampOf(lostSince), why, cause, cure: signedOut })
       faultAll(why, null)
       return
     }
@@ -392,8 +392,8 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
   const silent = (): void => {
     if (wire === null) return
     const seconds = PING_WAIT_MS / 1000
-    if (wire.spoke) failed(`${machine} went silent: nothing came back within ${seconds} s of a ping`, `it went silent: nothing came back within ${seconds} s of a ping`, false)
-    else failed(`${machine} took the connection but its daemon did not answer within ${seconds} s`, `its daemon did not answer within ${seconds} s`, false)
+    if (wire.spoke) failed(`${machine} went silent: nothing came back within ${seconds} s of a ping`, `it went silent: nothing came back within ${seconds} s of a ping`, null)
+    else failed(`${machine} took the connection but its daemon did not answer within ${seconds} s`, `its daemon did not answer within ${seconds} s`, null)
   }
 
   const pushFrames = async (on: Wire): Promise<void> => {
@@ -496,7 +496,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
     if (on !== wire) return
     on.ended.abort()
     if (!on.spoke) {
-      failed(`${machine} let the connection go before its daemon answered: nothing is serving there`, NOTHING_SERVING, false)
+      failed(`${machine} let the connection go before its daemon answered: nothing is serving there`, NOTHING_SERVING, null)
       return
     }
     wire = null
@@ -527,7 +527,7 @@ export const linkServing = (machine: MachineId, pipe: Pipe, credential: LinkCred
       return
     }
     if (opened.kind !== "opened") {
-      failed(whyOf(machine, opened), causeOf(opened), opened.kind === "signed-out")
+      failed(whyOf(machine, opened), causeOf(opened), opened.kind === "signed-out" ? opened.cure : null)
       return
     }
     const fresh: Wire = { channel: opened.channel, reader: opened.channel.incoming.getReader(), said: lines(), ended: new AbortController(), spoke: false }
