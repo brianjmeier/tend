@@ -545,3 +545,15 @@ describe("an option the person picked on a question the Tendy asked them", () =>
     expect(why(await verdict(g, reviewer, allow(check, [{ tendy: id, quote: "Yes, start all five" }])))).toStartWith(`the person typed no line to ${id} holding "Yes, start all five"`)
   })
 })
+
+describe("the option a pick names", () => {
+  test("is told by the labels Tend kept for the pick, never by splitting its words, so another option named inside it stays another option", async () => {
+    const { g, planner } = bench()
+    const raised = await planner.ask({ ...fiveAsk("five-comma"), questions: [{ question: FIVE, options: [{ label: "Yes, start all five", consequence: "the five start", lean: true, whole: null }, { label: "start all five", consequence: "only the first starts now", lean: false, whole: null }], several: false, ownWords: "none" as const }] })
+    if (raised.kind !== "queued" || raised.condition.on.kind !== "asks") throw new Error("the ask was not raised")
+    expect(kindOf(await g.answer(raised.condition.on.asks[0]!, "Yes, start all five"))).toBe("done")
+    const { body } = await checking(g, planner, "cup")
+    expect(body).toContain("Another option they were shown:\n````\nstart all five\n````\n\nWhat it said it would do:\n````\nonly the first starts now\n````")
+    expect(body).not.toContain("What the option they picked said it would do:\n````\nonly the first starts now")
+  })
+})
