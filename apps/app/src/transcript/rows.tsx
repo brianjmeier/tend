@@ -14,7 +14,7 @@ import { Markdown, ProseLinks } from "./markdown"
 import { PlacesContext } from "./places"
 import { ToolOutput } from "./tool-output-view"
 import { FoldedHeading, FoldedTurn, ToolHeading, Trace, type TraceWord } from "./trace"
-import { STEER_NOW, SteeringCaption, UserTurn, WaitingCaption, WAITS_FOR_TURN, type Caption } from "./turns"
+import { STEER_NOW, SteeringCaption, UserTurn, WaitingCaption, type Caption } from "./turns"
 import { DETAIL_BYTES, useWholes, wholeOf } from "./wholes"
 
 export const MAIL_CALL = "messages.mail"
@@ -115,8 +115,6 @@ function PickedWords({ question, words }: { readonly question: string | null; re
     </UserTurn>
   )
 }
-
-export const WAITING = WAITS_FOR_TURN
 
 export { STEER_NOW }
 

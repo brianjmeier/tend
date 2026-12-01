@@ -1,13 +1,14 @@
 import { ModelId } from "../../../protocol/src/index"
-import type { Env } from "../../../world/src/index"
+import type { Env, World } from "../../../world/src/index"
 import { realWorld } from "../../../world/src/real"
-import { programClauses } from "../contract"
+import { programClauses, type ProgramSubject } from "../contract"
 import { tendGuidance, type LaunchPlan, type McpServer } from "../index"
 import { CLAUDE_CODE, claudeCode } from "./index"
 
 const STEERING = [
   "a message steered into a running turn is read once in that run, which ends once, and the next prompt is taken",
   "a stop while its run waits on the person ends that run at once, and nothing steered into the run runs, then or after",
+  "a stop that meets a steer still being handed over ends the run once, and the steer runs neither in it nor after it",
   "a delivery mode mid-turn is taken exactly when the port advertises it",
 ] as const
 
@@ -61,6 +62,14 @@ const lane = async (executable: string): Promise<number> => {
     programTools: "all",
   }
   const subject = { program, routes: [route, route] as const, world, base: root }
+  try {
+    return (await clauses(subject, plan, real)) === 0 ? 0 : 1
+  } finally {
+    await real.files.remove(root)
+  }
+}
+
+const clauses = async (subject: ProgramSubject, plan: LaunchPlan, real: World): Promise<number> => {
   let failed = 0
   for (const name of STEERING) {
     const clause = programClauses[name]
@@ -77,8 +86,7 @@ const lane = async (executable: string): Promise<number> => {
       for (const end of ends) end.abort()
     }
   }
-  await real.files.remove(root)
-  return failed === 0 ? 0 : 1
+  return failed
 }
 
 const [executable] = process.argv.slice(2)

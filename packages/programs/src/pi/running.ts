@@ -8,20 +8,11 @@ import { askerOf, dialogOf, spelled, toolMark, wordsFrame, type Spelling } from 
 import { commandsOf } from "../commands"
 import { fieldsOf } from "../fields"
 import { skillKind } from "./skills"
-import { answerOf, following, STATS_COMMAND, type Answer } from "./translate"
+import { answerOf, following, STATS_COMMAND, userStarted, type Answer } from "./translate"
 
 const PROCESSING = "Agent is already processing"
 
 const STEERED_IN: ProgramEvent = { kind: "steered-in" }
-
-const userStarted = (line: string): boolean => {
-  try {
-    const frame = fieldsOf(JSON.parse(line))
-    return frame.type === "message_start" && fieldsOf(frame.message).role === "user"
-  } catch {
-    return false
-  }
-}
 
 const BUSY = [PROCESSING, "Cannot submit a prompt while compaction is in progress"]
 
@@ -230,13 +221,13 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
       const worded = wordsOf(delivery, "prompt")
       if (worded.kind === "refused") return worded
       if (delivery.mode === "steer" && stopping) return { kind: "busy" }
-      const steering = delivery.mode === "steer" ? 1 : 0
-      unread += steering
+      const steering = delivery.mode === "steer"
+      if (steering) unread += 1
       const command = sendPrompt(promptOf(worded.command, delivery))
       const answer = (await command.written) ? await command.answered : null
-      if (answer?.success === true && steering === 1 && fieldsOf(answer.data).disposition === "started") readNow()
+      if (answer?.success === true && steering && fieldsOf(answer.data).disposition === "started") readNow()
       if (answer?.success === true) return { kind: "taken" }
-      unread -= steering
+      if (steering) unread -= 1
       if (answer === null) return { kind: "gone" }
       if (BUSY.some((said) => answer.error.startsWith(said))) return { kind: "busy" }
       return { kind: "refused", why: answer.error }

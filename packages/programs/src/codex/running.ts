@@ -199,8 +199,10 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
         if (!busy || steering === null) return { kind: "refused", why: NO_TURN_TO_STEER }
         if (stopping) return { kind: "busy" }
         const steered = await rpc.request("turn/steer", { threadId: thread, ...given, expectedTurnId: steering }).answered
-        if (steered.kind === "result") push({ kind: "steered-in" })
-        if (steered.kind === "result") return { kind: "taken" }
+        if (steered.kind === "result") {
+          push({ kind: "steered-in" })
+          return { kind: "taken" }
+        }
         if (steered.kind === "gone") return { kind: "gone" }
         return turn === steering ? { kind: "refused", why: steered.why } : { kind: "refused", why: NO_TURN_TO_STEER }
       }

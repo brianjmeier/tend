@@ -10,7 +10,8 @@ import { fakeScroll } from "../../test-support/scroll"
 import { DetailContext } from "./detail-context"
 import { WordsContext, type Words } from "./markdown"
 import { PlacesContext, type Places } from "./places"
-import { Entry, STEER_NOW, WAITING, type ProgramOf, type NameOf } from "./rows"
+import { Entry, STEER_NOW, type ProgramOf, type NameOf } from "./rows"
+import { WAITS_FOR_TURN } from "./turns"
 import { ScrollContext } from "./scroll"
 import { NO_TENDY_REFS } from "./tendy-refs"
 import { NO_BACK, TranscriptView, type Mine, type Paging } from "./transcript"
@@ -208,14 +209,14 @@ describe("a letter waiting in the queue", () => {
     const steered: string[] = []
     const view = transcript([queuedLetter("mail-1", "the shelf is ready", { kind: "nothing" }, () => void steered.push("mail-1"), FERN_HAND)])
     const said = view.container.querySelector("[data-turn='said']") as HTMLElement
-    expect(said.textContent).toBe(`Message fromFernthe shelf is ready${WAITING}${STEER_NOW}`)
+    expect(said.textContent).toBe(`Message fromFernthe shelf is ready${WAITS_FOR_TURN}${STEER_NOW}`)
     fireEvent.click(within(said).getByRole("button", { name: STEER_NOW }))
     expect([steered, within(said).queryByRole("button", { name: "Take back" })]).toEqual([["mail-1"], null])
   })
 
   test("where it cannot be steered it still reads waiting, with no Steer now", () => {
     const view = transcript([queuedLetter("mail-1", "the shelf is ready", { kind: "nothing" }, null, FERN_HAND)])
-    expect([view.container.querySelector("[data-turn='said']")!.textContent, view.queryByRole("button", { name: STEER_NOW })]).toEqual([`Message fromFernthe shelf is ready${WAITING}`, null])
+    expect([view.container.querySelector("[data-turn='said']")!.textContent, view.queryByRole("button", { name: STEER_NOW })]).toEqual([`Message fromFernthe shelf is ready${WAITS_FOR_TURN}`, null])
   })
 
   test("the person's own words between two letters stay their bubble, and each letter stays a letter", () => {

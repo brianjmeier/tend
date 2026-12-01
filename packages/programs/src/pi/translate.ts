@@ -329,6 +329,11 @@ export const following = (): Follow => {
   }
 }
 
+export const userStarted = (line: string): boolean => {
+  const frame = parsed(line)
+  return frame !== null && frame.type === "message_start" && fieldsOf(frame.message).role === "user"
+}
+
 export type Answer = { readonly id: string; readonly success: boolean; readonly error: string; readonly data: unknown }
 
 export const answerOf = (line: string): Answer | null => {
