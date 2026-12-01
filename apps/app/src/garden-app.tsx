@@ -38,6 +38,7 @@ import type { PageBook } from "./pages/book"
 import { useFolds, type Listing } from "./descriptions/listing"
 import { windowOf } from "./descriptions/window"
 import { OutOfReachBanners, OutOfReachNotes, reconnect, type Naming } from "./reach/out-of-reach"
+import { machineSignInCalls } from "./reach/sign-in"
 import { restoreTendy } from "./archive/restore"
 import type { ComposerCommand } from "./composer/keys"
 import type { FilePorts } from "./composer/attachments"
@@ -753,7 +754,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   return (
     <div className={cx("relative flex h-dvh flex-col", layout === "panes" ? "" : SAFE_EDGES)} data-app="">
       {updates === null ? null : <UpdateSlot port={updates} daemon="up" />}
-      {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} onRefuse={setRefusal} /> : null}
+      {lost === null ? <OutOfReachBanners machines={data.machines} naming={naming} redial={offered.reconnectMachines ? redial : null} signIn={offered.signInMachines ? (machine) => machineSignInCalls(client.call, machine) : null} onRefuse={setRefusal} /> : null}
             <div data-frame-host="" className="flex min-h-0 flex-1 flex-col [&_div:has([data-shell])]:h-full">
               <Surface text={frame} ports={drawnOf("tend", { data, now, here: onScreen, inView }, NOTHING_TOLD, { ...seats, outlet: gardens }, IN_THE_WINDOW, NOTHING_COVERED, { kind: "shared", acts: frameActs, state: frameState }, frameListing)} />
             </div>
