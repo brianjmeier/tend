@@ -1,0 +1,14 @@
+ID: AFTER-175
+Status: doing
+Type: bug
+Created: 2026-12-01
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# A Tendy that holds a pull request cannot push its branch
+
+**Why**: 1 Dec (FD-R347), installed 0.1.25. A Fixer started on a pull request it had not opened took it, checked its branch out, squashed as the person had asked, and Tend's push refused: "this worktree may push only" the branch of the Tendy's own generated name, "the branch it holds". It then asked the person whether to go around Tend with a raw git push. His words on seeing it: "is this another bug?"
+
+**What**: A Tendy that holds a pull request, opened or taken, squashes and pushes that pull request's branch from its worktree with Tend's own tools. Nothing else widens: no Tendy pushes the default branch or the branch of a pull request it does not hold.
+
+**How**: Lane `brian/held-push`. Read: `apps/daemon/src/worktrees/acts.ts:46` compares the push's target with the branch Tend kept when it made the worktree (`packages/repo/src/real.ts:311`), never with git, so only a Builder turned Fixer could push. The lean: taking a pull request moves the worktree onto its branch by code and Tend's record with it, refused in words when the tree has changes, the branch is the default one, another Tendy's worktree holds it or the head is a fork. A take already made by hand is put right by taking again. The Fixer's text is tried with a reader round and a weak-model trial.
