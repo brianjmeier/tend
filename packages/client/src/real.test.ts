@@ -54,9 +54,11 @@ const daemonOf = (scene: Scene, lines: readonly string[], asks: unknown[]): Daem
 
 const lined = (scene: Scene): readonly string[] => wireLines(scene.stream).map((line) => `${line}\n`)
 
+const NOWHERE = "http://127.0.0.1:0"
+
 clientContract("the real client over HTTP", async (scene) => {
+  if (!scene.reachable) return { client: realClient(NOWHERE), close: async () => {} }
   const daemon = daemonOf(scene, lined(scene), [])
-  if (!scene.reachable) await daemon.stop()
   return { client: realClient(daemon.origin), close: daemon.stop }
 })
 
