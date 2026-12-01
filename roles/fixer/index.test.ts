@@ -175,8 +175,8 @@ describe("the fixing skill's words", () => {
     expect(said()).toContain("Answer each where it was made, with `pr.reply`: what you changed, or why it does not hold.")
   })
 
-  test("a round with nothing to change leaves the head exactly as it is", () => {
-    expect(said()).toContain("A round with nothing to change leaves the head as it is: no rebase, squash, amend or push.")
+  test("a round with nothing to change leaves the head exactly as it is, and a squash the person asks for is a change", () => {
+    expect(said()).toContain("A round with nothing to change leaves the head as it is: no rebase, squash, amend or push. A squash the person asks for is a change.")
   })
 
   test("a rebase or force-push only for a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for, never because the branch is behind its base", () => {

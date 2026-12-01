@@ -258,6 +258,12 @@ const lastMove = (g: Garden): Json => {
 
 const worktreeOn = async (tend: Tend): Promise<Json> => doneOf(await tend.call("pr.held", {})).worktreeOn ?? null
 
+describe("what pr.take says", () => {
+  test("it holds any pull request, the Tendy's own included, and names no opener", () => {
+    expect([/did not open/.test(planting.tools.take.says), planting.tools.take.says.startsWith("Hold a pull request, so its debts are yours to hear")]).toEqual([false, true])
+  })
+})
+
 describe("a take holds first and moves only onto an open pull request's branch, and a leave moves the holder's worktree on its own machine", () => {
   test("a merged or closed pull request is not taken onto its branch: refused before any move, nothing held", async () => {
     const g = planted()
