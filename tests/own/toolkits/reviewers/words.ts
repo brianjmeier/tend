@@ -21,7 +21,7 @@ export const noRepositoryWords = (chosen: string): string => `The repository thi
 
 export const conflictLine = (base: string): string => `This pull request conflicts with \`${base}\`. It is reviewed once the conflicts are resolved.`
 
-const listed = (names: readonly string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
+export const listed = (names: readonly string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
 
 export const failingLine = (checks: readonly string[], head: string): string => {
   const at = `\`${head.slice(0, 7)}\``
@@ -45,3 +45,9 @@ export const NOTHING_HELD = "nothing is held at that commit of this pull request
 export const PRESS_MOVED = "the pull request has a new head since it was reviewed, so nothing was posted: its Reviewer reads it again"
 
 export const STARTED_BY_THE_PERSON = "only the person starts a review with Auto Review off, with the press on its row of the garden's board"
+
+export const NOT_WANTED = "this pull request is not waiting on a review now, so none was started"
+
+export const NOT_SEEN = "this garden has not seen that pull request open in its repository, so no review was started"
+
+export const STARTS_ON_THE_NEXT_LOOK = "Its review starts at the garden's next look, within five minutes."

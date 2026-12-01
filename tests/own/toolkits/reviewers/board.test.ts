@@ -5,11 +5,11 @@ import type { Json } from "tend"
 import { handFacts, ok, person } from "../../../../toolkits/github/fixtures"
 import { boardOf, GROUPS, type Standing } from "./board"
 import { idOf, KIM, LINK, LOOKED, opened, plantedOn, read, refusal, REVIEWS, shownAt, shownWith } from "./fixtures"
-import { LOOK_MS, STARTED_BY_THE_PERSON } from "./index"
+import { STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK } from "./index"
 
 const OLIVE = handFacts({ number: 11, title: "Fold the towels in thirds", url: "https://github.com/fernway/pantry/pull/11", author: person("olive"), head: "a1b2c3d4e5f6" })
 
-const standing = (changes: Partial<Standing>): Standing => ({ facts: OLIVE, intake: { kind: "review", round: 0, asks: [] }, reading: null, posted: null, told: false, hold: null, ...changes })
+const standing = (changes: Partial<Standing>): Standing => ({ facts: OLIVE, intake: { kind: "review", round: 0, asks: [] }, reading: null, posted: null, told: false, hold: null, asked: false, ...changes })
 
 type Row = { readonly id: string; readonly title: string; readonly word: string | null; readonly group: string | null; readonly tags: readonly { readonly word: string }[]; readonly press: { readonly label: string; readonly glyph: string | null } | null; readonly also: Json; readonly opens: string | null; readonly end: string }
 
@@ -86,7 +86,7 @@ const boardRead = (g: ReturnType<typeof plantedOn>["g"], garden: string): Board 
 }
 
 describe("the board on the head of a garden", () => {
-  test("is published for the head's garden, and with Auto Review off a press starts one Reviewer once, and only the person's press", async () => {
+  test("is published for the head's garden, and with Auto Review off the person's press asks for a review that the next look starts, once", async () => {
     const { g, head: lead, look, starts } = plantedOn(false, DESK)
     await look([opened(7, 1, KIM)])
     await g.advance(LOOKED)
@@ -96,13 +96,20 @@ describe("the board on the head of a garden", () => {
     const pressed = await g.pressOn(idOf(lead), { region: "pulls" as never, at: 0, label: "Start its review", tool: "reviewers.start", input: { pullRequest: LINK } })
     const again = await g.press(idOf(lead)).call("reviewers.start", { pullRequest: LINK })
     await g.advance(LOOKED)
+    const asked = boardRead(g, idOf(lead))?.items.map((row) => [row.group, row.word, row.press])
+    const startedBefore = starts().length
+    await look([opened(7, 1, KIM)])
+    await look([opened(7, 1, KIM)])
+    await g.advance(LOOKED)
     const after = boardRead(g, idOf(lead))
-    expect([before?.items.map((row) => row.group), press?.label, refusal(byTendy), pressed.kind, again.kind, starts().length, after?.items.map((row) => [row.group, row.opens === starts()[0]?.tendy])]).toEqual([
+    expect([before?.items.map((row) => row.group), press?.label, refusal(byTendy), pressed.kind, again.kind, asked, startedBefore, starts().length, after?.items.map((row) => [row.group, row.opens === starts()[0]?.tendy])]).toEqual([
       [GROUPS.notStarted],
       "Start its review",
       `denied: ${STARTED_BY_THE_PERSON}`,
       "done",
       "done",
+      [[GROUPS.notStarted, STARTS_ON_THE_NEXT_LOOK, null]],
+      0,
       1,
       [[GROUPS.reading, true]],
     ] as never)
