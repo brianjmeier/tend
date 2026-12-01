@@ -170,3 +170,11 @@ test("on a phone a card's comment opens over the dimmed backdrop, and a tap on i
   fireEvent.click(dimmed ?? ground(board))
   expect([was, composer(board) === null, board.view.container.querySelector("[data-scrim]") === null, unsentLine(board).includes("1 comment to send")]).toEqual([true, true, true, true])
 })
+
+test("in the mode a card that takes the focus back after Esc keeps its rounded corners, so its focus ring follows the card's shape", async () => {
+  const board = await boardWith(fixture(), FERN, {}, 1440)
+  fireEvent.keyDown(document.body, { key: "n" })
+  fireEvent.click(working(board))
+  fireEvent.keyDown(within(composer(board)!).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
+  expect([document.activeElement === working(board), working(board).classList.contains("rounded-card")]).toEqual([true, true])
+})
