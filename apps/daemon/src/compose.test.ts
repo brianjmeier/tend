@@ -6835,7 +6835,8 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
     const endedAndRestoredFrom = async (daemon: Daemon): Promise<readonly (string | null)[]> => {
       await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "done" })
       await until(() => archivedOn(daemon), (lines) => lines.some((one) => one.id === far))
-      const restored = kindOfBody((await rpc(daemon, "tendies.restore", daemon.app, { tendy: far })).body)
+      const answer = (await rpc(daemon, "tendies.restore", daemon.app, { tendy: far })).body as Json
+      const restored = kindOfBody(answer) === "done" ? "done" : JSON.stringify(answer)
       const line = (await until(() => linesOf(pair.home), (lines) => lines.some((one) => one.id === far))).find((one) => one.id === far)!
       return [restored, line.parent, line.machine]
     }
