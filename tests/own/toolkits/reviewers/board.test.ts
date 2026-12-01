@@ -68,6 +68,11 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
     expect([wanted.group, wanted.press?.label, wanted.press?.glyph, conflicts.group, conflicts.word, conflicts.press]).toEqual([GROUPS.notStarted, "Start its review", "play", GROUPS.notStarted, "Conflicts with main.", null])
   })
 
+  test("Start its review asks first, saying what happens, so the press never shows its raw input", () => {
+    const row = one(false, standing({})) as Row & { readonly asks: Json }
+    expect(row.asks).toEqual({ question: "Start its review?", says: STARTS_ON_THE_NEXT_LOOK })
+  })
+
   test("with Auto Review on, nothing offers a start, and a pull request with nothing to show is not listed", () => {
     expect((boardOf("fernway/pantry", true, [standing({})]) as Board).items).toEqual([])
   })
