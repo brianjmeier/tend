@@ -116,14 +116,49 @@ test("Esc clears the selection, and so does a press on the ground", () => {
   expect([afterEsc, selectedCards(view)]).toEqual([[], []])
 })
 
-test("a drag that starts on a card pans the canvas and selects nothing", () => {
+const dragged = (target: Element, pointerType: string) => {
+  fireEvent.pointerDown(target, { pointerId: 1, button: 0, clientX: 100, clientY: 100, pointerType })
+  fireEvent.pointerMove(target, { pointerId: 1, clientX: 160, clientY: 140, pointerType })
+  fireEvent.pointerUp(target, { pointerId: 1, clientX: 160, clientY: 140, pointerType })
+  fireEvent.click(target)
+}
+
+const wordsSelectedIn = (element: Element, words: string) => {
+  const walker = document.createTreeWalker(element, document.defaultView!.NodeFilter.SHOW_TEXT)
+  const texts = [walker.nextNode(), walker.nextNode(), walker.nextNode()].filter((node) => node !== null)
+  const node = texts.find((one) => (one.textContent ?? "").includes(words))!
+  const start = node.textContent!.indexOf(words)
+  const range = document.createRange()
+  range.setStart(node, start)
+  range.setEnd(node, start + words.length)
+  document.getSelection()!.removeAllRanges()
+  document.getSelection()!.addRange(range)
+}
+
+test("a drag that starts on a card's frame pans the canvas and selects nothing", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  dragged(cardNamed(view, "Working here"), "mouse")
+  expect([cameraOf(view), selectedCards(view)]).toEqual([{ x: 84, y: 64, scale: 1 }, []])
+})
+
+test("a drag with the mouse that starts on a card's words leaves the canvas where it was, so the words can be selected; a finger's drag on the same words still pans", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  const heading = () => within(cardNamed(view, "Working here")).getByRole("heading", { name: "Working here" })
+  dragged(heading(), "mouse")
+  const byMouse = cameraOf(view)
+  dragged(heading(), "touch")
+  expect([byMouse, cameraOf(view)]).toEqual([{ x: 24, y: 24, scale: 1 }, { x: 84, y: 64, scale: 1 }])
+})
+
+test("a press on a card's words while words in it are selected leaves the card as it was; a plain press on the same words selects it", () => {
   const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
   const heading = within(cardNamed(view, "Working here")).getByRole("heading", { name: "Working here" })
-  fireEvent.pointerDown(heading, { pointerId: 1, button: 0, clientX: 100, clientY: 100, pointerType: "mouse" })
-  fireEvent.pointerMove(heading, { pointerId: 1, clientX: 160, clientY: 140, pointerType: "mouse" })
-  fireEvent.pointerUp(heading, { pointerId: 1, clientX: 160, clientY: 140, pointerType: "mouse" })
+  wordsSelectedIn(heading, "Working")
   fireEvent.click(heading)
-  expect([cameraOf(view), selectedCards(view)]).toEqual([{ x: 84, y: 64, scale: 1 }, []])
+  const whileSelected = selectedCards(view)
+  document.getSelection()!.removeAllRanges()
+  fireEvent.click(heading)
+  expect([whileSelected, selectedCards(view)]).toEqual([[], ["Working here"]])
 })
 
 test("every card is in the Tab order in the canvas's order, a card focused by keyboard is selected, and one out of the open part is brought in by the shortest move", () => {

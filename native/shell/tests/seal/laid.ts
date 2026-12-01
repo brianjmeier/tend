@@ -110,6 +110,8 @@ const RULES = {
   tallBar: "a tall thread's box leaves its card's bar clear, and on the phone the bar's row free",
   clear: "at every size a pane with no tab strip gives its arrows no row of their own: a point beside them in their row reaches the page, the page starts at the pane's top, the head's left edge reaches the page, no arrow meets the head and where they float their middle is on the middle of the head's name, and in a window they stand as far from the pane's left as they do leading a strip",
   selectedRing: "a selected card's ring sits on the card it draws, and its bar stands clear of the ring",
+  wordsSelect: "in a window a mouse drag that starts on a card's words leaves the canvas where it was, the words can be selected, and a press on them with words selected keeps the selection and leaves the card unselected",
+  groundPans: "in a window a mouse drag that starts on the canvas's ground moves the canvas by the drag",
 } as const
 
 type Rule = keyof typeof RULES
@@ -1177,6 +1179,64 @@ const halfOn = async (named: Named, face: Face): Promise<readonly Finding[]> => 
   return found
 }
 
+const cameraOn = (holder: HTMLElement): string => holder.querySelector<HTMLElement>("[data-board-column]")?.style.transform ?? "none"
+
+const draggedOn = (target: Element, from: { readonly x: number; readonly y: number }): void => {
+  const at = (x: number, y: number) => ({ pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1, clientX: x, clientY: y, bubbles: true, cancelable: true, composed: true })
+  target.dispatchEvent(new PointerEvent("pointerdown", at(from.x, from.y)))
+  target.dispatchEvent(new PointerEvent("pointermove", at(from.x + 60, from.y + 20)))
+  target.dispatchEvent(new PointerEvent("pointerup", { ...at(from.x + 60, from.y + 20), buttons: 0 }))
+}
+
+const wordsFound = async (holder: HTMLElement, where: string): Promise<readonly Finding[]> => {
+  const line = [...holder.querySelectorAll<HTMLElement>("[data-board-column] [data-card] p")].find((one) => (one.textContent ?? "").trim().length > 12 && inOpen(holder, one))
+  if (line === undefined) return [{ rule: "wordsSelect", said: `${where}: no line of words stood in a card in the open part` }]
+  const card = line.closest<HTMLElement>("[data-card]")!
+  const before = cameraOn(holder)
+  draggedOn(line, middleOf(line))
+  await settledOn(holder)
+  const after = cameraOn(holder)
+  const text = [...line.childNodes].find((one) => one.nodeType === Node.TEXT_NODE && (one.textContent ?? "").trim() !== "")
+  const range = document.createRange()
+  if (text !== undefined) range.selectNodeContents(text)
+  document.getSelection()?.removeAllRanges()
+  document.getSelection()?.addRange(range)
+  const chosen = document.getSelection()?.toString() ?? ""
+  line.click()
+  await settledOn(holder)
+  const kept = document.getSelection()?.toString() ?? ""
+  const selects = getComputedStyle(line).getPropertyValue("-webkit-user-select")
+  document.getSelection()?.removeAllRanges()
+  return [
+    ...(before === after ? [] : [{ rule: "wordsSelect" as const, said: `${where}: a drag on the words of ${card.dataset.card} moved the canvas from ${before} to ${after}` }]),
+    ...(selects === "none" ? [{ rule: "wordsSelect" as const, said: `${where}: the words of ${card.dataset.card} take user-select ${selects}` }] : []),
+    ...(chosen === "" || kept !== chosen ? [{ rule: "wordsSelect" as const, said: `${where}: the words selected in ${card.dataset.card} read ${JSON.stringify(chosen.slice(0, 40))}, and after a press on them ${JSON.stringify(kept.slice(0, 40))}` }] : []),
+    ...(card.hasAttribute("data-selected") ? [{ rule: "wordsSelect" as const, said: `${where}: a press on words selected in ${card.dataset.card} selected the card` }] : []),
+  ]
+}
+
+const groundFound = async (holder: HTMLElement, where: string): Promise<readonly Finding[]> => {
+  const ground = holder.querySelector<HTMLElement>("[data-conversation]")
+  const column = holder.querySelector<HTMLElement>("[data-board-column]")
+  if (ground === null || column === null) return [{ rule: "groundPans", said: `${where}: the canvas was not drawn` }]
+  const box = boxOf(ground)
+  const from = { x: box.right - 40, y: box.top + 40 }
+  const before = boxOf(column)
+  draggedOn(ground, from)
+  await settledOn(holder)
+  const after = boxOf(column)
+  const moved = { x: Math.round(after.left - before.left), y: Math.round(after.top - before.top) }
+  return moved.x === 60 && moved.y === 20 ? [] : [{ rule: "groundPans", said: `${where}: a drag of 60 across and 20 down from the ground at ${Math.round(from.x)},${Math.round(from.y)} moved the canvas ${moved.x} across and ${moved.y} down` }]
+}
+
+const wordsOn = async (named: Named, face: Face): Promise<{ readonly dragged: number; readonly found: readonly Finding[] }> => {
+  const where = `${SPOTS.name}, ${named.name}, ${face}`
+  const { drawn, ready } = await openedOn(SPOTS, named, face, new Map())
+  const found = ready ? [...(await wordsFound(drawn.holder, where)), ...(await groundFound(drawn.holder, where))] : [{ rule: "wordsSelect" as const, said: `${where}: the page was not drawn to drag on` }]
+  drawn.remove()
+  return { dragged: ready ? 1 : 0, found }
+}
+
 const tallOn = async (named: Named, face: Face): Promise<Handled> => {
   const where = `${TALL.name}, ${named.name}, ${face}`
   const { drawn, ready } = await openedOn(TALL, { ...named, reach: WINDOW_REACH }, face, new Map())
@@ -1205,6 +1265,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
   const showed: { readonly shown: number; readonly found: readonly Finding[] }[] = []
   const showedWhole: { readonly shown: number; readonly found: readonly Finding[] }[] = []
   const cleared: { readonly clears: number; readonly found: readonly Finding[] }[] = []
+  const draggedWords: { readonly dragged: number; readonly found: readonly Finding[] }[] = []
   const unsized: string[] = []
   for (const named of SIZES) {
     const fits = await sizedTo(sized, named)
@@ -1219,12 +1280,14 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
       showed.push(named.touch ? { shown: 0, found: [] } : await showsOn(named, face))
       showedWhole.push(named.touch ? { shown: 0, found: [] } : await showsWholeOn(named, face))
       cleared.push(await clearOn(named, face))
+      draggedWords.push(named.touch ? { dragged: 0, found: [] } : await wordsOn(named, face))
     }
   }
-  const found = [...seen.flatMap((one) => one.found), ...ringed.flatMap((one) => one.found), ...showed.flatMap((one) => one.found), ...showedWhole.flatMap((one) => one.found), ...cleared.flatMap((one) => one.found)]
+  const found = [...seen.flatMap((one) => one.found), ...ringed.flatMap((one) => one.found), ...showed.flatMap((one) => one.found), ...showedWhole.flatMap((one) => one.found), ...cleared.flatMap((one) => one.found), ...draggedWords.flatMap((one) => one.found)]
   const shown = showed.reduce((count, one) => count + one.shown, 0)
   const shownWhole = showedWhole.reduce((count, one) => count + one.shown, 0)
   const clears = cleared.reduce((count, one) => count + one.clears, 0)
+  const drags = draggedWords.reduce((count, one) => count + one.dragged, 0)
   const rings = ringed.reduce((count, one) => count + one.rings, 0)
   const outlined = seen.reduce((count, one) => count + one.outlined, 0)
   const pressed = seen.reduce((count, one) => count + one.pressed, 0)
@@ -1240,7 +1303,7 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
   const rows = seen.reduce((count, one) => count + one.rows, 0)
   const fixers = seen.reduce((count, one) => count + one.fixers, 0)
   const seens = seen.reduce((count, one) => count + one.seens, 0)
-  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens, still: spots, spotBox: spots, pins: phones, asking: phones, fixer: fixers, tapped: phones, headBar: headBars, row: rows, seen: seens, ring: rings, boxBar: spots, askingOver: phones, wholeStill: spots, shows: shown, showsWhole: shownWhole, askingOff: phones, halfBox: phones, tallBar: spots, clear: clears, selectedRing: bars }
+  const measuredBy: Readonly<Record<Rule, number>> = { inside: steps, steps, head: steps, ask: asks, apart: steps, outline: outlined, home: homes, arrow: pressed, send: sends, bar: bars, reopen: reopens, still: spots, spotBox: spots, pins: phones, asking: phones, fixer: fixers, tapped: phones, headBar: headBars, row: rows, seen: seens, ring: rings, boxBar: spots, askingOver: phones, wholeStill: spots, shows: shown, showsWhole: shownWhole, askingOff: phones, halfBox: phones, tallBar: spots, clear: clears, selectedRing: bars, wordsSelect: drags, groundPans: drags }
   const never: readonly Finding[] = (Object.keys(RULES) as Rule[]).filter((rule) => measuredBy[rule] === 0).map((rule) => ({ rule, said: "nothing was there to measure at any size, so the rule was never tried" }))
   const all = [...found, ...never, ...unsized.map((one) => ({ rule: "inside" as const, said: one }))]
   const drawnIn = `${seen.length} drawings of the page in ${SIZES.map((one) => one.name).join(", ")}, ${FACES.join(" and ")}`
@@ -1276,6 +1339,8 @@ export const measureLaidOut = async (sized: Sized, note: Noted): Promise<readonl
     tallBar: `the tall thread's box measured clear of its card's bar, and on the phone of the bar's row, at ${SIZES.length} sizes`,
     clear: `${clears} panes with no tab strip measured with nothing but the arrows over their page, the page at the pane's top, the head clear of every arrow, the arrows on the line of the head's name and as far left as where they lead a strip`,
     selectedRing: `${bars} times a selected card was measured with the card it draws inside its ring and its bar clear of the ring`,
+    wordsSelect: `${drags} mouse drags on a card's words left the canvas where it was, and the words selected there stayed selected through a press, the card unselected`,
+    groundPans: `${drags} mouse drags on the canvas's ground moved it by the drag`,
   }
   return (Object.keys(RULES) as Rule[]).map((rule) => ({ rule: RULES[rule], seen: seenBy[rule], found: all.filter((one) => one.rule === rule).map((one) => one.said) }))
 }
