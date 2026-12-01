@@ -1474,6 +1474,19 @@ export const asks = (make: MakeBench): void => {
       expect(await b.answer(id, "Yes")).toEqual(done("answered", id))
     })
 
+    test("a resting Tendy waits on the person while a question that blocks it is open, and not for one it goes on past with an assumption", async () => {
+      const b = await make([], [plain("planner", [])])
+      const blocked = await b.wear("planner")
+      const assuming = await b.wear("planner")
+      const peer = await b.wear("planner")
+      await blocked.ask(askBy(blocked, []))
+      await assuming.ask({ ...askBy(assuming, []), key: "week assumed", wait: { kind: "assumption", assumption: "The week after." } })
+      await b.endTurn(tendyOf(blocked))
+      await b.endTurn(tendyOf(assuming))
+      const stateOf = (tendy: TendyId): Json => getTendy(peer.roster(), tendy)?.state.kind ?? null
+      expect([stateOf(tendyOf(blocked)), stateOf(tendyOf(assuming))]).toEqual(["waitingOnYou", "idle"])
+    })
+
     test("an ask waits on the person, and only its raiser withdraws it, once", async () => {
       const b = await make([], [plain("planner", [])])
       const raiser = await b.wear("planner")
