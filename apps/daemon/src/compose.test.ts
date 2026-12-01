@@ -4334,7 +4334,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     expect([waitsFor(kept), firstRun, atFar, later]).toEqual([`the link to devbox to carry it to ${far}`, ["landed before a restart"], ["sent after"], ["sent after"]])
   })
 
-  test("a kept letter to a Tendy that ended meanwhile is told to its sender once, as mail from Tend naming what was sent, to whom by name, the machine, since when and why", async () => {
+  test("a kept letter to a Tendy that ended meanwhile is told to its sender once, as mail from Tend naming what was sent, to whom by name, the machine, how long it waited and why", async () => {
     const pair = await linkedPair("yolo")
     const { near, far, nearToken } = await mailers(pair)
     await cutOff(pair)
@@ -4349,7 +4349,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
     await pair.stop()
     const words = told[0]?.kind === "mail" ? told[0].words : ""
     expect([kindOfBody(ended), told.length, later.length, bodiesOn(pair.far())]).toEqual(["done", 1, 1, []])
-    expect(words.replace(/waiting since \S+ for/, "waiting since AT for")).toBe(`Mail to ${named}, waiting since AT for the link to devbox, was refused when it was asked again: it has ended; mail to it is not delivered`)
+    expect(words.replace(/after waiting \d+[smhd] for/, "after waiting SPAN for")).toBe(`Mail to ${named}, after waiting SPAN for the link to devbox, was refused when it was asked again: it has ended; mail to it is not delivered`)
   })
 
   test("a letter with no key cut off on devbox after it landed and before devbox wrote its answer is not delivered again: its sender is told once, as mail from Tend, that it may or may not have been applied", async () => {
@@ -4369,7 +4369,7 @@ describe("mail between two machines is the table's mail.deliver, and a letter th
       await pair.stop()
       const words = told[0]?.kind === "mail" ? told[0].words : ""
       expect([waitsFor(kept), firstRun, delivered, told.length, later.length]).toEqual([`the link to devbox to carry it to ${far}`, ["cut while it landed"], [], 1, 1])
-      expect(words).toStartWith(`Mail to ${named}, waiting since `)
+      expect(words).toStartWith(`Mail to ${named}, after waiting `)
       expect(words).toEndWith(`was refused when it was asked again: devbox refused it: ${cutOffWords(DEVBOX)}`)
       expect([unkeptOnDevbox(pair.reports).length > 0, pair.reports.filter((line) => !line.includes("could not keep that it was") || !line.endsWith(DIED))]).toEqual([true, []])
     })
