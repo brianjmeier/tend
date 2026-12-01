@@ -1,6 +1,6 @@
-import { useState, type CSSProperties, type ReactNode } from "react"
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react"
 
-import { commentPlace, onWords, type AskId, type CommentAbout, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
+import { commentPlace, onWords, spotWords, type AskId, type CommentAbout, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { cx, Icon } from "../kit/icons"
 import { FOCUS_RING, iconButtonClass, pressClass } from "../kit/primitives"
@@ -9,7 +9,7 @@ import { Tip } from "../kit/tip"
 import { heldIn, standsIn, type Draft } from "./book"
 import { SendTrouble } from "./composer"
 import { useCommenting } from "./context"
-import type { Commented } from "./dots"
+import type { BoardComments, Commented } from "./dots"
 import { useNamedCard, type CardFacts } from "./naming"
 import { NumberChip, rowsOf, type Row, type State } from "./numbered"
 import { ThreadShown } from "./thread"
@@ -52,13 +52,31 @@ const leftWords = (facts: CardFacts, about: CommentAbout): string => {
   return `On ${about.name}`
 }
 
-function RowShown({ row, data, held, pinOf, onOpen }: { readonly row: Row; readonly data: Data; readonly held: Held; readonly pinOf: (key: string) => HTMLElement | null; readonly onOpen: (open: () => void) => void }) {
+const newWords = (count: number): string => (count === 1 ? "1 new reply" : `${count} new replies`)
+
+function Fresh({ thread, board }: { readonly thread: Thread | null; readonly board: BoardComments }) {
+  const { whoOf } = useCommenting()
+  const count = thread === null ? 0 : board.fresh(thread)
+  const last = thread?.replies.at(-1)
+  if (count === 0 || last === undefined) return null
+  return (
+    <>
+      <span data-panel-unread="" className="flex items-center gap-1 text-fact font-medium text-waits-text">
+        <span aria-hidden="true" className="size-2 rounded-full bg-waits" />
+        {newWords(count)}
+      </span>
+      <span data-panel-reply="" className="text-meta text-ink [overflow-wrap:anywhere]">{`${whoOf(last.from)}: ${spotWords(last.body)}`}</span>
+    </>
+  )
+}
+
+function RowShown({ row, thread, board, data, held, pinOf, onOpen }: { readonly row: Row; readonly thread: Thread | null; readonly board: BoardComments; readonly data: Data; readonly held: Held; readonly pinOf: (key: string) => HTMLElement | null; readonly onOpen: (open: () => void) => void }) {
   const { drafting, naming } = useCommenting()
   const namedCard = useNamedCard()
   const facts = namedCard(naming(row.tendy), row.tendy)
   const stands = standsIn(data, row)
   const place = stands ? commentPlace(row.about, facts) : leftWords(facts, row.about)
-  const label = row.replies > 0 ? `${place} · ${repliesWord(row.replies)}` : place
+  const label = row.replies > 0 && (thread === null || board.fresh(thread) === 0) ? `${place} · ${repliesWord(row.replies)}` : place
   const parts = (
     <>
       <span className="mt-0.5">
@@ -67,6 +85,7 @@ function RowShown({ row, data, held, pinOf, onOpen }: { readonly row: Row; reado
       <span className="flex min-w-0 flex-1 flex-col">
         <span data-panel-place="" className="text-fact text-muted [overflow-wrap:anywhere]">{label}</span>
         <span data-panel-words="" className="text-ui text-ink [overflow-wrap:anywhere]">{row.body.split("\n")[0] ?? ""}</span>
+        <Fresh thread={thread} board={board} />
       </span>
     </>
   )
@@ -106,12 +125,17 @@ const goneWords = (facts: CardFacts, about: CommentAbout): string => {
   return worded ? `On ${onWords(about.on)}, no longer on the board` : `On ${facts.page(about.page)}, no longer on the board`
 }
 
-function GoneShown({ row, thread }: { readonly row: Row; readonly thread: Thread }) {
+function GoneShown({ row, thread, board }: { readonly row: Row; readonly thread: Thread; readonly board: BoardComments }) {
   const { naming } = useCommenting()
   const namedCard = useNamedCard()
   const [open, setOpen] = useState(false)
+  const saw = board.saw
+  const read = thread.replies.length
+  useEffect(() => {
+    if (open) saw([thread])
+  }, [open, read, saw])
   const place = goneWords(namedCard(naming(row.tendy), row.tendy), row.about)
-  const label = row.replies > 0 ? `${place} · ${repliesWord(row.replies)}` : place
+  const label = row.replies > 0 && board.fresh(thread) === 0 ? `${place} · ${repliesWord(row.replies)}` : place
   return (
     <li className="flex flex-col gap-1 py-1">
       <button type="button" data-panel-comment={row.key} aria-expanded={open} aria-label={`Open comment ${row.number}: ${label}`} className={cx("m-0 flex min-w-0 cursor-pointer items-start gap-2 rounded-press border-0 bg-transparent p-0 text-left hover:bg-hover touch:min-h-11", FOCUS_RING)} onClick={() => setOpen(!open)}>
@@ -121,6 +145,7 @@ function GoneShown({ row, thread }: { readonly row: Row; readonly thread: Thread
         <span className="flex min-w-0 flex-1 flex-col">
           <span data-panel-place="" className="text-fact text-muted [overflow-wrap:anywhere]">{label}</span>
           <span data-panel-words="" className="text-ui text-ink [overflow-wrap:anywhere]">{row.body.split("\n")[0] ?? ""}</span>
+          <Fresh thread={thread} board={board} />
         </span>
       </button>
       {open ? <ThreadShown thread={thread} named={place} changed={null} /> : null}
@@ -148,8 +173,9 @@ const toWhom = (drafts: readonly Draft[], tendy: TendyId, whoOf: (tendy: TendyId
 
 export type Layout = { readonly kind: "side" | "float" | "sheet"; readonly style: CSSProperties }
 
-export function CommentPanel({ layout, data, tendy, drafts, threads, entries, held, showResolved, onShowResolved, pinOf, onOpen, onClose }: {
+export function CommentPanel({ layout, board, data, tendy, drafts, threads, entries, held, showResolved, onShowResolved, pinOf, onOpen, onClose }: {
   readonly layout: Layout
+  readonly board: BoardComments
   readonly data: Data
   readonly tendy: TendyId
   readonly drafts: readonly Draft[]
@@ -169,7 +195,7 @@ export function CommentPanel({ layout, data, tendy, drafts, threads, entries, he
   const sending = [...drafting.book.sends.values()].some((one) => one.kind === "going" && drafts.some((draft) => one.going.includes(draft.id)))
   const stands = (row: Row): boolean => row.state === "draft" || standsIn(data, row)
   const shown = (state: State) => rows.filter((row) => row.state === state && stands(row))
-  const listOf = (state: State) => shown(state).map((row) => <RowShown key={row.key} row={row} data={data} held={held} pinOf={pinOf} onOpen={onOpen} />)
+  const listOf = (state: State) => shown(state).map((row) => <RowShown key={row.key} row={row} thread={threads.find((one) => one.id === row.key) ?? null} board={board} data={data} held={held} pinOf={pinOf} onOpen={onOpen} />)
   const resolved = rows.filter((row) => row.state === "resolved").length
   const gone = rows.flatMap((row) => {
     const thread = threads.find((one) => one.id === row.key)
@@ -196,7 +222,7 @@ export function CommentPanel({ layout, data, tendy, drafts, threads, entries, he
         {gone.length > 0 ? (
           <Group title="No longer on the board" count={gone.length}>
             {gone.map(({ row, thread }) => (
-              <GoneShown key={row.key} row={row} thread={thread} />
+              <GoneShown key={row.key} row={row} thread={thread} board={board} />
             ))}
           </Group>
         ) : null}
@@ -222,7 +248,12 @@ export function CommentPanel({ layout, data, tendy, drafts, threads, entries, he
   )
 }
 
-export function CommentBar({ tendy, drafts, held, onList }: { readonly tendy: TendyId; readonly drafts: readonly Draft[]; readonly held: Held; readonly onList: () => void }) {
+const barWords = (going: number, to: string, fresh: number): string => {
+  if (fresh === 0) return `${toSendWords(going)}${to}`
+  return going === 0 ? newWords(fresh) : `${toSendWords(going)}${to} · ${newWords(fresh)}`
+}
+
+export function CommentBar({ tendy, drafts, held, fresh, onList }: { readonly tendy: TendyId; readonly drafts: readonly Draft[]; readonly held: Held; readonly fresh: number; readonly onList: () => void }) {
   const { drafting, whoOf } = useCommenting()
   const going = goingOf(drafts, held, heldIn(drafting.book))
   const sending = [...drafting.book.sends.values()].some((one) => one.kind === "going" && drafts.some((draft) => one.going.includes(draft.id)))
@@ -235,12 +266,15 @@ export function CommentBar({ tendy, drafts, held, onList }: { readonly tendy: Te
       <div data-comment-bar="" className="pointer-events-auto flex min-h-11 items-center gap-2 rounded-card border border-line bg-paper pr-1 pl-3 shadow-card">
         <button type="button" aria-label="Comment list" className={cx("m-0 flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-press border-0 bg-transparent p-0 text-left text-ui text-ink", FOCUS_RING)} onClick={onList}>
           <Icon name="list" size={14} />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{`${toSendWords(going.length)}${to}`}</span>
+          {fresh > 0 ? <span aria-hidden="true" className="size-2 flex-none rounded-full bg-waits" /> : null}
+          <span className="min-w-0 [overflow-wrap:anywhere]">{barWords(going.length, to, fresh)}</span>
         </button>
-        <button type="button" disabled={going.length === 0 || sending} className={pressClass("primary")} onClick={() => drafting.sendThese(going.map((draft) => draft.id))}>
-          <Icon name="send" size={14} />
-          {sending ? "Sending" : "Send"}
-        </button>
+        {drafts.length === 0 && fresh > 0 ? null : (
+          <button type="button" disabled={going.length === 0 || sending} className={pressClass("primary")} onClick={() => drafting.sendThese(going.map((draft) => draft.id))}>
+            <Icon name="send" size={14} />
+            {sending ? "Sending" : "Send"}
+          </button>
+        )}
       </div>
     </div>
   )

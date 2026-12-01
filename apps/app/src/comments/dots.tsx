@@ -29,6 +29,7 @@ export type Commented = { readonly key: string; readonly name: string; readonly 
 export type BoardComments = {
   readonly enter: (entry: Commented) => () => void
   readonly unread: (thread: Thread) => boolean
+  readonly fresh: (thread: Thread) => number
   readonly saw: (threads: readonly Thread[]) => void
 }
 
@@ -40,6 +41,8 @@ const readSeen = (stash: Place): ReadonlyMap<string, number> => {
 }
 
 const lastHand = (thread: Thread) => thread.replies.at(-1)?.from ?? null
+
+const freshIn = (seen: ReadonlyMap<string, number>, thread: Thread): number => (thread.resolved === null && lastHand(thread)?.kind !== "person" ? Math.max(0, thread.replies.length - (seen.get(thread.id) ?? 0)) : 0)
 
 export const useBoardComments = (stash: Place): { readonly board: BoardComments; readonly entries: readonly Commented[] } => {
   const [entries, setEntries] = useState<ReadonlyMap<string, Commented>>(new Map())
@@ -55,7 +58,8 @@ export const useBoardComments = (stash: Place): { readonly board: BoardComments;
             return next
           })
       },
-      unread: (thread) => thread.resolved === null && lastHand(thread)?.kind !== "person" && thread.replies.length > (seen.get(thread.id) ?? 0),
+      unread: (thread) => freshIn(seen, thread) > 0,
+      fresh: (thread) => freshIn(seen, thread),
       saw: (threads) => {
         const fresh = threads.filter((thread) => thread.replies.length !== (seen.get(thread.id) ?? 0))
         if (fresh.length === 0) return

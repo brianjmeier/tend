@@ -587,7 +587,8 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const boardDrafts = drafting.book.drafts.filter((draft) => mine.includes(draft.tendy))
   const boardThreads = threads.filter((thread) => mine.includes(thread.tendy))
   const docked = reserve > 0
-  const barred = !covering && !docked && (commenting || boardDrafts.length > 0)
+  const fresh = boardThreads.reduce((sum, thread) => sum + comments.board.fresh(thread), 0)
+  const barred = !covering && !docked && (commenting || boardDrafts.length > 0 || fresh > 0)
   const panelLayout = panelLayoutOf(docked, listed, phone, barred, free, pane)
   const dots = DOT_PX * camera.scale
   const column = columnOf(pane, talk(pane))
@@ -631,7 +632,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
       <div ref={setLayer} data-canvas-layer="" className="pointer-events-none absolute inset-0 z-[1]" />
       {covering || (!barred && !phone) ? null : (
         <div ref={setStrip} data-canvas-send="" className="absolute z-[1] flex flex-col gap-1" style={{ left: free.x + EDGE_PX, bottom: pane.height - free.y - free.height + EDGE_PX, width: Math.max(0, free.width - 2 * EDGE_PX) }}>
-          {barred ? <CommentBar tendy={tendy} drafts={boardDrafts} held={heldBack} onList={() => setListed(!listed)} /> : null}
+          {barred ? <CommentBar tendy={tendy} drafts={boardDrafts} held={heldBack} fresh={fresh} onList={() => setListed(!listed)} /> : null}
         </div>
       )}
       <Zoom camera={camera} onCamera={moveTo} pane={pane} extent={extent} mode={offered.commentPages ? <CommentMode on={commenting} onTurn={comment} /> : null} />
@@ -645,9 +646,9 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
         onGo={(box) => moveTo(broughtIn(box, camera, open))}
       />
       <CardsContext.Provider value={covering ? null : beside}>{over(pane)}</CardsContext.Provider>
-      {panelLayout === null || panelLayout.kind === "sheet" ? null : <CommentPanel layout={panelLayout} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} pinOf={(key) => world.current?.querySelector<HTMLElement>(`[data-comment-pin="${CSS.escape(key)}"]`) ?? null} onOpen={(opened) => { setListed(false); opened() }} onClose={() => (docked ? comment(false) : setListed(false))} />}
+      {panelLayout === null || panelLayout.kind === "sheet" ? null : <CommentPanel layout={panelLayout} board={comments.board} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} pinOf={(key) => world.current?.querySelector<HTMLElement>(`[data-comment-pin="${CSS.escape(key)}"]`) ?? null} onOpen={(opened) => { setListed(false); opened() }} onClose={() => (docked ? comment(false) : setListed(false))} />}
       <div ref={setSheet} data-canvas-sheet="" className="pointer-events-none absolute inset-0 z-[3]" />
-      {panelLayout !== null && panelLayout.kind === "sheet" && sheet !== null ? createPortal(<CommentPanel layout={panelLayout} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} pinOf={(key) => world.current?.querySelector<HTMLElement>(`[data-comment-pin="${CSS.escape(key)}"]`) ?? null} onOpen={(opened) => { setListed(false); opened() }} onClose={() => setListed(false)} />, sheet) : null}
+      {panelLayout !== null && panelLayout.kind === "sheet" && sheet !== null ? createPortal(<CommentPanel layout={panelLayout} board={comments.board} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} pinOf={(key) => world.current?.querySelector<HTMLElement>(`[data-comment-pin="${CSS.escape(key)}"]`) ?? null} onOpen={(opened) => { setListed(false); opened() }} onClose={() => setListed(false)} />, sheet) : null}
     </div>
   )
 }

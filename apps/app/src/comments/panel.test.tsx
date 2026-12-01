@@ -87,7 +87,7 @@ test("a comment whose page is no longer drawn stays in the panel in its own grou
   const said = row.querySelector("[data-panel-place]")?.textContent
   fireEvent.click(row)
   const thread = within(group).getByRole("article")
-  expect([said, thread.textContent?.includes("Friday is too soon."), thread.textContent?.includes("Moved to Monday."), within(thread).queryByRole("textbox", { name: "Reply" }) !== null]).toEqual(['On the words "ship on Friday", no longer on the board · 1 reply', true, true, true])
+  expect([said, thread.textContent?.includes("Friday is too soon."), thread.textContent?.includes("Moved to Monday."), within(thread).queryByRole("textbox", { name: "Reply" }) !== null]).toEqual(['On the words "ship on Friday", no longer on the board', true, true, true])
 })
 
 test("with the mode off, a reply not yet seen is said by the bar at the board's foot, and its row in the panel says how many and the newest reply's first words", async () => {
