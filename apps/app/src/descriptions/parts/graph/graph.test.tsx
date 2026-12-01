@@ -129,6 +129,14 @@ test("a Tendy in a Graph that has since ended gives the name the archive keeps f
   expect([gone.querySelector("[data-state]")?.textContent, gone.querySelectorAll("button").length]).toEqual(["ended", 0])
 })
 
+test("the line a screen reader hears for an edge from a Tendy that has since ended names it as its box does", async () => {
+  const ended = { ...archivedFixture()[0]!, id: TendyId.spelled("t-gone"), name: "Sorrel" }
+  const text = ['root = Stack("stack", [work])', 'work = Graph("Who does what", [["tendy", "t-gone", ""], ["review", "Review", "", "", ""]], [["t-gone", "review", "handed"]])'].join("\n")
+  const { view } = drawnLiveCalling(text, fixture(), fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.archived": () => answered([ended]) } }).call)
+  const review = view.container.querySelector('[data-node="review"]') as HTMLElement
+  await waitFor(() => expect(review.querySelector("[data-after]")?.textContent).toBe("After Sorrel, handed"))
+})
+
 test("kept data the kit now refuses is never drawn as nothing: the reason is said in words", () => {
   const view = drawnFrom('root = Stack("stack", [Graph("Work", [["a", "A", "", "", ""], ["b", "B", "", "", ""]], [["a", "b", ""], ["a", "b", ""]])])')
   expect(view.container.textContent).toContain("the edge from a to b is given twice")
