@@ -5,11 +5,12 @@ import type { At, MachineEntry } from "../../../../packages/protocol/src/index"
 import type { AskNote, AskNotifier } from "../asks/alerts"
 import { StandingBanner } from "../kit/banner"
 import type { SignInCalls } from "../settings/sign-in"
+import { SignInBanner } from "./sign-in"
 import { noticeOf } from "../outcome"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { thrownWords } from "../../../../packages/world/src/index"
 
-export type Alerting = { readonly machine: string; readonly since: At; readonly cause: string; readonly redials: boolean }
+export type Alerting = { readonly machine: string; readonly since: At; readonly cause: string; readonly redials: boolean; readonly signedOut: boolean }
 
 export type Naming = { readonly nameOf: (machine: string) => string; readonly now: number; readonly viewer: ViewerClock }
 
@@ -18,13 +19,13 @@ export type Redial = (machine: string) => Promise<string | null>
 export const reconnect = async (call: Client["call"], machine: string): Promise<string | null> => noticeOf(await call("machines.press", { machine, verb: "reconnect" }))
 
 export const alertingOf = (machines: readonly MachineEntry[]): readonly Alerting[] =>
-  machines.flatMap((one) => (one.kind === "notConnected" && (one.reach.kind === "down" || one.reach.kind === "signedOut") && one.reach.alerting ? [{ machine: one.machine, since: one.reach.since, cause: one.reach.cause, redials: one.redials }] : []))
+  machines.flatMap((one) => (one.kind === "notConnected" && (one.reach.kind === "down" || one.reach.kind === "signedOut") && one.reach.alerting ? [{ machine: one.machine, since: one.reach.since, cause: one.reach.cause, redials: one.redials, signedOut: one.reach.kind === "signedOut" }] : []))
 
 export const outOfReachSentence = (one: Alerting, naming: Naming): string => `${naming.nameOf(one.machine)} has been out of reach since ${instantWords(Date.parse(one.since), naming.now, naming.viewer)}: ${one.cause}.`
 
 export const fullTimeWords = (at: At, viewer: ViewerClock): string => new Intl.DateTimeFormat(viewer.locale, { timeZone: viewer.timeZone, dateStyle: "full", timeStyle: "medium" }).format(Date.parse(at))
 
-export function OutOfReachBanners({ machines, naming, redial, onRefuse }: { readonly machines: readonly MachineEntry[]; readonly naming: Naming; readonly redial: Redial | null; readonly signIn: ((machine: string) => SignInCalls) | null; readonly onRefuse: (why: string) => void }) {
+export function OutOfReachBanners({ machines, naming, redial, signIn, onRefuse }: { readonly machines: readonly MachineEntry[]; readonly naming: Naming; readonly redial: Redial | null; readonly signIn: ((machine: string) => SignInCalls) | null; readonly onRefuse: (why: string) => void }) {
   const running = useRef(new Set<string>())
   const [busy, setBusy] = useState<ReadonlySet<string>>(running.current)
   const shown = (): void => setBusy(new Set(running.current))
@@ -48,9 +49,15 @@ export function OutOfReachBanners({ machines, naming, redial, onRefuse }: { read
     <>
       {alertingOf(machines).map((one) => (
         <div key={one.machine} data-out-of-reach={one.machine}>
-          <StandingBanner tone="warn" busy={busy.has(one.machine)} title={fullTimeWords(one.since, naming.viewer)} press={one.redials && redial !== null ? { label: "Try again now", icon: "retry", onPress: () => tryAgain(one.machine, redial) } : null}>
-            {outOfReachSentence(one, naming)}
-          </StandingBanner>
+          {one.signedOut && signIn !== null ? (
+            <SignInBanner calls={signIn(one.machine)} name={naming.nameOf(one.machine)} tone="warn" title={fullTimeWords(one.since, naming.viewer)}>
+              {outOfReachSentence(one, naming)}
+            </SignInBanner>
+          ) : (
+            <StandingBanner tone="warn" busy={busy.has(one.machine)} title={fullTimeWords(one.since, naming.viewer)} press={one.redials && redial !== null ? { label: "Try again now", icon: "retry", onPress: () => tryAgain(one.machine, redial) } : null}>
+              {outOfReachSentence(one, naming)}
+            </StandingBanner>
+          )}
         </div>
       ))}
     </>

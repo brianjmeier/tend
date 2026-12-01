@@ -8,6 +8,8 @@ import type { AskNote, AskNotifier } from "../asks/alerts"
 import { OutOfReachBanners, OutOfReachNotes, type Naming } from "./out-of-reach"
 import type { SignInCalls } from "../settings/sign-in"
 import { TimersContext } from "../kit/tip"
+import { WordsContext, type Words } from "../transcript/markdown"
+import { NO_TENDY_REFS } from "../transcript/tendy-refs"
 import { manualClock } from "../../../../packages/world/src/fake"
 
 afterEach(cleanup)
@@ -146,10 +148,13 @@ test("a machine whose sign-in has run out offers Sign in for that machine in pla
     cancel: async () => ({ step: 1, status: { kind: "failed", why: "The sign-in was cancelled." } }),
   })
   const signedOut: MachineEntry = { kind: "notConnected", machine: "devbox", lastConnected: null, reach: { kind: "signedOut", since: SINCE, cause: "its sign-in has run out", alerting: true }, redials: true }
+  const words: Words = { open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }), notice: () => {}, tendies: NO_TENDY_REFS, machine: null }
   const view = render(
-    <TimersContext.Provider value={manualClock(NOW)}>
-      <OutOfReachBanners machines={[HERE, signedOut]} naming={NAMING} redial={redialing().redial} signIn={calls} onRefuse={refuseLoudly} />
-    </TimersContext.Provider>,
+    <WordsContext.Provider value={words}>
+      <TimersContext.Provider value={manualClock(NOW)}>
+        <OutOfReachBanners machines={[HERE, signedOut]} naming={NAMING} redial={redialing().redial} signIn={calls} onRefuse={refuseLoudly} />
+      </TimersContext.Provider>
+    </WordsContext.Provider>,
   )
   expect(view.getByRole("status").textContent).toBe("devbox has been out of reach since 21:56: its sign-in has run out.Sign in")
   await act(async () => void fireEvent.click(view.getByRole("button", { name: "Sign in" })))
