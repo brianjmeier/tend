@@ -24,12 +24,12 @@ const PERSON: Hand = { kind: "person" }
 
 type Raised = { readonly ask: AskId; readonly check: CheckId; readonly tendy: TendyId; readonly key: string; readonly call: GatedCall }
 
-export type ToolWords = { readonly kind: "told"; readonly toolkit: string; readonly says: string } | { readonly kind: "untold" }
+export type ToolWords = { readonly kind: "told"; readonly toolkit: string; readonly says: string; readonly fields: readonly string[] } | { readonly kind: "untold" }
 
 export const toolWordsIn = (code: Pick<Registry, "tool" | "toolkit">, call: CallName): ToolWords => {
   const tool = code.tool(call)
   const toolkit = code.toolkit(toolkitOf(call))
-  return tool === null || toolkit === null ? { kind: "untold" } : { kind: "told", toolkit: toolkit.name, says: tool.says }
+  return tool === null || toolkit === null ? { kind: "untold" } : { kind: "told", toolkit: toolkit.name, says: tool.says, fields: Object.keys(tool.input) }
 }
 
 export type RefusalAsksOptions = {

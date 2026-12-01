@@ -339,3 +339,10 @@ test("a Decision naming no page, or a page no longer on its asker's board, offer
   cleanup()
   expect([named, drawnLive(DECIDES, fixture()).view.queryByRole("button", { name: /^Show / })]).toEqual([null, null])
 })
+
+test("a Decision keeps the lines of why it is asked, as the ask card does, so a context of three lines draws as three", () => {
+  const context = "Fern made a call, and Safety refused it: it is held.\n\nThe call, as it was made:\n│ item: jam"
+  const { view } = drawnLive(DECIDES, asking((ask) => ({ ...ask, context })))
+  const why = within(view.getByRole("region", { name: "Cap per endpoint, or per plan?" })).getByText((_, element) => element?.tagName === "P" && element.textContent === context)
+  expect(why.className.includes("whitespace-pre-line")).toBe(true)
+})
