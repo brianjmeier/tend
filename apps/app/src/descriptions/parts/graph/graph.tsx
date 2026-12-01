@@ -26,6 +26,10 @@ const titleOf = (live: Live, ended: EndedName, node: Node): string => (node.kind
 
 const afterWords = (live: Live, ended: EndedName, from: Node, edge: Edge): string => (edge.words === "" ? `After ${titleOf(live, ended, from)}` : `After ${titleOf(live, ended, from)}, ${edge.words}`)
 
+const saidAbove = (live: Live, ended: EndedName, from: Node, edge: Edge): string => (edge.reached === null ? afterWords(live, ended, from, edge) : `${edge.reached} ${titleOf(live, ended, from)}`)
+
+type Drawing = "lines" | "words"
+
 const pathOf = (points: readonly Point[]): string => points.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ")
 
 const toLay = (graph: Drawn, measured: Measured, direction: ToLay["direction"]): ToLay => ({
@@ -73,7 +77,7 @@ function TendyShown({ node, before, ended }: Shown<TendyNode>) {
     return (
       <div className="w-56">
         <Grows grown={grown} live={live} ties={null} as="card" needs="lines" column={null} />
-        {node.line === "" ? null : (
+        {node.line === null ? null : (
           <p data-step="" className="m-0 px-1 pt-1.5 text-meta font-medium text-ink [overflow-wrap:anywhere]">
             {node.line}
           </p>
@@ -109,11 +113,18 @@ function WorkShown({ name, node, before }: Shown<WorkNode>) {
   )
 }
 
-function NodeShown({ graph, name, node, at, ended, measure }: { readonly graph: Drawn; readonly name: string; readonly node: Node; readonly at: Point; readonly ended: EndedName; readonly measure: (element: HTMLDivElement | null) => void }) {
+function NodeShown({ graph, name, node, at, ended, drawing, measure }: { readonly graph: Drawn; readonly name: string; readonly node: Node; readonly at: Point; readonly ended: EndedName; readonly drawing: Drawing; readonly measure: (element: HTMLDivElement | null) => void }) {
   const live = useLive()
-  const before = graph.edges.filter((edge) => edge.to === node.id).map((edge) => afterWords(live, ended, graph.nodes.find((one) => one.id === edge.from)!, edge))
+  const reaching = graph.edges.filter((edge) => edge.to === node.id).map((edge) => ({ edge, from: graph.nodes.find((one) => one.id === edge.from)! }))
+  const before = drawing === "lines" ? reaching.map(({ edge, from }) => afterWords(live, ended, from, edge)) : []
+  const said = drawing === "words" ? reaching.map(({ edge, from }) => saidAbove(live, ended, from, edge)) : []
   return (
     <div ref={measure} data-node={node.id} data-kind={node.kind} className="absolute" style={placedAt(at)}>
+      {said.map((line, index) => (
+        <p key={index} data-said="" className="m-0 max-w-56 pb-1 text-meta text-muted [overflow-wrap:anywhere]">
+          {line}
+        </p>
+      ))}
       {node.kind === "work" ? <WorkShown name={name} node={node} before={before} ended={ended} /> : <TendyShown name={name} node={node} before={before} ended={ended} />}
       {node.lane === null ? null : (
         <span data-lane-said="" className="sr-only">
@@ -174,6 +185,7 @@ export function GraphShown({ name, graph }: { readonly name: string; readonly gr
   const column = useMemo(() => columned(toLay(graph, measured, "down")), [graph, measured])
   const fit = fitted(width, across, down, column)
   const laid = { across, down, column }[fit.direction]
+  const drawing: Drawing = fit.direction === "column" ? "words" : "lines"
   return (
     <section data-graph="" className="flex w-full min-w-0 flex-col gap-3">
       <h3 className="m-0 text-pane-title font-semibold text-ink">{name}</h3>
@@ -187,16 +199,16 @@ export function GraphShown({ name, graph }: { readonly name: string; readonly gr
                 </p>
               </div>
             ))}
-            <Lines graph={graph} laid={laid} />
+            {drawing === "words" ? null : <Lines graph={graph} laid={laid} />}
             {graph.edges.map((edge, index) =>
-              edge.words === "" ? null : (
+              edge.words === "" || drawing === "words" ? null : (
                 <span key={`${edge.from} ${edge.to} ${index}`} ref={(element) => void words.current.set(index, element)} className="absolute w-max max-w-28 -translate-x-1/2 -translate-y-1/2 rounded-chip bg-paper px-1 text-center text-fact text-muted" style={placedAt(laid.edges[index]?.label ?? { x: 0, y: 0 })}>
                   {edge.words}
                 </span>
               ),
             )}
             {graph.nodes.map((node, index) => (
-              <NodeShown key={index} graph={graph} name={name} node={node} at={laid.nodes[index] ?? { x: 0, y: 0 }} ended={ended} measure={(element) => void nodes.current.set(index, element)} />
+              <NodeShown key={index} graph={graph} name={name} node={node} at={laid.nodes[index] ?? { x: 0, y: 0 }} ended={ended} drawing={drawing} measure={(element) => void nodes.current.set(index, element)} />
             ))}
           </div>
         </div>

@@ -319,9 +319,9 @@ describe("the board filled for a Tendy", () => {
   })
 
   test("a published graph fills a graph region with its name, its nodes and edges as the kit reads them, and the line it says when it holds none", () => {
-    const value = { name: "Who builds what", none: "Nothing is building yet.", nodes: [["tendy", MOSS, "", "building"], ["tendy", FERN, "", ""]], edges: [[MOSS, FERN, "started"]] }
+    const value = { name: "Who builds what", none: "Nothing is building yet.", nodes: [["tendy", MOSS, "", "building"], ["tendy", FERN, ""]], edges: [[MOSS, FERN, "started", "started by"]] }
     const graphed = (read: Json): Data => ({ ...data, tendies: data.tendies.map((each) => (each.id === REED ? { ...each, board: withRegions(boardOf(data, opened(REED))!, [regionAt("flow", 3, "bound-graph", FLOW)]), readings: [{ source: own(FLOW), read: { kind: "read" as const, value: read } }] } : each)) })
-    expect(viewOf(filled(graphed(value), opened(REED)), "flow", "graph")).toEqual({ name: "Who builds what", none: "Nothing is building yet.", drawn: { nodes: [{ kind: "tendy", id: MOSS, lane: null, line: "building" }, { kind: "tendy", id: FERN, lane: null, line: "" }], edges: [{ from: MOSS, to: FERN, words: "started" }] } })
+    expect(viewOf(filled(graphed(value), opened(REED)), "flow", "graph")).toEqual({ name: "Who builds what", none: "Nothing is building yet.", drawn: { nodes: [{ kind: "tendy", id: MOSS, lane: null, line: "building" }, { kind: "tendy", id: FERN, lane: null, line: null }], edges: [{ from: MOSS, to: FERN, words: "started", reached: "started by" }] } })
     expect(viewOf(filled(graphed({ ...value, nodes: [], edges: [] }), opened(REED)), "flow", "graph")).toEqual({ name: "Who builds what", none: "Nothing is building yet.", drawn: null })
     const wrong = pairedOf(filled(graphed({ ...value, edges: [[MOSS, "t-gone", ""]] }), opened(REED)), "flow")
     expect([wrong.view, wrong.trouble?.startsWith(`${FLOW} sent a graph this board cannot draw: `)]).toEqual([null, true])

@@ -330,6 +330,12 @@ export const laidOut = (given: ToLay): Laid => {
 
 export const columned = (given: ToLay): Laid => {
   if (given.lanes.length > 0) return stacked(given)
-  const laid = stacked({ ...given, nodes: given.nodes.map((node) => ({ ...node, lane: "" })), lanes: [{ name: "", width: 0, height: 0 }] })
-  return { ...laid, bands: [] }
+  const graph = placed({ ...given, direction: "down" }, SPACE.ranks, false)
+  const dagreAt = (id: string): Point => ({ x: graph.node(id).x ?? 0, y: graph.node(id).y ?? 0 })
+  const order = [...given.nodes].sort((one, other) => dagreAt(one.id).y - dagreAt(other.id).y || dagreAt(one.id).x - dagreAt(other.id).x)
+  const column = Math.max(0, ...order.map((node) => node.width))
+  const tops = order.reduce<readonly number[]>((at, node, index) => [...at, index === 0 ? SPACE.band : at[index - 1]! + order[index - 1]!.height + SPACE.nodes], [])
+  const boxes = new Map(order.map((node, index) => [node.id, { x: SPACE.band + (column - node.width) / 2, y: tops[index]!, width: node.width, height: node.height }] as const))
+  const last = order.length === 0 ? 0 : tops.at(-1)! + order.at(-1)!.height
+  return { width: column + 2 * SPACE.band, height: last + SPACE.band, nodes: given.nodes.map((node) => ({ id: node.id, ...boxes.get(node.id)! })), edges: [], bands: [] }
 }
