@@ -1,0 +1,118 @@
+import { describe, expect, test } from "bun:test"
+
+import { laidOut, type Box, type Direction, type Laid, type Point, type ToLay } from "./layout"
+
+const BOX = { width: 150, height: 48 }
+
+const NO_LABEL = { width: 0, height: 0 }
+
+const plain = (ids: readonly string[], joins: readonly (readonly [string, string])[], direction: Direction): ToLay => ({
+  direction,
+  nodes: ids.map((id) => ({ id, ...BOX, lane: null })),
+  edges: joins.map(([from, to]) => ({ from, to, label: NO_LABEL })),
+  lanes: [],
+})
+
+const LANED: ToLay = {
+  direction: "across",
+  nodes: [
+    ["a", "Alder"],
+    ["b", "Alder"],
+    ["c", "Alder"],
+    ["d", "Birch"],
+    ["e", "Birch"],
+    ["f", "Cedar"],
+    ["g", "Cedar"],
+    ["h", "Cedar"],
+    ["i", "Dogwood"],
+    ["j", "Dogwood"],
+  ].map(([id, lane]) => ({ id: id!, ...BOX, lane: lane! })),
+  edges: [
+    ["a", "b"],
+    ["b", "c"],
+    ["d", "e"],
+    ["f", "g"],
+    ["g", "h"],
+    ["h", "f"],
+    ["i", "j"],
+    ["a", "d"],
+    ["e", "j"],
+  ].map(([from, to]) => ({ from: from!, to: to!, label: from === "h" ? { width: 90, height: 18 } : NO_LABEL })),
+  lanes: ["Alder", "Birch", "Cedar", "Dogwood"].map((name) => ({ name, width: 70, height: 18 })),
+}
+
+const at = (laid: Laid, id: string): Box => laid.nodes.find((node) => node.id === id)!
+
+const inside = (point: Point, box: Box, give: number): boolean => point.x > box.x + give && point.x < box.x + box.width - give && point.y > box.y + give && point.y < box.y + box.height - give
+
+const along = (from: Point, to: Point): readonly Point[] => Array.from({ length: 41 }, (_, step) => ({ x: from.x + ((to.x - from.x) * step) / 40, y: from.y + ((to.y - from.y) * step) / 40 }))
+
+const through = (laid: Laid): readonly string[] =>
+  laid.edges.flatMap((edge, index) =>
+    edge.points.slice(1).flatMap((point, step) => {
+      const crossed = laid.nodes.filter((node) => along(edge.points[step]!, point).some((on) => inside(on, node, 1)))
+      return crossed.map((node) => `edge ${index} runs through ${node.id}`)
+    }),
+  )
+
+const overlap = (one: Box, other: Box): boolean => one.x < other.x + other.width && other.x < one.x + one.width && one.y < other.y + other.height && other.y < one.y + one.height
+
+const onBorder = (point: Point, box: Box): boolean => point.x >= box.x - 1 && point.x <= box.x + box.width + 1 && point.y >= box.y - 1 && point.y <= box.y + box.height + 1 && !inside(point, box, 1)
+
+describe("the Graph's layout", () => {
+  test("across, what comes before stands to the left; down, it stands above; every box keeps the size it was measured at", () => {
+    const across = laidOut(plain(["a", "b", "c"], [["a", "b"], ["b", "c"]], "across"))
+    const down = laidOut(plain(["a", "b", "c"], [["a", "b"], ["b", "c"]], "down"))
+    expect([at(across, "a").x < at(across, "b").x, at(across, "b").x < at(across, "c").x, at(down, "a").y < at(down, "b").y, at(down, "b").y < at(down, "c").y]).toEqual([true, true, true, true])
+    expect(across.nodes.map((node) => [node.width, node.height])).toEqual([
+      [150, 48],
+      [150, 48],
+      [150, 48],
+    ])
+    expect(across.nodes.every((node) => node.x >= 0 && node.y >= 0 && node.x + node.width <= across.width && node.y + node.height <= across.height)).toBe(true)
+  })
+
+  test("each edge starts on the border of the box it comes from and ends on the border of the box it goes to, a cycle's way back included", () => {
+    const laid = laidOut(plain(["a", "b", "c"], [["a", "b"], ["b", "c"], ["c", "a"]], "across"))
+    expect(laid.edges.map((edge, index) => [onBorder(edge.points[0]!, at(laid, ["a", "b", "c"][index]!)), onBorder(edge.points.at(-1)!, at(laid, ["b", "c", "a"][index]!))])).toEqual([
+      [true, true],
+      [true, true],
+      [true, true],
+    ])
+  })
+
+  test("lanes are bands side by side across the whole graph, each named and holding its own boxes, none over another", () => {
+    const laid = laidOut(LANED)
+    expect(laid.bands.map((band) => band.name)).toEqual(["Alder", "Birch", "Cedar", "Dogwood"])
+    expect(laid.bands.every((band) => band.x === 0 && band.width === laid.width)).toBe(true)
+    expect(laid.bands.flatMap((band, index) => laid.bands.slice(index + 1).filter((other) => overlap(band, other)).map((other) => `${band.name} over ${other.name}`))).toEqual([])
+    expect(LANED.nodes.filter((node) => !overlap(at(laid, node.id), laid.bands.find((band) => band.name === node.lane)!)).map((node) => node.id)).toEqual([])
+    expect(laid.bands.every((band) => laid.nodes.every((node) => node.x >= band.label.x + 70))).toBe(true)
+  })
+
+  test("down, lanes are columns side by side down the whole graph, each name above its column", () => {
+    const laid = laidOut({ ...LANED, direction: "down" })
+    expect(laid.bands.every((band) => band.y === 0 && band.height === laid.height)).toBe(true)
+    expect(laid.bands.flatMap((band, index) => laid.bands.slice(index + 1).filter((other) => overlap(band, other)).map((other) => `${band.name} over ${other.name}`))).toEqual([])
+    expect(laid.nodes.every((node) => laid.bands.every((band) => node.y >= band.label.y + 18))).toBe(true)
+  })
+
+  test("no edge runs through a box, across or down, with lanes, a cycle and edges between lanes", () => {
+    expect([through(laidOut(LANED)), through(laidOut({ ...LANED, direction: "down" }))]).toEqual([[], []])
+  })
+
+  test("an edge's words stand clear of every box, and an edge without words has none", () => {
+    const laid = laidOut(LANED)
+    const words = laid.edges.flatMap((edge) => (edge.label === null ? [] : [edge.label]))
+    expect(words.length).toBe(1)
+    expect(laid.nodes.filter((node) => overlap(node, { x: words[0]!.x - 45, y: words[0]!.y - 9, width: 90, height: 18 })).map((node) => node.id)).toEqual([])
+  })
+
+  test("forty boxes and eighty edges lay out with no edge through a box and no box over another", () => {
+    const ids = Array.from({ length: 40 }, (_, index) => `n${index}`)
+    const joins = Array.from({ length: 80 }, (_, index) => [`n${index % 40}`, `n${(index * 7 + 3) % 40}`] as const).filter(([from, to]) => from !== to)
+    const laid = laidOut(plain(ids, joins, "across"))
+    expect(laid.nodes.flatMap((node, index) => laid.nodes.slice(index + 1).filter((other) => overlap(node, other)).map((other) => `${node.id} over ${other.id}`))).toEqual([])
+    expect(through(laid)).toEqual([])
+  })
+})

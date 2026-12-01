@@ -254,6 +254,20 @@ test("mermaid is imported only by the renderer's lazy diagram module", async () 
   ])
 })
 
+test("dagre is imported only by the Graph's one layout function, so the kit stays free of it and the drawing is the kit's own", async () => {
+  const root = await tree({
+    "apps/app/src/descriptions/parts/graph/layout.ts": `import dagre from "@dagrejs/dagre"\nexport const lay = dagre.layout\n`,
+    "apps/app/src/descriptions/parts/graph/graph.tsx": `import dagre from "@dagrejs/dagre"\nexport const lay = dagre.layout\n`,
+    "packages/kit/src/parts/graph/graph.ts": `import type { Graph } from "@dagrejs/graphlib"\nexport type Laid = Graph\n`,
+    "apps/app/src/settings/map-layout.ts": `export const lay = () => import("@dagrejs/dagre")\n`,
+  })
+  expect((await check(root)).violations).toEqual([
+    "apps/app/src/descriptions/parts/graph/graph.tsx: only apps/app/src/descriptions/parts/graph/layout.ts may import @dagrejs/dagre",
+    "apps/app/src/settings/map-layout.ts: only apps/app/src/descriptions/parts/graph/layout.ts may import @dagrejs/dagre",
+    "packages/kit/src/parts/graph/graph.ts: only apps/app/src/descriptions/parts/graph/layout.ts may import @dagrejs/graphlib",
+  ])
+})
+
 test("the kit is read without React: its package imports neither React nor the React renderer, while the page that draws it may", async () => {
   const root = await tree({
     ...CARRIES_NOTHING,
