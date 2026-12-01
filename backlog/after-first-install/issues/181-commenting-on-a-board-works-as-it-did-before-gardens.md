@@ -1,5 +1,5 @@
 ID: AFTER-181
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-12-01
 Project: upkeep
@@ -20,3 +20,7 @@ Spec: [After the first install](../spec.md)
 - **Two verbs follow in 182.** Deleting a sent comment and "Clear resolved" are [their own ticket](182-a-sent-comment-can-be-deleted-and-resolved-ones-cleared.md), ruled out of this lane on 1 Dec.
 
 **How**: On `brian/selection-ring`, test first per step. Old numbers ported: `PIN_PX` 24, `PANEL_RESERVE_PX` 312, `PANEL_FLOAT_PX` 360, the composer's `placeBeside` with the words' box to avoid. `On.spot` gains `words` and `heading`; threads kept before decode with none. The lane's ring (161, part 1), never-lost drafts (165) and drag-select (167) stay. The table of old against new, what was ported from which file, and the checks are in `comments-land-REPORT.md` beside the worktree.
+
+## Comments
+
+- 1 Dec, 19:38: on main at 0c69e20a83, the whole suite 13 of 13 green (FD-R390). Fit as a glyph alone under 240 px is checked by the seal bed's 200 px row only; no picture of it exists.

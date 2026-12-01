@@ -328,6 +328,51 @@ flowchart TD
     Q64 ==> A64["Run the whole leave on the child's machine through the one interface, then review that round again"]
     Q64 --> B64["Refuse a leave across machines: his gardens cross machines every day"]
     Q64 --> C64["End the hold in the record here only: the child keeps pushing"]
+
+    Q65{"17:20: landing showed the title bar lane broke a phone's first drawing, and the parts lane's suite was red. Publish a build, or fix first?"}
+    Q65 ==> A65["Fix the phone first and land it in one suite with the mended parts lane; no build until it is on main"]
+    Q65 --> B65["Publish and fix in the next build: your phone would open as a tablet"]
+    Q65 --> C65["Take the title bar lane back off main: its motion and light sidebar go with it"]
+
+    Q66{"17:20: three tests fail now and then. Rerun and land, or find each cause?"}
+    Q66 ==> A66["Find each cause and fix it there: names no draw can give, a clock not stepped under real work, a stand-in that reports"]
+    Q66 --> B66["Rerun until green: a failure by timing is a defect here, never load"]
+    Q66 --> C66["Mint Tendy ids from a source of their own in core, so a test controls the draw: needed only if a test asserts a drawn name"]
+
+    Q67{"17:45: your words: how can I trigger flow, I would expect a skill and ui, the Tendies on a graph. Where is that built?"}
+    Q67 ==> A67["In your review loop toolkit, on four pieces any toolkit can use: a published graph, a node that opens a Tendy, a skill on a toolkit, a start that forks"]
+    Q67 --> B67["A flow that Tend itself knows: you ruled against that on 22 and 27 Nov"]
+    Q67 --> C67["A page the toolkit draws by itself: a second way of drawing"]
+    Q67 --> D67["Write up the set-up steps only: nothing would show the flow"]
+
+    Q68{"18:03: steering is built. What does Stop do with words the program has not read yet?"}
+    Q68 ==> A68["Stop shows at the press; unread words come back in a Taken back line with Restore, never over what you typed since"]
+    Q68 --> B68["Put them back in the box: they would overwrite what you typed since"]
+    Q68 --> C68["Drop them on Stop: something you wrote would be lost, so it is yours to say"]
+
+    Q69{"18:03: on a phone a comment's pin stands on the words it marks. Move it, or keep the old app's way?"}
+    Q69 ==> A69["Keep the pin where it was pressed, as the old app did at every width; written down as a known flaw"]
+    Q69 --> B69["Move pins to the margin on a phone: not the old app, which you asked for exactly"]
+
+    Q70{"18:28 and 19:12: a landing suite is 12 of 13, the red step's cause is found. Run the whole suite again?"}
+    Q70 ==> A70["Run the red step again on the fixed head, push, and write that it was not 13 of 13 in one run; a builder who adds a seal row asks for a seal run first"]
+    Q70 --> B70["Run the whole suite again: fifteen minutes a lane with four lanes waiting"]
+    Q70 --> C70["Push on twelve green without a cause: a red check is never excused"]
+
+    Q71{"19:12: who puts the flow's graph on the head's board?"}
+    Q71 ==> A71["It arrives as a proposal after the first start and you keep it once; a dropped one comes back only if the head asks"]
+    Q71 --> B71["The start places it without asking: a layout that lasts is yours to keep"]
+    Q71 --> C71["The start's answer says how to show it: one more thing a Tendy must remember"]
+
+    Q72{"19:12: a toolkit must now say its skills. What happens to your own folder, written before that?"}
+    Q72 ==> A72["A toolkit without the field is refused by name, in words that say what to write; the rest of the folder serves; I add the line to yours after landing"]
+    Q72 --> B72["Make the field optional: you ruled against optional fields and defaults"]
+    Q72 --> C72["Raise the SDK's interface number: it counts what the SDK exports at run time, and that did not change"]
+
+    Q73{"19:12: the Send line at the foot breaks the bed's rule that nothing brought into view lies under a bar. Which gives?"}
+    Q73 ==> A73["The Send line stays at the foot as in the old app; the rule lets through only a card taller than the room, its top in view"]
+    Q73 --> B73["Move the Send line to the top: not the old app, which you asked for exactly"]
+    Q73 --> C73["Drop the rule while commenting: a short card could hide under the line"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
@@ -506,6 +551,15 @@ flowchart TD
 | 58 | No GitHub token in Tend; the machine's sign-in is used | Your ruling. A machine that can already reach its remote needs nothing typed into Tend, and a secret kept at Home never reached a far machine anyway. | Say other forges should work now, and the pull request toolkit gets its own lane. |
 | 59 | Explaining is drawn: every role holds the parts, and one fixed shape carries the old decision page | The old skill worked because it fixed the order and made each claim say how it was checked; as a shape Tend draws, a Tendy fills fields and cannot write an essay or a file. A text to load is what you ruled against on 30 Nov. | Say the order is wrong for you, and the fields change in one place. |
 | 60 | A Tendy's database needs nothing set on a machine, and the texts say it is asked of Tend | The Fixer did the wrong thing for a reason Tend gave it: the service refused over a setting no Tendy can give, and nothing told it a database is asked for. The same day you ruled on the GitHub token: nothing to set, do not over complicate it. | Say a machine's databases must live in a folder you choose, and the setting comes back as a choice with a derived start. |
+| 73 | The Send line stays at the foot | That is where the old app had it. The bed's rule now lets through only a card taller than the room with its top in view. | Say the Send line should stand at the top. |
+| 72 | A toolkit without `skills` is refused by name and the rest serves | A required field cannot be forgotten, and the refusal says what to write. It costs your folder one line in two toolkits. | Say the field should be optional. |
+| 71 | The flow's graph arrives as a proposal you keep once | Your 1 Dec ruling: a proposal is for what outlasts the session. | Say the start should place it without asking. |
+| 70 | Two lanes landed on twelve green steps and a second run of the red one | Each red step had its cause found first: a wrong sample in the bed, and a test on main that reads too early. | Say every landing needs 13 of 13 in one run. |
+| 69 | A pin stays on the words on a phone | The old app put a pin where it was pressed at every width, and you asked for it exactly. | Say pins should stand in the margin on a phone. |
+| 68 | Stop shows at the press and gives unread words back in a line of their own | Nothing you wrote is lost, and nothing overwrites what you typed since. | Say Stop should drop words the program has not read, or that "Queued…" should come back. |
+| 67 | The flow's graph and skill live in your review loop toolkit | Your rulings of 22 and 27 Nov: a flow is a toolkit on your set-up, not Tend itself. Core gained four pieces any toolkit can use. | Say a flow should be something Tend itself knows. |
+| 66 | A test that fails now and then gets its cause found | Three causes found on 1 Dec and none was load: a name Tend can draw, a clock stepped under real work, a stand-in that never wrote its line. | Say Tendy ids should come from a source a test controls. |
+| 65 | The phone fix landed before any build | A touch page 390 px wide opened as a tablet until it was resized; it came from the title bar lane I landed at 16:38. | Nothing to choose; it is on main. |
 | 64 | A leave across machines runs on the child's machine | A toolkit's store is kept per machine, so the parent's machine cannot end a hold its child keeps elsewhere. | Say a parent never leaves for a child on another machine, and the two tools go. |
 | 63 | The databases folder was set by hand in his window, to the folder the fix derives | He asked for it and his Fixer was blocked; the folder is the same one 0.1.27 works out by itself. | Press "Use the default" beside the folder in Settings on that garden. |
 | 62 | The 200-word bound counts prose only | The page he showed as the look he likes is labels on cards and chips; counting them refused it. | Say labels count too, and the bound goes back to every word showing. |
