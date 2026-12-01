@@ -423,7 +423,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     start: {
-      says: "Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds all the Builder needs, since it never reads your conversation. Asked again with the same key and brief it answers the Builder it started and starts none. Its work is reviewed when it hands it in, and approved work leaves draft once its checks pass. The person sees each Builder on your board's graph and speaks to it there: do not relay what it says.",
+      says: "Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds all the Builder needs, since it never reads your conversation. Asked again with the same key and brief it answers the Builder it started and starts none. Its work is reviewed when it hands it in, and approved work leaves draft once its checks pass. After your last start, tell the person in one line that the Builders stand on your board's graph, where they speak to each one: do not relay what a Builder says.",
       input: { brief: "string", key: { type: "string", description: "Names this Builder's start, yours alone: another Builder takes another key, and a key that started a Builder on another brief is refused." } },
       onlyReads: false,
       call: async (tend, input) => tend.startHanded({ role: "builder", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: String(input.key) }, ["author"]),
