@@ -12,6 +12,17 @@ import { answerOf, following, STATS_COMMAND, type Answer } from "./translate"
 
 const PROCESSING = "Agent is already processing"
 
+const STEERED_IN: ProgramEvent = { kind: "steered-in" }
+
+const userStarted = (line: string): boolean => {
+  try {
+    const frame = fieldsOf(JSON.parse(line))
+    return frame.type === "message_start" && fieldsOf(frame.message).role === "user"
+  } catch {
+    return false
+  }
+}
+
 const BUSY = [PROCESSING, "Cannot submit a prompt while compaction is in progress"]
 
 const COMMAND_PREFIX = "tend-"
@@ -61,6 +72,8 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
   const writeLine = lineWriter(piped.input)
   let gone = false
   let busy = false
+  let unread = 0
+  let usersSeen = 0
   let compacting = false
   let toldByAnswer = false
   let sent = 0
@@ -145,16 +158,27 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
     })
   }
 
+  const readIn = (line: string): void => {
+    if (!userStarted(line)) return
+    usersSeen += 1
+    if (usersSeen === 1 || unread === 0) return
+    unread -= 1
+    push(STEERED_IN)
+  }
+
   const heard = (line: string): void => {
     const answer = answerOf(line)
     if (answer !== null && prompts.delete(answer.id) && runs(answer)) busy = true
     if (answer !== null) settle(answer.id, answer)
     asked(line)
     toolEnded(line)
+    readIn(line)
     for (const event of follow(line)) {
       if (event.kind === "turn-started") busy = true
       if (event.kind === "turn-ended") {
         busy = false
+        unread = 0
+        usersSeen = 0
         takenBack("turn-ended")
         tools = []
         askStats()
@@ -198,11 +222,13 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
       if (delivery.mode === "queue") return { kind: "unsupported", mode: delivery.mode }
       const worded = wordsOf(delivery, "prompt")
       if (worded.kind === "refused") return worded
+      const steering = delivery.mode === "steer" ? 1 : 0
+      unread += steering
       const command = sendPrompt(promptOf(worded.command, delivery))
-      if (!(await command.written)) return { kind: "gone" }
-      const answer = await command.answered
+      const answer = (await command.written) ? await command.answered : null
+      if (answer?.success === true) return { kind: "taken" }
+      unread -= steering
       if (answer === null) return { kind: "gone" }
-      if (answer.success) return { kind: "taken" }
       if (BUSY.some((said) => answer.error.startsWith(said))) return { kind: "busy" }
       return { kind: "refused", why: answer.error }
     },
@@ -210,6 +236,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
     stop: async (): Promise<Interrupt> => {
       if (gone || !busy) return { kind: "nothing-running" }
       takenBack("stopped")
+      unread = 0
       const command = send({ type: "abort" })
       if (!(await command.written)) return { kind: "refused", why: "Pi's input is closed" }
       const answer = await command.answered

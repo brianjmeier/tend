@@ -1,13 +1,15 @@
 import type { Piped } from "../../../world/src/index"
 import { answeredWith, book } from "../asking"
-import type { Delivered, Interrupt, Launched, ProgramEvent, Running, TakenBack } from "../index"
+import type { Delivered, Delivery, Interrupt, Launched, ProgramEvent, Running, TakenBack } from "../index"
 import { controlOf, spelled, type Spelling } from "./asks"
 import { compactFrame, interruptFrame, promptFrame } from "./frames"
 import { lines, lineWriter } from "../lines"
 import { eventQueue } from "../queue"
-import { commandsAnswer, commandsAsked, following, isInit, stopAnswer } from "./translate"
+import { commandsAnswer, commandsAsked, following, isInit, messagesReplayed, stopAnswer } from "./translate"
 
 const STOP_PREFIX = "tend-stop-"
+
+const STEERED_IN: ProgramEvent = { kind: "steered-in" }
 
 export const runningOver = (piped: Piped, launched: Launched, signal: AbortSignal): Running => {
   const queue = eventQueue([{ kind: "launched", launched }])
@@ -15,6 +17,9 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
   const asks = book<Spelling>()
   let gone = false
   let busy = false
+  let open = false
+  let unread = 0
+  let between = false
   let known = false
   let requests = 0
 
@@ -42,17 +47,52 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
 
   const fresh = (line: string, event: ProgramEvent): boolean => event.kind !== "commands" || !known || !isInit(line)
 
-  const heard = (line: string): void => {
+  const runEnded = (): readonly ProgramEvent[] => {
+    open = false
+    busy = false
+    between = false
+    takenBack("turn-ended")
+    return [{ kind: "turn-ended" }]
+  }
+
+  const readIn = (count: number): readonly ProgramEvent[] => {
+    const read = Math.min(unread, count)
+    unread -= read
+    return Array.from({ length: read }, () => STEERED_IN)
+  }
+
+  const started = (line: string): readonly ProgramEvent[] => {
+    between = false
+    if (open) return readIn(messagesReplayed(line))
+    open = true
+    return [{ kind: "turn-started" }, ...readIn(messagesReplayed(line) - 1)]
+  }
+
+  const ended = (): readonly ProgramEvent[] => {
+    if (unread === 0) return runEnded()
+    between = true
+    return []
+  }
+
+  const steered = (event: ProgramEvent, line: string): readonly ProgramEvent[] => {
+    if (event.kind === "turn-started") return started(line)
+    if (event.kind === "turn-ended") return ended()
+    return [event]
+  }
+
+  const answered = (line: string): void => {
     const answer = stopAnswer(line)
-    if (answer !== null) settle(answer.request, answer.interrupt)
+    if (answer === null || !stops.has(answer.request)) return
+    settle(answer.request, answer.interrupt)
+    if (between && answer.interrupt.kind === "accepted") for (const event of runEnded()) push(event)
+  }
+
+  const heard = (line: string): void => {
+    answered(line)
     controlled(line)
     for (const event of [...commandsAnswer(line), ...follow(line)].filter((one) => fresh(line, one))) {
-      if (event.kind === "turn-ended") {
-        busy = false
-        takenBack("turn-ended")
-      }
       if (event.kind === "commands" && !isInit(line)) known = true
-      push(event)
+      for (const one of steered(event, line)) push(one)
     }
   }
 
@@ -81,9 +121,20 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
   void finish()
   void send(commandsAsked())
 
+  const steer = async (delivery: Delivery): Promise<Delivered> => {
+    if (!busy) return { kind: "busy" }
+    const framed = promptFrame(delivery)
+    if (framed.kind === "refused") return framed
+    unread += 1
+    if (await send(framed.frame)) return { kind: "taken" }
+    unread -= 1
+    return { kind: "gone" }
+  }
+
   return {
     deliver: async (delivery): Promise<Delivered> => {
       if (gone) return { kind: "gone" }
+      if (delivery.mode === "steer") return steer(delivery)
       if (delivery.mode !== "prompt") return { kind: "unsupported", mode: delivery.mode }
       if (busy) return { kind: "busy" }
       const framed = promptFrame(delivery)
@@ -97,6 +148,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
     stop: (): Promise<Interrupt> => {
       if (gone || !busy) return Promise.resolve({ kind: "nothing-running" })
       takenBack("stopped")
+      unread = 0
       requests += 1
       const request = `${STOP_PREFIX}${requests}`
       const answered = new Promise<Interrupt>((resolve) => { stops.set(request, resolve) })

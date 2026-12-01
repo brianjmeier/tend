@@ -241,6 +241,12 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
     poke()
   }
 
+  const steeredIn = (): void => {
+    const end = pending.map((one) => one.kind === "event" && one.event.kind === "turn-ended").lastIndexOf(true)
+    pending.splice(end < 0 ? pending.length : end, 0, event({ kind: "steered-in" }))
+    poke()
+  }
+
   const ending = (at: ItemRef, said: string, outcome: ItemOutcome): readonly ProgramEvent[] => [
     { kind: "tool-output", item: at, output: { kind: "whole", text: said } },
     { kind: "item-closed", item: at, outcome },
@@ -310,6 +316,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
       shared.traffic.push({ kind: "sent", message: JSON.stringify(delivery) })
       shared.deliveries.push(delivery)
       if (delivery.mode === "prompt") play(delivery.text)
+      if (delivery.mode === "steer" && busy) steeredIn()
       return { kind: "taken" }
     },
     events: async function* () {

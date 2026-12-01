@@ -215,12 +215,19 @@ const main = async (): Promise<void> => {
   }
   const queued: string[] = []
   let active = false
+  const taken = (message: string): Promise<void> => {
+    stamps += 1
+    const user = { role: "user", content: [{ type: "text", text: message }], timestamp: stamps }
+    say({ type: "message_start", message: user })
+    say({ type: "message_end", message: user })
+    return working(message)
+  }
   const turn = async (id: unknown, message: string): Promise<void> => {
     say({ id, type: "response", command: "prompt", success: true, data: { disposition: "started" } })
     say({ type: "agent_start" })
     halted = false
-    await working(message)
-    while (!halted && queued.length > 0) await working(queued.shift()!)
+    await taken(message)
+    while (!halted && queued.length > 0) await taken(queued.shift()!)
     queued.splice(0)
     say({ type: "agent_end", messages: [] })
     active = false

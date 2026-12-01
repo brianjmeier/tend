@@ -286,7 +286,7 @@ describe("the frames written to Claude Code", () => {
   })
 
   test("a stop is an interrupt request, and Claude Code's answer to it is read by its id", () => {
-    expect(JSON.parse(interruptFrame("tend-stop-1"))).toEqual({ type: "control_request", request_id: "tend-stop-1", request: { subtype: "interrupt" } })
+    expect(JSON.parse(interruptFrame("tend-stop-1"))).toEqual({ type: "control_request", request_id: "tend-stop-1", request: { subtype: "interrupt", cancel_queued: true } })
     const success = line({ type: "control_response", response: { subtype: "success", request_id: "tend-stop-1", response: { still_queued: [] } } })
     expect(stopAnswer(success)).toEqual({ request: "tend-stop-1", interrupt: { kind: "accepted" } })
     const failed = line({ type: "control_response", response: { subtype: "error", request_id: "tend-stop-2", error: "nothing to interrupt" } })

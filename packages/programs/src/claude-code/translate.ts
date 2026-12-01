@@ -58,6 +58,12 @@ const system = (frame: Fields): readonly ProgramEvent[] => {
   return [{ kind: "resumable", token: resumeToken(conversation) }, ...listed(frame.slash_commands)]
 }
 
+export const messagesReplayed = (line: string): number => {
+  const frame = parsed(line)
+  if (frame === null || frame.type !== "user" || frame.isReplay !== true) return 0
+  return Math.max(1, blocksOf(frame).filter((block) => block.type === "text").length)
+}
+
 export const isInit = (line: string): boolean => {
   const frame = parsed(line)
   return frame !== null && frame.type === "system" && frame.subtype === "init"

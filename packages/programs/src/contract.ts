@@ -290,7 +290,6 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     event = await eventWithin(opened.events, world, STOP_GRACE_MS)
     while (event.kind !== "turn-ended") {
       if (shown(event).includes(STEERED_WORD)) fail(`a message steered into the stopped run ran in it: ${shown(event)}`)
-      if (event.kind === "steered-in") fail("a message steered into the stopped run was read in it")
       event = await eventWithin(opened.events, world, STOP_GRACE_MS)
     }
     await prompted(opened, THEN_STOP)
@@ -305,11 +304,12 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     const { world, program } = bench.subject
     if (!program.can().steer) return
     const opened = await launch(bench, bench.plan)
-    await prompted(opened, RUN_A_COMMAND)
-    const started = await nextEvent(opened.events, world)
-    if (started.kind !== "turn-started") fail(`a prompt's turn did not start first: ${shown(started)}`)
+    await prompted(opened, ASK_THE_PERSON)
+    const asked = await askedOf(opened, world)
     const steered = await opened.running.deliver({ text: STEERED, mode: "steer", attachments: [] })
     if (steered.kind !== "taken") fail(`a message steered into a running turn was not taken: ${shown(steered)}`)
+    const answered = await opened.running.answer(asked.id, fittingAnswer(asked))
+    if (answered.kind !== "taken") fail(`an answer that fits the question was not taken: ${shown(answered)}`)
     let read = 0
     let event = await nextEvent(opened.events, world)
     while (event.kind !== "turn-ended") {

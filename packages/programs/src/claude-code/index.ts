@@ -13,7 +13,7 @@ import { translate } from "./translate"
 
 export const CLAUDE_CODE = ProgramName.spelled("claude-code")
 
-const CAN: Capabilities = { ...NONE, fork: true, blockingHook: true, compact: true, holdsNone: true }
+const CAN: Capabilities = { ...NONE, steer: true, fork: true, blockingHook: true, compact: true, holdsNone: true }
 
 export type ClaudeCodeOptions = { readonly name: ProgramName; readonly executable: string; readonly homes: string }
 

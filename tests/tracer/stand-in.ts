@@ -535,7 +535,7 @@ const main = async (): Promise<void> => {
     const line = COMMAND.exec(text)?.[1] ?? null
     const question = ASK.exec(text.trim())?.[1] ?? null
     const answered = await replyTo(text, thing, line, question)
-    const steered = line === null ? null : takenIn()
+    const steered = line === null && question === null && !ASKS.test(text) ? null : takenIn()
     const reply = steered === null ? answered : `${answered} I heard: ${steered}`
     written("text", reply)
     say({ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn", session_id: conversation, result: reply, usage: { input_tokens: 0, output_tokens: 0 } })
