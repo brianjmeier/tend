@@ -314,8 +314,10 @@ const workOf = async (tend: Tend, owner: Tend): Promise<Answer> => {
   if (view.kind !== "facts") return view
   const diff = await tend.call("pr.diff", { ...refOf(found.kept), page: 1 })
   if (diff.kind !== "done") return diff
-  const shown = await owner.store.put(found.key, { ...found.kept, review: { ...found.review, shown: view.facts.head } })
+  const stale = found.kept.hold !== null && found.kept.hold.words !== null && found.kept.hold.head !== view.facts.head
+  const shown = await owner.store.put(found.key, { ...found.kept, review: { ...found.review, shown: view.facts.head }, hold: stale ? null : found.kept.hold })
   if (shown.kind !== "written") return refused("unreachable", UNKEPT)
+  if (stale) await tend.draw(CANVAS, settledCard(pulledOf(found.kept, view.facts), "moved"))
   return doneAll({ pullRequest: found.kept.link, head: view.facts.head, facts: view.whole, diff: diff.done })
 }
 
