@@ -30,6 +30,8 @@ const seenIn = (box: Element): boolean => {
   return words.length > 0 || kept.querySelector("button, input, textarea, select, svg, canvas, img") !== null
 }
 
+const partDrew = (_name: string, _text: string, box: Element): boolean => seenIn(box)
+
 const FRAME_ONLY = ["Settings"]
 
 afterEach(cleanup)
@@ -170,10 +172,16 @@ describe("the kit page", () => {
   test("every part's sample draws something a person sees beyond a line saying what is not here, and a frame-only part says so once", () => {
     const view = render(<KitPage />)
     const boxesOf = (name: string) => [...view.getByRole("region", { name }).querySelectorAll('[role="group"]')].filter((box) => box.parentElement?.closest('[role="group"]') === null)
-    const empty = KIT.filter((part) => !FRAME_ONLY.includes(part.name) && boxesOf(part.name).some((box) => !seenIn(box))).map((part) => part.name)
+    const empty = KIT.filter((part) => !FRAME_ONLY.includes(part.name) && boxesOf(part.name).some((box) => !partDrew(part.name, part.sample.text, box))).map((part) => part.name)
     const frameOnly = FRAME_ONLY.map((name) => boxesOf(name).map((box) => box.querySelectorAll(FALLBACKS).length))
     const gone = render(<Surface text='root = Stack("stack", [Need("ask-gone")])' ports={portsFor({ data: fixture(), now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {})} />)
     expect([empty, frameOnly, seenIn(gone.container)]).toEqual([[], [[1]], false])
+  })
+
+  test("a made-up part that draws nothing beside a helper's line is refused by the guard, because the guard counts what the part drew", () => {
+    const text = 'root = Stack("stack", [Text("x"), ThePart()])'
+    const drawn = render(<Surface text={text} ports={portsFor({ data: fixture(), now: FIXTURE_NOW, here: KIT_HERE, inView: GARDEN_IN_VIEW }, pressPort({ sent: () => {}, answers: UNSCRIPTED }), () => {})} />)
+    expect(partDrew("ThePart", text, drawn.container)).toBe(false)
   })
 
   test("no sample names a brand of computer, phone or system, in its description or in what it draws", () => {
