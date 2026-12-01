@@ -415,6 +415,26 @@ describe("a message steered into Claude Code's running turn", () => {
     expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"])
   })
 
+  test("a stop answered as Claude Code begins the turn of a steer folds that turn into the stopped run: no run starts after the stop, and the words it read are said read", async () => {
+    const bench = await steering()
+    await bench.running.deliver(steer("late words"))
+    await nextWritten(bench)
+    await said(bench, RESULT)
+    const stopping = bench.running.stop()
+    await nextWritten(bench)
+    await said(bench, { type: "control_response", response: { subtype: "success", request_id: "tend-stop-1", response: { still_queued: [] } } })
+    expect(await stopping).toEqual({ kind: "accepted" })
+    await said(bench, { type: "system", subtype: "init", session_id: "conversation-1" })
+    await said(bench, replayed("late words"))
+    await said(bench, { type: "result", subtype: "error_during_execution", is_error: true, usage: { input_tokens: 0, output_tokens: 0 } })
+    expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"])
+    expect(await bench.running.deliver(prompt("next"))).toEqual({ kind: "taken" })
+    await nextWritten(bench)
+    await said(bench, replayed("next"))
+    await said(bench, RESULT)
+    expect(await kindsUntil(bench, "turn-ended")).toEqual(["steered-in", "turn-started", "turn-ended"])
+  })
+
   test("a steer handed over once a stop was asked is not taken, so it cannot run after the stop", async () => {
     const bench = await steering()
     const stopping = bench.running.stop()
