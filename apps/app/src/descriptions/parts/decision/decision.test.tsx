@@ -282,7 +282,7 @@ test("in the asker's own garden the Decision says nothing the head says: no face
 test("a Decision in a garden whose Tendy neither asked nor has the asker as its helper draws no question", () => {
   const { view } = drawnLiveAt(DECIDES, fixture(), MOSS_GARDEN)
   expect(view.queryByRole("radio")).toBeNull()
-  expect(view.getByText("The question “Cap per endpoint, or per plan?” is not waiting on you.")).toBeTruthy()
+  expect(view.getByText("The question “Cap per endpoint, or per plan?” waits on you in Linden.")).toBeTruthy()
 })
 
 test("asked by a helper of the garden's own Tendy, the Decision says who asks", () => {

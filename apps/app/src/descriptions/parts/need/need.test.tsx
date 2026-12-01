@@ -30,8 +30,15 @@ test("a Need whose ask is no longer there draws one plain line in words, with no
   expect([view.container.querySelector("[data-unread]")?.textContent, view.queryByText("ask-gone")]).toEqual(["That question is no longer there.", null])
 })
 
-test("a Need for a question asked outside its garden's own Tendy and helpers names the question by its words and draws nothing to press", () => {
+test("a Need for a question asked outside its garden's own Tendy and helpers names the question by its words and the garden it waits in, and draws nothing to press", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Need("ask-cap")])', fixture(), MOSS_GARDEN)
   expect(view.queryByRole("button")).toBeNull()
-  expect(view.container.querySelector("[data-unread]")?.textContent).toBe("The question “Cap per endpoint, or per plan?” is not waiting on you.")
+  expect(view.container.querySelector("[data-unread]")?.textContent).toBe("The question “Cap per endpoint, or per plan?” waits on you in Linden.")
+})
+
+test("a Need for a question with no questions asked in another garden names it by the first line of what it says, whole", () => {
+  const shown = fixture()
+  const told = { ...shown, asks: shown.asks.map((ask) => (ask.id === "ask-cap" ? { ...ask, context: "Ship the rounding slice?\nIt rounds half to even.", questions: [] } : ask)) }
+  const { view } = drawnLiveAt('root = Stack("stack", [Need("ask-cap")])', told, MOSS_GARDEN)
+  expect(view.container.querySelector("[data-unread]")?.textContent).toBe("The question “Ship the rounding slice?” waits on you in Linden.")
 })
