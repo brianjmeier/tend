@@ -147,7 +147,7 @@ function CopyWords({ name, words }: { readonly name: string; readonly words: str
   return <BarPress glyph="copy" going={false} off={false} words={`Copy the words of ${name}`} onPress={copied} />
 }
 
-function Bar({ shape, inner, card, seat, commentable, words, instead, size, onOwn, onComment }: { readonly shape: CardShape; readonly inner: string | null; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly words: string | null; readonly instead: StandIn | null; readonly size: Size; readonly onOwn: (own: HTMLDivElement | null) => void; readonly onComment: (how: How) => void }) {
+function Bar({ shape, inner, card, seat, commentable, commenting, words, instead, size, onOwn, onComment }: { readonly shape: CardShape; readonly inner: string | null; readonly card: HTMLElement | null; readonly seat: CanvasSeat | null; readonly commentable: boolean; readonly commenting: boolean; readonly words: string | null; readonly instead: StandIn | null; readonly size: Size; readonly onOwn: (own: HTMLDivElement | null) => void; readonly onComment: (how: How) => void }) {
   const arranges = useOffered().arrangeBoards
   const [refused, setRefused] = useState<string | null>(null)
   const scroll = useScroll()
@@ -167,8 +167,8 @@ function Bar({ shape, inner, card, seat, commentable, words, instead, size, onOw
     )
   }
   const drawn = (
-    <div ref={onOwn} data-card-bar="" className="flex max-w-[320px] flex-col items-end gap-1">
-      {instead !== null && instead.bar === "instead" ? instead.drawn : (
+    <div ref={onOwn} data-card-bar={commenting ? undefined : ""} className="flex max-w-[320px] flex-col items-end gap-1">
+      {instead !== null && instead.bar === "instead" ? instead.drawn : commenting ? null : (
         <div role="toolbar" aria-label={`What you can do with ${shape.name}`} className="flex items-center gap-0.5 rounded-press border border-line bg-paper p-0.5 shadow-card">
           {commentable ? <BarPress glyph="comment" going={false} off={false} words={inner === null ? `Comment on ${shape.name} (${COMMENT_KEY})` : `Comment on the block you selected in ${shape.name} (${COMMENT_KEY})`} onPress={onComment} /> : null}
           {words === null ? null : <CopyWords name={shape.name} words={words} />}
@@ -184,7 +184,7 @@ function Bar({ shape, inner, card, seat, commentable, words, instead, size, onOw
     </div>
   )
   if (seat !== null && seat.strip !== null && instead !== null && instead.bar === "instead") return createPortal(instead.drawn, seat.strip)
-  if (!commentable && !choosing && words === null && instead === null) return null
+  if (instead === null && (commenting || (!commentable && !choosing && words === null))) return null
   if (seat === null) return <div className="absolute -top-4 right-2 z-[2]">{drawn}</div>
   if (barAt === null || seat.layer === null) return null
   return createPortal(
@@ -200,6 +200,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   const seat = useCanvasSeat()
   const key = keyOf(shape.tendy, shape.about)
   const mine = selected !== null && selected.card === key
+  const ringed = mine && !commenting
   const inner = mine ? selected.inner : null
   const element = useRef<HTMLElement | null>(null)
   const fromWordsPress = useRef(false)
@@ -279,9 +280,9 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
           element.current = node
         }}
         data-card={shape.name}
-        data-selected={mine ? "" : undefined}
+        data-selected={ringed ? "" : undefined}
         tabIndex={0}
-        className={cx(shape.look, "relative", CARD_WORDS_SELECT, FOCUS_RING, mine && SELECTED_RING)}
+        className={cx(shape.look, "relative", CARD_WORDS_SELECT, FOCUS_RING, ringed && SELECTED_RING)}
         {...shape.marks}
         onFocus={(event) => {
           if (event.target !== event.currentTarget || !event.currentTarget.matches(":focus-visible")) return
@@ -307,7 +308,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
             element.current?.focus({ preventScroll: true })
           }}
         />
-        {mine ? <Bar shape={shape} inner={inner} card={element.current} seat={seat} commentable={commentable} words={words} instead={instead} size={barSize} onOwn={setBar} onComment={comment} /> : null}
+        {mine ? <Bar shape={shape} inner={inner} card={element.current} seat={seat} commentable={commentable} commenting={commenting} words={words} instead={instead} size={barSize} onOwn={setBar} onComment={comment} /> : null}
       </Tag>
     </CardContext.Provider>
   )
