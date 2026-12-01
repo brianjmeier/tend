@@ -2,6 +2,7 @@ import { actsFor } from "../ports"
 import { describe, expect, test } from "bun:test"
 import { drawnAnswer } from "../answers"
 import { keptText } from "../describe"
+import { forkedElsewhereWords } from "../starting"
 
 import {
   CallName,
@@ -2455,6 +2456,38 @@ export const handing = (make: MakeBench): void => {
       const lead = await b.wear("lead")
       const pressed = await b.press("shelf.start", keyedStart("desk-1", "pen"))
       expect([kindOf(pressed), workersUnder(lead, b.home)]).toEqual(["denied", []])
+    })
+  })
+
+  describe("a start that hands parts may carry over its caller's conversation", () => {
+    const relay = defineToolkit({
+      id: "relay",
+      name: "Relay",
+      settings: [],
+      secrets: [],
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      skills: [],
+      components: {},
+      ended: async () => {},
+      tools: {
+        fork: { says: "Starts a worker from this conversation, once by the key.", input: { key: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: null, route: null, once: input.key, from: "conversation" }, ["baton"]) },
+        forkThere: { says: "Starts a worker from this conversation on a machine far away.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: "far-away", route: null, once: null, from: "conversation" }, ["baton"]) },
+        holds: { says: "Names the parts a Tendy holds of relay.", input: { tendy: "string" }, onlyReads: true, call: async (tend, input) => done("holds", [...tend.holds(input.tendy as TendyId)]) },
+      },
+      parts: { baton: { tools: { pass: { says: "Passes the baton.", input: {}, onlyReads: false, call: async () => done("passed", true) } }, fills: {}, listens: [], skills: [], owes: null } },
+    })
+    const roles = [plain("lead", ["relay.fork", "relay.forkThere", "relay.holds"]), plain("worker", [])]
+
+    test("it starts once by its key and holds its parts, the same key answering the same Tendy, and named on another machine it is refused in words", async () => {
+      const b = await make([relay], roles)
+      const lead = await b.wear("lead")
+      const first = field(await lead.call("relay.fork", { key: "shelf" }), "started")
+      const again = field(await lead.call("relay.fork", { key: "shelf" }), "started")
+      const there = await lead.call("relay.forkThere", {})
+      expect([first === again, field(await lead.call("relay.holds", { tendy: String(first) }), "holds"), there.kind === "refused" ? there.refusal.why : there.kind]).toEqual([true, ["baton"], forkedElsewhereWords(lead.machine)])
     })
   })
 }

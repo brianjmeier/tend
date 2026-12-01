@@ -94,6 +94,8 @@ export const roundsTrouble = (name: string, now: number): Trouble => ({
   field: { kind: "choice" },
 })
 
+export const BUILDER_BEGINS = "Each Builder begins when your turn ends, carrying this conversation over where its program can, or fresh from its brief where it cannot: start every Builder you were asked for in this turn, then end it, and do not wait for them or check on them."
+
 export const FLOW_NAME = "Who builds what"
 
 export const FLOW_PROPOSED = `${FLOW_NAME}: each Builder, its Reviewer and where it stands`

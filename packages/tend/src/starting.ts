@@ -28,3 +28,5 @@ export const onceRefusal = (input: TendyStart): Answer | null => (input.once !==
 export const handedParentRefusal = (by: TendyId, input: TendyStart): Answer | null => (input.parent === by ? null : refused("invalid", `a start that hands parts starts inside your own garden, under your own id ${by}; ${input.parent} is not it`))
 
 export const helperParentRefusal = (toolkit: ToolkitId, owner: TendyId, input: TendyStart): Answer | null => (input.parent === owner ? null : refused("invalid", `a helper of ${toolkit} starts inside the garden ${toolkit} keeps, under ${owner}; ${input.parent} is not it`))
+
+export const forkedElsewhereWords = (machine: string): string => `a start that carries your conversation over runs on this machine, ${machine}, where that conversation is kept: name ${machine} or no machine`

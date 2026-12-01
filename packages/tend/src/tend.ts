@@ -257,7 +257,9 @@ export const AUTOMATIONS_OFF = "not until the person turns automations on in thi
 
 export const ROLE_TAKEN_BY_ITS_TENDY = "a role is taken by a Tendy for itself, or changed by the Tendy one level above it: the person changes a Tendy's role from the list, and a supervisor and a toolkit's own hand change none"
 
-const FORKED_BY_ITS_TENDY = "a fork carries the conversation of the Tendy that asks for it, so a Tendy forks only in its own call: the person, a supervisor, a toolkit's own hand and a listener start a Tendy fresh with garden.start"
+export const START_FROM_WORDS = 'from is "brief" for a start from its brief alone, or "conversation" for one that carries over the conversation of the Tendy whose call it is'
+
+export const FORKED_BY_ITS_TENDY = "a fork carries the conversation of the Tendy that asks for it, so a Tendy forks only in its own call: the person, a supervisor, a toolkit's own hand and a listener start a Tendy fresh with garden.start"
 
 export const HANDS_A_PART = "a handed start made once by key hands at least one part, and this one names none: name the parts it hands, or start it with start"
 export const NAMED_AFTER_THE_PLACE = "a start takes, after its place, the name the person will know the new Tendy by, or null for a word Tend gives it"

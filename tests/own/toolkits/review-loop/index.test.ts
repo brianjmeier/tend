@@ -15,7 +15,7 @@ import pr from "../../../../toolkits/pr/index"
 import { graphqlOk, missingPull } from "../../../../toolkits/pr/fixtures"
 import review from "../../../../toolkits/review/index"
 import tendyToolkit from "../../../../toolkits/tendy/index"
-import reviewLoop, { APPROVED_ALREADY, FLOW_NAME, NOTHING_STARTED, PLAN_TO_BUILDERS, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, LOOK_MS, READY_LOOK_MS, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
+import reviewLoop, { APPROVED_ALREADY, BUILDER_BEGINS, FLOW_NAME, NOTHING_STARTED, PLAN_TO_BUILDERS, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, LOOK_MS, READY_LOOK_MS, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./index"
 
 const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "review-loop.head", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -914,6 +914,16 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     await start("Count the crates.")
     await g.advance(LOOK_MS)
     expect([first, waiting, g.board(head).proposals.length, (flowOf(g, head) as { readonly name: Json }).name]).toEqual([[{ kind: "add", region: { id: "flow", title: "Who builds what: each Builder, its Reviewer and where it stands", area: { column: 1, row: below, columns: 12, rows: 1 }, component: "review-loop.flow" } }], 1, 0, FLOW_NAME] as never)
+  })
+
+  test("review-loop.start starts each Builder from the head's conversation, once by its key, answering that it begins when the head's turn ends, as its own words say; the Reviewer starts from the brief alone", async () => {
+    const { g, lead, handInWith, reviewerOf } = loopGarden()
+    const answer = await lead.call("review-loop.start", { brief: "Order the seed.", key: "seed" })
+    const again = await lead.call("review-loop.start", { brief: "Order the seed.", key: "seed" })
+    const builder = startedOf(answer)
+    expect((await handInWith(builder, "the shelf holds jars", "none")).kind).toBe("done")
+    const begins = answer.kind === "done" ? answer.done["begins"] : null
+    expect([g.record().forks, startedOf(again), begins, reviewLoop.tools["start"]!.says.includes(BUILDER_BEGINS), reviewerOf(0) !== builder]).toEqual([[builder], builder, BUILDER_BEGINS, true, true])
   })
 
   test("a flow the person dropped is not proposed again by the head's next starts", async () => {

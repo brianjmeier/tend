@@ -5497,6 +5497,10 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     })
   const forkUnder = async (b: Bench, starter: TendyId, parent: TendyId): Promise<Answer> => b.roster.startForked({ name: null, role: BUILDER, parent, brief: "build the first shelf", machine: "local", route: null, once: null }, starter)
 
+  const desk = defineToolkit({ id: "desk", name: "Desk", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: { baton: { tools: { pass: { says: "Passes the baton.", input: {}, onlyReads: false, call: async (): Promise<Answer> => ({ kind: "done", done: { passed: true } as never }) } }, fills: {}, listens: [], skills: [], owes: null } }, skills: [], components: {}, ended: async () => {} })
+  const withDesk = (setup: Setup): Setup => ({ ...setup, registry: { ...setup.registry, toolkit: (id) => (id === desk.id ? desk : setup.registry.toolkit(id)) } })
+  const handedFork = (b: Bench, starter: TendyId): Promise<Answer> => b.roster.startWith({ name: null, role: BUILDER, parent: starter, brief: "build the first shelf", machine: "local", route: null, once: null }, { kind: "tendy", tendy: starter }, null, [{ toolkit: desk.id, part: PartName.spelled("baton"), by: starter }], null, null, { starter, unforkable: "fresh" })
+
   const planning = (b: Bench): Promise<{ readonly starter: TendyId; readonly held: ResumeToken }> => planningThen(b, [])
 
   const planningThen = async (b: Bench, then: readonly Step[]): Promise<{ readonly starter: TendyId; readonly held: ResumeToken }> => {
@@ -5571,6 +5575,26 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     const lines = b.roster.lines().length
     const refused = await forkUnder(b, starter, starter)
     expect([refusalOf(refused), b.roster.lines().length, b.program.launches().length]).toEqual([["invalid", `stand-in cannot carry a conversation over into another Tendy, so the role builder cannot start as a fork of ${nameIn(b, starter)}: start this Tendy with garden.start, and put what it needs from this conversation in its brief`], lines, 1])
+    await b.stop()
+  })
+
+  test("a start from its starter's conversation that hands a part is taken as a fork when the starter's turn ends, holding the part", async () => {
+    const b = await bench(fakeWorld(FAKE_START), withDesk(FORKS))
+    const { starter, held } = await planning(b)
+    const forked = startedTendy(await handedFork(b, starter))
+    await turnEnds(b, starter)
+    await until(() => texts(b).length === 2)
+    expect([b.program.launches().at(-1)!.resume, texts(b).at(-1), b.roster.handedTo(forked).map((one) => one.part)]).toEqual([{ kind: "fork", token: held }, forkedWords(b, forked, starter), ["baton"]] as never)
+    await b.stop()
+  })
+
+  test("on a program that cannot carry a conversation over, a start from the conversation that may start fresh does, when the starter's turn ends, told in one line why, holding its part", async () => {
+    const b = await bench(fakeWorld(FAKE_START), withDesk(OPEN))
+    const { starter } = await planning(b)
+    const forked = startedTendy(await handedFork(b, starter))
+    await turnEnds(b, starter)
+    await until(() => texts(b).length === 2)
+    expect([b.program.launches().at(-1)!.resume, texts(b).at(-1), b.roster.handedTo(forked).map((one) => one.part)]).toEqual([null, freshWords(b, forked, "builder", starter, "stand-in cannot carry a conversation over into another Tendy"), ["baton"]] as never)
     await b.stop()
   })
 

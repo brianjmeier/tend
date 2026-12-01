@@ -2,7 +2,7 @@ import { actsFor, decodeWith, defineToolkit, own, dict, doneAll, done, fill, fla
 
 import { FLOW_NAME, FLOW_PROPOSED, FLOW_SAYS, NOTHING_STARTED, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
-export { FLOW_NAME, NOTHING_STARTED, PLAN_TO_BUILDERS } from "./words"
+export { BUILDER_BEGINS, FLOW_NAME, NOTHING_STARTED, PLAN_TO_BUILDERS } from "./words"
 
 export { APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, REVIEW_BRIEF, reviewerGoneTrouble, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
