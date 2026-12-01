@@ -100,7 +100,7 @@ export const databasesOn = (row: number): Region => ({ id: "databases", title: "
 
 export const SAFETY_ON: Region = { id: "safety", title: "Safety", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own("safety-rules.refused") }
 
-const PAGE_LAST = "A page is the last resort: what a list, a grid, chips, notes or progress shows is drawn with board.draw, in Tend's own parts; a page is for what they cannot show, as a diagram."
+const PAGE_LAST = 'A page is the last resort: short lines are drawn with board.draw, as {"kind":"stack","items":[{"kind":"heading","text":"Birch","level":2},{"kind":"list","items":[{"kind":"prose","markdown":"Order seed: waits on the budget"}]}]}, in Tend\'s own parts; a page is for what they cannot show, as a diagram or a table.'
 
 const SHOWN_TALL = "shown to its end up to a ceiling the app keeps; an html page taller than that, or one that grows with its own frame as one whose height is 100vh does, stops there until the person presses to see the rest"
 
