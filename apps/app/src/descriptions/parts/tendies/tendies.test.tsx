@@ -145,3 +145,18 @@ test("a garden's card says how many questions wait in it, first on its state lin
     "Needs you3",
   ])
 })
+
+test("Working here holds its heading and the Needs you band in its card, and the other bands follow it in their own part, so a note can stand between them", () => {
+  const bandsIn = (element: Element | null) => (element === null ? null : [...element.querySelectorAll("[data-column]")].map((band) => band.getAttribute("data-column")))
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const card = view.container.querySelector("[data-tendies]")!
+  const more = view.container.querySelector("[data-tendies-more]")
+  const split = [bandsIn(card), card.querySelector("h3")?.textContent, bandsIn(more), card.nextElementSibling === more, more?.getAttribute("data-card")]
+  cleanup()
+  const idle: Data = { ...fixture(), asks: [], waiting: [], deletions: [], tendies: fixture().tendies.map((one) => ({ ...one, proposedName: null, state: { kind: "idle" } })) }
+  const whole = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', idle, MOSS).view
+  expect([split, [bandsIn(whole.container.querySelector("[data-tendies]")), whole.container.querySelector("[data-tendies-more]")]]).toEqual([
+    [["needs"], "Working here", ["idle"], true, "Working here"],
+    [["idle"], null],
+  ])
+})

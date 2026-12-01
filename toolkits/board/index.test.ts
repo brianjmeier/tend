@@ -693,6 +693,28 @@ describe("board.note", () => {
     expect([first.kind, again.kind, now.includes('plan = Card([Title("Order of the projects"), Markdown("1. Bramblegate")])'), now.includes("[asks, waiting, plan, page, regions]"), now.split("plan,").length, g.board(tendy).proposals]).toEqual(["done", "done", true, true, 2, []] as never)
   })
 
+  test("on a lead's board a note stands right after Working here, and a second note stands before the first, never under its table", async () => {
+    const g = gardenDescribedBy({ toolkits: [board, databases, refusedListed], roles: [roleOn("lead", ["board.note"], "board.lead")] }, KIT_DESCRIBER)
+    const lead = g.wear("lead")
+    const shown = g.described(tendyOf(lead.caller.who))
+    const text = (): string => {
+      const now = g.described(tendyOf(lead.caller.who))
+      return now.kind === "described" ? now.text : ""
+    }
+    await lead.call("board.note", PLAN)
+    const one = text().includes("[asks, waiting, regions, work, plan]")
+    await lead.call("board.note", { ...PLAN, name: "project-order" })
+    await lead.call("board.note", { ...PLAN, markdown: "1. Bramblegate" })
+    expect([shown.kind, one, text().includes("[asks, waiting, regions, work, projectOrder, plan]")]).toEqual(["described", true, true] as never)
+  })
+
+  test("on a board with a page a second note stands before the first", async () => {
+    const { noter, text } = noting()
+    await noter.call("board.note", PLAN)
+    await noter.call("board.note", { ...PLAN, name: "project-order" })
+    expect(text().includes("[asks, waiting, projectOrder, plan, page, regions]")).toBe(true)
+  })
+
   test("takes a name of words joined by -, and the same name again rewrites the one card", async () => {
     const { noter, text } = noting()
     await noter.call("board.note", { ...PLAN, name: "project-order" })
