@@ -11960,7 +11960,7 @@ describe("an option the person picks on a Tendy's question is a line they said t
     const rows = await personRows(daemon, asker)
     const heard = daemon.program.deliveries().map((one) => one.text)
     await daemon.stop()
-    const picked = { kind: "answered", ask, question: FIVE.question } as Json
+    const picked = { kind: "answered", ask, context: "shipping the shelf", question: FIVE.question, options: FIVE.options.map((one) => ({ label: one.label, consequence: one.consequence })), page: { kind: "none" } } as Json
     expect(rows).toEqual([
       { words: "Start nothing else, no Tendy and no work, until I answer", how: { kind: "typed" } },
       { words: "Yes, start all five", how: picked },
@@ -11971,8 +11971,8 @@ describe("an option the person picks on a Tendy's question is a line they said t
     ])
     expect(heard.filter((text) => text.includes("Yes, start all five")).map((text) => text.includes(`[tend answer] ${ask}`))).toEqual([true])
     const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy: asker, telling: { kind: "told", told } }])
-    expect(words).toContain("An option the person picked in answer to a question this Tendy asked them, which an allow may cite as words: [{ tendy, quote }] for a call that does what the question asked. The question as they saw it, then the option they picked:")
-    expect(words).toContain(`${FIVE.question}\nYes, start all five`)
+    expect(words).toContain(fenced("The question as they saw it:", FIVE.question))
+    expect(words).toContain(fenced("The option they picked, whose words an allow quotes:", "Yes, start all five"))
   })
 
   test("each question picked on is its own line beside its own question", async () => {
@@ -11984,8 +11984,8 @@ describe("an option the person picks on a Tendy's question is a line they said t
     const rows = await personRows(daemon, asker)
     await daemon.stop()
     expect(rows).toEqual([
-      { words: "Yes, start all five", how: { kind: "answered", ask, question: FIVE.question } },
-      { words: "Tomorrow", how: { kind: "answered", ask, question: WHEN.question } },
+      { words: "Yes, start all five", how: { kind: "answered", ask, context: "shipping the shelf", question: FIVE.question, options: FIVE.options.map((one) => ({ label: one.label, consequence: one.consequence })), page: { kind: "none" } } },
+      { words: "Tomorrow", how: { kind: "answered", ask, context: "shipping the shelf", question: WHEN.question, options: WHEN.options.map((one) => ({ label: one.label, consequence: one.consequence })), page: { kind: "none" } } },
     ])
   })
 
@@ -12055,12 +12055,12 @@ describe("an option the person picked before this build, kept only in the asks, 
     const told = await toldOn(second, tendyToken(second, 0), asker)
     const rows = await pickRows(second, asker)
     await second.stop()
-    const picked = { kind: "answered", ask: OLD_ASK, question: FIVE.question } as Json
+    const picked = { kind: "answered", ask: OLD_ASK, context: "starting the project gardens", question: FIVE.question, options: FIVE_KEPT.options.map((one) => ({ label: one.label, consequence: one.consequence })), page: { kind: "none" } } as Json
     expect(told.said.map((line) => [line.line, line.how as Json])).toEqual([["Yes, start all five", picked]])
     expect(rows).toEqual([{ words: "Yes, start all five", at: ANSWERED_AT, how: picked }])
     const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy: asker, telling: { kind: "told", told } }])
-    expect(words).toContain(`which an allow may cite as words: [{ tendy, quote }] for a call that does what the question asked. The question as they saw it, then the option they picked:`)
-    expect(words).toContain(`${FIVE.question}\nYes, start all five`)
+    expect(words).toContain(fenced("The question as they saw it:", FIVE.question))
+    expect(words).toContain(fenced("The option they picked, whose words an allow quotes:", "Yes, start all five"))
   })
 
   test("a second start adds no second line for the same pick", async () => {

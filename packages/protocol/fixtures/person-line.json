@@ -43,7 +43,71 @@
     "how": {
       "kind": "answered",
       "ask": "ask-shelf-1",
-      "question": "Ship the shelf tonight?"
+      "context": "shipping the shelf",
+      "question": "Ship the shelf tonight?",
+      "options": [
+        {
+          "label": "Yes, ship it tonight",
+          "consequence": "it ships tonight"
+        },
+        {
+          "label": "No",
+          "consequence": "it waits for morning"
+        }
+      ],
+      "page": {
+        "kind": "none"
+      }
+    }
+  },
+  {
+    "line": "No",
+    "answered": null,
+    "at": "2026-11-14T09:03:00.000Z",
+    "how": {
+      "kind": "answered",
+      "ask": "ask-shelf-2",
+      "context": "shipping the shelf",
+      "question": "Ship what the page lists?",
+      "options": [
+        {
+          "label": "Yes",
+          "consequence": "all of it ships"
+        },
+        {
+          "label": "No",
+          "consequence": "nothing ships"
+        }
+      ],
+      "page": {
+        "kind": "shown",
+        "words": "jam, honey"
+      }
+    }
+  },
+  {
+    "line": "Yes",
+    "answered": null,
+    "at": "2026-11-14T09:04:00.000Z",
+    "how": {
+      "kind": "answered",
+      "ask": "ask-shelf-3",
+      "context": "shipping the shelf",
+      "question": "Ship what the page lists?",
+      "options": [
+        {
+          "label": "Yes",
+          "consequence": "all of it ships"
+        },
+        {
+          "label": "No",
+          "consequence": "nothing ships"
+        }
+      ],
+      "page": {
+        "kind": "unkept",
+        "region": "canvas"
+      }
     }
   }
 ]
