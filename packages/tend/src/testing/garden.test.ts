@@ -204,6 +204,7 @@ describe("a toolkit's own tool on a machine it names", () => {
       send: { says: "Runs relay.here on the machine named.", input: { machine: "string", item: "string" }, onlyReads: false, call: async (tend, input) => tend.onMachine(input.machine, "relay.here", { item: input.item }) },
       stray: { says: "Names another toolkit's tool.", input: {}, onlyReads: false, call: async (tend) => tend.onMachine("mac", "hours.week", {}) },
       kept: { says: "What relay.here kept.", input: {}, onlyReads: true, call: async (tend) => done("kept", await tend.store.get("kept")) },
+      folder: { says: "Answers the folder relay keeps on the machine it runs on.", input: {}, onlyReads: true, call: async (tend) => done("folder", (tend as { readonly folder?: Json }).folder ?? null) },
     },
     listens: [],
     publishes: {},
@@ -213,7 +214,7 @@ describe("a toolkit's own tool on a machine it names", () => {
     components: {},
     ended: async () => {},
   })
-  const RELAY = ["relay.send", "relay.stray", "relay.kept"]
+  const RELAY = ["relay.send", "relay.stray", "relay.kept", "relay.folder"]
   const relayed = () => garden({ toolkits: [hours, relay, reads], roles: [role("planner", RELAY)] })
 
   test("runs the toolkit's own tool in its own hand over the root's garden, unjudged and unpicked, keeps to the toolkit's memory on the machine named, and records the machine named", async () => {
@@ -232,6 +233,19 @@ describe("a toolkit's own tool on a machine it names", () => {
     const answer = await g.wear("planner").call("relay.stray", {})
     expect([kindOf(answer), why(answer)]).toEqual(["denied", "relay runs only its own tools on a machine, and hours.week is hours's"])
     expect(g.record().ranOn).toEqual([])
+  })
+
+  test("a toolkit's code keeps a folder of its own on the machine it runs on, and a Tendy's own code and the person's press keep none", async () => {
+    const g = relayed()
+    const planner = g.wear("planner")
+    const here = await planner.call("relay.folder", {})
+    const tendy = planner.caller.who.kind === "tendy" ? planner.caller.who.tendy : g.home
+    g.roster.put({ ...getTendy(g.roster.roster(), tendy)!, machine: "devbox" as never })
+    const far = await g.tendOf(tendy).call("relay.folder", {})
+    const kept = (tend: Tend): Json => (tend as { readonly folder?: Json }).folder ?? null
+    const none = { kind: "refused", why: "only a toolkit's own code keeps a folder on a machine: a Tendy, a role and the person keep none of their own" }
+    expect([here, far]).toEqual([done("folder", { kind: "folder", path: "/machines/mac/toolkits/relay" }), done("folder", { kind: "folder", path: "/machines/devbox/toolkits/relay" })])
+    expect([kept(g.tendOf(tendy)), kept(g.press(g.home))]).toEqual([none, none])
   })
 
   test("a Tendy's own code and the person's press run no tool on a machine: only a toolkit's code does", async () => {

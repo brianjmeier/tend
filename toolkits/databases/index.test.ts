@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, defineToolkit, type Answer, type Json, type Role, type Tend, type TendyId } from "tend"
+import { defineRole, defineToolkit, done, type Answer, type Json, type Role, type Tend, type TendyId } from "tend"
 import { garden } from "tend/testing"
 
 import builder from "../../roles/builder/index"
@@ -45,7 +45,7 @@ const STATUS = JSON.stringify({ REST_URL: "http://127.0.0.1:55021/rest/v1", DB_U
 
 const DB_URL = "postgresql://postgres:postgres@127.0.0.1:55022/postgres"
 
-const FOLDER = "/leases"
+const FOLDER = "/machines/mac/toolkits/databases"
 
 type Planted = ReturnType<typeof garden>
 
@@ -101,7 +101,6 @@ const PR_BOARD = defineToolkit({ id: "pr", name: "Pull requests", settings: [], 
 
 const planted = (roles: readonly Role[]) => {
   const g = garden({ toolkits: [databases, board, PR_BOARD], roles })
-  g.choose("databases.folder", FOLDER)
   scriptUp(g)
   return g
 }
@@ -248,14 +247,6 @@ describe("databases.lease", () => {
       await g.world.files.symlink("/elsewhere/supabase/config.toml", `${worktreeOf(tendy)}/supabase/config.toml`)
     })
     expect([folder, config].map((words) => words.includes("is a link or passes through one"))).toEqual([true, true])
-  })
-
-  test("with no folder chosen it is refused, naming the setting", async () => {
-    const { g, tend } = await withBuilder(PROJECT)
-    g.choose("databases.folder", "")
-    const answer = await tend.call("databases.lease", { needs: "db" })
-    expect(kindOf(answer)).toBe("invalid")
-    expect(why(answer)).toContain("databases.folder")
   })
 
   test("with automations off in its garden it is refused, saying nothing would build it and where to turn them on, and nothing is kept or run", async () => {
@@ -853,23 +844,147 @@ describe("databases.releaseFor", () => {
   })
 })
 
+describe("where a database is kept", () => {
+  const startedIn = (g: Planted): readonly string[] =>
+    g.world.processes
+      .ran()
+      .filter((one) => one.args[0] === "start")
+      .map((one) => one.args[one.args.indexOf("--workdir") + 1]!)
+
+  test("with nothing set, a Tendy's database is built in a folder of its own inside the toolkit's folder on its machine", async () => {
+    const { g, tend, tendy } = await readyOne("db")
+    expect(stateOf(await tend.call("databases.held", {}))).toBe("ready")
+    expect(startedIn(g)).toEqual([`/machines/mac/toolkits/databases/${tendy}`])
+  })
+
+  test("two Tendies get two folders", async () => {
+    const g = planted([role("builder")])
+    const first = g.wear("builder")
+    const second = g.wear("builder")
+    const tendies = [await placed(g, first, PROJECT), await placed(g, second, PROJECT)]
+    tendies.forEach((tendy) => notUpOnce(g, tendy))
+    await first.call("databases.lease", { needs: "db" })
+    await second.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect([...startedIn(g)].sort()).toEqual(tendies.map((tendy) => `/machines/mac/toolkits/databases/${tendy}`).sort())
+  })
+
+  test("on a far machine the folder is that machine's own, with nothing heard from Home", async () => {
+    const g = planted([role("builder")])
+    const worn = g.wear("builder")
+    const tendy = await placed(g, worn, PROJECT)
+    g.roster.put({ ...g.roster.roster().entries.find((one) => one.id === tendy)!, machine: "devbox" as never })
+    const far = g.tendOf(tendy)
+    g.world.processes.scriptOnce("supabase", ["status", "-o", "json", "--workdir", `/machines/devbox/toolkits/databases/${tendy}`], ends(1, "", "supabase start is not running.\n"))
+    await far.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect([stateOf(await far.call("databases.held", {})), startedIn(g)]).toEqual(["ready", [`/machines/devbox/toolkits/databases/${tendy}`]])
+  })
+
+  test("a database built under a folder chosen before is still reached there", async () => {
+    const chosen = (tendy: string): string => `/chosen/${tendy}`
+    const before = defineToolkit({
+      id: "databases",
+      name: "Databases",
+      settings: [],
+      secrets: [],
+      tools: {
+        lease: {
+          says: "Keeps a lease as an older Tend kept it.",
+          input: { needs: "string" },
+          onlyReads: false,
+          call: async (tend, input) => {
+            const tendy = idOf(tend)
+            const kept: Json = { [tendy]: { tendy, needs: input.needs, wanted: "older", built: { digest: "older", needs: input.needs, seeded: null }, block: 7, workdir: chosen(tendy), envFile: null, usedAt: 0, kept: false, state: { kind: "stopped", unusedFor: 7_200_000 } } }
+            await tend.store.update("leases", () => kept)
+            return done("kept", true)
+          },
+        },
+      },
+      listens: [],
+      publishes: {},
+      base: false,
+      supervises: null,
+      parts: {},
+      components: {},
+      ended: async () => {},
+    })
+    const g = garden({ toolkits: [before, board, PR_BOARD], roles: [defineRole({ id: "builder", tools: ["databases.lease"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })
+    scriptUp(g)
+    const tend = g.wear("builder")
+    const tendy = await placed(g, tend, PROJECT)
+    await tend.call("databases.lease", { needs: "db" })
+    g.swap({ kind: "toolkit", toolkit: databases })
+    g.swap({ kind: "role", role: role("builder") })
+    g.world.processes.scriptOnce("supabase", ["status", "-o", "json", "--workdir", chosen(tendy)], ends(1, "", "supabase start is not running.\n"))
+    await g.tendOf(tendy).call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    expect([stateOf(await g.tendOf(tendy).call("databases.held", {})), startedIn(g)]).toEqual(["ready", [chosen(tendy)]])
+  })
+})
+
+describe("what a machine lacks", () => {
+  const failedWith = async (g: Planted, tend: Tend, tendy: TendyId): Promise<readonly [string, readonly string[]]> => {
+    await tend.call("databases.lease", { needs: "db" })
+    await look(g, BUILD_LOOK_MS)
+    const held = leaseOf(await tend.call("databases.held", {})) as { readonly kind: string; readonly why: string }
+    await look(g, BUILD_LOOK_MS)
+    return [held.kind === "failed" ? held.why : held.kind, mailsTo(g, tendy)]
+  }
+
+  const askThePerson = "Ask the person with messages.ask to mend this on mac, then ask again with databases.lease. Never start, stop or reconfigure a database stack yourself, and never use the repository's shared one."
+
+  test("no Supabase program on the machine is said by name and machine, nothing is taken down, and the Tendy is told to ask the person", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    g.choose("databases.cli", "supabase-elsewhere")
+    const [held, told] = await failedWith(g, tend, tendy)
+    const words = "the Supabase program supabase-elsewhere is not installed on mac, so no database can be built there"
+    expect([held, told]).toEqual([words, [`Your database could not be built: ${words}\n\n${askThePerson}`]])
+    expect(g.world.processes.ran().filter((one) => one.args.includes("rm") || one.args.includes("--no-backup"))).toEqual([])
+  })
+
+  test("no container runtime answering is said by machine, and the Tendy is told to ask the person", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    notUpOnce(g, tendy)
+    g.world.processes.scriptArgs("supabase", ["start"], ends(1, "", "failed to inspect service: Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?\n"))
+    const [held, told] = await failedWith(g, tend, tendy)
+    const words = "no container runtime answers on mac: Docker, or the runtime Supabase builds with, is not installed or not running there, so no database can be built"
+    expect([held, told]).toEqual([words, [`Your database could not be built: ${words}\n\n${askThePerson}`]])
+  })
+
+  test("no room left on the machine's disk is said by machine, and the Tendy is told to ask the person", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    notUpOnce(g, tendy)
+    g.world.processes.scriptArgs("supabase", ["start"], ends(1, "", "failed to create docker volume: write /var/lib/docker/volumes: no space left on device\n"))
+    const [held, told] = await failedWith(g, tend, tendy)
+    const words = "mac has no room left on its disk, so no database can be built there"
+    expect([held, told]).toEqual([words, [`Your database could not be built: ${words}\n\n${askThePerson}`]])
+  })
+
+  test("the Databases row shows what the machine lacks, in the same words", async () => {
+    const { g, tend, tendy } = await withBuilder(PROJECT)
+    g.choose("databases.cli", "supabase-elsewhere")
+    await failedWith(g, tend, tendy)
+    const row = rowsOn(g, g.home)!.find((one) => rowId(one) === tendy) as { readonly word: string; readonly tone: string }
+    expect([row.word, row.tone]).toEqual(["the Supabase program supabase-elsewhere is not installed on mac, so no database can be built there", "warn"])
+  })
+})
+
 describe("the settings", () => {
   const refusesOf = (id: string) => databases.settings.find((one) => one.id === id)!.refuses
 
-  test("say what each accepts: the program by its own words, the folder, the count and the length of time by their kind", () => {
+  test("say what each accepts: the program by its own words, the count and the length of time by their kind", () => {
     expect([refusesOf("databases.cli")("supabase"), refusesOf("databases.cli")("/opt/bin/supabase")]).toEqual([null, null])
     expect(refusesOf("databases.cli")("  ")).toContain("cannot be empty")
-    expect(["databases.folder", "databases.maxRunning", "databases.idleLimit"].map((id) => databases.settings.find((one) => one.id === id)!.control)).toEqual([
-      { kind: "folder" },
+    expect(["databases.maxRunning", "databases.idleLimit"].map((id) => databases.settings.find((one) => one.id === id)!.control)).toEqual([
       { kind: "count", least: 1, most: 100 },
       { kind: "duration", least: 60_000 },
     ])
   })
 
-  test("default to the supabase program, no folder, eight running and two hours", () => {
+  test("default to the supabase program, eight running and two hours", () => {
     expect(databases.settings.map((one) => [one.id, one.default])).toEqual([
       ["databases.cli", "supabase"],
-      ["databases.folder", ""],
       ["databases.maxRunning", 8],
       ["databases.idleLimit", 7_200_000],
       ["databases.checkout", { envFile: "", env: {}, seed: [], seedNeeds: "db", seedRequires: "" }],

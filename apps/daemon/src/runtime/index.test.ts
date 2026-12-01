@@ -36,16 +36,18 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
   const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ACCEPTANCE], [])
   if (loaded.kind === "refused") throw new Error(loaded.why)
   const CRASH = CallName.spelled("shelf.crash")
+  const WHERE = CallName.spelled("shelf.where")
+  const where = { says: "Answers the folder its toolkit keeps on this machine.", input: {}, onlyReads: true, call: async (tend: Tend) => done("folder", (tend as { readonly folder?: Json }).folder ?? null) }
   const registry = {
     ...loaded.registry,
     role: (id: RoleId) => {
       const found = loaded.registry.role(id)
-      return found === null ? null : { ...found, tools: [...found.tools, CRASH] }
+      return found === null ? null : { ...found, tools: [...found.tools, CRASH, WHERE] }
     },
-    tool: (call: CallName) =>
-      call === CRASH
-        ? { says: "Crashes.", input: {}, onlyReads: true, call: async () => { throw new Error("boom") } }
-        : loaded.registry.tool(call),
+    tool: (call: CallName) => {
+      if (call === CRASH) return { says: "Crashes.", input: {}, onlyReads: true, call: async () => { throw new Error("boom") } }
+      return call === WHERE ? where : loaded.registry.tool(call)
+    },
   }
   const starts: string[] = []
   const held: string[] = []
@@ -140,6 +142,11 @@ describe("the runtime's one call", () => {
     const put = await calls.call(BUILDER, "shelf.put", { item: "jam" })
     const peek = await calls.call(BUILDER, "shelf.peek", {})
     expect([valueOf(put), valueOf(peek)]).toEqual([{ items: ["jam"] }, { items: ["jam"] }])
+  })
+
+  test("a tool's code keeps a folder of its own inside the one the daemon is composed with, named by its toolkit", async () => {
+    const { calls } = await composed("yolo", [], [], asOpened)
+    expect(valueOf(await calls.call(BUILDER, "shelf.where", {}))).toEqual({ folder: { kind: "folder", path: "/under/toolkits/shelf" } })
   })
 
   test("a tool that runs is held under its call's name, and a call refused before it runs holds nothing", async () => {
