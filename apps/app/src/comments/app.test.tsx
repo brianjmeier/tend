@@ -245,7 +245,7 @@ describe("unsent comments are kept on this device through a reload", () => {
     keyed(words, "Comment")
   }
 
-  test("three pins, the second dropped, and a reload: the third still reads 3", async () => {
+  test("three pins, the second dropped, and a reload: the third reads 2, as its panel row does, before the reload and after", async () => {
     const stashes = kept()
     mountedWith([], fixture(), stashes, drawn())
     await openReed()
@@ -259,8 +259,8 @@ describe("unsent comments are kept on this device through a reload", () => {
     mountedWith([], fixture(), stashes, drawn())
     await openReed()
     expect([dropped, pins()]).toEqual([
-      [["1", "25% 50%"], ["3", "75% 50%"]],
-      [["1", "25% 50%"], ["3", "75% 50%"]],
+      [["1", "25% 50%"], ["2", "75% 50%"]],
+      [["1", "25% 50%"], ["2", "75% 50%"]],
     ])
   })
 

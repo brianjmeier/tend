@@ -13,7 +13,7 @@ import { useCanvasSeat, useSelection } from "../descriptions/selection"
 import { blocksOf, headOf, placeOn, quoteOf, type PageBlock } from "./blocks"
 import type { Draft } from "./book"
 import { Composer, DraftShown, holdsSendLine, SendLine } from "./composer"
-import { ResolvedShownContext } from "./numbered"
+import { NumbersContext, ResolvedShownContext } from "./numbered"
 import { focusKept, useCommenting } from "./context"
 import { useNamedCard } from "./naming"
 import { MarksContext, pinName, spotKeyOf, type Marks, type SpotOn } from "./spots"
@@ -239,16 +239,14 @@ export function CommentablePage({
     onOf,
     blocks,
   )
-  const spotted = mine
-    .flatMap((thread) => {
-      const on = threadOn(thread)
-      return on.kind === "spot" ? [{ spot: spotKeyOf(on), at: Date.parse(thread.at), id: thread.id }] : []
+  const board = useContext(NumbersContext)
+  const numbers = [...mine.map((thread) => [threadOn(thread), thread.id] as const), ...drafts.map((one) => [onOf(one.item), one.item.id] as const)]
+    .flatMap(([on, id]) => {
+      const number = board.get(id)
+      return on.kind === "spot" && number !== undefined ? [[spotKeyOf(on), number] as const] : []
     })
-    .sort((one, other) => one.at - other.at || one.id.localeCompare(other.id))
-  const numbers = [...spotted.map((one, at) => [one.spot, at + 1] as const), ...drafts.flatMap((one) => (one.item.number === null ? [] : [[one.spot, one.item.number] as const]))].reduce<ReadonlyMap<string, number>>((held, [spot, number]) => (held.has(spot) ? held : new Map(held).set(spot, number)), new Map())
-  const given = useRef(0)
-  given.current = Math.max(given.current, ...numbers.values())
-  const next = Math.max(spotted.length, given.current) + 1
+    .reduce<ReadonlyMap<string, number>>((held, [spot, number]) => new Map(held).set(spot, Math.min(held.get(spot) ?? number, number)), new Map())
+  const next = board.size + 1
   const numberOf = (spot: string): number => numbers.get(spot) ?? next
   const named = (spot: string): string | null => (numbers.has(spot) || (composing !== null && composing.on.kind === "spot" && composing.spot === spot) ? pinName(numberOf(spot)) : null)
   const [seek, setSeek] = useState<ThreadId | null>(null)

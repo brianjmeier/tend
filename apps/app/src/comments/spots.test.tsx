@@ -211,7 +211,7 @@ const placeAt = (shown: Mounted, offsetX: number, offsetY: number, words: string
 
 const numbered = (shown: Mounted) => [...shown.view.container.querySelectorAll<HTMLElement>("[data-spot-pin]")].map((pin) => [pin.textContent, pin.getAttribute("data-spot-pin")]).sort()
 
-test("a pin keeps the number of the order it was placed in: one sent before two more were placed leaves them 2 and 3, and comes back as 1", async () => {
+test("a pin takes its comment's number on the board, as its panel row does: two drafts placed after one was sent are 1 and 2, and become 2 and 3 when the sent one comes back as 1", async () => {
   const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   fireEvent.click(shown.card)
   placeAt(shown, 150, 450, "First.")
@@ -222,12 +222,12 @@ test("a pin keeps the number of the order it was placed in: one sent before two 
   const placed = numbered(shown)
   shown.rerender(withThreads([{ ...threadAt("th-first", 25, 50, "2026-11-11T11:28:00.000Z"), body: "First." }]))
   expect([placed, numbered(shown)]).toEqual([
-    [["2", "50% 10%"], ["3", "75% 57.8%"]],
+    [["1", "50% 10%"], ["2", "75% 57.8%"]],
     [["1", "25% 50%"], ["2", "50% 10%"], ["3", "75% 57.8%"]],
   ])
 })
 
-test("a dropped pin's number is not given again; the pin's tooltip names it, and the draft beside the pin does not say its number again", async () => {
+test("a dropped pin's number goes to the pin after it, as in the panel's rows; the pin's tooltip names it, and the draft beside the pin does not say its number again", async () => {
   const shown = await mounted(withThreads([]), {}, MOUSE_PIN)
   fireEvent.click(shown.card)
   placeAt(shown, 150, 450, "First.")
@@ -242,7 +242,7 @@ test("a dropped pin's number is not given again; the pin's tooltip names it, and
   expect([said, named, numbered(shown), boxOf(shown) === null]).toEqual([
     ["Comment 2, at a spot on the page", true],
     0,
-    [["1", "25% 50%"], ["3", "75% 57.8%"], ["4", "90% 40%"]],
+    [["1", "25% 50%"], ["2", "75% 57.8%"], ["3", "90% 40%"]],
     true,
   ])
 })
