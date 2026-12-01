@@ -1,4 +1,4 @@
-import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, shownModel, TYPED, type Fact, type HowSaid, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, COMPACTING, factsOf, isImage, shownModel, TYPED, type Fact, type HowSaid, type PickedHow, type KeptModels, type ModelId, type ProgramName, type Pressed, type MailAbout, type Goes, type Hand, type Json, type KeptFile, type LiveChange, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Refusal, type RefusalKind, type Returned, type Row, type RunsOn, type SayId, type SayWaits, type TendyId, type WholePart, type WorkState } from "../../../../packages/protocol/src/index"
 import {
   type AskAnswer,
   type AskedId,
@@ -123,6 +123,7 @@ export type Conversations = {
   live(tendy: TendyId): LiveNext
   said(tendy: TendyId): string
   note(tendy: TendyId, words: string): Promise<void>
+  picked(tendy: TendyId, option: string, how: PickedHow): Promise<void>
   startedOver(tendy: TendyId): Promise<void>
   goBack(tendy: TendyId, row: number, ended: () => Promise<Refusal | null>): Promise<GoneBack>
   broughtBack(tendy: TendyId, kept: () => Promise<Refusal | null>): Promise<BroughtBack>
@@ -1265,6 +1266,7 @@ export const conversations = (
     },
     said: (tendy) => spoken.get(tendy) ?? "",
     note: (tendy, words) => written(tendy, async (kept) => kept.append([{ kind: "note", words, detail: null }])),
+    picked: (tendy, option, how) => written(tendy, async (kept) => kept.append([{ kind: "person", words: option, id: null, files: [], how }])),
     startedOver: (tendy) => {
       const owner = ownerOf(tendy)
       owner.facts = []

@@ -11969,7 +11969,7 @@ describe("an option the person picks on a Tendy's question is a line they said t
       ["Start nothing else, no Tendy and no work, until I answer", { kind: "typed" }],
       ["Yes, start all five", picked],
     ])
-    expect(heard.filter((text) => text.includes("Yes, start all five")).map((text) => text.startsWith("[tend answer]"))).toEqual([true])
+    expect(heard.filter((text) => text.includes("Yes, start all five")).map((text) => text.includes(`[tend answer] ${ask}`))).toEqual([true])
     const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy: asker, telling: { kind: "told", told } }])
     expect(words).toContain("An option the person picked in answer to a question this Tendy asked them, which an allow may cite as words: [{ tendy, quote }]. The question as they saw it, then the option they picked:")
     expect(words).toContain(`${FIVE.question}\nYes, start all five`)

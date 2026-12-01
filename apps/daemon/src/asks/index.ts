@@ -34,6 +34,7 @@ import {
   type Hand,
   type Json,
   type KeptReply,
+  type PickedHow,
   type Question,
   type Raising,
   type Refusal,
@@ -73,6 +74,7 @@ export type AsksOptions = {
   readonly lookup: Pick<TendyLookup, "get" | "watch">
   readonly mail: (from: Hand, to: TendyId, body: string, key: string) => Promise<Answer>
   readonly say: (tendy: TendyId, words: string, id: string) => Promise<Answer>
+  readonly picked: (tendy: TendyId, option: string, how: PickedHow) => Promise<void>
   readonly holdsPage: (tendy: TendyId, region: RegionId) => boolean
   readonly program: (tendy: TendyId, asked: Asked["id"], answer: AskAnswer) => Promise<AskTaken>
   readonly programAsks: AsyncIterable<TendyTurnEvent>
@@ -267,6 +269,15 @@ const valuesRefusal = (ask: Ask, values: readonly string[]): string | null => {
   return `${JSON.stringify(values[ask.questions.indexOf(wrong)])} is not an answer to ${JSON.stringify(wrong.question)}: answer ${offered}`
 }
 
+type Picking = { readonly option: string; readonly how: PickedHow }
+
+const picksOf = (ask: Ask, replies: readonly AskReply[]): readonly Picking[] =>
+  ask.questions.flatMap((one, at): Picking[] => {
+    const reply = replies[at]
+    if (reply === undefined || reply.kind !== "picked" || reply.labels.length === 0) return []
+    return [{ option: reply.labels.join(", "), how: { kind: "answered", ask: ask.id, question: one.question } }]
+  })
+
 const tendyRefusal = (ask: Ask, replies: readonly AskReply[]): string | null => {
   const values = replies.map(pickedOne)
   const loose = replies.length === ask.questions.length && values.some((value) => value === null)
@@ -275,7 +286,7 @@ const tendyRefusal = (ask: Ask, replies: readonly AskReply[]): string | null => 
 }
 
 export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
-  const { world, writer, lookup, mail, say, holdsPage, program, programAsks, touched, answering, report, life } = options
+  const { world, writer, lookup, mail, say, picked, holdsPage, program, programAsks, touched, answering, report, life } = options
   const parts = new Map<AskId, Part>()
   try {
     partsOf(writer.doc()).forEach((part) => parts.set(part.ask.id, part))
@@ -315,6 +326,10 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (state.kind !== "answered" && state.kind !== "closed") return
       await keep([{ ...part, state: { ...state, letter: { ...state.letter, handed: true } } }])
     })
+
+  const heardPicks = async (ask: Ask, replies: readonly AskReply[]): Promise<void> => {
+    for (const pick of picksOf(ask, replies)) await picked(ask.from, pick.option, pick.how).catch((error: unknown) => report(`the pick on ${ask.id} was not kept as a line said to ${ask.from}`, error))
+  }
 
   const typedOf = (part: Part): readonly string[] => (part.state.kind === "answered" ? part.state.typed : [])
 
@@ -522,7 +537,9 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (held !== null) return { kind: "refused", refusal: held }
       const now = nowAt(world.clock)
       const letter: Letter = { from: TEND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, values), handed: false }
-      send(await settle(seen, { kind: "answered", at: now, values, typed, replies: keptOf(seen.ask, given.replies), order: nextOrder(), letter }))
+      const settled = await settle(seen, { kind: "answered", at: now, values, typed, replies: keptOf(seen.ask, given.replies), order: nextOrder(), letter })
+      await heardPicks(seen.ask, given.replies)
+      send(settled)
       return { kind: "answered", answered: { ask: seen.ask.id, by: "person", at: now, replies: given.replies, undoUntil: now } }
     })
 
@@ -538,6 +555,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     const now = nowAt(world.clock)
     const kept = keptOf(part.ask, replies)
     await settle(part, { kind: "handed", at: now, replies: kept, order: nextOrder() })
+    await heardPicks(part.ask, replies)
     return { kind: "answered", answered: { ask: part.ask.id, by: "person", at: now, replies: kept, undoUntil: now } }
   }
 
