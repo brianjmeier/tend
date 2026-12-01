@@ -306,7 +306,7 @@ describe("a comment on a region or a part of the page", () => {
     expect(b.comments.shown()[0]!.id).toBe(id)
   })
 
-  test("the data carries a region's threads while the region is on the board, and a part's threads while its Tendy is here", async () => {
+  test("the data carries a region's and a part's threads while their Tendy is here, the region on the board or not", async () => {
     const b = await bench()
     b.regions.set(WREN, [titled(DATABASES, "Databases")])
     await b.comments.deliver(PERSON, letterTo(WREN, [onRegion(DATABASES, "Drop it."), onPart("Working here", "Still needed?")]), "draft-1")
@@ -315,7 +315,7 @@ describe("a comment on a region or a part of the page", () => {
     const regionGone = b.comments.shown().map((one) => one.about.kind)
     b.places.set(WREN, { kind: "ended", name: "Wren" })
     const ended = b.comments.shown().map((one) => one.about.kind)
-    expect([before, regionGone, ended]).toEqual([["region", "part"], ["part"], []])
+    expect([before, regionGone, ended]).toEqual([["region", "part"], ["region", "part"], []])
   })
 
   test("a thread on a card answers to its own Tendy only, and the refusal names the card", async () => {
@@ -488,19 +488,19 @@ describe("the threads the data shows", () => {
     expect(b.comments.shown().map((one) => one.id)).toEqual([open, closed])
   })
 
-  test("a thread whose page the Tendy no longer holds is left out, and comes back when the page is drawn again", async () => {
+  test("a thread whose page the Tendy no longer holds stays in the data, before and after the page is drawn again", async () => {
     const b = await bench()
     const id = await sentOne(b, "Which Friday?")
     const plan = b.pages.splice(0, 1)
     const pruned = b.comments.shown()
     b.pages.unshift(...plan)
-    expect([pruned, b.comments.shown().map((one) => one.id), b.comments.threads(WREN).map((one) => one.id)]).toEqual([[], [id], [id]])
+    expect([pruned.map((one) => one.id), b.comments.shown().map((one) => one.id), b.comments.threads(WREN).map((one) => one.id)]).toEqual([[id], [id], [id]])
   })
 
   test("an ended Tendy's threads are not shown", async () => {
     const b = await bench()
     await sentOne(b, "Which Friday?")
-    b.pages.splice(0, 2)
+    b.places.set(WREN, { kind: "ended", name: "Wren" })
     expect(b.comments.shown()).toEqual([])
   })
 

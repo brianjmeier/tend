@@ -24,7 +24,6 @@ import {
   type Json,
   type Letter,
   type MailAbout,
-  type CommentAbout,
   type PageId,
   type TendyId,
   type Thread,
@@ -250,13 +249,7 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
     belongsTo: (id) => allKept().find((one) => one.id === id)?.tendy ?? null,
     shown: () => {
       const doc = writer.doc()
-      const held = pages()
-      const showing = (tendy: TendyId, about: CommentAbout): boolean => {
-        if (about.kind === "page") return held.some((page) => page.tendy === tendy && page.page === about.page)
-        if (about.kind === "region") return regions(tendy).some((one) => one.id === about.region)
-        return place(tendy).kind === "here"
-      }
-      return tendiesKept(doc).flatMap((tendy) => keptOf(doc, tendy).filter((one) => showing(tendy, one.about)))
+      return tendiesKept(doc).flatMap((tendy) => (place(tendy).kind === "here" ? keptOf(doc, tendy) : []))
     },
   }
 }
