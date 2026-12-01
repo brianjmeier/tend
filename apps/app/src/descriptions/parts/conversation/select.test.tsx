@@ -220,9 +220,31 @@ test("the bar stands beside its card inside the open part, and never under the T
   const alone = placed()
   fireEvent.click(view.container.querySelector<HTMLButtonElement>("[data-tendy-press]")!)
   expect([alone, placed()]).toEqual([
-    ["728px", "0px"],
-    ["240px", "0px"],
+    ["735px", "0px"],
+    ["233px", "0px"],
   ])
+})
+
+const RING_OUT_PX = 7
+
+const meets = (one: Box, other: Box): boolean => one.x < other.x + other.width && other.x < one.x + one.width && one.y < other.y + other.height && other.y < one.y + one.height
+
+test("the bar stands clear of the ring the selected card draws 4 px out and 3 px thick, at the same corner", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), { plan: { x: 0, y: 0, width: 600, height: 200 } })
+  fireEvent.click(cardNamed(view, "plan"))
+  const style = barOf(view)!.parentElement!.style
+  const bar = { x: Number.parseFloat(style.left), y: Number.parseFloat(style.top), width: 80, height: 32 }
+  const camera = cameraOf(view)
+  const card = { x: camera.x, y: camera.y, width: 600 * camera.scale, height: 200 * camera.scale }
+  const ring = { x: card.x - RING_OUT_PX, y: card.y - RING_OUT_PX, width: card.width + 2 * RING_OUT_PX, height: card.height + 2 * RING_OUT_PX }
+  expect([meets(bar, ring), bar.x, bar.y]).toEqual([false, ring.x + ring.width + 4, ring.y])
+})
+
+test("a selected card is as wide as the card it draws: it fits what it holds and the board column never caps it, so its ring sits on the edge a person sees", () => {
+  const { view } = drawnIn(MOSS_GARDEN, fixture(), {})
+  fireEvent.click(cardNamed(view, "plan"))
+  const sizing = [...cardNamed(view, "plan").classList].filter((one) => /^(min-w|max-w|w)-/.test(one)).sort()
+  expect(sizing).toEqual(["min-w-0", "w-fit"])
 })
 
 test("a link in a markdown card opens nothing while the card is not selected, and opens the app's way once it is", async () => {

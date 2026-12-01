@@ -63,6 +63,8 @@ const recording = (stored: Stored) => {
   return { port, writes, refusing }
 }
 
+const CHIP: Size = { width: 30, height: 26 }
+
 type Sized = { readonly wide: number; readonly tall: number; readonly extent: Size }
 
 const WIDE: Sized = { wide: 1000, tall: 600, extent: { width: 600, height: 900 } }
@@ -76,6 +78,7 @@ const drawnBoard = (board: string, stored: Stored, data: Data, boxes: Boxes, vis
   scroll.wide = sized.wide
   scroll.tall = sized.tall
   scroll.extent = sized.extent
+  scroll.sizeOf = (element) => (element.hasAttribute("data-compass") ? CHIP : null)
   scroll.boxOf = (element) => {
     if (element.hasAttribute("data-bubble")) return boxes.bubble
     if (element.hasAttribute("data-zoom")) return boxes.zoom ?? NOTHING
@@ -440,6 +443,17 @@ test("the right and left arrows stand at the middle of the open part above the f
   expect([placeOf(view, "right"), placeOf(view, "left")]).toEqual([
     { left: "", top: "268px", right: "12px", bottom: "" },
     { left: "12px", top: "268px", right: "", bottom: "" },
+  ])
+})
+
+test("an arrow that would stand on the selected card's ring moves along its edge to stand clear of it", async () => {
+  const stored = await seeded({ plan: PLAN_AT, canvas: STALE })
+  const { view } = drawnOn(stored, withNotes(1), { ...BELOW, plan: { x: 0, y: 0, width: 600, height: 560 } })
+  const before = placeOf(view, "down")
+  fireEvent.click(view.container.querySelector<HTMLElement>('[data-card="plan"]')!)
+  expect([before, placeOf(view, "down")]).toEqual([
+    { left: "500px", top: "", right: "", bottom: "12px" },
+    { left: "635px", top: "562px", right: "", bottom: "" },
   ])
 })
 
