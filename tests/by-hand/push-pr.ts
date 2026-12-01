@@ -146,6 +146,8 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>): Hos
     listeners: absent("listeners"),
     push: async (tend, push) => (tend.caller.who.kind === "tendy" ? acts.push(tend.caller.who.tendy, push, tend.signal) : noWorktree(tend.caller.kind)),
     squash: async (tend, base, message) => (tend.caller.who.kind === "tendy" ? acts.squash(tend.caller.who.tendy, base, message, tend.signal) : noWorktree(tend.caller.kind)),
+    worktree: absent("worktree"),
+    moveWorktree: absent("moveWorktree"),
     step: absent("step"),
     setting: (_tend, id) => settings.get(id) ?? null,
     items: () => [],

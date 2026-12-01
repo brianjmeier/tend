@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { AskId, BuildId, GARDENER, NOT_DESCRIBED, PageId, pressesOf, RegionId, RoleId, SettingId, TendyId, text, ThreadId, type Answer, type Ask, type GateAnswer, type Raising, type Hand, type Json, type Maker, type RoleInfo, type View } from "../../../../packages/protocol/src/index"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
 import { admission } from "../../../../packages/tend/src/admission"
-import { done, refused } from "../../../../packages/tend/src/answers"
+import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { drawnPresses, heldPress } from "../../../../packages/tend/src/press"
 import { defineRole, shownWorksIn, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Supervisor, type Toolkit } from "../../../../packages/tend/src/toolkit"
@@ -189,6 +189,11 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     tools: {
       push: { says: "Pushes.", input: { to: "string" }, onlyReads: false, call: async (tend, input) => tend.push({ to: ref(input.to), lease: null }) },
       squash: { says: "Squashes.", input: { base: "string" }, onlyReads: false, call: async (tend, input) => tend.squash(kept(parseBranch(input.base)), "one commit") },
+      move: { says: "Moves a worktree.", input: { tendy: "string", branch: "string" }, onlyReads: false, call: async (tend, input) => tend.moveWorktree(TendyId.spelled(input.tendy), input.branch === "" ? { kind: "own" } : { kind: "branch", branch: kept(parseBranch(input.branch)) }) },
+      where: { says: "Says where the worktree stands.", input: {}, onlyReads: true, call: async (tend) => {
+        const here = await tend.worktree()
+        return here.kind === "worktree" ? doneAll({ remote: here.remote, branch: here.branch }) : refused("invalid", here.why)
+      } },
     },
     listens: [],
     publishes: {},
@@ -229,10 +234,10 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
     components: {},
     ended: async () => {},
   })
-  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "probe.stray", "git.push", "git.squash"]
+  const builds = ["shelf.put", "shelf.peek", "probe.hold", "probe.checked", "probe.hang", "probe.fall", "probe.start", "probe.end", "probe.setting", "probe.mail", "probe.ask", "probe.withdraw", "probe.close", "probe.page", "probe.draw", "probe.propose", "probe.reply", "probe.resolve", "probe.threads", "probe.far", "probe.stray", "git.push", "git.squash", "git.move", "git.where"]
   return {
     toolkits: [shelf, probe, git, { ...safetyRulesToolkit, supervises: null }, watch],
-    roles: [role(GARDENER, []), role("builder", builds), role("fixer", ["shelf.count", "probe.hold", "safety-rules.verdict"])],
+    roles: [role(GARDENER, []), role("builder", builds), role("fixer", ["shelf.count", "probe.hold", "safety-rules.verdict", "git.move"])],
   }
 }
 
@@ -321,8 +326,14 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     heard: () => {},
     writer: opened.writer,
     worktree: {
-      here: async () => ({ kind: "none", why: "no worktree in this test" }),
-      move: async () => refused("invalid", "no worktree in this test"),
+      here: async (tendy) => {
+        acted.push(`here ${tendy}`)
+        return { kind: "worktree", remote: "git@example.com:acme/shelf.git", branch: kept(parseBranch("builder-1")) }
+      },
+      move: async (tendy, to, signal) => {
+        acted.push(`move ${tendy} onto ${to.kind === "own" ? "its own branch" : to.branch} ${signal.aborted ? "cancelled" : "live"}`)
+        return done("on", to.kind === "own" ? tendy : to.branch)
+      },
       push: async (tendy, push, signal) => {
         acted.push(`push ${tendy} ${push.to} lease ${push.lease} ${signal.aborted ? "cancelled" : "live"}`)
         return done("pushed", push.to)
@@ -942,6 +953,33 @@ describe("deadlines, crashes and cancels", () => {
     await b.calls.stop()
     const answers = await Promise.all(hangs)
     expect(answers.map(whyOf)).toEqual(["the call was cancelled: the daemon is stopping", "the call was cancelled: the daemon is stopping"])
+  })
+})
+
+describe("where a worktree stands and moving it", () => {
+  const CHILD = TendyId.spelled("t-child")
+
+  test("a Tendy reads where its own worktree stands, and moves its own and the worktree of a Tendy one level below it, each as that Tendy", async () => {
+    const b = await bench(asIs)
+    b.roster.put(entry(CHILD, "fixer", BUILDER, "/work/child", localMachine()))
+    const where = await call(b, "git.where", {})
+    const own = await call(b, "git.move", { tendy: BUILDER, branch: "fix/shelf-7" })
+    const child = await call(b, "git.move", { tendy: CHILD, branch: "" })
+    expect([where, kindOf(own), kindOf(child)]).toEqual([doneAll({ remote: "git@example.com:acme/shelf.git", branch: "builder-1" }), "done", "done"])
+    expect(b.acted).toEqual([`here ${BUILDER}`, `move ${BUILDER} onto fix/shelf-7 live`, `move ${CHILD} onto its own branch live`])
+  })
+
+  test("a Tendy may not move the worktree of the Tendy above it, nor a toolkit's own hand any, and nothing is moved", async () => {
+    const b = await bench(asIs)
+    b.roster.put(entry(CHILD, "fixer", BUILDER, "/work/child", localMachine()))
+    const up = await b.calls.call(CHILD, "git.move", { tendy: BUILDER, branch: "fix/shelf-7" }, null)
+    const git = toolkitOf(CallName.spelled("git.move"))
+    const hand = await withTend(b.calls.toolkitHand(BUILDER, git, { kind: "caller" }), (tend) => tend.moveWorktree(BUILDER, { kind: "own" }))
+    expect([up, hand].map((one) => [kindOf(one), whyOf(one)])).toEqual([
+      ["denied", `${BUILDER} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`],
+      ["invalid", "a toolkit has no worktree of its own; only a Tendy moves its worktree, or the worktree of a Tendy one level below it"],
+    ])
+    expect(b.acted).toEqual([])
   })
 })
 

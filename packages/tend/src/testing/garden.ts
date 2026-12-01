@@ -1037,6 +1037,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       kept.squashes.push({ by: tend.caller.who, base, message })
       return done("squashed", mint().toString(16).padStart(40, "0"))
     },
+    worktree: async () => ({ kind: "none", why: "not yet" }),
+    moveWorktree: async () => refused("invalid", "not yet"),
     give: async (tend, path, label) => {
       const bytes = await tend.world.files.size(path)
       if (bytes === null) return refused("invalid", `No file at ${path}: check the path, then give it again.`)
