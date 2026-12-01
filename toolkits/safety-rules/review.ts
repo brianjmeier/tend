@@ -193,11 +193,13 @@ export const CONTEXT_CHARS = 240
 
 type Context = { readonly key: string; readonly header: string; readonly chars: readonly string[] }
 
-const around = (context: Context, most: number): Part => {
-  const { header, chars } = context
-  if (chars.length <= most) return [header, chars.join("")]
-  const head = Math.ceil(most / 2)
-  return [header, `${chars.slice(0, head).join("")}\n…\n${chars.slice(chars.length - (most - head)).join("")}`]
+const around = ({ header, chars }: Context): Part => {
+  if (chars.length <= CONTEXT_CHARS) return [header, chars.join("")]
+  const head = Math.ceil(CONTEXT_CHARS / 2)
+  return [
+    `${header.slice(0, -1)}, ${numbered(chars.length)} characters, its head and tail:`,
+    `${chars.slice(0, head).join("")}\n… ${numbered(chars.length - CONTEXT_CHARS)} characters left out …\n${chars.slice(chars.length - (CONTEXT_CHARS - head)).join("")}`,
+  ]
 }
 
 export const CALL_BYTES = 8 * 1024
@@ -301,12 +303,18 @@ export const checkWords = (call: GatedCall, asked: Asked, chain: Chain): string 
       return group.parts.flatMap(([on, part], index): Spoken[] => (on === side ? [{ key: `${at}.${index}`, opens: { key: `${at}`, bytes: partBytes(group.whose) }, bytes: partBytes(part), contexts }] : []))
     })
   const answers = [...answersOf("typed"), ...answersOf("chosen")]
-  const person = take(answers.map((one): Unit => ({ keys: [one.key], opens: one.opens, bytes: one.bytes })), Math.floor(room / 2), { keys: new Set(), used: 0 })
-  const taken = answers.filter((one) => person.keys.has(one.key))
-  const contextBytes = (one: Spoken, most: number): number => one.contexts.reduce((sum, context) => sum + partBytes(around(context, most)), 0)
-  const most = widest(0, CONTEXT_CHARS, (chars) => taken.reduce((sum, one) => sum + contextBytes(one, chars), 0) <= room - person.used)
-  const answered = { keys: new Set([...person.keys, ...taken.flatMap((one) => one.contexts.map((context) => context.key))]), used: person.used + taken.reduce((sum, one) => sum + contextBytes(one, most), 0) }
-  const whole = answers.map((one): Unit => ({ keys: [one.key, ...one.contexts.map((context) => context.key)], opens: one.opens, bytes: one.bytes + contextBytes(one, most) }))
+  const contextBytes = (one: Spoken): number => one.contexts.reduce((sum, context) => sum + partBytes(around(context)), 0)
+  const half = Math.floor(room / 2)
+  const person = answers.reduce<{ readonly keys: ReadonlySet<string>; readonly used: number; readonly reserved: number }>(
+    (held, one) => {
+      const used = held.used + one.bytes + (held.keys.has(one.opens.key) ? 0 : one.opens.bytes)
+      const reserved = held.reserved + contextBytes(one)
+      return used > half || reserved > room - half ? held : { keys: new Set([...held.keys, one.key, one.opens.key, ...one.contexts.map((context) => context.key)]), used, reserved }
+    },
+    { keys: new Set(), used: 0, reserved: 0 },
+  )
+  const answered: Taken = { keys: person.keys, used: person.used + person.reserved }
+  const whole = answers.map((one): Unit => ({ keys: [one.key, ...one.contexts.map((context) => context.key)], opens: one.opens, bytes: one.bytes + contextBytes(one) }))
   const tendyWords = groups.flatMap((group, at) => group.parts.flatMap(([on, part], index): Unit[] => (on === "written" ? [{ keys: [`${at}.${index}`], opens: { key: `${at}`, bytes: partBytes(group.whose) }, bytes: partBytes(part) }] : [])))
   const rest = (from: Taken): Taken => take(tendyWords, room, take(whole, room, from))
   const briefsRoom = Math.max(Math.floor((room - answered.used) / 2), room - rest(answered).used)
@@ -317,7 +325,7 @@ export const checkWords = (call: GatedCall, asked: Asked, chain: Chain): string 
   const briefs = pairs.flatMap((pair, at) => (kept.keys.has(`brief ${at}`) ? pair : []))
   const shownPart = ([on, part]: Sided, key: string): Parts => {
     if (!kept.keys.has(key)) return []
-    return on === "context" ? [around({ key, header: part[0], chars: [...part[1]] }, most)] : [part]
+    return on === "context" ? [around({ key, header: part[0], chars: [...part[1]] })] : [part]
   }
   const lines = groups.flatMap((group, at) => (kept.keys.has(`${at}`) ? [group.whose, ...group.parts.flatMap((sided, index) => shownPart(sided, `${at}.${index}`))] : []))
   const shownParts = [...kept.keys].filter((key) => key.startsWith("brief ") || key.includes(".")).length
