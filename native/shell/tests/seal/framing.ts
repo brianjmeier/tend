@@ -62,7 +62,7 @@ const NO_DAEMON = "The seal bed has no daemon."
 
 const noDaemon: Call = () => Promise.reject(new Error(NO_DAEMON))
 
-const NO_DRAFTS: Drafting = { book: { drafts: [], unsent: new Map(), sends: new Map() }, add: () => {}, reword: () => {}, remove: () => {}, keepUnsent: () => {}, send: () => {}, sendOn: () => {}, retry: () => {} }
+const NO_DRAFTS: Drafting = { book: { drafts: [], unsent: new Map(), sends: new Map() }, add: () => {}, reword: () => {}, remove: () => {}, keepUnsent: () => {}, send: () => {}, sendDraft: () => {}, sendOn: () => {}, retry: () => {} }
 
 const kept = new Map<string, string>()
 

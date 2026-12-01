@@ -14,7 +14,7 @@ import type { Size } from "../kit/measure"
 import { useScroll, useSizeOf } from "../transcript/scroll"
 import { useWords } from "../transcript/markdown"
 import { useLive } from "./live"
-import { CARD_WORDS_SELECT, SELECTED_RING, useCanvasSeat, useSelection, type CanvasSeat } from "./selection"
+import { CARD_WORDS_SELECT, onCardWords, SELECTED_RING, selectsWords, useCanvasSeat, useSelection, wordsSelectedIn, type CanvasSeat } from "./selection"
 
 export type How = "pointer" | "keyboard"
 
@@ -86,11 +86,6 @@ export const regionAbout = (region: string, name: string): CommentAbout => {
 }
 
 const keyOf = (tendy: TendyId, about: CommentAbout): string => JSON.stringify([tendy, about])
-
-const wordsSelectedIn = (card: HTMLElement): boolean => {
-  const selection = card.ownerDocument.getSelection()
-  return selection !== null && !selection.isCollapsed && card.contains(selection.anchorNode)
-}
 
 const pressedOn = (target: EventTarget, card: HTMLElement): boolean => {
   const press = target instanceof Element ? target.closest(PRESSES) : null
@@ -205,6 +200,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
   const mine = selected !== null && selected.card === key
   const inner = mine ? selected.inner : null
   const element = useRef<HTMLElement | null>(null)
+  const fromWordsPress = useRef(false)
   const [claimed, setClaimed] = useState<Commenter | null>(null)
   const offered = useOffered()
   const commentable = offered.commentPages && (shape.about.kind !== "page" || claimed !== null)
@@ -242,7 +238,9 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
     if (presses > 0) seat?.roomFor(card, barSizeOf(presses))
   }
   const pressed = (event: MouseEvent<HTMLElement>): void => {
-    if (mine || pressedOn(event.target, event.currentTarget) || wordsSelectedIn(event.currentTarget)) return
+    const fromWords = fromWordsPress.current
+    fromWordsPress.current = false
+    if (mine || pressedOn(event.target, event.currentTarget) || (fromWords && wordsSelectedIn(event.currentTarget))) return
     selecting(event.currentTarget)
   }
   const linked = (event: MouseEvent<HTMLElement>): void => {
@@ -274,6 +272,9 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
           seat?.bring(event.currentTarget)
         }}
         onClickCapture={linked}
+        onPointerDown={(event) => {
+          fromWordsPress.current = selectsWords(event.pointerType) && onCardWords(event.target)
+        }}
         onClick={pressed}
         onKeyDown={keyed}
       >

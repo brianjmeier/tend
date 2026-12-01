@@ -4,7 +4,7 @@ import { commentSentence, type CommentAbout, type TendyId } from "../../../../pa
 import { Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
 import { FOCUS_RING, Press, pressClass } from "../kit/primitives"
-import { sendsAbout, type Draft } from "./book"
+import { heldIn, sendsAbout, type Draft } from "./book"
 import { focusKept, useCommenting, useFramed } from "./context"
 import { useNamedCard } from "./naming"
 
@@ -114,34 +114,41 @@ export const holdsSendLine = (drafts: readonly Draft[], tendy: TendyId, holds: (
 
 export function SendLine({ tendy }: { readonly tendy: TendyId }) {
   const { drafting, waiting: calls } = useCommenting()
-  const waiting = drafting.book.drafts.filter((draft) => draft.tendy === tendy).length
-  const sending = drafting.book.sends.get(tendy)
-  if (waiting === 0 && sending === undefined) return null
+  const mine = drafting.book.drafts.filter((draft) => draft.tendy === tendy)
+  const waiting = mine.length
+  const sends = [...drafting.book.sends].filter(([, one]) => one.tendy === tendy)
+  if (waiting === 0 && sends.length === 0) return null
+  const held = heldIn(drafting.book)
+  const free = mine.filter((draft) => !held.has(draft.id)).length
+  const refusedAt = sends.find(([, one]) => one.kind === "refused")
+  const waitsAt = sends.find(([, one]) => one.kind === "waits")
+  const sending = refusedAt?.[1] ?? waitsAt?.[1] ?? sends[0]?.[1]
   const earlier = sendsAbout(calls, tendy).find((call) => call.refused === null)
-  if (sending?.kind === "waits")
+  if (sending?.kind === "waits" && free === 0)
     return (
       <div data-send-line="" className="mb-2 flex flex-none flex-wrap items-center gap-2 rounded-press bg-surface py-1 pl-3 pr-1 text-meta">
         <Waits words={`${waitWords(waiting)} for the link to ${sending.machine}.`} />
       </div>
     )
-  const going = sending?.kind === "going"
-  const blocked = earlier !== undefined && sending === undefined
+  const going = sends.some(([, one]) => one.kind === "going")
+  const blocked = earlier !== undefined && sends.length === 0
   return (
     <div data-send-line="" className="mb-2 flex flex-none flex-wrap items-center gap-2 rounded-press border border-line bg-paper py-1 pl-3 pr-1 text-meta shadow-card">
       <span className="font-medium text-amber">{counted(waiting, "comment")} not sent</span>
       {blocked ? <Waits words={`Earlier comments wait for the link to ${earlier.machine}.`} /> : null}
+      {sending?.kind === "waits" ? <Waits words={`Earlier comments wait for the link to ${sending.machine}.`} /> : null}
       {sending?.kind === "refused" ? (
         <span role="alert" className="min-w-0 text-red">
           {sending.why}
         </span>
       ) : null}
       <span className="flex-1" />
-      {sending?.kind === "refused" ? (
-        <Press kind="quiet" icon="retry" onClick={() => drafting.retry(tendy, sending.key)}>
+      {refusedAt === undefined ? null : (
+        <Press kind="quiet" icon="retry" onClick={() => drafting.retry(refusedAt[0])}>
           Try again
         </Press>
-      ) : null}
-      {sending?.kind === "refused" || blocked ? null : (
+      )}
+      {(free === 0 && !going) || blocked ? null : (
         <button type="button" aria-busy={going || undefined} disabled={going} className={pressClass("primary")} onClick={() => drafting.send(tendy)}>
           {going ? <Loader /> : <Icon name="send" size={14} />}
           {going ? "Sending" : "Send"}

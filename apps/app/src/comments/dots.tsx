@@ -249,7 +249,7 @@ function LeftDraft({ draft }: { readonly draft: Draft }) {
       <span className="text-meta text-amber [overflow-wrap:anywhere]">Not sent, {leftWords(naming(draft.tendy), draft.about)}</span>
       <span className="text-ui text-ink whitespace-pre-wrap [overflow-wrap:anywhere]">{draft.body}</span>
       <span className="flex flex-wrap items-center gap-1">
-        <button type="button" className={pressClass("primary")} onClick={() => drafting.send(draft.tendy)}>
+        <button type="button" className={pressClass("primary")} onClick={() => drafting.sendDraft(draft.id)}>
           <Icon name="send" size={14} />
           Send
         </button>

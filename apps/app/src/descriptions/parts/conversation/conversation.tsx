@@ -23,7 +23,7 @@ import { useDrawingNamer, type DrawingNamer } from "../../drawing-name"
 import { drawn, Nothing } from "../drawing"
 import { useKeeping } from "../keeping"
 import { EmptyPlace } from "../empty/empty"
-import { CanvasSeatContext, CARD_WORDS, RING_OUT_PX, useSelection, type CanvasSeat } from "../../selection"
+import { CanvasSeatContext, onCardWords, RING_OUT_PX, selectsWords, useSelection, wordsSelectedIn, type CanvasSeat } from "../../selection"
 import { SendLine } from "../../../comments/composer"
 import { standsIn } from "../../../comments/book"
 import { useCommenting } from "../../../comments/context"
@@ -52,12 +52,6 @@ const NOT_PANNED = "button, a, input, textarea, select, label, summary, iframe, 
 
 const pannedFrom = (target: EventTarget | null): boolean => !(target instanceof Element) || target.closest(NOT_PANNED) === null
 
-const onWords = (target: EventTarget | null): boolean => {
-  if (!(target instanceof Element)) return false
-  const card = target.closest("[data-card]")
-  const words = target.closest(CARD_WORDS)
-  return card !== null && words !== null && card.contains(words)
-}
 
 const sameSize = (one: Size, other: Size): boolean => one.width === other.width && one.height === other.height
 
@@ -258,6 +252,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const moving = useRef<Moving>(STILL)
   const pointers = useRef(new Map<number, Point>())
   const panned = useRef(false)
+  const fromWords = useRef(false)
   const onCanvas = (target: EventTarget | null): boolean => target === ground.current || (target instanceof Node && world.current !== null && world.current.contains(target))
   const moveTo = (next: Camera): void => setViewed((was) => movedTo(was, bounded(next, now.current.extent, now.current.held, now.current.open)))
   useLayoutEffect(() => {
@@ -313,7 +308,8 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   }
   const pressed = (event: ReactPointerEvent<HTMLDivElement>): void => {
     panned.current = false
-    if (event.button !== 0 || !onCanvas(event.target) || !pannedFrom(event.target) || (event.pointerType === "mouse" && onWords(event.target))) return
+    fromWords.current = selectsWords(event.pointerType) && onCardWords(event.target)
+    if (event.button !== 0 || !onCanvas(event.target) || !pannedFrom(event.target) || fromWords.current) return
     pointers.current.set(event.pointerId, pointOf(event))
     moving.current = settled("press")
     if (moving.current.kind !== "pinch") return
@@ -348,6 +344,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const { select } = useSelection()
   const grounded = (event: ReactMouseEvent<HTMLDivElement>): void => {
     if (!onCanvas(event.target) || (event.target instanceof Element && event.target.closest("[data-card]") !== null)) return
+    if (fromWords.current && wordsSelectedIn(event.currentTarget)) return
     select(null)
   }
   const board = boardIn(live, offered)
@@ -550,7 +547,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const { drafting, threads } = useCommenting()
   const mine = [tendy, ...helpersOf(live.data, tendy)]
   const left = { drafts: drafting.book.drafts.filter((draft) => mine.includes(draft.tendy) && !standsIn(live.data, draft)), threads: threads.filter((thread) => mine.includes(thread.tendy) && !standsIn(live.data, thread)) }
-  const sending = [...new Set([...drafting.book.drafts.map((draft) => draft.tendy), ...drafting.book.sends.keys()])]
+  const sending = [...new Set([...drafting.book.drafts.map((draft) => draft.tendy), ...[...drafting.book.sends.values()].map((one) => one.tendy)])]
   const dots = DOT_PX * camera.scale
   const column = columnOf(pane, talk(pane))
   return (

@@ -7,9 +7,25 @@ export const SELECTED_RING = "rounded-card outline-[3px] outline-offset-4 data-s
 
 export const RING_OUT_PX = 7
 
-export const CARD_WORDS = "p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, dt, dd, figcaption, span, strong, em, code, small, time"
+const CARD_WORDS = "p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, dt, dd, figcaption, span, strong, em, code, small, time"
 
-export const CARD_WORDS_SELECT = "[&_:is(p,li,h1,h2,h3,h4,h5,h6,td,th,pre,blockquote,dt,dd,figcaption,span,strong,em,code,small,time)]:select-text"
+const NOT_WORDS = "button, [data-card-bar]"
+
+export const CARD_WORDS_SELECT = "[&_:is(p,li,h1,h2,h3,h4,h5,h6,td,th,pre,blockquote,dt,dd,figcaption,span,strong,em,code,small,time):not(button_*,[data-card-bar]_*)]:select-text"
+
+export const onCardWords = (target: EventTarget | null): boolean => {
+  if (!(target instanceof Element)) return false
+  const card = target.closest("[data-card]")
+  const words = target.closest(CARD_WORDS)
+  return card !== null && words !== null && card.contains(words) && words.closest(NOT_WORDS) === null
+}
+
+export const selectsWords = (pointer: string): boolean => pointer !== "touch"
+
+export const wordsSelectedIn = (element: Element): boolean => {
+  const selection = element.ownerDocument.getSelection()
+  return selection !== null && !selection.isCollapsed && element.contains(selection.anchorNode)
+}
 
 export type Selected = { readonly card: string; readonly inner: string | null }
 
