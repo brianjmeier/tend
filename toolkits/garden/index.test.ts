@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { defineRole, done, doneAll, refused, type Answer, type Json, type RoleId, type Tend, type TendyId, type ToolkitId } from "tend"
+import { defineRole, done, doneAll, getTendy, refused, type Answer, type Json, type RoleId, type Tend, type TendyId, type ToolkitId } from "tend"
 import { contract, garden as planting } from "tend/testing"
 
 import gardenToolkit from "./index"
@@ -9,7 +9,7 @@ import { WORDS } from "./words"
 const role = (id: string, tools: readonly string[]) =>
   defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-const ALL = ["garden.about", "garden.start", "garden.startOnce", "garden.fork", "garden.peers", "garden.end", "garden.rename", "garden.changeRole", "garden.archived", "garden.proposeDeletion"]
+const ALL = ["garden.about", "garden.start", "garden.startOnce", "garden.fork", "garden.peers", "garden.end", "garden.rename", "garden.changeRole", "garden.archived", "garden.proposeDeletion", "garden.repositories", "garden.chooseRepository"]
 
 const planted = () => planting({ toolkits: [gardenToolkit], roles: [role("builder", []), role("helper", []), role("bare", [])] })
 
@@ -26,14 +26,14 @@ const tendyOf = (tend: Tend): TendyId => {
 const startedOf = (answer: Answer): TendyId => (answer.kind === "done" ? (answer.done.started as TendyId) : ("" as TendyId))
 
 describe("a base toolkit", () => {
-  test("a role that picks nothing holds all ten of its tools, the three that moved among them, and one that picks garden.start does not load", () => {
+  test("a role that picks nothing holds all twelve of its tools, the three that moved among them, and one that picks garden.start does not load", () => {
     expect([...(planted().role("bare" as RoleId)?.tools ?? [])].sort()).toEqual([...ALL].sort() as never)
     expect(() => planting({ toolkits: [gardenToolkit], roles: [role("prober", ["garden.start"])] })).toThrow("prober picks garden.start, and garden is a base toolkit: every role holds all of it without picking it")
   })
 
-  test("its tools are about, start, startOnce, fork, peers, end, rename, changeRole, archived and proposeDeletion, and only about, peers and archived only read", () => {
+  test("its tools are about, start, startOnce, fork, peers, end, rename, changeRole, archived, proposeDeletion, repositories and chooseRepository, and only about, peers, archived and repositories only read", () => {
     const reads = Object.entries(gardenToolkit.tools).filter(([, tool]) => tool.onlyReads).map(([name]) => name)
-    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base]).toEqual([["about", "archived", "changeRole", "end", "fork", "peers", "proposeDeletion", "rename", "start", "startOnce"], ["about", "archived", "peers"], true])
+    expect([Object.keys(gardenToolkit.tools).sort(), reads.sort(), gardenToolkit.base]).toEqual([["about", "archived", "changeRole", "chooseRepository", "end", "fork", "peers", "proposeDeletion", "rename", "repositories", "start", "startOnce"], ["about", "archived", "peers", "repositories"], true])
   })
 })
 
@@ -478,3 +478,66 @@ describe("garden.archived and garden.proposeDeletion", () => {
 })
 
 contract.baseReads((toolkits, roles) => planting({ toolkits, roles }), gardenToolkit)
+
+describe("a garden's repository, among those the machine holds", () => {
+  const ORCHARD = "/work/orchard"
+  const BRAMBLE = "/work/bramblegate"
+  const LANTERN = "/work/lantern-post"
+  const holding = () => {
+    const g = planted()
+    g.clone(ORCHARD)
+    g.clone(BRAMBLE)
+    g.choose("repository", ORCHARD)
+    return g
+  }
+  const read = (answer: Answer): Json => (answer.kind === "done" ? answer.done : whyOf(answer))
+  const startedInside = async (g: ReturnType<typeof planted>) => {
+    const lead = g.wear("builder")
+    const inside = startedOf(await lead.call("garden.start", { name: "Mossfield", role: "helper", brief: "read the frost tables", place: "inside" }))
+    return { lead, inside, tend: g.tendOf(inside) }
+  }
+
+  test("garden.repositories answers the repositories this machine holds and the one the caller's garden works in: the garden's above while it has none of its own", async () => {
+    const g = holding()
+    const { tend } = await startedInside(g)
+    expect(read(await tend.call("garden.repositories", {}))).toEqual({ held: [BRAMBLE, ORCHARD], works: ORCHARD, from: "above" })
+  })
+
+  test("garden.chooseRepository gives a Tendy's own garden one the machine holds, and once chosen it no longer follows the garden above", async () => {
+    const g = holding()
+    const { tend } = await startedInside(g)
+    const chose = await tend.call("garden.chooseRepository", { garden: "Mossfield", repository: BRAMBLE })
+    g.clone(LANTERN)
+    g.choose("repository", LANTERN)
+    expect([chose, read(await tend.call("garden.repositories", {}))]).toEqual([done("chosen", BRAMBLE), { held: [BRAMBLE, LANTERN, ORCHARD], works: BRAMBLE, from: "own" }] as never)
+  })
+
+  test("a Tendy chooses for a garden it started inside its own, and that garden works in it", async () => {
+    const g = holding()
+    const { lead, tend } = await startedInside(g)
+    const chose = await lead.call("garden.chooseRepository", { garden: "Mossfield", repository: BRAMBLE })
+    expect([chose.kind, read(await tend.call("garden.repositories", {}))]).toEqual(["done", { held: [BRAMBLE, ORCHARD], works: BRAMBLE, from: "own" }] as never)
+  })
+
+  test("a repository the machine does not hold is refused with the list, a garden neither its own nor one it started is refused, and on a machine that holds none the person is named", async () => {
+    const g = holding()
+    const { tend } = await startedInside(g)
+    const other = g.wear("builder")
+    const otherName = getTendy(g.roster.roster(), tendyOf(other))!.name
+    const unheld = await tend.call("garden.chooseRepository", { garden: "Mossfield", repository: "/work/quillworth" })
+    const notTheirs = await tend.call("garden.chooseRepository", { garden: otherName, repository: BRAMBLE })
+    const nobody = await tend.call("garden.chooseRepository", { garden: "Quillworth", repository: BRAMBLE })
+    const empty = await (await startedInside(planted())).tend.call("garden.chooseRepository", { garden: "Mossfield", repository: BRAMBLE })
+    expect([unheld, notTheirs, nobody, empty].map((one) => [kindOf(one), whyOf(one)])).toEqual([
+      ["invalid", '"/work/quillworth" is not a repository this machine holds: name one of /work/bramblegate, /work/orchard'],
+      ["denied", `${otherName} is neither your own garden nor one you started: choose for your own garden or one started inside it`],
+      ["invalid", 'no garden is called "Quillworth": name your own garden or one you started, as garden.peers lists it'],
+      ["invalid", 'this machine holds no repository yet, so "/work/bramblegate" cannot be named: the person chooses one on a garden\'s board'],
+    ])
+  })
+
+  test("on a machine that holds none, garden.repositories says so", async () => {
+    const { tend } = await startedInside(planted())
+    expect(read(await tend.call("garden.repositories", {}))).toEqual({ held: [], works: null, from: "none" })
+  })
+})

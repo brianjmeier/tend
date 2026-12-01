@@ -206,6 +206,7 @@ export type Garden = RoleBook & Holding & {
   reading(garden: TendyId, source: string, params: Params): SourceRead | null
   sources(): SourceCatalogue
   choose(id: string, value: Json): void
+  clone(remote: string): void
   automate(garden: TendyId, automations: Automations): void
   write(field: Setting, value: Json): void
   leave(tendy: TendyId, by: Hand): Promise<void>
@@ -1346,6 +1347,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return done("answered", ask)
   }
 
+  const clones = new Set<string>()
   const choose = (setting: string, value: Json): void => {
     const declared = settings.get(setting as SettingId)
     if (declared === undefined) throw new Error(`nothing declares the setting ${setting}`)
@@ -1401,6 +1403,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     },
     sources: toolSources,
     choose,
+    clone: (remote) => void clones.add(remote),
     automate: (garden, automations) => {
       automated.set(garden, automations)
     },

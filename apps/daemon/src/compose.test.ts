@@ -6012,6 +6012,8 @@ export default defineRole({
 })
 `
 
+const READER = KEEPER.replace('id: "keeper"', 'id: "reader"').replace('tools: ["push.push", "push.squash"]', "tools: []").replace('worksIn: { kind: "worktree" }', 'worksIn: { kind: "reading" }')
+
 const GIT_PATH = "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
 
 const GIT_ENV: readonly (readonly [string, string])[] = [
@@ -6049,6 +6051,8 @@ const keeperDaemon = async (orphan: TendyId | null): Promise<Kept> => {
   await cp(ACCEPTANCE, code, { recursive: true })
   await writeFile(`${code}/toolkits/push.ts`, await readFile(resolve(import.meta.dir, "../../../toolkits/push/index.ts"), "utf8"))
   await writeFile(`${code}/roles/keeper.ts`, KEEPER)
+  await writeFile(`${code}/roles/reader.ts`, READER)
+  await cp(GARDEN_TOOL, `${code}/toolkits/garden`, { recursive: true })
   const folder = await scratch()
   const bare = await bareRemote(folder)
   const remote = `file://${bare}`
@@ -6069,6 +6073,31 @@ const keeperDaemon = async (orphan: TendyId | null): Promise<Kept> => {
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
   return yolo({ under, socket: composed.socket, app, program, remote, bare, root, stop: () => runtime.dispose() })
 }
+
+describe("a garden's repository, chosen by a Tendy among those its machine holds", () => {
+  const of = (seen: Data["repositories"], garden: TendyId) => seen.find((one) => one.garden === garden) ?? null
+
+  test("a Tendy reads the repositories its machine holds and chooses one for a garden it started, which then works in it; one not held is refused with the list", async () => {
+    const daemon = await keeperDaemon(null)
+    const home = await homeOf(daemon)
+    await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "repository", path: [], value: daemon.remote })
+    const lead = await startUnder(daemon, "reader", home)
+    const call = (name: string, input: Json): Promise<Answer> => rpcAnswer(daemon, "tools.call", tendyToken(daemon, 0), { call: name, input })
+    const held = await call("garden.repositories", {})
+    const inside = startedBy(await call("garden.start", { name: "Mossfield", role: "reader", brief: "read it", place: "inside" }))
+    const off = await call("garden.chooseRepository", { garden: "Mossfield", repository: "/work/quillworth" })
+    const chosen = await call("garden.chooseRepository", { garden: "Mossfield", repository: daemon.remote })
+    const seen = (await firstData(daemon)).data.repositories
+    await daemon.stop()
+    expect([held, off, chosen.kind]).toEqual([
+      { kind: "done", done: { held: [daemon.remote], works: daemon.remote, from: "above" } },
+      { kind: "refused", refusal: { kind: { kind: "invalid" }, why: `"/work/quillworth" is not a repository this machine holds: name one of ${daemon.remote}` } },
+      "done",
+    ] as never)
+    expect(of(seen, inside!)).toEqual({ garden: inside, repository: daemon.remote, from: { kind: "chosen", at: inside }, above: { kind: "chosen", at: home } } as never)
+    expect(of(seen, lead)?.from).toEqual({ kind: "chosen", at: home } as never)
+  })
+})
 
 const missing = (path: string): Promise<boolean> => stat(path).then(() => false, () => true)
 
