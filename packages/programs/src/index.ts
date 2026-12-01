@@ -71,7 +71,14 @@ const firstWords = (tending: Tending): readonly string[] => {
 
 export type Guidance = { readonly items: readonly string[] }
 
-export const tendGuidance = (tending: Tending): Guidance => ({ items: tending.tools.includes("files.give") ? [...firstWords(tending), FILES_GIVE] : firstWords(tending) })
+export const BOARD_IS_FOR =
+  "Your board is what the person looks at instead of reading you. Show a state, a plan or a choice there as a table, as lanes, or as one short line for each thing, and say each thing once: on the board or in this chat, never both. Long reference is a file you hand over, or sits behind a fold. An html page is the last resort, for what no part of Tend's kit shows."
+
+const draws = (tending: Tending): readonly string[] => (tending.tools.some((tool) => tool.startsWith("board.")) ? [BOARD_IS_FOR] : [])
+
+const gives = (tending: Tending): readonly string[] => (tending.tools.includes("files.give") ? [FILES_GIVE] : [])
+
+export const tendGuidance = (tending: Tending): Guidance => ({ items: [...firstWords(tending), ...draws(tending), ...gives(tending)] })
 
 export const renderGuidance = (guidance: Guidance, toolsAt: string): string => `${guidance.items.join("\n\n")}\n\nTend's tools are at ${toolsAt}.\n`
 
