@@ -4953,7 +4953,7 @@ export default defineToolkit({
     const rootName = await nameOn(pair.home, root)
     await pair.stop()
     const [atHome, onDevbox] = both
-    expect(rootPaged).toEqual(refused("invalid", `${rootName}'s board has no region for ${rootName} to fill, so "canvas" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and ${rootName} can fill it while the person decides whether to keep it`))
+    expect(rootPaged).toEqual(refused("invalid", `${rootName}'s board has no region for ${rootName} to fill, so "canvas" cannot be filled: a list, a table or a note for the work at hand is written with board.describe, as a Card of a Title and Markdown; a place for pages that should last beyond this piece of work is proposed with board.add (component canvas, source garden.canvas)`))
     expect(treeOf(onDevbox)).toEqual(treeOf(atHome))
     expect(atHome.tendies.map((one) => one.id).sort()).toEqual([root, near, far].sort())
     expect([atHome, onDevbox].map((data) => [data.tendies.filter((one) => one.parent === null).map((one) => one.id), parentsHeld(data)])).toEqual([[[root], true], [[root], true]])
@@ -7688,7 +7688,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const kept = await drawnOf(daemon)
     await daemon.stop()
     expect(whyOf(missing)).toBe(`${name}'s board has no region "plan" left to ${name} to fill: ${name} can fill canvas`)
-    expect(whyOf(gardener)).toBe(`${homeName}'s board has no region for ${homeName} to fill, so "canvas" cannot be filled yet: propose it with board.add (component canvas, source garden.canvas), and ${homeName} can fill it while the person decides whether to keep it`)
+    expect(whyOf(gardener)).toBe(`${homeName}'s board has no region for ${homeName} to fill, so "canvas" cannot be filled: a list, a table or a note for the work at hand is written with board.describe, as a Card of a Title and Markdown; a place for pages that should last beyond this piece of work is proposed with board.add (component canvas, source garden.canvas)`)
     expect(kept).toEqual({ drawn: [], pages: [] })
   })
 
