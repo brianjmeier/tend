@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from "react"
 import type { Client } from "../../../../packages/client/src/index"
 import type { At, MachineEntry } from "../../../../packages/protocol/src/index"
 import type { AskNote, AskNotifier } from "../asks/alerts"
-import { StandingBanner } from "../kit/banner"
+import { StandingBanner, type BannerPress } from "../kit/banner"
 import type { SignInCalls } from "../settings/sign-in"
-import { SignInBanner } from "./sign-in"
+import { pressesOf, SignInBanner } from "./sign-in"
 import { noticeOf } from "../outcome"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { thrownWords } from "../../../../packages/world/src/index"
@@ -45,16 +45,17 @@ export function OutOfReachBanners({ machines, naming, redial, signIn, onRefuse }
         shown()
       })
   }
+  const tryAgainOf = (one: Alerting): BannerPress | null => (one.redials && redial !== null ? { label: "Try again now", icon: "retry", onPress: () => tryAgain(one.machine, redial) } : null)
   return (
     <>
       {alertingOf(machines).map((one) => (
         <div key={one.machine} data-out-of-reach={one.machine}>
           {one.signedOut && signIn !== null ? (
-            <SignInBanner calls={signIn(one.machine)} name={naming.nameOf(one.machine)} tone="warn" title={fullTimeWords(one.since, naming.viewer)}>
+            <SignInBanner calls={signIn(one.machine)} name={naming.nameOf(one.machine)} tone="warn" busy={busy.has(one.machine)} title={fullTimeWords(one.since, naming.viewer)} redial={tryAgainOf(one)}>
               {outOfReachSentence(one, naming)}
             </SignInBanner>
           ) : (
-            <StandingBanner tone="warn" busy={busy.has(one.machine)} title={fullTimeWords(one.since, naming.viewer)} press={one.redials && redial !== null ? { label: "Try again now", icon: "retry", onPress: () => tryAgain(one.machine, redial) } : null}>
+            <StandingBanner tone="warn" busy={busy.has(one.machine)} title={fullTimeWords(one.since, naming.viewer)} presses={pressesOf(tryAgainOf(one))}>
               {outOfReachSentence(one, naming)}
             </StandingBanner>
           )}

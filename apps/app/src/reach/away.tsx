@@ -28,14 +28,14 @@ export const awaySentence = (away: MachineAway, name: string): string => {
 export function MachineAwayBanner({ away, name, retry, signIn }: { readonly away: MachineAway; readonly name: string; readonly retry: (() => void) | null; readonly signIn: SignInCalls | null }) {
   if (away === "signIn" && signIn !== null)
     return (
-      <SignInBanner calls={signIn} name={name} tone="lost" title={null}>
+      <SignInBanner calls={signIn} name={name} tone="lost" busy={false} title={null} redial={retry === null ? null : { label: "Retry", icon: "retry", onPress: retry }}>
         {awaySentence(away, name)}
       </SignInBanner>
     )
   const calm = away === "reconnecting" || away === "stopped"
-  const press: BannerPress | null = calm || retry === null ? null : { label: "Retry", icon: "retry", onPress: retry }
+  const presses: readonly BannerPress[] = calm || retry === null ? [] : [{ label: "Retry", icon: "retry", onPress: retry }]
   return (
-    <StandingBanner tone={calm ? "warn" : "lost"} busy={away === "reconnecting"} title={null} press={press}>
+    <StandingBanner tone={calm ? "warn" : "lost"} busy={away === "reconnecting"} title={null} presses={presses}>
       {awaySentence(away, name)}
     </StandingBanner>
   )

@@ -26,11 +26,13 @@ export const useMachineSignIn = (calls: SignInCalls, name: string): SignInOffer 
   }
 }
 
-export function SignInBanner({ calls, name, tone, title, children }: { readonly calls: SignInCalls; readonly name: string; readonly tone: StandingTone; readonly title: string | null; readonly children: ReactNode }) {
+export const pressesOf = (press: BannerPress | null): readonly BannerPress[] => (press === null ? [] : [press])
+
+export function SignInBanner({ calls, name, tone, busy, title, redial, children }: { readonly calls: SignInCalls; readonly name: string; readonly tone: StandingTone; readonly busy: boolean; readonly title: string | null; readonly redial: BannerPress | null; readonly children: ReactNode }) {
   const { press, panel } = useMachineSignIn(calls, name)
   return (
     <>
-      <StandingBanner tone={tone} busy={false} title={title} press={press}>
+      <StandingBanner tone={tone} busy={busy} title={title} presses={[...pressesOf(press), ...pressesOf(redial)]}>
         {children}
       </StandingBanner>
       {panel === null ? null : (

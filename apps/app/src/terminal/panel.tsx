@@ -229,13 +229,13 @@ export function TerminalPanel({ port, lease, appearance, still, machine }: Termi
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-terminal="" data-terminal-state={state.status}>
       {state.status === "failed" ? (
-        <StandingBanner tone="lost" busy={false} title={state.message} press={retry}>
+        <StandingBanner tone="lost" busy={false} title={state.message} presses={[retry]}>
           {`attach failed · ${machine}`}
           <span className="text-muted">{`: ${state.message}`}</span>
         </StandingBanner>
       ) : null}
       {state.status === "closed" ? (
-        <StandingBanner tone="warn" busy={false} title={null} press={retry}>
+        <StandingBanner tone="warn" busy={false} title={null} presses={[retry]}>
           {`closed · ${machine}`}
         </StandingBanner>
       ) : null}

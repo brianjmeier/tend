@@ -104,7 +104,7 @@ export function BuildsGate({ builds, restart, clock, again, children }: { readon
   }
   return (
     <div className="flex h-dvh flex-col bg-paper text-ink" data-app="" data-builds-differ="">
-      <StandingBanner tone="lost" busy={false} title={null} press={shown.restarts ? { label: "Restart", icon: "retry", onPress: restarting } : null}>
+      <StandingBanner tone="lost" busy={false} title={null} presses={shown.restarts ? [{ label: "Restart", icon: "retry", onPress: restarting }] : []}>
         {refused === null ? shown.words : `${shown.words} ${refused}`}
       </StandingBanner>
       <div className="flex flex-1 items-center justify-center">
