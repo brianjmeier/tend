@@ -17,10 +17,10 @@ test("a card too narrow for the graph across at its smallest, or narrower than a
   expect([fitted(1000 * SMALLEST - 1, ACROSS, DOWN).direction, fitted(ACROSS_FROM - 1, { width: 200, height: 60 }, DOWN).direction]).toEqual(["down", "down"])
 })
 
-test("down, the graph is drawn smaller to fit, and past the smallest it scrolls inside its card", () => {
+test("down, the graph is drawn smaller to fit, and when even the smallest does not fit it keeps its size and scrolls inside its card", () => {
   expect([fitted(400, ACROSS, DOWN), fitted(360, ACROSS, DOWN), fitted(300, ACROSS, DOWN)]).toEqual([
     { direction: "down", scale: 1, scrolls: false },
     { direction: "down", scale: 0.9, scrolls: false },
-    { direction: "down", scale: SMALLEST, scrolls: true },
+    { direction: "down", scale: 1, scrolls: true },
   ])
 })
