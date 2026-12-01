@@ -1,6 +1,7 @@
 import "../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
+import { StrictMode } from "react"
 import { act, cleanup, fireEvent, render } from "@testing-library/react"
 import { createLibrary, Renderer } from "@openuidev/react-lang"
 
@@ -78,6 +79,15 @@ test("a part that always fails is tried again after 1, 2, 4, 8, 16 and then ever
   })
 
   expect(kept).toEqual(waits.map(() => [true, true]))
+})
+
+test("under StrictMode, whose simulated unmount stops the wait, a part that failed while what it reads was missing still draws by itself on the first wait", () => {
+  const { seen, clock, drawnAt } = brokenBadge()
+  const view = render(<StrictMode>{drawnAt(ONE, {})}</StrictMode>)
+  seen.broken = false
+  act(() => clock.advance(1_000))
+
+  expect([alertsIn(view.container), view.getByText("Going") !== null]).toEqual([[], true])
 })
 
 test("Try again on the line tries the part at once, and the next try by itself still waits", () => {
