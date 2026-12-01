@@ -96,6 +96,8 @@ export const roundsTrouble = (name: string, now: number): Trouble => ({
 
 export const BUILDER_BEGINS = "Each Builder begins when your turn ends, carrying this conversation over where its program can, or fresh from its brief where it cannot: start every Builder you were asked for in this turn, then end it, and do not wait for them or check on them."
 
+export const START_SAYS = `Starts a Builder in your garden for one ticket of a plan the person agreed: call it once for each ticket they asked to build, with a key of that ticket's own and a brief that holds all the Builder needs, since it may start without your conversation. Asked again with the same key and brief it answers the Builder it started and starts none. ${BUILDER_BEGINS} Its work is reviewed when it hands it in, and approved work leaves draft once its checks pass. After your last start, tell the person in one line that the Builders stand on your board's graph, where they speak to each one: do not relay what a Builder says.`
+
 export const FLOW_NAME = "Who builds what"
 
 export const FLOW_PROPOSED = `${FLOW_NAME}: each Builder, its Reviewer and where it stands`
@@ -113,6 +115,6 @@ export const PLAN_TO_BUILDERS_BODY = `When the person agrees a plan, start one B
 Each start takes:
 
 - key: that ticket's own name, as its id or a few words, and another ticket takes another key. The same key and brief again starts no second Builder.
-- brief: all the Builder needs to build that ticket alone, since it never reads this conversation: what the ticket asks and why, what done looks like, where in the code to begin, and what must not change.
+- brief: all the Builder needs to build that ticket alone, since it may start without this conversation: what the ticket asks and why, what done looks like, where in the code to begin, and what must not change.
 
-After the starts your part is done. The loop hands each Builder's work to a Reviewer, and an approved Builder wears the Fixer of its pull request. Tell the person in one line that the Builders stand on this garden's graph, then stop. Do not follow the Builders, do not relay what a Builder or Reviewer says, and do not answer for them: the person speaks to each one directly. When you need to know where each stands, read \`review-loop.flow\`.`
+Start every Builder asked for in one turn: each begins when your turn ends. After the starts your part is done. The loop hands each Builder's work to a Reviewer, and an approved Builder wears the Fixer of its pull request. Tell the person in one line that the Builders stand on this garden's graph, then stop. Do not follow the Builders, do not relay what a Builder or Reviewer says, and do not answer for them: the person speaks to each one directly. When you need to know where each stands, read \`review-loop.flow\`.`

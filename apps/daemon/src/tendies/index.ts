@@ -97,7 +97,7 @@ import { nowAt, parseBranch, parseRefName, sleep, thrownWords, type Branch, type
 import type { Models, Spawn } from "../models/index"
 import { loadedCatalogue, type Registry } from "../registry/index"
 import { opensRole, type History, type Launched, type Launching, type RunRecord, type Runs } from "../runs/index"
-import { cannotForkWords, forkedWords, openAgainWords, forkIn, forkKey, freshFailedWords, freshWords, movedWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, waitingWords } from "./forks"
+import { cannotCarryWords, cannotForkWords, forkedWords, openAgainWords, forkIn, forkKey, freshFailedWords, freshWords, movedWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, waitingWords } from "./forks"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import { parsePartKey, type Claim, type Doc, type PartKey, type Writer } from "../state/index"
@@ -775,7 +775,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const picked: PinnedOn | null = start.route === null ? null : { kind: "route", route: start.route }
     const spawn = models.resolveSpawn(start.parent, start.role, picked)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
-    const forking = asked.fork === null ? null : forkRefusal(asked.fork.starter, spawn.route, start.role)
+    const forking = asked.fork === null || asked.fork.unforkable === "fresh" ? null : forkRefusal(asked.fork.starter, spawn.route, start.role)
     if (forking !== null) return forking
     const id = TendyId.spelled(`t-${world.ids.mint()}`)
     const entry: Live = {
@@ -879,6 +879,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (!isLive(starter)) return { kind: "fresh", why: STARTER_ENDED }
     if (starter.conversation === null) return { kind: "fresh", why: STARTER_UNNAMED }
     if (starter.conversation.program !== on.program) return { kind: "fresh", why: movedWords(starter.conversation.program, role, on.program) }
+    if (!runs.forks(of, on)) return { kind: "fresh", why: cannotCarryWords(starter.conversation.program) }
     return { kind: "fork", held: starter.conversation }
   }
 
