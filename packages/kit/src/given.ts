@@ -31,9 +31,11 @@ export const TONE_NAMES = `${TONES.slice(0, -1).join(", ")} or ${TONES.at(-1)}`
 
 export const quoted = (said: string): string => JSON.stringify(said)
 
-export const given = <T>(reader: (value: unknown) => Read<T>) =>
-  z.array(z.any()).superRefine((value, context) => {
-    reasonsIn(reader(value)).forEach((message) => context.addIssue({ code: "custom", message }))
+const givenWrong = <T>(reader: (value: unknown) => Read<T>, shown: string, value: unknown): readonly string[] => (isWords(value) ? [`is words alone, ${quoted(value)}, and is written as a list in brackets, as ${shown}`] : reasonsIn(reader(value)))
+
+export const given = <T>(reader: (value: unknown) => Read<T>, shown: string) =>
+  z.any().superRefine((value, context) => {
+    givenWrong(reader, shown, value).forEach((message) => context.addIssue({ code: "custom", message }))
   })
 
 export const STATE_WORDS = 3

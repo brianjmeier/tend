@@ -41,7 +41,7 @@ export type Risk = { readonly who: string; readonly happens: string; readonly se
 export type Choice = { readonly decision: string; readonly recommend: string; readonly why: string }
 
 export type Explained = {
-  readonly finding: Claim | null
+  readonly finding: Claim
   readonly questions: readonly Answered[]
   readonly context: readonly Claim[]
   readonly uses: readonly Claim[]
@@ -54,19 +54,44 @@ export type Explained = {
 
 const MARKS_SAID = '"read in code", "tested" or "assumed"'
 
-const SENTENCE_END = /[.!?]["')\]]*\s+["'([]*[A-Z0-9]/g
+const ABBREVIATIONS: readonly string[] = ["e.g.", "i.e.", "etc.", "vs.", "dr.", "mr.", "ms."]
 
-export const sentencesIn = (said: string): number => (said.trim() === "" ? 0 : (said.match(SENTENCE_END)?.length ?? 0) + 1)
+const LATIN_END = /[.!?]+["')\]]*(?=\s+\S)/g
 
-type Line = { readonly what: string; readonly most: number; readonly more: string }
+const WIDE_END = /[。！？]+(?=\s*\S)/g
 
-const ROW: Omit<Line, "what"> = { most: LINE_WORDS, more: "a row is a line, never a paragraph" }
+const tokenEndingAt = (said: string, end: number): string => said.slice(0, end).split(/\s/).at(-1)?.toLowerCase() ?? ""
 
-const lineWrong = (said: string, { what, most, more }: Line): readonly string[] => {
-  if (said.trim() === "") return [`${what} is empty: write it, or leave the whole row out`]
-  if (sentencesIn(said) > 1) return [`${what} is one sentence, and ${quoted(said)} holds ${sentencesIn(said)}: ${more}`]
+const isAbbreviation = (said: string, end: number): boolean => ABBREVIATIONS.includes(tokenEndingAt(said, end).replace(/["')\]]+$/, ""))
+
+const latinEnds = (said: string): number => [...said.matchAll(LATIN_END)].filter((stop) => !isAbbreviation(said, stop.index + stop[0].length)).length
+
+export const sentencesIn = (said: string): number => (said.trim() === "" ? 0 : latinEnds(said) + (said.match(WIDE_END)?.length ?? 0) + 1)
+
+const UNSPACED = /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]/u
+
+const LINE_BREAK = /[\r\n\u2028\u2029]/
+
+const SENTENCE_RULE = "A sentence ends at . ! or ? followed by a space, and at 。！？; a stop inside a number, a version or a file name, or after e.g., i.e., etc., vs., Dr., Mr. or Ms., ends none"
+
+type Line = { readonly what: string; readonly most: number; readonly more: string; readonly empty: string }
+
+const ROW: Omit<Line, "what"> = { most: LINE_WORDS, more: "a row is a line, never a paragraph", empty: "write it, or leave the whole row out" }
+
+const sizeWrong = (said: string, { what, most }: Line): readonly string[] => {
+  if (UNSPACED.test(said)) {
+    const cap = most * UNSPACED_CHARS_PER_WORD
+    return [...said].length > cap ? [`${what} is at most ${cap} characters in a script written without spaces, and it holds ${[...said].length}: say it in fewer`] : []
+  }
   if (wordsIn(said) > most) return [`${what} is at most ${most} words, and ${quoted(said)} holds ${wordsIn(said)}`]
   return longWordIn(said, `${what} has`)
+}
+
+const lineWrong = (said: string, line: Line): readonly string[] => {
+  if (LINE_BREAK.test(said)) return [`${line.what} is one line, and it holds a line break: write each thing as its own row`]
+  if (said.trim() === "") return [`${line.what} is empty: ${line.empty}`]
+  if (sentencesIn(said) > 1) return [`${line.what} is one sentence, and ${quoted(said)} holds ${sentencesIn(said)}: ${line.more}`]
+  return sizeWrong(said, line)
 }
 
 const isMark = (value: unknown): value is Mark => (MARKS as readonly unknown[]).includes(value)
@@ -93,7 +118,7 @@ const answeredOf = (value: unknown, at: number): Read<Answered> => {
   const what = `question ${at}`
   if (!isStrings(value, 3)) return shapeWrong(what, '["the question", "its answer in a line", "how you know it"]', value)
   const [question, answer, mark] = value
-  const reasons = [...lineWrong(question, { what, most: QUESTION_WORDS, more: "ask one thing at a time" }), ...lineWrong(answer, { what: `the answer to ${what}`, ...ROW }), ...markWrong(mark, `the answer to ${what}`)]
+  const reasons = [...lineWrong(question, { ...ROW, what, most: QUESTION_WORDS, more: "ask one thing at a time" }), ...lineWrong(answer, { what: `the answer to ${what}`, ...ROW }), ...markWrong(mark, `the answer to ${what}`)]
   return checked(reasons, () => ({ question, answer: { words: answer, mark: mark as Mark } }))
 }
 
@@ -111,7 +136,7 @@ const riskOf = (value: unknown, at: number): Read<Risk> => {
   if (!isStrings(value, 4)) return shapeWrong(what, '["who meets it", "what happens to them", "seen" or "unseen", "how you know it"]', value)
   const [who, happens, seen, mark] = value
   const unseen = isSeen(seen) ? [] : [`whether ${what} would be seen is "seen" or "unseen", and this one is ${JSON.stringify(seen)}`]
-  const reasons = [...lineWrong(who, { what: `who meets ${what}`, most: WHO_WORDS, more: "name who, and say what happens next" }), ...lineWrong(happens, { what: `what happens in ${what}`, ...ROW }), ...unseen, ...markWrong(mark, what)]
+  const reasons = [...lineWrong(who, { ...ROW, what: `who meets ${what}`, most: WHO_WORDS, more: "name who, and say what happens next" }), ...lineWrong(happens, { what: `what happens in ${what}`, ...ROW }), ...unseen, ...markWrong(mark, what)]
   return checked(reasons, () => ({ who, happens, seen: seen as Seen, mark: mark as Mark }))
 }
 
@@ -134,14 +159,16 @@ const rowsOf =
     return all(value.map((one, at) => each(one, at + 1)))
   }
 
-const findingOf = (value: unknown): Read<Claim | null> => {
-  if (Array.isArray(value) && value.length === 0) return read(null)
-  return claimOf(value, { what: "the finding", most: FINDING_WORDS, more: "say the rest in context or in the rows" })
+const FINDING_SHOWN = '["one sentence of what you found", "tested"]'
+
+const findingOf = (value: unknown): Read<Claim> => {
+  if (Array.isArray(value) && value.length === 0) return wrong(`the finding is one sentence and is always given, written ${FINDING_SHOWN}`)
+  return claimOf(value, { what: "the finding", most: FINDING_WORDS, more: "say the rest in context or in the rows", empty: "write the one sentence of what you found" })
 }
 
 const contextOf = (value: unknown): Read<readonly Claim[]> => {
   if (Array.isArray(value) && value.length > CONTEXT_SENTENCES) return wrong(`context is at most ${CONTEXT_SENTENCES} sentences, and this one holds ${value.length}: keep the ${CONTEXT_SENTENCES} the person needs`)
-  return rowsOf("context", (one, at) => claimOf(one, { what: `sentence ${at} of context`, most: CONTEXT_WORDS, more: "give each sentence its own row" }))(value)
+  return rowsOf("context", (one, at) => claimOf(one, { ...ROW, what: `sentence ${at} of context`, most: CONTEXT_WORDS, more: "give each sentence its own row" }))(value)
 }
 
 const questionsOf = rowsOf("questions", answeredOf)
@@ -160,35 +187,88 @@ const decisionsOf = rowsOf("decisions", choiceOf)
 
 type Given = { readonly [K in keyof Explained]: unknown }
 
-const valueOf = <T>(given: Read<T>, empty: T): T => (given.kind === "read" ? given.value : empty)
-
-export const explainedOf = (props: Given): Read<Explained> => {
-  const given = { finding: findingOf(props.finding), questions: questionsOf(props.questions), context: contextOf(props.context), uses: usesOf(props.uses), change: changesOf(props.change), open: openOf(props.open), risks: risksOf(props.risks), untested: untestedOf(props.untested), decisions: decisionsOf(props.decisions) }
-  const reasons = (Object.entries(given) as readonly (readonly [string, Read<unknown>])[]).flatMap(([field, one]) => reasonsIn(one).map((reason) => `${field}: ${reason}`))
-  if (reasons.length > 0) return wrong(...reasons)
-  return read({
-    finding: valueOf(given.finding, null),
-    questions: valueOf(given.questions, []),
-    context: valueOf(given.context, []),
-    uses: valueOf(given.uses, []),
-    change: valueOf(given.change, []),
-    open: valueOf(given.open, []),
-    risks: valueOf(given.risks, []),
-    untested: valueOf(given.untested, []),
-    decisions: valueOf(given.decisions, []),
-  })
+const fieldsOf = (props: Given): Read<Explained> => {
+  const finding = findingOf(props.finding)
+  const questions = questionsOf(props.questions)
+  const context = contextOf(props.context)
+  const uses = usesOf(props.uses)
+  const change = changesOf(props.change)
+  const open = openOf(props.open)
+  const risks = risksOf(props.risks)
+  const untested = untestedOf(props.untested)
+  const decisions = decisionsOf(props.decisions)
+  if (finding.kind === "read" && questions.kind === "read" && context.kind === "read" && uses.kind === "read" && change.kind === "read" && open.kind === "read" && risks.kind === "read" && untested.kind === "read" && decisions.kind === "read")
+    return read({ finding: finding.value, questions: questions.value, context: context.value, uses: uses.value, change: change.value, open: open.value, risks: risks.value, untested: untested.value, decisions: decisions.value })
+  const fields: readonly (readonly [string, Read<unknown>])[] = [["finding", finding], ["questions", questions], ["context", context], ["uses", uses], ["change", change], ["open", open], ["risks", risks], ["untested", untested], ["decisions", decisions]]
+  return wrong(...fields.flatMap(([field, one]) => reasonsIn(one).map((reason) => `${field}: ${reason}`)))
 }
 
-const isEmpty = (explained: Explained): boolean => explained.finding === null && Object.values(explained).every((field) => !Array.isArray(field) || field.length === 0)
+type Said = readonly [where: string, words: string]
+
+const saidIn = (explained: Explained): readonly Said[] => [
+  ["the finding", explained.finding.words],
+  ...explained.questions.flatMap((one, at): readonly Said[] => [[`question ${at + 1}`, one.question], [`the answer to question ${at + 1}`, one.answer.words]]),
+  ...explained.context.map((one, at): Said => [`sentence ${at + 1} of context`, one.words]),
+  ...explained.uses.map((one, at): Said => [`row ${at + 1} of uses`, one.words]),
+  ...explained.change.flatMap((one, at): readonly Said[] => [[`the before of row ${at + 1} of change`, one.before], [`the after of row ${at + 1} of change`, one.after]]),
+  ...explained.open.map((one, at): Said => [`row ${at + 1} of open`, one]),
+  ...explained.risks.map((one, at): Said => [`what happens in risk ${at + 1}`, one.happens]),
+  ...explained.untested.map((one, at): Said => [`row ${at + 1} of untested`, one]),
+  ...explained.decisions.flatMap((one, at): readonly Said[] => [[`decision ${at + 1}`, one.decision], [`why for decision ${at + 1}`, one.why]]),
+]
+
+const allWords = (explained: Explained): number => [...saidIn(explained).map(([, words]) => words), ...explained.risks.map((one) => one.who), ...explained.decisions.map((one) => one.recommend)].reduce((sum, words) => sum + wordsIn(words), 0)
+
+const keyOf = (words: string): string => words.trim().toLowerCase()
+
+const twiceWrong = (said: readonly Said[]): readonly string[] =>
+  said.flatMap(([where, words], at) => {
+    const first = said.findIndex(([, other]) => keyOf(other) === keyOf(words))
+    return first === at ? [] : [`${quoted(words)} is said in ${said[first]![0]} and in ${where}: say each thing once`]
+  })
+
+const wholeWrong = (explained: Explained): readonly string[] => {
+  const total = allWords(explained)
+  const long = total > EXPLAIN_WORDS ? [`holds at most ${EXPLAIN_WORDS} words in all, and this one holds ${total}: keep what the person needs to decide`] : []
+  return [...twiceWrong(saidIn(explained)), ...long]
+}
+
+export const explainedOf = (props: Given): Read<Explained> => {
+  const fields = fieldsOf(props)
+  if (fields.kind === "wrong") return fields
+  const whole = wholeWrong(fields.value)
+  return whole.length > 0 ? wrong(...whole) : fields
+}
+
+const SHOWN = {
+  questions: '[["the question", "its answer in a line", "tested"]]',
+  context: '[["one sentence", "read in code"]]',
+  uses: '[["one line", "tested"]]',
+  change: '[["before", "after", "tested"]]',
+  open: '["one line"]',
+  risks: '[["who meets it", "what happens to them", "unseen", "assumed"]]',
+  untested: '["one line"]',
+  decisions: '[["the decision", "what you recommend", "why"]]',
+} as const
 
 export const Explain = part({
   name: "Explain",
-  description: `Explains one thing to the person so they can decide, in nine fields in this order, each a list, [] when it has nothing, and one row alone still in its own brackets: finding, ["one sentence of what you found", mark]; questions, the person's own, [["question", "its answer in a line", mark]]; context, at most ${CONTEXT_SENTENCES}, [["one sentence", mark]]; uses, what it does for a user, [["one line", mark]]; change, [["before", "after", mark]]; open, what is still open, ["one line", "another"]; risks, [["who meets it", "what happens to them", "seen" or "unseen", mark]]; untested, ["one line"]; decisions, the person's to make, [["the decision", "what you recommend", "why"]]. A mark says how you know the claim: ${MARKS_SAID}. Each row is one sentence of at most ${LINE_WORDS} words, the finding at most ${FINDING_WORDS}; at most ${EXPLAIN_ROWS} rows a field.`,
+  description: `Explains one thing to the person so they can decide, in nine fields in this order, each a list, [] when it has nothing, and one row alone still in its own brackets: finding, ["one sentence of what you found", mark]; questions, the person's own, [["question", "its answer in a line", mark]]; context, at most ${CONTEXT_SENTENCES}, [["one sentence", mark]]; uses, what it does for a user, [["one line", mark]]; change, [["before", "after", mark]]; open, what is still open, ["one line", "another"]; risks, [["who meets it", "what happens to them", "seen" or "unseen", mark]]; untested, ["one line"]; decisions, the person's to make, [["the decision", "what you recommend", "why"]]. A mark says how you know the claim: ${MARKS_SAID}. The finding is always given. Each row is one line and one sentence of at most ${LINE_WORDS} words, the finding at most ${FINDING_WORDS}; at most ${EXPLAIN_ROWS} rows a field, ${EXPLAIN_WORDS} words in all, nothing said twice. ${SENTENCE_RULE}; in a script written without spaces a line holds ${UNSPACED_CHARS_PER_WORD} characters for each word.`,
   props: z
-    .object({ finding: given(findingOf), questions: given(questionsOf), context: given(contextOf), uses: given(usesOf), change: given(changesOf), open: given(openOf), risks: given(risksOf), untested: given(untestedOf), decisions: given(decisionsOf) })
+    .object({
+      finding: given(findingOf, FINDING_SHOWN),
+      questions: given(questionsOf, SHOWN.questions),
+      context: given(contextOf, SHOWN.context),
+      uses: given(usesOf, SHOWN.uses),
+      change: given(changesOf, SHOWN.change),
+      open: given(openOf, SHOWN.open),
+      risks: given(risksOf, SHOWN.risks),
+      untested: given(untestedOf, SHOWN.untested),
+      decisions: given(decisionsOf, SHOWN.decisions),
+    })
     .superRefine((props, context) => {
-      const explained = explainedOf(props)
-      if (explained.kind === "read" && isEmpty(explained.value)) context.addIssue({ code: "custom", message: "draws nothing with every field []: give at least the finding" })
+      const fields = fieldsOf(props)
+      if (fields.kind === "read") wholeWrong(fields.value).forEach((message) => context.addIssue({ code: "custom", message }))
     }),
   controls: {},
   signed: SIGNED,
