@@ -43,6 +43,19 @@ describe("the kit page", () => {
     }
   })
 
+  test("each sample and its 360px copy is drawn in a box of its own, apart from its code, and the Tendy stands inside its box", () => {
+    const view = render(<KitPage />)
+    for (const part of KIT) {
+      const shown = within(view.getByRole("region", { name: part.name }))
+      const boxes = [shown.getByRole("group", { name: `${part.name}, drawn` }), ...(part.sample.narrow ? [shown.getByRole("group", { name: `The same ${part.name} in 360px` })] : [])]
+      expect(boxes.map((box) => box.querySelector("pre"))).toEqual(boxes.map(() => null))
+    }
+    const tendy = view.getByRole("region", { name: "Tendy" })
+    const boxes = [within(tendy).getByRole("group", { name: "Tendy, drawn" }), within(tendy).getByRole("group", { name: "The same Tendy in 360px" })]
+    const standing = [...tendy.querySelectorAll("[data-tendy-corner]")]
+    expect(standing.map((one) => boxes.findIndex((box) => box.contains(one)))).toEqual([0, 1])
+  })
+
   test("no sample covers the window or takes focus when the page opens, and one in its box still reports closing", () => {
     const view = render(<KitPage />)
     expect(document.querySelector('[data-dimmed="window"], [data-toast="window"]')).toBeNull()
