@@ -114,6 +114,7 @@ function ClearLayer({ marks, drawing }: { readonly marks: Marks; readonly drawin
   const layer = useRef<HTMLDivElement | null>(null)
   const leave = useRef(marks.onLeave)
   leave.current = marks.onLeave
+  useLayoutEffect(() => focusKept(layer.current), [])
   useEffect(() => {
     const pressed = (event: MouseEvent): void => {
       if (event.target instanceof Node && layer.current?.contains(event.target)) return
@@ -124,10 +125,7 @@ function ClearLayer({ marks, drawing }: { readonly marks: Marks; readonly drawin
   }, [])
   return (
     <div
-      ref={(node) => {
-        layer.current = node
-        focusKept(node)
-      }}
+      ref={layer}
       data-spot-layer=""
       tabIndex={-1}
       className="absolute inset-0 z-[2] cursor-crosshair outline-none"
