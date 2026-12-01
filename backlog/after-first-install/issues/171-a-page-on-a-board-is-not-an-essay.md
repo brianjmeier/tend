@@ -1,5 +1,5 @@
 ID: AFTER-171
-Status: doing
+Status: in-review
 Type: bug
 Created: 2026-12-01
 Project: upkeep
@@ -12,3 +12,6 @@ Spec: [After the first install](../spec.md)
 **What**: Code refuses a page that shows more than 200 words at once, holds more than 1,200 with its folds, or has a paragraph or list item over 40. The refusal gives the count against the bound and says what a board is for: a picture, a table, one short line per item, and reference behind a fold with a summary. A fold opens and closes with one press, by keyboard too (FD-R340: today a fold on a page cannot be opened at all), reads like Tend and takes comments on what is inside it. A page already kept stays drawn until it is next drawn.
 
 **How**: Branch `brian/board-pages`, with AFTER-170. The count is made where a page is accepted, for html, markdown and scripted pages alike. The numbers are named constants and his to change. The tool's words are tried on a weak model with a task that invites an essay: it must end in an accepted page within two tries.
+
+## Comments
+2026-12-01: built on `brian/board-pages` (board-pages). A page showing over 200 words, holding over 1,200 or with a paragraph or list item over 40 is refused with the counts and what a board is for, html, markdown and scripted alike; markdown holds a fold as `<details>`/`<summary>` lines. A fold on a page opens and closes with one press or Enter/Space, says whether it is open, and its comments land inside it. The prompt work (FD-R339) is not done. Report: `/Users/brianmeier/dev/tend-worktrees/board-pages-REPORT.md`.
