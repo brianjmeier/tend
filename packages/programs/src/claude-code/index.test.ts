@@ -414,6 +414,15 @@ describe("a message steered into Claude Code's running turn", () => {
     await said(bench, { type: "result", subtype: "error_during_execution", is_error: true, usage: { input_tokens: 0, output_tokens: 0 } })
     expect(await kindsUntil(bench, "turn-ended")).toEqual(["turn-ended"])
   })
+
+  test("a steer handed over once a stop was asked is not taken, so it cannot run after the stop", async () => {
+    const bench = await steering()
+    const stopping = bench.running.stop()
+    await nextWritten(bench)
+    expect(await bench.running.deliver(steer("too late"))).toEqual({ kind: "busy" })
+    await said(bench, { type: "control_response", response: { subtype: "success", request_id: "tend-stop-1", response: {} } })
+    expect(await stopping).toEqual({ kind: "accepted" })
+  })
 })
 
 const COMPACT_FRAMES = [

@@ -300,6 +300,34 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     }
   },
 
+  "a stop that meets a steer still being handed over ends the run once, and the steer runs neither in it nor after it": async (bench) => {
+    const { world, program } = bench.subject
+    if (!program.can().steer) return
+    const opened = await launch(bench, bench.plan)
+    await prompted(opened, ASK_THE_PERSON)
+    await askedOf(opened, world)
+    const handed = opened.running.deliver({ text: STEERED, mode: "steer", attachments: [] })
+    const stopped = await opened.running.stop()
+    const late = await opened.running.deliver({ text: STEERED, mode: "steer", attachments: [] })
+    await handed
+    if (stopped.kind !== "accepted") fail(`a stop while the program waited on the person did not stop its turn: ${shown(stopped)}`)
+    if (late.kind === "taken") fail("a message steered after the stop was taken into the stopped run")
+    let event = await eventWithin(opened.events, world, STOP_GRACE_MS)
+    while (event.kind !== "turn-ended") {
+      if (event.kind === "steered-in" || shown(event).includes(STEERED_WORD)) fail(`a message steered as the run stopped ran in it: ${shown(event)}`)
+      event = await eventWithin(opened.events, world, STOP_GRACE_MS)
+    }
+    await prompted(opened, THEN_STOP)
+    let starts = 0
+    event = await nextEvent(opened.events, world)
+    while (event.kind !== "turn-ended") {
+      if (event.kind === "turn-started") starts += 1
+      if (event.kind === "steered-in" || shown(event).includes(STEERED_WORD)) fail(`a message steered as the run stopped ran after it: ${shown(event)}`)
+      event = await nextEvent(opened.events, world)
+    }
+    if (starts !== 1) fail(`the prompt after the stop started ${starts} turns, not one`)
+  },
+
   "a message steered into a running turn is read once in that run, which ends once, and the next prompt is taken": async (bench) => {
     const { world, program } = bench.subject
     if (!program.can().steer) return
