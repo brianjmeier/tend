@@ -227,8 +227,9 @@ function ScriptedFrame({ title, name, body, nonce, on, tendyName, start }: Shown
   const [asked, setAsked] = useState<readonly number[]>([])
   const [told, setTold] = useState<Told>({ kind: "none" })
   const telling = useRef(false)
+  const face = useFace()
   const look = usePageLook()
-  const framing = useMemo(() => scriptedFraming(body.html, nonce, new window.DOMParser(), look), [body.html, nonce, look])
+  const framing = useMemo(() => scriptedFraming(body.html, nonce, new window.DOMParser(), face, look), [body.html, nonce, face, look])
   const { box, read, rest } = useFrameSize(body.html, MOST_WIDE)
   const shown: readonly PressShown[] = useMemo(() => {
     const showing = presser()

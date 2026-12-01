@@ -67,12 +67,15 @@ const FIT = "html{width:fit-content}"
 
 const policyOf = (framing: PageFraming): string => `<meta http-equiv="Content-Security-Policy" content="${framing.policy}">`
 
-const scriptedDoc = (html: string, nonce: string, parser: DOMParser, look: string): string => {
+const scriptedDoc = (html: string, nonce: string, parser: DOMParser, face: Face, look: string): string => {
   const doc = parser.parseFromString(html, "text/html")
   doc.querySelectorAll("script").forEach((script) => script.setAttribute("nonce", nonce))
   const policy = doc.createElement("meta")
   policy.setAttribute("http-equiv", "Content-Security-Policy")
   policy.setAttribute("content", PAGE_CONTRACT.scripted.policy)
+  const scheme = doc.createElement("meta")
+  scheme.setAttribute("name", "color-scheme")
+  scheme.setAttribute("content", face)
   const base = doc.createElement("base")
   base.setAttribute("target", PAGE_CONTRACT.target)
   const fit = doc.createElement("style")
@@ -80,12 +83,12 @@ const scriptedDoc = (html: string, nonce: string, parser: DOMParser, look: strin
   const object = doc.createElement("script")
   object.setAttribute("nonce", nonce)
   object.textContent = OBJECT
-  doc.head.prepend(policy, base, fit, object)
+  doc.head.prepend(policy, scheme, base, fit, object)
   return `<!doctype html>${doc.documentElement.outerHTML}`
 }
 
 export const wordsFraming = (html: string, face: Face, look: string): Framing => ({ sandbox: PAGE_CONTRACT.words.sandbox, srcdoc: `${policyOf(PAGE_CONTRACT.words)}<meta name="color-scheme" content="${face}"><base target="${PAGE_CONTRACT.target}"><style>${FIT}${look}</style>${html}` })
 
-export const scriptedFraming = (html: string, nonce: string, parser: DOMParser, look: string): Framing => ({ sandbox: PAGE_CONTRACT.scripted.sandbox, srcdoc: scriptedDoc(html, nonce, parser, look) })
+export const scriptedFraming = (html: string, nonce: string, parser: DOMParser, face: Face, look: string): Framing => ({ sandbox: PAGE_CONTRACT.scripted.sandbox, srcdoc: scriptedDoc(html, nonce, parser, face, look) })
 
 export const htmlTitleOf = (html: string): string => new window.DOMParser().parseFromString(html, "text/html").title.trim()
