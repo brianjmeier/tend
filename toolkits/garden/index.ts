@@ -1,4 +1,4 @@
-import { actsFor, closest, defineToolkit, done, findTendy, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
+import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { WORDS } from "./words"
 
@@ -140,11 +140,7 @@ export default defineToolkit({
       says: "Chooses the repository a garden works in when it has none of its own: one of those garden.repositories lists as held that your brief or the person names, never one you pick yourself, a path of your own or a new clone. Once a garden has its own, and for Home always, changing it is the person's, on that garden's board. garden is own for your own garden, or the name of a garden you started inside it, as garden.peers lists it. From then on that garden works in it and no longer follows the garden above, and every garden inside it with none of its own follows it: so choose once, with own, for gardens inside that share one, and name a garden inside only when the work gives it another.",
       input: { garden: "string", repository: "string" },
       onlyReads: false,
-      call: async (tend, input) => {
-        if (input.garden === "own") return tend.chooseRepository("own", input.repository)
-        const found = findTendy(tend.roster(), input.garden)
-        return found === null ? refused("invalid", `no garden is called ${JSON.stringify(input.garden)}: write own for your own garden, or name one you started, as garden.peers lists it`) : tend.chooseRepository(found.id, input.repository)
-      },
+      call: async (tend, input) => (input.garden === "own" ? tend.chooseRepository("own", input.repository) : onPicked(pick(input.garden, ownLive(tend), LIVE), (id) => tend.chooseRepository(id, input.repository))),
     },
     rename: {
       says: "Renames a Tendy one level down in your garden. of is its id or its name; name is 1 to 64 characters that no other Tendy here goes by.",
