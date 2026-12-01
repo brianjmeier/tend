@@ -3896,7 +3896,7 @@ export const describing = (make: MakeDescribingBench, board: Toolkit, kit: numbe
       const noter = await b.wear("noter")
       const own = tendyOf(noter)
       const text = async (): Promise<string> => keptText(await b.described(own))
-      const sent = await Promise.all([noter.call("board.note", { name: "plan", title: "The plan", markdown: "1. Mossfield" }), noter.call("board.note", { name: "project-order", title: "The order", markdown: "1. Bramblegate" })])
+      const sent = await Promise.all([noter.call("board.note", { name: "plan", title: "The plan", markdown: "1. Mossfield", parts: "" }), noter.call("board.note", { name: "project-order", title: "The order", markdown: "1. Bramblegate", parts: "" })])
       const both = await text()
       const off = await noter.call("board.unnote", { name: "plan" })
       const left = await text()

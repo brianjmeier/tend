@@ -697,7 +697,7 @@ describe("board.note", () => {
     }
     return { g, noter, tendy, text }
   }
-  const PLAN = { name: "plan", title: "Order of the projects", markdown: "1. Mossfield\n2. Bramblegate" }
+  const PLAN = { name: "plan", title: "Order of the projects", markdown: "1. Mossfield\n2. Bramblegate", parts: "" }
 
   test("puts a card of its title and markdown before the garden's page, and the same name again rewrites the card where it stands, with nothing for the person to keep", async () => {
     const { g, noter, tendy, text } = noting()
@@ -743,17 +743,49 @@ describe("board.note", () => {
     const taken = await noter.call("board.note", { ...PLAN, name: "page" })
     expect([kindOf(spaced), kindOf(taken), text()]).toEqual(["invalid", "invalid", before])
     expect([spaced.kind === "refused" && spaced.refusal.why, taken.kind === "refused" && taken.refusal.why]).toEqual([
-      'the name "frost plan" is not a note\'s name: name a note with small letters and digits, its words joined by - and each begun with a letter, as plan or project-order',
+      'the name "frost plan" is not a note\'s name: name a note with small letters and digits, its words joined by - and the first begun with a letter, as plan or pr-482-reads',
       'the name "page" already names a part of your board that is not a note: name the note with another word',
     ])
   })
 
-  test("refuses a - before a digit, so two names never become one card, and the board keeps what it showed", async () => {
+  test("takes a word of digits after the first, as pr-482-reads, rewrites and takes off that one card by it, and ab1 and ab-1 stay two cards", async () => {
     const { noter, text } = noting()
+    const first = await noter.call("board.note", { ...PLAN, name: "pr-482-reads" })
+    const again = await noter.call("board.note", { ...PLAN, name: "pr-482-reads", title: "PR 482" })
+    const shown = text()
+    const off = await noter.call("board.unnote", { name: "pr-482-reads" })
+    expect([first.kind, again.kind, shown.split("= Card([Title(").length - 1, shown.includes('Title("PR 482")'), off.kind, text().includes("= Card([Title(")]).toEqual(["done", "done", 1, true, "done", false] as never)
     await noter.call("board.note", { ...PLAN, name: "ab1" })
+    await noter.call("board.note", { ...PLAN, name: "ab-1", title: "Another" })
+    expect(text().split("= Card([Title(").length - 1).toBe(2)
+  })
+
+  test("refuses a name whose first word begins with a digit, saying the rule with an example, and the board keeps what it showed", async () => {
+    const { noter, text } = noting()
     const before = text()
-    const dashed = await noter.call("board.note", { ...PLAN, name: "ab-1", title: "Another" })
-    expect([kindOf(dashed), dashed.kind === "refused" && dashed.refusal.why, text()]).toEqual(["invalid", 'the name "ab-1" is not a note\'s name: name a note with small letters and digits, its words joined by - and each begun with a letter, as plan or project-order', before] as never)
+    const digit = await noter.call("board.note", { ...PLAN, name: "482-reads" })
+    expect([kindOf(digit), digit.kind === "refused" && digit.refusal.why, text()]).toEqual(["invalid", 'the name "482-reads" is not a note\'s name: name a note with small letters and digits, its words joined by - and the first begun with a letter, as plan or pr-482-reads', before] as never)
+  })
+
+  const GRAPH = 'Graph("Who reads the list", [["rule", "Read rule", "Only hosts read it", "", ""], ["page", "Event page", "", "", ""]], [["rule", "page", "used by"]])'
+
+  test("draws its parts, Tables and Graphs, in the note's card after its markdown, and a note may be parts alone", async () => {
+    const { noter, text } = noting()
+    const alone = await noter.call("board.note", { ...PLAN, markdown: "", parts: GRAPH })
+    const graphOnly = text()
+    await noter.call("board.note", { ...PLAN, parts: `${GRAPH}, Table("Screens", ["Screen"], [["Event page"]], false)` })
+    expect([alone.kind, graphOnly.includes(`plan = Card([Title("Order of the projects"), ${GRAPH}])`), problemsIn(graphOnly), text().includes(`plan = Card([Title("Order of the projects"), Markdown("1. Mossfield\\n2. Bramblegate"), ${GRAPH}, Table("Screens"`), problemsIn(text())]).toEqual(["done", true, [], true, []] as never)
+  })
+
+  test("refuses parts that are not Tables and Graphs, parts on more than one line, and a Graph the kit refuses, saying why, and the board keeps what it showed", async () => {
+    const { noter, text } = noting()
+    const before = text()
+    const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
+    const press = await noter.call("board.note", { ...PLAN, parts: 'Press("Go", "play", @Do("Go now."))' })
+    const named = await noter.call("board.note", { ...PLAN, parts: "page" })
+    const lines = await noter.call("board.note", { ...PLAN, parts: `${GRAPH}\nroot = Stack("stack", [])` })
+    const twice = await noter.call("board.note", { ...PLAN, parts: 'Graph("G", [["a", "A", "", "", ""], ["b", "B", "", "", ""]], [["a", "b", ""], ["a", "b", ""]])' })
+    expect([[press, named, lines, twice].map(kindOf), [press, named, lines].map((one) => whyOf(one).startsWith("parts holds Table(...) and Graph(...) calls only")), whyOf(twice).includes("the edge from a to b is given twice"), text()]).toEqual([["invalid", "invalid", "invalid", "invalid"], [true, true, true], true, before] as never)
   })
 
   test("keeps no control or direction characters in a note's title", async () => {
