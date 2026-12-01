@@ -151,14 +151,14 @@ test("kept data the kit now refuses is never drawn as nothing: the reason is sai
 })
 
 test("a Tendy in a Graph given a line of where it stands says it in words under its card", () => {
-  const text = ['root = Stack("stack", [work])', 'work = Graph("Who builds what", [["tendy", "t-moss", "", "in review, round 2 of 3"], ["tendy", "t-fern", ""]], [["t-fern", "t-moss", "reviews"]])'].join("\n")
+  const text = ['root = Stack("stack", [work])', 'work = Graph("Who does what", [["tendy", "t-moss", "", "in review, round 2 of 3"], ["tendy", "t-fern", ""]], [["t-fern", "t-moss", "reviews"]])'].join("\n")
   const { view } = drawnLive(text, fixture())
   const steps = ["t-moss", "t-fern"].map((id) => view.container.querySelector(`[data-node="${id}"] [data-step]`)?.textContent ?? null)
   expect(steps).toEqual(["in review, round 2 of 3", null])
 })
 
 test("in one column a Graph draws no lines: each edge is said on its own line above the node it reaches, in the words given for that end and the other node's name", () => {
-  const text = ['root = Stack("stack", [work])', 'work = Graph("Who builds what", [["tendy", "t-moss", ""], ["tendy", "t-fern", "", "building"], ["check", "Check", "", "", ""]], [["t-moss", "t-fern", "started", "started by"], ["t-fern", "check", "hands to"]])'].join("\n")
+  const text = ['root = Stack("stack", [work])', 'work = Graph("Who does what", [["tendy", "t-moss", ""], ["tendy", "t-fern", "", "building"], ["check", "Check", "", "", ""]], [["t-moss", "t-fern", "started", "started by"], ["t-fern", "check", "hands to"]])'].join("\n")
   const { view } = drawnLive(text, fixture())
   const saidOn = (id: string) => [...view.container.querySelectorAll(`[data-node="${id}"] [data-said]`)].map((line) => line.textContent)
   expect(view.container.querySelector("[data-graph-room]")?.getAttribute("data-direction")).toBe("column")
@@ -174,11 +174,11 @@ const flowOn = (value: Json): Data => {
   return { ...data, tendies: data.tendies.map((each) => (each.id === REED ? { ...each, board: lockedBoard({ id: "garden", regions: [...startingBoard("blank").template.regions, region] }), readings: [{ source: own(FLOW), read: { kind: "read" as const, value } }] } : each)) }
 }
 
-const FLOWING = { name: "Who builds what", none: "Start a Builder with review-loop.start.", nodes: [["tendy", "t-moss", "", "building"], ["tendy", "t-fern", "", "in review"]], edges: [["t-fern", "t-moss", "reviews"]] }
+const FLOWING = { name: "Who does what", none: "Nothing is moving yet.", nodes: [["tendy", "t-moss", "", "building"], ["tendy", "t-fern", "", "in review"]], edges: [["t-fern", "t-moss", "reviews"]] }
 
 test("a region a toolkit's published graph fills is drawn by the Graph's own drawing, its Tendies as cards that open them", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("flow")])', flowOn(FLOWING), REED)
-  expect(view.getByRole("heading", { name: "Who builds what" })).toBeTruthy()
+  expect(view.getByRole("heading", { name: "Who does what" })).toBeTruthy()
   expect([...view.container.querySelectorAll("[data-graph] [data-node]")].map((node) => [node.getAttribute("data-node"), node.querySelector("[data-step]")?.textContent])).toEqual([["t-moss", "building"], ["t-fern", "in review"]])
   fireEvent.click(within(view.container.querySelector('[data-node="t-moss"]') as HTMLElement).getByRole("button", { name: "Moss" }))
   expect(seen.acts.filter((pressed) => pressed.kind === "open")).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-moss") } }])
@@ -186,5 +186,5 @@ test("a region a toolkit's published graph fills is drawn by the Graph's own dra
 
 test("a published graph with no nodes says its one line in place of a drawing", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Region("flow")])', flowOn({ ...FLOWING, nodes: [], edges: [] }), REED)
-  expect([view.getByText("Start a Builder with review-loop.start.").tagName, view.container.querySelectorAll("[data-node]").length]).toEqual(["P", 0])
+  expect([view.getByText("Nothing is moving yet.").tagName, view.container.querySelectorAll("[data-node]").length]).toEqual(["P", 0])
 })
