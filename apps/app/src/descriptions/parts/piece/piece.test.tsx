@@ -6,6 +6,7 @@ import { cleanup, fireEvent, within } from "@testing-library/react"
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
 import { drawnLive } from "../../../../test-support/descriptions/seen-live"
+import { boxHeightPx, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -35,4 +36,10 @@ test("a Piece whose Tendy is not here draws one plain line", () => {
   const { view } = drawnLive('root = Stack("stack", [Piece("Rate limiter", "t-nobody", "Written.", "", 0, 0, [])])', fixture())
   expect(view.queryByRole("article")).toBeNull()
   expect([view.getByText("That Tendy is not here.").tagName, view.getByText("t-nobody").tagName]).toEqual(["SPAN", "CODE"])
+})
+
+test("on a touch screen a Tie a Piece holds is a line at least 40 px tall", () => {
+  const { view } = drawnLive('root = Stack("stack", [Piece("Drop legacy charge columns", "t-moss", "Written.", "", 0, 0, [Tie("waits for the cap", "t-tidal-wren")])])', fixture())
+  const tie = within(view.getByRole("article")).getByRole("button", { name: "waits for the cap Linden" })
+  expect(boxHeightPx(tie, PHONE_LIGHT) >= 40).toBe(true)
 })
