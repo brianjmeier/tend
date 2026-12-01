@@ -902,4 +902,24 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     await g.advance(LOOK_MS)
     expect([stepOf(flowOf(g, head), built), readied()]).toEqual(["pull request ready", []])
   })
+  test("a head whose board does not show the flow gets it proposed by its first start, below what the board holds; a start while it waits proposes nothing more; once kept it draws the flow, and no start proposes it again", async () => {
+    const { g, head, start } = loopGarden()
+    g.swap({ kind: "role", role: defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) })
+    const below = Math.max(...g.board(head).template.regions.map((region) => region.area.row + region.area.rows))
+    await start("Order the seed.")
+    const first = g.board(head).proposals.map((proposal) => proposal.edit)
+    await start("Hang the nets.")
+    const waiting = g.board(head).proposals.length
+    g.lock(head)
+    await start("Count the crates.")
+    await g.advance(LOOK_MS)
+    expect([first, waiting, g.board(head).proposals.length, (flowOf(g, head) as { readonly name: Json }).name]).toEqual([[{ kind: "add", region: { id: "flow", title: null, area: { column: 1, row: below, columns: 12, rows: 1 }, component: "review-loop.flow" } }], 1, 0, FLOW_NAME] as never)
+  })
+
+  test("a head whose board already shows the flow gets no proposal from its starts", async () => {
+    const { g, head, start } = loopGarden()
+    await start("Order the seed.")
+    await start("Hang the nets.")
+    expect(g.board(head).proposals).toEqual([])
+  })
 })
