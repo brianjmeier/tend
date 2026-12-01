@@ -592,7 +592,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     worktree: worktreeActs(lookup, repo),
     report,
     holding: held,
-    start: (by, begun, helping, handed, pressed, claim) => roster.startWith(begun, by, helping, handed, pressed, claim),
+    start: (by, begun, helping, handed, pressed, claim, fork) => roster.startWith(begun, by, helping, handed, pressed, claim, fork),
     homeUnheard: (garden) => gating.started(garden),
     startIn: async (by, made, input, signal) => linkWaited(outcomeIn(await askedAs("tendies.start", input, callerOf(by, made, null), signal))),
     fork: async (starter, parent, role, name, brief) => gating.started(parent) ?? roster.startForked({ name, role, parent, brief, machine, route: null, once: null }, starter),

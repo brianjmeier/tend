@@ -149,7 +149,7 @@ export default defineToolkit({
       says: "Starts a planner in your garden on the brief. Once the person approves its plan, one Builder starts on each ticket, and each is reviewed.",
       input: { brief: "string" },
       onlyReads: false,
-      call: async (tend, input) => tend.startHanded({ role: "planner", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: null }, ["planner"]),
+      call: async (tend, input) => tend.startHanded({ role: "planner", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: null, from: "brief" }, ["planner"]),
     },
   },
   listens: [],

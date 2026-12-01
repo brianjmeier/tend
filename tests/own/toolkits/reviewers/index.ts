@@ -236,7 +236,7 @@ const settling = async (tend: Tend, key: string, was: Kept, one: Facts): Promise
 type Round = { readonly head: string; readonly round: number; readonly asks: readonly string[]; readonly closer: boolean }
 
 const started = async (tend: Tend, key: string, was: Kept, at: Round): Promise<Answer> => {
-  const answer = await tend.startHanded({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: briefOf(was.link, was.posted?.head ?? null, at.closer), machine: null, route: null, once: startKey(was, at.head, at.round) }, ["reviewer"])
+  const answer = await tend.startHanded({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: briefOf(was.link, was.posted?.head ?? null, at.closer), machine: null, route: null, once: startKey(was, at.head, at.round), from: "brief" }, ["reviewer"])
   const reviewer = valueOf(answer, "started", text)
   if (reviewer.kind !== "value") return answer
   return keeping(tend, key, (now) => ({ ...now, review: { tendy: reviewer.value, head: at.head, round: at.round, shown: null, waits: null }, asks: withAsks(now, at.asks) }), answer)

@@ -42,7 +42,7 @@ import type { Tool } from "./tool"
 import type { Supervisor } from "./toolkit"
 import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, RecentCall, RefusedCall, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerSource } from "./work"
-import type { Handing } from "./holding"
+import type { Handing, StartFrom } from "./holding"
 import type { Named, Trouble } from "./owing"
 import type { Describing } from "./describe"
 import { REPOSITORY_BY_A_TENDY } from "./repository"
@@ -100,6 +100,8 @@ export type ListenerText = { readonly id: string; readonly every: number; readon
 export type OwnFolder = { readonly kind: "folder"; readonly path: string } | { readonly kind: "refused"; readonly why: string }
 export type StartAsked = Omit<TendyStart, "role"> & { readonly role: string }
 
+export type HandedStartAsked = StartAsked & { readonly from: StartFrom }
+
 export type Tend = {
   readonly caller: Caller
   readonly madeBy: MadeBy
@@ -113,7 +115,7 @@ export type Tend = {
   onMachine(machine: string, call: string, input: Json): Promise<Answer>
   start(input: StartAsked): Promise<Answer>
   startForked(role: string, brief: string, place: Place, name: string | null): Promise<Answer>
-  startHanded(input: StartAsked, parts: readonly string[]): Promise<Answer>
+  startHanded(input: HandedStartAsked, parts: readonly string[]): Promise<Answer>
   hand(tendy: TendyId, part: string): Promise<Answer>
   takeBack(tendy: TendyId, part: string): Promise<Answer>
   holds(tendy: TendyId): readonly string[]
@@ -407,7 +409,7 @@ export const openTend = (opening: Opening): Opened => {
       }),
     start: (input) => act(() => startDecoded(input, (asked) => host.start(tend, asked, null))),
     startForked: (role, brief, place, name) => (caller.kind === "tendy" && madeBy.kind === "caller" ? named(name, () => spelled(RoleId, role, (id) => placed(place, () => host.fork(tend, id, brief, place, name)))) : Promise.resolve(refused("denied", FORKED_BY_ITS_TENDY))),
-    startHanded: (input, parts) => act(() => startDecoded(input, (asked) => (asked.once !== null && parts.length === 0 ? Promise.resolve(refused("invalid", HANDS_A_PART)) : partsOf(parts, (named) => handing((own) => host.start(tend, asked, { toolkit: own, parts: named })))))),
+    startHanded: ({ from, ...given }, parts) => act(() => startDecoded(given, (asked) => (asked.once !== null && parts.length === 0 ? Promise.resolve(refused("invalid", HANDS_A_PART)) : partsOf(parts, (named) => handing((own) => host.start(tend, asked, { toolkit: own, parts: named, from })))))),
     hand: (tendy, part) => spelled(PartName, part, (named) => handing((own) => host.hand(tend, own, tendy, named))),
     takeBack: (tendy, part) => spelled(PartName, part, (named) => handing((own) => host.takeBack(tend, own, tendy, named))),
     holds: (tendy) => (toolkit === null ? [] : [...host.holds(tend, toolkit, tendy)].sort()),

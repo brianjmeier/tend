@@ -957,7 +957,7 @@ export const briefs = (make: MakeBench): void => {
         settings: [],
         secrets: [],
         tools: {
-          start: { says: "Starts a helper holding the pen.", input: { brief: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: "helper", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: null }, ["pen"]) },
+          start: { says: "Starts a helper holding the pen.", input: { brief: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: "helper", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: null, from: "brief" }, ["pen"]) },
         },
         listens: [],
         publishes: {},
@@ -1938,9 +1938,9 @@ export const handing = (make: MakeBench): void => {
       components: {},
       ended: async () => {},
       tools: {
-        startAs: { says: "Starts a Tendy of the role named holding the stamp.", input: { role: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: input.role, parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }, ["stamp"]) },
+        startAs: { says: "Starts a Tendy of the role named holding the stamp.", input: { role: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: input.role, parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief" }, ["stamp"]) },
         hand: { says: "Hands the stamp.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.hand(input.tendy as TendyId, "stamp") },
-        startBoth: { says: "Starts a reviewer holding the stamp and the seal.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }, ["stamp", "seal"]) },
+        startBoth: { says: "Starts a reviewer holding the stamp and the seal.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "reviewer", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief" }, ["stamp", "seal"]) },
         seen: { says: "What desk's store saw reviewed.", input: {}, onlyReads: true, call: async (tend) => done("seen", await tend.store.get("seen")) },
       },
       parts: {
@@ -1974,10 +1974,10 @@ export const handing = (make: MakeBench): void => {
         components: {},
         ended: async () => {},
         tools: {
-          start: { says: "Starts a worker holding the parts named.", input: { parts: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }, input.parts.split(" ")) },
+          start: { says: "Starts a worker holding the parts named.", input: { parts: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief" }, input.parts.split(" ")) },
           hand: { says: "Hands a part.", input: { tendy: "string", part: "string" }, onlyReads: false, call: async (tend, input) => tend.hand(input.tendy as TendyId, input.part) },
           back: { says: "Takes a part back.", input: { tendy: "string", part: "string" }, onlyReads: false, call: async (tend, input) => tend.takeBack(input.tendy as TendyId, input.part) },
-          startAs: { says: "Starts a Tendy of the role named holding the parts named.", input: { role: "string", parts: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: input.role, parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }, input.parts.split(" ").filter((part) => part !== "")) },
+          startAs: { says: "Starts a Tendy of the role named holding the parts named.", input: { role: "string", parts: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: input.role, parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief" }, input.parts.split(" ").filter((part) => part !== "")) },
           review,
           seen: { says: "What crew's store saw reviewed.", input: {}, onlyReads: true, call: async (tend) => done("seen", await tend.store.get("seen")) },
         },
@@ -2027,7 +2027,7 @@ export const handing = (make: MakeBench): void => {
       components: {},
       ended: async () => {},
       tools: {
-        start: { says: "Starts a worker holding the job.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the job.", machine: null, route: null, once: null }, ["job"]) },
+        start: { says: "Starts a worker holding the job.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the job.", machine: null, route: null, once: null, from: "brief" }, ["job"]) },
         trouble: {
           says: "Shows trouble to the Tendies named, nearest first.",
           input: { tendies: "string" },
@@ -2064,7 +2064,7 @@ export const handing = (make: MakeBench): void => {
         supervises: null,
         ended: async () => {},
         tools: {
-          start: { says: "Starts a worker holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }, ["stamp"]) },
+          start: { says: "Starts a worker holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief" }, ["stamp"]) },
           write: { says: "Writes to the Tendy named.", input: { tendy: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(input.tendy as TendyId, "From the lead.") },
         },
         parts: { stamp: { tools: { note: { says: "Notes the work to its holder.", input: {}, onlyReads: false, call: async (tend: Tend, _input: unknown, handedBy: Tend) => handedBy.mail(tendyOf(tend), "The work is noted.") } }, fills: {}, listens: [], skills: [], owes: null } },
@@ -2092,7 +2092,7 @@ export const handing = (make: MakeBench): void => {
           supervises: null,
           ended: async () => {},
           tools: {
-            start: { says: "Starts a worker holding the first part.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }, [parts[0]!]) },
+            start: { says: "Starts a worker holding the first part.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief" }, [parts[0]!]) },
             hand: { says: "Hands a part.", input: { tendy: "string", part: "string" }, onlyReads: false, call: async (tend, input) => tend.hand(input.tendy as TendyId, input.part) },
             back: { says: "Takes a part back.", input: { tendy: "string", part: "string" }, onlyReads: false, call: async (tend, input) => tend.takeBack(input.tendy as TendyId, input.part) },
             held: { says: "The parts the Tendy named holds.", input: { tendy: "string" }, onlyReads: true, call: async (tend, input) => done("held", [...tend.holds(input.tendy as TendyId)]) },
@@ -2349,7 +2349,7 @@ export const handing = (make: MakeBench): void => {
             says: "Starts a Tendy once by the key, holding the parts named.",
             input: { key: "string", role: "string", brief: "string", parts: "string" },
             onlyReads: false,
-            call: async (tend, input) => tend.startHanded({ role: input.role, parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: input.key }, input.parts.split(" ").filter((part) => part !== "")),
+            call: async (tend, input) => tend.startHanded({ role: input.role, parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: input.key, from: "brief" }, input.parts.split(" ").filter((part) => part !== "")),
           },
           plain: { says: "Starts a Tendy once by the key, holding nothing.", input: { key: "string" }, onlyReads: false, call: async (tend, input) => tend.start({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: input.key }) },
           held: { says: "The parts the Tendy named holds.", input: { tendy: "string" }, onlyReads: true, call: async (tend, input) => done("held", [...tend.holds(input.tendy as TendyId)]) },
@@ -3206,7 +3206,7 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
         base: false,
         supervises: null,
         ended: async () => {},
-        tools: { start: { says: "Starts a worker holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null }, ["stamp"]) } },
+        tools: { start: { says: "Starts a worker holding the stamp.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: null, from: "brief" }, ["stamp"]) } },
         parts: { stamp: { tools: { note: { says: "Notes the work on its hander's board.", input: {}, onlyReads: false, call: async (_tend: Tend, _input: unknown, handedBy: Tend) => handedBy.drawAsCaller(CANVAS, noted) } }, fills: {}, listens: [], skills: [], owes: null } },
         skills: [],
         components: {},

@@ -321,7 +321,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     worktree: worktreeActs(lookup, fakeRepo()),
     report,
     holding: held,
-    start: (by, begun, helping, handed, pressed, claim) => roster.startWith(begun, by, helping, handed, pressed, claim),
+    start: (by, begun, helping, handed, pressed, claim, fork) => roster.startWith(begun, by, helping, handed, pressed, claim, fork),
     homeUnheard: () => null,
     startIn: async (by, made, input) => calls.startKeyed(by, made, input, (bare, claim) => calls.start(by, made, claim, bare)),
     fork: (starter, parent, role, name, brief) => roster.startForked({ name, role, parent, brief, machine, route: null, once: null }, starter),

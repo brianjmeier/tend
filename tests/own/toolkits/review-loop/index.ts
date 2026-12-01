@@ -157,7 +157,7 @@ const unstarted = async (owner: Tend, key: string, starting: Starting, answer: A
 }
 
 const startedFor = async (owner: Tend, key: string, builder: TendyId, starting: Starting): Promise<Answer> => {
-  const answer = await owner.startHanded({ role: "reviewer", parent: actsFor(owner.caller), name: null, brief: REVIEW_BRIEF, machine: null, route: null, once: starting.key }, ["reviewer"])
+  const answer = await owner.startHanded({ role: "reviewer", parent: actsFor(owner.caller), name: null, brief: REVIEW_BRIEF, machine: null, route: null, once: starting.key, from: "brief" }, ["reviewer"])
   const started = valueOf(answer, "started", text)
   if (started.kind !== "value") return unstarted(owner, key, starting, answer)
   const reviewer = started.value as TendyId
@@ -447,7 +447,7 @@ export default defineToolkit({
       input: { brief: "string", key: { type: "string", description: "Names this Builder's start, yours alone: another Builder takes another key, and a key that started a Builder on another brief is refused." } },
       onlyReads: false,
       call: async (tend, input) => {
-        const started = await tend.startHanded({ role: "builder", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: String(input.key) }, ["author"])
+        const started = await tend.startHanded({ role: "builder", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: String(input.key), from: "brief" }, ["author"])
         const head = whoOf(tend)
         if (started.kind === "done" && head !== null) await placeFlow(tend, head)
         return started

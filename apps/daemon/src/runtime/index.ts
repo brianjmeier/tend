@@ -49,7 +49,7 @@ import { PART_KEY_LONGEST, type Claim, type PartKey, type Writer } from "../stat
 import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
-import { belowRefusal, handedBy, handerCaller, handRefusal, givenRoleRefusal, isOpen, notOnRoster, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
+import { belowRefusal, handedBy, handerCaller, handRefusal, givenRoleRefusal, isOpen, notOnRoster, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledWords, type Forking, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
 import { chooserRefusal, REPOSITORY_BY_A_TENDY, repositoryOf } from "../../../../packages/tend/src/repository"
 import type { Describing } from "../../../../packages/tend/src/describe"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
@@ -79,7 +79,7 @@ export type RuntimeOptions = {
   readonly worktree: WorktreeActs
   readonly report: Report
   readonly holding: Holding
-  readonly start: (by: Hand, start: TendyStart, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null) => Promise<Answer>
+  readonly start: (by: Hand, start: TendyStart, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null, fork: Forking) => Promise<Answer>
   readonly homeUnheard: (garden: TendyId) => Answer | null
   readonly startIn: (by: Hand, made: Made, input: TendyStart, signal: AbortSignal) => Promise<Answer>
   readonly fork: (starter: TendyId, parent: TendyId, role: RoleId, name: string | null, brief: string) => Promise<Answer>
@@ -394,7 +394,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     return next
   }
 
-  const gatedStart = async (by: Hand, begun: TendyStart, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null): Promise<Answer> => (begun.route === null ? homeUnheard(begun.parent) : null) ?? start(by, begun, helping, handed, pressed, claim)
+  const gatedStart = async (by: Hand, begun: TendyStart, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null, fork: Forking): Promise<Answer> => (begun.route === null ? homeUnheard(begun.parent) : null) ?? start(by, begun, helping, handed, pressed, claim, fork)
 
   const scopeOf = (by: Hand, made: Made): readonly string[] => {
     if (made.kind === "helping") return ["supervisor", made.owner, made.toolkit]
@@ -422,7 +422,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const own = registry().toolkit(made.toolkit)
     if (own === null) return refused({ kind: "unknown", closest: [] }, `no toolkit is called ${made.toolkit}`)
     if (own.supervises?.helpers.includes(input.role) !== true) return refused("denied", notAHelperWords(own, input.role))
-    return helperParentRefusal(made.toolkit, made.owner, input) ?? briefed(input.role, input.brief, made.owner, []) ?? gatedStart(TEND, input, made.toolkit, [], null, claim)
+    return helperParentRefusal(made.toolkit, made.owner, input) ?? briefed(input.role, input.brief, made.owner, []) ?? gatedStart(TEND, input, made.toolkit, [], null, claim, null)
   }
 
   const briefed = (role: RoleId, brief: string, under: TendyId, handed: readonly Handed[]): Answer | null => {
@@ -505,18 +505,18 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const ownStart = (by: TendyId, garden: TendyId, role: RoleId, place: Place): TendyId | Answer => givenRoleRefusal(registry(), roleNow(by), role) ?? (place === "beside" ? garden : by)
 
-  const startAs = async (by: Hand, made: Made, claim: Claim | null, input: TendyStart): Promise<Answer> => {
+  const startAs = async (by: Hand, made: Made, claim: Claim | null, input: TendyStart, fork: Forking): Promise<Answer> => {
     const drawn = made.kind === "pressed" ? briefed(input.role, input.brief, input.parent, []) : null
     if (drawn !== null) return drawn
     if (made.kind === "helping") return helperStart(made, input, claim)
-    if (by.kind === "person") return gatedStart(by, input, null, [], made.kind === "pressed" ? made.pressed : null, claim)
+    if (by.kind === "person") return gatedStart(by, input, null, [], made.kind === "pressed" ? made.pressed : null, claim, null)
     if (by.kind !== "tendy") return notWired("a start through tendies.start made by anyone but the person, a Tendy or a supervisor")
     const handed = partsOf(made).map((one): Handed => ({ ...one, by: by.tendy }))
     const wrong = handed.flatMap((one) => partRefusal(registry(), one.toolkit, one.part) ?? [])[0] ?? (made.kind === "handing" ? handedParentRefusal(by.tendy, input) : null)
     if (wrong !== null) return wrong
     const place = tendyStartRefusal(lookup.now(), registry(), by.tendy, input, (role, brief, parent) => briefed(role, brief, parent, handed))
     if (typeof place !== "string") return place
-    return gatedStart(by, input, null, handed, null, claim)
+    return gatedStart(by, input, null, handed, null, claim, fork)
   }
 
   const madeOf = (tend: Tend, handing: Handing): Made => {
@@ -763,7 +763,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
   }, life.signal)
 
   return {
-    start: startAs,
+    start: (by, made, claim, input) => startAs(by, made, claim, input, null),
     startKeyed,
     startBy: (tend, input) => startBy(tend, input, null),
     call: (tendy, call, input, signal) => {

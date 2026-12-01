@@ -106,7 +106,7 @@ const unstarted = (answer: Answer, link: string, key: string): Outcome => {
 
 const advised = async (tend: Tend, at: Kept): Promise<Outcome> => {
   const key = startKey(at.kept)
-  const answer = await tend.startHanded({ role: "advisor", parent: actsFor(tend.caller), name: null, brief: briefOf(at.kept.pull.link), machine: null, route: null, once: key }, ["advisor"])
+  const answer = await tend.startHanded({ role: "advisor", parent: actsFor(tend.caller), name: null, brief: briefOf(at.kept.pull.link), machine: null, route: null, once: key, from: "brief" }, ["advisor"])
   const started = valueOf(answer, "started", text)
   if (started.kind !== "value") return unstarted(answer, at.kept.pull.link, key)
   const before = at.kept.advisor

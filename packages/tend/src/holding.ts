@@ -277,7 +277,11 @@ export const handRefusal = (code: Code, toolkit: ToolkitId, part: PartName, by: 
   return fillClash(code, to.name, [...held, { toolkit, part }])
 }
 
-export type Handing = { readonly toolkit: ToolkitId; readonly parts: readonly PartName[] } | null
+export type StartFrom = "brief" | "conversation"
+
+export type Handing = { readonly toolkit: ToolkitId; readonly parts: readonly PartName[]; readonly from: StartFrom } | null
+
+export type Forking = { readonly starter: TendyId; readonly unforkable: "refused" | "fresh" } | null
 
 const ENDED_HANDER = RoleId.spelled("ended")
 

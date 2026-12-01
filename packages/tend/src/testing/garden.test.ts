@@ -937,7 +937,7 @@ describe("a handed start once by key, in the daemon's order", () => {
       name: "Shelf",
       settings: [],
       secrets: [],
-      tools: { start: { says: "Starts a worker once by the key, holding the pen.", input: { key: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: input.key }, ["pen"]) } },
+      tools: { start: { says: "Starts a worker once by the key, holding the pen.", input: { key: "string" }, onlyReads: false, call: async (tend, input) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Do the work.", machine: null, route: null, once: input.key, from: "brief" }, ["pen"]) } },
       listens: [],
       publishes: {},
       base: false,

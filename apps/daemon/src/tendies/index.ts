@@ -79,7 +79,7 @@ import { done, doneAll, queued, refusal, refused } from "../../../../packages/te
 import type { Role } from "../../../../packages/tend/src/role"
 import { helperStartWords, startersOf } from "../../../../packages/tend/src/helpers"
 import type { ListenerId, PartName, ToolkitId as ToolkitIdOf } from "../../../../packages/tend/src/ids"
-import { openPickWords, openPicksOf, owedByHanded, programToolsOf, unfilledRefusal, type Handed } from "../../../../packages/tend/src/holding"
+import { openPickWords, openPicksOf, owedByHanded, programToolsOf, unfilledRefusal, type Forking, type Handed } from "../../../../packages/tend/src/holding"
 import { handedIn, handedKey, handedWith, handedWithout, missedIn, missedKey, missedStillOwed, missedWith } from "./handed"
 import { pressedIn, pressedKey, pressedWith } from "./pressed"
 import type { Missed } from "../../../../packages/tend/src/owing"
@@ -148,7 +148,7 @@ export type Tendies = {
   homeStill(tendy: TendyId): string | null
   homeStep(event: HomeEvent, taking: HomeTaking | null, keys: (tendy: TendyId) => readonly PartKey[]): Promise<HomeStepped>
   start(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer>
-  startWith(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null): Promise<Answer>
+  startWith(start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null, fork: Forking): Promise<Answer>
   startForked(start: TendyStart, starter: TendyId): Promise<Answer>
   hand(tendy: TendyId, handed: Handed): Promise<Answer>
   takeBack(tendy: TendyId, toolkit: ToolkitIdOf, part: PartName): Promise<Answer>
@@ -303,7 +303,7 @@ type Kept = Live | Ended
 
 type KeptLife = Extract<Life, { readonly kind: "kept" }>
 
-type Asked = { readonly helping: ToolkitId | null; readonly beside: boolean; readonly handed: readonly Handed[]; readonly pressed: Pressed | null; readonly claim: Claim | null; readonly fork: TendyId | null }
+type Asked = { readonly helping: ToolkitId | null; readonly beside: boolean; readonly handed: readonly Handed[]; readonly pressed: Pressed | null; readonly claim: Claim | null; readonly fork: Forking }
 
 type Index = { readonly ids: readonly TendyId[] }
 
@@ -775,7 +775,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const picked: PinnedOn | null = start.route === null ? null : { kind: "route", route: start.route }
     const spawn = models.resolveSpawn(start.parent, start.role, picked)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
-    const forking = asked.fork === null ? null : forkRefusal(asked.fork, spawn.route, start.role)
+    const forking = asked.fork === null ? null : forkRefusal(asked.fork.starter, spawn.route, start.role)
     if (forking !== null) return forking
     const id = TendyId.spelled(`t-${world.ids.mint()}`)
     const entry: Live = {
@@ -801,11 +801,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       generation: 0,
     }
     launching.set(entry.id, entry)
-    if (asked.fork !== null) calledFork(asked.fork, entry.id)
+    if (asked.fork !== null) calledFork(asked.fork.starter, entry.id)
     const checkout = await checkedOut(entry, place, notStarted(entry))
     if (checkout.kind === "refused") {
       launching.delete(entry.id)
-      uncall(asked.fork, entry.id)
+      uncall(asked.fork === null ? null : asked.fork.starter, entry.id)
       return checkout
     }
     const placed = { ...launching.get(entry.id)!, worktree: checkout.at }
@@ -819,12 +819,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     }
     const written = launching.get(entry.id)!
     try {
-      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written], ...(asked.handed.length === 0 ? [] : [[handedKey(entry.id), asked.handed] as const]), ...(asked.claim === null ? [] : [asked.claim(entry.id)]), ...(asked.fork === null ? [] : [[forkKey(entry.id), { of: asked.fork }] as const])]))
+      await writer.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: [...order, entry.id] }], [keyOf(entry.id), written], ...(asked.handed.length === 0 ? [] : [[handedKey(entry.id), asked.handed] as const]), ...(asked.claim === null ? [] : [asked.claim(entry.id)]), ...(asked.fork === null ? [] : [[forkKey(entry.id), { of: asked.fork.starter }] as const])]))
     } catch (error) {
       await runs.end(entry.id, { kind: "tend" })
       await releasing(placed)
       launching.delete(entry.id)
-      uncall(asked.fork, entry.id)
+      uncall(asked.fork === null ? null : asked.fork.starter, entry.id)
       return refused("unreachable", `${entry.name} was not started: its record could not be kept, so its run was stopped (${thrownWords(error)})`)
     }
     const latest = launching.get(entry.id)!
@@ -835,7 +835,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (latest !== written) await write(latest).catch((error: unknown) => report(`keeping the record of ${entry.name}`, error))
     touched()
     if (asked.fork === null) await briefed(latest, asked.pressed)
-    else if (!turnRuns(asked.fork)) waitForForks(asked.fork)
+    else if (!turnRuns(asked.fork.starter)) waitForForks(asked.fork.starter)
     return done("started", entry.id)
   }
 
@@ -854,14 +854,14 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     await conversations.note(entry.id, `Tend did not send ${entry.name} its brief, so it rests until it is told something: ${delivered.refusal.why}`)
   }
 
-  const startWith = (start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null): Promise<Answer> =>
-    started(start, by, { helping, handed, pressed, claim, beside: besideOf(start, by), fork: null })
+  const startWith = (start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[], pressed: Pressed | null, claim: Claim | null, fork: Forking): Promise<Answer> =>
+    started(start, by, { helping, handed, pressed, claim, beside: besideOf(start, by), fork })
 
   const besideOf = (start: TendyStart, by: Hand): boolean => by.kind === "tendy" && (start.parent === by.tendy || [...alive(), ...elsewhere()].some((one) => one.id === by.tendy && one.parent === start.parent))
 
   const startForked = (start: TendyStart, starter: TendyId): Promise<Answer> => {
     const by: Hand = { kind: "tendy", tendy: starter }
-    return started(start, by, { helping: null, handed: [], pressed: null, claim: null, beside: besideOf(start, by), fork: starter })
+    return started(start, by, { helping: null, handed: [], pressed: null, claim: null, beside: besideOf(start, by), fork: { starter, unforkable: "refused" } })
   }
 
   const forkRefusal = (of: TendyId, runsOn: Route, role: RoleId): Refused | null => {
@@ -929,7 +929,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     })
   }
 
-  const start = (start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer> => startWith(start, by, helping, handed, null, null)
+  const start = (start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer> => startWith(start, by, helping, handed, null, null, null)
 
   const hand = async (tendy: TendyId, handed: Handed): Promise<Answer> => {
     const entry = live(tendy)
