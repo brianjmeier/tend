@@ -3144,7 +3144,10 @@ describe("a Tendy on another machine, started and worked with through Home", () 
   })
 
   test("a Tendy on Home with a Tendy under it on devbox is not ended; ended through Home, the far one reads gone and leaves the list", async () => {
-    const pair = await linkedPair("yolo")
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await cp(GARDEN_TOOL, `${code}/toolkits/garden`, { recursive: true })
+    const pair = await linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
     const home = await homeOf(pair.home)
     const lead = await startOn(pair.home, home, "local", "yolo")
     const far = await startOn(pair.home, lead, "devbox", "yolo")
@@ -6046,7 +6049,9 @@ const bareRemote = async (folder: string): Promise<string> => {
 
 type Kept = Daemon & { readonly remote: string; readonly bare: string; readonly root: string }
 
-const keeperDaemon = async (orphan: TendyId | null): Promise<Kept> => {
+const keeperDaemon = (orphan: TendyId | null): Promise<Kept> => keeperDaemonOver(orphan, (repo) => repo)
+
+const keeperDaemonOver = async (orphan: TendyId | null, over: (repo: Repo) => Repo): Promise<Kept> => {
   const code = await scratch()
   await cp(ACCEPTANCE, code, { recursive: true })
   await writeFile(`${code}/toolkits/push.ts`, await readFile(resolve(import.meta.dir, "../../../toolkits/push/index.ts"), "utf8"))
@@ -6058,7 +6063,7 @@ const keeperDaemon = async (orphan: TendyId | null): Promise<Kept> => {
   const remote = `file://${bare}`
   const under = await scratch()
   const world = helperStandIn(realWorld())
-  const repo = gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]])
+  const repo = over(gitRepo(world, `${under}/repos`, () => [["PATH", GIT_PATH]]))
   const root = `${under}/worktrees`
   if (orphan !== null) {
     await writeFile(`${under}/tend-daemon-folder`, "")
@@ -6117,6 +6122,36 @@ describe("a garden's repository, chosen by a Tendy among those its machine holds
       refused("denied", `Home works in ${daemon.remote}: changing it is the person's, on Home's board`),
     ] as never)
     expect([of(seen, lead)?.repository, of(seen, home)?.repository]).toEqual(["/work/orchard", daemon.remote])
+  })
+
+  test("a listing of the machine's clones that fails is passed on as unreachable, never as a machine that holds none", async () => {
+    const daemon = await keeperDaemonOver(null, (repo) => ({ ...repo, clones: async () => ({ kind: "refused", why: "the record of clones cannot be read" }) }))
+    const home = await homeOf(daemon)
+    await rpc(daemon, "settings.write", daemon.app, { tendy: home, id: "repository", path: [], value: daemon.remote })
+    const lead = await startUnder(daemon, "reader", home)
+    const call = (name: string, input: Json): Promise<Answer> => rpcAnswer(daemon, "tools.call", tendyToken(daemon, 0), { call: name, input })
+    await call("garden.start", { name: "Mossfield", role: "reader", brief: "read it", place: "inside" })
+    const listed = await call("garden.repositories", {})
+    const chose = await call("garden.chooseRepository", { garden: "Mossfield", repository: daemon.remote })
+    await daemon.stop()
+    const unreachable = refused("unreachable", "the repositories this machine holds cannot be listed: the record of clones cannot be read")
+    expect([lead !== null, listed, chose]).toEqual([true, unreachable, unreachable] as never)
+  })
+})
+
+describe("a garden's repository, for a garden on another machine", () => {
+  test("a Tendy choosing for a garden it started on devbox is refused first, in words that name devbox, never with this machine's list", async () => {
+    const code = await scratch()
+    await cp(ACCEPTANCE, code, { recursive: true })
+    await cp(GARDEN_TOOL, `${code}/toolkits/garden`, { recursive: true })
+    const pair = await linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
+    const home = await homeOf(pair.home)
+    const lead = await startOn(pair.home, home, "local", "yolo")
+    const far = await startOn(pair.home, lead, "devbox", "yolo")
+    const farName = (await listedOn(pair.home, far)).find((one) => one.id === far)!.name
+    const chose = await rpcAnswer(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "garden.chooseRepository", input: { garden: farName, repository: "/work/orchard" } })
+    await pair.stop()
+    expect(chose).toEqual(refused("unreachable", `${farName} stands on devbox, not this machine: its repository is chosen there, by its own Tendy or by the person on its board`) as never)
   })
 })
 
