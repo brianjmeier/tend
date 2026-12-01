@@ -70,6 +70,10 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
   }
 
   const ended = (): readonly ProgramEvent[] => {
+    if (stopping) {
+      stopping = false
+      unread = 0
+    }
     if (unread === 0) return runEnded()
     between = true
     return []
@@ -150,7 +154,6 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
     stop: (): Promise<Interrupt> => {
       if (gone || !busy) return Promise.resolve({ kind: "nothing-running" })
       takenBack("stopped")
-      unread = 0
       stopping = true
       requests += 1
       const request = `${STOP_PREFIX}${requests}`
