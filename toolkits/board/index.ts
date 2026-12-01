@@ -186,7 +186,7 @@ export default defineToolkit({
       call: async (tend, input) => tend.describe(input.statements),
     },
     note: {
-      says: "Shows a list, a table or a note for the work at hand on your own board, as a card of a title and markdown (headings, ordered lists, tables and links), above the Tendies working here, the gardens growing here or your page, and nothing waits on the person: it is the way to show what organizes the work. The name is yours, in small letters with its words joined by -, as project-order; the same name again rewrites that card where it stands, and board.describe with its name written as one word, as projectOrder = null, takes it off. A change that should last beyond this piece of work, such as a new way to show every review from now on, is a proposal, made with board.add or board.show.",
+      says: "Shows a list, a table or a note for the work at hand on your own board, as a card of a title and markdown (headings, ordered lists, tables and links), above the Tendies working here, the gardens growing here or your page, and nothing waits on the person: it is the way to show what organizes the work. The name is yours, in small letters with its words joined by -, as project-order; the same name again rewrites that card where it stands. A change that should last beyond this piece of work, such as a new way to show every review from now on, is a proposal, made with board.add or board.show.",
       input: { name: "string", title: "string", markdown: "string" },
       onlyReads: false,
       call: async (tend, input) => noted(tend, input.name, input.title, input.markdown),
