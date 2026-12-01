@@ -35,6 +35,8 @@ const inside = (tend: Tend, role: string, brief: string): Json => startUnder(ten
 
 const beside = (tend: Tend, role: string, brief: string): Json => startUnder(tend.roster().entries.find((entry) => entry.id === tendyOf(tend))?.parent ?? null, role, brief)
 
+const ROUTE_SAYS = "route is null to run on what the garden's settings choose, or what it runs on instead: a program kept and turned on in that garden that fits its role, a credential of kind own for the program's own sign-in, or of kind home or tag with the name of an account or key the person added on the machine it runs on, and a model and an effort, each null for the program's own. The same check as the start form's refuses any other pick."
+
 describe("a base toolkit", () => {
   test("a role that picks nothing holds all twelve of its tools, the three that moved among them, and one that picks garden.start does not load", () => {
     expect([...(planted().role("bare" as RoleId)?.tools ?? [])].sort()).toEqual([...ALL].sort() as never)
@@ -271,6 +273,11 @@ describe("garden.start", () => {
 
   test("its words say to name a start for the work it is for", () => {
     expect(PROCEDURES["tendies.start"].tool.says).toContain("name is what the person will know it by, and its garden too: the project or the piece of work it is for, in 1 to 64 characters no other Tendy goes by.")
+  })
+
+  test("its words say what a start may run on, and that the form's own check refuses any other pick", () => {
+    const says = PROCEDURES["tendies.start"].tool.says
+    expect([says.includes("route is null, so it runs on what the garden's settings choose"), says.includes(ROUTE_SAYS)]).toEqual([false, true])
   })
 
   test("the Gardener is started inside a garden as any role is", async () => {
