@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { parseBranch, parseRefName, type Branch, type Command, type CommitId, type Files, type Processes, type RefName } from "../../world/src/index"
 import { realWorld } from "../../world/src/real"
 import { repoContract, type Bench } from "./contract"
-import { parseRemote, type Remote, type Repo, type RepoDir } from "./index"
+import { parseRemote, type Remote, type Repo, type RepoDir, type Underway } from "./index"
 import { gitRepo } from "./real"
 
 const world = realWorld()
@@ -44,6 +44,22 @@ const sh = async (args: readonly string[], cwd: string, stdin: string): Promise<
 }
 
 const benchGit = (args: readonly string[], cwd: string): Promise<string> => sh(args, cwd, "")
+
+const stopped = async (args: readonly string[], cwd: string, env: readonly (readonly [string, string])[]): Promise<void> => {
+  await world.processes.run({ program: GIT, args: [...QUIET, ...args], cwd, env: [...BENCH_ENV, ...env], stdin: new Uint8Array() }, null)
+}
+
+const picked = async (at: string): Promise<string> => {
+  const blob = await sh(["hash-object", "-w", "--stdin"], at, "picked\n")
+  const tree = await sh(["mktree"], at, `100644 blob ${blob}\tPICKED\n`)
+  return benchGit(["commit-tree", tree, "-p", "HEAD", "-m", "picked"], at)
+}
+
+const UNDERWAY: Readonly<Record<Underway, (at: string) => Promise<void>>> = {
+  rebase: (at) => stopped(["rebase", "--quiet", "--interactive", "HEAD~2"], at, [["GIT_SEQUENCE_EDITOR", "sed -i.was 1s/^pick/edit/"]]),
+  merge: async (at) => stopped(["merge", "--quiet", "--no-ff", "--edit", await picked(at)], at, [["GIT_EDITOR", "false"]]),
+  "cherry-pick": async (at) => stopped(["cherry-pick", "--edit", await picked(at)], at, [["GIT_EDITOR", "false"]]),
+}
 
 const branch = (text: string): Branch => parseBranch(text) as Branch
 const ref = (text: string): RefName => parseRefName(text) as RefName
@@ -92,6 +108,14 @@ const serve = async (): Promise<Served> => {
     mend: async () => { await rename(away, bare) },
     head: async (at) => ({ commit: (await benchGit(["rev-parse", "HEAD"], at)) as CommitId, changed: (await benchGit(["status", "--porcelain"], at)) !== "" }),
     byHand: async (at, on) => { await benchGit(["switch", "--quiet", on], at) },
+    detach: async (at) => { await benchGit(["checkout", "--quiet", "--detach"], at) },
+    begin: (at, underway) => UNDERWAY[underway](at),
+    land: async (on) => {
+      const main = await benchGit(["--git-dir", bare, "rev-parse", "refs/heads/main"], folder)
+      const squashed = await benchGit(["--git-dir", bare, "commit-tree", `refs/heads/${on}^{tree}`, "-p", main, "-m", `squashed ${on}`], folder)
+      await benchGit(["--git-dir", bare, "update-ref", "refs/heads/main", squashed], folder)
+      await benchGit(["--git-dir", bare, "update-ref", "-d", `refs/heads/${on}`], folder)
+    },
   }
   return { folder, remote: bench.remote, bare, under: join(folder, "tend"), bench }
 }

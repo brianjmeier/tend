@@ -1,5 +1,5 @@
 import { branchRef, type Branch, type CommitId, type Push, type RefName } from "../../world/src/index"
-import { absentWords, defaultWords, strandedWords, type Remote, type Repo, type RepoFault } from "./index"
+import { absentWords, defaultWords, strandedWords, type Remote, type Repo, type RepoFault, type Underway } from "./index"
 
 export type FakeRepo = Repo & {
   serve(remote: Remote): CommitId
@@ -13,11 +13,14 @@ export type FakeRepo = Repo & {
   stall(remote: Remote): void
   reading(at: string): { readonly commit: CommitId; readonly changed: boolean } | null
   byHand(at: string, on: Branch): { readonly kind: "switched" } | RepoFault
+  detach(at: string): { readonly kind: "detached" } | RepoFault
+  begin(at: string, underway: Underway): { readonly kind: "begun" } | RepoFault
+  land(remote: Remote, branch: Branch): { readonly kind: "landed" } | RepoFault
 }
 
 type Upstream = { readonly refs: Map<RefName, CommitId>; reachable: boolean }
 type Local = { readonly remote: Remote; readonly branches: Map<Branch, CommitId>; fetched: Map<RefName, CommitId> }
-type Tree = { readonly dir: string; branch: Branch; on: Branch; dirty: boolean }
+type Tree = { readonly dir: string; branch: Branch; on: Branch; dirty: boolean; detached: boolean; underway: Underway | null }
 type Reading = { readonly dir: string; readonly tip: CommitId; dirty: boolean }
 type Head = { readonly dir: string; readonly local: Local; readonly branch: Branch; readonly tip: CommitId }
 
@@ -108,7 +111,7 @@ export const fakeRepo = (): FakeRepo => {
       const tip = tree === undefined ? undefined : local?.branches.get(tree.on)
       if (tree === undefined || local === undefined || tip === undefined) return { kind: "missing", path: at }
       const commit = mint(tip)
-      local.branches.set(tree.on, commit)
+      if (!tree.detached) local.branches.set(tree.on, commit)
       tree.dirty = false
       return { kind: "committed", commit }
     },
@@ -121,6 +124,26 @@ export const fakeRepo = (): FakeRepo => {
       local.branches.set(on, start)
       tree.on = on
       return { kind: "switched" }
+    },
+    detach: (at) => {
+      const tree = trees.get(at)
+      if (tree === undefined) return { kind: "missing", path: at }
+      tree.detached = true
+      return { kind: "detached" }
+    },
+    begin: (at, underway) => {
+      const tree = trees.get(at)
+      if (tree === undefined) return { kind: "missing", path: at }
+      tree.underway = underway
+      return { kind: "begun" }
+    },
+    land: (remote, branch) => {
+      const served = remotes.get(remote)
+      const main = served?.refs.get(DEFAULT)
+      if (served === undefined || main === undefined) return { kind: "unreachable", why: `${remote} is not served` }
+      served.refs.set(DEFAULT, mint(main))
+      served.refs.delete(branchRef(branch))
+      return { kind: "landed" }
     },
     advance: (remote, branch) => {
       const served = remotes.get(remote)
@@ -169,7 +192,7 @@ export const fakeRepo = (): FakeRepo => {
         if (start === undefined) return { kind: "refused", why: `${local.remote} has no branch ${branch} and no default branch` }
         local.branches.set(branch, start)
       }
-      trees.set(at, { dir: dir.path, branch, on: branch, dirty: false })
+      trees.set(at, { dir: dir.path, branch, on: branch, dirty: false, detached: false, underway: null })
       return { kind: "added" }
     },
     worktrees: async (dir) => {
@@ -237,7 +260,7 @@ export const fakeRepo = (): FakeRepo => {
       found.local.branches.set(found.branch, squashed)
       return { kind: "squashed", commit: squashed }
     },
-    move: async (at, to, signal) => {
+    move: async (at, to, _leaving, signal) => {
       given(signal)
       const tree = trees.get(at)
       const local = tree === undefined ? undefined : clones.get(tree.dir)

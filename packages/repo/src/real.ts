@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 
 import { parseBranch, parseCommitId, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
-import { absentWords, defaultWords, parseRemote, strandedWords, type Checkout, type Clone, type Remote, type Repo, type RepoDir, type RepoFault, type Worktree } from "./index"
+import { absentWords, defaultWords, parseRemote, strandedWords, type Checkout, type Clone, type Leaving, type Remote, type Repo, type RepoDir, type RepoFault, type Worktree } from "./index"
 
 type Kept = { readonly at: string; readonly branch: Branch; readonly gitdir: string }
 
@@ -535,7 +535,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     return done(where, ahead > 0 ? ["checkout", "--quiet", to] : ["checkout", "--quiet", "--no-track", "-B", to, theirs])
   }
 
-  const move = (at: string, to: Branch, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault> =>
+  const move = (at: string, to: Branch, _leaving: Leaving, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault> =>
     serially(async () => {
       const found = await find(at)
       if ("kind" in found) return found

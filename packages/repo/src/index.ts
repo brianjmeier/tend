@@ -18,6 +18,16 @@ export const strandedWords = (branch: Branch, count: number): string =>
     ? `${branch} has 1 commit that is on no remote branch, so the worktree stays on ${branch}, and so does the commit`
     : `${branch} has ${count} commits that are on no remote branch, so the worktree stays on ${branch}, and so do they`
 
+export type Leaving = "landed" | "open"
+
+export type Underway = "rebase" | "merge" | "cherry-pick"
+
+export const detachedWords = (branch: Branch): string =>
+  `the worktree's HEAD is on no branch, so the worktree stays as it is: put any commits made there on a branch, then switch back to ${branch}`
+
+export const underwayWords = (underway: Underway, branch: Branch): string =>
+  `a ${underway} is under way in the worktree on ${branch}, so it stays there: finish it with git ${underway} --continue, or drop it with git ${underway} --abort, first`
+
 export const defaultWords = (branch: Branch, remote: Remote): string => `${branch} is the default branch of ${remote}, and a worktree is never moved onto it`
 
 export const absentWords = (branch: Branch, remote: Remote): string => `${remote} has no branch ${branch}`
@@ -58,7 +68,7 @@ export type Repo = {
   unpushed(at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unpushed"; readonly commits: readonly CommitId[] } | RepoFault>
   push(at: string, push: Push, signal: AbortSignal | null): Promise<{ readonly kind: "pushed" } | RepoFault>
   squash(at: string, base: Branch, message: string): Promise<{ readonly kind: "squashed"; readonly commit: CommitId } | RepoFault>
-  move(at: string, to: Branch, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault>
+  move(at: string, to: Branch, leaving: Leaving, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault>
   read(dir: RepoDir, at: string, signal: AbortSignal | null): Promise<{ readonly kind: "placed" } | { readonly kind: "refreshed" } | { readonly kind: "emptied"; readonly fault: RepoFault } | RepoFault>
   readings(dir: RepoDir): Promise<{ readonly kind: "readings"; readonly readings: readonly string[] } | RepoFault>
   unread(at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unread" } | RepoFault>
