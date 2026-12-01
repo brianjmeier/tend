@@ -107,3 +107,14 @@ test("on the phone the list opens as a sheet over the old dimmed backdrop, and a
   fireEvent.click(dimmed ?? document.body)
   expect([sheet, was, panel(board) !== null, board.view.container.querySelectorAll("[data-selected]").length]).toEqual(["sheet", true, true, 0])
 })
+
+test("a comment no longer on the board, opened in the panel, says where it was and what was said once each", async () => {
+  const gone = { id: ThreadId.spelled("th-gone-1"), tendy: WILLOW, about: { kind: "page" as const, page: PageId.spelled("old-plan"), on: { kind: "element" as const, selector: "p:nth-of-type(2)", quote: "ship on Friday" } }, body: "Friday is too soon.", at: "2026-11-11T11:21:00.000Z", replies: [], resolved: null }
+  const data = fixture()
+  const board = await boardWith({ ...data, threads: [...data.threads, gone] }, WILLOW, {}, 1440)
+  fireEvent.keyDown(document.body, { key: "n" })
+  const group = within(panel(board)!).getByRole("region", { name: "No longer on the board" })
+  fireEvent.click(within(group).getByRole("button", { name: /^Open comment 1: / }))
+  const said = (words: string): number => group.textContent?.split(words).length ?? 0
+  expect([said('On the words "ship on Friday", no longer on the board') - 1, said("Friday is too soon.") - 1]).toEqual([1, 1])
+})
