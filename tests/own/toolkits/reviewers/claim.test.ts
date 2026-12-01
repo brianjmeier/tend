@@ -96,7 +96,6 @@ describe("a post's claim and the hold it posts", () => {
     const { g, as } = await reviewerOn()
     await read(g, as, 1)
     shownAtWith(g, 1, { labels: { nodes: [{ name: "adr" }] } })
-    shownAtWith(g, 1, { labels: { nodes: [{ name: "adr" }] } })
     const labelled = await as.call("review.post", { verdict: "approve", words: "Fine." })
     posting(g)
     const unlabelled = await as.call("review.post", { verdict: "approve", words: "Fine." })
