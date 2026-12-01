@@ -1,5 +1,5 @@
 import { QUOTE_CHARS, type On } from "../../../../packages/protocol/src/index"
-import { parseMarkdownBlocks, type MarkdownBlock } from "../transcript/markdown-blocks"
+import { parseMarkdownBlocks, type MarkdownBlock } from "../../../../packages/view/src/markdown-blocks"
 
 export type PageBlock = { readonly block: MarkdownBlock; readonly selector: string; readonly words: string }
 
@@ -28,10 +28,12 @@ const tagOf = (block: MarkdownBlock): string => {
       return "pre"
     case "table":
       return "table"
+    case "fold":
+      return "details"
   }
 }
 
-const wordsOf = (block: MarkdownBlock): string => {
+function wordsOf(block: MarkdownBlock): string {
   switch (block.kind) {
     case "heading":
       return unmarked(block.text)
@@ -44,6 +46,8 @@ const wordsOf = (block: MarkdownBlock): string => {
       return single(block.lines.join(" "))
     case "table":
       return single(block.rows.flat().map(unmarked).join(" "))
+    case "fold":
+      return single([unmarked(block.summary), ...block.blocks.map(wordsOf)].join(" "))
   }
 }
 

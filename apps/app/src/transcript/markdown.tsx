@@ -3,7 +3,7 @@ import { createContext, useContext, type ReactNode } from "react"
 import { cx, Icon } from "../kit/icons"
 import { pressClass } from "../kit/primitives"
 import type { Notice } from "../kit/refusal"
-import { parseMarkdownBlocks, type CodeBlock as CodeBlockShape, type MarkdownBlock, type TableAlignment } from "./markdown-blocks"
+import { parseMarkdownBlocks, type CodeBlock as CodeBlockShape, type MarkdownBlock, type TableAlignment } from "../../../../packages/view/src/markdown-blocks"
 import type { MachineLink } from "../../../../packages/protocol/src/index"
 import { renderMarkdownInline, renderProseAutolinks, type Links, type OpenLink } from "./markdown-inline"
 import type { FileLink, Position } from "./markdown-links"
@@ -183,6 +183,8 @@ const blockOf = (block: MarkdownBlock, key: string, links: Links, drawnIn: Drawn
           {renderMarkdownInline(block.lines.join(" "), key, links)}
         </p>
       )
+    case "fold":
+      return null
   }
 }
 

@@ -13,6 +13,7 @@ export type MarkdownBlock =
   | { readonly kind: "quote"; readonly lines: readonly string[] }
   | { readonly kind: "table"; readonly alignments: readonly TableAlignment[]; readonly rows: readonly (readonly string[])[] }
   | { readonly kind: "paragraph"; readonly lines: readonly string[] }
+  | { readonly kind: "fold"; readonly summary: string; readonly blocks: readonly MarkdownBlock[] }
 
 const LIST_ITEM = /^\s*([-*]|\d+[.)])\s+/
 
@@ -175,9 +176,40 @@ const readTable = (lines: readonly string[], index: number, start: { readonly he
   return { block: { kind: "table", alignments: start.alignments, rows }, next: at }
 }
 
+const OPENS_FOLD = /^\s*<details>\s*(?:<summary>(.*?)<\/summary>\s*)?$/i
+
+const SUMMARY = /^\s*<summary>(.*?)<\/summary>\s*$/i
+
+const CLOSES_FOLD = /^\s*<\/details>\s*$/i
+
+type FoldStart = { readonly summary: string; readonly body: number }
+
+const foldStart = (lines: readonly string[], index: number): FoldStart | null => {
+  const opens = OPENS_FOLD.exec(lines[index] ?? "")
+  if (opens === null) return null
+  if (opens[1] !== undefined) return { summary: opens[1].trim(), body: index + 1 }
+  let at = index + 1
+  while (at < lines.length && (lines[at] ?? "").trim() === "") at += 1
+  const summary = SUMMARY.exec(lines[at] ?? "")
+  return summary === null ? null : { summary: (summary[1] ?? "").trim(), body: at + 1 }
+}
+
+const readFold = (lines: readonly string[], start: FoldStart): Read => {
+  let depth = 1
+  let at = start.body
+  while (at < lines.length && depth > 0) {
+    const line = lines[at] ?? ""
+    if (OPENS_FOLD.test(line)) depth += 1
+    if (CLOSES_FOLD.test(line)) depth -= 1
+    at += 1
+  }
+  const end = depth === 0 ? at - 1 : at
+  return { block: { kind: "fold", summary: start.summary, blocks: parseMarkdownBlocks(lines.slice(start.body, end).join("\n")) }, next: at }
+}
+
 const endsParagraph = (lines: readonly string[], index: number): boolean => {
   const next = lines[index] ?? ""
-  return next.trim() === "" || fenceOf(next) !== null || /^#{1,6}\s/.test(next) || LIST_ITEM.test(next) || next.startsWith(">") || tableStart(lines, index) !== null
+  return next.trim() === "" || fenceOf(next) !== null || /^#{1,6}\s/.test(next) || LIST_ITEM.test(next) || next.startsWith(">") || tableStart(lines, index) !== null || foldStart(lines, index) !== null
 }
 
 const readParagraph = (lines: readonly string[], index: number): Read => {
@@ -204,10 +236,12 @@ const readBlock = (lines: readonly string[], index: number): Read => {
   const table = tableStart(lines, index)
   if (table !== null) return readTable(lines, index, table)
   if (line.trim() === "") return { block: null, next: index + 1 }
+  const fold = foldStart(lines, index)
+  if (fold !== null) return readFold(lines, fold)
   return readParagraph(lines, index)
 }
 
-export const parseMarkdownBlocks = (markdown: string): readonly MarkdownBlock[] => {
+export function parseMarkdownBlocks(markdown: string): readonly MarkdownBlock[] {
   const blocks: MarkdownBlock[] = []
   const lines = markdown.split("\n")
   let index = 0
