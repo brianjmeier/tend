@@ -1,0 +1,82 @@
+import "../test-support/dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup } from "@testing-library/react"
+
+import { gardenerInsideFixture } from "../../../packages/view/src/fake"
+import { EVERY_CALL, offeredBy } from "../../../packages/view/src/offered"
+import { drawnShipped } from "../test-support/descriptions/seen-live"
+import { groundBedOf, ratioOf, type Appearance, type GroundBed } from "../test-support/ground-bed"
+import { frameFor } from "./shipped/frame"
+
+afterEach(cleanup)
+
+const APPEARANCES: readonly Appearance[] = ["light", "dark"]
+
+const drawnFrame = async (): Promise<string> => {
+  const { view } = drawnShipped(frameFor(offeredBy(EVERY_CALL), true), gardenerInsideFixture())
+  await act(async () => {})
+  const shell = view.container.querySelector("[data-shell]")!
+  for (const row of shell.querySelectorAll("[role=treeitem]:not([aria-current])")) {
+    const hovered = row.cloneNode(true) as HTMLElement
+    hovered.dataset.hovered = ""
+    hovered.className = `${hovered.className} bg-hover`
+    row.after(hovered)
+  }
+  const accent = view.container.ownerDocument.createElement("span")
+  accent.dataset.accentProbe = ""
+  accent.className = "text-accent"
+  accent.textContent = "focus"
+  shell.querySelector("[data-side-jump]")!.append(accent)
+  return shell.outerHTML
+}
+
+const rowsOf = (bed: GroundBed, kind: "row" | "hovered" | "selected"): readonly Element[] =>
+  [...bed.root.querySelectorAll("[role=treeitem]")].filter((row) => {
+    if (row.hasAttribute("aria-current")) return kind === "selected"
+    return row.hasAttribute("data-hovered") ? kind === "hovered" : kind === "row"
+  })
+
+const wordsOf = (row: Element): Element => row.querySelector("span.flex-1")!
+
+const markOf = (row: Element): Element => row.querySelector("[class*='-mark']")!
+
+describe("what is drawn on the chrome ground", () => {
+  test("in the light appearance every keyboard chip on the chrome reads at 4.5:1 on what it draws", async () => {
+    const bed = groundBedOf(await drawnFrame(), "light")
+    const chips = [...bed.root.querySelectorAll("[data-ground=chrome] kbd")]
+    expect([chips.length > 2, chips.filter((chip) => bed.contrast(chip) < 4.5).map((chip) => chip.textContent)]).toEqual([true, []])
+  })
+
+  test("a row's words, on its own, hovered and selected, read at 4.5:1 in both appearances", async () => {
+    const html = await drawnFrame()
+    const short = APPEARANCES.flatMap((appearance) => {
+      const bed = groundBedOf(html, appearance)
+      return (["row", "hovered", "selected"] as const).flatMap((kind) => rowsOf(bed, kind).filter((row) => bed.contrast(wordsOf(row)) < 4.5).map((row) => `${appearance} ${kind} ${row.getAttribute("aria-label")}`))
+    })
+    expect(short).toEqual([])
+  })
+
+  test("quiet words on the chrome, a row's waiting count, the machines line and the foot's presses, read at 4.5:1 in both appearances", async () => {
+    const html = await drawnFrame()
+    const short = APPEARANCES.flatMap((appearance) => {
+      const bed = groundBedOf(html, appearance)
+      const quiet = [...bed.root.querySelectorAll("[role=treeitem] .text-muted, [data-side-foot] p span, [data-side-foot] button span.min-w-0, [data-side-head] button span.min-w-0")].filter((one) => (one.textContent ?? "") !== "")
+      return quiet.length < 5 ? [`${appearance}: only ${quiet.length} quiet words drawn`] : quiet.filter((one) => bed.contrast(one) < 4.5).map((one) => `${appearance} "${one.textContent}" ${bed.contrast(one)}`)
+    })
+    expect(short).toEqual([])
+  })
+
+  test("a row's role mark and the waits-on-you dot stand out at 3:1 from the row they sit on, and the focus colour from the chrome, in both appearances", async () => {
+    const html = await drawnFrame()
+    const short = APPEARANCES.flatMap((appearance) => {
+      const bed = groundBedOf(html, appearance)
+      const rows = [...rowsOf(bed, "row"), ...rowsOf(bed, "hovered").filter((row) => row.querySelector(".bg-waits") !== null)]
+      const marks = rowsOf(bed, "row").filter((row) => bed.contrast(markOf(row)) < 3).map((row) => `${appearance} mark of ${row.getAttribute("aria-label")}`)
+      const dots = rows.filter((row) => row.querySelector(".bg-waits") !== null && ratioOf(bed.ground(row.querySelector(".bg-waits")!), bed.ground(row)) < 3).map((row) => `${appearance} dot of ${row.getAttribute("aria-label")}`)
+      const accent = bed.root.querySelector("[data-accent-probe]")!
+      return [...marks, ...dots, ...(bed.contrast(accent) < 3 ? [`${appearance} focus`] : [])]
+    })
+    expect(short).toEqual([])
+  })
+})

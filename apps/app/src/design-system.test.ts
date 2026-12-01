@@ -3,6 +3,10 @@ import { readdirSync } from "node:fs"
 
 const stylesheet = await Bun.file(new URL("./design-system.css", import.meta.url)).text()
 
+const primitives = await Bun.file(new URL("./kit/primitives.tsx", import.meta.url)).text()
+
+const kbdOf = (): string => primitives.slice(primitives.indexOf("export function Kbd"), primitives.indexOf("</kbd>"))
+
 const fontsFolder = new URL("../public/fonts/", import.meta.url).pathname
 
 const APPEARANCES = [
@@ -173,6 +177,12 @@ describe("the design system sheet", () => {
   test("the dark appearance's chrome is what it was", () => {
     const dark = ':root[data-appearance="dark"]'
     expect(["chrome", "chrome-raised", "chrome-high", "chrome-ink", "chrome-muted", "chrome-focus", "chrome-field"].map((name) => hexIn(dark, name))).toEqual(["#0b120e", "#172019", "#233128", "#dbe4d5", "#93a597", "#a9d480", "#172019"])
+  })
+
+  test("a keyboard chip on the dark chrome draws what it drew before: its own words' colour on a wash of them, a little faded", () => {
+    const dark = blockOf(':root[data-appearance="dark"]')
+    const kbd = kbdOf()
+    expect([dark.includes("--color-chrome-chip: color-mix(in srgb, currentColor 12%, transparent);"), dark.includes("--color-chrome-chip-ink: currentColor;"), kbd.includes("bg-chip text-chip-ink"), kbd.includes("dark:opacity-85")]).toEqual([true, true, true, true])
   })
 
   test("a terminal's focus line stands out from the terminal in both appearances", () => {

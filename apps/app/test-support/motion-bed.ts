@@ -23,7 +23,7 @@ const blockOf = (head: string, around: Block | undefined): Block => {
 
 const kept = (block: Block | undefined): boolean => block === "at" || block === "rule"
 
-const flattened = (css: string): string => {
+export const flattened = (css: string): string => {
   const open: Block[] = []
   let out = ""
   let prelude = ""
@@ -45,7 +45,7 @@ const flattened = (css: string): string => {
   return out
 }
 
-const read = async (id: string, from: string) => {
+export const read = async (id: string, from: string) => {
   const path = Bun.resolveSync(id, from)
   return { path, base: dirname(path), content: await Bun.file(path).text() }
 }
