@@ -15,6 +15,10 @@ const NOT_HERE = { words: "The garden in view is not here.", id: null }
 
 const YOUR_ANSWER = "Your answer"
 
+const SHOW = "Show the question"
+
+const HIDE = "Hide"
+
 const NONE_ANSWERED = "You have not answered any question here yet."
 
 const LEAD_BOARD = "board.lead"
@@ -79,7 +83,7 @@ function Line({ view, own }: { readonly view: AnsweredView; readonly own: boolea
           {open ? null : <span className="text-ui text-ink [overflow-wrap:anywhere]">You answered: {view.answer}</span>}
           <span className="text-meta text-muted">{own ? view.at : `${view.who.name} asked · ${view.at}`}</span>
         </span>
-        <PressButton look="plain" glyph={open ? "x" : "chevron_d"} word={open ? "Close" : "Open"} onPress={() => setOpen(!open)} />
+        <PressButton look="plain" glyph={open ? "chevron_u" : "chevron_d"} word={open ? HIDE : SHOW} onPress={() => setOpen(!open)} />
       </div>
       {open ? (
         <div className="flex min-w-0 flex-col gap-3">
