@@ -175,6 +175,8 @@ const TEND: Hand = { kind: "tend" }
 
 const SEEN = "asks-seen/"
 
+const PICKS_PASSED = parsePartKey("asks-picks/kept") as PartKey
+
 const keyOf = (id: AskId): PartKey => {
   const key = parsePartKey(`${PREFIX}${id}`)
   if (typeof key !== "string") throw new Error(`${id} cannot be kept on the state document`)
@@ -725,9 +727,11 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       },
       resume: async () => {
         parts.forEach(send)
+        if (writer.doc().part(PICKS_PASSED) !== null) return
         for (const part of [...parts.values()].filter((one) => lookup.get(one.ask.from) !== null)) {
           if (part.state.kind === "answered" || part.state.kind === "handed") await heardPicks(part.ask, part.state.replies, part.state.at, pageKept(part.ask))
         }
+        await writer.commit(() => new Map<PartKey, Json | null>([[PICKS_PASSED, true]]))
       },
       stop: async () => {
         disarm()
