@@ -1,8 +1,9 @@
-import { Component, createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { Component, createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react"
 
 import { Icon } from "../kit/icons"
 import { Press } from "../kit/primitives"
 import { useTimers, type Timers } from "../kit/timers"
+import { useCanvasSeat } from "./selection"
 
 const UNREADABLE = "unreadable"
 
@@ -82,6 +83,8 @@ export const IN_PLACE: Failing = { kind: "in place" }
 
 const WINDOW_PADDED = "flex h-full min-w-0 flex-col bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink"
 
+const PRESSES_SHOWN_TALL = "flex flex-wrap items-center gap-2 touch:[&>button]:min-h-[calc(44px*var(--unscale))]"
+
 const lineOf = (name: string, why: string, count: number): string => (count > 1 ? `${name} could not draw in ${count} places: ${why}` : `${name} could not draw: ${why}`)
 
 export function Trouble({ words }: { readonly words: string }) {
@@ -99,6 +102,8 @@ function Failed({ name, why, troubles, failing, again }: { readonly name: string
   latest.current = again
   const [held] = useState<Held>(() => ({ again: () => latest.current() }))
   const [heard] = useState(() => troubles.said(key))
+  const seat = useCanvasSeat()
+  const unscale = { "--unscale": String(seat === null ? 1 : 1 / seat.scale) } as CSSProperties
   useEffect(() => troubles.hold(key, held), [troubles, key, held])
   const group = useSyncExternalStore(troubles.watch, () => troubles.now(key))
   const line = lineOf(name, why, group.length)
@@ -119,14 +124,16 @@ function Failed({ name, why, troubles, failing, again }: { readonly name: string
           {line}
         </span>
       </span>
-      <Press kind="quiet" icon="retry" onClick={() => each.forEach((one) => one.again())}>
-        Try again
-      </Press>
-      {failing.kind === "the window" ? (
-        <Press kind="quiet" icon="home" onClick={failing.home}>
-          Home
+      <span data-could-not-draw-presses="" className={PRESSES_SHOWN_TALL} style={unscale}>
+        <Press kind="quiet" icon="retry" onClick={() => each.forEach((one) => one.again())}>
+          Try again
         </Press>
-      ) : null}
+        {failing.kind === "the window" ? (
+          <Press kind="quiet" icon="home" onClick={failing.home}>
+            Home
+          </Press>
+        ) : null}
+      </span>
     </div>
   )
   if (failing.kind === "in place") return said
