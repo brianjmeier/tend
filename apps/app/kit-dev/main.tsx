@@ -18,6 +18,8 @@ import { WHOLE_PAGES } from "../src/pages/book"
 import { fakeStored } from "../src/stored/fake"
 import { stopsOf } from "../src/conversation/stop"
 import { showsOf } from "../src/descriptions/shows"
+import { browserScreen } from "../src/browser-screen"
+import { screensOf } from "../src/screen/screen"
 
 const timers = browserClock
 
@@ -63,10 +65,14 @@ function KitWindow({ children }: { readonly children: ReactNode }) {
 const appearance = new URLSearchParams(location.search).get("appearance")
 if (appearance === "dark" || appearance === "light") document.documentElement.dataset.appearance = appearance
 
+screensOf(browserScreen, document.documentElement)
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <KitWindow>
-      <KitPage />
+      <div data-app="" className="flex h-dvh flex-col bg-paper text-ink">
+        <KitPage />
+      </div>
     </KitWindow>
   </StrictMode>,
 )
