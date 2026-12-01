@@ -104,7 +104,7 @@ const cardOf = (view: View) => view.container.querySelector<HTMLElement>('[data-
 
 const pageFlow = (view: View): string => {
   const flow = cardOf(view).querySelector<HTMLElement>("[data-page]")!.cloneNode(true) as HTMLElement
-  flow.querySelectorAll("[data-comment-dot], [data-pin]").forEach((one) => one.remove())
+  flow.querySelectorAll("[data-comment-pins], [data-pin]").forEach((one) => one.remove())
   return flow.innerHTML
 }
 
@@ -287,7 +287,7 @@ test("a block's dot stands on the board past its card's right edge: nothing betw
   const card = cardOf(shown.view)
   const clipping: string[] = []
   for (let at = dot.parentElement; at !== null && at !== card; at = at.parentElement) clipping.push(...[...at.classList].filter((one) => one.startsWith("overflow-")))
-  expect([clipping, dot.className.includes("left-full")]).toEqual([[], true])
+  expect([clipping, dot.closest("[data-comment-pins]")!.className.includes("left-full")]).toEqual([[], true])
 })
 
 test("the panel quotes the page as written, wraps every line, and names what a resolved comment is on the same way", async () => {
@@ -309,4 +309,27 @@ test("a row brings its dot in with a thread's width free to its right, and the t
   const dot = { x: camera.x + 930 * camera.scale, width: 24 * camera.scale }
   const left = Number.parseFloat(shown.view.container.querySelector<HTMLElement>("[data-dot-thread]")!.parentElement!.style.left)
   expect([left >= dot.x + dot.width, dotOf(shown.view, "p:nth-of-type(1)")!.getAttribute("aria-expanded")]).toEqual([true, "true"])
+})
+
+const pinsAt = (view: View, spot: string): readonly (readonly [string, string, string])[] =>
+  [...cardOf(view).querySelectorAll<HTMLElement>(`[data-comment-pins="${spot}"] [data-comment-pin]`)].map((pin) => [pin.textContent ?? "", pin.getAttribute("data-state") ?? "", pin.getAttribute("aria-label") ?? ""])
+
+test("each comment is its own numbered pin, numbered in the board's order, so one number names one comment on the board and in the panel", async () => {
+  const later = thread("th-second", { kind: "element", selector: "p:nth-of-type(1)", quote: "half to even" }, { at: "2026-11-11T11:25:00.000Z" })
+  const shown = await mounted(withThreads([WHOLE, ON_WORDS, later]), {})
+  const onWords = pinsAt(shown.view, "p:nth-of-type(1)")
+  const panelNumbers = [...listOpened(shown.view).querySelectorAll("[data-panel-comment]")].map((row) => [row.querySelector("[data-number]")?.textContent, row.querySelector("[data-panel-words]")?.textContent])
+  expect([onWords.map(([number, state]) => [number, state]), onWords[0]![2].startsWith("Comment 2 (sent · 1 reply · a reply not yet read) on "), panelNumbers]).toEqual([
+    [["2", "sent"], ["3", "sent"]],
+    true,
+    [["1", "Words of th-whole."], ["2", "Words of th-words."], ["3", "Words of th-second."]],
+  ])
+})
+
+test("crowded pins on one spot step aside 22 px each, 44 px on touch, as the old pins did", async () => {
+  const later = thread("th-second", { kind: "element", selector: "p:nth-of-type(1)", quote: "half to even" }, { at: "2026-11-11T11:25:00.000Z" })
+  const shown = await mounted(withThreads([ON_WORDS, later]), {})
+  const pins = [...cardOf(shown.view).querySelectorAll<HTMLElement>('[data-comment-pins="p:nth-of-type(1)"] [data-comment-pin]')]
+  const holder = cardOf(shown.view).querySelector<HTMLElement>('[data-comment-pins="p:nth-of-type(1)"]')!
+  expect([pins.map((pin) => pin.style.getPropertyValue("--pin-index")), ["[--pin-step:22px]", "touch:[--pin-step:44px]"].every((one) => holder.classList.contains(one))]).toEqual([["0", "1"], true])
 })
