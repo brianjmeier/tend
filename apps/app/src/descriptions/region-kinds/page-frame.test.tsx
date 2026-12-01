@@ -609,12 +609,14 @@ describe("a page's frame", () => {
     expect([elsewhere, own, boxOf(frame()), script.includes("ResizeObserver"), frame().className.split(" ").includes("pointer-events-none")]).toEqual([["720px", "160px"], ["501px", "1200px"], ["720px", "9000px"], true, false])
   })
 
-  test("wider than the room its card gives it, scrolls sideways in a holder at most 720 wide, with its words held to that room: without scripts the room is set on its root", () => {
+  test("wider than the room its card gives it, as far as everything in it reaches, scrolls sideways in a holder at most 720 wide, with its words held to that room: without scripts the room is set on its root", () => {
     const measure = measuring()
     const { frame, container } = measuredFrame(measure, { kind: "html", html: "<svg width='1400' height='300'></svg>" })
     fireEvent.load(frame())
+    const doc = frame().contentDocument!
+    doc.createRange = () => ({ selectNodeContents: () => {}, getBoundingClientRect: () => ({ left: 0, right: 1400, top: 0, bottom: 300, width: 1400, height: 300 }) }) as never
     measure.room(640)
-    measure.reads({ width: 1400, height: 300 })
+    measure.reads({ width: 640, height: 300 })
     const holder = container.querySelector<HTMLElement>("[data-page-room]")!
     expect([boxOf(frame()), holder.contains(frame()), holder.style.maxWidth, holder.className.includes("overflow-x-auto"), frame().contentDocument!.documentElement.style.getPropertyValue("--room")]).toEqual([["1400px", "300px"], true, "720px", true, "640px"])
   })
