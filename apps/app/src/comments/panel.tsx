@@ -84,11 +84,12 @@ export function NumberChip({ number, state }: { readonly number: number; readonl
   )
 }
 
-function RowShown({ row, data, held, onOpen }: { readonly row: Row; readonly data: Data; readonly held: Held; readonly onOpen: (open: () => void) => void }) {
+function RowShown({ row, data, held, pinOf, onOpen }: { readonly row: Row; readonly data: Data; readonly held: Held; readonly pinOf: (key: string) => HTMLElement | null; readonly onOpen: (open: () => void) => void }) {
   const { drafting, naming } = useCommenting()
   const namedCard = useNamedCard()
   const facts = namedCard(naming(row.tendy), row.tendy)
-  const place = standsIn(data, row) ? commentPlace(row.about, facts) : leftWords(facts, row.about)
+  const stands = standsIn(data, row)
+  const place = stands ? commentPlace(row.about, facts) : leftWords(facts, row.about)
   const label = row.replies > 0 ? `${place} · ${repliesWord(row.replies)}` : place
   const parts = (
     <>
@@ -101,7 +102,7 @@ function RowShown({ row, data, held, onOpen }: { readonly row: Row; readonly dat
       </span>
     </>
   )
-  const open = row.open
+  const open = row.open ?? (stands ? () => pinOf(row.key)?.click() : null)
   return (
     <li className="flex items-start gap-2 py-1">
       {row.state === "draft" ? <input type="checkbox" aria-label={`Send draft ${row.number}`} className={cx("m-0 mt-1 size-4 flex-none cursor-pointer accent-accent touch:size-6", FOCUS_RING)} checked={!held.back.has(row.key)} onChange={(event) => held.hold(row.key, !event.target.checked)} /> : null}
@@ -145,7 +146,7 @@ const toWhom = (drafts: readonly Draft[], tendy: TendyId, whoOf: (tendy: TendyId
 
 export type Layout = { readonly kind: "side" | "float" | "sheet"; readonly style: CSSProperties }
 
-export function CommentPanel({ layout, data, tendy, drafts, threads, entries, held, showResolved, onShowResolved, onOpen, onClose }: {
+export function CommentPanel({ layout, data, tendy, drafts, threads, entries, held, showResolved, onShowResolved, pinOf, onOpen, onClose }: {
   readonly layout: Layout
   readonly data: Data
   readonly tendy: TendyId
@@ -155,6 +156,7 @@ export function CommentPanel({ layout, data, tendy, drafts, threads, entries, he
   readonly held: Held
   readonly showResolved: boolean
   readonly onShowResolved: (on: boolean) => void
+  readonly pinOf: (key: string) => HTMLElement | null
   readonly onOpen: (open: () => void) => void
   readonly onClose: () => void
 }) {
@@ -164,7 +166,7 @@ export function CommentPanel({ layout, data, tendy, drafts, threads, entries, he
   const backs = drafts.filter((draft) => held.back.has(draft.id)).length
   const sending = [...drafting.book.sends.values()].some((one) => one.kind === "going" && drafts.some((draft) => one.going.includes(draft.id)))
   const shown = (state: State) => rows.filter((row) => row.state === state)
-  const listOf = (state: State) => shown(state).map((row) => <RowShown key={row.key} row={row} data={data} held={held} onOpen={onOpen} />)
+  const listOf = (state: State) => shown(state).map((row) => <RowShown key={row.key} row={row} data={data} held={held} pinOf={pinOf} onOpen={onOpen} />)
   const resolved = shown("resolved").length
   const count = going.length === 0 && drafts.length > 0 ? "Every draft held back" : `${toSendWords(going.length)}${backs === 0 ? "" : ` · ${backs} held back`}`
   const tendies = [...new Set(drafts.map((draft) => draft.tendy))]

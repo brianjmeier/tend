@@ -644,9 +644,9 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
         onGo={(box) => moveTo(broughtIn(box, camera, open))}
       />
       <CardsContext.Provider value={covering ? null : beside}>{over(pane)}</CardsContext.Provider>
-      {panelLayout === null || panelLayout.kind === "sheet" ? null : <CommentPanel layout={panelLayout} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} onOpen={(opened) => { setListed(false); opened() }} onClose={() => (docked ? comment(false) : setListed(false))} />}
+      {panelLayout === null || panelLayout.kind === "sheet" ? null : <CommentPanel layout={panelLayout} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} pinOf={(key) => world.current?.querySelector<HTMLElement>(`[data-comment-pin="${CSS.escape(key)}"]`) ?? null} onOpen={(opened) => { setListed(false); opened() }} onClose={() => (docked ? comment(false) : setListed(false))} />}
       <div ref={setSheet} data-canvas-sheet="" className="pointer-events-none absolute inset-0 z-[3]" />
-      {panelLayout !== null && panelLayout.kind === "sheet" && sheet !== null ? createPortal(<CommentPanel layout={panelLayout} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} onOpen={(opened) => { setListed(false); opened() }} onClose={() => setListed(false)} />, sheet) : null}
+      {panelLayout !== null && panelLayout.kind === "sheet" && sheet !== null ? createPortal(<CommentPanel layout={panelLayout} data={live.data} tendy={tendy} drafts={boardDrafts} threads={boardThreads} entries={comments.entries} held={heldBack} showResolved={showResolved} onShowResolved={setShowResolved} pinOf={(key) => world.current?.querySelector<HTMLElement>(`[data-comment-pin="${CSS.escape(key)}"]`) ?? null} onOpen={(opened) => { setListed(false); opened() }} onClose={() => setListed(false)} />, sheet) : null}
     </div>
   )
 }
