@@ -849,12 +849,12 @@ describe("a line the person typed holds its place in the person's half, whatever
       tellingOf(
         "t-0",
         "Shelve the cups.",
-        Array.from({ length: 14 }, (_, n) => typedLine(`No, not shelf ${n}.`, `Q${n} ${filler.repeat(5_000)} shall I?`)),
+        Array.from({ length: 18 }, (_, n) => typedLine(`No, not shelf ${n}.`, `Q${n} ${filler.repeat(5_000)} shall I?`)),
       ),
     ]
     const ticked = chainOf("`")
     const plainChain = chainOf("x")
     const call = callWith("check-twins", "cup")
-    expect([answersShown(checkWords(call, ASKED, ticked as never), ticked), answersShown(checkWords(call, ASKED, plainChain as never), plainChain)]).toEqual([14, 14])
+    expect([answersShown(checkWords(call, ASKED, ticked as never), ticked), answersShown(checkWords(call, ASKED, plainChain as never), plainChain)]).toEqual([18, 18])
   })
 })
