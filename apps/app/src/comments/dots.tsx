@@ -9,7 +9,7 @@ import { Tip } from "../kit/tip"
 import { useCanvasSeat } from "../descriptions/selection"
 import { readKept, writeKept } from "../composer/stash"
 import type { Place } from "../shell/tabs"
-import { useScroll, useSizeOf } from "../transcript/scroll"
+import { useScroll, useSizeOf, type Box, type Scroll } from "../transcript/scroll"
 import type { Draft } from "./book"
 import { NumbersContext } from "./numbered"
 import { BoxedContext, focusKept, useCommenting } from "./context"
@@ -125,6 +125,13 @@ const escaped = (onClose: () => void) => (event: KeyboardEvent<HTMLElement>): vo
   onClose()
 }
 
+const boxFrom = (scroll: Scroll, words: HTMLElement, dot: HTMLElement): Box => {
+  const card = dot.closest<HTMLElement>("[data-card]") ?? document.body
+  const block = scroll.box(words, card)
+  const from = scroll.box(dot, card)
+  return { ...block, x: block.x - from.x, y: block.y - from.y }
+}
+
 function DotThread({ dot, bar, title, name, threads, onClose, children }: { readonly dot: HTMLElement; readonly bar: Size | null; readonly title: string | null; readonly name: string; readonly threads: readonly Thread[]; readonly onClose: () => void; readonly children: ReactNode }) {
   const seat = useCanvasSeat()
   const board = useContext(BoardCommentsContext)
@@ -136,7 +143,8 @@ function DotThread({ dot, bar, title, name, threads, onClose, children }: { read
     onClose()
     focusKept(dot)
   }
-  const style = seat === null || seat.sheet !== null ? null : seat.besideOf(dot, { left: 0, top: DOT_SEEN_PX }, DOT_SEEN_PX, size, bar, null)
+  const wordsOn = dot.closest<HTMLElement>("[data-block]")
+  const style = seat === null || seat.sheet !== null ? null : seat.besideOf(dot, { left: 0, top: DOT_SEEN_PX }, DOT_SEEN_PX, size, bar, wordsOn === null ? null : boxFrom(scroll, wordsOn, dot))
   const drawn = seat !== null && (seat.sheet !== null || (style !== null && seat.layer !== null))
   const read = JSON.stringify(threads.map((thread) => [thread.id, thread.replies.length]))
   const saw = board?.saw
@@ -180,9 +188,9 @@ export const marksOf = (threads: readonly Thread[], drafts: readonly Draft[]): r
 const NEW_MARK: Mark = { id: "new", state: "draft", replies: 0 }
 
 const PIN_LOOK: Readonly<Record<Mark["state"], string>> = {
-  draft: "bg-paper text-accent ring-1 ring-accent",
-  sent: "bg-accent text-accent-foreground",
-  resolved: "bg-paper text-muted ring-1 ring-line",
+  draft: "border border-solid border-accent bg-paper text-accent",
+  sent: "border border-solid border-accent bg-accent text-accent-foreground",
+  resolved: "border border-solid border-line-strong bg-paper text-muted",
 }
 
 const PIN_PRESS = cx("absolute top-0 left-[calc(var(--pin-step)*var(--pin-index))] flex size-6 cursor-pointer items-center justify-center rounded-full outline-none touch:size-11", "group")
