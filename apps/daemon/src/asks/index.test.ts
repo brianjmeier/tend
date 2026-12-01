@@ -854,6 +854,26 @@ describe("the asks the person answered", () => {
     expect(JSON.stringify(b.writer.doc().keys().map((key) => b.writer.doc().part(key)))).not.toContain("hunter2-staging")
   })
 
+  test("never lists one whose asker ended before it was answered", async () => {
+    const b = await bench(recording().send)
+    const picked = await raised(b, MOSS, BLOCKS)
+    await b.asks.answer({ ask: picked, version: 1, replies: [pickedReply("Hourly")] })
+    const ended = await raised(b, FERN, BLOCKS)
+    b.roster.remove(FERN.id)
+    await settle()
+    expect([partOf(b.writer, ended), b.asks.answered().map((one) => one.ask.id)]).toEqual([expect.objectContaining({ state: expect.objectContaining({ kind: "ended" }) }), [picked]])
+  })
+
+  test("never lists one settled for another reason, as its program taking it back", async () => {
+    const b = await bench(recording().send)
+    const picked = await raised(b, MOSS, BLOCKS)
+    await b.asks.answer({ ask: picked, version: 1, replies: [pickedReply("Hourly")] })
+    const settledOne = await fromProgram(b, FERN, programAsked("toolu_back", null))
+    b.programs.feed(FERN, { kind: "ask-taken-back", id: askedId("toolu_back"), because: "program" })
+    await settle()
+    expect([partOf(b.writer, settledOne), b.asks.answered().map((one) => one.ask.id)]).toEqual([expect.objectContaining({ state: expect.objectContaining({ kind: "settled" }) }), [picked]])
+  })
+
   test("one answered as builds up to 0.1.12 kept it reads with its pick, and words of his own, kept there as nothing, as words kept from view", async () => {
     const fake = fakeWorld(FAKE_START)
     const roster = fakeRoster([FERN, MOSS])
