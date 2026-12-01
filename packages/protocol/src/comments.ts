@@ -4,11 +4,15 @@ import type { Ask } from "./ask"
 import { AskId, PageId, RegionId, TendyId, ThreadId } from "./ids"
 import type { PageBody } from "./view"
 
-export type On = { readonly kind: "page" } | { readonly kind: "element"; readonly selector: string; readonly quote: string } | { readonly kind: "spot"; readonly x: number; readonly y: number }
+export type On = { readonly kind: "page" } | { readonly kind: "element"; readonly selector: string; readonly quote: string } | { readonly kind: "spot"; readonly x: number; readonly y: number; readonly words: string; readonly heading: string }
 
 const percent = refined(real, (value) => (value >= 0 && value <= 100 ? null : `a spot is 0 to 100 percent of the drawing, across and down from its top left, and this one is ${value}`))
 
-export const on = union<On>({ page: {}, element: { selector: text, quote: text }, spot: { x: percent, y: percent } })
+const spotKeptBefore = (value: unknown): unknown => (isRecord(value) && value.kind === "spot" && !("words" in value) ? { ...value, words: "", heading: "" } : value)
+
+const onNow = union<On>({ page: {}, element: { selector: text, quote: text }, spot: { x: percent, y: percent, words: text, heading: text } })
+
+export const on: Decoder<On> = { decode: (value, where, refuse) => onNow.decode(spotKeptBefore(value), where, refuse) }
 
 export type Reply = { readonly from: Hand; readonly body: string; readonly at: At }
 
@@ -157,6 +161,8 @@ export const replyRefusal = (on: Thread, body: string): string | null => {
   if (on.resolved !== null) return `thread ${on.id} is resolved: reopen it to reply on it`
   return on.replies.length >= REPLIES_KEPT ? `thread ${on.id} holds ${REPLIES_KEPT} replies, the most a thread holds` : null
 }
+
+export const spotWords = (text: string): string => text
 
 export const onWords = (one: On): string => {
   if (one.kind === "page") return "the page as a whole"

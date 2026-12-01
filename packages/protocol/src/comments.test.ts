@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { askKeptOf, BODY_CHARS, CARD_NAME_CHARS, commentSentence, regionNameOf, titleOf, letter as letterCodec, letterRefusal, letterWords, mailAbout, othersThreadWords, onWords as placeWords, replyRefusal, replyWords, REPLIES_KEPT, thread as threadCodec, THREADS_KEPT, type AskKept, type CardNaming, type Commentable, type HeldPage, type Letter, type NewComment, type Thread } from "./comments"
+import { askKeptOf, BODY_CHARS, QUOTE_CHARS, spotWords, CARD_NAME_CHARS, commentSentence, regionNameOf, titleOf, letter as letterCodec, letterRefusal, letterWords, mailAbout, othersThreadWords, onWords as placeWords, replyRefusal, replyWords, REPLIES_KEPT, thread as threadCodec, THREADS_KEPT, type AskKept, type CardNaming, type Commentable, type HeldPage, type Letter, type NewComment, type Thread } from "./comments"
 import { decodeWith } from "./decode"
 import { AskId, PageId, RegionId, TendyId, ThreadId } from "./ids"
 import { PROCEDURES } from "./procedures"
@@ -82,10 +82,10 @@ describe("a comment on a spot of a drawing", () => {
   }
 
   test("a spot is across and down in percent of the drawing's own box, from 0 to 100", () => {
-    expect(onOf(spotted("notes", 38.4, 51.6))).toEqual({ kind: "spot", x: 38.4, y: 51.6 })
+    expect(onOf(spotted("notes", 38.4, 51.6))).toEqual({ kind: "spot", x: 38.4, y: 51.6, words: "", heading: "" })
     expect([onOf(spotted("notes", 0, 0)), onOf(spotted("notes", 100, 100))]).toEqual([
-      { kind: "spot", x: 0, y: 0 },
-      { kind: "spot", x: 100, y: 100 },
+      { kind: "spot", x: 0, y: 0, words: "", heading: "" },
+      { kind: "spot", x: 100, y: 100, words: "", heading: "" },
     ])
   })
 
@@ -100,8 +100,35 @@ describe("a comment on a spot of a drawing", () => {
     expect(refusalOf("plan")).toBe('"plan" is a markdown page, whose blocks are its spots: comment on one of its blocks, or on the page as a whole')
   })
 
-  test("a spot is named across and down in whole percents", () => {
-    expect(placeWords(onOf(spotted("notes", 38.4, 51.6)) as { kind: "spot"; x: number; y: number })).toBe("the spot 38% across and 52% down")
+  test("a spot is never named in percents: with no words under it, it is a spot on the page", () => {
+    expect(placeWords(onOf(spotted("notes", 38.4, 51.6)) as { kind: "spot"; x: number; y: number; words: string; heading: string })).toBe("a spot on the page")
+  })
+})
+
+describe("a spot carries the words under it and the heading they stand under", () => {
+  const RATE = "Count requests per key and reset the window every minute so a burst never starves the rest of the queue"
+  const spot = (words: string, heading: string) => ({ kind: "page", page: NOTES, on: { kind: "spot", x: 62, y: 58, words, heading } })
+  const sketch = namedBy(() => "Rate limiter")
+
+  test("about twelve words, cut on a word and the cut shown, the spaces of the page folded to one", () => {
+    expect(spotWords(RATE)).toBe("Count requests per key and reset the window every minute so a…")
+    expect(spotWords("  Endpoint\n   name  ")).toBe("Endpoint name")
+    expect(spotWords("Twelve words exactly are here so nothing at all is cut off")).toBe("Twelve words exactly are here so nothing at all is cut off")
+    expect(spotWords("")).toBe("")
+  })
+
+  test("the Tendy reads the words and their heading, never a percent; with no words it reads the card's name", () => {
+    expect(commentSentence(commentOf(spot(spotWords(RATE), "Limits"), "x").about, sketch, "Per account, not per key.")).toBe('On Rate limiter, on the words "Count requests per key and reset the window every minute so a…" under "Limits": Per account, not per key.')
+    expect(commentSentence(commentOf(spot("Endpoint name", ""), "x").about, sketch, "Rename it.")).toBe('On Rate limiter, on the words "Endpoint name": Rename it.')
+    expect(commentSentence(commentOf(spot("", ""), "x").about, sketch, "Make the door blue.")).toBe("On Rate limiter: Make the door blue.")
+    expect(placeWords({ kind: "spot", x: 62, y: 58, words: "Endpoint name", heading: "Limits" })).toBe('the words "Endpoint name" under "Limits"')
+  })
+
+  test("words or a heading past 300 characters are refused in words", () => {
+    const refusalOf = (words: string, heading: string): string | null => letterRefusal(letterOf([commentOf(spot(words, heading), "x")]), SHOWN, "Wren", 0)
+    expect(refusalOf("w".repeat(QUOTE_CHARS + 1), "")).toBe(`a comment quotes at most ${QUOTE_CHARS} characters, and this one quotes ${QUOTE_CHARS + 1}`)
+    expect(refusalOf("Endpoint name", "h".repeat(QUOTE_CHARS + 1))).toBe(`a heading quoted holds at most ${QUOTE_CHARS} characters, and this one holds ${QUOTE_CHARS + 1}`)
+    expect(refusalOf("Endpoint name", "Limits")).toBeNull()
   })
 })
 
@@ -130,7 +157,7 @@ describe("a thread kept and a comment sent before a comment stopped carrying a m
 describe("the sentence for one comment", () => {
   test("it names the region, what the comment is on, and the person's words", () => {
     const sketch = namedBy(() => "Sketch")
-    expect(commentSentence(commentOf({ kind: "page", page: NOTES, on: { kind: "spot", x: 38.4, y: 51.6 } }, "x").about, sketch, "Make the door blue.")).toBe("On Sketch, at the spot 38% across and 52% down: Make the door blue.")
+    expect(commentSentence(commentOf({ kind: "page", page: NOTES, on: { kind: "spot", x: 38.4, y: 51.6, words: "", heading: "" } }, "x").about, sketch, "Make the door blue.")).toBe("On Sketch: Make the door blue.")
     expect(commentSentence(onPage(NOTES, "x").about, sketch, "Shorter, please.")).toBe("On Sketch, on the page as a whole: Shorter, please.")
     expect(commentSentence(onWords(PLAN, "41 refunds", "x").about, namedBy((page) => page), "Is this today's?")).toBe('On plan, on the words "41 refunds": Is this today\'s?')
     expect(commentSentence(onWords(PLAN, "", "x").about, namedBy((page) => page), "This chart")).toBe("On plan, on the element p:nth-of-type(2): This chart")
@@ -143,7 +170,7 @@ describe("the letter a Tendy is mailed", () => {
     [NOTES, "notes"],
   ])
   const named = namedBy((page) => NAMES.get(page) ?? page)
-  const onSpot = (page: PageId, body: string): NewComment => commentOf({ kind: "page", page, on: { kind: "spot", x: 38, y: 52 } }, body)
+  const onSpot = (page: PageId, body: string): NewComment => commentOf({ kind: "page", page, on: { kind: "spot", x: 38, y: 52, words: "", heading: "" } }, body)
 
   test("one comment: the page by its name, the thread id, the sentence the person read, and how to answer and close it", () => {
     expect(letterWords([threadOf("th-1", onWords(PLAN, "41 refunds", "Is this today's number?"))], named)).toBe(
@@ -172,7 +199,7 @@ describe("the letter a Tendy is mailed", () => {
         "Answer a comment with board.reply and close it with board.resolve, each by its thread id.",
       ].join("\n"),
     )
-    expect(letterWords([threadOf("th-3", onSpot(NOTES, "Make the door blue."))], named).split("\n\n")[1]).toBe('Thread th-3, on your page "notes":\nOn notes, at the spot 38% across and 52% down: Make the door blue.')
+    expect(letterWords([threadOf("th-3", onSpot(NOTES, "Make the door blue."))], named).split("\n\n")[1]).toBe('Thread th-3, on your page "notes":\nOn notes: Make the door blue.')
   })
 
   test("comments on two pages name each page, and each sentence names its region", () => {
@@ -221,8 +248,8 @@ describe("a comment on any card", () => {
   })
 
   test("a thread kept and a mail written before a comment named what it is about read as comments on the page", () => {
-    const before = { id: "th-1", tendy: WREN, page: PLAN, on: { kind: "spot", x: 38, y: 52 }, body: "Make the door blue.", at: "2026-11-16T09:00:00.000Z", replies: [], resolved: null }
-    expect<unknown>(decodeWith(threadCodec, before)).toEqual({ kind: "decoded", value: { id: "th-1", tendy: WREN, about: { kind: "page", page: PLAN, on: { kind: "spot", x: 38, y: 52 } }, body: "Make the door blue.", at: "2026-11-16T09:00:00.000Z", replies: [], resolved: null } })
+    const before = { id: "th-1", tendy: WREN, page: PLAN, on: { kind: "spot", x: 38, y: 52, words: "", heading: "" }, body: "Make the door blue.", at: "2026-11-16T09:00:00.000Z", replies: [], resolved: null }
+    expect<unknown>(decodeWith(threadCodec, before)).toEqual({ kind: "decoded", value: { id: "th-1", tendy: WREN, about: { kind: "page", page: PLAN, on: { kind: "spot", x: 38, y: 52, words: "", heading: "" } }, body: "Make the door blue.", at: "2026-11-16T09:00:00.000Z", replies: [], resolved: null } })
     expect<unknown>(decodeWith(mailAbout, { kind: "reply", thread: { id: "th-1", page: PLAN, on: { kind: "page" }, body: "Which Friday?" }, reply: "This one." })).toEqual({
       kind: "decoded",
       value: { kind: "reply", thread: { id: "th-1", about: { kind: "page", page: PLAN, on: { kind: "page" } }, body: "Which Friday?" }, reply: "This one." },

@@ -43,7 +43,7 @@ const drawnAt = (data: Data, at: string): Data => ({ ...data, drawn: data.drawn.
 const threadAt = (id: string, x: number, y: number, at: string): Thread => ({
   id: ThreadId.spelled(id),
   tendy: REED,
-  about: { kind: "page", page: PREVIEW, on: { kind: "spot", x, y } },
+  about: { kind: "page", page: PREVIEW, on: { kind: "spot", x, y, words: "", heading: "" } },
   body: `words of ${id}`,
   at,
   replies: [],
@@ -135,7 +135,7 @@ test("after Comment, a press on the drawing places pin 1 at that percent, and it
   const draft = boxOf(shown)!.querySelector<HTMLElement>("[data-draft]")!
   expect([asked, draft.querySelector("p")!.textContent]).toEqual([[null, [["1", "150px", "450px"]], true], "On Invoice preview, at the spot 25% across and 50% down: Make the door blue."])
   fireEvent.click(within(shown.view.container.querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
-  expect(shown.sent()).toEqual([{ letter: { kind: "comments", to: REED, comments: [{ about: { kind: "page", page: PREVIEW, on: { kind: "spot", x: 25, y: 50 } }, body: "Make the door blue." }] }, key: "id-2" }])
+  expect(shown.sent()).toEqual([{ letter: { kind: "comments", to: REED, comments: [{ about: { kind: "page", page: PREVIEW, on: { kind: "spot", x: 25, y: 50, words: "", heading: "" } }, body: "Make the door blue." }] }, key: "id-2" }])
 })
 
 test("the draft, then the thread from the data, sit behind that same pin", async () => {

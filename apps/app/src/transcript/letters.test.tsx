@@ -143,7 +143,7 @@ describe("a letter about comments", () => {
   })
 
   test("a place on a spot of a drawing is named across and down, starting with a capital", () => {
-    const door: ThreadAbout = { id: ThreadId.spelled("th-door"), about: { kind: "page", page: NOTES, on: { kind: "spot", x: 38.4, y: 51.6 } }, body: "Make the door blue." }
+    const door: ThreadAbout = { id: ThreadId.spelled("th-door"), about: { kind: "page", page: NOTES, on: { kind: "spot", x: 38.4, y: 51.6, words: "", heading: "" } }, body: "Make the door blue." }
     const view = held(<Entry above={null} n={0} row={comments([door])} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, null)
     fireEvent.click(view.getByRole("button", { name: /1 comment on/ }))
     expect(view.container.querySelector("[data-comment-place]")?.textContent).toBe("The spot 38% across and 52% down")

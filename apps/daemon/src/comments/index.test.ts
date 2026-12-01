@@ -155,7 +155,7 @@ describe("delivering the person's comments", () => {
 
   test("a comment on a spot reaches the Tendy as the sentence the person read, naming the region the page is shown in, under its thread id", async () => {
     const b = await bench()
-    const spot: NewComment = { about: { kind: "page", page: NOTES, on: { kind: "spot", x: 38, y: 52 } }, body: "Make the door blue." }
+    const spot: NewComment = { about: { kind: "page", page: NOTES, on: { kind: "spot", x: 38, y: 52, words: "", heading: "" } }, body: "Make the door blue." }
     expect(await b.comments.deliver(PERSON, letterTo(WREN, [spot, onWords(PLAN, "Friday", "Which Friday?")]), "draft-1")).toEqual(done("sent", 2))
     const [door, friday] = b.comments.threads(WREN)
     expect([door!.about, b.mailed[0]!.body]).toEqual([
@@ -171,7 +171,7 @@ describe("delivering the person's comments", () => {
 
   test("the threads of one letter are made in the letter's order, no two at the same instant, and a letter sent within that instant is made after them", async () => {
     const b = await bench()
-    const spotAt = (x: number, y: number): NewComment => ({ about: { kind: "page", page: NOTES, on: { kind: "spot", x, y } }, body: `At ${x}, ${y}.` })
+    const spotAt = (x: number, y: number): NewComment => ({ about: { kind: "page", page: NOTES, on: { kind: "spot", x, y, words: "", heading: "" } }, body: `At ${x}, ${y}.` })
     await b.comments.deliver(PERSON, letterTo(WREN, [spotAt(10, 10), spotAt(90, 10), spotAt(10, 90), spotAt(90, 90)]), "draft-1")
     await b.comments.deliver(PERSON, letterTo(WREN, [spotAt(50, 50)]), "draft-2")
     const made = b.comments.threads(WREN).map((one) => [one.body, Date.parse(one.at) - FAKE_START])
@@ -186,7 +186,7 @@ describe("delivering the person's comments", () => {
 
   test("a spot on a markdown page is refused in words, and nothing is kept or mailed", async () => {
     const b = await bench()
-    const spot: NewComment = { about: { kind: "page", page: PLAN, on: { kind: "spot", x: 38, y: 52 } }, body: "Here." }
+    const spot: NewComment = { about: { kind: "page", page: PLAN, on: { kind: "spot", x: 38, y: 52, words: "", heading: "" } }, body: "Here." }
     expect(whyOf(await b.comments.deliver(PERSON, letterTo(WREN, [spot]), "draft-1"))).toBe('invalid: "plan" is a markdown page, whose blocks are its spots: comment on one of its blocks, or on the page as a whole')
     expect([b.comments.threads(WREN), b.mailed]).toEqual([[], []])
   })

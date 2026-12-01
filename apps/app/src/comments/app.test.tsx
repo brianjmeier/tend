@@ -260,7 +260,7 @@ describe("unsent comments are kept on this device through a reload", () => {
 
   test("a draft placed after a resolved thread, reloaded and sent, has its thread come back with the number its pin showed", async () => {
     const stashes = kept()
-    const resolved: Thread = { id: ThreadId.spelled("th-done"), tendy: REED, about: { kind: "page", page: PageId.spelled("invoice-preview"), on: { kind: "spot", x: 75, y: 25 } }, body: "Done with.", at: "2026-11-11T11:20:00.000Z", replies: [], resolved: { by: { kind: "person" }, at: "2026-11-11T11:21:00.000Z" } }
+    const resolved: Thread = { id: ThreadId.spelled("th-done"), tendy: REED, about: { kind: "page", page: PageId.spelled("invoice-preview"), on: { kind: "spot", x: 75, y: 25, words: "", heading: "" } }, body: "Done with.", at: "2026-11-11T11:20:00.000Z", replies: [], resolved: { by: { kind: "person" }, at: "2026-11-11T11:21:00.000Z" } }
     const before = threadsAfter(fixture(), [resolved])
     const shown = mountedWith([], before, stashes, drawn())
     await openReed()
@@ -272,7 +272,7 @@ describe("unsent comments are kept on this device through a reload", () => {
     const reloaded = pins()
     fireEvent.click(within(canvas().querySelector<HTMLElement>("[data-send-line]")!).getByRole("button", { name: "Send" }))
     await waitFor(() => expect(canvas().querySelector("[data-send-line]")).toBeNull())
-    const made: Thread = { id: ThreadId.spelled("th-made"), tendy: REED, about: { kind: "page", page: PageId.spelled("invoice-preview"), on: { kind: "spot", x: 25, y: 50 } }, body: "Move this up.", at: "2026-11-11T11:31:00.000Z", replies: [], resolved: null }
+    const made: Thread = { id: ThreadId.spelled("th-made"), tendy: REED, about: { kind: "page", page: PageId.spelled("invoice-preview"), on: { kind: "spot", x: 25, y: 50, words: "", heading: "" } }, body: "Move this up.", at: "2026-11-11T11:31:00.000Z", replies: [], resolved: null }
     cleanup()
     mountedWith([], threadsAfter(fixture(), [resolved, made]), stashes, drawn())
     await openReed()

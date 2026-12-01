@@ -132,7 +132,7 @@ function ClearLayer({ marks, drawing }: { readonly marks: Marks; readonly drawin
       onClick={(event) => {
         event.stopPropagation()
         const size = scroll.place(event.currentTarget)
-        marks.onAim({ kind: "spot", x: shareOf(event.nativeEvent.offsetX, size.width), y: shareOf(event.nativeEvent.offsetY, size.height) })
+        marks.onAim({ kind: "spot", x: shareOf(event.nativeEvent.offsetX, size.width), y: shareOf(event.nativeEvent.offsetY, size.height), words: "", heading: "" })
       }}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return

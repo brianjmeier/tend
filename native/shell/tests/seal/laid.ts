@@ -184,7 +184,7 @@ const spotThread = (id: string, page: Thread["about"]): Thread => ({ id: ThreadI
 const mossWithAWordsPage = (): Data => {
   const given = mossWithCards()
   const notes = fixtureBodies().find((one) => one.tendy === MOSS)!
-  const at = (x: number): Thread["about"] => ({ kind: "page", page: notes.page, on: { kind: "spot", x, y: 30 } })
+  const at = (x: number): Thread["about"] => ({ kind: "page", page: notes.page, on: { kind: "spot", x, y: 30, words: "", heading: "" } })
   return {
     ...given,
     pages: given.pages.map((one) => (one.tendy === MOSS && one.page === notes.page ? { ...one, format: "html" } : one)),
@@ -205,7 +205,7 @@ const tallThread = (page: Thread["about"]): Thread => ({
 const mossWithATallThread = (): Data => {
   const given = mossWithAWordsPage()
   const notes = fixtureBodies().find((one) => one.tendy === MOSS)!
-  return { ...given, threads: [...given.threads, tallThread({ kind: "page", page: notes.page, on: { kind: "spot", x: 50, y: 8 } })] }
+  return { ...given, threads: [...given.threads, tallThread({ kind: "page", page: notes.page, on: { kind: "spot", x: 50, y: 8, words: "", heading: "" } })] }
 }
 
 const SPOTS: Scene = { name: "Moss's garden, a words page with two comments close together", into: { kind: "garden", tendy: MOSS }, data: mossWithAWordsPage(), bodies: bodiesWithAWordsPage(), seen: [MOSS], handled: false }
