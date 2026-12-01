@@ -73,7 +73,6 @@ export function FoldedTurn({
   verb,
   party,
   gist,
-  word,
   action,
   open,
   onToggle,
@@ -83,7 +82,6 @@ export function FoldedTurn({
   readonly verb: string
   readonly party: ReactNode
   readonly gist: string
-  readonly word: TraceWord | null
   readonly action: ReactNode
   readonly open: boolean
   readonly onToggle: () => void
@@ -97,7 +95,7 @@ export function FoldedTurn({
   return (
     <div className="my-1 flex min-w-0 items-start gap-1" data-turn="said">
       <div className="min-w-0 flex-1">
-        <Trace kind="message" heading={<FoldedHeading icon={icon} verb={verb} party={party} gist={gist} />} word={word} fold={{ open, onToggle, body }} />
+        <Trace kind="message" heading={<FoldedHeading icon={icon} verb={verb} party={party} gist={gist} />} word={null} fold={{ open, onToggle, body }} />
         {action === null ? null : (
           <div className="flex items-center pl-[22px] text-meta" data-folded-action="">
             {action}

@@ -27,6 +27,8 @@ export const WAITS_FOR_TURN = "Waits for the turn to end"
 
 export const STEERING = "Steering…"
 
+export const STEER_NOW = "Steer now"
+
 const QUEUED_MARK: Readonly<Record<Caption["kind"], string | undefined>> = {
   none: undefined,
   sending: undefined,
@@ -118,11 +120,10 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
       )
     case "queued":
       return (
-        <div className="mt-[3px] flex flex-wrap items-center justify-end gap-1 text-meta text-faint">
-          <span className="whitespace-nowrap" data-queued-caption="">{WAITS_FOR_TURN}</span>
+        <WaitingCaption side="end">
           {caption.onSteer === null ? null : (
             <Press kind="ghost" icon="send" onClick={caption.onSteer}>
-              Steer now
+              {STEER_NOW}
             </Press>
           )}
           {caption.onTakeBack === null ? null : (
@@ -130,7 +131,7 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
               Take back
             </Press>
           )}
-        </div>
+        </WaitingCaption>
       )
     case "held":
       return (
@@ -144,12 +145,29 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
         </div>
       )
     case "steering":
-      return (
-        <span className="mt-[3px] pr-1 text-meta text-faint" data-queued-caption="">
-          {STEERING}
-        </span>
-      )
+      return <SteeringCaption />
   }
+}
+
+export function SteeringCaption() {
+  return (
+    <span className="mt-[3px] pr-1 text-meta text-faint" data-queued-caption="">
+      {STEERING}
+    </span>
+  )
+}
+
+export function WaitingCaption({ side, children }: { readonly side: "start" | "end"; readonly children: ReactNode }) {
+  return (
+    <div className={cx("mt-[3px] flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-faint", side === "end" ? "justify-end" : "justify-start")}>
+      <span className="whitespace-nowrap" data-queued-caption="">
+        {WAITS_FOR_TURN}
+      </span>
+      <span className="flex items-center gap-1" data-queued-presses="">
+        {children}
+      </span>
+    </div>
+  )
 }
 
 export const EDIT_MESSAGE = "Edit message"

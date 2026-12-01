@@ -208,14 +208,14 @@ describe("a letter waiting in the queue", () => {
     const steered: string[] = []
     const view = transcript([queuedLetter("mail-1", "the shelf is ready", { kind: "nothing" }, () => void steered.push("mail-1"), FERN_HAND)])
     const said = view.container.querySelector("[data-turn='said']") as HTMLElement
-    expect(headings(view.container)).toEqual([`Message fromFernthe shelf is ready${WAITING}`])
+    expect(said.textContent).toBe(`Message fromFernthe shelf is ready${WAITING}${STEER_NOW}`)
     fireEvent.click(within(said).getByRole("button", { name: STEER_NOW }))
     expect([steered, within(said).queryByRole("button", { name: "Take back" })]).toEqual([["mail-1"], null])
   })
 
   test("where it cannot be steered it still reads waiting, with no Steer now", () => {
     const view = transcript([queuedLetter("mail-1", "the shelf is ready", { kind: "nothing" }, null, FERN_HAND)])
-    expect([headings(view.container), view.queryByRole("button", { name: STEER_NOW })]).toEqual([[`Message fromFernthe shelf is ready${WAITING}`], null])
+    expect([view.container.querySelector("[data-turn='said']")!.textContent, view.queryByRole("button", { name: STEER_NOW })]).toEqual([`Message fromFernthe shelf is ready${WAITING}`, null])
   })
 
   test("the person's own words between two letters stay their bubble, and each letter stays a letter", () => {

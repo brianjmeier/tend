@@ -14,7 +14,7 @@ import { Markdown, ProseLinks } from "./markdown"
 import { PlacesContext } from "./places"
 import { ToolOutput } from "./tool-output-view"
 import { FoldedHeading, FoldedTurn, ToolHeading, Trace, type TraceWord } from "./trace"
-import { STEERING, UserTurn, WAITS_FOR_TURN, type Caption } from "./turns"
+import { STEER_NOW, SteeringCaption, UserTurn, WaitingCaption, WAITS_FOR_TURN, type Caption } from "./turns"
 import { DETAIL_BYTES, useWholes, wholeOf } from "./wholes"
 
 export const MAIL_CALL = "messages.mail"
@@ -118,13 +118,11 @@ function PickedWords({ question, words }: { readonly question: string | null; re
 
 export const WAITING = WAITS_FOR_TURN
 
-export const STEER_NOW = "Steer now"
+export { STEER_NOW }
 
 export const WHOLE_PAGE = "The whole page"
 
 export type LetterWaits = { readonly kind: "heard" } | { readonly kind: "waiting"; readonly onSteer: (() => void) | null } | { readonly kind: "steering" }
-
-const LETTER_WORDS: Readonly<Record<LetterWaits["kind"], string | null>> = { heard: null, waiting: WAITS_FOR_TURN, steering: STEERING }
 
 const HEARD: LetterWaits = { kind: "heard" }
 
@@ -180,30 +178,36 @@ function PageName({ pages }: { readonly pages: readonly string[] }) {
 
 const commentsOn = (count: number): string => `${count} ${count === 1 ? "comment" : "comments"} on`
 
+function LetterWaitsCaption({ waits }: { readonly waits: Exclude<LetterWaits, { readonly kind: "heard" }> }) {
+  if (waits.kind === "steering") return <SteeringCaption />
+  return (
+    <WaitingCaption side="start">
+      {waits.onSteer === null ? null : (
+        <Press kind="ghost" icon="send" onClick={waits.onSteer}>
+          {STEER_NOW}
+        </Press>
+      )}
+    </WaitingCaption>
+  )
+}
+
 export function Letter({ from, words, about, waits, nameOf }: { readonly from: Hand; readonly words: string; readonly about: MailAbout; readonly waits: LetterWaits; readonly nameOf: NameOf }) {
   const [open, setOpen] = useState(false)
   const toggle = (): void => setOpen((held) => !held)
-  const said = LETTER_WORDS[waits.kind]
-  const word = said === null ? null : { words: said, tone: "faint" as const }
-  const action =
-    waits.kind === "waiting" && waits.onSteer !== null ? (
-      <Press kind="ghost" icon="send" onClick={waits.onSteer}>
-        {STEER_NOW}
-      </Press>
-    ) : null
+  const action = waits.kind === "heard" ? null : <LetterWaitsCaption waits={waits} />
   const places = useContext(PlacesContext)
   const named: CardNaming = places === null ? UNNAMED : places.named
   const shown = aboutKept(from, about)
   switch (shown.kind) {
     case "nothing":
       return (
-        <FoldedTurn icon="inbox" verb="Message from" party={<Party from={from} nameOf={nameOf} />} gist={gistOf(words)} word={word} action={action} open={open} onToggle={toggle}>
+        <FoldedTurn icon="inbox" verb="Message from" party={<Party from={from} nameOf={nameOf} />} gist={gistOf(words)} action={action} open={open} onToggle={toggle}>
           <Markdown text={words} drawnIn="row" />
         </FoldedTurn>
       )
     case "comments":
       return (
-        <FoldedTurn icon="comment" verb={commentsOn(shown.threads.length)} party={<PageName pages={shown.threads.map((thread) => aboutName(thread.about, named))} />} gist={gistOf(shown.threads[0]?.body ?? "")} word={word} action={action} open={open} onToggle={toggle}>
+        <FoldedTurn icon="comment" verb={commentsOn(shown.threads.length)} party={<PageName pages={shown.threads.map((thread) => aboutName(thread.about, named))} />} gist={gistOf(shown.threads[0]?.body ?? "")} action={action} open={open} onToggle={toggle}>
           <ol className="my-1 flex list-none flex-col gap-2 p-0" data-letter-comments="">
             {shown.threads.map((thread) => (
               <li key={thread.id} className="flex min-w-0 flex-col gap-0.5">
@@ -216,7 +220,7 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
       )
     case "reply":
       return (
-        <FoldedTurn icon="comment" verb="Reply on" party={<PageName pages={[aboutName(shown.thread.about, named)]} />} gist={gistOf(shown.reply)} word={word} action={action} open={open} onToggle={toggle}>
+        <FoldedTurn icon="comment" verb="Reply on" party={<PageName pages={[aboutName(shown.thread.about, named)]} />} gist={gistOf(shown.reply)} action={action} open={open} onToggle={toggle}>
           <Place thread={shown.thread} />
           <p className="my-1 whitespace-pre-wrap text-meta text-muted [overflow-wrap:anywhere]" data-letter-recalled="">
             {shown.thread.body}
@@ -226,7 +230,7 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
       )
     case "page":
       return (
-        <FoldedTurn icon="inbox" verb="Written by the script of the page" party={<PageName pages={[named.page(shown.page)]} />} gist={gistOf(words)} word={word} action={action} open={open} onToggle={toggle}>
+        <FoldedTurn icon="inbox" verb="Written by the script of the page" party={<PageName pages={[named.page(shown.page)]} />} gist={gistOf(words)} action={action} open={open} onToggle={toggle}>
           <p className="my-1 whitespace-pre-wrap text-ui text-ink [overflow-wrap:anywhere]" data-letter-page="">
             {words}
           </p>
