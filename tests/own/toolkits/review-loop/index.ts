@@ -1,4 +1,4 @@
-import { actsFor, decodeWith, defineToolkit, own, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId, type RosterEntry } from "tend"
+import { actsFor, decodeWith, defineToolkit, own, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId, type RosterEntry, words as oneOf } from "tend"
 
 import { FLOW_NAME, FLOW_SAYS, NOTHING_STARTED, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
@@ -27,6 +27,8 @@ type PullRequest = { readonly link: string; readonly owner: string; readonly rep
 
 const pullRequest = struct<PullRequest>({ link: text, owner: text, repo: text, number: whole })
 
+type PullEnded = "open" | "ready" | "gone"
+
 type Loop = {
   readonly reviewer: string | null
   readonly starting: string | null
@@ -40,11 +42,17 @@ type Loop = {
   readonly posted: number | null
   readonly told: boolean
   readonly warned: number | null
-  readonly settled: boolean
+  readonly pullEnded: PullEnded
   readonly drafts: { readonly [link: string]: string }
 }
 
-const loop = struct<Loop>({ reviewer: nullable(text), starting: nullable(text), rounds: whole, read: nullable(whole), work: text, asked: flag, pull: nullable(pullRequest), approved: nullable(text), noted: flag, posted: nullable(whole), told: flag, warned: nullable(whole), settled: flag, drafts: dict(text, text) })
+const loop = struct<Loop>({ reviewer: nullable(text), starting: nullable(text), rounds: whole, read: nullable(whole), work: text, asked: flag, pull: nullable(pullRequest), approved: nullable(text), noted: flag, posted: nullable(whole), told: flag, warned: nullable(whole), pullEnded: oneOf<PullEnded>(["open", "ready", "gone"]), drafts: dict(text, text) })
+
+type Older = Omit<Loop, "pullEnded"> & { readonly settled: boolean }
+
+const older = struct<Older>({ reviewer: nullable(text), starting: nullable(text), rounds: whole, read: nullable(whole), work: text, asked: flag, pull: nullable(pullRequest), approved: nullable(text), noted: flag, posted: nullable(whole), told: flag, warned: nullable(whole), settled: flag, drafts: dict(text, text) })
+
+const fromOlder = ({ settled, ...rest }: Older): Loop => ({ ...rest, pullEnded: settled ? "ready" : "open" })
 
 type Kept = { readonly key: string; readonly builder: TendyId; readonly loop: Loop }
 
@@ -67,7 +75,9 @@ const reviewerKey = (builder: TendyId, after: string | null): string => `reviewe
 
 const loopIn = (raw: Json | null): Loop | null => {
   const read = decodeWith(loop, raw)
-  return read.kind === "decoded" ? read.value : null
+  if (read.kind === "decoded") return read.value
+  const before = decodeWith(older, raw)
+  return before.kind === "decoded" ? fromOlder(before.value) : null
 }
 
 const keptAt = async (owner: Tend, key: string): Promise<Loop | null> => loopIn(await owner.store.get(key))
@@ -156,7 +166,7 @@ const askOnce = async (owner: Tend, key: string, builder: TendyId, kept: Loop): 
   return raised
 }
 
-const freshLoop = (words: string): Loop => ({ reviewer: null, starting: null, rounds: 0, read: null, work: words, asked: false, pull: null, approved: null, noted: false, posted: null, told: false, warned: null, settled: false, drafts: {} })
+const freshLoop = (words: string): Loop => ({ reviewer: null, starting: null, rounds: 0, read: null, work: words, asked: false, pull: null, approved: null, noted: false, posted: null, told: false, warned: null, pullEnded: "open", drafts: {} })
 
 type Claim = { readonly kind: "tell"; readonly reviewer: TendyId } | { readonly kind: "start"; readonly starting: Starting }
 
@@ -320,13 +330,13 @@ const fixing = async (tend: Tend, owner: Tend): Promise<{ readonly key: string; 
 
 const approvedPullRequest = async (tend: Tend, owner: Tend): Promise<PullRequest | null> => {
   const found = await fixing(tend, owner)
-  if (found === null || found.loop.approved === null || found.loop.settled) return null
+  if (found === null || found.loop.approved === null || found.loop.pullEnded !== "open") return null
   return found.loop.pull
 }
 
-const settle = async (tend: Tend, owner: Tend): Promise<Outcome> => {
+const settle = async (tend: Tend, owner: Tend, ended: Exclude<PullEnded, "open">): Promise<Outcome> => {
   const found = await fixing(tend, owner)
-  if (found !== null) await keep(owner, found.key, { ...found.loop, settled: true })
+  if (found !== null) await keep(owner, found.key, { ...found.loop, pullEnded: ended })
   return SETTLED
 }
 
@@ -347,12 +357,13 @@ const gone = (answer: Answer): boolean => answer.kind === "refused" && answer.re
 const markReady = async (tend: Tend, pull: PullRequest, owner: Tend): Promise<Outcome> => {
   const ref = { owner: pull.owner, repo: pull.repo, number: pull.number }
   const read = valueOf(await tend.call("pr.gates", ref), "gates", list(gate))
-  if (read.kind === "refused" && read.refusal.kind.kind === "gone") return settle(tend, owner)
+  if (read.kind === "refused" && read.refusal.kind.kind === "gone") return settle(tend, owner, "gone")
   if (read.kind !== "value") return outcomeOf(read)
-  if (holds(read.value, "ready")) return settle(tend, owner)
+  if (holds(read.value, "ready")) return settle(tend, owner, "ready")
   if (!holds(read.value, "ciGreen")) return SETTLED
   const readied = await tend.call("pr.ready", ref)
-  if (readied.kind === "done" || gone(readied)) return settle(tend, owner)
+  if (readied.kind === "done") return settle(tend, owner, "ready")
+  if (gone(readied)) return settle(tend, owner, "gone")
   if (readied.kind === "refused" && readied.refusal.kind.kind === "denied") return tellDraft(tend, owner, pull, readied.refusal.why)
   return outcomeOf(readied)
 }
@@ -373,7 +384,8 @@ const spent = (tend: Tend, key: string, kept: Loop | null, tendy: TendyId): bool
 const waitsOnYou = (entry: RosterEntry): boolean => entry.state.kind === "waitingOnYou"
 
 const approvedStep = (entry: RosterEntry, kept: Loop): string => {
-  if (kept.settled && kept.pull !== null) return "pull request ready"
+  if (kept.pullEnded === "ready") return "pull request ready"
+  if (kept.pullEnded === "gone") return "pull request gone"
   return kept.pull === null && kept.noted && waitsOnYou(entry) ? "approved, waits for you" : "approved"
 }
 
