@@ -10,6 +10,7 @@ import { WIRE_MARK } from "../../../../packages/protocol/src/wire"
 import type { Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
+import type { Cryptography } from "../../../../packages/world/src/index"
 import { procedure, serve } from "../serve/index"
 import { pulse, type Pulse } from "../serve/pulse"
 import { PAIRING_MS, PAIRING_TRIES } from "./devices"
@@ -48,6 +49,13 @@ const dialledBack = async (side: Side, client: RelayClient): Promise<void> => {
   }
 }
 
+type Held = {
+  asked(): number | null
+  release(): void
+}
+
+type Holding = { readonly gate: Promise<void>; asked: number | null }
+
 type Side = {
   readonly fake: FakeWorld
   readonly owner: Phone
@@ -57,6 +65,7 @@ type Side = {
   release(): void
   link(): Promise<string>
   client(pairing: Pairing, ours?: typeof OURS): RelayClient
+  holdSigns(): Held
 }
 
 const sideOf = async (): Promise<Side> => {
@@ -66,6 +75,18 @@ const sideOf = async (): Promise<Side> => {
   const beat = pulse()
   const held = Promise.withResolvers<void>()
   let shown = EMPTY
+  let holding: Holding | null = null
+  const signs: Cryptography = {
+    ...fake.world.crypto,
+    sign: async (key, message) => {
+      const held = holding
+      if (held !== null) {
+        held.asked = fake.clock.now()
+        await held.gate
+      }
+      return fake.world.crypto.sign(key, message)
+    },
+  }
   const front = serve({
     held: (_name, work) => work(),
     holds: async () => ({ kind: "whole", status: 403, headers: [], body: new Uint8Array() }),
@@ -94,7 +115,7 @@ const sideOf = async (): Promise<Side> => {
     pulse: beat,
     closing: new AbortController().signal,
   })
-  const owner = phone({ world: fake.world, folder: FOLDER, code: "/opt/tend/code", serve: front, app: APP, changed: () => {}, report: () => {} })
+  const owner = phone({ world: { ...fake.world, crypto: signs }, folder: FOLDER, code: "/opt/tend/code", serve: front, app: APP, changed: () => {}, report: () => {} })
   await owner.turn(phoneTurnOf("on", RELAY))
   await until(() => owner.state().kind === "up")
   return {
@@ -113,6 +134,18 @@ const sideOf = async (): Promise<Side> => {
       return started.answer.link
     },
     client: (pairing, ours = OURS) => relayClient(pairing, { lines: fake.lines, crypto: fake.world.crypto, clock: fake.clock }, ours, TOO_BIG),
+    holdSigns: () => {
+      const opened = Promise.withResolvers<void>()
+      const held: Holding = { gate: opened.promise, asked: null }
+      holding = held
+      return {
+        asked: () => held.asked,
+        release: () => {
+          holding = null
+          opened.resolve()
+        },
+      }
+    },
   }
 }
 
@@ -189,6 +222,23 @@ test("a line cut mid-stream is dialled again; the data stream read again starts 
   stop.abort()
   await second
   expect(after).toEqual([fixture()])
+  client.stop()
+  side.owner.stop()
+})
+
+test("after a cut the ladder is not stepped while the daemon side is still signing the claim of its route, so the relay never times the claim out", async () => {
+  const side = await sideOf()
+  const client = side.client(await paired(side))
+  await until(() => client.state().kind === "up")
+  const claim = side.holdSigns()
+  side.fake.lines.drop()
+  const stepping = dialledBack(side, client)
+  await until(() => claim.asked() !== null && !ON_ITS_WAY.has(client.state().kind))
+  for (let at = 0; at < 20; at += 1) await turn()
+  const stood = side.fake.clock.now() - claim.asked()!
+  claim.release()
+  await stepping
+  expect([stood, side.owner.state().kind, client.state().kind]).toEqual([0, "up", "up"])
   client.stop()
   side.owner.stop()
 })
