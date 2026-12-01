@@ -33,24 +33,24 @@ const reply = (frame: Frame): Response => {
 
 type Daemon = { readonly origin: string; readonly stop: () => Promise<void> }
 
-const daemonOf = (scene: Scene, lines: readonly string[], asks: unknown[]): Daemon => {
-  const server = Bun.serve({
-    port: 0,
-    fetch: async (request) => {
-      const path = new URL(request.url).pathname
-      if (request.method === "GET" && path === "/v1/data/stream") return streamOf(lines, request.signal)
-      if (request.method === "POST" && path === "/v1/live") {
-        asks.push(await request.json())
-        return streamOf(scene.live.map((line) => `${JSON.stringify(line)}\n`), request.signal)
-      }
-      const name = path.startsWith("/v1/rpc/") ? path.slice("/v1/rpc/".length) : ""
-      const scripted = (scene.script as Record<string, ((input: unknown) => Frame) | undefined>)[name]
-      if (request.method !== "POST" || scripted === undefined) return reply({ kind: "error", status: 404, error: { kind: "unknown", why: `no procedure ${name}` } })
-      return reply(scripted(await request.json()))
-    },
-  })
+const standIn = (fetch: (request: Request) => Response | Promise<Response>): Daemon => {
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch })
   return { origin: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) }
 }
+
+const daemonOf = (scene: Scene, lines: readonly string[], asks: unknown[]): Daemon =>
+  standIn(async (request) => {
+    const path = new URL(request.url).pathname
+    if (request.method === "GET" && path === "/v1/data/stream") return streamOf(lines, request.signal)
+    if (request.method === "POST" && path === "/v1/live") {
+      asks.push(await request.json())
+      return streamOf(scene.live.map((line) => `${JSON.stringify(line)}\n`), request.signal)
+    }
+    const name = path.startsWith("/v1/rpc/") ? path.slice("/v1/rpc/".length) : ""
+    const scripted = (scene.script as Record<string, ((input: unknown) => Frame) | undefined>)[name]
+    if (request.method !== "POST" || scripted === undefined) return reply({ kind: "error", status: 404, error: { kind: "unknown", why: `no procedure ${name}` } })
+    return reply(scripted(await request.json()))
+  })
 
 const lined = (scene: Scene): readonly string[] => wireLines(scene.stream).map((line) => `${line}\n`)
 
@@ -112,11 +112,11 @@ describe("the real client's line of changes", () => {
   })
 
   test("a line the daemon refuses fails with the daemon's why", async () => {
-    const server = Bun.serve({ port: 0, fetch: () => Response.json({ error: { kind: "unauthorized", why: "a Tendy's line of changes is the app's, with its own credential" } }, { status: 401 }) })
+    const daemon = standIn(() => Response.json({ error: { kind: "unauthorized", why: "a Tendy's line of changes is the app's, with its own credential" } }, { status: 401 }))
     try {
-      await expect(realClient(`http://127.0.0.1:${server.port}`).live({ tendy: TendyId.spelled("t-moss"), since: null }, new AbortController().signal, () => {})).rejects.toThrow("the line of changes was refused: a Tendy's line of changes is the app's, with its own credential")
+      await expect(realClient(daemon.origin).live({ tendy: TendyId.spelled("t-moss"), since: null }, new AbortController().signal, () => {})).rejects.toThrow("the line of changes was refused: a Tendy's line of changes is the app's, with its own credential")
     } finally {
-      await server.stop(true)
+      await daemon.stop()
     }
   })
 })
