@@ -3,7 +3,7 @@ import "../../test-support/dom"
 import { afterEach, expect, test } from "bun:test"
 import { cleanup, fireEvent, within } from "@testing-library/react"
 
-import { TendyId } from "../../../../packages/protocol/src/index"
+import { PageId, TendyId, ThreadId } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { boardWith } from "../../test-support/comment-board"
 
@@ -75,4 +75,17 @@ test("a draft's row opens its pin, showing the draft's words beside it", async (
   fireEvent.click(within(panel(board)!).getByRole("button", { name: /^Open comment 2:/ }))
   const opened = [...board.view.container.ownerDocument.querySelectorAll<HTMLElement>("[data-dot-thread] [data-draft-words]")].map((words) => words.textContent)
   expect(opened).toContain("Name the reviewer.")
+})
+
+test("a comment whose page is no longer drawn stays in the panel in its own group, named by the words it was on, and opens there whole to take a reply", async () => {
+  const gone = { id: ThreadId.spelled("th-gone-1"), tendy: WILLOW, about: { kind: "page" as const, page: PageId.spelled("old-plan"), on: { kind: "element" as const, selector: "p:nth-of-type(2)", quote: "ship on Friday" } }, body: "Friday is too soon.", at: "2026-11-11T11:21:00.000Z", replies: [{ from: { kind: "tendy" as const, tendy: WILLOW }, body: "Moved to Monday.", at: "2026-11-11T11:23:00.000Z" }], resolved: null }
+  const data = fixture()
+  const board = await boardWith({ ...data, threads: [...data.threads, gone] }, WILLOW, {}, 1440)
+  fireEvent.keyDown(document.body, { key: "n" })
+  const group = within(panel(board)!).getByRole("region", { name: "No longer on the board" })
+  const row = within(group).getByRole("button", { name: /^Open comment 1: / })
+  const said = row.querySelector("[data-panel-place]")?.textContent
+  fireEvent.click(row)
+  const thread = within(group).getByRole("article")
+  expect([said, thread.textContent?.includes("Friday is too soon."), thread.textContent?.includes("Moved to Monday."), within(thread).queryByRole("textbox", { name: "Reply" }) !== null]).toEqual(['On the words "ship on Friday", no longer on the board · 1 reply', true, true, true])
 })
