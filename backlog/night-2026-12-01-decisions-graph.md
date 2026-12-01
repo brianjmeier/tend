@@ -239,6 +239,11 @@ flowchart TD
     Q47 --> E47["My lean, withdrawn: pushes and gh calls that write go to the reviewer"]
     Q47 --> C47["Port the whole old Safety station, leases and all"]
     Q47 --> D47["Only press Always allow on each refusal"]
+
+    Q48{"10:41: text on the board cannot be selected or copied, and a comment cannot land on one element of a card. What does a drag do?"}
+    Q48 ==> A48["A drag from text selects it, a drag from the ground pans; selected words offer Comment; each element of a card takes its own comment"]
+    Q48 --> B48["A key held while dragging selects text; a plain drag always pans"]
+    Q48 --> C48["Only a Copy press on each card"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
@@ -404,6 +409,7 @@ flowchart TD
 | 20 | Short name, toolkit, telling inputs | Example: Safety stopped Foxglove from using "start" in Garden, with role "builder", brief starting "…", place "inside". Let it run? Five asks are told apart by their inputs. The option C is the right long-term shape, and a large one. | Wording in one file of the daemon's gate. |
 | 21 | The stop after five refusals stays | The stop exists so a Tendy cannot hammer variants; not counting asked refusals would let one Tendy raise asks without end. With the pick fix, your yes is cited and the five starts should not be refused at all. | One condition in the gate, on your word. |
 | 22 | Two rules | This is the one ask you answer with "Always allow", so what it says must be what runs. Plain words made that weaker than the raw JSON was; the rules put the guarantee back without the JSON. Patching case by case is the treadmill your rule warns about. | Raw JSON again is a one-line change. |
+| 48 | A drag from text selects it; each element of a card takes a comment | Reading a board means copying from it, and a comment that can only land on a whole card cannot say which line it means. A drag that starts on the ground still pans, and the wheel pans everywhere. | Say a key should be held to select, or that a Copy press per card is enough. |
 | 47 | The old Tend's Safety config comes back, exactly as it was | The old list let reads and ordinary commands through by rule, with no model asked; that is what a Builder needs. You ruled at 10:31 that pushes pass by rule as before; my lean to send them to the reviewer is withdrawn. | Nothing to choose. |
 | 46 | Answering an ask sends the comments written on it | Both go to the same Tendy and you meant both. You confirmed it at 10:19. | Nothing to choose. |
 | 45 | I read that garden's data raw; the builder gets a scrubbed copy | You allowed it twice in chat, the second time after the permission check refused the listing. The scrubbed copy keeps what a drawing can fail on (structure, marks, lengths) and none of the words. | Say the builder may read it raw, or that nobody should and the guard's line at the next install is enough. |
