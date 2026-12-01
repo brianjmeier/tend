@@ -1,4 +1,4 @@
-import { createContext, useState, type CSSProperties, type ReactNode } from "react"
+import { useState, type CSSProperties, type ReactNode } from "react"
 
 import { commentPlace, type AskId, type CommentAbout, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
@@ -11,6 +11,7 @@ import { SendTrouble } from "./composer"
 import { useCommenting } from "./context"
 import type { Commented } from "./dots"
 import { useNamedCard, type CardFacts } from "./naming"
+import { NumberChip, rowsOf, type Row, type State } from "./numbered"
 
 export const PANEL_RESERVE_PX = 312
 
@@ -30,31 +31,11 @@ const sendWords = (count: number): string => (count === 0 ? "Send" : `Send ${cou
 
 const repliesWord = (count: number): string => (count === 1 ? "1 reply" : `${count} replies`)
 
-export const ResolvedShownContext = createContext(false)
-
-export const NumbersContext = createContext<ReadonlyMap<string, number>>(new Map())
-
-export const numbersOf = (drafts: readonly Draft[], threads: readonly Thread[]): ReadonlyMap<string, number> => new Map(rowsOf(drafts, threads, []).map((row) => [row.key, row.number]))
-
 export type Held = { readonly back: ReadonlySet<string>; readonly hold: (draft: string, held: boolean) => void }
 
 export const useHeldBack = (): Held => {
   const [back, setBack] = useState<ReadonlySet<string>>(new Set())
   return { back, hold: (draft, held) => setBack((was) => new Set(held ? [...was, draft] : [...was].filter((one) => one !== draft))) }
-}
-
-type State = "draft" | "sent" | "resolved"
-
-type Row = { readonly key: string; readonly number: number; readonly state: State; readonly tendy: TendyId; readonly about: CommentAbout; readonly body: string; readonly replies: number; readonly open: (() => void) | null }
-
-export const rowsOf = (drafts: readonly Draft[], threads: readonly Thread[], entries: readonly Commented[]): readonly Row[] => {
-  const ordered = [...threads].sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
-  const sent = ordered.map((thread, at): Row => {
-    const entry = entries.find((one) => one.threads.some((held) => held.id === thread.id))
-    return { key: thread.id, number: at + 1, state: thread.resolved === null ? "sent" : "resolved", tendy: thread.tendy, about: thread.about, body: thread.body, replies: thread.replies.length, open: entry === undefined ? null : () => entry.open(thread.id) }
-  })
-  const kept = drafts.map((draft, at): Row => ({ key: draft.id, number: ordered.length + at + 1, state: "draft", tendy: draft.tendy, about: draft.about, body: draft.body, replies: 0, open: null }))
-  return [...kept, ...sent]
 }
 
 const askLeftWords = (facts: CardFacts, ask: AskId): string => {
@@ -68,20 +49,6 @@ const leftWords = (facts: CardFacts, about: CommentAbout): string => {
   if (about.kind === "region") return `On ${facts.region(about.region)}, taken off the board`
   if (about.kind === "page") return `On ${facts.page(about.page)}, no longer drawn`
   return `On ${about.name}`
-}
-
-const NUMBER_LOOK: Readonly<Record<State, string>> = {
-  draft: "bg-paper text-accent ring-1 ring-accent",
-  sent: "bg-accent text-accent-foreground",
-  resolved: "bg-paper text-muted ring-1 ring-line",
-}
-
-export function NumberChip({ number, state }: { readonly number: number; readonly state: State }) {
-  return (
-    <span data-number="" aria-hidden="true" className={cx("flex size-5 flex-none items-center justify-center rounded-full rounded-bl-[2px] font-mono text-fact", NUMBER_LOOK[state])}>
-      {state === "resolved" ? <Icon name="check" size={11} /> : number}
-    </span>
-  )
 }
 
 function RowShown({ row, data, held, pinOf, onOpen }: { readonly row: Row; readonly data: Data; readonly held: Held; readonly pinOf: (key: string) => HTMLElement | null; readonly onOpen: (open: () => void) => void }) {

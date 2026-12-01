@@ -7,7 +7,7 @@ import { FOCUS_RING, iconButtonClass, Press, pressClass } from "../kit/primitive
 import { heldIn, sendsAbout, type Draft } from "./book"
 import { focusKept, useCommenting, useFramed } from "./context"
 import { useNamedCard } from "./naming"
-import { NumberChip, NumbersContext } from "./panel"
+import { NumberChip, NumbersContext } from "./numbered"
 
 const counted = (count: number, one: string): string => (count === 1 ? `1 ${one}` : `${count} ${one}s`)
 
