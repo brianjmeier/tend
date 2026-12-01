@@ -72,7 +72,7 @@ const firstWords = (tending: Tending): readonly string[] => {
 export type Guidance = { readonly items: readonly string[] }
 
 export const BOARD_IS_FOR =
-  "Your board is what the person looks at instead of reading you. Show a state, a plan or a choice there as a table, as a graph of boxes and arrows, or as one short line for each thing, and say each thing once: on the board or in this chat, never both. Long reference is a file you hand over, or sits behind a fold. An html page is the last resort, for what no part of Tend's kit shows."
+  "Your board is what the person looks at instead of reading you. Show a state, a plan or a choice there: a table for many like things, a graph of boxes and arrows when things lead to, hand to or wait on one another, or one short line for each thing; and say each thing once: on the board or in this chat, never both. Long reference is a file you hand over, or sits behind a fold. An html page is the last resort, for what no part of Tend's kit shows."
 
 const draws = (tending: Tending): readonly string[] => (tending.tools.some((tool) => tool.startsWith("board.")) ? [BOARD_IS_FOR] : [])
 
