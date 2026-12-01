@@ -343,3 +343,51 @@ describe("a Tendy's own text on a Safety ask can never pass for Tend's words", (
     expect(wordsOf(gated, GARDEN).question).toBe("Safety stopped Fern from using “start” in Garden, with brief “Billing export, by itself.”, role “builder”, place “inside”. Let it run?")
   })
 })
+
+describe("an old Safety ask clears up", () => {
+  const ALLOWING = { ...RULES, tend: { ...RULES.tend, tend: { ...TIERS, allow: ["safety-rules.decisions *", "shelf.put *"] } } }
+
+  const closedOf = (b: Awaited<ReturnType<typeof planted>>["b"]) => b.answered().map((one) => ({ ...one, ask: one.ask.id }))
+
+  test("Clear by the person closes it without an answer: the call stays refused, Safety dismisses the refused check, the Tendy is not told, and it is listed as cleared by the person", async () => {
+    const { b, tend, tendy } = await planted()
+    await tend.call("shelf.put", { item: "jam" })
+    const [ask] = await asksOn(b)
+    const cleared = await b.clear(ask!.id)
+    const again = await tend.call("shelf.put", { item: "jam" })
+    const letters = (await b.letters(tendy)).filter((one) => one.includes(ask!.id))
+    const checks = b.journal().filter((one) => one.call.gated.kind === "tool" && one.call.gated.call === "shelf.put").map((one) => one.decided.kind)
+    expect([kindOf(cleared), await asksOn(b), kindOf(again), letters, checks.includes("dismissed")]).toEqual(["done", [], "denied", [], true])
+    expect(closedOf(b)).toMatchObject([{ ask: ask!.id, replies: [], closed: "cleared" }])
+  })
+
+  test("the Tendy it blocked cannot withdraw it, since Tend raised it in its name", async () => {
+    const { b, tend } = await planted()
+    await tend.call("shelf.put", { item: "jam" })
+    const [ask] = await asksOn(b)
+    const withdrawn = await tend.withdraw(ask!.id, "not needed now")
+    expect([kindOf(withdrawn), (await asksOn(b)).map((one) => one.id)]).toEqual(["denied", [ask!.id]])
+  })
+
+  test("the person writing to that Tendy again closes every Safety ask it holds, listed as cleared when the person wrote again", async () => {
+    const { b, tend, tendy } = await planted()
+    await tend.call("shelf.put", { item: "jam" })
+    await tend.call("shelf.put", { item: "fig" })
+    const before = (await asksOn(b)).map((one) => one.id)
+    await b.tell(tendy, "Start the shelf again from the top.")
+    expect([before.length, await asksOn(b)]).toEqual([2, []])
+    expect(closedOf(b)).toMatchObject([...before].reverse().map((ask) => ({ ask, replies: [], closed: "wrote" })))
+  })
+
+  test("the same exact call running later closes its ask, listed as cleared because the call ran, while the ask of another call stays", async () => {
+    const { b, tend } = await planted()
+    await tend.call("shelf.put", { item: "jam" })
+    await tend.call("shelf.put", { item: "fig" })
+    const [jam, fig] = await asksOn(b)
+    await b.restart()
+    b.choose("safety-rules.rules", ALLOWING)
+    const after = await (await b.tendOf((tend.caller.who as { readonly tendy: TendyId }).tendy)).call("shelf.put", { item: "jam" })
+    expect([kindOf(after), (await asksOn(b)).map((one) => one.id)]).toEqual(["done", [fig!.id]])
+    expect(closedOf(b)).toMatchObject([{ ask: jam!.id, replies: [], closed: "ran" }])
+  })
+})

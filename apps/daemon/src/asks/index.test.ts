@@ -544,6 +544,36 @@ describe("withdrawing and closing an ask", () => {
   })
 })
 
+describe("the person clearing an ask without answering it", () => {
+  test("a Tendy's own question leaves the list, and the Tendy is told once, by mail from Tend, that the person cleared it without answering, so it does not wait on it; a second clear is gone", async () => {
+    const mail = recording()
+    const b = await bench(mail.send)
+    const id = await raised(b, FERN, { kind: "assumption", assumption: "nightly is fine" })
+    const cleared = await b.asks.dismiss(id)
+    const again = await b.asks.dismiss(id)
+    await settle()
+    expect([cleared, again, b.asks.open()]).toEqual([done("cleared", id), refused("gone", `${id} was cleared by the person at ${NOW}, without an answer`), []])
+    expect(mail.sent).toEqual([
+      {
+        from: TEND,
+        to: FERN.id,
+        key: `ask-cleared-${id}`,
+        body: `[cleared ask] ${id} — asked ${NOW.slice(11, 16)} UTC, while: choosing when refunds go out\nThe person cleared this question without answering it. Do not wait on an answer; ask again only if you still need one.\nYou went on assuming: nightly is fine.`,
+      },
+    ])
+  })
+
+  test("an ask code raised in a Tendy's name is cleared mailing nobody, and that Tendy cannot withdraw it", async () => {
+    const mail = recording()
+    const b = await bench(mail.send)
+    const id = idOf(await b.asks.raiseAs(FERN.id, askOf(FERN, BLOCKS)))
+    const withdrawn = await b.asks.withdraw(handOf(FERN), id, "not needed")
+    const cleared = await b.asks.dismiss(id)
+    await settle()
+    expect([withdrawn, cleared, b.asks.open(), mail.sent]).toEqual([refused("denied", `${id} was raised by Tend in quiet fern's name, so only the person clears it`), done("cleared", id), [], []])
+  })
+})
+
 describe("when the asker ends", () => {
   test("its open asks are closed by Tend, mailing nobody, and an answer to one is refused naming the Tendy that ended", async () => {
     const mail = recording()
@@ -713,7 +743,7 @@ describe("a question a Tendy's program asks", () => {
     ])
   })
 
-  test("is dismissed to the program and settled; a Tendy's own ask refuses a dismissal, and a program that refuses the dismissal keeps it open", async () => {
+  test("is dismissed to the program and settled, and a program that refuses the dismissal keeps it open", async () => {
     const b = await bench(recording().send)
     const own = await raised(b, FERN, BLOCKS)
     const id = await fromProgram(b, FERN, programAsked("toolu_5", null))
@@ -721,7 +751,7 @@ describe("a question a Tendy's program asks", () => {
     const refusedByProgram = await b.asks.dismiss(id)
     const dismissed = await b.asks.dismiss(id)
     const again = await b.asks.dismiss(id)
-    expect([await b.asks.dismiss(own), refusedByProgram, dismissed]).toEqual([refused("denied", `${own} is quiet fern's own question: answer it, or let quiet fern withdraw it`), refused("invalid", "not now"), done("dismissed", id)])
+    expect([refusedByProgram, dismissed]).toEqual([refused("invalid", "not now"), done("dismissed", id)])
     expect([again, b.programs.handed.map((one) => one.answer)]).toEqual([refused("gone", `${id} was dismissed at ${NOW}`), [{ kind: "dismissed" }, { kind: "dismissed" }]])
     expect(b.asks.open().map((ask) => ask.id)).toEqual([own])
   })
@@ -823,7 +853,7 @@ describe("the asks the person answered", () => {
 
   const ownWords = (from: RosterEntry): Ask & { readonly key: string; readonly holdsUp: string } => ({ ...askOf(from, BLOCKS), questions: [{ question: "Anything else for the payouts page?", options: [], several: false, ownWords: "shown" }] })
 
-  test("are listed newest first with when and what he answered, words kept from the asker as withheld, and never one withdrawn, closed, dismissed or still open", async () => {
+  test("are listed newest first with when and what he answered, words kept from the asker as withheld, one he cleared as cleared, and never one withdrawn, closed or still open", async () => {
     const b = await bench(recording().send)
     const picked = await raised(b, FERN, BLOCKS)
     await b.asks.answer({ ask: picked, version: 1, replies: [pickedReply("Hourly")] })
@@ -845,7 +875,9 @@ describe("the asks the person answered", () => {
     await raised(b, MOSS, BLOCKS)
     await settle()
     const at = (minutes: number): string => new Date(FAKE_START + minutes * 60_000).toISOString()
+    expect(b.asks.answered()).toMatchObject([{ closed: "cleared" }, { closed: "answered" }, { closed: "answered" }, { closed: "answered" }, { closed: "answered" }])
     expect(b.asks.answered().map((one) => [one.ask.id, one.ask.from, one.at, one.replies])).toEqual([
+      [dismissed, FERN.id, at(3), []],
       [program, FERN.id, at(3), [{ kind: "picked", labels: ["Yes"] }, { kind: "picked", labels: ["Unit", "Browser"] }, { kind: "withheld" }]],
       [hidden, FERN.id, at(2), [{ kind: "withheld" }]],
       [typed, MOSS.id, at(1), [{ kind: "words", words: "a ticket for the payouts page" }]],

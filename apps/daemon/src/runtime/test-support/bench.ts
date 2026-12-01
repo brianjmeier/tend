@@ -1,6 +1,6 @@
 import { afterAll } from "bun:test"
 
-import { ABOUT_NOTHING, BuildId, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type Answer, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
+import { ABOUT_NOTHING, BuildId, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type TendyId } from "../../../../../packages/protocol/src/index"
 import { ADAPTERS, shownNamesOf } from "../../../../../packages/programs/src/adapters"
 import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal } from "../../../../../packages/programs/src/index"
@@ -27,6 +27,7 @@ import { FAKE_START, fakeWorld, type FakeEnv } from "../../../../../packages/wor
 import { localMachine, thrownWords } from "../../../../../packages/world/src/index"
 import { openAsks, SAID_INSTEAD, type Asks } from "../../asks/index"
 import { alwaysAllowing, DECISIONS, REFUSED, refusalAsks, toolWordsIn } from "../../gate/asked"
+import type { Check } from "../../gate/index"
 import { answerOf, boardShownOn, boards, boardsShown, catalogueOf, shownBoard } from "../../boards/index"
 import { startedBoard } from "../../../../../packages/tend/src/starts"
 import { comments } from "../../comments/index"
@@ -169,6 +170,10 @@ type DaemonBench = {
   wearUnder(parent: TendyId, role: string): Promise<Tend>
   write(garden: TendyId, id: string, value: Json): Promise<Answer>
   keptAsBefore(garden: TendyId, id: string, value: Json): Promise<void>
+  clear(ask: AskId): Promise<Answer>
+  answered(): readonly AnsweredAsk[]
+  journal(): readonly Check[]
+  tell(tendy: TendyId, words: string): Promise<Answer>
 } & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered"> & Pick<contract.TroublesBench, "trouble">
 
 const stops: (() => Promise<void>)[] = []
@@ -521,6 +526,10 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     reading: (garden, source, params): SourceRead | null => up.looking.readings(garden, [{ name: source, params }]).find((one) => sourceKey(one.source) === sourceKey({ name: source, params }))?.read ?? null,
     teach: taught.teach,
     asks: () => up.asks.open(),
+    clear: (ask) => up.asks.dismiss(ask),
+    answered: () => up.asks.answered(),
+    journal: () => up.calls.journal(),
+    tell: (tendy, words) => up.roster.say({ tendy, words, id: SayId.spelled(`said-${fake.world.ids.mint()}`), goes: "now", files: [] }, []),
     press: (call, input) => up.calls.press(up.home, call, input, null),
     pressOn: (tendy, sent) => up.calls.pressOn({ kind: "tendy", tendy }, sent, null),
     pressed: async (tendy) => up.roster.pressed(tendy),
