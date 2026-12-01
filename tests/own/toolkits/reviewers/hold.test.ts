@@ -217,4 +217,10 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
   test("a kept approval answers the Reviewer how to ask for changes if the person tells it what must change", () => {
     expect(APPROVAL_KEPT).toBe('Your approval is kept for the person and not posted. If the person tells you what must change, post "ask for changes" with `review.post`.')
   })
+
+  test("when its Reviewer reads a new head, its held card says the held approval is out of date, and the band no longer holds it", async () => {
+    const { g, as, reviewer } = await held()
+    await read(g, as, 2)
+    expect(headingsOn(cardOn(g, reviewer))[0]).toEqual(["The held approval is out of date", 2] as never)
+  })
 })
