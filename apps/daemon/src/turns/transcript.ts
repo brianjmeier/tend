@@ -26,6 +26,8 @@ export type WholeRead = { readonly kind: "read"; readonly segment: WholeSegment 
 
 export type Transcript = {
   append(rows: readonly TurnRow[]): Promise<readonly Row[]>
+  appendAt(at: At, rows: readonly TurnRow[]): Promise<readonly Row[]>
+  every(): Promise<readonly Row[]>
   keep(rows: readonly Kept[]): Promise<readonly Row[]>
   whole(n: number, part: WholePart, from: number): Promise<WholeRead>
   dropWholes(): Promise<void>
@@ -168,11 +170,10 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
     }
   }
 
-  const keep = async (kept: readonly Kept[]): Promise<readonly Row[]> => {
+  const keepAt = async (stamp: At, kept: readonly Kept[]): Promise<readonly Row[]> => {
     await load()
     if (kept.length === 0) return []
     const rows = kept.map((one) => one.row)
-    const stamp = nowAt(clock)
     const added = rows.map((row) => rowLine(stamp, row))
     const first = lines.length
     const made = rows.map((row, offset): Row => ({ n: first + offset, at: stamp, row }))
@@ -198,7 +199,16 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
     return made
   }
 
+  const keep = (kept: readonly Kept[]): Promise<readonly Row[]> => keepAt(nowAt(clock), kept)
+
   const append = (rows: readonly TurnRow[]): Promise<readonly Row[]> => keep(rows.map((row) => ({ row, wholes: [] })))
+
+  const appendAt = (at: At, rows: readonly TurnRow[]): Promise<readonly Row[]> => keepAt(at, rows.map((row) => ({ row, wholes: [] })))
+
+  const every = async (): Promise<readonly Row[]> => {
+    await load()
+    return lines.map((_, n) => rowAt(n))
+  }
 
   const whole = async (n: number, part: WholePart, from: number): Promise<WholeRead> => {
     await load()
@@ -265,5 +275,5 @@ export const transcript = (files: Files, clock: Clock, path: string, wholesBytes
     return stands(n) ? { kind: "standing", row: rowAt(n) } : { kind: "cut" }
   }
 
-  return { append, keep, whole, dropWholes, page, personLines, standing, at, rows, last }
+  return { append, appendAt, every, keep, whole, dropWholes, page, personLines, standing, at, rows, last }
 }

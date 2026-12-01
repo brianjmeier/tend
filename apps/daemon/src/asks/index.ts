@@ -74,7 +74,7 @@ export type AsksOptions = {
   readonly lookup: Pick<TendyLookup, "get" | "watch">
   readonly mail: (from: Hand, to: TendyId, body: string, key: string) => Promise<Answer>
   readonly say: (tendy: TendyId, words: string, id: string) => Promise<Answer>
-  readonly picked: (tendy: TendyId, option: string, how: PickedHow) => Promise<void>
+  readonly picked: (tendy: TendyId, option: string, how: PickedHow, at: At) => Promise<void>
   readonly holdsPage: (tendy: TendyId, region: RegionId) => boolean
   readonly program: (tendy: TendyId, asked: Asked["id"], answer: AskAnswer) => Promise<AskTaken>
   readonly programAsks: AsyncIterable<TendyTurnEvent>
@@ -106,7 +106,7 @@ export type Asks = {
   keysOf(tendy: TendyId): readonly PartKey[]
   took(tendy: TendyId): void
   gave(tendy: TendyId): void
-  resume(): void
+  resume(): Promise<void>
   stop(): Promise<void>
 }
 
@@ -271,10 +271,11 @@ const valuesRefusal = (ask: Ask, values: readonly string[]): string | null => {
 
 type Picking = { readonly option: string; readonly how: PickedHow }
 
-const picksOf = (ask: Ask, replies: readonly AskReply[]): readonly Picking[] =>
+const picksOf = (ask: Ask, replies: readonly KeptReply[]): readonly Picking[] =>
   ask.questions.flatMap((one, at): Picking[] => {
     const reply = replies[at]
     if (reply === undefined || reply.kind !== "picked" || reply.labels.length === 0) return []
+    if (!reply.labels.every((label) => one.options.some((option) => option.label === label))) return []
     return [{ option: reply.labels.join(", "), how: { kind: "answered", ask: ask.id, question: one.question } }]
   })
 
@@ -327,8 +328,8 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       await keep([{ ...part, state: { ...state, letter: { ...state.letter, handed: true } } }])
     })
 
-  const heardPicks = async (ask: Ask, replies: readonly AskReply[]): Promise<void> => {
-    for (const pick of picksOf(ask, replies)) await picked(ask.from, pick.option, pick.how).catch((error: unknown) => report(`the pick on ${ask.id} was not kept as a line said to ${ask.from}`, error))
+  const heardPicks = async (ask: Ask, replies: readonly KeptReply[], at: At): Promise<void> => {
+    for (const pick of picksOf(ask, replies)) await picked(ask.from, pick.option, pick.how, at).catch((error: unknown) => report(`the pick on ${ask.id} was not kept as a line said to ${ask.from}`, error))
   }
 
   const typedOf = (part: Part): readonly string[] => (part.state.kind === "answered" ? part.state.typed : [])
@@ -538,7 +539,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       const now = nowAt(world.clock)
       const letter: Letter = { from: TEND, key: `ask-answer-${seen.ask.id}`, body: answerBody(seen.ask, values), handed: false }
       const settled = await settle(seen, { kind: "answered", at: now, values, typed, replies: keptOf(seen.ask, given.replies), order: nextOrder(), letter })
-      await heardPicks(seen.ask, given.replies)
+      await heardPicks(seen.ask, given.replies, now)
       send(settled)
       return { kind: "answered", answered: { ask: seen.ask.id, by: "person", at: now, replies: given.replies, undoUntil: now } }
     })
@@ -555,7 +556,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     const now = nowAt(world.clock)
     const kept = keptOf(part.ask, replies)
     await settle(part, { kind: "handed", at: now, replies: kept, order: nextOrder() })
-    await heardPicks(part.ask, replies)
+    await heardPicks(part.ask, replies, now)
     return { kind: "answered", answered: { ask: part.ask.id, by: "person", at: now, replies: kept, undoUntil: now } }
   }
 
@@ -691,7 +692,12 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
         })
         touched()
       },
-      resume: () => parts.forEach(send),
+      resume: async () => {
+        parts.forEach(send)
+        for (const part of [...parts.values()].filter((one) => lookup.get(one.ask.from) !== null)) {
+          if (part.state.kind === "answered" || part.state.kind === "handed") await heardPicks(part.ask, part.state.replies, part.state.at)
+        }
+      },
       stop: async () => {
         disarm()
         await Promise.allSettled([...sending])

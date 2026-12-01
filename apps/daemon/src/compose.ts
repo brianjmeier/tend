@@ -516,7 +516,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     lookup,
     mail: (from, to, body, key) => letters.send(from, to, body, key, ABOUT_NOTHING),
     say: (tendy, words, id) => roster.say({ tendy, words, id: SayId.spelled(id), goes: "after", files: [] }, []),
-    picked: (tendy, option, how) => talks.picked(tendy, option, how),
+    picked: (tendy, option, how, at) => talks.picked(tendy, option, how, at),
     holdsPage: (tendy, region) => drawing.holdsPage(tendy, region),
     program: (tendy, asked, answer) => talks.answer(tendy, asked, answer),
     programAsks,
@@ -1095,7 +1095,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   await world.files.writePrivate(credential, new TextEncoder().encode(app))
   runtime.scope("serve").own(async () => phoneHere.stop())
   ownTask(runtime.scope("serve"), "following whether the phone is on", report, (signal) => eachChange(changes, () => phoneHere.turn(phoneTurnOf(valueOf(settings.here(PHONE_ON)), valueOf(settings.here(PHONE_RELAY)))), signal))
-  asks.resume()
+  await asks.resume()
   await steps.next("the revive")
   await shelf?.start()
   ownTask(runtime.scope("serve"), "reviving the Tendies a restart cut off", report, (signal) => reviveCut(roster, automationsFor, world.clock, report, signal))
