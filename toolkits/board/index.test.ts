@@ -787,9 +787,9 @@ describe("board.note", () => {
 })
 
 describe("the parts a Tendy hands its data to", () => {
-  test("board.describe names a Table, a Graph and a Legend with an example of each, a Table of plain rows and one of folded groups, and says never to write html for them", () => {
+  test("board.describe names a Table and a Graph with examples, a Table of plain rows and one of folded groups, says never to write html for them, when to draw a Graph, and that a tone stands only beside a state in words; no legend is named", () => {
     const says = board.tools.describe.says
-    expect([DATA_EXAMPLES.map((example) => says.includes(example)), ["Table(", "Graph(", "Legend("].map((part) => DATA_EXAMPLES.some((example) => example.includes(part))), DATA_EXAMPLES.filter((example) => example.includes("Table(")).map((example) => example.endsWith("true)")), says.includes("never write html for it"), says.includes("draw a Graph, not a Table"), says.includes("at most three words")]).toEqual([[true, true, true, true], [true, true, true], [false, true], true, true, true])
+    expect([DATA_EXAMPLES.map((example) => says.includes(example)), ["Table(", "Graph("].map((part) => DATA_EXAMPLES.some((example) => example.includes(part))), DATA_EXAMPLES.filter((example) => example.includes("Table(")).map((example) => example.endsWith("true)")), says.includes("never write html for it"), says.includes("draw a Graph, not a Table"), says.includes("at most three words"), says.includes("a tone never stands alone"), /legend/i.test(says)]).toEqual([[true, true, true], [true, true], [false, true], true, true, true, true, false])
   })
 
   test("each example is drawn by the kit with no problems", () => {

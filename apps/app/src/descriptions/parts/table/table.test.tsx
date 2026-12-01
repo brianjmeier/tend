@@ -11,7 +11,7 @@ const GROUPED = [
   'root = Stack("stack", [t])',
   't = Table("Tickets", ["Ticket", "What happens"], [kitchen, garden], true)',
   'kitchen = ["Kitchen", [["KIT-1", ["Lands today", "good"]], ["KIT-2", "Moves to next week"]]]',
-  'garden = ["Garden", [["GDN-1", ["Waits on your answer", "waits"]]]]',
+  'garden = ["Garden", [["GDN-1", ["waits on you", "waits"]]]]',
 ].join("\n")
 
 const PLAIN = 'root = Stack("stack", [Table("Machines", ["Machine", "State"], [["Mossbank", ["Linked", "good"]], ["Fernhill", "Asleep"]], false)])'
@@ -54,7 +54,7 @@ test("groups fold behind their name and the count Tend counts, a press with a gl
   expect(view.getAllByRole("table").map(rowsOf)).toEqual([
     [
       ["Ticket", "What happens"],
-      ["GDN-1", "Waits on your answer"],
+      ["GDN-1", "waits on you"],
     ],
   ])
 })

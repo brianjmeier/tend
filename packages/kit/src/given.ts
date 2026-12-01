@@ -31,3 +31,5 @@ export const given = <T>(reader: (value: unknown) => Read<T>) =>
   z.array(z.any()).superRefine((value, context) => {
     reasonsIn(reader(value)).forEach((message) => context.addIssue({ code: "custom", message }))
   })
+
+export const STATE_WORDS = 3

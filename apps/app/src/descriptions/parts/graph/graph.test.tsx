@@ -1,7 +1,7 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, within } from "@testing-library/react"
+import { cleanup, fireEvent } from "@testing-library/react"
 
 import { drawnFrom, problemsOf } from "../../../../test-support/descriptions/seen"
 
@@ -9,22 +9,22 @@ afterEach(cleanup)
 
 const WORK = [
   'root = Stack("stack", [work])',
-  'work = Graph("Work", [cut, tests, page], [["cut", "tests", ""], ["tests", "cut", "red again"], ["cut", "page", "branch"]], [["good", "Done"], ["warn", "Held by a check"]])',
-  'cut = ["cut", "Cut the branch", "From main", "good", "Alder"]',
-  'tests = ["tests", "Write the tests", "", "warn", "Alder"]',
-  'page = ["page", "Wire the page", "", "plain", "Birch"]',
+  'work = Graph("Work", [cut, tests, page], [["cut", "tests", ""], ["tests", "cut", "red again"], ["cut", "page", "branch"]])',
+  'cut = ["cut", "Cut the branch", "From main", ["merged", "good"], "Alder"]',
+  'tests = ["tests", "Write the tests", "", ["blocked by Cedar", "warn"], "Alder"]',
+  'page = ["page", "Wire the page", "", "", "Birch"]',
 ].join("\n")
 
-const nodesOf = (view: ReturnType<typeof drawnFrom>) => [...view.container.querySelectorAll("[data-node]")].map((node) => [node.getAttribute("data-node"), node.querySelector("h4")?.textContent, node.getAttribute("data-tone")])
+const nodesOf = (view: ReturnType<typeof drawnFrom>) => [...view.container.querySelectorAll("[data-node]")].map((node) => [node.getAttribute("data-node"), node.querySelector("h4")?.textContent, node.querySelector("[data-state]")?.textContent ?? null, node.querySelector("[data-state]")?.getAttribute("data-tone") ?? null])
 
-test("a Graph draws its name and each node as a box with its title, its line and its tone, with no problems", () => {
+test("a Graph draws its name and each node as a box with its title, its line and its state as a word in its tone, with no problems", () => {
   const view = drawnFrom(WORK)
   expect(problemsOf(view)).toEqual([])
   expect(view.getByRole("heading", { name: "Work" })).toBeTruthy()
   expect(nodesOf(view)).toEqual([
-    ["cut", "Cut the branch", "good"],
-    ["tests", "Write the tests", "warn"],
-    ["page", "Wire the page", "plain"],
+    ["cut", "Cut the branch", "merged", "good"],
+    ["tests", "Write the tests", "blocked by Cedar", "warn"],
+    ["page", "Wire the page", null, null],
   ])
   expect(view.getByText("From main")).toBeTruthy()
 })
@@ -45,15 +45,14 @@ test("a reader that cannot see the lines hears, in each box, what it comes after
   expect([...view.container.querySelectorAll("[data-node] [data-after]")].map((line) => line.textContent)).toEqual(["After Write the tests, red again", "After Cut the branch", "After Cut the branch, branch"])
 })
 
-test("lanes are drawn as bands named by their lane, and the tones as the Graph's legend", () => {
-  const view = drawnFrom(WORK)
-  expect([...view.container.querySelectorAll("[data-band]")].map((band) => band.textContent)).toEqual(["Alder", "Birch"])
-  expect(within(view.getByRole("list", { name: "What the colours mean" })).getAllByRole("listitem").map((entry) => entry.textContent)).toEqual(["Done", "Held by a check"])
+test("lanes are drawn as bands named by their lane, and nodes in no lane draw no band", () => {
+  expect([...drawnFrom(WORK).container.querySelectorAll("[data-band]")].map((band) => band.textContent)).toEqual(["Alder", "Birch"])
+  cleanup()
+  expect(drawnFrom('root = Stack("stack", [Graph("Work", [["a", "Cut", "", "", ""], ["b", "Ship", "", "", ""]], [["a", "b", ""]])])').container.querySelectorAll("[data-band]").length).toBe(0)
 })
 
-test("a Graph with no tones said draws no legend, and nodes in no lane draw no band", () => {
-  const view = drawnFrom('root = Stack("stack", [Graph("Work", [["a", "Cut", "", "plain", ""], ["b", "Ship", "", "plain", ""]], [["a", "b", ""]], [])])')
-  expect([view.queryByRole("list", { name: "What the colours mean" }), view.container.querySelectorAll("[data-band]").length]).toEqual([null, 0])
+test("a Graph draws no legend: each state says itself", () => {
+  expect(drawnFrom(WORK).queryByRole("list", { name: "What the colours mean" })).toBeNull()
 })
 
 test("each node takes a comment of its own, named by its title and its Graph", () => {
