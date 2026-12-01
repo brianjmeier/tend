@@ -93,3 +93,5 @@ export const POST_ASKS = { question: "Post this approval?", says: "It is posted 
 export const ASK_INSTEAD = "To ask for changes instead, tell this Reviewer what must change. It posts the request."
 
 export const POSTED_ENDS = "the person posted the approval it held"
+
+export const ONLY_ITS_OWN_PRESS = "only a press the Reviewers toolkit drew on a board does this, and this one was drawn by something else, so nothing was done"

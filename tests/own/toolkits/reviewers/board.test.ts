@@ -129,7 +129,7 @@ describe("the board on the head of a garden", () => {
       "Start its review",
       `denied: ${STARTED_BY_THE_PERSON}`,
       "done",
-      "done",
+      "refused",
       [[GROUPS.notStarted, STARTS_ON_THE_NEXT_LOOK, null]],
       0,
       1,

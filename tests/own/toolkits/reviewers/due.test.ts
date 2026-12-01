@@ -4,7 +4,7 @@ import { head, ok } from "../../../../toolkits/github/fixtures"
 import type { Json } from "tend"
 
 import { ASKED_AGAIN_LETTER, conflictLine, failingLine, NOT_WANTED, AUTO_OFF, AUTO_REVIEW, CLEAR_LETTER, waitLetter, waitsWords } from "./index"
-import { askedAgain, planted, failing, FILES, idOf, KIM, LINK, opened, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
+import { askedAgain, deskRows, startIt, planted, failing, FILES, idOf, KIM, LINK, opened, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
 
 const posting = (g: Parameters<typeof shownAt>[0]): void => {
   shownAt(g, 1, "OPEN")
@@ -54,7 +54,7 @@ describe("a review is posted only while one is still due", () => {
   test("a Reviewer the person started from the board posts with Auto Review off", async () => {
     const { g, head: lead, look, starts } = plantedOn(false, "reviewers.desk")
     await look([opened(7, 1, KIM)])
-    await g.press(idOf(lead)).call("reviewers.start", { pullRequest: LINK })
+    await startIt(g, lead)
     await look([opened(7, 1, KIM)])
     const reviewer = starts()[0]?.tendy
     if (reviewer === undefined) throw new Error("no Reviewer started")
@@ -85,7 +85,7 @@ describe("a review is posted only while one is still due", () => {
   test("with Auto Review off, a Reviewer the person started posts as usual after the head has moved", async () => {
     const { g, head: lead, look, starts } = plantedOn(false, "reviewers.desk")
     await look([opened(7, 1, KIM)])
-    await g.press(idOf(lead)).call("reviewers.start", { pullRequest: LINK })
+    await startIt(g, lead)
     await look([opened(7, 1, KIM)])
     const reviewer = starts()[0]?.tendy
     if (reviewer === undefined) throw new Error("no Reviewer started")
@@ -110,9 +110,9 @@ describe("a review is posted only while one is still due", () => {
   test("a press on a pull request the garden first sees does not count its old asks as new", async () => {
     const { g, head: lead, look, starts } = plantedOn(false, "reviewers.desk")
     await look([shownWith(opened(7, 1, KIM), askedAgain(1))])
-    const pressed = await g.press(idOf(lead)).call("reviewers.start", { pullRequest: LINK })
+    const rows = await deskRows(g, lead)
     await look([shownWith(opened(7, 1, KIM), askedAgain(1))])
-    expect([refusal(pressed), starts().length]).toEqual([`invalid: ${NOT_WANTED}`, 0] as never)
+    expect([rows.map((row) => row.press), starts().length]).toEqual([[], 0] as never)
   })
 
   test("at one head, a conflict, then failing checks, then the conflict again tell the author each line once", async () => {

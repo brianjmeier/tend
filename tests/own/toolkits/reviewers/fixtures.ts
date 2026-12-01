@@ -3,6 +3,7 @@ import { expect } from "bun:test"
 import { defineRole, type Answer, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
+import { RegionId } from "../../../../packages/protocol/src/index"
 import reviewerRole from "../../../../roles/reviewer/index"
 import github from "../../../../toolkits/github/index"
 import { answer, detailOf, head, listed, ok, pull, startOf, TEND } from "../../../../toolkits/github/fixtures"
@@ -131,3 +132,16 @@ export const reviewsSent = (g: Garden) =>
       const body = JSON.parse(new TextDecoder().decode(one.body ?? new Uint8Array())) as { readonly event: string; readonly commit_id: string; readonly body: string }
       return [body.event, body.commit_id, body.body.split("\n\n")[0]]
     })
+
+export type DeskRow = { readonly group: string | null; readonly word: string | null; readonly press: { readonly label: string } | null; readonly opens: string | null }
+
+export const deskRows = async (g: Garden, lead: Tend): Promise<readonly DeskRow[]> => {
+  await g.advance(LOOKED)
+  const read = g.reading(idOf(lead), "reviewers.pulls", {})
+  return read !== null && read.kind === "read" ? (read.value as unknown as { readonly items: readonly DeskRow[] }).items : []
+}
+
+export const startIt = async (g: Garden, lead: Tend): Promise<Answer> => {
+  await g.advance(LOOKED)
+  return g.pressOn(idOf(lead), { region: RegionId.spelled("pulls"), at: 0, label: "Start its review", tool: "reviewers.start", input: { pullRequest: LINK } })
+}
