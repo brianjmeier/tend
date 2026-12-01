@@ -100,6 +100,18 @@ test("turning the mode on with a card selected opens the composer on it", async 
   expect(composer(board)?.textContent?.includes("Working here")).toBe(true)
 })
 
+test("in the mode no card is ringed and no card bar is drawn over a card's title, as in the old app; out of the mode a pressed card is ringed again", async () => {
+  const board = await boardWith(fixture(), FERN, {}, 1440)
+  fireEvent.keyDown(document.body, { key: "n" })
+  fireEvent.click(working(board))
+  const drawn = (): readonly [number, number] => [board.view.container.querySelectorAll("[data-selected]").length, board.view.container.ownerDocument.querySelectorAll("[data-card-bar]").length]
+  const inMode = [composer(board) !== null, drawn()]
+  fireEvent.keyDown(within(composer(board)!).getByRole("textbox", { name: "Comment" }), { key: "Escape" })
+  fireEvent.keyDown(document.body, { key: "Escape" })
+  fireEvent.click(page(board))
+  expect([inMode, on(board), page(board).hasAttribute("data-selected")]).toEqual([[true, [0, 0]], "false", true])
+})
+
 test("on a board too narrow for the panel, the bar of comments to send stands at the board's foot, just above the zoom bar, never over the first card's words at the top", async () => {
   const board = await boardWith(fixture(), WILLOW, { zoom: { x: 12, y: 854, width: 300, height: 34 }, canvas: { x: 24, y: 24, width: 600, height: 600 } }, 700)
   fireEvent.keyDown(document.body, { key: "n" })
