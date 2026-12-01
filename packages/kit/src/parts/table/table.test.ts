@@ -1,0 +1,54 @@
+import { describe, expect, test } from "bun:test"
+
+import { said } from "../../said"
+import { inStack } from "../../test-support/stack"
+import { CELL_WORDS, TABLE_ROWS } from "./table"
+
+const table = (rows: string, opensFirst = "false") => inStack(`Table("Tickets", ["Ticket", "What happens"], ${rows}, ${opensFirst})`)
+
+const words = (count: number): string => Array.from({ length: count }, (_, at) => `w${at}`).join(" ")
+
+const many = (count: number): string => JSON.stringify(Array.from({ length: count }, (_, at) => [`KIT-${at}`, "Ships"]))
+
+describe("a Table", () => {
+  test("takes rows of cells, a cell being words or words with one of the kit's tones", () => {
+    expect(said(table('[["KIT-1", "Ships Monday"], ["KIT-2", ["Waits on review", "warn"]], ["KIT-3", ""]]'))).toEqual([])
+  })
+
+  test("takes groups instead, each a name and its rows, and the first may open by itself", () => {
+    expect(said(table('[["Kitchen", [["KIT-1", "Ships"], ["KIT-2", ["Held", "waits"]]]], ["Garden", [["GDN-1", ["Done", "good"]]]]]', "true"))).toEqual([])
+  })
+
+  test("a group may be its own statement", () => {
+    expect(said(['root = Stack("stack", [t])', 't = Table("Tickets", ["Ticket", "What happens"], [kitchen], true)', 'kitchen = ["Kitchen", [["KIT-1", "Ships"]]]'].join("\n"))).toEqual([])
+  })
+
+  test(`refuses a cell of more than ${CELL_WORDS} words, saying how many it holds`, () => {
+    expect(said(table(`[["KIT-1", "${words(CELL_WORDS)}"]]`))).toEqual([])
+    expect(said(table(`[["KIT-1", "${words(CELL_WORDS + 3)}"]]`))).toEqual([`In root, Table "rows": a cell holds at most ${CELL_WORDS} words, and "${words(CELL_WORDS + 3)}" in row 1 holds ${CELL_WORDS + 3}`])
+    expect(said(table(`[["Kitchen", [["KIT-1", ["${words(CELL_WORDS + 1)}", "good"]]]]]`))).toEqual([`In root, Table "rows": a cell holds at most ${CELL_WORDS} words, and "${words(CELL_WORDS + 1)}" in row 1 of Kitchen holds ${CELL_WORDS + 1}`])
+  })
+
+  test(`refuses more than ${TABLE_ROWS} rows, counted across its groups`, () => {
+    expect(said(table(many(TABLE_ROWS)))).toEqual([])
+    expect(said(table(many(TABLE_ROWS + 1)))).toEqual([`In root, Table "rows": a table holds at most ${TABLE_ROWS} rows, and this one holds ${TABLE_ROWS + 1}`])
+    expect(said(table(`[["Kitchen", ${many(150)}], ["Garden", ${many(60)}]]`))).toEqual([`In root, Table "rows": a table holds at most ${TABLE_ROWS} rows, and this one holds 210`])
+  })
+
+  test("refuses a row whose cells do not match the columns", () => {
+    expect(said(table('[["KIT-1", "Ships", "Monday"]]'))).toEqual(["In root, Table row 1 has 3 cells, and the table has 2 columns: give each row one cell for each column"])
+    expect(said(table('[["Kitchen", [["KIT-1"]]]]'))).toEqual(["In root, Table row 1 of Kitchen has 1 cell, and the table has 2 columns: give each row one cell for each column"])
+  })
+
+  test("refuses rows and groups side by side, an empty group, two groups of one name, and a tone the kit does not have", () => {
+    expect(said(table('[["KIT-1", "Ships"], ["Kitchen", [["KIT-2", "Ships"]]]]'))).toEqual(['In root, Table "rows": rows holds rows, or groups written ["Kitchen", [rows]], and not both side by side'])
+    expect(said(table('[["Kitchen", []]]'))).toEqual(['In root, Table "rows": the group Kitchen holds no row'])
+    expect(said(table('[["Kitchen", [["KIT-1", "Ships"]]], ["Kitchen", [["KIT-2", "Ships"]]]]'))).toEqual(['In root, Table "rows": two groups are called Kitchen: give each group its own name'])
+    expect(said(table('[["KIT-1", ["Ships", "blue"]]]'))).toEqual(['In root, Table "rows": a cell of row 1 is words, or words and a tone written ["words", "good"] with a tone of plain, good, warn or waits, and this one is ["Ships","blue"]'])
+    expect(said(table("[]"))).toEqual(['In root, Table "rows": a table holds at least one row'])
+  })
+
+  test("refuses a table with no column", () => {
+    expect(said(inStack('Table("Tickets", [], [["KIT-1"]], false)'))).toEqual(['In root, Table "columns": a table has at least one column, each a heading of words'])
+  })
+})
