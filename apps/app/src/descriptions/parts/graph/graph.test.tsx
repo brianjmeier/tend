@@ -112,7 +112,7 @@ test("a Tendy in a Graph is drawn as its small card, with its name, its role and
   const moss = within(view.container.querySelector('[data-node="t-moss"]') as HTMLElement)
   expect([moss.getByRole("heading", { name: "Moss" }).textContent, moss.getByText("Builder").textContent]).toEqual(["Moss", "Builder"])
   fireEvent.click(moss.getByRole("button", { name: "Moss" }))
-  expect(seen.acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-moss") } }])
+  expect(seen.acts.filter((pressed) => pressed.kind === "open")).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: TendyId.spelled("t-moss") } }])
 })
 
 test("a Tendy in a Graph that has since ended, or is not here, is drawn as a box that says so, with nothing to press", () => {

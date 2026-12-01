@@ -1,10 +1,11 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { Graph, graphOf, type Drawn, type Edge, type Node, type TendyNode, type WorkNode } from "../../../../../../packages/kit/src/parts/graph/graph"
 import { useScroll } from "../../../transcript/scroll"
 import { Card } from "../../card"
 import { Trouble } from "../../could-not-draw"
 import { useLive, type Live } from "../../live"
+import { usePresses } from "../../presses"
 import { BadgeChip } from "../badge/badge"
 import { drawn } from "../drawing"
 import { grownOf, Grows } from "../plot/plot"
@@ -44,9 +45,26 @@ function Before({ before }: { readonly before: readonly string[] }) {
   ))
 }
 
+const useEndedName = (id: string, ended: boolean): string => {
+  const asking = useRef(usePresses().ask)
+  const [name, setName] = useState(GONE)
+  useEffect(() => {
+    if (!ended) return
+    let mounted = true
+    void asking.current({ kind: "readArchive" }).then((answer) => {
+      if (mounted && answer.kind === "read") setName(answer.lines.find((line) => line.id === id)?.name ?? GONE)
+    })
+    return () => {
+      mounted = false
+    }
+  }, [id, ended])
+  return name
+}
+
 function TendyShown({ node, before }: Shown<TendyNode>) {
   const live = useLive()
   const grown = grownOf(live, node.id)
+  const ended = useEndedName(node.id, grown === null)
   if (grown !== null)
     return (
       <div className="w-56">
@@ -56,7 +74,7 @@ function TendyShown({ node, before }: Shown<TendyNode>) {
     )
   return (
     <div className="flex w-max min-w-32 max-w-48 flex-col items-start gap-1 rounded-card border border-line bg-paper-deep px-2.5 py-2">
-      <h4 className="m-0 text-row-title font-semibold text-muted">{GONE}</h4>
+      <h4 className="m-0 text-row-title font-semibold text-muted [overflow-wrap:anywhere]">{ended}</h4>
       <span data-state="" data-tone="plain">
         <BadgeChip words="ended" tone="plain" />
       </span>
