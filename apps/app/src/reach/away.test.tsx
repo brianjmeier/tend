@@ -8,6 +8,7 @@ import type { Json, MachineEntry } from "../../../../packages/protocol/src/index
 import { manualClock, type ManualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/tip"
 import { awaySentence, MachineAwayBanner, retryOf, UNREACHABLE_AFTER_MS, useMachineAway } from "./away"
+import { machineSignInCalls } from "./sign-in"
 
 afterEach(cleanup)
 
@@ -31,7 +32,7 @@ const calling = (pressed: Pressed[]): Client["call"] =>
 
 function Away({ machines, machine, call }: { readonly machines: readonly MachineEntry[]; readonly machine: string; readonly call: Client["call"] }) {
   const away = useMachineAway(machines, machine)
-  return away === null ? null : <MachineAwayBanner away={away} name={machine} retry={retryOf(call, machines, machine, () => {})} />
+  return away === null ? null : <MachineAwayBanner away={away} name={machine} retry={retryOf(call, machines, machine, () => {})} signIn={null} />
 }
 
 const mounted = (clock: ManualClock, machines: readonly MachineEntry[], pressed: Pressed[]) => {
@@ -139,5 +140,41 @@ describe("a conversation says its machine is away (from packages/renderer/src/sh
     expect(view.getAllByRole("status").map((banner) => banner.getAttribute("aria-busy"))).toEqual(["false", "false"])
     await pass(clock, 2 * UNREACHABLE_AFTER_MS)
     expect([said(view)[0], view.queryByRole("button")]).toEqual(["status:devbox is stopped. Start it in devbox's settings.", null])
+  })
+})
+
+describe("a machine whose sign-in has run out offers the sign-in in its banner", () => {
+  const PAGE = "https://sign-in.example.test/authorize?client=sky"
+  const ANSWERS: Readonly<Record<string, Json>> = {
+    "machines.signIn.begin": { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } },
+    "machines.signIn.complete": { step: 2, status: { kind: "signedIn" } },
+  }
+  const signing = (pressed: Pressed[]): Client["call"] =>
+    (async (procedure: string, input: Json) => {
+      pressed.push({ procedure, input })
+      return ANSWERS[procedure] ?? null
+    }) as unknown as Client["call"]
+
+  test("Sign in starts that machine's sign-in on the machine you sit at, links its page, takes the code where nothing else sees it, and closes once signed in", async () => {
+    const pressed: Pressed[] = []
+    const view = render(
+      <TimersContext.Provider value={manualClock(START)}>
+        <MachineAwayBanner away="signIn" name="devbox" retry={null} signIn={machineSignInCalls(signing(pressed), "devbox")} />
+      </TimersContext.Provider>,
+    )
+    expect(said(view)).toEqual(["alert:devbox needs you to sign in. This chat stopped updating.Sign in"])
+    const press = view.getByRole("button", { name: "Sign in" })
+    expect(press.querySelector("svg")).not.toBeNull()
+    await act(async () => void fireEvent.click(press))
+    const page = view.getByRole("link", { name: "Open the sign-in page" })
+    const code = view.getByLabelText("Code from the sign-in page")
+    expect([page.getAttribute("href"), code.getAttribute("type"), view.queryByRole("button", { name: "Sign in" })]).toEqual([PAGE, "password", null])
+    fireEvent.change(code, { target: { value: "code-from-the-page" } })
+    await act(async () => void fireEvent.click(view.getByRole("button", { name: "Finish signing in" })))
+    expect(pressed).toEqual([
+      { procedure: "machines.signIn.begin", input: { machine: "devbox" } },
+      { procedure: "machines.signIn.complete", input: { machine: "devbox", key: "k-1", code: "code-from-the-page" } },
+    ])
+    expect([view.queryByLabelText("Code from the sign-in page"), view.getByRole("button", { name: "Sign in" }).textContent]).toEqual([null, "Sign in"])
   })
 })

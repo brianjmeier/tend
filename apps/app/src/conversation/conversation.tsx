@@ -75,6 +75,7 @@ import { discarded, uploaded } from "./upload"
 import { beforeThePoint, EDIT_AFTER_RUN, NO_FORK, pointsOf, pressed, refusedBack, restoredOf, RESTORING, settledBack, unsettled, waited, wentBack, type GoingBack, type Point } from "./go-back"
 import { Banner } from "../kit/banner"
 import { MachineAwayBanner, retryOf, useMachineAway } from "../reach/away"
+import { machineSignInCalls } from "../reach/sign-in"
 import { AskCard } from "../asks/ask-card"
 
 export type Held = { readonly draft: string; readonly files: readonly Slot[]; readonly sends: Sends; readonly takenBack: Returned | null; readonly goingBack: GoingBack | null; readonly notes: readonly DiffNote[] }
@@ -759,7 +760,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
       >
         {isDraggingFiles && offers.attachFiles ? <DropTarget /> : null}
         <div className="flex min-h-0 flex-col">
-          {away === null ? null : <MachineAwayBanner away={away} name={machineWords(tendy.machine)} retry={offers.reconnectMachines ? retryOf(client.call, data.machines, tendy.machine, (words) => notice({ words, tone: "error" })) : null} />}
+          {away === null ? null : <MachineAwayBanner away={away} name={machineWords(tendy.machine)} retry={offers.reconnectMachines ? retryOf(client.call, data.machines, tendy.machine, (words) => notice({ words, tone: "error" })) : null} signIn={offers.signInMachines ? machineSignInCalls(client.call, tendy.machine) : null} />}
           {lost && away === null && tellsTheLine ? <Banner press={{ label: "Retry", icon: "retry", onPress: redial }}>{LOST_WORDS}</Banner> : null}
           <WholesContext.Provider value={wholes}>
             <NotesContext.Provider value={notes}>

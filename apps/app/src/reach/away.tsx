@@ -1,6 +1,7 @@
 import type { Client } from "../../../../packages/client/src/index"
 import type { MachineEntry } from "../../../../packages/protocol/src/index"
 import { StandingBanner, type BannerPress } from "../kit/banner"
+import type { SignInCalls } from "../settings/sign-in"
 import { instantWords, type ViewerClock } from "../transcript/turn-time"
 import { reconnect } from "./out-of-reach"
 import { entryOf, type MachineAway } from "./use-machine-away"
@@ -23,7 +24,7 @@ export const awaySentence = (away: MachineAway, name: string): string => {
   return `${name} needs you to sign in. This chat stopped updating.`
 }
 
-export function MachineAwayBanner({ away, name, retry }: { readonly away: MachineAway; readonly name: string; readonly retry: (() => void) | null }) {
+export function MachineAwayBanner({ away, name, retry }: { readonly away: MachineAway; readonly name: string; readonly retry: (() => void) | null; readonly signIn: SignInCalls | null }) {
   const calm = away === "reconnecting" || away === "stopped"
   const press: BannerPress | null = calm || retry === null ? null : { label: "Retry", icon: "retry", onPress: retry }
   return (
