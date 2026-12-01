@@ -3209,7 +3209,7 @@ export type MakeHoldingBench = (toolkits: readonly Toolkit[], roles: readonly Ro
 
 export type GitHubSays = "owes" | "owes nothing" | "merged" | "fault"
 
-type Looking = { readonly do: "look"; readonly github: GitHubSays | "not asked"; readonly fixers: number }
+type Looking = { readonly do: "look"; readonly github: GitHubSays | "not asked"; readonly asked: number; readonly fixers: number }
 
 export type HoldingStep =
   | { readonly do: "open"; readonly by: "a Tendy" | "the person" | "a Tendy in a garden inside" }
@@ -3253,7 +3253,8 @@ const pickedUp: HoldingStep = { do: "the person picks it up" }
 const restored: HoldingStep = { do: "restore the ended" }
 const restarted: HoldingStep = { do: "restart" }
 const anotherLooker: HoldingStep = { do: "another looker stands in the garden" }
-const looked = (github: GitHubSays | "not asked", fixers: number): HoldingStep => ({ do: "look", github, fixers })
+const looked = (github: GitHubSays | "not asked", fixers: number): HoldingStep => ({ do: "look", github, asked: 1, fixers })
+const lookedAtBoth = (fixers: number): HoldingStep => ({ do: "look", github: "owes", asked: 2, fixers })
 
 const fixersEndedInARow = (count: number): readonly HoldingStep[] => Array.from({ length: count }, (_, at) => [looked("owes", at + 1), endedBy("its parent")]).flat()
 
@@ -3274,9 +3275,9 @@ export const holdingRows = (inARow: number): readonly HoldingRow[] => [
   { fixer: "loaded", sequence: "open · its parent ends the opener · look (owes) · the opener restored · look", steps: [opened, endedBy("its parent"), looked("owes", 1), restored, looked("not asked", 1)] },
   { fixer: "loaded", sequence: "a second Tendy that holds pr stands in the garden · open · its parent ends the opener · look (owes) · look: one look per garden, so one Fixer", steps: [anotherLooker, opened, endedBy("its parent"), looked("owes", 1), looked("not asked", 1)] },
   { fixer: "loaded", sequence: "a garden inside whose head holds pr · a Tendy in it opens · its parent ends it · look (owes) · look: the Fixer stands in that garden", steps: [openedInside, endedBy("its parent"), looked("owes", 1), looked("not asked", 1)] },
-  { fixer: "loaded", sequence: "open · its parent ends the opener · take · a second take, refused · its parent ends the taker · look (owes): one Fixer, not two", steps: [opened, endedBy("its parent"), taken("it", true), taken("another", false), endedBy("its parent"), looked("owes", 1)] },
-  { fixer: "loaded", sequence: "one Tendy takes two pull requests at once · its parent ends it · look (owes): one take kept, one Fixer", steps: [takenAtOnce(1), endedBy("its parent"), looked("owes", 1)] },
-  { fixer: "loaded", sequence: "open · its parent ends the opener · take · its parent ends the taker · look (owes) · the taker restored · its take of it, refused: the Fixer holds it · its take of another, refused: its one take is spent · look", steps: [opened, endedBy("its parent"), taken("it", true), endedBy("its parent"), looked("owes", 1), restored, taken("it", false), taken("another", false), looked("not asked", 1)] },
+  { fixer: "loaded", sequence: "open · its parent ends the opener · take · a second take, held beside it · its parent ends the taker · look (owes) of both: one Fixer, not two", steps: [opened, endedBy("its parent"), taken("it", true), taken("another", true), endedBy("its parent"), lookedAtBoth(1)] },
+  { fixer: "loaded", sequence: "one Tendy takes two pull requests at once · its parent ends it · look (owes) of both: both takes kept, one Fixer", steps: [takenAtOnce(2), endedBy("its parent"), lookedAtBoth(1)] },
+  { fixer: "loaded", sequence: "open · its parent ends the opener · take · its parent ends the taker · look (owes) · the taker restored · its take of it, refused: the Fixer holds it · its take of another, held: a Tendy holds any number · look", steps: [opened, endedBy("its parent"), taken("it", true), endedBy("its parent"), looked("owes", 1), restored, taken("it", false), taken("another", true), looked("not asked", 1)] },
   { fixer: "not loaded", sequence: "no Fixer role · open · its parent ends the opener · look (owes) · look (owes): the start is refused, and said once", steps: [opened, endedBy("its parent"), looked("owes", 0), looked("owes", 0)] },
   { fixer: "loaded", sequence: "open · the person ends the opener · look (owes) · the person picks it up · look (owes) · look: one Fixer", steps: [opened, endedBy("the person"), looked("owes", 0), pickedUp, looked("owes", 1), looked("not asked", 1)] },
   {
@@ -3308,7 +3309,7 @@ const expectedOf = (step: HoldingStep, at: number): Json => {
     case "another looker stands in the garden":
       return { step: at, stands: true }
     case "look":
-      return { step: at, asked: step.github === "not asked" ? null : 1, fixers: step.fixers, invariant: step.github === "fault" ? null : ALL_HELD }
+      return { step: at, asked: step.github === "not asked" ? null : step.asked, fixers: step.fixers, invariant: step.github === "fault" ? null : ALL_HELD }
   }
 }
 

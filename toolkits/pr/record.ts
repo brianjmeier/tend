@@ -46,7 +46,7 @@ export type Left = { readonly why: string; readonly owes: string | null }
 
 export type Fixers = { readonly owing: string; readonly count: number }
 
-export type Holding = { readonly pull: PrRef; readonly garden: string; readonly tendy: string | null; readonly was: string | null; readonly left: Left | null; readonly fixers: Fixers | null }
+export type Holding = { readonly pull: PrRef; readonly garden: string; readonly tendy: string | null; readonly was: string | null; readonly left: Left | null; readonly fixers: Fixers | null; readonly branch: string | null }
 
 export type PrRecord = {
   readonly claim: Claim | null
@@ -118,6 +118,7 @@ const record: Decoder<PrRecord> = struct<PrRecord>({
       was: nullable(text),
       left: nullable(struct<Left>({ why: text, owes: nullable(text) })),
       fixers: nullable(struct<Fixers>({ owing: text, count: whole })),
+      branch: nullable(text),
     }),
   ),
 })
@@ -132,7 +133,7 @@ const unreadable = (key: string, why: string): Refused => ({
 
 const ADDED_SINCE_FIRST: Pick<PrRecord, "nudgeRefused" | "verdicts" | "bar" | "waits" | "holding"> = { nudgeRefused: null, verdicts: [], bar: null, waits: [], holding: null }
 
-const HOLDING_ADDED: Pick<Holding, "left" | "fixers"> = { left: null, fixers: null }
+const HOLDING_ADDED: Pick<Holding, "left" | "fixers" | "branch"> = { left: null, fixers: null, branch: null }
 
 const isObject = (value: Json | undefined): value is { readonly [key: string]: Json } => typeof value === "object" && value !== null && !Array.isArray(value)
 

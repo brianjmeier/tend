@@ -64,14 +64,14 @@ describe("the record pr keeps per pull request", () => {
     expect(decodeRecord(KEY, kept)).toEqual({ kind: "kept", record: { ...kept, holding: null } })
   })
 
-  test("a holding is kept with the pull request, the garden, who holds it, who held it last, whether it is left alone and the Fixers started for it in a row", () => {
-    const holding = { pull: { owner: "Acme", repo: "Kettle", number: 7 }, garden: "t-home", tendy: null, was: "t-x", left: { why: "you ended sorrel, which held it", owes: null }, fixers: { owing: "ci:abc", count: 2 } }
+  test("a holding is kept with the pull request, the garden, who holds it, who held it last, whether it is left alone and the Fixers started for it in a row and the branch its worktree went onto", () => {
+    const holding = { pull: { owner: "Acme", repo: "Kettle", number: 7 }, garden: "t-home", tendy: null, was: "t-x", left: { why: "you ended sorrel, which held it", owes: null }, fixers: { owing: "ci:abc", count: 2 }, branch: "robin/kettle" }
     expect(decodeRecord(KEY, { ...EMPTY, holding })).toEqual({ kind: "kept", record: { ...EMPTY, holding } })
   })
 
-  test("a holding kept before pull requests could be left alone reads as not left, with no Fixers counted", () => {
+  test("a holding kept before pull requests could be left alone reads as not left, with no Fixers counted and no branch", () => {
     const holding = { pull: { owner: "Acme", repo: "Kettle", number: 7 }, garden: "t-home", tendy: null, was: "t-x" }
-    expect(decodeRecord(KEY, { ...EMPTY, holding })).toEqual({ kind: "kept", record: { ...EMPTY, holding: { ...holding, left: null, fixers: null } } })
+    expect(decodeRecord(KEY, { ...EMPTY, holding })).toEqual({ kind: "kept", record: { ...EMPTY, holding: { ...holding, left: null, fixers: null, branch: null } } })
   })
 
   test("a record with a rule of a kind this version does not know reads as refused", () => {

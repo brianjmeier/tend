@@ -1,4 +1,4 @@
-import { decodeWith, getTendy, list, parseBranch, struct, text, whole, words, type Answer, type Branch, type Ending, type Tend, type TendyId } from "tend"
+import { decodeWith, getTendy, list, parseBranch, struct, text, whole, type Answer, type Branch, type Ending, type Tend, type TendyId } from "tend"
 
 import { client } from "../github/client"
 
@@ -88,6 +88,7 @@ const heldNow = (ref: PrRef, garden: string, tendy: TendyId | null, was: Holding
   was: was?.tendy ?? was?.was ?? null,
   left: null,
   fixers: fixersOf(was),
+  branch: null,
 })
 
 export const hold = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId | null): Promise<Refused | null> => {
@@ -100,7 +101,7 @@ type Adopted = { readonly kind: "held" } | { readonly kind: "taken"; readonly by
 
 const HELD: Adopted = { kind: "held" }
 
-const holdIfNobody = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId, fixersOf: FixersOf): Promise<Adopted> => {
+export const holdIfNobody = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId, fixersOf: FixersOf): Promise<Adopted> => {
   const byWords = [...(await holdersOf(tend, ref))].find((one) => one !== tendy) ?? null
   if (byWords !== null) return { kind: "taken", by: byWords }
   const changed = await changeAt<Adopted>(tend, keyOf(ref), (record) => {
@@ -120,56 +121,6 @@ export const letGoIfNobody = async (tend: Tend, key: string): Promise<Refused | 
 }
 
 export const heldWords = (tend: Tend, ref: PrRef, holder: TendyId): string => `${named(ref)} is held by ${nameOf(tend, holder)}: a pull request has one holder while it lives`
-
-export type Spent = { readonly pull: PrRef; readonly how: "taken" | "given" }
-
-const TAKE_PREFIX = "take:"
-
-const takeKey = (tendy: TendyId): string => `${TAKE_PREFIX}${tendy}`
-
-const spentOf = struct<Spent>({ pull: struct<PrRef>({ owner: text, repo: text, number: whole }), how: words(["taken", "given"]) })
-
-type Spending = { readonly kind: "set" } | { readonly kind: "kept" } | { readonly kind: "spent"; readonly spent: Spent } | Refused
-
-const spend = async (tend: Tend, tendy: TendyId, ref: PrRef, how: Spent["how"]): Promise<Spending> => {
-  const key = takeKey(tendy)
-  const seen: { now: Spending } = { now: { kind: "refused", refusing: "unreachable", why: `the store did not change ${key}` } }
-  const written = await tend.store.update(key, (now) => {
-    if (now === null) {
-      seen.now = { kind: "set" }
-      return { pull: pullOf(ref), how }
-    }
-    const kept = decodeWith(spentOf, now)
-    if (kept.kind === "refused") seen.now = { kind: "refused", refusing: "invalid", why: `what pr keeps under ${key} does not read as a take (${kept.why}), so it is left as it is` }
-    else seen.now = sameRef(kept.value.pull, ref) ? { kind: "kept" } : { kind: "spent", spent: kept.value }
-    return now
-  })
-  if (written.kind === "closed") return { kind: "refused", refusing: "unreachable", why: `the call ended before pr could keep that ${named(ref)} is this Tendy's one take; nothing was kept` }
-  return seen.now
-}
-
-const unspend = async (tend: Tend, tendy: TendyId, ref: PrRef): Promise<Refused | null> => {
-  const written = await tend.store.update(takeKey(tendy), (now) => {
-    const kept = decodeWith(spentOf, now)
-    return kept.kind === "decoded" && sameRef(kept.value.pull, ref) ? null : now
-  })
-  return written.kind === "closed" ? { kind: "refused", refusing: "unreachable", why: `${named(ref)} was not taken, and pr could not give back the take it set aside for it` } : null
-}
-
-export type Took = Adopted | { readonly kind: "spent"; readonly spent: Spent }
-
-export const holdOnce = async (tend: Tend, ref: PrRef, garden: string, tendy: TendyId, how: Spent["how"], fixersOf: FixersOf): Promise<Took> => {
-  const spending = await spend(tend, tendy, ref, how)
-  if (spending.kind === "refused" || spending.kind === "spent") return spending
-  const held = await holdIfNobody(tend, ref, garden, tendy, fixersOf)
-  if (held.kind === "held" || spending.kind === "kept") return held
-  return (await unspend(tend, tendy, ref)) ?? held
-}
-
-const tookWords = (spent: Spent, asked: PrRef): string => {
-  const why = spent.how === "given" ? `you were started to fix ${named(spent.pull)}` : `you took ${named(spent.pull)}`
-  return `a Tendy takes one pull request, and ${why}: ${named(asked)} is not taken`
-}
 
 const pickUp = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const changed = await changeAt<boolean>(tend, keyOf(ref), (record) => {
@@ -195,7 +146,14 @@ const isRepository = (remote: string, ref: PrRef): boolean => repositoryIn(remot
 const forkWords = (ref: PrRef): string =>
   `${named(ref)} comes from a fork, so its branch lives in another repository than ${ref.owner}/${ref.repo}: your worktree cannot push it, so it is not taken and your worktree stays where it was`
 
+const keepBranch = async (tend: Tend, ref: PrRef, me: TendyId, branch: Branch): Promise<Refused | null> => {
+  const changed = await changeAt(tend, keyOf(ref), (record) => ({ record: record.holding?.tendy === me ? { ...record, holding: { ...record.holding, branch } } : record, value: null }))
+  return changed.kind === "refused" ? changed : null
+}
+
 const takeOnto = async (tend: Tend, ref: PrRef, me: TendyId, from: Branch): Promise<Wrote> => {
+  const other = [...(await holdersOf(tend, ref))].find((one) => one !== me) ?? null
+  if (other !== null) return { kind: "refused", refusing: "denied", why: heldWords(tend, ref, other) }
   const found = await fresh(client(tend), ref)
   if (found.kind !== "found") return found
   if (found.facts.fork) return invalid(forkWords(ref))
@@ -204,7 +162,7 @@ const takeOnto = async (tend: Tend, ref: PrRef, me: TendyId, from: Branch): Prom
   const moved = await tend.moveWorktree(me, { kind: "branch", branch })
   if (moved.kind !== "done") return { kind: "refused", refusing: refusingOf(moved), why: `${named(ref)} is not taken: ${whyOf(moved)}` }
   const took = await takeAs(tend, ref, me)
-  if (took.kind === "done") return wrote({ ...took.done, branch })
+  if (took.kind === "done") return (await keepBranch(tend, ref, me, branch)) ?? wrote({ ...took.done, branch })
   const back = await tend.moveWorktree(me, { kind: "branch", branch: from })
   return back.kind === "done" ? took : { ...took, why: `${took.why}; and your worktree stays on ${branch}: ${whyOf(back)}` }
 }
@@ -218,10 +176,9 @@ export const take = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
 }
 
 const takeAs = async (tend: Tend, ref: PrRef, me: TendyId): Promise<Wrote> => {
-  const took = await holdOnce(tend, ref, tend.caller.garden, me, "taken", keptFixers)
+  const took = await holdIfNobody(tend, ref, tend.caller.garden, me, keptFixers)
   if (took.kind === "held") return wrote({ holds: linkOf(ref) })
   if (took.kind === "taken") return { kind: "refused", refusing: "denied", why: heldWords(tend, ref, took.by) }
-  if (took.kind === "spent") return { kind: "refused", refusing: "denied", why: tookWords(took.spent, ref) }
   return took
 }
 
@@ -287,9 +244,11 @@ export const actRefusal = async (tend: Tend, ref: PrRef, act: string): Promise<R
 }
 
 const backHome = async (tend: Tend, me: TendyId, ref: PrRef): Promise<Refused | null> => {
-  const holder = await recordedHolder(tend, ref)
-  if (holder === null || (holder !== me && getTendy(tend.roster(), holder)?.parent !== me)) return null
-  const moved = await tend.moveWorktree(holder, { kind: "own" })
+  const holding = (await known(tend)).find((one) => sameRef(one.holding.pull, ref))?.holding ?? null
+  const holder = holderOf(tend, holding)
+  const branch = holding === null || holding.branch === null ? null : parseBranch(holding.branch)
+  if (holder === null || branch === null || typeof branch !== "string" || (holder !== me && getTendy(tend.roster(), holder)?.parent !== me)) return null
+  const moved = await tend.moveWorktree(holder, { kind: "off", branch })
   return moved.kind === "done" ? null : { kind: "refused", refusing: refusingOf(moved), why: `${named(ref)} is not left alone: ${whyOf(moved)}` }
 }
 

@@ -1055,10 +1055,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (tend.caller.who.kind !== "tendy") return refused("invalid", `a ${tend.caller.kind} has no worktree of its own; only a Tendy moves its worktree, or the worktree of a Tendy one level below it`)
       const me = tend.caller.who.tendy
       if (tendy !== me && getTendy(roster.roster(), tendy)?.parent !== me) return refused("denied", `${worktreeName(tendy)} is not you nor a Tendy one level below you: a worktree is moved by its own Tendy or the Tendy one level above it`)
-      if (to.kind === "off") return refused("invalid", "not yet")
-      const target = to.kind === "own" ? (tendy as string as Branch) : to.branch
+      const target = to.kind === "branch" ? to.branch : (tendy as string as Branch)
       const own = worktrees.get(tendy)
-      if (own === undefined) return to.kind === "own" ? done("on", target) : refused("invalid", `${worktreeName(tendy)} has no worktree`)
+      if (own === undefined) return to.kind === "branch" ? refused("invalid", `${worktreeName(tendy)} has no worktree`) : done("on", target)
+      if (to.kind === "off" && own.branch !== to.branch) return done("on", own.branch)
+      if (own.changed) return refused("invalid", `${worktreeName(tendy)}'s worktree has changes that are not committed, so it stays on ${own.branch}: commit them or drop them first`)
       const holder = [...worktrees.entries()].find(([other, one]) => other !== tendy && one.remote === own.remote && one.branch === target)
       if (holder !== undefined) return refused("denied", `${target} is checked out in ${worktreeName(holder[0])}'s worktree, and a branch is checked out in one worktree at a time`)
       worktrees.set(tendy, { remote: own.remote, branch: target, changed: own.changed })
@@ -1432,7 +1433,11 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     worktree: (tendy, remote) => {
       worktrees.set(tendy, { remote, branch: tendy as string as Branch, changed: false })
     },
-    worktreeChanged: () => {},
+    worktreeChanged: (tendy) => {
+      const own = worktrees.get(tendy)
+      if (own === undefined) throw new Error(`${tendy} has no worktree to change`)
+      worktrees.set(tendy, { ...own, changed: true })
+    },
     tendOf,
     own,
     press,
