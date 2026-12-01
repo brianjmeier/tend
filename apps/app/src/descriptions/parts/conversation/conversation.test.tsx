@@ -242,6 +242,20 @@ test("the zoom corner steps in and out, its percentage goes back to 100 %, and F
   expect([twice, once, fitted, percentOf(view), fit.textContent, fit.querySelector("svg") !== null]).toEqual(["150 %", "125 %", ["100 %", { x: 24, y: 24, scale: 1 }], "100 %", "Fit", true])
 })
 
+test("in a part too narrow for the zoom bar's words, Fit shows its glyph alone with its words kept in its name, so the comment mode press beside it stays inside the part", () => {
+  const fits = [200, 1000].map((width) => {
+    const { view } = drawnAt(width, fixture())
+    const fit = view.getByRole("button", { name: "Fit the widest card across the canvas, from the top" })
+    const read = [fit.textContent, fit.querySelector("svg") !== null, view.queryByRole("button", { name: "Comment mode (N)" }) !== null]
+    view.unmount()
+    return read
+  })
+  expect(fits).toEqual([
+    ["", true, true],
+    ["Fit", true, true],
+  ])
+})
+
 const zoomPress = (view: View, way: "in" | "out") => view.getByRole("button", { name: way === "in" ? /^Zoom in/ : /^Zoom out/ }) as HTMLButtonElement
 
 const zoomRead = (view: View) => [percentOf(view), zoomPress(view, "out").getAttribute("aria-label"), zoomPress(view, "in").getAttribute("aria-label")]
