@@ -118,8 +118,8 @@ function TurnCaption({ caption }: { readonly caption: Caption }) {
       )
     case "queued":
       return (
-        <div className="mt-[3px] flex items-center gap-1 text-meta text-faint">
-          <span data-queued-caption="">{WAITS_FOR_TURN}</span>
+        <div className="mt-[3px] flex flex-wrap items-center justify-end gap-1 text-meta text-faint">
+          <span className="whitespace-nowrap" data-queued-caption="">{WAITS_FOR_TURN}</span>
           {caption.onSteer === null ? null : (
             <Press kind="ghost" icon="send" onClick={caption.onSteer}>
               Steer now
