@@ -40,7 +40,7 @@ const UNMEASURED: Size = { width: MOST_WIDE, height: 160 }
 
 const grownTo = (was: Size | null, read: Size, wide: number): Size | null => {
   const seen = { width: Math.min(Math.ceil(read.width), wide), height: Math.ceil(read.height) }
-  if (seen.width <= 0 || seen.height <= 0) return was
+  if (seen.height <= 0) return was
   if (was === null) return seen
   if (seen.width <= was.width && seen.height <= was.height) return was
   return { width: Math.max(was.width, seen.width), height: Math.max(was.height, seen.height) }
