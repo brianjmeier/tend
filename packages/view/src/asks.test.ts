@@ -94,16 +94,29 @@ describe("a program's question, seen as an ask", () => {
 describe("clearing a question without answering it", () => {
   const OWN = data.asks.find((ask) => ask.id === "ask-cap")!
 
-  test("every ask offers Clear, which sends its dismissal, and only the oldest of a Tendy's several open asks offers to clear them all, oldest first", () => {
+  test("every ask offers Clear, and only asks Tend raised in a Tendy's name are cleared together, by their kind, on the oldest of each kind once there are two; a Tendy's own questions never are", () => {
     const dismissal = (ask: Ask) => ({ kind: "dismiss", ask: ask.id })
-    const several = viewsOf(holding([OWN, GROUP, WORDS]), WREN)
-    const alone = viewsOf(holding([WORDS]), WREN)
-    expect(several).toMatchObject([
-      { clear: dismissal(OWN), clearAll: { count: 3, acts: [dismissal(OWN), dismissal(GROUP), dismissal(WORDS)] } },
-      { clear: dismissal(GROUP), clearAll: null },
-      { clear: dismissal(WORDS), clearAll: null },
+    const raised = (id: string, askedBy: Ask["askedBy"]): Ask => ({ ...OWN, id: AskId.spelled(id), key: id, askedBy })
+    const [jam, fig, owed, late] = [raised("ask-jam", "safety"), raised("ask-fig", "safety"), raised("ask-owed", "reminder"), raised("ask-late", "reminder")]
+    const several = viewsOf(holding([OWN, jam!, GROUP, fig!, owed!, late!]), WREN)
+    expect<unknown>(several.map((one) => [one.clear, one.clearAll])).toEqual([
+      [dismissal(OWN), null],
+      [
+        dismissal(jam!),
+        {
+          press: "Clear the 2 Safety asks",
+          named: "Clear Linden's 2 Safety asks",
+          title: "Clear these 2 Safety asks?",
+          body: "They close without an answer, Linden is not told, and the calls Safety refused stay refused.",
+          acts: [dismissal(jam!), dismissal(fig!)],
+        },
+      ],
+      [dismissal(GROUP), null],
+      [dismissal(fig!), null],
+      [dismissal(owed!), { press: "Clear the 2 reminders", named: "Clear Linden's 2 reminders", title: "Clear these 2 reminders?", body: "They close without an answer, and Linden is not told.", acts: [dismissal(owed!), dismissal(late!)] }],
+      [dismissal(late!), null],
     ])
-    expect(alone).toMatchObject([{ clear: dismissal(WORDS), clearAll: null }])
+    expect(viewsOf(holding([OWN, GROUP, WORDS, jam!]), WREN).map((one) => one.clearAll)).toEqual([null, null, null, null])
   })
 
   test("one the person cleared is listed with the answered ones, saying how it closed, and one he answered says what he answered", () => {

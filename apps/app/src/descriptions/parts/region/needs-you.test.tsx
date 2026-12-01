@@ -36,6 +36,22 @@ describe("Region of a garden's Needs you", () => {
     expect(view.container.querySelectorAll("[data-ask]").length).toBe(2)
   })
 
+  test("a Tendy's Safety asks are cleared together by one press naming whose they are, with the group they went ahead in and never on a card; its own question stays", async () => {
+    const data = fixture()
+    const cap = data.asks.find((one) => one.id === CAP)!
+    const SAFETY_WAIT = "Safety stopped this call and it did not run, so make it again exactly as made only if this answer allows it"
+    const safety = (id: string) => ({ ...cap, id: AskId.spelled(id), key: id, askedBy: "safety" as const, wait: { kind: "assumption" as const, assumption: SAFETY_WAIT } })
+    const [jam, fig] = [safety("ask-jam"), safety("ask-fig")]
+    const { view, seen } = drawnIn({ ...data, asks: [...data.asks, jam, fig] }, MOSS)
+    const group = within(view.getByRole("region", { name: `Went ahead on: ${SAFETY_WAIT}` }))
+    const all = group.getByRole("button", { name: "Clear Linden's 2 Safety asks" })
+    const onCards = [...view.container.querySelectorAll("[data-ask]")].filter((one) => within(one as HTMLElement).queryByRole("button", { name: /Safety asks/ }) !== null)
+    fireEvent.click(all)
+    const confirm = within(view.getByRole("alertdialog", { name: "Clear these 2 Safety asks?" }))
+    await act(async () => fireEvent.click(confirm.getByRole("button", { name: "Clear Linden's 2 Safety asks" })))
+    expect([onCards, all.querySelectorAll("svg").length, seen.acts]).toEqual([[], 1, [{ kind: "dismiss", ask: jam.id }, { kind: "dismiss", ask: fig.id }]])
+  })
+
   test("a lettered option pressed sends one answer with its ask and label", async () => {
     const { view, seen } = drawnIn(fixture(), MOSS)
     await act(async () => fireEvent.click(within(card(view.container, CAP)).getByRole("button", { name: "B · Per plan" })))

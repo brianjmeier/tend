@@ -328,20 +328,29 @@ describe("a program's question in the conversation", () => {
     expect(link.className.split(" ")).toContain("touch:min-h-11")
   })
 
-  test("beside each line leading to the board's ask is Clear with a glyph, as tall as the foot's presses on a phone; with several, Clear all stands above the lines, asks first and then clears each", async () => {
-    const BRANCHED = { ...BRANCH, from: GO_ON.from }
+  test("beside each line leading to the board's ask is Clear with a glyph, as tall as the foot's presses on a phone; above the lines, one press clears the Safety asks together, asking first, and leaves the Tendy's own question", async () => {
+    const safety = (id: string) => ({ ...BRANCH, id: AskId.spelled(id), from: GO_ON.from, askedBy: "safety" as const })
+    const [jam, fig] = [safety("ask-jam"), safety("ask-fig")]
     const acts: Act[] = []
-    const talkRegion = await leftToTheGarden([GO_ON, BRANCHED], acts)
-    const row = talkRegion.querySelector<HTMLElement>(`[data-ask-link="${BRANCHED.id}"]`)!.parentElement!
+    const talkRegion = await leftToTheGarden([GO_ON, jam, fig], acts)
+    const row = talkRegion.querySelector<HTMLElement>(`[data-ask-link="${jam.id}"]`)!.parentElement!
     const clear = within(row).getByRole("button", { name: "Clear" })
-    const all = within(talkRegion).getByRole("button", { name: "Clear all 2" })
+    const all = within(talkRegion).getByRole("button", { name: "Clear the 2 Safety asks" })
     expect(all.compareDocumentPosition(talkRegion.querySelector("[data-ask-link]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(clear)
     fireEvent.click(all)
-    fireEvent.click(within(body().getByRole("alertdialog", { name: "Clear these 2 questions?" })).getByRole("button", { name: "Clear all 2" }))
-    await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: BRANCHED.id }, { kind: "dismiss", ask: GO_ON.id }, { kind: "dismiss", ask: BRANCHED.id }]))
+    const confirm = within(body().getByRole("alertdialog", { name: "Clear these 2 Safety asks?" }))
+    expect(confirm.getByText(/the calls Safety refused stay refused/)).toBeTruthy()
+    fireEvent.click(confirm.getByRole("button", { name: "Clear the 2 Safety asks" }))
+    await waitFor(() => expect(acts).toEqual([{ kind: "dismiss", ask: jam.id }, { kind: "dismiss", ask: jam.id }, { kind: "dismiss", ask: fig.id }]))
     expect([clear.querySelectorAll("svg").length, clear.className.split(" ").includes("touch:min-h-11")]).toEqual([1, true])
   })
+
+  test("with only the Tendy's own questions open, the foot offers no press clearing several", async () => {
+    const talkRegion = await leftToTheGarden([GO_ON, { ...BRANCH, from: GO_ON.from }], [])
+    expect([within(talkRegion).getAllByRole("button", { name: "Clear" }).length, within(talkRegion).queryByRole("button", { name: /^Clear (the|all)/ })]).toEqual([2, null])
+  })
+
 
   test("when the bubble hides its transcript (composer alone), left-to-the-garden ask link lines are omitted too", async () => {
     const data = asking([GO_ON])

@@ -48,9 +48,9 @@ export const signInHost = (url: string): string | null => {
   }
 }
 
-export type AskedBy = "tendy" | "program"
+export type AskedBy = "tendy" | "program" | "safety" | "reminder"
 
-export const askedByCodec = words<AskedBy>(["tendy", "program"])
+export const askedByCodec = words<AskedBy>(["tendy", "program", "safety", "reminder"])
 
 export type OptionsChanged = "changed" | "kept"
 

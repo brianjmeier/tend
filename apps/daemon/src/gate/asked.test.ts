@@ -361,6 +361,12 @@ describe("an old Safety ask clears up", () => {
     expect(closedOf(b)).toMatchObject([{ ask: ask!.id, replies: [], closed: "cleared" }])
   })
 
+  test("it is listed as asked by Safety, so the person's lists can clear Safety's asks together and leave the Tendy's own questions", async () => {
+    const { b, tend } = await planted()
+    await tend.call("shelf.put", { item: "jam" })
+    expect((await asksOn(b)).map((one) => one.askedBy)).toEqual(["safety"])
+  })
+
   test("the Tendy it blocked cannot withdraw it, since Tend raised it in its name", async () => {
     const { b, tend } = await planted()
     await tend.call("shelf.put", { item: "jam" })
