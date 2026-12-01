@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import { BACK_NOT_YOURS } from "./turns/index"
 import { ISOLATE_FLAG, type IsolateCommand } from "./isolate/index"
 import { existsSync } from "node:fs"
 import { chmod, cp, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, stat, symlink, writeFile } from "node:fs/promises"
@@ -12152,6 +12153,22 @@ describe("a pick kept before this build on an ask that pointed at a page", () =>
     expect(told.said.map((line) => line.how as Json)).toEqual([{ kind: "answered", ask: OLD_ASK, context: "starting the project gardens", question: FIVE.question, options, picked: ["Yes, start all five"], page: { kind: "unkept", region: "canvas" } }])
     const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy: asker, telling: { kind: "told", told } }])
     expect(words).toContain(fenced("The question pointed at a page on the board that Tend did not keep as the person saw it, so this pick does not cover what the question leaves to that page, such as words a call carries from it. Where the page was:", "canvas"))
+  })
+})
+
+describe("a line the person picked on an ask", () => {
+  test("is not a point to go back to, since its words were Tend's option and not typed into the composer", async () => {
+    const first = await picking()
+    const asker = await startUnder(first, "asker", await homeOf(first))
+    await first.stop()
+    await keptOn(first.under, [[OLD_ASK, oldPart(asker, OLD_ASK, 1, { kind: "answered", at: ANSWERED_AT, values: ["Yes, start all five"], typed: [], order: 1, letter: oldLetter(OLD_ASK) })]])
+    const second = await first.restart()
+    await startUnder(second, "asker", await homeOf(second))
+    const rows = (await rpcAnswer(second, "tendies.transcript", second.app, { tendy: asker, at: null })).rows
+    const row = rows.find((one) => one.row.kind === "person" && one.row.how.kind === "answered")!.n
+    const back = (await rpc(second, "tendies.goBack", second.app, { tendy: asker, row })).body
+    await second.stop()
+    expect(back).toEqual({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: BACK_NOT_YOURS } })
   })
 })
 
