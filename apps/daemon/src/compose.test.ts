@@ -12199,6 +12199,17 @@ describe("the page a pick keeps is only words Tend can show were the ones in vie
     const page = await pagePicked(async (tool) => { await tool("board.page", { region: "canvas", page: "plan", markdown: FIVE_WORDS }) }, async (tool) => { await tool("board.page", { region: "canvas", page: "plan", markdown: "Boathouse: the slip and the doors." }) })
     expect(page).toEqual({ kind: "unkept", region: "canvas" })
   })
+
+  test("a page redrawn to other words and back while the ask was open is not kept, since the person may have read the other words", async () => {
+    const page = await pagePicked(
+      async (tool) => { await tool("board.page", { region: "canvas", page: "plan", markdown: FIVE_WORDS }) },
+      async (tool) => {
+        await tool("board.page", { region: "canvas", page: "plan", markdown: "Kitchen: cupboards only." })
+        await tool("board.page", { region: "canvas", page: "plan", markdown: FIVE_WORDS })
+      },
+    )
+    expect(page).toEqual({ kind: "unkept", region: "canvas" })
+  })
 })
 
 describe("the start-up pass that writes picks kept before this build", () => {
