@@ -124,4 +124,6 @@ export const SIGNED: readonly (readonly [name: string, since: number])[] = [
   ["findMailed", 3],
   ["gardenCalled", 3],
   ["placeWordsOf", 4],
+  ["PAGE_BOUNDS", 5],
+  ["PAGE_COLOURS", 5],
 ]
