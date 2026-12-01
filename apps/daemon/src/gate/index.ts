@@ -162,7 +162,7 @@ const canonical = (value: unknown): unknown => {
   )
 }
 
-const keyOf = (gated: Gated): string => JSON.stringify(canonical(gated))
+export const keyOf = (gated: Gated): string => JSON.stringify(canonical(gated))
 
 const onlyReads = (gated: Gated): boolean => gated.kind === "tool" && gated.onlyReads
 
@@ -227,7 +227,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     for await (const { tendy, event } of turns.subscribe(life)) {
       if (event.kind === "person-said") {
         spoke(tendy)
-        heard({ kind: "spoke", tendy })
+        if (event.how === "typed") heard({ kind: "spoke", tendy })
       }
       if (event.kind === "ended") turnEnded(tendy)
     }

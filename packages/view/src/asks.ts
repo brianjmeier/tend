@@ -1,4 +1,4 @@
-import { shownRegions, type AnsweredAsk, type Ask, type AskClosed, type AskReply, type KeptReply, type Question, type TendyId } from "../../protocol/src/index"
+import { raisedInName, shownRegions, type AnsweredAsk, type RaisedInName, type Ask, type AskClosed, type AskReply, type KeptReply, type Question, type TendyId } from "../../protocol/src/index"
 import { HOME_NAME, homeOf, roleWordsIn, type Act, type AskOptionView, type AskQuestionView, type AskView, type AskWho, type BoxAnswer, type ClearAll, type ClearOne, type Data, type ShownPage, type Tendy } from "./index"
 import { partsIn } from "../../kit/src/presses"
 import { ageOf, whenWords } from "./age"
@@ -87,7 +87,6 @@ const shownPageOf = (data: Data, tendy: Tendy, ask: Ask): ShownPage | null => {
 
 const clearing = (ask: Ask): Act => ({ kind: "dismiss", ask: ask.id })
 
-type RaisedInName = Extract<Ask["askedBy"], "safety" | "reminder">
 
 const KINDS: { readonly [K in RaisedInName]: (count: number) => string } = {
   safety: (count) => `${count} Safety asks`,
@@ -99,10 +98,8 @@ const AFTER: { readonly [K in RaisedInName]: (name: string) => string } = {
   reminder: (name) => `They close without an answer, and ${name} is not told.`,
 }
 
-const raisedInName = (ask: Ask): RaisedInName | null => (ask.askedBy === "safety" || ask.askedBy === "reminder" ? ask.askedBy : null)
-
 const clearAllOf = (data: Data, tendy: Tendy, ask: Ask): ClearAll | null => {
-  const kind = raisedInName(ask)
+  const kind = raisedInName(ask.askedBy)
   if (kind === null) return null
   const together = data.asks.filter((one) => one.from === ask.from && one.askedBy === kind)
   if (together.length < 2 || together[0]?.id !== ask.id) return null
@@ -116,7 +113,7 @@ const CLEARED_ALONE: { readonly [K in RaisedInName]: (name: string) => string } 
 }
 
 const clearOne = (tendy: Tendy, ask: Ask): ClearOne => {
-  const kind = raisedInName(ask)
+  const kind = raisedInName(ask.askedBy)
   if (kind !== null) return { act: clearing(ask), says: CLEARED_ALONE[kind](tendy.name), asks: null }
   return { act: clearing(ask), says: `Clear without answering: ${tendy.name} is told you cleared it`, asks: { title: `Clear ${tendy.name}'s question?`, body: `It closes without an answer, and ${tendy.name} is told you cleared it.` } }
 }
@@ -137,7 +134,7 @@ export const askViewOf = (data: Data, tendy: Tendy, ask: Ask, now: number): AskV
   why: whyOf(ask),
   questions: ask.questions.map((question, index) => questionView(ask, question, index)),
   sendsOnPick: sendsOnPick(ask),
-  raisedBy: raisedInName(ask) === null ? "itself" : "tend",
+  raisedBy: raisedInName(ask.askedBy) === null ? "itself" : "tend",
   clear: clearOne(tendy, ask),
   clearAll: clearAllOf(data, tendy, ask),
   open: { kind: "open", subject: { kind: "tendy", tendy: tendy.id } },
@@ -191,7 +188,7 @@ export type AnsweredQuestionView = { readonly key: string; readonly words: strin
 
 export type AnsweredView = { readonly key: string; readonly who: AskWho; readonly title: string; readonly why: string | null; readonly said: string; readonly at: string; readonly questions: readonly AnsweredQuestionView[] }
 
-const CLEARED: Readonly<Record<Exclude<AskClosed, "answered">, string>> = { cleared: "Cleared by you", wrote: "Cleared when you wrote again", ran: "Cleared: the call ran" }
+const CLEARED: Readonly<Record<Exclude<AskClosed, "answered">, string>> = { cleared: "Cleared by you", wrote: "Cleared when you wrote again", ran: "Cleared: Safety let the same call through" }
 
 const saidOf = (answered: AnsweredAsk): string =>
   answered.closed === "answered" ? `You answered: ${answered.replies.map(keptWords).filter((words) => words !== "").join("; ")}` : CLEARED[answered.closed]

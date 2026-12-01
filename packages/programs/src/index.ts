@@ -423,7 +423,7 @@ export type TurnEvent =
   | { readonly kind: "started" }
   | { readonly kind: "ended"; readonly of: TurnOf; readonly how: TurnEnding }
   | { readonly kind: "interrupted" }
-  | { readonly kind: "person-said" }
+  | { readonly kind: "person-said"; readonly how: "typed" | "pressed" }
   | { readonly kind: "stalled"; readonly silentForMs: number }
   | { readonly kind: "working" }
   | { readonly kind: "compacting" }

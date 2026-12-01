@@ -1,5 +1,6 @@
 import {
   ask as askCodec,
+  raisedInName,
   AskId,
   askKeptOf,
   at as atCodec,
@@ -651,9 +652,9 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const raisedByTend = (part: Part): Answer => refused("denied", `${part.ask.id} was raised by Tend in ${part.asker}'s name, so only the person clears it`)
 
   const clearNow = async (part: Part): Promise<Answer> => {
-    const letter: Letter | null = part.raisedBy === "itself" ? { from: TEND, key: `ask-cleared-${part.ask.id}`, body: clearBody(part.ask), handed: false } : null
+    const letter: Letter | null = raisedInName(part.ask.askedBy) === null ? { from: TEND, key: `ask-cleared-${part.ask.id}`, body: clearBody(part.ask), handed: false } : null
     send(await settle(part, { kind: "cleared", at: nowAt(world.clock), how: "cleared", order: nextOrder(), letter }))
-    if (part.raisedBy === "code") clearing(part.ask)
+    if (raisedInName(part.ask.askedBy) !== null) clearing(part.ask)
     return done("cleared", part.ask.id)
   }
 
@@ -665,7 +666,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (!isOpenPart(seen)) return seen
       if (by.kind === "person") return byPerson(seen)
       if (!isRaiser(seen, by)) return refused("denied", `${id} is ${seen.asker}'s to withdraw; another Tendy closes it, saying why`)
-      if (seen.raisedBy === "code") return raisedByTend(seen)
+      if (raisedInName(seen.ask.askedBy) !== null) return raisedByTend(seen)
       return withdrawNow(seen, why)
     })
 
@@ -673,7 +674,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     serial(async () => {
       const seen = settledOrOpen(id)
       if (!isOpenPart(seen)) return seen
-      if (seen.raisedBy === "code" && by.kind === "tendy") return raisedByTend(seen)
+      if (raisedInName(seen.ask.askedBy) !== null && by.kind === "tendy") return raisedByTend(seen)
       if (isRaiser(seen, by)) return withdrawNow(seen, why)
       if (by.kind !== "tendy") return refused("denied", `${id} is closed by a Tendy, in its own hand, or withdrawn by ${seen.asker}`)
       if (why.trim() === "") return refused("invalid", `closing ${seen.asker}'s ask needs a why: say what made it stale or where it was answered`)
@@ -688,7 +689,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const cleared = (id: AskId, how: ClearedByCode): Promise<void> =>
     serial(async () => {
       const part = openOf(id)
-      if (part === null || part.raisedBy !== "code") return
+      if (part === null || raisedInName(part.ask.askedBy) === null) return
       await settle(part, { kind: "cleared", at: nowAt(world.clock), how, order: nextOrder(), letter: null })
     })
 

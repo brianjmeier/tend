@@ -79,7 +79,7 @@ const setup = (checker: Checker) => {
   }
   const kept = gate(checker, safety, fakeLookup(fakeRoster(ENTRIES)), turns, { clock }, life.signal, () => "unasked", () => {}, { before: [], keep: () => {} })
   const spoke = async (tendy: TendyId): Promise<void> => {
-    turns.send(tendy, { kind: "person-said" })
+    turns.send(tendy, { kind: "person-said", how: "typed" })
     await flush()
   }
   return { kept, clock, turns, settings, asked, spoke, life, ...stopsOf(turns) }

@@ -2,12 +2,12 @@ import { isRecord, type Answer, type Ask, type AskId, type CheckId, type Hand, t
 import { refusal } from "../../../../packages/tend/src/answers"
 import type { Trouble } from "../../../../packages/tend/src/owing"
 import { toolkitOf, toolOf, type CallName } from "../../../../packages/tend/src/ids"
-import { gatedWords, type Gated, type GatedCall, type RosterEntry } from "../../../../packages/tend/src/ports"
+import { type Gated, type GatedCall, type RosterEntry } from "../../../../packages/tend/src/ports"
 import { stampOf, type World } from "../../../../packages/world/src/index"
 import type { Registry } from "../registry/index"
 import type { ClearedByCode } from "../asks/index"
 import type { Report } from "../scope/task"
-import type { Asking, Heard, Refusing } from "./index"
+import { keyOf as callKey, type Asking, type Heard, type Refusing } from "./index"
 
 export const ALLOW_ONCE = "Allow once"
 
@@ -155,7 +155,7 @@ const madeOf = (gated: Gated): string => {
 
 const SAFETY_KEY = "refused-"
 
-const keyOf = (gated: Gated): string => `${SAFETY_KEY}${new Bun.CryptoHasher("sha256").update(gatedWords(gated)).digest("hex")}`
+const keyOf = (gated: Gated): string => `${SAFETY_KEY}${new Bun.CryptoHasher("sha256").update(callKey(gated)).digest("hex")}`
 
 export const refusedTrouble = (name: string, call: GatedCall, told: ToolWords, reason: string, now: number): Trouble => ({
   key: keyOf(call.gated),
@@ -219,7 +219,7 @@ export const refusalAsks = ({ world, told, entry, raise, open, allowOnce, dismis
   }
 
   const clearing = (tendy: TendyId, held: (key: string) => boolean, how: ClearedByCode): void => {
-    const stale = open().filter((ask) => ask.from === tendy && ask.key !== null && ask.key.startsWith(SAFETY_KEY) && held(ask.key))
+    const stale = open().filter((ask) => ask.from === tendy && ask.askedBy === "safety" && ask.key !== null && held(ask.key))
     stale.forEach((ask) => {
       raised.delete(ask.id)
       void clear(ask.id, how).catch((error: unknown) => report(`clearing ${ask.id}, which Safety raised`, error))

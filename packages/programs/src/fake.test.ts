@@ -557,7 +557,7 @@ describe("the fake turn events", () => {
 
   test("a subscriber hears only what is sent after it subscribed, in order, until its signal is aborted", async () => {
     const turns = fakeTurnEvents()
-    turns.send(TENDY, { kind: "person-said" })
+    turns.send(TENDY, { kind: "person-said", how: "typed" })
     const ends = new AbortController()
     const events = turns.subscribe(ends.signal)[Symbol.asyncIterator]()
     const sent = [

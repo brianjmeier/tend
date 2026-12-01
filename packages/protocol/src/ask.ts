@@ -52,6 +52,10 @@ export type AskedBy = "tendy" | "program" | "safety" | "reminder"
 
 export const askedByCodec = words<AskedBy>(["tendy", "program", "safety", "reminder"])
 
+export type RaisedInName = Extract<AskedBy, "safety" | "reminder">
+
+export const raisedInName = (askedBy: AskedBy): RaisedInName | null => (askedBy === "safety" || askedBy === "reminder" ? askedBy : null)
+
 export type RaisedAs = Exclude<AskedBy, "program">
 
 export type OptionsChanged = "changed" | "kept"

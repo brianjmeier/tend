@@ -726,7 +726,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     if (overLimits !== null) return refused({ kind: "invalid" }, overLimits)
     if (isPerson(delivery)) {
       if (!before) stopped = false
-      tell(tendy, { kind: "person-said" })
+      tell(tendy, { kind: "person-said", how: delivery.pressed === null ? "typed" : "pressed" })
     }
     if (compacting) {
       queue.push(delivery)
