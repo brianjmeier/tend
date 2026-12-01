@@ -174,7 +174,7 @@ describe("the kit page", () => {
       region("Proposals").getAllByText(/proposes deleting Sorrel for good/).length,
       region("Conversation").getAllByRole("heading", { name: "Rounding handed to review" }).length,
       view.getByRole("region", { name: "Settings" }).querySelectorAll("[data-settings-elsewhere]").length,
-    ]).toEqual([1, 2, 2, 2, 2, 4, 1])
+    ]).toEqual([1, 2, 2, 2, 2, 2, 1])
   })
 
   test("the Conversation sample draws the canvas page once in each of its boxes, not twice", async () => {

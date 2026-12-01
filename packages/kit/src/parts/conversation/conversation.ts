@@ -9,5 +9,5 @@ export const Conversation = part({
   props: z.object({ name: words, children: holdsAny }),
   controls: {},
   signed: SIGNED,
-  sample: { text: lines('root = Stack("stack", [talk])', 'talk = Conversation("Talk", [Page("canvas"), Regions()])'), narrow: true },
+  sample: { text: lines('root = Stack("stack", [talk])', 'talk = Conversation("Talk", [Regions()])'), narrow: true },
 })
