@@ -222,6 +222,38 @@ describe("garden.start", () => {
     expect(g.record().starts).toEqual([])
   })
 
+  test("each start goes by the name it is given, so the garden it heads is called by it too", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const answers = [
+      await builder.call("garden.start", { name: "Jam shelf", role: "helper", brief: "build the jam shelf", place: "inside" }),
+      await builder.call("garden.startOnce", { key: "pantry", name: "Pantry door", role: "helper", brief: "hang the pantry door", place: "inside" }),
+      await builder.call("garden.fork", { name: "Spice rack", role: "helper", brief: "build the spice rack", place: "inside" }),
+    ]
+    const nameOf = (tendy: TendyId): string | undefined => g.roster.roster().entries.find((entry) => entry.id === tendy)?.name
+    expect(answers.map((answer) => nameOf(startedOf(answer)))).toEqual(["Jam shelf", "Pantry door", "Spice rack"])
+  })
+
+  test("a start with no name, an empty one or one another Tendy goes by is refused in words that say what to pass, and nothing starts", async () => {
+    const g = planted()
+    const builder = g.wear("builder")
+    const taken = g.roster.roster().entries.find((entry) => entry.id === tendyOf(builder))!.name
+    const nameless = await builder.call("garden.start", { role: "helper", brief: "build the jam shelf", place: "inside" })
+    const empty = await builder.call("garden.start", { name: " ", role: "helper", brief: "build the jam shelf", place: "inside" })
+    const held = await builder.call("garden.fork", { name: taken.toUpperCase(), role: "helper", brief: "build the jam shelf", place: "inside" })
+    expect([kindOf(nameless), whyOf(nameless).includes('"name"'), whyOf(empty), whyOf(held), g.record().starts]).toEqual([
+      "invalid",
+      true,
+      "A name cannot be empty: type the name the new Tendy should go by.",
+      `${taken.toUpperCase()} is taken by ${taken}: type a name no other Tendy here goes by.`,
+      [],
+    ])
+  })
+
+  test("its words say to name a start for the work it is for", () => {
+    expect(gardenToolkit.tools.start.says).toContain("name is what the person will know it by: the project or the piece of work it is for, never a word of your own for it.")
+  })
+
   test("the Gardener is started inside a garden as any role is", async () => {
     const g = planted()
     const builder = g.wear("builder")
