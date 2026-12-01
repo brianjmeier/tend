@@ -524,14 +524,14 @@ describe("a garden's repository, among those the machine holds", () => {
     const { tend } = await startedInside(g)
     const other = g.wear("builder")
     const otherName = getTendy(g.roster.roster(), tendyOf(other))!.name
-    const unheld = await tend.call("garden.chooseRepository", { garden: "Mossfield", repository: "/work/quillworth" })
+    const unheld = await tend.call("garden.chooseRepository", { garden: "own", repository: "/work/quillworth" })
     const notTheirs = await tend.call("garden.chooseRepository", { garden: otherName, repository: BRAMBLE })
     const nobody = await tend.call("garden.chooseRepository", { garden: "Quillworth", repository: BRAMBLE })
     const empty = await (await startedInside(planted())).tend.call("garden.chooseRepository", { garden: "Mossfield", repository: BRAMBLE })
     expect([unheld, notTheirs, nobody, empty].map((one) => [kindOf(one), whyOf(one)])).toEqual([
       ["invalid", '"/work/quillworth" is not a repository this machine holds: name one of /work/bramblegate, /work/orchard'],
-      ["denied", `${otherName} is neither your own garden nor one you started: choose for your own garden or one started inside it`],
-      ["invalid", 'no garden is called "Quillworth": write own for your own garden, or name one you started, as garden.peers lists it'],
+      ["unknown", `${otherName} names none of the Tendies one level down in your garden, and you have none`],
+      ["unknown", "Quillworth names none of the Tendies one level down in your garden, and you have none"],
       ["invalid", 'this machine holds no repository yet, so "/work/bramblegate" cannot be named: the person chooses one on a garden\'s board'],
     ])
   })
@@ -557,6 +557,14 @@ describe("a garden's repository, among those the machine holds", () => {
       ["denied", "Home works in /work/orchard: changing it is the person's, on Home's board"],
       ["denied", "Home works in no repository yet: choosing one is the person's, on Home's board"],
     ])
+  })
+
+  test("a garden is named among those one level down in the caller's own, so one of the same name started elsewhere never stands in for it", async () => {
+    const g = holding()
+    await g.wear("builder").call("garden.start", { name: "Mossfield", role: "helper", brief: "read the tide tables", place: "inside" })
+    const { lead, tend } = await startedInside(g)
+    const chose = await lead.call("garden.chooseRepository", { garden: "Mossfield", repository: BRAMBLE })
+    expect([chose.kind, read(await tend.call("garden.repositories", {}))]).toEqual(["done", { held: [BRAMBLE, ORCHARD], works: BRAMBLE, from: "own" }] as never)
   })
 
   test("on a machine that holds none, garden.repositories says so", async () => {
