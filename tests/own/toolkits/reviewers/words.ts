@@ -40,7 +40,7 @@ export const APPROVAL_KEPT = 'Your approval is kept for the person and not poste
 
 export const NO_REASON = "a hold names at least one reason, and nothing was kept: hold only for a reason your skill post-or-hold names, otherwise post \"approve\" with `review.post`"
 
-export const ONLY_THE_PERSON = "only the person posts a held review, with a press on its Reviewer's board"
+export const ONLY_THE_PERSON = "only the person posts a held approval, with its press in Held for you on the garden's board"
 
 export const NOTHING_HELD = "nothing is held at that commit of this pull request any more, so nothing was posted"
 
