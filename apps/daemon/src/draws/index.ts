@@ -151,7 +151,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
       const next = pruned(tendy, made)
       const size = bytesOf(next)
       if (size > TENDY_BYTES) {
-        outcome.answer = refused("invalid", `${name}'s board would keep ${size} bytes, and a Tendy keeps at most ${TENDY_BYTES} (2 MiB): split the page, or fill a region with something smaller`)
+        outcome.answer = refused("invalid", `${name}'s board would keep ${size} bytes, and a Tendy keeps at most ${TENDY_BYTES} (2 MiB): keep on its pages and views only what is true now and what still runs or waits; an answered question is kept with its ask and a finished piece of work with its result, so neither is written on a page or in a view`)
         return new Map()
       }
       if (JSON.stringify(next) === JSON.stringify(held.part)) return new Map()
