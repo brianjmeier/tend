@@ -1,5 +1,5 @@
 ID: AFTER-104
-Status: doing
+Status: in-review
 Type: improvement
 Created: 2026-11-30
 Project: upkeep
@@ -18,3 +18,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 
 - 30 Nov, 09:46: scope grows (FD-R241). "Settings should be accessable tools. So we could build roles that manage everything on tend through them. Tend is agent first always for everything." The reads the map set aside (66 procedures: settings, machines, accounts, programs, lists, transcripts) get derived tools as well, so a role can be built that manages all of Tend. Only the transport that carries tool calls and mail stays out. No role holds a settings, accounts, secrets or pairing tool unless he grants it.
+- 1 Dec: slice 1 (starting a Tendy) rebased onto main on brian/start-one-door: the one start keeps main's AFTER-160 name rule (garden.start refuses a start named null; the form and a toolkit's own start leave it to Tend), main's garden.start words and old once keys; the second fix round was never reviewed. Resume in start-one-door-RESUME.md.
