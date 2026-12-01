@@ -45,6 +45,17 @@ describe("CI", () => {
     expect(await ciOf(withChecks("PENDING", false, [rerun, run("test", "COMPLETED", "FAILURE", "2026-01-01T10:00:00Z")]))).toBe("red")
   })
 
+  test("names the checks whose latest run failed, sorted, and not one that failed and then passed on a re-run", async () => {
+    const checks = [run("unit", "COMPLETED", "FAILURE", "2026-01-01T10:00:00Z"), cancelled, rerun, run("lint", "COMPLETED", "TIMED_OUT", "2026-01-01T10:00:00Z"), run("docs", "COMPLETED", "SUCCESS", "2026-01-01T10:00:00Z")]
+    const { facts } = await read([detailOf(withChecks("FAILURE", false, checks), { login: TEND })], [])
+    expect([facts.ci, facts.failedChecks, facts.passedChecks]).toEqual(["red", ["lint", "unit"], ["adr-gate", "docs"]])
+  })
+
+  test("names no failing check when every check passes", async () => {
+    const { facts } = await read([detailOf(withChecks("SUCCESS", false, [cancelled, rerun]), { login: TEND })], [])
+    expect([facts.ci, facts.failedChecks]).toEqual(["green", []])
+  })
+
   test("the rollup decides only when the check page is cut short", async () => {
     expect(await ciOf(withChecks("FAILURE", true, [rerun]))).toBe("red")
     expect(await ciOf(pull(1, 1))).toBe("green")
@@ -188,6 +199,19 @@ describe("reviews and dismissals", () => {
   })
 })
 
+describe("what GitHub says the pull request still needs", () => {
+  test("a pull request GitHub says still needs an approval answers that, as the query asks for it", async () => {
+    const { facts } = await read([detailOf({ ...pull(1, 1), reviewDecision: "REVIEW_REQUIRED" }, { login: TEND })], [])
+    expect(facts.decision).toBe("REVIEW_REQUIRED")
+    expect(DETAIL_QUERY).toContain("isDraft mergeable reviewDecision")
+  })
+
+  test("a pull request on a branch with no review rule answers none", async () => {
+    const { facts } = await read([detailOf({ ...pull(1, 1), reviewDecision: null }, { login: TEND })], [])
+    expect(facts.decision).toBeNull()
+  })
+})
+
 describe("the head and the base", () => {
   test("a pull request's facts carry when its head was committed, the repository's default branch, and when each comment was made", async () => {
     const shown: Pull = {
@@ -244,6 +268,12 @@ describe("facts kept as github.pulls answers them", () => {
     const facts = handFacts({ threads: [threadOf("T1", person("kim"), { words: "why?", wordsCut: true, path: "a.ts", line: 3 })] })
     const earlier = { ...facts, threads: facts.threads.map(({ words: _words, wordsCut: _cut, path: _path, line: _line, ...thread }) => thread) }
     expect(decodeWith(keptFacts, earlier)).toEqual({ kind: "decoded", value: { ...facts, threads: [threadOf("T1", person("kim"), {})] } })
+  })
+
+  test("facts as the build before the review decision and the failing checks kept them read with neither", () => {
+    const facts = handFacts({ decision: "CHANGES_REQUESTED", failedChecks: ["unit"] })
+    const { decision: _decision, failedChecks: _failed, ...earlier } = facts
+    expect(decodeWith(keptFacts, earlier)).toEqual({ kind: "decoded", value: { ...facts, decision: null, failedChecks: [] } })
   })
 
   test("facts as the build before behindBase kept them read with how far behind unknown", () => {

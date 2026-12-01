@@ -66,6 +66,8 @@ const PULL_STATES = { OPEN: "open", CLOSED: "closed", MERGED: "merged" } as cons
 
 export type Ci = "green" | "red" | "running"
 
+export type Decision = "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED"
+
 export type ReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" | "PENDING"
 
 export type Review = { readonly id: string; readonly by: Author; readonly association: Association; readonly state: ReviewState; readonly head: string | null; readonly body: string }
@@ -108,10 +110,12 @@ export type PrFacts = {
   readonly state: PullState
   readonly draft: boolean
   readonly mergeable: Mergeable
+  readonly decision: Decision | null
   readonly queuePosition: number | null
   readonly autoMerge: boolean
   readonly ci: Ci | null
   readonly passedChecks: readonly string[]
+  readonly failedChecks: readonly string[]
   readonly requestedReviewers: readonly string[]
   readonly reviews: readonly Review[]
   readonly dismissals: readonly Dismissal[]
@@ -429,10 +433,12 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     state: PULL_STATES[raw.state],
     draft: raw.isDraft,
     mergeable: raw.mergeable,
+    decision: null,
     queuePosition: raw.mergeQueueEntry?.position ?? null,
     autoMerge: raw.autoMergeRequest !== null,
     ci,
     passedChecks: passed,
+    failedChecks: [],
     requestedReviewers: raw.reviewRequests.flatMap((asked) => {
       const login = asked.requestedReviewer?.login ?? null
       return login === null ? [] : [login]
@@ -486,10 +492,12 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   state: words<PullState>(["open", "closed", "merged"]),
   draft: flag,
   mergeable: words<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
+  decision: nullable(words<Decision>(["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED"])),
   queuePosition: nullable(whole),
   autoMerge: flag,
   ci: nullable(words<Ci>(["green", "red", "running"])),
   passedChecks: list(text),
+  failedChecks: list(text),
   requestedReviewers: list(text),
   reviews: list(keptReview),
   dismissals: list(struct<Dismissal>({ review: text, by: nullable(keptAuthor), was: reviewState })),
