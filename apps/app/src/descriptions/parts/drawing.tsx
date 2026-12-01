@@ -111,6 +111,8 @@ export const drawn = <S extends z.ZodObject, const N extends string>(part: Part<
   }
 }
 
+export const drawnFrame = drawn
+
 export const LAID_OUT: Readonly<Record<(typeof LAYOUTS)[number], string>> = {
   stack: "flex min-w-0 flex-col gap-3",
   row: "flex min-w-0 flex-wrap items-start gap-2",

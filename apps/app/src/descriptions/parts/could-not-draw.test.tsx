@@ -11,7 +11,10 @@ import { manualClock } from "../../../../../packages/world/src/fake"
 import { TimersContext } from "../../kit/timers"
 import { keyedAfter, troublesOf, TroublesIn } from "../could-not-draw"
 import { KIT_DRAWN } from "../drawn"
-import { drawn, DrawnFrom } from "./drawing"
+import { drawn, drawnFrame, DrawnFrom } from "./drawing"
+import { PressesIn } from "../presses"
+import { pressPort, UNSCRIPTED } from "../../../test-support/descriptions/ports"
+import type { Act } from "../acts"
 
 afterEach(cleanup)
 
@@ -127,4 +130,26 @@ test("what a part is given is compared by reference first, and by value only whe
   const unreadable = keyedAfter(again, [{ big: 1n }])
 
   expect([read.times, again.key === first.key, unreadable.key === first.key]).toEqual([1, true, true])
+})
+
+test("when the window's frame cannot draw, its line names the window inside the window's padding, and keeps Try again beside a Home press that opens Home", () => {
+  const Frame = drawnFrame(Badge, () => {
+    throw new Error("the frame broke")
+  })
+  const library = createLibrary({ root: KIT_ROOT, components: [...Object.values(KIT_DRAWN.tend.components).filter((one) => one.name !== Badge.name), Frame], actions: [Do] })
+  const acts: Act[] = []
+  const view = render(
+    <TimersContext.Provider value={manualClock(0)}>
+      <PressesIn presses={pressPort({ sent: (act) => void acts.push(act), answers: UNSCRIPTED })}>
+        <DrawnFrom.Provider value={0}>
+          <Renderer response={ONE} library={library} isStreaming={false} publishObservability={false} initialState={{}} onError={() => {}} />
+        </DrawnFrom.Provider>
+      </PressesIn>
+    </TimersContext.Provider>,
+  )
+  const padded = view.container.querySelector("[data-could-not-draw-window]")
+  const presses = view.getAllByRole("button").map((press) => press.textContent)
+  fireEvent.click(view.getByRole("button", { name: "Home" }))
+
+  expect([alertsIn(view.container), padded?.contains(view.getByRole("alert")) ?? false, presses, acts]).toEqual([["The window could not draw: the frame broke"], true, ["Try again", "Home"], [{ kind: "open", subject: { kind: "home" } }]])
 })
