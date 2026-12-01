@@ -1,6 +1,6 @@
 const READ_AND_POST = "Read it with `review.work`, and post your review with `review.post`."
 
-export const briefOf = (link: string, posted: string | null): string =>
+export const briefOf = (link: string, posted: string | null, _closer: boolean): string =>
   posted === null ? `Review the pull request ${link}. ${READ_AND_POST}` : `Review the pull request ${link} again: the last review of it was posted at \`${posted.slice(0, 7)}\`, so read most closely what changed since then. ${READ_AND_POST}`
 
 export const changedLetter = "The pull request you review has a new head. Read it again with `review.work`, and post your review of it with `review.post`."
@@ -51,3 +51,10 @@ export const NOT_WANTED = "this pull request is not waiting on a review now, so 
 export const NOT_SEEN = "this garden has not seen that pull request open in its repository, so no review was started"
 
 export const STARTS_ON_THE_NEXT_LOOK = "Its review starts at the garden's next look, within five minutes."
+
+export const CLOSER_LOOK = "The author gets the closer look: judge the change against the ticket it links, and read it for security more strictly than usual."
+
+export const notAnAuthor = (login: string, seen: readonly string[]): string =>
+  seen.length === 0 ? `${login} has opened no pull request this garden has seen, and nobody has yet, so nobody can be picked` : `${login} has opened no pull request this garden has seen: pick ${listed(seen)}`
+
+export const ONLY_HERE = "the list of authors is changed by the person, or by the Tendy that heads a garden looking at a repository, for that garden"

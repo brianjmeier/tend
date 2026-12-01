@@ -6,7 +6,7 @@ import { facts, intakeOf, type Facts } from "./intake"
 import { POST_OR_HOLD } from "./judgment"
 import { APPROVAL_KEPT, briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, NOT_SEEN, NOT_WANTED, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
 
-export { briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, NOTHING_HANDED, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK } from "./words"
+export { briefOf, changedLetter, CLOSER_LOOK, notAnAuthor, ONLY_HERE, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, NOTHING_HANDED, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK } from "./words"
 
 export const LOOK_MS = 5 * 60_000
 
@@ -128,7 +128,7 @@ const keeping = async (tend: Tend, key: string, record: Kept, answer: Answer): P
 type Round = { readonly head: string; readonly round: number; readonly asks: readonly string[] }
 
 const started = async (tend: Tend, key: string, was: Kept, at: Round): Promise<Answer> => {
-  const answer = await tend.startHandedOnce(startKey(was, at.head, at.round), "reviewer", briefOf(was.link, was.posted), ["reviewer"])
+  const answer = await tend.startHandedOnce(startKey(was, at.head, at.round), "reviewer", briefOf(was.link, was.posted, false), ["reviewer"])
   const reviewer = valueOf(answer, "started", text)
   if (reviewer.kind !== "value") return answer
   return keeping(tend, key, { ...was, review: { tendy: reviewer.value, head: at.head, round: at.round, shown: null }, asks: [...was.asks, ...at.asks] }, answer)

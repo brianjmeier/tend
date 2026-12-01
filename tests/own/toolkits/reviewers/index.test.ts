@@ -54,7 +54,7 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     await look([opened(7, 1, KIM)])
     await look([opened(7, 1, KIM)])
     const parents = starts().map((one) => g.roster.roster().entries.find((entry) => entry.id === one.tendy)?.parent ?? null)
-    expect([starts().map((one) => one.brief), parents]).toEqual([[briefOf(LINK, null)], [idOf(head)]])
+    expect([starts().map((one) => one.brief), parents]).toEqual([[briefOf(LINK, null, false)], [idOf(head)]])
   })
 
   test("one the signed-in login opened, and one a bot opened, start none", async () => {
@@ -128,7 +128,7 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     await as.call("review.post", { verdict: "ask for changes", words: "src/kettle.ts:1 boils dry." })
     await g.leave(reviewer, { kind: "tendy", tendy: g.home })
     await look([opened(7, 2, KIM)])
-    expect(starts().map((one) => one.brief)).toEqual([briefOf(LINK, null), briefOf(LINK, head(7, 1))])
+    expect(starts().map((one) => one.brief)).toEqual([briefOf(LINK, null, false), briefOf(LINK, head(7, 1), false)])
   })
 
   test("the Reviewer calling pr.review itself to approve is refused, and GitHub is not called", async () => {
