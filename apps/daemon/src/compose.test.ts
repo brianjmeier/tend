@@ -12430,8 +12430,8 @@ describe("a toolkit's own code starts a Tendy through the one start", () => {
     const daemon = await buildersOn(await scratch(), NONE, code)
     const own = tendyToken(daemon, 0)
     const byCode = async (input: Json): Promise<Answer> => await rpcAnswer(daemon, "tools.call", own, { call: "own.start", input: { asked: JSON.stringify(input) } })
-    const byPage = startedBy(await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, NAMED.first, null, "local")))
-    const fromCode = startedBy(await byCode(oneStart(daemon.home, NAMED.second, null, "local")))
+    const pageAnswer = await rpcAnswer(daemon, "tendies.start", daemon.app, oneStart(daemon.home, NAMED.first, null, "local"))
+    const codeAnswer = await byCode(oneStart(daemon.home, NAMED.second, null, "local"))
     const base = oneStart(daemon.home, null, null, "local") as Record<string, Json>
     const rows: readonly (readonly [string, Json])[] = [
       ["a role Tend does not know", { ...base, role: "buildr" }],
@@ -12444,8 +12444,9 @@ describe("a toolkit's own code starts a Tendy through the one start", () => {
     for (const [row, input] of rows) answered.push([row, await rpcAnswer(daemon, "tendies.start", daemon.app, input), await byCode(input)] as const)
     const lines = await linesOf(daemon)
     await daemon.stop()
-    expect([shapeOf(lines, byPage), shapeOf(lines, fromCode)]).toEqual([[NAMED.first, "builder", daemon.home, "local", null], [NAMED.second, "builder", daemon.home, "local", null]])
-    expect(answered.filter(([, byPerson, fromOwn]) => byPerson.kind !== "refused" || JSON.stringify(byPerson) !== JSON.stringify(fromOwn)).map(([row]) => row)).toEqual([])
+    expect([pageAnswer, codeAnswer].map((answer) => (answer.kind === "done" ? "done" : answer))).toEqual(["done", "done"])
+    expect([shapeOf(lines, startedBy(pageAnswer)), shapeOf(lines, startedBy(codeAnswer))]).toEqual([[NAMED.first, "builder", daemon.home, "local", null], [NAMED.second, "builder", daemon.home, "local", null]])
+    expect(answered.filter(([, byPerson, fromOwn]) => byPerson.kind !== "refused" || JSON.stringify(byPerson) !== JSON.stringify(fromOwn))).toEqual([])
   })
 })
 
