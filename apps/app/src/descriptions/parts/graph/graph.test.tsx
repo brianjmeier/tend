@@ -1,16 +1,18 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+
+import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
-import { fixture } from "../../../../../../packages/view/src/fake"
+import { archivedFixture, fixture } from "../../../../../../packages/view/src/fake"
 import { Surface } from "../../description"
 import { windowOf } from "../../window"
 import { windowFactsOn, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
 import { drawnFrom, pressingPorts, problemsOf } from "../../../../test-support/descriptions/seen"
 import { fakeScroll } from "../../../../test-support/scroll"
-import { drawnLive } from "../../../../test-support/descriptions/seen-live"
+import { drawnLive, drawnLiveCalling } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
@@ -117,6 +119,14 @@ test("a Tendy in a Graph that has since ended, or is not here, is drawn as a box
   const { view } = drawnLive(TENDIES, fixture())
   const gone = view.container.querySelector('[data-node="t-gone"]') as HTMLElement
   expect([gone.querySelector("h4")?.textContent, gone.querySelector("[data-state]")?.textContent, gone.querySelectorAll("button").length]).toEqual(["A Tendy no longer here", "ended", 0])
+})
+
+test("a Tendy in a Graph that has since ended gives the name the archive keeps for it, still marked ended and with nothing to press", async () => {
+  const ended = { ...archivedFixture()[0]!, id: TendyId.spelled("t-gone"), name: "Sorrel" }
+  const { view } = drawnLiveCalling(TENDIES, fixture(), fakeClient({ live: [], reachable: true, stream: [], script: { "tendies.archived": () => answered([ended]) } }).call)
+  const gone = view.container.querySelector('[data-node="t-gone"]') as HTMLElement
+  await waitFor(() => expect(gone.querySelector("h4")?.textContent).toBe("Sorrel"))
+  expect([gone.querySelector("[data-state]")?.textContent, gone.querySelectorAll("button").length]).toEqual(["ended", 0])
 })
 
 test("kept data the kit now refuses is never drawn as nothing: the reason is said in words", () => {

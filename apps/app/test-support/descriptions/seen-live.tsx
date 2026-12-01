@@ -44,18 +44,20 @@ export const recordedPresses = (call: Call): { readonly presses: Presses; readon
   return { seen, presses: pressesOf((act) => void seen.push(act), noted(answersOn(call), seen), seqIds()) }
 }
 
-const drawnBy = (writer: Writer, text: string, data: Data, here: TendyId) => {
-  const recorded = recordedPresses(UNSCRIPTED)
+const drawnBy = (writer: Writer, text: string, data: Data, here: TendyId, call: Call) => {
+  const recorded = recordedPresses(call)
   const seen: Seen = { acts: recorded.seen, said: [] }
   const view = render(<Surface text={text} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, ({ what }) => void seen.said.push(what)), writer }} />)
   return { view, seen }
 }
 
-export const drawnLiveAt = (text: string, data: Data, here: TendyId) => drawnBy("garden", text, data, here)
+export const drawnLiveAt = (text: string, data: Data, here: TendyId) => drawnBy("garden", text, data, here, UNSCRIPTED)
+
+export const drawnLiveCalling = (text: string, data: Data, call: Call) => drawnBy("garden", text, data, homeIn(data), call)
 
 export const drawnLive = (text: string, data: Data) => drawnLiveAt(text, data, homeIn(data))
 
-export const drawnShipped = (text: string, data: Data) => drawnBy("tend", text, data, homeIn(data))
+export const drawnShipped = (text: string, data: Data) => drawnBy("tend", text, data, homeIn(data), UNSCRIPTED)
 
 export const WREN = TendyId.spelled("t-tidal-wren")
 
