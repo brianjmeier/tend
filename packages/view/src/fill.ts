@@ -405,6 +405,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
       case "holds":
         return { shape: "holds", view: holds }
       case "list":
+      case "graph":
       case undefined:
         return null
     }

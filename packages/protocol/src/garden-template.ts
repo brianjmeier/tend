@@ -12,7 +12,7 @@ const SOURCE_NAME_LENGTH = 128
 const PARAMS_PER_SOURCE = 8
 const PARAM_LENGTH = 256
 
-export const SHAPES = ["tendy", "asks", "tendies", "list", "running", "drawing", "conversation", "canvas", "holds"] as const
+export const SHAPES = ["tendy", "asks", "tendies", "list", "running", "drawing", "conversation", "canvas", "holds", "graph"] as const
 
 export type Shape = (typeof SHAPES)[number]
 
@@ -32,6 +32,7 @@ export const COMPONENTS = {
   conversation: "conversation",
   canvas: "canvas",
   holds: "holds",
+  "bound-graph": "graph",
 } as const satisfies Record<string, Shape>
 
 export type ComponentName = keyof typeof COMPONENTS

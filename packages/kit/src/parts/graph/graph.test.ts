@@ -4,7 +4,7 @@ import { said } from "../../said"
 import { inStack } from "../../test-support/stack"
 import { NAME_WORDS, STATE_WORDS, WORD_CHARS } from "../../given"
 import { KIT_DESCRIBER } from "../../describer"
-import { EDGE_WORDS, GRAPH_EDGES, GRAPH_NODES, NODE_LINE_WORDS, NODE_TITLE_WORDS } from "./graph"
+import { EDGE_WORDS, GRAPH_EDGES, GRAPH_NODES, graphOf, NODE_LINE_WORDS, NODE_TITLE_WORDS } from "./graph"
 
 const graph = (nodes: string, edges: string) => inStack(`Graph("How the work moves", ${nodes}, ${edges})`)
 
@@ -69,6 +69,12 @@ describe("Graph", () => {
   test("takes a Tendy as a node, written with its id and its lane, which edges name by that id", () => {
     expect(said(graph('[["tendy", "t-moss", "Alder"], ["review", "Review", "", "", "Alder"], ["tendy", "t-fern", "Birch"]]', '[["t-moss", "review", "hands to"], ["review", "t-fern", ""]]'))).toEqual([])
     expect(said(graph('[["tendy", "t-moss", ""], ["ship", "Ship", "", "", ""]]', '[["t-moss", "ship", ""]]'))).toEqual([])
+  })
+
+  test(`takes a Tendy with one short line of where it stands, at most ${NODE_LINE_WORDS} words, drawn under its card`, () => {
+    expect(graphOf([["tendy", "t-moss", "", "in review, round 2 of 3"]], [])).toEqual({ kind: "read", value: { nodes: [{ kind: "tendy", id: "t-moss", lane: null, line: "in review, round 2 of 3" }], edges: [] } })
+    expect(graphOf([["tendy", "t-moss", "Alder"]], [])).toEqual({ kind: "read", value: { nodes: [{ kind: "tendy", id: "t-moss", lane: "Alder", line: "" }], edges: [] } })
+    expect(said(graph(`[["tendy", "t-moss", "", "${words(NODE_LINE_WORDS + 1)}"]]`, "[]"))).toEqual([`${PROBLEM}: a node's line holds at most ${NODE_LINE_WORDS} words, and the line of t-moss holds ${NODE_LINE_WORDS + 1}`])
   })
 
   test("refuses a Tendy with no id, and the same Tendy twice", () => {

@@ -12,6 +12,7 @@ import type {
   Drawing,
   DrawingView,
   FaceState,
+  GraphView,
   HeldView,
   HoldingView,
   HoldsView,
@@ -742,6 +743,10 @@ function BoundList({ title, view }: { readonly title: string | null; readonly vi
   )
 }
 
+function BoundGraph(_: { readonly title: string | null; readonly view: GraphView }) {
+  return null
+}
+
 function AlwaysRunning({ title, view }: { readonly title: string | null; readonly view: RunningView }) {
   return (
     <>
@@ -948,6 +953,7 @@ export const RENDERS: Renders = {
   "tendies-started": TendiesStarted,
   gardens: Gardens,
   "bound-list": BoundList,
+  "bound-graph": BoundGraph,
   "always-running": AlwaysRunning,
   drawn: DrawingCard,
   conversation: Conversation,

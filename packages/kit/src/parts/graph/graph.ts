@@ -16,7 +16,7 @@ export const EDGE_WORDS = 3
 
 export type WorkNode = { readonly kind: "work"; readonly id: string; readonly title: string; readonly line: string; readonly state: State | null; readonly lane: string | null }
 
-export type TendyNode = { readonly kind: "tendy"; readonly id: string; readonly lane: string | null }
+export type TendyNode = { readonly kind: "tendy"; readonly id: string; readonly lane: string | null; readonly line: string }
 
 export type Node = WorkNode | TendyNode
 
@@ -52,7 +52,7 @@ const idWrong = (id: string): readonly string[] => longWordIn(id, "a node's id h
 const tendyOf = (value: readonly unknown[]): Read<Node> => {
   if (value.length !== 3 || !isSaid(value[1]) || !isWords(value[2])) return wrong(`a Tendy is written ${TENDY_WRITTEN}, and this one is ${JSON.stringify(value)}`)
   const reasons = [...idWrong(value[1]), ...laneWrong(value[2], value[1])]
-  return reasons.length > 0 ? wrong(...reasons) : read({ kind: "tendy", id: value[1], lane: laneOf(value[2]) })
+  return reasons.length > 0 ? wrong(...reasons) : read({ kind: "tendy", id: value[1], lane: laneOf(value[2]), line: "" })
 }
 
 const nodeOf = (value: unknown): Read<Node> => {

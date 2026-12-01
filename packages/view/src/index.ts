@@ -1,3 +1,4 @@
+import type { Drawn as GraphDrawn } from "../../kit/src/parts/graph/graph"
 import {
   roleNameOf,
   type ArchivedLine,
@@ -310,7 +311,10 @@ export type ShapeViews = {
   readonly conversation: ConversationView
   readonly canvas: CanvasView
   readonly holds: HoldsView
+  readonly graph: GraphView
 }
+
+export type GraphView = { readonly name: string; readonly none: string; readonly drawn: GraphDrawn | null }
 
 export type ComponentView = { readonly id: ComponentId; readonly regions: readonly BoardRegion[] }
 

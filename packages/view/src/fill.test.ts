@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound, type TendyHolds } from "../../protocol/src/index"
-import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
+import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, FLOW, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
 import { piecesOf, type Piece } from "./press"
 import { fillBoard, gardenFactsOf, holdsWaits, listWaits, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, stateWordsOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { laddersFor } from "./set-up"
@@ -316,6 +316,15 @@ describe("the board filled for a Tendy", () => {
     const troubled = { ...data, tendies: data.tendies.map((each) => (each.id === JUNIPER ? { ...each, troubles: [{ region: "gardens", why }] } : each)) }
     const home = filled(troubled, HOME)
     expect([pairedOf(home, "gardens").trouble, pairedOf(home, "gardens").view, pairedOf(home, "asks").trouble, pairedOf(home, "asks").view?.shape]).toEqual([why, null, null, "asks"])
+  })
+
+  test("a published graph fills a graph region with its name, its nodes and edges as the kit reads them, and the line it says when it holds none", () => {
+    const value = { name: "Who builds what", none: "Nothing is building yet.", nodes: [["tendy", MOSS, "", "building"], ["tendy", FERN, "", ""]], edges: [[MOSS, FERN, "started"]] }
+    const graphed = (read: Json): Data => ({ ...data, tendies: data.tendies.map((each) => (each.id === REED ? { ...each, board: withRegions(boardOf(data, opened(REED))!, [regionAt("flow", 3, "bound-graph", FLOW)]), readings: [{ source: own(FLOW), read: { kind: "read" as const, value: read } }] } : each)) })
+    expect(viewOf(filled(graphed(value), opened(REED)), "flow", "graph")).toEqual({ name: "Who builds what", none: "Nothing is building yet.", drawn: { nodes: [{ kind: "tendy", id: MOSS, lane: null, line: "building" }, { kind: "tendy", id: FERN, lane: null, line: "" }], edges: [{ from: MOSS, to: FERN, words: "started" }] } })
+    expect(viewOf(filled(graphed({ ...value, nodes: [], edges: [] }), opened(REED)), "flow", "graph")).toEqual({ name: "Who builds what", none: "Nothing is building yet.", drawn: null })
+    const wrong = pairedOf(filled(graphed({ ...value, edges: [[MOSS, "t-gone", ""]] }), opened(REED)), "flow")
+    expect([wrong.view, wrong.trouble?.startsWith(`${FLOW} sent a graph this board cannot draw: `)]).toEqual([null, true])
   })
 
   test("a published value that is not a list stays empty in a list region", () => {

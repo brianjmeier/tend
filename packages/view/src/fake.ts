@@ -6,7 +6,9 @@ export const FIXTURE_NOW = Date.parse("2026-11-11T11:30:00.000Z")
 
 export const LEASES = "databases.leases"
 
-export const CATALOGUE: Catalogue = { sources: { ...CORE_SOURCES, [LEASES]: { shape: "list", params: [] } }, components: {} }
+export const FLOW = "loop.flow"
+
+export const CATALOGUE: Catalogue = { sources: { ...CORE_SOURCES, [LEASES]: { shape: "list", params: [] }, [FLOW]: { shape: "graph", params: [] } }, components: {} }
 
 const BUILDER = RoleId.spelled("builder")
 const FIXER = RoleId.spelled("fixer")
