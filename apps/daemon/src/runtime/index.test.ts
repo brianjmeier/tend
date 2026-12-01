@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
-import { BuildId, GARDENER, NOT_DESCRIBED, RoleId, TendyId, ToolkitId, type Answer, type Json, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { BuildId, GARDENER, NOT_DESCRIBED, RoleId, TendyId, ToolkitId, type Answer, type Json, type ReportedGroup, isRecord } from "../../../../packages/protocol/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import { CallName } from "../../../../packages/tend/src/ids"
 import { fakeTurnEvents } from "../../../../packages/programs/src/fake"
@@ -206,6 +206,24 @@ describe("a start under a key", () => {
     stopsAfterKeeping.clear()
     const again = await asBuilder((tend) => tend.startOnce("week", "reviewer", "Look it over.", "inside", null))
     expect([lost, again, starts]).toEqual(["Error: the daemon stopped once the start was kept", done("started", "t-new-1"), ["t-builder started reviewer under t-builder: Look it over."]] as never)
+  })
+
+  test("a key kept before a start took a name, its record holding none, answers the Tendy it started whatever name is asked", async () => {
+    const writers: Writer[] = []
+    const { runner, starts } = await composed("yolo", [], [], (writer) => {
+      writers.push(writer)
+      return writer
+    })
+    const asBuilder = <T>(work: (tend: Tend) => Promise<T>): Promise<T> => withTend(runner.tendyHand(entry(BUILDER, "builder", HOME), { kind: "role", role: RoleId.spelled("builder") }, { kind: "caller" }), work)
+    await asBuilder((tend) => tend.startOnce("week", "reviewer", "Look it over.", "inside", "Week one"))
+    const writer = writers[0]!
+    const key = writer.doc().keys().find((one) => isRecord(writer.doc().part(one)) && (writer.doc().part(one) as { readonly tendy: string }).tendy === "t-new-1")!
+    const { name: _, ...unnamed } = writer.doc().part(key) as { readonly [field: string]: Json }
+    await writer.commit(() => new Map([[key, unnamed]]))
+    const again = await asBuilder((tend) => tend.startOnce("week", "reviewer", "Look it over.", "inside", "Week one"))
+    const renamed = await asBuilder((tend) => tend.startOnce("week", "reviewer", "Look it over.", "inside", "Week two"))
+    const otherBrief = await asBuilder((tend) => tend.startOnce("week", "reviewer", "Look it all over.", "inside", "Week one"))
+    expect([again, renamed, otherBrief.kind, starts.length]).toEqual([done("started", "t-new-1"), done("started", "t-new-1"), "refused", 1] as never)
   })
 
   test("a key too long to keep is refused in words that say the bound, and nothing starts", async () => {
