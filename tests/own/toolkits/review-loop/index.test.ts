@@ -863,4 +863,45 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     expect(read).toEqual(done("flow", flowOf(g, head)) as never)
     expect(flowOf(g, head)).toEqual({ name: FLOW_NAME, none: NOTHING_STARTED, nodes: [["tendy", head, ""], ["tendy", building, "", "building"]], edges: [[head, building, "started"]] })
   })
+  const stepOf = (flow: Json, tendy: TendyId): Json => ((flow as { readonly nodes: readonly (readonly Json[])[] }).nodes.find((node) => node[1] === tendy) ?? [])[3] ?? null
+
+  test("a pull request marked ready reads so, and one the pr toolkit answers as gone, missing or closed, reads gone and never ready", async () => {
+    const stepAfter = async (...shown: readonly Answered[]): Promise<Json> => {
+      const { g, head, built, look } = await readyGarden(APPROVED_WORK, LINK, RESULT)
+      await look(...shown)
+      await g.advance(LOOK_MS)
+      return stepOf(flowOf(g, head), built)
+    }
+    expect([await stepAfter(shownAs(1, DRAFT), shownAs(1, DRAFT), shownAs(1, DRAFT), READIED), await stepAfter(shownAs(1), shownAs(1)), await stepAfter(missingPull, missingPull), await stepAfter(shownAs(1, DRAFT, { state: "CLOSED" }), shownAs(1, DRAFT, { state: "CLOSED" }))]).toEqual(["pull request ready", "pull request ready", "pull request gone", "pull request gone"])
+  })
+
+  test("a record kept before ready and gone were told apart is still read: its pull request reads ready, and it is not read again", async () => {
+    const ageing = (head: TendyId): Toolkit =>
+      ({
+        ...reviewLoop,
+        tools: {
+          ...reviewLoop.tools,
+          age: {
+            says: "Keeps a settled loop in the shape it had before ready and gone were told apart.",
+            input: { builder: "string" },
+            onlyReads: false,
+            call: async (tend: Tend, input: { readonly builder: string }) => {
+              const key = `${head}/${input.builder}`
+              const { pullEnded: _, ...rest } = (await tend.store.get(key)) as { readonly [name: string]: Json }
+              return (await tend.store.put(key, { ...rest, settled: true })).kind === "written" ? done("kept", true) : refused("unreachable", "not kept")
+            },
+          },
+        },
+      }) as Toolkit
+    const { g, head, lead, built, reads, look } = await readyGarden(APPROVED_WORK, LINK, RESULT)
+    await look(shownAs(1), shownAs(1))
+    g.swap({ kind: "toolkit", toolkit: ageing(head) })
+    g.swap({ kind: "role", role: defineRole({ id: "lead", tools: ["pr.startReviewer", "review-loop.age"], listens: [], skills: [], settings: [], secrets: [], board: "review-loop.head", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) })
+    expect((await lead.call("review-loop.age", { builder: built })).kind).toBe("done")
+    const before = reads()
+    await g.advance(READY_LOOK_MS)
+    await g.acted()
+    await g.advance(LOOK_MS)
+    expect([stepOf(flowOf(g, head), built), reads() - before]).toEqual(["pull request ready", 0])
+  })
 })
