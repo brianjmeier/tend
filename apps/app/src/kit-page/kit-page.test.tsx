@@ -177,6 +177,12 @@ describe("the kit page", () => {
     ]).toEqual([1, 2, 2, 2, 2, 4, 1])
   })
 
+  test("the Conversation sample draws the canvas page once in each of its boxes, not twice", async () => {
+    const view = render(<KitPage />)
+    const boxes = [...view.getByRole("region", { name: "Conversation" }).querySelectorAll('[role="group"]')].filter((box) => box.parentElement?.closest('[role="group"]') === null)
+    await waitFor(() => expect(boxes.map((box) => within(box as HTMLElement).queryAllByRole("heading", { name: "Rounding handed to review" }).length)).toEqual([1, 1]))
+  })
+
   test("Decision and Need draw the ask the fixture has, and Need shows one ask that is gone on purpose", () => {
     const view = render(<KitPage />)
     const decision = view.getByRole("region", { name: "Decision" })
