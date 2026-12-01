@@ -91,7 +91,7 @@ import { downloads, localSource, whenEnded, remoteSource, type Asking, type Chan
 import { gives } from "./gives/index"
 import { storedOn } from "./stored/index"
 import { worktreeActs } from "./worktrees/acts"
-import { sweepEvery, worktrees } from "./worktrees/index"
+import { faultWords, sweepEvery, worktrees } from "./worktrees/index"
 import { terminals } from "./terminals/index"
 import { terminalVerbs } from "./terminals/verbs"
 import { loginShell } from "./terminals/login-shell"
@@ -600,7 +600,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     proposeName: async (tendy, name) => roster.proposeName(tendy, name),
     stand: async (tendy, line) => roster.stand(tendy, line),
     rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
-    repositories: async (garden) => doneAll(repositoriesAnswer(await heldRepositories(), worksOf(garden))),
+    repositories: (garden) => withHeld((held) => doneAll(repositoriesAnswer(held, worksOf(garden)))),
     chooseRepository: (garden, repository) => chooseRepositoryFor(garden, repository),
     proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),
     archived: () => roster.archivedEntries(),
@@ -656,25 +656,31 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   loaded.code.watch(() => changes.touch(), loading.signal)
 
   const writeSetting = gardenWrite({ settings, registry, programsIn, shown: (garden) => shownNamesOf(adapters, programsIn(garden)), root: roster.root })
-  const heldRepositories = async (): Promise<readonly string[]> => {
+  const withHeld = async (work: (held: readonly string[]) => Answer | Promise<Answer>): Promise<Answer> => {
     const cloned = await repo.clones()
-    const remotes = cloned.kind === "clones" ? cloned.clones.map((one) => String(one.remote)) : []
+    if (cloned.kind !== "clones") return refused("unreachable", `the repositories this machine holds cannot be listed: ${faultWords(cloned)}`)
     const gardens = [roster.root(), ...roster.roster().entries.filter((entry) => entry.machine === machine).map((entry) => entry.id)].flatMap((one) => (one === null ? [] : [one]))
     const chosen = gardens.map((garden) => repositoryOf(garden, settings.one(garden, REPOSITORY)).repository).filter((one) => one !== "")
-    return [...new Set([...remotes, ...chosen])]
+    return work([...new Set([...cloned.clones.map((one) => String(one.remote)), ...chosen])])
   }
   const worksOf = (garden: TendyId): Works => {
     const seen = repositoryOf(garden, settings.one(garden, REPOSITORY))
     if (seen.repository === "") return { kind: "none" }
     return seen.from.kind === "chosen" && seen.from.at === garden ? { kind: "own", repository: seen.repository } : { kind: "above", repository: seen.repository }
   }
-  const chooseRepositoryFor = async (garden: TendyId, repository: string): Promise<Answer> => {
-    const chosenAlready = choiceRefusal(getTendy(roster.roster(), garden)?.name ?? garden, worksOf(garden), garden === roster.root())
-    if (chosenAlready !== null) return refused("denied", chosenAlready)
-    const unheld = heldRefusal(repository, await heldRepositories())
+  const chooseHeld = async (garden: TendyId, repository: string, held: readonly string[]): Promise<Answer> => {
+    const unheld = heldRefusal(repository, held)
     if (unheld !== null) return refused("invalid", unheld)
     const written = await writeSetting(garden, REPOSITORY, [], repository)
     return written.kind === "done" ? done("chosen", repository) : written
+  }
+  const chooseRepositoryFor = (garden: TendyId, repository: string): Promise<Answer> => {
+    const entry = getTendy(showing.roster(), garden)
+    const name = entry?.name ?? garden
+    if (entry !== null && entry.machine !== machine) return Promise.resolve(refused("unreachable", `${name} stands on ${placeWordsOf(entry.machine)}, not this machine: its repository is chosen there, by its own Tendy or by the person on its board`))
+    const chosenAlready = choiceRefusal(name, worksOf(garden), garden === roster.root())
+    if (chosenAlready !== null) return Promise.resolve(refused("denied", chosenAlready))
+    return withHeld((held) => chooseHeld(garden, repository, held))
   }
   const atHome = (write: (home: TendyId) => Promise<Answer>): Promise<Answer> => {
     const home = roster.root()
