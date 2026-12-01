@@ -964,6 +964,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   }
 
   const alreadyHere = async (id: SayId): Promise<Delivered | null> => {
+    if (unread.some(isSay(id))) return STEERED
     if (queue.some(isSay(id))) return QUEUED
     return saidAlready(await owner.transcript.last(SAYS_KEPT), id) ? STARTED : null
   }
