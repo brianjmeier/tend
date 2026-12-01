@@ -3487,7 +3487,7 @@ const rulesCode = async (): Promise<string> => {
 
 const RULES_CHECK = /The check's id:\n`+\n(\S+)\n/
 
-describe("Always allow on a Safety ask of a Builder on devbox keeps the person's decision at Home", () => {
+describe("Always allow on a Safety ask of a Builder on the far machine keeps the person's decision at Home", () => {
   const refusedOnFar = async () => {
     const pair = await linkedPairOn(await rulesCode(), (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "reviewing", "dialing")
     const { far, token } = await farBuilder(pair, "reviewing")
@@ -3502,7 +3502,7 @@ describe("Always allow on a Safety ask of a Builder on devbox keeps the person's
 
   const decisionsAt = async (daemon: Daemon): Promise<Json> => listedOf((await rpc(daemon, "settings.list", daemon.app, {})).body).find(([id]) => id === "safety-rules.decisions")?.[1] ?? null
 
-  test("pressed at Home, the decision is written in Home's settings, the call runs once now, and devbox's gate then allows the same call without a review", async () => {
+  test("pressed at Home, the decision is written in Home's settings, the call runs once now, and the far machine's gate then allows the same call without a review", async () => {
     const { pair, token, refused, ask } = await refusedOnFar()
     const answered = await rpc(pair.home, "asks.answer", pair.home.app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Always allow"] }] })
     const kept = await decisionsAt(pair.home)
@@ -3519,7 +3519,7 @@ describe("Always allow on a Safety ask of a Builder on devbox keeps the person's
 
   const patternsOf = (decisions: Json): readonly Json[] => (Array.isArray(decisions) ? decisions.map((one) => (one as { readonly grants: { readonly pattern: Json } }).grants.pattern) : [])
 
-  test("with Home's decisions changed at Home after devbox last heard them, Always allow on devbox adds only its decision to the list Home holds then, and a decision removed at Home stays removed", async () => {
+  test("with Home's decisions changed at Home after the far machine last heard them, Always allow on the far machine adds only its decision to the list Home holds then, and a decision removed at Home stays removed", async () => {
     const { pair, ask } = await refusedOnFar()
     const peek = decided("Peek the shelf", "shelf.peek {}")
     const pickles = decided("Pickles on the shelf", 'shelf.put {"item":"pickles"}')
@@ -3537,7 +3537,7 @@ describe("Always allow on a Safety ask of a Builder on devbox keeps the person's
     expect(patternsOf(kept)).toEqual(['shelf.put {"item":"pickles"}', 'shelf.put {"item":"honey"}', 'shelf.put {"item":"jam"}'])
   })
 
-  test("with the link silent between the check and the send, Always allow on devbox is refused saying Home's machine cannot be reached, nothing waits to be sent, and Home never keeps it", async () => {
+  test("with the link silent between the check and the send, Always allow on the far machine is refused saying Home's machine cannot be reached, nothing waits to be sent, and Home never keeps it", async () => {
     const { pair, ask } = await refusedOnFar()
     pair.stall()
     const answering = rpc(pair.far(), "asks.answer", pair.far().app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Always allow"] }] })
@@ -3558,7 +3558,7 @@ describe("Always allow on a Safety ask of a Builder on devbox keeps the person's
     expect([waiting, patternsOf(kept)]).toEqual([[], []])
   })
 
-  test("with Home's machine out of reach, and after devbox's daemon starts again with Home still unheard, devbox's gate still allows without a review a call Home's rules allow and the call Home's kept decision allows", async () => {
+  test("with Home's machine out of reach, and after the far machine's daemon starts again with Home still unheard, the far machine's gate still allows without a review a call Home's rules allow and the call Home's kept decision allows", async () => {
     const { pair, far, token, ask } = await refusedOnFar()
     await rpc(pair.home, "asks.answer", pair.home.app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Always allow"] }] })
     await rpc(pair.home, "settings.write", pair.home.app, { tendy: await homeOf(pair.home), id: "safety-rules.rules", path: [], value: [{ kind: "tool", tier: "allow", pattern: "shelf.peek*" }] })
@@ -3589,7 +3589,7 @@ describe("Always allow on a Safety ask of a Builder on devbox keeps the person's
     expect(checks).toEqual([1, 0, 1])
   })
 
-  test("with Home's machine out of reach, Always allow answered on devbox is refused saying so and that Allow once still works, nothing is kept to write later, and Allow once lets the call run", async () => {
+  test("with Home's machine out of reach, Always allow answered on the far machine is refused saying so and that Allow once still works, nothing is kept to write later, and Allow once lets the call run", async () => {
     const { pair, token, ask } = await refusedOnFar()
     await pair.cut()
     await until(async () => (await rpcAnswer(pair.far(), "machines.links", pair.far().app, {})).every((one) => one.link.kind !== "connected"), (gone) => gone)
