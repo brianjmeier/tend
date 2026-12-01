@@ -12383,6 +12383,12 @@ export default defineToolkit({
       onlyReads: false,
       call: async (tend, input) => tend.draw("canvas", { kind: "press", label: input.label, tool: "garden.start", input: { role: "builder", parent: input.parent, name: input.label, brief: input.brief, machine: null, route: null, once: null }, open: [], glyph: null }),
     },
+    away: {
+      says: "Draws a press that starts a Builder on the machine named.",
+      input: { label: "string", parent: "string", brief: "string", machine: "string" },
+      onlyReads: false,
+      call: async (tend, input) => tend.draw("canvas", { kind: "press", label: input.label, tool: "garden.start", input: { role: "builder", parent: input.parent, name: input.label, brief: input.brief, machine: input.machine, route: null, once: null }, open: [], glyph: null }),
+    },
   },
   listens: [],
   publishes: {},
@@ -12465,6 +12471,28 @@ describe("a board press of garden.start is the person's press of the tool", () =
     const how = first?.kind === "person" ? first.how : null
     expect([started !== null, how?.kind, how?.kind === "pressed" ? how.pressed.label : null]).toEqual([true, "pressed", "Start a shelf check"])
     expect(foreign).toEqual(refused("invalid", "the brief names `review.post`, which builder does not pick"))
+  })
+
+  test("a press runs on the machine its board is on, so one naming another linked machine is refused in words and starts nothing there, and one naming its own machine starts", async () => {
+    const code = await gardenCode()
+    await writeFile(`${code}/toolkits/drawer.ts`, START_DRAWER)
+    const builder = await readFile(`${code}/roles/builder.ts`, "utf8")
+    await writeFile(`${code}/roles/builder.ts`, builder.replace(`"shelf.put",`, `"shelf.put", "drawer.away",`))
+    const pair = await linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
+    const starter = await startOn(pair.home, await homeOf(pair.home), "local", "yolo")
+    const own = pair.home.program.launches()[0]!.mcp.env[TOKEN_VARIABLE]!
+    const pressOf = async (label: string, machine: string): Promise<Answer> => {
+      await rpcAnswer(pair.home, "tools.call", own, { call: "drawer.away", input: { label, parent: starter, brief: SHELF_BRIEF, machine } })
+      const drawn = { role: "builder", parent: starter, name: label, brief: SHELF_BRIEF, machine, route: null, once: null }
+      return await rpcAnswer(pair.home, "boards.press", pair.home.app, { board: { kind: "tendy", tendy: starter }, region: "canvas", at: 0, label, tool: "garden.start", input: drawn })
+    }
+    const away = await pressOf(NAMED.third, "devbox")
+    const here = startedBy(await pressOf(NAMED.fourth, "local"))
+    const lines = await linesOf(pair.home)
+    await pair.stop()
+    expect(away).toEqual(refused("invalid", "a press starts its Tendy on the machine its board is on, local: draw it naming local or no machine, or on the board of a Tendy on devbox to start it there"))
+    expect(lines.filter((one) => one.parent === starter).map((one) => [one.name, one.machine])).toEqual([[NAMED.fourth, "local"]])
+    expect(here !== null).toBe(true)
   })
 })
 
