@@ -778,7 +778,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
                     key={ask.key}
                     type="button"
                     data-ask-link={ask.key}
-                    className={cx("flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-press border-0 bg-waits-wash px-2.5 py-1.5 text-left text-ui font-medium text-waits-text hover:bg-hover", FOCUS_RING)}
+                    className={cx("flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-press border-0 bg-waits-wash px-2.5 py-1.5 text-left touch:min-h-11 touch:items-center text-ui font-medium text-waits-text hover:bg-hover", FOCUS_RING)}
                     onClick={() => goToAsk(ask)}
                   >
                     <span className="mt-[2px] flex-none">
