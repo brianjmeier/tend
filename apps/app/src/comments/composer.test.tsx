@@ -31,3 +31,32 @@ const ringOf = (phone: boolean): readonly string[] => {
 test("the comment field draws the app's one focus ring, on a wide screen and on a phone alike", () => {
   expect([ringOf(false), ringOf(true)]).toEqual([FOCUS_RING.split(" "), FOCUS_RING.split(" ")])
 })
+
+const REED = TendyId.spelled("t-reed")
+
+const ABOUT = { kind: "page" as const, page: PageId.spelled("notes"), on: { kind: "page" as const } }
+
+const composerWith = (editing: { readonly id: string; readonly body: string } | null, number: number | null) =>
+  render(
+    <CommentsGiven call={fakeClient({ live: [], reachable: true, script: {}, stream: [] }).call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
+      <Composer heading="On the page as a whole" spot="page" editing={editing === null ? null : { ...editing, tendy: REED, about: ABOUT, number }} unsent={{ key: "page", tendy: REED, about: ABOUT, number }} onCommit={() => {}} onClose={() => {}} />
+    </CommentsGiven>,
+  )
+
+test("the composer reads as the old one: its number and what it is on at its head with a close press, a field asking for a comment, and Draft · not sent beside Add comment", () => {
+  const view = composerWith(null, 3)
+  const head = view.container.querySelector<HTMLElement>("[data-composer-head]")!
+  const foot = view.container.querySelector<HTMLElement>("[data-composer-foot]")!
+  expect([
+    head.querySelector("[data-number]")?.textContent,
+    head.textContent?.includes("On the page as a whole"),
+    view.getByRole("button", { name: "Close" }).closest("[data-composer-head]") === head,
+    view.getByRole("textbox", { name: "Comment" }).getAttribute("placeholder"),
+    foot.textContent,
+  ]).toEqual(["3", true, true, "Leave a comment…", "Draft · not sentAdd comment"])
+})
+
+test("a draft opened to change its words offers Save and Delete draft, as the old composer did", () => {
+  const view = composerWith({ id: "d-1", body: "Shorter, please." }, 1)
+  expect([view.queryByRole("button", { name: "Save" }) !== null, view.queryByRole("button", { name: "Delete draft" }) !== null]).toEqual([true, true])
+})
