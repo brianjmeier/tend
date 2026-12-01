@@ -1700,6 +1700,7 @@ describe("Home's Safety rules are imported whole from a file the person picks", 
     await press(await waitFor(() => within(row("safety-rules.rules")).getByRole("button", { name: "Replace Home's 1 rule with these 6" })))
     await waitFor(() => expect(within(row("safety-rules.rules")).getByText(/Home is busy writing other rules/)).toBeTruthy())
     expect([writePress()?.textContent, within(row("safety-rules.rules")).queryByText("old-rules.json holds 3 rules that allow, 2 that refuse and 1 that asks the reviewer.") !== null]).toEqual(["Replace Home's 1 rule with these 6", true])
+    expect(home.writes().at(-1)).toEqual({ tendy: HOME, id: SettingId.spelled("safety-rules.rules"), path: [], value: OLD })
   })
 
   test("more than twelve rules that allow every call show twelve and a fold that says only how many more, never repeating the heading", async () => {
