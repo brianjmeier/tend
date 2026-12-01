@@ -6,7 +6,7 @@ import { asksOf, scriptedFraming, sizeOf, windowNonce, wordsFraming, type Asked,
 import { pageLook } from "./page-look"
 import type { Size } from "../../kit/measure"
 import { useScroll, useSizeOf } from "../../transcript/scroll"
-import { Press as PressButton } from "../../kit/primitives"
+import { FOCUS_RING, Press as PressButton } from "../../kit/primitives"
 import { useTimers } from "../../kit/timers"
 import type { TellAnswer } from "../acts"
 import { usePresses } from "../presses"
@@ -82,7 +82,7 @@ const useFrameSize = (html: string, wide: number): Sized => {
   return { box: boxOf(held === null ? UNMEASURED : held.size), read, rest }
 }
 
-const ROOM = "max-w-full flex-none overflow-x-auto overflow-y-hidden [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line-strong"
+const ROOM = "relative max-w-full flex-none overflow-x-auto overflow-y-hidden [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-line-strong"
 
 type Roomed = { readonly holder: (element: HTMLDivElement | null) => void; readonly room: number }
 
@@ -99,6 +99,33 @@ function Room({ holder, children }: { readonly holder: Roomed["holder"]; readonl
       {children}
     </div>
   )
+}
+
+const FOLD_PRESS = `absolute cursor-pointer rounded-row ${FOCUS_RING}`
+
+type FoldShown = { readonly fold: HTMLDetailsElement; readonly words: string; readonly open: boolean; readonly box: CSSProperties }
+
+const foldsIn = (root: HTMLElement): readonly FoldShown[] =>
+  [...root.querySelectorAll("details")].flatMap((fold) => {
+    const summary = fold.querySelector(":scope > summary")
+    if (summary === null || (fold.parentElement?.closest("details:not([open])") ?? null) !== null) return []
+    const box = summary.getBoundingClientRect()
+    return [{ fold, words: (summary.textContent ?? "").trim(), open: fold.open, box: { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` } }]
+  })
+
+function FoldPresses({ root, height }: { readonly root: HTMLElement; readonly height: CSSProperties["height"] }) {
+  const [folds, setFolds] = useState<readonly FoldShown[]>(() => foldsIn(root))
+  useEffect(() => {
+    const seen = (): void => setFolds(foldsIn(root))
+    seen()
+    root.ownerDocument.addEventListener("toggle", seen, true)
+    return () => root.ownerDocument.removeEventListener("toggle", seen, true)
+  }, [root, height])
+  const pressed = (fold: HTMLDetailsElement): void => {
+    fold.open = !fold.open
+    setFolds(foldsIn(root))
+  }
+  return folds.map((one, at) => <button key={at} type="button" aria-expanded={one.open} aria-label={one.words} className={FOLD_PRESS} style={one.box} onClick={() => pressed(one.fold)} />)
 }
 
 const usePageLook = (): string => {
@@ -265,39 +292,29 @@ function ScriptedFrame({ title, name, body, nonce, on, tendyName, start }: Shown
   )
 }
 
-const pressedAt = (frame: HTMLIFrameElement, root: HTMLElement, event: MouseEvent): Element | null => {
+const linkAt = (frame: HTMLIFrameElement, root: HTMLElement, event: MouseEvent): HTMLAnchorElement | null => {
   const box = frame.getBoundingClientRect()
   if (event.clientX < box.left || event.clientX >= box.right || event.clientY < box.top || event.clientY >= box.bottom) return null
   const scale = box.width / frame.offsetWidth
-  return root.ownerDocument.elementFromPoint((event.clientX - box.left) / scale, (event.clientY - box.top) / scale)
+  return root.ownerDocument.elementFromPoint((event.clientX - box.left) / scale, (event.clientY - box.top) / scale)?.closest<HTMLAnchorElement>("a[href]") ?? null
 }
 
-const webLinkAt = (pressed: Element | null): string | null => {
-  const link = pressed?.closest<HTMLAnchorElement>("a[href]") ?? null
+const webLinkAt = (frame: HTMLIFrameElement, root: HTMLElement, event: MouseEvent): string | null => {
+  const link = linkAt(frame, root, event)
   return link !== null && WEB.test(link.href) ? link.href : null
 }
 
-const foldAt = (pressed: Element | null): HTMLDetailsElement | null => {
-  const summary = pressed?.closest("summary") ?? null
-  const fold = summary?.parentElement ?? null
-  return fold !== null && fold.tagName === "DETAILS" ? (fold as HTMLDetailsElement) : null
-}
-
-function FramePresses({ frame, root }: { readonly frame: HTMLIFrameElement; readonly root: HTMLElement }) {
+function FrameLinks({ frame, root }: { readonly frame: HTMLIFrameElement; readonly root: HTMLElement }) {
   const { open } = useWords()
   useEffect(() => {
     const holder = frame.parentElement
     if (holder === null) return
     const pressed = (event: MouseEvent): void => {
-      const at = event.target === holder ? pressedAt(frame, root, event) : null
-      const href = webLinkAt(at)
-      const fold = foldAt(at)
+      const href = event.target === holder ? webLinkAt(frame, root, event) : null
       if (href !== null) open(href)
-      if (fold !== null) fold.open = !fold.open
     }
     const pointed = (event: PointerEvent): void => {
-      const at = event.target === holder ? pressedAt(frame, root, event) : null
-      holder.style.cursor = webLinkAt(at) !== null || foldAt(at) !== null ? "pointer" : ""
+      holder.style.cursor = event.target === holder && webLinkAt(frame, root, event) !== null ? "pointer" : ""
     }
     holder.addEventListener("click", pressed)
     holder.addEventListener("pointermove", pointed)
@@ -349,9 +366,10 @@ function WordsFrame({ title, name, html }: { readonly title: string; readonly na
         <Marked>
           <iframe title={title} sandbox={words.sandbox} srcDoc={words.srcdoc} onLoad={(event) => load(event.currentTarget)} tabIndex={-1} className={WORDS_FRAME} style={box} />
         </Marked>
+        {root === null ? null : <FoldPresses root={root} height={box.height} />}
       </Room>
       <Rest name={name} rest={rest} />
-      {selected && loaded !== null && root !== null ? <FramePresses frame={loaded.frame} root={root} /> : null}
+      {selected && loaded !== null && root !== null ? <FrameLinks frame={loaded.frame} root={root} /> : null}
     </>
   )
 }
