@@ -153,11 +153,12 @@ const respelled = (link: string): boolean => {
   const chars = [...link]
   let quote: string | null = null
   let wordStarts = true
+  let named = false
   for (let at = 0; at < chars.length; at += 1) {
     const char = chars[at]!
     const next = chars[at + 1]
     if (quote !== null && char === quote) {
-      if (next !== undefined && !isSpace(next)) return true
+      if (!named && next !== undefined && !isSpace(next)) return true
       quote = null
     } else if (quote === '"' && char === "$" && next !== undefined && EXPANDS_IN_DOUBLE_QUOTES.test(next)) {
       return true
@@ -166,12 +167,13 @@ const respelled = (link: string): boolean => {
     } else if (quote === '"' && char === "\\") {
       at += 1
     } else if (quote === null && (char === "'" || char === '"')) {
-      if (!wordStarts) return true
+      if (!named && !wordStarts) return true
       quote = char
     } else if (quote === null && !plain(char)) {
       return true
     }
     wordStarts = quote === null && isSpace(char)
+    named = named || wordStarts
   }
   return quote !== null
 }

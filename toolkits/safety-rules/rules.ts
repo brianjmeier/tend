@@ -222,10 +222,7 @@ const guarded = (verdict: Classified, link: string, cwd: string): Classified => 
 
 const linkVerdict = (link: string, on: Link): Classified => {
   const { rules, narrow, granted, cwd, home } = on
-  const judged = (tiers: Tiers): Classified | null => {
-    const bare = matchOf(tiers, unquoted(link), cwd, home)
-    return bare !== null && bare.tier === "deny" ? bare : matchOf(tiers, link, cwd, home)
-  }
+  const judged = (tiers: Tiers): Classified | null => stricter(matchOf(tiers, link, cwd, home), matchOf(tiers, unquoted(link), cwd, home))
   const own = grantOf(granted.refuse, "deny", unquoted(link), cwd, home) ?? granting(stricter(layered(rules, (layer) => judged(layer.commands)), narrow === null ? null : judged(narrow.commands)), granted, link, cwd, home)
   const readOnly = own === null && granted.readOnlyGit !== null && on.alone && isReadOnlyGit(link)
   const ruled = readOnly ? said("allow", `${decided(granted.readOnlyGit)}: read-only git`) : (own ?? unmatched)
