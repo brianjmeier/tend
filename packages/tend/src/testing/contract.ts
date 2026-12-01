@@ -1000,6 +1000,14 @@ export const tendies = (make: MakeBench): void => {
       expect(kindOf(await lead.startOnce("week", "planner", "Plan the month.", "inside", null))).toBe("invalid")
     })
 
+    test("on a machine that holds no repository, a Tendy reads none and choosing one for its own garden is refused naming the person", async () => {
+      const lead = await wearOn(bench(), "planner")
+      expect([await lead.repositories(), await lead.chooseRepository(tendyOf(lead), "/work/orchard")]).toEqual([
+        doneAll({ held: [], works: null, from: "none" }),
+        refused("invalid", 'this machine holds no repository yet, so "/work/orchard" cannot be named: the person chooses one on a garden\'s board'),
+      ])
+    })
+
     test("a start made again under its key with another name is refused like another brief, and starts none", async () => {
       const lead = await wearOn(bench(), "planner")
       const first = await lead.startOnce("week", "planner", "Plan the week.", "inside", "Week plan")

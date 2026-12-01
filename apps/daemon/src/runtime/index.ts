@@ -50,7 +50,7 @@ import type { WorktreeActs } from "../worktrees/acts"
 import { ASK_AGAIN_MS } from "../machines/waiting"
 import { briefRefusal, type ListenerSource } from "../../../../packages/tend/src/work"
 import { belowRefusal, handedBy, handerCaller, handRefusal, givenRoleRefusal, isOpen, notOnRoster, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledWords, type Handed, type Handing, type Holding } from "../../../../packages/tend/src/holding"
-import { repositoryOf } from "../../../../packages/tend/src/repository"
+import { chooserRefusal, REPOSITORY_BY_A_TENDY, repositoryOf } from "../../../../packages/tend/src/repository"
 import type { Describing } from "../../../../packages/tend/src/describe"
 import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../../packages/tend/src/tend"
 import type { Owing } from "../owing/index"
@@ -83,6 +83,8 @@ export type RuntimeOptions = {
   readonly handedTo: (tendy: TendyId) => readonly Handed[]
   readonly end: (by: Hand, tendy: TendyId, why: string) => Promise<Answer>
   readonly rename: (by: Hand, tendy: TendyId, name: string) => Promise<Answer>
+  readonly repositories: (garden: TendyId) => Promise<Answer>
+  readonly chooseRepository: (garden: TendyId, repository: string) => Promise<Answer>
   readonly proposeDeletion: (by: Hand, tendy: TendyId, why: string) => Promise<Answer>
   readonly archived: () => readonly ArchivedEntry[]
   readonly endedBy: (tendy: TendyId) => Hand | null
@@ -516,6 +518,12 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     holds: (_tend, toolkit, tendy) => handedTo(tendy).filter((one) => one.toolkit === toolkit).map((one) => one.part),
     end: (tend, tendy, why) => end(tend.caller.who, tendy, tend.caller.kind === "supervisor" ? `${tend.caller.toolkit} ended it: ${why}` : why),
     rename: (tend, tendy, name) => rename(tend.caller.who, tendy, name),
+    repositories: async (tend) => asTendy(tend.caller, refused("denied", REPOSITORY_BY_A_TENDY), (tendy) => options.repositories(tendy)),
+    chooseRepository: async (tend, garden, repository) =>
+      asTendy(tend.caller, refused("denied", REPOSITORY_BY_A_TENDY), (tendy) => {
+        const why = chooserRefusal(lookup.now(), tendy, garden)
+        return why === null ? options.chooseRepository(garden, repository) : refused("denied", why)
+      }),
     proposeDeletion: (tend, tendy, why) => proposeDeletion(tend.caller.who, tendy, why),
     archived: (tend) => {
       const own = actsFor(tend.caller)

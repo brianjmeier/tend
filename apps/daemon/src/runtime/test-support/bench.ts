@@ -7,7 +7,8 @@ import { NONE, programToolsRefusal } from "../../../../../packages/programs/src/
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
 import { worktreeActs } from "../../worktrees/acts"
 import { admission } from "../../../../../packages/tend/src/admission"
-import { done, refused } from "../../../../../packages/tend/src/answers"
+import { done, doneAll, refused } from "../../../../../packages/tend/src/answers"
+import { heldRefusal } from "../../../../../packages/tend/src/repository"
 import { keptAs, olderOf, type Listener } from "../../../../../packages/tend/src/declare"
 import { defineRole, shownWorksIn, type Role } from "../../../../../packages/tend/src/role"
 import { defineToolkit } from "../../../../../packages/tend/src/toolkit"
@@ -324,6 +325,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     handedTo: (tendy) => roster.handedTo(tendy),
     end: (by, tendy, why) => roster.end(tendy, by, why),
     rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
+    repositories: async () => doneAll({ held: [], works: null, from: "none" }),
+    chooseRepository: async (_garden, repository) => refused("invalid", heldRefusal(repository, [])!),
     proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),
     archived: () => roster.archivedEntries(),
     endedBy: (tendy) => roster.endedBy(tendy),

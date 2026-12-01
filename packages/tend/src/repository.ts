@@ -1,6 +1,7 @@
-import { REPOSITORY, type Json } from "../../protocol/src/index"
+import { REPOSITORY, type Json, type TendyId } from "../../protocol/src/index"
 import { refusesNothing, type SettingDecl } from "./declare"
 import type { SettingValue } from "./tend"
+import { getTendy, type Roster } from "./ports"
 
 export const REPOSITORY_SETTING: SettingDecl = {
   id: REPOSITORY,
@@ -11,3 +12,21 @@ export const REPOSITORY_SETTING: SettingDecl = {
 }
 
 export const repositoryOf = (read: SettingValue | null): Json => read?.chosen ?? read?.default ?? ""
+
+export type Works = { readonly kind: "own"; readonly repository: string } | { readonly kind: "above"; readonly repository: string } | { readonly kind: "none" }
+
+export const repositoriesAnswer = (held: readonly string[], works: Works) => ({ held: [...new Set(held)].sort(), works: works.kind === "none" ? null : works.repository, from: works.kind })
+
+export const heldRefusal = (named: string, held: readonly string[]): string | null => {
+  const sorted = [...new Set(held)].sort()
+  if (sorted.includes(named)) return null
+  if (sorted.length === 0) return `this machine holds no repository yet, so ${JSON.stringify(named)} cannot be named: the person chooses one on a garden's board`
+  return `${JSON.stringify(named)} is not a repository this machine holds: name one of ${sorted.join(", ")}`
+}
+
+export const chooserRefusal = (roster: Roster, chooser: TendyId, garden: TendyId): string | null => {
+  if (garden === chooser || getTendy(roster, garden)?.parent === chooser) return null
+  return `${getTendy(roster, garden)?.name ?? garden} is neither your own garden nor one you started: choose for your own garden or one started inside it`
+}
+
+export const REPOSITORY_BY_A_TENDY = "a garden's repository is read and chosen here by a Tendy; the person chooses it on the garden's board"

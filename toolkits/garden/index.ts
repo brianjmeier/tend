@@ -1,4 +1,4 @@
-import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
+import { actsFor, closest, defineToolkit, done, findTendy, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
 
 import { WORDS } from "./words"
 
@@ -129,6 +129,21 @@ export default defineToolkit({
       input: { of: "string", why: "string" },
       onlyReads: false,
       call: async (tend, input) => onPicked(pick(input.of, ownLive(tend), LIVE), (id) => tend.end(id, input.why)),
+    },
+    repositories: {
+      says: "Answers the repositories this machine already holds, as held, the one your garden works in, as works, or null, and from: own when it was chosen for your garden, above when it comes from a garden above it, none when there is none. With works null, choose one of held with garden.chooseRepository when the work at hand names it plainly; otherwise, if you were started inside another garden, mail that garden's Tendy and not the person. Mailed that way, choose for your own garden, which serves every garden inside it, and ask the person once only when nothing names one.",
+      input: {},
+      onlyReads: true,
+      call: async (tend) => tend.repositories(),
+    },
+    chooseRepository: {
+      says: "Chooses the repository a garden works in, one of those garden.repositories lists as held, never a path of your own or a new clone. garden is your own garden's name or that of a garden you started inside it, as garden.peers lists it. From then on that garden works in it and no longer follows the garden above, and every garden inside it with none of its own follows it.",
+      input: { garden: "string", repository: "string" },
+      onlyReads: false,
+      call: async (tend, input) => {
+        const found = findTendy(tend.roster(), input.garden)
+        return found === null ? refused("invalid", `no garden is called ${JSON.stringify(input.garden)}: name your own garden or one you started, as garden.peers lists it`) : tend.chooseRepository(found.id, input.repository)
+      },
     },
     rename: {
       says: "Renames a Tendy one level down in your garden. of is its id or its name; name is 1 to 64 characters that no other Tendy here goes by.",

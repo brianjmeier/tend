@@ -86,7 +86,7 @@ import { admit } from "../admission"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
-import { REPOSITORY_SETTING, repositoryOf } from "../repository"
+import { chooserRefusal, heldRefusal, repositoriesAnswer, REPOSITORY_BY_A_TENDY, REPOSITORY_SETTING, repositoryOf, type Works } from "../repository"
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
 import { defineToolkit, type Ending, type Toolkit } from "../toolkit"
@@ -766,6 +766,23 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return release({ ...held, allowed: weighed.allowed })
   }
 
+  const ownRepositories = new Map<TendyId, string>()
+  const homeRepository = (): string | null => {
+    const atHome = chosen.get(REPOSITORY)
+    return typeof atHome === "string" && atHome !== "" ? atHome : null
+  }
+  const ownRepository = (garden: TendyId): string | null => (garden === HOME ? homeRepository() : (ownRepositories.get(garden) ?? null))
+  const heldRepositories = (): readonly string[] => [...clones, ...ownRepositories.values(), ...[homeRepository()].flatMap((one) => one ?? [])]
+  const aboveIn = (garden: TendyId): readonly TendyId[] => {
+    const parent = getTendy(roster.roster(), garden)?.parent ?? null
+    return parent === null || parent === garden ? [] : [parent, ...aboveIn(parent)]
+  }
+  const worksIn = (garden: TendyId): Works => {
+    const own = ownRepository(garden)
+    if (own !== null) return { kind: "own", repository: own }
+    const above = [...aboveIn(garden), HOME].map(ownRepository).find((one) => one !== null) ?? null
+    return above === null ? { kind: "none" } : { kind: "above", repository: above }
+  }
   const repositoryChosen = (): boolean => repositoryOf({ chosen: chosen.get(REPOSITORY) ?? null, default: REPOSITORY_SETTING.default }) !== ""
 
   const own = async (tendy: TendyId, gated: Gated): Promise<GateAnswer> => {
@@ -853,6 +870,16 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return done("ended", tendy)
     },
     rename: async (tend, tendy, name) => renameNow(tend, tendy, name),
+    repositories: async (tend) => (tend.caller.kind === "tendy" ? doneAll(repositoriesAnswer(heldRepositories(), worksIn(tend.caller.who.tendy))) : refused("denied", REPOSITORY_BY_A_TENDY)),
+    chooseRepository: async (tend, garden, repository) => {
+      if (tend.caller.kind !== "tendy") return refused("denied", REPOSITORY_BY_A_TENDY)
+      const why = chooserRefusal(roster.roster(), tend.caller.who.tendy, garden)
+      if (why !== null) return refused("denied", why)
+      const unheld = heldRefusal(repository, heldRepositories())
+      if (unheld !== null) return refused("invalid", unheld)
+      ownRepositories.set(garden, repository)
+      return done("chosen", repository)
+    },
     proposeDeletion: async (tend, tendy, why) => proposeDeletionNow(tend, tendy, why),
     archived: (tend) => archivedFor(tend),
     takeRole: async (tend, role) => takeRoleNow(tend, null, role),

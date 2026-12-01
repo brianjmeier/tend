@@ -5,7 +5,8 @@ import { onDaemon } from "../../../packages/programs/src/environment"
 import { programToolsRefusal } from "../../../packages/programs/src/index"
 import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
-import { done, refusal as refusalWith, refused } from "../../../packages/tend/src/answers"
+import { done, doneAll, refusal as refusalWith, refused } from "../../../packages/tend/src/answers"
+import { heldRefusal, repositoriesAnswer, type Works } from "../../../packages/tend/src/repository"
 import { pressElsewhereWords } from "../../../packages/tend/src/press"
 import { cannotTake, refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
 import { getTendy, standsIn, type Gated, type Roster } from "../../../packages/tend/src/ports"
@@ -599,6 +600,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     proposeName: async (tendy, name) => roster.proposeName(tendy, name),
     stand: async (tendy, line) => roster.stand(tendy, line),
     rename: (by, tendy, name) => roster.rename({ tendy, name }, by),
+    repositories: async (garden) => doneAll(repositoriesAnswer(await heldRepositories(), worksOf(garden))),
+    chooseRepository: (garden, repository) => chooseRepositoryFor(garden, repository),
     proposeDeletion: (by, tendy, why) => roster.proposeDeletion(tendy, by, why),
     archived: () => roster.archivedEntries(),
     endedBy: (tendy) => roster.endedBy(tendy),
@@ -653,6 +656,24 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   loaded.code.watch(() => changes.touch(), loading.signal)
 
   const writeSetting = gardenWrite({ settings, registry, programsIn, shown: (garden) => shownNamesOf(adapters, programsIn(garden)), root: roster.root })
+  const heldRepositories = async (): Promise<readonly string[]> => {
+    const cloned = await repo.clones()
+    const remotes = cloned.kind === "clones" ? cloned.clones.map((one) => String(one.remote)) : []
+    const gardens = [roster.root(), ...roster.roster().entries.filter((entry) => entry.machine === machine).map((entry) => entry.id)].flatMap((one) => (one === null ? [] : [one]))
+    const chosen = gardens.map((garden) => repositoryOf(garden, settings.one(garden, REPOSITORY)).repository).filter((one) => one !== "")
+    return [...new Set([...remotes, ...chosen])]
+  }
+  const worksOf = (garden: TendyId): Works => {
+    const seen = repositoryOf(garden, settings.one(garden, REPOSITORY))
+    if (seen.repository === "") return { kind: "none" }
+    return seen.from.kind === "chosen" && seen.from.at === garden ? { kind: "own", repository: seen.repository } : { kind: "above", repository: seen.repository }
+  }
+  const chooseRepositoryFor = async (garden: TendyId, repository: string): Promise<Answer> => {
+    const unheld = heldRefusal(repository, await heldRepositories())
+    if (unheld !== null) return refused("invalid", unheld)
+    const written = await writeSetting(garden, REPOSITORY, [], repository)
+    return written.kind === "done" ? done("chosen", repository) : written
+  }
   const atHome = (write: (home: TendyId) => Promise<Answer>): Promise<Answer> => {
     const home = roster.root()
     return home === null ? Promise.resolve(refused("unreachable", "this daemon holds no Home, where the person's decisions are kept")) : write(home)
