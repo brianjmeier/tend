@@ -217,7 +217,7 @@ export const signIns = (options: SignInsOptions): SignIns => {
     }
     const drained = read().catch((error: unknown) => report(`the ${plan.program} sign-in's output could not be read`, error))
     const deadline = clock.setTimeout(() => {
-      stopped ??= withLines(`The sign-in was not finished within ${SIGN_IN_DEADLINE_MS / 60_000} minutes.`, shown(since))
+      stopped ??= "The sign-in ran out of time. Press Start over for a new page."
       killed("its deadline")
     }, SIGN_IN_DEADLINE_MS)
     work.own(async () => {
@@ -227,9 +227,9 @@ export const signIns = (options: SignInsOptions): SignIns => {
     const verdictOf = (exit: Exit): SignInStatus => {
       flushed()
       if (exit.kind === "code" && exit.code === 0) return { kind: "signedIn" }
-      if (rejected && afterCode !== null) return { kind: "failed", why: withLines(`${plan.shown} did not accept that code.`, shown(afterCode)), said: [] }
+      if (rejected && afterCode !== null) return { kind: "failed", why: "That code was not accepted.", said: shown(afterCode) }
       if (stopped !== null) return { kind: "failed", why: stopped, said: [] }
-      return { kind: "failed", why: withLines(`${plan.shown} stopped before the sign-in finished.`, shown(since)), said: [] }
+      return { kind: "failed", why: "The sign-in stopped before it finished.", said: shown(since) }
     }
     const settled = Promise.all([piped.group.wait(), drained]).then(async ([exit]) => {
       const verdict = verdictOf(exit)
@@ -301,14 +301,14 @@ export const signIns = (options: SignInsOptions): SignIns => {
     const before = runs.get(pending.get(plan.slot) ?? "")
     if (before !== undefined) await before.stop(REPLACED)
     const opened = await processes.pipe({ program: "/bin/sh", args: ["-c", MERGED, plan.executable, ...plan.signIn.login], cwd: "/", env: plan.env, stdin: new Uint8Array() })
-    if (opened.kind !== "started") return refusedWith(`${plan.shown} could not be started on this machine: ${faultWords(opened)}.`)
+    if (opened.kind !== "started") return refusedWith(`The sign-in could not be started on this machine: ${faultWords(opened)}.`)
     const key = options.key()
     const run = started(plan, opened.piped, key)
     runs.set(key, run)
     pending.set(plan.slot, key)
     const offer = await withinTime(run)
     if (offer === "late") {
-      const late = withLines(`${plan.shown} did not offer a sign-in page within ${OFFER_WITHIN_MS / 1000} seconds.`, run.said())
+      const late = withLines(`No sign-in page was offered within ${OFFER_WITHIN_MS / 1000} seconds.`, run.said())
       await run.stop(late)
       runs.delete(key)
       return refusedWith(late)
@@ -316,7 +316,7 @@ export const signIns = (options: SignInsOptions): SignIns => {
     if (offer === null) {
       const status = await run.settled
       runs.delete(key)
-      return refusedWith(status.kind === "failed" ? status.why : `${plan.shown} ended without offering a sign-in page.`)
+      return refusedWith(status.kind === "failed" ? withLines(status.why, status.said) : "The sign-in ended without offering a sign-in page.")
     }
     run.started = { key, page: offer.page, code: offer.code }
     return answered(run.started)

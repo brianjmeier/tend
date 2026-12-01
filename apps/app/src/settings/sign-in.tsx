@@ -131,6 +131,20 @@ function StartOver({ onStartOver }: { readonly onStartOver: () => void }) {
   )
 }
 
+function Printed({ said }: { readonly said: readonly string[] }) {
+  if (said.length === 0) return null
+  return (
+    <div>
+      <p className="m-0 text-meta text-muted">It printed:</p>
+      {said.map((line, at) => (
+        <p key={at} className="m-0 font-mono text-meta text-ink [overflow-wrap:anywhere]">
+          {line}
+        </p>
+      ))}
+    </div>
+  )
+}
+
 function FinishThere({ shown, name, said, onCancel }: { readonly shown: string; readonly name: string; readonly said: readonly string[]; readonly onCancel: () => void }) {
   const where = `${shown} offers its sign-in page only on ${name} itself, so this sign-in must be finished on ${name}.`
   return (
@@ -193,6 +207,7 @@ export function SignInPanel({ shown, signing, where, onFinish, onStartOver, onCa
       {status.kind === "failed" ? (
         <>
           <Note notice={{ words: status.why, tone: "error" }} />
+          <Printed said={status.said} />
           <div className="flex flex-wrap items-center gap-2">
             <StartOver onStartOver={onStartOver} />
             <CancelPress onCancel={onCancel} />
