@@ -1,5 +1,5 @@
 ID: AFTER-152
-Status: in-review
+Status: doing
 Type: bug
 Created: 2026-11-30
 Project: upkeep
@@ -16,3 +16,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 
 - 2026-12-01: Built on brian/safety-ask-words: the ask's question names what the Tendy wanted from its tool's first sentence and the inputs that tell the call apart, the call as it was made is written out plainly at the end of the context, and a Tendy whose refused call raised an ask is told the person did not refuse it, was asked, and to leave the call until told. One ask per call stays; the call details stay in the context, since the ask surface has no press for a longer body.
+- 2026-12-01: A question for the owner. When a Tendy's call is refused five times since you last spoke, Safety stops its turn. Five garden starts refused in a row reach exactly that, and stopping the turn is most likely what made Claude Code tell the Tendy "The user doesn't want to proceed with this tool use … STOP what you are doing and wait", words Tend cannot change (not proved). There are two ways. (1) Every refusal counts, as now: a Tendy that keeps making refused calls is stopped after five, even when each of them is waiting on an ask to you; the risk is that a Tendy which did nothing wrong but make five calls you were asked about is stopped, and on Claude Code it reads that you refused. (2) A refusal does not count while its ask to you is open: the Tendy is not stopped for calls you have not answered yet; the risk is that a Tendy can make many different refused calls, each raising its own ask, without ever being stopped, so you could get a long row of asks from one turn. Which do you want?
