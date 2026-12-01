@@ -30,4 +30,4 @@ export const INK_VARIABLES = listed([...PAGE_INKS.map((ink) => `var(${inkPropert
 
 export const PAGE_COLOURS = `Tend colours the page so it reads in light and dark: write ${TONE_CLASSES} on a box, a chip, a table cell or an svg shape, and ${INK_VARIABLES} (any tone for good) in a style; currentColor, transparent, inherit and none pass, and a colour written out, as #hex, rgb(), hsl() or a named colour, is refused`
 
-export const PAGE_BOUNDS = `a page shows at most ${PAGE_SHOWING_WORDS} words before anything is pressed and holds at most ${PAGE_ALL_WORDS.toLocaleString("en-US")} in all, with no paragraph or list item over ${PAGE_RUN_WORDS}: a board is a picture, a table, or one short line per item, and reference goes behind <details> with a <summary> that says what is inside`
+export const PAGE_BOUNDS = `a page shows at most ${PAGE_SHOWING_WORDS} words before anything is pressed and holds at most ${PAGE_ALL_WORDS.toLocaleString("en-US")} in all, with no paragraph, list item, table cell or code block over ${PAGE_RUN_WORDS}: a board is a picture, a table, or one short line per item, and reference goes behind <details> with a <summary> that says what is inside`
