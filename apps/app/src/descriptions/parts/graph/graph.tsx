@@ -73,6 +73,11 @@ function TendyShown({ node, before, ended }: Shown<TendyNode>) {
     return (
       <div className="w-56">
         <Grows grown={grown} live={live} ties={null} as="card" needs="lines" column={null} />
+        {node.line === "" ? null : (
+          <p data-step="" className="m-0 px-1 pt-1.5 text-meta font-medium text-ink [overflow-wrap:anywhere]">
+            {node.line}
+          </p>
+        )}
         <Before before={before} />
       </div>
     )
@@ -139,7 +144,7 @@ const sameSizes = (one: readonly Size[], other: readonly Size[]): boolean => one
 
 const sameMeasure = (one: Measured, other: Measured): boolean => sameSizes(one.nodes, other.nodes) && sameSizes(one.words, other.words) && sameSizes(one.lanes, other.lanes)
 
-function GraphShown({ name, graph }: { readonly name: string; readonly graph: Drawn }) {
+export function GraphShown({ name, graph }: { readonly name: string; readonly graph: Drawn }) {
   const ended = useEndedNames(useLive(), graph)
   const scroll = useScroll()
   const room = useRef<HTMLDivElement>(null)

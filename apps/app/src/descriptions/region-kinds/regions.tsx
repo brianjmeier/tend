@@ -51,6 +51,7 @@ import { useDrawingNamer } from "../drawing-name"
 import { usePresses } from "../presses"
 import { ListRow } from "../../kit/list-row"
 import { DrawnPieces } from "./press"
+import { GraphShown } from "../parts/graph/graph"
 import { gardenLines, pressingIn, ROW_STATE, shownOf, leafLine, startedLines, stateWordsOf, stepOf, type ListedLine } from "./lines"
 import { useListing } from "../listing"
 
@@ -743,8 +744,14 @@ function BoundList({ title, view }: { readonly title: string | null; readonly vi
   )
 }
 
-function BoundGraph(_: { readonly title: string | null; readonly view: GraphView }) {
-  return null
+function BoundGraph({ view }: { readonly title: string | null; readonly view: GraphView }) {
+  if (view.drawn !== null) return <GraphShown name={view.name} graph={view.drawn} />
+  return (
+    <section data-graph-none="" className="flex min-w-0 flex-col gap-1">
+      <h3 className="m-0 text-pane-title font-semibold text-ink">{view.name}</h3>
+      <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">{view.none}</p>
+    </section>
+  )
 }
 
 function AlwaysRunning({ title, view }: { readonly title: string | null; readonly view: RunningView }) {

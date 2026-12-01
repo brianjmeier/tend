@@ -94,6 +94,7 @@ import { holdsViewOf } from "./holds"
 import { heardWords, machineWords } from "./machines"
 import { isWaiting, tendyOfCall, waitingWords, waitsWords } from "./waiting"
 import { repositoryLineOf } from "./repository"
+import { graphedOf } from "./graphed"
 
 export { heardWords, homeSettingsWords, machineChoices, machineWords, secretWords, type SecretWords } from "./machines"
 export { homeKnownOf, linkedWith, linkedWithout, programEntryOf, programsWith, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./set-up"
@@ -415,7 +416,12 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const publishedIn = (region: BoundRegion, given: Params, place: Place, within: readonly string[]): SourceView | null => {
     const read = readIn(region, given)
-    if (read === null || read.kind === "failed" || shapeOfComponent(region.component) !== "list") return null
+    if (read === null || read.kind === "failed") return null
+    if (shapeOfComponent(region.component) === "graph") {
+      const graphed = graphedOf(read.value)
+      return graphed.kind === "graph" ? { shape: "graph", view: graphed.view } : null
+    }
+    if (shapeOfComponent(region.component) !== "list") return null
     const decoded = decodeWith(listed, read.value)
     if (decoded.kind === "refused") return null
     const rows = rowsOf(decoded.value)
@@ -431,6 +437,10 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     const read = readIn(region, given)
     if (read === null) return null
     if (read.kind === "failed") return read.why
+    if (shapeOfComponent(region.component) === "graph") {
+      const graphed = graphedOf(read.value)
+      return graphed.kind === "wrong" ? `${region.source.name} sent a graph this board cannot draw: ${graphed.why}` : null
+    }
     if (shapeOfComponent(region.component) !== "list") return null
     const rows = decodeWith(listed, read.value)
     return rows.kind === "refused" ? `${region.source.name} sent rows this board cannot read: ${rows.why}` : null
