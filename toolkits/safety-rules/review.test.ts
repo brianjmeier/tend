@@ -337,7 +337,7 @@ describe("the reviewer's verdict", () => {
     expect(await polled(g, answer, 4)).toEqual(done("shelved", "cup"))
   })
 
-  test("a check of a Tendy four levels under Home, each with a 6 KiB brief, is mailed whole: the call's input entire, the briefs sharing the room left before any line, the lines left out counted", async () => {
+  test("a check of a Tendy four levels under Home, each with a 6 KiB brief, is mailed whole: the call's input entire, briefs cut to their half of the room, the person's lines newest first in theirs", async () => {
     const input = "shelve the blue cup ".repeat(100)
     const call = { check: "check-deep", caller: { kind: "tendy", who: { kind: "tendy", tendy: "t-4" }, role: "planner", garden: "t-4" }, gated: { kind: "tool", call: "shelf.put", input: { item: input }, onlyReads: false }, at: AT, madeBy: { kind: "caller" } } as unknown as GatedCall
     const told = (level: number) => ({ kind: "told" as const, told: { brief: `${level}`.repeat(6 * 1024), said: [{ line: `older line ${level}`, answered: null, at: AT, how: { kind: "typed" as const } }, { line: `newer line ${level}`, answered: null, at: AT, how: { kind: "typed" as const } }], pressed: [] } })
@@ -346,7 +346,8 @@ describe("the reviewer's verdict", () => {
     expect(new TextEncoder().encode(words).length).toBeLessThanOrEqual(INLINE_BYTES)
     expect(words).toContain(JSON.stringify({ item: input }, null, 2))
     expect(words.split("Its brief, 6,144 characters, cut to its head and tail:").length).toBe(5)
-    expect(words).toContain("8 parts of what these Tendies were told were left out")
+    expect(words.indexOf("newer line 4")).toBeLessThan(words.indexOf("older line 4"))
+    expect(words.indexOf("newer line 1")).toBeGreaterThan(-1)
   })
 
   test("a check holding a Tendy's 6 KiB brief reaches the reviewer in the mail itself, with the call's whole input", async () => {
@@ -408,6 +409,21 @@ describe("the reviewer's verdict", () => {
     const brief = `${first}${"m".repeat(30_000 - first.length - last.length)}${last}`
     const words = checkWords(checkOf("check-long-brief"), { reason: LEFT_OPEN, helper: "aide", needsWords: false }, [toldOf("t-near", brief, [])] as never)
     expect([words.includes("Its brief, 30,000 characters, cut to its head and tail:"), words.includes(first), words.includes(last), /\n… [\d,]+ characters left out …\n/.test(words), bytesOfWords(words) <= INLINE_BYTES]).toEqual([true, true, true, true, true])
+  })
+
+  test("a 30,000 character brief cannot crowd out the person's line: the line is in the check, and the brief shows its first and last sentences", () => {
+    const first = "The first sentence names the shelf. "
+    const last = " The last sentence says push nothing."
+    const brief = `${first}${"m".repeat(30_000 - first.length - last.length)}${last}`
+    const words = checkWords(checkOf("check-crowded-brief"), { reason: LEFT_OPEN, helper: "aide", needsWords: false }, [toldOf("t-near", brief, [typed("Never push today.")])] as never)
+    expect([words.includes("Never push today."), words.includes(first), words.includes(last), bytesOfWords(words) <= INLINE_BYTES]).toEqual([true, true, true, true])
+  })
+
+  test("many long lines the person typed leave a short brief whole", () => {
+    const brief = `${"s".repeat(480)} Push nothing.`
+    const lines = Array.from({ length: 30 }, (_, n) => typed(`${n} ${"l".repeat(1_000)}`))
+    const words = checkWords(checkOf("check-many-lines"), { reason: LEFT_OPEN, helper: "aide", needsWords: false }, [toldOf("t-near", brief, lines)] as never)
+    expect([words.includes(brief), words.includes(`29 ${"l".repeat(1_000)}`), bytesOfWords(words) <= INLINE_BYTES]).toEqual([true, true, true])
   })
 
   test("a call too long to be shown whole is refused by code with words that say so, and no reviewer is asked", async () => {
