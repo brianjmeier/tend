@@ -6117,13 +6117,13 @@ export default defineToolkit({
     three.holdListingsTo(DEVBOX)
     three.letCallBacksFromGo(DEVBOX)
     three.clock.leap(MOVE_AGAIN_MS)
-    await leapedUntil(three.clock, async () => (await holdsHome(three.far(DEVBOX), root))[0], (still) => still === false).catch(() => null)
+    await leapedUntil(three.clock, async () => (await holdsHome(three.far(DEVBOX), root))[0], (still) => still === false)
     three.letListingsToGo(DEVBOX)
-    const held = [await holdsHome(home, root), await holdsHome(three.far(DEVBOX), root), await holdsHome(three.far(BOX2), root)]
-    const roots = [await rootsOn(home), await rootsOn(three.far(DEVBOX)), await rootsOn(three.far(BOX2))]
+    const onBox2 = [[[false, false], [false, false], [true, false]], [[[root, "box2"]], [[root, "box2"]], [[root, "box2"]]]]
+    const settled = await leapedUntil(three.clock, async () => [[await holdsHome(home, root), await holdsHome(three.far(DEVBOX), root), await holdsHome(three.far(BOX2), root)], [await rootsOn(home), await rootsOn(three.far(DEVBOX)), await rootsOn(three.far(BOX2))]], (seen) => JSON.stringify(seen) === JSON.stringify(onBox2))
     await three.stop()
     expect([unanswered[0], kept, moved, stale]).toEqual(["unreachable", { kind: "done", done: { kept: "devbox" } }, { kind: "done", done: { moved: "box2" } }, [`${root} box2`, `${root} devbox`]])
-    expect([held, roots]).toEqual([[[false, false], [false, false], [true, false]], [[[root, "box2"]], [[root, "box2"]], [[root, "box2"]]]])
+    expect<unknown>(settled).toEqual(onBox2)
   })
 
   const twoHomes = async (): Promise<{ readonly three: Three; readonly root: TendyId; readonly own: TendyId }> => {
