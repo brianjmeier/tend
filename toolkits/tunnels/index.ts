@@ -117,7 +117,7 @@ const refusalWords = (answer: Answer): string => (answer.kind === "refused" ? an
 
 const listedIn = (answer: Answer): readonly Listed[] => (answer.kind === "done" && Array.isArray(answer.done.tunnels) ? (answer.done.tunnels as readonly Listed[]) : [])
 
-const endedName = (tend: Tend, tendy: Ending["tendy"]): string => tend.archived().find((one) => one.id === tendy)?.name ?? "a Tendy that ended"
+const endedName = (tend: Tend, tendy: Ending["tendy"]): string => tend.archived().find((one) => one.id === tendy)?.name ?? "a Tendy"
 
 const closeOpenedBy = async (tend: Tend, { tendy }: Ending): Promise<void> => {
   const machine = rootMachine(tend)

@@ -677,7 +677,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
       await finished(one)
     } catch (error) {
       const why = String(error)
-      if (saidOfEnds.get(key) !== why) report(`What ${toolkit.name} does when ${archived().find((left) => left.id === one.tendy)?.name ?? "a Tendy that ended"} ends did not finish, and Tend runs it again when a link connects`, error)
+      if (saidOfEnds.get(key) !== why) report(`What ${toolkit.name} does when ${archived().find((left) => left.id === one.tendy)?.name ?? "a Tendy"} ends did not finish, and Tend runs it again when a link connects`, error)
       saidOfEnds.set(key, why)
       await unfinishedAgain(one)
     } finally {
