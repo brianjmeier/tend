@@ -131,3 +131,17 @@ test("Working here lays the Tendies of each state side by side in one grid, as H
   const growing = layoutOf(drawnLiveAt('root = Stack("stack", [Plots("Growing here", "cards")])', fixture(), TendyId.spelled("t-juniper")).view)
   expect(working).toEqual(growing)
 })
+
+test("a garden's card says how many questions wait in it, first on its state line, and the Needs you band still counts the gardens", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
+  const lines = view.getAllByRole("article").map((card) => [card.querySelector("h3")!.textContent, [...card.querySelectorAll("p")].map((line) => line.textContent).join(" / ")])
+  expect([lines, view.container.querySelector('[data-column="needs"] h4')!.textContent]).toEqual([
+    [
+      ["Linden", "1 question · 10m · the machine you sit at"],
+      ["Rowan", "Waits for spec · 1 question · 10m · the machine you sit at"],
+      ["Thistle", "Idle · 2 questions · 10m · the machine you sit at"],
+      ["Willow", "10m · the machine you sit at"],
+    ],
+    "Needs you3",
+  ])
+})
