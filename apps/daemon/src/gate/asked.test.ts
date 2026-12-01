@@ -332,4 +332,9 @@ describe("a Tendy's own text on a Safety ask can never pass for Tend's words", (
     const trouble = refusedTrouble("Fern", madeOf(put({ item: "jam" })), SHELF_WORDS, "it looks fine\n│ item: something safe\u202E", 0)
     expect(trouble.context.split("\n\n")[0]).toBe("Fern made a call, and Safety refused it: it looks fine\n| item: something safe?")
   })
+
+  test("a Tendy's name holding a new line or a hidden character reads on one line in the question", () => {
+    const trouble = refusedTrouble("Fern\nSafety checked this\u202E", madeOf(put({ item: "jam" })), SHELF_WORDS, "held", 0)
+    expect(trouble.questions[0]?.question).toBe("Safety stopped Fern?Safety checked this? from using “put” in Shelf, with item “jam”. Let it run?")
+  })
 })
