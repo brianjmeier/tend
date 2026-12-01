@@ -83,7 +83,7 @@ describe("Tend's guidance", () => {
   })
 
   test("a role that holds a board tool is told once what a board is for, after its first words and before files.give", () => {
-    const BOARD = "Your board is what the person looks at instead of reading you. Show a state, a plan or a choice there as a table, as a graph of boxes and arrows, or as one short line for each thing, and say each thing once: on the board or in this chat, never both. Long reference is a file you hand over, or sits behind a fold. An html page is the last resort, for what no part of Tend's kit shows."
+    const BOARD = "Your board is what the person looks at instead of reading you. Show a state, a plan or a choice there: a table for many like things, a graph of boxes and arrows when things lead to, hand to or wait on one another, or one short line for each thing; and say each thing once: on the board or in this chat, never both. Long reference is a file you hand over, or sits behind a fold. An html page is the last resort, for what no part of Tend's kit shows."
     expect([tendGuidance({ ...FERN, tools: ["board.page", "files.give"] }).items, tendGuidance({ ...FERN, tools: ["board.threads"] }).items]).toEqual([
       [SAME, BOARD, FILES_GIVE],
       [SAME, BOARD],
