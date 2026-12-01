@@ -969,7 +969,13 @@ const halfFound = async (holder: HTMLElement, where: string): Promise<readonly F
   const card = drawing?.closest<HTMLElement>("[data-card]") ?? null
   if (drawing === null || card === null) return [{ rule: "halfBox", said: `${where}: no words page with a drawing stood on the canvas` }]
   if (!(await atHalf(holder))) return [{ rule: "halfBox", said: `${where}: the bubble could not be set at half` }]
-  pointerClick(card, boxOf(card).left + 8, boxOf(card).top + 8)
+  const opened = openOn(holder)
+  if (opened === null) return [{ rule: "halfBox", said: `${where}: no open part was left beside the bubble at half` }]
+  await panned(holder, boxOf(card).top - opened.top - NEAR_PX)
+  const tap = { x: boxOf(card).left + 8, y: boxOf(card).top + 8 }
+  const met = document.elementFromPoint(tap.x, tap.y)
+  if (met === null || !card.contains(met)) return [{ rule: "halfBox", said: `${where}: a tap at ${Math.round(tap.x)},${Math.round(tap.y)} on the card at ${said(boxOf(card))} met ${met === null ? "nothing" : met.tagName.toLowerCase()}, the open part lying${openSaid(openOn(holder))}` }]
+  pointerClick(met, tap.x, tap.y)
   await settledOn(holder)
   const press = holder.querySelector<HTMLElement>('[data-card-bar] button[aria-label^="Comment on"]')
   if (press === null) return [{ rule: "halfBox", said: `${where}: selecting the card drew no Comment press` }]
