@@ -9986,7 +9986,7 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     const fault = cut.kind === "refused" && cut.refusal.kind.kind === "machine" ? cut.refusal.kind.fault : null
     expect(near).toEqual({ kind: "done", done: { url: "http://localhost:4000" } })
     expect([fault?.id, fault?.procedure, ran]).toEqual(["local", "tools.run", [["local", "4000"]]])
-    expect(reported).toEqual([`What Tunnels does when ${named} ends did not finish, and Tend runs it again when a link connects: the tunnels ${named} opened stay up on the machine you sit at: the link to the machine you sit at is down, so it got no answer`])
+    expect(reported).toEqual([`What Tunnels does when ${named} ends did not finish, and Tend runs it again when a link connects: its tunnels stay up, because the link to the machine you sit at is down, so it got no answer`])
   })
 
   const leftUpThenClosed = async (between: (pair: Severable) => Promise<void>) => {
@@ -10004,7 +10004,7 @@ describe("a tunnel opens on the machine the root runs on, whichever machine asks
     const listed = (await rpc(pair.home, "tools.call", nearToken, { call: "tunnels.list", input: {} })).body
     await pair.stop()
     expect(opened).toEqual({ kind: "done", done: { url: "http://localhost:3000" } })
-    expect(reported[0]).toBe(`What Tunnels does when ${named} ends did not finish, and Tend runs it again when a link connects: the tunnels ${named} opened stay up on the machine you sit at: the link to the machine you sit at is down, so it got no answer`)
+    expect(reported[0]).toBe(`What Tunnels does when ${named} ends did not finish, and Tend runs it again when a link connects: its tunnels stay up, because the link to the machine you sit at is down, so it got no answer`)
     expect([whileCut, closed, listed]).toEqual([[], [["local", "stop 3000"]], { kind: "done", done: { tunnels: [] } }])
   }
 

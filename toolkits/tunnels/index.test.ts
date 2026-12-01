@@ -232,13 +232,12 @@ describe("when the Tendy that opened a tunnel ends", () => {
     expect(processes.ran().map((one) => one.args)).toEqual([["ls"]])
   })
 
-  test("a list the root's machine cannot give leaves the tunnels up and says why, naming the Tendy and the machine", async () => {
+  test("a list the root's machine cannot give leaves the tunnels up and says why, naming the machine once and not the Tendy, which the line it is told in names", async () => {
     const { g, builder, processes } = withRemote()
     processes.scriptArgs("tunnel", ["ls"], ends(2, "", "ssh: connect to host work.example: Connection refused"))
     const opener = builder.caller.who.kind === "tendy" ? builder.caller.who.tendy : g.home
-    const named = g.roster.roster().entries.find((entry) => entry.id === opener)?.name
     const left = await g.leave(opener, { kind: "person" }).then(() => "left", (error: unknown) => (error instanceof Error ? error.message : String(error)))
-    expect(left).toBe(`the tunnels ${named} opened stay up on mac: tunnel ls failed: ssh: connect to host work.example: Connection refused`)
+    expect(left).toBe(`its tunnels stay up on mac, because tunnel ls failed: ssh: connect to host work.example: Connection refused`)
   })
 })
 
