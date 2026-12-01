@@ -71,7 +71,8 @@ const writeWords = (own: number, rows: number): string => (own === 0 ? `Import t
 function WideAllows({ rows }: { readonly rows: readonly Row[] }) {
   const [open, setOpen] = useState(false)
   if (rows.length === 0) return null
-  const shown = open ? rows : beforeFold(rows)
+  const folded = beforeFold(rows)
+  const shown = open ? rows : folded
   return (
     <div className="flex flex-col gap-1">
       <p className="m-0 text-meta text-muted">These allow every call of what they name:</p>
@@ -93,6 +94,13 @@ function WideAllows({ rows }: { readonly rows: readonly Row[] }) {
         <div>
           <Press kind="ghost" icon="chevron_d" onClick={() => setOpen(true)}>
             {`Show ${rows.length - shown.length} more`}
+          </Press>
+        </div>
+      ) : null}
+      {open && rows.length > folded.length ? (
+        <div>
+          <Press kind="ghost" icon="chevron_u" onClick={() => setOpen(false)}>
+            Show fewer
           </Press>
         </div>
       ) : null}
