@@ -13,7 +13,8 @@ import { done, doneAll, pagedAnswer, refused } from "../../../packages/tend/src/
 import { defineToolkit } from "../../../packages/tend/src/toolkit"
 import * as tendSdk from "../../../packages/tend/src/index"
 import { HOME_STANDS_IN_NO_GARDEN } from "../../../packages/tend/src/tend"
-import type { Told } from "../../../packages/tend/src/ports"
+import type { GatedCall, Told } from "../../../packages/tend/src/ports"
+import { checkWords } from "../../../toolkits/safety-rules/review"
 import { CredentialName, Effort, NONE, WindowName, type Capabilities, type ProgramEvent, type Route } from "../../../packages/programs/src/index"
 import { UNSAID } from "../../../packages/programs/src/models"
 import { fakePipe } from "../../../packages/pipe/src/fake"
@@ -11907,5 +11908,100 @@ export default defineToolkit({
     expect(crashOf(groupsOf(twiceTool) as readonly { readonly subject: string }[])).toEqual(crashOf(twiceHealth.groups))
     expect((crashOf(twiceHealth.groups) as { readonly count: number } | null)?.count).toBe(2)
     expect(onceOnHome.kind === "done" ? crashOf(onceOnHome.done.groups as readonly { readonly subject: string }[]) : "refused").toBeNull()
+  })
+})
+
+const PICKER = ASKER.replace(`"messages.mail"]`, `"messages.mail", "reach.told"]`)
+
+const picking = async (): Promise<Asking> => {
+  const code = await scratch()
+  await cp(ACCEPTANCE, code, { recursive: true })
+  await cp(MESSAGES, `${code}/toolkits/messages.ts`)
+  await writeFile(`${code}/toolkits/reach.ts`, REACH_TOOL)
+  await writeFile(`${code}/roles/asker.ts`, PICKER)
+  return askingOn(code, await scratch())
+}
+
+const FIVE = { question: "Start these five project gardens, with these words?", options: [{ label: "Yes, start all five", consequence: "the five gardens start", lean: true }, { label: "Change first", consequence: "nothing starts yet", lean: false }], words: "none" }
+
+const WHEN = { question: "Start them tonight?", options: [{ label: "Tonight", consequence: "they start at once", lean: true }, { label: "Tomorrow", consequence: "they wait for morning", lean: false }], words: "none" }
+
+const raiseOf = async (daemon: Daemon, token: string, questions: readonly Json[]): Promise<string> => {
+  const body = (await rpc(daemon, "tools.call", token, { call: "messages.ask", input: { ...(shelfAsk() as Record<string, Json>), questions: [...questions] } })).body
+  const answer = decoded(answerCodec, body)
+  return answer.kind === "queued" && answer.condition.on.kind === "asks" ? answer.condition.on.asks[0]! : ""
+}
+
+const toldOn = async (daemon: Daemon, token: string, tendy: TendyId): Promise<Told> => ((await rpc(daemon, "tools.call", token, { call: "reach.told", input: { tendy } })).body as { readonly done: { readonly told: Told } }).done.told
+
+const personRows = async (daemon: Daemon, tendy: TendyId): Promise<readonly Json[]> =>
+  (await rowsOf(daemon, tendy)).flatMap((row) => (row.kind === "person" ? [{ words: row.words, how: row.how as Json }] : []))
+
+const START_FIVE: GatedCall = {
+  check: "check-five" as never,
+  caller: { kind: "tendy", who: { kind: "tendy", tendy: "t-asker" as TendyId }, role: "asker" as never, garden: "t-asker" as TendyId },
+  gated: { kind: "tool", call: "garden.start" as never, input: { name: "five gardens" }, onlyReads: false },
+  at: new Date(FAKE_START).toISOString() as never,
+  madeBy: { kind: "caller" },
+}
+
+describe("an option the person picks on a Tendy's question is a line they said to it, by answering", () => {
+  test("the asker's transcript and what it was told hold the pick beside the question, its program hears only Tend's letter, and the check of garden.start shows the pick as citable", async () => {
+    const daemon = await picking()
+    const asker = await startUnder(daemon, "asker", await homeOf(daemon))
+    const token = tendyToken(daemon, 0)
+    daemon.program.play([{ kind: "say", text: "I will ask first" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy: asker, words: "Start nothing else, no Tendy and no work, until I answer", id: sayOf("start nothing else"), goes: "now", files: [] })
+    await until(() => rowsOf(daemon, asker), (rows) => rows.some((row) => row.kind === "agent"))
+    const ask = await raiseOf(daemon, token, [FIVE])
+    await rpc(daemon, "asks.answer", daemon.app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Yes, start all five"] }] })
+    await until(() => mailRows(daemon, asker), (rows) => rows.length > 0)
+    const told = await toldOn(daemon, token, asker)
+    const rows = await personRows(daemon, asker)
+    const heard = daemon.program.deliveries().map((one) => one.text)
+    await daemon.stop()
+    const picked = { kind: "answered", ask, question: FIVE.question } as Json
+    expect(rows).toEqual([
+      { words: "Start nothing else, no Tendy and no work, until I answer", how: { kind: "typed" } },
+      { words: "Yes, start all five", how: picked },
+    ])
+    expect(told.said.map((line) => [line.line, line.how as Json])).toEqual([
+      ["Start nothing else, no Tendy and no work, until I answer", { kind: "typed" }],
+      ["Yes, start all five", picked],
+    ])
+    expect(heard.filter((text) => text.includes("Yes, start all five")).map((text) => text.startsWith("[tend answer]"))).toEqual([true])
+    const words = checkWords(START_FIVE, { reason: "No rule matched.", helper: "safety-reviewer", needsWords: false }, [{ tendy: asker, telling: { kind: "told", told } }])
+    expect(words).toContain("An option the person picked in answer to a question this Tendy asked them, which an allow may cite as words: [{ tendy, quote }]. The question as they saw it, then the option they picked:")
+    expect(words).toContain(`${FIVE.question}\nYes, start all five`)
+  })
+
+  test("each question picked on is its own line beside its own question", async () => {
+    const daemon = await picking()
+    const asker = await startUnder(daemon, "asker", await homeOf(daemon))
+    const ask = await raiseOf(daemon, tendyToken(daemon, 0), [FIVE, WHEN])
+    await rpc(daemon, "asks.answer", daemon.app, { ask, version: 1, replies: [{ kind: "picked", labels: ["Yes, start all five"] }, { kind: "picked", labels: ["Tomorrow"] }] })
+    await until(() => mailRows(daemon, asker), (rows) => rows.length > 0)
+    const rows = await personRows(daemon, asker)
+    await daemon.stop()
+    expect(rows).toEqual([
+      { words: "Yes, start all five", how: { kind: "answered", ask, question: FIVE.question } },
+      { words: "Tomorrow", how: { kind: "answered", ask, question: WHEN.question } },
+    ])
+  })
+
+  test("an ask withdrawn by its asker, or closed by another Tendy, without an answer leaves no such line", async () => {
+    const daemon = await picking()
+    const home = await homeOf(daemon)
+    const asker = await startUnder(daemon, "asker", home)
+    const other = await startUnder(daemon, "asker", home)
+    const withdrawn = await raiseOf(daemon, tendyToken(daemon, 0), [FIVE])
+    const closed = await raiseOf(daemon, tendyToken(daemon, 0), [WHEN])
+    await rpc(daemon, "tools.call", tendyToken(daemon, 0), { call: "messages.withdraw", input: { ask: withdrawn, why: "the person said it in chat" } })
+    await rpc(daemon, "tools.call", tendyToken(daemon, 1), { call: "messages.withdraw", input: { ask: closed, why: "it went stale" } })
+    await until(() => mailRows(daemon, asker), (rows) => rows.length > 0)
+    const rows = [await personRows(daemon, asker), await personRows(daemon, other)]
+    const open = await listedAsks(daemon)
+    await daemon.stop()
+    expect([rows, open]).toEqual([[[], []], []])
   })
 })
