@@ -362,3 +362,9 @@ test("with nothing answered in reach More still holds Answered, and its sheet sa
   const sheet = await answeredSheet(view.container)
   expect([titlesIn(sheet), within(sheet).getByText("You have not answered any question here yet.") !== null]).toEqual([[], true])
 })
+
+test("a Safety reviewer's Head is named for the Tendy it reviews and says its role only there, and its path leads back through that Tendy", () => {
+  const { view } = drawnLiveAt('root = Stack("stack", [Head([])])', fixture(), at("t-still-sedge"))
+  const strip = stripIn(view.container)
+  expect([view.getByRole("heading", { level: 1 }).textContent, strip.querySelector("[data-role-chip]") !== null, within(view.getByRole("navigation", { name: "Where you are" })).getAllByRole("button").map((one) => one.textContent)]).toEqual(["Safety reviewer for Fern", false, ["Home", "Fern"]])
+})
