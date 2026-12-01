@@ -78,7 +78,7 @@ describe("an Explain", () => {
 
   test(`refuses a word past ${WORD_CHARS} characters, since a phone cannot break it`, () => {
     const long = "w".repeat(WORD_CHARS + 1)
-    expect(said(explain({ ...NONE, decisions: JSON.stringify([["Ship it?", `Ship ${long}.`, "It is ready."]]) }))).toEqual([`In root, Explain "decisions": a word is at most ${WORD_CHARS} characters, and the recommendation of decision 1 has one of ${WORD_CHARS + 1}: say it in shorter words`])
+    expect(said(explain({ ...NONE, decisions: JSON.stringify([["Ship it?", `Ship ${long} now.`, "It is ready."]]) }))).toEqual([`In root, Explain "decisions": a word is at most ${WORD_CHARS} characters, and the recommendation of decision 1 has one of ${WORD_CHARS + 1}: say it in shorter words`])
   })
 
   test("names every fault at once, field by field, so one try mends them all", () => {
