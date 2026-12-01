@@ -93,8 +93,10 @@ function RiskRow({ risk, at }: { readonly risk: Risk; readonly at: number }) {
       <p className={STRONG}>{risk.who}</p>
       <div className={ROW}>
         <p className={cx(LINE, "flex-1 basis-48")}>{risk.happens}</p>
-        <Chip words={seen.words} tone={seen.tone} marks={{ "data-seen": risk.seen }} />
-        <Marked mark={risk.mark} />
+        <span data-marks="" className="inline-flex shrink-0 flex-nowrap items-baseline gap-2">
+          <Chip words={seen.words} tone={seen.tone} marks={{ "data-seen": risk.seen }} />
+          <Marked mark={risk.mark} />
+        </span>
       </div>
     </li>
   )
