@@ -131,7 +131,7 @@ describe("board.scripted", () => {
       [true, true],
       [true, true],
     ])
-    expect([PAGE_COLOURS.includes('class="tone-good"'), PAGE_COLOURS.includes("var(--ink)"), PAGE_COLOURS.includes("is refused"), PAGE_BOUNDS.includes("200 words"), PAGE_BOUNDS.includes("1,200"), PAGE_BOUNDS.includes("<details>")]).toEqual([true, true, true, true, true, true])
+    expect([PAGE_COLOURS.includes('class="tone-good"'), PAGE_COLOURS.includes("var(--ink)"), PAGE_COLOURS.includes("is refused"), PAGE_BOUNDS.includes("200 words"), PAGE_BOUNDS.includes("1,200"), PAGE_BOUNDS.includes("<details>"), PAGE_COLOURS.includes("a tone stands on an element that says its state in words, so a page has no legend")]).toEqual([true, true, true, true, true, true, true])
   })
 
   test("tells the agent that a page is drawn as wide as itself up to 720 pixels and shown to its end up to a ceiling with no number the code does not hold, that a page past it or growing with its frame stops until the person presses for the rest, and says draw once", () => {
