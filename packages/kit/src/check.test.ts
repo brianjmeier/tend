@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { z } from "zod/v4"
 
-import { DEEPEST, DEEPEST_PARTS, drawable, MOST_PARTS, MOST_STATEMENTS, problemsIn, readDescription, toldIn } from "./check"
+import { DEEPEST, DEEPEST_PARTS, drawable, MOST_PARTS, MOST_STATEMENTS, problemsIn, readDescription, toldIn, wordsWrong } from "./check"
 import { Do } from "./language"
 import { lines, namedBy, part } from "./part"
 import { said } from "./said"
@@ -194,4 +194,16 @@ describe("checking a part's props once", () => {
     expect(toldIn(Lamp, { ...props })).not.toBe(first)
     expect(toldIn(Lamp, { ...props })).toEqual(first)
   })
+})
+
+test("props that must agree with each other are refined as a whole, and a part whose props do not agree is told in the refinement's words and not drawn", () => {
+  const Span = part({
+    name: "Span",
+    description: "Two ends.",
+    props: z.object({ from: z.number(), to: z.number() }).refine((props) => props.from <= props.to, { message: "a span ends where it starts or after" }),
+    controls: {},
+    sample: { text: "", narrow: false },
+    signed: [["from", 1], ["to", 1]],
+  })
+  expect([wordsWrong(Span, { from: 1, to: 2 }), wordsWrong(Span, { from: 3, to: 2 }), drawable(Span, { from: 3, to: 2 })]).toEqual([[], ["a span ends where it starts or after"], false])
 })
