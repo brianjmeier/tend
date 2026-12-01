@@ -46,8 +46,13 @@ export const machineSignIns = (options: MachineSignInsOptions): MachineSignIns =
     if (state === null) return { kind: "refused", why: `This machine has no link to ${machine}.` }
     if (state.kind !== "signed-out") return { kind: "refused", why: `${machine} is not signed out, so there is nothing to sign in to.` }
     const { cure } = state
+    const joined = open(cure)
+    if (joined !== null) return { kind: "answered", value: joined.started }
     return options.signing.begin({ program: cure.executable, shown: cure.shown, account: { kind: "own" }, executable: cure.executable, signIn: cure.signIn, env: options.env(), slot: cure.executable, signedIn: () => redialSignedOut(cure.executable) })
   }
 
-  return { begin, complete: options.signing.complete, status: options.signing.status, cancel: options.signing.cancel, underWay: () => null }
+  return { begin, complete: options.signing.complete, status: options.signing.status, cancel: options.signing.cancel, underWay: (machine) => {
+    const cure = cureOf(machine)
+    return cure === null ? null : open(cure)
+  } }
 }
