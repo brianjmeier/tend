@@ -3558,7 +3558,7 @@ describe("each pane says where it is, under its tabs", () => {
 
   test("Out in a pane steps that pane out, and Esc steps out the pane that has the focus", async () => {
     mountedOn(described, splitOpening(TANSY_TAB, FERN_TAB), { runs: [] })
-    await waitFor(() => expect(shownIn()).toEqual(["Tansy", "Fern"]))
+    await waitFor(() => expect(shownIn()).toEqual(["Safety reviewer for Thistle", "Fern"]))
     await act(async () => {})
     const out = within(panes()[0]!).queryByRole("button", { name: "Out" })
     expect(out === null ? "no Out in the pane" : "Out in the pane").toBe("Out in the pane")
