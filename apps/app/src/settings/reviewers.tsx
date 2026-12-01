@@ -3,7 +3,7 @@ import { Fragment, useEffect, useState } from "react"
 import type { Call } from "../../../../packages/client/src/index"
 import type { TendyHosting, TendyId } from "../../../../packages/protocol/src/index"
 import { whenWords } from "../../../../packages/view/src/age"
-import { HOME_NAME, isListed, type Data, type Tendy } from "../../../../packages/view/src/index"
+import { faceOf, HOME_NAME, isListed, type Data, type Tendy } from "../../../../packages/view/src/index"
 import { machineWords } from "../../../../packages/view/src/machines"
 import { cx } from "../kit/icons"
 import { Press } from "../kit/primitives"
@@ -23,7 +23,7 @@ const programWords = (hosting: TendyHosting): readonly string[] => {
   return on.model === null ? [shown] : [shown, on.model]
 }
 
-const useProgram = (call: Call, tendy: TendyId): Program => {
+const useProgram = (call: Call, tendy: TendyId, moved: string): Program => {
   const [program, setProgram] = useState<Program>(READING)
   useEffect(() => {
     let live = true
@@ -34,7 +34,7 @@ const useProgram = (call: Call, tendy: TendyId): Program => {
     return () => {
       live = false
     }
-  }, [call, tendy])
+  }, [call, tendy, moved])
   return program
 }
 
@@ -44,16 +44,24 @@ const reviewedName = (data: Data, reviewer: Tendy): string => {
   return reviewed.parent === null ? HOME_NAME : reviewed.name
 }
 
+const stateFacts = (reviewer: Tendy): readonly string[] => {
+  if (reviewer.state.kind === "idle" || reviewer.state.kind === "working") return []
+  const word = faceOf(reviewer.state).word
+  return [`${word.slice(0, 1).toUpperCase()}${word.slice(1)}`]
+}
+
+const judgedWords = (reviewer: Tendy, now: number): string => (reviewer.activeAt === reviewer.startedAt ? "Has not judged yet" : `Last judged ${whenWords(reviewer.activeAt, now)}`)
+
 function Reviewer({ data, now, call, reviewer, onOpen }: { readonly data: Data; readonly now: number; readonly call: Call; readonly reviewer: Tendy; readonly onOpen: (tendy: TendyId) => void }) {
-  const program = useProgram(call, reviewer.id)
-  const facts = [`On ${machineWords(reviewer.machine)}`, ...(program.kind === "read" ? program.words : []), `Last judged ${whenWords(reviewer.activeAt, now)}`]
+  const program = useProgram(call, reviewer.id, `${reviewer.state.kind} ${reviewer.activeAt}`)
+  const facts = [...stateFacts(reviewer), `On ${machineWords(reviewer.machine)}`, ...(program.kind === "read" ? program.words : []), judgedWords(reviewer, now)]
   return (
     <li data-reviewer={reviewer.id} className={cx(ROW, "flex-wrap")}>
       <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">
         <span className={LABEL}>{reviewedName(data, reviewer)}</span>
         <span className={MARK}>
           {facts.map((fact, at) => (
-            <Fragment key={fact}>
+            <Fragment key={`${at} ${fact}`}>
               {at === 0 ? null : "\u00a0· "}
               <span data-fact="" className="whitespace-nowrap">
                 {fact}

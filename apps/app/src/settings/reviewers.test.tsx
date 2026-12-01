@@ -76,7 +76,7 @@ test("a reviewer that is neither idle nor working says its state in its row, so 
     const { view } = drawn(withSedge(oneReviewer(fixture()), (sedge) => ({ ...sedge, state: state as never })))
     const facts = factsIn(view)
     cleanup()
-    return [facts.includes("Waiting for an agent"), facts.includes("Silent 20m"), facts.includes("orking"), facts.includes("dle")]
+    return [facts.includes("Waiting for an agent"), facts.includes("Silent 20 min"), facts.includes("orking"), facts.includes("dle")]
   })
   expect(seen).toEqual([
     [true, false, false, false],
