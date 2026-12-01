@@ -133,6 +133,12 @@ test("a Tendy that said where it stands shows that line with its age on its card
   ]).toEqual(["P", "P", "P"])
 })
 
+test("a Tendy that said where it stands is given its time once on its card, by that line, and the state line under it names no time", () => {
+  const data = standingOn(fixture(), ["t-moss"], "Walking the beds before the frost")
+  const card = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', data).view.getByRole("article")
+  expect([...card.querySelectorAll("p")].map((line) => line.textContent)).toEqual(["Walking the beds before the frost · 3m ago", "Working · the machine you sit at"])
+})
+
 test("a Tendy with no standing shows its state words on its card and none of its last message, however long", () => {
   const data: Data = { ...fixture(), tendies: fixture().tendies.map((tendy) => (tendy.id === "t-moss" ? { ...tendy, line: LONG_LAST_MESSAGE } : tendy)) }
   const card = drawnLive('root = Stack("stack", [Plot("t-moss", [])])', data).view.getByRole("article")

@@ -32,6 +32,13 @@ test("a lead's template draws no state region under the head, its Tendies' work 
   expect([regions.includes("State"), regions.includes("Working here"), regions.includes("Always running"), regions.includes("Held here")]).toEqual([false, true, false, false])
 })
 
+test("a lead's template draws the pages its Tendy wrote before the Tendies working in its garden", () => {
+  const { view } = drawnLiveAt(LEAD_TEMPLATE, fixture(), TendyId.spelled("t-moss"))
+  const page = view.container.querySelector('[data-region-part="plan"]')!
+  const working = view.container.querySelector('section[aria-label="Working here"]')!
+  expect(page.compareDocumentPosition(working) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+})
+
 test("a worker's template draws no state region under the head and keeps what it holds behind Details", () => {
   const { view } = drawnLiveAt(GARDEN_TEMPLATE, wrenHolding(fixture()), WREN)
   const regions = regionsIn(view.container)

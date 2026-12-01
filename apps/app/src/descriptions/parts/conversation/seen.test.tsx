@@ -473,6 +473,20 @@ test("a fling keeps 48 px of a card in the open part, so a card always shows, no
   expect(cameraOf(view)).toEqual({ x: 48 - 300, y: 600 - 48, scale: 1 })
 })
 
+test("a sideways wheel over a box in a card that scrolls sideways, as a wide table does, scrolls that box and leaves the board where it is; an upright wheel there still moves the board", async () => {
+  const stored = await seeded({ plan: PLAN_AT, canvas: NOTES_MARK })
+  const { view } = drawnOn(stored, withNotes(1), { plan: { x: 0, y: 0, width: 600, height: 200 }, canvas: { x: 0, y: 700, width: 600, height: 200 }, bubble: NOTHING })
+  const wide = view.container.querySelector('[data-card="plan"]')!.firstElementChild as HTMLElement
+  wide.style.overflowX = "auto"
+  Object.defineProperty(wide, "scrollWidth", { value: 900 })
+  Object.defineProperty(wide, "clientWidth", { value: 300 })
+  const before = cameraOf(view)
+  const left = fireEvent.wheel(wide, { deltaX: 120, deltaY: 0, deltaMode: 0 })
+  const kept = cameraOf(view)
+  fireEvent.wheel(wide, { deltaX: 0, deltaY: 120, deltaMode: 0 })
+  expect([left, kept, cameraOf(view).y === before.y]).toEqual([true, before, false])
+})
+
 test("an arrow press lands the card inside the open part with 44 px to spare on each side it can, clear of the arrows' strip and never flush against the head strip", async () => {
   const stored = await seeded({ plan: STALE, canvas: STALE })
   const { view } = drawnOn(stored, withNotes(1), { plan: { x: 0, y: -900, width: 600, height: 200 }, canvas: { x: 0, y: 900, width: 600, height: 200 }, bubble: NOTHING })

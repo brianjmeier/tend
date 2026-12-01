@@ -10,7 +10,7 @@ import type { Data } from "../../../../../../packages/view/src/index"
 import { GARDEN_IN_VIEW } from "../../live"
 import { drawnLiveAt, recordedPresses } from "../../../../test-support/descriptions/seen-live"
 import { drawnWith, portsFor } from "../../../../test-support/descriptions/ports"
-import { boxHeightPx, PHONE_LIGHT } from "../../../../test-support/drawn-style"
+import { boxHeightPx, computedStyleOf, DESKTOP_LIGHT, PHONE_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -117,4 +117,17 @@ test("on a touch screen a card's line saying how many more wait inside is at lea
   const { view } = drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS)
   const more = view.getByRole("button", { name: "and 1 more inside" })
   expect(boxHeightPx(more, PHONE_LIGHT) >= 40).toBe(true)
+})
+
+test("Working here lays the Tendies of each state side by side in one grid, as Home lays the gardens growing in it", () => {
+  const laidIn = (element: Element): Element => (["grid", "flex"].includes(computedStyleOf(element.parentElement!, DESKTOP_LIGHT).get("display") ?? "") ? element.parentElement! : laidIn(element.parentElement!))
+  const layoutOf = (view: ReturnType<typeof drawnLiveAt>["view"]) => {
+    const cards = view.getAllByRole("article")
+    const holder = laidIn(cards[0]!)
+    return [computedStyleOf(holder, DESKTOP_LIGHT).get("display"), holder.className === laidIn(cards[1]!).className && holder === laidIn(cards[1]!), holder.className]
+  }
+  const working = layoutOf(drawnLiveAt('root = Stack("stack", [Tendies("Working here")])', fixture(), MOSS).view)
+  cleanup()
+  const growing = layoutOf(drawnLiveAt('root = Stack("stack", [Plots("Growing here", "cards")])', fixture(), TendyId.spelled("t-juniper")).view)
+  expect(working).toEqual(growing)
 })
