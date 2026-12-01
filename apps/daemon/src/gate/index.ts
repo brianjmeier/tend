@@ -15,6 +15,7 @@ export const JOURNAL_SIZE = 500
 export const REFUSALS_KEPT = 300
 
 const REPEATED = "This exact call was already refused since the person last spoke."
+const ASKED = "The person did not refuse this call: they have been asked whether to let it run. Do not make it again, or a variant of it, until you are told their answer; go on with your other work meanwhile."
 const EARLIER = "The call was made before the person last spoke, so it does not count toward the refusals since."
 const TEND: Hand = { kind: "tend" }
 
@@ -64,6 +65,8 @@ export const refusedSeen = (refusals: readonly KeptRefusal[], seen: Roster): rea
 }
 
 export type Refusing = { readonly check: CheckId; readonly tendy: TendyId; readonly call: GatedCall; readonly key: string; readonly reason: string }
+
+export type Asking = "asked" | "unasked"
 
 export type Gate = {
   judge(call: GatedCall, signal: AbortSignal | null): Promise<Judgment>
@@ -174,7 +177,7 @@ const judgmentOf = (check: CheckId, decided: Decided): Judgment => {
   return { kind: "allowed", allowed: [] }
 }
 
-export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tendies: TendyLookup, turns: GateTurns, world: Pick<World, "clock">, life: AbortSignal, refusing: (refused: Refusing) => void, kept: KeptBefore): Gate => {
+export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tendies: TendyLookup, turns: GateTurns, world: Pick<World, "clock">, life: AbortSignal, refusing: (refused: Refusing) => Asking, kept: KeptBefore): Gate => {
   const { clock } = world
   const held = new Map<TendyId, Held>()
   const journal = keeping(memJournal(), kept)
@@ -248,16 +251,18 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
       .then(() => checker.check(call))
       .catch((error: unknown): Outcome => ({ kind: "failed", reason: `Nobody could judge this call, so it did not run: ${wordsOf(error)}` }))
 
-  const counted = async (tendy: TendyId, gated: Gated, stretch: number, reason: string, stands: Stands): Promise<string> => {
+  const counted = async (tendy: TendyId, gated: Gated, stretch: number, said: string, stands: Stands, asking: Asking): Promise<string> => {
+    const reason = asking === "asked" ? `${said}\n\n${ASKED}` : said
     const h = held.get(tendy)
     if (h === undefined || h.stretch !== stretch) return `${reason}\n\n${EARLIER}`
     h.refused.push({ key: keyOf(gated), label: gatedWords(gated), stands })
     const count = h.refused.length
     const deaf = heardFailure === null ? "" : `\n\nTend stopped hearing the person's messages (${heardFailure}), so these refusals are not reset when the person speaks.`
-    return `${(await footed(tendy, h, count, reason))}${deaf}`
+    return `${(await footed(tendy, h, count, reason, asking))}${deaf}`
   }
 
-  const footed = async (tendy: TendyId, h: Held, count: number, reason: string): Promise<string> => {
+  const footed = async (tendy: TendyId, h: Held, count: number, reason: string, asking: Asking): Promise<string> => {
+    if (count < WARN_AFTER && asking === "asked") return `${reason}\n\nNote: refusal ${count} since the person last spoke.`
     if (count < WARN_AFTER) return `${reason}\n\nNote: refusal ${count} since the person last spoke. Do not retry this call or variants to route around the decision; other unrelated calls are still fine.`
     if (count < STOP_AFTER) return `${reason}\n\nWARNING: ${count} refusals since the person last spoke. Stop attempting refused calls, and ${SAY_WHY}; ${STOP_AFTER - count} more will stop this turn.`
     const first = !h.stopped
@@ -269,18 +274,16 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     return `${reason}\n\n${count} refusals since the person last spoke (limit ${STOP_AFTER}). Refused calls:\n${calls}\n\n${after}`
   }
 
-  const told = (call: GatedCall, tendy: TendyId, decided: Decided): void => {
-    if (decided.kind === "refused") refusing({ check: call.check, tendy, call, key: keyOf(call.gated), reason: decided.reason })
-  }
+  const told = (call: GatedCall, tendy: TendyId, decided: Decided): Asking => (decided.kind === "refused" ? refusing({ check: call.check, tendy, call, key: keyOf(call.gated), reason: decided.reason }) : "unasked")
 
   const settle = async (call: GatedCall, tendy: TendyId, stretch: number, outcome: Outcome): Promise<Judgment> => {
     const decided = decidedOf(outcome)
     put(call, decided)
-    told(call, tendy, decided)
+    const asking = told(call, tendy, decided)
     const h = held.get(tendy)
     if (decided.kind === "allowed" && onlyReads(call.gated) && h !== undefined && h.stretch === stretch) h.standing.set(keyOf(call.gated), decided.allowed)
     if (outcome.kind !== "refused") return judgmentOf(call.check, decided)
-    return { kind: "refused", reason: await counted(tendy, call.gated, stretch, outcome.reason, outcome.stands), by: outcome.by }
+    return { kind: "refused", reason: await counted(tendy, call.gated, stretch, outcome.reason, outcome.stands, asking), by: outcome.by }
   }
 
   const settleLate = async (d: Deciding, outcome: Outcome): Promise<void> => {
@@ -297,14 +300,14 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     }
     const h = held.get(d.tendy)
     const current = h !== undefined && h.stretch === d.stretch
-    told(d.call, d.tendy, decided)
+    const asking = told(d.call, d.tendy, decided)
     if (outcome.kind === "allowed") {
       if (waiter === null && h !== undefined && current) h.passes.push({ key: d.key, decided, allowed: outcome.allowed, until: clock.now() + LATE_PASS_MS, from: [d.check, ...d.entries] })
       answer(current ? { kind: "allowed", allowed: outcome.allowed } : null)
       return
     }
     if (outcome.kind === "refused") {
-      answer({ kind: "refused", reason: await counted(d.tendy, d.call.gated, d.stretch, outcome.reason, outcome.stands), by: outcome.by })
+      answer({ kind: "refused", reason: await counted(d.tendy, d.call.gated, d.stretch, outcome.reason, outcome.stands, asking), by: outcome.by })
       return
     }
     answer(judgmentOf(d.check, decided))
@@ -337,7 +340,7 @@ export const gate = (checker: Checker, safety: (garden: TendyId) => Safety, tend
     }
     if (h.refused.some((one) => one.key === key && one.stands === "until the person speaks")) {
       put(call, { kind: "refused", reason: REPEATED, by: null })
-      return { kind: "refused", reason: await counted(tendy, call.gated, h.stretch, REPEATED, "until the person speaks"), by: null }
+      return { kind: "refused", reason: await counted(tendy, call.gated, h.stretch, REPEATED, "until the person speaks", "unasked"), by: null }
     }
     const d = h.deciding.find((one) => one.key === key && one.stretch === h.stretch) ?? begin(call, tendy, key, h)
     const pendingOn = (): void => {

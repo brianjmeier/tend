@@ -168,8 +168,8 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
     const { tend } = await planted()
     const put = await tend.call("shelf.put", { item: "jam" })
     expect(whyOf(put).split("\n\n")).toEqual([
-      "shelf.put was refused: Matched shelf.put *",
-      "Safety refused this call, not the person, and the person has been asked whether to let it run. Do not make it again, or a variant of it, until you are told their answer; go on with your other work meanwhile.",
+      "safety-rules refused shelf.put: Matched shelf.put *",
+      "The person did not refuse this call: they have been asked whether to let it run. Do not make it again, or a variant of it, until you are told their answer; go on with your other work meanwhile.",
       "Note: refusal 1 since the person last spoke.",
     ])
   })
@@ -187,7 +187,7 @@ describe("a call Safety refuses raises an ask on the Tendy it blocked", () => {
     const [reviewer] = b.helpers()
     const own = await (await b.tendOf(reviewer!)).call("garden.peers", {})
     for (let waited = 0; waited <= WAIT_MS + POLL_MS && !taken.done; waited += POLL_MS) await b.advance(POLL_MS)
-    expect([whyOf(own).split("\n")[0], whyOf(own).includes("has been asked"), (await asksOn(b)).map((ask) => ask.from)]).toEqual([`safety-rules refused garden.peers: ${REVIEWER_RUNS_NOTHING}`, false, [(tend.caller.who as { readonly tendy: TendyId }).tendy]])
+    expect([whyOf(own).split("\n")[0], whyOf(own).includes("have been asked"), (await asksOn(b)).map((ask) => ask.from)]).toEqual([`safety-rules refused garden.peers: ${REVIEWER_RUNS_NOTHING}`, false, [(tend.caller.who as { readonly tendy: TendyId }).tendy]])
   })
 
   test("Refuse answers the ask and leaves the refusal as it was", async () => {

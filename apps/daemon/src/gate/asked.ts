@@ -6,7 +6,7 @@ import { gatedWords, type Gated, type GatedCall, type RosterEntry } from "../../
 import { stampOf, type World } from "../../../../packages/world/src/index"
 import type { Registry } from "../registry/index"
 import type { Report } from "../scope/task"
-import type { Refusing } from "./index"
+import type { Asking, Refusing } from "./index"
 
 export const ALLOW_ONCE = "Allow once"
 
@@ -44,7 +44,7 @@ export type RefusalAsksOptions = {
 }
 
 export type RefusalAsks = {
-  refused(refused: Refusing): void
+  refused(refused: Refusing): Asking
   answering(ask: Ask, values: readonly string[]): Promise<Refusal | null>
 }
 
@@ -157,7 +157,9 @@ export const refusalAsks = ({ world, told, entry, raise, open, allowOnce, always
 
   return {
     refused: (refused) => {
+      const by = entry(refused.tendy)
       void raiseFor(refused).catch((error: unknown) => report(`asking the person about ${refused.check}, which Safety refused`, error))
+      return by === null || by.helping !== null ? "unasked" : "asked"
     },
     answering: async (ask, values) => {
       const one = raised.get(ask.id)

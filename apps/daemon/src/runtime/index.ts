@@ -40,7 +40,7 @@ import { AUTOMATIONS_OFF, awayCallsWords, GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_
 import { nowAt, sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
-import { gate, keptRefusals, refusedSeen, type Check, type KeptRefusal, type GateTurns, type Refusing, type Safety } from "../gate/index"
+import { gate, keptRefusals, refusedSeen, type Check, type KeptRefusal, type GateTurns, type Refusing, type Asking, type Safety } from "../gate/index"
 import { outages, type HeldOutage } from "../gate/outage"
 import { REVIEWER_ROLE } from "../../../../packages/view/src/safety-setup"
 import { toolkitsInUse, type Registry } from "../registry/index"
@@ -69,7 +69,7 @@ export type RuntimeOptions = {
   readonly admit: Admit
   readonly turns: GateTurns
   readonly safety: (garden: TendyId) => Safety
-  readonly refusing: (refused: Refusing) => void
+  readonly refusing: (refused: Refusing) => Asking
   readonly writer: Writer
   readonly worktree: WorktreeActs
   readonly report: Report

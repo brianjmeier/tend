@@ -304,8 +304,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     turns: talks.events,
     safety: () => "reviewing",
     refusing: (refused) => {
-      refusals.refused(refused)
       looking.readShown(REFUSED)
+      return refusals.refused(refused)
     },
     writer,
     worktree: worktreeActs(lookup, fakeRepo()),

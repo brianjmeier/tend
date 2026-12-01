@@ -316,7 +316,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
     admit: wrap(admission(roster.roster, () => codeHolding(registry, () => [], () => [])), c),
     turns: fakeTurnEvents(),
     safety: () => c.safety,
-    refusing: () => {},
+    refusing: () => "unasked",
     writer: opened.writer,
     worktree: {
       push: async (tendy, push, signal) => {

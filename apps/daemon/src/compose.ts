@@ -570,8 +570,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     turns: talks.events,
     safety: (garden) => gating.safety(garden),
     refusing: (refused) => {
-      refusals.refused(refused)
       schedule?.readShown(REFUSED)
+      return refusals.refused(refused)
     },
     writer,
     worktree: worktreeActs(lookup, repo),
