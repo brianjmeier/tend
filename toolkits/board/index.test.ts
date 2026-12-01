@@ -789,7 +789,7 @@ describe("board.note", () => {
 describe("the parts a Tendy hands its data to", () => {
   test("board.describe names a Table and a Graph with examples, a Table of plain rows and one of folded groups, says never to write html for them, when to draw a Graph, and that a tone stands only beside a state in words; no legend is named", () => {
     const says = board.tools.describe.says
-    expect([DATA_EXAMPLES.map((example) => says.includes(example)), ["Table(", "Graph("].map((part) => DATA_EXAMPLES.some((example) => example.includes(part))), DATA_EXAMPLES.filter((example) => example.includes("Table(")).map((example) => example.endsWith("true)")), says.includes("never write html for it"), says.includes("draw a Graph, not a Table"), says.includes("at most three words"), says.includes("a tone never stands alone"), /legend/i.test(says)]).toEqual([[true, true, true], [true, true], [false, true], true, true, true, true, false])
+    expect([DATA_EXAMPLES.map((example) => says.includes(example)), ["Table(", "Graph("].map((part) => DATA_EXAMPLES.some((example) => example.includes(part))), DATA_EXAMPLES.filter((example) => example.includes("Table(")).map((example) => example.endsWith("true)")), says.includes("never write html for it"), says.includes("draw a Graph, not a Table"), says.includes("at most three words"), says.includes("a tone never stands alone"), /legend/i.test(says), says.includes("A Table never shows what stacks on or waits on what"), says.includes("one to three words, never more")]).toEqual([[true, true, true], [true, true], [false, true], true, true, true, true, false, true, true])
   })
 
   test("each example is drawn by the kit with no problems", () => {
