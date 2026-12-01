@@ -1,9 +1,9 @@
-import type { Answer, TendyId } from "../../../../packages/protocol/src/index"
+import { TendyId, type Answer } from "../../../../packages/protocol/src/index"
 import type { Repo, RepoFault } from "../../../../packages/repo/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { TendyLookup } from "../../../../packages/tend/src/ports"
 import { wordsOf } from "../../../../packages/tend/src/tend"
-import { branchRef, type Branch, type Push } from "../../../../packages/world/src/index"
+import { branchRef, parseBranch, type Branch, type Push } from "../../../../packages/world/src/index"
 
 export type Moving = { readonly kind: "branch"; readonly branch: Branch } | { readonly kind: "own" }
 
@@ -16,7 +16,7 @@ export type WorktreeActs = {
   squash(tendy: TendyId, base: Branch, message: string, signal: AbortSignal): Promise<Answer>
 }
 
-type Found = { readonly kind: "worktree"; readonly at: string; readonly branch: Branch } | { readonly kind: "refused"; readonly answer: Answer }
+type Found = { readonly kind: "worktree"; readonly at: string; readonly branch: Branch; readonly remote: string } | { readonly kind: "refused"; readonly answer: Answer }
 
 const faulted = (fault: RepoFault): Answer => {
   if (fault.kind === "unreachable") return refused("unreachable", fault.why)
@@ -39,14 +39,37 @@ export const worktreeActs = (lookup: Pick<TendyLookup, "get">, repo: Repo): Work
       const listed = await repo.worktrees(clone.dir)
       if (listed.kind !== "worktrees") return no(faulted(listed))
       const found = listed.worktrees.find((one) => one.at === entry.worktree)
-      if (found !== undefined) return { kind: "worktree", at: found.at, branch: found.branch }
+      if (found !== undefined) return { kind: "worktree", at: found.at, branch: found.branch, remote: clone.remote }
     }
     return no(refused("gone", `the repository lists no worktree at ${entry.worktree}, where ${entry.name}'s should be`))
   }
 
+  const nameOf = (tendy: TendyId): string => lookup.get(tendy)?.name ?? tendy
+
+  const holderOf = (at: string): string => {
+    const parsed = TendyId.parse(at.slice(at.lastIndexOf("/") + 1))
+    const entry = parsed.kind === "id" ? lookup.get(parsed.id) : null
+    return entry !== null && entry.worktree === at ? `${entry.name}'s worktree` : `the worktree at ${at}`
+  }
+
   return {
-    here: async () => ({ kind: "none", why: "not yet" }),
-    move: async () => refused("invalid", "not yet"),
+    here: async (tendy) => {
+      const found = await worktreeOf(tendy)
+      if (found.kind === "worktree") return { kind: "worktree", remote: found.remote, branch: found.branch }
+      return { kind: "none", why: found.answer.kind === "refused" ? found.answer.refusal.why : `${tendy} has no worktree` }
+    },
+    move: async (tendy, to, signal) => {
+      const target = to.kind === "own" ? parseBranch(tendy) : to.branch
+      if (typeof target !== "string") return refused("invalid", `${tendy} names no branch of its own`)
+      if (to.kind === "own" && lookup.get(tendy)?.worktree === null) return done("on", target)
+      const from = await worktreeOf(tendy)
+      if (from.kind === "refused") return from.answer
+      const moved = await repo.move(from.at, target, signal)
+      if (moved.kind === "moved") return done("on", target)
+      if (moved.kind === "dirty") return refused("invalid", `${nameOf(tendy)}'s worktree has changes that are not committed, so it stays on ${from.branch}: commit them or drop them first`)
+      if (moved.kind === "taken") return refused("denied", `${target} is checked out in ${holderOf(moved.at)}, and a branch is checked out in one worktree at a time`)
+      return faulted(moved)
+    },
     push: async (tendy, push, signal) => {
       const from = await worktreeOf(tendy)
       if (from.kind === "refused") return from.answer
