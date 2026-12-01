@@ -60,6 +60,17 @@ clientContract("the real client over HTTP", async (scene) => {
   return { client: realClient(daemon.origin), close: daemon.stop }
 })
 
+describe("the stand-in daemon", () => {
+  test("it owns its address, so no other server on this machine can answer the client in its place", async () => {
+    const daemon = daemonOf({ reachable: true, script: {}, stream: [], live: [] }, [], [])
+    try {
+      expect(() => Bun.serve({ hostname: "127.0.0.1", port: Number(new URL(daemon.origin).port), fetch: () => new Response("another server", { status: 401 }) }).stop(true)).toThrow()
+    } finally {
+      await daemon.stop()
+    }
+  })
+})
+
 describe("the real client's data stream", () => {
   const scene: Scene = { reachable: true, script: {}, stream: [], live: [] }
 
