@@ -105,6 +105,12 @@ export const reviewerOn = async () => {
 export const oursAt = (g: Garden, version: number): void =>
   answer(g.world.http, detailOf({ ...pull(7, version), author: KIM, state: "OPEN", ...ASKED, reviews: startOf([{ id: "R-ours", author: { __typename: "User", login: TEND }, authorAssociation: "MEMBER", state: "APPROVED", body: "Fine.", commit: { oid: head(7, version) } }]) }, { login: TEND }))
 
+export const askedAgain = (version: number): { readonly [field: string]: Json } => ({
+  reviewRequests: { nodes: [] },
+  reviews: startOf([{ id: "R-ours", author: { __typename: "User", login: TEND }, authorAssociation: "MEMBER", state: "APPROVED", body: "Fine.", commit: { oid: head(7, version) } }]),
+  comments: { nodes: [{ id: "C-again", author: KIM, body: `@${TEND} please re-review`, createdAt: "2026-01-04T09:00:00Z" }] },
+})
+
 export const shownAtWith = (g: Garden, version: number, facts: { readonly [field: string]: Json }): void =>
   answer(g.world.http, detailOf({ ...pull(7, version), author: KIM, state: "OPEN", ...ASKED, ...facts }, { login: TEND }))
 

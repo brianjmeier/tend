@@ -85,3 +85,5 @@ export const failingWhy = (checks: readonly string[], head: string): string => {
   if (checks.length === 1) return `the check ${listed(checks)} fails at ${at}`
   return `the checks ${listed(checks)} fail at ${at}`
 }
+
+export const ASKED_AGAIN_LETTER = "The author of the pull request you review asked for another review at the same head. Read it again with `review.work`, and post your review of it with `review.post`."

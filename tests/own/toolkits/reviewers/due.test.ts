@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
 import { head, ok } from "../../../../toolkits/github/fixtures"
-import { AUTO_OFF, AUTO_REVIEW, CLEAR_LETTER, waitLetter, waitsWords } from "./index"
-import { failing, idOf, KIM, LINK, opened, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
+import { ASKED_AGAIN_LETTER, AUTO_OFF, AUTO_REVIEW, CLEAR_LETTER, waitLetter, waitsWords } from "./index"
+import { askedAgain, failing, FILES, idOf, KIM, LINK, opened, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith, shownWith } from "./fixtures"
 
 const posting = (g: Parameters<typeof shownAt>[0]): void => {
   shownAt(g, 1, "OPEN")
@@ -61,5 +61,22 @@ describe("a review is posted only while one is still due", () => {
     posting(g)
     const posted = await as.call("review.post", { verdict: "approve", words: "Fine." })
     expect([posted.kind, reviewsSent(g).map(([event]) => event)]).toEqual(["done", ["APPROVE"]] as never)
+  })
+
+  test("when the author asks again at the same head while its Reviewer lives, that Reviewer is told once to read again, and it posts once more", async () => {
+    const { g, as, look, reviewer, starts } = await reviewerOn()
+    await read(g, as, 1)
+    posting(g)
+    await as.call("review.post", { verdict: "approve", words: "Fine." })
+    await look([shownWith(opened(7, 1, KIM), askedAgain(1))])
+    await look([shownWith(opened(7, 1, KIM), askedAgain(1))])
+    shownAtWith(g, 1, askedAgain(1))
+    g.world.http.respond("GET", FILES, ok([]))
+    await as.call("review.work", {})
+    shownAtWith(g, 1, askedAgain(1))
+    shownAtWith(g, 1, askedAgain(1))
+    g.world.http.respond("POST", REVIEWS, ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }))
+    const again = await as.call("review.post", { verdict: "approve", words: "Still fine." })
+    expect([starts().length, g.record().mails.filter((one) => one.to === reviewer).map((one) => one.body), again.kind, reviewsSent(g).map(([event]) => event)]).toEqual([1, [ASKED_AGAIN_LETTER], "done", ["APPROVE", "APPROVE"]] as never)
   })
 })
