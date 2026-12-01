@@ -4,7 +4,7 @@ import { bindsSource, COMPONENTS, declaredIn, isComponent, type ComponentName, t
 import type { BoardRegion, ProposalView, SourceView } from "../../../../../packages/view/src/index"
 import { onlyOnTheBoard } from "../../../../../packages/view/src/fill"
 import { cx, Icon } from "../../kit/icons"
-import { Guard, Trouble } from "../could-not-draw"
+import { Guard, IN_PLACE, Trouble } from "../could-not-draw"
 import { RegionHeading, RENDERS } from "./regions"
 import { changeWords } from "../card"
 
@@ -46,7 +46,7 @@ export function RegionBody({ region, view, trouble }: { readonly region: Region;
   }
   const Render = RENDERS[component] as (props: { readonly title: string | null; readonly view: unknown }) => ReactNode
   return (
-    <Guard name={name} given={[region.id, bindsSource(region) ? region.source : null, view]}>
+    <Guard name={name} given={[region.id, bindsSource(region) ? region.source : null, view]} failing={IN_PLACE}>
       <Render title={region.title} view={view.view} />
     </Guard>
   )

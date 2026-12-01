@@ -74,6 +74,12 @@ const TroublesContext = createContext<Troubles | null>(null)
 
 export const TroublesIn = TroublesContext.Provider
 
+export type Failing = { readonly kind: "in place" } | { readonly kind: "the window"; readonly home: () => void }
+
+export const IN_PLACE: Failing = { kind: "in place" }
+
+const WINDOW_PADDED = "flex h-full min-w-0 flex-col bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink"
+
 const lineOf = (name: string, why: string, count: number): string => (count > 1 ? `${name} could not draw in ${count} places: ${why}` : `${name} could not draw: ${why}`)
 
 export function Trouble({ words }: { readonly words: string }) {
@@ -85,7 +91,7 @@ export function Trouble({ words }: { readonly words: string }) {
   )
 }
 
-function Failed({ name, why, troubles, again }: { readonly name: string; readonly why: string; readonly troubles: Troubles; readonly again: () => void }) {
+function Failed({ name, why, troubles, failing, again }: { readonly name: string; readonly why: string; readonly troubles: Troubles; readonly failing: Failing; readonly again: () => void }) {
   const key = `${name}\n${why}`
   const latest = useRef(again)
   latest.current = again
@@ -100,7 +106,7 @@ function Failed({ name, why, troubles, again }: { readonly name: string; readonl
       </span>
     )
   const each = group.length === 0 ? [held] : group
-  return (
+  const said = (
     <div className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-red">
       <span className="flex min-w-0 items-start gap-2">
         <span className="mt-[2px] flex-none">
@@ -113,11 +119,22 @@ function Failed({ name, why, troubles, again }: { readonly name: string; readonl
       <Press kind="quiet" icon="retry" onClick={() => each.forEach((one) => one.again())}>
         Try again
       </Press>
+      {failing.kind === "the window" ? (
+        <Press kind="quiet" icon="home" onClick={failing.home}>
+          Home
+        </Press>
+      ) : null}
+    </div>
+  )
+  if (failing.kind === "in place") return said
+  return (
+    <div data-could-not-draw-window="" className={WINDOW_PADDED}>
+      {said}
     </div>
   )
 }
 
-type Guarded = { readonly name: string; readonly from: string; readonly timers: Timers; readonly troubles: Troubles; readonly children: ReactNode }
+type Guarded = { readonly name: string; readonly from: string; readonly timers: Timers; readonly troubles: Troubles; readonly failing: Failing; readonly children: ReactNode }
 
 type Caught = { readonly error: Error | null; readonly from: string; readonly tries: number }
 
@@ -169,18 +186,18 @@ class CouldNotDraw extends Component<Guarded, Caught> {
 
   override render() {
     if (this.state.error === null) return this.props.children
-    return <Failed name={this.props.name} why={this.state.error.message} troubles={this.props.troubles} again={this.again} />
+    return <Failed name={this.props.name} why={this.state.error.message} troubles={this.props.troubles} failing={this.props.failing} again={this.again} />
   }
 }
 
-export function Guard({ name, given, children }: { readonly name: string; readonly given: readonly unknown[]; readonly children: ReactNode }) {
+export function Guard({ name, given, failing, children }: { readonly name: string; readonly given: readonly unknown[]; readonly failing: Failing; readonly children: ReactNode }) {
   const timers = useTimers()
   const shared = useContext(TroublesContext)
   const [alone] = useState(() => troublesOf(SAID_IN_CONSOLE))
   const keyed = useRef<Keyed | null>(null)
   keyed.current = keyedAfter(keyed.current, given)
   return (
-    <CouldNotDraw name={name} from={keyed.current.key} timers={timers} troubles={shared ?? alone}>
+    <CouldNotDraw name={name} from={keyed.current.key} timers={timers} troubles={shared ?? alone} failing={failing}>
       {children}
     </CouldNotDraw>
   )

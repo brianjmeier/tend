@@ -9,7 +9,7 @@ import { cx } from "../../../kit/icons"
 import { useScroll } from "../../../transcript/scroll"
 import { useFrame, type Side } from "../../frame-state"
 import { footOf, useLive } from "../../live"
-import { drawn, Nothing } from "../drawing"
+import { drawn, drawnFrame, Nothing } from "../drawing"
 import { useSeats } from "../../seats"
 
 const COVERING: ReadonlySet<string> = new Set(["Overlay", "Sheet", "Confirm", "Menu", "Combobox", "Toast"])
@@ -77,7 +77,7 @@ function Framed({ side, top, body, foot, over, toast }: { readonly side: ReactNo
   )
 }
 
-export const DrawnShell = drawn(Shell, ({ props, held, kept }) => {
+export const DrawnShell = drawnFrame(Shell, ({ props, held, kept }) => {
   const { side: shown } = useFrame()
   const footed = footOf(useLive()) !== null
   const bars = kept(props.children, Bar)

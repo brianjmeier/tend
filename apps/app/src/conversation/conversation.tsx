@@ -53,7 +53,7 @@ import { tendyRefsOf } from "../transcript/tendy-refs"
 import type { Carried, ProgramOf, NameOf, SlotShown } from "../transcript/rows"
 import { TailLoader, type Leaves } from "../transcript/tail-loader"
 import { NO_BACK, TranscriptView, type Back, type Mine } from "../transcript/transcript"
-import { Guard } from "../descriptions/could-not-draw"
+import { Guard, IN_PLACE } from "../descriptions/could-not-draw"
 import { WholesContext, type Wholes } from "../transcript/wholes"
 import { NotesContext, type DiffNote, type Notes } from "../transcript/diff"
 import { PlacesContext } from "../transcript/places"
@@ -769,7 +769,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
             <NotesContext.Provider value={notes}>
               <PlacesContext.Provider value={places}>
                 {drawsTranscript === "hidden" ? null : (
-                  <Guard name="The transcript" given={[transcript, rows, going]}>
+                  <Guard name="The transcript" given={[transcript, rows, going]} failing={IN_PLACE}>
                     <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} back={back} />
                   </Guard>
                 )}
@@ -780,7 +780,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
         <div className="row-span-2 grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid px-5" data-composer-column="">
           <div className="mx-auto min-h-0 w-full max-w-[800px] overflow-y-auto">
             {asks.length > 0 && asked === "left to the garden" && drawsTranscript !== "hidden" ? (
-              <Guard name="The asks" given={[asks]}>
+              <Guard name="The asks" given={[asks]} failing={IN_PLACE}>
                 <div data-conversation-ask-links="" className="flex min-w-0 flex-col gap-1.5 pt-2">
                   <ClearTogether alls={clearTogether} said="press" onAct={onAct} />
                   {asks.map((ask) => (
@@ -803,7 +803,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               </Guard>
             ) : null}
             {asks.length > 0 && asked === "shown" ? (
-              <Guard name="The asks" given={[asks]}>
+              <Guard name="The asks" given={[asks]} failing={IN_PLACE}>
                 <div data-conversation-asks="" className="min-h-0 divide-y divide-line overflow-y-auto pt-2">
                   <ClearTogether alls={clearTogether} said="press" onAct={onAct} />
                   {asks.map((ask) => (

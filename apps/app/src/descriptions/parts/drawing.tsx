@@ -4,7 +4,8 @@ import type { z } from "zod/v4"
 
 import { drawsAs, heldBy, placedIn, actOf, toldIn, withDone, withWord, type ActionKey, type Do, type LAYOUTS, type Part, type Told, type Value } from "../../../../../packages/kit/src/index"
 import { cx } from "../../kit/icons"
-import { Guard } from "../could-not-draw"
+import { Guard, IN_PLACE } from "../could-not-draw"
+import { usePresses } from "../presses"
 
 const NOTHING_HERE = "Nothing here."
 
@@ -74,7 +75,28 @@ const useActing = (): Acts => {
   }
 }
 
-export const drawn = <S extends z.ZodObject, const N extends string>(part: Part<S, N>, Draw: ComponentType<Given<S>>) => {
+type Guarding = ComponentType<{ readonly name: string; readonly given: readonly unknown[]; readonly children: ReactNode }>
+
+function InPlace({ name, given, children }: { readonly name: string; readonly given: readonly unknown[]; readonly children: ReactNode }) {
+  return (
+    <Guard name={name} given={given} failing={IN_PLACE}>
+      {children}
+    </Guard>
+  )
+}
+
+const HOME_OPENED = { kind: "open", subject: { kind: "home" } } as const
+
+function WholeWindow({ given, children }: { readonly name: string; readonly given: readonly unknown[]; readonly children: ReactNode }) {
+  const { send } = usePresses()
+  return (
+    <Guard name="The window" given={given} failing={{ kind: "the window", home: () => void send(HOME_OPENED) }}>
+      {children}
+    </Guard>
+  )
+}
+
+const drawnWith = <S extends z.ZodObject, const N extends string>(part: Part<S, N>, Draw: ComponentType<Given<S>>, Guarding: Guarding) => {
   function Drawn({ props, renderNode }: Pick<ComponentRenderProps<z.infer<S>>, "props" | "renderNode">) {
     const acts = useActing()
     const own = props as Readonly<Record<string, unknown>>
@@ -102,16 +124,18 @@ export const drawn = <S extends z.ZodObject, const N extends string>(part: Part<
       description: part.description,
       props: part.props,
       component: ({ props, renderNode }) => (
-        <Guard name={part.name} given={[props]}>
+        <Guarding name={part.name} given={[props]}>
           <Drawn props={props} renderNode={renderNode} />
-        </Guard>
+        </Guarding>
       ),
     }),
     name: part.name,
   }
 }
 
-export const drawnFrame = drawn
+export const drawn = <S extends z.ZodObject, const N extends string>(part: Part<S, N>, Draw: ComponentType<Given<S>>) => drawnWith(part, Draw, InPlace)
+
+export const drawnFrame = <S extends z.ZodObject, const N extends string>(part: Part<S, N>, Draw: ComponentType<Given<S>>) => drawnWith(part, Draw, WholeWindow)
 
 export const LAID_OUT: Readonly<Record<(typeof LAYOUTS)[number], string>> = {
   stack: "flex min-w-0 flex-col gap-3",
