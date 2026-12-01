@@ -15,7 +15,9 @@ const SAT_AT: SignInWhere = { kind: "here" }
 
 const nothingToRead = async (): Promise<void> => {}
 
-export const useMachineSignIn = (calls: SignInCalls, name: string): { readonly press: BannerPress | null; readonly panel: ReactNode } => {
+export type SignInOffer = { readonly press: BannerPress | null; readonly panel: ReactNode }
+
+export const useMachineSignIn = (calls: SignInCalls, name: string): SignInOffer => {
   const { signing, begin, finish, cancel } = useSignIn(calls, null, nothingToRead)
   const resting = signing.kind === "idle" || signing.kind === "refused"
   return {

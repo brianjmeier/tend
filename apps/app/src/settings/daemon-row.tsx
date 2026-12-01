@@ -15,6 +15,7 @@ import type { HomeIs } from "./move-home"
 import { Note } from "./note"
 import { ROW } from "./row"
 import type { SignInCalls } from "./sign-in"
+import { useMachineSignIn, type SignInOffer } from "../reach/sign-in"
 
 export type DaemonPress = Extract<MachineVerb, "stop" | "start" | "restart" | "forceStop">
 
@@ -111,7 +112,21 @@ export const useBuildOn = (call: Call, machine: string | null): BuildId | null =
   return build
 }
 
-export function DaemonRow({ call, links, ours, machine, name, entry, atWork, now, viewer }: { readonly call: Call; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock; readonly signIn: SignInCalls | null }) {
+type DaemonRowProps = { readonly call: Call; readonly links: MachineLinks; readonly ours: BuildId | null; readonly machine: string; readonly name: string; readonly entry: MachineEntry | null; readonly atWork: AtWork; readonly now: number; readonly viewer: ViewerClock; readonly signIn: SignInCalls | null }
+
+const NOT_OFFERED: SignInOffer = { press: null, panel: null }
+
+export function DaemonRow(props: DaemonRowProps) {
+  const { signIn, entry } = props
+  if (signIn !== null && entry?.kind === "notConnected" && entry.reach.kind === "signedOut") return <SigningIn {...props} calls={signIn} />
+  return <Row {...props} offering={NOT_OFFERED} />
+}
+
+function SigningIn(props: DaemonRowProps & { readonly calls: SignInCalls }) {
+  return <Row {...props} offering={useMachineSignIn(props.calls, props.name)} />
+}
+
+function Row({ call, links, ours, machine, name, entry, atWork, now, viewer, offering }: DaemonRowProps & { readonly offering: SignInOffer }) {
   const link = linkOn(links, machine)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [asking, setAsking] = useState<Asking>(ASKS_NOTHING)
@@ -142,12 +157,18 @@ export function DaemonRow({ call, links, ours, machine, name, entry, atWork, now
           <span className="font-medium">Daemon</span>
           <span className="text-meta text-muted">{view.words}</span>
         </span>
+        {offering.press === null ? null : (
+          <Press kind="quiet" icon={offering.press.icon} onClick={offering.press.onPress}>
+            {offering.press.label}
+          </Press>
+        )}
         {view.presses.map((verb) => (
           <Press key={verb} kind={LOOK[verb].kind} icon={LOOK[verb].icon} onClick={() => press(verb)}>
             {LOOK[verb].label}
           </Press>
         ))}
       </div>
+      {offering.panel === null ? null : <div data-machine-sign-in={machine}>{offering.panel}</div>}
       <Note notice={view.ownHandOff === null ? null : { words: view.ownHandOff, tone: "error" }} />
       {refusal === null ? null : (
         <p role="alert" className="m-0 py-1 text-meta text-red">
