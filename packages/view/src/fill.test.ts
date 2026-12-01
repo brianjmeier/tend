@@ -1301,6 +1301,7 @@ describe("Safety's reviewers are plumbing, listed nowhere a person reads Tendies
   })
 
   test("a reviewer opened is named for the Tendy it reviews, and its path leads back through that Tendy", () => {
-    expect([gardenFactsOf(opened(STILL_SEDGE), data, FIXTURE_NOW).header.name, gardenPathOf(data, STILL_SEDGE).map((line) => line.name)]).toEqual(["Safety reviewer for Fern", ["Home", "Fern", "Safety reviewer for Fern"]])
+    const header = gardenFactsOf(opened(STILL_SEDGE), data, FIXTURE_NOW).header
+    expect([header.name, header.role, gardenPathOf(data, STILL_SEDGE).map((line) => line.name)]).toEqual(["Safety reviewer for Fern", null, ["Home", "Fern", "Safety reviewer for Fern"]])
   })
 })
