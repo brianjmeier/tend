@@ -87,7 +87,7 @@ test("a comment whose page is no longer drawn stays in the panel in its own grou
   const said = row.querySelector("[data-panel-place]")?.textContent
   fireEvent.click(row)
   const thread = within(group).getByRole("article")
-  expect([said, thread.textContent?.includes("Friday is too soon."), thread.textContent?.includes("Moved to Monday."), within(thread).queryByRole("textbox", { name: "Reply" }) !== null]).toEqual(['On the words "ship on Friday", no longer on the board', true, true, true])
+  expect([said, thread.textContent?.includes("Friday is too soon."), thread.textContent?.includes("Moved to Monday."), within(thread).queryByRole("textbox", { name: "Reply" }) !== null]).toEqual(['On the words "ship on Friday"', true, true, true])
 })
 
 test("with the mode off, a reply not yet seen is said by the bar at the board's foot, and its row in the panel says how many and the newest reply's first words", async () => {
@@ -116,5 +116,25 @@ test("a comment no longer on the board, opened in the panel, says where it was a
   const group = within(panel(board)!).getByRole("region", { name: "No longer on the board" })
   fireEvent.click(within(group).getByRole("button", { name: /^Open comment 1: / }))
   const said = (words: string): number => group.textContent?.split(words).length ?? 0
-  expect([said('On the words "ship on Friday", no longer on the board') - 1, said("Friday is too soon.") - 1]).toEqual([1, 1])
+  expect([said('"ship on Friday"') - 1, said("no longer on the board") - 1, said("Friday is too soon.") - 1]).toEqual([1, 0, 1])
+})
+
+test("under No longer on the board a comment on a page as a whole is named by its page alone, the heading not said again", async () => {
+  const gone = { id: ThreadId.spelled("th-gone-2"), tendy: WILLOW, about: { kind: "page" as const, page: PageId.spelled("old-plan"), on: { kind: "page" as const } }, body: "Drop this page.", at: "2026-11-11T11:21:00.000Z", replies: [], resolved: null }
+  const data = fixture()
+  const board = await boardWith({ ...data, threads: [...data.threads, gone] }, WILLOW, {}, 1440)
+  fireEvent.keyDown(document.body, { key: "n" })
+  const group = within(panel(board)!).getByRole("region", { name: "No longer on the board" })
+  const place = group.querySelector("[data-panel-place]")?.textContent ?? ""
+  expect([place.startsWith("On "), place.includes("no longer")]).toEqual([true, false])
+})
+
+test("an open thread's Reply field is a press on touch: at least 40 px high", async () => {
+  const gone = { id: ThreadId.spelled("th-gone-3"), tendy: WILLOW, about: { kind: "page" as const, page: PageId.spelled("old-plan"), on: { kind: "element" as const, selector: "p", quote: "ship on Friday" } }, body: "Friday is too soon.", at: "2026-11-11T11:21:00.000Z", replies: [], resolved: null }
+  const data = fixture()
+  const board = await boardWith({ ...data, threads: [...data.threads, gone] }, WILLOW, {}, 1440)
+  fireEvent.keyDown(document.body, { key: "n" })
+  const group = within(panel(board)!).getByRole("region", { name: "No longer on the board" })
+  fireEvent.click(within(group).getByRole("button", { name: /^Open comment 1: / }))
+  expect(within(group).getByRole("textbox", { name: "Reply" }).classList.contains("touch:min-h-11")).toBe(true)
 })
