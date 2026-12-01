@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from "react"
+import { Component, createContext, type ReactNode } from "react"
 
 import { Icon } from "../kit/icons"
 
@@ -15,6 +15,16 @@ export const valueOf = (value: unknown): string => {
     return UNREADABLE
   }
 }
+
+export type Troubles = { readonly say: (line: string, error: Error) => void }
+
+export const troublesOf = (say: (line: string, error: Error) => void): Troubles => ({ say })
+
+export const TroublesIn = createContext<Troubles | null>(null).Provider
+
+export type Keyed = { readonly given: readonly unknown[]; readonly key: string }
+
+export const keyedAfter = (_last: Keyed | null, given: readonly unknown[]): Keyed => ({ given, key: valueOf(given) })
 
 export function Trouble({ words }: { readonly words: string }) {
   return (

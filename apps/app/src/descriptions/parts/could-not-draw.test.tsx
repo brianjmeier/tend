@@ -1,54 +1,120 @@
 import "../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, render } from "@testing-library/react"
-import { createLibrary, Renderer, type OpenUIError } from "@openuidev/react-lang"
+import { act, cleanup, fireEvent, render } from "@testing-library/react"
+import { createLibrary, Renderer } from "@openuidev/react-lang"
 
 import { Do, KIT_ROOT } from "../../../../../packages/kit/src/index"
 import { Badge } from "../../../../../packages/kit/src/parts/badge/badge"
+import { manualClock } from "../../../../../packages/world/src/fake"
+import { TimersContext } from "../../kit/timers"
+import { keyedAfter, troublesOf, TroublesIn } from "../could-not-draw"
 import { KIT_DRAWN } from "../drawn"
 import { drawn, DrawnFrom } from "./drawing"
 
 afterEach(cleanup)
 
+const lines = (...said: readonly string[]): string => said.join("\n")
+
 const brokenBadge = () => {
-  const seen = { tries: 0 }
-  const Broken = drawn(Badge, () => {
+  const seen = { tries: 0, broken: true }
+  const Broken = drawn(Badge, ({ props }) => {
     seen.tries += 1
-    throw new Error("the badge broke")
+    if (seen.broken) throw new Error("the badge broke")
+    return <span>{props.words}</span>
   })
   const library = createLibrary({ root: KIT_ROOT, components: [...Object.values(KIT_DRAWN.tend.components).filter((one) => one.name !== Badge.name), Broken], actions: [Do] })
-  const caught: OpenUIError[] = []
-  const drawnAt = (text: string) => (
-    <DrawnFrom.Provider value={0}>
-      <Renderer response={text} library={library} isStreaming={false} publishObservability={false} onError={(errors) => caught.push(...errors)} />
-    </DrawnFrom.Provider>
+  const clock = manualClock(0)
+  const said: string[] = []
+  const troubles = troublesOf((line) => said.push(line))
+  const caught: string[] = []
+  const drawnAt = (text: string, state: Readonly<Record<string, unknown>>) => (
+    <TimersContext.Provider value={clock}>
+      <TroublesIn value={troubles}>
+        <DrawnFrom.Provider value={0}>
+          <Renderer response={text} library={library} isStreaming={false} publishObservability={false} initialState={state} onError={(errors) => caught.push(...errors.filter((error) => error.source !== "parser").map((error) => error.message))} />
+        </DrawnFrom.Provider>
+      </TroublesIn>
+    </TimersContext.Provider>
   )
-  return { seen, caught, drawnAt }
+  return { seen, clock, said, caught, drawnAt }
 }
 
-const BOARD = (words: string): string => `root = Stack("stack", [Badge("${words}", "good"), Text("After the badge")])`
+const ONE = 'root = Stack("stack", [Badge("Going", "good"), Text("After the badge")])'
 
-test("a kit part that throws every time says it could not draw once, the library's own boundary never catches it, and the rest of the description draws", () => {
+const alertsIn = (container: HTMLElement): readonly string[] => [...container.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent ?? "")
+
+test("a kit part that throws on every render is not drawn again when the library's store changes ten times, which made the library's own boundary reset and draw it each round", () => {
   const { seen, caught, drawnAt } = brokenBadge()
-  const view = render(drawnAt(BOARD("Going")))
+  const text = lines('$words = "one"', 'root = Stack("stack", [Badge("Going", "good"), Text($words)])')
+  const view = render(drawnAt(text, { $words: "one" }))
   const first = seen.tries
-  Array.from({ length: 10 }).forEach(() => view.rerender(drawnAt(BOARD("Going"))))
+  Array.from({ length: 10 }, (_, at) => `word ${at}`).forEach((words) => view.rerender(drawnAt(text, { $words: words })))
 
-  expect(seen.tries).toBe(first)
-  expect(view.getAllByRole("alert").map((alert) => alert.textContent)).toEqual(["Badge could not draw: the badge broke"])
-  expect(view.getByText("After the badge")).toBeTruthy()
-  expect(caught.filter((error) => error.source !== "parser")).toEqual([])
+  expect([seen.tries, view.getByText("word 9") !== null, caught]).toEqual([first, true, []])
 })
 
-test("a kit part that could not draw gets one new try when what it is given changes by value", () => {
-  const { seen, drawnAt } = brokenBadge()
-  const view = render(drawnAt(BOARD("Going")))
-  const first = seen.tries
-  view.rerender(drawnAt(BOARD("Gone")))
-  const changed = seen.tries
-  Array.from({ length: 10 }).forEach(() => view.rerender(drawnAt(BOARD("Gone"))))
+test("a part that failed while what it reads was missing draws by itself on the first wait once it can, without a press", () => {
+  const { seen, clock, drawnAt } = brokenBadge()
+  const view = render(drawnAt(ONE, {}))
+  seen.broken = false
+  act(() => clock.advance(999))
+  const before = alertsIn(view.container)
+  act(() => clock.advance(1))
 
-  expect([first > 0, changed > first, seen.tries]).toEqual([true, true, changed])
-  expect(view.getAllByRole("alert").map((alert) => alert.textContent)).toEqual(["Badge could not draw: the badge broke"])
+  expect([before, alertsIn(view.container), view.getByText("Going") !== null]).toEqual([["Badge could not draw: the badge broke"], [], true])
+})
+
+test("a part that always fails is tried again after 1, 2, 4, 8, 16 and then every 30 seconds, and never sooner", () => {
+  const { seen, clock, drawnAt } = brokenBadge()
+  render(drawnAt(ONE, {}))
+  const waits = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]
+  const kept = waits.map((wait) => {
+    const at = seen.tries
+    act(() => clock.advance(wait - 1))
+    const early = seen.tries
+    act(() => clock.advance(1))
+    return [early === at, seen.tries > early]
+  })
+
+  expect(kept).toEqual(waits.map(() => [true, true]))
+})
+
+test("Try again on the line tries the part at once, and the next try by itself still waits", () => {
+  const { seen, clock, drawnAt } = brokenBadge()
+  const view = render(drawnAt(ONE, {}))
+  const before = seen.tries
+  fireEvent.click(view.getByRole("button", { name: "Try again" }))
+  const pressed = seen.tries
+  act(() => clock.advance(999))
+
+  expect([pressed > before, seen.tries]).toEqual([true, pressed])
+})
+
+test("ten of one part failing the same way say it once, with their count, and each of the others keeps a small mark whose title is that line", () => {
+  const { drawnAt } = brokenBadge()
+  const many = `root = Stack("stack", [${Array.from({ length: 10 }, (_, at) => `Badge("Going ${at}", "good")`).join(", ")}])`
+  const view = render(drawnAt(many, {}))
+  const line = "Badge could not draw in 10 places: the badge broke"
+
+  expect([alertsIn(view.container), [...view.container.querySelectorAll("[data-could-not-draw-mark]")].map((mark) => mark.getAttribute("title"))]).toEqual([[line], Array.from({ length: 9 }, () => line)])
+})
+
+test("a failure is written once for each part and message, not on every try", () => {
+  const { clock, said, drawnAt } = brokenBadge()
+  render(drawnAt('root = Stack("stack", [Badge("Going", "good"), Badge("Gone", "good")])', {}))
+  act(() => clock.advance(1_000))
+  act(() => clock.advance(2_000))
+
+  expect(said).toEqual(["Badge could not draw: the badge broke"])
+})
+
+test("what a part is given is compared by reference first, and by value only when the reference changes; a value that cannot be read keeps the last key", () => {
+  const read = { times: 0 }
+  const given = { toJSON: () => (read.times += 1) }
+  const first = keyedAfter(null, [given])
+  const again = keyedAfter(first, [given])
+  const unreadable = keyedAfter(again, [{ big: 1n }])
+
+  expect([read.times, again.key === first.key, unreadable.key === first.key]).toEqual([1, true, true])
 })
