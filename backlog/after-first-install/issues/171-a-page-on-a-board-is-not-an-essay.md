@@ -20,3 +20,4 @@ Spec: [After the first install](../spec.md)
 Left, by the lead's ruling: a language written without spaces counts a run of its characters as one word.
 Left: `details::details-content{content-visibility:visible}` in a page's style shows a closed fold's words in WebKit 18.4 and later, and they are counted as folded.
 Left: a `<details>` written inside a `<table>` is moved out of it by the parser, so its rows show while the check counts them as folded.
+2026-12-01: on the owner's example of a map of cards and chips, the showing bound now counts prose only: words in showing runs of more than 12 (`PAGE_PROSE_RUN`). Labels, chips, cards and cells do not count, a span ends a run, 40 a run and 1,200 in all stay, and a table is no longer a case of its own. Left: an essay cut into runs of 12 words passes up to the ceiling of 1,200 words in all.
