@@ -142,11 +142,16 @@ describe("a letter about comments", () => {
     expect(view.container.querySelector("[data-comment-place]")?.textContent).toBe("ul > li:nth-of-type(3)")
   })
 
-  test("a place on a spot of a drawing is named across and down, starting with a capital", () => {
-    const door: ThreadAbout = { id: ThreadId.spelled("th-door"), about: { kind: "page", page: NOTES, on: { kind: "spot", x: 38.4, y: 51.6, words: "", heading: "" } }, body: "Make the door blue." }
+  test("a place on a spot is named by the words under it, starting with a capital, and never in percents", () => {
+    const door: ThreadAbout = { id: ThreadId.spelled("th-door"), about: { kind: "page", page: NOTES, on: { kind: "spot", x: 38.4, y: 51.6, words: "Endpoint name", heading: "Limits" } }, body: "Make the door blue." }
+    const bare: ThreadAbout = { id: ThreadId.spelled("th-bare"), about: { kind: "page", page: NOTES, on: { kind: "spot", x: 38.4, y: 51.6, words: "", heading: "" } }, body: "Make the door blue." }
     const view = held(<Entry above={null} n={0} row={comments([door])} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, null)
     fireEvent.click(view.getByRole("button", { name: /1 comment on/ }))
-    expect(view.container.querySelector("[data-comment-place]")?.textContent).toBe("The spot 38% across and 52% down")
+    const named = view.container.querySelector("[data-comment-place]")?.textContent
+    cleanup()
+    const plain = held(<Entry above={null} n={0} row={comments([bare])} nameOf={nameOf} programOf={NO_PROGRAMS} edit={null} />, null)
+    fireEvent.click(plain.getByRole("button", { name: /1 comment on/ }))
+    expect([named, plain.container.querySelector("[data-comment-place]")?.textContent]).toEqual(['The words "Endpoint name" under "Limits"', "A spot on the page"])
   })
 
   test("a place on a page drawn beside is a press that opens that thread; on a page not drawn, or with nowhere to open it, it is words and no press", () => {

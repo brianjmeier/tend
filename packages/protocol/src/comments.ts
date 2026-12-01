@@ -110,12 +110,17 @@ const bodyRefusal = (what: string, body: string): string | null => {
 
 const onRefusal = (on: On, page: HeldPage): string | null => {
   if (on.kind === "page") return null
-  if (on.kind === "spot") return page.kind === "markdown" ? `"${page.page}" is a markdown page, whose blocks are its spots: comment on one of its blocks, or on the page as a whole` : null
+  if (on.kind === "spot") return page.kind === "markdown" ? `"${page.page}" is a markdown page, whose blocks are its spots: comment on one of its blocks, or on the page as a whole` : spotRefusal(on)
   if (page.kind === "html") return `"${page.page}" is an html page, whose frame runs no script, so a comment on it is on the page as a whole`
   const { selector, quote } = on
   if (selector.trim() === "") return "a comment on an element names it: its selector is blank"
   if (selector.length > SELECTOR_CHARS) return `an element's selector holds at most ${SELECTOR_CHARS} characters, and this one holds ${selector.length}`
   return quote.length > QUOTE_CHARS ? `a comment quotes at most ${QUOTE_CHARS} characters, and this one quotes ${quote.length}` : null
+}
+
+const spotRefusal = (on: Extract<On, { readonly kind: "spot" }>): string | null => {
+  if (on.words.length > QUOTE_CHARS) return `a comment quotes at most ${QUOTE_CHARS} characters, and this one quotes ${on.words.length}`
+  return on.heading.length > QUOTE_CHARS ? `a heading quoted holds at most ${QUOTE_CHARS} characters, and this one holds ${on.heading.length}` : null
 }
 
 const pageRefusal = (page: PageId, where: On, held: readonly HeldPage[], name: string): string | null => {
@@ -162,15 +167,25 @@ export const replyRefusal = (on: Thread, body: string): string | null => {
   return on.replies.length >= REPLIES_KEPT ? `thread ${on.id} holds ${REPLIES_KEPT} replies, the most a thread holds` : null
 }
 
-export const spotWords = (text: string): string => text
+const SPOT_WORDS = 12
+
+export const spotWords = (text: string): string => {
+  const words = text.split(/\s+/).filter((one) => one !== "")
+  return words.length > SPOT_WORDS ? `${words.slice(0, SPOT_WORDS).join(" ")}…` : words.join(" ")
+}
+
+const spotOnWords = (one: Extract<On, { readonly kind: "spot" }>): string => {
+  if (one.words === "") return "a spot on the page"
+  return one.heading === "" ? `the words "${one.words}"` : `the words "${one.words}" under "${one.heading}"`
+}
 
 export const onWords = (one: On): string => {
   if (one.kind === "page") return "the page as a whole"
-  if (one.kind === "spot") return `the spot ${Math.round(one.x)}% across and ${Math.round(one.y)}% down`
+  if (one.kind === "spot") return spotOnWords(one)
   return one.quote.trim() === "" ? `the element ${one.selector}` : `the words "${one.quote}"`
 }
 
-const whereOn = (one: On): string => `${one.kind === "spot" ? "at" : "on"} ${onWords(one)}`
+const whereOn = (one: On): string => (one.kind === "spot" && one.words === "" ? "" : `, on ${onWords(one)}`)
 
 const counted = (n: number): string => (n === 1 ? "a comment" : `${n} comments`)
 
@@ -201,7 +216,7 @@ const askSentence = (kept: AskKept | null, body: string): string => {
 }
 
 export const commentSentence = (about: CommentAbout, naming: CardNaming, body: string): string => {
-  if (about.kind === "page") return `On ${naming.page(about.page)}, ${whereOn(about.on)}: ${body}`
+  if (about.kind === "page") return `On ${naming.page(about.page)}${whereOn(about.on)}: ${body}`
   if (about.kind === "region") return `On ${naming.region(about.region)}: ${body}`
   if (about.kind === "ask") return askSentence(naming.ask(about.ask), body)
   return `On ${about.name}: ${body}`

@@ -478,17 +478,17 @@ describe("board.threads, board.reply, board.resolve and board.reopen", () => {
     )
   })
 
-  test("threads says where a comment on a spot of a drawing sits, across and down in whole percents", async () => {
+  test("threads says where a comment on a spot of a drawing sits by the words under it, never in percents", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
     await drawer.call("board.page", { region: "canvas", page: "house", html: "<p>A house with a door.</p>" })
-    const letter = { kind: "comments", to: tendyOf(drawer.caller.who), comments: [{ about: { kind: "page", page: "house", on: { kind: "spot", x: 38.4, y: 51.6 } }, body: "Make the door blue." }] }
+    const letter = { kind: "comments", to: tendyOf(drawer.caller.who), comments: [{ about: { kind: "page", page: "house", on: { kind: "spot", x: 38.4, y: 51.6, words: "A house with a door.", heading: "" } }, body: "Make the door blue." }] }
     expect(await g.comment(letter as never, "draft-1")).toEqual(done("sent", 1))
     const thread = g.record().threads[0]!.id
-    expect(await drawer.call("board.threads", {})).toEqual(done("threads", [{ thread, about: 'your page "house"', on: "the spot 38% across and 52% down", body: "Make the door blue.", at: new Date(g.clock.now()).toISOString(), replies: [] }]))
+    expect(await drawer.call("board.threads", {})).toEqual(done("threads", [{ thread, about: 'your page "house"', on: 'the words "A house with a door."', body: "Make the door blue.", at: new Date(g.clock.now()).toISOString(), replies: [] }]))
   })
 
-  test("the letter names a comment's region by its title, then the spot and the person's words, in the sentence the person read", async () => {
+  test("the letter names a comment's region by its title, then the words the spot is on and the person's words, in the sentence the person read", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
     const me = tendyOf(drawer.caller.who)
@@ -500,14 +500,14 @@ describe("board.threads, board.reply, board.resolve and board.reopen", () => {
       kind: "comments",
       to: me,
       comments: [
-        { about: { kind: "page", page: "house", on: { kind: "spot", x: 38, y: 52 } }, body: "Make the door blue." },
+        { about: { kind: "page", page: "house", on: { kind: "spot", x: 38, y: 52, words: "A house with a door.", heading: "" } }, body: "Make the door blue." },
         { about: { kind: "page", page: "plan", on: { kind: "page" } }, body: "Shorter, please." },
       ],
     }
     expect(await g.comment(letter as never, "draft-1")).toEqual(done("sent", 2))
     const [door, plan] = g.record().threads.map((one) => one.id)
     const body = g.record().mails.at(-1)!.body
-    expect(body.split("\n\n").slice(1, 3)).toEqual([`Thread ${door}, on your page "house":\nOn Sketch, at the spot 38% across and 52% down: Make the door blue.`, `Thread ${plan}, on your page "plan":\nOn plan, on the page as a whole: Shorter, please.`])
+    expect(body.split("\n\n").slice(1, 3)).toEqual([`Thread ${door}, on your page "house":\nOn Sketch, on the words "A house with a door.": Make the door blue.`, `Thread ${plan}, on your page "plan":\nOn plan, on the page as a whole: Shorter, please.`])
   })
 
   test("a page shown in two regions is named by the first of them in board order, and one whose region now shows another page by its own name", async () => {

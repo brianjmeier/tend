@@ -162,7 +162,7 @@ describe("delivering the person's comments", () => {
       spot.about,
       [
         'The person left 2 comments: 1 on your page "notes" and 1 on your page "plan".',
-        `Thread ${door!.id}, on your page "notes":\nOn Sketch, at the spot 38% across and 52% down: Make the door blue.`,
+        `Thread ${door!.id}, on your page "notes":\nOn Sketch: Make the door blue.`,
         `Thread ${friday!.id}, on your page "plan":\nOn plan, on the words "Friday": Which Friday?`,
         "Answer a comment with board.reply and close it with board.resolve, each by its thread id.",
       ].join("\n\n"),

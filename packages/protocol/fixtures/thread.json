@@ -96,7 +96,9 @@
       "on": {
         "kind": "spot",
         "x": 38.4,
-        "y": 52
+        "y": 52,
+        "words": "A house with a door.",
+        "heading": "Sketch"
       }
     },
     "body": "Make the door blue.",

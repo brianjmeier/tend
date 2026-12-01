@@ -229,7 +229,7 @@ describe("unsent comments are kept on this device through a reload", () => {
     await openReed()
     const back = [behindDots(), pins(), sendLine()]
     fireEvent.click(canvas().querySelector<HTMLElement>("[data-spot-pin]")!)
-    expect([back, canvas().querySelector("[data-spot-box] [data-draft] p")?.textContent]).toEqual([[["Clear handoff."], [["1", "25% 50%"]], "2 comments not sentSend"], "On Invoice preview, at the spot 25% across and 50% down: Move this up."])
+    expect([back, canvas().querySelector("[data-spot-box] [data-draft] p")?.textContent]).toEqual([[["Clear handoff."], [["1", "25% 50%"]], "2 comments not sentSend"], "On Invoice preview: Move this up."])
   })
 
   const placedAt = (offsetX: number, words: string) => {

@@ -133,7 +133,7 @@ test("after Comment, a press on the drawing places pin 1 at that percent, and it
   const asked = [layerOf(shown), pinsOf(shown), within(boxOf(shown)!).getByText("Comment 1") !== null]
   typed(boxOf(shown)!, "Make the door blue.")
   const draft = boxOf(shown)!.querySelector<HTMLElement>("[data-draft]")!
-  expect([asked, draft.querySelector("p")!.textContent]).toEqual([[null, [["1", "150px", "450px"]], true], "On Invoice preview, at the spot 25% across and 50% down: Make the door blue."])
+  expect([asked, draft.querySelector("p")!.textContent]).toEqual([[null, [["1", "150px", "450px"]], true], "On Invoice preview: Make the door blue."])
   fireEvent.click(within(shown.view.container.querySelector<HTMLElement>("[data-canvas-send]")!).getByRole("button", { name: "Send" }))
   expect(shown.sent()).toEqual([{ letter: { kind: "comments", to: REED, comments: [{ about: { kind: "page", page: PREVIEW, on: { kind: "spot", x: 25, y: 50, words: "", heading: "" } }, body: "Make the door blue." }] }, key: "id-2" }])
 })
@@ -237,7 +237,7 @@ test("a dropped pin's number is not given again, and the box, its draft and the 
   fireEvent.click(within(boxOf(shown)!).getByRole("button", { name: "Delete" }))
   placeAt(shown, 540, 360, "Fourth.")
   expect([said, named, numbered(shown), within(boxOf(shown)!).queryByText("Comment 4") !== null]).toEqual([
-    ["Comment 2, at the spot 50% across and 10% down", true],
+    ["Comment 2, at a spot on the page", true],
     1,
     [["1", "25% 50%"], ["3", "75% 57.8%"], ["4", "90% 40%"]],
     true,
