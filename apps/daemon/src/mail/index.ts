@@ -144,7 +144,7 @@ export const mail = (options: MailOptions): Mail => {
   const missing = (to: string): Refusal => {
     const ambiguous = lookup.ambiguous(to)
     if (ambiguous !== null) return refusal("invalid", ambiguous)
-    if (lookup.ended(to)) return refusal("gone", `${to} has ended; mail to it is not delivered`)
+    if (lookup.ended(to)) return refusal("gone", "it has ended; mail to it is not delivered")
     return refusal({ kind: "unknown", closest: closest(to, lookup.now().entries.map((entry) => entry.id)) }, `no Tendy is called ${to}`)
   }
 
