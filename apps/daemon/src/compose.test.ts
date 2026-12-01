@@ -12062,4 +12062,17 @@ describe("an option the person picked before this build, kept only in the asks, 
     expect(words).toContain(`which an allow may cite as words: [{ tendy, quote }] for a call that does what the question asked. The question as they saw it, then the option they picked:`)
     expect(words).toContain(`${FIVE.question}\nYes, start all five`)
   })
+
+  test("a second start adds no second line for the same pick", async () => {
+    const first = await picking()
+    const asker = await startUnder(first, "asker", await homeOf(first))
+    await first.stop()
+    await keptOn(first.under, [[OLD_ASK, oldPart(asker, OLD_ASK, 1, { kind: "answered", at: ANSWERED_AT, values: ["Yes, start all five"], typed: [], order: 1, letter: oldLetter(OLD_ASK) })]])
+    const second = await first.restart()
+    const once = await pickRows(second, asker)
+    const third = await second.restart()
+    const twice = await pickRows(third, asker)
+    await third.stop()
+    expect([once.length, twice.length]).toEqual([1, 1])
+  })
 })
