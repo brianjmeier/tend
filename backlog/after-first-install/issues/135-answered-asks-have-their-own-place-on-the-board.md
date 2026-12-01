@@ -1,5 +1,5 @@
 ID: AFTER-135
-Status: doing
+Status: done
 Type: feature
 Created: 2026-11-30
 Project: upkeep
@@ -12,3 +12,5 @@ Spec: [After the first install](../spec.md)
 **What**: A kit part, Answered, beside Asks: each ask the person answered, newest first, with what he answered and when, opening in place to the ask as it stood. Read live from the kept asks; nobody writes it. It sits behind the Details press of a board, Home's included, and reaches boards that exist already.
 
 **How**: Lane `brian/answered`. Left out: an agent reading the same record through a tool. A design reviewer looks at the shots before it lands (FD-R258).
+
+**Landed**: 30 Nov (FD-R298). The way in is the entry Answered in every board's "..." menu, not a part in the templates. What it leaves is AFTER-145.
