@@ -12,11 +12,12 @@ export type FakeRepo = Repo & {
   mend(remote: Remote): void
   stall(remote: Remote): void
   reading(at: string): { readonly commit: CommitId; readonly changed: boolean } | null
+  byHand(at: string, on: Branch): { readonly kind: "switched" } | RepoFault
 }
 
 type Upstream = { readonly refs: Map<RefName, CommitId>; reachable: boolean }
 type Local = { readonly remote: Remote; readonly branches: Map<Branch, CommitId>; fetched: Map<RefName, CommitId> }
-type Tree = { readonly dir: string; readonly branch: Branch; dirty: boolean }
+type Tree = { readonly dir: string; branch: Branch; on: Branch; dirty: boolean }
 type Reading = { readonly dir: string; readonly tip: CommitId; dirty: boolean }
 type Head = { readonly dir: string; readonly local: Local; readonly branch: Branch; readonly tip: CommitId }
 
@@ -102,13 +103,24 @@ export const fakeRepo = (): FakeRepo => {
     touch: (at) => dirtied(at, "touched"),
     create: (at) => dirtied(at, "created"),
     commit: (at) => {
-      const found = head(at)
-      if ("kind" in found) return found
-      const commit = mint(found.tip)
-      found.local.branches.set(found.branch, commit)
       const tree = trees.get(at)
-      if (tree !== undefined) tree.dirty = false
+      const local = tree === undefined ? undefined : clones.get(tree.dir)
+      const tip = tree === undefined ? undefined : local?.branches.get(tree.on)
+      if (tree === undefined || local === undefined || tip === undefined) return { kind: "missing", path: at }
+      const commit = mint(tip)
+      local.branches.set(tree.on, commit)
+      tree.dirty = false
       return { kind: "committed", commit }
+    },
+    byHand: (at, on) => {
+      const tree = trees.get(at)
+      const local = tree === undefined ? undefined : clones.get(tree.dir)
+      if (tree === undefined || local === undefined) return { kind: "missing", path: at }
+      const start = local.branches.get(on) ?? local.fetched.get(branchRef(on))
+      if (start === undefined) return { kind: "refused", why: `${local.remote} has no branch ${on}` }
+      local.branches.set(on, start)
+      tree.on = on
+      return { kind: "switched" }
     },
     advance: (remote, branch) => {
       const served = remotes.get(remote)
@@ -157,7 +169,7 @@ export const fakeRepo = (): FakeRepo => {
         if (start === undefined) return { kind: "refused", why: `${local.remote} has no branch ${branch} and no default branch` }
         local.branches.set(branch, start)
       }
-      trees.set(at, { dir: dir.path, branch, dirty: false })
+      trees.set(at, { dir: dir.path, branch, on: branch, dirty: false })
       return { kind: "added" }
     },
     worktrees: async (dir) => {
@@ -225,6 +237,7 @@ export const fakeRepo = (): FakeRepo => {
       found.local.branches.set(found.branch, squashed)
       return { kind: "squashed", commit: squashed }
     },
+    move: async () => ({ kind: "refused", why: "a worktree is not moved yet" }),
     read: async (dir, at, signal) => {
       given(signal)
       const local = clones.get(dir.path)

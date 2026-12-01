@@ -49,6 +49,7 @@ export type Repo = {
   unpushed(at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unpushed"; readonly commits: readonly CommitId[] } | RepoFault>
   push(at: string, push: Push, signal: AbortSignal | null): Promise<{ readonly kind: "pushed" } | RepoFault>
   squash(at: string, base: Branch, message: string): Promise<{ readonly kind: "squashed"; readonly commit: CommitId } | RepoFault>
+  move(at: string, to: Branch, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault>
   read(dir: RepoDir, at: string, signal: AbortSignal | null): Promise<{ readonly kind: "placed" } | { readonly kind: "refreshed" } | { readonly kind: "emptied"; readonly fault: RepoFault } | RepoFault>
   readings(dir: RepoDir): Promise<{ readonly kind: "readings"; readonly readings: readonly string[] } | RepoFault>
   unread(at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unread" } | RepoFault>

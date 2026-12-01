@@ -31,6 +31,7 @@ const benchOf = (repo: FakeRepo): Bench => ({
   },
   cut: async () => { repo.cut(remote) },
   mend: async () => { repo.mend(remote) },
+  byHand: async (at, on) => { answered(repo.byHand(at, on), "switched") },
   head: async (at) => {
     const read = repo.reading(at)
     if (read === null) throw new Error(`no reading checkout at ${at}`)
@@ -133,6 +134,7 @@ const bent = (bend: Bend): RepoSubject => {
       if (answer.kind === "refused" && bend === "squashes-onto-main") return fake.squash(at, branch("main"), message)
       return answer
     },
+    move: (at, to, signal) => fake.move(at, to, signal),
     read: (dir, at, signal) => fake.read(dir, at, signal),
     readings: (dir) => fake.readings(dir),
     unread: (at, signal) => fake.unread(at, signal),

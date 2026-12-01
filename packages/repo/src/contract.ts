@@ -15,6 +15,7 @@ export type Bench = {
   cut(): Promise<void>
   mend(): Promise<void>
   head(at: string): Promise<{ readonly commit: CommitId; readonly changed: boolean }>
+  byHand(at: string, on: Branch): Promise<void>
 }
 
 export type RepoSubject = {
@@ -190,6 +191,67 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     faulted(await repo.squash(`${bench.base}/nowhere`, main, "Squashed"), "missing", "a squash where no worktree is did not answer missing")
     await bench.commit(at)
     done("removeWorktree", await repo.removeWorktree(at))
+  },
+
+  "a worktree moved onto a branch the remote has stands at its tip and pushes it under a lease from then on, and moved back stands on its own branch again": async (subject) => {
+    const { repo, bench } = subject
+    const [work, head, at] = [branch(WORK), branch(`${WORK}-head`), `${bench.base}/move`]
+    const dir = await worktree(subject, at, work)
+    const tip = await bench.advance(head)
+    same("move", await repo.move(at, head, null), { kind: "moved", from: work }, "a move onto a branch the remote has did not answer the branch it left")
+    same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [{ at, branch: head }], "a moved worktree is not listed on the branch it was moved onto")
+    same("unpushed", await unpushed(subject, at), [], "a worktree moved onto the remote's branch does not stand at its tip")
+    const mine = await bench.commit(at)
+    done("a push under the lease of the tip it was moved onto", await repo.push(at, push(branchRef(head), tip), null))
+    same("unpushed", await unpushed(subject, at), [], "the commit made after the move did not land on the branch it was moved onto")
+    same("move", await repo.move(at, head, null), { kind: "moved", from: head }, "a move onto the branch it stands on did not answer that branch")
+    same("move", await repo.move(at, work, null), { kind: "moved", from: head }, "a move back onto its own branch did not answer the branch it left")
+    same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [{ at, branch: work }], "a worktree moved back is not listed on its own branch")
+    faulted(await repo.push(at, push(branchRef(head), mine), null), "rejected", "a worktree moved back still pushed the branch it left")
+  },
+
+  "a move is refused, the worktree staying where it was, with uncommitted changes, with commits on its branch that are nowhere else, onto the default branch, onto a branch another worktree holds, or onto one the remote lacks": async (subject) => {
+    const { repo, bench } = subject
+    const [work, head, at, other] = [branch(WORK), branch(`${WORK}-head`), `${bench.base}/stay`, `${bench.base}/holder`]
+    const dir = await worktree(subject, at, work)
+    await bench.advance(head)
+    const stays = async (why: string): Promise<void> => {
+      same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees.filter((one) => one.at === at), [{ at, branch: work }], why)
+    }
+    await bench.touch(at)
+    same("move", await repo.move(at, head, null), { kind: "dirty", path: at }, "a worktree with uncommitted changes was moved")
+    await stays("a refused dirty move moved the worktree")
+    await bench.commit(at)
+    const nowhere = await repo.move(at, head, null)
+    faulted(nowhere, "refused", "a worktree with a commit that is nowhere else was moved off its branch")
+    if (nowhere.kind === "refused" && !nowhere.why.includes("1 commit")) fail(`a move refused for commits nowhere else did not say how many: ${nowhere.why}`)
+    await stays("a move refused for commits nowhere else moved the worktree")
+    done("a push of the worktree's own branch", await repo.push(at, push(branchRef(work), null), null))
+    faulted(await repo.move(at, branch(MAIN), null), "refused", "a worktree was moved onto the default branch")
+    faulted(await repo.move(at, branch(`${WORK}-nowhere`), null), "refused", "a worktree was moved onto a branch the remote lacks")
+    done("addWorktree", await repo.addWorktree(dir, head, other))
+    same("move", await repo.move(at, head, null), { kind: "taken", branch: head, at: other }, "a move onto a branch another worktree holds was not refused naming where it is held")
+    await stays("a refused move onto a held branch moved the worktree")
+  },
+
+  "a worktree whose branch was checked out by hand is moved onto that branch keeping the commits made there, and of two worktrees moved onto one branch at once exactly one is": async (subject) => {
+    const { repo, bench } = subject
+    const [work, head, at, second] = [branch(WORK), branch(`${WORK}-head`), `${bench.base}/hand`, `${bench.base}/second`]
+    const dir = await worktree(subject, at, work)
+    await bench.advance(head)
+    done("an ensure after the head moved", await repo.ensure(bench.remote, null))
+    await bench.byHand(at, head)
+    const made = await bench.commit(at)
+    same("move", await repo.move(at, head, null), { kind: "moved", from: work }, "a worktree on a branch checked out by hand was not moved onto it")
+    same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [{ at, branch: head }], "a worktree on a branch checked out by hand is not listed on it after the move")
+    same("unpushed", await unpushed(subject, at), [made], "the commit made by hand is not the worktree's one unpushed commit after the move")
+    same("move", await repo.move(at, work, null), { kind: "refused", why: `${head} has 1 commit that is on no remote branch, so the worktree stays on ${head}, and so does the commit` }, "a worktree with a commit nowhere else was moved off the branch checked out by hand")
+    done("a push of the commit made by hand", await repo.push(at, push(branchRef(head), null), null))
+    same("move", await repo.move(at, work, null), { kind: "moved", from: head }, "a worktree whose commits are pushed was not moved back")
+    const other = branch(`${WORK}-second`)
+    await worktree(subject, second, other)
+    const both = await Promise.all([repo.move(at, head, null), repo.move(second, head, null)])
+    same("moves", both.map((one) => one.kind).sort(), ["moved", "taken"], "two worktrees moved onto one branch at once did not end with exactly one on it")
   },
 
   "a reading checkout stands on no branch at the default branch the clone last fetched, is brought to it again with what was written in it thrown away, the remote cut off or not, and is listed until it is unread": async (subject) => {

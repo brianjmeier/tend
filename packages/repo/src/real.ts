@@ -513,5 +513,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       return gone ?? { kind: "unread" }
     })
 
-  return { ensure, clones, addWorktree, worktrees, checkout, removeWorktree, unpushed, push, squash, read, readings, unread }
+  const move = async (): Promise<RepoFault> => refusedBy("a worktree is not moved yet")
+
+  return { ensure, clones, addWorktree, worktrees, checkout, removeWorktree, unpushed, push, squash, move, read, readings, unread }
 }
