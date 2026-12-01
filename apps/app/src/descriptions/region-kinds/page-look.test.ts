@@ -48,6 +48,22 @@ describe("the look Tend gives every page", () => {
     expect([propertiesOf(pageLook("light", readIn(LIGHT))).get(toneProperty("good", "fill")), propertiesOf(pageLook("light", readIn(changed))).get(toneProperty("good", "fill"))]).toEqual([LIGHT.get("--color-green-wash")!, "#123456"])
   })
 
+  test("lays the plain tone, a table's head and code on a surface of the app's own that is never darker than the page in the dark face, so nothing on a page reads as a black strip", () => {
+    const grounds = (["light", "dark"] as const).map((face) => {
+      const look = pageLook(face, readIn(FACES[face]))
+      const turn = FACES[face].get("--color-turn")!
+      return [propertiesOf(look).get(toneProperty("plain", "fill")) === turn, look.includes(`th{background:${turn}}`), look.includes(`code{background:${turn};`), look.includes(`pre{white-space:pre-wrap;background:${turn};`)]
+    })
+    const dark = FACES.dark
+    expect([grounds, luminance(dark.get("--color-turn")!) >= luminance(dark.get("--color-surface")!)]).toEqual([
+      [
+        [true, true, true, true],
+        [true, true, true, true],
+      ],
+      true,
+    ])
+  })
+
   test("every ink reads on its ground at 4.5 to 1 or more in both faces: ink and quiet ink on paper, and each tone's ink on its fill", () => {
     const pairs = (["light", "dark"] as const).flatMap((face) => {
       const look = propertiesOf(pageLook(face, readIn(FACES[face])))
