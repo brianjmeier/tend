@@ -18,3 +18,5 @@ Spec: [After the first install](../spec.md)
 ## Comments
 - 2026-11-30: built look A (deeper paper): the light theme's six chrome tokens take A's colours with the light accent as focus, a field token for Jump and cards on the chrome, a quiet edge token on the pane (transparent in the dark), the terminal's focus line on its own token; the dark theme's values are pinned by a test.
 - 2026-12-01: moved onto brian/titlebar after the title bar lane; a keyboard chip on the light chrome reads its colours from the ground (4.81:1, look A's quiet words on the selected-row shade), the dark chip draws as before, and a test now measures what the real frame draws on the chrome in both themes.
+- 2026-12-01: on main at cba1c86ae7, the whole suite green. Stays in review until the real window is seen after the install (the nine checks in FD-R375).
+- 2026-12-01: left as found, as main's pane has the same: in the light theme, role marks on a hovered row measure 2.97 to 3.17 and Home's mark on the selected row 2.75, under 3 to 1.

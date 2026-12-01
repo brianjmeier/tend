@@ -22,3 +22,4 @@ Spec: [After the first install](../spec.md)
 - 30 Nov, 10:05: "you cna add motion if it's justified." The brief now allows the Motion library under the skill's own cheapest-tool rule (FD-R250).
 
 - 2026-12-01: built on brian/titlebar and rebased onto main: one set of curves and durations, the frame's glide, presses, menus, covers and the sheet; a page's folding marker, new on main, now reads the pop duration and the out curve from the tokens instead of a written 150ms ease.
+- 2026-12-01: on main at cba1c86ae7, the whole suite green. Stays in review until the real window is seen after the install (the nine checks in FD-R375).
