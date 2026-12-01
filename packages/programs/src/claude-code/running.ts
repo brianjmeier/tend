@@ -20,6 +20,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
   let open = false
   let unread = 0
   let between = false
+  let stopping = false
   let known = false
   let requests = 0
 
@@ -122,7 +123,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
   void send(commandsAsked())
 
   const steer = async (delivery: Delivery): Promise<Delivered> => {
-    if (!busy) return { kind: "busy" }
+    if (!busy || stopping) return { kind: "busy" }
     const framed = promptFrame(delivery)
     if (framed.kind === "refused") return framed
     unread += 1
@@ -140,6 +141,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
       const framed = promptFrame(delivery)
       if (framed.kind === "refused") return framed
       busy = true
+      stopping = false
       if (await send(framed.frame)) return { kind: "taken" }
       busy = false
       return { kind: "gone" }
@@ -149,6 +151,7 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
       if (gone || !busy) return Promise.resolve({ kind: "nothing-running" })
       takenBack("stopped")
       unread = 0
+      stopping = true
       requests += 1
       const request = `${STOP_PREFIX}${requests}`
       const answered = new Promise<Interrupt>((resolve) => { stops.set(request, resolve) })

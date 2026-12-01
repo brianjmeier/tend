@@ -76,6 +76,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
   const follow = following()
   let gone = false
   let busy = false
+  let stopping = false
   let turn: string | null = null
 
   const push = (event: ProgramEvent): void => queue.push(event)
@@ -137,6 +138,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
       takenBack("turn-ended")
       turn = null
       busy = false
+      stopping = false
       changes.clear()
     }
     if (method === "item/started" && item.type === "fileChange" && named !== null) changes.set(named, (Array.isArray(item.changes) ? item.changes : []).map(fieldsOf))
@@ -195,6 +197,7 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
       if (delivery.mode === "steer") {
         const steering = turn
         if (!busy || steering === null) return { kind: "refused", why: NO_TURN_TO_STEER }
+        if (stopping) return { kind: "busy" }
         const steered = await rpc.request("turn/steer", { threadId: thread, ...given, expectedTurnId: steering }).answered
         if (steered.kind === "result") push({ kind: "steered-in" })
         if (steered.kind === "result") return { kind: "taken" }
@@ -214,10 +217,11 @@ export const conversation = (piped: Piped, launched: Launched, asking: Asking, s
     },
     events: () => queue.events(),
     stop: async (): Promise<Interrupt> => {
-      const stopping = turn
-      if (gone || stopping === null) return { kind: "nothing-running" }
+      const ending = turn
+      if (gone || ending === null) return { kind: "nothing-running" }
       takenBack("stopped")
-      const stopped = await rpc.request("turn/interrupt", { threadId: thread, turnId: stopping }).answered
+      stopping = true
+      const stopped = await rpc.request("turn/interrupt", { threadId: thread, turnId: ending }).answered
       if (stopped.kind === "result") return { kind: "accepted" }
       if (stopped.kind === "gone") return { kind: "nothing-running" }
       return { kind: "refused", why: `Codex would not interrupt its turn: ${stopped.why}` }

@@ -151,6 +151,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
   const waiters: (() => void)[] = []
   let items = 0
   let busy = false
+  let stopping = false
   let ended = false
   let paused = false
 
@@ -303,6 +304,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
     if (read.kind === "item-opened" && read.what.kind === "agent") agents.push({ item: read.item, name: read.what.name })
     ended = ended || read.kind === "exited"
     busy = busy && !ended && read.kind !== "turn-ended"
+    stopping = stopping && busy
     return read
   }
 
@@ -311,6 +313,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
       if (ended) return { kind: "gone" }
       if (!supports(shared.can, delivery)) return { kind: "unsupported", mode: delivery.mode }
       if (delivery.mode === "prompt" && busy) return { kind: "busy" }
+      if (delivery.mode === "steer" && stopping) return { kind: "busy" }
       const refused = shared.refusedDeliveries.shift()
       if (refused !== undefined) return { kind: "refused", why: refused }
       shared.traffic.push({ kind: "sent", message: JSON.stringify(delivery) })
@@ -330,6 +333,7 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
       if (!busy) return { kind: "nothing-running" }
       const refused = shared.refusedStops.shift()
       if (refused !== undefined) return { kind: "refused", why: refused }
+      stopping = true
       pending.splice(0, pending.length, ...takenBack("stopped"), event({ kind: "turn-ended" }))
       paused = false
       poke()

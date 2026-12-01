@@ -73,6 +73,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
   let gone = false
   let busy = false
   let unread = 0
+  let stopping = false
   let usersSeen = 0
   let compacting = false
   let toldByAnswer = false
@@ -182,6 +183,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
       if (event.kind === "turn-started") busy = true
       if (event.kind === "turn-ended") {
         busy = false
+        stopping = false
         unread = 0
         usersSeen = 0
         takenBack("turn-ended")
@@ -227,6 +229,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
       if (delivery.mode === "queue") return { kind: "unsupported", mode: delivery.mode }
       const worded = wordsOf(delivery, "prompt")
       if (worded.kind === "refused") return worded
+      if (delivery.mode === "steer" && stopping) return { kind: "busy" }
       const steering = delivery.mode === "steer" ? 1 : 0
       unread += steering
       const command = sendPrompt(promptOf(worded.command, delivery))
@@ -242,7 +245,7 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
     stop: async (): Promise<Interrupt> => {
       if (gone || !busy) return { kind: "nothing-running" }
       takenBack("stopped")
-      unread = 0
+      stopping = true
       const command = send({ type: "abort" })
       if (!(await command.written)) return { kind: "refused", why: "Pi's input is closed" }
       const answer = await command.answered

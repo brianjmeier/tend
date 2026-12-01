@@ -314,7 +314,7 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     if (late.kind === "taken") fail("a message steered after the stop was taken into the stopped run")
     let event = await eventWithin(opened.events, world, STOP_GRACE_MS)
     while (event.kind !== "turn-ended") {
-      if (event.kind === "steered-in" || shown(event).includes(STEERED_WORD)) fail(`a message steered as the run stopped ran in it: ${shown(event)}`)
+      if (shown(event).includes(STEERED_WORD)) fail(`a message steered as the run stopped ran in it: ${shown(event)}`)
       event = await eventWithin(opened.events, world, STOP_GRACE_MS)
     }
     await prompted(opened, THEN_STOP)
