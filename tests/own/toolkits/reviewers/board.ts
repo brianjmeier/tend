@@ -30,6 +30,8 @@ const START = (link: string) => ({ label: "Start its review", tool: "reviewers.s
 
 type Placed = { readonly group: Group; readonly word: string | null; readonly tone: "plain" | "ok" | "warn" | "waits"; readonly tags: readonly string[]; readonly press: Json; readonly opens: string | null }
 
+const START_ASKS = { question: "Start its review?", says: STARTS_ON_THE_NEXT_LOOK }
+
 const placed = (auto: boolean, it: Standing): Placed | null => {
   const blocked = blockedWords(it.intake)
   if (it.hold !== null && it.hold.words !== null) return { group: GROUPS.held, word: null, tone: "waits", tags: it.hold.reasons.map(reasonWords), press: null, opens: it.reading }
@@ -54,7 +56,7 @@ const rowOf = (auto: boolean, it: Standing): Json | null => {
     also: null,
     address: null,
     opens: at.opens,
-    asks: null,
+    asks: at.press === null ? null : START_ASKS,
     group: at.group,
     tags: at.tags.map((word) => ({ word, tone: "warn" })),
     progress: null,
