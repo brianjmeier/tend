@@ -4,7 +4,10 @@ import { defineRole, doneAll, type Answer, type CheckId, type Gated, type GatedC
 import { garden } from "tend/testing"
 
 import { PERSON_ONLY, READS_AS_PATTERN } from "./always"
+import { commands } from "./calls"
+import type { Decision } from "./decisions"
 import safetyRulesToolkit from "./index"
+import { ruleOn } from "./rules"
 
 const HOME = "/Users/person"
 
@@ -58,4 +61,16 @@ test("a plain call answers the decision that allows exactly it, for every role, 
     until: { kind: "never" },
   }
   expect(answer).toEqual(doneAll({ decision }))
+})
+
+test("a program's read of a file under the home folder keeps a decision on the file's whole path, and that decision lets the same read through", async () => {
+  const { g, builderTend, person } = planted()
+  g.world.env.set("HOME", "/home/alder")
+  const read: Gated = { kind: "program", tool: "Read", input: { file_path: "/home/alder/notes/whole.md" }, callKind: "read", subject: "/home/alder/notes/whole.md", cwd: "/home/alder/work" }
+  const answer = await always(person, builderTend, read)
+  const decision = (answer.kind === "done" ? answer.done.decision : null) as unknown as Decision
+  const call: GatedCall = { check: "check-5" as CheckId, caller: builderTend.caller, gated: read, at: "2026-01-05T09:00:00.000Z", madeBy: { kind: "caller" } }
+  const judged = ruleOn(call, { rules: [commands([], [], [], [])], narrow: null, home: "/home/alder", decisions: [decision] })
+  expect(decision.grants).toEqual({ kind: "allow", on: "read", pattern: "/home/alder/notes/whole.md" })
+  expect(judged.kind === "ruled" ? judged.ruling.kind : judged.kind).toBe("allow")
 })
