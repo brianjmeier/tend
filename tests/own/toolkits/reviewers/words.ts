@@ -29,3 +29,17 @@ export const failingLine = (checks: readonly string[], head: string): string => 
   if (checks.length === 1) return `The check ${listed(checks)} fails at ${at}. This pull request is reviewed once it passes.`
   return `The checks ${listed(checks)} fail at ${at}. This pull request is reviewed once they pass.`
 }
+
+export const heldLine = (head: string): string => `This pull request was reviewed at \`${head.slice(0, 7)}\`. The review is posted once a person has read it, and nothing is needed from you until then.`
+
+export const HOLD_TAKEN = "Your hold is kept at the head you read. Now post \"approve\" with `review.post`: it is kept for the person instead of posted."
+
+export const APPROVAL_KEPT = "Your approval is kept for the person and not posted. Nothing more is needed from you."
+
+export const NO_REASON = "a hold names at least one reason, and nothing was kept: hold only for a reason your skill post-or-hold names, otherwise post \"approve\" with `review.post`"
+
+export const ONLY_THE_PERSON = "only the person posts a held review, with a press on its Reviewer's board"
+
+export const NOTHING_HELD = "nothing is held at that commit of this pull request any more, so nothing was posted"
+
+export const PRESS_MOVED = "the pull request has a new head since it was reviewed, so nothing was posted: its Reviewer reads it again"

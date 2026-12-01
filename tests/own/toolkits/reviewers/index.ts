@@ -3,7 +3,7 @@ import { decodeWith, defineToolkit, doneAll, done, fill, flag, isRecord, json, l
 import { facts, intakeOf, type Facts } from "./intake"
 import { briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, UNKEPT } from "./words"
 
-export { briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, NOT_OPEN, NOTHING_HANDED } from "./words"
+export { briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, NOTHING_HANDED, ONLY_THE_PERSON, PRESS_MOVED } from "./words"
 
 export const LOOK_MS = 5 * 60_000
 
