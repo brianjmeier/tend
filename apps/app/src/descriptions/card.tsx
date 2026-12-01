@@ -286,7 +286,7 @@ function Selectable({ shape }: { readonly shape: CardShape }) {
         data-card={shape.name}
         data-selected={ringed ? "" : undefined}
         tabIndex={0}
-        className={cx(shape.look, "relative", CARD_WORDS_SELECT, FOCUS_RING, ringed && SELECTED_RING)}
+        className={cx(shape.look, "relative rounded-card", CARD_WORDS_SELECT, FOCUS_RING, ringed && SELECTED_RING)}
         {...shape.marks}
         onFocus={(event) => {
           if (event.target !== event.currentTarget || !event.currentTarget.matches(":focus-visible")) return
