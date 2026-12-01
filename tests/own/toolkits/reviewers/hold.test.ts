@@ -7,7 +7,7 @@ import { RegionId } from "../../../../packages/protocol/src/index"
 
 import { head, ok } from "../../../../toolkits/github/fixtures"
 import { heldCard, settledCard } from "./hold"
-import { changedLetter, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
+import { ALREADY_POSTED, changedLetter, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
 import { COMMENTS, KIM, LINK, opened, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt } from "./fixtures"
 
 const CANVAS = RegionId.spelled("canvas")
@@ -86,7 +86,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     expect([said(g).length, reviewsSent(g)]).toEqual([1, []] as never)
   })
 
-  test("a hold then ask for changes posts the change request, and the hold is dropped", async () => {
+  test("a hold then ask for changes posts the change request, the hold is dropped, and that head takes no second post", async () => {
     const { g, as } = await reviewerOn()
     await read(g, as, 1)
     await as.call("reviewers.hold", { reasons: ["deploy step first"], weakSpots: ["1. The backfill order is not written down."] })
@@ -94,7 +94,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     const asked = await as.call("review.post", { verdict: "ask for changes", words: "Say when the backfill runs." })
     posting(g)
     const approved = await as.call("review.post", { verdict: "approve", words: "The order is written down now." })
-    expect([asked.kind, approved.kind, reviewsSent(g).map(([event]) => event), said(g)]).toEqual(["done", "done", ["REQUEST_CHANGES", "APPROVE"], []] as never)
+    expect([asked.kind, refusal(approved), reviewsSent(g).map(([event]) => event), said(g)]).toEqual(["done", `invalid: ${ALREADY_POSTED}`, ["REQUEST_CHANGES"], []] as never)
   })
 
   test("a hold with no reason, or with a reason not among the three, is refused in words and keeps nothing", async () => {

@@ -83,11 +83,13 @@ const asksOf = (one: Facts, owner: string, taken: readonly string[]): readonly s
 
 const isOurs = (one: Facts, owner: string): boolean => one.state === "open" && !one.draft && !isBot(one.author) && !same(one.author.login, owner) && !one.labels.some((label) => label.toLowerCase() === "adr")
 
+export const roundAt = (one: Facts): number => one.reviews.filter((review) => one.tend !== null && same(review.by.login, one.tend) && review.state !== "PENDING" && review.head === one.head).length
+
 export const intakeOf = (one: Facts, taken: readonly string[]): Intake => {
   const owner = one.tend
   if (owner === null || !isOurs(one, owner)) return OUT
   const reviews = one.reviews.filter((review) => same(review.by.login, owner) && review.state !== "PENDING")
-  const round = reviews.filter((review) => review.head === one.head).length
+  const round = roundAt(one)
   const standing = reviews.filter((review) => VERDICTS.includes(review.state)).at(-1)?.state === "CHANGES_REQUESTED"
   const asks = asksOf(one, owner, taken)
   const asked = asks.length > 0 || one.requestedReviewers.some((login) => same(login, owner))
