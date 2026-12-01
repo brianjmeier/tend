@@ -199,10 +199,10 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
     ] as never)
   })
 
-  test("the weak spots and the approval are the Reviewer's words, drawn as plain text that carries no link", () => {
-    const card = heldCard({ link: LINK, title: "T" }, { head: head(7, 1), reasons: ["critical code"], spots: ["See [here](https://example.com/x) **now**"], words: "Fine, [click](https://example.com/y) <b>x</b>" })
-    const prose = proseOn(card)
-    expect([prose.includes("](https://"), prose.includes("**now**"), prose.includes("<b>"), prose.startsWith("1. ")]).toEqual([false, false, false, true])
+  test("the weak spots and the approval are the Reviewer's words, drawn as plain text with no markdown, one line each", () => {
+    const card = heldCard({ link: LINK, title: "T" }, { head: head(7, 1), reasons: ["critical code"], spots: ["1. See [here](https://example.com/x) **now**", "Twice"], words: "Fine, [click](https://example.com/y) <b>x</b>\nChecked: the tests." })
+    const plain = viewsIn(card).flatMap((one) => (one.kind === "word" && one.tone === "calm" ? [one.words] : []))
+    expect([proseOn(card), plain]).toEqual(["", ["1. See [here](https://example.com/x) **now**", "2. Twice", "Fine, [click](https://example.com/y) <b>x</b>", "Checked: the tests."]] as never)
   })
 
   test("the settled cards say what happened with no commit", () => {

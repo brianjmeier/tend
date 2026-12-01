@@ -57,6 +57,11 @@ describe("the garden's board of pull requests, from what the toolkit kept", () =
     ] as never)
   })
 
+  test("the held row's line on how to ask for changes is in the plain tone, not the waiting colour", () => {
+    const row = one(true, standing({ reading: "t-reviewer", hold: { head: HEAD, reasons: ["critical code"], spots: [], words: "Fine." } })) as Row & { readonly tone: string }
+    expect(row.tone).toBe("plain")
+  })
+
   test("a hold kept at a head the pull request has left is not in the band", () => {
     const row = one(true, standing({ reading: "t-reviewer", hold: { head: "f0f0f0f0f0", reasons: ["critical code"], spots: [], words: "Fine." } }))
     expect([row.group, row.press]).toEqual([GROUPS.reading, null])
