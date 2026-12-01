@@ -406,7 +406,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
 
   const keep = async (): Promise<void> => {
     showQueue()
-    const now = { stopped, words: [...queue], notice }
+    const now = { stopped, words: [...unread, ...queue], notice }
     const text = heldText(now)
     if (!loaded || text === kept) return
     await writeHeld(files, heldAt, now)
