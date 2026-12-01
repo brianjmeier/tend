@@ -1579,6 +1579,19 @@ describe("a message steered into a live run", () => {
     expect(modes(later)[0]).toEqual(["prompt", "and the pears"])
   })
 
+  test("kept on disk while it steers, so a daemon started anew puts it first in line and runs it first", async () => {
+    const { b, stop } = await steeredInto()
+    stop.abort()
+    const kept = await readHeld(b.w.world.files, `${UNDER}/${BUILDER}/held.json`)
+    const later = fakeProgram("claude-code", ProgramName.spelled("fake"), STEERS, b.w.world)
+    later.play([{ kind: "say", text: "pears are on" }])
+    const reopened = b.again().open(BUILDER, (await launched(later)).running, STEERS, FOUR_IMAGES)
+    await settle()
+    await reopened.deliver(say("and the figs", "say-figs"))
+    await settle()
+    expect([kept.kind === "read" ? kept.held.words.map((one) => one.words) : kept, modes(later)[0]]).toEqual([["and the pears"], ["prompt", "and the pears"]])
+  })
+
 })
 
 const fedRunning = (): { readonly running: Running; feed(event: ProgramEvent): void } => {
