@@ -1,5 +1,5 @@
 ID: AFTER-108
-Status: in-review
+Status: done
 Type: bug
 Created: 2026-11-30
 Project: upkeep
@@ -20,3 +20,4 @@ Spec: [After the first install](../spec.md)
 - 2026-11-30: After review: on a phone Back at the trail's start away from Home goes Home; the arrows are the app's one glyph press; with no tab strip only the arrows stand over the page (seal rule 30); archiving a garden takes it off every trail. Seal green.
 - 2026-12-01: Rebased onto main afe5f622cd with nothing dropped (main draws no arrows); kit.ts and the kit page's imports settled beside Columns, Answered and the page book; every commit passes check-types and the lane's test files are green; the fix round still wants a review; the phone's own back gesture is left to its own ticket.
 - 2026-12-01: Second review's rulings: Back to Home on a phone keeps the tab you were on in a full trail; with no strip the arrows float on every screen and the head's row starts to their right at main's height; seal rule 30 measures every size with the head's edge probe; one record per screen kind for where the arrows stand and what lies behind the start, and a pane asks it. Rebased onto 94daf2779c.
+- 2026-12-01: on main at 42400131d5, reviewed twice by agents that did not build it; how its suite was read is FD-R385. To see in the real window after the next install.
