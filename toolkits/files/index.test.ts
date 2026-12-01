@@ -14,7 +14,7 @@ const refusedWords = (answer: Answer): string => (answer.kind === "refused" ? an
 
 describe("files.give", () => {
   test("says from its side that showing or explaining is drawn on the board, and a file is for when the person asked for the file itself", () => {
-    expect(files.tools.give.says.endsWith("To show or explain something, draw it on your board instead: hand over a file only when the person asked for the file itself.")).toBe(true)
+    expect(files.tools.give.says.endsWith("To show or explain something, draw it on your board instead, then say in chat, in one line, only what you need from the person, and nothing of what is drawn again; hand over a file only when the person asked for the file itself.")).toBe(true)
   })
 
   test("hands the path and label to Tend in the caller's hand and answers the receipt", async () => {

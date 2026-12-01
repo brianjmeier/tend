@@ -810,7 +810,7 @@ describe("board.note", () => {
     const named = await noter.call("board.note", { ...PLAN, parts: "page" })
     const lines = await noter.call("board.note", { ...PLAN, parts: `${GRAPH}\nroot = Stack("stack", [])` })
     const twice = await noter.call("board.note", { ...PLAN, parts: 'Graph("G", [["a", "A", "", "", ""], ["b", "B", "", "", ""]], [["a", "b", ""], ["a", "b", ""]])' })
-    expect([[press, named, lines, twice].map(kindOf), [press, named, lines].map((one) => whyOf(one).startsWith("parts holds Table(...) and Graph(...) calls only")), whyOf(twice).includes("the edge from a to b is given twice"), text()]).toEqual([["invalid", "invalid", "invalid", "invalid"], [true, true, true], true, before] as never)
+    expect([[press, named, lines, twice].map(kindOf), [press, named, lines].map((one) => whyOf(one).startsWith("parts holds Table(...), Graph(...) and Explain(...) calls only")), whyOf(twice).includes("the edge from a to b is given twice"), text()]).toEqual([["invalid", "invalid", "invalid", "invalid"], [true, true, true], true, before] as never)
   })
 
   test("keeps no control or direction characters in a note's title", async () => {
@@ -837,6 +837,28 @@ describe("board.note", () => {
     expect([off.kind, last.kind, text(), g.board(tendy).proposals]).toEqual(["done", "done", before, []] as never)
   })
 
+  const EXPLAIN = 'Explain(["Rows in Moss now hang by their number.", "tested"], [], [], [["A crew hangs rows in the order shown.", "tested"]], [], ["Whether the phone list follows."], [], [], [["Ship it now?", "Ship it now.", "The phone reads the same order."]])'
+
+  test("draws an Explain in the note's card, beside Tables and Graphs, with no problems", async () => {
+    const { noter, text } = noting()
+    const drawn = await noter.call("board.note", { ...PLAN, markdown: "", parts: `${EXPLAIN}, ${GRAPH}` })
+    expect([drawn.kind, text().includes(`plan = Card([Title("Order of the projects"), ${EXPLAIN}, ${GRAPH}])`), problemsIn(text())]).toEqual(["done", true, []] as never)
+  })
+
+  test("refuses an Explain past its limits, naming every fault with its field, and the board keeps what it showed", async () => {
+    const { noter, text } = noting()
+    const before = text()
+    const essay = await noter.call("board.note", { ...PLAN, parts: 'Explain(["Rows hang by number. Fern sees it.", "tested"], [], [["One.", "tested"], ["Two.", "tested"], ["Three.", "tested"], ["Four.", "tested"]], [], [], [], [], [], [])' })
+    const why = whyOf(essay)
+    expect([kindOf(essay), why.includes('Explain "finding": the finding is one sentence'), why.includes('Explain "context": context is at most 3 sentences, and this one holds 4'), text()]).toEqual(["invalid", true, true, before] as never)
+  })
+
+  test("their words: board.note names the Explain, its fields in order and its three marks, and says the chat then points in one line and repeats nothing", () => {
+    const says = board.tools.note.says
+    const order = ["finding", "questions", "context", "uses", "change", "open", "risks", "untested", "decisions"].map((field) => says.indexOf(`${field}, `))
+    expect([says.includes("Explain("), order.every((at, index) => at > -1 && (index === 0 || at > order[index - 1]!)), ['"read in code"', '"tested"', '"assumed"'].every((mark) => says.includes(mark)), says.includes("then say in chat, in one line, only what you need from the person, and nothing of what is drawn again"), /legend/i.test(says)]).toEqual([true, true, true, true, false])
+  })
+
   test("their words: board.unnote is for a note whose work is done, and board.note names it", () => {
     const says = (name: string): string => Object.entries(board.tools).find(([tool]) => tool === name)?.[1].says ?? ""
     expect([says("unnote").includes("when the work it was for is done"), says("note").includes("board.unnote")]).toEqual([true, true])
@@ -846,7 +868,7 @@ describe("board.note", () => {
 describe("the parts a Tendy hands its data to", () => {
   test("board.describe names a Table and a Graph with examples, a Table of plain rows and one of folded groups, says never to write html for them, when to draw a Graph, and that a tone stands only beside a state in words; no legend is named", () => {
     const says = board.tools.describe.says
-    expect([DATA_EXAMPLES.map((example) => says.includes(example)), ["Table(", "Graph("].map((part) => DATA_EXAMPLES.some((example) => example.includes(part))), DATA_EXAMPLES.filter((example) => example.includes("Table(")).map((example) => example.endsWith("true)")), says.includes("never write html for it"), says.includes("draw a Graph, not a Table"), says.includes("at most three words"), says.includes("a tone never stands alone"), /legend/i.test(says), says.includes("A Table never shows what stacks on or waits on what"), says.includes("one to three words, never more"), says.includes("what blocks it is an edge or the line, never more words in the state")]).toEqual([[true, true, true], [true, true], [false, true], true, true, true, true, false, true, true, true])
+    expect([DATA_EXAMPLES.map((example) => says.includes(example)), ["Table(", "Graph(", "Explain("].map((part) => DATA_EXAMPLES.some((example) => example.includes(part))), DATA_EXAMPLES.filter((example) => example.includes("Table(")).map((example) => example.endsWith("true)")), says.includes("never write html for it"), says.includes("draw a Graph, not a Table"), says.includes("at most three words"), says.includes("a tone never stands alone"), /legend/i.test(says), says.includes("A Table never shows what stacks on or waits on what"), says.includes("one to three words, never more"), says.includes("what blocks it is an edge or the line, never more words in the state")]).toEqual([[true, true, true, true], [true, true, true], [false, true], true, true, true, true, false, true, true, true])
   })
 
   test("each example is drawn by the kit with no problems", () => {
