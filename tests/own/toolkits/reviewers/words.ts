@@ -60,3 +60,5 @@ export const notAnAuthor = (login: string, seen: readonly string[]): string =>
   seen.length === 0 ? `${login} has opened no pull request this garden has seen, and nobody has yet, so nobody can be picked` : `${login} has opened no pull request this garden has seen: pick ${listed(seen)}`
 
 export const ONLY_HERE = "the list of authors is changed by the person, or by the Tendy that heads a garden looking at a repository, for that garden"
+
+export const ALREADY_POSTED = "your review of this head is posted already, so nothing more was posted: the pull request waits on its author now"

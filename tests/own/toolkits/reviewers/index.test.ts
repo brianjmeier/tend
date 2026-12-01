@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test"
 import type { Json } from "tend"
 
 import { head, ok, TEND } from "../../../../toolkits/github/fixtures"
-import { briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, LOOK_MS, NOT_OPEN } from "./index"
-import { BOT, failing, idOf, KIM, LINK, opened, planted, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownWith, SIGNED_IN } from "./fixtures"
+import { ALREADY_POSTED, briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, LOOK_MS, NOT_OPEN, UNKEPT } from "./index"
+import { BOT, failing, oursAt, idOf, KIM, LINK, opened, planted, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownWith, SIGNED_IN } from "./fixtures"
 
 describe("reviewers, carried by the head of a garden, reviews what others open in its repository", () => {
   test("with Auto Review on, a pull request nobody asked the owner to review starts none", async () => {
@@ -95,28 +95,52 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     expect([sentOff, starts().length]).toEqual([0, 1])
   })
 
-  test("the started Reviewer's approve is an approval on GitHub and its ask for changes a request for changes, each pinned to the commit it read, with its words and no verdict line", async () => {
+  test("the started Reviewer's approve is an approval on GitHub, pinned to the commit it read, with its words and no verdict line", async () => {
     const { g, as } = await reviewerOn()
     const work = await read(g, as, 1)
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
-    g.world.http.respond("POST", REVIEWS, ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }))
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
     const approved = await as.call("review.post", { verdict: "approve", words: "abc1234: ran the kettle tests." })
+    const done = work.kind === "done" ? (work.done as { readonly [field: string]: Json }) : {}
+    expect([done["pullRequest"], done["head"], approved.kind, reviewsSent(g)]).toEqual([LINK, head(7, 1), "done", [["APPROVE", head(7, 1), "abc1234: ran the kettle tests."]]] as never)
+  })
+
+  test("the started Reviewer's ask for changes is a request for changes on GitHub, pinned to the commit it read", async () => {
+    const { g, as } = await reviewerOn()
+    await read(g, as, 1)
+    g.world.http.respond("POST", REVIEWS, ok({ id: 41, html_url: `${LINK}#pullrequestreview-41` }))
     shownAt(g, 1, "OPEN")
     shownAt(g, 1, "OPEN")
     const asked = await as.call("review.post", { verdict: "ask for changes", words: "src/kettle.ts:1 boils dry." })
-    const done = work.kind === "done" ? (work.done as { readonly [field: string]: Json }) : {}
-    expect([done["pullRequest"], done["head"], approved.kind, asked.kind, reviewsSent(g)]).toEqual([
-      LINK,
-      head(7, 1),
-      "done",
-      "done",
-      [
-        ["APPROVE", head(7, 1), "abc1234: ran the kettle tests."],
-        ["REQUEST_CHANGES", head(7, 1), "src/kettle.ts:1 boils dry."],
-      ],
-    ] as never)
+    expect([asked.kind, reviewsSent(g)]).toEqual(["done", [["REQUEST_CHANGES", head(7, 1), "src/kettle.ts:1 boils dry."]]] as never)
+  })
+
+  test("a second post at the same head and round is refused in words, and GitHub is not called", async () => {
+    const { g, as } = await reviewerOn()
+    await read(g, as, 1)
+    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
+    shownAt(g, 1, "OPEN")
+    shownAt(g, 1, "OPEN")
+    await as.call("review.post", { verdict: "approve", words: "Fine." })
+    shownAt(g, 1, "OPEN")
+    shownAt(g, 1, "OPEN")
+    const again = await as.call("review.post", { verdict: "ask for changes", words: "On second thought." })
+    expect([refusal(again), reviewsSent(g).map(([event]) => event)]).toEqual([`invalid: ${ALREADY_POSTED}`, ["APPROVE"]] as never)
+  })
+
+  test("a post GitHub took whose record was not kept is not posted again on a retry: GitHub's own review at that commit refuses it", async () => {
+    const { g, as } = await reviewerOn()
+    await read(g, as, 1)
+    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
+    shownAt(g, 1, "OPEN")
+    shownAt(g, 1, "OPEN")
+    g.breakOnce({ keep: "reviewers" }, 0)
+    const first = await as.call("review.post", { verdict: "approve", words: "Fine." })
+    oursAt(g, 1)
+    oursAt(g, 1)
+    const retried = await as.call("review.post", { verdict: "approve", words: "Fine." })
+    expect([refusal(first), refusal(retried), reviewsSent(g).length]).toEqual([`unreachable: ${UNKEPT}`, `invalid: ${ALREADY_POSTED}`, 1] as never)
   })
 
   test("a Reviewer started on a new head after the last one ended is briefed with the head of the last review posted", async () => {

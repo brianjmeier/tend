@@ -5,7 +5,7 @@ import { garden, type Garden } from "tend/testing"
 
 import reviewerRole from "../../../../roles/reviewer/index"
 import github from "../../../../toolkits/github/index"
-import { answer, detailOf, head, listed, ok, pull, TEND } from "../../../../toolkits/github/fixtures"
+import { answer, detailOf, head, listed, ok, pull, startOf, TEND } from "../../../../toolkits/github/fixtures"
 import pr from "../../../../toolkits/pr/index"
 import review from "../../../../toolkits/review/index"
 import reviewers, { AUTO_REVIEW, LOOK_MS } from "./index"
@@ -101,6 +101,9 @@ export const reviewerOn = async () => {
   if (first === undefined) throw new Error("no Reviewer started")
   return { ...planting, reviewer: first.tendy, as: planting.g.tendOf(first.tendy) }
 }
+
+export const oursAt = (g: Garden, version: number): void =>
+  answer(g.world.http, detailOf({ ...pull(7, version), author: KIM, state: "OPEN", ...ASKED, reviews: startOf([{ id: "R-ours", author: { __typename: "User", login: TEND }, authorAssociation: "MEMBER", state: "APPROVED", body: "Fine.", commit: { oid: head(7, version) } }]) }, { login: TEND }))
 
 export const shownAt = (g: Garden, version: number, state: string): void => answer(g.world.http, detailOf({ ...pull(7, version), author: KIM, state, ...ASKED }, { login: TEND }))
 
