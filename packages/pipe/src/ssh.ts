@@ -33,6 +33,8 @@ const SIGN_IN: readonly string[] = [
   "Please run:",
 ]
 
+const SAID_ALONE: readonly string[] = ["There was a problem refreshing your current auth tokens: Reauthentication failed."]
+
 const GCLOUD_ERROR = "ERROR: (gcloud."
 
 export const HAND = `set -eu
@@ -53,6 +55,7 @@ const UNREACHABLE: LinkFault = { kind: "unreachable" }
 const refused = (why: string): LinkFault => ({ kind: "refused", why })
 
 const signsOut = (line: string, said: string): boolean => {
+  if (SAID_ALONE.some((phrase) => line.startsWith(phrase))) return true
   if (!line.startsWith(GCLOUD_ERROR)) return false
   const named = line.indexOf(") ", GCLOUD_ERROR.length)
   if (named < 0) return false
