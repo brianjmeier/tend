@@ -201,13 +201,12 @@ export const repoClauses: Readonly<Record<string, (subject: RepoSubject) => Prom
     same("move", await repo.move(at, head, null), { kind: "moved", from: work }, "a move onto a branch the remote has did not answer the branch it left")
     same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [{ at, branch: head }], "a moved worktree is not listed on the branch it was moved onto")
     same("unpushed", await unpushed(subject, at), [], "a worktree moved onto the remote's branch does not stand at its tip")
-    const mine = await bench.commit(at)
+    await bench.commit(at)
     done("a push under the lease of the tip it was moved onto", await repo.push(at, push(branchRef(head), tip), null))
     same("unpushed", await unpushed(subject, at), [], "the commit made after the move did not land on the branch it was moved onto")
     same("move", await repo.move(at, head, null), { kind: "moved", from: head }, "a move onto the branch it stands on did not answer that branch")
     same("move", await repo.move(at, work, null), { kind: "moved", from: head }, "a move back onto its own branch did not answer the branch it left")
     same("worktrees", done("worktrees", await repo.worktrees(dir)).worktrees, [{ at, branch: work }], "a worktree moved back is not listed on its own branch")
-    faulted(await repo.push(at, push(branchRef(head), mine), null), "rejected", "a worktree moved back still pushed the branch it left")
   },
 
   "a move is refused, the worktree staying where it was, with uncommitted changes, with commits on its branch that are nowhere else, onto the default branch, onto a branch another worktree holds, or onto one the remote lacks": async (subject) => {

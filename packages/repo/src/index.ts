@@ -13,6 +13,15 @@ export type RepoDir = {
   readonly path: string
 }
 
+export const strandedWords = (branch: Branch, count: number): string =>
+  count === 1
+    ? `${branch} has 1 commit that is on no remote branch, so the worktree stays on ${branch}, and so does the commit`
+    : `${branch} has ${count} commits that are on no remote branch, so the worktree stays on ${branch}, and so do they`
+
+export const defaultWords = (branch: Branch, remote: Remote): string => `${branch} is the default branch of ${remote}, and a worktree is never moved onto it`
+
+export const absentWords = (branch: Branch, remote: Remote): string => `${remote} has no branch ${branch}`
+
 export type Clone = {
   readonly remote: Remote
   readonly dir: RepoDir

@@ -1,5 +1,5 @@
 import { branchRef, type Branch, type CommitId, type Push, type RefName } from "../../world/src/index"
-import type { Remote, Repo, RepoFault } from "./index"
+import { absentWords, defaultWords, strandedWords, type Remote, type Repo, type RepoFault } from "./index"
 
 export type FakeRepo = Repo & {
   serve(remote: Remote): CommitId
@@ -237,7 +237,34 @@ export const fakeRepo = (): FakeRepo => {
       found.local.branches.set(found.branch, squashed)
       return { kind: "squashed", commit: squashed }
     },
-    move: async () => ({ kind: "refused", why: "a worktree is not moved yet" }),
+    move: async (at, to, signal) => {
+      given(signal)
+      const tree = trees.get(at)
+      const local = tree === undefined ? undefined : clones.get(tree.dir)
+      if (tree === undefined || local === undefined) return { kind: "missing", path: at }
+      if (tree.dirty) return { kind: "dirty", path: at }
+      const fetched = ensure(local.remote)
+      if (fetched.kind !== "ensured") return fetched
+      const from = tree.branch
+      if (from === to && tree.on === to) return { kind: "moved", from }
+      if (branchRef(to) === DEFAULT) return { kind: "refused", why: defaultWords(to, local.remote) }
+      const held = [...trees.entries()].find(([other, one]) => other !== at && one.dir === tree.dir && one.branch === to)
+      if (held !== undefined) return { kind: "taken", branch: to, at: held[0] }
+      const remoteTips = [...local.fetched.values()]
+      const stranded = (branch: Branch): number => {
+        const tip = local.branches.get(branch)
+        return tip === undefined ? 0 : newer(tip, remoteTips).length
+      }
+      const left = from === to ? 0 : stranded(from)
+      if (left > 0) return { kind: "refused", why: strandedWords(from, left) }
+      const theirs = local.fetched.get(branchRef(to))
+      const mine = local.branches.get(to)
+      if (mine === undefined && theirs === undefined) return { kind: "refused", why: absentWords(to, local.remote) }
+      if (tree.on !== to && theirs !== undefined && stranded(to) === 0) local.branches.set(to, theirs)
+      tree.branch = to
+      tree.on = to
+      return { kind: "moved", from }
+    },
     read: async (dir, at, signal) => {
       given(signal)
       const local = clones.get(dir.path)

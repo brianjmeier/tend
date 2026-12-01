@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 
 import { parseBranch, parseCommitId, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
-import { parseRemote, type Checkout, type Clone, type Remote, type Repo, type RepoDir, type RepoFault, type Worktree } from "./index"
+import { absentWords, defaultWords, parseRemote, strandedWords, type Checkout, type Clone, type Remote, type Repo, type RepoDir, type RepoFault, type Worktree } from "./index"
 
 type Kept = { readonly at: string; readonly branch: Branch; readonly gitdir: string }
 
@@ -513,7 +513,57 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
       return gone ?? { kind: "unread" }
     })
 
-  const move = async (): Promise<RepoFault> => refusedBy("a worktree is not moved yet")
+  const defaultOf = async (clone: string, remote: Remote, signal: AbortSignal | null): Promise<string | RepoFault> => {
+    const ran = await git({ kind: "clone", clone }, ["ls-remote", "--symref", "--", remote, "HEAD"], signal, [])
+    if (!ran.ok) return { kind: "unreachable", why: ran.stderr }
+    const named = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(ran.stdout)
+    return named === null ? refusedBy(`${remote} names no default branch, so no worktree is moved`) : named[1]!
+  }
+
+  const stranded = async (clone: string, branch: Branch): Promise<number | RepoFault> =>
+    (await resolve(clone, `refs/heads/${branch}`)) === null ? 0 : counted(clone, [`refs/heads/${branch}`, "--not", ...HELD])
+
+  const switched = async (found: Found, to: Branch): Promise<string | RepoFault> => {
+    const where: Where = { kind: "worktree", clone: found.clone, kept: found.kept }
+    const mine = await resolve(found.clone, `refs/heads/${to}`)
+    const theirs = await resolve(found.clone, `refs/remotes/origin/${to}`)
+    if (mine === null && theirs === null) return refusedBy(absentWords(to, found.record.remote))
+    if (theirs === null) return done(where, ["checkout", "--quiet", to])
+    if (mine === null) return done(where, ["checkout", "--quiet", "--no-track", "-b", to, theirs])
+    const ahead = await stranded(found.clone, to)
+    if (typeof ahead !== "number") return ahead
+    return done(where, ahead > 0 ? ["checkout", "--quiet", to] : ["checkout", "--quiet", "--no-track", "-B", to, theirs])
+  }
+
+  const move = (at: string, to: Branch, signal: AbortSignal | null): Promise<{ readonly kind: "moved"; readonly from: Branch } | RepoFault> =>
+    serially(async () => {
+      const found = await find(at)
+      if ("kind" in found) return found
+      if (!(await present(found.kept))) return { kind: "missing", path: at }
+      const dirty = await changed(found, "HEAD")
+      if (typeof dirty !== "boolean") return dirty
+      if (dirty) return { kind: "dirty", path: at }
+      const unfetched = await fetch(found.clone, found.record.remote, signal)
+      if (unfetched !== null) return unfetched
+      const from = found.kept.branch
+      const on = await git({ kind: "worktree", clone: found.clone, kept: found.kept }, ["symbolic-ref", "--quiet", "HEAD"], null, [])
+      const standing = on.ok && on.stdout === `refs/heads/${to}`
+      if (from === to && standing) return { kind: "moved", from }
+      const main = await defaultOf(found.clone, found.record.remote, signal)
+      if (typeof main !== "string") return main
+      if (main === to) return refusedBy(defaultWords(to, found.record.remote))
+      const held = found.record.worktrees.find((each) => each.at !== at && each.branch === to)
+      if (held !== undefined) return { kind: "taken", branch: to, at: held.at }
+      const left = from === to ? 0 : await stranded(found.clone, from)
+      if (typeof left !== "number") return left
+      if (left > 0) return refusedBy(strandedWords(from, left))
+      const moved = standing ? "" : await switched(found, to)
+      if (typeof moved !== "string") return moved
+      const now = await readRecord(found.clone)
+      if (now === null || "kind" in now) return now ?? { kind: "missing", path: found.clone }
+      await save(found.clone, { ...now, worktrees: now.worktrees.map((each) => (each.at === at ? { ...each, branch: to } : each)) })
+      return { kind: "moved", from }
+    })
 
   return { ensure, clones, addWorktree, worktrees, checkout, removeWorktree, unpushed, push, squash, move, read, readings, unread }
 }
