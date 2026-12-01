@@ -1,14 +1,18 @@
-import type { SignInStanding, SignInStarted } from "../../../../packages/protocol/src/index"
+import type { SignInStanding, SignInStarted, SignInUnderWay } from "../../../../packages/protocol/src/index"
 import type { Vars } from "../../../../packages/programs/src/environment"
 import type { MachineId } from "../../../../packages/world/src/index"
+import type { SignInCure } from "../../../../packages/pipe/src/index"
 import type { Link } from "../link/index"
 import type { SignIns, Signing } from "../models/sign-in"
+
+export type SignInOpen = Pick<SignInUnderWay, "started" | "standing">
 
 export type MachineSignIns = {
   begin(machine: MachineId): Promise<Signing<SignInStarted>>
   complete(key: string, code: string): Promise<Signing<SignInStanding>>
   status(key: string): Signing<SignInStanding>
   cancel(key: string): Promise<Signing<SignInStanding>>
+  underWay(machine: MachineId): SignInOpen | null
 }
 
 export type MachineSignInsOptions = {
@@ -27,6 +31,16 @@ export const machineSignIns = (options: MachineSignInsOptions): MachineSignIns =
     }
   }
 
+  const cureOf = (machine: MachineId): SignInCure | null => {
+    const state = options.link(machine)?.state() ?? null
+    return state !== null && state.kind === "signed-out" ? state.cure : null
+  }
+
+  const open = (cure: SignInCure): SignInOpen | null => {
+    const found = options.signing.underWay(cure.executable).find((one) => one.standing.status.kind === "waiting")
+    return found === undefined ? null : { started: found.started, standing: found.standing }
+  }
+
   const begin = async (machine: MachineId): Promise<Signing<SignInStarted>> => {
     const state = options.link(machine)?.state() ?? null
     if (state === null) return { kind: "refused", why: `This machine has no link to ${machine}.` }
@@ -35,5 +49,5 @@ export const machineSignIns = (options: MachineSignInsOptions): MachineSignIns =
     return options.signing.begin({ program: cure.executable, shown: cure.shown, account: { kind: "own" }, executable: cure.executable, signIn: cure.signIn, env: options.env(), slot: cure.executable, signedIn: () => redialSignedOut(cure.executable) })
   }
 
-  return { begin, complete: options.signing.complete, status: options.signing.status, cancel: options.signing.cancel }
+  return { begin, complete: options.signing.complete, status: options.signing.status, cancel: options.signing.cancel, underWay: () => null }
 }

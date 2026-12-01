@@ -63,6 +63,25 @@ describe("a machine's sign-in", () => {
     stop()
   })
 
+  test("a second press while that sign-in waits joins it: the same key and page, no second program, nothing stopped, and a place that opens later is told it", async () => {
+    const { fake, machines, reported, stop } = await bench()
+    const before = machines.underWay(box)
+    fake.processes.scriptArgs("/bin/sh", ["-c", MERGED, "sky", "login", "--no-browser"], { kind: "runs" })
+    const begun = machines.begin(box)
+    const program = await fake.processes.piped()
+    await printed(program, `Go to the following link in your browser:\n\n    ${PAGE}\n\nEnter the verification code:`)
+    const first = await begun
+    const second = await machines.begin(box)
+    const status = machines.status("k-1")
+    const shown = machines.underWay(box)
+    fake.processes.end(program.group, { kind: "code", code: 1 })
+    await settle()
+    stop()
+    const started = { key: "k-1", page: { kind: "anywhere", url: PAGE }, code: { kind: "asked" } }
+    expect([before, first, second, status, shown]).toEqual([null, { kind: "answered", value: started }, { kind: "answered", value: started }, { kind: "answered", value: { step: 0, status: { kind: "waiting" } } }, { started, standing: { step: 0, status: { kind: "waiting" } } }] as never)
+    expect([fake.processes.ran().length, reported]).toEqual([1, []])
+  })
+
   test("a machine this one has no link to, or one not signed out, offers no sign-in, in words", async () => {
     const { pipe, machines, near, stop } = await bench()
     const unlinked = await machines.begin(other)
