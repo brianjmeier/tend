@@ -11,7 +11,7 @@ export type Version = {
   readonly patch: number
 }
 
-export const VERSION_PIN = "0.1.27"
+export const VERSION_PIN = "0.1.28"
 
 const pinned = (text: string): Version => {
   const [major, minor, patch] = text.split(".").map(Number)
