@@ -63,6 +63,7 @@ import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writte
 
 export type RuntimeOptions = {
   readonly world: World
+  readonly folders: string
   readonly machine: MachineId
   readonly build: BuildId
   readonly registry: () => Registry
@@ -213,7 +214,7 @@ const keptOf = (part: Json | null, asked: Once): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, machine, build, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, takeable, opensRole, leaveResult, resultOf, proposeName, stand, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
+  const { world, folders, machine, build, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, report, holding, start, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, endedBy, takeRole, takeable, opensRole, leaveResult, resultOf, proposeName, stand, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -221,7 +222,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const toolkitStore = (toolkit: ToolkitId): Store => storeOver(writer, ["tools", toolkit])
   const tendyStore = (tendy: TendyId): Store => storeOver(writer, tendyStoreScope(tendy))
-  const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[], toolkit: ToolkitId | null): Opening => ({ host, caller, madeBy, machine, build, world, store, allowed, toolkit })
+  const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[], toolkit: ToolkitId | null): Opening => ({ host, caller, madeBy, machine, build, world, folders, store, allowed, toolkit })
   const toolkitHand = (garden: TendyId, toolkit: ToolkitId, madeBy: MadeBy): Opening => opening(toolkitCaller(garden), madeBy, toolkitStore(toolkit), [], toolkit)
   const supervisorHand = (over: Over, madeBy: MadeBy): Opening => opening(supervisorCaller(lookup.now(), over), madeBy, toolkitStore(over.toolkit), [], over.toolkit)
   const handedHand = (handed: Handed, holder: TendyId): Opening => opening(handerCaller(lookup.now(), handed), handedBy(handed, holder), toolkitStore(handed.toolkit), [], handed.toolkit)

@@ -201,7 +201,7 @@ const check = async (given: Given): Promise<number> => {
   const entry: RosterEntry = { id: owner, name: "push pr check", role: RoleId.spelled("push-pr-check"), parent: null, machine: localMachine(), worktree: at, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null}
   const acts = worktreeActs({ get: (id) => (id === owner ? entry : null) }, repo)
   const host = hostFor(entry, acts)
-  const opening = (toolkit: Opening["toolkit"], store: Store): Opening => ({ host, caller: tendyCaller(entry), madeBy: { kind: "caller" }, machine: entry.machine, build: BuildId.spelled("by-hand.1"), world, store, allowed: [], toolkit })
+  const opening = (toolkit: Opening["toolkit"], store: Store): Opening => ({ host, caller: tendyCaller(entry), madeBy: { kind: "caller" }, machine: entry.machine, build: BuildId.spelled("by-hand.1"), world, folders: `${tmp}/toolkits`, store, allowed: [], toolkit })
   const pushing = opening(push.id, memoryStore())
   const asking = opening(pr.id, memoryStore())
   const pushCall = (name: "push" | "squash", tool: Tool, input: Json): Promise<Answer> => runTool(pushing, CallName.spelled(`push.${name}`), tool, input)

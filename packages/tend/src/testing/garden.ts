@@ -500,7 +500,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     )
 
   const machineOf = (tendy: TendyId): MachineId => getTendy(roster.roster(), tendy)?.machine ?? HOST
-  const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[], toolkit: ToolkitId | null, machine: MachineId): Opening => ({ host, caller, madeBy, machine, build: BUILT, world: fake.world, store, allowed, toolkit })
+  const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[], toolkit: ToolkitId | null, machine: MachineId): Opening => ({ host, caller, madeBy, machine, build: BUILT, world: fake.world, folders: `/machines/${machine}/toolkits`, store, allowed, toolkit })
   const handedHand = (one: Handed, holder: TendyId): Opening => opening(handerCaller(roster.roster(), one), handedBy(one, holder), toolkitStore(one.toolkit, machineOf(holder)), [], one.toolkit, machineOf(holder))
   const toolFor = (caller: Caller, call: CallName): ToolFound | null => {
     const entry = caller.kind === "tendy" ? getTendy(roster.roster(), caller.who.tendy) : null

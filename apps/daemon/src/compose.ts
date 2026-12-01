@@ -571,6 +571,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   ]).then(() => undefined)
   const running = callRuntime({
     world,
+    folders: `${under}/toolkits`,
     machine,
     build: buildId,
     registry,

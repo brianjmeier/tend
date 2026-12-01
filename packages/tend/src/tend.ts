@@ -87,12 +87,15 @@ export type CallsRead = { readonly kind: "calls"; readonly calls: readonly Recen
 
 export type ListenerText = { readonly id: string; readonly every: number; readonly when: string; readonly then: string }
 
+export type OwnFolder = { readonly kind: "folder"; readonly path: string } | { readonly kind: "refused"; readonly why: string }
+
 export type Tend = {
   readonly caller: Caller
   readonly madeBy: MadeBy
   readonly machine: MachineId
   readonly build: BuildId
   readonly world: World
+  readonly folder: OwnFolder
   readonly store: Store
   readonly signal: AbortSignal
   call(call: string, input: Json): Promise<Answer>
@@ -219,6 +222,7 @@ export type Opening = {
   readonly machine: MachineId
   readonly build: BuildId
   readonly world: World
+  readonly folders: string
   readonly store: Store
   readonly allowed: readonly Allowed[]
   readonly toolkit: ToolkitId | null
@@ -271,6 +275,8 @@ const resultRefusal = (outcome: string, words: string): string | null => {
 }
 
 const unseenWords = (ref: TendyRef): string => `you see no Tendy called ${ref}: you read your own result and those of the Tendies beside you in your garden and below you`
+
+const FOLDER_KEPT_BY_A_TOOLKIT = "only a toolkit's own code keeps a folder on a machine: a Tendy, a role and the person keep none of their own"
 
 export const RUN_BY_A_TOOLKIT = "only a toolkit's own code runs one of its tools on a machine: a Tendy, a role and the person call a tool instead"
 
@@ -373,6 +379,7 @@ export const openTend = (opening: Opening): Opened => {
     machine: opening.machine,
     build: opening.build,
     world,
+    folder: toolkit === null ? { kind: "refused", why: FOLDER_KEPT_BY_A_TOOLKIT } : { kind: "folder", path: `${opening.folders}/${toolkit}` },
     store,
     signal: ending.signal,
     call: (call, input) => spelled(CallName, call, (name) => host.call(tend, name, input)),

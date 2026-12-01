@@ -309,6 +309,7 @@ const benchOn = async (shared: Shared, order: (toolkits: readonly Toolkit[]) => 
   const lines: string[] = []
   const calls = runtime({
     world: fake.world,
+    folders: "/under/toolkits",
     machine: localMachine(),
     build: BuildId.spelled("test.1"),
     registry,

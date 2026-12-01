@@ -183,6 +183,7 @@ const startOn = async (fake: FakeWorld, roster: FakeRoster, first: Registry, set
   const isolate = fakeIsolate()
   const calls = runtime({
     world: fake.world,
+    folders: "/under/toolkits",
     machine: localMachine(),
     build: BuildId.spelled("test.1"),
     registry: () => code,

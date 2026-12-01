@@ -37,7 +37,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
   if (loaded.kind === "refused") throw new Error(loaded.why)
   const CRASH = CallName.spelled("shelf.crash")
   const WHERE = CallName.spelled("shelf.where")
-  const where = { says: "Answers the folder its toolkit keeps on this machine.", input: {}, onlyReads: true, call: async (tend: Tend) => done("folder", (tend as { readonly folder?: Json }).folder ?? null) }
+  const where = { says: "Answers the folder its toolkit keeps on this machine.", input: {}, onlyReads: true, call: async (tend: Tend) => done("folder", tend.folder) }
   const registry = {
     ...loaded.registry,
     role: (id: RoleId) => {
@@ -59,6 +59,7 @@ const composed = async (safety: Safety, more: readonly RosterEntry[], troubles: 
   if (opened.kind !== "opened") throw new Error(opened.kind)
   const runner = runtime({
     world,
+    folders: "/under/toolkits",
     machine: localMachine(),
     build: BuildId.spelled("test.1"),
     registry: () => registry,
