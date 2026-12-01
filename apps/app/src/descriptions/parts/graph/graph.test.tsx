@@ -1,11 +1,15 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 import { fixture } from "../../../../../../packages/view/src/fake"
-import { drawnFrom, problemsOf } from "../../../../test-support/descriptions/seen"
+import { Surface } from "../../description"
+import { windowOf } from "../../window"
+import { windowFactsOn, UNSCRIPTED } from "../../../../test-support/descriptions/ports"
+import { drawnFrom, pressingPorts, problemsOf } from "../../../../test-support/descriptions/seen"
+import { fakeScroll } from "../../../../test-support/scroll"
 import { drawnLive } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
@@ -58,11 +62,45 @@ test("a Graph draws no legend: each state says itself", () => {
   expect(drawnFrom(WORK).queryByRole("list", { name: "What the colours mean" })).toBeNull()
 })
 
-test("each node takes a comment of its own, named by its title and its Graph", () => {
+test("each node takes a comment of its own, named by its title, its id and its Graph, so two nodes of one title are told apart", () => {
   const view = drawnFrom(WORK)
-  expect([...view.container.querySelectorAll("[data-card]")].map((card) => card.getAttribute("data-card"))).toEqual(["Cut the branch in Work", "Write the tests in Work", "Wire the page in Work"])
+  expect([...view.container.querySelectorAll("[data-card]")].map((card) => card.getAttribute("data-card"))).toEqual(["Cut the branch (cut) in Work", "Write the tests (tests) in Work", "Wire the page (page) in Work"])
   fireEvent.click(view.getByRole("heading", { name: "Wire the page" }))
-  expect(view.getByRole("button", { name: "Comment on Wire the page in Work (M)" })).toBeTruthy()
+  expect(view.getByRole("button", { name: "Comment on Wire the page (page) in Work (M)" })).toBeTruthy()
+  cleanup()
+  const twins = drawnFrom('root = Stack("stack", [Graph("Work", [["a", "Review", "", "", "Alder"], ["b", "Review", "", "", "Birch"]], [["a", "b", ""]])])')
+  expect([...twins.container.querySelectorAll("[data-card]")].map((card) => card.getAttribute("data-card"))).toEqual(["Review (a) in Work", "Review (b) in Work"])
+})
+
+test("a reader that cannot see the bands hears, in each box, the lane it stands in", () => {
+  const view = drawnFrom(WORK)
+  expect([...view.container.querySelectorAll("[data-node]")].map((node) => node.querySelector("[data-lane-said]")?.textContent ?? null)).toEqual(["In Alder", "In Alder", "In Birch"])
+})
+
+test("ids every object already has draw like any other, leave Object.prototype as it was, and a Graph drawn after them is right", () => {
+  const before = Object.getOwnPropertyNames(Object.prototype).sort()
+  const odd = drawnFrom('root = Stack("stack", [Graph("Odd", [["__proto__", "Proto", "", "", ""], ["constructor", "Maker", "", "", ""], ["toString", "Words", "", "", ""], ["hasOwnProperty", "Owns", "", "", ""]], [["__proto__", "constructor", ""], ["constructor", "toString", ""], ["toString", "hasOwnProperty", ""]])])')
+  expect([problemsOf(odd), [...odd.container.querySelectorAll("[data-node] h4")].map((title) => title.textContent)]).toEqual([[], ["Proto", "Maker", "Words", "Owns"]])
+  expect([Object.getOwnPropertyNames(Object.prototype).sort(), Object.keys(Object.prototype)]).toEqual([before, []])
+  cleanup()
+  expect(nodesOf(drawnFrom(WORK)).map((node) => node[1])).toEqual(["Cut the branch", "Write the tests", "Wire the page"])
+})
+
+test("a Graph's boxes are measured again when one changes size, as when the font swaps in, and the layout follows", () => {
+  const scroll = fakeScroll()
+  const wide = { width: 100 }
+  scroll.placeOf = (element) => {
+    if (element.hasAttribute("data-node")) return { width: wide.width, height: 40 }
+    if (element.hasAttribute("data-graph-room")) return { width: 1200, height: 0 }
+    return null
+  }
+  const ports = { ...pressingPorts(() => {}), window: windowOf({ ...windowFactsOn(UNSCRIPTED, []), scroll }) }
+  const view = render(<Surface text='root = Stack("stack", [Graph("Work", [["a", "A", "", "", ""], ["b", "B", "", "", ""]], [["a", "b", ""]])])' ports={ports} />)
+  const leftOf = (id: string): number => Number.parseFloat((view.container.querySelector(`[data-node="${id}"]`) as HTMLElement).style.left)
+  const narrow = leftOf("b") - leftOf("a")
+  wide.width = 200
+  act(() => scroll.resize())
+  expect(leftOf("b") - leftOf("a") - narrow).toBe(100)
 })
 
 const TENDIES = ['root = Stack("stack", [work])', 'work = Graph("Who does what", [["tendy", "t-moss", ""], ["review", "Review", "", "", ""], ["tendy", "t-gone", ""]], [["t-moss", "review", "hands to"], ["review", "t-gone", ""]])'].join("\n")
@@ -79,4 +117,9 @@ test("a Tendy in a Graph that has since ended, or is not here, is drawn as a box
   const { view } = drawnLive(TENDIES, fixture())
   const gone = view.container.querySelector('[data-node="t-gone"]') as HTMLElement
   expect([gone.querySelector("h4")?.textContent, gone.querySelector("[data-state]")?.textContent, gone.querySelectorAll("button").length]).toEqual(["A Tendy no longer here", "ended", 0])
+})
+
+test("kept data the kit now refuses is never drawn as nothing: the reason is said in words", () => {
+  const view = drawnFrom('root = Stack("stack", [Graph("Work", [["a", "A", "", "", ""], ["b", "B", "", "", ""]], [["a", "b", ""], ["a", "b", ""]])])')
+  expect(view.container.textContent).toContain("the edge from a to b is given twice")
 })

@@ -71,3 +71,14 @@ test("each group takes a comment of its own, named by the group and its Table; a
   fireEvent.click(view.getByRole("heading", { name: "Machines" }))
   expect(view.getByRole("button", { name: "Comment on Machines (M)" })).toBeTruthy()
 })
+
+test("a cell, a heading and a group's name wrap anywhere, so no column grows with one long word", () => {
+  const view = drawnFrom(GROUPED)
+  expect([...view.container.querySelectorAll("th, td")].every((cell) => cell.className.includes("[overflow-wrap:anywhere]"))).toBe(true)
+  expect(view.getByText("Kitchen").className.includes("[overflow-wrap:anywhere]")).toBe(true)
+})
+
+test("kept data the kit now refuses is never drawn as nothing: the reason is said in words", () => {
+  const view = drawnFrom('root = Stack("stack", [Table("Wide", ["A", "B", "C", "D", "E", "F", "G", "H", "I"], [["1", "2", "3", "4", "5", "6", "7", "8", "9"]], false)])')
+  expect(view.container.textContent).toContain("a table holds at most 8 columns, and this one holds 9")
+})

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { said } from "../../said"
 import { inStack } from "../../test-support/stack"
-import { STATE_WORDS } from "../../given"
+import { NAME_WORDS, STATE_WORDS, WORD_CHARS } from "../../given"
 import { KIT_DESCRIBER } from "../../describer"
 import { EDGE_WORDS, GRAPH_EDGES, GRAPH_NODES, NODE_LINE_WORDS, NODE_TITLE_WORDS } from "./graph"
 
@@ -79,5 +79,20 @@ describe("Graph", () => {
   test("the kit names every Tendy a description's Graphs hold, once each, so the daemon can check them against the Tendies it keeps", () => {
     const text = ['root = Stack("stack", [work, more])', 'work = Graph("Who does what", [["tendy", "t-moss", ""], ["review", "Review", "", "", ""], ["tendy", "t-fern", ""]], [])', 'more = Graph("Again", [moss], [])', 'moss = ["tendy", "t-moss", ""]'].join("\n")
     expect([KIT_DESCRIBER.tendiesIn(text), KIT_DESCRIBER.tendiesIn('root = Stack("stack", [Title("Nothing here")])')]).toEqual([["t-moss", "t-fern"], []])
+  })
+  test("refuses an edge given twice, as it refuses two nodes of one id", () => {
+    expect(said(graph('[["a", "A", "", "", ""], ["b", "B", "", "", ""]]', '[["a", "b", ""], ["a", "b", "again"]]'))).toEqual(['In root, Graph "edges": the edge from a to b is given twice: give each edge once'])
+  })
+
+  test(`refuses a lane's name past ${NAME_WORDS} words and a word past ${WORD_CHARS} characters in a title, a line, a state, an id or an edge's words`, () => {
+    const long = "w".repeat(WORD_CHARS + 1)
+    const fits = "w".repeat(WORD_CHARS)
+    expect(said(graph(`[["${fits}", "${fits}", "${fits}", ["${fits}", "good"], "${words(NAME_WORDS)}"], ["b", "B", "", "", "${words(NAME_WORDS)}"]]`, `[["${fits}", "b", "${fits}"]]`))).toEqual([])
+    expect(said(graph(`[["a", "A", "", "", "${words(NAME_WORDS + 1)}"]]`, "[]"))).toEqual([`${PROBLEM}: a lane's name is at most ${NAME_WORDS} words, and the lane of a holds ${NAME_WORDS + 1}`])
+    expect(said(graph(`[["a", "A ${long}", "", "", ""]]`, "[]"))).toEqual([`${PROBLEM}: a word is at most ${WORD_CHARS} characters, and the title of a has one of ${WORD_CHARS + 1}: say it in shorter words`])
+    expect(said(graph(`[["a", "A", "${long}", "", ""]]`, "[]"))).toEqual([`${PROBLEM}: a word is at most ${WORD_CHARS} characters, and the line of a has one of ${WORD_CHARS + 1}: say it in shorter words`])
+    expect(said(graph(`[["a", "A", "", ["${long}", "good"], ""]]`, "[]"))).toEqual([`${PROBLEM}: a word is at most ${WORD_CHARS} characters, and the state of a has one of ${WORD_CHARS + 1}: say it in shorter words`])
+    expect(said(graph(`[["${long}", "A", "", "", ""]]`, "[]"))).toEqual([`${PROBLEM}: a word is at most ${WORD_CHARS} characters, and a node's id has one of ${WORD_CHARS + 1}: say it in shorter words`])
+    expect(said(graph('[["a", "A", "", "", ""], ["b", "B", "", "", ""]]', `[["a", "b", "${long}"]]`))).toEqual([`In root, Graph "edges": a word is at most ${WORD_CHARS} characters, and the words on the edge from a to b have one of ${WORD_CHARS + 1}: say it in shorter words`])
   })
 })

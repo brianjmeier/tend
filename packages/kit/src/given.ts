@@ -34,6 +34,10 @@ export const given = <T>(reader: (value: unknown) => Read<T>) =>
 
 export const STATE_WORDS = 3
 
+export const NAME_WORDS = 4
+
+export const WORD_CHARS = 40
+
 export type State = { readonly words: string; readonly tone: Tone }
 
 const STATE_SHOWN = '["merged", "good"]'

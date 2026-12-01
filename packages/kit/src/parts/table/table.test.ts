@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test"
 
 import { said } from "../../said"
 import { inStack } from "../../test-support/stack"
-import { STATE_WORDS } from "../../given"
-import { CELL_WORDS, TABLE_ROWS } from "./table"
+import { NAME_WORDS, STATE_WORDS, WORD_CHARS } from "../../given"
+import { CELL_WORDS, TABLE_COLUMNS, TABLE_ROWS } from "./table"
 
 const table = (rows: string, opensFirst = "false") => inStack(`Table("Tickets", ["Ticket", "What happens"], ${rows}, ${opensFirst})`)
 
@@ -56,5 +56,17 @@ describe("a Table", () => {
 
   test("refuses a table with no column", () => {
     expect(said(inStack('Table("Tickets", [], [["KIT-1"]], false)'))).toEqual(['In root, Table "columns": a table has at least one column, each a heading of words'])
+  })
+  test(`refuses more than ${TABLE_COLUMNS} columns, a heading or a group's name past ${NAME_WORDS} words, and a word past ${WORD_CHARS} characters in a cell, a heading or a group's name`, () => {
+    const long = "w".repeat(WORD_CHARS + 1)
+    const headings = (count: number): string => JSON.stringify(Array.from({ length: count }, (_, at) => `H${at}`))
+    const row = (count: number): string => JSON.stringify([Array.from({ length: count }, () => "x")])
+    expect(said(inStack(`Table("Wide", ${headings(TABLE_COLUMNS)}, ${row(TABLE_COLUMNS)}, false)`))).toEqual([])
+    expect(said(inStack(`Table("Wide", ${headings(TABLE_COLUMNS + 1)}, ${row(TABLE_COLUMNS + 1)}, false)`))).toEqual([`In root, Table "columns": a table holds at most ${TABLE_COLUMNS} columns, and this one holds ${TABLE_COLUMNS + 1}`])
+    expect(said(inStack(`Table("T", ["${words(NAME_WORDS + 1)}"], [["x"]], false)`))).toEqual([`In root, Table "columns": a column's heading is at most ${NAME_WORDS} words, and "${words(NAME_WORDS + 1)}" holds ${NAME_WORDS + 1}`])
+    expect(said(inStack(`Table("T", ["${long}"], [["x"]], false)`))).toEqual([`In root, Table "columns": a word is at most ${WORD_CHARS} characters, and a column's heading has one of ${WORD_CHARS + 1}: say it in shorter words`])
+    expect(said(table(`[["${words(NAME_WORDS + 1)}", [["KIT-1", "Ships"]]]]`))).toEqual([`In root, Table "rows": a group's name is at most ${NAME_WORDS} words, and "${words(NAME_WORDS + 1)}" holds ${NAME_WORDS + 1}`])
+    expect(said(table(`[["${long}", [["KIT-1", "Ships"]]]]`))).toEqual([`In root, Table "rows": a word is at most ${WORD_CHARS} characters, and a group's name has one of ${WORD_CHARS + 1}: say it in shorter words`])
+    expect(said(table(`[["KIT-1", "Ships ${long}"]]`))).toEqual([`In root, Table "rows": a word is at most ${WORD_CHARS} characters, and a cell in row 1 has one of ${WORD_CHARS + 1}: say it in shorter words`])
   })
 })

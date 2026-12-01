@@ -8,6 +8,8 @@ export const CELL_WORDS = 12
 
 export const TABLE_ROWS = 200
 
+export const TABLE_COLUMNS = 8
+
 export type Cell = { readonly words: string; readonly tone: Tone | null }
 
 export type Row = { readonly where: string; readonly cells: readonly Cell[] }

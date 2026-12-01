@@ -211,4 +211,19 @@ describe("the Graph's layout", () => {
     expect(laid.nodes.flatMap((node, index) => laid.nodes.slice(index + 1).filter((other) => overlap(node, other)).map((other) => `${node.id} over ${other.id}`))).toEqual([])
     expect(through(laid)).toEqual([])
   })
+  test("ids every object already has, as __proto__, constructor, toString and hasOwnProperty, lay out like any other, across, down and in lanes, leave Object.prototype as it was, and a graph laid out after them is right", () => {
+    const ids = ["__proto__", "constructor", "toString", "hasOwnProperty"]
+    const joins = [
+      ["__proto__", "constructor"],
+      ["constructor", "toString"],
+      ["toString", "hasOwnProperty"],
+    ] as const
+    const before = Object.getOwnPropertyNames(Object.prototype).sort()
+    const laned: ToLay = { ...plain(ids, joins, "across"), nodes: ids.map((id, at) => ({ id, ...BOX, lane: at < 2 ? "Alder" : "Birch" })), lanes: ["Alder", "Birch"].map((name) => ({ name, width: 60, height: 18 })) }
+    const laid = [laidOut(plain(ids, joins, "across")), laidOut(plain(ids, joins, "down")), laidOut(laned), laidOut({ ...laned, direction: "down" })]
+    expect(laid.map((one) => [one.nodes.map((node) => node.id), through(one), one.edges.every((edge) => edge.points.length >= 2)])).toEqual(laid.map(() => [ids, [], true]))
+    expect([Object.getOwnPropertyNames(Object.prototype).sort(), Object.keys(Object.prototype), Object.keys({})]).toEqual([before, [], []])
+    const after = laidOut(plain(["a", "b", "c"], [["a", "b"], ["b", "c"]], "across"))
+    expect([at(after, "a").x < at(after, "b").x, at(after, "b").x < at(after, "c").x, through(after)]).toEqual([true, true, []])
+  })
 })
