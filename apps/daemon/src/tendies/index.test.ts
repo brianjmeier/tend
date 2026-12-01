@@ -33,7 +33,7 @@ import { BACK_ASKED, BACK_PERSON, CONTINUE_WORDS, DELETION_PROPOSED_BY_A_TENDY, 
 import { nameOf, PLANT_NAMES } from "./names"
 import { CallName, ListenerId, PartName, ToolkitId } from "../../../../packages/tend/src/ids"
 import { defineToolkit } from "../../../../packages/tend/src/toolkit"
-import { handedKey, missedKey } from "./handed"
+import { handedIn, handedKey, missedKey } from "./handed"
 import { forgotten } from "../draws/index"
 import { helperStartWords } from "../../../../packages/tend/src/helpers"
 import { installUnder } from "../../../../packages/world/src/install"
@@ -316,7 +316,10 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
       dismissed.push(tendy)
     },
     holds: () => HOLDS_NOTHING,
-    skills: (role, under, handed) => holding(() => setup.registry, (entry) => setup.carried.filter((one) => one.at === entry.id), () => []).starting(role, under, handed).skills,
+    skills: {
+      starting: (role, under, handed) => holding(() => setup.registry, (entry) => setup.carried.filter((one) => one.at === entry.id), () => []).starting(role, under, handed).skills,
+      held: (entry) => holding(() => setup.registry, (one) => setup.carried.filter((carry) => carry.at === one.id), (one) => handedIn(writer.doc(), one.id)).holds(entry).skills,
+    },
     readings: () => [],
     keptPrograms: () => [setup.name, ...setup.listed].map((name) => ({ name, kind: program.kind, shown: String(name) })),
     fenced: () => null,
