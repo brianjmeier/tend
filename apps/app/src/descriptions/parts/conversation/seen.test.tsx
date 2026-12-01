@@ -602,3 +602,11 @@ test("a garden reopened three times and reloaded, while its pages get their size
   expect([left.scale < 1, pointOf(left) > settled.canvas!.y, pointOf(left) < settled.canvas!.y + settled.canvas!.height]).toEqual([true, true, true])
   expect(again).toEqual([left, left, left, left])
 })
+
+test("an arrow that would stand on a card's words, selected or not, moves along its edge to stand clear of the card", async () => {
+  const stored = await seeded({ plan: PLAN_AT, canvas: STALE })
+  const { view } = drawnOn(stored, withNotes(1), { ...BELOW, plan: { x: 0, y: 0, width: 600, height: 590 } })
+  const style = placeOf(view, "down")
+  const left = Number.parseFloat(style.left)
+  expect([left >= 600 || left + CHIP.width <= 0, style.top === "" ? "at the foot" : "moved"]).toEqual([true, "moved"])
+})
