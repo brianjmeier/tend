@@ -64,11 +64,11 @@ export function Suggestion({
         setStartedAt(timers.now())
       }}
       className={cx(
-        "relative inline-flex h-10 max-w-full items-center gap-3 overflow-hidden whitespace-nowrap rounded-card bg-surface pl-3 pr-1 text-ui text-ink shadow-pop motion-reduce:animate-none",
+        "relative inline-flex min-h-10 max-w-full items-center gap-3 overflow-hidden rounded-card bg-surface py-1 pl-3 pr-1 text-ui text-ink shadow-pop motion-reduce:animate-none",
         leaving ? "animate-suggestion-out" : "animate-suggestion-in",
       )}
     >
-      <span className="min-w-0 truncate">{children}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
       <Press kind="primary" icon={action.icon} onClick={action.onPress}>
         {action.label}
       </Press>
