@@ -1,5 +1,5 @@
 ID: AFTER-177
-Status: in-review
+Status: done
 Type: feature
 Created: 2026-12-01
 Project: upkeep
@@ -14,3 +14,5 @@ Spec: [After the first install](../spec.md)
 **How**: After the parts lane (AFTER-172) lands, on its Table and Graph. The kit has a `decision` part already: the lane first maps what it does and extends it or says why not. From the old zoom pages: one overview and details one press away, linked and never copied; that part waits for links between boards. Tried as agent texts are tried: reader rounds and a weak-model trial on "what does this change do, and what do you need from me".
 
 **1 Dec, in review**: built on brian/explain-shape. An Explain is a kit part a Tendy writes in board.note beside Tables and Graphs: nine fields in order, each claim marked read in code, tested or assumed, refused past its limits field by field. The board, files.give and board.note say alike that chat then says only what is needed. Decisions read as words (a live ask would draw twice). Details one press away waits for links between boards.
+
+**1 Dec, done**: on main at e71ef7c8a8, the whole suite green, reviewed by an agent that did not build it. Details one press away wait for links between boards.
