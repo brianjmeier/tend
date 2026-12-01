@@ -402,7 +402,9 @@ const isHanded = (found: Handed | Answer): found is Handed => "kept" in found
 
 const refOf = (pull: Pull) => ({ owner: pull.owner, repo: pull.repo, number: pull.number })
 
-const viewed = async (tend: Tend, pull: Pull): Promise<{ readonly kind: "facts"; readonly facts: Facts; readonly whole: Json } | Answer> => {
+type Viewed = { readonly kind: "facts"; readonly facts: Facts; readonly whole: Json }
+
+const viewed = async (tend: Tend, pull: Pull): Promise<Viewed | Answer> => {
   const read = valueOf(await tend.call("pr.view", refOf(pull)), "facts", json)
   if (read.kind !== "value") return read
   const decoded = decodeWith(facts, read.value)
@@ -491,16 +493,22 @@ const offWords = (kept: Kept): string => (kept.pressed === null ? AUTO_OFF : STO
 
 const postedAlready = (kept: Kept, round: number, view: Facts): boolean => roundAt(view) > round || isAt(kept.posted, view.head, round)
 
+const postableAt = async (tend: Tend, owner: Tend, key: string, kept: Kept, at: At, moved: string): Promise<Viewed | Answer> => {
+  if (!(await sameRepository(owner, kept))) return refused("invalid", REPOSITORY_MOVED)
+  const view = await viewed(tend, kept)
+  if (view.kind !== "facts") return view
+  if (view.facts.state !== "open") return refused("gone", NOT_OPEN)
+  if (view.facts.head !== at.head) return refused("invalid", moved)
+  if (postedAlready(kept, at.round, view.facts)) return keeping(owner, key, settledClaim(view.facts), refused("invalid", ALREADY_POSTED))
+  return view
+}
+
 const postOf = async (tend: Tend, input: { readonly verdict: Verdict; readonly words: string }, owner: Tend): Promise<Answer> => {
   const found = await handedTo(tend, owner)
   if (!isHanded(found)) return found
   if (found.review.shown === null) return refused("invalid", HEAD_MOVED)
-  if (!(await sameRepository(owner, found.kept))) return refused("invalid", REPOSITORY_MOVED)
-  const view = await viewed(tend, found.kept)
+  const view = await postableAt(tend, owner, found.key, found.kept, { head: found.review.shown, round: found.review.round }, HEAD_MOVED)
   if (view.kind !== "facts") return view
-  if (view.facts.state !== "open") return refused("gone", NOT_OPEN)
-  if (view.facts.head !== found.review.shown) return refused("invalid", HEAD_MOVED)
-  if (postedAlready(found.kept, found.review.round, view.facts)) return keeping(owner, found.key, settledClaim(view.facts), refused("invalid", ALREADY_POSTED))
   if (!autoReview(owner) && !isAt(found.kept.pressed, view.facts.head, found.review.round)) return keeping(owner, found.key, waitsFor(found.review.tendy, offWords(found.kept)), refused("invalid", offWords(found.kept)))
   const why = whyWaiting(view.facts)
   if (why !== null) return keeping(owner, found.key, waitsFor(found.review.tendy, why), refused("invalid", waitsWords(why)))
@@ -538,13 +546,9 @@ const personApproves = async (tend: Tend, input: { readonly pullRequest: string;
   if (!drawnHere(tend)) return refused("denied", ONLY_ITS_OWN_PRESS)
   const found = await heldAt(tend, input.pullRequest, input.head)
   if (!isPressed(found)) return found
-  if (!(await sameRepository(tend, found.kept))) return refused("invalid", REPOSITORY_MOVED)
-  const view = await viewed(tend, found.kept)
-  if (view.kind !== "facts") return view
-  if (view.facts.state !== "open") return refused("gone", NOT_OPEN)
-  if (view.facts.head !== found.hold.head) return refused("invalid", PRESS_MOVED)
-  if (postedAlready(found.kept, found.round, view.facts)) return keeping(tend, found.key, settledClaim(view.facts), refused("invalid", ALREADY_POSTED))
   const at = { head: found.hold.head, round: found.round }
+  const view = await postableAt(tend, tend, found.key, found.kept, at, PRESS_MOVED)
+  if (view.kind !== "facts") return view
   const claim = await claiming(tend, found.key, at, (now) => (isHeld(now.hold) && now.hold.head === at.head ? null : refused("gone", NOTHING_HELD)))
   if (claim.kind === "refused") return claim
   const sent = await sending(tend, found.key, () => tend.call("pr.review", { ...refOf(found.kept), commit: at.head, verdict: GITHUB_VERDICT.approve, body: found.hold.words }))
