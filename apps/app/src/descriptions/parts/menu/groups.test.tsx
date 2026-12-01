@@ -7,6 +7,7 @@ import { frame } from "../../../../test-support/dom"
 import { Surface, type Done, type Pressed } from "../../description"
 import { IN_THE_BOX } from "../../../kit-page/box"
 import { drawnPressing, pressingPorts, Timed } from "../../../../test-support/descriptions/seen"
+import { computedStyleOf, DESKTOP_LIGHT } from "../../../../test-support/drawn-style"
 
 afterEach(cleanup)
 
@@ -74,5 +75,23 @@ test("in the kit page's box a Menu draws the same, in place", () => {
   expect(heard).toEqual([
     ["inbox", { kind: "set", value: true }],
     ["close", { kind: "pressed" }],
+  ])
+})
+
+const ranks = (menu: HTMLElement) => {
+  const [title, group] = [within(menu).getByText("Boards"), within(menu).getByText("Shown here")].map((heading) => computedStyleOf(heading, DESKTOP_LIGHT))
+  return [title!.get("text-transform") === "uppercase", group!.get("text-transform") === "uppercase", title!.get("color") === group!.get("color")]
+}
+
+test("a Menu's own name is its title, drawn unlike the headings of its groups, in the window and in the kit page's box", async () => {
+  const window = drawnPressing(BOARDS, () => {})
+  await settled()
+  const inWindow = ranks(window.getByRole("menu", { name: "Boards" }))
+  cleanup()
+  const box = render(<Surface text={BOARDS} ports={{ ...pressingPorts(() => {}), place: IN_THE_BOX }} />, { wrapper: Timed })
+  const inBox = ranks(box.getByRole("menu", { name: "Boards" }))
+  expect([inWindow, inBox]).toEqual([
+    [false, true, false],
+    [false, true, false],
   ])
 })
