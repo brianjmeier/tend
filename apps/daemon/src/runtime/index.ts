@@ -666,7 +666,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const opened = openTend(toolkitHand(one.garden, one.tool, { kind: "caller" }))
     const over = new AbortController()
     const late = sleep(world.clock, TOOL_DEADLINE_MS, AbortSignal.any([over.signal, life.signal])).then(
-      () => Promise.reject(new Error(`${one.tool}.ended did not return within ${TOOL_DEADLINE_MS / 1000} s`)),
+      () => Promise.reject(new Error(`it was still running after ${TOOL_DEADLINE_MS / 1000} s`)),
       () => (life.signal.aborted ? Promise.reject(life.signal.reason) : new Promise<never>(() => {})),
     )
     const running = Promise.resolve().then(() => toolkit.ended(opened.tend, { tendy: one.tendy, by: one.by }))
