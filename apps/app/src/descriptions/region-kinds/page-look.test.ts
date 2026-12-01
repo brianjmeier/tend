@@ -66,9 +66,9 @@ describe("the look Tend gives every page", () => {
     expect([PAGE_TONES.filter((tone) => !look.includes(`.${toneClass(tone)}{`)), look.includes("color-scheme:dark")]).toEqual([[], true])
   })
 
-  test("sets the page's own words: font, size, ink on paper, links, code, tables and folds, lets nothing run past its box, and draws an svg given only a viewBox as wide as the page's room", () => {
+  test("sets the page's own words: font, size, ink on paper, links, code, tables and folds, lets nothing run past its box, holds the root to the page's room and leaves the body the browser's own inset, and draws an svg given only a viewBox as wide as the page's room", () => {
     const look = pageLook("light", readIn(LIGHT))
-    const rules = ["body{margin:0;max-width:var(--room,100vw)}", "box-sizing:border-box", "overflow-wrap:anywhere", "font-family:", "summary{", "details[open]>summary::before", "@media (pointer:coarse){summary{min-height:40px}}", "a{color:", "code{", "th,td{", "svg[viewBox]{max-width:100%;height:auto}", "svg[viewBox]:not([width]){width:var(--room,100vw)}"]
-    expect(rules.filter((rule) => !look.includes(rule))).toEqual([])
+    const rules = ["line-height:1.55;overflow-wrap:anywhere;max-width:var(--room,100vw)}", "box-sizing:border-box", "overflow-wrap:anywhere", "font-family:", "summary{", "details[open]>summary::before", "@media (pointer:coarse){summary{min-height:40px}}", "a{color:", "code{", "th,td{", "svg[viewBox]{max-width:100%;height:auto}", "svg[viewBox]:not([width]){width:calc(var(--room,100vw) - 16px)}"]
+    expect([rules.filter((rule) => !look.includes(rule)), look.includes("body{")]).toEqual([[], false])
   })
 })
