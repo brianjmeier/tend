@@ -316,6 +316,18 @@ flowchart TD
     Q61 ==> A61["Keep 100%, mend the checks with no assertion weakened; a broken promise is fixed in the product"]
     Q61 --> B61["Go back to the phone opening at 46%: the design look called it unreadable"]
     Q61 --> C61["Raise the limits or skip the phone checks: a red check is never excused"]
+    Q62{"13:40: the page he likes is seven hundred words of labels and the 200-word bound refuses it. Which words count?"}
+    Q62 ==> A62["Prose only: runs of more than twelve words; the 1,200 ceiling stays"]
+    Q62 --> B62["Count tables apart from the rest: his page is cards and chips, not a table"]
+    Q62 --> C62["Raise the bound: an essay on a board comes back"]
+    Q63{"13:50: a database lease is refused on the linked machine and the fix is an hour from an install. Wait, or set the folder by hand?"}
+    Q63 ==> A63["On his word, set the folder the fix derives, in his window, and land the fix next"]
+    Q63 --> B63["Wait for 0.1.27: his Fixer stays blocked for an hour"]
+    Q63 --> C63["Make the folder over ssh: ssh there is for reading, never for fixing"]
+    Q64{"A parent on one machine leaves a pull request its child holds on another. Refuse, or run the leave there?"}
+    Q64 ==> A64["Run the whole leave on the child's machine through the one interface, then review that round again"]
+    Q64 --> B64["Refuse a leave across machines: his gardens cross machines every day"]
+    Q64 --> C64["End the hold in the record here only: the child keeps pushing"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
@@ -494,6 +506,9 @@ flowchart TD
 | 58 | No GitHub token in Tend; the machine's sign-in is used | Your ruling. A machine that can already reach its remote needs nothing typed into Tend, and a secret kept at Home never reached a far machine anyway. | Say other forges should work now, and the pull request toolkit gets its own lane. |
 | 59 | Explaining is drawn: every role holds the parts, and one fixed shape carries the old decision page | The old skill worked because it fixed the order and made each claim say how it was checked; as a shape Tend draws, a Tendy fills fields and cannot write an essay or a file. A text to load is what you ruled against on 30 Nov. | Say the order is wrong for you, and the fields change in one place. |
 | 60 | A Tendy's database needs nothing set on a machine, and the texts say it is asked of Tend | The Fixer did the wrong thing for a reason Tend gave it: the service refused over a setting no Tendy can give, and nothing told it a database is asked for. The same day you ruled on the GitHub token: nothing to set, do not over complicate it. | Say a machine's databases must live in a folder you choose, and the setting comes back as a choice with a derived start. |
+| 64 | A leave across machines runs on the child's machine | A toolkit's store is kept per machine, so the parent's machine cannot end a hold its child keeps elsewhere. | Say a parent never leaves for a child on another machine, and the two tools go. |
+| 63 | The databases folder was set by hand in his window, to the folder the fix derives | He asked for it and his Fixer was blocked; the folder is the same one 0.1.27 works out by itself. | Press "Use the default" beside the folder in Settings on that garden. |
+| 62 | The 200-word bound counts prose only | The page he showed as the look he likes is labels on cards and chips; counting them refused it. | Say labels count too, and the bound goes back to every word showing. |
 | 61 | The phone keeps opening at 100% and the bed's checks are mended | The checks tapped a card where it used to stand; a person on a phone scrolls to it. Going back to 46% brings back a page nobody can read or press. | Say the phone should open zoomed out, and the look fix is undone in one place. |
 | 47 | The old Tend's Safety config comes back, exactly as it was | The old list let reads and ordinary commands through by rule, with no model asked; that is what a Builder needs. You ruled at 10:31 that pushes pass by rule as before; my lean to send them to the reviewer is withdrawn. | Nothing to choose. |
 | 46 | Answering an ask sends the comments written on it | Both go to the same Tendy and you meant both. You confirmed it at 10:19. | Nothing to choose. |

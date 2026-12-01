@@ -14,5 +14,8 @@ Spec: [After the first install](../spec.md)
 - compose, "a listener the Builder wrote changes its role".
 - the WebKit bed (`bun run test:seal`), three shapes seen in one day. "the top document finished its checks in time": not finished after 45.0 s, 15.6 s into the kit's samples, at a load average of 23, on main with a lane that touches no page; the same row once in the Safety reviewers lane. With it, check 10, "it reports again when the top adds 200 px of content": after the content grew it reported nothing. And once, in the phone window alone: "the top document did not report within 60 seconds" with the shell noting "the page read None" for the script nonce, so no script of the page could run; the other three windows of that run reported in 25 to 29 s.
 - the notes the renderer tests print about timing.
+- the WebKit bed again, 1 Dec: a red run was 10.5 s into Home's Tendy on a step that took 1.4 s in a green run of the same code.
+- the layout bed on main timed out at 220 s twice in one afternoon beside another suite.
+- a daemon test of the Table and Graph lane fails beside a running suite and passes three times of three alone.
 
 **How**: Time each alone first, then twenty runs in a row beside a running suite. Where a test leaps a clock, wait on the thing the leap is meant to cause, through the same injected interface. Where the bed measures seconds, find what the row really waits for. The missing nonce is its own question: why Tauri served one window's page with the nonce meta unfilled. Fix the test or the code under it; no limit is raised.
