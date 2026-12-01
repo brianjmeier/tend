@@ -1801,3 +1801,13 @@ describe("a row that cannot draw", () => {
     expect([shown, callsOf(client.calls, "tendies.say")]).toEqual([[true, true, true, [true]], 1])
   })
 })
+
+test("@ in a Tendy's box offers the Tendies a person reads, never a Safety reviewer", async () => {
+  talking({}, FERN, fixture(), [])
+  const field = await box()
+  const offered = async (typed: string): Promise<readonly string[]> => {
+    await act(async () => void fireEvent.input(field, { target: { value: typed, selectionStart: typed.length, selectionEnd: typed.length } }))
+    return [...(body().queryByRole("listbox", { name: "Tendies" })?.querySelectorAll("[role=option]") ?? [])].map((row) => row.textContent ?? "")
+  }
+  expect([await offered("ask @po"), await offered("ask @al"), await offered("ask @ta")]).toEqual([["@Poppy"], [], []])
+})
