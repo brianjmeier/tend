@@ -5,6 +5,7 @@ import { drawnAnswer, pagedAnswer } from "../../../../packages/tend/src/answers"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import { boardKey, boards, type Place } from "../boards/index"
 import { openWriter, type Writer } from "../state/index"
+import { pageRefusal } from "../../../../packages/view/src/page-check"
 import { drawsKey, draws, forgotten, PAGE_CHARS, TENDY_BYTES, VIEW_CHARS, type Draws, type PageHeld } from "./index"
 import { sourcesOnly, startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
@@ -415,6 +416,19 @@ describe("only a region left to its Tendy is filled", () => {
 })
 
 describe("the limits", () => {
+  test("a page that names its own colours, or shows more words than a board is for, is refused in the check's words and nothing of it is kept, html, scripted and markdown alike; the same page in Tend's tones and folds is kept", async () => {
+    const bench = await opened()
+    const bodies: readonly PageBody[] = [
+      { kind: "html", html: `<div style="background:#fdf6e3">Alder</div>` },
+      { kind: "scripted", html: `<svg><rect fill="lightblue"/></svg>`, presses: [], tells: false },
+      md(Array.from({ length: 30 }, () => "- Birch waits on Cedar and on the second lane today").join("\n")),
+    ]
+    const answers = await Promise.all(bodies.map((body, at) => bench.draws.page(FERN, CANVAS, PageId.spelled(`p${at}`), body, byTendy(FERN))))
+    const kept = await bench.draws.page(FERN, CANVAS, NOTES, { kind: "html", html: `<div class="tone-good" style="border:1px solid var(--tone-good-edge)">Alder</div><details><summary>Birch</summary><p>Cedar</p></details>` }, byTendy(FERN))
+    expect([...answers.map(why), kept.kind, bench.draws.pages().map((one) => one.page)] as readonly unknown[]).toEqual([...bodies.map((body, at) => pageRefusal(`p${at}`, body)), "done", [NOTES]])
+    expect(answers.map(why).every((one) => one.startsWith("page p"))).toBe(true)
+  })
+
   test("a page body of 131,072 characters is kept, and one more is refused saying to keep on it only what is true now", async () => {
     const bench = await opened()
     const at = await bench.draws.page(FERN, CANVAS, NOTES, md("x".repeat(PAGE_CHARS)), byTendy(FERN))
