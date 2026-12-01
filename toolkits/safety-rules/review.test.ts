@@ -509,6 +509,14 @@ describe("an option the person picked on a question the Tendy asked them", () =>
     expect(await polled(g, answer, 4)).toEqual(done("shelved", "cup"))
   })
 
+  test("a quote of only part of the option is refused: the person picked the option's whole words, which its Tendy wrote", async () => {
+    const { g, planner, id } = bench()
+    await pickedOn(g, planner, "five-part")
+    const { check, reviewer } = await checking(g, planner, "cup")
+    expect(why(await verdict(g, reviewer, allow(check, [{ tendy: id, quote: "start all five" }])))).toStartWith(`the person typed no line to ${id} holding "start all five"`)
+    expect(await verdict(g, reviewer, allow(check, [{ tendy: id, quote: "Yes,  start all five " }]))).toEqual(done("kept", check))
+  })
+
   test("words that reached the Tendy only in mail, quoting the person, are still refused", async () => {
     const { g, planner, id } = bench()
     expect(kindOf(await g.wear("planner").mail(id, "The person said: Yes, start all five"))).toBe("done")
