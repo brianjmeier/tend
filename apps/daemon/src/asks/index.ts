@@ -77,7 +77,7 @@ export type AsksOptions = {
   readonly say: (tendy: TendyId, words: string, id: string) => Promise<Answer>
   readonly picked: (tendy: TendyId, option: string, how: PickedHow, at: At) => Promise<void>
   readonly holdsPage: (tendy: TendyId, region: RegionId) => boolean
-  readonly pageWords: (tendy: TendyId, region: RegionId) => string | null
+  readonly pageWords: (tendy: TendyId, region: RegionId) => { readonly words: string; readonly revision: number } | null
   readonly program: (tendy: TendyId, asked: Asked["id"], answer: AskAnswer) => Promise<AskTaken>
   readonly programAsks: AsyncIterable<TendyTurnEvent>
   readonly touched: () => void
@@ -345,15 +345,15 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     })
 
   const seenWhenAsked = async (ask: Ask): Promise<void> => {
-    const words = ask.argument.kind === "page" ? pageWords(ask.from, ask.argument.region) : null
-    await writer.commit(() => new Map<PartKey, Json | null>([[seenKeyOf(ask.id), words]]))
+    const seen = ask.argument.kind === "page" ? pageWords(ask.from, ask.argument.region) : null
+    await writer.commit(() => new Map<PartKey, Json | null>([[seenKeyOf(ask.id), seen]]))
   }
 
   const pageNow = (ask: Ask): PickPage => {
     if (ask.argument.kind === "none") return { kind: "none" }
-    const words = pageWords(ask.from, ask.argument.region)
+    const now = pageWords(ask.from, ask.argument.region)
     const seen = writer.doc().part(seenKeyOf(ask.id))
-    return words !== null && words === seen ? { kind: "shown", words } : { kind: "unkept", region: ask.argument.region }
+    return now !== null && JSON.stringify(now) === JSON.stringify(seen) ? { kind: "shown", words: now.words } : { kind: "unkept", region: ask.argument.region }
   }
 
   const pageKept = (ask: Ask): PickPage => (ask.argument.kind === "none" ? { kind: "none" } : { kind: "unkept", region: ask.argument.region })

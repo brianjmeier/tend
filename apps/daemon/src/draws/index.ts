@@ -33,7 +33,7 @@ export type Draws = {
   press(tendy: TendyId, sent: Sent, inputOf: InputOf): PressHeld
   told(tendy: TendyId, region: RegionId): PageTold
   holdsPage(tendy: TendyId, region: RegionId): boolean
-  pageWords(tendy: TendyId, region: RegionId): string | null
+  pageWords(tendy: TendyId, region: RegionId): PageWords | null
   regionName(tendy: TendyId, page: PageId): string
   regions(tendy: TendyId): readonly Titled[]
 }
@@ -43,6 +43,8 @@ export type PageTold = { readonly kind: "page"; readonly page: PageId } | { read
 export type PageHeld = { readonly kind: "held"; readonly read: PageRead } | { readonly kind: "refused"; readonly refusal: Refusal }
 
 type Fill = { readonly region: RegionId; readonly view: View; readonly made: Maker; readonly at: At | null; readonly since: At | null }
+
+export type PageWords = { readonly words: string; readonly revision: number }
 
 type Kept = { readonly page: PageId; readonly body: PageBody; readonly revision: number }
 
@@ -256,7 +258,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
         .filter((one) => one.tendy === tendy)
         .flatMap(({ part }) => part.draws.filter((one) => one.region === region).flatMap((one) => part.pages.filter((kept) => pointsAt(one.view, tendy, kept.page))))
       const kept = shown[0]
-      return kept === undefined || kept.body.kind !== "markdown" ? null : kept.body.markdown
+      return kept === undefined || kept.body.kind !== "markdown" ? null : { words: kept.body.markdown, revision: kept.revision }
     },
     regionName: (tendy, page) => {
       const doc = writer.doc()
