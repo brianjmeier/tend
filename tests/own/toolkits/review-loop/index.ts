@@ -1,4 +1,4 @@
-import { actsFor, decodeWith, defineToolkit, own, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId, type RosterEntry, words as oneOf, ComponentId, type Region } from "tend"
+import { actsFor, decodeWith, defineToolkit, own, dict, doneAll, done, fill, flag, getTendy, list, nullable, outcomeOf, refused, struct, text, valueOf, whole, type Answer, type Ending, type Json, type Outcome, type Tend, type TendyId, type RosterEntry, type HandedStartAsked, words as oneOf, ComponentId, type Region } from "tend"
 
 import { BUILDER_BEGINS, FLOW_NAME, FLOW_PROPOSED, START_SAYS, FLOW_SAYS, NOTHING_STARTED, PLAN_TO_BUILDERS, PLAN_TO_BUILDERS_BODY, PLAN_TO_BUILDERS_WHEN, APPROVED_ALREADY, approvedLetter, approvedNoPullTrouble, approvedUnpulledLetter, NOT_A_PULL_REQUEST, AUTHOR, reviewerGoneTrouble, CHANGED_SINCE_READ, changedLetter, changesLetter, draftLetter, handedInWords, NO_MORE_ROUNDS, REVIEW_BRIEF, ROUNDS_AT_MOST, roundsTrouble, UNREADABLE_LOOP } from "./words"
 
@@ -82,6 +82,8 @@ const placeFlow = async (tend: Tend, head: TendyId): Promise<void> => {
 }
 
 const whoOf = (tend: Tend): TendyId | null => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null)
+
+const carriedFrom = (tend: Tend): HandedStartAsked["from"] => (tend.caller.kind === "tendy" && tend.madeBy.kind === "caller" ? "conversation" : "brief")
 
 const keyOf = (head: TendyId, builder: TendyId): string => `${head}/${builder}`
 
@@ -447,7 +449,7 @@ export default defineToolkit({
       input: { brief: "string", key: { type: "string", description: "Names this Builder's start, yours alone: another Builder takes another key, and a key that started a Builder on another brief is refused." } },
       onlyReads: false,
       call: async (tend, input) => {
-        const started = await tend.startHanded({ role: "builder", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: String(input.key), from: "conversation" }, ["author"])
+        const started = await tend.startHanded({ role: "builder", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: String(input.key), from: carriedFrom(tend) }, ["author"])
         const head = whoOf(tend)
         if (started.kind !== "done" || head === null) return started
         await placeFlow(tend, head)
