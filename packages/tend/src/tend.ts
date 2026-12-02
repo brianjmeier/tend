@@ -278,6 +278,8 @@ export const STARTED_FROM_ITS_TENDY = "a start from the conversation carries ove
 
 export const fromMissingWords = (toolkit: string): string => `toolkit ${toolkit} calls startHanded without from, so its code was written before from was required: ask the person to update it`
 
+const WORDS_UNSAID = `a draw says whose words it draws, after its view: "own" when its toolkit made them from the input by its code, "caller" when they are its caller's`
+
 export const HANDS_A_PART = "a handed start made once by key hands at least one part, and this one names none: name the parts it hands, or start it with start"
 export const NAMED_AFTER_THE_PLACE = "a start takes, after its place, the name the person will know the new Tendy by, or null for a word Tend gives it"
 
@@ -469,7 +471,11 @@ export const openTend = (opening: Opening): Opened => {
     withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),
     close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),
     mail: (to, body) => act(() => host.mail(tend, to, body)),
-    draw: (region, view, words) => (words === "own" ? spelled(RegionId, region, (id) => host.draw(tend, toolkit, id, view)) : inItsOwnName(() => spelled(RegionId, region, (id) => host.draw(tend, null, id, view)))),
+    draw: (region, view, words) => {
+      if (words === "own") return spelled(RegionId, region, (id) => host.draw(tend, toolkit, id, view))
+      if (words === "caller") return inItsOwnName(() => spelled(RegionId, region, (id) => host.draw(tend, null, id, view)))
+      return Promise.resolve(refused("invalid", WORDS_UNSAID))
+    },
     page: (region, page, body) => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, toolkit, id, pageId, body))),
     pageAsCaller: (region, page, body) => inItsOwnName(() => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, null, id, pageId, body)))),
     propose: (edit) => {
