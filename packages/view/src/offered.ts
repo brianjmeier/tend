@@ -62,7 +62,7 @@ export const OFFERS = {
   dropWaiting: ["waiting.drop"],
   arrangeBoards: ["boards.drop", "boards.discard", "boards.lock", "boards.keep"],
   pressBoards: ["boards.fields", "boards.press"],
-  commentPages: ["comments.send", "comments.reply", "comments.resolve"],
+  commentPages: ["comments.send", "comments.reply", "comments.resolve", "comments.delete", "comments.clear"],
 } as const satisfies Readonly<Record<string, readonly ProcedureName[]>>
 
 export type Offer = keyof typeof OFFERS
