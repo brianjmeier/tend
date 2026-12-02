@@ -2,7 +2,7 @@ import type { Tend } from "tend"
 
 import { client } from "../github/client"
 import type { PrRef } from "./reads"
-import { goodbyeOf, reviewOpening, type Stance } from "../garden/voice"
+import { goodbyeOf, ownWords, reviewOpening, type Stance } from "../garden/voice"
 import { drawSeed, retire, standingOf } from "./progress"
 import { blank, BODY_LIMIT, clipped, invalid, pullPath, sentOnce, wrote, wroteRefusal, urlOf, type Wrote } from "./send"
 
@@ -16,7 +16,8 @@ export type LineComment = { readonly path: string; readonly line: number; readon
 
 const said = (opening: string, body: string | null, goodbye: string): string => {
   const room = BODY_LIMIT - [...opening].length - [...goodbye].length - 4
-  const words = body === null || blank(body) ? [] : [clipped(body, room)]
+  const own = body === null ? "" : ownWords(body)
+  const words = blank(own) ? [] : [clipped(own, room)]
   return [opening, ...words, goodbye].join("\n\n")
 }
 
