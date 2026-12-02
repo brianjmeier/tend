@@ -519,7 +519,7 @@ export const taughtListeners = (make: MakeBench): void => {
         const woken = await tend.mail(tendyOf(tend), "CI is green: merge the branch.")
         return woken.kind
       })
-      expect(await builder.listen({ id: "ci-green", every: MINUTE, when, then })).toEqual(done("listening", "ci-green"))
+      expect(await builder.listen({ id: "ci-green", every: MINUTE, when, then })).toEqual(doneAll({ listening: "ci-green", firstLook: expect.any(String) }))
       expect(builder.listeners()).toEqual([{ id: "ci-green" as ListenerId, every: MINUTE, when, then, looks: 0, last: null, next: expect.any(String) }])
       expect((await b.advance(MINUTE)).map((look) => look.seen)).toEqual(["nothing"])
       await builder.store.put("ci", "green")
@@ -551,7 +551,7 @@ export const taughtListeners = (make: MakeBench): void => {
       const second = await b.wear("keeper")
       const source = "async (tend) => (await tend.store.put('mine', tend.caller.who.tendy)).kind"
       b.teach(source, async (tend) => (await tend.store.put("mine", tendyOf(tend))).kind)
-      expect(await first.listen({ id: "mark", every: MINUTE, when: source, then: source })).toEqual(done("listening", "mark"))
+      expect(await first.listen({ id: "mark", every: MINUTE, when: source, then: source })).toEqual(doneAll({ listening: "mark", firstLook: expect.any(String) }))
       await b.advance(MINUTE)
       await b.acted()
       expect([await first.store.get("looks"), await second.store.get("looks")]).toEqual([1, 1])
@@ -3468,7 +3468,7 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
       const watcher = await b.wear("watcher")
       const source = "async (tend) => (await tend.call('board.draw', { region: 'canvas', view: 'mine' })).kind"
       b.teach(source, async (tend) => (await tend.call("board.draw", { region: CANVAS, view: JSON.stringify(mine) })).kind)
-      expect(await writer.listen({ id: "note", every: MINUTE, when: source, then: source })).toEqual(done("listening", "note"))
+      expect(await writer.listen({ id: "note", every: MINUTE, when: source, then: source })).toEqual(doneAll({ listening: "note", firstLook: expect.any(String) }))
       await b.advance(MINUTE)
       await b.acted()
       const last = async (tend: Tend): Promise<DrawnOn | undefined> => (await b.drawnOn(tendyOf(tend))).at(-1)

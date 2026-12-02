@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { actsFor, defineRole, done, isRecord, refused, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { actsFor, defineRole, done, doneAll, isRecord, refused, type Answer, type Json, type Tend, type TendyId } from "tend"
 import { garden, type Garden } from "tend/testing"
 
 import { RegionId, startedBy } from "../../../../packages/protocol/src/index"
@@ -83,7 +83,7 @@ describe("holds, a toolkit of your own that reads a value its garden's Tendy mad
     })
     const kept = `async (tend, setting) => (await tend.store.put("hold", setting)).kind`
     g.isolate.teach(kept, async (tend, args) => (await tend.store.put("hold", args[0] as Json)).kind)
-    expect(await fixer.listen({ id: "hold", every: MINUTE, when: source, then: kept })).toEqual(done("listening", "hold"))
+    expect(await fixer.listen({ id: "hold", every: MINUTE, when: source, then: kept })).toEqual(doneAll({ listening: "hold", firstLook: expect.any(String) }))
     await g.advance(MINUTE)
     await g.acted()
     const before = await fixer.store.get("hold")

@@ -9376,7 +9376,7 @@ export default defineRole({
     const told = await until(async () => pair.far().program.deliveries().map((one) => one.text), (seen) => seen.some((text) => text.includes(LETTER)))
     const parts = [await partsOf(pair.home), await partsOf(pair.far())].map((held) => held.filter((part) => part.startsWith(`listeners/written/${lister}`)))
     await pair.stop()
-    expect([added, listed]).toEqual([done("listening", "wake"), done("listeners", [{ ...listener, looks: 0, last: null, next: expect.any(String) }])])
+    expect([added, listed]).toEqual([doneAll({ listening: "wake", firstLook: expect.any(String) }), done("listeners", [{ ...listener, looks: 0, last: null, next: expect.any(String) }])])
     expect(told.filter((text) => text.includes(LETTER)).length).toBeGreaterThanOrEqual(1)
     expect(parts).toEqual([[], [`listeners/written/${lister}/wake`]])
     expect(pair.reports).toEqual([])
@@ -9477,7 +9477,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const quiet = await steppedThrough(clock, STEP_MS, 3 * MINUTE_MS, () => lettersTo(second, builder, "time to merge"))
     const listedAfter = await tool(second, lastToken(second), "tendy.listeners", {})
     await second.stop()
-    expect([added, listed]).toEqual([done("listening", "ci-green"), done("listeners", [{ ...LISTENER, looks: 0, last: null, next: expect.any(String) }])])
+    expect([added, listed]).toEqual([doneAll({ listening: "ci-green", firstLook: expect.any(String) }), done("listeners", [{ ...LISTENER, looks: 0, last: null, next: expect.any(String) }])])
     expect(woken).toHaveLength(1)
     expect(woken[0]).toEndWith("Looked 2 times: time to merge the branch.")
     expect(after[1]).toEndWith("Looked 3 times: time to merge the branch.")
@@ -9499,7 +9499,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     expect([whileOff, listed, whileOn]).toEqual([
       doneAll({ kept: "ci-green", looks: "not until the person turns automations on in this garden's settings" }),
       done("listeners", [{ ...LISTENER, looks: 0, last: null, next: null }]),
-      done("listening", "ci-green"),
+      doneAll({ listening: "ci-green", firstLook: expect.any(String) }),
     ])
   })
 
@@ -9816,7 +9816,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const chased = daemon.program.deliveries().filter((one) => one.text.includes(CHASE))
     const turn = await rowsOf(daemon, peer)
     await daemon.stop()
-    expect([added, rested.find((one) => one.id === peer)?.result?.outcome, turn.filter((row) => row.kind === "tool")]).toEqual([done("listening", "review-back"), "approved", [{ kind: "tool", tool: "tendy.leaveResult", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }]])
+    expect([added, rested.find((one) => one.id === peer)?.result?.outcome, turn.filter((row) => row.kind === "tool")]).toEqual([doneAll({ listening: "review-back", firstLook: expect.any(String) }), "approved", [{ kind: "tool", tool: "tendy.leaveResult", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }]])
     expect([woken.length, woken[0]?.endsWith(`${CAME_BACK} approved: The shelf holds; the jam lid is tight.`), clock.now() - wokeAt >= 4 * MINUTE_MS]).toEqual([1, true, true])
     expect([later, toBuilder.length, chased, moved]).toEqual([woken, 1, [], []])
   })

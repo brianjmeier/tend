@@ -1447,7 +1447,7 @@ describe("a listener while automations are off", () => {
     automations = "on"
     await stepped(d, MINUTE)
     expect(looks).toEqual([FAKE_START + 4 * MINUTE])
-    expect(await hand.listen({ id: "ci", every: MINUTE, when: "async (tend) => true", then: "async () => null" })).toEqual(done("listening", "ci"))
+    expect(await hand.listen({ id: "ci", every: MINUTE, when: "async (tend) => true", then: "async () => null" })).toEqual(doneAll({ listening: "ci", firstLook: expect.any(String) }))
     await d.stop()
   })
 
@@ -1455,7 +1455,7 @@ describe("a listener while automations are off", () => {
     const d = await wearing(registryOf([tally("v1", tallied(), "look")], [picking(GARDENER, []), picking(WATCHER, [])]), [fern, oak], { ...YOLO, automations: (tendy) => (tendy === OAK ? "on" : "off") })
     const as = (wearer: RosterEntry) => openTend(d.calls.tendyHand(wearer, { kind: "written" }, { kind: "caller" })).tend
     const source = { id: "ci", every: MINUTE, when: "async (tend) => true", then: "async () => null" }
-    expect([await as(fern).listen(source), await as(oak).listen(source)]).toEqual([doneAll({ kept: "ci", looks: "not until the person turns automations on in this garden's settings" }), done("listening", "ci")])
+    expect([await as(fern).listen(source), await as(oak).listen(source)]).toEqual([doneAll({ kept: "ci", looks: "not until the person turns automations on in this garden's settings" }), doneAll({ listening: "ci", firstLook: expect.any(String) })])
     await d.stop()
   })
 })
@@ -1545,7 +1545,7 @@ describe("a listener a Tendy writes for itself", () => {
     const r = ran()
     storing(d, r)
     await stepped(d, MINUTE / 2)
-    expect(await own(d, fern).listen(LISTENER)).toEqual(done("listening", "ci"))
+    expect(await own(d, fern).listen(LISTENER)).toEqual(doneAll({ listening: "ci", firstLook: expect.any(String) }))
     expect(own(d, fern).listeners()).toEqual([{ ...LISTENER, id: LISTENER.id as never, looks: 0, last: null, next: stampOf(FAKE_START + MINUTE + MINUTE / 2) }])
     await stepped(d, MINUTE - STEP)
     expect(r.whens).toEqual([])
@@ -1634,7 +1634,7 @@ describe("a listener a Tendy writes for itself", () => {
     await own(d, fern).listen(LISTENER)
     await stepped(d, MINUTE / 2)
     const replacedAt = d.fake.clock.now()
-    expect(await own(d, fern).listen({ ...LISTENER, when: NEWER })).toEqual(done("listening", "ci"))
+    expect(await own(d, fern).listen({ ...LISTENER, when: NEWER })).toEqual(doneAll({ listening: "ci", firstLook: expect.any(String) }))
     await stepped(d, MINUTE)
     expect([r.whens.map((one) => one.at), own(d, fern).listeners().map((one) => one.when)]).toEqual([[replacedAt + MINUTE], [NEWER]])
     await d.stop()
@@ -1647,9 +1647,9 @@ describe("a listener a Tendy writes for itself", () => {
     const refusedOnes = answers.filter((answer) => answer.kind === "refused")
     expect([answers.filter((answer) => answer.kind === "done").length, refusedOnes.length]).toEqual([16, 1])
     expect(refusedOnes[0]?.kind === "refused" && refusedOnes[0].refusal.why).toMatch(/^a Tendy holds at most 16 listeners, and you hold 16: remove one with unlisten before you add l-\d\d$/)
-    expect(await fernOwn.listen({ ...LISTENER, id: "l-00", every: 2 * MINUTE })).toEqual(done("listening", "l-00"))
+    expect(await fernOwn.listen({ ...LISTENER, id: "l-00", every: 2 * MINUTE })).toEqual(doneAll({ listening: "l-00", firstLook: expect.any(String) }))
     expect(await fernOwn.listen({ ...LISTENER, id: "l-00", every: 999 })).toEqual(refused("invalid", "l-00: every is at least 1000 ms, the shortest a listener may wait between looks, and this one is 999 ms"))
-    expect(await fernOwn.listen({ ...LISTENER, id: "l-00", every: 1_000 })).toEqual(done("listening", "l-00"))
+    expect(await fernOwn.listen({ ...LISTENER, id: "l-00", every: 1_000 })).toEqual(doneAll({ listening: "l-00", firstLook: expect.any(String) }))
     expect(fernOwn.listeners()).toHaveLength(16)
     await d.stop()
   })

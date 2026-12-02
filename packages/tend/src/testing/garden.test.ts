@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { drawnAnswer } from "../answers"
 
-import { actsFor, defineRole, defineToolkit, done, getTendy, json, refused, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type Raising, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
+import { actsFor, defineRole, defineToolkit, done, doneAll, getTendy, json, refused, refusesNothing, whole, type Answer, type Ask, type AskId, type GatedCall, type Raising, type Hand, type Json, type Role, type Ruling, type Tend, type TendyId, type Toolkit } from "tend"
 import { fixtureRole, fixtureToolkit, garden, KEEPS_NO_DESCRIPTION } from "tend/testing"
 import { parseBranch, parseRefName, type Branch, type RefName } from "../../../world/src/index"
 import { CallName, type ListenerId } from "../ids"
@@ -487,7 +487,7 @@ describe("listeners, draws and the repository", () => {
     const g = planted()
     const tend = g.wear("planner")
     const listener = { id: "look-again", every: 60_000, when: "async () => true", then: "async () => null" }
-    expect(await tend.listen(listener)).toEqual(done("listening", "look-again"))
+    expect(await tend.listen(listener)).toEqual(doneAll({ listening: "look-again", firstLook: expect.any(String) }))
     expect(tend.listeners()).toEqual([{ ...listener, looks: 0, last: null, next: expect.any(String) } as never])
     const other = g.wear("planner")
     expect(other.listeners()).toEqual([])

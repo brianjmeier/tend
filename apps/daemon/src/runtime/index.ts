@@ -36,7 +36,7 @@ import {
   actsFor,
 } from "../../../../packages/tend/src/ports"
 import { AUTOMATIONS_OFF, awayCallsWords, COMPACTED_BY_ITS_TENDY, GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type PublishedSource, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
-import { nowAt, sleep, type MachineId, type World } from "../../../../packages/world/src/index"
+import { nowAt, sleep, stampOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
 import { gate, keptRefusals, refusedSeen, type Check, type KeptRefusal, type GateTurns, type Refusing, type Asking, type Heard, type Safety } from "../gate/index"
@@ -452,10 +452,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (caller.kind !== "tendy") return refused("denied", ONLY_A_TENDY_LISTENS)
     const tendy = caller.who.tendy
     if (source.every < LOOKS_AT_LEAST_MS) return refused("invalid", `${source.id}: every is at least ${LOOKS_AT_LEAST_MS} ms, the shortest a listener may wait between looks, and this one is ${source.every} ms`)
-    let answer = automations(tendy) === "on" ? done("listening", source.id) : doneAll({ kept: source.id, looks: AUTOMATIONS_OFF })
+    const written = world.clock.now()
+    let answer = automations(tendy) === "on" ? doneAll({ listening: source.id, firstLook: stampOf(written + source.every) }) : doneAll({ kept: source.id, looks: AUTOMATIONS_OFF })
     await writer.commit((doc) => {
       const own = writtenBy(doc, tendy)
-      if (own.length < LISTENERS_AT_MOST || own.some((one) => one.id === source.id)) return new Map<PartKey, Json | null>([[writtenPart(tendy, source.id), { every: source.every, when: source.when, then: source.then }], [lookPart(tendy, source.id), world.clock.now()]])
+      if (own.length < LISTENERS_AT_MOST || own.some((one) => one.id === source.id)) return new Map<PartKey, Json | null>([[writtenPart(tendy, source.id), { every: source.every, when: source.when, then: source.then }], [lookPart(tendy, source.id), written]])
       answer = refused("invalid", `a Tendy holds at most ${LISTENERS_AT_MOST} listeners, and you hold ${own.length}: remove one with unlisten before you add ${source.id}`)
       return new Map()
     })
