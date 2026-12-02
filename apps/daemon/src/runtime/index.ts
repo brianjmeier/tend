@@ -60,7 +60,7 @@ import { ASKED, type Made } from "../serve/index"
 import { onceOf, startedAgain, type HandedPart, type Once, type StartedOnce } from "../../../../packages/tend/src/once"
 import { partKey, partKeyIn, storeOver } from "./stores"
 import { openRecentCalls } from "./calls"
-import { LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
+import { heldBy, LISTENERS_AT_MOST, LOOKS_AT_LEAST_MS, lookPart, tendyStoreScope, writtenBy, writtenPart } from "./written"
 
 export type RuntimeOptions = {
   readonly world: World
@@ -455,7 +455,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     let answer = automations(tendy) === "on" ? done("listening", source.id) : doneAll({ kept: source.id, looks: AUTOMATIONS_OFF })
     await writer.commit((doc) => {
       const own = writtenBy(doc, tendy)
-      if (own.length < LISTENERS_AT_MOST || own.some((one) => one.id === source.id)) return new Map<PartKey, Json | null>([[writtenPart(tendy, source.id), { every: source.every, when: source.when, then: source.then }], [lookPart(tendy, source.id), null]])
+      if (own.length < LISTENERS_AT_MOST || own.some((one) => one.id === source.id)) return new Map<PartKey, Json | null>([[writtenPart(tendy, source.id), { every: source.every, when: source.when, then: source.then }], [lookPart(tendy, source.id), world.clock.now()]])
       answer = refused("invalid", `a Tendy holds at most ${LISTENERS_AT_MOST} listeners, and you hold ${own.length}: remove one with unlisten before you add ${source.id}`)
       return new Map()
     })
@@ -614,7 +614,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     code: () => code(),
     listen: (tend, source) => listen(tend.caller, source),
     unlisten: (tend, id) => unlisten(tend.caller, id),
-    listeners: (tend) => asTendy(tend.caller, [], (tendy) => writtenBy(writer.doc(), tendy)),
+    listeners: (tend) => asTendy(tend.caller, [], (tendy) => heldBy(writer.doc(), tendy, automations(tendy) === "on")),
     push: async (tend, push) => asTendy(tend.caller, noWorktree(tend.caller), (tendy) => worktree.push(tendy, push, tend.signal)),
     squash: async (tend, base, message) => asTendy(tend.caller, noWorktree(tend.caller), (tendy) => worktree.squash(tendy, base, message, tend.signal)),
     worktree: async (tend) => asTendy(tend.caller, { kind: "none", why: `a ${tend.caller.kind} has no worktree of its own` }, (tendy) => worktree.here(tendy)),

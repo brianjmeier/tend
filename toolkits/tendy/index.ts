@@ -55,10 +55,10 @@ export default defineToolkit({
       call: async (tend, input) => tend.unlisten(input.id),
     },
     listeners: {
-      says: "Your listeners, each with its id, interval and the source of its when and then.",
+      says: "Your listeners, each with its id, every, the source of its when and then, and what it did: looks counts its looks; last is null before the first, else its time at and what it answered: nothing, fired (thenRan, when then ran) or threw (error, in the error's words); next is when the next look is due, null while automations are off.",
       input: {},
       onlyReads: true,
-      call: async (tend) => done("listeners", tend.listeners().map((one) => ({ id: one.id, every: one.every, when: one.when, then: one.then }))),
+      call: async (tend) => done("listeners", tend.listeners().map((one) => ({ id: one.id, every: one.every, when: one.when, then: one.then, looks: one.looks, last: one.last, next: one.next }))),
     },
   },
   listens: [],

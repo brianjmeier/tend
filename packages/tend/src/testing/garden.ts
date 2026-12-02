@@ -135,7 +135,7 @@ import {
   type RosterEntry,
 } from "../ports"
 import { AUTOMATIONS_OFF, COMPACTED_BY_ITS_TENDY, HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, awayCallsWords, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, TOOLKIT_MOVES_OFF, runToolOutcome, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
-import { briefRefusal, type ListenerSource } from "../work"
+import { briefRefusal, type LastLook, type ListenerHeld, type ListenerSource } from "../work"
 import { heldAfter, mayReadAgain, nextReadAt, notShownWords, type HeldRead } from "../source-reads"
 import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, startedFrom, startRefusal, startsOf, templateOf, publishedSources, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
@@ -418,6 +418,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const sources = new Map<string, Listened>()
   const since = new Map<string, number>([[`tendy:${HOME}`, FAKE_START]])
   const lastLook = new Map<string, number>()
+  const looksOf = new Map<string, { readonly looks: number; readonly last: LastLook | null }>()
   const running = new Map<string, Promise<void>>()
   const everyone = new Map<string, HeldRead>()
   const readings = new Map<string, HeldRead>()
@@ -456,6 +457,21 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const parsed = CallName.parse(tool)
     return parsed.kind === "refused" ? null : (toolAt(parsed.id)?.input ?? null)
   }
+  const heldOfSource = (source: Listened, looking: boolean): ListenerHeld => {
+    const key = `source:${source.by}:${source.listener.id}`
+    const kept = looksOf.get(key) ?? { looks: 0, last: null }
+    const from = lastLook.get(key) ?? since.get(key) ?? now()
+    return { ...source.listener, looks: kept.looks, last: kept.last, next: looking ? stampOf(from + source.listener.every) : null }
+  }
+  const looking = (key: string, last: LastLook): void => {
+    looksOf.set(key, { looks: (looksOf.get(key)?.looks ?? 0) + 1, last })
+  }
+  const lookEnded = (key: string, outcome: Outcome): void => {
+    const was = looksOf.get(key)
+    if (was === undefined || was.last === null) return
+    if (outcome.kind === "crashed") looksOf.set(key, { ...was, last: { answered: "threw", at: was.last.at, error: `crashed: ${outcome.words}` } })
+    if (outcome.kind === "failed") looksOf.set(key, { ...was, last: { answered: "threw", at: was.last.at, error: `failed: ${outcome.refusal.why}` } })
+  }
   const ownSources = (who: Hand): Listened[] => [...sources.values()].filter((source) => who.kind === "tendy" && source.by === who.tendy)
   const dropKeys = (from: Map<string, unknown>, starts: readonly string[]): void =>
     [...from.keys()].filter((key) => starts.some((start) => key.startsWith(start))).forEach((key) => from.delete(key))
@@ -465,6 +481,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     dropKeys(sources, [`${tendy}:`])
     dropKeys(since, [`source:${tendy}:`])
     dropKeys(lastLook, [`role:${tendy}:`, `tool:${tendy}:`, `source:${tendy}:`])
+    dropKeys(looksOf, [`source:${tendy}:`])
     made.delete(tendy)
     missed.delete(tendy)
   }
@@ -1136,6 +1153,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       sources.set(key, { by: who.tendy, listener })
       since.set(`source:${key}`, now())
       lastLook.delete(`source:${key}`)
+      looksOf.delete(`source:${key}`)
       return automationsIn(tend.caller.garden) === "on" ? done("listening", listener.id) : doneAll({ kept: listener.id, looks: AUTOMATIONS_OFF })
     },
     unlisten: async (tend, listener) => {
@@ -1146,9 +1164,10 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       sources.delete(key)
       since.delete(`source:${key}`)
       lastLook.delete(`source:${key}`)
+      looksOf.delete(`source:${key}`)
       return done("unlistened", listener)
     },
-    listeners: (tend) => ownSources(tend.caller.who).map((source) => source.listener),
+    listeners: (tend) => ownSources(tend.caller.who).map((source) => heldOfSource(source, automationsIn(tend.caller.garden) === "on")),
     push: async (tend, push) => {
       const own = tend.caller.who.kind === "tendy" ? worktrees.get(tend.caller.who.tendy) : undefined
       if (own !== undefined && push.to !== branchRef(own.branch)) return refused("denied", `this worktree may push only ${branchRef(own.branch)}, the branch it holds, not ${push.to}`)
@@ -1461,12 +1480,19 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const by = unit.opening.caller.who
     if (running.has(unit.key) || automationsIn(unit.opening.caller.garden) !== "on") return { listener: unit.listener, for: by, seen: "skipped" }
     const look = await runWhen(unit.opening, unit.when)
-    if (look.kind === "nothing") return { listener: unit.listener, for: by, seen: "nothing" }
+    const lookedAt = at()
+    if (look.kind === "nothing") {
+      looking(unit.key, { answered: "nothing", at: lookedAt })
+      return { listener: unit.listener, for: by, seen: "nothing" }
+    }
     if (look.kind === "crashed") {
+      looking(unit.key, { answered: "threw", at: lookedAt, error: `crashed while it looked: ${look.words}` })
       acts.push({ listener: unit.listener, for: by, outcome: { kind: "crashed", words: look.words } })
       return { listener: unit.listener, for: by, seen: "crashed" }
     }
+    looking(unit.key, { answered: "fired", at: lookedAt, thenRan: lookedAt })
     const acting = runThen(unit.opening, (tend) => unit.then(tend, look.seen)).then((outcome) => {
+      lookEnded(unit.key, outcome)
       acts.push({ listener: unit.listener, for: by, outcome })
       running.delete(unit.key)
     })

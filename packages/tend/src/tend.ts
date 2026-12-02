@@ -43,7 +43,7 @@ import { procedureInput } from "./procedure-input"
 import type { Tool } from "./tool"
 import type { Supervisor } from "./toolkit"
 import type { ArchivedEntry, Caller, GatedCall, MadeBy, Over, RecentCall, RefusedCall, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
-import type { ListenerSource } from "./work"
+import type { ListenerHeld, ListenerSource } from "./work"
 import type { Handing, StartFrom } from "./holding"
 import type { Named, Trouble } from "./owing"
 import type { Describing } from "./describe"
@@ -168,7 +168,7 @@ export type Tend = {
   items(id: string): readonly ListItem[]
   listen(listener: ListenerText): Promise<Answer>
   unlisten(id: string): Promise<Answer>
-  listeners(): readonly ListenerSource[]
+  listeners(): readonly ListenerHeld[]
   push(push: Push): Promise<Answer>
   squash(base: Branch, message: string): Promise<Answer>
   worktree(): Promise<WorktreeHere>
@@ -228,7 +228,7 @@ export type Host = {
   code(tend: Tend): Promise<CodeHere>
   listen(tend: Tend, listener: ListenerSource): Promise<Answer>
   unlisten(tend: Tend, listener: ListenerId): Promise<Answer>
-  listeners(tend: Tend): readonly ListenerSource[]
+  listeners(tend: Tend): readonly ListenerHeld[]
   push(tend: Tend, push: Push): Promise<Answer>
   squash(tend: Tend, base: Branch, message: string): Promise<Answer>
   worktree(tend: Tend): Promise<WorktreeHere>

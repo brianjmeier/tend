@@ -1,4 +1,4 @@
-import { isRecord, sourceKey, type AgainAnswer, type Answer, type Automations, type Json, type ListenerFailed, type ListenerOf, type ListenerRan, type Published as PublishedLine, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
+import { sourceKey, type AgainAnswer, type Answer, type Automations, type Json, type ListenerFailed, type ListenerOf, type ListenerRan, type Published as PublishedLine, type Reading, type SourceBinding, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Listener } from "../../../../packages/tend/src/declare"
 import { listenerOfHeld, type Handed, type Holding } from "../../../../packages/tend/src/holding"
 import type { Published } from "../../../../packages/tend/src/toolkit"
@@ -12,7 +12,7 @@ import type { Diagnostics } from "../diagnostics/index"
 import { toolkitsInUse, type Registry } from "../registry/index"
 import type { From } from "../runtime/index"
 import { partKey } from "../runtime/stores"
-import { lookPart, writtenBy } from "../runtime/written"
+import { lookPart, ranIn, ranJson, writtenBy, writtenRanPart, type Failed, type Ran } from "../runtime/written"
 import type { Report } from "../scope/task"
 import type { Shown } from "../boards/index"
 import type { Doc, PartKey, Writer } from "../state/index"
@@ -76,24 +76,6 @@ const RAN = "ran"
 
 const KINDS = [KEPT_UNDER.role, KEPT_UNDER.toolkit, "picks", "written", "looks", "store", RAN]
 
-type Failed = { readonly at: number; readonly what: string; readonly why: string }
-
-type Ran = { readonly looked: number | null; readonly acted: number | null; readonly failed: Failed | null }
-
-const NOTHING_RAN: Ran = { looked: null, acted: null, failed: null }
-
-
-const instantIn = (value: Json | undefined): number | null => (typeof value === "number" ? value : null)
-
-const failedIn = (value: Json | undefined): Failed | null => {
-  if (value === undefined || !isRecord(value) || typeof value.at !== "number" || typeof value.what !== "string" || typeof value.why !== "string") return null
-  return { at: value.at, what: value.what, why: value.why }
-}
-
-const ranIn = (value: Json | null): Ran => (isRecord(value) ? { looked: instantIn(value.looked), acted: instantIn(value.acted), failed: failedIn(value.failed) } : NOTHING_RAN)
-
-const ranJson = (ran: Ran): Json => ({ looked: ran.looked, acted: ran.acted, failed: ran.failed })
-
 const stampedOr = (at: number | null): string | null => (at === null ? null : stampOf(at))
 
 const failedShown = (failed: Failed | null): ListenerFailed | null => (failed === null ? null : { at: stampOf(failed.at), what: failed.what, why: failed.why })
@@ -147,7 +129,7 @@ const writing = (entry: RosterEntry, source: ListenerSource, isolate: Isolate): 
     },
   },
   part: lookPart(entry.id, source.id),
-  ran: partKey(["listeners", RAN, entry.id, "written", source.id]),
+  ran: writtenRanPart(entry.id, source.id),
   retired: null,
 })
 
@@ -348,7 +330,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     await writer.commit((doc) => {
       const was = ranIn(doc.part(unit.ran))
       first.looked = was.looked === null
-      return new Map([[unit.part, last], [unit.ran, ranJson({ ...was, looked: at })]])
+      return new Map([[unit.part, last], [unit.ran, ranJson({ ...was, looked: at, looks: was.looks + 1 })]])
     })
     if (first.looked) touched()
     const on = openingOf(unit)
@@ -476,7 +458,8 @@ export const listeners = (options: ListenersOptions): Listeners => {
     const doc = writer.doc()
     const firsts = fresh.filter((unit) => typeof doc.part(unit.part) !== "number")
     firsts.forEach((unit) => since.set(unit.key, now))
-    const change = new Map<PartKey, Json | null>([...gone.flatMap((unit) => [[unit.part, null] as const, [unit.ran, null] as const]), ...firsts.map((unit) => [unit.part, now] as const), ...retiring(firsts)])
+    const kept = new Set(next.map((unit) => unit.part))
+    const change = new Map<PartKey, Json | null>([...gone.flatMap((unit) => (kept.has(unit.part) ? [[unit.ran, null] as const] : [[unit.part, null] as const, [unit.ran, null] as const])), ...firsts.map((unit) => [unit.part, now] as const), ...retiring(firsts)])
     if (change.size > 0) void writer.commit(() => change).catch((error: unknown) => report("the listeners of the Tendies on the list could not keep when they started or stopped looking", error))
     fresh.forEach((unit) => arm(unit.key, lastLookOf(unit)))
     showing()

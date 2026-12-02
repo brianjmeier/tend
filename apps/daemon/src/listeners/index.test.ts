@@ -1546,7 +1546,7 @@ describe("a listener a Tendy writes for itself", () => {
     storing(d, r)
     await stepped(d, MINUTE / 2)
     expect(await own(d, fern).listen(LISTENER)).toEqual(done("listening", "ci"))
-    expect(own(d, fern).listeners()).toEqual([{ ...LISTENER, id: LISTENER.id as never }])
+    expect(own(d, fern).listeners()).toEqual([{ ...LISTENER, id: LISTENER.id as never, looks: 0, last: null, next: stampOf(FAKE_START + MINUTE + MINUTE / 2) }])
     await stepped(d, MINUTE - STEP)
     expect(r.whens).toEqual([])
     await stepped(d, STEP)

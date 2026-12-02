@@ -48,7 +48,7 @@ describe("tendy.listen, tendy.listeners and tendy.unlisten", () => {
     const other = g.wear("builder")
     await builder.call("tendy.listen", LISTENER)
     await other.call("tendy.listen", { ...LISTENER, id: "theirs" })
-    expect(await builder.call("tendy.listeners", {})).toEqual(done("listeners", [LISTENER]))
+    expect(await builder.call("tendy.listeners", {})).toEqual(done("listeners", [{ ...LISTENER, looks: 0, last: null, next: expect.any(String) }]))
   })
 
   test("a listener with no interval or no source is refused by the SDK and nothing listens", async () => {
@@ -73,7 +73,7 @@ describe("tendy.listen, tendy.listeners and tendy.unlisten", () => {
     g.choose("automations", "off")
     const builder = g.wear("builder")
     expect(await builder.call("tendy.listen", LISTENER)).toEqual(doneAll({ kept: "pr-green", looks: "not until the person turns automations on in this garden's settings" }))
-    expect(await builder.call("tendy.listeners", {})).toEqual(done("listeners", [LISTENER]))
+    expect(await builder.call("tendy.listeners", {})).toEqual(done("listeners", [{ ...LISTENER, looks: 0, last: null, next: null }]))
   })
 })
 

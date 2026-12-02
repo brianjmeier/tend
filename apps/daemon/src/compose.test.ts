@@ -9376,7 +9376,7 @@ export default defineRole({
     const told = await until(async () => pair.far().program.deliveries().map((one) => one.text), (seen) => seen.some((text) => text.includes(LETTER)))
     const parts = [await partsOf(pair.home), await partsOf(pair.far())].map((held) => held.filter((part) => part.startsWith(`listeners/written/${lister}`)))
     await pair.stop()
-    expect([added, listed]).toEqual([done("listening", "wake"), done("listeners", [listener])])
+    expect([added, listed]).toEqual([done("listening", "wake"), done("listeners", [{ ...listener, looks: 0, last: null, next: expect.any(String) }])])
     expect(told.filter((text) => text.includes(LETTER)).length).toBeGreaterThanOrEqual(1)
     expect(parts).toEqual([[], [`listeners/written/${lister}/wake`]])
     expect(pair.reports).toEqual([])
@@ -9477,7 +9477,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     const quiet = await steppedThrough(clock, STEP_MS, 3 * MINUTE_MS, () => lettersTo(second, builder, "time to merge"))
     const listedAfter = await tool(second, lastToken(second), "tendy.listeners", {})
     await second.stop()
-    expect([added, listed]).toEqual([done("listening", "ci-green"), done("listeners", [LISTENER])])
+    expect([added, listed]).toEqual([done("listening", "ci-green"), done("listeners", [{ ...LISTENER, looks: 0, last: null, next: expect.any(String) }])])
     expect(woken).toHaveLength(1)
     expect(woken[0]).toEndWith("Looked 2 times: time to merge the branch.")
     expect(after[1]).toEndWith("Looked 3 times: time to merge the branch.")
@@ -9498,7 +9498,7 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     await daemon.stop()
     expect([whileOff, listed, whileOn]).toEqual([
       doneAll({ kept: "ci-green", looks: "not until the person turns automations on in this garden's settings" }),
-      done("listeners", [LISTENER]),
+      done("listeners", [{ ...LISTENER, looks: 0, last: null, next: null }]),
       done("listening", "ci-green"),
     ])
   })

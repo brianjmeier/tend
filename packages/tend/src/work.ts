@@ -17,3 +17,7 @@ export const briefRefusal = (calls: readonly CallName[], picked: readonly CallNa
 }
 
 export type ListenerSource = { readonly id: ListenerId; readonly every: number; readonly when: string; readonly then: string }
+
+export type LastLook = { readonly answered: "nothing"; readonly at: string } | { readonly answered: "fired"; readonly at: string; readonly thenRan: string } | { readonly answered: "threw"; readonly at: string; readonly error: string }
+
+export type ListenerHeld = ListenerSource & { readonly looks: number; readonly last: LastLook | null; readonly next: string | null }

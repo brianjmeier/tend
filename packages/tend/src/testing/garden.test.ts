@@ -488,7 +488,7 @@ describe("listeners, draws and the repository", () => {
     const tend = g.wear("planner")
     const listener = { id: "look-again", every: 60_000, when: "async () => true", then: "async () => null" }
     expect(await tend.listen(listener)).toEqual(done("listening", "look-again"))
-    expect(tend.listeners()).toEqual([listener as never])
+    expect(tend.listeners()).toEqual([{ ...listener, looks: 0, last: null, next: expect.any(String) } as never])
     const other = g.wear("planner")
     expect(other.listeners()).toEqual([])
     const refusal = await other.unlisten("look-again")

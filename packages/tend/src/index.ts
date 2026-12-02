@@ -20,7 +20,7 @@ export { ToolName, CallName, callName, ListenerId, PublishedName, sourceName, To
 export { briefNames } from "./work"
 export { admission, admit, listing, reachTendy } from "./admission"
 export type { Reach } from "./admission"
-export type { ListenerSource } from "./work"
+export type { LastLook, ListenerHeld, ListenerSource } from "./work"
 export { actsFor, ambiguousTendy, FYI_SAYS_SOMETHING, callHash, coveredBy, findMailed, gardenCalled, findTendy, gardenHolds, gardensAbove, getTendy, inReach, nameKey, peersOf, personCaller, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolkitCaller, treeBelow, voiceOf, weigh } from "./ports"
 export type {
   Admission,

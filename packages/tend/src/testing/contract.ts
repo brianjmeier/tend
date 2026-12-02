@@ -29,6 +29,7 @@ import {
   type Json,
   type ListenerDeclaration,
   type ListenerId,
+  type ListenerHeld,
   type Outcome,
   type Role,
   type RoleId,
@@ -519,7 +520,7 @@ export const taughtListeners = (make: MakeBench): void => {
         return woken.kind
       })
       expect(await builder.listen({ id: "ci-green", every: MINUTE, when, then })).toEqual(done("listening", "ci-green"))
-      expect(builder.listeners()).toEqual([{ id: "ci-green" as ListenerId, every: MINUTE, when, then }])
+      expect(builder.listeners()).toEqual([{ id: "ci-green" as ListenerId, every: MINUTE, when, then, looks: 0, last: null, next: expect.any(String) }])
       expect((await b.advance(MINUTE)).map((look) => look.seen)).toEqual(["nothing"])
       await builder.store.put("ci", "green")
       expect((await b.advance(MINUTE)).map((look) => [look.for, look.seen])).toEqual([[{ kind: "tendy", tendy: me }, "acting"]])
@@ -584,20 +585,19 @@ export const taughtListeners = (make: MakeBench): void => {
       })
       b.teach(then, async (tend, [seen]) => (await tend.store.put("seen", seen ?? null)).kind)
       await builder.listen({ id: "shelf", every: MINUTE, when, then })
-      const looked = (): Readonly<Record<string, Json>> => (builder.listeners()[0] ?? {}) as unknown as Readonly<Record<string, Json>>
-      const lastOf = (): Readonly<Record<string, Json>> => (looked().last ?? {}) as Readonly<Record<string, Json>>
-      const msOf = (at: Json | undefined): number => Date.parse(String(at))
-      const fresh = looked()
-      expect([fresh.looks, fresh.last, typeof fresh.next]).toEqual([0, null, "string"])
+      const one = (): ListenerHeld | undefined => builder.listeners()[0]
+      const msOf = (at: string | null | undefined): number => Date.parse(String(at))
+      const fresh = one()
+      expect([fresh?.looks, fresh?.last, typeof fresh?.next]).toEqual([0, null, "string"])
       await b.advance(MINUTE)
-      expect([looked().looks, lastOf().answered, msOf(looked().next) - msOf(lastOf().at), msOf(looked().next) - msOf(fresh.next)]).toEqual([1, "nothing", MINUTE, MINUTE])
+      expect([one()?.looks, one()?.last, msOf(one()?.next) - msOf(one()?.last?.at), msOf(one()?.next) - msOf(fresh?.next)]).toEqual([1, { answered: "nothing", at: expect.any(String) }, MINUTE, MINUTE])
       await builder.store.put("shelf", "moss")
       await b.advance(MINUTE)
       await b.acted()
-      expect([looked().looks, lastOf().answered, typeof lastOf().thenRan]).toEqual([2, "fired", "string"])
+      expect([one()?.looks, one()?.last]).toEqual([2, { answered: "fired", at: expect.any(String), thenRan: expect.any(String) }])
       await builder.store.put("shelf", "gone")
       await b.advance(MINUTE)
-      expect([looked().looks, lastOf().answered, String(lastOf().error).includes("the shelf is gone")]).toEqual([3, "threw", true])
+      expect([one()?.looks, one()?.last]).toEqual([3, { answered: "threw", at: expect.any(String), error: expect.stringContaining("the shelf is gone") }])
     })
   })
 }
