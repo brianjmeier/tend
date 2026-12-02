@@ -10,6 +10,10 @@ import { drawnWith } from "../../../test-support/boards"
 import { PressesIn } from "../presses"
 import { recordedPresses } from "../../../test-support/descriptions/seen-live"
 import { RENDERS } from "./regions"
+import { fixture, FIXTURE_NOW } from "../../../../../packages/view/src/fake"
+import { GARDEN_IN_VIEW, LiveData } from "../live"
+import { windowOf, WindowGiven } from "../window"
+import { windowFactsOn } from "../../../test-support/descriptions/ports"
 
 afterEach(cleanup)
 
@@ -36,9 +40,13 @@ const listed = (view: ListView, script: Script) => {
   const call = fakeClient({ live: [], reachable: true, script, stream: [] }).call
   const List = RENDERS["bound-list"]
   return drawnWith(
-    <PressesIn presses={recordedPresses(call).presses}>
-      <List title="Waiting on a review" view={view} />
-    </PressesIn>,
+    <WindowGiven window={windowOf(windowFactsOn(call, []))}>
+      <LiveData live={{ data: fixture(), now: FIXTURE_NOW, here: OTTER, inView: GARDEN_IN_VIEW, act: () => {} }}>
+        <PressesIn presses={recordedPresses(call).presses}>
+          <List title="Waiting on a review" view={view} />
+        </PressesIn>
+      </LiveData>
+    </WindowGiven>,
   ).view.container
 }
 
@@ -157,3 +165,23 @@ describe("a press on a row of a list a toolkit's source reads", () => {
   })
 })
 
+
+describe("how old a board's list is", () => {
+  const read = (at: string | null, failed: { readonly why: string; readonly since: string } | null) => ({ ...listOf([{ id: "#9", press: null }]), read: { source: { name: "pulls.waiting", params: {} }, every: 60_000, at, failed } })
+  const ageIn = (shownOn: HTMLElement): string | null => shownOn.querySelector("[data-rows-age]")?.textContent ?? null
+
+  test("a fresh list says nothing of its age; a stale one says when it read; a failed one keeps its rows and says why and since when, in the person's clock", () => {
+    const fresh = ageIn(listed(read("2026-11-11T11:30:00.000Z", null), {}))
+    cleanup()
+    const stale = ageIn(listed(read("2026-11-11T11:16:00.000Z", null), {}))
+    cleanup()
+    const failedOn = listed(read("2026-11-11T11:02:00.000Z", { why: "the Shed's key was turned away", since: "2026-11-11T11:20:00.000Z" }), {})
+    expect([fresh, stale, ageIn(failedOn), failedOn.querySelectorAll("[data-list-row]").length]).toEqual([null, "Read 11:16 AM.", "Read 11:02 AM. Could not read since 11:20 AM: the Shed's key was turned away", 1])
+  })
+
+  test("Again on its head under a rest says until when and reads nothing", async () => {
+    const shownOn = listed(read("2026-11-11T11:30:00.000Z", null), { "boards.again": () => answered({ kind: "resting", until: "2026-11-11T11:40:00.000Z" }) })
+    fireEvent.click(buttonNamed(shownOn, "Again"))
+    await waitFor(() => expect(shownOn.querySelector("[data-again-said]")?.textContent).toBe("It asked to rest until 11:40 AM, so it was not read now: it reads again by itself then."))
+  })
+})

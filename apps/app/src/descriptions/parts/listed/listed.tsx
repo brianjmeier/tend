@@ -29,7 +29,7 @@ function FromLine({ title, from }: { readonly title: string; readonly from: stri
 
 type Saying = { readonly kind: "idle" } | { readonly kind: "asking" } | { readonly kind: "said"; readonly words: string | null }
 
-function AgainPress({ view }: { readonly view: ListView }) {
+export function AgainPress({ view }: { readonly view: ListView }) {
   const { ask } = usePresses()
   const { viewer } = useWindowPorts()
   const { now } = useLive()
@@ -54,7 +54,7 @@ function AgainPress({ view }: { readonly view: ListView }) {
   )
 }
 
-function AgeLine({ view }: { readonly view: ListView }) {
+export function AgeLine({ view }: { readonly view: ListView }) {
   const { viewer } = useWindowPorts()
   const { now } = useLive()
   const words = ageWords(view.read, now, viewer)

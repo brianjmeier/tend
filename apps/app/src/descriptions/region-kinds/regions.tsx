@@ -54,7 +54,7 @@ import { COUNT_VOICE } from "./count-voice"
 import { DrawnPieces } from "./press"
 import { GraphShown } from "../parts/graph/graph"
 import { ColumnsOf } from "../parts/columns/columns"
-import { fromWords } from "../parts/listed/listed"
+import { AgainPress, AgeLine, fromWords } from "../parts/listed/listed"
 import { gardenLines, pressingIn, ROW_STATE, shownOf, leafLine, startedLines, stateWordsOf, stepOf, type ListedLine } from "./lines"
 import { useListing } from "../listing"
 
@@ -731,18 +731,29 @@ function BoundFrom({ title, from }: { readonly title: string | null; readonly fr
   return words === null ? null : <span className="text-meta text-muted [overflow-wrap:anywhere]">{`from ${words}`}</span>
 }
 
+function BoundEnd({ title, view }: { readonly title: string | null; readonly view: ListView }) {
+  const offered = useOffered()
+  return (
+    <span className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+      <BoundFrom title={title} from={view.from} />
+      {offered.readAgain ? <AgainPress view={view} /> : null}
+    </span>
+  )
+}
+
 function BoundList({ title, view }: { readonly title: string | null; readonly view: ListView }) {
   const act = usePresses().send
   if (!view.here) return null
   return (
     <>
-      <RegionHeading title={title} count={view.items.length} said={null} voice="quiet" end={<BoundFrom title={title} from={view.from} />} />
+      <RegionHeading title={title} count={view.items.length} said={null} voice="quiet" end={<BoundEnd title={title} view={view} />} />
+      <AgeLine view={view} />
       {view.unpressed === null ? null : (
         <p data-unpressed className="m-0 pb-2 text-meta text-amber [overflow-wrap:anywhere]">
           {view.unpressed}
         </p>
       )}
-      {view.items.length === 0 ? <p className="m-0 text-meta text-muted">{NOTHING_LISTED}</p> : null}
+      {view.items.length === 0 && view.read.at !== null ? <p className="m-0 text-meta text-muted">{NOTHING_LISTED}</p> : null}
       {view.items.map((item) => (
         <ListRow key={item.id} item={item} on={view.on} onOpen={(tendy) => act({ kind: "open", subject: { kind: "tendy", tendy } })} />
       ))}
