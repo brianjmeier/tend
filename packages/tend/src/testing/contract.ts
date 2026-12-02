@@ -3256,6 +3256,13 @@ export const makers = (make: MakeMakersBench, board: Toolkit): void => {
       expect([await writer.call("pen.write", {}), await b.drawnOn(own)]).toEqual([drawnAnswer(CANVAS), [{ region: CANVAS, view: written, made: { kind: "tendy", tendy: own } }]])
     })
 
+    test("a toolkit written before a draw said whose words it draws, calling draw with no words, is refused to its caller in words that say what the draw takes, and nothing is drawn", async () => {
+      const quill = toolkit("quill", { write: { says: "Draws a note.", input: {}, onlyReads: false, call: async (tend) => (tend.draw as unknown as (region: string, view: View) => Promise<Answer>)(CANVAS, { kind: "prose", markdown: "A note" }) } }, [])
+      const b = await make([board, quill], [plain("writer", ["quill.write"])])
+      const writer = await b.wear("writer")
+      expect([await writer.call("quill.write", {}), await b.drawnOn(tendyOf(writer))]).toEqual([refused("invalid", 'a draw says whose words it draws, after its view: "own" when its toolkit made them from the input by its code, "caller" when they are its caller\'s'), []])
+    })
+
     test("a Tendy's own listeners draw in its name through board.draw, the one its role has and the one it wrote; a toolkit's listener that draws names its toolkit", async () => {
       const seen: View = { kind: "prose", markdown: "Seen on the clock" }
       const mine: View = { kind: "prose", markdown: "Written by the Tendy's own listener" }
