@@ -46,7 +46,7 @@ export function AgainPress({ view }: { readonly view: ListView }) {
         {WORDS.again}
       </button>
       {saying.kind === "said" && saying.words !== null ? (
-        <p data-again-said="" role="status" className="m-0 basis-full text-meta text-muted [overflow-wrap:anywhere]">
+        <p data-again-said="" role="status" className="m-0 basis-full text-right text-meta text-muted [overflow-wrap:anywhere]">
           {saying.words}
         </p>
       ) : null}

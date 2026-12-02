@@ -83,7 +83,7 @@ export function RegionHeading({
 }) {
   if (title === null) return null
   return (
-    <header className="mb-1 flex h-7 flex-none items-center gap-2">
+    <header className="mb-1 flex min-h-7 flex-none flex-wrap items-center gap-x-2">
       <h3 aria-label={said === null ? undefined : `${title}: ${said}`} className="m-0 [overflow-wrap:anywhere] text-meta font-semibold text-ink">
         {title}
       </h3>
