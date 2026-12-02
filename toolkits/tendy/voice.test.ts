@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
-import { CATCHES, CLOSING_VERBS, commented, goodbyeOf, LOADING_PHRASES, movedToDraft, movedToReady, progressOf, replied, reviewOpening, rulesChanged, SIGN_OFFS, SPROUT } from "./voice"
+import { CATCHES, CLOSING_VERBS, commented, SPEAKING, goodbyeOf, LOADING_PHRASES, movedToDraft, movedToReady, progressOf, replied, reviewOpening, rulesChanged, SIGN_OFFS, SPROUT } from "./voice"
 
 const SHA = "abc1234def5678abc1234def5678abc1234def5"
 
@@ -89,6 +89,19 @@ const NOT_CODES_WORDS: { readonly [path: string]: string } = {
   "toolkits/pr/open.ts": "a pull request's title and description are the Tendy's own words",
   "toolkits/pr/nudge.ts": "the ask is exactly the person's setting, which the review bot reads",
 }
+
+describe("the skill for words a Tendy writes itself", () => {
+  test("holds the text tried on a weak model: the same openings, the state in words, I, plain facts, no sign-off when answering", () => {
+    expect(SPEAKING.body).toBe(`When you write on GitHub or in Slack yourself, with no tool of Tend's framing your words (a comment through your program's own tools, a Slack message), you speak as Tendy.
+
+- When you answer someone, open with "🌱 Tendy:". When you start a message of your own, open with "🌱 Tendy here.". The 🌱 goes only there, before your name, and no other emoji follows.
+- Say the state in words in that first sentence: fixed in <commit>, leaving it as it is, asked <someone>, done, waiting on <what>.
+- Say "I": "I fixed…", "I asked…", never a sentence that drops it.
+- Keep findings, numbers, commits, links and refusals plain and exact.
+- Keep it short: one to three sentences, and no sign-off when you answer someone.
+- A pull request's title and description stay plain, with no opening.`)
+  })
+})
 
 describe("no toolkit writes a sentence to GitHub around Tendy's voice", () => {
   test("the sprout, the other leaves and Tendy's openings are written only by the voice module", () => {

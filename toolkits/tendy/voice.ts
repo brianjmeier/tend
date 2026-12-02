@@ -65,3 +65,5 @@ export const movedToDraft = (unmet: readonly string[], release: string): string 
 export const movedToReady = `${HERE} Every merge rule holds now, so I moved this pull request back to ready.`
 
 export const rulesChanged = (by: string, changed: string, waits: string): string => `${HERE} ${by} changed this pull request's merge rules: ${changed}. ${waits}`
+
+export const SPEAKING = { name: "speaking-as-tendy", description: "", body: "" }
