@@ -1852,3 +1852,73 @@ test("@ in a Tendy's box offers the Tendies a person reads, never a Safety revie
   }
   expect([await offered("ask @po"), await offered("ask @al"), await offered("ask @ta")]).toEqual([["@Poppy"], [], []])
 })
+
+describe("a forked Tendy's conversation shows the conversation it was forked from", () => {
+  const POPPY = TendyId.spelled("t-poppy")
+  const FERNS: readonly TranscriptRow[] = [
+    { kind: "person", words: "plan the shelves", id: null, files: [], how: { kind: "typed" } },
+    { kind: "agent", words: "The plan has three shelves.", ended: { kind: "whole" } },
+  ]
+  const MOSSES: readonly TranscriptRow[] = [
+    { kind: "agent", words: "I build the first shelf.", ended: { kind: "whole" } },
+  ]
+  const FORKED_AT = "2026-11-11T11:00:00.000Z"
+  const pageOf = (starter: TendyId, name: string, rows: readonly TranscriptRow[], from: number, older: { readonly fork: TendyId; readonly row: number } | null) =>
+    answered({ kind: "read", starter, name, at: FORKED_AT, rows: rows.map((row, n) => ({ n: from + n, at: "2026-11-11T10:30:00.000Z", row })), older })
+  const entries = (within: Element): readonly string[] => [...within.querySelectorAll("[data-entry-key]")].map((one) => one.textContent ?? "")
+  const own = (log: HTMLElement): Element => [...log.querySelectorAll("[data-entry-key]")].find((one) => one.closest("[data-above]") === null)!
+
+  test("Fern's turns are drawn above Moss's first message, quieter, under one line naming Fern and when it was forked; Fern's name opens Fern", async () => {
+    const { acts } = talking({ "tendies.above": () => pageOf(FERN, "Fern", FERNS, 0, null) }, MOSS, fixture(), MOSSES)
+    const part = await body().findByRole("region", { name: "Fern's conversation" })
+    const log = body().getByRole("log", { name: "Transcript with Moss" })
+    const line = part.querySelector("[data-above-line]")!
+    expect([line.textContent, entries(part), part.compareDocumentPosition(own(log)) & Node.DOCUMENT_POSITION_FOLLOWING, part.querySelector("[data-above-rows]")?.className.includes("opacity")]).toEqual(["Fern’s conversation, up to the fork at 11:00 AM", ["10:30 AMplan the shelves", "The plan has three shelves."], Node.DOCUMENT_POSITION_FOLLOWING, true])
+    fireEvent.click(within(part).getByRole("button", { name: "Fern" }))
+    expect(acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: FERN } }])
+  })
+
+  test("a Tendy that started fresh draws nothing above its own first message", async () => {
+    const { client } = talking({ "tendies.above": () => answered({ kind: "none" }) }, MOSS, fixture(), MOSSES)
+    await waitFor(() => expect(callsOf(client.calls, "tendies.above")).toBe(1))
+    expect([document.querySelector("[data-above]"), document.querySelector("[data-above-unreadable]"), body().queryByText("Load earlier messages")]).toEqual([null, null, null])
+  })
+
+  test("when the conversation it was forked from cannot be read, one line says so and Moss's own turns are drawn", async () => {
+    talking({ "tendies.above": () => answered({ kind: "unreadable", why: "Fern's conversation could not be read, so what Moss was forked from is not shown." }) }, MOSS, fixture(), MOSSES)
+    const line = await waitFor(() => {
+      const found = document.querySelector("[data-above-unreadable]")
+      if (found === null) throw new Error("no line")
+      return found
+    })
+    expect([line.textContent, entries(body().getByRole("log", { name: "Transcript with Moss" }))]).toEqual(["Fern's conversation could not be read, so what Moss was forked from is not shown.", ["I build the first shelf."]])
+  })
+
+  test("a long conversation above comes a page on open; Load earlier messages asks the next page by the older the daemon gave", async () => {
+    const asked: unknown[] = []
+    const script: Script = {
+      "tendies.above": (input) => {
+        asked.push((input as { readonly at: unknown }).at)
+        return asked.length === 1 ? pageOf(FERN, "Fern", FERNS, 60, { fork: MOSS, row: 60 }) : pageOf(FERN, "Fern", [{ kind: "agent", words: "Shelves come first.", ended: { kind: "whole" } }], 59, null)
+      },
+    }
+    talking(script, MOSS, fixture(), MOSSES)
+    const part = await body().findByRole("region", { name: "Fern's conversation" })
+    const before = [...asked]
+    fireEvent.click(await body().findByRole("button", { name: "Load earlier messages" }))
+    await waitFor(() => expect(entries(part).length).toBe(3))
+    expect([before, asked, entries(part), body().queryByRole("button", { name: "Load earlier messages" })]).toEqual([[null], [null, { fork: MOSS, row: 60 }], ["10:30 AMShelves come first.", "plan the shelves", "The plan has three shelves."], null])
+  })
+
+  test("a fork of a fork draws Fern's part, then Moss's part, then its own", async () => {
+    const script: Script = {
+      "tendies.above": (input) => ((input as { readonly at: unknown }).at === null ? pageOf(MOSS, "Moss", MOSSES, 0, { fork: MOSS, row: 2 }) : pageOf(FERN, "Fern", FERNS, 0, null)),
+    }
+    talking(script, POPPY, { ...fixture(), tendies: [...fixture().tendies, { ...fixture().tendies.find((one) => one.id === MOSS)!, id: POPPY, name: "Poppy" }] }, [{ kind: "agent", words: "I split the honey shelf.", ended: { kind: "whole" } }])
+    await body().findByRole("region", { name: "Moss's conversation" })
+    fireEvent.click(await body().findByRole("button", { name: "Load earlier messages" }))
+    await body().findByRole("region", { name: "Fern's conversation" })
+    const parts = [...document.querySelectorAll("[data-above]")].map((one) => one.getAttribute("aria-label"))
+    expect(parts).toEqual(["Fern's conversation", "Moss's conversation"])
+  })
+})
