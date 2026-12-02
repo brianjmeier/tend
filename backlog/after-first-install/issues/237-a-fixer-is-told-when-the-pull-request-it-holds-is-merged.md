@@ -10,15 +10,16 @@ Spec: [After the first install](../spec.md)
 **Why**
 
 The owner, 2 Dec: "fixer should be told when their hold is merged",
-"or their parents", "just the fixer". A Fixer whose pull request
+"just the fixer", and of stacks: "no, mot the stacdked on the ones
+it holds". A Fixer whose pull request
 had been merged went on believing it open until he typed to it.
 
 **What**
 
 Code tells the Fixer once when its own pull request is merged or
-closed, and once for each pull request its own is stacked on, with
-what GitHub now shows as its base. It wakes it; in a turn it is a
-steer. Nobody else is told. After a merge nothing owed on that pull
+closed, each pull request it holds told once. Pull requests its own
+is stacked on are the merge train's, which tells of them already. It
+wakes it; in a turn it is a steer. Nobody else is told. After a merge nothing owed on that pull
 request is mailed.
 
 **How**
@@ -29,8 +30,10 @@ model. Slice 3 of the Fixer lane.
 **How it is proved**
 
 Composed-daemon tests with the fake GitHub: merged tells once and
-wakes; a second look tells nothing; closed in its own words; a
-parent's merge told once per parent; a Fixer in a turn gets a steer;
+wakes; a second look tells nothing; closed in its own words; one
+telling, not two, where the merge train also looks; a Fixer in a turn
+gets a steer;
 a restart between the merge and the look still tells exactly once.
 
 - 2 Dec, 18:15 (FD-R466): briefed as slice 3 on `brian/fixer-quiet`.
+- 2 Dec, 18:20 (FD-R469): corrected by the owner: only the pull requests it holds, not the ones it is stacked on.
