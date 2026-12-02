@@ -156,9 +156,12 @@ test("the window buttons stand on the top row's middle: the pane starts 6 px dow
   expect(LIGHTS.middle).toBe(6 + 40 / 2)
 })
 
-test("the sidebar that comes in keeps its head on the window buttons' line: the panel stands 8 px in and its head is lifted by the same 8 px", async () => {
+test("the sidebar that comes in stands on the window's left edge at its full height, rounded on its right corners only, with its head on the window buttons' line and no lift", async () => {
   const mount = await collapsed()
   await hoveredIn(mount)
   const classes = sideNav().className.split(" ")
-  expect([classes.includes("inset-y-2"), classes.includes("[&_[data-side-head]]:-mt-2")]).toEqual([true, true])
+  expect({
+    edges: ["inset-y-0", "left-0", "rounded-r-pane"].map((one) => classes.includes(one)),
+    inset: ["inset-y-2", "left-2", "rounded-pane", "[&_[data-side-head]]:-mt-2"].map((one) => classes.includes(one)),
+  }).toEqual({ edges: [true, true, true], inset: [false, false, false, false] })
 })
