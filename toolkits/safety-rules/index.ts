@@ -157,8 +157,12 @@ const alwaysAllowed = async (tend: Tend, written: string): Promise<Answer> => {
 const LISTED_REVIEWERS = "pr.reviewers"
 
 const listedReviewers = (tend: Tend): readonly string[] => {
-  const read = tend.setting(LISTED_REVIEWERS, list(struct<{ readonly login: string }>({ login: text })))
-  return read.kind === "value" ? read.value.map((one) => one.login) : []
+  try {
+    const read = tend.setting(LISTED_REVIEWERS, list(struct<{ readonly login: string }>({ login: text })))
+    return read.kind === "value" ? read.value.map((one) => one.login) : []
+  } catch {
+    return []
+  }
 }
 
 const standing = (settle: Settle): Ruling => (settle.kind === "allow" ? settle : { kind: "refuse", reason: settle.reason, stands: "until the person speaks" })
