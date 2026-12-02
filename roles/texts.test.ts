@@ -52,3 +52,13 @@ test("every shipped role that holds files.give also holds board.note, so files.g
   })
   expect([giving.length > 0, giving.filter(([, notes]) => !notes).map(([id]) => id)]).toEqual([true, []])
 })
+
+test("every shipped role that holds a board tool whose words say to read board.sources also holds board.sources, so those words name a thing that role can do", async () => {
+  const code = await registry()
+  const pointing = code.toolkits().flatMap((toolkit) => Object.entries(toolkit.tools).flatMap(([name, tool]) => (tool.says.includes("board.sources") && name !== "sources" ? [`${toolkit.id}.${name}`] : [])))
+  const told = code.roles().flatMap((info) => {
+    const role = code.role(info.id)
+    return role !== null && role.tools.some((tool) => pointing.includes(tool)) ? [[info.id, role.tools.some((tool) => tool === "board.sources")] as const] : []
+  })
+  expect([pointing.length > 0, told.length > 0, told.filter(([, reads]) => !reads).map(([id]) => id)]).toEqual([true, true, []])
+})
