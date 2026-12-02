@@ -18,6 +18,7 @@ import { landingTools } from "./tools/landing"
 import { PR } from "./tools/answers"
 import { readTools } from "./tools/reads"
 import { trainTools } from "./tools/train"
+import { TRAIN, TRAIN_EVERY_MS, TRAIN_SOURCE, trainGraph } from "./train-graph"
 import { writeTools } from "./tools/writes"
 import { watching } from "./watch"
 
@@ -41,7 +42,7 @@ export default defineToolkit({
     judge: judgeTool,
   },
   listens: [watching, orphans, afters],
-  publishes: { [LANDABLE]: { shape: "list", every: LANDABLE_EVERY_MS, read: landable } },
+  publishes: { [LANDABLE]: { shape: "list", every: LANDABLE_EVERY_MS, read: landable }, [TRAIN]: { shape: "graph", every: TRAIN_EVERY_MS, params: [], read: trainGraph } },
   base: false,
   supervises: null,
   parts: {
@@ -67,6 +68,7 @@ export default defineToolkit({
         { id: "databases", title: "Databases", area: { column: 1, row: 4, columns: 12, rows: 1 }, component: "bound-list", source: own("databases.leases") },
       ],
     },
+    [TRAIN]: { params: [], regions: [{ id: TRAIN, title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-graph", source: own(TRAIN_SOURCE) }] },
   },
   ended: async (tend, ending) => {
     const tendy = ending.tendy

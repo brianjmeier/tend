@@ -49,7 +49,7 @@ type Read = { readonly kind: "train"; readonly train: Train } | Refused
 
 const unreadable = (key: string, why: string): Refused => refusedWith(`what pr keeps under ${key} does not read as this version's train (${why}), so it is left as it is`)
 
-const readTrain = async (tend: Tend): Promise<Read> => {
+export const readTrain = async (tend: Tend): Promise<Read> => {
   const key = trainKey(tend)
   const kept = await tend.store.get(key)
   if (kept === null) return { kind: "train", train: EMPTY_TRAIN }

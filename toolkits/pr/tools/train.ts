@@ -1,6 +1,7 @@
 import { defineTool } from "tend"
 
 import { trainAdd, trainEdge, trainOff, trainRead, trainUnedge, MOST_STEPS } from "../train"
+import { placeTrain } from "../train-graph"
 import { answered, PR, refOf } from "./answers"
 
 const EDGE_END = { type: "object", properties: PR } as const
@@ -16,7 +17,11 @@ export const trainTools = {
     says: "Put an open pull request on this garden's train. It waits for the person to merge it. The train holds 40 at most.",
     input: PR,
     onlyReads: false,
-    call: async (tend, input) => answered(await trainAdd(tend, refOf(input))),
+    call: async (tend, input) => {
+      const added = await trainAdd(tend, refOf(input))
+      if (added.kind === "done") await placeTrain(tend)
+      return answered(added)
+    },
   }),
   trainEdge: defineTool({
     says: `Draw an edge on this garden's train from one pull request on it to another. after: the second waits for the first to merge, written as the second's merge rule after: #<first>. stacked: the second's base is the first's branch, seen on GitHub, and writes no rule. steps: up to ${MOST_STEPS} calls, each {call, input}, kept with the edge for when the first merges; a call that merges or releases a merge is never a step. No edge closes a loop.`,
