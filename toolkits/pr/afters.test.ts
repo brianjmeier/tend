@@ -248,14 +248,27 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     expect(didFrom(g, from).filter((one) => one === READY_NOTE)).toEqual([READY_NOTE])
   })
 
-  test("B closed outside Tend: when A merges nothing is written to B, its rules are forgotten, and the next look reads nothing", async () => {
+  test("B merged outside Tend: when A merges nothing is written to B, what held it is forgotten, and the next look reads nothing", async () => {
     const { g, from } = await waitingOn(4, [])
     stands(g, 4, "merged", 2)
-    shows(g, DRAFT, { state: "CLOSED" })
+    shows(g, DRAFT, { state: "MERGED" })
     await look(g)
     const sent = allSent(g).length
     await look(g)
     expect([didFrom(g, from), allSent(g).length - sent]).toEqual([[], 0])
+  })
+
+  test("B closed outside Tend: when A merges nothing is written to B, the look says so, and its rules, gates and the person's hold stay for a reopen", async () => {
+    const { g, holder, from } = await waitingOn(4, [])
+    doneOf(await holder.call("pr.setGate", { ...B, name: "preview", until: { check: "deploy" } }))
+    shows(g, DRAFT)
+    doneOf(await g.press(g.home).call("pr.draft", B))
+    stands(g, 4, "merged", 2)
+    shows(g, DRAFT, { state: "CLOSED" })
+    await look(g)
+    shows(g, DRAFT)
+    const kept = doneOf(await holder.call("pr.gates", B)).held as { readonly rules: readonly Json[]; readonly gates: readonly Json[]; readonly held: Json }
+    expect([didFrom(g, from), JSON.stringify(await outcomes(g)).includes("#1 is closed"), kept.rules.length, kept.gates.length, kept.held === null]).toEqual([[], true, 1, 1, false])
   })
 
   test("an after naming a pull request in another repository is refused in words when it is written", async () => {
