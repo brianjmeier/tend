@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { isRefused, isWaits, type Called, type Client } from "../../../../packages/client/src/index"
 import type { Above, AboveAt, At, Row, TendyId } from "../../../../packages/protocol/src/index"
+import type { Acts, Data } from "../../../../packages/view/src/index"
 
 export type AbovePart = { readonly starter: TendyId; readonly name: string; readonly at: At; readonly rows: readonly Row[] }
 
@@ -14,6 +15,9 @@ export const NOTHING_ABOVE: AboveShown = { of: null, parts: [], unreadable: null
 export const NO_ABOVE: AboveDrawn = { shown: NOTHING_ABOVE, earlier: async () => {}, open: () => {} }
 
 const UNKNOWN = "unknown"
+
+export const starterOpener = (data: Data, onAct: Acts): AboveDrawn["open"] => (starter, name) =>
+  void onAct(data.tendies.some((one) => one.id === starter) ? { kind: "open", subject: { kind: "tendy", tendy: starter } } : { kind: "readEnded", tendy: starter, name })
 
 const withPart = (parts: readonly AbovePart[], read: Extract<Above, { readonly kind: "read" }>): readonly AbovePart[] => {
   const first = parts[0]

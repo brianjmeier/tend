@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createPortal } from "react-dom"
 
 import type { Hand, MailAbout, OpenItem, Row } from "../../../../packages/protocol/src/index"
-import type { AboveDrawn } from "../conversation/above"
+import type { AboveDrawn, AbovePart } from "../conversation/above"
 import type { HistoryView } from "../conversation/live"
 import type { Transcript } from "../conversation/transcript"
 import { Guard, IN_PLACE } from "../descriptions/could-not-draw"
@@ -84,6 +84,14 @@ const NO_GAPS: readonly number[] = []
 
 const noGap = (): void => {}
 
+function StarterPress({ above, part }: { readonly above: AboveDrawn; readonly part: AbovePart }) {
+  return (
+    <Press kind="ghost" icon="arrow_ur" onClick={() => above.open(part.starter, part.name)}>
+      {part.name}
+    </Press>
+  )
+}
+
 function Above({ above, moves, nameOf, programOf, now, viewer }: { readonly above: AboveDrawn; readonly moves: Moves; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock }) {
   const shown = above.shown
   return (
@@ -105,19 +113,22 @@ function Above({ above, moves, nameOf, programOf, now, viewer }: { readonly abov
           {shown.loading ? "Loading earlier…" : "Load earlier messages"}
         </DividerPress>
       )}
-      {shown.parts.map((part) => (
-        <section key={part.starter} aria-label={`${part.name}'s conversation`} className="mb-3 border-b border-line pb-3" data-above={part.starter}>
-          <p className="my-2 flex flex-wrap items-center gap-x-1 text-meta text-muted" data-above-line="">
-            <span>Forked at {turnTimeWords(part.at, now, viewer)} from the conversation of</span>
-            <Press kind="ghost" icon="arrow_ur" onClick={() => above.open(part.starter, part.name)}>
-              {part.name}
-            </Press>
-          </p>
-          <div className="opacity-70" data-above-rows="">
-            <Rows rows={part.rows} gaps={NO_GAPS} loading={false} onGap={noGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={NO_BACK} />
-          </div>
-        </section>
-      ))}
+      {shown.parts.map((part, index) => {
+        const forker = shown.parts[index + 1] ?? null
+        return (
+          <section key={part.starter} aria-label={`${part.name}'s conversation`} className="mb-3 border-b border-line pb-1" data-above={part.starter}>
+            <div className="opacity-70" data-above-rows="">
+              <Rows rows={part.rows} gaps={NO_GAPS} loading={false} onGap={noGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={NO_BACK} />
+            </div>
+            <p className="mt-2 mb-0 flex items-center gap-x-1 whitespace-nowrap text-meta text-muted" data-above-line="">
+              {forker === null ? <span>Forked from</span> : <StarterPress above={above} part={forker} />}
+              {forker === null ? " " : <span> forked from </span>}
+              <StarterPress above={above} part={part} />
+              <span> at {turnTimeWords(part.at, now, viewer)}</span>
+            </p>
+          </section>
+        )
+      })}
     </>
   )
 }

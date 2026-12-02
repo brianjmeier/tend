@@ -12,7 +12,7 @@ import type { ViewerClock } from "../transcript/turn-time"
 import { WholesContext, type Wholes } from "../transcript/wholes"
 import { useArchivedLine } from "../archive/use-archived-line"
 import { useEndedTranscript } from "./use-ended-transcript"
-import { NO_ABOVE } from "./above"
+import { starterOpener, useAbove } from "./above"
 
 type Programs = { readonly kind: "reading" } | { readonly kind: "read"; readonly programOf: ProgramOf }
 
@@ -46,8 +46,9 @@ export type EndedTalkProps = {
   readonly onAct: Acts
 }
 
-export function EndedTalk({ client, line, data, now, viewer, onRestore, onAct: _onAct }: EndedTalkProps) {
+export function EndedTalk({ client, line, data, now, viewer, onRestore, onAct }: EndedTalkProps) {
   const { transcript: kept, history: paged, earlier, gap, pin } = useEndedTranscript(client, line.id)
+  const above = useAbove(client, line.id, kept.kind === "read" && !paged.earlier, starterOpener(data, onAct))
   const programs = useProgramsOf(client, line)
   const transcript = programs.kind === "reading" ? { kind: "reading" as const } : kept
   const wholes = useMemo((): Wholes => ({
@@ -60,7 +61,7 @@ export function EndedTalk({ client, line, data, now, viewer, onRestore, onAct: _
   return (
     <section aria-label={`Conversation with ${line.name}, ended`} className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-conversation-surface="" data-ended="">
       <WholesContext.Provider value={wholes}>
-        <TranscriptView label={`Transcript with ${line.name}`} transcript={transcript} open={[]} interrupted={false} mine={[]} nameOf={nameOf} programOf={programs.kind === "read" ? programs.programOf : () => null} now={now} viewer={viewer} paging={{ history: paged, earlier, gap, pin }} above={NO_ABOVE} back={NO_BACK} />
+        <TranscriptView label={`Transcript with ${line.name}`} transcript={transcript} open={[]} interrupted={false} mine={[]} nameOf={nameOf} programOf={programs.kind === "read" ? programs.programOf : () => null} now={now} viewer={viewer} paging={{ history: paged, earlier, gap, pin }} above={above} back={NO_BACK} />
       </WholesContext.Provider>
       <div className="flex-none px-5 pb-4" data-composer-column="">
         <div className="mx-auto flex w-full max-w-[800px] items-center gap-3 border-t border-line pt-3" data-ended-line="">
