@@ -345,6 +345,15 @@ describe("a region added with board.add as bound-columns draws its rows as Colum
     expect([said("TO-1").includes("Todo"), said("IN-1").includes("In progress"), said("IN-9").includes("Blocked")]).toEqual([false, false, true])
   })
 
+  test("a card's web link is a press with a glyph on its title that opens it, never the address as text; an address that is no web link stays a fact", () => {
+    const value = tickets({ Todo: 1, "In progress": 0, "In review": 0, Done: 0 }) as { readonly from: string; readonly groups: Json; readonly items: readonly Json[] }
+    const lease = card("TO-7", "Shed lease", "Todo", { address: "127.0.0.1:54322" })
+    const shownOn = regionOf({ ...value, items: [...value.items, lease] }).container
+    const linked = shownOn.querySelector<HTMLElement>('[data-card="TO-1"]')!
+    const press = within(linked).getByRole("button", { name: "Shed job 1" })
+    expect([(linked.textContent ?? "").includes("https://"), press.querySelector("svg") !== null, shownOn.querySelector<HTMLElement>('[data-card="TO-7"]')!.textContent?.includes("127.0.0.1:54322")]).toEqual([false, true, true])
+  })
+
   test("rows given with no groups keep their status word on each card", () => {
     const shownOn = regionOf({ from: "Shed", groups: [], items: [card("SHD-1", "Shed job 1", "", { word: "Todo", group: null })] }).container
     expect(shownOn.querySelector<HTMLElement>('[data-card="SHD-1"]')!.textContent?.includes("Todo")).toBe(true)
