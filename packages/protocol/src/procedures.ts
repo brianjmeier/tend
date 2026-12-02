@@ -14,7 +14,7 @@ import { landing } from "./landing"
 import { fact, limitShown, type Fact, type LimitShown } from "./facts"
 import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
 import { listedSetting, rolesCarried, rolesStarted, secretGiving, settingAdded, settingChoice, settingHere } from "./settings"
-import { mcpProxyLanding, mcpProxyOn, mcpProxyServerOn, mcpProxyServerRow, mcpProxySignInStarted, mcpProxyToolListed } from "./mcp-proxy"
+import { mcpProxyClientSecret, mcpProxyLanding, mcpProxyOn, mcpProxyServerOn, mcpProxyServerRow, mcpProxySignInStarted, mcpProxyToolListed } from "./mcp-proxy"
 import { accountOn, accountSchedule, accountsOn, programAccounts, settingOn, signInCodeOn, signInKeyOn, signInOn, signInOpen, signInStanding, signInStarted } from "./accounts"
 import { yourFolder, yourFolderOn } from "./your-folder"
 import { pluginAsking, pluginPressing } from "./plugins"
@@ -361,6 +361,7 @@ export const PROCEDURES = {
   "mcpProxy.signIn.begin": procedure(mcpProxyServerOn, mcpProxySignInStarted, itsMachine, unkept),
   "mcpProxy.signIn.complete": procedure(mcpProxyLanding, answer, itsMachine, unkept),
   "mcpProxy.signOut": procedure(mcpProxyServerOn, answer, itsMachine, unkept),
+  "mcpProxy.client.keep": procedure(mcpProxyClientSecret, answer, itsMachine, unkept),
   "code.yours": procedure(yourFolderOn, yourFolder, itsMachine, unkept),
   "plugins.look": procedure(pluginAsking, answer, daemon, unkept),
   "plugins.press": procedure(pluginPressing, answer, daemon, unkept),

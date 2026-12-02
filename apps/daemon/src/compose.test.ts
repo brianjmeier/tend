@@ -55,7 +55,7 @@ import { sealedClient } from "./phone/test-support/phone"
 import { RELAY_PORT, relayLine, UNPAIRS_ITSELF } from "./phone/index"
 import { startRelay } from "../../relay/src/program"
 import type { SecretStore } from "./settings/index"
-import { fakeOAuthMcpServer, type FakeOAuthMcpServer, type FakeTool } from "./mcp-proxy/fake-server"
+import { fakeOAuthMcpServer, type FakeClients, type FakeOAuthMcpServer, type FakeTool } from "./mcp-proxy/fake-server"
 import { worktrees } from "./worktrees/index"
 import { HIDDEN_ANSWER, IN_THEIR_WORDS } from "./asks/index"
 import { cutOffWords } from "./machines/applied"
@@ -11518,7 +11518,7 @@ const servedBy = (remote: FakeOAuthMcpServer, real: World["http"]): World["http"
 
 type Proxying = Daemon & { readonly remote: FakeOAuthMcpServer; readonly kept: Map<string, string>; readonly reports: readonly string[] }
 
-const proxyingDaemon = async (safety: Safety): Promise<Proxying> => {
+const proxyingDaemon = async (safety: Safety, clients: FakeClients): Promise<Proxying> => {
   const code = await scratch()
   await cp(ACCEPTANCE, code, { recursive: true })
   await writeFile(`${code}/roles/prober.ts`, roleOf("prober", []))
@@ -11527,7 +11527,7 @@ const proxyingDaemon = async (safety: Safety): Promise<Proxying> => {
     await rm(`${code}/roles/safety-reviewer.ts`)
     await writeFile(`${code}/toolkits/gatekeeper.ts`, PROXY_GATEKEEPER)
   }
-  const remote = fakeOAuthMcpServer({ origin: NOTES_ORIGIN, tools: [RUN_QUERY, LIST_BOARDS], paging: { kind: "one page" }, clients: { kind: "registered" } })
+  const remote = fakeOAuthMcpServer({ origin: NOTES_ORIGIN, tools: [RUN_QUERY, LIST_BOARDS], paging: { kind: "one page" }, clients })
   const secrets = keptSecrets()
   const reports: string[] = []
   const under = await scratch()
@@ -11559,9 +11559,26 @@ const mcpTools = async (daemon: Daemon, token: string): Promise<readonly string[
 
 const SIGNED_OUT = 'The MCP server "notes" is signed out on local: sign in under MCP servers in local\'s settings.'
 
+const REGISTERED: FakeClients = { kind: "registered" }
+
+const CHAT_SECRET = "test-secret-not-real"
+
+const CHAT_CALLBACK = "http://127.0.0.1:7911/chat/landed"
+
+const GIVEN: FakeClients = { kind: "given", clientId: "chat-client-1", secret: CHAT_SECRET, callback: CHAT_CALLBACK }
+
+const CHAT_SERVER = (callback: string): Json => ({ name: "chat", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signIn: { kind: "brought", clientId: "chat-client-1", callback } })
+
+const chatSignIn = async (daemon: Daemon, remote: FakeOAuthMcpServer, machine: string): Promise<Json> => {
+  const begun = (await rpc(daemon, "mcpProxy.signIn.begin", daemon.app, { machine, server: "chat" })).body as { key: string; url: string }
+  return (await rpc(daemon, "mcpProxy.signIn.complete", daemon.app, { machine, key: begun.key, landing: remote.approve(begun.url) })).body
+}
+
+const secretOfRows = (body: Json): readonly string[] => (body as readonly { readonly secret: string }[]).map((row) => row.secret)
+
 describe("MCP servers through the composed daemon", () => {
   test("mcpProxy.servers is this machine's: Tend's own names, a tool's name, a bad name and a non-http address are refused, and a good server saved as before sign-ins were asked is kept as one that registers itself and listed signed out", async () => {
-    const daemon = await proxyingDaemon("yolo")
+    const daemon = await proxyingDaemon("yolo", REGISTERED)
     const tend = await serversWritten(daemon, [{ name: "tend", url: `${NOTES_ORIGIN}/mcp`, pinned: [] }])
     const tool = await serversWritten(daemon, [{ name: "shelf", url: `${NOTES_ORIGIN}/mcp`, pinned: [] }])
     const bad = await serversWritten(daemon, [{ name: "two words", url: `${NOTES_ORIGIN}/mcp`, pinned: [] }])
@@ -11581,7 +11598,7 @@ describe("MCP servers through the composed daemon", () => {
   })
 
   test("the tools a server lists are read for the settings page by the names it gives them: signed out it says so, signed in it lists them, and a Tendy's own credential is refused it", async () => {
-    const daemon = await proxyingDaemon("yolo")
+    const daemon = await proxyingDaemon("yolo", REGISTERED)
     await serversWritten(daemon, [NOTES_SERVER([])])
     const asked = { machine: "local", server: "notes" }
     const signedOut = await rpc(daemon, "mcpProxy.tools", daemon.app, asked)
@@ -11602,7 +11619,7 @@ describe("MCP servers through the composed daemon", () => {
   })
 
   test("removing a server forgets its sign-in, so adding it again starts signed out", async () => {
-    const daemon = await proxyingDaemon("yolo")
+    const daemon = await proxyingDaemon("yolo", REGISTERED)
     await serversWritten(daemon, [NOTES_SERVER([])])
     const signed = await signedIn(daemon)
     const keptBefore = [...daemon.kept.keys()]
@@ -11615,7 +11632,7 @@ describe("MCP servers through the composed daemon", () => {
   })
 
   test("a Tendy whose role picks nothing lists the MCP proxy's search, describe and call and the pinned tools, finds the rest by search, and its calls reach the server once signed in, handed on unchanged", async () => {
-    const daemon = await proxyingDaemon("yolo")
+    const daemon = await proxyingDaemon("yolo", REGISTERED)
     await serversWritten(daemon, [NOTES_SERVER(["list_boards"])])
     await startUnder(daemon, "prober", await homeOf(daemon))
     const token = tendyToken(daemon, 0)
@@ -11640,7 +11657,7 @@ describe("MCP servers through the composed daemon", () => {
   })
 
   test("a Builder, whose role names none of it, holds the MCP proxy as every role does: its tools end with search, describe, call and the pinned tools, and its search runs", async () => {
-    const daemon = await proxyingDaemon("yolo")
+    const daemon = await proxyingDaemon("yolo", REGISTERED)
     await serversWritten(daemon, [NOTES_SERVER(["list_boards"])])
     await signedIn(daemon)
     await startUnder(daemon, "builder", await homeOf(daemon))
@@ -11653,7 +11670,7 @@ describe("MCP servers through the composed daemon", () => {
   })
 
   test("a gated Tendy's MCP call goes through the gate with the Tendy and the tool named, and a refusal stops it before the server", async () => {
-    const daemon = await proxyingDaemon("reviewing")
+    const daemon = await proxyingDaemon("reviewing", REGISTERED)
     await serversWritten(daemon, [NOTES_SERVER([])])
     await signedIn(daemon)
     const prober = await startUnder(daemon, "prober", await homeOf(daemon))
@@ -11665,7 +11682,7 @@ describe("MCP servers through the composed daemon", () => {
   })
 
   test("the token never reaches this machine's settings, the rows, a Tendy's tools, an answer, a report or a file under the daemon's folder", async () => {
-    const daemon = await proxyingDaemon("yolo")
+    const daemon = await proxyingDaemon("yolo", REGISTERED)
     await serversWritten(daemon, [NOTES_SERVER(["list_boards"])])
     await signedIn(daemon)
     await startUnder(daemon, "prober", await homeOf(daemon))
@@ -11686,7 +11703,7 @@ describe("MCP servers through the composed daemon", () => {
   })
 
   test("signing in and out is the person's alone, answered by the machine named, and a call after sign-out is refused", async () => {
-    const daemon = await proxyingDaemon("yolo")
+    const daemon = await proxyingDaemon("yolo", REGISTERED)
     await serversWritten(daemon, [NOTES_SERVER([])])
     await startUnder(daemon, "prober", await homeOf(daemon))
     const token = tendyToken(daemon, 0)
@@ -11700,6 +11717,60 @@ describe("MCP servers through the composed daemon", () => {
     await daemon.stop()
     expect([asTendy.status, elsewhere === 200, before.kind, outAsTendy, out, [...daemon.kept.keys()]]).toEqual([401, false, "done", 401, { kind: "done", done: { signedOut: "notes" } }, []])
     expect(after).toEqual({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: SIGNED_OUT } })
+  })
+})
+
+describe("a client an MCP server brings, through the composed daemon", () => {
+  test("its secret is kept by the person alone: a Tendy is refused the keeping in words, and the secret is in no answer, listing, report, diagnostics or file the daemon writes, nor in a refused sign-in's words", async () => {
+    const daemon = await proxyingDaemon("yolo", GIVEN)
+    await serversWritten(daemon, [CHAT_SERVER(CHAT_CALLBACK)])
+    await startUnder(daemon, "prober", await homeOf(daemon))
+    const token = tendyToken(daemon, 0)
+    const before = secretOfRows(await mcpProxyRows(daemon))
+    const asTendy = await rpc(daemon, "mcpProxy.client.keep", token, { machine: "local", server: "chat", secret: CHAT_SECRET })
+    const wrong = (await rpc(daemon, "mcpProxy.client.keep", daemon.app, { machine: "local", server: "chat", secret: `${CHAT_SECRET}-wrong` })).body
+    const refusedSignIn = await chatSignIn(daemon, daemon.remote, "local")
+    const kept = (await rpc(daemon, "mcpProxy.client.keep", daemon.app, { machine: "local", server: "chat", secret: CHAT_SECRET })).body
+    const signed = await chatSignIn(daemon, daemon.remote, "local")
+    const seen = [
+      asTendy.body,
+      wrong,
+      refusedSignIn,
+      kept,
+      signed,
+      (await rpc(daemon, "settings.listHere", daemon.app, {})).body,
+      await mcpProxyRows(daemon),
+      (await rpc(daemon, "daemon.report", daemon.app, { machine: "local" })).body,
+      (await send(daemon, "POST", "/v1/mcp", token, { jsonrpc: "2.0", id: 1, method: "tools/list" })).body,
+      (await rpc(daemon, "tools.call", token, { call: "mcp_proxy.search", input: { query: "" } })).body,
+      (await rpc(daemon, "tools.call", token, { call: "mcp_proxy.describe", input: { name: "chat.run_query" } })).body,
+      (await rpc(daemon, "tools.call", token, { call: "mcp_proxy.call", input: { target: "chat.run_query", arguments: '{"dataset":"prod"}' } })).body,
+    ]
+    const after = secretOfRows(await mcpProxyRows(daemon))
+    await daemon.stop()
+    const written = await filesUnder(daemon.under)
+    expect([before, after]).toEqual([["missing"], ["kept"]])
+    expect([asTendy.status, (asTendy.body as { readonly error: { readonly why: string } }).error.why]).toEqual([401, "mcpProxy.client.keep is the app's to call, with its own credential"])
+    expect([wrong, kept, signed]).toEqual([{ kind: "done", done: { kept: "chat" } }, { kind: "done", done: { kept: "chat" } }, { kind: "done", done: { signedIn: "chat" } }])
+    expect(refusedWhy(refusedSignIn)).toBe('The MCP server "chat" refused the sign-in (The chat server does not know that client and secret.): press Sign in again.')
+    expect((seen.at(-1) as { kind: string }).kind).toBe("done")
+    expect([...seen.map((body) => JSON.stringify(body)), ...daemon.reports, ...written].filter((one) => one.includes(CHAT_SECRET))).toEqual([])
+    expect([...daemon.kept.keys()].sort()).toEqual(["mcpProxy:local:chat", "mcpProxy:local:chat:client"])
+  })
+
+  test("changing the client's callback signs the server out, and removing the server forgets its secret and its sign-in", async () => {
+    const daemon = await proxyingDaemon("yolo", GIVEN)
+    await serversWritten(daemon, [CHAT_SERVER(CHAT_CALLBACK)])
+    await rpc(daemon, "mcpProxy.client.keep", daemon.app, { machine: "local", server: "chat", secret: CHAT_SECRET })
+    await chatSignIn(daemon, daemon.remote, "local")
+    const signedIn = await mcpProxyRows(daemon)
+    await serversWritten(daemon, [CHAT_SERVER("http://127.0.0.1:7912/chat/landed")])
+    const moved = await mcpProxyRows(daemon)
+    await serversWritten(daemon, [])
+    const kept = [...daemon.kept.keys()]
+    await daemon.stop()
+    const signedOf = (body: Json): readonly [boolean, string][] => (body as readonly { readonly signedIn: boolean; readonly secret: string }[]).map((row) => [row.signedIn, row.secret])
+    expect([signedOf(signedIn), signedOf(moved), kept]).toEqual([[[true, "kept"]], [[false, "kept"]], []])
   })
 })
 

@@ -41,6 +41,8 @@ export type McpProxy = {
   beginSignIn(server: string): Promise<Proxying<McpProxySignInStarted>>
   completeSignIn(key: string, landing: string): Promise<Proxying<McpProxyServerRow>>
   signOut(server: string): Promise<Proxying<string>>
+  keepSecret(server: string, secret: string): Promise<Proxying<string>>
+  forget(server: string): Promise<void>
   search(query: string): Promise<Proxying<McpProxySearch>>
   describe(name: string): Promise<Proxying<McpProxyTool>>
   tools(names: readonly string[]): Promise<readonly McpProxyTool[]>
@@ -372,6 +374,8 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     beginSignIn: (server) => caught(() => beginSignIn(server)),
     completeSignIn: (key, landing) => caught(() => completeSignIn(key, landing)),
     signOut: (server) => caught(() => signOut(server)),
+    keepSecret: async () => ({ kind: "refused", why: "not yet" }),
+    forget: async () => {},
     search: (query) => caught(() => search(query)),
     describe: (name) => caught(() => describe(name)),
     tools,

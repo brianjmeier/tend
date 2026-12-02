@@ -35,6 +35,10 @@ export const mcpProxyServerOn = struct<McpProxyServerOn>({ machine: text, server
 
 export const mcpProxyLanding = struct<McpProxyLanding>({ machine: text, key: text, landing: text })
 
+export type McpProxyClientSecret = { readonly machine: string; readonly server: string; readonly secret: string }
+
+export const mcpProxyClientSecret = struct<McpProxyClientSecret>({ machine: text, server: text, secret: text })
+
 export const MCP_PROXY_RESULT = "mcpProxyResult"
 
 export const MCP_PROXY_NAME_AT_MOST = 64

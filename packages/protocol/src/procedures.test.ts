@@ -338,6 +338,7 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "mcpProxy.signIn.begin": machine("mac"),
   "mcpProxy.signIn.complete": machine("mac"),
   "mcpProxy.signOut": machine("mac"),
+  "mcpProxy.client.keep": machine("mac"),
   "code.yours": machine("mac"),
   "plugins.look": DAEMON,
   "plugins.press": DAEMON,
