@@ -39,6 +39,8 @@ export type ComponentName = keyof typeof COMPONENTS
 
 export const isComponent = (name: string): name is ComponentName => Object.hasOwn(COMPONENTS, name)
 
+export const regionWords = (region: Region): string => region.id
+
 export const shapeOfComponent = (name: string): Shape | null => (isComponent(name) ? COMPONENTS[name] : null)
 
 export type GridArea = { readonly column: number; readonly row: number; readonly columns: number; readonly rows: number }

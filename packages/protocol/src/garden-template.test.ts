@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { addedOneByOne, CATALOGUE, declaring, HOME_TEMPLATE, SOURCES, sourcesOnly, taken } from "../test-support/garden-boards"
 import type { ComponentId } from "./ids"
-import { addRegion, bindsSource, componentRefusal, COMPONENTS, editTemplate, expandedBoard, expansionOf, givenTo, moveRegion, paramsRefusal, parseTemplate, sourceKey, type Catalogue, type ComponentCatalogue, type Region, type Template } from "./garden-template"
+import { addRegion, regionWords, bindsSource, componentRefusal, COMPONENTS, editTemplate, expandedBoard, expansionOf, givenTo, moveRegion, paramsRefusal, parseTemplate, sourceKey, type Catalogue, type ComponentCatalogue, type Region, type Template } from "./garden-template"
 
 type Built = { readonly id: string; readonly regions: readonly unknown[] }
 
@@ -100,6 +100,15 @@ describe("a template built one added region at a time", () => {
   test("two regions with one id are refused", () => {
     const [first] = HOME_TEMPLATE.regions
     expect(refusals({ id: "twice", regions: [first, { ...first, area: { column: 1, row: 9, columns: 1, rows: 1 } }] })).toEqual([`Two regions are called "${first!.id}".`])
+  })
+})
+
+describe("what the person reads a region as", () => {
+  test("its title, or with none the plain name of its component, or of a component a toolkit declares by the words of its name, and never its id", () => {
+    const untitled = (component: string): Region => ({ id: "r-7", title: null, area: { column: 1, row: 1, columns: 1, rows: 1 }, component, source: { name: "garden.tendy", params: {} } }) as Region
+    expect([regionWords({ ...untitled("conversation"), title: "Standup" }), regionWords({ ...untitled("conversation"), title: "  " }), ...["tendy-header", "needs-you", "tendies", "tendies-started", "gardens", "bound-list", "always-running", "drawn", "conversation", "canvas", "holds", "bound-graph"].map((component) => regionWords(untitled(component))), regionWords({ id: "d", title: null, area: { column: 1, row: 1, columns: 1, rows: 1 }, component: "shelf.seed-rows" as never })]).toEqual([
+      "Standup", "Talk", "Header", "Needs you", "Tendies", "Tendies started here", "Gardens", "List", "Always running", "Drawing", "Talk", "Page", "Held here", "Graph", "Seed rows",
+    ])
   })
 })
 

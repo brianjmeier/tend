@@ -54,12 +54,12 @@ test("Region lists each change waiting on one region with its own Keep and Drop 
   expect(seen.acts).toEqual([{ kind: "drop", tendy: FERN, proposal: "p-pairing-2" }])
 })
 
-test("Region of a move that pushes others down says, on the card and on its Keep, every region it moves and where", () => {
+test("Region of a move that pushes others down says, on the card and on its Keep, every region it moves and where, each as the person reads it and none by its id", () => {
   const given = fixture()
   const toTop = { kind: "move" as const, region: "conversation", area: { column: 1, row: 1, columns: 12, rows: 1 }, displaced: [{ region: "canvas", area: { column: 1, row: 2, columns: 8, rows: 2 } }, { region: "asks", area: { column: 9, row: 2, columns: 4, rows: 1 } }] }
   const moved: Data = { ...given, tendies: given.tendies.map((one) => (one.id === FERN ? { ...one, board: { ...one.board, proposals: [{ ...one.board.proposals[0]!, edit: toTop }] } } : one)) }
   const { view } = drawnLiveAt('root = Stack("stack", [Region("conversation")])', moved, FERN)
-  const said = 'moves "conversation" here, and moves "canvas" and "Needs you" down'
+  const said = 'moves "Talk" here, and moves "Page" and "Needs you" down'
   fireEvent.click(proposalCard(view))
   expect([view.container.querySelector("[data-proposal]")!.textContent, view.getAllByRole("button", { name: `Keep what Fern proposed: ${said}` }).length]).toEqual([`Proposed by Fern · ${said}`, 1])
 })

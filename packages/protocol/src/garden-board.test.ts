@@ -53,12 +53,12 @@ describe("one move that pushes others down", () => {
     expect([board.proposals.map((one) => one.edit), rows(shownRegions(board)), rows(boardOf(keptOne(board, "p1", CORE)).template.regions)]).toEqual([[PUSHED], after, after])
   })
 
-  test("keeping it is refused when the board has changed since so the move would push other regions than it showed, and the board stays", () => {
+  test("keeping it is refused when the board has changed since so the move would push other regions than it showed, naming the region as the person reads it, and the board stays", () => {
     const board = proposedAll([["p1", TO_TOP, LEAD]])
     const changed = { ...board, template: { ...board.template, regions: board.template.regions.filter((region) => region.id !== "asks") } }
     expect([refusalOf(keptOne(changed, "p1", CORE)), refusalOf(locked(changed, CORE))]).toEqual([
-      'The proposal that moves "conversation" no longer applies: The board changed since it was proposed: moving "conversation" there now moves other regions than it showed. Drop it.',
-      'The proposal that moves "conversation" no longer applies: The board changed since it was proposed: moving "conversation" there now moves other regions than it showed. Drop it, then lock.',
+      'The proposal that moves "Talk" no longer applies: The board changed since it was proposed: moving "Talk" there now moves other regions than it showed. Drop it.',
+      'The proposal that moves "Talk" no longer applies: The board changed since it was proposed: moving "Talk" there now moves other regions than it showed. Drop it, then lock.',
     ])
   })
 
