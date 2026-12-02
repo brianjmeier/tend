@@ -88,10 +88,7 @@ const owedLetter = async (tend: Tend, pull: PullRequest, head: string, debts: re
 
 const toldEntry = (pull: PullRequest, one: Finding): string => `${pull.link} ${one.id} ${one.why}`
 
-const LINE_ENDS = /\r\n|\r|\n|\u2028|\u2029/
-
-const nothingFyi = (pull: PullRequest, found: readonly Finding[]): string =>
-  found.map((one) => [`${one.to} on ${pull.link}, read as needing nothing:`, ...one.why.split(LINE_ENDS).map((line) => `> ${line}`)].join("\n")).join("\n\n")
+const nothingFyi = (pull: PullRequest, found: readonly Finding[]): string => found.map((one) => `${one.to} on ${pull.link}, read as needing nothing:\n${one.why}`).join("\n\n")
 
 const ownPullRequests = async (tend: Tend): Promise<readonly PullRequest[] | null> => {
   if (tend.caller.who.kind !== "tendy") return null
