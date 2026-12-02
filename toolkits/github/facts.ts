@@ -25,7 +25,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
       comments(last: 100) { nodes { id author { __typename login } body createdAt } }
-      reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1) { nodes { author { __typename login } body pullRequestReview { state } } } latest: comments(last: 1) { nodes { author { __typename login } } } } }
+      reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 30) { nodes { author { __typename login } body pullRequestReview { state } } } latest: comments(last: 1) { nodes { author { __typename login } } } } }
     }
   }
 }`
@@ -332,6 +332,14 @@ export const severityOf = (body: string): Severity | null => {
 
 type Opening = { readonly author: Author; readonly body: string; readonly pullRequestReview: { readonly state: ReviewState } | null }
 
+const threadWords = (opening: string, replies: readonly Opening[]): { readonly words: string; readonly cut: boolean } => {
+  const start = [...opening]
+  const said = [...replies.map((reply) => `\n\n@${reply.author.login} replied:\n${reply.body}`).join("")]
+  if (start.length + said.length <= THREAD_WORDS_AT_MOST) return { words: [...start, ...said].join(""), cut: false }
+  const latest = said.slice(Math.max(0, said.length - THREAD_WORDS_AT_MOST / 2))
+  return { words: [...start.slice(0, THREAD_WORDS_AT_MOST - latest.length), ...latest].join(""), cut: true }
+}
+
 const thread: Decoder<Thread> = {
   decode: (value, where, refuse) => {
     const raw = shape<{ readonly id: string; readonly isResolved: boolean; readonly path: string | null; readonly line: number | null; readonly comments: readonly Opening[]; readonly latest: readonly { readonly author: Author }[] }>({
@@ -344,7 +352,7 @@ const thread: Decoder<Thread> = {
     }).decode(value, where, refuse)
     const opening = raw.comments[0] ?? null
     const openedBy = opening?.author ?? authorOf(null)
-    const words = [...(opening?.body ?? "")]
+    const words = threadWords(opening?.body ?? "", raw.comments.slice(1))
     return {
       id: raw.id,
       resolved: raw.isResolved,
@@ -352,8 +360,8 @@ const thread: Decoder<Thread> = {
       openedIn: opening?.pullRequestReview?.state ?? "COMMENTED",
       severity: severityOf(opening?.body ?? ""),
       lastBy: raw.latest[0]?.author ?? openedBy,
-      words: words.slice(0, THREAD_WORDS_AT_MOST).join(""),
-      wordsCut: words.length > THREAD_WORDS_AT_MOST,
+      words: words.words,
+      wordsCut: words.cut,
       path: raw.path,
       line: raw.line,
     }
