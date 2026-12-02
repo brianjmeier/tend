@@ -13,7 +13,7 @@ import { eventually } from "./waits"
 export const RELAY = "https://relay.test"
 export const FOLDER = "/daemon/phone"
 export const HEALTH: DaemonHealth = { status: "ready", instance: "instance-1", build: BuildId.spelled("relay-test.1"), startedAt: "2026-11-23T09:00:00.000Z" }
-export const NO_DATA: Data = { roles: [], tendies: [], asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], deletions: [], descriptions: [], appearances: [], machineRoles: [] }
+export const NO_DATA: Data = { roles: [], tendies: [], asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], deletions: [], descriptions: [], appearances: [], homesAway: [], machineRoles: [] }
 
 export type FrontDoor = { readonly app: string; readonly data: Data; readonly procedures: readonly Handler[] }
 

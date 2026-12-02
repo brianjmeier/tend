@@ -21,7 +21,7 @@ describe("what a call's status and body come back as", () => {
 describe("a line of the data stream", () => {
   const frame = (data: unknown): string => JSON.stringify({ kind: "whole", sequence: 3, data })
   const lineOf = (line: string) => dataReader()(line)
-  const empty = { roles: [], tendies: [], asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], repositories: [], deletions: [], descriptions: [], appearances: [], machineRoles: [] }
+  const empty = { roles: [], tendies: [], asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], repositories: [], deletions: [], descriptions: [], appearances: [], homesAway: [], machineRoles: [] }
   const machines = [
     { kind: "here", machine: "devbox" },
     { kind: "notConnected", machine: "local", lastConnected: "2026-11-11T11:25:00.000Z", reach: { kind: "down", since: "2026-11-11T11:25:00.000Z", cause: "it has not reached this machine again", alerting: true }, redials: false },

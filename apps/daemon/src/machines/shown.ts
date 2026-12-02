@@ -82,6 +82,7 @@ export const shown = ({ machine, tendies, far, elsewhere, report }: ShownOptions
         repositories: held.entries.map((entry) => near.repositoryOf(entry.id)),
         deletions: [...own.deletions, ...far.archived().filter((line) => line.deletion !== null)],
         machineRoles: [...own.machineRoles, ...far.roles()],
+        homesAway: own.homesAway,
       }
     },
     host: (tendy) => {

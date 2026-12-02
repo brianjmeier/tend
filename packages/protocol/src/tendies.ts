@@ -36,6 +36,12 @@ export type MachineRoles = { readonly machine: string; readonly roles: readonly 
 
 export const machineRoles = struct<MachineRoles>({ machine: text, roles: list(roleInfo) })
 
+export type AwayTo = { readonly kind: "machine"; readonly machine: string } | { readonly kind: "unnamed" }
+
+export type HomeAway = { readonly home: TendyId; readonly to: AwayTo }
+
+export const homeAway = struct<HomeAway>({ home: TendyId, to: union<AwayTo>({ machine: { machine: text }, unnamed: {} }) })
+
 export type Skill = { readonly name: SkillName; readonly body: string }
 
 export const skill = struct<Skill>({ name: SkillName, body: text })

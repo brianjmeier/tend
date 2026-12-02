@@ -921,7 +921,7 @@ export function GardenApp(props: GardenAppProps) {
     const known = homeKnownOf(data)
     if (known.kind === "place" && setUp === "unseen") setSetUp("shown")
     if (known.kind === "place" || (known.kind === "home" && setUp === "shown")) return <FirstPage client={props.client} data={data} now={now} viewer={props.viewer} every={props.every} onOpen={() => setSetUp("left")} />
-    if (known.kind === "unheard")
+    if (known.kind === "unheard" || known.kind === "away")
       return (
         <div className="flex h-full items-center justify-center bg-paper text-ink" data-app="">
           <EmptyState icon="sprout">This machine has not heard from Home yet.</EmptyState>

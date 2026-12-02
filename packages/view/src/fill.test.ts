@@ -783,6 +783,21 @@ describe("what a window opens on, by whether a root is heard", () => {
     expect(homeKnownOf({ ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }] })).toEqual({ kind: "place" })
   })
 
+  test("with no root on the machine you sit at and a record that Home was moved from it to devbox, it has not heard from Home there and never asks where Home should run", () => {
+    const moved: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }], homesAway: [{ home: TendyId.spelled("t-moss"), to: { kind: "machine", machine: "devbox" } }] }
+    expect(homeKnownOf(moved)).toEqual({ kind: "away", to: { kind: "machine", machine: "devbox" } })
+  })
+
+  test("a record of a move kept before the machine it went to was written down still means Home went away from here, with no machine named", () => {
+    const moved: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "local" }], homesAway: [{ home: TendyId.spelled("t-moss"), to: { kind: "unnamed" } }] }
+    expect(homeKnownOf(moved)).toEqual({ kind: "away", to: { kind: "unnamed" } })
+  })
+
+  test("once the root is listed again, a record of the move changes nothing: it opens on Home", () => {
+    const data = { ...fixture(), homesAway: [{ home: TendyId.spelled("t-moss"), to: { kind: "machine" as const, machine: "devbox" } }] }
+    expect(homeKnownOf(data)).toEqual({ kind: "home", home: data.tendies.find((one) => one.parent === null)! })
+  })
+
   test("with no root on a linked machine, it has not heard from Home", () => {
     const data: Data = { ...fixture(), tendies: [], machines: [{ kind: "here", machine: "devbox" }, { kind: "notConnected", machine: "local", lastConnected: null, reach: { kind: "trying" }, redials: true }] }
     expect(homeKnownOf(data)).toEqual({ kind: "unheard" })

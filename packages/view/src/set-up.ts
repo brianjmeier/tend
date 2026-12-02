@@ -1,8 +1,8 @@
-import { DIALING_MACHINE, isRecord, keptFallbacksOf, LadderName, pairOfChain, linkRuns, machineStartWords, OWN_SIGN_IN, pickedCredential, ProgramName, REST, samePicked, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts } from "../../protocol/src/index"
+import { DIALING_MACHINE, isRecord, type AwayTo, keptFallbacksOf, LadderName, pairOfChain, linkRuns, machineStartWords, OWN_SIGN_IN, pickedCredential, ProgramName, REST, samePicked, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts } from "../../protocol/src/index"
 import { homeOf, type Data, type Tendy } from "./index"
 import { heardSince } from "./machines"
 
-export type HomeKnown = { readonly kind: "home"; readonly home: Tendy } | { readonly kind: "place" } | { readonly kind: "unheard" }
+export type HomeKnown = { readonly kind: "home"; readonly home: Tendy } | { readonly kind: "place" } | { readonly kind: "unheard" } | { readonly kind: "away"; readonly to: AwayTo }
 
 export const homeKnownOf = (data: Data): HomeKnown => {
   const home = homeOf(data)

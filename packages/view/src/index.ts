@@ -17,6 +17,7 @@ import {
   type GardenBoard,
   type MachineEntry,
   type MachineRoles,
+  type HomeAway,
   type PageFormat,
   type PageId,
   type Region,
@@ -83,6 +84,7 @@ export type Data = {
   readonly descriptions: readonly GardenDescription[]
   readonly appearances: readonly MachineAppearance[]
   readonly machineRoles: readonly MachineRoles[]
+  readonly homesAway: readonly HomeAway[]
 }
 
 export const HOME_NAME = "Home"

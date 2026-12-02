@@ -5447,6 +5447,22 @@ export default defineToolkit({
     expect(pair.reports).toEqual([])
   })
 
+  test("once Home has moved to devbox, the first machine's data says where it went, and opened again with devbox cut off it still says so", async () => {
+    const pair = await rootPair()
+    const root = await homeOf(pair.home)
+    await homeIdle(pair.home, root)
+    const answer = await movedTo(pair.home, "devbox")
+    await leapedUntil(pair.clock, async () => [await rootsOn(pair.home), await rootsOn(pair.far())], (seen) => seen.every((one) => one.length === 1 && one[0]![1] === "devbox"))
+    const away = (await firstData(pair.home)).data.homesAway
+    await pair.cut()
+    const home = await pair.restartHome()
+    const { data } = await firstData(home)
+    await home.stop()
+    await pair.stopFar()
+    const gone = [{ home: root, to: { kind: "machine", machine: "devbox" } }]
+    expect([answer.kind, away, data.homesAway]).toEqual(["done", gone, gone] as never)
+  })
+
   const refusalOfBody = (body: Json): readonly [string, string] => {
     const answer = decoded(answerCodec, body)
     return answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why] : [answer.kind, ""]

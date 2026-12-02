@@ -1330,6 +1330,18 @@ describe("the garden shell on the daemon's data", () => {
     const linkedHere = (value: unknown): Script => ({ "settings.listHere": () => answered([{ setting: { id: "machines.linked", path: [], label: "Linked machines", value, control: { kind: "json" } }, heading: "Tend", chosen: true, from: { kind: "machine" }, above: { kind: "default" }, default: {}, items: null }]) })
     const DONE = () => answered({ kind: "done", done: {} })
 
+    test("a machine that moved Home to devbox, before devbox's listing arrives, says it has not heard from Home there and offers nothing that places a Home", async () => {
+      mounted({ stream: [{ ...ALONE, homesAway: [{ home: TendyId.spelled("t-moss"), to: { kind: "machine", machine: "devbox" } }] }] })
+      expect(await body().findByText("Home was moved from this machine to devbox, and has not been heard from there yet.")).toBeDefined()
+      expect([body().queryByRole("heading", { name: "Where should Home run?" }), body().queryByRole("button", { name: /^(Start Home|Connect to)/ }), body().queryAllByRole("radio")]).toEqual([null, null, []])
+    })
+
+    test("a record of the move kept before the machine was written down says Home was moved from this machine, with no machine named, and never the first run", async () => {
+      mounted({ stream: [{ ...ALONE, homesAway: [{ home: TendyId.spelled("t-moss"), to: { kind: "unnamed" } }] }] })
+      expect(await body().findByText("Home was moved from this machine, and has not been heard from yet.")).toBeDefined()
+      expect([body().queryByRole("heading", { name: "Where should Home run?" }), body().queryByRole("button", { name: /^(Start Home|Connect to)/ })]).toEqual([null, null])
+    })
+
     test("with this machine alone, it asks where Home should run, offers this machine chosen, and one press with a glyph", async () => {
       mounted({ stream: [ALONE] })
       expect(await question()).toBeDefined()
