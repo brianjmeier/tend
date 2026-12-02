@@ -31,3 +31,5 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: To be written from the map. At the least: on two daemons, Home on the first and a repository held only on the second, a Tendy's calls end with a garden on the second, the repository chosen and a builder started; the row with a Tendy named by a name with a space draws; a weak-model trial of the words ends on the same calls.
 
 **2 Dec**: built on brian/far-garden, in review. `garden.machines` lists each linked machine with the repositories it holds, `garden.chooseRepository` chooses for a garden on another machine there, a mail to a garden by its name draws, a settled ask names its asker as the person reads it now, and the words were tried on Haiku (20 of 20 on the last round). Report: far-garden-REPORT.md beside the worktrees.
+
+**2 Dec**: a repository chosen by a Tendy for a garden on another machine is written there in the person's hand, through the board's own settings.write (as Home's settings.add decisions are), so the far record names the person, not the Tendy that chose.
