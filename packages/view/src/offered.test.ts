@@ -70,7 +70,7 @@ test("each offer names every call it makes, so one dropped from a list is seen",
     dropWaiting: ["waiting.drop"],
     arrangeBoards: ["boards.drop", "boards.discard", "boards.lock", "boards.keep"],
     pressBoards: ["boards.fields", "boards.press"],
-    commentPages: ["comments.send", "comments.reply", "comments.resolve"],
+    commentPages: ["comments.send", "comments.reply", "comments.resolve", "comments.delete", "comments.clear"],
   })
 })
 
