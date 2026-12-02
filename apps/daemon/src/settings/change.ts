@@ -192,11 +192,13 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     items: [
       { kind: "prose", markdown: [`Change in ${nameOf(input.garden)}:`, "", ...linesOf(input, true)].join("\n") },
       { kind: "press", label: `Change ${counted(input.changes.length)}`, tool: "settings.change", input: input as unknown as Json, open: [], glyph: "play" },
+      { kind: "press", label: "Drop", tool: "settings.change", input: { garden: input.garden, changes: [] }, open: [], glyph: "trash" },
     ],
   })
 
   const pressed = (input: SettingsChange, answer: Answer): { readonly view: View; readonly letter: string } => {
     const name = nameOf(input.garden)
+    if (input.changes.length === 0) return { view: { kind: "card", items: [{ kind: "prose", markdown: `Dropped: nothing was changed in ${name}.` }] }, letter: `The person dropped your card: nothing was changed in ${name}.` }
     if (answer.kind === "refused") {
       return {
         view: { kind: "card", items: [{ kind: "prose", markdown: `${sentence(answer.refusal.why)}.` }] },
@@ -210,6 +212,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   }
 
   const change = async (changer: Changer, input: SettingsChange, card: (view: View) => Promise<Answer>): Promise<Answer> => {
+    if (changer.kind === "card" && input.changes.length === 0) return done("dropped", input.garden)
     const checked = check(changer, input)
     if (checked.kind === "refused") return checked.answer
     if (changer.kind !== "tendy" || !checked.critical) return write(input, checked.chosen)

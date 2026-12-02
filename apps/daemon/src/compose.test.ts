@@ -6432,16 +6432,16 @@ const homeTendyIn = async (): Promise<Shed> => {
 const shedChosen = async (daemon: Daemon, garden: TendyId): Promise<readonly (readonly [string, Json, boolean])[]> =>
   listedOf(await rpcAnswer(daemon, "tendies.settings", daemon.app, { tendy: garden }) as unknown as Json).filter(([id]) => SHED_IDS.includes(id))
 
-type CardPress = { readonly label: string; readonly tool: string; readonly input: Json }
+type CardPress = { readonly at: number; readonly label: string; readonly tool: string; readonly input: Json }
 
 const settingsCard = async (daemon: Daemon, tendy: TendyId): Promise<{ readonly words: readonly string[]; readonly presses: readonly CardPress[] }> => {
   const found = (await firstData(daemon)).data.drawn.find((one) => one.by === tendy && one.region === "settings")
   if (found === undefined) return { words: [], presses: [] }
   const card = found.view as unknown as { readonly items: readonly { readonly kind: string; readonly markdown?: string; readonly label?: string; readonly tool?: string; readonly input?: Json }[] }
-  return { words: card.items.flatMap((item) => (item.kind === "prose" ? [item.markdown ?? ""] : [])), presses: card.items.flatMap((item) => (item.kind === "press" ? [{ label: item.label ?? "", tool: item.tool ?? "", input: item.input ?? null }] : [])) }
+  return { words: card.items.flatMap((item) => (item.kind === "prose" ? [item.markdown ?? ""] : [])), presses: card.items.filter((item) => item.kind === "press").map((item, at) => ({ at, label: item.label ?? "", tool: item.tool ?? "", input: item.input ?? null })) }
 }
 
-const pressCard = (daemon: Daemon, tendy: TendyId, press: CardPress): Promise<Answer> => rpcAnswer(daemon, "boards.press", daemon.app, { board: { kind: "tendy", tendy }, region: "settings", at: 0, label: press.label, tool: press.tool, input: press.input })
+const pressCard = (daemon: Daemon, tendy: TendyId, press: CardPress): Promise<Answer> => rpcAnswer(daemon, "boards.press", daemon.app, { board: { kind: "tendy", tendy }, region: "settings", at: press.at, label: press.label, tool: press.tool, input: press.input })
 
 describe("a garden is set up by asking its Tendy: one settings.change, one card, the person's press", () => {
   test("Home's Tendy starts a garden for o/shed and changes its settings in one set: nothing is written until the person presses the one card, which the Tendy cannot draw over, then everything is, and the Tendy is told", async () => {
