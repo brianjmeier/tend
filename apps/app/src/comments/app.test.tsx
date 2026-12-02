@@ -158,7 +158,7 @@ describe("comments on a Tendy's page, on the fake's data", () => {
     const dot = canvas().querySelector<HTMLElement>('[data-comment-dot="p:nth-of-type(1)"]')!
     const unread = dot.hasAttribute("data-unread")
     fireEvent.click(dot)
-    expect([unread, dot.hasAttribute("data-unread"), [...document.querySelectorAll("[data-dot-thread] [data-said-by]")].map((said) => said.getAttribute("data-said-by"))]).toEqual([true, false, ["you", "Willow", "Tend"]])
+    expect([unread, dot.hasAttribute("data-unread"), [...document.querySelectorAll("[data-dot-thread] [data-said-by]")].map((said) => said.getAttribute("data-said-by"))]).toEqual([true, false, ["You", "Willow", "Tend"]])
     keyed("Thanks.", "Reply")
     fireEvent.click(within(canvas()).getByRole("button", { name: "Resolve" }))
     await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-sent", resolved: true }]))

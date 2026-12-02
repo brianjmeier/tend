@@ -25,7 +25,7 @@ const NOTHING: Box = { x: 0, y: 0, width: 0, height: 0 }
 
 const SIZES: Readonly<Record<string, { readonly width: number; readonly height: number }>> = { "data-card-bar": { width: 80, height: 32 }, "data-spot-box": { width: 300, height: 200 }, "data-spot-held": { width: 300, height: 200 }, "data-composer-at": { width: 304, height: 160 } }
 
-const whoOf = (data: Data) => (hand: { readonly kind: string; readonly tendy?: TendyId }) => data.tendies.find((one) => one.id === hand.tendy)?.name ?? hand.kind
+const whoOf = (data: Data) => (hand: { readonly kind: string; readonly tendy?: TendyId }) => (hand.kind === "person" ? "you" : (data.tendies.find((one) => one.id === hand.tendy)?.name ?? hand.kind))
 
 export const boardWith = async (first: Data, here: TendyId, boxes: Readonly<Record<string, Box>>, wide: number) => {
   const client = fakeClient({ live: [], reachable: true, stream: [], script: { "comments.send": () => answered({ sent: 1 }), "boards.page": answersBodies(fixtureBodies()) } })

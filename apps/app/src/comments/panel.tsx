@@ -60,59 +60,72 @@ function Fresh({ thread, board }: { readonly thread: Thread | null; readonly boa
   const last = thread?.replies.at(-1)
   if (count === 0 || last === undefined) return null
   return (
-    <>
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
       <span data-panel-unread="" className="flex items-center gap-1 text-fact font-medium text-waits-text">
         <span aria-hidden="true" className="size-2 rounded-full bg-waits" />
         {newWords(count)}
       </span>
-      <span data-panel-reply="" className="text-meta text-ink [overflow-wrap:anywhere]">{`${whoOf(last.from)}: ${spotWords(last.body)}`}</span>
-    </>
+      <span data-panel-reply="" className="text-meta text-muted">{`${whoOf(last.from)} replied`}</span>
+    </span>
   )
 }
 
-function RowShown({ row, thread, board, data, held, pinOf, onOpen }: { readonly row: Row; readonly thread: Thread | null; readonly board: BoardComments; readonly data: Data; readonly held: Held; readonly pinOf: (key: string) => HTMLElement | null; readonly onOpen: (open: () => void) => void }) {
+const ROW_PRESS = cx("m-0 flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-press border-0 bg-transparent p-0 text-left hover:bg-hover touch:min-h-11", FOCUS_RING)
+
+const firstLine = (body: string): string => body.split("\n")[0] ?? ""
+
+function DraftRow({ row, data, held, pinOf, onOpen }: { readonly row: Row; readonly data: Data; readonly held: Held; readonly pinOf: (key: string) => HTMLElement | null; readonly onOpen: (open: () => void) => void }) {
   const { drafting, naming } = useCommenting()
   const namedCard = useNamedCard()
   const facts = namedCard(naming(row.tendy), row.tendy)
   const stands = standsIn(data, row)
   const place = stands ? commentPlace(row.about, facts) : leftWords(facts, row.about)
-  const label = row.replies > 0 && (thread === null || board.fresh(thread) === 0) ? `${place} · ${repliesWord(row.replies)}` : place
-  const parts = (
-    <>
-      <span className="mt-0.5">
-        <NumberChip number={row.number} state={row.state} />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span data-panel-place="" className="text-fact text-muted [overflow-wrap:anywhere]">{label}</span>
-        <span data-panel-words="" className="text-ui text-ink [overflow-wrap:anywhere]">{row.body.split("\n")[0] ?? ""}</span>
-        <Fresh thread={thread} board={board} />
-      </span>
-    </>
-  )
-  const open = row.open ?? (stands ? () => pinOf(row.key)?.click() : null)
   return (
-    <li className="flex items-start gap-2 py-1">
-      {row.state === "draft" ? (
-        <label data-panel-tick="" className="flex flex-none cursor-pointer justify-center pt-1 touch:size-11 touch:items-center touch:pt-0">
-          <input type="checkbox" aria-label={`Send draft ${row.number}`} className={cx("m-0 size-4 cursor-pointer accent-accent touch:size-6", FOCUS_RING)} checked={!held.back.has(row.key)} onChange={(event) => held.hold(row.key, !event.target.checked)} />
-        </label>
-      ) : null}
-      {open === null ? (
-        <div data-panel-comment={row.key} className="flex min-w-0 flex-1 items-start gap-2">
-          {parts}
-        </div>
-      ) : (
-        <button type="button" data-panel-comment={row.key} aria-label={`Open comment ${row.number}: ${label}`} className={cx("m-0 flex min-w-0 flex-1 cursor-pointer items-start gap-2 rounded-press border-0 bg-transparent p-0 text-left hover:bg-hover touch:min-h-11", FOCUS_RING)} onClick={() => onOpen(open)}>
-          {parts}
+    <li data-panel-row={row.key} className="flex items-start gap-2 py-1">
+      <label data-panel-tick="" className="flex flex-none cursor-pointer justify-center pt-1 touch:size-11 touch:items-center touch:pt-0">
+        <input type="checkbox" aria-label={`Send draft ${row.number}`} className={cx("m-0 size-4 cursor-pointer accent-accent touch:size-6", FOCUS_RING)} checked={!held.back.has(row.key)} onChange={(event) => held.hold(row.key, !event.target.checked)} />
+      </label>
+      <button type="button" data-panel-comment={row.key} aria-label={`Open comment ${row.number}: ${place}`} className={ROW_PRESS} onClick={() => (stands ? onOpen(() => pinOf(row.key)?.click()) : undefined)}>
+        <span className="mt-0.5">
+          <NumberChip number={row.number} state={row.state} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span data-panel-place="" className="text-fact text-muted [overflow-wrap:anywhere]">{place}</span>
+          <span data-panel-words="" className="text-ui text-ink [overflow-wrap:anywhere]">{firstLine(row.body)}</span>
+        </span>
+      </button>
+      <Tip text={`Remove draft ${row.number}`}>
+        <button type="button" aria-label={`Remove draft ${row.number}`} className={iconButtonClass(false, "size-6")} onClick={() => drafting.remove(row.key)}>
+          <Icon name="x" size={12} />
         </button>
-      )}
-      {row.state === "draft" ? (
-        <Tip text={`Remove draft ${row.number}`}>
-          <button type="button" aria-label={`Remove draft ${row.number}`} className={iconButtonClass(false, "size-6")} onClick={() => drafting.remove(row.key)}>
-            <Icon name="x" size={12} />
-          </button>
-        </Tip>
-      ) : null}
+      </Tip>
+    </li>
+  )
+}
+
+function ThreadRow({ row, thread, place, board, open, onOpen }: { readonly row: Row; readonly thread: Thread; readonly place: string; readonly board: BoardComments; readonly open: boolean; readonly onOpen: (open: boolean) => void }) {
+  const saw = board.saw
+  const read = thread.replies.length
+  useEffect(() => {
+    if (open) saw([thread])
+  }, [open, read, saw])
+  const label = row.replies > 0 && (open || board.fresh(thread) === 0) ? `${place} · ${repliesWord(row.replies)}` : place
+  return (
+    <li data-panel-row={row.key} className="flex flex-col gap-1 py-1">
+      <button type="button" data-panel-comment={row.key} aria-expanded={open} aria-label={`${open ? "Close" : "Open"} comment ${row.number}: ${label}`} className={ROW_PRESS} onClick={() => onOpen(!open)}>
+        <span className="mt-0.5">
+          <NumberChip number={row.number} state={row.state} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span data-panel-place="" className="text-fact text-muted [overflow-wrap:anywhere]">{label}</span>
+          {open ? null : <span data-panel-words="" className="text-ui text-ink [overflow-wrap:anywhere]">{firstLine(row.body)}</span>}
+          {open ? null : <Fresh thread={thread} board={board} />}
+        </span>
+        <span aria-hidden="true" className="mt-0.5 flex-none text-faint">
+          <Icon name={open ? "chevron_d" : "chevron_r"} size={14} />
+        </span>
+      </button>
+      {open ? <ThreadShown thread={thread} named={place} headed={false} changed={null} /> : null}
     </li>
   )
 }
@@ -125,32 +138,12 @@ const goneWords = (facts: CardFacts, about: CommentAbout): string => {
   return worded ? `On ${onWords(about.on)}` : `On ${facts.page(about.page)}`
 }
 
-function GoneShown({ row, thread, board }: { readonly row: Row; readonly thread: Thread; readonly board: BoardComments }) {
+function PlacedRow({ row, thread, board, gone, onOpen }: { readonly row: Row; readonly thread: Thread; readonly board: BoardComments; readonly gone: boolean; readonly onOpen: (key: string | null) => void }) {
   const { naming } = useCommenting()
   const namedCard = useNamedCard()
-  const [open, setOpen] = useState(false)
-  const saw = board.saw
-  const read = thread.replies.length
-  useEffect(() => {
-    if (open) saw([thread])
-  }, [open, read, saw])
-  const place = goneWords(namedCard(naming(row.tendy), row.tendy), row.about)
-  const label = row.replies > 0 && board.fresh(thread) === 0 ? `${place} · ${repliesWord(row.replies)}` : place
-  return (
-    <li className="flex flex-col gap-1 py-1">
-      <button type="button" data-panel-comment={row.key} aria-expanded={open} aria-label={`Open comment ${row.number}: ${label}`} className={cx("m-0 flex min-w-0 cursor-pointer items-start gap-2 rounded-press border-0 bg-transparent p-0 text-left hover:bg-hover touch:min-h-11", FOCUS_RING)} onClick={() => setOpen(!open)}>
-        <span className="mt-0.5">
-          <NumberChip number={row.number} state={row.state} />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span data-panel-place="" className="text-fact text-muted [overflow-wrap:anywhere]">{label}</span>
-          {open ? null : <span data-panel-words="" className="text-ui text-ink [overflow-wrap:anywhere]">{row.body.split("\n")[0] ?? ""}</span>}
-          {open ? null : <Fresh thread={thread} board={board} />}
-        </span>
-      </button>
-      {open ? <ThreadShown thread={thread} named={place} headed={false} changed={null} /> : null}
-    </li>
-  )
+  const facts = namedCard(naming(row.tendy), row.tendy)
+  const place = gone ? goneWords(facts, row.about) : commentPlace(row.about, facts)
+  return <ThreadRow row={row} thread={thread} place={place} board={board} open={board.inPanel === row.key} onOpen={(open) => onOpen(open ? row.key : null)} />
 }
 
 function Group({ title, count, children }: { readonly title: string; readonly count: number; readonly children: ReactNode }) {
@@ -173,7 +166,7 @@ const toWhom = (drafts: readonly Draft[], tendy: TendyId, whoOf: (tendy: TendyId
 
 export type Layout = { readonly kind: "side" | "float" | "sheet"; readonly style: CSSProperties }
 
-export function CommentPanel({ layout, board, data, tendy, drafts, threads, entries, held, showResolved, onShowResolved, pinOf, onOpen, onClose }: {
+export function CommentPanel({ layout, board, data, tendy, drafts, threads, entries, held, showResolved, onShowResolved, pinOf, onOpen, onBring, onClose }: {
   readonly layout: Layout
   readonly board: BoardComments
   readonly data: Data
@@ -186,6 +179,7 @@ export function CommentPanel({ layout, board, data, tendy, drafts, threads, entr
   readonly onShowResolved: (on: boolean) => void
   readonly pinOf: (key: string) => HTMLElement | null
   readonly onOpen: (open: () => void) => void
+  readonly onBring: (key: string) => void
   readonly onClose: () => void
 }) {
   const { drafting, whoOf } = useCommenting()
@@ -195,7 +189,15 @@ export function CommentPanel({ layout, board, data, tendy, drafts, threads, entr
   const sending = [...drafting.book.sends.values()].some((one) => one.kind === "going" && drafts.some((draft) => one.going.includes(draft.id)))
   const stands = (row: Row): boolean => row.state === "draft" || standsIn(data, row)
   const shown = (state: State) => rows.filter((row) => row.state === state && stands(row))
-  const listOf = (state: State) => shown(state).map((row) => <RowShown key={row.key} row={row} thread={threads.find((one) => one.id === row.key) ?? null} board={board} data={data} held={held} pinOf={pinOf} onOpen={onOpen} />)
+  const opened = (key: string | null): void => {
+    board.hold(key)
+    if (key !== null) onBring(key)
+  }
+  const threadRow = (row: Row, gone: boolean) => {
+    const thread = threads.find((one) => one.id === row.key)
+    return thread === undefined ? null : <PlacedRow key={row.key} row={row} thread={thread} board={board} gone={gone} onOpen={opened} />
+  }
+  const listOf = (state: State) => shown(state).map((row) => (row.state === "draft" ? <DraftRow key={row.key} row={row} data={data} held={held} pinOf={pinOf} onOpen={onOpen} /> : threadRow(row, false)))
   const resolved = rows.filter((row) => row.state === "resolved").length
   const gone = rows.flatMap((row) => {
     const thread = threads.find((one) => one.id === row.key)
@@ -221,9 +223,7 @@ export function CommentPanel({ layout, board, data, tendy, drafts, threads, entr
         {shown("resolved").length > 0 && showResolved ? <Group title="Resolved" count={shown("resolved").length}>{listOf("resolved")}</Group> : null}
         {gone.length > 0 ? (
           <Group title="No longer on the board" count={gone.length}>
-            {gone.map(({ row, thread }) => (
-              <GoneShown key={row.key} row={row} thread={thread} board={board} />
-            ))}
+            {gone.map(({ row }) => threadRow(row, true))}
           </Group>
         ) : null}
         {resolved > 0 && !showResolved ? <p data-resolved-hidden={resolved} className="m-0 pt-2 text-fact text-muted">{`${resolved} resolved, hidden`}</p> : null}

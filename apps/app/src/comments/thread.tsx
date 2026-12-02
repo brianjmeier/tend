@@ -1,13 +1,15 @@
-import { useState, type KeyboardEvent, type ReactNode } from "react"
+import { useContext, useState, type KeyboardEvent, type ReactNode } from "react"
 
-import { onWords, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
+import { onWords, type Hand, type Thread, type ThreadId } from "../../../../packages/protocol/src/index"
 import { isAboutKept, isWaiting, procedureWords, waitsWords } from "../../../../packages/view/src/waiting"
 import { cx, Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
 import { pressClass, Press } from "../kit/primitives"
 import { usePresses } from "../descriptions/presses"
+import { Markdown } from "../transcript/markdown"
 import { instantWords } from "../transcript/turn-time"
-import { useCommenting, useFramed, type Commenting } from "./context"
+import { BoxedContext, useCommenting, useFramed, type Commenting } from "./context"
+import { BoardCommentsContext } from "./dots"
 
 type Attempt = { readonly kind: "reply"; readonly body: string } | { readonly kind: "resolve"; readonly resolved: boolean }
 
@@ -39,15 +41,26 @@ const isCommit = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => event.k
 
 export const timeOf = (commenting: Commenting, at: string): string => instantWords(Date.parse(at), commenting.now, commenting.viewer)
 
-function Said({ who, at, body }: { readonly who: string; readonly at: string; readonly body: string }) {
+const whoSaid = (commenting: Commenting, hand: Hand): string => (hand.kind === "person" ? "You" : commenting.whoOf(hand))
+
+function Said({ hand, at, body }: { readonly hand: Hand; readonly at: string; readonly body: string }) {
   const commenting = useCommenting()
+  const who = whoSaid(commenting, hand)
   return (
-    <div data-said-by={who}>
-      <div className="flex items-center gap-2 text-meta text-muted">
+    <div data-said-by={who} className="flex flex-col gap-0.5">
+      <div className="flex items-baseline gap-2 text-meta">
         <span className="font-medium text-ink">{who}</span>
-        <span className="font-mono text-fact">{timeOf(commenting, at)}</span>
+        <span className="text-muted">{timeOf(commenting, at)}</span>
       </div>
-      <p className="m-0 whitespace-pre-wrap text-ui text-ink">{body}</p>
+      {hand.kind === "tendy" ? (
+        <div data-said-words="" className="[&>div]:text-ui [&_p]:my-0 [&_p+p]:mt-1.5">
+          <Markdown text={body} drawnIn="row" />
+        </div>
+      ) : (
+        <p data-said-words="" className="m-0 whitespace-pre-wrap text-ui text-ink [overflow-wrap:anywhere]">
+          {body}
+        </p>
+      )}
     </div>
   )
 }
@@ -95,7 +108,14 @@ export const onLine = (thread: Thread): string => {
   return thread.about.kind === "part" ? `On ${thread.about.name}` : "On the card as a whole"
 }
 
-export function ThreadShown({ thread, named, headed, changed }: { readonly thread: Thread; readonly named: string | null; readonly headed: boolean; readonly changed: string | null }) {
+export function ThreadShown(shown: { readonly thread: Thread; readonly named: string | null; readonly headed: boolean; readonly changed: string | null }) {
+  const board = useContext(BoardCommentsContext)
+  const boxed = useContext(BoxedContext)
+  if (boxed && board?.inPanel === shown.thread.id) return null
+  return <ThreadWhole {...shown} />
+}
+
+function ThreadWhole({ thread, named, headed, changed }: { readonly thread: Thread; readonly named: string | null; readonly headed: boolean; readonly changed: string | null }) {
   const commenting = useCommenting()
   const unsent = `reply:${thread.id}`
   const [reply, setReply] = useState(() => commenting.drafting.book.unsent.get(unsent)?.words ?? "")
@@ -111,12 +131,12 @@ export function ThreadShown({ thread, named, headed, changed }: { readonly threa
     replying.run({ kind: "reply", body: reply })
   }
   return (
-    <article data-thread={thread.id} aria-label={named ?? onLine(thread)} className={`flex flex-col gap-2 ${frame}`}>
+    <article data-thread={thread.id} aria-label={named ?? onLine(thread)} className={`flex flex-col gap-3 ${frame}`}>
       {headed ? <p className="m-0 text-meta text-muted">{named ?? onLine(thread)}</p> : null}
       {changed === null ? null : <p className="m-0 text-meta text-amber">{changed}</p>}
-      <Said who="you" at={thread.at} body={thread.body} />
+      <Said hand={{ kind: "person" }} at={thread.at} body={thread.body} />
       {thread.replies.map((one, index) => (
-        <Said key={index} who={commenting.whoOf(one.from)} at={one.at} body={one.body} />
+        <Said key={index} hand={one.from} at={one.at} body={one.body} />
       ))}
       {thread.resolved === null ? (
         <>

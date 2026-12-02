@@ -578,7 +578,7 @@ describe("threads from the data", () => {
     fireEvent.click(pin)
     const thread = region().querySelector('[data-block="p:nth-of-type(1)"] [data-thread="th-even"]') as HTMLElement
     expect(within(thread).getByText('On the words "half to even"')).toBeDefined()
-    expect([...thread.querySelectorAll("[data-said-by]")].map((said) => said.textContent)).toEqual(["you11:20 AMwords of th-even", "Willow11:24 AMFinance asked for it."])
+    expect([...thread.querySelectorAll("[data-said-by]")].map((said) => said.textContent)).toEqual(["You11:20 AMwords of th-even", "Willow11:24 AMFinance asked for it."])
   })
 
   test("is placed again by its quote when the page is redrawn with a block added above", async () => {

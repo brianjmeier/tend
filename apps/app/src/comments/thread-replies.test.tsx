@@ -108,7 +108,7 @@ test("a reply and a resolve on a page's comment thread reach the daemon from the
   const list = document.querySelector<HTMLElement>("[data-comment-panel]")!
   fireEvent.click(within(list).getByRole("switch", { name: "Show resolved" }))
   fireEvent.click(within(list).getByRole("button", { name: /^Open comment 1/ }))
-  fireEvent.click(within(thread()).getByRole("button", { name: "Reopen" }))
+  fireEvent.click(within(list).getByRole("button", { name: "Reopen" }))
   await waitFor(() => expect(sent("comments.resolve")).toEqual([{ thread: "th-kept", resolved: true }, { thread: "th-kept", resolved: false }]))
 })
 

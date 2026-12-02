@@ -26,12 +26,16 @@ const CLOSE_WORDS = "Close the comments"
 
 export type Commented = { readonly key: string; readonly name: string; readonly threads: readonly Thread[]; readonly open: (thread: ThreadId) => void }
 
-export type BoardComments = {
+export type BoardKept = {
   readonly enter: (entry: Commented) => () => void
   readonly unread: (thread: Thread) => boolean
   readonly fresh: (thread: Thread) => number
   readonly saw: (threads: readonly Thread[]) => void
+  readonly inPanel: string | null
+  readonly hold: (key: string | null) => void
 }
+
+export type BoardComments = BoardKept & { readonly listed: boolean }
 
 export const BoardCommentsContext = createContext<BoardComments | null>(null)
 
@@ -44,10 +48,11 @@ const lastHand = (thread: Thread) => thread.replies.at(-1)?.from ?? null
 
 const freshIn = (seen: ReadonlyMap<string, number>, thread: Thread): number => (thread.resolved === null && lastHand(thread)?.kind !== "person" ? Math.max(0, thread.replies.length - (seen.get(thread.id) ?? 0)) : 0)
 
-export const useBoardComments = (stash: Place): { readonly board: BoardComments; readonly entries: readonly Commented[] } => {
+export const useBoardComments = (stash: Place): { readonly board: BoardKept; readonly entries: readonly Commented[] } => {
   const [entries, setEntries] = useState<ReadonlyMap<string, Commented>>(new Map())
   const [seen, setSeen] = useState(() => readSeen(stash))
-  const board = useMemo<BoardComments>(
+  const [inPanel, hold] = useState<string | null>(null)
+  const board = useMemo<BoardKept>(
     () => ({
       enter: (entry) => {
         setEntries((was) => new Map(was).set(entry.key, entry))
@@ -67,8 +72,10 @@ export const useBoardComments = (stash: Place): { readonly board: BoardComments;
         writeKept(stash, Object.fromEntries(next))
         setSeen(next)
       },
+      inPanel,
+      hold,
     }),
-    [seen, stash],
+    [seen, stash, inPanel],
   )
   return { board, entries: [...entries.values()] }
 }
@@ -221,7 +228,7 @@ const PIN_LOOK: Readonly<Record<Mark["state"], string>> = {
 
 const PIN_PRESS = cx("absolute top-0 left-[calc(var(--pin-step)*var(--pin-index))] flex size-6 cursor-pointer items-center justify-center rounded-full outline-none touch:size-11", "group")
 
-const PIN_SEEN = cx("pointer-events-none flex size-6 items-center justify-center rounded-full rounded-bl-[3px] font-mono text-fact shadow-card", "group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus", "group-aria-expanded:outline-2 group-aria-expanded:outline-offset-2 group-aria-expanded:outline-focus")
+const PIN_SEEN = cx("pointer-events-none flex size-6 items-center justify-center rounded-full rounded-bl-[3px] font-mono text-fact shadow-card", "group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus", "group-aria-expanded:outline-2 group-aria-expanded:outline-offset-2 group-aria-expanded:outline-focus", "group-aria-[current=true]:outline-2 group-aria-[current=true]:outline-offset-2 group-aria-[current=true]:outline-focus")
 
 const factsOf = (mark: Mark, unread: boolean): string => [mark.state, ...(mark.replies === 0 ? [] : [mark.replies === 1 ? "1 reply" : `${mark.replies} replies`]), ...(unread ? ["a reply not yet read"] : [])].join(" · ")
 
@@ -251,10 +258,16 @@ export function Dotted({ spot, place, bar, on, marks, threads, open, onToggle, o
                 data-comment-dot={index === 0 ? spot : undefined}
                 data-unread={index === 0 && shown.some(unreadOf) ? "" : undefined}
                 aria-expanded={open}
+                aria-current={board?.inPanel === mark.id ? "true" : undefined}
                 aria-label={words}
                 className={PIN_PRESS}
                 style={{ "--pin-index": index } as CSSProperties}
-                onClick={() => {
+                onClick={(event) => {
+                  if (board !== null && board.listed && mark.state !== "draft") {
+                    board.hold(mark.id)
+                    seat?.bring(event.currentTarget)
+                    return
+                  }
                   if (!open && dot !== null) seat?.bring(dot)
                   onToggle()
                 }}

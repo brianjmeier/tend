@@ -161,7 +161,7 @@ test("with no comment on the board the panel says how to leave one", async () =>
   expect(listOpened(shown.view).textContent).toContain("Press a card, or the words on a page, to leave a comment.")
 })
 
-test("a row of the list brings a dot that was out of view into the open part and opens its thread", async () => {
+test("a row of the list brings a pin that was out of view into the open part, marks it open, and opens its thread in the panel, not in a box", async () => {
   const shown = await mounted(withThreads([WHOLE, ON_WORDS]), { canvas: { x: 0, y: 0, width: 600, height: 3000 }, "dot p:nth-of-type(1)": { x: 560, y: 2800, width: 24, height: 24 } })
   const before = cameraOf(shown.view)
   const list = listOpened(shown.view)
@@ -170,7 +170,8 @@ test("a row of the list brings a dot that was out of view into the open part and
   const camera = cameraOf(shown.view)
   const top = camera.y + 2800 * camera.scale
   const box = shown.view.container.querySelector<HTMLElement>("[data-dot-thread]")
-  expect([before.y + 2800 * before.scale > 600, top >= 0 && top + 24 * camera.scale <= 600, box?.querySelector('[data-thread="th-words"]') !== null && box !== null]).toEqual([true, true, true])
+  const marked = shown.view.container.querySelector('[data-comment-pin="th-words"]')?.getAttribute("aria-current")
+  expect([before.y + 2800 * before.scale > 600, top >= 0 && top + 24 * camera.scale <= 600, box, marked, list.querySelector('[data-thread="th-words"]') !== null]).toEqual([true, true, null, "true", true])
 })
 
 test("a dot whose thread holds a reply not yet opened is marked, and opening the thread clears the mark", async () => {
@@ -299,16 +300,6 @@ test("the panel quotes the page as written, wraps every line, and names what a r
   const resolved = rowsIn(list).find((one) => one.textContent!.includes("Words of th-done"))!
   const placeOf = (row: HTMLElement): string => row.querySelector("[data-panel-words]")!.previousElementSibling!.textContent!
   expect([head.getAttribute("aria-label")!.includes('"Rounding"'), list.querySelectorAll(".truncate").length, placeOf(resolved) === placeOf(whole)]).toEqual([true, 0, true])
-})
-
-test("a row brings its dot in with a thread's width free to its right, and the thread opens there, not over what it is on", async () => {
-  const shown = await mounted(withThreads([WHOLE, ON_WORDS]), { canvas: { x: 0, y: 0, width: 960, height: 3000 }, "dot p:nth-of-type(1)": { x: 930, y: 2800, width: 24, height: 24 } })
-  sizedThreads(shown)
-  fireEvent.click(rowsIn(listOpened(shown.view)).find((one) => one.textContent!.includes("Words of th-words"))!)
-  const camera = cameraOf(shown.view)
-  const dot = { x: camera.x + 930 * camera.scale, width: 24 * camera.scale }
-  const left = Number.parseFloat(shown.view.container.querySelector<HTMLElement>("[data-dot-thread]")!.parentElement!.style.left)
-  expect([left >= dot.x + dot.width, dotOf(shown.view, "p:nth-of-type(1)")!.getAttribute("aria-expanded")]).toEqual([true, "true"])
 })
 
 const pinsAt = (view: View, spot: string): readonly (readonly [string, string, string])[] =>

@@ -90,12 +90,12 @@ test("a comment whose page is no longer drawn stays in the panel in its own grou
   expect([said, thread.textContent?.includes("Friday is too soon."), thread.textContent?.includes("Moved to Monday."), within(thread).queryByRole("textbox", { name: "Reply" }) !== null]).toEqual(['On the words "ship on Friday"', true, true, true])
 })
 
-test("with the mode off, a reply not yet seen is said by the bar at the board's foot, and its row in the panel says how many and the newest reply's first words", async () => {
+test("with the mode off, a reply not yet seen is said by the bar at the board's foot, and its row in the panel says how many and who replied", async () => {
   const board = await boardWith(fixture(), TendyId.spelled("t-moss"), {}, 700)
   const said = bar(board)?.textContent ?? null
   fireEvent.click(within(bar(board)!).getByRole("button", { name: /^Comment list/ }))
   const row = panel(board)!.querySelector<HTMLElement>('[data-panel-comment="th-rounding-1"]')!
-  expect([said?.includes("1 new reply"), row.querySelector("[data-panel-unread]")?.textContent, row.querySelector("[data-panel-reply]")?.textContent]).toEqual([true, "1 new reply", "Moss: Yes, in the 3 November thread."])
+  expect([said?.includes("1 new reply"), row.querySelector("[data-panel-unread]")?.textContent, row.querySelector("[data-panel-reply]")?.textContent]).toEqual([true, "1 new reply", "Moss replied"])
 })
 
 test("on the phone the list opens as a sheet over the old dimmed backdrop, and a tap on the backdrop leaves it open and reaches nothing under it, as in the old app", async () => {

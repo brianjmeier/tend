@@ -82,7 +82,7 @@ test("opening a row marks its replies seen: folded again it says no new reply", 
   const before = rowOf(board, "th-asked").querySelector("[data-panel-unread]")?.textContent
   press(board, "th-asked")
   press(board, "th-asked")
-  expect([before, rowOf(board, "th-asked").querySelector("[data-panel-unread]")]).toEqual(["1 new reply", null])
+  expect([before, rowOf(board, "th-asked").querySelector("[data-panel-unread]")]).toEqual(["3 new replies", null])
 })
 
 test("a folded row with a new reply says who replied, not the reply's words", async () => {
