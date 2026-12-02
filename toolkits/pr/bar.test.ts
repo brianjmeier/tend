@@ -36,8 +36,8 @@ const pushed = (version: number, approved: boolean): Pull => ({
 })
 
 describe("the person is told once at the bar", () => {
-  test("pr publishes the pull requests at their bar as a list", () => {
-    expect(pr.publishes.map((one) => [String(one.name), one.shape])).toEqual([[LANDABLE, "list"]])
+  test("pr publishes the pull requests at their bar as a list, and the train as a graph", () => {
+    expect(pr.publishes.map((one) => [String(one.name), one.shape])).toEqual([[LANDABLE, "list"], ["train", "graph"]])
   })
 
   test("a pull request whose every gate and merge rule holds at its head is listed once, by code: no letter, ask or start", async () => {
