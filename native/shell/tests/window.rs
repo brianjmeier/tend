@@ -121,3 +121,9 @@ fn every_titled_window_places_its_stoplights_where_the_page_keeps_them_clear() {
     let short = lights_of(r#"{"left":14}"#).expect_err("a place missing a field is refused");
     assert!(short.starts_with("the stoplights' place does not read: missing field"), "{short}");
 }
+
+#[test]
+fn the_window_is_given_the_line_plus_the_lift_the_system_draws_its_buttons_above_it() {
+    let lights = lights_of(r#"{"left":14,"middle":31,"lift":1.5,"clear":80}"#).expect("the stoplights' place is read");
+    assert_eq!(lights.given(), (14.0, 32.5));
+}

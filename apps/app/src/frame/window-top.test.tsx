@@ -152,8 +152,26 @@ test("with one tab the crumbs are lifted into the top row beside the arrows, so 
   expect([head.style.getPropertyValue("--head-lift"), row.style.getPropertyValue("--steps-drop"), row.className.includes("translate-y")]).toEqual(["20px", "", false])
 })
 
-test("the window buttons stand on the top row's middle: the pane starts 6 px down and its top row is 40 px tall", () => {
-  expect(LIGHTS.middle).toBe(6 + 40 / 2)
+const stylesheet = await Bun.file(new URL("../design-system.css", import.meta.url)).text()
+
+const PANE_DOWN = 6
+
+const ROW_HIGH = 40
+
+const TAB_HIGH_PX = 32
+
+const TAB_OVERHANG = 1
+
+const TABS_LINE = PANE_DOWN + ROW_HIGH + TAB_OVERHANG - TAB_HIGH_PX / 2
+
+test("the window buttons stand on the tabs' line: the pane starts 6 px down, its row is 40 px tall and a 32 px tab hangs 1 px past its foot", () => {
+  expect(LIGHTS.middle).toBe(TABS_LINE)
+})
+
+test("the sidebar's head on the desktop window is twice the tabs' line tall, so its mark, its glyph and the buttons in it stand on that line with the window buttons shown or in full screen", async () => {
+  await opened()
+  const head = sideNav().querySelector<HTMLElement>("[data-side-head]")!
+  expect([head.className.split(" ").includes("min-h-window-head"), stylesheet.match(/--spacing-window-head: (\d+)px;/)?.[1]]).toEqual([true, `${TABS_LINE * 2}`])
 })
 
 test("the sidebar that comes in stands on the window's left edge at its full height, rounded on its right corners only, with its head on the window buttons' line and no lift", async () => {
