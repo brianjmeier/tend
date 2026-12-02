@@ -34,6 +34,14 @@ const kindOf = (answer: Answer): string => (answer.kind === "refused" ? answer.r
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "")
 
 describe("a push from a Tendy's worktree", () => {
+  test("an origin whose GitHub CLI is not signed in refuses the push and the move as unreachable, naming the machine and the command to run there", async () => {
+    const out = { kind: "signed-out", remote: parseRemote("https://github.com/o/shed.git") as Remote, cli: "gh", state: "signed-out", where: "Moss's bench" } as const
+    const b = await bench((repo) => ({ ...repo, push: async () => out, move: async () => out }))
+    const answers = [await b.acts.push(BUILDER, { to: ref("refs/heads/builder-1"), lease: null }, live()), await b.acts.move(BUILDER, { kind: "branch", branch: parseBranch("fix-gate") as Branch }, "open", live())]
+    const words = "https://github.com/o/shed.git could not be reached: Tend signs in to GitHub through GitHub's CLI, gh, and gh is not signed in on Moss's bench. Run this on Moss's bench, then try again:\ngh auth login"
+    expect(answers.map((one) => [kindOf(one), whyOf(one)])).toEqual([["unreachable", words], ["unreachable", words]])
+  })
+
   test("the branch the worktree holds lands on the remote", async () => {
     const b = await bench()
     const answer = await b.acts.push(BUILDER, { to: ref("refs/heads/builder-1"), lease: null }, live())

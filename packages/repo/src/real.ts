@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 
 import { parseBranch, parseCommitId, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
-import { absentWords, defaultWords, detachedWords, parseRemote, strandedWords, underwayWords, type Checkout, type Clone, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type Worktree } from "./index"
+import { absentWords, defaultWords, detachedWords, parseRemote, strandedWords, underwayWords, type Checkout, type Clone, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
 
 type Kept = { readonly at: string; readonly branch: Branch; readonly gitdir: string }
 
@@ -213,20 +213,30 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     return typeof origin === "string" && reachedBy(origins, origin) !== "asked" ? origin : asked
   }
 
-  const cliFound = async (): Promise<boolean> => {
-    const path = new Map(reach()).get("PATH") ?? ""
-    const kinds = await Promise.all(path.split(":").filter((dir) => dir !== "").map(async (dir) => (await files.kind(`${dir}/${origins.cli}`).catch(() => ({ kind: "missing" }) as const)).kind))
-    return kinds.some((kind) => kind === "file" || kind === "symlink")
+  const cliAt = async (): Promise<string | null> => {
+    const dirs = (new Map(reach()).get("PATH") ?? "").split(":").filter((dir) => dir !== "")
+    for (const dir of dirs) {
+      const kind = (await files.kind(`${dir}/${origins.cli}`).catch(() => ({ kind: "missing" }) as const)).kind
+      if (kind === "file" || kind === "symlink") return `${dir}/${origins.cli}`
+    }
+    return null
   }
+
+  const signedIn = async (cli: string): Promise<boolean> => {
+    const cmd: Command = { program: cli, args: ["auth", "status", "--hostname", new URL(origins.web).host], cwd: "/", env: handedOn(reach()), stdin: new Uint8Array() }
+    const output = await processes.run(cmd, null)
+    return output.exit.kind === "code" && output.exit.code === 0
+  }
+
+  const signedOut = (remote: Remote, state: SignedOut): RepoFault => ({ kind: "signed-out", remote, cli: origins.cli, state, where })
 
   const unreached = async (remote: Remote, said: string): Promise<RepoFault> => {
     const by = reachedBy(origins, remote)
-    const told = `(git said: ${said})`
-    if (by === "ssh") return { kind: "unreachable", why: `${remote} could not be reached over ssh: give ssh on this machine a key it can use without a prompt, then try again ${told}` }
     if (by === "asked") return { kind: "unreachable", why: said }
-    const cli = origins.cli
-    if (!(await cliFound())) return { kind: "unreachable", why: `${remote} could not be reached: Tend signs in to it through GitHub's CLI, ${cli}, and ${cli} is not on the PATH Tend runs git with on this machine: install ${cli} there and sign it in with ${cli} auth login ${told}` }
-    return { kind: "unreachable", why: `${remote} could not be reached with the sign-in of GitHub's CLI (${cli} auth git-credential): sign ${cli} in on this machine with ${cli} auth login, then try again ${told}` }
+    if (by === "ssh") return { kind: "unreachable", why: `${remote} could not be reached over ssh: give ssh on ${where} a key it can use without a prompt, then try again (git said: ${said})` }
+    const cli = await cliAt()
+    if (cli === null) return signedOut(remote, "missing")
+    return (await signedIn(cli)) ? { kind: "unreachable", why: said } : signedOut(remote, "signed-out")
   }
 
   const settle = async (clone: string, asked: Remote): Promise<Remote> => {
