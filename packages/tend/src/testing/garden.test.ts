@@ -1001,3 +1001,44 @@ describe("a start from the conversation, on the fake alone: on the daemon a Tend
     expect([why(waiting), begun]).toEqual([`${named(worker)} starts as a fork of ${named(tendyOf(lead))} once ${named(tendyOf(lead))}'s turn ends: speak to it then`, done("passed", true)])
   })
 })
+
+describe("a garden's repository chosen on the machine it stands on, when that is another one", () => {
+  const ORCHARD = "file:///work/orchard.git"
+  const BRAMBLE = "file:///work/bramblegate.git"
+  const planted = () => {
+    const g = garden({ toolkits: [], roles: [role("lead", []), role("keeper", [])] })
+    g.clone(BRAMBLE)
+    g.link("other", { kind: "answers", held: [ORCHARD] })
+    g.link("resting", { kind: "silent", reach: { kind: "trying" } })
+    return g
+  }
+  const startedOn = async (lead: Tend, machine: string, name: string): Promise<TendyId> => {
+    const started = await lead.start({ role: "keeper", parent: actsFor(lead.caller), name, brief: "keep the one-off tickets", machine, route: null, once: null })
+    if (started.kind !== "done") throw new Error(`the lead started nothing: ${why(started)}`)
+    return started.done.started as TendyId
+  }
+
+  test("a Tendy chooses for a garden it started on another machine one that machine holds, and the garden reads it there as its own", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const garden = await startedOn(lead, "other", "One-off tickets")
+    const chose = await lead.chooseRepository(garden, ORCHARD)
+    expect([chose, field(await g.tendOf(garden).repositories(), "works"), field(await g.tendOf(garden).repositories(), "held")]).toEqual([done("chosen", ORCHARD), ORCHARD, [ORCHARD]] as never)
+  })
+
+  test("one this machine holds but the other does not is refused in that machine's name, pointing at garden.machines; on a silent machine, why it is silent; and a garden that has its own is never chosen for again", async () => {
+    const g = planted()
+    const lead = g.wear("lead")
+    const there = await startedOn(lead, "other", "One-off tickets")
+    const silent = await startedOn(lead, "resting", "Resting tickets")
+    const unheld = await lead.chooseRepository(there, BRAMBLE)
+    const asleep = await lead.chooseRepository(silent, ORCHARD)
+    await lead.chooseRepository(there, ORCHARD)
+    const again = await lead.chooseRepository(there, ORCHARD)
+    expect([unheld, asleep, again].map((one) => [kindOf(one), why(one)])).toEqual([
+      ["invalid", `"${BRAMBLE}" is not a repository other holds: name one of ${ORCHARD}; garden.machines answers what each machine holds`],
+      ["unreachable", "Tend is still reaching it"],
+      ["denied", `One-off tickets already works in ${ORCHARD}: changing it is the person's, on One-off tickets's board`],
+    ])
+  })
+})

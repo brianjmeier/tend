@@ -18,6 +18,7 @@ import { ListenerId } from "../../../../../packages/tend/src/ids"
 import { openPicksOf, programToolsFor, programToolsOf, toolOfCall, type Holding } from "../../../../../packages/tend/src/holding"
 import { gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
+import type { Linked } from "../../../../../packages/tend/src/testing/machines"
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
 import { KIT_DESCRIBER } from "../../../../../packages/kit/src/index"
 import { descriptions } from "../../descriptions/index"
@@ -175,7 +176,7 @@ type DaemonBench = {
   answered(): readonly AnsweredAsk[]
   journal(): readonly Check[]
   tell(tendy: TendyId, words: string): Promise<Answer>
-} & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered"> & Pick<contract.TroublesBench, "trouble">
+} & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered"> & Pick<contract.TroublesBench, "trouble"> & contract.MachinesBench
 
 const stops: (() => Promise<void>)[] = []
 
@@ -208,6 +209,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const ownStarts = new Map<TendyId, readonly Json[]>()
   const chosen = new Map<string, Json>()
   const troubles: ReportedGroup[] = []
+  const links = new Map<string, Linked>()
   const boot = async () => {
   const held = codeHolding(() => registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
   const opened = await openWriter(world, `${UNDER}/state`, "the daemon's bench")
@@ -495,6 +497,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     choose: (id, value) => {
       chosen.set(id, value)
     },
+    link: (on, linked) => void links.set(on, linked),
     endByPerson: (tendy) => up.roster.end(tendy, PERSON, "ended by the person"),
     helpers: () => up.roster.roster().entries.filter((one) => one.helping !== null).map((one) => one.id),
     started: async (role) => [...up.roster.roster().entries, ...up.roster.archivedEntries()].filter((one) => one.role === role).length,
@@ -634,6 +637,8 @@ export const keepingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role
 export const holdingDaemon: contract.MakeHoldingBench = (toolkits, roles) => daemon(toolkits, roles)
 
 export const owningDaemon: contract.MakeOwnCallsBench = (toolkits, roles) => daemon(toolkits, roles)
+
+export const machinesDaemon: contract.MakeMachinesBench = (toolkits, roles) => daemon(toolkits, roles)
 
 export const troublesDaemon: contract.MakeTroublesBench = (toolkits, roles) => daemon(toolkits, roles)
 

@@ -91,6 +91,7 @@ import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
 import { chooserRefusal, choiceRefusal, HERE, heldRefusal, repositoriesAnswer, REPOSITORY_BY_A_TENDY, REPOSITORY_SETTING, repositoryOf, type Works } from "../repository"
+import type { Linked } from "./machines"
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
 import { defineToolkit, type Ending, type Toolkit } from "../toolkit"
@@ -217,6 +218,7 @@ export type Garden = RoleBook & Holding & {
   sources(): SourceCatalogue
   choose(id: string, value: Json): void
   clone(remote: string): void
+  link(machine: string, linked: Linked): void
   automate(garden: TendyId, automations: Automations): void
   write(field: Setting, value: Json): void
   leave(tendy: TendyId, by: Hand): Promise<void>
@@ -1479,6 +1481,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   }
 
   const clones = new Set<string>()
+  const links = new Map<string, Linked>()
   const choose = (setting: string, value: Json): void => {
     const declared = settings.get(setting as SettingId)
     if (declared === undefined) throw new Error(`nothing declares the setting ${setting}`)
@@ -1549,6 +1552,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     sources: toolSources,
     choose,
     clone: (remote) => void clones.add(remote),
+    link: (machine, linked) => void links.set(machine, linked),
     automate: (garden, automations) => {
       automated.set(garden, automations)
     },

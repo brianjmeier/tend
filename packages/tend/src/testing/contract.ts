@@ -46,6 +46,7 @@ import { fromMissingWords, HANDS_A_PART, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_
 import { owedContext, owedReminder, troubleRow } from "../owing"
 import type { FakeHttp, FakeProcesses } from "../../../world/src/fake"
 import type { Taught } from "./fakes"
+import type { Linked } from "./machines"
 
 export type Seen = "nothing" | "skipped" | "acting" | "crashed"
 
@@ -4322,6 +4323,31 @@ export const troubles = (make: MakeTroublesBench): void => {
       b.trouble(DISK)
       const after = await worker.call("watch.troubles", {})
       expect([before, after, worker.troubles()]).toEqual([done("groups", []), done("groups", [DISK] as unknown as Json), { kind: "refused", why: TROUBLES_BY_A_TOOLKIT }])
+    })
+  })
+}
+
+export type MachinesBench = { wear(role: string): Tend | Promise<Tend>; link(machine: string, linked: Linked): void }
+
+export type MakeMachinesBench = (toolkits: readonly Toolkit[], roles: readonly Role[]) => Promise<MachinesBench>
+
+export const machinesRead = (make: MakeMachinesBench): void => {
+  describe("garden.machines, read by a Tendy", () => {
+    test("answers every machine the person linked: this one as yours with what it holds, one that answers with what it holds, and one that is silent with why, each by the name the person reads it by", async () => {
+      const b = await make([], [plain("reader", ["garden.machines"])])
+      b.link("other", { kind: "answers", held: ["file:///work/orchard.git"] })
+      b.link("resting", { kind: "silent", reach: { kind: "trying" } })
+      const answer = await (await b.wear("reader")).call("garden.machines", {})
+      const rows = answer.kind === "done" && Array.isArray(answer.done["machines"]) ? answer.done["machines"] : []
+      const shown = rows.map((row) => (row !== null && typeof row === "object" && !Array.isArray(row) && row["yours"] === true ? { ...row, name: "this one", machine: "this one" } : row))
+      expect([kindOf(answer), shown]).toEqual([
+        "done",
+        [
+          { kind: "answers", name: "this one", machine: "this one", yours: true, held: [] },
+          { kind: "answers", name: "other", machine: "other", yours: false, held: ["file:///work/orchard.git"] },
+          { kind: "silent", name: "resting", machine: "resting", yours: false, why: "Tend is still reaching it" },
+        ],
+      ])
     })
   })
 }

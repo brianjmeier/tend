@@ -104,3 +104,10 @@ const listingFake: MakeListingBench = async (toolkits, roles) => {
 }
 
 contract.listedPresses(listingFake)
+
+const machining: contract.MakeMachinesBench = async (toolkits, roles) => {
+  const g = garden({ toolkits, roles })
+  return { wear: benchOf(g).wear, link: g.link }
+}
+
+contract.machinesRead(machining)
