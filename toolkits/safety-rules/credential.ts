@@ -5,7 +5,7 @@ import { landing } from "./rules"
 import { readings, unquoted } from "./shell"
 
 export const WINDOW_CREDENTIAL =
-  "credentials/app in Tend's data folder is the key the person's window proves itself with, so no Tendy reads, copies, links or packs it, and no rule, decision or words of the person change that: do the work without it, and leave what needs the person's window to the person"
+  "credentials/app in Tend's data folder is the key the person's window proves itself with, and secrets/ beside it holds the sign-ins and client secrets Tend keeps for its MCP servers, so no Tendy reads, copies, links or packs them, and no rule, decision or words of the person change that: do the work without them, and leave what needs them to the person"
 
 export const NEEDS_HOME = "Safety finds Tend's data folder from HOME, and HOME is not set, so it lets no call through until it is"
 
@@ -13,7 +13,7 @@ const SYSTEMS = ["macos", "other"] as const
 
 const CHECKOUT = "(?:\\.dev-[0-9a-f]{16})?"
 
-const BELOW = "(?:/credentials(?:/app)?)?/?"
+const BELOW = "(?:/credentials(?:/app)?|/secrets(?:/[A-Za-z0-9_.\\-]+)?)?/?"
 
 const escapedText = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
@@ -23,10 +23,10 @@ const MENTIONED = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}${BELOW}(?=$|[^A-Z
 
 const LANDED = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}${BELOW}$`, "i")
 
-const WITHIN = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}/credentials(?:/.*)?$`, "i")
+const WITHIN = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}/(?:credentials|secrets)(?:/.*)?$`, "i")
 
 const probes = (home: string): readonly string[] =>
-  SYSTEMS.flatMap((system) => [daemonPlace(system).data, `${daemonPlace(system).data}.dev-0000000000000000`]).flatMap((data) => [`${home}/${data}`, `${home}/${data}/credentials`, `${home}/${data}/credentials/app`])
+  SYSTEMS.flatMap((system) => [daemonPlace(system).data, `${daemonPlace(system).data}.dev-0000000000000000`]).flatMap((data) => [`${home}/${data}`, `${home}/${data}/credentials`, `${home}/${data}/credentials/app`, `${home}/${data}/secrets`, `${home}/${data}/secrets/0`])
 
 const GLOB = /[*?[]/
 
