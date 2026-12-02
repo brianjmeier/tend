@@ -202,7 +202,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const chosen = [...plain.map(chosenOf), ...ladders]
     const whole = settings.refusal(scopeOf(input.garden), chosen, (label) => movedWords(changer, label))
     if (whole !== null) return refusing(whole)
-    const critical = plain.some((change) => settings.declared(change.id)?.critical !== null) || runs.some((run) => run.decl.critical !== null) || (composed !== null && composed.moves)
+    const critical = plain.some((change) => settings.declared(change.id)?.critical !== null) || runs.some((run) => run.decl.critical !== null)
     return { kind: "checked", critical, chosen, runs: composed === null ? [] : composed.lines }
   }
 
@@ -235,7 +235,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const runs = input.changes.map(runOf)
     const runLine = (at: number): Line | null => {
       const run = runs[at] === null ? undefined : worded[runs.slice(0, at).filter((one) => one !== null).length]
-      return run === undefined ? null : { kind: "line", line: `- **${run.label}**: ${run.now}${withNow ? ` (now ${run.was})` : ""}${run.moves === null ? "" : `; ${run.moves}`}` }
+      return run === undefined ? null : { kind: "line", line: `- **${run.label}**: ${run.now}${withNow ? ` (now ${run.was})` : ""}${run.tries === null ? "" : `; ${run.tries}`}` }
     }
     const each = input.changes.map((change, at) => runLine(at) ?? lineFor(input, change, withNow, names))
     const unworded = each.find((one) => one.kind === "unworded")
@@ -278,10 +278,6 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (changer.kind === "card" && input.changes.length === 0) return done("dropped", input.garden)
     const checked = await check(changer, input)
     if (checked.kind === "refused") return checked.answer
-    if (changer.kind === "tendy" && !checked.critical && checked.runs.length > 0) {
-      const written = await write(changer, input, checked.chosen)
-      return written.kind === "done" ? done("changed", checked.runs.map((run) => `${run.label} in ${nameOf(input.garden)}: ${run.now}, was ${run.was}`)) : written
-    }
     if (changer.kind !== "tendy" || !checked.critical) return write(changer, input, checked.chosen)
     const shown = options.drawn(changer.tendy).find((one) => String(one.region) === SETTINGS_REGION && one.made.kind === "toolkit" && String(one.made.toolkit) === SETTINGS_TOOLKIT)
     const earlier = shown === undefined ? null : waitingIn(shown.view)

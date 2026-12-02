@@ -23,7 +23,7 @@ const runsOver = (stored: readonly Json[]) => {
   return roleRuns({
     roles: () => [{ id: "builder", name: "Builder" }],
     served: (_, role) => servingOf(maps(), role, [GARDEN], ANYTHING),
-    nextStart: () => ({ kind: "on", route: { program: LAMP.name, credential: { kind: "own" }, model: null, effort: null } }),
+    nextStart: () => ({ kind: "on", order: [{ program: LAMP.name, credential: { kind: "own" }, model: null, effort: null }] }),
     maps,
     own: () => stored,
     around: () => [GARDEN],
