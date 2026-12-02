@@ -17,7 +17,7 @@ import { HOME_STANDS_IN_NO_GARDEN } from "../../../packages/tend/src/tend"
 import { NAMED_BY_A_TENDY } from "../../../packages/tend/src/starting"
 import type { GatedCall, Told } from "../../../packages/tend/src/ports"
 import { checkWords } from "../../../toolkits/safety-rules/review"
-import { CredentialName, Effort, NONE, WindowName, type Capabilities, type ProgramEvent, type Route } from "../../../packages/programs/src/index"
+import { CredentialName, Effort, NONE, WindowName, type Capabilities, type Program, type ProgramEvent, type Route } from "../../../packages/programs/src/index"
 import { UNSAID } from "../../../packages/programs/src/models"
 import { fakePipe } from "../../../packages/pipe/src/fake"
 import type { Channel, Pipe } from "../../../packages/pipe/src/index"
@@ -1272,24 +1272,24 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     credentials: () => [FIRST, SECOND].map((route) => ({ account: { program: route.program, credential: route.credential }, resets: [] })),
   }
 
-  const ladderedOn = async (shaped: (world: World) => World): Promise<Daemon & { readonly clock: ManualClock }> => {
+  const ladderedOn = async (shaped: (world: World) => World, adapted: (program: FakeProgram) => Program): Promise<Daemon & { readonly clock: ManualClock }> => {
     const under = await scratch()
     const clock = manualClock(FAKE_START)
     const world = shaped({ ...helperStandIn(realWorld()), clock })
     const runtime = createDaemonRuntime()
     const program = fakeProgram("claude-code", STAND_IN, NONE, world)
-    const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: settings, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
+    const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => adapted(program)), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: settings, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return yolo({ under, socket: composed.socket, app, program, clock, stop: () => runtime.dispose() }, LADDERS)
   }
 
-  const laddered = (): Promise<Daemon & { readonly clock: ManualClock }> => ladderedOn((world) => world)
+  const laddered = (): Promise<Daemon & { readonly clock: ManualClock }> => ladderedOn((world) => world, (program) => program)
 
   const signingLaddered = async (): Promise<Daemon & { readonly clock: ManualClock }> => {
     const script = `${await scratch()}/claude`
     await writeFile(script, TAKES_GOOD_CODE)
     await chmod(script, 0o755)
-    return ladderedOn((world) => standInSignIn(world, script))
+    return ladderedOn((world) => standInSignIn(world, script), (program) => program)
   }
 
   const spentFirst = async (daemon: Daemon): Promise<TendyId> => {
@@ -1319,6 +1319,31 @@ describe("the composed daemon moves a Tendy when its route is spent", () => {
     expect(rows.filter((row) => row.kind === "switched").map((row) => (row.kind === "switched" ? row.caveats.join(" ") : ""))).toEqual([
       "Tend moved this conversation from Claude Code on the account first to Claude Code on the account second: Claude Code on the account first is spent.",
     ])
+  })
+
+  test("a Tendy whose turn is moved to the next rung reads as working, not idle, while that rung's program starts", async () => {
+    const second = Promise.withResolvers<void>()
+    const reached = Promise.withResolvers<void>()
+    const daemon = await ladderedOn((world) => world, (program) => ({
+      ...program,
+      launch: async (plan, signal) => {
+        if (program.launches().length === 1) {
+          reached.resolve()
+          await second.promise
+        }
+        return program.launch(plan, signal)
+      },
+    }))
+    const tendy = await startBuilder(daemon)
+    daemon.program.play([{ kind: "refused", refusal: { kind: "spent", window: WindowName.spelled("five_hour"), resets: stampOf(FAKE_START + RESET_MS), reason: null } }])
+    daemon.program.play([{ kind: "say", text: "carried on" }])
+    await rpc(daemon, "tendies.say", daemon.app, { tendy, words: "build it", id: sayOf("build it"), goes: "now", files: [] })
+    await reached.promise
+    const moving = (await linesOf(daemon)).find((one) => one.id === tendy)?.state ?? null
+    second.resolve()
+    await until(() => rowsOf(daemon, tendy), (rows) => rows.some((row) => row.kind === "agent"))
+    await daemon.stop()
+    expect(moving?.kind).toBe("working")
   })
 
   test("tendies.hosting shows the spent limit where the Tendy moved, and none once the first rung frees", async () => {
