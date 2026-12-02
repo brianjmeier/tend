@@ -146,6 +146,9 @@ export const tendyStart = struct<TendyStart>({ role: RoleId, parent: TendyId, na
 const startAddress = (input: TendyStart): Address => (input.machine === null ? caller() : itsMachine({ machine: input.machine }))
 const START_SAYS = "Starts a Tendy wearing the role named, with the brief you write yourself: what the work is for. Begin the brief with the person's own words in quotation marks, before anything of yours. The new Tendy works in a folder of its own that its role fixes: its own worktree of the repository chosen for the garden it starts in, when its role works in a worktree. Never name a folder or a path in the brief, and never say there where the work must stop unless the person said so: its role knows when its work ends. When a piece of work should be seen as its own, start a Tendy for it, not your program's own subagents, whose work nobody sees. parent is the id of the garden it starts in: your own id starts it inside your garden, working for you alone; the id of the garden you stand in starts it beside you, a peer on the same project. name is what the person will know it by, and its garden too: the project or the piece of work it is for, in 1 to 64 characters no other Tendy goes by. machine is null for your own, or the name of a linked machine it runs on. `garden.about` with \"you\" gives your id, the id of the garden you stand in and your machine. route is null to run on what the garden's settings choose, or what it runs on instead: a program kept and turned on in that garden that fits its role, a credential of kind own for the program's own sign-in, or of kind home or tag with the name of an account or key the person added on the machine it runs on, and a model and an effort, each null for the program's own. The same check as the start form's refuses any other pick. once is null, or a key of your own for a start that may be asked twice: asked again with the same key and input, it answers the Tendy it started and starts none, and another input takes another key. You are not woken when it finishes: `garden.peers` shows its state and the result it leaves. Speak of a Tendy to the person by its name, as `garden.peers` gives it, never by its id."
 
+const heldInput = struct<NoInput>({})
+const MACHINES_SAYS = "The machines the person has linked, each by the name the person reads it by: whether it answers now, as answers with the repositories it holds as held, or silent with why; and yours true for the one you run on. machine is what garden.start takes for it. A garden stands on the machine that holds the repository its work names: read this before you start one, and start it there. No machine is ever left out."
+
 export type HomeStart = { readonly machine: string }
 
 export const homeStart = struct<HomeStart>({ machine: text })
@@ -333,6 +336,8 @@ export const PROCEDURES = {
   "palette.record": procedure(paletteRun, doneCodec, daemon, unkept),
   "updates.commit": procedure(committing, answer, daemon, unkept),
   "machines.links": procedure(noInput, list(machineLink), daemon, unkept),
+  "machines.held": withTool(heldInput, answer, caller, unkept, { calls: ["garden.machines"], says: MACHINES_SAYS, onlyReads: true }),
+  "machines.repositories": procedure(accountsOn, answer, itsMachine, unkept),
   "machines.press": procedure(machinePress, answer, daemon, unkept),
   "machines.hosts": procedure(noInput, sshHosts, daemon, unkept),
   "machines.signIn.begin": procedure(accountsOn, signInStarted, daemon, unkept),

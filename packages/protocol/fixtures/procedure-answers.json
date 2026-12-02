@@ -95,6 +95,21 @@
       "committed": "00000000-0000-4000-8000-00000000000a"
     }
   },
+  "machines.held": {
+    "kind": "done",
+    "done": {
+      "machines": [
+        { "kind": "answers", "name": "mac", "machine": "mac", "yours": true, "held": ["file:///work/orchard.git"] },
+        { "kind": "silent", "name": "the other machine", "machine": "the other machine", "yours": false, "why": "Tend is still reaching it" }
+      ]
+    }
+  },
+  "machines.repositories": {
+    "kind": "done",
+    "done": {
+      "held": ["file:///work/orchard.git"]
+    }
+  },
   "machines.links": [
     {
       "machine": "devbox",

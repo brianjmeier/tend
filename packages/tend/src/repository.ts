@@ -17,11 +17,13 @@ export type Works = { readonly kind: "own"; readonly repository: string } | { re
 
 export const repositoriesAnswer = (held: readonly string[], works: Works) => ({ held: [...new Set(held)].sort(), works: works.kind === "none" ? null : works.repository, from: works.kind })
 
-export const heldRefusal = (named: string, held: readonly string[]): string | null => {
+export const HERE = "this machine"
+
+export const heldRefusal = (named: string, held: readonly string[], where: string): string | null => {
   const sorted = [...new Set(held)].sort()
   if (sorted.includes(named)) return null
-  if (sorted.length === 0) return `this machine holds no repository yet, so ${JSON.stringify(named)} cannot be named: the person chooses one on a garden's board`
-  return `${JSON.stringify(named)} is not a repository this machine holds: name one of ${sorted.join(", ")}`
+  if (sorted.length === 0) return `${where} holds no repository yet, so ${JSON.stringify(named)} cannot be named: the person chooses one on a garden's board`
+  return `${JSON.stringify(named)} is not a repository ${where} holds: name one of ${sorted.join(", ")}`
 }
 
 export const chooserRefusal = (roster: Roster, chooser: TendyId, garden: TendyId): string | null => {

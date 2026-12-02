@@ -6,7 +6,7 @@ import { programToolsRefusal } from "../../../packages/programs/src/index"
 import type { Repo } from "../../../packages/repo/src/index"
 import { admission } from "../../../packages/tend/src/admission"
 import { done, doneAll, refusal as refusalWith, refused } from "../../../packages/tend/src/answers"
-import { choiceRefusal, heldRefusal, repositoriesAnswer, type Works } from "../../../packages/tend/src/repository"
+import { choiceRefusal, HERE, heldRefusal, repositoriesAnswer, type Works } from "../../../packages/tend/src/repository"
 import { pressElsewhereWords } from "../../../packages/tend/src/press"
 import { cannotTake, refusesNothing, type SettingDecl } from "../../../packages/tend/src/declare"
 import { getTendy, standsIn, type Gated, type Roster } from "../../../packages/tend/src/ports"
@@ -39,6 +39,7 @@ import { farEntriesOf, shown } from "./machines/shown"
 import { askedAgain, forPeers, route, type RouteOptions } from "./machines/route"
 import { heardKept } from "./machines/heard"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
+import { machinesHeld } from "./machines/held"
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { ownPacked } from "./machines/own"
 import { machineSignIns } from "./machines/sign-in"
@@ -297,7 +298,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return line.kind === "refused" ? { kind: "refused", why: line.why } : { kind: "served", toolkits: line.toolkits, roles: line.holds.roles, refused: line.refused }
   }
   const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env), GIT_TRANSPORTS), place: pluginPlace, held: pluginIdsHeld, carriers: (line) => carriersIn(registry(), roster.roster().entries.map((entry) => ({ entry, kept: keptIn(settings.items(entry.id, ROLES_CARRY)) })), line), served: pluginServed })
-  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), derivedToolkit("tendies.start", "Garden", namedByTheTool((tend, input) => running.startBy(tend, input)))], loading.signal)
+  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), derivedToolkit("tendies.start", "Garden", namedByTheTool((tend, input) => running.startBy(tend, input))), derivedToolkit("machines.held", "Garden", () => machinesListed(unrouting.signal))], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginLines = linesKept(hashing)
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : pluginLines(folders[0]))
@@ -676,15 +677,28 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return seen.from.kind === "chosen" && seen.from.at === garden ? { kind: "own", repository: seen.repository } : { kind: "above", repository: seen.repository }
   }
   const chooseHeld = async (garden: TendyId, repository: string, held: readonly string[]): Promise<Answer> => {
-    const unheld = heldRefusal(repository, held)
+    const unheld = heldRefusal(repository, held, HERE)
     if (unheld !== null) return refused("invalid", unheld)
     const written = await writeSetting(garden, REPOSITORY, [], repository)
+    return written.kind === "done" ? done("chosen", repository) : written
+  }
+  const heldOn = async (on: string, signal: AbortSignal): Promise<Answer> => (on === machine ? withHeld((held) => done("held", held)) : linkWaited(outcomeIn(await askedIn("machines.repositories", { machine: on }, PERSON, signal))))
+  const machinesListed = (signal: AbortSignal): Promise<Answer> => machinesHeld(machines.entries(), (on) => heldOn(on, signal))
+  const chooseThere = async (garden: TendyId, name: string, on: string, repository: string): Promise<Answer> => {
+    const chosenAlready = choiceRefusal(name, worksOf(garden), false)
+    if (chosenAlready !== null) return refused("denied", chosenAlready)
+    const read = await heldOn(on, unrouting.signal)
+    if (read.kind !== "done") return read
+    const held = read.done["held"]
+    const unheld = heldRefusal(repository, Array.isArray(held) ? held.map(String) : [], placeWordsOf(on))
+    if (unheld !== null) return refused("invalid", `${unheld}; garden.machines answers what each machine holds`)
+    const written = linkWaited(outcomeIn(await asked("settings.write", { tendy: garden, id: REPOSITORY, path: [], value: repository }, PERSON)))
     return written.kind === "done" ? done("chosen", repository) : written
   }
   const chooseRepositoryFor = (garden: TendyId, repository: string): Promise<Answer> => {
     const entry = getTendy(showing.roster(), garden)
     const name = entry?.name ?? garden
-    if (entry !== null && entry.machine !== machine) return Promise.resolve(refused("unreachable", `${name} stands on ${placeWordsOf(entry.machine)}, not this machine: its repository is chosen there, by its own Tendy or by the person on its board`))
+    if (entry !== null && entry.machine !== machine) return chooseThere(garden, name, entry.machine, repository)
     const chosenAlready = choiceRefusal(name, worksOf(garden), garden === roster.root())
     if (chosenAlready !== null) return Promise.resolve(refused("denied", chosenAlready))
     return withHeld((held) => chooseHeld(garden, repository, held))
@@ -904,6 +918,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
         return recorded.kind === "recorded" ? answered(doneOf("recorded", input.row)) : { kind: "refused", error: "invalid", why: recorded.why }
       }),
       procedure("machines.links", "app", async () => machines.links()),
+      procedure("machines.held", "app", (_input, _as, signal) => machinesListed(signal)),
+      procedure("machines.repositories", "app", () => withHeld((held) => done("held", held))),
       procedure("daemon.report", "app", async () => reportOf(buildId, startedAt, phases(), { groups: healthGroups })),
       procedure("machines.press", "app", (input) => machines.press(input)),
       reading("machines.signIn.begin", "app", async (input) => answeredRead(await machineSigning.begin(input.machine))),

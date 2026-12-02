@@ -248,9 +248,10 @@ const withProvided = (found: ReadonlyMap<string, Found<Toolkit>>, provided: read
   for (const toolkit of provided) {
     const clash = found.get(toolkit.id)
     if (clash !== undefined && (clash.yours || !isDerived(toolkit))) throw new Refused(`${clash.path} is the toolkit ${toolkit.id}, and the daemon provides a toolkit ${toolkit.id} of its own: rename the one in ${clash.path}`)
-    const derived = clash === undefined ? null : derivedClash(clash.value, toolkit)
+    const held = toolkits.get(toolkit.id)
+    const derived = held === undefined ? null : derivedClash(held, toolkit)
     if (derived !== null) throw new Refused(derived)
-    toolkits.set(toolkit.id, clash === undefined ? toolkit : withDerived(clash.value, toolkit))
+    toolkits.set(toolkit.id, held === undefined ? toolkit : withDerived(held, toolkit))
   }
   return toolkits
 }

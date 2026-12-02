@@ -6443,13 +6443,15 @@ describe("a garden asked for from Home stands on the machine that holds its repo
     await until(async () => pair.far().program.launches().length, (seen) => seen > 0)
     const farCall = (name: string, input: Json): Promise<Answer> => rpcAnswer(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: name, input })
     const read = await farCall("garden.repositories", {})
+    const fromThere = await farCall("garden.machines", {})
     const worker = startedBy(await farCall("garden.start", { role: "keeper", parent: garden, name: "Draft pull request", brief: '"build on the draft pull request"', machine: null, route: null, once: null }))
     const launched = await until(async () => pair.far().program.launches(), (seen) => seen.length > 1)
     const asks = [(await firstData(pair.home)).data.asks, (await firstData(pair.far())).data.asks]
     await pair.stop()
     expect(machines).toEqual(done("machines", [{ kind: "answers", name: SAT_AT, machine: "local", yours: true, held: [] }, { kind: "answers", name: "devbox", machine: "devbox", yours: false, held: [WORK] }]) as never)
     expect([listed.find((one) => one.id === garden)?.machine, chose]).toEqual(["devbox", done("chosen", WORK)] as never)
-    expect(read).toEqual(done("repositories", { held: [WORK], works: WORK, from: "own" }) as never)
+    expect(read).toEqual({ kind: "done", done: { held: [WORK], works: WORK, from: "own" } } as never)
+    expect(fromThere).toEqual(done("machines", [{ kind: "answers", name: "devbox", machine: "devbox", yours: true, held: [WORK] }, { kind: "answers", name: SAT_AT, machine: "local", yours: false, held: [] }]) as never)
     expect([worker !== null, launched[1]!.cwd.includes("worktrees"), asks]).toEqual([true, true, [[], []]])
   })
 

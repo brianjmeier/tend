@@ -313,6 +313,8 @@ const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "palette.record": DAEMON,
   "updates.commit": DAEMON,
   "machines.links": DAEMON,
+  "machines.held": CALLER,
+  "machines.repositories": machine("mac"),
   "machines.press": DAEMON,
   "machines.hosts": DAEMON,
   "machines.signIn.begin": DAEMON,

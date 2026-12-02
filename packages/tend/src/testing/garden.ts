@@ -90,7 +90,7 @@ import { derivedClash, derivedToolkit, withDerived } from "../derived"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
-import { chooserRefusal, choiceRefusal, heldRefusal, repositoriesAnswer, REPOSITORY_BY_A_TENDY, REPOSITORY_SETTING, repositoryOf, type Works } from "../repository"
+import { chooserRefusal, choiceRefusal, HERE, heldRefusal, repositoriesAnswer, REPOSITORY_BY_A_TENDY, REPOSITORY_SETTING, repositoryOf, type Works } from "../repository"
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
 import { defineToolkit, type Ending, type Toolkit } from "../toolkit"
@@ -956,7 +956,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (why !== null) return refused("denied", why)
       const chosenAlready = choiceRefusal(getTendy(roster.roster(), garden)?.name ?? garden, worksIn(garden), garden === HOME)
       if (chosenAlready !== null) return refused("denied", chosenAlready)
-      const unheld = heldRefusal(repository, heldRepositories())
+      const unheld = heldRefusal(repository, heldRepositories(), HERE)
       if (unheld !== null) return refused("invalid", unheld)
       ownRepositories.set(garden, repository)
       return done("chosen", repository)
