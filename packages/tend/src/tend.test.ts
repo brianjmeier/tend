@@ -6,7 +6,7 @@ import { localMachine } from "../../world/src/index"
 import { doneAll } from "./answers"
 import { ListenerId, ToolkitId } from "./ids"
 import { personCaller, toolkitCaller, type Caller, type MadeBy } from "./ports"
-import { FORKED_BY_ITS_TENDY, GIVEN_BY_A_TENDY, openTend, START_FROM_WORDS, parsePlace, PLACES, placeWords, TROUBLES_BY_A_TOOLKIT, type Host, type Store, type Tend } from "./tend"
+import { fromMissingWords, GIVEN_BY_A_TENDY, openTend, STARTED_FROM_ITS_TENDY, START_FROM_WORDS, parsePlace, PLACES, placeWords, TROUBLES_BY_A_TOOLKIT, type Host, type Store, type Tend } from "./tend"
 
 describe("a start's place", () => {
   test("reads inside and beside, and nothing else", () => {
@@ -100,7 +100,7 @@ describe("a handed start from the conversation", () => {
 
   test("is a Tendy's own call: a listener's hand is refused in words and never reaches the daemon, a start from the brief from it does, and the Tendy's own reaches it saying conversation", async () => {
     const listener = ListenerId.spelled("watch")
-    expect(refusedOf(await opened({ kind: "listener", listener }).startHanded({ ...start, from: "conversation" }, ["pen"]))).toBe(`denied: ${FORKED_BY_ITS_TENDY}`)
+    expect(refusedOf(await opened({ kind: "listener", listener }).startHanded({ ...start, from: "conversation" }, ["pen"]))).toBe(`denied: ${STARTED_FROM_ITS_TENDY}`)
     expect(asked).toEqual([])
     expect(refusedOf(await opened({ kind: "listener", listener }).startHanded({ ...start, from: "brief" }, ["pen"]))).toBe("done")
     expect(refusedOf(await opened({ kind: "caller" }).startHanded({ ...start, from: "conversation" }, ["pen"]))).toBe("done")
@@ -109,6 +109,11 @@ describe("a handed start from the conversation", () => {
 
   test("from is brief or conversation, and any other word is refused in words", async () => {
     expect(refusedOf(await opened({ kind: "caller" }).startHanded({ ...start, from: "chat" as never }, ["pen"]))).toBe(`invalid: ${START_FROM_WORDS}`)
+  })
+
+  test("a start with no from names its toolkit, written before from was required, for the person to update", async () => {
+    const { from: _from, ...unsaid } = { ...start, from: "brief" }
+    expect(refusedOf(await opened({ kind: "caller" }).startHanded(unsaid as never, ["pen"]))).toBe(`invalid: ${fromMissingWords("desk")}`)
   })
 })
 

@@ -261,6 +261,10 @@ export const START_FROM_WORDS = 'from is "brief" for a start from its brief alon
 
 export const FORKED_BY_ITS_TENDY = "a fork carries the conversation of the Tendy that asks for it, so a Tendy forks only in its own call: the person, a supervisor, a toolkit's own hand and a listener start a Tendy fresh with garden.start"
 
+export const STARTED_FROM_ITS_TENDY = "a start from the conversation carries over the conversation of the Tendy whose own call it is, so the person, a supervisor, a toolkit's own hand and a listener start it from the brief: from \"brief\", with all it needs in the brief"
+
+export const fromMissingWords = (toolkit: string): string => `toolkit ${toolkit} calls startHanded without from, so its code was written before from was required: ask the person to update it`
+
 export const HANDS_A_PART = "a handed start made once by key hands at least one part, and this one names none: name the parts it hands, or start it with start"
 export const NAMED_AFTER_THE_PLACE = "a start takes, after its place, the name the person will know the new Tendy by, or null for a word Tend gives it"
 

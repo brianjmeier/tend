@@ -42,7 +42,7 @@ import {
 import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type View, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
-import { HANDS_A_PART, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords } from "../tend"
+import { fromMissingWords, HANDS_A_PART, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords } from "../tend"
 import { owedContext, owedReminder, troubleRow } from "../owing"
 import type { FakeHttp, FakeProcesses } from "../../../world/src/fake"
 import type { Taught } from "./fakes"
@@ -2480,6 +2480,7 @@ export const handing = (make: MakeBench): void => {
         holds: { says: "Names the parts a Tendy holds of relay.", input: { tendy: "string" }, onlyReads: true, call: async (tend, input) => done("holds", [...tend.holds(input.tendy as TendyId)]) },
         forkRouted: { says: "Starts a worker from this conversation on a route it names.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: null, route: { program: "stand-in", credential: { kind: "own" }, model: null, effort: null } as never, once: null, from: "conversation" }, ["baton"]) },
         forkBeside: { says: "Starts a worker from this conversation beside the caller.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: tend.caller.garden, name: null, brief: "Carry on the work.", machine: null, route: null, once: null, from: "conversation" }, ["baton"]) },
+        unsaid: { says: "Starts a worker in the shape written before from was required.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: null, route: null, once: null } as never, ["baton"]) },
         give: { says: "Starts a worker from the brief, holding the baton.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: null, route: null, once: null, from: "brief" }, ["baton"]) },
       },
       parts: {
@@ -2495,7 +2496,7 @@ export const handing = (make: MakeBench): void => {
         },
       },
     })
-    const roles = [plain("lead", ["relay.fork", "relay.forkThere", "relay.holds", "relay.forkRouted", "relay.forkBeside", "relay.give"]), plain("worker", [])]
+    const roles = [plain("lead", ["relay.fork", "relay.forkThere", "relay.holds", "relay.forkRouted", "relay.forkBeside", "relay.give", "relay.unsaid"]), plain("worker", [])]
     const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
 
     test("it starts once by its key and holds its parts, the same key answering the same Tendy, and named on another machine it is refused in words", async () => {
@@ -2525,7 +2526,13 @@ export const handing = (make: MakeBench): void => {
       const lead = await b.wear("lead")
       const worker = field(await lead.call("relay.give", {}), "started") as TendyId
       const started = lead.roster().entries.length
-      expect([kindOf(await (await b.tendOf(worker)).call("relay.passOn", {})), lead.roster().entries.length]).toEqual(["denied", started])
+      expect([whyOf(await (await b.tendOf(worker)).call("relay.passOn", {})), lead.roster().entries.length]).toEqual([STARTED_FROM_ITS_TENDY, started])
+    })
+
+    test("a toolkit that sends no from is named, for the person to update", async () => {
+      const b = await make([relay], roles)
+      const lead = await b.wear("lead")
+      expect(whyOf(await lead.call("relay.unsaid", {}))).toBe(fromMissingWords("relay"))
     })
 
     test("in a supervisor's hand it is refused", async () => {
@@ -2541,7 +2548,7 @@ export const handing = (make: MakeBench): void => {
       const b = await make([relay, supervising("safety", "owner", [watching], ["worker"])], roles)
       const lead = await b.wear("lead")
       await lead.call("relay.holds", { tendy: tendyOf(lead) })
-      expect(answers.map(kindOf)).toEqual(["denied"])
+      expect(answers.map(whyOf)).toEqual([STARTED_FROM_ITS_TENDY])
     })
   })
 }
