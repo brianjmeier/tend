@@ -39,7 +39,7 @@ import { revealInBrowser } from "./files/downloads"
 import type { BoardWindows, Place } from "./shell/tabs"
 import type { Outside } from "./transcript/markdown"
 import { updatesPortOf } from "./updates/updates"
-import { keptOverlay, overlayKept, overlayShellOf, type OverlaySwitch } from "./overlay/switch"
+import { keptOverlay, overlayKept, overlayShellOf, type OverlayShell, type OverlaySwitch } from "./overlay/switch"
 import { OverlayApp } from "./overlay/overlay-app"
 import { START_LIMIT_MS, startDrawn, type StartPorts } from "./start/first-paint"
 import { browserScroll as scroll, browserVisibility as visibility } from "./browser-window"
@@ -136,11 +136,27 @@ const files: FilePorts = {
 
 const paintedOn = {
   machineDark: () => dark.matches,
-  onMachine: (changed: () => void) => dark.addEventListener("change", changed),
   paint: (face: string) => {
     document.documentElement.dataset.appearance = face
   },
 }
+
+const paintedWhile = (signal: AbortSignal) => ({
+  machineDark: paintedOn.machineDark,
+  onMachine: (changed: () => void) => dark.addEventListener("change", changed, { signal }),
+  paint: (face: string) => {
+    if (!signal.aborted) paintedOn.paint(face)
+  },
+})
+
+const heldWhile = (signal: AbortSignal, held: () => () => void): void => {
+  if (signal.aborted) return
+  signal.addEventListener("abort", held(), { once: true })
+}
+
+const overlayShellWhile = (shell: Shell, signal: AbortSignal): OverlayShell => ({
+  set: (choice) => (signal.aborted ? Promise.resolve(null) : overlayShellOf(shell).set(choice)),
+})
 
 const openingFor = (windows: BoardWindows): Opening => ownWindowOpening(window.location.search, { keptAt, windows, reload: () => window.location.reload() })
 
@@ -197,9 +213,9 @@ const startWindow = (shell: Shell | null, reach: GardenReach): void => {
   machinePainted()
   startDrawn(
     startPorts,
-    async () => {
-      const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...paintedOn })
-      const overlay = shell === null || !main ? null : await keptOverlay({ ...overlayKept(bindings.client.call), ...overlayShellOf(shell), onShown: (shown) => void shownIn(window, WINDOW_SHOWN)(shown) })
+    async (signal) => {
+      const appearance = await keptAppearance({ ...appearanceKept(bindings.client.call), ...paintedWhile(signal) })
+      const overlay = shell === null || !main ? null : await keptOverlay({ ...overlayKept(bindings.client.call), ...overlayShellWhile(shell, signal), onShown: (shown) => heldWhile(signal, () => shownIn(window, WINDOW_SHOWN)(shown)) })
       return { appearance, overlay }
     },
     ({ appearance, overlay }) => garden({ ...bindings, client: hearing(bindings.client, appearance) }, openingFor(bindings.windows), appearance, updates, overlay, reach, screensUnder(litIn(shell))),
@@ -215,7 +231,7 @@ const startOverlay = (shell: Shell): void => {
   machinePainted()
   startDrawn(
     startPorts,
-    () => keptAppearance({ ...appearanceKept(client.call), ...paintedOn }),
+    (signal) => keptAppearance({ ...appearanceKept(client.call), ...paintedWhile(signal) }),
     (appearance) => <OverlayApp client={hearing(client, appearance)} clock={clock} ids={ids} viewer={viewer} leaves={leaves} scroll={scroll} visibility={visibility} starts={starts} files={files} stashes={stashes} stored={storedOf(client)} tray={tray} appearance={appearance} platform={platform} />,
   )
 }
@@ -228,7 +244,7 @@ const startPhone = (links: Links): void => {
   machinePainted()
   startDrawn(
     startPorts,
-    () => keptAppearance({ read: async () => null, write: async () => followed, ...paintedOn }),
+    (signal) => keptAppearance({ read: async () => null, write: async () => followed, ...paintedWhile(signal) }),
     (appearance) => (
       <PhoneApp
         keep={storageKeep(window.localStorage, PAIRING_KEY)}

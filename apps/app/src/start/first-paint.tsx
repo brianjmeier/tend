@@ -24,23 +24,47 @@ const lateWords = (limitMs: number): string => `Tend on this machine has not ans
 
 const refusedWords = (error: unknown): string => `Tend on this machine could not start the window: ${thrownWords(error)}`
 
-const notReady = <R,>(was: Reached<R>, next: Reached<R>): Reached<R> => (was.kind === "ready" ? was : next)
+type Attempt<R> = { readonly reading: Promise<R>; readonly stop: AbortController }
 
-const begun = <R,>(reads: (signal: AbortSignal) => Promise<R>): Promise<R> => {
-  const attempt = reads(new AbortController().signal)
-  attempt.catch(() => undefined)
+type Won<R> = { readonly attempt: Attempt<R>; readonly ready: R }
+
+type Attempts<R> = { readonly reads: (signal: AbortSignal) => Promise<R>; readonly made: Set<Attempt<R>>; won: Won<R> | null }
+
+const begun = <R,>(attempts: Attempts<R>): Attempt<R> => {
+  const stop = new AbortController()
+  const reading = attempts.reads(stop.signal)
+  reading.catch(() => undefined)
+  const attempt = { reading, stop }
+  attempts.made.add(attempt)
   return attempt
 }
 
-function Starting<R>({ first, reads, limitMs, clock, app }: { readonly first: Promise<R>; readonly reads: (signal: AbortSignal) => Promise<R>; readonly limitMs: number; readonly clock: Timers; readonly app: (ready: R) => ReactElement }) {
+const wins = <R,>(attempts: Attempts<R>, attempt: Attempt<R>, ready: R): boolean => {
+  if (attempts.won !== null) {
+    if (attempts.won.attempt !== attempt) attempt.stop.abort()
+    return false
+  }
+  attempts.won = { attempt, ready }
+  attempts.made.forEach((one) => {
+    if (one !== attempt) one.stop.abort()
+  })
+  return true
+}
+
+const reachedFrom = <R,>(attempts: Attempts<R>): Reached<R> => (attempts.won === null ? REACHING : { kind: "ready", ready: attempts.won.ready })
+
+function Starting<R>({ attempts, first, limitMs, clock, app }: { readonly attempts: Attempts<R>; readonly first: Attempt<R>; readonly limitMs: number; readonly clock: Timers; readonly app: (ready: R) => ReactElement }) {
   const [attempt, setAttempt] = useState(() => first)
-  const [reached, setReached] = useState<Reached<R>>(REACHING)
+  const [reached, setReached] = useState<Reached<R>>(() => reachedFrom(attempts))
   useEffect(() => {
     let current = true
-    attempt.then(
-      (ready) => setReached({ kind: "ready", ready }),
+    attempt.reading.then(
+      (ready) => {
+        if (wins(attempts, attempt, ready)) setReached({ kind: "ready", ready })
+      },
       (error: unknown) => {
-        if (current) setReached((was) => notReady(was, { kind: "failed", words: refusedWords(error) }))
+        attempt.stop.abort()
+        if (current && attempts.won === null) setReached({ kind: "failed", words: refusedWords(error) })
       },
     )
     const timer = clock.setTimeout(() => setReached((was) => (was.kind === "reaching" ? { kind: "failed", words: lateWords(limitMs) } : was)), limitMs)
@@ -48,7 +72,7 @@ function Starting<R>({ first, reads, limitMs, clock, app }: { readonly first: Pr
       current = false
       clock.clearTimeout(timer)
     }
-  }, [attempt, clock, limitMs])
+  }, [attempts, attempt, clock, limitMs])
   if (reached.kind === "ready") return app(reached.ready)
   if (reached.kind === "reaching")
     return (
@@ -61,7 +85,7 @@ function Starting<R>({ first, reads, limitMs, clock, app }: { readonly first: Pr
     )
   const again = (): void => {
     setReached(REACHING)
-    setAttempt(begun(reads))
+    setAttempt(begun(attempts))
   }
   return (
     <div data-first-paint="failed" className={`${ROOT_FRAME} gap-3`}>
@@ -81,12 +105,13 @@ function Starting<R>({ first, reads, limitMs, clock, app }: { readonly first: Pr
 }
 
 export const startDrawn = <R,>(ports: StartPorts, reads: (signal: AbortSignal) => Promise<R>, app: (ready: R) => ReactElement): void => {
-  const first = begun(reads)
+  const attempts: Attempts<R> = { reads, made: new Set(), won: null }
+  const first = begun(attempts)
   ports.draw(
     <TimersContext.Provider value={ports.clock}>
       <TroublesIn value={troublesOf(ports.said)}>
         <Guard name="Tend" given={[]} failing={AT_ROOT}>
-          <Starting first={first} reads={reads} limitMs={ports.limitMs} clock={ports.clock} app={app} />
+          <Starting attempts={attempts} first={first} limitMs={ports.limitMs} clock={ports.clock} app={app} />
         </Guard>
       </TroublesIn>
     </TimersContext.Provider>,
