@@ -48,7 +48,7 @@ const lighter = defineRole({ id: "lighter", tools: ["lamp.lit"], listens: [], sk
 
 test("the lamp of an owner the fake garden makes up is lit", async () => {
   const g = garden({ toolkits: [lamp], roles: [lighter] })
-  expect(await g.wear("lighter").call("lamp.lit", { owner: "Juniper" })).toEqual(done("lit", { owner: "Juniper", lit: true }))
+  expect(await g.wear("lighter").call("lamp.lit", { owner: "owner-1" })).toEqual(done("lit", { owner: "owner-1", lit: true }))
 })
 `
 
