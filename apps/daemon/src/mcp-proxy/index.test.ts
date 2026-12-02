@@ -257,7 +257,7 @@ test("a wrong secret is refused at sign-in in the server's own words, and the wo
   const refused = why(await proxying.completeSignIn(started.key, remote.approve(started.url)))
   expect(refused).toBe('The MCP server "chat" refused the sign-in (The chat server does not know that client and secret.): press Sign in again.')
   expect(refused.includes("a-wrong-test-secret")).toBe(false)
-  expect(answered(await proxying.rows())).toEqual([chatRow(false, KEPT_UNSENT)])
+  expect(answered(await proxying.rows())).toEqual([chatRow(false, KEPT_AT_CHAT)])
 })
 
 test("a server that registers itself is refused in words by a server that only takes the client it gave", async () => {
@@ -353,4 +353,15 @@ test("a server's sign-in written with its keys in another order is the same sign
   await proxying.completeSignIn(started.key, remote.approve(started.url))
   setServers([{ name: "chat", url: remote.mcpUrl, pinned: [], signIn: { callback: CHAT_CALLBACK, clientId: CHAT_CLIENT, kind: "brought" } }])
   expect(answered(await proxying.rows()).map((row) => row.signedIn)).toEqual([true])
+})
+
+test("a secret's host is kept before the secret first leaves: after a first sign-in the server refused, a token endpoint moved elsewhere is refused in words naming both hosts", async () => {
+  const { proxying, remote, elsewhere, sent } = await chatWorld("a-wrong-test-secret")
+  const first = answered(await proxying.beginSignIn("chat"))
+  await proxying.completeSignIn(first.key, remote.approve(first.url))
+  await proxying.signOut("chat")
+  remote.moveTokenEndpoint(`${new URL(elsewhere.mcpUrl).origin}/token`)
+  const again = answered(await proxying.beginSignIn("chat"))
+  expect(why(await proxying.completeSignIn(again.key, remote.approve(again.url)))).toBe(unknownHost)
+  expect(sent.filter((one) => one.origin === "https://elsewhere.example")).toEqual([])
 })
