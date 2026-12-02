@@ -42,7 +42,7 @@ import { inItsOwnNameRefusal } from "./press"
 import { procedureInput } from "./procedure-input"
 import type { Tool } from "./tool"
 import type { Supervisor } from "./toolkit"
-import type { Allowed, ArchivedEntry, Caller, GatedCall, MadeBy, Over, RecentCall, RefusedCall, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
+import type { ArchivedEntry, Caller, GatedCall, MadeBy, Over, RecentCall, RefusedCall, Roster, RosterEntry, Ruled, Ruling, Telling } from "./ports"
 import type { ListenerSource } from "./work"
 import type { Handing, StartFrom } from "./holding"
 import type { Named, Trouble } from "./owing"
@@ -171,7 +171,6 @@ export type Tend = {
   covered(): readonly RosterEntry[]
   told(tendy: TendyId): Promise<Telling>
   step<T>(name: string, work: () => Promise<T>): Promise<T>
-  checked(): readonly Allowed[]
   refused(): readonly RefusedCall[]
   calls(tendy: TendyId): CallsRead
   troubles(): TroublesRead
@@ -244,7 +243,6 @@ export type Opening = {
   readonly world: World
   readonly folders: string
   readonly store: Store
-  readonly allowed: readonly Allowed[]
   readonly toolkit: ToolkitId | null
 }
 
@@ -345,7 +343,7 @@ const settingRead = <T>(id: SettingId, value: SettingValue, as: Decoder<T>): Set
 }
 
 export const openTend = (opening: Opening): Opened => {
-  const { host, caller, madeBy, world, allowed, toolkit } = opening
+  const { host, caller, madeBy, world, toolkit } = opening
   const ending = new AbortController()
   const store = closedStore(opening.store, ending.signal)
   const act = (verb: () => Promise<Answer>): Promise<Answer> =>
@@ -493,7 +491,6 @@ export const openTend = (opening: Opening): Opened => {
     covered: () => host.covered(tend),
     told: (tendy) => host.told(tendy),
     step: (name, work) => host.step(tend, name, work),
-    checked: () => allowed,
     refused: () => host.refused(tend),
     calls: (tendy) => host.calls(tend, tendy),
     troubles: () => (toolkit === null ? { kind: "refused", why: TROUBLES_BY_A_TOOLKIT } : { kind: "troubles", groups: host.troubles(tend) }),

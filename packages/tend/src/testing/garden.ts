@@ -123,7 +123,6 @@ import {
   type RecentCall,
   type Settled,
   type RefusedCall,
-  type Allowed,
   type Caller,
   type Gated,
   type GatedCall,
@@ -323,7 +322,7 @@ type ToolFound = { readonly tool: Tool; readonly toolkit: ToolkitId }
 
 const foundIn = (tool: Tool | null, toolkit: ToolkitId): ToolFound | null => (tool === null ? null : { tool, toolkit })
 
-type Held = { readonly check: CheckId; readonly call: CallName; readonly tool: Tool; readonly toolkit: ToolkitId; readonly input: Json; readonly caller: Caller; readonly madeBy: MadeBy; readonly allowed: readonly Allowed[]; readonly machine: MachineId }
+type Held = { readonly check: CheckId; readonly call: CallName; readonly tool: Tool; readonly toolkit: ToolkitId; readonly input: Json; readonly caller: Caller; readonly madeBy: MadeBy; readonly machine: MachineId }
 
 
 const MICROTASKS = 50
@@ -527,8 +526,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     )
 
   const machineOf = (tendy: TendyId): MachineId => getTendy(roster.roster(), tendy)?.machine ?? HOST
-  const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[], toolkit: ToolkitId | null, machine: MachineId): Opening => ({ host, caller, madeBy, machine, build: BUILT, world: fake.world, folders: `/machines/${machine}/toolkits`, store, allowed, toolkit })
-  const handedHand = (one: Handed, holder: TendyId): Opening => opening(handerCaller(roster.roster(), one), handedBy(one, holder), toolkitStore(one.toolkit, machineOf(holder)), [], one.toolkit, machineOf(holder))
+  const opening = (caller: Caller, madeBy: MadeBy, store: Store, toolkit: ToolkitId | null, machine: MachineId): Opening => ({ host, caller, madeBy, machine, build: BUILT, world: fake.world, folders: `/machines/${machine}/toolkits`, store, toolkit })
+  const handedHand = (one: Handed, holder: TendyId): Opening => opening(handerCaller(roster.roster(), one), handedBy(one, holder), toolkitStore(one.toolkit, machineOf(holder)), one.toolkit, machineOf(holder))
   const toolFor = (caller: Caller, call: CallName): ToolFound | null => {
     const entry = caller.kind === "tendy" ? getTendy(roster.roster(), caller.who.tendy) : null
     const one = entry === null ? undefined : held.holds(entry).tools.find((tool) => tool.call === call && tool.handed !== null)
@@ -700,7 +699,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   }
 
   const hearEnded = async (gone: readonly Ending[], caller: Caller, machine: MachineId): Promise<void> => {
-    await Promise.all(gone.flatMap((ending) => [...toolkits.values()].map((toolkit) => withTend(opening(caller, { kind: "caller" }, toolkitStore(toolkit.id, machine), [], toolkit.id, machine), (tend) => toolkit.ended(tend, ending)))))
+    await Promise.all(gone.flatMap((ending) => [...toolkits.values()].map((toolkit) => withTend(opening(caller, { kind: "caller" }, toolkitStore(toolkit.id, machine), toolkit.id, machine), (tend) => toolkit.ended(tend, ending)))))
   }
 
   const nameRefused = (name: string, goesBy: string, self: TendyId | null): string | null => {
@@ -819,22 +818,22 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return refused({ kind: "unknown", closest: closest(ask, openAsks.keys()) }, `no ask ${ask} is open`)
   }
 
-  const release = (held: Held): Promise<Settled> => runToolOutcome(opening(held.caller, held.madeBy, toolkitStore(held.toolkit, held.machine), held.allowed, held.toolkit, held.machine), held.call, held.tool, held.input)
+  const release = (held: Held): Promise<Settled> => runToolOutcome(opening(held.caller, held.madeBy, toolkitStore(held.toolkit, held.machine), held.toolkit, held.machine), held.call, held.tool, held.input)
 
   const supervised = async (caller: Caller, madeBy: MadeBy, call: CallName, found: ToolFound, input: Json, machine: MachineId): Promise<Settled> => {
     const check = `check-${mint()}` as CheckId
-    const held: Held = { check, call, tool: found.tool, toolkit: found.toolkit, input, caller, madeBy, allowed: [], machine }
+    const held: Held = { check, call, tool: found.tool, toolkit: found.toolkit, input, caller, madeBy, machine }
     const subject = judgedAs(caller, madeBy)
     if (subject === null) return release(held)
     const over = supervisorsOver(roster.roster(), supervising(), subject)
     if (over.length === 0) return release(held)
     const gated: GatedCall = { check, caller, gated: { kind: "tool", call, input, onlyReads: found.tool.onlyReads }, at: at(), madeBy }
-    const weighed = weigh(await hear(over, gated, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit, machine), [], one.toolkit, machine)))
+    const weighed = weigh(await hear(over, gated, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit, machine), one.toolkit, machine)))
     if (weighed.kind === "refused") {
       refusedAt(gated, weighed.reason)
       return { kind: "answered", answer: refusedBy(weighed.by, call, weighed.reason) }
     }
-    return release({ ...held, allowed: weighed.allowed })
+    return release(held)
   }
 
   const ownRepositories = new Map<TendyId, string>()
@@ -869,7 +868,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     if (holdsNone !== null) return { kind: "refuse", reason: holdsNone }
     const over = supervisorsOver(roster.roster(), supervising(), tendy)
     const call: GatedCall = { check: `check-${mint()}` as CheckId, caller: tendyCaller(entry), gated, at: at(), madeBy: { kind: "caller" } }
-    const heard = await hear(over, call, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit, entry.machine), [], one.toolkit, entry.machine))
+    const heard = await hear(over, call, (toolkit) => toolkits.get(toolkit)?.supervises?.supervisors ?? [], (one) => opening(supervisorCaller(roster.roster(), one), { kind: "caller" }, toolkitStore(one.toolkit, entry.machine), one.toolkit, entry.machine))
     if (heard.length === 0) return { kind: "refuse", reason: nobodyRuled(over, entry.name) }
     const weighed = weigh(heard)
     if (weighed.kind === "refused") refusedAt(call, weighed.reason)
@@ -930,7 +929,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (tool === null) return refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool is called ${call}`)
       kept.ranOn.push({ machine, call, input })
       const on = machine as MachineId
-      return runTool(opening(toolkitCaller(HOME), { kind: "caller" }, toolkitStore(toolkitOf(call), on), [], toolkitOf(call), on), call, tool, input)
+      return runTool(opening(toolkitCaller(HOME), { kind: "caller" }, toolkitStore(toolkitOf(call), on), toolkitOf(call), on), call, tool, input)
     },
     start: async (tend, input, handing) => startFrom(tend, input, handing),
     fork: async (tend, role, brief, place, name) => {
@@ -1229,12 +1228,12 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const tendOf = (tendy: TendyId): Tend => {
     const entry = entryOf(tendy)
-    return openTend(opening(tendyCaller(entry), { kind: "caller" }, tendyStore(entry.id), [], null, entry.machine)).tend
+    return openTend(opening(tendyCaller(entry), { kind: "caller" }, tendyStore(entry.id), null, entry.machine)).tend
   }
 
   const press = (garden: TendyId): Tend => {
     entryOf(garden)
-    return openTend(opening(personCaller(garden), { kind: "caller" }, memStore(NEVER_BROKEN), [], null, machineOf(garden))).tend
+    return openTend(opening(personCaller(garden), { kind: "caller" }, memStore(NEVER_BROKEN), null, machineOf(garden))).tend
   }
 
   const drawnIn = (tendy: TendyId, region: RegionId): Drawing => fills.get(`${tendy}\u0000${region}`) ?? null
@@ -1261,7 +1260,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const held = heldPress(entry.name, regionPresses(shownOf(tendy), sent.region, drawnIn(tendy, sent.region)), sent, inputAt)
     if (held.kind === "refused") return held.answer
     const pressed: Pressed = { label: held.press.label, tool: held.press.tool, input: held.input, region: sent.region, drawnBy: held.drawnBy, at: at() }
-    const answer = await openTend(opening(personCaller(tendy), { kind: "pressed", pressed }, memStore(NEVER_BROKEN), [], null, entry.machine)).tend.call(held.press.tool, held.input)
+    const answer = await openTend(opening(personCaller(tendy), { kind: "pressed", pressed }, memStore(NEVER_BROKEN), null, entry.machine)).tend.call(held.press.tool, held.input)
     const made: PressKept = { pressed, ended: pressEndedOf(answer) }
     kept.presses.push({ garden: tendy, kept: made })
     words.press(tendy, made)
@@ -1318,7 +1317,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const entry = getTendy(roster.roster(), source.by)
     if (entry === null) return null
     const { id, every, when, then } = source.listener
-    const on = opening(tendyCaller(entry), { kind: "written", listener: id }, tendyStore(entry.id), [], null, entry.machine)
+    const on = opening(tendyCaller(entry), { kind: "written", listener: id }, tendyStore(entry.id), null, entry.machine)
     return {
       kind: "listener",
       key: `source:${key}`,
@@ -1344,7 +1343,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
           since: FAKE_START,
           every: one.every,
           name: sourceName(toolkit.id, one.name),
-          opening: opening(toolkitCaller(HOME), { kind: "caller" }, toolkitStore(toolkit.id, machineOf(HOME)), [], toolkit.id, machineOf(HOME)),
+          opening: opening(toolkitCaller(HOME), { kind: "caller" }, toolkitStore(toolkit.id, machineOf(HOME)), toolkit.id, machineOf(HOME)),
           read: (tend) => one.read(tend, {}),
         }),
       ),
@@ -1362,7 +1361,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
                 since: FAKE_START,
                 every: one.every,
                 name: source.name,
-                opening: opening(toolkitCaller(entry.id), { kind: "caller" }, toolkitStore(toolkit.id, entry.machine), [], toolkit.id, entry.machine),
+                opening: opening(toolkitCaller(entry.id), { kind: "caller" }, toolkitStore(toolkit.id, entry.machine), toolkit.id, entry.machine),
                 read: (tend) => one.read(tend, source.params),
               }),
             ),
@@ -1371,12 +1370,12 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     )
     const ofWearers = entries.flatMap((entry) =>
       (roles.get(entry.role)?.listens ?? []).map((listener) =>
-        listenerUnit(`role:${entry.id}:${listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listener, opening(tendyCaller(entry), { kind: "listener", listener: listener.id }, tendyStore(entry.id), [], null, entry.machine)),
+        listenerUnit(`role:${entry.id}:${listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listener, opening(tendyCaller(entry), { kind: "listener", listener: listener.id }, tendyStore(entry.id), null, entry.machine)),
       ),
     )
     const ofPicked = entries.flatMap((entry) =>
       held.holds(entry).listens.map((one) =>
-        listenerUnit(`tool:${entry.id}:${one.toolkit}:${one.listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listenerOfHeld(one, (by) => handedHand(by, entry.id)), opening(tendyCaller(entry), { kind: "listener", listener: one.listener.id }, toolkitStore(one.toolkit, entry.machine), [], one.toolkit, entry.machine)),
+        listenerUnit(`tool:${entry.id}:${one.toolkit}:${one.listener.id}`, since.get(`tendy:${entry.id}`) ?? FAKE_START, listenerOfHeld(one, (by) => handedHand(by, entry.id)), opening(tendyCaller(entry), { kind: "listener", listener: one.listener.id }, toolkitStore(one.toolkit, entry.machine), one.toolkit, entry.machine)),
       ),
     )
     const ofSources = [...sources].flatMap(([key, source]) => {

@@ -27,7 +27,7 @@ const hostAnswering = (answer: Answer): { readonly host: Host; readonly reached:
 }
 
 const runOn = (host: Host, worn: Tend, action: "push" | "squash", input: Json): Promise<Answer> =>
-  runTool({ host, caller: worn.caller, madeBy: worn.madeBy, machine: worn.machine, build: worn.build, world: worn.world, folders: "/machines/mac/toolkits", store: worn.store, allowed: [], toolkit: push.id }, CallName.spelled(`push.${action}`), push.tools[action]!, input)
+  runTool({ host, caller: worn.caller, madeBy: worn.madeBy, machine: worn.machine, build: worn.build, world: worn.world, folders: "/machines/mac/toolkits", store: worn.store, toolkit: push.id }, CallName.spelled(`push.${action}`), push.tools[action]!, input)
 
 describe("push.push", () => {
   test("asks the host to fast-forward the caller's branch and answers what the host answered", async () => {

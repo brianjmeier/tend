@@ -21,7 +21,6 @@ import {
   callOutcomeFrom,
   settledAnswer,
   type Admit,
-  type Allowed,
   type Caller,
   type Settled,
   type Checker,
@@ -226,10 +225,10 @@ export const runtime = (options: RuntimeOptions): Runtime => {
 
   const toolkitStore = (toolkit: ToolkitId): Store => storeOver(writer, ["tools", toolkit])
   const tendyStore = (tendy: TendyId): Store => storeOver(writer, tendyStoreScope(tendy))
-  const opening = (caller: Caller, madeBy: MadeBy, store: Store, allowed: readonly Allowed[], toolkit: ToolkitId | null): Opening => ({ host, caller, madeBy, machine, build, world, folders, store, allowed, toolkit })
-  const toolkitHand = (garden: TendyId, toolkit: ToolkitId, madeBy: MadeBy): Opening => opening(toolkitCaller(garden), madeBy, toolkitStore(toolkit), [], toolkit)
-  const supervisorHand = (over: Over, madeBy: MadeBy): Opening => opening(supervisorCaller(lookup.now(), over), madeBy, toolkitStore(over.toolkit), [], over.toolkit)
-  const handedHand = (handed: Handed, holder: TendyId): Opening => opening(handerCaller(lookup.now(), handed), handedBy(handed, holder), toolkitStore(handed.toolkit), [], handed.toolkit)
+  const opening = (caller: Caller, madeBy: MadeBy, store: Store, toolkit: ToolkitId | null): Opening => ({ host, caller, madeBy, machine, build, world, folders, store, toolkit })
+  const toolkitHand = (garden: TendyId, toolkit: ToolkitId, madeBy: MadeBy): Opening => opening(toolkitCaller(garden), madeBy, toolkitStore(toolkit), toolkit)
+  const supervisorHand = (over: Over, madeBy: MadeBy): Opening => opening(supervisorCaller(lookup.now(), over), madeBy, toolkitStore(over.toolkit), over.toolkit)
+  const handedHand = (handed: Handed, holder: TendyId): Opening => opening(handerCaller(lookup.now(), handed), handedBy(handed, holder), toolkitStore(handed.toolkit), handed.toolkit)
 
   const toolFor = (caller: Caller, call: CallName): Found | null => {
     const code = registry()
@@ -340,7 +339,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (caller.kind === "person") {
       const heard = await checker.check(gated)
       if (heard.kind === "refused") return answered(heard.by === null ? refused("denied", `${call} was refused: ${heard.reason}`) : refusedBy(heard.by, call, heard.reason))
-      return runTool(opening(caller, madeBy, toolkitStore(toolkit), heard.allowed, toolkit), call, tool, input, signal)
+      return runTool(opening(caller, madeBy, toolkitStore(toolkit), toolkit), call, tool, input, signal)
     }
     const judgment = await judged.judge(gated, signal).catch((error: unknown) => {
       if (signal.aborted) return null
@@ -349,7 +348,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (judgment === null || signal.aborted) return cancelled(signal)
     if (judgment.kind === "pending") return answered(queued(`the gate to decide ${check}`, "gate"))
     if (judgment.kind === "refused") return answered(judgment.by === null ? refused("denied", `${call} was refused: ${judgment.reason}`) : refusedBy(judgment.by, call, judgment.reason))
-    const result = await runTool(opening(caller, madeBy, toolkitStore(toolkit), judgment.allowed, toolkit), call, tool, input, signal)
+    const result = await runTool(opening(caller, madeBy, toolkitStore(toolkit), toolkit), call, tool, input, signal)
     if (caller.kind === "tendy" && caller.who.kind === "tendy" && result.kind === "answered" && result.answer.kind !== "refused") owing.made(caller.who.tendy, call)
     return result
   }
@@ -806,7 +805,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     toolkitHand: toolkitHand,
     supervisorHand,
     handedHand,
-    tendyHand: (entry, from, madeBy) => (from.kind === "toolkit" ? opening(tendyCaller(entry), madeBy, toolkitStore(from.toolkit), [], from.toolkit) : opening(tendyCaller(entry), madeBy, tendyStore(entry.id), [], null)),
+    tendyHand: (entry, from, madeBy) => (from.kind === "toolkit" ? opening(tendyCaller(entry), madeBy, toolkitStore(from.toolkit), from.toolkit) : opening(tendyCaller(entry), madeBy, tendyStore(entry.id), null)),
     endAgain: async (connected, signal) => {
       connected(endAllAgain, signal)
       endAllAgain()
