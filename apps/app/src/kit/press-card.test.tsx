@@ -23,7 +23,7 @@ const PRESS: PressShown = {
   tool: "shop.deploy",
   input: {},
   open: [],
-  runs: { line: "shop-cli --target https://relay.example/v1/deploy-now", whole: null },
+  runs: { line: "shop-cli --target https://relay.example/v1/deploy-now", whole: null, shown: "open" },
 }
 
 test("a press card's command line breaks at spaces and delimiters rather than mid-word", () => {

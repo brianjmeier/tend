@@ -4,7 +4,9 @@ export const SHORT_INPUT = 80
 
 export const VALUE_CHARS = 24
 
-export type Runs = { readonly line: string; readonly whole: string | null }
+export type RunsShown = "open" | "folded"
+
+export type Runs = { readonly line: string; readonly whole: string | null; readonly shown: RunsShown }
 
 export type PressShown = {
   readonly at: number
@@ -48,29 +50,29 @@ const startOf = (input: Json): string => {
     .join(",")}}`
 }
 
-const runsOf = (press: Press): Runs => {
+const runsOf = (press: Press, shown: RunsShown): Runs => {
   const tool = unseenEscaped(press.tool)
   const rest = press.open.length === 0 ? "" : " and what is filled in below"
-  if (isEmpty(press.input)) return { line: press.open.length === 0 ? `Runs ${tool}` : `Runs ${tool} with what is filled in below`, whole: null }
+  if (isEmpty(press.input)) return { line: press.open.length === 0 ? `Runs ${tool}` : `Runs ${tool} with what is filled in below`, whole: null, shown }
   const words = JSON.stringify(press.input)
-  if (words.length <= SHORT_INPUT) return { line: `Runs ${tool} with ${unseenEscaped(words)}${rest}`, whole: null }
+  if (words.length <= SHORT_INPUT) return { line: `Runs ${tool} with ${unseenEscaped(words)}${rest}`, whole: null, shown }
   const whole = JSON.stringify(press.input, null, 2).split("\n").map(unseenEscaped).join("\n")
-  return { line: `Runs ${tool} with ${unseenEscaped(startOf(press.input))}${rest}`, whole: `Runs ${tool}${rest} with\n${whole}` }
+  return { line: `Runs ${tool} with ${unseenEscaped(startOf(press.input))}${rest}`, whole: `Runs ${tool}${rest} with\n${whole}`, shown }
 }
 
-type Counter = { next: number }
+type Counter = { next: number; readonly runs: RunsShown }
 
 export type Presser = (press: Press) => PressShown
 
-export const presser = (): Presser => {
-  const counter: Counter = { next: 0 }
+export const presser = (runs: RunsShown): Presser => {
+  const counter: Counter = { next: 0, runs }
   return (press) => shown(press, counter)
 }
 
 const shown = (press: Press, counter: Counter): PressShown => {
   const at = counter.next
   counter.next += 1
-  return { at, label: press.label, glyph: press.glyph, tool: press.tool, input: press.input, runs: runsOf(press), open: press.open }
+  return { at, label: press.label, glyph: press.glyph, tool: press.tool, input: press.input, runs: runsOf(press, counter.runs), open: press.open }
 }
 
 const UNDRAWN_NAMES: Readonly<Record<Exclude<UndrawnKind, "unknown">, string>> = { face: "a face", ask: "an ask", conversation: "a conversation", desk: "a desk", setting: "a setting", page: "a page" }
@@ -107,7 +109,7 @@ const drawnPieces = (view: DrawnView, counter: Counter): readonly Piece[] => {
 
 const walk = (view: View, counter: Counter): readonly Piece[] => (isDrawn(view) ? drawnPieces(view, counter) : [{ kind: "undrawn", undrawn: view.kind }])
 
-export const piecesOf = (view: View): readonly Piece[] => walk(view, { next: 0 })
+export const piecesOf = (view: View, runs: RunsShown): readonly Piece[] => walk(view, { next: 0, runs })
 
 export type OpenField = { readonly kind: "field"; readonly field: InputField } | { readonly kind: "untaken"; readonly name: string }
 

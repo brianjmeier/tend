@@ -49,7 +49,7 @@ import {
 import type { Piece, PressedOn, PressShown } from "./press"
 import type { RepositoryLine } from "./repository"
 
-export { openFieldsOf, piecesOf, presser, sentOf, SHORT_INPUT, undrawnWords, VALUE_CHARS, type GridHead, type GridLine, type Leaf, type OpenField, type OpenFields, type Piece, type PressedOn, type Presser, type PressShown, type Runs, type Sendable, type Typed } from "./press"
+export { openFieldsOf, piecesOf, presser, sentOf, SHORT_INPUT, undrawnWords, VALUE_CHARS, type GridHead, type GridLine, type Leaf, type OpenField, type OpenFields, type Piece, type PressedOn, type Presser, type PressShown, type Runs, type RunsShown, type Sendable, type Typed } from "./press"
 export { unseenEscaped } from "../../protocol/src/index"
 
 export type Tendy = Omit<TendyLine, "result" | "turns"> & {

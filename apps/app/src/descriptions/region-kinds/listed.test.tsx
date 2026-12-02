@@ -20,7 +20,7 @@ const IN_ROWS = { group: "Rows", tags: [], progress: null }
 const opening = (pr: number): Press => ({ label: `Open #${pr}`, tool: "pulls.open", input: { pr }, open: [], glyph: "play" })
 
 const listOf = (rows: readonly { readonly id: string; readonly press: Press | null }[]): ListView => {
-  const numbered = presser()
+  const numbered = presser("open")
   return {
     from: "made up for the example",
     groups: [{ name: "Rows", waits: false }],
@@ -110,7 +110,7 @@ describe("a press on a row of a list a toolkit's source reads", () => {
         return answered({ kind: "done", done: { kept: true } })
       },
     }
-    const numbered = presser()
+    const numbered = presser("open")
     const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
     const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks: null, ...IN_ROWS }] }
     const shownOn = listed(view, script)
@@ -121,7 +121,7 @@ describe("a press on a row of a list a toolkit's source reads", () => {
   })
 
   test("a row's second press follows its first on the same line, and on a row whose first press asks first neither spells out what it runs", () => {
-    const numbered = presser()
+    const numbered = presser("open")
     const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
     const asks = { question: "Close #12?", says: "It is closed on GitHub." }
     const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks, ...IN_ROWS }] }
@@ -131,7 +131,7 @@ describe("a press on a row of a list a toolkit's source reads", () => {
   })
 
   test("a row's second press never spells out what it runs, even beside a first press that does", () => {
-    const numbered = presser()
+    const numbered = presser("open")
     const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
     const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: numbered(opening(12)), also: numbered(keeping), address: null, opens: null, asks: null, ...IN_ROWS }] }
     const runs = [...listed(view, {}).querySelectorAll("[data-list-row='#12'] [data-runs]")].map((one) => one.textContent)
@@ -140,13 +140,13 @@ describe("a press on a row of a list a toolkit's source reads", () => {
 
   test("a row with only a second press draws it", () => {
     const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
-    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: null, also: presser()(keeping), address: null, opens: null, asks: null, ...IN_ROWS }] }
+    const view: ListView = { ...listOf([]), items: [{ id: "#12", title: "Pull request #12", end: "", word: null, tone: "plain", press: null, also: presser("open")(keeping), address: null, opens: null, asks: null, ...IN_ROWS }] }
     const labels = [...listed(view, {}).querySelectorAll("[data-list-row='#12'] [data-press] bdi")].map((one) => one.textContent)
     expect(labels).toEqual(["Keep #12"])
   })
 
   test("Keep draws a pin, not a tick, and Stop keeping a crossed pin", () => {
-    const numbered = presser()
+    const numbered = presser("open")
     const keeping: Press = { label: "Keep #12", tool: "pulls.keep", input: { pr: 12 }, open: [], glyph: "on" }
     const unkeeping: Press = { label: "Stop keeping #13", tool: "pulls.keep", input: { pr: 13 }, open: [], glyph: "off" }
     const item = (id: string, also: Press) => ({ id, title: id, end: "", word: null, tone: "plain" as const, press: null, also: numbered(also), address: null, opens: null, asks: null, ...IN_ROWS })

@@ -222,7 +222,7 @@ describe("the board filled for a Tendy", () => {
     expect(viewOf(moss, "conversation", "conversation").tendy).toBe(MOSS)
     expect(ids(startedRows(data, MOSS, FIXTURE_NOW))).toEqual([TIDAL_WREN, [QUIET_HERON, [CALM_MOTH]], DUSK_OTTER, REED])
     expect(viewOf(moss, "canvas", "canvas")).toEqual({ tendy: MOSS, drawn: null, emptyLine: "" })
-    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "Moss", maker: "Moss", line: "Moss drew this · 12m ago", drawing: { kind: "view", pieces: piecesOf(data.drawn[0]!.view), on: { board: opened(MOSS), region: RegionId.spelled("plan") } } })
+    expect(viewOf(moss, "plan", "drawing")).toEqual({ by: "Moss", maker: "Moss", line: "Moss drew this · 12m ago", drawing: { kind: "view", pieces: piecesOf(data.drawn[0]!.view, "open"), on: { board: opened(MOSS), region: RegionId.spelled("plan") } } })
   })
 
   test("a row says who it is, where it grows, what it last said, how long ago, and its state", () => {
@@ -416,7 +416,7 @@ describe("what a Tendy drew on its board", () => {
       kind: "view",
       pieces: [
         { kind: "prose", markdown: "Ready to land." },
-        { kind: "press", press: { at: 0, label: "Approve", glyph: null, tool: "pr.merge", input: { pr: 42 }, runs: { line: 'Runs pr.merge with {"pr":42}', whole: null }, open: [] } },
+        { kind: "press", press: { at: 0, label: "Approve", glyph: null, tool: "pr.merge", input: { pr: 42 }, runs: { line: 'Runs pr.merge with {"pr":42}', whole: null, shown: "open" }, open: [] } },
       ],
       on: { board: opened(MOSS), region: PLAN },
     })
@@ -426,7 +426,7 @@ describe("what a Tendy drew on its board", () => {
     const drawing = drawnHere({ kind: "stack", items: [press("Say…", "tendies.say", { tendy: FERN, words: "approve the merge" }, ["words"])] })
     expect(drawing).toEqual({
       kind: "view",
-      pieces: [{ kind: "press", press: { at: 0, label: "Say…", glyph: null, tool: "tendies.say", input: { tendy: FERN, words: "approve the merge" }, runs: { line: 'Runs tendies.say with {"tendy":"t-fern","words":"approve the merge"} and what is filled in below', whole: null }, open: ["words"] } }],
+      pieces: [{ kind: "press", press: { at: 0, label: "Say…", glyph: null, tool: "tendies.say", input: { tendy: FERN, words: "approve the merge" }, runs: { line: 'Runs tendies.say with {"tendy":"t-fern","words":"approve the merge"} and what is filled in below', whole: null, shown: "open" }, open: ["words"] } }],
       on: { board: opened(MOSS), region: PLAN },
     })
   })
@@ -458,7 +458,7 @@ describe("what a Tendy drew on its board", () => {
     const body = "x".repeat(200)
     const input = { body, pr: 42, merge: true }
     const runs = drawnHere(press("Say", "pr.comment", input, [])).pieces.flatMap((piece) => (piece.kind === "press" ? [piece.press.runs] : []))
-    expect(runs).toEqual([{ line: `Runs pr.comment with {"body":${JSON.stringify(body).slice(0, 23)}…(179 more characters),"pr":42,"merge":true}`, whole: `Runs pr.comment with\n${JSON.stringify(input, null, 2)}` }])
+    expect(runs).toEqual([{ line: `Runs pr.comment with {"body":${JSON.stringify(body).slice(0, 23)}…(179 more characters),"pr":42,"merge":true}`, whole: `Runs pr.comment with\n${JSON.stringify(input, null, 2)}`, shown: "open" }])
   })
 
   test("Tend's line writes every bidi control and invisible character in a press's tool and input as its \\u code, so a drawer cannot make it read as another call", () => {
@@ -485,7 +485,7 @@ describe("what a Tendy drew on its board", () => {
 
   test("a row of a list may carry a press, numbered among the view's presses", () => {
     const listed: View = { kind: "list", items: [{ kind: "row", items: [{ kind: "word", words: "PAY-12", tone: "calm" }, press("Open", "items.open", { item: "PAY-12" }, [])] }] }
-    const shownOpen = { at: 0, label: "Open", glyph: null, tool: "items.open", input: { item: "PAY-12" }, runs: { line: 'Runs items.open with {"item":"PAY-12"}', whole: null }, open: [] }
+    const shownOpen = { at: 0, label: "Open", glyph: null, tool: "items.open", input: { item: "PAY-12" }, runs: { line: 'Runs items.open with {"item":"PAY-12"}', whole: null, shown: "open" as const }, open: [] }
     expect(drawnHere(listed).pieces).toEqual([{ kind: "list", items: [[{ kind: "row", items: [[{ kind: "word", words: "PAY-12", tone: "calm" }], [{ kind: "press", press: shownOpen }]] }]] }])
   })
 })

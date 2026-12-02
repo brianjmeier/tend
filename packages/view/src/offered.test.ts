@@ -117,7 +117,7 @@ const drawnFor = (view: View, offered: Offered): Board => {
   const home: Subject = { kind: "home" }
   const data = fixture()
   const board = fillBoard(home, boardOf(data, home)!, data, FIXTURE_NOW)
-  const drawing: Drawing = { kind: "view", pieces: piecesOf(view), on: { board: home, region: RegionId.spelled("plan") } }
+  const drawing: Drawing = { kind: "view", pieces: piecesOf(view, "open"), on: { board: home, region: RegionId.spelled("plan") } }
   return boardOffered({ ...board, regions: [{ region: board.regions[0]!.region, view: { shape: "drawing", view: { by: "Moss", maker: "Moss", line: "Drawn by Moss just now.", drawing } }, trouble: null, proposals: [] }] }, offered)
 }
 
@@ -164,5 +164,5 @@ test("a client that may not press is shown a drawing with every press taken out,
 
 test("a drawing that holds only presses, however deep, is not shown to a client that may not press, and is shown whole to one that may", () => {
   const only: View = { kind: "card", items: [{ kind: "row", items: [pressOf("a"), { kind: "list", items: [pressOf("b")] }] }] }
-  expect([drawnFor(only, UNPRESSED).regions, piecesShown(drawnFor(only, offeredBy(EVERY_CALL)))]).toEqual([[], [piecesOf(only)]])
+  expect([drawnFor(only, UNPRESSED).regions, piecesShown(drawnFor(only, offeredBy(EVERY_CALL)))]).toEqual([[], [piecesOf(only, "open")]])
 })

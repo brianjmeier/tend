@@ -36,7 +36,7 @@ const words: View = { kind: "stack", items: [{ kind: "heading", text: "Retries",
 
 const PLAN = RegionId.spelled("plan")
 
-const viewed = (view: View): Drawing => ({ kind: "view", pieces: piecesOf(view), on: { board: { kind: "tendy", tendy: OTTER }, region: PLAN } })
+const viewed = (view: View): Drawing => ({ kind: "view", pieces: piecesOf(view, "open"), on: { board: { kind: "tendy", tendy: OTTER }, region: PLAN } })
 
 type Paged = { readonly drawing: Drawing; readonly body: PageBody }
 

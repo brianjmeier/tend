@@ -46,6 +46,27 @@ const useFields = (press: PressShown, on: PressedOn): Fields => {
 }
 
 function Runs({ press }: { readonly press: PressShown }) {
+  const [shown, setShown] = useState(press.runs.shown === "open")
+  if (!shown)
+    return (
+      <button type="button" className={pressClass("ghost")} onClick={() => setShown(true)}>
+        <Icon name="down" size={14} />
+        Show what this runs
+      </button>
+    )
+  if (press.runs.shown === "open") return <RunsOpen press={press} />
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-1">
+      <RunsOpen press={press} />
+      <button type="button" className={pressClass("ghost")} onClick={() => setShown(false)}>
+        <Icon name="up" size={14} />
+        Hide what this runs
+      </button>
+    </div>
+  )
+}
+
+function RunsOpen({ press }: { readonly press: PressShown }) {
   const [whole, setWhole] = useState(false)
   const runs = press.runs
   if (runs.whole === null)

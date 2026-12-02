@@ -249,7 +249,7 @@ function ScriptedFrame({ title, name, body, nonce, on, tendyName, start }: Shown
   const { holder, room } = useRoom()
   const { box, read, rest } = useFrameSize(body.html, room, room)
   const shown: readonly PressShown[] = useMemo(() => {
-    const showing = presser()
+    const showing = presser("open")
     return body.presses.map(showing)
   }, [body.presses])
 

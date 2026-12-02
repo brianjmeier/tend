@@ -355,9 +355,9 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
   const asks: AsksView = { asks: members.flatMap((tendy) => data.asks.filter((ask) => ask.from === tendy.id).map((ask) => askViewOf(data, tendy, ask, now))), troubles: [], names, deletions, waiting: data.waiting.filter(inGarden).map(lineOfCall) }
   const { header, running, holds } = gardenFactsOf(subject, data, now)
 
-  const drawingOf = (view: View, region: Region): Drawing => {
+  const drawingOf = (view: View, region: Region, made: Maker): Drawing => {
     const on = { board: subject, region: RegionId.spelled(region.id) }
-    if (view.kind !== "page") return { kind: "view", pieces: piecesOf(view), on }
+    if (view.kind !== "page") return { kind: "view", pieces: piecesOf(view, made.kind === "toolkit" ? "folded" : "open"), on }
     const held = data.pages.find((page) => page.tendy === view.tendy && page.page === view.page)
     return held === undefined ? { kind: "unheld", page: view.page } : { kind: "page", tendy: view.tendy, page: view.page, format: held.format, revision: held.revision, on }
   }
@@ -383,7 +383,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     const drawn = data.drawn.find((each) => each.by === owner.id && each.region === region.id)
     if (drawn === undefined) return null
     const maker = makerOf(drawn.made)
-    return { by: owner.name, maker, line: drawnLineOf(maker, addedBy(region), drawn.made.kind === "tendy" && maker === null, drawn.at, now), drawing: drawingOf(drawn.view, region) }
+    return { by: owner.name, maker, line: drawnLineOf(maker, addedBy(region), drawn.made.kind === "tendy" && maker === null, drawn.at, now), drawing: drawingOf(drawn.view, region, drawn.made) }
   }
 
   const core = (region: BoundRegion): SourceView | null => {
@@ -481,7 +481,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const pressedIn = (region: Region): Place => {
     const presses = pressesIn({ board, troubles: owner.troubles, components: owner.components, readings: owner.readings ?? [] }, region.id)
-    const numbered = presser()
+    const numbered = presser("open")
     const placed = new Map(presses.kind === "listed" ? presses.presses.map((one) => [placeKey(one.within, one.row, one.slot), numbered(one.press)]) : [])
     return { at: (within, row, slot) => placed.get(placeKey(within, row, slot)) ?? null, on: { board: subject, region: RegionId.spelled(region.id) }, unpressed: presses.kind === "unkept" ? UNLOCKED : null }
   }

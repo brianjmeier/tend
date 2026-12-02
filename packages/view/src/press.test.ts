@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { pressesOf, type InputField, type Json, type TendyId, type View } from "../../protocol/src/index"
 import { openFieldsOf, piecesOf, sentOf, undrawnWords, type Piece, type PressShown } from "./press"
 
-const merge = (input: Json, open: readonly string[]): PressShown => ({ at: 0, label: "Merge", glyph: null, tool: "pr.merge", input, runs: { line: "Runs pr.merge", whole: null }, open })
+const merge = (input: Json, open: readonly string[]): PressShown => ({ at: 0, label: "Merge", glyph: null, tool: "pr.merge", input, runs: { line: "Runs pr.merge", whole: null, shown: "open" }, open })
 
 const TAKEN: readonly InputField[] = [
   { name: "pr", required: true, says: null, takes: { kind: "number" } },
@@ -25,7 +25,7 @@ const STAMP = "2026-11-24T09:30:00.000Z"
 
 const pressOf = (label: string): View => ({ kind: "press", label, tool: `t.${label}`, input: {}, open: [], glyph: null })
 
-const shownAt = (at: number, label: string): PressShown => ({ at, label, glyph: null, tool: `t.${label}`, input: {}, runs: { line: `Runs t.${label}`, whole: null }, open: [] })
+const shownAt = (at: number, label: string): PressShown => ({ at, label, glyph: null, tool: `t.${label}`, input: {}, runs: { line: `Runs t.${label}`, whole: null, shown: "open" }, open: [] })
 
 const placesIn = (pieces: readonly Piece[]): readonly (readonly [number, string])[] =>
   pieces.flatMap((piece): readonly (readonly [number, string])[] => {
@@ -47,7 +47,7 @@ describe("the pieces a drawn view is shown as", () => {
         { kind: "opens", label: "Settings", subject: { kind: "settings" } },
       ],
     }
-    expect(piecesOf(drawn)).toEqual([
+    expect(piecesOf(drawn, "open")).toEqual([
       { kind: "heading", text: "Landing", level: 2 },
       { kind: "card", pieces: [{ kind: "prose", markdown: "It **ships**." }, { kind: "row", items: [[{ kind: "chip", state: { kind: "idle" } }], [{ kind: "word", words: "late", tone: "amber" }], [{ kind: "press", press: shownAt(0, "Merge") }]] }] },
       { kind: "list", items: [[{ kind: "note", by: "Fern", at: STAMP, text: "seen" }], [{ kind: "progress", value: 2, max: 5 }, { kind: "timeLeft", startedAt: STAMP, ms: 60_000 }]] },
@@ -58,7 +58,7 @@ describe("the pieces a drawn view is shown as", () => {
   test("a kind the board does not draw inside a view is kept in its place as one it does not draw, in a grid's cell too", () => {
     const face: View = { kind: "face", tendy: "t-fern" as TendyId }
     const grid: View = { kind: "grid", columns: [], rows: [{ header: "Fern", beside: [], cells: [face], press: null, menu: [] }] }
-    const pieces = piecesOf({ kind: "card", items: [face, grid] })
+    const pieces = piecesOf({ kind: "card", items: [face, grid] }, "open")
     expect(pieces[0]!.kind === "card" ? pieces[0]!.pieces.map((piece) => (piece.kind === "grid" ? piece.lines.map((line) => line.cells) : piece)) : pieces).toEqual([{ kind: "undrawn", undrawn: "face" }, [[[{ kind: "undrawn", undrawn: "face" }]]]])
     expect([undrawnWords("unknown"), undrawnWords("ask")]).toEqual(["This drawing holds a view the board does not read.", "This drawing holds an ask, which the board does not draw."])
   })
@@ -81,8 +81,8 @@ describe("the pieces a drawn view is shown as", () => {
         pressOf("last"),
       ],
     }
-    expect(placesIn(piecesOf(drawn))).toEqual(pressesOf(drawn).map((one, at) => [at, one.label] as const))
-    expect(placesIn(piecesOf(drawn)).map(([, label]) => label)).toEqual(["first", "in-row", "in-list", "deepest", "column", "a-beside", "a-cell", "a-row", "a-menu", "b-beside", "b-cell", "b-row", "b-menu", "listed", "in-column-head", "in-column-row", "in-column-menu", "in-beside-head", "in-beside-row", "in-beside-menu", "in-cell-head", "in-cell-row", "in-cell-menu", "last"])
+    expect(placesIn(piecesOf(drawn, "open"))).toEqual(pressesOf(drawn).map((one, at) => [at, one.label] as const))
+    expect(placesIn(piecesOf(drawn, "open")).map(([, label]) => label)).toEqual(["first", "in-row", "in-list", "deepest", "column", "a-beside", "a-cell", "a-row", "a-menu", "b-beside", "b-cell", "b-row", "b-menu", "listed", "in-column-head", "in-column-row", "in-column-menu", "in-beside-head", "in-beside-row", "in-beside-menu", "in-cell-head", "in-cell-row", "in-cell-menu", "last"])
   })
 })
 
@@ -125,7 +125,7 @@ describe("a grid's pieces", () => {
       columns: [{ label: "Checks", beside: [{ kind: "heading", text: "Latest", level: 3 }] }],
       rows: [{ header: "#41", beside: [{ kind: "word", words: "draft", tone: "amber" }], cells: [red, { kind: "stack", items: [{ kind: "chip", state: { kind: "idle" } }, { kind: "prose", markdown: "**late**" }] }], press: null, menu: [] }],
     }
-    expect(piecesOf(grid)).toEqual([
+    expect(piecesOf(grid, "open")).toEqual([
       {
         kind: "grid",
         heads: [{ label: "Checks", beside: [{ kind: "heading", text: "Latest", level: 3 }] }],
