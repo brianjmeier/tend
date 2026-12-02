@@ -702,6 +702,11 @@ flowchart TD
     Q147 ==> A147["Fold it, closed, on a drawing a toolkit made; open as before on one a Tendy drew itself"]
     Q147 --> B147["Keep it open everywhere: every toolkit's card says its change twice, once in ids"]
     Q147 --> C147["Hide it for the settings toolkit only: a rule keyed on one toolkit's name"]
+
+    Q148{"2 Dec: the sidebar's peek blinks and its fold stutters. Where is it fixed?"}
+    Q148 ==> A148["Measure each move frame by frame, then move by transform, fit the canvas once at the end, and follow the movement skills"]
+    Q148 --> B148["Lengthen the transitions: the reflow and the mid-way refit stay, only slower"]
+    Q148 --> C148["Drop the movement: nothing blinks, and the sidebar jumps"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
