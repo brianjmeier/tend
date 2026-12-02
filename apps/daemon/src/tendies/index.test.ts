@@ -1742,6 +1742,48 @@ describe("the person takes a Tendy back to an earlier message (from session-host
   })
 })
 
+describe("a compaction a Tendy asks of itself, with a note of what to keep", () => {
+  const COMPACTS: Setup = { ...OPEN, can: { ...STEERS, compact: true } }
+  const KEEP = "Fern's plan is in plan.md."
+  const notes = (b: { readonly program: { traffic(): readonly { readonly kind: string; readonly message: string }[] } }): readonly unknown[] =>
+    b.program.traffic().flatMap((traffic) => (traffic.kind === "sent" && traffic.message.startsWith('{"compact"') ? [JSON.parse(traffic.message).keep] : []))
+  const why = (answer: Answer): string => (answer.kind === "refused" ? `${answer.refusal.kind.kind}: ${answer.refusal.why}` : answer.kind)
+
+  test("asked inside its turn it is taken at once and runs with the note when the turn ends", async () => {
+    const b = await bench(fakeWorld(FAKE_START), COMPACTS)
+    const tendy = await unbriefedUnder(b, b.roster.root()!)
+    await rested(b, tendy)
+    b.fake.processes.script("/bun", { kind: "runs" })
+    b.program.play([{ kind: "call", tool: "shelf_peek" }])
+    await b.roster.say({ tendy, words: "peek at the shelf", id: sayOf("peek at the shelf"), goes: "now", files: [] }, [])
+    await working(b.roster, tendy)
+    const answer = await b.roster.compactItself(tendy, KEEP)
+    const during = notes(b)
+    b.fake.processes.scriptArgs("/bun", [], ENDS)
+    await settle()
+    await settle()
+    await settle()
+    const after = notes(b)
+    b.program.carryOn()
+    await rested(b, tendy)
+    await b.stop()
+    expect([answer, during, after]).toEqual([{ kind: "done", done: { compactsWhenTurnEnds: tendy } } as never, [], [KEEP]])
+  })
+
+  test("is refused in words for a Tendy with no run and for a program that cannot compact", async () => {
+    const b = await bench(fakeWorld(FAKE_START), COMPACTS)
+    const home = b.roster.root()!
+    const noRun = await b.roster.compactItself(home, KEEP)
+    await b.stop()
+    const plain = await bench(fakeWorld(FAKE_START))
+    const cannot = await unbriefedUnder(plain, plain.roster.root()!)
+    await rested(plain, cannot)
+    const refused = await plain.roster.compactItself(cannot, KEEP)
+    await plain.stop()
+    expect([noRun, refused].map(why)).toEqual([`gone: ${nameIn(b, home)} has no run, so there is no conversation to compact`, "invalid: This conversation's program cannot compact it."])
+  })
+})
+
 describe("a compaction the person asks of a Tendy (from conversation-host.ts's compact)", () => {
   const COMPACTS: Setup = { ...OPEN, can: { ...STEERS, compact: true } }
   const SETTLE = "Wait for the conversation to settle before compacting it."

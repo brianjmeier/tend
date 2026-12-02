@@ -106,7 +106,7 @@ import { forkWaitingWords } from "../../../../packages/tend/src/starting"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import { parsePartKey, type Claim, type Doc, type PartKey, type Writer } from "../state/index"
-import { UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
+import { CANNOT_COMPACT, UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
 import { faultWords, givenOf, type GaveUp, type GivenUp, type Reading as ReadingAt, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
 import { placeOf, type Place, type Placing } from "./place"
@@ -200,6 +200,7 @@ export type Tendies = {
   withdraw(saying: SayOf): Promise<TakenBack>
   steer(saying: SayOf): Promise<Answer>
   compact(tendy: TendyId, by: Hand): Promise<Answer>
+  compactItself(tendy: TendyId, keep: string): Promise<Answer>
   resume(tendy: TendyId, by: Hand): Promise<Answer>
   carryOn(tendy: TendyId, by: Hand): Promise<Answer>
   state(tendy: TendyId): WorkState
@@ -2360,6 +2361,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     withdraw,
     steer,
     compact,
+    compactItself: async () => refused("invalid", CANNOT_COMPACT),
     resume,
     carryOn,
     state,
