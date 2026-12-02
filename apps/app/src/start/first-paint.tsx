@@ -88,18 +88,20 @@ function Starting<R>({ attempts, first, limitMs, clock, app }: { readonly attemp
     setAttempt(begun(attempts))
   }
   return (
-    <div data-first-paint="failed" className={`${ROOT_FRAME} gap-3`}>
-      <p role="alert" className="flex max-w-[60ch] items-start gap-2 text-body text-red [overflow-wrap:anywhere]">
-        <span className="mt-[3px] flex-none">
-          <Icon name="x" size={14} />
+    <div data-first-paint="failed" className={ROOT_FRAME}>
+      <div className="flex max-w-[60ch] flex-col items-start gap-3">
+        <p role="alert" className="m-0 flex items-start gap-2 text-body text-red [overflow-wrap:anywhere]">
+          <span className="mt-[3px] flex-none">
+            <Icon name="x" size={14} />
+          </span>
+          {reached.words}
+        </p>
+        <span className="touch:[&>button]:min-h-11">
+          <Press kind="quiet" icon="retry" onClick={again}>
+            Try again
+          </Press>
         </span>
-        {reached.words}
-      </p>
-      <span className="touch:[&>button]:min-h-11">
-        <Press kind="quiet" icon="retry" onClick={again}>
-          Try again
-        </Press>
-      </span>
+      </div>
     </div>
   )
 }

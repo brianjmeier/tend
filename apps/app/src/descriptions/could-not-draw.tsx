@@ -85,7 +85,7 @@ export const AT_ROOT: Failing = { kind: "the root" }
 
 const WINDOW_PADDED = "flex h-full min-w-0 flex-col bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink"
 
-export const ROOT_FRAME = `${WINDOW_PADDED} min-h-dvh items-center justify-center text-center`
+export const ROOT_FRAME = `${WINDOW_PADDED} min-h-dvh items-center justify-center`
 
 const PRESSES_SHOWN_TALL = "flex flex-wrap items-center gap-2 touch:[&>button]:min-h-[calc(44px*var(--unscale))]"
 
