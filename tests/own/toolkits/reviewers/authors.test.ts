@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import type { Answer, Json } from "tend"
 
 import { head, ok } from "../../../../toolkits/github/fixtures"
+import { commented } from "../../../../toolkits/tendy/voice"
 import { RegionId } from "../../../../packages/protocol/src/index"
 import { BOT, COMMENTS, idOf, KIM, LINK, LOOKED, opened, plantedOn, read, refusal, REVIEWS, reviewsSent, shownAt } from "./fixtures"
 import { briefOf, CLOSER_LOOK, heldLine, notAnAuthor, ONLY_HERE, TAKEN_OFF_BY_THE_PERSON } from "./index"
@@ -145,7 +146,7 @@ describe("the list of authors who get the closer look", () => {
     const asked = await as.call("review.post", { verdict: "ask for changes", words: "Name the ticket." })
     const card = g.record().draws.filter((one) => one.on === reviewer).at(0)?.view
     const said = g.world.http.sent().filter((one) => one.method === "POST" && one.url === COMMENTS).map((one) => (JSON.parse(new TextDecoder().decode(one.body)) as { readonly body: string }).body)
-    expect([approved.kind, asked.kind, reviewsSent(g).map(([event]) => event), said, JSON.stringify(card).includes("Author on your list")]).toEqual(["done", "done", ["REQUEST_CHANGES"], [heldLine(head(7, 1))], true] as never)
+    expect([approved.kind, asked.kind, reviewsSent(g).map(([event]) => event), said, JSON.stringify(card).includes("Author on your list")]).toEqual(["done", "done", ["REQUEST_CHANGES"], [commented(heldLine(head(7, 1)))], true] as never)
   })
 
   test("an added author's next Reviewer is briefed with the closer look", async () => {

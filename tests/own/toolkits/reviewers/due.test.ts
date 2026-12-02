@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { head, ok } from "../../../../toolkits/github/fixtures"
+import { commented } from "../../../../toolkits/tendy/voice"
 import type { Json } from "tend"
 
 import { changedLetter, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER } from "./index"
@@ -190,7 +191,7 @@ describe("a review is posted only while one is still due", () => {
     await lookAnswering(shownWith(opened(7, 1, KIM), { mergeable: "CONFLICTING" }))
     await lookAnswering(shownWith(opened(7, 1, KIM), failing(["unit"])))
     await lookAnswering(shownWith(opened(7, 1, KIM), { mergeable: "CONFLICTING" }))
-    expect(said()).toEqual([conflictLine("main"), failingLine(["unit"], head(7, 1))])
+    expect(said()).toEqual([commented(conflictLine("main")), commented(failingLine(["unit"], head(7, 1)))])
   })
 
   test("once the garden's repository changes, the Reviewers of the one before are ended at the next look", async () => {

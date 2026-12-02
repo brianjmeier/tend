@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import type { Json } from "tend"
 
 import { head, ok, TEND } from "../../../../toolkits/github/fixtures"
+import { commented } from "../../../../toolkits/tendy/voice"
 import { ALREADY_POSTED, briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, LOOK_MS, NOT_OPEN, UNKEPT } from "./index"
 import { BOT, failing, oursAt, idOf, KIM, LINK, opened, planted, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownWith, SIGNED_IN } from "./fixtures"
 
@@ -21,7 +22,7 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     await look([conflicting])
     const before = starts().length
     await look([opened(7, 2, KIM)])
-    expect([said(), before, starts().length]).toEqual([[conflictLine("main")], 0, 1] as never)
+    expect([said(), before, starts().length]).toEqual([[commented(conflictLine("main"))], 0, 1] as never)
   })
 
   test("a pull request GitHub has not yet said merges cleanly is told nothing and starts none", async () => {
@@ -38,7 +39,7 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     await lookAnswering(shownWith(opened(7, 2, KIM), failing(["unit"])))
     const before = starts().length
     await look([opened(7, 3, KIM)])
-    expect([said(), before, starts().length]).toEqual([[failingLine(["lint", "unit"], head(7, 1)), failingLine(["unit"], head(7, 2))], 0, 1] as never)
+    expect([said(), before, starts().length]).toEqual([[commented(failingLine(["lint", "unit"], head(7, 1))), commented(failingLine(["unit"], head(7, 2)))], 0, 1] as never)
   })
 
   test("with Auto Review off nothing is posted and nothing starts, however many looks", async () => {
