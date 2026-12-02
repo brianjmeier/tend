@@ -233,3 +233,15 @@ test("a clear that waits for its machine says so under the Resolved group", asyn
   const group = within(panel(board)).getByRole("region", { name: "Resolved" })
   expect(within(group).getByRole("status").textContent).toBe("Clear the resolved comments to Willow waits for the link to devbox.")
 })
+
+test("at phone width a reply field being written stays in view when the keyboard takes the room under the sheet", async () => {
+  const board = await boardWith(data(), WILLOW, {}, 390)
+  fireEvent.click(within(board.view.container.querySelector<HTMLElement>("[data-comment-bar]")!).getByRole("button", { name: /^Comment list/ }))
+  press(board, "th-asked")
+  const field = within(rowOf(board, "th-asked")).getByRole("textbox", { name: "Reply" })
+  const shown: string[] = []
+  field.scrollIntoView = (how) => shown.push(JSON.stringify(how))
+  field.focus()
+  board.scroll.resize()
+  expect(shown).toEqual([JSON.stringify({ block: "nearest" })])
+})
