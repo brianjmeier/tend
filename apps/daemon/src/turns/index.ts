@@ -217,6 +217,10 @@ const isSay = (id: SayId) => (delivery: Delivery): boolean => isPerson(delivery)
 
 const isQueued = (id: SayId) => (delivery: Delivery): boolean => delivery.id === id && (isPerson(delivery) || delivery.kind === "mail" || delivery.kind === "fyi")
 
+const isAnFyi = (delivery: Delivery): boolean => delivery.kind === "fyi"
+
+const isPersonsWords = (delivery: Delivery): boolean => isPerson(delivery) && !isAnFyi(delivery)
+
 const isFyi = (id: SayId) => (delivery: Delivery): boolean => delivery.id === id && delivery.kind === "fyi"
 
 const FYI_WAITS: SayWaits = { kind: "fyi" }
@@ -445,7 +449,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
 
   const keep = async (): Promise<void> => {
     showQueue()
-    const now = { stopped, words: [...unread, ...queue], notice, keep: armed, fyis }
+    const now = { stopped, words: [...unread.filter((delivery) => !isAnFyi(delivery)), ...queue], notice, keep: armed, fyis: [...unread.filter(isAnFyi), ...fyis] }
     const text = heldText(now)
     if (!loaded || text === kept) return
     await writeHeld(files, heldAt, now)
@@ -673,14 +677,15 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   }
 
   const unreadBack = (): void => {
-    queue = [...unread, ...queue]
+    fyis = [...unread.filter(isAnFyi), ...fyis]
+    queue = [...unread.filter((delivery) => !isAnFyi(delivery)), ...queue]
     unread = []
   }
 
   const settleStop = (): void => {
     const waiting = owed
     owed = null
-    const back = waiting === null ? [] : unread.filter(isPerson)
+    const back = waiting === null ? [] : unread.filter(isPersonsWords)
     unread = unread.filter((delivery) => !back.includes(delivery))
     givenBack = back
     unreadBack()
@@ -929,7 +934,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     const person = by.kind === "person"
     const live = turn
     const taken = person ? queue.filter(isPerson).map(returnedOf) : []
-    const back = person && unread.some(isPerson) ? owe() : NOTHING_BACK
+    const back = person && unread.some(isPersonsWords) ? owe() : NOTHING_BACK
     if (person) {
       stopped = true
       queue = queue.filter((delivery) => !isPerson(delivery) && delivery !== continuing)
