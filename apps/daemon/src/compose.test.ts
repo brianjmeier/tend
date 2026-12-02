@@ -9888,12 +9888,12 @@ describe("the review loop, kept in your folder and started by a head that carrie
     return repo
   }
 
-  const openLoop = (code: string, under: string, clock: ManualClock, github: GitHubStandIn): Promise<Daemon> => openOn(servedShelf(), code, under, clock, github)
+  const openLoop = (code: string, under: string, clock: ManualClock, github: GitHubStandIn, can: Capabilities): Promise<Daemon> => openOn(servedShelf(), code, under, clock, github, can)
 
-  const openOn = async (repo: FakeRepo, code: string, under: string, clock: ManualClock, github: GitHubStandIn): Promise<Daemon> => {
+  const openOn = async (repo: FakeRepo, code: string, under: string, clock: ManualClock, github: GitHubStandIn, can: Capabilities): Promise<Daemon> => {
     const world = githubStandIn({ ...helperStandIn(realWorld()), clock }, github)
     const runtime = createDaemonRuntime()
-    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
+    const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), can, world)
     const composed = running(await compose({ world, mcpSecretCarrier: fetchOver(world.http), runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo, worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
     const app = new TextDecoder().decode(await world.files.read(composed.credential))
     return automationsOn(await yolo({ under, socket: composed.socket, app, program, stop: () => runtime.dispose() }))
@@ -9926,7 +9926,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const code = await realRolesCode()
     const clock = manualClock(FAKE_START)
     const github: GitHubStandIn = { shown: shownPull("SUCCESS", [APPROVAL], []), asked: [], opened: [] }
-    const daemon = await openLoop(code, await scratch(), clock, github)
+    const daemon = await openLoop(code, await scratch(), clock, github, NONE)
     await ownFolderLoaded(daemon, clock)
     const home = await homeOf(daemon)
     for (const [id, value] of [["gate.safety", safety], ["repository", SHELF], ["safety-rules.rules", []], ["roles.carry", [{ role: "builder", toolkit: "review-loop" }]]] as const) {
@@ -10146,7 +10146,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await act(first, HOLDS_HANDING_IN, "review-loop.handIn", { words: roundOne, pullRequest: ROUND_PULL })
     const reviewer = await reviewerStarted(first)
     await first.stop()
-    const second = { ...(await openLoop(first.code, under, first.clock, first.github)), clock: first.clock, code: first.code, home: first.home }
+    const second = { ...(await openLoop(first.code, under, first.clock, first.github, NONE)), clock: first.clock, code: first.code, home: first.home }
     await rpc(second, "tendies.say", second.app, { tendy: reviewer.id, words: "Post your review.", id: sayOf("Post your review."), goes: "now", files: [] })
     await stepped(second.clock, async () => second.program.launches().some((plan) => plan.skills.some((one) => held(one, AS_REVIEWER))), (seen) => seen, 3 * LOOK_MS / STEP_MS)
     await act(second, AS_REVIEWER, "review.work", {})
@@ -10165,11 +10165,11 @@ describe("the review loop, kept in your folder and started by a head that carrie
   const CI_FAILS = `${OWES}\n- fix, owed to CI: CI fails at the head`
   const THREAD_WAITS = `${OWES}\n- answer, owed to @ana: @ana's thread is unresolved`
 
-  const fixing = async (): Promise<Loop & { readonly fixer: TendyId }> => {
+  const fixingWith = async (can: Capabilities): Promise<Loop & { readonly fixer: TendyId }> => {
     const code = await realRolesCode()
     const clock = manualClock(FAKE_START)
     const github: GitHubStandIn = { shown: shownPull("SUCCESS", [APPROVAL], []), asked: [], opened: [] }
-    const daemon = await openLoop(code, await scratch(), clock, github)
+    const daemon = await openLoop(code, await scratch(), clock, github, can)
     const home = await homeOf(daemon)
     for (const [id, value] of [["gate.safety", "yolo"], ["repository", SHELF]] as const) {
       const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id, path: [], value })
@@ -10179,6 +10179,9 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await launched(daemon, 1)
     return { ...daemon, clock, code, home, github, fixer }
   }
+
+  const fixing = (): Promise<Loop & { readonly fixer: TendyId }> => fixingWith(NONE)
+
 
   const owedLetters = (daemon: Daemon): readonly string[] => delivered(daemon, OWES)
 
@@ -10192,7 +10195,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     if (advanced.kind !== "advanced") throw new Error("the stand-in remote did not take the head branch")
     const under = await scratch()
     const github: GitHubStandIn = { shown: shownPull("SUCCESS", [], []), asked: [], opened: [] }
-    const daemon = await openOn(repo, await realRolesCode(), under, manualClock(FAKE_START), github)
+    const daemon = await openOn(repo, await realRolesCode(), under, manualClock(FAKE_START), github, NONE)
     const home = await homeOf(daemon)
     for (const [id, value] of [["gate.safety", "yolo"], ["repository", ON_GITHUB]] as const) {
       const written = await rpc(daemon, "settings.write", daemon.app, { tendy: home, id, path: [], value })
@@ -10245,6 +10248,26 @@ describe("the review loop, kept in your folder and started by a head that carrie
     expect([plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined, daemon.github.asked.every((asked) => JSON.stringify(asked) === JSON.stringify({ owner: "acme", name: "shelf", number: 7 }) || JSON.stringify(asked) === JSON.stringify({ id: "PR_shelf_7" }))]).toEqual([["role", "speaking-as-tendy"], "continue", true])
   })
 
+  test("a reader the pull request toolkit starts for the Fixer with pr.read runs on the model roles.reader.models was set to", async () => {
+    const daemon = await fixingWith({ ...NONE, holdsNone: true })
+    daemon.program.offer({ kind: "listed", models: [LAMP_SMALL, LAMP_LARGE] })
+    daemon.program.offer({ kind: "listed", models: [LAMP_SMALL, LAMP_LARGE] })
+    const readerOnLamp: Json = { kind: "accounts", name: "Reading", applies: { kind: "roles", roles: ["reader"] }, start: "own", cards: [lampCard("own", { kind: "own" })], lines: [] }
+    for (const [id, value] of [["programs", LAMP_PROGRAMS], ["models.ladders", [...(STAND_IN_LADDERS as readonly Json[]), readerOnLamp]], ["pr.readFirst", true]] as const) {
+      const written = await rpc(daemon, "settings.write", daemon.app, { tendy: daemon.home, id, path: [], value })
+      if (kindOfBody(written.body) !== "done") throw new Error(JSON.stringify(written.body))
+    }
+    const listed = rolesRead(await until(() => rpcAnswer(daemon, "settings.read", daemon.app, { garden: daemon.home }), (seen) => lampListed(rolesRead(seen))))
+    const set = await rpcAnswer(daemon, "settings.change", daemon.app, { garden: daemon.home, changes: [{ id: "roles.reader.models", value: [{ model: "lamp-small", effort: "low" }], was: runOf(listed, "reader")?.models.now ?? null }] })
+    const took = await act(daemon, AS_FIXER, "pr.take", TAKEN)
+    daemon.github.shown = shownPull("SUCCESS", [], [THREAD])
+    const handed = await act(daemon, AS_FIXER, "pr.read", { ...TAKEN, head: PR_HEAD, unread: ["thread:T1"] })
+    const reader = await until(async () => daemon.program.launches().filter((one) => String(one.route.program) === "lamp"), (seen) => seen.length > 0)
+    await daemon.stop()
+    expect([set.kind, took.kind, handed.kind]).toEqual(["done", "done", "done"])
+    expect(reader.map((one) => [String(one.route.model), String(one.route.effort)])).toEqual([["lamp-small", "low"]])
+  })
+
   test("a Fixer the person started, which takes its pull request, is woken once when a review thread waits on its author", async () => {
     const daemon = await fixing()
     const left = await act(daemon, AS_FIXER, "pr.take", TAKEN)
@@ -10262,7 +10285,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     first.github.shown = shownPull("FAILURE", [APPROVAL], [])
     const told = await stepped(first.clock, async () => owedLetters(first), (seen) => seen.length > 0, 2 * OWED_LOOK_MS / STEP_MS)
     await first.stop()
-    const second = await openLoop(await realRolesCode(), first.under, first.clock, first.github)
+    const second = await openLoop(await realRolesCode(), first.under, first.clock, first.github, NONE)
     const askedBefore = first.github.asked.length
     await stepped(first.clock, async () => first.github.asked.length, (asked) => asked >= askedBefore + 2, 3 * OWED_LOOK_MS / STEP_MS)
     const looked = first.github.asked.length - askedBefore
@@ -10296,7 +10319,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const woken = await stepped(first.clock, async () => delivered(first, STAYS), (seen) => seen.length > 0, 2 * OWED_LOOK_MS / STEP_MS)
     const later = await steppedThrough(first.clock, STEP_MS, 2 * OWED_LOOK_MS, async () => delivered(first, STAYS))
     await first.stop()
-    const second = await openLoop(await realRolesCode(), first.under, first.clock, first.github)
+    const second = await openLoop(await realRolesCode(), first.under, first.clock, first.github, NONE)
     await until(async () => JSON.stringify((await rpc(second, "code.yours", second.app, { machine: "local" })).body), (seen) => seen.includes("\"Review loop\""))
     const askedBefore = first.github.asked.length
     await stepped(first.clock, async () => first.github.asked.length, (asked) => asked >= askedBefore + 4, 8 * OWED_LOOK_MS / STEP_MS)
