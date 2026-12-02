@@ -85,6 +85,8 @@ const PLACEMENT: Readonly<Record<Subject["kind"], Placement>> = { settings: "scr
 
 const UNDER_THE_TABS = "pt-5"
 
+const ON_THE_TABS_LINE = "-mb-px h-8 items-center"
+
 const OVER_THE_PAGE = "pointer-events-none absolute inset-x-0 top-0 z-[1]"
 
 const PAGE_PADDING = cx("px-6 pb-5 @max-[560px]/shell:px-4", UNDER_THE_TABS)
@@ -159,7 +161,7 @@ type StepsProps = { readonly stepTo: (delta: -1 | 1) => Subject | null; readonly
 
 export function PaneSteps({ stepTo, labelOf, onStep, printed }: StepsProps) {
   return (
-    <span data-pane-steps="" className="pointer-events-auto mb-[6px] flex flex-none items-center gap-0.5 touch:mb-0">
+    <span data-pane-steps="" className={cx("pointer-events-auto flex flex-none gap-0.5", ON_THE_TABS_LINE)}>
       {STEPS.map((words) => {
         const step = stepTo(words.delta)
         const said = step === null ? words.none : `${words.toward} ${labelOf(step)}`
@@ -376,7 +378,7 @@ function Pane(props: PaneProps) {
               ))}
             </div>
             {narrow ? null : (
-              <span ref={pressesRef} className="mb-[6px] ml-auto flex max-w-full flex-none flex-wrap items-center justify-end gap-1">
+              <span ref={pressesRef} className={cx("ml-auto flex max-w-full flex-none flex-wrap justify-end gap-1", ON_THE_TABS_LINE)}>
                 {paneItems.map((item) => (
                   <Press key={item.label} kind="ghost" icon={item.icon} onClick={item.onSelect}>
                     {item.label}
@@ -385,7 +387,7 @@ function Pane(props: PaneProps) {
               </span>
             )}
             {narrow && claimed === 0 ? (
-              <span data-pane-more="" className="mb-[6px] flex flex-none items-center">
+              <span data-pane-more="" className={cx("flex flex-none", ON_THE_TABS_LINE)}>
                 <MenuButton items={paneItems} label="More for this pane" size={14} box={24} width={240} disabled={false} />
               </span>
             ) : null}
