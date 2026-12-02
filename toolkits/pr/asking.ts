@@ -98,7 +98,10 @@ const eachAlone = async (tend: Tend, pull: Held, due: readonly string[], first: 
 const refusedWords = (pull: Held, login: string): string =>
   `GitHub refused to ask ${login} to review ${linkOf(pull)}, so Tend will not ask ${login} there again. ${login} is on the person's list of reviewers, and there is nothing for you to do.`
 
-const notAskedWords = (pull: Held, due: readonly string[], why: string): string => `Tend did not ask ${together(due)} to review ${linkOf(pull)} from the person's list of reviewers: ${why}`
+const reasonOf = (answer: Answer): string => (answer.kind === "refused" && answer.refusal.kind.kind === "unreachable" ? "GitHub did not take the request" : "the request was not let through")
+
+const notAskedWords = (pull: Held, due: readonly string[], answer: Answer): string =>
+  `Tend could not ask ${together(due)} to review ${linkOf(pull)} from the person's list of reviewers this time: ${reasonOf(answer)}. Tend tries again on its next look, and there is nothing for you to do.`
 
 const askOn = async (tend: Tend, me: TendyId, pull: Held, facts: PrFacts, listed: readonly string[]): Promise<string | null> => {
   if (!ready(tend, facts)) return null
@@ -106,15 +109,15 @@ const askOn = async (tend: Tend, me: TendyId, pull: Held, facts: PrFacts, listed
   if (due.length === 0) return null
   const first = await requestOf(tend, pull, due)
   if (first.kind === "done") return keepAsked(tend, pull, facts, due, [])
-  if (!refusedByGitHub(first)) return tellOnce(tend, me, `${keyOf(pull)}: ${whyOf(first)}`, notAskedWords(pull, due, whyOf(first)))
+  if (!refusedByGitHub(first)) return tellOnce(tend, me, `${keyOf(pull)}: ${whyOf(first)}`, notAskedWords(pull, due, first))
   const answers = await eachAlone(tend, pull, due, first)
   const done = due.filter((_, at) => answers[at]?.kind === "done")
   const refused = due.filter((_, at) => refusedByGitHub(answers[at] ?? first))
   const left = due.filter((login) => !among([...done, ...refused], login))
   const troubles = [await keepAsked(tend, pull, facts, done, refused)]
   for (const login of refused) troubles.push(await tellOnce(tend, me, `${keyOf(pull)}: refused ${login}`, refusedWords(pull, login)))
-  const why = whyOf(answers.find((answer) => answer.kind !== "done" && !refusedByGitHub(answer)) ?? first)
-  if (left.length > 0) troubles.push(await tellOnce(tend, me, `${keyOf(pull)}: ${why}`, notAskedWords(pull, left, why)))
+  const other = answers.find((answer) => answer.kind !== "done" && !refusedByGitHub(answer)) ?? first
+  if (left.length > 0) troubles.push(await tellOnce(tend, me, `${keyOf(pull)}: ${whyOf(other)}`, notAskedWords(pull, left, other)))
   return troubles.find((trouble) => trouble !== null) ?? null
 }
 
