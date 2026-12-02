@@ -421,7 +421,7 @@ export const postClaimed = async (tend: Tend, github: Client, ref: PrRef, before
   return released.kind === "refused" ? released : wroteRefusal(sent.fault, ref, claim.what)
 }
 
-export const resolveClaim = (ref: PrRef, head: string): Claim => ({
+const resolveClaim = (ref: PrRef, head: string): Claim => ({
   field: "nudged",
   stamp: head,
   done: `Asked the review bot to resolve its threads on #${ref.number} at ${short(head)}`,

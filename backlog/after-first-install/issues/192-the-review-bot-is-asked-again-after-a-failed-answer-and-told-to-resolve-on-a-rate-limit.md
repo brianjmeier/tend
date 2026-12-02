@@ -26,3 +26,4 @@ Spec: [After the first install](../spec.md)
 ## Comments
 
 - 2026-12-01: built on `brian/bot-asks` (tests first, then the fix): a new setting `pr.botAsk` holds the review ask and names the bot with @; `pr.askBot` posts it and the Fixer carries it; the bot's own check is the one its app or login posted; with `pr.botAsk` empty nothing changes. In review; not yet checked against real GitHub.
+- 2026-12-01: correction to the bullet on tools: `pr.resolveBot` stays the narrow resolve it was (UPK-254): called by hand it posts the resolve comment once per head whatever the review ask says. Whether a resolve is due (third failure, rate limit) is decided by the watcher, which then calls it. Only the new `pr.askBot` applies the whole rule itself and posts nothing, with one line of why, when no ask is due.

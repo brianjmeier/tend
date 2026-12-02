@@ -3,7 +3,7 @@ import { outcomeOf, refusesNothing, text, words, type Outcome, type SettingDecla
 import { client } from "../github/client"
 import { loginKey, sameLogin, tends, type Author, type Comment, type PrFacts } from "../github/facts"
 import type { Held } from "./holder"
-import { askedSince, BOT_NUDGE, postClaimed, resolveClaim, short, type Claim } from "./landing"
+import { askedSince, postClaimed, short, type Claim } from "./landing"
 import { madeSinceHead } from "./owes"
 import { fresh, type PrRef } from "./reads"
 import { change, type PrRecord } from "./record"
@@ -196,17 +196,6 @@ export const askBot = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const asks = asksOf(before.facts, ask, bot)
   const why = askStop(before.facts, asks, tend.world.clock.now(), afterMs)
   return why === null ? postClaimed(tend, github, ref, before.facts, ask, askClaim(ref, before.facts, asks)) : nothing(ref, why)
-}
-
-export const resolveWhenDue = async (tend: Tend, ref: PrRef, ask: string, resolve: string): Promise<Wrote> => {
-  if (blank(resolve)) return invalid(`${BOT_NUDGE} is empty: no comment asks the review bot to resolve its threads; the person sets it in settings`)
-  const bot = botOf(ask)
-  if (bot === null) return unnamed
-  const github = client(tend)
-  const before = await fresh(github, ref)
-  if (before.kind !== "found") return before
-  const why = resolveStop(before.facts, asksOf(before.facts, ask, bot), resolve)
-  return why === null ? postClaimed(tend, github, ref, before.facts, resolve, resolveClaim(ref, before.facts.head)) : nothing(ref, why)
 }
 
 export const askedLetter = (held: Held, head: string, why: string): string => `The review bot was not asked for a review on ${held.link} at ${short(head)}: ${why}`
