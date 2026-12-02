@@ -444,6 +444,19 @@ describe("what a Tendy drew on its board", () => {
     ] as never)
   })
 
+  test("the presses a toolkit drew side by side stand together as one row of presses, and those a Tendy drew stay each on its own", () => {
+    const card: View = { kind: "card", items: [{ kind: "prose", markdown: "Change in Shed:" }, press("Change 1 setting", "settings.change", { garden: "t-shed" }, []), press("Drop", "settings.change", { garden: "t-shed", changes: [] }, [])] }
+    const shapeBy = (made: Drawn["made"]) => {
+      const moss = filled(drawnOn([{ by: MOSS, region: PLAN, view: card, made, at: AT }], []), opened(MOSS))
+      const drawing = viewOf(moss, "plan", "drawing").drawing
+      const [shown] = drawing.kind === "view" ? drawing.pieces : []
+      return shown?.kind === "card" ? JSON.parse(JSON.stringify(shown.pieces.map((piece) => [piece.kind, "presses" in piece ? piece.presses : null]))) : null
+    }
+    const byToolkit = shapeBy({ kind: "toolkit", toolkit: ToolkitId.spelled("settings") })
+    expect([byToolkit.map((one: readonly Json[]) => one[0]), byToolkit[1][1].map((one: { readonly at: number; readonly label: string }) => [one.at, one.label])]).toEqual([["prose", "presses"], [[0, "Change 1 setting"], [1, "Drop"]]])
+    expect(shapeBy({ kind: "tendy", tendy: MOSS }).map((one: readonly Json[]) => one[0])).toEqual(["prose", "press", "press"])
+  })
+
   test("a press that sends nothing says only its tool, an empty list is an input it sends, and one whose drawer left fields open says so", () => {
     const drawing = drawnHere({ kind: "row", items: [press("Ping", "pr.ping", {}, []), press("List", "pr.list", [], []), press("Merge", "pr.merge", { pr: 42 }, ["method"])] })
     const [row] = drawing.pieces

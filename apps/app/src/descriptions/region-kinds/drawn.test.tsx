@@ -232,22 +232,36 @@ describe("a press drawn in a region", () => {
     expect(shownOn.querySelector("[data-drawn] [data-prose]")!.textContent).toBe("The plan is ready.")
   })
 
-  test("a press on a drawing a toolkit made folds what it runs behind one press, closed, which opens to the call and its whole input and closes again", async () => {
-    const folded = (pieces: Drawing): Drawing => (pieces.kind === "view" ? { ...pieces, pieces: pieces.pieces.map((piece) => (piece.kind === "press" ? { ...piece, press: { ...piece.press, runs: { ...piece.press.runs, shown: "folded" } } } : piece)) as never } : pieces)
+  const toolkitDrawn = (view: View): HTMLElement => {
     const call = fakeClient({ live: [], reachable: true, script: {}, stream: [] }).call
     const Drawn = RENDERS.drawn
-    const { container } = drawnWith(
+    const drawing: Drawing = { kind: "view", pieces: piecesOf(view, "folded"), on: { board: { kind: "tendy", tendy: OTTER }, region: PLAN } }
+    return drawnWith(
       <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
         <PressesIn presses={recordedPresses(call).presses}>
-          <Drawn title="Plan" view={{ by: "Willow", maker: "the lamp toolkit", line: "the lamp toolkit drew this · just now", drawing: folded(viewed(press("Change 2 settings", "settings.change", { garden: "t-moss", changes: [] }, []))) }} />
+          <Drawn title="Plan" view={{ by: "Willow", maker: "the lamp toolkit", line: "the lamp toolkit drew this · just now", drawing }} />
         </PressesIn>
       </CommentsGiven>,
-    ).view
-    const atRest = [container.querySelector("[data-runs]"), buttonNamed(container, "Show what this runs").querySelector("svg") !== null]
-    fireEvent.click(buttonNamed(container, "Show what this runs"))
-    const opened = container.querySelector("[data-runs]")?.textContent ?? ""
-    fireEvent.click(buttonNamed(container, "Hide what this runs"))
-    expect([...atRest, opened.startsWith("Runs settings.change with "), container.querySelector("[data-runs]")]).toEqual([null, true, true, null])
+    ).view.container
+  }
+
+  test("the presses of a drawing a toolkit made stand on one row with no frame, the first labelled and the next quieter, and one fold under the row shows what each runs", () => {
+    const shownOn = toolkitDrawn({ kind: "card", items: [{ kind: "prose", markdown: "Change in Moss:" }, press("Change 2 settings", "settings.change", { garden: "t-moss", changes: [] }, []), press("Drop", "settings.change", { garden: "t-moss" }, [])] })
+    const row = shownOn.querySelector<HTMLElement>("[data-press-row]")
+    const framed = [row, ...shownOn.querySelectorAll<HTMLElement>("[data-press]")].filter((one) => one !== null && one.className.split(" ").includes("border"))
+    const change = buttonNamed(shownOn, "Change 2 settings")
+    const drop = buttonNamed(shownOn, "Drop")
+    const atRest = [row?.contains(change), row?.contains(drop), change.className === drop.className, framed.length, shownOn.querySelectorAll("[data-runs]").length, buttonNamed(shownOn, "Show what this runs") === undefined]
+    fireEvent.click(buttonNamed(shownOn, "Show what these run"))
+    const opened = [...shownOn.querySelectorAll("[data-runs]")].map((one) => one.textContent?.startsWith("Runs settings.change with "))
+    fireEvent.click(buttonNamed(shownOn, "Hide what these run"))
+    expect([...atRest, opened, shownOn.querySelectorAll("[data-runs]").length]).toEqual([true, true, false, 0, 0, true, [true, true], 0])
+  })
+
+  test("a drawing a toolkit made with one press folds what it runs under \"Show what this runs\"", () => {
+    const shownOn = toolkitDrawn(press("Change 2 settings", "settings.change", { garden: "t-moss", changes: [] }, []))
+    fireEvent.click(buttonNamed(shownOn, "Show what this runs"))
+    expect([shownOn.querySelectorAll("[data-runs]").length, buttonNamed(shownOn, "Hide what this runs") !== undefined]).toEqual([1, true])
   })
 
   test("the drawer's label sits isolated in its own direction and wraps whole, inside one frame with Tend's line, apart from the words drawn around it", async () => {

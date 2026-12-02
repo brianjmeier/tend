@@ -163,5 +163,5 @@ test("a card a toolkit drew in the region named for it stands with the asks on a
   const { view } = drawnLiveAt(GARDEN_TEMPLATE, { ...data, drawn: [...data.drawn, card] }, WREN)
   const asks = view.container.querySelector("[data-asks]") as HTMLElement
   const presses = within(asks).getAllByRole("button").map((one) => one.textContent)
-  expect([within(asks).getByText("Automations").closest("[data-drawing-card]") !== null, presses.includes("Change 1 setting"), presses.includes("Drop"), presses.filter((one) => one === "Show what this runs").length, asks.querySelector("[data-runs]")]).toEqual([true, true, true, 2, null])
+  expect([within(asks).getByText("Automations").closest("[data-drawing-card]") !== null, presses.includes("Change 1 setting"), presses.includes("Drop"), presses.filter((one) => one === "Show what these run").length, asks.querySelector("[data-runs]")]).toEqual([true, true, true, 1, null])
 })
