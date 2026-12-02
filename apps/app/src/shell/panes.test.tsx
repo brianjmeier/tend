@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient, type Script } from "../../../../packages/client/src/fake"
+import { NO_PALETTE_HISTORY } from "../../../../packages/view/src/palette-history"
 import { TendyId, type Subject } from "../../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixture, fixtureBodies } from "../../../../packages/view/src/fake"
 import type { Data } from "../../../../packages/view/src/index"
@@ -424,11 +425,12 @@ describe("a tab's menu", () => {
 })
 
 describe("a board in a window of its own", () => {
-  test("the pane's window press opens its board through the port, titled by the tab; a refusal says why", async () => {
-    const { outside } = mountedOn(fixture(), withTabs(MOSS_TAB), "The browser refused to open the window.", NO_TRANSCRIPT, sizedBy(stripsUnlaid))
+  test("the jump's Open in its own window opens the shown board through the port, titled by the tab; a refusal says why", async () => {
+    const { outside } = mountedOn(fixture(), withTabs(MOSS_TAB), "The browser refused to open the window.", { ...NO_TRANSCRIPT, "palette.history": () => answered(NO_PALETTE_HISTORY), "palette.record": (run) => answered({ recorded: run.row }) }, sizedBy(stripsUnlaid))
     await ready()
     fireEvent.click(gardenLine(MOSS))
-    fireEvent.click(within(panes()[0]!).getByRole("button", { name: "Open in its own window" }))
+    await press(document.body, cmd("k"))
+    fireEvent.click(body().getByRole("option", { name: /Open in its own window/ }))
     expect(outside.windows).toEqual([MOSS_TAB])
     expect(outside.titles).toEqual(["Moss"])
     await waitFor(() => expect(document.querySelector("[data-board-refusal]")?.textContent).toContain("The browser refused to open the window."))
@@ -439,11 +441,11 @@ describe("a board in a window of its own", () => {
     const { outside } = mounted(withTabs(MOSS_TAB))
     await ready()
     fireEvent.click(gardenLine(MOSS))
-    fireEvent.click(within(panes()[0]!).getByRole("button", { name: "Open in its own window" }))
+    await press(document.body, cmd("k"))
+    fireEvent.click(body().getByRole("option", { name: /Open in its own window/ }))
     expect(outside.windows).toEqual([MOSS_TAB])
     await waitFor(() => expect(panes().map(tabsIn)).toEqual([["Home"]]))
     expect(shownIn(panes()[0]!)).toBe("Home")
-    expect(within(panes()[0]!).queryByRole("button", { name: "Open in its own window" })).toBeNull()
     await press(document.body, cmd("k"))
     fireEvent.click(body().getByRole("option", { name: /Open in its own window/ }))
     expect(outside.windows).toEqual([MOSS_TAB, HOME])
@@ -832,8 +834,8 @@ describe("narrow pane presses in More", () => {
     }
   })
 
-  test("at a wide pane, Split right, Open in its own window and Close pane sit beside the tabs as before; at a narrow pane they move into the garden head's More and each acts", async () => {
-    const wide = measuredAs({ stripWidth: 1100, tabWidth: 120, pressesWidth: 370 })
+  test("at a wide pane, Close pane sits beside the tabs; at a narrow pane it moves into the garden head's More and acts", async () => {
+    const wide = measuredAs({ stripWidth: 1100, tabWidth: 120, pressesWidth: 120 })
     try {
       const twoPanes = split(opened(workspaceOf([HOME], HOME), MOSS_TAB), "right", { width: 1600, height: 1000 })
       if (twoPanes.kind !== "split") throw new Error("expected split")
@@ -841,56 +843,34 @@ describe("narrow pane presses in More", () => {
       await ready()
       const pane = focusedPane()
       const strip = pane.querySelector<HTMLElement>("[data-pane-strip]")!
-      expect(within(strip).getByRole("button", { name: "Split right" })).toBeDefined()
-      expect(within(strip).getByRole("button", { name: "Open in its own window" })).toBeDefined()
       expect(within(strip).getByRole("button", { name: "Close pane" })).toBeDefined()
       expect(within(strip).queryByRole("button", { name: "More for this pane" })).toBeNull()
       await openMore(within(pane).getByRole("button", { name: /^More for / }))
-      expect(body().queryByRole("menuitem", { name: /^Split right/ })).toBeNull()
+      expect(body().queryByRole("menuitem", { name: /^Close pane/ })).toBeNull()
     } finally {
       wide.restore()
     }
 
     cleanup()
-    const narrowTwo = measuredAs({ stripWidth: 540, tabWidth: 140, pressesWidth: 370 })
+    const narrowTwo = measuredAs({ stripWidth: 400, tabWidth: 140, pressesWidth: 120 })
     try {
       const twoPanes = split(opened(workspaceOf([HOME], HOME), MOSS_TAB), "right", { width: 1600, height: 1000 })
       if (twoPanes.kind !== "split") throw new Error("expected split")
-      const { outside } = mountedOn(fixture(), workspaceText(opened(twoPanes.workspace, FERN_TAB)), null, NO_TRANSCRIPT, narrowTwo.scroll)
+      mountedOn(fixture(), workspaceText(opened(twoPanes.workspace, FERN_TAB)), null, NO_TRANSCRIPT, narrowTwo.scroll)
       await ready()
       const pane = focusedPane()
       const strip = pane.querySelector<HTMLElement>("[data-pane-strip]")!
       expect(strip.className.split(" ")).toContain("flex-nowrap")
-      for (const word of ["Split right", "Open in its own window", "Close pane"]) expect(within(strip).queryByRole("button", { name: word })).toBeNull()
+      expect(within(strip).queryByRole("button", { name: "Close pane" })).toBeNull()
       expect(within(strip).queryByRole("button", { name: "More for this pane" })).toBeNull()
 
       await openMore(within(pane).getByRole("button", { name: /^More for Fern/ }))
       expect(body().getByRole("menu").querySelector('[role="separator"]')).not.toBeNull()
-      for (const word of [/^Split right/, /^Open in its own window/, /^Close pane/]) {
-        const item = body().getByRole("menuitem", { name: word })
-        expect(item.querySelector("svg")).not.toBeNull()
-      }
-      await chooseItem(/^Open in its own window/)
-      expect(outside.windows).toEqual([FERN_TAB])
-
-      await openMore(within(focusedPane()).getByRole("button", { name: /^More for Moss/ }))
+      expect(body().getByRole("menuitem", { name: /^Close pane/ }).querySelector("svg")).not.toBeNull()
       await chooseItem(/^Close pane/)
       expect(panes()).toHaveLength(1)
     } finally {
       narrowTwo.restore()
-    }
-
-    cleanup()
-    const narrowSplittable = measuredAs({ stripWidth: 980, tabWidth: 220, pressesWidth: 280 })
-    try {
-      mountedOn(fixture(), withTabs(MOSS_TAB, FERN_TAB, WILLOW_TAB), null, NO_TRANSCRIPT, narrowSplittable.scroll)
-      await ready()
-      fireEvent.click(body().getByRole("tab", { name: /Moss/ }))
-      await openMore(within(focusedPane()).getByRole("button", { name: /^More for Moss/ }))
-      await chooseItem(/^Split right/)
-      expect(panes()).toHaveLength(2)
-    } finally {
-      narrowSplittable.restore()
     }
   })
 
@@ -904,15 +884,11 @@ describe("narrow pane presses in More", () => {
       const pane = focusedPane()
       const strip = pane.querySelector<HTMLElement>("[data-pane-strip]")!
       expect(strip.className.split(" ")).toContain("flex-nowrap")
-      for (const word of ["Split right", "Open in its own window", "Close pane"]) expect(within(strip).queryByRole("button", { name: word })).toBeNull()
+      expect(within(strip).queryByRole("button", { name: "Close pane" })).toBeNull()
       const more = within(strip).getByRole("button", { name: "More for this pane" })
       expect(more.getAttribute("title")).toBe("More for this pane")
       await openMore(more)
-      expect(body().queryByRole("menuitem", { name: /^Open in its own window/ })).toBeNull()
-      for (const word of [/^Split right/, /^Close pane/]) {
-        const item = body().getByRole("menuitem", { name: word })
-        expect(item.querySelector("svg")).not.toBeNull()
-      }
+      expect(body().getByRole("menuitem", { name: /^Close pane/ }).querySelector("svg")).not.toBeNull()
       await chooseItem(/^Close pane/)
       expect(panes()).toHaveLength(1)
     } finally {
@@ -921,7 +897,7 @@ describe("narrow pane presses in More", () => {
   })
 
   test("the pane reads its width through the window's port again when it is resized: presses that no longer fit move into More, and come back when the room does", async () => {
-    const room: Room = { stripWidth: 1100, tabWidth: 120, pressesWidth: 370 }
+    const room: Room = { stripWidth: 1100, tabWidth: 120, pressesWidth: 120 }
     const measured = measuredAs(room)
     try {
       const twoPanes = split(opened(workspaceOf([HOME], HOME), MOSS_TAB), "right", { width: 1600, height: 1000 })
@@ -929,14 +905,14 @@ describe("narrow pane presses in More", () => {
       mountedOn(fixture(), workspaceText(opened(twoPanes.workspace, FERN_TAB)), null, NO_TRANSCRIPT, measured.scroll)
       await ready()
       const strip = () => focusedPane().querySelector<HTMLElement>("[data-pane-strip]")!
-      expect(within(strip()).getByRole("button", { name: "Split right" })).toBeDefined()
-      room.stripWidth = 540
+      expect(within(strip()).getByRole("button", { name: "Close pane" })).toBeDefined()
+      room.stripWidth = 300
       act(() => measured.scroll.resize())
-      expect(within(strip()).queryByRole("button", { name: "Split right" })).toBeNull()
+      expect(within(strip()).queryByRole("button", { name: "Close pane" })).toBeNull()
       expect(strip().className.split(" ")).toContain("flex-nowrap")
       room.stripWidth = 1100
       act(() => measured.scroll.resize())
-      expect(within(strip()).getByRole("button", { name: "Split right" })).toBeDefined()
+      expect(within(strip()).getByRole("button", { name: "Close pane" })).toBeDefined()
     } finally {
       measured.restore()
     }

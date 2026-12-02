@@ -67,16 +67,13 @@ describe("the garden shell", () => {
     expect(pane().querySelector("nav, aside")).toBeNull()
   })
 
-  test("a second tab brings the strip: the tabs, then Split right and Open in its own window, each a glyph and a word; nothing the frame already holds", async () => {
+  test("a second tab brings the strip: the tabs alone, with no press beside them in one pane; nothing the frame already holds", async () => {
     await shell([MOSS_TAB], MOSS_TAB, fixture())
     const strip = document.querySelector<HTMLElement>("[data-pane-strip]")!
 
     expect(tabNames()).toEqual(["Home", "Moss"])
     const presses = within(strip).getAllByRole("button").filter((press) => press.getAttribute("role") !== "tab" && press.closest('[role="tablist"]') === null)
-    expect(presses.map((press) => [press.textContent, press.querySelector("svg") !== null])).toEqual([
-      ["Split right", true],
-      ["Open in its own window", true],
-    ])
+    expect(presses).toEqual([])
     for (const doubled of [/Jump to a garden or a Tendy/, /^Settings$/, /^Start a Tendy$/]) expect(within(pane()).queryByRole("button", { name: doubled })).toBeNull()
   })
 

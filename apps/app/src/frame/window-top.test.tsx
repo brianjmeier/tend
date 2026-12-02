@@ -192,9 +192,11 @@ test("the arrows and the pane's presses stand in a box of a tab's height on the 
   const scroll = fakeScroll()
   scroll.sizeOf = stripsUnlaid
   pageAt("panes", openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), fixture(), scroll, {})
-  const split = await waitFor(() => within(document.querySelector<HTMLElement>("[data-pane-strip]")!).getByRole("button", { name: "Split right" }))
-  const row = split.closest<HTMLElement>("[data-pane-top]")!
-  expect([standsLikeATab(within(row).getAllByRole("tab")[0]!), standsLikeATab(row.querySelector("[data-pane-steps]")!), standsLikeATab(split.parentElement!), row.className.includes("items-end")]).toEqual([true, true, true, true])
+  await waitFor(() => document.querySelector<HTMLElement>("[data-pane-strip]")!)
+  await act(async () => void fireEvent.keyDown(document.body, { key: "\\", metaKey: true }))
+  const close = await waitFor(() => within(document.querySelectorAll<HTMLElement>("[data-pane-strip]")[0]!).getByRole("button", { name: "Close pane" }))
+  const row = close.closest<HTMLElement>("[data-pane-top]")!
+  expect([standsLikeATab(within(row).getAllByRole("tab")[0]!), standsLikeATab(row.querySelector("[data-pane-steps]")!), standsLikeATab(close.parentElement!), row.className.includes("items-end")]).toEqual([true, true, true, true])
 })
 
 const SYSTEM_LIGHTS_ACROSS = 54

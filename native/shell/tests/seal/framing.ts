@@ -34,7 +34,7 @@ import { PressesIn } from "../../../../apps/app/src/descriptions/presses"
 import { AskId, PageId, ProgramName as Program, RegionId, RoleId, TendyId, type LiveLine, type Subject, type ProgramWidget, type TranscriptRow } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { seqIds } from "../../../../packages/world/src/fake"
-import { steppedFrom, type Leaf } from "../../../../apps/app/src/shell/layout"
+import { split, steppedFrom, type Leaf } from "../../../../apps/app/src/shell/layout"
 import { Composer, FORKS_CLOSED, NO_CARRY_ON, type Route } from "../../../../apps/app/src/composer/composer"
 import { NO_PRINT_LINE } from "../../../../apps/app/src/composer/print-line"
 import { NOTHING_HELD, Talk } from "../../../../apps/app/src/conversation/conversation"
@@ -342,7 +342,11 @@ const measureKit = async () => {
 
 const SAID_IN: Readonly<Record<Subject["kind"], string | null>> = { settings: "What can be set", archive: "What ended", health: "How each machine is", kit: "Every part of the kit", terminal: null, home: null, tendy: null }
 
-const PANE_OPENING = openingOf([{ kind: "settings" }, { kind: "kit" }], { kind: "kit" })
+const ONE_PANE = openingOf([{ kind: "settings" }, { kind: "kit" }], { kind: "kit" })
+
+const SPLIT_OPEN = split(ONE_PANE.start, "right", { width: 1600, height: 1000 })
+
+const PANE_OPENING = { ...ONE_PANE, start: SPLIT_OPEN.kind === "split" ? SPLIT_OPEN.workspace : ONE_PANE.start }
 
 const SEALED_STEP = (leaf: Leaf, delta: -1 | 1): Subject | null => steppedFrom(leaf, delta, () => true, "nothing")?.entry ?? null
 
@@ -390,9 +394,6 @@ const measurePanes = async () => {
   const root = drawnInto(holder, createElement(WindowGiven, { window: WINDOW, children: createElement(PanedShell) }))
   const late = await fontsSettled("two panes")
   await nextTask()
-  const split = [...holder.querySelectorAll<HTMLElement>("button")].find((press) => press.textContent === "Split right")
-  flushSync(() => split?.click())
-  await nextTask()
   const panes = holder.querySelectorAll("[data-pane]").length
   const wide = stripsIn(holder, "two panes in a 1440 px window")
   holder.style.width = "840px"
@@ -400,7 +401,7 @@ const measurePanes = async () => {
   const narrow = stripsIn(holder, "two 420 px panes")
   root.unmount()
   holder.remove()
-  return { panes, late, cut: panes === 2 ? [...wide, ...narrow] : [`pressing Split right left ${panes} panes, not two`] }
+  return { panes, late, cut: panes === 2 ? [...wide, ...narrow] : [`the split opening drew ${panes} panes, not two`] }
 }
 
 const FAR_PRESS = "Water the far bed"

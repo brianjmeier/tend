@@ -273,12 +273,11 @@ const STRIP_CHROME_WIDTH = 36
 type PanePress = Extract<MenuItem, { readonly kind: "verb" }>
 
 function Pane(props: PaneProps) {
-  const { leaf, many, focused, held, onWindow, onNotice, drag, stepOf, onCommand } = props
+  const { leaf, many, focused, held, drag, stepOf, onCommand } = props
   const { tabs } = held
   const change = held.change
   const hasStrip = many || leaf.tabs.length > 1
-  const ownWindow = ownWindowFor(leaf.active)
-  const key = `${ownWindow}:${many}`
+  const key = `${many}`
   const tabLabelsKey = leaf.tabs.map((tab) => tabs.labelOf(tab)).join("\0")
   const paneRef = useRef<HTMLElement | null>(null)
   const topRef = useRef<HTMLDivElement | null>(null)
@@ -305,22 +304,12 @@ function Pane(props: PaneProps) {
     measure()
     return scroll.resized(strip, measure)
   }, [hasStrip, narrow, key, tabLabelsKey, scroll])
-  const splitRight = useCallback(() => {
-    const splitting = splitWith(tabs.workspace, leaf.id, "right", { tab: leaf.active, from: null }, roomOf(leaf.id))
-    if (splitting.kind === "narrow") return onNotice(NARROW_WORDS)
-    change(() => splitting.workspace)
-  }, [tabs.workspace, leaf.id, leaf.active, onNotice, change])
-  const paneItems = useMemo((): readonly PanePress[] => {
-    const items: PanePress[] = [{ kind: "verb", label: "Split right", icon: "split_right", keys: printedFor("split", "⌘"), enabled: true, onSelect: splitRight }]
-    if (ownWindow) items.push({ kind: "verb", label: "Open in its own window", icon: "window", keys: null, enabled: true, onSelect: () => onWindow(leaf.active, leaf.id) })
-    if (many) items.push({ kind: "verb", label: "Close pane", icon: "x", keys: null, enabled: true, onSelect: () => change((held) => paneClosed(held, leaf.id)) })
-    return items
-  }, [splitRight, ownWindow, many, onWindow, leaf.active, leaf.id, change])
+  const paneItems = useMemo((): readonly PanePress[] => (many ? [{ kind: "verb", label: "Close pane", icon: "x", keys: null, enabled: true, onSelect: () => change((held) => paneClosed(held, leaf.id)) }] : []), [many, leaf.id, change])
   const claim = useCallback(() => {
     setClaimed((count) => count + 1)
     return () => setClaimed((count) => count - 1)
   }, [])
-  const paneMore = useMemo<PaneMore | null>(() => (hasStrip && narrow ? { items: paneItems, claim } : null), [hasStrip, narrow, paneItems, claim])
+  const paneMore = useMemo<PaneMore | null>(() => (hasStrip && narrow && paneItems.length > 0 ? { items: paneItems, claim } : null), [hasStrip, narrow, paneItems, claim])
   useEffect(() => {
     const pane = paneRef.current
     if (held.archives === 0 || !focused || pane === null) return
@@ -377,7 +366,7 @@ function Pane(props: PaneProps) {
                 />
               ))}
             </div>
-            {narrow ? null : (
+            {narrow || paneItems.length === 0 ? null : (
               <span ref={pressesRef} className={cx("ml-auto flex max-w-full flex-none flex-wrap justify-end gap-1", ON_THE_TABS_LINE)}>
                 {paneItems.map((item) => (
                   <Press key={item.label} kind="ghost" icon={item.icon} onClick={item.onSelect}>
@@ -386,7 +375,7 @@ function Pane(props: PaneProps) {
                 ))}
               </span>
             )}
-            {narrow && claimed === 0 ? (
+            {narrow && claimed === 0 && paneItems.length > 0 ? (
               <span data-pane-more="" className={cx("flex flex-none", ON_THE_TABS_LINE)}>
                 <MenuButton items={paneItems} label="More for this pane" size={14} box={24} width={240} disabled={false} />
               </span>
