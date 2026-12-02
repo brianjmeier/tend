@@ -853,6 +853,8 @@ function HomeElsewhere({ shown }: { readonly shown: HomeElsewhereWords }) {
   )
 }
 
+const WAITING_FRAME = "flex h-full min-h-dvh items-center justify-center bg-paper px-5 text-center text-ink"
+
 export function GardenApp(props: GardenAppProps) {
   const { daemon, redial, older } = useDaemon(props.client, props.clock)
   const screen = useSyncExternalStore(props.screens.watch, props.screens.now)
@@ -912,7 +914,7 @@ export function GardenApp(props: GardenAppProps) {
       )
     if (data === null || screen === null)
       return (
-        <div className="flex h-full items-center justify-center bg-paper text-ink" data-app="">
+        <div className={WAITING_FRAME} data-app="">
           <EmptyState icon="sprout">Connecting to Tend.</EmptyState>
         </div>
       )
@@ -923,13 +925,13 @@ export function GardenApp(props: GardenAppProps) {
     if (known.kind === "place" || (known.kind === "home" && setUp === "shown")) return <FirstPage client={props.client} data={data} now={now} viewer={props.viewer} every={props.every} onOpen={() => setSetUp("left")} />
     if (known.kind === "away")
       return (
-        <div className="flex h-full items-center justify-center bg-paper text-ink" data-app="">
+        <div className={WAITING_FRAME} data-app="">
           <EmptyState icon="sprout">{homeAwayWords(known.to)}</EmptyState>
         </div>
       )
     if (known.kind === "unheard")
       return (
-        <div className="flex h-full items-center justify-center bg-paper text-ink" data-app="">
+        <div className={WAITING_FRAME} data-app="">
           <EmptyState icon="sprout">This machine has not heard from Home yet.</EmptyState>
         </div>
       )
