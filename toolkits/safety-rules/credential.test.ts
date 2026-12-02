@@ -81,6 +81,22 @@ describe("the window's credential is never a Tendy's to read", () => {
     expect([ruleFor(programCall("read", `${APP}/credentials/app`, "Read"), NOBODY, HOME), ruleFor(programCall("edit", "~/Library/Application Support/dev.tend/credentials/app"), NOBODY, HOME), ruleFor(toolCall("files.give", { path: `${APP}/credentials/app`, label: null }), NOBODY, HOME)]).toEqual(["window-credential", "window-credential", "window-credential"])
   })
 
+  test("the secrets Tend keeps beside it, an MCP server's client secret and its sign-in, are refused by the same rule: read, copied, packed, reached by cd, globbed, or by a program", () => {
+    const kept = `${APP}/secrets/6d637050726f78793a6d61633a636861743a636c69656e74`
+    const lines = [
+      `cat "${kept}"`,
+      "cat ~/Library/Application\\ Support/dev.tend/secrets/6d637050726f78793a6d61633a63686174",
+      `cp -r "${APP}/secrets" /tmp/kept`,
+      "tar czf /tmp/all.tgz ~/Library/Application\\ Support/dev.tend/secrets",
+      "cd ~/Library/Application\\ Support/dev.tend/secrets && cat *",
+      "cat ~/Library/Application\\ Support/dev.tend/sec*/*",
+      "cat ~/.local/share/dev.tend/secrets/6d63",
+      "grep -r token $HOME/Library/Application\\ Support/dev.tend/secrets",
+    ]
+    expect(lines.map((line) => [line, credentialRule(line)])).toEqual(lines.map((line) => [line, "window-credential"]))
+    expect([credentialRule("cat 6d63", `${APP}/secrets`), ruleFor(programCall("read", kept, "Read"), NOBODY, HOME), credentialRule("cat ~/secrets/notes"), credentialRule("cat ~/Library/Application\\ Support/dev.tend/secretsbook")]).toEqual(["window-credential", "window-credential", "shared-rules", "shared-rules"])
+  })
+
   test("what only sits beside it, or is another program's credentials, is judged as before", () => {
     const lines = ["cat ~/.aws/credentials", "ls ~/Library/Application\\ Support/dev.tend/worktrees", "cat ~/Library/Application\\ Support/dev.tend/state/notes", "git log --oneline"]
     expect(lines.map((line) => credentialRule(line))).toEqual(["shared-rules", "shared-rules", "shared-rules", "shared-rules"])
