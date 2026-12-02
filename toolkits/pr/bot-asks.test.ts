@@ -214,9 +214,15 @@ describe("the review bot is asked for a review, its first answer to each ask is 
     expect([first.posted === null, again.posted, String(again.done), postsSeen(g)]).toEqual([false, null, `#1: the review bot was already asked at ${head(1, 1).slice(0, 7)}; nothing was posted`, [RESOLVE]])
   })
 
-  test("the two tools say which is ruled and which is free: pr.askBot applies the whole rule, pr.resolveBot posts once per head whenever it is called", () => {
+  test("pr.askBot says it applies the whole rule, and pr.resolveBot keeps its words from before the review ask", () => {
     expect(pr.tools.askBot?.says).toContain("one of the three")
-    expect(pr.tools.resolveBot?.says).toContain("whenever it is called")
+    expect(pr.tools.resolveBot?.says).toBe("Ask the review bot to resolve its threads: posts exactly the comment the person's pr.botNudge setting names, once per head; asked again at the same head it posts nothing and says so.")
+  })
+
+  test("the review ask is refused where it is typed unless it names the bot with @ once, in one line that says what to write; empty stays allowed", () => {
+    const refuses = pr.settings.find((one) => one.id === "pr.botAsk")?.refuses ?? (() => "no such setting")
+    const line = "Name the review bot once with @, as in \"@lint-owl review\"."
+    expect(["", "@lint-owl review", "please review", "@lint-owl @spell-cat review"].map(refuses)).toEqual([null, null, line, line])
   })
 
   test("with the resolve ask empty, three failures end with nothing posted and the tool saying why", async () => {
