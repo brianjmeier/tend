@@ -1794,6 +1794,32 @@ describe("a compaction the Tendy asks for itself, with a note of what to keep (f
     expect(taken).toEqual([`The compaction you asked for did not run: the program said it failed. Your conversation is as it was. What you asked to keep:\n${KEEP}\n\nCarry on.`])
   })
 
+  const restartedWith = async (b: Bench) => {
+    const program = fakeProgram("claude-code", ProgramName.spelled("fake"), COMPACTS, b.w.world)
+    const { running } = await launched(program)
+    const next = b.again().open(BUILDER, running, COMPACTS, FOUR_IMAGES)
+    await settle()
+    await next.deliver(person("from Moss"))
+    await settle()
+    await settle()
+    return program
+  }
+
+  const keptKeep = async (b: Bench): Promise<string | null> => {
+    const read = await readHeld(b.w.world.files, `${UNDER}/${BUILDER}/held.json`)
+    return read.kind === "read" ? read.held.keep : `unreadable: ${read.why}`
+  }
+
+  test("a start over clears the ask with the conversation it was asked for: the kept record reads no note, and after a restart nothing compacts and no carry-on is sent", async () => {
+    const { b, conversation } = await busy(COMPACTS)
+    expect(await conversation.compactWhenSettled(KEEP)).toBeNull()
+    await conversation.rest(PERSON)
+    await b.kept.startedOver(BUILDER)
+    const kept = await keptKeep(b)
+    const program = await restartedWith(b)
+    expect([kept, keptNotes(program), modes(program)]).toEqual([null, [], [["prompt", "from Moss"]]])
+  })
+
   test("the ask is kept on disk: after a daemon restart the conversation compacts with the note before it takes the words that wake it", async () => {
     const { b, conversation } = await busy(COMPACTS)
     expect(await conversation.compactWhenSettled(KEEP)).toBeNull()
