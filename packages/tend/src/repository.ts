@@ -9,6 +9,7 @@ export const REPOSITORY_SETTING: SettingDecl = {
   default: "",
   control: { kind: "repository" },
   refuses: refusesNothing,
+  critical: null,
 }
 
 export const repositoryOf = (read: SettingValue | null): Json => read?.chosen ?? read?.default ?? ""

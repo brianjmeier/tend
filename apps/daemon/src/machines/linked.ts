@@ -11,6 +11,7 @@ export const LINKED_SETTING: SettingDecl = {
   default: {},
   control: { kind: "json" },
   refuses: refusesNothing,
+  critical: { why: "it lets Tend reach and run on another machine" },
 }
 
 export type Linked = ReadonlyMap<MachineId, string>

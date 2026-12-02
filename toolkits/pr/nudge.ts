@@ -23,6 +23,7 @@ export const NUDGE_AFTER_SETTING: SettingDeclaration = {
   default: "15",
   control: { kind: "select", options: NUDGE_AFTER_MINUTES.map((value) => ({ value, words: NUDGE_AFTER_WORDS[value] })) },
   refuses: refusesNothing,
+  critical: null,
 }
 
 const MINUTE_MS = 60_000
@@ -52,7 +53,7 @@ const refusesUnnamed = (value: Json): string | null => {
   return value.trim() === "" || namedIn(value).length === 1 ? null : NAME_THE_BOT
 }
 
-export const BOT_ASK_SETTING: SettingDeclaration = { id: BOT_ASK, label: "The comment that asks the review bot to review a head, up to three times, 15 minutes apart", default: "", control: { kind: "text", trims: true }, refuses: refusesUnnamed }
+export const BOT_ASK_SETTING: SettingDeclaration = { id: BOT_ASK, label: "The comment that asks the review bot to review a head, up to three times, 15 minutes apart", default: "", control: { kind: "text", trims: true }, refuses: refusesUnnamed, critical: { why: "it is posted on pull requests in your name" } }
 
 const isBot = (facts: PrFacts, who: Author): boolean => who.bot && !tends(facts, who)
 

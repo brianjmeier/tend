@@ -21,8 +21,8 @@ export const PHONE_RELAY = SettingId.spelled(PHONE_RELAY_SETTING)
 export const relayRefusal = (value: Json): string | null => (value === "" ? null : relayOriginRefusal(value))
 
 export const PHONE_SETTINGS: readonly SettingDecl[] = [
-  { id: PHONE_ON, label: "The phone", default: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }, refuses: (value) => (value === "on" || value === "off" ? null : "the phone is on or off") },
-  { id: PHONE_RELAY, label: "The relay's address", default: "", control: { kind: "text", trims: true }, refuses: relayRefusal },
+  { id: PHONE_ON, label: "The phone", default: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }, refuses: (value) => (value === "on" || value === "off" ? null : "the phone is on or off"), critical: { why: "it lets a phone reach your Tendies" } },
+  { id: PHONE_RELAY, label: "The relay's address", default: "", control: { kind: "text", trims: true }, refuses: relayRefusal, critical: { why: "it decides where the phone's messages pass" } },
 ]
 
 export const RELAY_PORT = 8080

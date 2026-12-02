@@ -144,20 +144,20 @@ const CREDENTIAL_BYTES = 32
 
 export const MCP_PROXY_SERVERS = SettingId.spelled("mcpProxy.servers")
 
-const MCP_PROXY_SERVERS_SETTING: SettingDecl = { id: MCP_PROXY_SERVERS, label: "MCP servers", default: [], control: MCP_PROXY_SERVERS_LIST, refuses: (value) => mcpProxyServersRefusal(value, []) }
+const MCP_PROXY_SERVERS_SETTING: SettingDecl = { id: MCP_PROXY_SERVERS, label: "MCP servers", default: [], control: MCP_PROXY_SERVERS_LIST, refuses: (value) => mcpProxyServersRefusal(value, []), critical: { why: "it runs programs and reaches addresses for every Tendy on this machine" } }
 
 const TEND_SETTINGS: readonly SettingDecl[] = [
   GATE_SAFETY_SETTING,
-  { id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing },
+  { id: AUTOMATIONS, label: "Automations", default: "off", control: { kind: "select", options: AUTOMATIONS_OPTIONS }, refuses: refusesNothing, critical: { why: "it starts work on a clock and hands pull requests on to be fixed" } },
   REPOSITORY_SETTING,
-  { id: PROGRAMS, label: "Programs", default: [], control: PROGRAMS_LIST, refuses: programsRefusal },
+  { id: PROGRAMS, label: "Programs", default: [], control: PROGRAMS_LIST, refuses: programsRefusal, critical: { why: "it decides which programs Tendies run on, on which of your seats" } },
   MODELS_LADDERS_SETTING,
-  { id: MODELS_RELEASE, label: "Stop a rested Tendy's program", default: NEVER_RELEASED, control: { kind: "select", options: RELEASE_OPTIONS }, refuses: refusesNothing },
+  { id: MODELS_RELEASE, label: "Stop a rested Tendy's program", default: NEVER_RELEASED, control: { kind: "select", options: RELEASE_OPTIONS }, refuses: refusesNothing, critical: null },
   ROLES_CARRY_SETTING,
   ROLES_BOARD_SETTING,
   FIRST_RUN_SETTING,
   LINKED_SETTING,
-  { id: APPEARANCE, label: "Appearance", default: "system", control: { kind: "select", options: [{ value: "light", words: "Light" }, { value: "dark", words: "Dark" }, { value: "system", words: "System" }] }, refuses: refusesNothing },
+  { id: APPEARANCE, label: "Appearance", default: "system", control: { kind: "select", options: [{ value: "light", words: "Light" }, { value: "dark", words: "Dark" }, { value: "system", words: "System" }] }, refuses: refusesNothing, critical: null },
   MCP_PROXY_SERVERS_SETTING,
   CODE_OWN_SETTING,
   ...PHONE_SETTINGS,

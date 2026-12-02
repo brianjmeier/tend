@@ -15,11 +15,11 @@ import type { Scope, Settings } from "./index"
 
 export const GATE_SAFETY = SettingId.spelled("gate.safety")
 
-export const GATE_SAFETY_SETTING: SettingDecl = { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, refuses: refusesNothing }
+export const GATE_SAFETY_SETTING: SettingDecl = { id: GATE_SAFETY, label: "Safety", default: "reviewing", control: { kind: "select", options: [{ value: "reviewing", words: "Reviews each call" }, { value: "yolo", words: "Lets every call through" }] }, refuses: refusesNothing, critical: { why: "it is the fence every call of a Tendy passes" } }
 
 export const FIRST_RUN = SettingId.spelled("first-run")
 
-export const FIRST_RUN_SETTING: SettingDecl = { id: FIRST_RUN, label: "First run", default: "asks", control: { kind: "select", options: [{ value: "asks", words: "Asks which programs Tendies use and whether Safety checks each call" }, { value: "answered", words: "Answered" }] }, refuses: refusesNothing }
+export const FIRST_RUN_SETTING: SettingDecl = { id: FIRST_RUN, label: "First run", default: "asks", control: { kind: "select", options: [{ value: "asks", words: "Asks which programs Tendies use and whether Safety checks each call" }, { value: "answered", words: "Answered" }] }, refuses: refusesNothing, critical: { why: "it skips the first questions about programs and Safety" } }
 
 export const AUTOMATIONS = SettingId.spelled("automations")
 
@@ -27,7 +27,7 @@ export const PROGRAMS = SettingId.spelled("programs")
 
 export const MODELS_LADDERS = SettingId.spelled("models.ladders")
 
-export const MODELS_LADDERS_SETTING: SettingDecl = { id: MODELS_LADDERS, label: "Fallbacks", default: [], control: LADDERS_LIST, refuses: laddersRefusal }
+export const MODELS_LADDERS_SETTING: SettingDecl = { id: MODELS_LADDERS, label: "Fallbacks", default: [], control: LADDERS_LIST, refuses: laddersRefusal, critical: { why: "it spends your seats and names your accounts" } }
 
 export const APPEARANCE = SettingId.spelled("appearance")
 
@@ -40,8 +40,8 @@ export const OVERLAY_ON = SettingId.spelled(OVERLAY_ON_SETTING)
 export const OVERLAY_KEYS = SettingId.spelled(OVERLAY_KEYS_SETTING)
 
 export const OVERLAY_SETTINGS: readonly SettingDecl[] = [
-  { id: OVERLAY_ON, label: "Home's Tendy over your other windows", default: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }, refuses: overlayOnRefusal },
-  { id: OVERLAY_KEYS, label: "The keys that open Home's Tendy", default: spelledKeys(OVERLAY_KEYS_DEFAULT), control: { kind: "text", trims: true }, refuses: keysRefusal },
+  { id: OVERLAY_ON, label: "Home's Tendy over your other windows", default: "off", control: { kind: "select", options: [{ value: "off", words: "Off" }, { value: "on", words: "On" }] }, refuses: overlayOnRefusal, critical: null },
+  { id: OVERLAY_KEYS, label: "The keys that open Home's Tendy", default: spelledKeys(OVERLAY_KEYS_DEFAULT), control: { kind: "text", trims: true }, refuses: keysRefusal, critical: null },
 ]
 
 export const CODE_OWN_SETTING: SettingDecl = {
@@ -50,6 +50,7 @@ export const CODE_OWN_SETTING: SettingDecl = {
   default: "",
   control: { kind: "folder" },
   refuses: refusesNothing,
+  critical: { why: "it decides what code Tend loads and runs" },
 }
 
 export const ownFoldersOf = (chosen: Json | null): readonly string[] => (typeof chosen === "string" && chosen !== "" ? [chosen] : [])
@@ -110,7 +111,7 @@ const ROLES_CARRY_LIST: ListControl = {
   ],
 }
 
-export const ROLES_CARRY_SETTING: SettingDecl = { id: ROLES_CARRY, label: ROLES_CARRY_TITLE, default: [], control: ROLES_CARRY_LIST, refuses: pairsRefusal(CARRIED) }
+export const ROLES_CARRY_SETTING: SettingDecl = { id: ROLES_CARRY, label: ROLES_CARRY_TITLE, default: [], control: ROLES_CARRY_LIST, refuses: pairsRefusal(CARRIED), critical: { why: "it gives a role tools, listeners that run on a clock and sometimes a supervisor over its calls" } }
 
 export const carriedIn = (value: SettingValue | null): readonly Carried[] => pairsIn(CARRIED, valueOf(value))
 
@@ -162,7 +163,7 @@ const ROLES_BOARD_LIST: ListControl = {
   ],
 }
 
-export const ROLES_BOARD_SETTING: SettingDecl = { id: ROLES_BOARD, label: ROLES_BOARD_TITLE, default: [], control: ROLES_BOARD_LIST, refuses: pairsRefusal(STARTS) }
+export const ROLES_BOARD_SETTING: SettingDecl = { id: ROLES_BOARD, label: ROLES_BOARD_TITLE, default: [], control: ROLES_BOARD_LIST, refuses: pairsRefusal(STARTS), critical: null }
 
 export const startsIn = (value: SettingValue | null): readonly Starts[] => pairsIn(STARTS, valueOf(value))
 

@@ -13,7 +13,9 @@ export const cannotTake = (id: SettingId, declared: { readonly label: string }, 
 
 export type OlderItems = (kept: Json) => readonly Json[]
 
-type Declares<Id> = { readonly id: Id; readonly label: string; readonly default: Json; readonly refuses: Refuses }
+export type Critical = { readonly why: string } | null
+
+type Declares<Id> = { readonly id: Id; readonly label: string; readonly default: Json; readonly refuses: Refuses; readonly critical: Critical }
 
 type Declaring<Id> = (Declares<Id> & { readonly control: Control }) | (Declares<Id> & { readonly control: ListControl; readonly older: OlderItems })
 
@@ -143,6 +145,15 @@ const undrawnIn = (control: unknown, at: string): Undrawn | null => {
   return control.fields.map((one: unknown, index: number) => (isRecord(one) ? undrawnIn(one.control, `${at}.fields[${index}].control`) : null)).find((found) => found !== null) ?? null
 }
 
+const UNCRITICAL = 'is missing: a setting says whether a Tendy\'s change to it waits for the person\'s press, null when it does not, or why it does, like critical: { why: "it posts reviews in your name" }'
+
+const criticalOf = (critical: unknown, field: string, fault: Fault): Critical => {
+  if (critical === undefined) return fault(field, UNCRITICAL)
+  if (critical === null) return null
+  if (!isRecord(critical) || Object.keys(critical).length !== 1) return fault(field, UNCRITICAL)
+  return { why: oneLine(critical.why, `${field}.why`, fault) }
+}
+
 const settingsOf = (owner: string, settings: unknown, fault: Fault): readonly SettingDecl[] =>
   listed<SettingDeclaration>(settings, "settings", fault).map((setting, index) => {
     const field = `settings[${index}]`
@@ -165,7 +176,7 @@ const settingsOf = (owner: string, settings: unknown, fault: Fault): readonly Se
     const refuses = fn(setting.refuses, `${field}.refuses`, fault)
     const refusal = refuses(setting.default)
     if (refusal !== null) fault(`${field}.default`, `is refused by its own refuses: ${refusal}`)
-    const declares = { id, label: words(setting.label, `${field}.label`, fault), default: structuredClone(setting.default), refuses }
+    const declares = { id, label: words(setting.label, `${field}.label`, fault), default: structuredClone(setting.default), refuses, critical: criticalOf(setting.critical, `${field}.critical`, fault) }
     if (!("older" in setting)) return { ...declares, control: structuredClone(setting.control) }
     if (setting.control.kind !== "list") fault(`${field}.older`, "reads an older shape as items, so only a list setting has one")
     return { ...declares, control: structuredClone(setting.control as ListControl), older: fn(setting.older, `${field}.older`, fault) }

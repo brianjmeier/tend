@@ -521,7 +521,7 @@ export const autoMerge = async (tend: Tend, ref: PrRef, on: boolean): Promise<Wr
 
 export const BOT_NUDGE = "pr.botNudge"
 
-export const BOT_NUDGE_SETTING: SettingDeclaration = { id: BOT_NUDGE, label: "The comment that asks the review bot to resolve its threads", default: "", control: { kind: "text", trims: true }, refuses: refusesNothing }
+export const BOT_NUDGE_SETTING: SettingDeclaration = { id: BOT_NUDGE, label: "The comment that asks the review bot to resolve its threads", default: "", control: { kind: "text", trims: true }, refuses: refusesNothing, critical: { why: "it is posted on pull requests in your name" } }
 
 const nudgesOf = (facts: PrFacts, nudge: string): number => facts.comments.filter((comment) => tends(facts, comment.by) && comment.body.trim() === nudge).length
 

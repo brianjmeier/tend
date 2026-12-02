@@ -1,4 +1,4 @@
-import { flag, refusesNothing, text, type Control, type Decoder, type SettingDeclaration, type SettingRead, type Tend } from "tend"
+import { flag, refusesNothing, text, type Control, type Critical, type Decoder, type SettingDeclaration, type SettingRead, type Tend } from "tend"
 
 export type Rulings = {
   readonly followUpsOnceApproved: boolean
@@ -22,6 +22,10 @@ const LABELS: { readonly [K in Declared]: string } = {
   readFirst: "Comments and threads wait for a reader's verdict before the Fixer is told of them",
 }
 
+const LANDING = "it decides which pull requests may land without you"
+
+const CRITICAL: { readonly [K in Declared]: Critical } = { followUpsOnceApproved: null, landNeedsApproval: { why: LANDING }, stackedStayDrafts: null, adrLabel: { why: LANDING }, readFirst: null }
+
 const idOf = (field: Declared): string => `pr.${field}`
 
 const controlOf = (value: boolean | string): Control => (typeof value === "boolean" ? { kind: "toggle" } : { kind: "text", trims: true })
@@ -32,6 +36,7 @@ export const SETTINGS: readonly SettingDeclaration[] = DECLARED.map((field) => (
   default: DEFAULT_RULINGS[field],
   control: controlOf(DEFAULT_RULINGS[field]),
   refuses: refusesNothing,
+  critical: CRITICAL[field],
 }))
 
 export type RulingsRead = { readonly kind: "rulings"; readonly rulings: Rulings } | Extract<SettingRead<never>, { readonly kind: "refused" }>
