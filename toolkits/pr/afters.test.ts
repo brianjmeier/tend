@@ -246,6 +246,32 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     expect([first.map((one) => (one as { readonly kind: string }).kind), JSON.stringify(first).includes("ready: GitHub answered HTTP 502"), didFrom(g, from)]).toEqual([["failed"], true, ["ready", "ready", READY_NOTE, "autoMergeOn"]])
   })
 
+  test("two pull requests whose keeps fail in one look are both named in the outcome, in the order of their records, whichever was taken first", async () => {
+    const g = planted("t0ken")
+    const holder = g.wear("fixer")
+    const waits = async (number: number, after: number): Promise<void> => {
+      const ref = { ...B, number }
+      await holder.call("pr.take", ref)
+      answer(g.world.http, detailOf(Object.assign({ ...pull(number, 1), id: `PR_tray_${number}` }, AUTO), { login: TEND }))
+      stands(g, after, "open", 1)
+      mutates(g, 2)
+      Array.from({ length: 2 }).forEach((_, n) => g.world.http.respond("POST", `${REST}/issues/${number}/comments`, ok({ id: n + 1, html_url: `https://github.com/o/r/pull/${number}#issuecomment-${n + 1}` })))
+      doneOf(await holder.call("pr.mergeRules", { ...ref, rules: [`after: #${after}`] }))
+    }
+    await waits(2, 5)
+    await waits(1, 4)
+    const fails = (number: number, after: number): void => {
+      stands(g, after, "merged", 2)
+      Array.from({ length: 2 }).forEach(() => answer(g.world.http, detailOf(Object.assign({ ...pull(number, 1), id: `PR_tray_${number}` }, DRAFT), { login: TEND })))
+      answer(g.world.http, status(502, [], ""))
+    }
+    fails(1, 4)
+    fails(2, 5)
+    await g.advance(LOOK)
+    const said = JSON.stringify(await outcomes(g))
+    expect([said.match(/o\/r#\d+: /g), said.match(/ready: GitHub answered HTTP 502/g)?.length]).toEqual([["o/r#1: ", "o/r#2: "], 2])
+  })
+
   test("a fault reading A releases nothing and is a trouble; the next look reads A again", async () => {
     const { g, from } = await waitingOn(4, [])
     g.world.http.respond("GET", `${REST}/pulls/4`, status(502, [], ""))
