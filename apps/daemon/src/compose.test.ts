@@ -6630,9 +6630,11 @@ describe("a garden is set up by asking its Tendy: one settings.change, one card,
 
 const LAMP_SMALL = { id: ModelId.spelled("lamp-small"), name: "Lamp small", efforts: [Effort.spelled("low"), Effort.spelled("high")], defaultEffort: Effort.spelled("low"), preferred: false, ...UNSAID }
 
+const LAMP_TINY = { id: ModelId.spelled("lamp-tiny"), name: "Lamp tiny", efforts: [Effort.spelled("low")], defaultEffort: Effort.spelled("low"), preferred: false, ...UNSAID }
+
 const LAMP_LARGE = { id: ModelId.spelled("lamp-large"), name: "Lamp large", efforts: [Effort.spelled("high")], defaultEffort: Effort.spelled("high"), preferred: true, ...UNSAID }
 
-const LAMP_PROGRAMS: Json = [...(STAND_IN_PROGRAMS as readonly Json[]), { name: "lamp", kind: "claude-code", machine: "local", executable: "/programs/lamp", on: true }]
+const LAMP_PROGRAMS: Json = [...(STAND_IN_PROGRAMS as readonly Json[]), { name: "lamp", kind: "claude-code", machine: "local", executable: "/programs/lamp", on: true }, { name: "wick", kind: "claude-code", machine: "local", executable: "/programs/wick", on: true }]
 
 const lampCard = (id: string, credential: Json): Json => ({ id, program: "lamp", credential, serves: [{ kind: "model", model: "lamp-small" }, { kind: "model", model: "lamp-large" }], restore: true, at: { x: 0, y: 0 } })
 
@@ -6654,11 +6656,26 @@ const runOf = (read: RolesRead, role: string): RoleRun | undefined => read.runs.
 
 const lampListed = (read: RolesRead): boolean => read.machines.some((one) => "programs" in one && one.programs.some((program) => program.program === "lamp" && program.models.length > 0))
 
-const lampShed = async (): Promise<Shed> => {
+const servingOnly = (id: string, program: string, serves: readonly Json[]): Json => ({ id, program, credential: { kind: "own" }, serves, restore: true, at: { x: 0, y: 0 } })
+
+const SMALL_TARGET: Json = { kind: "model", model: "lamp-small" }
+
+const LARGE_TARGET: Json = { kind: "model", model: "lamp-large" }
+
+const TWO_ACCOUNTS: Json = [
+  ...(STAND_IN_LADDERS as readonly Json[]),
+  { kind: "accounts", name: "Lamp", applies: { kind: "roles", roles: ["builder"] }, start: "a1", cards: [servingOnly("a1", "lamp", [SMALL_TARGET]), servingOnly("a2", "wick", [LARGE_TARGET, { kind: "default" }])], lines: [{ from: "a1", on: "any-refusal", to: "a2" }] },
+  { kind: "models", name: "Lamp", applies: { kind: "roles", roles: ["builder"] }, start: "small", cards: [{ id: "small", target: SMALL_TARGET, effort: null, at: { x: 0, y: 0 } }], lines: [] },
+]
+
+const SMALL_NOW: Json = [{ model: "lamp-small", effort: null }]
+
+const lampShed = (): Promise<Shed> => lampShedOn(LAMP_LADDERS)
+
+const lampShedOn = async (ladders: Json): Promise<Shed> => {
   const shed = await homeTendyIn()
-  shed.daemon.program.offer({ kind: "listed", models: [LAMP_SMALL, LAMP_LARGE] })
-  shed.daemon.program.offer({ kind: "listed", models: [LAMP_SMALL, LAMP_LARGE] })
-  for (const [id, value] of [["programs", LAMP_PROGRAMS], ["models.ladders", LAMP_LADDERS]] as const) {
+  for (const _ of [1, 2, 3]) shed.daemon.program.offer({ kind: "listed", models: [LAMP_SMALL, LAMP_LARGE] })
+  for (const [id, value] of [["programs", LAMP_PROGRAMS], ["models.ladders", ladders]] as const) {
     const written = await rpcAnswer(shed.daemon, "settings.write", shed.daemon.app, { tendy: shed.daemon.home, id, path: [], value })
     if (written.kind !== "done") throw new Error(`${id} was not written: ${JSON.stringify(written)}`)
   }
@@ -6688,13 +6705,14 @@ describe("a garden's head sets which program and model a role runs on, with sett
         programs: [
           { program: "stand-in", name: "stand-in", on: true, models: [], accounts: [{ kind: "own" }] },
           { program: "lamp", name: "lamp", on: true, models: [{ id: "lamp-small", name: "Lamp small", efforts: ["low", "high"] }, { id: "lamp-large", name: "Lamp large", efforts: ["high"] }], accounts: [{ kind: "own" }] },
+          { program: "wick", name: "wick", on: true, models: [{ id: "lamp-small", name: "Lamp small", efforts: ["low", "high"] }, { id: "lamp-large", name: "Lamp large", efforts: ["high"] }], accounts: [{ kind: "own" }] },
         ],
       },
       { machine: "devbox", unanswered: "nothing is offered from devbox until it answers: Tend links no machine devbox, so tendies.picks is not asked there" },
     ] as never)
   })
 
-  test("a head sets the builder's model to one offered: it is written at once, the answer says what it changed from and to, the next builder runs on it, and the fixer sharing the map and Home's maps are untouched", async () => {
+  test("a head sets the builder's model to one its start account serves: it is written at once, the answer says what it changed from and to, the next builder starts on that same account running it, and the fixer sharing the map and Home's maps are untouched", async () => {
     const shed = await lampShed()
     await readRoles(shed)
     const set = await shed.call("settings.change", SMALL_SET(shed.shed, LARGE_NOW))
@@ -6709,7 +6727,34 @@ describe("a garden's head sets which program and model a role runs on, with sett
       { id: "roles.fixer.models", label: "Fixer's models", now: LARGE_NOW, words: "Lamp large · default effort", from: "Home", critical: null },
     ] as never)
     expect(listedOf(homeLadders as unknown as Json).find(([id]) => id === "models.ladders")?.[1]).toEqual(LAMP_LADDERS)
-    expect(launched.at(-1)?.route.effort).toEqual(Effort.spelled("high"))
+    expect([launched.at(-1)?.route.program, launched.at(-1)?.route.credential, launched.at(-1)?.route.effort]).toEqual([ProgramName.spelled("lamp"), { kind: "own" }, Effort.spelled("high")] as never)
+  })
+
+  test("a model only a later account serves would move the builder's start onto that account: it is not written at once but goes on the card, which names both accounts, and the press moves it", async () => {
+    const shed = await lampShedOn(TWO_ACCOUNTS)
+    await readRoles(shed)
+    const proposed = await shed.call("settings.change", { garden: shed.shed, changes: [{ id: "roles.builder.models", value: LARGE_NOW, was: SMALL_NOW }] })
+    const before = runOf(await readRoles(shed), "builder")?.models.now
+    const card = await settingsCard(shed.daemon, shed.daemon.home)
+    const pressed = await pressCard(shed.daemon, shed.daemon.home, card.presses[0]!)
+    const after = runOf(await readRoles(shed), "builder")?.models.now
+    await startUnder(shed.daemon, "builder", shed.shed)
+    const launched = await until(async () => shed.daemon.program.launches(), (all) => all.some((one) => String(one.route.model) === "lamp-large"))
+    await shed.daemon.stop()
+    expect([proposed, before]).toEqual([done("proposed", SETTINGS_PROPOSED), SMALL_NOW] as never)
+    expect(card.words).toEqual(["Change in Shed reviews:\n\n- **Builder's models**: Lamp large · default effort (now Lamp small · default effort); the builder would start on wick · The machine's own sign-in (now lamp · The machine's own sign-in), since lamp · The machine's own sign-in does not serve Lamp large"])
+    expect([pressed.kind, after]).toEqual(["done", LARGE_NOW] as never)
+    expect([launched.at(-1)?.route.program, launched.at(-1)?.route.credential]).toEqual([ProgramName.spelled("wick"), { kind: "own" }] as never)
+  })
+
+  test("a model set that would leave the builder unable to start, such as the program's default no account serves, is refused saying why, and nothing is written", async () => {
+    const shed = await lampShed()
+    await readRoles(shed)
+    const unstartable = await shed.call("settings.change", { garden: shed.shed, changes: [{ id: "roles.builder.models", value: [{ model: null, effort: null }], was: LARGE_NOW }] })
+    const read = await readRoles(shed)
+    await shed.daemon.stop()
+    expect(unstartable).toEqual(refused("invalid", "Builder's models cannot be The program's default · default effort: the builder could not start, since no account it runs on serves The program's default (lamp · The machine's own sign-in serves Lamp small and Lamp large), so nothing was changed") as never)
+    expect(runOf(read, "builder")?.models.now).toEqual(LARGE_NOW)
   })
 
   test("a model nothing offers is refused in words that list what is offered, the program's default takes no effort of the Tendy's, and a set read before another change is refused, all writing nothing", async () => {
@@ -6743,13 +6788,15 @@ describe("a garden's head sets which program and model a role runs on, with sett
     expect([pressed.kind, after?.now, after?.from]).toEqual(["done", moved, "Shed reviews"] as never)
   })
 
-  test("a role whose accounts run on devbox is offered devbox's programs and models, asked of devbox; with devbox silent, the read says so and a set is refused naming devbox, never offering this machine's list in its place", async () => {
+  test("a role whose accounts run on devbox is offered devbox's programs and models, asked of devbox; with devbox silent, the read says so and a set is refused naming devbox, never offering this machine's list in its place, though a program here offers another list", async () => {
     const pair = await linkedPairOn(await realRolesCode(), BUILT_THREE, FAKE_REPO, "yolo", "dialing")
     const home = await homeOf(pair.home)
     pair.far().program.offer({ kind: "listed", models: [LAMP_SMALL, LAMP_LARGE] })
+    pair.home.program.offer({ kind: "listed", models: [LAMP_TINY] })
     const lampOnDevbox = { name: "lamp", kind: "claude-code", machine: "devbox", executable: "/programs/lamp", on: true }
+    const wickHere = { name: "wick", kind: "claude-code", machine: "local", executable: "/programs/lamp", on: true }
     const far: Json = { kind: "accounts", name: "Far", applies: { kind: "roles", roles: ["builder"] }, start: "far", cards: [lampCard("far", { kind: "own" })], lines: [] }
-    await rpcAnswer(pair.home, "settings.write", pair.home.app, { tendy: home, id: "programs", path: [], value: [...(STAND_IN_PROGRAMS as readonly Json[]), lampOnDevbox] })
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, { tendy: home, id: "programs", path: [], value: [...(STAND_IN_PROGRAMS as readonly Json[]), wickHere, lampOnDevbox] })
     await rpcAnswer(pair.home, "settings.write", pair.home.app, { tendy: home, id: "models.ladders", path: [], value: [...(STAND_IN_LADDERS as readonly Json[]), far] })
     pair.home.program.play([{ kind: "say", text: "hello" }])
     await rpc(pair.home, "tendies.say", pair.home.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [] })
@@ -6758,6 +6805,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     const call = (name: string, input: Json): Promise<Answer> => rpcAnswer(pair.home, "tools.call", token, { call: name, input })
     const devbox = (read: RolesRead) => read.machines.find((one) => one.machine === "devbox")
     const read = rolesRead(await until(() => call("settings.read", { garden: home }), (seen) => JSON.stringify(devbox(rolesRead(seen)) ?? null).includes("lamp-small")))
+    const tiny = await call("settings.change", { garden: home, changes: [{ id: "roles.builder.models", value: [{ model: "lamp-tiny", effort: null }], was: runOf(read, "builder")?.models.now ?? null }] })
     const set = await call("settings.change", { garden: home, changes: [{ id: "roles.builder.models", value: [{ model: "lamp-small", effort: null }], was: runOf(read, "builder")?.models.now ?? null }] })
     await pair.cut()
     const silent = rolesRead(await until(() => call("settings.read", { garden: home }), (seen) => devbox(rolesRead(seen)) !== undefined && "unanswered" in devbox(rolesRead(seen))!))
@@ -6770,6 +6818,8 @@ describe("a garden's head sets which program and model a role runs on, with sett
         { program: "lamp", name: "lamp", on: true, models: [{ id: "lamp-small", name: "Lamp small", efforts: ["low", "high"] }, { id: "lamp-large", name: "Lamp large", efforts: ["high"] }], accounts: [{ kind: "own" }] },
       ],
     } as never)
+    expect(read.machines.flatMap((one) => ("programs" in one && one.machine === "local" ? one.programs : [])).find((one) => one.program === "wick")?.models).toEqual([{ id: "lamp-tiny", name: "Lamp tiny", efforts: ["low"] }] as never)
+    expect(tiny).toEqual(refused("invalid", "Builder's models cannot run lamp-tiny: the builder runs on lamp, which offers Lamp small (lamp-small) and Lamp large (lamp-large), so nothing was changed") as never)
     expect(set.kind).toBe("done")
     expect(devbox(silent)).toEqual({ machine: "devbox", unanswered: "nothing is offered from devbox until it answers: the link to devbox is down, so it got no answer" } as never)
     expect(unset).toEqual(refused("invalid", "Builder's models cannot be chosen now: nothing is offered from devbox until it answers: the link to devbox is down, so it got no answer, so nothing was changed") as never)
@@ -10248,7 +10298,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     expect([plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined, daemon.github.asked.every((asked) => JSON.stringify(asked) === JSON.stringify({ owner: "acme", name: "shelf", number: 7 }) || JSON.stringify(asked) === JSON.stringify({ id: "PR_shelf_7" }))]).toEqual([["role", "speaking-as-tendy"], "continue", true])
   })
 
-  test("a reader the pull request toolkit starts for the Fixer with pr.read runs on the model roles.reader.models was set to", async () => {
+  test("a reader the pull request toolkit starts for the Fixer with pr.read runs on the model roles.reader.models was set to, on the account of its accounts map", async () => {
     const daemon = await fixingWith({ ...NONE, holdsNone: true })
     daemon.program.offer({ kind: "listed", models: [LAMP_SMALL, LAMP_LARGE] })
     daemon.program.offer({ kind: "listed", models: [LAMP_SMALL, LAMP_LARGE] })
@@ -10265,7 +10315,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     const reader = await until(async () => daemon.program.launches().filter((one) => String(one.route.program) === "lamp"), (seen) => seen.length > 0)
     await daemon.stop()
     expect([set.kind, took.kind, handed.kind]).toEqual(["done", "done", "done"])
-    expect(reader.map((one) => [String(one.route.model), String(one.route.effort)])).toEqual([["lamp-small", "low"]])
+    expect(reader.map((one) => [String(one.route.program), one.route.credential, String(one.route.model), String(one.route.effort)])).toEqual([["lamp", { kind: "own" }, "lamp-small", "low"]] as never)
   })
 
   test("a Fixer the person started, which takes its pull request, is woken once when a review thread waits on its author", async () => {
