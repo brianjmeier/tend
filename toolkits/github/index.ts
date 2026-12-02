@@ -16,7 +16,7 @@ export default defineToolkit({
   secrets: [],
   tools: {
     pulls: {
-      says: "Every open pull request of a GitHub repository with its facts (head, base, mergeable, merge queue, auto-merge, CI, reviews); one that could not be read comes back as a failed item saying why.",
+      says: "Every open pull request of a GitHub repository with its facts (head, base, mergeable, merge queue, auto-merge, CI, reviews): each item is read, with facts, or failed, with why. facts.ci is green, red or running, or null when GitHub shows no checks.",
       input: { owner: "string", repo: "string" },
       onlyReads: true,
       call: async (tend, input) => {
