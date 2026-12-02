@@ -1,5 +1,5 @@
 ID: AFTER-239
-Status: doing
+Status: in-review
 Type: feature
 Created: 2026-12-02
 Project: upkeep
@@ -36,3 +36,4 @@ Tests on the daemon's listeners and the tools' answers; the role
 and tool text tests.
 
 - 2 Dec, 19:40 (FD-R475): a builder started.
+- 2 Dec, 20:19 (FD-R481): landed on main through 0e9a69f2bf, with the sentence on how a call answers kept after a weak-model trial (0 of 6 without it, 6 of 6 with it).

@@ -784,6 +784,19 @@ flowchart TD
     Q167{"2 Dec: a ready pull request under review conflicts with its base. Does its Fixer ask when to rebase?"}
     Q167 ==> A167["His rule: never; the letter says rebase now, and to ask only if behaviour would change"]
     Q167 --> B167["Ask each time: three asks in one day for the same answer"]
+
+    Q168{"2 Dec: the listen words lost the sentence on how a call answers, to be generated later. Leave it out?"}
+    Q168 ==> A168["Put it back: a weak model went 0 of 6 without it and 6 of 6 with it"]
+    Q168 --> B168["Wait for generated words: slices away, and Tendies write listeners today"]
+    Q169{"2 Dec: a ready is kept where no look will ever grant it. Keep it?"}
+    Q169 ==> A169["Refuse at once in true words when nothing will look"]
+    Q169 --> B169["Keep it and say so on the row only"]
+    Q170{"2 Dec: a granted ready also turns auto-merge back on when the merge rules owe it. Stop that?"}
+    Q170 ==> A170["Let it stand and say it in the letter: it is the rules' own write, one look early"]
+    Q170 --> B170["Hold auto-merge for one more look"]
+    Q171{"2 Dec: he is on 0.1.40 and 0.1.41 is built. Which builds stay?"}
+    Q171 ==> A171["Three: the installed one, the one before it, the newest"]
+    Q171 --> B171["Two: loses either the way back or the newest"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
