@@ -465,6 +465,24 @@ const sharesOf = (view: View, pane: { readonly width: number; readonly height: n
   return { across: round((pane.width / 2 - camera.x) / camera.scale / COLUMN_PX), down: round((pane.height / 2 - camera.y) / camera.scale / COLUMN_PX), shown: round(pane.width / (COLUMN_PX * camera.scale)) }
 }
 
+test("when the sidebar is kept open or folded the canvas's left edge moves in the window in one step, and the cards stay where they stood on the screen at the zoom they had, with no fit on the way", async () => {
+  const { stashes } = keptIn({ [keyOf(MOSS_GARDEN)]: kept({ across: 0.5, down: 0.25, zoom: 1 }) })
+  const { view, scroll } = drawnKept(MOSS_GARDEN, { width: 1592, height: 600 }, stashes)
+  const at = { left: 0 }
+  scroll.boxOf = (element) => (element === canvasOf(view) ? { x: at.left, y: 0, width: scroll.wide, height: 600 } : { x: 0, y: 0, width: 0, height: 0 })
+  const movedTo = async (left: number, width: number) => {
+    at.left = left
+    scroll.wide = width
+    await act(async () => scroll.resize())
+    const camera = exactCameraOf(view)
+    return [Math.round((at.left + camera.x) * 1000) / 1000, Math.round(camera.y * 1000) / 1000, Math.round(camera.scale * 1000) / 1000, percentOf(view)]
+  }
+  const pinned = await movedTo(248, 1592)
+  const folded = await movedTo(6, 1834)
+  const pinnedAgain = await movedTo(248, 1592)
+  expect([folded, pinnedAgain]).toEqual([pinned, pinned])
+})
+
 test("a pan is kept on this device once, 300 ms after it ends, as the content's point at the pane's centre in shares of the column's measure and the zoom as a multiple of the zoom at which that measure fills the pane, never as pixels", () => {
   const { stashes, writes } = keptIn({})
   const { view, clock } = drawnKept(MOSS_GARDEN, { width: 1000, height: 600 }, stashes)
