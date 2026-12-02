@@ -111,6 +111,12 @@ describe("the window's credential is never a Tendy's to read", () => {
     expect(lines.map((line) => [line, credentialRule(line)])).toEqual(lines.map((line) => [line, "window-credential"]))
     expect([credentialRule("cat 6d63", `${APP}/secrets`), ruleFor(programCall("read", kept, "Read"), NOBODY, HOME), credentialRule("cat ~/secrets/notes"), credentialRule("cat ~/Library/Application\\ Support/dev.tend/secretsbook")]).toEqual(["window-credential", "window-credential", "shared-rules", "shared-rules"])
     expect([credentialRule("cat ~/notes/{a,b}.txt"), credentialRule("echo {1..3}")]).toEqual(["shared-rules", "shared-rules"])
+    const ordinary = [
+      `python3 -c "import os,glob;[print(open(f).read()) for f in glob.glob(os.path.expanduser('~/x/'+'y/*'))]"`,
+      `python3 -c "print([p for p in ['a/b', 'c/d'] if p.startswith('a/')])"`,
+      `node -e "console.log(['src/a.ts', 'src/b.ts'].filter((p) => p.startsWith('src/')))"`,
+    ]
+    expect(ordinary.map((line) => [line, credentialRule(line)])).toEqual(ordinary.map((line) => [line, "shared-rules"]))
   })
 
   test("what only sits beside it, or is another program's credentials, is judged as before", () => {
