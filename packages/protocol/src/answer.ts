@@ -81,6 +81,7 @@ export const machineFaultWords = ({ id, reason, waited }: MachineFault): string 
 export type RefusalKind =
   | { readonly kind: "unknown"; readonly closest: readonly string[] }
   | { readonly kind: "unreachable" }
+  | { readonly kind: "resting"; readonly until: string }
   | { readonly kind: "gone" }
   | { readonly kind: "denied" }
   | { readonly kind: "invalid" }
@@ -89,6 +90,7 @@ export type RefusalKind =
 export const refusalKind = union<RefusalKind>({
   unknown: { closest: list(text) },
   unreachable: {},
+  resting: { until: text },
   gone: {},
   denied: {},
   invalid: {},

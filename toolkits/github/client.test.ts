@@ -37,7 +37,7 @@ describe("the budget", () => {
     g.clock.advance(1_000)
     const after = await pulls(tend)
 
-    expect(kindOf(refusal)).toBe("unreachable")
+    expect([kindOf(refusal), refusal.kind === "refused" ? refusal.refusal.kind : null]).toEqual(["resting", { kind: "resting", until: "2026-01-05T09:02:00.000Z" }])
     expect(why(refusal)).toBe(restingWords("2026-01-05T09:02:00.000Z"))
     expect(why(resting)).toBe(why(refusal))
     expect(itemsOf(after)).toEqual([])

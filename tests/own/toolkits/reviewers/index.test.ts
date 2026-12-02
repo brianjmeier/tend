@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { Json } from "tend"
 
-import { head, ok, TEND } from "../../../../toolkits/github/fixtures"
+import { answer, head, ok, status, TEND } from "../../../../toolkits/github/fixtures"
 import { commented } from "../../../../toolkits/garden/voice"
 import { ALREADY_POSTED, briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, LOOK_MS, NOT_OPEN, UNKEPT } from "./index"
 import { BOT, failing, oursAt, idOf, KIM, LINK, opened, planted, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, shownAt, shownWith, SIGNED_IN } from "./fixtures"
@@ -199,5 +199,23 @@ describe("the head's lists when GitHub refuses a look", () => {
     await g.advance(2 * 60_000)
     expect([before, after, new Set(whys).size, whys[0]?.startsWith("GitHub refused the last look at the pull requests: ")]).toEqual([["read", "read", "read"], ["kept", "kept", "kept"], 1, true])
     expect(kinds()).toEqual(["read", "read", "read"])
+  })
+
+  test("with GitHub asking to rest, the lists keep their rows and rest until the time GitHub named, and Again under the rest answers until when and reads nothing", async () => {
+    const { g, head, look } = plantedOn(true, "reviewers.desk")
+    await look([opened(7, 1, KIM)])
+    await g.advance(60_000)
+    const garden = idOf(head)
+    answer(g.world.http, status(403, [["Retry-After", "600"]], ""))
+    await g.advance(LOOK_MS)
+    const asked = g.clock.now()
+    await g.acted()
+    await g.advance(60_000)
+    const until = new Date(asked + 600_000).toISOString()
+    const rests = LISTS.map((name) => {
+      const read = g.reading(garden, name, {})
+      return read?.kind === "kept" ? read.rests : (read?.kind ?? null)
+    })
+    expect([rests, await g.again(garden, "reviewers.pulls", {})]).toEqual([[until, until], { kind: "resting", until }])
   })
 })
