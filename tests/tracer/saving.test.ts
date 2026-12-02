@@ -333,7 +333,7 @@ describe("the tracer: a Tendy saves a toolkit into the person's folder with noth
 
   test("the same text with a component Tend does not draw still type-checks, and turns that toolkit refused in words that name the region and the components there are, while its last good version runs on", () => {
     expect(seen.mangledTyped).toEqual({ code: 0, said: "" })
-    expect(seen.mangled.state).toEqual({ kind: "loaded", notes: [], refused: [{ name: "toolkits/kept", why: 'the component kept.desk is no board: Region "notes": "drawing" is not a component. The components are: always-running, bound-graph, bound-list, canvas, conversation, drawn, gardens, holds, needs-you, tendies, tendies-started, tendy-header; the last version that loaded runs until this one does' }], toolkits: ["Kept", "Lamp"], roles: ["keeper"], plugins: [] })
+    expect(seen.mangled.state).toEqual({ kind: "loaded", notes: [], refused: [{ name: "toolkits/kept", why: 'the component kept.desk is no board: Region "notes": "drawing" is not a component. The components are: always-running, bound-columns, bound-graph, bound-list, canvas, conversation, drawn, gardens, holds, needs-you, tendies, tendies-started, tendy-header; the last version that loaded runs until this one does' }], toolkits: ["Kept", "Lamp"], roles: ["keeper"], plugins: [] })
   })
 
   test("an example broken in the code folder, and one dropped from it, turn the examples' type-check red", () => {

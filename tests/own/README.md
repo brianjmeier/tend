@@ -254,6 +254,24 @@ Code decides what code can decide; only what needs reading and judgement stays w
 - A Reviewer stays alive until its pull request merges or closes, or you end it. One you end is not started again until the head moves.
 - Each look costs one GitHub list read, and a detail read for each pull request that changed or was read ten minutes ago or more.
 
+## Shed: a tracker's tickets as columns that follow it
+
+**The situation.** You ask a Gardener for the team's tickets on its board, one column for each status. Typed into a page they are old the moment a ticket moves, and an agent kept busy redrawing them spends turns on copying.
+
+**What code decides.**
+- The source `shed.tickets` in `tests/own/toolkits/shed/index.ts` takes a `team` and a `who`, reads the tickets every minute and gives its groups in the tracker's own order: "Todo", "In progress", "In review", "Done".
+- A region drawn by the component `bound-columns` and bound to that source shows one column for each group and a card for each ticket. The region's parameters choose the team and the person, `who=anyone` for all of them.
+- More tickets than a board shows are refused in words that say how to narrow the region.
+
+**What an agent still does.** It reads `board.sources` to see which sources there are and what each takes, and adds the region once with `board.add`. After you keep it, the rows follow the tracker with no turn and no call of the agent's.
+
+**How to put it on a role of a garden.**
+1. Copy `tests/own/toolkits/shed` into the `toolkits` folder of your folder.
+2. Point Tend at your folder, as for Greeting.
+3. Ask the garden's Gardener for the team's tickets as columns. It proposes the region; keep it.
+
+**Know before you rely on it.** The Shed is made up: the tool `shed.file` writes the tickets it holds, in place of a tracker's own. A real tracker's source reads the tracker and declares the same groups.
+
 ## The reader: comments read before the Fixer is told
 
 This one ships with Tend, in `toolkits/pr` and `roles/reader`.
