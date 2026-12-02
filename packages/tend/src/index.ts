@@ -1,4 +1,5 @@
 export { SDK_INTERFACE } from "./version"
+export { resting } from "./source-reads"
 export { refusesNothing } from "./declare"
 export { defineRole } from "./role"
 export { REPOSITORY_SETTING } from "./repository"

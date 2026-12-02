@@ -5,6 +5,16 @@ export const LONGEST_WAIT_MS = 30 * 60_000
 
 export const AGAIN_GAP_MS = 5_000
 
+const RESTS = Symbol.for("tend.rests")
+
+export const resting = (until: number, why: string): Error => Object.assign(new Error(why), { [RESTS]: until })
+
+export const restsOf = (error: unknown): number | null => {
+  if (!(error instanceof Error)) return null
+  const until = (error as Error & { readonly [RESTS]?: unknown })[RESTS]
+  return typeof until === "number" ? until : null
+}
+
 export type ReadOutcome = { readonly kind: "read"; readonly value: Json } | { readonly kind: "failed"; readonly why: string; readonly rests: number | null }
 
 export type HeldRead = { readonly read: TimedRead; readonly failures: number; readonly tried: number; readonly rests: number | null }
@@ -25,9 +35,10 @@ export const heldAfter = (was: HeldRead | null, outcome: ReadOutcome, now: numbe
   return { read: failedAfter(was?.read ?? null, outcome.why, rests, now), failures: (was?.failures ?? 0) + 1, tried: now, rests: outcome.rests }
 }
 
-export const nextReadAt = (held: HeldRead, every: number): number => {
-  const waited = Math.min(every * 2 ** held.failures, Math.max(LONGEST_WAIT_MS, every))
-  return Math.max(held.tried + waited, held.rests ?? held.tried)
+export const nextReadAt = (held: HeldRead | null, every: number, last: number): number => {
+  const failures = held?.failures ?? 0
+  const waited = Math.min(every * 2 ** failures, Math.max(LONGEST_WAIT_MS, every))
+  return Math.max(last + waited, held?.rests ?? last)
 }
 
 export const mayReadAgain = (held: HeldRead | null, now: number): Again => {

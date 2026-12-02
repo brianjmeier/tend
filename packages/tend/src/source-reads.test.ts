@@ -14,7 +14,7 @@ const folded = (outcomes: readonly ReadOutcome[], every: number): readonly (read
   outcomes.reduce<{ readonly was: HeldRead | null; readonly at: number }>(
     ({ was, at }, outcome) => {
       const next = heldAfter(was, outcome, at)
-      const due = nextReadAt(next, every)
+      const due = nextReadAt(next, every, at)
       held.push([next, due])
       return { was: next, at: due }
     },
@@ -24,6 +24,10 @@ const folded = (outcomes: readonly ReadOutcome[], every: number): readonly (read
 }
 
 describe("what a source's reads leave held, and when it is read next", () => {
+  test("a source not read yet is read one every after it was due", () => {
+    expect(nextReadAt(null, MINUTE, START) - START).toBe(MINUTE)
+  })
+
   test("a good read holds its rows with the time it was read, and the next read is one every later", () => {
     const [[held, due]] = folded([good], MINUTE) as [[HeldRead, number]]
     expect([held.read, due - START]).toEqual([{ kind: "read", value: rows, at: stamp(START) }, MINUTE])
@@ -56,7 +60,7 @@ describe("what a source's reads leave held, and when it is read next", () => {
   test("a failure that names a time to rest until is not read again before it, and says it", () => {
     const until = START + 50 * MINUTE
     const held = heldAfter(null, { kind: "failed", why: "the Shed asked for quiet", rests: until }, START)
-    expect([held.read, nextReadAt(held, MINUTE)]).toEqual([{ kind: "failed", why: "the Shed asked for quiet", since: stamp(START), rests: stamp(until) }, until])
+    expect([held.read, nextReadAt(held, MINUTE, START)]).toEqual([{ kind: "failed", why: "the Shed asked for quiet", since: stamp(START), rests: stamp(until) }, until])
   })
 
   test("again reads now, except under a rest, which it names, and within a few seconds of the last read", () => {

@@ -14,6 +14,7 @@ const benchOf = (g: Garden): Bench => ({
   answer: g.answer,
   published: g.published,
   reading: g.reading,
+  again: g.again,
   teach: g.isolate.teach,
   asks: () => g.record().asks,
   endTurn: g.endTurn,

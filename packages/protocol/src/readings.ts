@@ -18,6 +18,8 @@ export type SourceRead =
 
 export type Reading = { readonly source: SourceBinding; readonly every: number | null; readonly read: SourceRead }
 
+export type AgainAnswer = { readonly kind: "read" } | { readonly kind: "resting"; readonly until: string } | { readonly kind: "soon"; readonly tried: string } | { readonly kind: "refused"; readonly words: string }
+
 const sourceBinding = struct<SourceBinding>({ name: text, params: dict(text, text) })
 
 const timesIn = union<SourceRead>({

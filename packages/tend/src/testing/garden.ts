@@ -77,6 +77,7 @@ import {
   type SourceCatalogue,
   type SourceBinding,
   type SourceRead,
+  type AgainAnswer,
   type TendyResult,
   type Thread,
   type View,
@@ -219,6 +220,7 @@ export type Garden = RoleBook & Holding & {
   comment(letter: Letter, key: string): Promise<Answer>
   published(name: string): Json | null
   reading(garden: TendyId, source: string, params: Params): SourceRead | null
+  again(garden: TendyId, source: string, params: Params): Promise<AgainAnswer>
   sources(): SourceCatalogue
   choose(id: string, value: Json): void
   clone(remote: string): void
@@ -1564,6 +1566,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       const key = `read:${garden}:${sourceKey({ name: source, params })}`
       return units().some((unit) => unit.key === key) ? (readings.get(key)?.read ?? null) : null
     },
+    again: async () => ({ kind: "refused", words: "Again is not built" }),
     sources: toolSources,
     choose,
     clone: (remote) => void clones.add(remote),

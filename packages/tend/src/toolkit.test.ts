@@ -437,12 +437,14 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     })
   })
 
-  test("a published value names one of the board shapes and is read every whole number of milliseconds above 0", () => {
+  test("a published value names one of the board shapes and is read at most once a minute, every whole number of milliseconds from 60 s", () => {
     const read = async () => []
     expect(defineToolkit(toolkit({ publishes: { leases: { shape: "list", every: 60_000, read } } })).publishes.map((one) => [one.name, one.shape])).toEqual([["leases", "list"]] as never)
     expect(() => defineToolkit(toolkit({ publishes: { leases: { shape: "chart", every: 60_000, read } } }))).toThrow('toolkit "hours": publishes.leases.shape "chart" is none of tendy, asks')
     expect(() => defineToolkit(toolkit({ publishes: { "lea.ses": { shape: "list", every: 60_000, read } } }))).toThrow('toolkit "hours": publishes.lea.ses not a PublishedName')
     expect(() => defineToolkit(toolkit({ publishes: { leases: { shape: "list", every: -1, read } } }))).toThrow("publishes.leases.every")
+    expect(() => defineToolkit(toolkit({ publishes: { leases: { shape: "list", every: 59_999, read } } }))).toThrow('toolkit "hours": publishes.leases.every is 59999 ms, under the floor of 60000 ms (60 s) a published value is read at most once in')
+    expect(defineToolkit(toolkit({ publishes: { leases: { shape: "list", every: 60_000, params: ["kind"], read } } })).publishes.map((one) => one.every)).toEqual([60_000])
   })
 
   test("a published value that names parameters is read for each garden whose board shows it, with what the region gave; one that names none is read once for everyone, as before", async () => {

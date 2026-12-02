@@ -9,6 +9,7 @@ import {
   CallName,
   defineRole,
   defineToolkit,
+  resting,
   fill,
   done,
   doneAll,
@@ -39,7 +40,7 @@ import {
   type ToolkitDeclaration,
   type Trouble,
 } from "../index"
-import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type View, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
+import { isRecord, INLINE_BYTES, PLANT_WORDS, REPOSITORY, type Described, type ReportedGroup, PageId, pageToldRefusal, RegionId, startedBy, ToolkitId, type Automations, type GardenBoard, type GateAnswer, type Letter, type Maker, type PageBody, type Params, type GardenPress, type Press, type PressKept, type SourceRead, type AgainAnswer, type View, ARGUMENT_WITHOUT_PAGE } from "../../../protocol/src/index"
 import { DRAWN_BY_ITS_TENDY, DRAWN_IN_ITS_OWN_NAME, tellWaitsWords, type Sent } from "../press"
 import { getTendy, peersOf } from "../ports"
 import { fromMissingWords, HANDS_A_PART, STARTED_FROM_ITS_TENDY, HOME_STANDS_IN_NO_GARDEN, NAME_PROPOSED_BY_ITS_TENDY, OUTCOME_AT_MOST, parsePlace, placeWords, PROPOSED_BY_ITS_TENDY, RESULT_LEFT_BY_ITS_TENDY, RESULT_WORDS_AT_MOST, ROLE_TAKEN_BY_ITS_TENDY, TOOL_DEADLINE_MS, TROUBLES_BY_A_TOOLKIT, unseenBoardWords } from "../tend"
@@ -65,6 +66,7 @@ export type Bench = {
   answer(ask: AskId, label: string): Promise<Answer>
   published(name: string): Json | null
   reading(garden: TendyId, source: string, params: Params): SourceRead | null
+  again(garden: TendyId, source: string, params: Params): Promise<AgainAnswer>
   teach(source: string, runs: Taught): void
   asks(): readonly Ask[]
   endTurn(tendy: TendyId): void | Promise<void>
@@ -723,6 +725,128 @@ export const published = (make: MakeBench): void => {
       await b.advance(MINUTE)
       await b.advance(TOOL_DEADLINE_MS)
       expect(b.reading(tendyOf(tend), "notes.kept", { kind: "todo" })).toEqual({ kind: "failed", why: `notes.kept did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due`, since: new Date(tend.world.clock.now() - TOOL_DEADLINE_MS).toISOString(), rests: null })
+    })
+
+    type Shelf = { failing: string | null; rests: number; read: { readonly from: string; readonly at: number }[] }
+
+    const shelfOf = (shelf: Shelf) => {
+      const row = (id: string, line: number) => ({ id, title: null, area: { column: 1, row: line, columns: 12, rows: 1 } })
+      const readOnce = async (tend: Tend, from: string): Promise<Json> => {
+        const now = tend.world.clock.now()
+        shelf.read.push({ from, at: now })
+        if (shelf.failing !== null && shelf.rests > 0) throw resting(now + shelf.rests, shelf.failing)
+        if (shelf.failing !== null) throw new Error(shelf.failing)
+        return { from, items: [] }
+      }
+      const kit = defineToolkit({
+        id: "shelf",
+        name: "Shelf",
+        settings: [],
+        secrets: [],
+        tools: {},
+        listens: [],
+        publishes: { kept: { shape: "list", every: MINUTE, params: ["kind"], read: (tend, params) => readOnce(tend, `kept ${params.kind}`) }, all: { shape: "list", every: MINUTE, read: (tend) => readOnce(tend, "all") } },
+        base: false,
+        supervises: null,
+        parts: {},
+        skills: [],
+        components: {
+          desk: [
+            { ...row("todo", 1), component: "bound-list", source: { name: "shelf.kept", params: { kind: "todo" } } },
+            { ...row("all", 2), component: "bound-list", source: { name: "shelf.all", params: {} } },
+          ],
+        },
+        ended: async () => {},
+      })
+      return { kit, keeper: defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "shelf.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) }
+    }
+
+    const shelved = (): Shelf => ({ failing: null, rests: 0, read: [] })
+
+    const keptMinutes = (shelf: Shelf, start: number): readonly number[] => shelf.read.filter((one) => one.from === "kept todo").map((one) => (one.at - start) / MINUTE)
+
+    test("a failed read keeps the rows it had with when they were read, and says why and since when it could not read, for a source read per garden as for one read for everyone; a good read clears it", async () => {
+      const shelf = shelved()
+      const { kit, keeper } = shelfOf(shelf)
+      const b = await make([kit], [keeper])
+      const tend = await b.wear("keeper")
+      const garden = tendyOf(tend)
+      await b.advance(MINUTE)
+      const lastGood = stampedNow(tend)
+      shelf.failing = "the shelf is locked"
+      await b.advance(MINUTE)
+      const failedAt = stampedNow(tend)
+      const failed = [b.reading(garden, "shelf.kept", { kind: "todo" }), b.reading(garden, "shelf.all", {})]
+      shelf.failing = null
+      await b.advance(2 * MINUTE)
+      expect(failed).toEqual([
+        { kind: "kept", value: { from: "kept todo", items: [] }, at: lastGood, why: "shelf.kept could not be read: the shelf is locked", since: failedAt, rests: null },
+        { kind: "kept", value: { from: "all", items: [] }, at: lastGood, why: "shelf.all could not be read: the shelf is locked", since: failedAt, rests: null },
+      ])
+      expect([b.reading(garden, "shelf.kept", { kind: "todo" }), b.reading(garden, "shelf.all", {})]).toEqual([
+        { kind: "read", value: { from: "kept todo", items: [] }, at: stampedNow(tend) },
+        { kind: "read", value: { from: "all", items: [] }, at: stampedNow(tend) },
+      ])
+    })
+
+    test("after a failed read the next waits twice as long, up to 30 minutes, and a good read goes back to every", async () => {
+      const shelf = shelved()
+      const { kit, keeper } = shelfOf(shelf)
+      const b = await make([kit], [keeper])
+      const tend = await b.wear("keeper")
+      const garden = tendyOf(tend)
+      const start = tend.world.clock.now()
+      shelf.read.length = 0
+      shelf.failing = "the shelf is locked"
+      await b.advance(92 * MINUTE)
+      shelf.failing = null
+      await b.advance(31 * MINUTE)
+      expect([keptMinutes(shelf, start), b.reading(garden, "shelf.kept", { kind: "todo" })?.kind]).toEqual([[1, 3, 7, 15, 31, 61, 91, 121, 122, 123], "read"])
+    })
+
+    test("a read that fails naming a time to rest until is not read again before it, says until when, and Again under the rest says until when and reads nothing", async () => {
+      const shelf = shelved()
+      const { kit, keeper } = shelfOf(shelf)
+      const b = await make([kit], [keeper])
+      const tend = await b.wear("keeper")
+      const garden = tendyOf(tend)
+      const start = tend.world.clock.now()
+      shelf.read.length = 0
+      shelf.failing = "the shelf asked for quiet"
+      shelf.rests = 10 * MINUTE
+      await b.advance(MINUTE)
+      shelf.failing = null
+      await b.advance(4 * MINUTE)
+      const read = keptMinutes(shelf, start).length
+      const again = await b.again(garden, "shelf.kept", { kind: "todo" })
+      const rests = new Date(start + 11 * MINUTE).toISOString()
+      const held = b.reading(garden, "shelf.kept", { kind: "todo" })
+      await b.advance(7 * MINUTE)
+      expect([again, keptMinutes(shelf, start).length - read, held]).toEqual([{ kind: "resting", until: rests }, 0, { kind: "kept", value: { from: "kept todo", items: [] }, at: new Date(start).toISOString(), why: "shelf.kept could not be read: the shelf asked for quiet", since: new Date(start + MINUTE).toISOString(), rests }])
+      expect(keptMinutes(shelf, start)).toEqual([1, 11, 12])
+    })
+
+    test("Again reads a source the board shows now, as its garden, and not again within a few seconds; a source the board does not show is refused in words", async () => {
+      const shelf = shelved()
+      const { kit, keeper } = shelfOf(shelf)
+      const b = await make([kit], [keeper])
+      const tend = await b.wear("keeper")
+      const garden = tendyOf(tend)
+      await b.advance(MINUTE)
+      await b.advance(30_000)
+      shelf.read.length = 0
+      const first = await b.again(garden, "shelf.kept", { kind: "todo" })
+      const readAt = stampedNow(tend)
+      await b.advance(1_000)
+      const soon = await b.again(garden, "shelf.kept", { kind: "todo" })
+      const elsewhere = await b.again(garden, "shelf.kept", { kind: "done" })
+      expect([first, soon, elsewhere, shelf.read, b.reading(garden, "shelf.kept", { kind: "todo" })] as readonly unknown[]).toEqual([
+        { kind: "read" },
+        { kind: "soon", tried: readAt },
+        { kind: "refused", words: `shelf.kept with kind=done is on no region of ${getTendy(tend.roster(), garden)!.name}'s board, so there is nothing to read again` },
+        [{ from: "kept todo", at: Date.parse(readAt) }],
+        { kind: "read", value: { from: "kept todo", items: [] }, at: readAt },
+      ])
     })
   })
 }
