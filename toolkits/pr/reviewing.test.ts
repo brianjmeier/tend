@@ -94,6 +94,15 @@ describe("a Reviewer started on a pull request, holding the pr toolkit's reviewe
     expect([read.kind, done["pull"], (done["facts"] as { readonly number: number } | undefined)?.number, ((done["diff"] as { readonly files: readonly { readonly path: string }[] } | undefined)?.files ?? []).map((one) => one.path)]).toEqual(["done", ONE, 1, ["src/kettle.ts"]] as never)
   })
 
+  test("review.post words that are only Tendy's opening are refused and nothing is posted (AFTER-220 round 3 read)", async () => {
+    const { g, as } = await onPull()
+    await shown(g, as, 1)
+    answer(g.world.http, detail(1, 1))
+    const asked = await as.call("review.post", { verdict: "ask for changes", words: "🌱 Tendy:" })
+    expect(asked.kind === "refused" ? asked.refusal.why : asked.kind).toBe("a comment review needs a body or line comments saying what to change")
+    expect(posts(g)).toEqual([])
+  })
+
   test("review.post words that open as Tendy already are posted under one opening (AFTER-220 review)", async () => {
     const { g, as } = await onPull()
     await shown(g, as, 1)

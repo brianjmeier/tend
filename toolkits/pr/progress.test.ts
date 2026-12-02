@@ -220,6 +220,19 @@ describe("a posted review", () => {
     expect(body.split("\n\n").slice(0, 2)).toEqual([`🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and approves.`, "Ran the kettle tests."])
   })
 
+  test("a change request whose body is only Tendy's opening is refused and sends nothing; an approval with only an opening posts as one with no body (AFTER-220 round 3 read)", async () => {
+    const { g, reviewer } = await handed()
+    const asked = await call(reviewer, "pr.review", { ...ONE, commit: head(1, 1), verdict: "request-changes", body: "🌱 Tendy here." })
+    expect(asked.kind === "refused" ? asked.refusal.why : asked.kind).toBe("a request-changes review needs a body or line comments saying what to change")
+    expect(g.world.http.sent()).toEqual([])
+    answer(g.world.http, detail(1, 1))
+    g.world.http.respond("POST", `${REST}/pulls/1/reviews`, ok({ id: 43, html_url: "u" }))
+    await call(reviewer, "pr.review", { ...ONE, commit: head(1, 1), verdict: "approve", body: "🌱 Tendy here." })
+    const [opening, goodbye, ...rest] = String((writesSent(g)[0]?.body as { readonly body: string }).body).split("\n\n")
+    expect([opening, rest]).toEqual([`🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and approves.`, []])
+    expect(goodbye).toMatch(GOODBYE)
+  })
+
   test("a review with no progress comment deletes nothing", async () => {
     const { g, reviewer } = await handed()
     answer(g.world.http, detail(1, 1))
