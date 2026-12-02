@@ -38,7 +38,7 @@ describe("a push from a Tendy's worktree", () => {
     const out = { kind: "signed-out", remote: parseRemote("https://github.com/o/shed.git") as Remote, cli: "gh", state: "unconfirmed", where: "Moss's bench" } as const
     const b = await bench((repo) => ({ ...repo, push: async () => out, move: async () => out }))
     const answers = [await b.acts.push(BUILDER, { to: ref("refs/heads/builder-1"), lease: null }, live()), await b.acts.move(BUILDER, { kind: "branch", branch: parseBranch("fix-gate") as Branch }, "open", live())]
-    const words = "https://github.com/o/shed.git could not be reached: Tend signs in to GitHub through GitHub's CLI, gh, and gh is not signed in on Moss's bench. Run this on Moss's bench, then try again:\ngh auth login"
+    const words = "https://github.com/o/shed.git could not be reached: Tend signs in to GitHub through GitHub's CLI, gh, and gh could not confirm that it is signed in to GitHub on Moss's bench (it is not signed in there, or GitHub cannot be reached from there). To sign in, run this on Moss's bench, then try again:\ngh auth login"
     expect(answers.map((one) => [kindOf(one), whyOf(one)])).toEqual([["unreachable", words], ["unreachable", words]])
   })
 

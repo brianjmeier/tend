@@ -104,7 +104,7 @@ export type Repo = {
 const signedOutReason = (fault: Extract<RepoFault, { readonly kind: "signed-out" }>): string =>
   fault.state === "missing"
     ? `${fault.cli} is not on the PATH Tend runs git with on ${fault.where}. Install ${fault.cli} there, run this, then try again:`
-    : `${fault.cli} is not signed in on ${fault.where}. Run this on ${fault.where}, then try again:`
+    : `${fault.cli} could not confirm that it is signed in to GitHub on ${fault.where} (it is not signed in there, or GitHub cannot be reached from there). To sign in, run this on ${fault.where}, then try again:`
 
 export const signedOutWords = (fault: Extract<RepoFault, { readonly kind: "signed-out" }>): string =>
   `${fault.remote} could not be reached: Tend signs in to GitHub through GitHub's CLI, ${fault.cli}, and ${signedOutReason(fault)}\n${fault.cli} auth login`
