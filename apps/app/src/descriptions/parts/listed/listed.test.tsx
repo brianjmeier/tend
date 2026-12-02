@@ -14,7 +14,7 @@ const LEASES = { name: "databases.leases", params: {} }
 
 const homeReading = (data: Data, value: Json): Data => ({
   ...data,
-  tendies: data.tendies.map((tendy) => (tendy.parent === null ? { ...tendy, readings: [{ source: LEASES, read: { kind: "read" as const, value } }] } : tendy)),
+  tendies: data.tendies.map((tendy) => (tendy.parent === null ? { ...tendy, readings: [{ source: LEASES, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read" as const, value } }] } : tendy)),
 })
 
 const unpressed = (data: Data): Data => {

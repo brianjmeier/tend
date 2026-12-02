@@ -660,7 +660,7 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     await d.stop()
   })
 
-  test("a published value is read at start, after a reload and on its schedule; only a change moves the pulse, a listener's first look among them", async () => {
+  test("a published value is read at start, after a reload and on its schedule; each read moves the pulse once, so a board can say how old its rows are, and a listener's first look moves it too", async () => {
     const t = tallied()
     const d = await daemonOf(tallyCode(t))
     t.answer = async () => null
@@ -668,7 +668,7 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     const started = d.touches()
     expect(started).toBe(1)
     await stepped(d, MINUTE)
-    const looked = started + 1
+    const looked = started + 2
     expect(d.touches()).toBe(looked)
     await d.calls.call(STOCKER, "tally.count", {}, null)
     t.read = async () => ({ n: 5 })
@@ -709,8 +709,8 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     await jumped(d, TOOL_DEADLINE_MS)
     expect(valueOf(d, "tally.count")).toEqual({ n: 0 })
     expect(d.reports).toEqual([
-      "tally.count could not be read, so its last value is kept: the shelf is locked",
-      `tally.count was not read in time, so its last value is kept: tally.count ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`,
+      "the last value of tally.count is kept: tally.count could not be read: the shelf is locked",
+      `the last value of tally.count is kept: tally.count did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due`,
     ])
     t.read = async () => ({ n: 9 })
     await jumped(d, 0)
@@ -804,6 +804,8 @@ const jars = defineToolkit({ id: "jars", name: "Jars", settings: [], secrets: []
 
 const kept = (kind: string): SourceBinding => ({ name: "notes.kept", params: { kind } })
 
+const readAt = (ms: number): string => new Date(FAKE_START + ms).toISOString()
+
 const readIn = (d: Daemon, garden: TendyId, sources: readonly SourceBinding[]): readonly unknown[] => d.schedule.readings(garden, sources).map((one) => [one.source.params.kind ?? one.source.name, one.read])
 
 describe("a toolkit's source that takes parameters, read for each garden whose board shows it", () => {
@@ -817,13 +819,13 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
     expect(unshown).toBe(0)
     expect(shelf.reads).toEqual([{ garden: HOME, params: { kind: "todo" } }, { garden: HOME, params: { kind: "done" } }, { garden: STOCKER, params: { kind: "todo" } }])
     expect([readIn(d, HOME, [kept("done"), kept("todo")]), readIn(d, STOCKER, [kept("todo"), kept("done")])]).toEqual([
-      [["done", { kind: "read", value: { from: "t-home:done", items: [] } }], ["todo", { kind: "read", value: { from: "t-home:todo", items: [] } }]],
-      [["todo", { kind: "read", value: { from: "t-stocker:todo", items: [] } }]],
+      [["done", { kind: "read", value: { from: "t-home:done", items: [] }, at: readAt(0) }], ["todo", { kind: "read", value: { from: "t-home:todo", items: [] }, at: readAt(0) }]],
+      [["todo", { kind: "read", value: { from: "t-stocker:todo", items: [] }, at: readAt(0) }]],
     ])
     await d.stop()
   })
 
-  test("is read again on its clock; a read that changes nothing moves nothing on the page, and one that changes moves it once", async () => {
+  test("is read again on its clock, and each read moves the page once, as the toolkit's source read for everyone does: one that changes nothing moves it only for the time it read", async () => {
     const shelf = shelved()
     const d = await daemonOf(notesCode(shelf))
     d.show([{ garden: HOME, sources: [kept("todo")] }])
@@ -833,7 +835,7 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
     const same = d.touches()
     shelf.read = async () => ({ from: "changed", items: [] })
     await stepped(d, MINUTE)
-    expect([shelf.reads.length, same - shown, d.touches() - same, readIn(d, HOME, [kept("todo")])]).toEqual([2, 0, 1, [["todo", { kind: "read", value: { from: "changed", items: [] } }]]])
+    expect([shelf.reads.length, same - shown, d.touches() - same, readIn(d, HOME, [kept("todo")])]).toEqual([2, 2, 2, [["todo", { kind: "read", value: { from: "changed", items: [] }, at: readAt(2 * MINUTE) }]]])
     await d.stop()
   })
 
@@ -855,8 +857,8 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
     await jumped(d, TOOL_DEADLINE_MS)
     expect([triedOnce, thrown, readIn(d, HOME, [kept("todo")])]).toEqual([
       1,
-      [["todo", { kind: "failed", why: `notes.kept could not be read: ${`the shelf is locked ${"x".repeat(400)}`.slice(0, 300)}…` }]],
-      [["todo", { kind: "failed", why: `notes.kept did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due` }]],
+      [["todo", { kind: "failed", why: `notes.kept could not be read: ${`the shelf is locked ${"x".repeat(400)}`.slice(0, 300)}…`, since: readAt(0), rests: null }]],
+      [["todo", { kind: "failed", why: `notes.kept did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due`, since: readAt(0), rests: null }]],
     ])
     await d.stop()
   })
@@ -899,7 +901,7 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
     shelf.read = () => new Promise(() => {})
     d.use(notesCode(shelf))
     await settle()
-    expect([shown, readIn(d, HOME, [kept("todo")])]).toEqual([[["todo", { kind: "read", value: { from: "t-home:todo", items: [] } }]], []])
+    expect([shown, readIn(d, HOME, [kept("todo")])]).toEqual([[["todo", { kind: "read", value: { from: "t-home:todo", items: [] }, at: readAt(0) }]], []])
     await d.stop()
   })
 
@@ -927,8 +929,8 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
     await settle()
     expect([valueOf(d, "notes.count"), readIn(d, STOCKER, [{ name: "notes.count", params: {} }]), readIn(d, HOME, [{ name: "notes.count", params: {} }])]).toEqual([
       { from: "everyone", items: [] },
-      [["notes.count", { kind: "read", value: { from: "everyone", items: [] } }]],
-      [["notes.count", { kind: "read", value: { from: "everyone", items: [] } }]],
+      [["notes.count", { kind: "read", value: { from: "everyone", items: [] }, at: readAt(0) }]],
+      [["notes.count", { kind: "read", value: { from: "everyone", items: [] }, at: readAt(0) }]],
     ])
     await d.stop()
   })
@@ -1033,24 +1035,29 @@ describe("what a listener last did, kept beside its last look", () => {
     expect([t.looks.length, whileRunning]).toEqual([1, [{ of: LOOK, every: MINUTE, looked: ranAt(1), acted: ranAt(1), failed: null }]])
   })
 
-  test("its first look moves the pulse; ten looks after it that find nothing move it zero times; an act and a failure each move it once", async () => {
+  test("its first look moves the pulse; ten looks after it that find nothing move it zero times; an act and a failure each move it once, beside the move each read of its toolkit's source makes", async () => {
     const t = tallied()
-    t.read = async () => ({ n: 0 })
+    const read = { times: 0 }
+    t.read = async () => {
+      read.times += 1
+      return { n: 0 }
+    }
     t.answer = async () => null
     const d = await daemonOf(tallyCode(t))
-    const started = d.touches()
+    const moves = (): number => d.touches() - read.times
+    const started = moves()
     await stepped(d, MINUTE)
-    expect([t.looks.length, d.touches()]).toEqual([1, started + 1])
+    expect([t.looks.length, moves()]).toEqual([1, started + 1])
     await stepped(d, 10 * MINUTE)
-    expect([t.looks.length, d.touches()]).toEqual([11, started + 1])
+    expect([t.looks.length, moves()]).toEqual([11, started + 1])
     t.answer = async () => true
     await stepped(d, MINUTE)
-    expect(d.touches()).toBe(started + 2)
+    expect(moves()).toBe(started + 2)
     t.then = async () => {
       throw new Error("the jar broke")
     }
     await stepped(d, MINUTE)
-    expect(d.touches()).toBe(started + 4)
+    expect(moves()).toBe(started + 4)
     await d.stop()
   })
 

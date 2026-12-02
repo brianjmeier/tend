@@ -257,7 +257,7 @@ describe("Home keeps the last listing of each linked machine", () => {
 
   test("a line carries what its garden reads of each toolkit source its board shows, read by the daemon that hosts it, kept as listed", async () => {
     const b = await bench()
-    const read = { ...tendy("t-a"), readings: [{ source: { name: "notes.kept", params: { kind: "todo" } }, read: { kind: "read", value: { from: "devbox", items: [] } } }, { source: { name: "notes.kept", params: { kind: "done" } }, read: { kind: "failed", why: "notes.kept could not be read: the shelf is locked" } }] } as FarTendy
+    const read = { ...tendy("t-a"), readings: [{ source: { name: "notes.kept", params: { kind: "todo" } }, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read", value: { from: "devbox", items: [] } } }, { source: { name: "notes.kept", params: { kind: "done" } }, every: 60_000, read: { kind: "failed", why: "notes.kept could not be read: the shelf is locked", since: "2026-11-11T11:30:00.000Z", rests: null } }] } as FarTendy
     b.far.listed = liveLines([read as unknown as Json])
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()
@@ -270,7 +270,7 @@ describe("Home keeps the last listing of each linked machine", () => {
     const release = { label: "Release", tool: "databases.releaseFor", input: { tendy: "t-a" }, open: [], glyph: "trash" }
     const oldReading: Json = { from: "Databases", items: [{ id: "t-a", title: "Alder", end: "database only", word: "ready", tone: "ok", address: "127.0.0.1:54322", opens: "t-a", asks: null, press: release, also: null }] }
     const board: GardenBoard = { template: { id: "garden", regions: [{ id: RegionId.spelled("databases"), title: "Databases", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-list", source: { name: "databases.leases", params: {} } }] }, proposals: [] }
-    const far = { ...tendy("t-a"), board, readings: [{ source: { name: "databases.leases", params: {} }, read: { kind: "read", value: oldReading } }] } as FarTendy
+    const far = { ...tendy("t-a"), board, readings: [{ source: { name: "databases.leases", params: {} }, read: { kind: "read", value: oldReading } }] } as unknown as FarTendy
     b.far.listed = liveLines([far as unknown as Json])
     b.listings.follow(devbox, b.link, b.life.signal)
     await settle()

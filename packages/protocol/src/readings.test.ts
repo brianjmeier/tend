@@ -49,19 +49,21 @@ describe("what a board reads of the sources toolkits publish", () => {
   })
 
   test("a reading is found by its binding, whatever order its parameters were written in", () => {
-    const readings: readonly Reading[] = [{ source: { name: "notes.pair", params: { kind: "todo", shelf: "top" } }, read: { kind: "read", value: ["jam"] } }]
-    expect([readingOf(readings, { name: "notes.pair", params: { shelf: "top", kind: "todo" } }), readingOf(readings, { name: "notes.pair", params: { shelf: "low", kind: "todo" } })]).toEqual([{ kind: "read", value: ["jam"] }, null])
+    const readings: readonly Reading[] = [{ source: { name: "notes.pair", params: { kind: "todo", shelf: "top" } }, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read", value: ["jam"] } }]
+    expect([readingOf(readings, { name: "notes.pair", params: { shelf: "top", kind: "todo" } }), readingOf(readings, { name: "notes.pair", params: { shelf: "low", kind: "todo" } })]).toEqual([{ kind: "read", value: ["jam"], at: "2026-11-11T11:30:00.000Z" }, null])
   })
 
-  test("a reading carries how often its source is read and when it read, and rows kept through a failure carry why and since when, with any rest its source asked for", () => {
+  test("a reading carries how often its source is read and when it read, and rows kept through a failure carry why and since when, with any rest its source asked for; one from a machine on an older Tend reads with no times", () => {
     const source = { name: "shed.tickets", params: { team: "Shed" } }
     const fresh = { source, every: 60_000, read: { kind: "read", value: ["jam"], at: "2026-12-02T14:02:00.000Z" } }
     const kept = { source, every: 60_000, read: { kind: "kept", value: ["jam"], at: "2026-12-02T14:02:00.000Z", why: "the Shed is shut", since: "2026-12-02T14:20:00.000Z", rests: "2026-12-02T14:50:00.000Z" } }
     const failed = { source, every: 60_000, read: { kind: "failed", why: "the Shed is shut", since: "2026-12-02T14:20:00.000Z", rests: null } }
     const untimed = { source, read: { kind: "read", value: ["jam"] } }
     const decoded = (value: unknown): unknown => decodeWith(reading, value).kind
-    expect([fresh, kept, failed, untimed].map(decoded)).toEqual(["decoded", "decoded", "decoded", "refused"])
-    expect((decodeWith(reading, kept) as unknown as { readonly value: unknown }).value).toEqual(kept)
+    const valueOf = (value: unknown): unknown => (decodeWith(reading, value) as unknown as { readonly value: unknown }).value
+    const olderKept = { source, read: { kind: "kept", value: ["jam"], why: "the Shed is shut" } }
+    expect([fresh, kept, failed, untimed, olderKept].map(decoded)).toEqual(["decoded", "decoded", "decoded", "decoded", "decoded"])
+    expect([valueOf(kept), valueOf(untimed), valueOf(olderKept)]).toEqual([kept, { source, every: null, read: { kind: "read", value: ["jam"], at: null } }, { source, every: null, read: { kind: "kept", value: ["jam"], at: null, why: "the Shed is shut", since: null, rests: null } }])
   })
 
   test("a list a source says is not here reads as that, beside the rows of one that is", () => {

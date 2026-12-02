@@ -21,7 +21,7 @@ const shownWith = (troubles: readonly RegionTrouble[], inside: readonly RegionTr
     { id: BOTH, params: [], regions: [{ id: "low", title: null, area: at(2), component: SHELF, params: { shelf: "low" } } as Region, { id: "top", title: null, area: at(1), component: SHELF, params: { shelf: "top" } } as Region], troubles: inside },
     { id: SHELF, params: ["shelf"], regions: [{ id: "items", title: null, area: at(1), component: "bound-list", source: { name: "ledger.items", params: { shelf: "{shelf}" } } }], troubles: [] },
   ],
-  readings: ["low", "top"].map((shelf) => ({ source: { name: "ledger.items", params: { shelf } }, read: { kind: "read", value: rows(shelf) } })),
+  readings: ["low", "top"].map((shelf) => ({ source: { name: "ledger.items", params: { shelf } }, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read", value: rows(shelf) } })),
 })
 
 const labels = (shown: BoardShown): readonly string[] | string => {
@@ -55,7 +55,7 @@ describe("the presses a board's region holds", () => {
       board: lockedBoard({ id: "garden", regions: [{ id: "shelves", title: null, area: at(1), component: "bound-list", source: { name: "ledger.items", params: {} } } as Region] }),
       troubles: [],
       components: [],
-      readings: [{ source: { name: "ledger.items", params: {} }, read: { kind: "read", value: { from: "ledger", groups: [{ name: "Rows", waits: false }], items } } }],
+      readings: [{ source: { name: "ledger.items", params: {} }, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read", value: { from: "ledger", groups: [{ name: "Rows", waits: false }], items } } }],
     }
     expect(labels(shown)).toEqual(["Release a", "Keep a", "Keep b", "Release c"])
   })

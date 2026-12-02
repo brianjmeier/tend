@@ -5,15 +5,34 @@ import { TendyId } from "./ids"
 import { press, type Press } from "./view"
 import { bindsSource, declaredComponentOf, expandedBoard, givenIn, givenTo, sourceKey, type Catalogue, type Params, type Region, type SourceBinding } from "./garden-template"
 
-export type SourceRead = { readonly kind: "read"; readonly value: Json } | { readonly kind: "kept"; readonly value: Json; readonly why: string } | { readonly kind: "failed"; readonly why: string }
+export type TimedRead =
+  | { readonly kind: "read"; readonly value: Json; readonly at: string }
+  | { readonly kind: "kept"; readonly value: Json; readonly at: string; readonly why: string; readonly since: string; readonly rests: string | null }
+  | { readonly kind: "failed"; readonly why: string; readonly since: string; readonly rests: string | null }
 
-export type Reading = { readonly source: SourceBinding; readonly read: SourceRead }
+export type SourceRead =
+  | TimedRead
+  | { readonly kind: "read"; readonly value: Json; readonly at: null }
+  | { readonly kind: "kept"; readonly value: Json; readonly at: null; readonly why: string; readonly since: null; readonly rests: null }
+  | { readonly kind: "failed"; readonly why: string; readonly since: null; readonly rests: null }
+
+export type Reading = { readonly source: SourceBinding; readonly every: number | null; readonly read: SourceRead }
 
 const sourceBinding = struct<SourceBinding>({ name: text, params: dict(text, text) })
 
-const sourceRead: Decoder<SourceRead> = union<SourceRead>({ read: { value: json }, kept: { value: json, why: text }, failed: { why: text } })
+const timesIn = union<SourceRead>({
+  read: { value: json, at: nullable(text) },
+  kept: { value: json, at: nullable(text), why: text, since: nullable(text), rests: nullable(text) },
+  failed: { why: text, since: nullable(text), rests: nullable(text) },
+})
 
-export const reading = struct<Reading>({ source: sourceBinding, read: sourceRead })
+const UNTIMED: Readonly<Record<string, Readonly<Record<string, null>>>> = { read: { at: null }, kept: { at: null, since: null, rests: null }, failed: { since: null, rests: null } }
+
+const sourceRead: Decoder<SourceRead> = {
+  decode: (value, where, refuse) => timesIn.decode(isRecord(value) && typeof value.kind === "string" && Object.hasOwn(UNTIMED, value.kind) ? { ...UNTIMED[value.kind], ...value } : value, where, refuse),
+}
+
+export const reading = filledSince({ every: null }, struct<Reading>({ source: sourceBinding, every: nullable(whole), read: sourceRead }))
 
 const boundIn = (regions: readonly Region[], given: Params, catalogue: Catalogue, path: readonly string[]): readonly SourceBinding[] =>
   regions.flatMap((region) => {

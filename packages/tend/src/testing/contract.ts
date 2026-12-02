@@ -177,6 +177,8 @@ const plain = (id: string, tools: readonly string[]): Role => role(id, tools, { 
 const toolkit = <const A extends ToolInputs>(id: string, tools: ToolkitDeclaration<A>["tools"], listens: readonly ListenerDeclaration<unknown>[]): Toolkit =>
   defineToolkit({ id, name: `Toolkit ${id}`, settings: [], secrets: [], tools, listens, publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: {}, ended: async () => {} })
 
+const stampedNow = (tend: Tend): string => new Date(tend.world.clock.now()).toISOString()
+
 const tendyOf = (tend: Tend): TendyId => {
   if (tend.caller.who.kind !== "tendy") throw new Error("the bench wore no Tendy")
   return tend.caller.who.tendy
@@ -633,14 +635,16 @@ export const published = (make: MakeBench): void => {
       })
       const stocker = defineRole({ id: "stocker", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "notes.desk", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
       const b = await make([notes], [stocker])
-      const one = tendyOf(await b.wear("stocker"))
+      const first = await b.wear("stocker")
+      const one = tendyOf(first)
       const two = tendyOf(await b.wear("stocker"))
       await b.advance(MINUTE)
+      const at = stampedNow(first)
       const read = (garden: TendyId, kind: string) => b.reading(garden, "notes.kept", { kind })
       expect([read(one, "todo"), read(one, "done"), read(two, "todo"), read(one, "later"), read(b.home, "todo")]).toEqual([
-        { kind: "read", value: { from: `${one}:todo`, items: [] } },
-        { kind: "read", value: { from: `${one}:done`, items: [] } },
-        { kind: "read", value: { from: `${two}:todo`, items: [] } },
+        { kind: "read", value: { from: `${one}:todo`, items: [] }, at },
+        { kind: "read", value: { from: `${one}:done`, items: [] }, at },
+        { kind: "read", value: { from: `${two}:todo`, items: [] }, at },
         null,
         null,
       ])
@@ -672,8 +676,8 @@ export const published = (make: MakeBench): void => {
     test("a binding a board newly shows is read at once, with no advance of the clock", async () => {
       const { notes, stocker } = hanging(async () => ({ from: "notes", items: [] }))
       const b = await make([notes], [stocker])
-      const one = tendyOf(await b.wear("stocker"))
-      expect(b.reading(one, "notes.kept", { kind: "todo" })).toEqual({ kind: "read", value: { from: "notes", items: [] } })
+      const tend = await b.wear("stocker")
+      expect(b.reading(tendyOf(tend), "notes.kept", { kind: "todo" })).toEqual({ kind: "read", value: { from: "notes", items: [] }, at: stampedNow(tend) })
     })
 
     test("a binding hidden while its read is in flight and shown again has no reading until a fresh read lands: the late read is dropped", async () => {
@@ -698,7 +702,7 @@ export const published = (make: MakeBench): void => {
       const late = b.reading(one, "notes.kept", { kind: "todo" })
       gates[1]?.open()
       await b.advance(0)
-      expect([gates.length, late, b.reading(one, "notes.kept", { kind: "todo" })]).toEqual([2, null, { kind: "read", value: { from: "read 2", items: [] } }])
+      expect([gates.length, late, b.reading(one, "notes.kept", { kind: "todo" })]).toEqual([2, null, { kind: "read", value: { from: "read 2", items: [] }, at: stampedNow(tend) }])
     })
 
     test("a read of a source that takes parameters that throws is that reading failed, in its words cut at 300 characters", async () => {
@@ -707,18 +711,18 @@ export const published = (make: MakeBench): void => {
         throw new Error(thrown)
       })
       const b = await make([notes], [stocker])
-      const one = tendyOf(await b.wear("stocker"))
+      const tend = await b.wear("stocker")
       await b.advance(MINUTE)
-      expect(b.reading(one, "notes.kept", { kind: "todo" })).toEqual({ kind: "failed", why: `notes.kept could not be read: ${thrown.slice(0, 300)}…` })
+      expect(b.reading(tendyOf(tend), "notes.kept", { kind: "todo" })).toEqual({ kind: "failed", why: `notes.kept could not be read: ${thrown.slice(0, 300)}…`, since: new Date(tend.world.clock.now() - MINUTE).toISOString(), rests: null })
     })
 
     test("a read of a source that takes parameters that never returns is that reading failed once its deadline passes, and is read again only when next due", async () => {
       const { notes, stocker } = hanging(() => new Promise(() => {}))
       const b = await make([notes], [stocker])
-      const one = tendyOf(await b.wear("stocker"))
+      const tend = await b.wear("stocker")
       await b.advance(MINUTE)
       await b.advance(TOOL_DEADLINE_MS)
-      expect(b.reading(one, "notes.kept", { kind: "todo" })).toEqual({ kind: "failed", why: `notes.kept did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due` })
+      expect(b.reading(tendyOf(tend), "notes.kept", { kind: "todo" })).toEqual({ kind: "failed", why: `notes.kept did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due`, since: new Date(tend.world.clock.now() - TOOL_DEADLINE_MS).toISOString(), rests: null })
     })
   })
 }

@@ -75,6 +75,7 @@ import {
   SettingId,
   type RaisedAs,
   type SourceCatalogue,
+  type SourceBinding,
   type SourceRead,
   type TendyResult,
   type Thread,
@@ -133,6 +134,7 @@ import {
 } from "../ports"
 import { AUTOMATIONS_OFF, COMPACTED_BY_ITS_TENDY, HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, awayCallsWords, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, TOOLKIT_MOVES_OFF, runToolOutcome, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
+import { heldAfter, type HeldRead } from "../source-reads"
 import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, startedFrom, startRefusal, startsOf, templateOf, publishedSources, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
 import type { Acted, Looked } from "./contract"
@@ -411,9 +413,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
   const since = new Map<string, number>([[`tendy:${HOME}`, FAKE_START]])
   const lastLook = new Map<string, number>()
   const running = new Map<string, Promise<void>>()
-  const published = new Map<string, Json>()
-  const unread = new Map<string, string>()
-  const readings = new Map<string, SourceRead>()
+  const everyone = new Map<string, HeldRead>()
+  const readings = new Map<string, HeldRead>()
   const showings = new Map<string, object>()
   const inFlight = new Map<object, Promise<void>>()
   const kept = emptyRecord()
@@ -1251,20 +1252,15 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const drawnIn = (tendy: TendyId, region: RegionId): Drawing => fills.get(`${tendy}\u0000${region}`) ?? null
 
-  const everyoneRead = (name: string): SourceRead | null => {
-    const value = published.get(name)
-    const why = unread.get(name)
-    if (value === undefined) return why === undefined ? null : { kind: "failed", why }
-    return why === undefined ? { kind: "read", value } : { kind: "kept", value, why }
-  }
+  const everyOf = (name: string): readonly number[] => [...toolkits.values()].flatMap((toolkit) => toolkit.publishes.filter((one) => sourceName(toolkit.id, one.name) === name).map((one) => one.every))
+
+  const heldFor = (garden: TendyId, source: SourceBinding): HeldRead | null => readings.get(`read:${garden}:${sourceKey(source)}`) ?? everyone.get(source.name) ?? null
 
   const shownOf = (tendy: TendyId): BoardShown =>
     boardShownOf(boardOf(tendy), { sources: { ...toolSources(), ...CORE_SOURCES }, components: componentCatalogue(toolkits.values()) }, (sources) =>
       sources.flatMap((source): readonly Reading[] => {
-        const own = readings.get(`read:${tendy}:${sourceKey(source)}`)
-        if (own !== undefined) return [{ source, read: own }]
-        const everyone = everyoneRead(source.name)
-        return everyone === null ? [] : [{ source, read: everyone }]
+        const held = heldFor(tendy, source)
+        return held === null ? [] : everyOf(source.name).map((every) => ({ source, every, read: held.read }))
       }),
     )
 
@@ -1402,18 +1398,16 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const lookAt = async (unit: Unit): Promise<Looked | null> => {
     if (unit.kind === "publish") {
-      const read = await readSource(fake.clock, unit.name, unit.opening, unit.read)
-      if (read.kind === "read") published.set(unit.name, read.value)
-      if (read.kind === "read") unread.delete(unit.name)
-      if (read.kind !== "read") unread.set(unit.name, read.why)
+      const outcome = await readSource(fake.clock, unit.name, unit.opening, unit.read)
+      everyone.set(unit.name, heldAfter(everyone.get(unit.name) ?? null, outcome, now()))
       return null
     }
     if (unit.kind === "reading") {
       const showing = showings.get(unit.key)
       if (showing === undefined || inFlight.has(showing)) return null
-      const landing = readSource(fake.clock, unit.name, unit.opening, unit.read).then((read) => {
+      const landing = readSource(fake.clock, unit.name, unit.opening, unit.read).then((outcome) => {
         inFlight.delete(showing)
-        if (showings.get(unit.key) === showing) readings.set(unit.key, read)
+        if (showings.get(unit.key) === showing) readings.set(unit.key, heldAfter(readings.get(unit.key) ?? null, outcome, now()))
       })
       inFlight.set(showing, landing)
       await settledSoon(landing)
@@ -1562,10 +1556,13 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     acted,
     answer,
     comment,
-    published: (name) => published.get(name) ?? null,
+    published: (name) => {
+      const held = everyone.get(name)?.read ?? null
+      return held === null || held.kind === "failed" ? null : held.value
+    },
     reading: (garden, source, params) => {
       const key = `read:${garden}:${sourceKey({ name: source, params })}`
-      return units().some((unit) => unit.key === key) ? (readings.get(key) ?? null) : null
+      return units().some((unit) => unit.key === key) ? (readings.get(key)?.read ?? null) : null
     },
     sources: toolSources,
     choose,

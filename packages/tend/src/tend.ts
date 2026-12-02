@@ -26,7 +26,6 @@ import {
   type Region,
   type Shape,
   type ReportedGroup,
-  type SourceRead,
   type TendyId,
   type TendyStart,
   type Thread,
@@ -50,6 +49,7 @@ import type { Named, Trouble } from "./owing"
 import type { Describing } from "./describe"
 import { REPOSITORY_BY_A_TENDY } from "./repository"
 import { aboveAnswer, pageOf } from "./forked-from"
+import type { ReadOutcome } from "./source-reads"
 
 export type Written = { readonly kind: "written" } | { readonly kind: "closed" }
 
@@ -564,15 +564,15 @@ export const unreadWords = (named: string, error: unknown): string => `${named} 
 
 export const lateReadWords = (named: string): string => `${named} did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due`
 
-export const readSource = (timers: Timers, named: string, opening: Opening, read: (tend: Tend) => Promise<Json>): Promise<SourceRead> =>
+export const readSource = (timers: Timers, named: string, opening: Opening, read: (tend: Tend) => Promise<Json>): Promise<ReadOutcome> =>
   within(
     timers,
     TOOL_DEADLINE_MS,
     withTend(opening, read).then(
-      (value): SourceRead => ({ kind: "read", value }),
-      (error: unknown): SourceRead => ({ kind: "failed", why: unreadWords(named, error) }),
+      (value): ReadOutcome => ({ kind: "read", value }),
+      (error: unknown): ReadOutcome => ({ kind: "failed", why: unreadWords(named, error), rests: null }),
     ),
-    (): SourceRead => ({ kind: "failed", why: lateReadWords(named) }),
+    (): ReadOutcome => ({ kind: "failed", why: lateReadWords(named), rests: null }),
   )
 
 export type Look = { readonly kind: "nothing" } | { readonly kind: "seen"; readonly seen: unknown } | { readonly kind: "crashed"; readonly words: string }

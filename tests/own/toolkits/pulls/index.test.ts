@@ -50,7 +50,7 @@ describe("pulls, one list of pull requests that two roles show", () => {
       g.reading(tendyOf(reviewing), "pulls.waiting", { which: "review" }),
       g.reading(tendyOf(fixing), "pulls.waiting", { which: "fix" }),
       g.reading(tendyOf(reviewing), "pulls.waiting", { which: "fix" }),
-    ]).toEqual([WAITING_ON_A_REVIEW, OWING_A_FIX, null])
+    ]).toEqual([{ ...WAITING_ON_A_REVIEW, at: new Date(reviewing.world.clock.now()).toISOString() }, { ...OWING_A_FIX, at: new Date(reviewing.world.clock.now()).toISOString() }, null])
   })
 
   test("a row's press, read by pulls.waiting, opens its pull request as the person with no agent step, and the agent's own call is refused", async () => {
@@ -94,11 +94,12 @@ describe("pulls, one list of pull requests that two roles show", () => {
     })
     const keeper = defineRole({ id: "keeper", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "shelf.merged", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
     const g = garden({ toolkits: [pulls, shelf], roles: [keeper] })
-    const kept = tendyOf(g.wear("keeper"))
+    const wearing = g.wear("keeper")
+    const kept = tendyOf(wearing)
     await g.advance(MINUTE)
     const shown = g.board(kept).template.regions.find((region) => region.id === "merged")
     const pressed = await g.pressOn(kept, { region: RegionId.spelled("merged"), at: 0, label: "Open #12", tool: "pulls.open", input: { pr: 12 } })
     expect([shown?.component, shown !== undefined && "params" in shown ? shown.params : null, pressed.kind === "refused" ? pressed.refusal.why.includes("holds no press now") : pressed]).toEqual(["pulls.list", { which: "merged" }, true])
-    expect(g.reading(kept, "pulls.waiting", { which: "merged" })).toEqual({ kind: "failed", why: 'pulls.waiting could not be read: which is "review" or "fix", not "merged"' })
+    expect(g.reading(kept, "pulls.waiting", { which: "merged" })).toEqual({ kind: "failed", why: 'pulls.waiting could not be read: which is "review" or "fix", not "merged"', since: new Date(wearing.world.clock.now()).toISOString(), rests: null })
   })
 })

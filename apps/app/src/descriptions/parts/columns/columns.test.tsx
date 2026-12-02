@@ -52,7 +52,7 @@ const PROJECT: Json = {
 
 const homeReading = (value: Json): Data => {
   const data = fixture()
-  return { ...data, tendies: data.tendies.map((tendy) => (tendy.id === JUNIPER ? { ...tendy, readings: [{ source: { name: LEASES, params: {} }, read: { kind: "read" as const, value } }] } : tendy)) }
+  return { ...data, tendies: data.tendies.map((tendy) => (tendy.id === JUNIPER ? { ...tendy, readings: [{ source: { name: LEASES, params: {} }, every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read" as const, value } }] } : tendy)) }
 }
 
 const drawn = (value: Json) => drawnLive(COLUMNS, homeReading(value)).view

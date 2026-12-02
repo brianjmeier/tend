@@ -4,6 +4,8 @@ import { KIT_VERSION } from "../../kit/src/version"
 
 export const FIXTURE_NOW = Date.parse("2026-11-11T11:30:00.000Z")
 
+export const FIXTURE_AT = new Date(FIXTURE_NOW).toISOString()
+
 export const LEASES = "databases.leases"
 
 export const FLOW = "shelf.work"
@@ -212,7 +214,7 @@ export const planted = (data: Data, added: readonly Tendy[]): Data => ({ ...data
 
 const tendies = (): readonly Tendy[] =>
   [
-    { ...plant(JUNIPER, GARDENER, null, { kind: "idle" }), board: homeBoard(), readings: [{ source: { name: LEASES, params: {} }, read: { kind: "read" as const, value: LEASES_VALUE } }] },
+    { ...plant(JUNIPER, GARDENER, null, { kind: "idle" }), board: homeBoard(), readings: [{ source: { name: LEASES, params: {} }, every: 60_000, read: { kind: "read" as const, value: LEASES_VALUE, at: FIXTURE_AT } }] },
     { ...plant(MOSS, BUILDER, JUNIPER, { kind: "working", verb: "shipping slice 3" }), line: "Slice 3 is up; the rounding cap waits on you.", board: withPlan() },
     plant(TIDAL_WREN, FIXER, MOSS, { kind: "waitingOnYou", ask: ASK_CAP, since: "2026-11-11T10:49:00Z" }),
     plant(QUIET_HERON, FIXER, MOSS, { kind: "waits", forStep: "spec" }),
@@ -504,7 +506,7 @@ const WAITING_FOR_ROOM: Json = { from: "Databases", groups: [{ name: "Databases"
 
 export const waitsBehindDetailsFixture = (): Data => {
   const base = fixture()
-  return { ...base, tendies: base.tendies.map((tendy) => (tendy.id === JUNIPER ? { ...tendy, holds: FAILED_LISTENER, readings: [{ source: { name: LEASES, params: {} }, read: { kind: "read" as const, value: WAITING_FOR_ROOM } }] } : tendy)) }
+  return { ...base, tendies: base.tendies.map((tendy) => (tendy.id === JUNIPER ? { ...tendy, holds: FAILED_LISTENER, readings: [{ source: { name: LEASES, params: {} }, every: 60_000, read: { kind: "read" as const, value: WAITING_FOR_ROOM, at: FIXTURE_AT } }] } : tendy)) }
 }
 
 export const deletionsFixture = (): Data => {

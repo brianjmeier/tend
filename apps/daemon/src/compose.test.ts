@@ -3456,6 +3456,20 @@ const keptListingOf = async (daemon: Daemon): Promise<string | null> => {
   return (JSON.parse(document ?? "{\"parts\":{}}") as { readonly parts: Readonly<Record<string, string>> }).parts["machines/listed/devbox"] ?? null
 }
 
+type Untimed = { readonly listed: Readonly<Record<string, Json>>; readonly live: readonly { readonly readings: readonly { readonly read: Readonly<Record<string, Json>> }[] | null; readonly holds: { readonly listeners: readonly Readonly<Record<string, Json>>[] } | null }[] }
+
+const without = (record: Readonly<Record<string, Json>>, field: string): Readonly<Record<string, Json>> => Object.fromEntries(Object.entries(record).filter(([name]) => name !== field))
+
+const timesLeftOut = async (daemon: Daemon, file: string | null): Promise<string | null> => {
+  if (file === null) return null
+  const parsed = JSON.parse(await readFile(join(daemon.under, `state/parts/${file}.json`), "utf8")) as Untimed
+  return JSON.stringify({
+    ...parsed,
+    listed: without(parsed.listed, "revision"),
+    live: parsed.live.map((one) => ({ ...one, readings: one.readings?.map((each) => ({ ...each, read: without(each.read, "at") })) ?? null, holds: one.holds === null ? null : { ...one.holds, listeners: one.holds.listeners.map((listener) => without(listener, "looked")) } })),
+  })
+}
+
 const stateIndexOf = async (daemon: Daemon): Promise<Readonly<Record<string, string>>> => {
   const document = await until(() => readFile(join(daemon.under, "state/state.json"), "utf8").catch(() => null), (read) => read !== null)
   return (JSON.parse(document ?? "{}") as { readonly parts: Readonly<Record<string, string>> }).parts
@@ -9051,7 +9065,7 @@ export default defineRole({
     expect(pair.reports).toEqual([])
   })
 
-  test("after its first look, ten looks on devbox that find nothing move no pulse there, so Home keeps the listing it had", async () => {
+  test("after its first look, ten looks on devbox that find nothing change nothing Home lists but the times: each source read on its board moves devbox's pulse, and only the read times, the looked times and the revision move with it", async () => {
     const clock = manualClock(FAKE_START)
     const pair = await clockedPair(await farCode(), clock)
     const idler = await startFar(pair, "idler")
@@ -9065,12 +9079,13 @@ export default defineRole({
     await minutes(1)
     const firstLook = await until(() => lookedOn(pair.home), (seen) => seen !== null)
     const kept = await keptListingOf(pair.home)
+    const keptUntimed = await timesLeftOut(pair.home, kept)
     await minutes(10)
     const lastLook = await lookedOn(pair.far())
     const keptAfter = await keptListingOf(pair.home)
     await pair.stop()
     expect([firstLook !== null, lastLook !== null && lastLook > firstLook!]).toEqual([true, true])
-    expect(keptAfter).toBe(kept)
+    expect([keptAfter === kept, await timesLeftOut(pair.home, keptAfter)]).toEqual([false, keptUntimed])
     expect(pair.reports).toEqual([])
   })
 

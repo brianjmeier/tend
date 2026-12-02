@@ -171,7 +171,7 @@ const REED = TendyId.spelled("t-reed")
 const flowOn = (value: Json): Data => {
   const data = fixture()
   const region = { id: "flow", title: null, area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-graph" as const, source: own(FLOW) }
-  return { ...data, tendies: data.tendies.map((each) => (each.id === REED ? { ...each, board: lockedBoard({ id: "garden", regions: [...startingBoard("blank").template.regions, region] }), readings: [{ source: own(FLOW), read: { kind: "read" as const, value } }] } : each)) }
+  return { ...data, tendies: data.tendies.map((each) => (each.id === REED ? { ...each, board: lockedBoard({ id: "garden", regions: [...startingBoard("blank").template.regions, region] }), readings: [{ source: own(FLOW), every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read" as const, value } }] } : each)) }
 }
 
 const FLOWING = { name: "Who does what", none: "Nothing is moving yet.", nodes: [["tendy", "t-moss", "", "building"], ["tendy", "t-fern", "", "watering"]], edges: [["t-fern", "t-moss", "waters"]] }
