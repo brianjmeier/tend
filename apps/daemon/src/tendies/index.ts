@@ -109,7 +109,7 @@ import { parsePartKey, type Claim, type Doc, type PartKey, type Writer } from ".
 import { UNSETTLED_COMPACT, UNSETTLED_CONTINUE, type Conversation, type Conversations, type Delivered, type Delivery, type HeldWhy, type Offers } from "../turns/index"
 import { faultWords, givenOf, type GaveUp, type GivenUp, type Reading as ReadingAt, type Worktrees } from "../worktrees/index"
 import { nameOf, PLANT_NAMES } from "./names"
-import { placeOf, type Place, type Placing } from "./place"
+import { placeOf, type Place, type Placing, type Reader } from "./place"
 
 import { heldOf, RESTING, stepHome, type About, type Carried, type HomeEvent, type HomeHere, type HomeRefusal, type Homes, type Mark, type Stepped } from "./home-rule"
 
@@ -220,6 +220,8 @@ export type Tendies = {
   above(tendy: TendyId, at: AboveAt | null): Promise<Above>
   waitsFor(tendy: TendyId, why: HeldWhy): string
 }
+
+const PERSON_READS: Reader = { kind: "person" }
 
 const READ_MS = 60_000
 
@@ -738,7 +740,18 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return find(garden)?.name ?? elsewhere().find((one) => one.id === garden)?.name ?? null
   }
 
-  const placeIn = (role: Role, garden: TendyId): Placing => placeOf(role, garden, setting, gardenName)
+  const unplaced = (): readonly string[] => registry().roles().filter((info) => info.pickable && info.worksIn === "folder").map((info) => info.id)
+
+  const choosesFor = (chooser: TendyId, garden: TendyId): string | null => {
+    if (garden === root()) return null
+    if (garden === chooser) return "own"
+    const found = find(garden)
+    return found !== null && found.parent === chooser ? found.name : null
+  }
+
+  const readerOf = (by: Hand, garden: TendyId): Reader => (by.kind === "tendy" ? { kind: "tendy", chooses: choosesFor(by.tendy, garden), roles: unplaced() } : PERSON_READS)
+
+  const placeIn = (role: Role, garden: TendyId, reader: Reader): Placing => placeOf(role, garden, setting, gardenName, reader)
 
   type CheckedOut = { readonly kind: "checked-out"; readonly at: string | null } | Refused
 
@@ -784,7 +797,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const misnamed = given === null ? null : refusedName(given, "the new Tendy", null)
     if (misnamed !== null) return refused("invalid", misnamed)
     const role = registry().role(start.role)!
-    const place = placeIn(role, start.parent)
+    const place = placeIn(role, start.parent, readerOf(by, start.parent))
     if (place.kind === "refused") return place
     const picked: PinnedOn | null = start.route === null ? null : { kind: "route", route: start.route }
     const spawn = models.resolveSpawn(start.parent, start.role, picked)
@@ -1241,7 +1254,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const readingFolder = async (entry: Live, role: Role): Promise<string | null> => {
     if (entry.worktree !== null || entry.conversation !== null || role.worksIn.kind !== "reading") return entry.worktree
-    const place = placeIn(role, entry.id)
+    const place = placeIn(role, entry.id, PERSON_READS)
     const read = await worktrees.read(entry.id, place.kind === "reading" ? place.remote : null, null)
     await keep(entry.id, (was) => ({ ...was, worktree: read.at }))
     return read.at
@@ -1485,7 +1498,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const placed = placedUnder(record)
     if (placed.kind === "refused") return placed
     const role = registry().role(record.role)!
-    const place = placeIn(role, placed.parent)
+    const place = placeIn(role, placed.parent, readerOf(by, placed.parent))
     if (place.kind === "refused") return place
     const spawn = models.resolveSpawn(placed.parent, record.role, null)
     if (spawn.kind === "refused") return { kind: "refused", refusal: spawn.refusal }
@@ -2211,7 +2224,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   }
 
   const readIn = async (entry: Live, at: string, signal: AbortSignal): Promise<string | null> => {
-    const place = placeIn(registry().role(entry.role)!, entry.id)
+    const place = placeIn(registry().role(entry.role)!, entry.id, PERSON_READS)
     const remote = place.kind === "reading" ? place.remote : null
     const read: ReadingAt = place.kind === "refused" ? { kind: "kept", at, why: place.refusal.why } : await worktrees.read(entry.id, remote, signal)
     return saidOnce(entry.id, read, readWords(read, remote))

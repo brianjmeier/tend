@@ -7,6 +7,8 @@ import { parseRemote, type Remote } from "../../../../packages/repo/src/index"
 
 export type Place = { readonly kind: "folder" } | { readonly kind: "worktree"; readonly remote: Remote } | { readonly kind: "reading"; readonly remote: Remote | null }
 
+export type Reader = { readonly kind: "person" } | { readonly kind: "tendy"; readonly chooses: string | null; readonly roles: readonly string[] }
+
 export type Placing = Place | Extract<Answer, { readonly kind: "refused" }>
 
 export const placeOf = (
@@ -14,6 +16,7 @@ export const placeOf = (
   garden: TendyId,
   setting: (garden: TendyId, id: SettingId) => SettingValue | null,
   named: (garden: TendyId) => string | null,
+  _reader: Reader,
 ): Placing => {
   if (role.worksIn.kind === "folder") return { kind: "folder" }
   const value = repositoryOf(setting(garden, REPOSITORY))
