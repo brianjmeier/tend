@@ -136,8 +136,10 @@
               "name": "databases.leases",
               "params": {}
             },
+            "every": 60000,
             "read": {
               "kind": "read",
+              "at": "2026-11-11T11:10:00.000Z",
               "value": {
                 "from": "databases",
                 "items": [
