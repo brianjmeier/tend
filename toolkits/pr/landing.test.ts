@@ -149,7 +149,7 @@ describe("merge rules: what a keep does", () => {
     comments(g, 1)
     const done = doneOf(await rulesAs(fixer, ["preview"]))
     expect(did(g)).toEqual(["comment"])
-    expect(said(g)).toEqual([`${nameOf(fixer).slice(0, 1).toUpperCase()}${nameOf(fixer).slice(1)} changed this pull request's merge rules: added a preview round passed at this head. It now waits on: a preview round passed at this head.`])
+    expect(said(g)).toEqual([`🌱 Tendy here. ${nameOf(fixer).slice(0, 1).toUpperCase()}${nameOf(fixer).slice(1)} changed this pull request's merge rules: added a preview round passed at this head. It now waits on: a preview round passed at this head.`])
     expect(done.unmet).toEqual(["a preview round passed at this head"])
   })
 
@@ -200,7 +200,7 @@ describe("merge rules: what a keep does", () => {
     await keepAs(person)
     expect(did(g)).toEqual(["draft", "comment", "comment", "ready", "comment"])
     expect(done.wrote).toEqual(["ready"])
-    expect(said(g)[2]).toBe("Every merge rule holds now, so Tend moved this pull request back to ready.")
+    expect(said(g)[2]).toBe("🌱 Tendy here. Every merge rule holds now, so I moved this pull request back to ready.")
     expect(allSent(g).filter((sent) => sent.url === `${REST}/pulls/4`)).toHaveLength(2)
   })
 
@@ -262,7 +262,7 @@ describe("merge rules: who changes them (eeb329f39)", () => {
     shows(g, DRAFT)
     comments(g, 1)
     expect(doneOf(await rulesAs(g.press(g.home), [])).rules).toEqual([])
-    expect(said(g)[1]).toBe("The person changed this pull request's merge rules: cleared a preview round passed at this head and a note the person must clear. It has no merge rules now.")
+    expect(said(g)[1]).toBe("🌱 Tendy here. The person changed this pull request's merge rules: cleared a preview round passed at this head and a note the person must clear. It has no merge rules now.")
   })
 
   test("the Tendy that started a rule's setter clears it, and the comment says it cleared it for the setter; a sibling cannot", async () => {
@@ -280,7 +280,7 @@ describe("merge rules: who changes them (eeb329f39)", () => {
     shows(g, DRAFT)
     comments(g, 1)
     expect(doneOf(await rulesAs(starter, [])).rules).toEqual([])
-    expect(said(g).at(-1)).toBe(`${nameOf(starter).slice(0, 1).toUpperCase()}${nameOf(starter).slice(1)} changed this pull request's merge rules: cleared a preview round passed at this head for ${nameOf(child)}. It has no merge rules now.`)
+    expect(said(g).at(-1)).toBe(`🌱 Tendy here. ${nameOf(starter).slice(0, 1).toUpperCase()}${nameOf(starter).slice(1)} changed this pull request's merge rules: cleared a preview round passed at this head for ${nameOf(child)}. It has no merge rules now.`)
   })
 
   test("a rule met is recorded only with a link into that pull request, and only for a rule it has", async () => {

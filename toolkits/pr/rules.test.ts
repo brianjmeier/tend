@@ -210,7 +210,7 @@ describe("the comments Tend posts (06264d13f4)", () => {
   test("a draft names each unmet rule, who set it and when, and what releases it", () => {
     expect(movedNote(judged, "draft", HEAD, names)?.words).toBe(
       [
-        "Tend moved this pull request to draft: its merge rules are not all met, and a draft is what keeps GitHub from merging it.",
+        "🌱 Tendy here. I moved this pull request to draft: its merge rules are not all met, and a draft is what keeps GitHub from merging it.",
         "- a note the person must clear, set by fern at 2026-01-04T09:00:00.000Z",
         "- merges after #4, set by the person at 2026-01-04T09:00:00.000Z",
         "It goes back to ready once the person clears the note and #4 merges.",
@@ -233,14 +233,14 @@ describe("the comments Tend posts (06264d13f4)", () => {
 
   test("a rule change says what changed and what the pull request waits on now", () => {
     const now = book([set("after: #4", "person"), set("preview", "tendy:t-2")], { unmet: ["a preview round passed at this head"] })
-    expect(changedNote("tendy:t-2", 1, [set("after: #4", "person")], now, [], names)?.words).toBe("Moss changed this pull request's merge rules: added a preview round passed at this head. It now waits on: a preview round passed at this head.")
-    expect(changedNote("person", 1, [set("after: #4", "person")], book([], {}), [], names)?.words).toBe("The person changed this pull request's merge rules: cleared merges after #4. It has no merge rules now.")
+    expect(changedNote("tendy:t-2", 1, [set("after: #4", "person")], now, [], names)?.words).toBe("🌱 Tendy here. Moss changed this pull request's merge rules: added a preview round passed at this head. It now waits on: a preview round passed at this head.")
+    expect(changedNote("person", 1, [set("after: #4", "person")], book([], {}), [], names)?.words).toBe("🌱 Tendy here. The person changed this pull request's merge rules: cleared merges after #4. It has no merge rules now.")
     expect(changedNote("person", 1, [set("after: #4", "person")], book([set("after: #4", "person")], {}), [], names)).toBeNull()
   })
 
   test("a rule its setter's starter cleared says it was cleared for the setter", () => {
     expect(changedNote("tendy:t-1", 1, [set("preview", "tendy:t-2")], book([], {}), ["tendy:t-2"], names)?.words).toBe(
-      "Fern changed this pull request's merge rules: cleared a preview round passed at this head for moss. It has no merge rules now.",
+      "🌱 Tendy here. Fern changed this pull request's merge rules: cleared a preview round passed at this head for moss. It has no merge rules now.",
     )
   })
 })

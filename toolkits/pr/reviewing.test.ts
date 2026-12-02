@@ -94,7 +94,7 @@ describe("a Reviewer started on a pull request, holding the pr toolkit's reviewe
     expect([read.kind, done["pull"], (done["facts"] as { readonly number: number } | undefined)?.number, ((done["diff"] as { readonly files: readonly { readonly path: string }[] } | undefined)?.files ?? []).map((one) => one.path)]).toEqual(["done", ONE, 1, ["src/kettle.ts"]] as never)
   })
 
-  test("review.post posts one review on GitHub as a comment pinned to the head the Reviewer read, never an approval or a change request: its first line says the verdict in fixed words, then its words; it starts no Tendy and changes no role", async () => {
+  test("review.post posts one review on GitHub as a comment pinned to the head the Reviewer read, never an approval or a change request: its first line says in Tendy's words the commit it read and the verdict, then its words; it starts no Tendy and changes no role", async () => {
     const { g, entry, as } = await onPull()
     await shown(g, as, 1)
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: "https://github.com/o/r/pull/1#pullrequestreview-40" }))
@@ -111,8 +111,8 @@ describe("a Reviewer started on a pull request, holding the pr toolkit's reviewe
       "done",
       "done",
       [
-        ["POST", REVIEWS, "COMMENT", head(1, 1), "Verdict: approve", "abc1234: ran the kettle tests."],
-        ["POST", REVIEWS, "COMMENT", head(1, 1), "Verdict: changes asked", "src/kettle.ts:1 boils dry."],
+        ["POST", REVIEWS, "COMMENT", head(1, 1), `🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and approves.`, "abc1234: ran the kettle tests."],
+        ["POST", REVIEWS, "COMMENT", head(1, 1), `🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and asks for changes.`, "src/kettle.ts:1 boils dry."],
       ],
       1,
       "reviewer",

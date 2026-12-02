@@ -7,6 +7,8 @@ import { answer, detail, detailOf, drive, head, kindOf, ok, pull, status, TEND, 
 import pr from "./index"
 import { allSent, call, doneOf, graphqlOk, lostAnswer, missingPull, ONE, planted, REST, supervisedBy, wordsSafety, writesSent } from "./fixtures"
 import { BODY_LIMIT } from "./send"
+import { NO_COMMIT, NO_THREAD, ON_A_THREAD } from "./writes"
+import { CATCHES } from "../tendy/voice"
 
 const GRAPHQL_URL = "https://api.github.com/graphql"
 
@@ -19,7 +21,7 @@ type Write = { readonly name: string; readonly input: Json; readonly reads: bool
 
 const WRITES: readonly Write[] = [
   { name: "pr.edit", input: { ...ONE, title: "Teach the kettle to sing" }, reads: false, method: "PATCH", url: PULL, by: "fixer" },
-  { name: "pr.reply", input: { ...ONE, replies: [{ body: "Thanks" }] }, reads: true, method: "POST", url: COMMENTS, by: "fixer" },
+  { name: "pr.reply", input: { ...ONE, replies: [{ outcome: "comment", body: "Thanks" }] }, reads: true, method: "POST", url: COMMENTS, by: "fixer" },
   { name: "pr.resolve", input: { ...ONE, threads: ["T1"] }, reads: true, method: "POST", url: GRAPHQL_URL, by: "fixer" },
   { name: "pr.review", input: { ...ONE, commit: head(1, 1), verdict: "approve" }, reads: true, method: "POST", url: `${PULL}/reviews`, by: "person" },
   { name: "pr.close", input: ONE, reads: false, method: "PATCH", url: PULL, by: "person" },
@@ -107,16 +109,20 @@ const threads = (...each: readonly (readonly [string, boolean])[]): Json => ({
   nodes: each.map(([id, resolved]) => ({ id, isResolved: resolved, comments: { nodes: [{ author: { __typename: "User", login: "ana" }, body: "why?", pullRequestReview: { state: "COMMENTED" } }] } })),
 })
 
+const REPLIED = graphqlOk({ addPullRequestReviewThreadReply: { comment: { url: "https://github.com/o/r/pull/1#r1" } } })
+
+const sentBodies = (g: Garden): readonly string[] => writesSent(g).map((sent) => String((sent.body as { readonly body: string }).body))
+
 describe("pr.reply", () => {
-  test("answers a thread of the pull request and resolves it, posts a plain comment, and refuses a foreign thread alone (report 43)", async () => {
+  test("answers a thread of the pull request and resolves it, posts a comment of its own, and refuses a foreign thread alone (report 43)", async () => {
     const g = planted("t0ken")
     const http = g.world.http
     answer(http, detail(1, 1))
-    answer(http, graphqlOk({ addPullRequestReviewThreadReply: { comment: { url: "https://github.com/o/r/pull/1#r1" } } }))
+    answer(http, REPLIED)
     answer(http, graphqlOk({ resolveReviewThread: { thread: { id: "T1", isResolved: true } } }))
     http.respond("POST", COMMENTS, ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }))
 
-    const done = doneOf(await asFixer(g, "pr.reply", { ...ONE, replies: [{ thread: "T1", body: "Fixed.", resolve: true }, { body: "Thanks, all." }, { thread: "PRRT_elsewhere", body: "Me too." }] }))
+    const done = doneOf(await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T1", body: "It holds.", resolve: true }, { outcome: "comment", body: "Thanks, all." }, { outcome: "left as it is", thread: "PRRT_elsewhere", body: "Me too." }] }))
 
     expect(done.results).toEqual([
       { to: "T1", ok: true, posted: "https://github.com/o/r/pull/1#r1", resolved: true },
@@ -124,16 +130,72 @@ describe("pr.reply", () => {
       { to: "PRRT_elsewhere", ok: false, why: "o/r#1 has no review thread PRRT_elsewhere: pr.view lists its threads; nothing was sent for it" },
     ])
     expect(writesSent(g)).toEqual([
-      { method: "POST", url: GRAPHQL_URL, body: { thread: "T1", body: "Fixed." } },
+      { method: "POST", url: GRAPHQL_URL, body: { thread: "T1", body: "🌱 Tendy: leaving this one as it is. It holds." } },
       { method: "POST", url: GRAPHQL_URL, body: { thread: "T1" } },
-      { method: "POST", url: COMMENTS, body: { body: "Thanks, all." } },
+      { method: "POST", url: COMMENTS, body: { body: "🌱 Tendy here. Thanks, all." } },
     ])
+  })
+
+  test("each outcome reaches GitHub with Tendy's opening, then the Tendy's own words, and no goodbye (AFTER-220)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, REPLIED)
+    answer(g.world.http, REPLIED)
+    answer(g.world.http, REPLIED)
+    const fixed = "abc1234def5678abc1234def5678abc1234def5"
+    const done = doneOf(
+      await asFixer(g, "pr.reply", {
+        ...ONE,
+        replies: [
+          { outcome: "fixed", thread: "T1", commit: fixed, body: "The lock is taken before the write now." },
+          { outcome: "left as it is", thread: "T1", body: "The cache is cleared on every write already." },
+          { outcome: "asked", thread: "T1", body: "Should the kettle sing on boil?" },
+        ],
+      }),
+    )
+    const [first, second, third] = sentBodies(g)
+    expect(done.posted).toBe(3)
+    expect(first).toMatch(new RegExp(`^🌱 Tendy: fixed in abc1234, (${CATCHES.join("|")})\\. The lock is taken before the write now\\.$`, "u"))
+    expect([second, third]).toEqual(["🌱 Tendy: leaving this one as it is. The cache is cleared on every write already.", `🌱 Tendy: that one is @${TEND}'s call, so I've asked. Should the kettle sing on boil?`])
+    expect(sentBodies(g).filter((body) => body.includes("Bye for now"))).toEqual([])
+  })
+
+  test("a reply with no outcome is refused in words before anything is sent, naming the outcomes to choose from (AFTER-220)", async () => {
+    const g = planted("t0ken")
+    const answered = await asFixer(g, "pr.reply", { ...ONE, replies: [{ thread: "T1", body: "Fixed." }] })
+    expect(kindOf(answered)).toBe("invalid")
+    expect(why(answered)).toContain('"replies[0].outcome"')
+    expect(why(answered)).toContain('"fixed" or "left as it is" or "asked" or "comment"')
+    expect(g.world.http.sent()).toEqual([])
+  })
+
+  test("a fixed reply without its commit, a thread's outcome on no thread and a comment on a thread are each refused alone, saying what to give (AFTER-220)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    const done = doneOf(
+      await asFixer(g, "pr.reply", {
+        ...ONE,
+        replies: [
+          { outcome: "fixed", thread: "T1", body: "Done." },
+          { outcome: "fixed", thread: "T1", commit: "not a commit", body: "Done." },
+          { outcome: "asked", body: "Which one?" },
+          { outcome: "comment", thread: "T1", body: "Thanks." },
+        ],
+      }),
+    )
+    expect(done.results).toEqual([
+      { to: "T1", ok: false, why: NO_COMMIT },
+      { to: "T1", ok: false, why: NO_COMMIT },
+      { to: "comment", ok: false, why: NO_THREAD },
+      { to: "T1", ok: false, why: ON_A_THREAD },
+    ])
+    expect(writesSent(g)).toEqual([])
   })
 
   test("a reply to a foreign thread alone touches nothing on GitHub (report 43)", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
-    const done = doneOf(await asFixer(g, "pr.reply", { ...ONE, replies: [{ thread: "T2", body: "x" }] }))
+    const done = doneOf(await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T2", body: "x" }] }))
     expect(done.posted).toBe(0)
     expect(writesSent(g)).toEqual([])
   })
@@ -176,7 +238,7 @@ describe("pr.dismiss", () => {
     answer(g.world.http, detail(1, 1))
     answer(g.world.http, graphqlOk({ dismissPullRequestReview: { pullRequestReview: { id: "R1", state: "DISMISSED" } } }))
     expect(doneOf(await asFixer(g, "pr.dismiss", { ...ONE, review: "R1", message: "Stale after the rebase." }))).toEqual({ dismissed: "R1", was: "APPROVED", by: "ana" })
-    expect(writesSent(g)).toEqual([{ method: "POST", url: GRAPHQL_URL, body: { review: "R1", message: "Stale after the rebase." } }])
+    expect(writesSent(g)).toEqual([{ method: "POST", url: GRAPHQL_URL, body: { review: "R1", message: "🌱 Tendy here. Stale after the rebase." } }])
   })
 
   test("a review that is not the pull request's own is refused and nothing is sent (report 43)", async () => {
@@ -204,7 +266,7 @@ describe("pr.close", () => {
     expect(doneOf(await call(fixer, "pr.close", { ...ONE, comment: "Superseded by #2." }))).toEqual({ closed: true, url: "https://github.com/o/r/pull/1", comment: "https://github.com/o/r/pull/1#c9" })
     expect(writesSent(g)).toEqual([
       { method: "PATCH", url: PULL, body: { state: "closed" } },
-      { method: "POST", url: COMMENTS, body: { body: "Superseded by #2." } },
+      { method: "POST", url: COMMENTS, body: { body: "🌱 Tendy here. Superseded by #2." } },
     ])
   })
 })

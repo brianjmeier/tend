@@ -7,7 +7,7 @@ import { answer, detail, head, ok, signedIn, status } from "../github/fixtures"
 import review from "../review/index"
 import { call, doneOf, ONE, planted, REST, writesSent } from "./fixtures"
 import pr from "./index"
-import { CLOSING_VERBS, LEAVES, LOADING_PHRASES, SIGN_OFFS } from "./progress"
+import { CLOSING_VERBS, LOADING_PHRASES, SIGN_OFFS } from "../tendy/voice"
 
 const COMMENTS = `${REST}/issues/1/comments`
 
@@ -19,7 +19,7 @@ const report = (tend: Tend, line: string) => call(tend, "pr.progress", { ...ONE,
 
 const bodies = (g: Garden): readonly string[] => writesSent(g).map((sent) => String((sent.body as { readonly body: string } | null)?.body ?? ""))
 
-const phraseIn = (body: string): string => LOADING_PHRASES.find((phrase) => body.startsWith(`${LEAVES.underway} Tend is ${phrase}`)) ?? "no phrase"
+const phraseIn = (body: string): string => LOADING_PHRASES.find((phrase) => body.startsWith(`🌱 Tendy here, ${phrase}`)) ?? "no phrase"
 
 const GOODBYE = new RegExp(`Bye for now, I'll (${CLOSING_VERBS.join("|")}) away (${SIGN_OFFS.join("|")})$`, "u")
 
@@ -41,7 +41,7 @@ const opened = (g: Garden, id: number): void => {
 }
 
 describe("the progress comment", () => {
-  test("a running comment opens with one leaf and a loading phrase that moves on with each edit, signed just Tend (R-278, f3d0249912)", async () => {
+  test("a running comment opens with the sprout, Tendy's name and a loading phrase that moves on with each edit (R-278, f3d0249912, AFTER-220)", async () => {
     const g = planted("t0ken")
     const fixer = g.wear("fixer")
     opened(g, 11)
@@ -70,7 +70,7 @@ describe("the progress comment", () => {
     expect(body).toContain("&lt;!-- tend:claim head=abc --> checking the lock")
   })
 
-  test("a finished comment says how the work ended and closes with Tend's goodbye; the next line opens a new one (R-278, ec48b128ba)", async () => {
+  test("a finished comment says in words that Tendy is done and how the work ended, and closes with the goodbye; the next line opens a new one (R-278, ec48b128ba, AFTER-220)", async () => {
     const g = planted("t0ken")
     const fixer = g.wear("fixer")
     opened(g, 11)
@@ -83,7 +83,7 @@ describe("the progress comment", () => {
 
     const [, ended, next] = bodies(g)
     expect(finished.ended).toBe(true)
-    expect(ended?.startsWith(`${LEAVES.done} Tend finished: pushed the fix.\n\nreading the diff\npushed abc1234\n\n`)).toBe(true)
+    expect(ended?.startsWith(`🌱 Tendy's done here: pushed the fix.\n\nreading the diff\npushed abc1234\n\n`)).toBe(true)
     expect(ended).toMatch(GOODBYE)
     expect(writesSent(g).map((sent) => [sent.method, sent.url])).toEqual([["POST", COMMENTS], ["PATCH", comment(11)], ["POST", COMMENTS]])
     expect(next?.split("\n\n").slice(1)).toEqual(["a new round"])
@@ -185,7 +185,7 @@ describe("a posted review", () => {
     expect(sent.map((one) => [one.method, one.url])).toEqual([["POST", COMMENTS], ["POST", `${REST}/pulls/1/reviews`], ["DELETE", comment(11)], ["POST", COMMENTS]])
     const review = sent[1]?.body as { readonly event: string; readonly body: string; readonly comments: readonly unknown[] }
     expect([review.event, review.comments]).toEqual(["REQUEST_CHANGES", [{ path: "src/kettle.ts", line: 4, body: "This drops the error." }]])
-    expect(review.body.startsWith("One blocker.\n\n")).toBe(true)
+    expect(review.body.startsWith("🌱 Tendy read `" + head(1, 1).slice(0, 7) + "` and asks for changes.\n\nOne blocker.\n\n")).toBe(true)
     expect(review.body).toMatch(GOODBYE)
     expect(reviewed.progress).toBe("deleted")
   })
@@ -196,6 +196,16 @@ describe("a posted review", () => {
     g.world.http.respond("POST", `${REST}/pulls/1/reviews`, ok({ id: 41, html_url: "u" }))
     const reviewed = doneOf(await call(reviewer, "pr.review", { ...ONE, commit: head(1, 1), verdict: "approve" }))
     expect([reviewed.progress, writesSent(g).length]).toEqual(["none", 1])
+  })
+
+  test("an approval with no body is its opening line and the goodbye, nothing else (AFTER-220)", async () => {
+    const { g, reviewer } = await handed()
+    answer(g.world.http, detail(1, 1))
+    g.world.http.respond("POST", `${REST}/pulls/1/reviews`, ok({ id: 41, html_url: "u" }))
+    await call(reviewer, "pr.review", { ...ONE, commit: head(1, 1), verdict: "approve" })
+    const [opening, goodbye, ...rest] = String((writesSent(g)[0]?.body as { readonly body: string }).body).split("\n\n")
+    expect([opening, rest]).toEqual([`🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and approves.`, []])
+    expect(goodbye).toMatch(GOODBYE)
   })
 
   test("a change request without a body or line comments is refused and sends nothing", async () => {

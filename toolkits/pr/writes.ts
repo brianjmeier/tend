@@ -50,6 +50,12 @@ const foreignThread = (ref: PrRef, thread: string): string => `${named(ref)} has
 
 const ownsThread = (facts: PrFacts, thread: string): boolean => facts.threads.some((one) => one.id === thread)
 
+export const NO_COMMIT = 'a reply with outcome "fixed" names in commit the hash of the commit that fixed it; nothing was sent for it'
+
+export const NO_THREAD = 'outcomes "fixed", "left as it is" and "asked" answer a review thread: name it in thread, from pr.view, or give outcome "comment" for a comment of your own; nothing was sent for it'
+
+export const ON_A_THREAD = 'outcome "comment" is a comment of your own on the pull request, on no thread: answer a thread with "fixed", "left as it is" or "asked"; nothing was sent for it'
+
 export type ReplyItem = { readonly thread: string | null; readonly body: string; readonly resolve: boolean }
 
 type ItemAnswer = { readonly kind: "item"; readonly item: { readonly [field: string]: Json } } | { readonly kind: "stop"; readonly refused: Refused }

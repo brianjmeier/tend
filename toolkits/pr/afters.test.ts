@@ -145,7 +145,7 @@ const waitsIn = async (g: Garden, holder: Tend, number: number, rules: readonly 
   doneOf(await holder.call("pr.mergeRules", { ...ref, rules }))
 }
 
-const READY_NOTE = "comment: Every merge rule holds now, so Tend moved this pull request back to ready."
+const READY_NOTE = "comment: 🌱 Tendy here. Every merge rule holds now, so I moved this pull request back to ready."
 
 describe("the keeper looks when a pull request another waits on merges (AFTER-193)", () => {
   test("A merges: one look later B, which Tend drafted with auto-merge on, is ready with auto-merge on again and one comment saying why; a second look reads B alone and writes nothing", async () => {
