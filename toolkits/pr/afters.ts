@@ -5,7 +5,7 @@ import { shape } from "../github/facts"
 import { callerOf, holderOf } from "./holder"
 import { keep, namesOf } from "./landing"
 import { tellOnceIn } from "./orphans"
-import { faultRefusal, isMissing, missing, repoPath, type PrRef } from "./reads"
+import { faultRefusal, isMissing, repoPath, type PrRef } from "./reads"
 import { decodeRecord, keyOf, RECORD_PREFIX, type PrRecord, type SetRule } from "./record"
 import { ruleWords } from "./rules"
 import { named } from "./send"
@@ -71,7 +71,7 @@ const standsOf = async (github: Client, pull: PrRef, number: number): Promise<St
 const removersOf = (tend: Tend, set: SetRule): string => (set.by === "person" ? "the person" : `the person or ${namesOf(tend)(set.by)}`)
 
 const leftWords = (tend: Tend, pull: PrRef, set: SetRule, number: number, stands: "closed" | "missing"): string => {
-  const what = stands === "closed" ? `#${number} closed without merging, so ${named(pull)} still waits on it` : `${missing({ ...pull, number }).why}, so ${named(pull)} waits on what never merges`
+  const what = stands === "closed" ? `#${number} closed without merging, so ${named(pull)} still waits on it` : `#${number} cannot be seen: closed, never existed, or out of reach, so ${named(pull)} may wait on it for good`
   return `${what}, and Tend leaves it as it is: ${removersOf(tend, set)} removes "${ruleWords(set.rule)}" with pr.mergeRules.`
 }
 
@@ -90,7 +90,9 @@ const lookAt = async (tend: Tend, me: TendyId, github: Client, one: Waiting): Pr
   }
   if (merged.length === 0) return troubles
   const kept = await keep(tend, one.pull, { facts: null, open: [] })
-  return kept.kind === "refused" ? [...troubles, `${named(one.pull)} was not kept: ${kept.why}`] : troubles
+  if (kept.kind === "refused") return [...troubles, `${named(one.pull)} was not kept: ${kept.why}`]
+  const said = kept.done.troubles
+  return [...troubles, ...(Array.isArray(said) ? said.map((trouble) => `${named(one.pull)}: ${String(trouble)}`) : [])]
 }
 
 const keepAll = async (tend: Tend, waiting: readonly Waiting[]): Promise<Outcome> => {

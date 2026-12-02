@@ -1,4 +1,4 @@
-import { flag, list, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
+import { flag, isRecord, list, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
 
 export const LIST_QUERY = `
 query($owner: String!, $name: String!, $after: String) {
@@ -19,7 +19,7 @@ query($owner: String!, $name: String!, $number: Int!) {
     defaultBranchRef { name }
     pullRequest(number: $number) {
       id number title url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state isDraft mergeable reviewDecision
-      mergeQueueEntry { position } autoMergeRequest { enabledAt }
+      mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
       commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt checkSuite { app { slug } } } ... on StatusContext { context state creator { login } } } } } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
       reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
@@ -108,6 +108,15 @@ export type Thread = {
   readonly line: number | null
 }
 
+export const MERGE_METHODS = ["MERGE", "SQUASH", "REBASE"] as const
+
+export type MergeMethod = (typeof MERGE_METHODS)[number]
+
+const methodOf = (request: Json): MergeMethod | null => {
+  const said = isRecord(request) ? request.mergeMethod : null
+  return MERGE_METHODS.find((one) => one === said) ?? null
+}
+
 export type PrFacts = {
   readonly id: string
   readonly number: number
@@ -130,6 +139,7 @@ export type PrFacts = {
   readonly decision: Decision | null
   readonly queuePosition: number | null
   readonly autoMerge: boolean
+  readonly autoMergeMethod: MergeMethod | null
   readonly ci: Ci | null
   readonly passedChecks: readonly string[]
   readonly failedChecks: readonly string[]
@@ -465,6 +475,7 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     decision: raw.reviewDecision,
     queuePosition: raw.mergeQueueEntry?.position ?? null,
     autoMerge: raw.autoMergeRequest !== null,
+    autoMergeMethod: methodOf(raw.autoMergeRequest),
     ci,
     passedChecks: passed,
     failedChecks: failed,
@@ -525,6 +536,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   decision: nullable(words<Decision>(DECISIONS)),
   queuePosition: nullable(whole),
   autoMerge: flag,
+  autoMergeMethod: nullable(words<MergeMethod>(MERGE_METHODS)),
   ci: nullable(words<Ci>(["green", "red", "running"])),
   passedChecks: list(text),
   failedChecks: list(text),
@@ -538,7 +550,7 @@ const keptWhole: Decoder<PrFacts> = struct<PrFacts>({
   threads: list(keptThread),
 })
 
-const ADDED_SINCE_FIRST: Pick<PrFacts, "behindBase" | "decision" | "failedChecks" | "checks"> = { behindBase: null, decision: null, failedChecks: [], checks: null }
+const ADDED_SINCE_FIRST: Pick<PrFacts, "behindBase" | "decision" | "failedChecks" | "checks" | "autoMergeMethod"> = { behindBase: null, decision: null, failedChecks: [], checks: null, autoMergeMethod: null }
 
 export const keptFacts: Decoder<PrFacts> = {
   decode: (value, where, refuse) => keptWhole.decode(typeof value === "object" && value !== null && !Array.isArray(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse),

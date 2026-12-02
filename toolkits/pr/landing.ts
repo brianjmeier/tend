@@ -1,7 +1,7 @@
 import { decodeWith, flag, refusesNothing, stampOf as stamp, type Json, type SettingDeclaration, type Tend } from "tend"
 
 import { client, type Client, type Read } from "../github/client"
-import { keptFacts, shape, tends, type PrFacts } from "../github/facts"
+import { keptFacts, shape, tends, type MergeMethod, type PrFacts } from "../github/facts"
 import { draftBlocks, landBlocks } from "./gates"
 import { gateInputRefusal, gateRefusal, gatesView, gateWords, liftedFrom, liftedMail, passedGates, withGate, withoutGate, withoutLifted } from "./named-gates"
 import { actRefusal } from "./holder"
@@ -36,7 +36,7 @@ const MUTATION: { readonly [W in Write]: string } = {
   draft: "mutation($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { pullRequest { isDraft } } }",
   ready: "mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }",
   autoMergeOff: "mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { pullRequest { number } } }",
-  autoMergeOn: "mutation($id: ID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: SQUASH }) { pullRequest { number } } }",
+  autoMergeOn: "mutation($id: ID!, $method: PullRequestMergeMethod!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method }) { pullRequest { number } } }",
 }
 
 export const MERGE_HOWS = ["squash", "merge", "rebase"] as const
@@ -78,7 +78,24 @@ const judging = async (tend: Tend, ref: PrRef): Promise<Judging> => {
   return kept.kind === "refused" ? kept : { kind: "judging", rulings: read.rulings, record: kept.record }
 }
 
-const sendWrite = (tend: Tend, github: Client, facts: PrFacts, write: Write): Promise<Read<Json>> => sentOnce(tend, github, (within) => within.graphql(MUTATION[write], { id: facts.id }))
+const PRESS_METHOD: MergeMethod = "SQUASH"
+
+const variablesOf = (facts: PrFacts, write: Write, method: MergeMethod): Json => (write === "autoMergeOn" ? { id: facts.id, method } : { id: facts.id })
+
+const sendWrite = (tend: Tend, github: Client, facts: PrFacts, write: Write, method: MergeMethod): Promise<Read<Json>> => sentOnce(tend, github, (within) => within.graphql(MUTATION[write], variablesOf(facts, write, method)))
+
+const claimNote = async (tend: Tend, ref: PrRef, id: string): Promise<boolean> => {
+  const changed = await change(tend, ref, (record) => {
+    if (record.rules === null) return { record, value: true }
+    if (record.rules.noted === id) return { record, value: false }
+    return { record: { ...record, rules: { ...record.rules, noted: id } }, value: true }
+  })
+  return changed.kind === "refused" || changed.value
+}
+
+const releaseNote = async (tend: Tend, ref: PrRef, id: string, was: string | null): Promise<void> => {
+  await change(tend, ref, (record) => ({ record: record.rules === null || record.rules.noted !== id ? record : { ...record, rules: { ...record.rules, noted: was } }, value: null }))
+}
 
 const posted = async (tend: Tend, github: Client, ref: PrRef, note: Note): Promise<string | null> => {
   const sent = await sentOnce(tend, github, (within) => within.rest("POST", commentsPath(ref), { body: note.words }))
@@ -167,6 +184,12 @@ const keptSince = (now: Rules | null, judged: Rules, kept: Rules | null): Rules 
   return { ...base, rules: now.rules, proofs: now.proofs, unmet: [...new Set([...base.unmet, ...now.unmet])], judgedAt: null }
 }
 
+const closedKeep = async (tend: Tend, ref: PrRef, facts: PrFacts, from: string): Promise<Wrote> => {
+  const forgot = await change(tend, ref, (now) => ({ record: forgotten(now), value: null }))
+  const troubles = forgot.kind === "refused" ? [`#${ref.number} is ${facts.state}, but what held it was not forgotten: ${forgot.why}`] : []
+  return wrote({ unmet: [], wrote: [], troubles, held: false, gated: [], judgedFrom: `${from}: #${ref.number} is ${facts.state}, so nothing is written to it and what held it is forgotten` })
+}
+
 export const keep = async (tend: Tend, ref: PrRef, given: Given): Promise<Wrote> => {
   const ready = await judging(tend, ref)
   if (ready.kind === "refused") return ready
@@ -176,34 +199,41 @@ export const keep = async (tend: Tend, ref: PrRef, given: Given): Promise<Wrote>
   const seen = await seenOf(tend, github, ref, given)
   if (seen.kind === "refused") return seen
   const facts = seen.facts
+  if (facts.state !== "open") return closedKeep(tend, ref, facts, seen.from)
   const lifted = await liftPassed(tend, ref, gates, facts)
   const afters = book === null ? { merged: [], troubles: [] } : await mergedSet(github, ref, book, seen.open)
   const judgedBook = book === null ? null : { ...book, merged: afters.merged }
   const judged = judgedBook === null ? [] : judge(judgedBook, facts, new Set(afters.merged))
-  const plan = planKeep(judgedBook, judged, { head: facts.head, draft: facts.draft, autoMerge: facts.autoMerge }, {
+  const blocks = draftBlocks(facts, ready.rulings, false)
+  const plan = planKeep(judgedBook, judged, { head: facts.head, draft: facts.draft, autoMerge: facts.autoMerge, autoMergeMethod: facts.autoMergeMethod }, {
     held: held !== null,
     gated: lifted.open.length > 0,
-    draftBlocks: draftBlocks(facts, ready.rulings, false).map((one) => one.why),
+    stacked: blocks.some((one) => one.gate === "unstacked"),
+    draftBlocks: blocks.map((one) => one.why),
   })
   const troubles: string[] = [...lifted.troubles, ...afters.troubles, ...plan.troubles]
   const done: string[] = []
-  const after = { kept: plan.kept, noted: judgedBook?.noted ?? null }
+  const after = { kept: plan.kept, noted: judgedBook?.noted ?? null, faulted: false }
+  const method = judgedBook?.requeueMethod ?? PRESS_METHOD
   for (const write of plan.writes) {
-    const sent = await sendWrite(tend, github, facts, write)
+    const sent = await sendWrite(tend, github, facts, write, method)
     if (sent.kind === "fault") {
       troubles.push(`${WRITE_WORDS[write]}: ${wroteRefusal(sent.fault, ref, WRITE_WORDS[write]).why}`)
       after.kept = after.kept === null || judgedBook === null ? after.kept : undone(after.kept, judgedBook, write)
+      after.faulted = true
     }
     if (sent.kind === "read") {
       done.push(WRITE_WORDS[write])
       const note = movedNote(judged, write, facts.head, namesOf(tend))
-      const trouble = note === null || note.id === after.noted ? null : await posted(tend, github, ref, note)
+      const ours = note !== null && note.id !== after.noted && (await claimNote(tend, ref, note.id))
+      const trouble = note === null || !ours ? null : await posted(tend, github, ref, note)
+      if (note !== null && trouble !== null) await releaseNote(tend, ref, note.id, after.noted)
       if (note !== null && trouble === null) after.noted = note.id
       if (trouble !== null) troubles.push(trouble)
     }
   }
   if (judgedBook !== null) {
-    const kept = after.kept === null ? null : { ...after.kept, noted: after.noted }
+    const kept = after.kept === null ? null : { ...after.kept, noted: after.noted, merged: after.faulted && book !== null ? book.merged : after.kept.merged }
     const stored = await change(tend, ref, (record) => ({ record: { ...record, rules: keptSince(record.rules, judgedBook, kept) }, value: null }))
     if (stored.kind === "refused") troubles.push(`what the keep judged was not kept: ${stored.why}`)
   }
@@ -369,7 +399,7 @@ export const ready = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
     rulesRefusal(ref.number, record.rules, facts.head),
   ])
   if (refusal !== null) return denied(refusal)
-  const sent = await sendWrite(tend, github, facts, "ready")
+  const sent = await sendWrite(tend, github, facts, "ready", PRESS_METHOD)
   if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "marking it ready")
   return wrote({ ready: ref.number, sent: true })
 }
@@ -378,7 +408,7 @@ export const draft = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const github = client(tend)
   const found = await fresh(github, ref)
   if (found.kind !== "found") return found
-  const sent = found.facts.draft ? null : await sendWrite(tend, github, found.facts, "draft")
+  const sent = found.facts.draft ? null : await sendWrite(tend, github, found.facts, "draft", PRESS_METHOD)
   if (sent !== null && sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the move to draft")
   const unkept = thePerson(tend) ? await holding(tend, ref, tend.world.clock.now()) : null
   if (unkept !== null) return { kind: "refused", refusing: "unreachable", why: `#${ref.number} is a draft, but the person's hold was not kept: ${unkept}` }
@@ -394,7 +424,7 @@ export const autoMerge = async (tend: Tend, ref: PrRef, on: boolean): Promise<Wr
   const refusal = on ? firstOf([gateRefusal(ref.number, record.gates), rulesRefusal(ref.number, record.rules, facts.head), facts.draft ? `#${ref.number} is a draft: mark it ready first` : null]) : null
   if (refusal !== null) return denied(refusal)
   const write: Write = on ? "autoMergeOn" : "autoMergeOff"
-  const sent = facts.autoMerge === on ? null : await sendWrite(tend, github, facts, write)
+  const sent = facts.autoMerge === on ? null : await sendWrite(tend, github, facts, write, PRESS_METHOD)
   if (sent !== null && sent.kind === "fault") return wroteRefusal(sent.fault, ref, WRITE_WORDS[write])
   const changed = await change(tend, ref, (now) => ({ record: { ...now, rules: now.rules === null ? null : { ...now.rules, requeue: false } }, value: null }))
   if (changed.kind === "refused") return changed

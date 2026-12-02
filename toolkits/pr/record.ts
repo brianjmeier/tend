@@ -1,5 +1,6 @@
 import { decodeWith, flag, list, nullable, struct, text, whole, words, type Decoder, type Json, type Tend } from "tend"
 
+import { MERGE_METHODS, type MergeMethod } from "../github/facts"
 import type { PrRef, Refused } from "./reads"
 
 export type Claim = { readonly tendy: string; readonly until: number }
@@ -26,6 +27,7 @@ export type Rules = {
   readonly judgedAt: string | null
   readonly drafted: boolean
   readonly requeue: boolean
+  readonly requeueMethod: MergeMethod | null
   readonly merged: readonly number[]
   readonly noted: string | null
 }
@@ -64,7 +66,7 @@ export type PrRecord = {
 
 export const EMPTY: PrRecord = { claim: null, progress: [], rules: null, gates: [], held: null, nudged: null, nudgeRefused: null, verdicts: [], bar: null, waits: [], holding: null }
 
-export const NO_RULES: Rules = { rules: [], proofs: [], unmet: [], judgedAt: null, drafted: false, requeue: false, merged: [], noted: null }
+export const NO_RULES: Rules = { rules: [], proofs: [], unmet: [], judgedAt: null, drafted: false, requeue: false, requeueMethod: null, merged: [], noted: null }
 
 export const RECORD_PREFIX = "pr:"
 
@@ -88,16 +90,23 @@ const rule: Decoder<Rule> = {
 
 const proofKind = words<ProofKind>(["preview", "testRecord"])
 
-const rules: Decoder<Rules> = struct<Rules>({
+const rulesWhole: Decoder<Rules> = struct<Rules>({
   rules: list(struct<SetRule>({ rule, by: text, at: whole })),
   proofs: list(struct<Proof>({ kind: proofKind, head: text, link: text, by: text, at: whole })),
   unmet: list(text),
   judgedAt: nullable(text),
   drafted: flag,
   requeue: flag,
+  requeueMethod: nullable(words<MergeMethod>(MERGE_METHODS)),
   merged: list(whole),
   noted: nullable(text),
 })
+
+const RULES_ADDED: Pick<Rules, "requeueMethod"> = { requeueMethod: null }
+
+const rules: Decoder<Rules> = {
+  decode: (value, where, refuse) => rulesWhole.decode(typeof value === "object" && value !== null && !Array.isArray(value) ? { ...RULES_ADDED, ...value } : value, where, refuse),
+}
 
 const record: Decoder<PrRecord> = struct<PrRecord>({
   claim: nullable(struct<Claim>({ tendy: text, until: whole })),

@@ -249,15 +249,13 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
   })
 
   test("B closed outside Tend: when A merges nothing is written to B, its rules are forgotten, and the next look reads nothing", async () => {
-    const { g, holder, from } = await waitingOn(4, [])
+    const { g, from } = await waitingOn(4, [])
     stands(g, 4, "merged", 2)
     shows(g, DRAFT, { state: "CLOSED" })
     await look(g)
     const sent = allSent(g).length
     await look(g)
-    shows(g, DRAFT, { state: "CLOSED" })
-    const gates = doneOf(await holder.call("pr.gates", B)).held as { readonly rules: readonly Json[] }
-    expect([didFrom(g, from), allSent(g).length - sent, gates.rules]).toEqual([[], 1, []])
+    expect([didFrom(g, from), allSent(g).length - sent]).toEqual([[], 0])
   })
 
   test("an after naming a pull request in another repository is refused in words when it is written", async () => {

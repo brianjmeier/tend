@@ -16,9 +16,9 @@ const set = (written: string, by: string): SetRule => ({ rule: ruleOf(written), 
 
 const book = (sets: readonly SetRule[], changes: Partial<Rules>): Rules => ({ ...NO_RULES, rules: sets, unmet: sets.map((one) => ruleWords(one.rule)), ...changes })
 
-const OPEN: Stops = { held: false, gated: false, draftBlocks: [] }
+const OPEN: Stops = { held: false, gated: false, stacked: false, draftBlocks: [] }
 
-const shown = (changes: Partial<Shown>): Shown => ({ head: HEAD, draft: false, autoMerge: false, ...changes })
+const shown = (changes: Partial<Shown>): Shown => ({ head: HEAD, draft: false, autoMerge: false, autoMergeMethod: null, ...changes })
 
 const allMet = (rules: Rules) => judge(rules, handFacts({}), new Set([4]))
 
@@ -120,8 +120,8 @@ describe("what a keep writes (581a0e2bda, eeb329f39)", () => {
   })
 
   test("once every rule holds it readies the draft it made and turns auto-merge on again", () => {
-    const drafted = { ...unmet, drafted: true, requeue: true }
-    const plan = planKeep(drafted, allMet(book([set("after: #4", "person")], { drafted: true, requeue: true })), shown({ draft: true }), OPEN)
+    const drafted = { ...unmet, drafted: true, requeue: true, requeueMethod: "SQUASH" as const }
+    const plan = planKeep(drafted, allMet(book([set("after: #4", "person")], { drafted: true, requeue: true, requeueMethod: "SQUASH" })), shown({ draft: true }), OPEN)
     expect(plan.writes).toEqual(["ready", "autoMergeOn"])
     expect(plan.kept).not.toBeNull()
   })

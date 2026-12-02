@@ -1,6 +1,6 @@
 import { stampOf as stamp } from "tend"
 
-import type { PrFacts } from "../github/facts"
+import type { MergeMethod, PrFacts } from "../github/facts"
 import { approvedByPerson } from "./hands"
 import type { Proof, Rule, Rules, SetRule } from "./record"
 
@@ -122,29 +122,34 @@ export type Write = "draft" | "ready" | "autoMergeOff" | "autoMergeOn"
 
 export const WRITE_WORDS: { readonly [W in Write]: string } = { draft: "draft", ready: "ready", autoMergeOff: "auto-merge off", autoMergeOn: "auto-merge on" }
 
-export type Shown = { readonly head: string; readonly draft: boolean; readonly autoMerge: boolean }
+export type Shown = { readonly head: string; readonly draft: boolean; readonly autoMerge: boolean; readonly autoMergeMethod: MergeMethod | null }
 
-export type Stops = { readonly held: boolean; readonly gated: boolean; readonly draftBlocks: readonly string[] }
+export type Stops = { readonly held: boolean; readonly gated: boolean; readonly stacked: boolean; readonly draftBlocks: readonly string[] }
 
 export type Plan = { readonly writes: readonly Write[]; readonly kept: Rules | null; readonly troubles: readonly string[] }
 
 export const undone = (next: Rules, before: Rules, write: Write): Rules => {
-  if (write === "autoMergeOff") return { ...next, requeue: before.requeue }
-  if (write === "autoMergeOn") return { ...next, requeue: true }
+  if (write === "autoMergeOff") return { ...next, requeue: before.requeue, requeueMethod: before.requeueMethod }
+  if (write === "autoMergeOn") return { ...next, requeue: true, requeueMethod: before.requeueMethod }
   return { ...next, drafted: before.drafted }
 }
 
-const lifecycle = (book: Rules, judged: readonly Judged[], shown: Shown): { readonly writes: readonly Write[]; readonly next: Rules } => {
+export const UNKEPT_METHOD = "auto-merge was on before Tend turned it off, but which way it merged was not kept, so Tend leaves it off rather than pick one: turn it on again with pr.autoMerge or on GitHub"
+
+type Life = { readonly writes: readonly Write[]; readonly next: Rules }
+
+const lifecycle = (book: Rules, judged: readonly Judged[], shown: Shown): Life => {
   const unmet = unmetOf(judged)
   const judgedNow = { ...book, unmet, judgedAt: shown.head }
   if (unmet.length === 0) {
     const ready: readonly Write[] = shown.draft && book.drafted ? ["ready"] : []
     const again: readonly Write[] = book.requeue && !shown.autoMerge ? ["autoMergeOn"] : []
-    return { writes: [...ready, ...again], next: { ...judgedNow, drafted: false, requeue: false } }
+    return { writes: [...ready, ...again], next: { ...judgedNow, drafted: false, requeue: false, requeueMethod: null } }
   }
   const off: readonly Write[] = shown.autoMerge ? ["autoMergeOff"] : []
   const draft: readonly Write[] = shown.draft ? [] : ["draft"]
-  return { writes: [...off, ...draft], next: { ...judgedNow, drafted: book.drafted || !shown.draft, requeue: book.requeue || shown.autoMerge } }
+  const requeueMethod = shown.autoMerge ? shown.autoMergeMethod : book.requeueMethod
+  return { writes: [...off, ...draft], next: { ...judgedNow, drafted: book.drafted || !shown.draft, requeue: book.requeue || shown.autoMerge, requeueMethod } }
 }
 
 const drift = (shown: Shown, gated: boolean, writes: readonly Write[]): readonly Write[] => {
@@ -159,11 +164,12 @@ export const planKeep = (book: Rules | null, judged: readonly Judged[], shown: S
   if (book === null) return { writes: drift(shown, stops.gated, []), kept: null, troubles: [] }
   const life = lifecycle(book, judged, shown)
   const all = [...life.writes, ...drift(shown, stops.gated, life.writes)]
-  const stopped = all.filter((write) => releasing(write) && (stops.held || stops.gated))
+  const stopped = all.filter((write) => (releasing(write) && (stops.held || stops.gated)) || (write === "autoMergeOn" && stops.stacked))
   const blocked = all.filter((write) => write === "ready" && !stopped.includes(write) && stops.draftBlocks.length > 0)
   const kept = [...stopped, ...blocked].reduce((next, write) => undone(next, book, write), life.next)
-  const writes = all.filter((write) => !stopped.includes(write) && !blocked.includes(write))
-  const troubles = blocked.map(() => `ready: its gates keep it a draft: ${stops.draftBlocks.join("; ")}`)
+  const unkept = all.filter((write) => write === "autoMergeOn" && !stopped.includes(write) && book.requeueMethod === null)
+  const writes = all.filter((write) => !stopped.includes(write) && !blocked.includes(write) && !unkept.includes(write))
+  const troubles = [...unkept.map(() => UNKEPT_METHOD), ...blocked.map(() => `ready: its gates keep it a draft: ${stops.draftBlocks.join("; ")}`)]
   const finished = kept.rules.length === 0 && !kept.drafted && !kept.requeue
   return { writes, kept: finished ? null : kept, troubles }
 }
