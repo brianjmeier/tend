@@ -184,7 +184,7 @@ export const judgeOf = async (tend: Tend, input: Judging, owner: Tend): Promise<
   if (kept.shown === null || kept.shown.finding !== input.finding) return refused("invalid", notShown(input.finding, kept.shown))
   if (kept.shown.head !== head) return refused("gone", headMoved(kept.shown, head))
   if (!read.unread.some((one) => one.id === input.finding)) return refused("gone", notWaiting(input.finding, read.held.link, head))
-  const judged = await keepVerdict(owner, read.held, { finding: input.finding, head, verdict: input.verdict, why: input.why, by: me, at: owner.world.clock.now() })
+  const judged = await keepVerdict(owner, read.held, { finding: input.finding, read: head, verdict: input.verdict, why: input.why, to: read.unread.find((one) => one.id === input.finding)?.to ?? "", by: me, at: owner.world.clock.now() })
   if (judged.kind !== "done") return answered(judged)
   const cleared = await keptAt(owner, key, (now) => ({ ...now, shown: null }))
   if (cleared.kind !== "done") return cleared
@@ -216,7 +216,7 @@ const endedReader = async (tend: Tend, key: string, me: TendyId, why: string): P
 
 const waitsWith = (waits: readonly Wait[], head: string, ids: readonly string[], owedAt: number): readonly Wait[] => {
   const atHead = waits.filter((one) => one.head === head)
-  return [...atHead, ...ids.filter((id) => !atHead.some((one) => one.finding === id)).map((finding) => ({ finding, head, owedAt }))].slice(-READ_ASKED_AT_MOST)
+  return [...atHead, ...ids.filter((id) => !atHead.some((one) => one.finding === id)).map((finding) => ({ finding, head, owedAt, why: null }))].slice(-READ_ASKED_AT_MOST)
 }
 
 const keptWaits = async (tend: Tend, held: Held, move: (waits: readonly Wait[]) => readonly Wait[]): Promise<Answer> => {

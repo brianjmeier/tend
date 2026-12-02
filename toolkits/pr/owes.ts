@@ -9,6 +9,8 @@ export type Debt = { readonly owes: Owing; readonly to: string; readonly id: str
 
 export type Finding = { readonly id: string; readonly to: string; readonly why: string }
 
+export type Lapsed = { readonly finding: string; readonly why: string | null }
+
 export type Owed =
   | { readonly kind: "nothing"; readonly why: string; readonly followUps: readonly Debt[] }
   | { readonly kind: "owed"; readonly debts: readonly Debt[]; readonly followUps: readonly Debt[] }
@@ -69,7 +71,9 @@ const feedback = (facts: PrFacts): readonly Debt[] => [
 
 export const READ_WITHIN_MS = 10 * 60_000
 
-export const lapsedOf = (waits: readonly Wait[], head: string, now: number): readonly string[] => waits.filter((one) => one.head === head && now >= one.owedAt).map((one) => one.finding)
+export const lapsedOf = (waits: readonly Wait[], head: string, now: number): readonly Lapsed[] => waits.filter((one) => one.head === head && now >= one.owedAt).map((one) => ({ finding: one.finding, why: one.why }))
+
+export const readKey = (_facts: PrFacts, _finding: string): string | null => null
 
 type Owning = Exclude<FindingVerdict, "nothing">
 
@@ -77,10 +81,10 @@ const VERDICT_OWES: { readonly [V in Owning]: Owing } = { "needs-change": "fix",
 
 const VERDICT_WORDS: { readonly [V in Owning]: string } = { "needs-change": "read as needing a change", "needs-answer": "read as needing an answer" }
 
-const verdictOn = (verdicts: readonly Judged[], head: string, finding: string): Judged | null => verdicts.find((one) => one.finding === finding && one.head === head) ?? null
+const verdictOn = (verdicts: readonly Judged[], head: string, finding: string): Judged | null => verdicts.find((one) => one.finding === finding && one.read === head) ?? null
 
-const judgedDebt = (debt: Debt, judged: Judged | null, lapsed: readonly string[]): readonly Debt[] => {
-  if (judged === null) return lapsed.includes(debt.id) ? [{ ...debt, why: `${debt.why}; not read in time` }] : []
+const judgedDebt = (debt: Debt, judged: Judged | null, lapsed: readonly Lapsed[]): readonly Debt[] => {
+  if (judged === null) return lapsed.some((one) => one.finding === debt.id) ? [{ ...debt, why: `${debt.why}; not read in time` }] : []
   if (judged.verdict === "nothing") return []
   return [{ ...debt, owes: VERDICT_OWES[judged.verdict], why: `${debt.why}; ${VERDICT_WORDS[judged.verdict]}:\n> ${judged.why}` }]
 }
@@ -99,14 +103,14 @@ const nothingWhy = (facts: PrFacts, followUps: readonly Debt[], unread: readonly
 
 type Sorted = { readonly owed: Owed; readonly unread: readonly Finding[]; readonly readAsNothing: readonly Finding[] }
 
-const sorted = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly string[]): Sorted => {
+const sorted = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly Lapsed[]): Sorted => {
   if (facts.state !== "open") return { owed: { kind: "nothing", why: `it is ${facts.state}`, followUps: [] }, unread: [], readAsNothing: [] }
   const owing = always(facts)
   const asked = facts.draft ? [] : feedback(facts)
   const approved = rulings.followUpsOnceApproved && approvedByPerson(facts).length > 0
   const reading = rulings.readFirst && !approved
   const owedAsked = reading ? asked.flatMap((debt) => judgedDebt(debt, verdictOn(verdicts, facts.head, debt.id), lapsed)) : asked
-  const unread = reading ? asked.filter((debt) => verdictOn(verdicts, facts.head, debt.id) === null && !lapsed.includes(debt.id)).map(findingOf) : []
+  const unread = reading ? asked.filter((debt) => verdictOn(verdicts, facts.head, debt.id) === null && !lapsed.some((one) => one.finding === debt.id)).map(findingOf) : []
   const readAsNothing = reading ? asked.flatMap((debt) => readNothing(debt, verdictOn(verdicts, facts.head, debt.id))) : []
   const debts = facts.draft ? owing.filter((debt) => debt.owes === "rebase") : [...owing, ...(approved ? [] : owedAsked)]
   const followUps = approved ? asked : []
@@ -115,8 +119,8 @@ const sorted = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], l
 
 export const findings = sorted
 
-export const owes = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly string[]): Owed => sorted(facts, rulings, verdicts, lapsed).owed
+export const owes = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly Lapsed[]): Owed => sorted(facts, rulings, verdicts, lapsed).owed
 
-export const unread = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly string[]): readonly Finding[] => sorted(facts, rulings, verdicts, lapsed).unread
+export const unread = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly Lapsed[]): readonly Finding[] => sorted(facts, rulings, verdicts, lapsed).unread
 
-export const readAsNothing = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly string[]): readonly Finding[] => sorted(facts, rulings, verdicts, lapsed).readAsNothing
+export const readAsNothing = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly Lapsed[]): readonly Finding[] => sorted(facts, rulings, verdicts, lapsed).readAsNothing

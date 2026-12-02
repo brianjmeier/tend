@@ -45,11 +45,11 @@ export const FINDING_VERDICTS = ["needs-change", "needs-answer", "nothing"] as c
 
 export type FindingVerdict = (typeof FINDING_VERDICTS)[number]
 
-export type Judged = { readonly finding: string; readonly head: string; readonly verdict: FindingVerdict; readonly why: string; readonly by: string; readonly at: number }
+export type Judged = { readonly finding: string; readonly read: string; readonly verdict: FindingVerdict; readonly why: string; readonly to: string; readonly by: string; readonly at: number }
 
 export type Bar = { readonly head: string; readonly title: string }
 
-export type Wait = { readonly finding: string; readonly head: string; readonly owedAt: number }
+export type Wait = { readonly finding: string; readonly head: string; readonly owedAt: number; readonly why: string | null }
 
 export type Left = { readonly why: string; readonly owes: string | null }
 
@@ -131,9 +131,9 @@ const record: Decoder<PrRecord> = struct<PrRecord>({
   held: nullable(whole),
   nudged: nullable(text),
   nudgeRefused: nullable(text),
-  verdicts: list(struct<Judged>({ finding: text, head: text, verdict: words(FINDING_VERDICTS), why: text, by: text, at: whole })),
+  verdicts: list(struct<Judged>({ finding: text, read: text, verdict: words(FINDING_VERDICTS), why: text, to: text, by: text, at: whole })),
   bar: nullable(struct<Bar>({ head: text, title: text })),
-  waits: list(struct<Wait>({ finding: text, head: text, owedAt: whole })),
+  waits: list(struct<Wait>({ finding: text, head: text, owedAt: whole, why: nullable(text) })),
   holding: nullable(
     struct<Holding>({
       pull: struct<PrRef>({ owner: text, repo: text, number: whole }),

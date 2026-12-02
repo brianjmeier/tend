@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import type { Json, Store } from "tend"
 
-import { HEAD, OLD_HEAD } from "../github/fixtures"
-import { EMPTY, readRecord } from "./record"
-import { keepVerdict, SENTENCE_AT_MOST } from "./verdicts"
+import { EMPTY, keyOf, readRecord } from "./record"
+import { keepVerdict, SENTENCE_AT_MOST, VERDICTS_KEPT_AT_MOST } from "./verdicts"
 
 const ONE = { owner: "o", repo: "r", number: 1 }
 
@@ -32,7 +31,9 @@ const memory = (): { readonly store: Store } => {
   }
 }
 
-const reading = (changes: { readonly [field: string]: string | number }) => ({ finding: "thread:T1", head: HEAD, verdict: "needs-change", why: "the loop never ends", by: "tendy:t-reader", at: 5, ...changes }) as const
+const READ = "0123456789abcdef"
+
+const reading = (changes: { readonly [field: string]: string | number }) => ({ finding: "thread:T1", read: READ, verdict: "needs-change", why: "the loop never ends", to: "@olive", by: "tendy:t-reader", at: 5, ...changes }) as const
 
 const verdictsOf = async (held: ReturnType<typeof memory>) => {
   const read = await readRecord(held, ONE)
@@ -40,32 +41,42 @@ const verdictsOf = async (held: ReturnType<typeof memory>) => {
 }
 
 describe("a verdict on a finding, kept on its pull request's record", () => {
-  test("is kept with the finding it judges, the head it was judged at, its words, who judged it and when", async () => {
+  test("is kept with the finding it judges, the words it read, its sentence, who wrote the finding, who judged it and when", async () => {
     const held = memory()
     const kept = await keepVerdict(held, ONE, reading({}))
     expect(kept.kind).toBe("done")
-    expect(await verdictsOf(held)).toEqual([{ finding: "thread:T1", head: HEAD, verdict: "needs-change", why: "the loop never ends", by: "tendy:t-reader", at: 5 }])
+    expect(await verdictsOf(held)).toEqual([{ finding: "thread:T1", read: READ, verdict: "needs-change", why: "the loop never ends", to: "@olive", by: "tendy:t-reader", at: 5 }])
   })
 
-  test("a second verdict on the same finding at the same head replaces the first, and one on another finding sits beside it", async () => {
+  test("a second verdict on the same finding replaces the first, whatever words it read, and one on another finding sits beside it", async () => {
     const held = memory()
     await keepVerdict(held, ONE, reading({}))
     await keepVerdict(held, ONE, reading({ finding: "comment:C1", verdict: "needs-answer" }))
-    await keepVerdict(held, ONE, reading({ verdict: "nothing", why: "it was answered in the thread" }))
+    await keepVerdict(held, ONE, reading({ verdict: "nothing", why: "it was answered in the thread", read: "fedcba9876543210" }))
     expect(((await verdictsOf(held)) as readonly { readonly finding: string; readonly verdict: string }[]).map((one) => [one.finding, one.verdict])).toEqual([["comment:C1", "needs-answer"], ["thread:T1", "nothing"]])
   })
 
-  test("a verdict at a new head lets go of those judged at older heads, which count no longer", async () => {
+  test("verdicts on other findings are kept across pushes, the latest 200 of them", async () => {
     const held = memory()
-    await keepVerdict(held, ONE, reading({ head: OLD_HEAD }))
-    await keepVerdict(held, ONE, reading({ finding: "comment:C1" }))
-    expect(((await verdictsOf(held)) as readonly { readonly finding: string; readonly head: string }[]).map((one) => [one.finding, one.head])).toEqual([["comment:C1", HEAD]])
+    await Array.from({ length: VERDICTS_KEPT_AT_MOST + 1 }, (_, at) => at).reduce(async (before, at) => {
+      await before
+      await keepVerdict(held, ONE, reading({ finding: `comment:C${at}` }))
+    }, Promise.resolve())
+    const kept = (await verdictsOf(held)) as readonly { readonly finding: string }[]
+    expect([VERDICTS_KEPT_AT_MOST, kept.length, kept[0]?.finding, kept.at(-1)?.finding]).toEqual([200, 200, "comment:C1", "comment:C200"])
+  })
+
+  test("a record kept before verdicts read words lets go of its verdicts and waits judged by head, and keeps the rest", async () => {
+    const held = memory()
+    await held.store.put(keyOf(ONE), { claim: null, progress: [], rules: null, gates: [], held: 7, nudged: null, verdicts: [{ finding: "thread:T1", head: "a".repeat(40), verdict: "nothing", why: "thanks", by: "tendy:t-reader", at: 1 }], waits: [{ finding: "thread:T1", head: "a".repeat(40), owedAt: 9 }] })
+    const read = await readRecord(held, ONE)
+    expect(read.kind === "kept" ? [read.record.held, read.record.verdicts, read.record.waits] : read.why).toEqual([7, [], [{ finding: "thread:T1", head: "a".repeat(40), owedAt: 9, why: null }]])
   })
 
   test("a verdict outside needs-change, needs-answer and nothing, words that are blank or run over a line, a finding pr.owes does not name and a blank head are refused, and nothing is kept", async () => {
     const held = memory()
     const refused = await Promise.all(
-      [reading({ verdict: "maybe" }), reading({ why: "  " }), reading({ why: "one\ntwo" }), reading({ finding: "ci:abc" }), reading({ finding: "thread:" }), reading({ head: "" })].map(async (one) => {
+      [reading({ verdict: "maybe" }), reading({ why: "  " }), reading({ why: "one\ntwo" }), reading({ finding: "ci:abc" }), reading({ finding: "thread:" }), reading({ read: "" })].map(async (one) => {
         const kept = await keepVerdict(held, ONE, one)
         return kept.kind === "refused" ? [kept.refusing, kept.why] : kept.kind
       }),
@@ -76,7 +87,7 @@ describe("a verdict on a finding, kept on its pull request's record", () => {
       ["invalid", "a verdict says why in one sentence on one line"],
       ["invalid", "a verdict judges one finding as pr.owes names it, comment-review:, comment: or thread: and its id, not \"ci:abc\""],
       ["invalid", "a verdict judges one finding as pr.owes names it, comment-review:, comment: or thread: and its id, not \"thread:\""],
-      ["invalid", "a verdict names the head it was judged at"],
+      ["invalid", "a verdict names the words it read"],
     ])
     expect(await readRecord(held, ONE)).toEqual({ kind: "kept", record: EMPTY })
   })

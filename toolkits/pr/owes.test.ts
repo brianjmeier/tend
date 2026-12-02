@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { bot, handFacts, HEAD, OLD_HEAD, person, reviewed, TEND, threadOf } from "../github/fixtures"
 import type { PrFacts } from "../github/facts"
-import { lapsedOf, owes, readAsNothing, READ_WITHIN_MS, unread, type Owed } from "./owes"
+import { lapsedOf, owes, readAsNothing, readKey, READ_WITHIN_MS, unread, type Lapsed, type Owed } from "./owes"
 import type { FindingVerdict, Judged } from "./record"
 import { DEFAULT_RULINGS } from "./rulings"
 
@@ -151,7 +151,13 @@ describe("what a pull request owes", () => {
 
 const READING = { ...DEFAULT_RULINGS, readFirst: true }
 
-const judged = (finding: string, verdict: FindingVerdict, at: string): Judged => ({ finding, head: at, verdict, why: "it asks for the docs to say how", by: "tendy:t-reader", at: 1 })
+const wordsOf = (facts: PrFacts, finding: string): string => readKey(facts, finding) ?? "gone"
+
+const judgedOn = (facts: PrFacts) => (finding: string, verdict: FindingVerdict): Judged => ({ finding, read: wordsOf(facts, finding), verdict, why: "it asks for the docs to say how", to: "@kim", by: "tendy:t-reader", at: 1 })
+
+const judged = judgedOn(handFacts(feedback))
+
+const lapsed = (...findings: readonly string[]): readonly Lapsed[] => findings.map((finding) => ({ finding, why: null }))
 
 const unreadIds = (facts: PrFacts, verdicts: readonly Judged[]): readonly string[] => unread(facts, READING, verdicts, []).map((finding) => finding.id)
 
@@ -159,7 +165,7 @@ const owing = (owed: Owed): readonly (readonly [string, string])[] => (owed.kind
 
 describe("what a pull request owes when its findings are read first", () => {
   test("pr.readFirst is off unless the person turns it on, and off, a verdict kept changes nothing", () => {
-    const aside = [judged("comment-review:R2", "nothing", HEAD), judged("comment:C1", "nothing", HEAD), judged("thread:T1", "nothing", HEAD)]
+    const aside = [judged("comment-review:R2", "nothing"), judged("comment:C1", "nothing"), judged("thread:T1", "nothing")]
     expect(DEFAULT_RULINGS.readFirst).toBe(false)
     expect([ids(owes(handFacts(feedback), DEFAULT_RULINGS, aside, [])), unread(handFacts(feedback), DEFAULT_RULINGS, aside, [])]).toEqual([["comment-review:R2", "comment:C1", "thread:T1"], []])
   })
@@ -175,16 +181,34 @@ describe("what a pull request owes when its findings are read first", () => {
   })
 
   test("needs-change makes a finding a fix, needs-answer an answer, each quoting the reading's words on a line of their own, and nothing moves it aside", () => {
-    const verdicts = [judged("comment-review:R2", "needs-answer", HEAD), judged("comment:C1", "needs-change", HEAD), judged("thread:T1", "nothing", HEAD)]
+    const verdicts = [judged("comment-review:R2", "needs-answer"), judged("comment:C1", "needs-change"), judged("thread:T1", "nothing")]
     const owed = owes(handFacts(feedback), READING, verdicts, [])
     expect([owing(owed), unreadIds(handFacts(feedback), verdicts)]).toEqual([[["answer", "comment-review:R2"], ["fix", "comment:C1"]], []])
     expect(owed.kind === "owed" ? owed.debts[1]?.why : "").toBe("@kim commented since the head was pushed; read as needing a change:\n> it asks for the docs to say how")
   })
 
-  test("a verdict counts only at the head it was judged at: after a push its finding is unread again", () => {
-    const verdicts = [judged("thread:T1", "needs-change", OLD_HEAD), judged("comment:C1", "nothing", OLD_HEAD)]
-    const facts = handFacts({ ...feedback, reviews: [] })
-    expect([owing(owes(facts, READING, verdicts, [])), unreadIds(facts, verdicts)]).toEqual([[], ["comment:C1", "thread:T1"]])
+  test("a verdict counts while the words it read are unchanged: a push keeps it, and an edit or a new reply makes its finding unread again", () => {
+    const verdicts = [judged("thread:T1", "needs-change"), judged("comment:C1", "nothing")]
+    const pushed = handFacts({ ...feedback, reviews: [], head: "e".repeat(40) })
+    const edited = handFacts({ ...feedback, reviews: [], comments: [{ id: "C1", by: person("kim"), body: "and the docs? also rename it", at: SINCE_HEAD }] })
+    const replied = handFacts({ ...feedback, reviews: [], threads: [threadOf("T1", person("kim"), { words: "why a loop here?\n\n@moss replied:\n> it should not loop" })] })
+    expect([owing(owes(pushed, READING, verdicts, [])), unreadIds(pushed, verdicts)]).toEqual([[["fix", "thread:T1"]], []])
+    expect([unreadIds(edited, verdicts), unreadIds(replied, verdicts)]).toEqual([["comment:C1"], ["thread:T1"]])
+  })
+
+  test("the words read are keyed by a short hash that differs when the words differ and is null for a finding no longer there", () => {
+    const facts = handFacts(feedback)
+    const other = handFacts({ ...feedback, comments: [{ id: "C1", by: person("kim"), body: "and the docs?!", at: SINCE_HEAD }] })
+    expect([readKey(facts, "comment:C1")?.length, readKey(facts, "comment:C1") === readKey(other, "comment:C1"), readKey(facts, "comment:C9"), readKey(facts, "ci:abc")]).toEqual([16, false, null, null])
+  })
+
+  test("a comment, review or thread whose words are only hidden markers owes nothing and waits for no reading, read first or not", () => {
+    const marked: Partial<PrFacts> = {
+      reviews: [{ ...reviewed("R2", person("kim"), "COMMENTED", HEAD), body: "<!-- tend:claim -->" }],
+      comments: [{ id: "C1", by: person("kim"), body: " <!-- held by o/shed -->\n<!--\nkept\n-->  ", at: SINCE_HEAD }, { id: "C2", by: person("kim"), body: "<!-- note --> and the docs?", at: SINCE_HEAD }],
+      threads: [threadOf("T1", person("kim"), { words: "<!-- marker -->" })],
+    }
+    expect([ids(owes(handFacts(marked), DEFAULT_RULINGS, [], [])), unreadIds(handFacts(marked), [])]).toEqual([["comment:C2"], ["comment:C2"]])
   })
 
   test("reading first holds back no conflict, red CI or change request", () => {
@@ -199,32 +223,37 @@ describe("what a pull request owes when its findings are read first", () => {
 
   test("a finding unread past its time is owed unread, said on its line, and waits no more; one still in time waits", () => {
     const facts = handFacts(feedback)
-    const owed = owes(facts, READING, [], ["comment:C1"])
-    expect([owing(owed), unread(facts, READING, [], ["comment:C1"]).map((one) => one.id)]).toEqual([[["answer", "comment:C1"]], ["comment-review:R2", "thread:T1"]])
+    const owed = owes(facts, READING, [], lapsed("comment:C1"))
+    expect([owing(owed), unread(facts, READING, [], lapsed("comment:C1")).map((one) => one.id)]).toEqual([[["answer", "comment:C1"]], ["comment-review:R2", "thread:T1"]])
     expect(owed.kind === "owed" ? owed.debts[0]?.why : "").toBe("@kim commented since the head was pushed; not read in time")
+  })
+
+  test("a finding whose reading failed is owed at once, saying why it could not be read", () => {
+    const owed = owes(handFacts(feedback), READING, [], [{ finding: "thread:T1", why: "the reader's model refused: out of credit" }])
+    expect(owed.kind === "owed" ? owed.debts.map((debt) => debt.why) : []).toEqual(["@kim's thread is unresolved; could not be read: the reader's model refused: out of credit"])
   })
 
   test("a verdict kept on a lapsed finding still counts: read as nothing, it is owed nothing", () => {
     const facts = handFacts(feedback)
-    expect(owing(owes(facts, READING, [judged("comment:C1", "nothing", HEAD)], ["comment:C1"]))).toEqual([])
+    expect(owing(owes(facts, READING, [judged("comment:C1", "nothing")], lapsed("comment:C1")))).toEqual([])
   })
 
   test("a finding lapses ten minutes after it first waited at the head: not a moment before, and only at the head it waited at", () => {
     const waits = [
-      { finding: "comment:C1", head: HEAD, owedAt: 1_000 + READ_WITHIN_MS },
-      { finding: "thread:T1", head: HEAD, owedAt: 5_000 + READ_WITHIN_MS },
-      { finding: "comment-review:R2", head: OLD_HEAD, owedAt: 0 },
+      { finding: "comment:C1", head: HEAD, owedAt: 1_000 + READ_WITHIN_MS, why: null },
+      { finding: "thread:T1", head: HEAD, owedAt: 5_000 + READ_WITHIN_MS, why: "the reader could not start" },
+      { finding: "comment-review:R2", head: OLD_HEAD, owedAt: 0, why: null },
     ]
     expect([READ_WITHIN_MS, lapsedOf(waits, HEAD, 1_000 + READ_WITHIN_MS - 1), lapsedOf(waits, HEAD, 1_000 + READ_WITHIN_MS), lapsedOf(waits, HEAD, 5_000 + READ_WITHIN_MS)]).toEqual([
       600_000,
       [],
-      ["comment:C1"],
-      ["comment:C1", "thread:T1"],
+      lapsed("comment:C1"),
+      [...lapsed("comment:C1"), { finding: "thread:T1", why: "the reader could not start" }],
     ])
   })
 
-  test("what was read as needing nothing at the head is listed with the reading's sentence quoted, and nothing older", () => {
-    const verdicts = [judged("thread:T1", "nothing", HEAD), judged("comment:C1", "nothing", OLD_HEAD), judged("comment-review:R2", "needs-change", HEAD)]
+  test("what was read as needing nothing is listed with the reading's sentence quoted, and nothing read on other words", () => {
+    const verdicts = [judged("thread:T1", "nothing"), { ...judged("comment:C1", "nothing"), read: "0123456789abcdef" }, judged("comment-review:R2", "needs-change")]
     expect(readAsNothing(handFacts(feedback), READING, verdicts, [])).toEqual([{ id: "thread:T1", to: "@kim", why: "@kim's thread is unresolved; read as needing nothing:\n> it asks for the docs to say how" }])
     expect(readAsNothing(handFacts(feedback), DEFAULT_RULINGS, verdicts, [])).toEqual([])
   })
