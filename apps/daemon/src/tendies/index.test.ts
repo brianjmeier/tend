@@ -2151,7 +2151,7 @@ describe("a role whose Tendies read the code", () => {
     choose(setup, tendy, "")
     await turn(b, tendy, "gone?")
 
-    expect(told(await b.rows(tendy))).toEqual([`Your garden has no repository now, and Tend could not empty your folder ${at} before this turn (the folder is busy), so it stays as it was.`])
+    expect(told(await b.rows(tendy))).toEqual([`Your garden has no repository now, and Tend could not empty your folder ${at} before this turn, so it stays as it was: the folder is busy`])
     await b.stop()
   })
 
@@ -2168,7 +2168,7 @@ describe("a role whose Tendies read the code", () => {
     setup.repo.mend(REMOTE)
     await turn(b, tendy, "third")
 
-    const kept = `Tend could not bring your folder ${at} up to date with ${REMOTE} before this turn (${REMOTE} cannot be reached), so it stays as it was.`
+    const kept = `Tend could not bring your folder ${at} up to date with ${REMOTE} before this turn, so it stays as it was: ${REMOTE} cannot be reached`
     expect(told(await b.rows(tendy))).toEqual([kept])
     expect(b.program.deliveries().map((one) => one.text)).toEqual([`${kept}\n\nfirst`, "second", "third"])
     expect(setup.repo.reading(at)?.changed).toBe(false)
@@ -2194,7 +2194,7 @@ describe("a role whose Tendies read the code", () => {
     setup.repo.mend(REMOTE)
     await settle()
 
-    const kept = `Tend could not bring your folder ${at} up to date with ${REMOTE} before this turn (it took longer than 60 seconds), so it stays as it was.`
+    const kept = `Tend could not bring your folder ${at} up to date with ${REMOTE} before this turn, so it stays as it was: it took longer than 60 seconds`
     expect([waited, b.program.deliveries().map((one) => one.text), told(await b.rows(tendy)), setup.repo.reading(at)?.changed]).toEqual([0, [`${kept}\n\nfirst`], [kept], false])
     await b.stop()
   })
@@ -2210,7 +2210,7 @@ describe("a role whose Tendies read the code", () => {
     await turn(b, tendy, "first")
     await turn(b, tendy, "second")
 
-    const empty = `Tend could not make your folder ${at} a checkout of ${REMOTE} before this turn (no room), so it is empty until Tend can.`
+    const empty = `Tend could not make your folder ${at} a checkout of ${REMOTE} before this turn, so it is empty until Tend can: no room`
     expect([told(await b.rows(tendy)), b.program.deliveries().map((one) => one.text)]).toEqual([[empty], [`${empty}\n\nfirst`, "second"]])
     await b.stop()
   })
@@ -2356,7 +2356,7 @@ describe("a role whose Tendies work in a worktree", () => {
     choose(setup, b.roster.root()!, "ssh://git.example/nowhere.git")
     const revision = b.writer.doc().revision
     const refused = await b.roster.start({ name: null, role: BUILDER, parent: b.roster.root()!, brief: "", machine: "local", route: null, once: null }, PERSON, null, [])
-    expect(refused).toMatchObject({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: expect.stringMatching(new RegExp(`^${PLANT} was not started: its worktree of ssh://git\\.example/nowhere\\.git could not be checked out \\(`)) } })
+    expect(refused).toMatchObject({ kind: "refused", refusal: { kind: { kind: "unreachable" }, why: expect.stringMatching(new RegExp(`^${PLANT} was not started, as its worktree of ssh://git\\.example/nowhere\\.git could not be checked out: `)) } })
     expect([b.program.launches().length, b.writer.doc().revision, b.roster.lines().length]).toEqual([0, revision, 1])
     await b.stop()
   })
@@ -3885,8 +3885,8 @@ describe("a restore brings its worktree back by what its end left", () => {
     const before = b.writer.doc().revision
     const answers = [await b.roster.restore(archived, PERSON), await b.roster.restore(removed, PERSON)]
     expect(answers.map(refusalOf)).toEqual([
-      ["unreachable", `${nameIn(b, archived)} was not restored: its commits are kept at refs/tend/archive/${archived}/${archived}, but its worktree of ${REMOTE} could not be checked out again (${REMOTE} cannot be reached)`],
-      ["unreachable", `${nameIn(b, removed)} was not restored: its worktree of ${REMOTE} could not be checked out (${REMOTE} cannot be reached)`],
+      ["unreachable", `${nameIn(b, archived)} was not restored, as its worktree of ${REMOTE} could not be checked out again (its commits are kept at refs/tend/archive/${archived}/${archived}): ${REMOTE} cannot be reached`],
+      ["unreachable", `${nameIn(b, removed)} was not restored, as its worktree of ${REMOTE} could not be checked out: ${REMOTE} cannot be reached`],
     ])
     expect([b.writer.doc().revision, b.roster.ended(archived), b.roster.ended(removed)]).toEqual([before, true, true])
     await b.stop()
