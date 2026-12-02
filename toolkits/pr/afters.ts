@@ -3,7 +3,7 @@ import { decodeWith, flag, refusal, text, type ListenerDeclaration, type Outcome
 import { client, type Client } from "../github/client"
 import { shape } from "../github/facts"
 import { callerOf, holderOf } from "./holder"
-import { keep, namesOf } from "./landing"
+import { namesOf } from "./landing"
 import { tellOnceIn } from "./orphans"
 import { faultRefusal, isMissing, repoPath, type PrRef } from "./reads"
 import { decodeRecord, keyOf, RECORD_PREFIX, type PrRecord, type SetRule } from "./record"
@@ -89,8 +89,9 @@ const lookAt = async (tend: Tend, me: TendyId, github: Client, one: Waiting): Pr
     }
   }
   if (merged.length === 0) return troubles
-  const kept = await keep(tend, one.pull, { facts: null, open: [] })
-  if (kept.kind === "refused") return [...troubles, `${named(one.pull)} was not kept: ${kept.why}`]
+  const kept = await tend.call("pr.keepRules", { owner: one.pull.owner, repo: one.pull.repo, number: one.pull.number })
+  if (kept.kind === "refused") return [...troubles, `${named(one.pull)} was not kept: ${kept.refusal.why}`]
+  if (kept.kind !== "done") return [...troubles, `${named(one.pull)} was not kept: the call to pr.keepRules waits to be let through`]
   const said = kept.done.troubles
   return [...troubles, ...(Array.isArray(said) ? said.map((trouble) => `${named(one.pull)}: ${String(trouble)}`) : [])]
 }

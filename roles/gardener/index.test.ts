@@ -129,12 +129,12 @@ describe("the Gardener looks for a pull request nobody holds in its garden", () 
   const ONE = { owner: "o", repo: "r", number: 1 }
   const failing = { ...pull(1, 1), commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] } }
 
-  test("of pr it picks two calls, pr.held and pr.leave, and carries no toolkit: of the pull request tools that write, only leaving one alone on the person's word is its own", async () => {
+  test("of pr it picks pr.held, pr.leave and the train's tools, which merge and release nothing, and carries no toolkit: it neither takes nor opens a pull request", async () => {
     const g = planted()
     const home = g.tendOf(g.home)
     const [take, open, held] = [await home.call("pr.take", ONE), await home.call("pr.open", opening(1)), await home.call("pr.held", {})]
     expect([gardener.tools.filter((call) => call.startsWith("pr.")), gardener.carries, take.kind === "refused" ? take.refusal.why : take.kind, open.kind === "refused" ? open.refusal.why : open.kind, held]).toEqual([
-      ["pr.held", "pr.leave"],
+      ["pr.held", "pr.leave", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff"],
       [],
       "gardener does not pick pr.take",
       "gardener does not pick pr.open",

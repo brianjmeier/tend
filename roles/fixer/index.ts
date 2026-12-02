@@ -181,6 +181,12 @@ export default defineRole({
     "pr.merge",
     "pr.close",
     "pr.requestReview",
+    "pr.keepRules",
+    "pr.train",
+    "pr.trainAdd",
+    "pr.trainEdge",
+    "pr.trainUnedge",
+    "pr.trainOff",
   ],
   listens: [
     { id: "owed", every: OWED_LOOK_MS, when: ownPullRequests, then: tellAllOwed },
