@@ -932,6 +932,14 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
     expect([g.record().forks, startedOf(again), begins, reviewLoop.tools["start"]!.says.includes(BUILDER_BEGINS), reviewerOf(0) !== builder]).toEqual([[builder], builder, BUILDER_BEGINS, true, true])
   })
 
+  test("review-loop.start asked again with a key whose Builder ended answers that it ended, with no word of when it begins", async () => {
+    const { lead, start } = loopGarden()
+    const builder = await start("Order the seed.")
+    await lead.end(builder, "the seed is ordered")
+    const again = await lead.call("review-loop.start", { brief: "Order the seed.", key: "Order the seed." })
+    expect(again.kind === "done" ? Object.keys(again.done).sort() : [again.kind]).toEqual(["ended", "started"])
+  })
+
   test("a flow the person dropped is not proposed again by the head's next starts", async () => {
     const { g, head, start } = loopGarden()
     g.swap({ kind: "role", role: defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: ["review-loop"], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false }) })
