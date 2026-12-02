@@ -10,8 +10,8 @@ import { ASKING_LOOK_MS } from "./asking"
 import { WATCH_LOOK_MS } from "./watch"
 
 const REQUESTED = "https://api.github.com/repos/o/r/pulls/1/requested_reviewers"
-const LISTED = ["fern-dev", "moss-dev", "reed-dev", "o/kettles", "acme/kettles"]
-const AUTHOR = { __typename: "User", login: "reed-dev" }
+const LISTED = ["fern-dev", "moss-dev", TEND, "o/kettles", "acme/kettles"]
+const AUTHOR = { __typename: "User", login: TEND }
 const WATCH_READS = WATCH_LOOK_MS === 3 * ASKING_LOOK_MS ? 1 : 0
 const WHOLE = { hasPreviousPage: false, startCursor: null }
 
@@ -25,14 +25,14 @@ const PUSHED = "2026-01-05T08:00:00.000Z"
 
 const READY: Shown = { version: 1, draft: false, state: "OPEN", ci: "SUCCESS", pushed: PUSHED, requested: [], reviews: [] }
 
-const shownOf = (shown: Shown): Pull => ({
-  ...pull(1, shown.version),
-  author: AUTHOR,
+const shownOf = (shown: Shown, number: number, author: string): Pull => ({
+  ...pull(number, shown.version),
+  author: { ...AUTHOR, login: author },
   isDraft: shown.draft,
   state: shown.state,
   commits: { nodes: [{ commit: { committedDate: shown.pushed, statusCheckRollup: shown.ci === null ? null : { state: shown.ci } } }] },
   reviewRequests: { nodes: shown.requested.map((login) => ({ requestedReviewer: { login } })) },
-  reviews: { pageInfo: WHOLE, nodes: shown.reviews.map(([login, version], at) => ({ id: `R${at}`, author: { __typename: "User", login }, authorAssociation: "MEMBER", state: "COMMENTED", body: "", commit: { oid: head(1, version) } })) },
+  reviews: { pageInfo: WHOLE, nodes: shown.reviews.map(([login, version], at) => ({ id: `R${at}`, author: { __typename: "User", login }, authorAssociation: "MEMBER", state: "COMMENTED", body: "", commit: { oid: head(number, version) } })) },
 })
 
 type Held = { readonly g: Garden; readonly me: TendyId }
@@ -48,7 +48,7 @@ const held = async (as: "fixer" | "builder", listed: readonly string[]): Promise
 }
 
 const look = async (g: Garden, shown: Shown, reads: number): Promise<void> => {
-  Array.from({ length: reads }).forEach(() => answer(g.world.http, detailOf(shownOf(shown), { login: TEND })))
+  Array.from({ length: reads }).forEach(() => answer(g.world.http, detailOf(shownOf(shown, 1, TEND), { login: TEND })))
   await g.advance(ASKING_LOOK_MS)
   await g.acted()
 }
@@ -166,5 +166,20 @@ describe("the person's list of reviewers is asked by code on each held pull requ
     await g.advance(ASKING_LOOK_MS)
     const failed = (await g.acted()).filter((one) => String(one.listener) === "askReviewers").map((one) => (one.outcome.kind === "failed" ? one.outcome.refusal.why : one.outcome.kind))
     expect([failed.length, failed.every((why) => why.startsWith("the person's list of reviewers could not be read, so nobody was asked: ")), requests(g)]).toEqual([1, true, []])
+  })
+
+  test("of two held, ready, green pull requests, only the one the account Tend writes as wrote gets the person's reviewers; the other is left as it is, with no failure and no letter", async () => {
+    const { g, me } = await held("fixer", ["fern-dev"])
+    const tend = g.tendOf(me)
+    await tend.call("pr.take", { ...ONE, number: 2 })
+    const before = lettersTo(g, me).length
+    answer(g.world.http, detailOf(shownOf(READY, 1, TEND), { login: TEND }))
+    answer(g.world.http, detailOf(shownOf(READY, 1, TEND), { login: TEND }))
+    answer(g.world.http, detailOf(shownOf(READY, 2, "reed-dev"), { login: TEND }))
+    answering(g, 1)
+    await g.advance(ASKING_LOOK_MS)
+    const acted = (await g.acted()).filter((one) => String(one.listener) === "askReviewers").map((one) => one.outcome.kind)
+    const posted = allSent(g).filter((sent) => sent.method === "POST" && sent.url.endsWith("/requested_reviewers")).map((sent) => sent.url)
+    expect([posted, acted, lettersTo(g, me).length - before]).toEqual([[REQUESTED], ["settled"], 0])
   })
 })
