@@ -56,7 +56,12 @@ describe("the record pr keeps per pull request", () => {
 
   test("a record as the build before verdicts wrote it, with no verdicts, refused nudge or bar, reads as one with none of them", () => {
     const earlier = { claim: { tendy: "t-x", until: 9 }, progress: [], rules: null, gates: [{ name: "preview", check: "deploy", by: "person", at: 3 }], held: null, nudged: "abc1234" }
-    expect(decodeRecord(KEY, earlier)).toEqual({ kind: "kept", record: { ...earlier, nudgeRefused: null, verdicts: [], bar: null, waits: [], holding: null } })
+    expect(decodeRecord(KEY, earlier) as unknown).toEqual({ kind: "kept", record: { ...earlier, nudgeRefused: null, verdicts: [], bar: null, waits: [], holding: null, asked: null } })
+  })
+
+  test("a record as main kept it before the review bot's asks reads as one where no ask is claimed", () => {
+    const kept = Object.fromEntries(Object.entries({ ...EMPTY, nudged: "abc1234" }).filter(([field]) => field !== "asked"))
+    expect(decodeRecord(KEY, kept) as unknown).toEqual({ kind: "kept", record: { ...kept, asked: null } })
   })
 
   test("a record as main kept it before holders, with every field but holding, reads as held by nobody and in no garden", () => {

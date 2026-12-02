@@ -1,0 +1,228 @@
+import { describe, expect, test } from "bun:test"
+import type { Answer, Json, TendyId } from "tend"
+import type { Garden } from "tend/testing"
+
+import { answer, detailOf, head, ok, pull, status, TEND, type Pull } from "../github/fixtures"
+import { allSent, doneOf, ONE, planted } from "./fixtures"
+import pr from "./index"
+import { WATCH_LOOK_MS } from "./watch"
+
+const LINK = "https://github.com/o/r/pull/1"
+const COMMENTS = "https://api.github.com/repos/o/r/issues/1/comments"
+const ASK = "@review-bot review"
+const RESOLVE = "@review-bot resolve"
+const PUSHED = "2026-01-05T08:30:00Z"
+const START = Date.parse("2026-01-05T09:00:00Z")
+const BOT = { __typename: "Bot", login: "review-bot" }
+const FAILED = "I couldn't produce a complete response to this request. Please try again."
+const LIMITED = "Review rate limited: the next review is possible in 40 minutes."
+const ANSWERED = "Actionable comments posted: 2"
+
+const at = (minutes: number): string => new Date(START + minutes * 60_000).toISOString()
+
+type Shown = { readonly comments: readonly Json[]; readonly checks: readonly Json[]; readonly more: Pull }
+
+const run = (name: string, state: string, conclusion: string | null, slug: string): Json => ({ __typename: "CheckRun", name, status: state, conclusion, startedAt: PUSHED, checkSuite: { app: { slug } } })
+
+const posted = (context: string, state: string, login: string): Json => ({ __typename: "StatusContext", context, state, creator: { login } })
+
+const UNIT = run("unit", "COMPLETED", "SUCCESS", "ci-runner")
+
+const BOT_FAILED = posted("Review bot", "FAILURE", "review-bot[bot]")
+
+const asked = (id: string, when: string): Json => ({ id, author: { __typename: "User", login: TEND }, body: ASK, createdAt: when })
+
+const said = (id: string, when: string, body: string): Json => ({ id, author: BOT, body, createdAt: when })
+
+const shownOf = (shown: Shown): Pull =>
+  Object.assign(
+    {
+      ...pull(1, 1),
+      commits: { nodes: [{ commit: { committedDate: PUSHED, statusCheckRollup: { state: "PENDING", contexts: { pageInfo: { hasNextPage: false }, nodes: shown.checks } } } }] },
+      reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [{ id: "RB", author: BOT, authorAssociation: "NONE", state: "COMMENTED", body: "3 nitpicks", commit: { oid: head(1, 0) } }] },
+      comments: { nodes: shown.comments },
+    },
+    shown.more,
+  )
+
+const ripe = (comments: readonly Json[]): Shown => ({ comments, checks: [UNIT, BOT_FAILED], more: {} })
+
+const planting = (ask: string, resolve: string): Garden => {
+  const g = planted("t0ken")
+  if (ask !== "") g.choose("pr.botAsk", ask)
+  if (resolve !== "") g.choose("pr.botNudge", resolve)
+  return g
+}
+
+const watched = async (ask: string, resolve: string): Promise<{ readonly g: Garden; readonly me: TendyId; readonly call: (name: string) => Promise<Answer> }> => {
+  const g = planting(ask, resolve)
+  const tend = g.wear("fixer")
+  const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
+  await tend.call("pr.take", ONE)
+  return { g, me, call: (name) => tend.call(name, ONE) }
+}
+
+const show = (g: Garden, shown: Shown): void => answer(g.world.http, detailOf(shownOf(shown), { login: TEND }))
+
+const look = async (g: Garden, shown: Shown): Promise<void> => {
+  show(g, shown)
+  show(g, shown)
+  await g.advance(WATCH_LOOK_MS)
+  await g.acted()
+}
+
+const postsSeen = (g: Garden): readonly string[] => allSent(g).filter((sent) => sent.method === "POST" && sent.url === COMMENTS).map((sent) => String((sent.body as { readonly body: Json }).body))
+
+const posting = (g: Garden, times: number): void => {
+  Array.from({ length: times }).forEach((_, n) => g.world.http.respond("POST", COMMENTS, ok({ id: 9 + n, html_url: `${LINK}#issuecomment-${9 + n}` })))
+}
+
+const lettersTo = (g: Garden, tendy: TendyId): readonly string[] => g.record().mails.filter((mail) => mail.to === tendy).map((mail) => mail.body)
+
+const lookedOnce = async (shown: Shown): Promise<readonly string[]> => {
+  const { g } = await watched(ASK, RESOLVE)
+  posting(g, 1)
+  await look(g, shown)
+  return postsSeen(g)
+}
+
+const THREE_FAILED = [asked("A1", at(-29)), said("F1", at(-28), FAILED), asked("A2", at(-20)), said("F2", at(-19), FAILED), asked("A3", at(-12)), said("F3", at(-11), FAILED)]
+
+describe("the review bot is asked for a review, its first answer to each ask is read, and it is told to resolve when it cannot review", () => {
+  test("two comments are settings with their own words: the review ask, new, and the resolve ask, which keeps its id", () => {
+    const labelOf = (id: string): string => pr.settings.find((one) => one.id === id)?.label ?? ""
+    expect([labelOf("pr.botAsk"), labelOf("pr.botNudge")]).toEqual(["The comment that asks the review bot to review the pull request", "The comment that asks the review bot to resolve its threads"])
+    expect(pr.settings.find((one) => one.id === "pr.botAsk")?.control).toEqual({ kind: "text", trims: true })
+  })
+
+  test("with the review ask empty and the resolve ask set, the clock does what it did: the resolve ask goes out at a green head, conflicts or not", async () => {
+    const { g } = await watched("", RESOLVE)
+    posting(g, 1)
+    const today: Shown = { comments: [said("S", "2026-01-04T08:00:00Z", "Summary of the change")], checks: [UNIT], more: { mergeable: "CONFLICTING" } }
+    await look(g, today)
+    expect(postsSeen(g)).toEqual([RESOLVE])
+  })
+
+  test("the review is asked when the other checks are green, whether the bot's own check failed or is missing", async () => {
+    expect(await lookedOnce(ripe([]))).toEqual([ASK])
+    expect(await lookedOnce({ comments: [], checks: [UNIT], more: {} })).toEqual([ASK])
+  })
+
+  test("no ask while another check runs or failed, with conflicts, or while the bot's own check runs", async () => {
+    const running: Shown = { comments: [], checks: [run("unit", "IN_PROGRESS", null, "ci-runner"), BOT_FAILED], more: {} }
+    const red: Shown = { comments: [], checks: [run("unit", "COMPLETED", "FAILURE", "ci-runner"), BOT_FAILED], more: {} }
+    const conflicts: Shown = { ...ripe([]), more: { mergeable: "CONFLICTING" } }
+    const botRunning: Shown = { comments: [], checks: [UNIT, posted("Review bot", "PENDING", "review-bot[bot]")], more: {} }
+    expect(await Promise.all([running, red, conflicts, botRunning].map(lookedOnce))).toEqual([[], [], [], []])
+  })
+
+  test("nothing is mailed to the Tendy when an ask goes out", async () => {
+    const { g, me } = await watched(ASK, RESOLVE)
+    posting(g, 1)
+    await look(g, ripe([]))
+    expect([postsSeen(g), lettersTo(g, me)]).toEqual([[ASK], []])
+  })
+
+  test("a failed answer is asked again 15 minutes after the failure and not at 14", async () => {
+    expect(await lookedOnce(ripe([asked("A1", at(-1)), said("F1", at(0), FAILED)]))).toEqual([ASK])
+    expect(await lookedOnce(ripe([asked("A1", at(0)), said("F1", at(1), FAILED)]))).toEqual([])
+  })
+
+  test("three failures end in one resolve and no fourth ask, and the resolve goes out once", async () => {
+    const { g } = await watched(ASK, RESOLVE)
+    posting(g, 2)
+    await look(g, ripe(THREE_FAILED))
+    await look(g, ripe([...THREE_FAILED, { id: "R", author: { __typename: "User", login: TEND }, body: RESOLVE, createdAt: at(15) }]))
+    await look(g, ripe(THREE_FAILED))
+    expect(postsSeen(g)).toEqual([RESOLVE])
+  })
+
+  test("a rate limit is resolved at once, without waiting on checks, conflicts or the bot's own check", async () => {
+    const limited: Shown = { comments: [asked("A1", at(-5)), said("L1", at(-4), LIMITED)], checks: [run("unit", "IN_PROGRESS", null, "ci-runner"), posted("Review bot", "PENDING", "review-bot[bot]")], more: { mergeable: "CONFLICTING" } }
+    expect(await lookedOnce(limited)).toEqual([RESOLVE])
+  })
+
+  test("a real answer stops the asks and resolves nothing", async () => {
+    expect(await lookedOnce(ripe([asked("A1", at(-20)), said("W", at(-19), ANSWERED)]))).toEqual([])
+  })
+
+  test("words about a rate limit that are not the bot's first answer to an ask resolve nothing", async () => {
+    const later = ripe([asked("A1", at(-20)), said("W", at(-19), ANSWERED), said("N", at(-10), "This change adds a rate limit to the kettle's API.")])
+    const unasked = ripe([said("N", at(-10), "This change adds a rate limit to the kettle's API.")])
+    expect([await lookedOnce(later), await lookedOnce(unasked)]).toEqual([[], [ASK]])
+  })
+
+  test("another bot saying it is rate limited after an ask is not the review bot's answer: nothing is resolved", async () => {
+    const other = ripe([asked("A1", at(-20)), { id: "O", author: { __typename: "Bot", login: "coverage-bot" }, body: LIMITED, createdAt: at(-19) }])
+    expect(await lookedOnce(other)).toEqual([])
+  })
+
+  test("the old report's sequence, a failure, an ask again, then a rate limit, ends in the resolve", async () => {
+    const { g } = await watched(ASK, RESOLVE)
+    posting(g, 2)
+    await look(g, ripe([asked("A1", at(-20)), said("F1", at(-19), FAILED)]))
+    await look(g, ripe([asked("A1", at(-20)), said("F1", at(-19), FAILED), asked("A2", at(15)), said("L2", at(16), LIMITED)]))
+    expect(postsSeen(g)).toEqual([ASK, RESOLVE])
+  })
+
+  test("a new head starts the count again", async () => {
+    const newHead: Shown = { ...ripe(THREE_FAILED), more: { headRefOid: head(1, 2), commits: { nodes: [{ commit: { committedDate: at(-6), statusCheckRollup: { state: "PENDING", contexts: { pageInfo: { hasNextPage: false }, nodes: [UNIT] } } } }] } } }
+    const { g } = await watched(ASK, RESOLVE)
+    posting(g, 1)
+    await look(g, newHead)
+    expect(postsSeen(g)).toEqual([ASK])
+  })
+
+  test("a Tend started between a failure and its retry, with nothing kept, still retries 15 minutes after the failure, read from the pull request", async () => {
+    const { g } = await watched(ASK, RESOLVE)
+    posting(g, 1)
+    const failed = ripe([asked("A1", at(0)), said("F1", at(1), FAILED)])
+    await look(g, failed)
+    await look(g, failed)
+    expect(postsSeen(g)).toEqual([ASK])
+  })
+
+  test("two looks at once post one ask", async () => {
+    const { g, call } = await watched(ASK, RESOLVE)
+    posting(g, 2)
+    await g.advance(WATCH_LOOK_MS - 60_000)
+    show(g, ripe([]))
+    show(g, ripe([]))
+    const both = await Promise.all([call("pr.askBot"), call("pr.askBot")])
+    expect(postsSeen(g)).toEqual([ASK])
+    expect(both.map((one) => doneOf(one).posted === null).sort()).toEqual([false, true])
+  })
+
+  test("asked by hand where nothing is due, each tool posts nothing and says why in one line", async () => {
+    const { g, call } = await watched(ASK, RESOLVE)
+    posting(g, 1)
+    await g.advance(WATCH_LOOK_MS - 60_000)
+    const answeredHere = ripe([asked("A1", at(-20)), said("W", at(-19), ANSWERED)])
+    show(g, answeredHere)
+    const ask = doneOf(await call("pr.askBot"))
+    show(g, answeredHere)
+    const resolve = doneOf(await call("pr.resolveBot"))
+    expect([ask.posted, resolve.posted, postsSeen(g)]).toEqual([null, null, []])
+    expect([String(ask.done), String(resolve.done)]).toEqual([`#1: the review bot answered the ask at ${head(1, 1).slice(0, 7)}; nothing was posted`, `#1: the review bot has not failed three times or said it is rate limited at ${head(1, 1).slice(0, 7)}; nothing was posted`])
+  })
+
+  test("with the resolve ask empty, three failures end with nothing posted and the tool saying why", async () => {
+    const { g, me, call } = await watched(ASK, "")
+    posting(g, 1)
+    await look(g, ripe(THREE_FAILED))
+    show(g, ripe(THREE_FAILED))
+    const resolve = await call("pr.resolveBot")
+    expect([postsSeen(g), lettersTo(g, me)]).toEqual([[], []])
+    expect(resolve.kind === "refused" ? resolve.refusal.why : "").toContain("pr.botNudge is empty")
+  })
+
+  test("a refused ask tells the holder once for that head", async () => {
+    const { g, me } = await watched(ASK, RESOLVE)
+    g.world.http.respond("POST", COMMENTS, status(403, [], "{}"))
+    await look(g, ripe([]))
+    await look(g, ripe([]))
+    const letters = lettersTo(g, me)
+    expect([postsSeen(g).length, letters.length]).toEqual([1, 1])
+    expect(letters[0]).toStartWith(`The review bot was not asked for a review on ${LINK} at ${head(1, 1).slice(0, 7)}: `)
+  })
+})

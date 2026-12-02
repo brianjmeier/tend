@@ -44,6 +44,7 @@ const PICKS = [
   "pr.edit",
   "pr.attach",
   "pr.resolveBot",
+  "pr.askBot",
   "push.push",
   "push.squash",
   "tunnels.tunnel",

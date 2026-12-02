@@ -56,6 +56,24 @@ describe("CI", () => {
     expect([facts.ci, facts.failedChecks]).toEqual(["green", []])
   })
 
+  test("carry the latest run of each check with who posted it, the app of a check run or the login of a commit status, and whether it is green, red or running", async () => {
+    const posted = { __typename: "CheckRun", name: "unit", status: "IN_PROGRESS", conclusion: null, startedAt: "2026-01-01T10:00:00Z", checkSuite: { app: { slug: "ci-runner" } } }
+    const status = { __typename: "StatusContext", context: "Review bot", state: "FAILURE", creator: { login: "review-bot[bot]" } }
+    const { facts } = await read([detailOf(withChecks("PENDING", false, [posted, status, rerun]), { login: TEND })], [])
+    expect(Reflect.get(facts, "checks")).toEqual([
+      { name: "unit", by: "ci-runner", ci: "running" },
+      { name: "Review bot", by: "review-bot[bot]", ci: "red" },
+      { name: "adr-gate", by: null, ci: "green" },
+    ])
+    expect(DETAIL_QUERY).toContain("... on CheckRun { name status conclusion startedAt checkSuite { app { slug } } } ... on StatusContext { context state creator { login } }")
+  })
+
+  test("carry no list of checks where GitHub cut the page or named no check, so no one reads a part as the whole", async () => {
+    const cut = await read([detailOf(withChecks("FAILURE", true, [rerun]), { login: TEND })], [])
+    const rollupOnly = await read([detail(1, 1)], [])
+    expect([Reflect.get(cut.facts, "checks"), Reflect.get(rollupOnly.facts, "checks")]).toEqual([null, null])
+  })
+
   test("a check page cut short names the failures it saw, and no check passed", async () => {
     const checks = [run("unit", "COMPLETED", "FAILURE", "2026-01-01T10:00:00Z"), run("docs", "COMPLETED", "SUCCESS", "2026-01-01T10:00:00Z"), run("lint", "COMPLETED", "FAILURE", "2026-01-01T10:00:00Z")]
     const { facts } = await read([detailOf(withChecks("FAILURE", true, checks), { login: TEND })], [])
@@ -280,6 +298,11 @@ describe("facts kept as github.pulls answers them", () => {
     const facts = handFacts({ decision: "CHANGES_REQUESTED", failedChecks: ["unit"] })
     const { decision: _decision, failedChecks: _failed, ...earlier } = facts
     expect(decodeWith(keptFacts, earlier)).toEqual({ kind: "decoded", value: { ...facts, decision: null, failedChecks: [] } })
+  })
+
+  test("facts as the build before the list of checks kept them read with the list unknown", () => {
+    const earlier = Object.fromEntries(Object.entries(handFacts({})).filter(([field]) => field !== "checks"))
+    expect(decodeWith(keptFacts, earlier) as unknown).toEqual({ kind: "decoded", value: { ...earlier, checks: null } })
   })
 
   test("facts as the build before behindBase kept them read with how far behind unknown", () => {
