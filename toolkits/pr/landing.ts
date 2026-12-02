@@ -184,10 +184,13 @@ const keptSince = (now: Rules | null, judged: Rules, kept: Rules | null): Rules 
   return { ...base, rules: now.rules, proofs: now.proofs, unmet: [...new Set([...base.unmet, ...now.unmet])], judgedAt: null }
 }
 
-const closedKeep = async (tend: Tend, ref: PrRef, facts: PrFacts, from: string): Promise<Wrote> => {
+const notOpenKeep = async (tend: Tend, ref: PrRef, record: PrRecord, facts: PrFacts, from: string): Promise<Wrote> => {
+  const held = record.held !== null
+  const gated = record.gates.map(gateWords)
+  if (facts.state === "closed") return wrote({ unmet: [], wrote: [], troubles: [`#${ref.number} is closed: nothing is written to it, and its rules, gates and hold stay for a reopen`], held, gated, judgedFrom: from })
   const forgot = await change(tend, ref, (now) => ({ record: forgotten(now), value: null }))
-  const troubles = forgot.kind === "refused" ? [`#${ref.number} is ${facts.state}, but what held it was not forgotten: ${forgot.why}`] : []
-  return wrote({ unmet: [], wrote: [], troubles, held: false, gated: [], judgedFrom: `${from}: #${ref.number} is ${facts.state}, so nothing is written to it and what held it is forgotten` })
+  const troubles = forgot.kind === "refused" ? [`#${ref.number} merged, but what held it was not forgotten: ${forgot.why}`] : []
+  return wrote({ unmet: [], wrote: [], troubles, held, gated, judgedFrom: `${from}: #${ref.number} merged, so nothing is written to it and what held it is forgotten` })
 }
 
 export const keep = async (tend: Tend, ref: PrRef, given: Given): Promise<Wrote> => {
@@ -199,7 +202,7 @@ export const keep = async (tend: Tend, ref: PrRef, given: Given): Promise<Wrote>
   const seen = await seenOf(tend, github, ref, given)
   if (seen.kind === "refused") return seen
   const facts = seen.facts
-  if (facts.state !== "open") return closedKeep(tend, ref, facts, seen.from)
+  if (facts.state !== "open") return notOpenKeep(tend, ref, ready.record, facts, seen.from)
   const lifted = await liftPassed(tend, ref, gates, facts)
   const afters = book === null ? { merged: [], troubles: [] } : await mergedSet(github, ref, book, seen.open)
   const judgedBook = book === null ? null : { ...book, merged: afters.merged }
