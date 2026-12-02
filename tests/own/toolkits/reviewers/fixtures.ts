@@ -124,14 +124,15 @@ export const read = async (g: Garden, as: Tend, version: number): Promise<Answer
   return as.call("review.work", {})
 }
 
-export const reviewsSent = (g: Garden) =>
+const reviewBodies = (g: Garden) =>
   g.world.http
     .sent()
     .filter((one) => one.method === "POST" && one.url === REVIEWS)
-    .map((one) => {
-      const body = JSON.parse(new TextDecoder().decode(one.body ?? new Uint8Array())) as { readonly event: string; readonly commit_id: string; readonly body: string }
-      return [body.event, body.commit_id, body.body.split("\n\n")[0]]
-    })
+    .map((one) => JSON.parse(new TextDecoder().decode(one.body ?? new Uint8Array())) as { readonly event: string; readonly commit_id: string; readonly body: string })
+
+export const reviewsSent = (g: Garden) => reviewBodies(g).map((body) => [body.event, body.commit_id, body.body.split("\n\n")[1] ?? ""])
+
+export const reviewOpenings = (g: Garden): readonly string[] => reviewBodies(g).map((body) => body.body.split("\n\n")[0] ?? "")
 
 export type DeskRow = { readonly group: string | null; readonly word: string | null; readonly press: { readonly label: string } | null; readonly opens: string | null }
 

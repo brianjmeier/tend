@@ -5,7 +5,7 @@ import type { Json } from "tend"
 import { head, ok, TEND } from "../../../../toolkits/github/fixtures"
 import { commented } from "../../../../toolkits/tendy/voice"
 import { ALREADY_POSTED, briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, LOOK_MS, NOT_OPEN, UNKEPT } from "./index"
-import { BOT, failing, oursAt, idOf, KIM, LINK, opened, planted, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownWith, SIGNED_IN } from "./fixtures"
+import { BOT, failing, oursAt, idOf, KIM, LINK, opened, planted, read, refusal, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, shownAt, shownWith, SIGNED_IN } from "./fixtures"
 
 describe("reviewers, carried by the head of a garden, reviews what others open in its repository", () => {
   test("with Auto Review on, a pull request nobody asked the owner to review starts none", async () => {
@@ -96,7 +96,7 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     expect([sentOff, starts().length]).toEqual([0, 1])
   })
 
-  test("the started Reviewer's approve is an approval on GitHub, pinned to the commit it read, with its words and no verdict line", async () => {
+  test("the started Reviewer's approve is an approval on GitHub, pinned to the commit it read, opening with Tendy's line for the verdict and the commit, then its words (AFTER-220)", async () => {
     const { g, as } = await reviewerOn()
     const work = await read(g, as, 1)
     g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: `${LINK}#pullrequestreview-40` }))
@@ -105,6 +105,7 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     const approved = await as.call("review.post", { verdict: "approve", words: "abc1234: ran the kettle tests." })
     const done = work.kind === "done" ? (work.done as { readonly [field: string]: Json }) : {}
     expect([done["pullRequest"], done["head"], approved.kind, reviewsSent(g)]).toEqual([LINK, head(7, 1), "done", [["APPROVE", head(7, 1), "abc1234: ran the kettle tests."]]] as never)
+    expect(reviewOpenings(g)).toEqual([`🌱 Tendy read \`${head(7, 1).slice(0, 7)}\` and approves.`])
   })
 
   test("the started Reviewer's ask for changes is a request for changes on GitHub, pinned to the commit it read", async () => {
@@ -115,6 +116,7 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     shownAt(g, 1, "OPEN")
     const asked = await as.call("review.post", { verdict: "ask for changes", words: "src/kettle.ts:1 boils dry." })
     expect([asked.kind, reviewsSent(g)]).toEqual(["done", [["REQUEST_CHANGES", head(7, 1), "src/kettle.ts:1 boils dry."]]] as never)
+    expect(reviewOpenings(g)).toEqual([`🌱 Tendy read \`${head(7, 1).slice(0, 7)}\` and asks for changes.`])
   })
 
   test("a second post at the same head and round is refused in words, and GitHub is not called", async () => {

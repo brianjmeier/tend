@@ -6,6 +6,7 @@ import type { Garden } from "tend/testing"
 import { RegionId } from "../../../../packages/protocol/src/index"
 
 import { head, ok, status } from "../../../../toolkits/github/fixtures"
+import { commented } from "../../../../toolkits/tendy/voice"
 import { heldCard } from "./hold"
 import { ALREADY_POSTED, APPROVAL_KEPT, BEING_POSTED, NOTHING_HELD, REPOSITORY_MOVED, ASK_INSTEAD, AUTO_OFF, POST_ASKS, AUTO_REVIEW, changedLetter, heldLine, HOLD_TAKEN, NO_REASON, ONLY_THE_PERSON, PRESS_MOVED } from "./index"
 import { COMMENTS, failing, KIM, LINK, LOOKED, opened, oursAt, read, refusal, reviewerOn, REVIEWS, reviewsSent, shownAt, shownAtWith } from "./fixtures"
@@ -78,7 +79,7 @@ describe("a Reviewer holds only an approval, and the person posts it", () => {
       "done",
       "done",
       [],
-      [heldLine(head(7, 1))],
+      [commented(heldLine(head(7, 1)))],
       ["Critical code", "Not proven safe"],
       [],
       true,

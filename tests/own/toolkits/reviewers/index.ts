@@ -275,7 +275,7 @@ const atOf = (told: string): string => told.slice(told.lastIndexOf(" at "))
 
 const answered = async (tend: Tend, key: string, was: Kept, told: string, words: string): Promise<Answer> => {
   if (was.told.includes(told)) return done("told", told)
-  const posted = valueOf(await tend.call("pr.reply", { owner: was.owner, repo: was.repo, number: was.number, replies: [{ body: words }] }), "posted", whole)
+  const posted = valueOf(await tend.call("pr.reply", { owner: was.owner, repo: was.repo, number: was.number, replies: [{ outcome: "comment", body: words }] }), "posted", whole)
   if (posted.kind !== "value") return posted
   return posted.value === 1 ? keeping(tend, key, (now) => ({ ...now, told: [...now.told.filter((one) => one.endsWith(atOf(told)) && one !== told), told] }), done("told", told)) : done("unsaid", told)
 }

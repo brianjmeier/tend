@@ -21,18 +21,18 @@ export const UNKEPT = "the Reviewers toolkit could not keep what it did, so noth
 
 export const noRepositoryWords = (chosen: string): string => `The repository this garden works in is ${chosen}, which names no repository on GitHub, nor a checkout whose origin is one: choose another on the garden's board`
 
-export const conflictLine = (base: string): string => `This pull request conflicts with \`${base}\`. It is reviewed once the conflicts are resolved.`
+export const conflictLine = (base: string): string => `This pull request conflicts with \`${base}\`, so I'll review it once the conflicts are resolved.`
 
 export const listed = (names: readonly string[]): string => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`)
 
 export const failingLine = (checks: readonly string[], head: string): string => {
   const at = `\`${head.slice(0, 7)}\``
-  if (checks.length === 0) return `This pull request's checks fail at ${at}. It is reviewed once they pass.`
-  if (checks.length === 1) return `The check ${listed(checks)} fails at ${at}. This pull request is reviewed once it passes.`
-  return `The checks ${listed(checks)} fail at ${at}. This pull request is reviewed once they pass.`
+  if (checks.length === 0) return `This pull request's checks fail at ${at}, so I'll review it once they pass.`
+  if (checks.length === 1) return `The check ${listed(checks)} fails at ${at}, so I'll review this pull request once it passes.`
+  return `The checks ${listed(checks)} fail at ${at}, so I'll review this pull request once they pass.`
 }
 
-export const heldLine = (head: string): string => `This pull request was reviewed at \`${head.slice(0, 7)}\`. The review is posted once a person has read it, and nothing is needed from you until then.`
+export const heldLine = (head: string): string => `I reviewed this pull request at \`${head.slice(0, 7)}\`, and I'll post the review once a person has read it: nothing is needed from you until then.`
 
 export const HOLD_TAKEN = "Your hold is kept at the head you read. Now post \"approve\" with `review.post`: it is kept for the person instead of posted."
 
