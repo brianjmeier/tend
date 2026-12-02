@@ -31,20 +31,51 @@ const probes = (home: string): readonly string[] => dataFolders(home).flatMap((d
 
 const keptFolders = (home: string): readonly string[] => dataFolders(home).flatMap((data) => [`${data}/credentials`, `${data}/secrets`])
 
-const GLOB = /[*?[]/
+const GLOB = /[*?[{]/
+
+const BRACED = /\{([^{}]*)\}/
+
+const BRACES_AT_MOST = 8
+
+const choicesOf = (inside: string): readonly string[] => {
+  if (inside.includes("..")) return ["*"]
+  return inside.split(",")
+}
+
+const expanded = (path: string): readonly string[] => {
+  const found = BRACED.exec(path)
+  if (found === null) return [path]
+  return choicesOf(found[1]!).flatMap((choice) => expanded(`${path.slice(0, found.index)}${choice}${path.slice(found.index + found[0].length)}`))
+}
 
 const globbed = (path: string): RegExp =>
-  new RegExp(`^${path.replace(/\[[^\]/]*\]/g, "\u0000").replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/[?\u0000]/g, "[^/]")}$`, "i")
+  new RegExp(
+    `^${path
+      .replace(/\[[^\]/]*\]/g, "\u0000")
+      .replace(/[.+^${}()|\\]/g, "\\$&")
+      .replace(/\*\*/g, "\u0001")
+      .replace(/\*/g, "[^/]*")
+      .replace(/[?\u0000]/g, "[^/]")
+      .replace(/\u0001/g, ".*")}$`,
+    "i",
+  )
+
+const leadingParts = (path: string): readonly string[] => path.split("/").map((_, index, parts) => parts.slice(0, index + 1).join("/")).filter((part) => part !== "")
 
 const homed = (text: string, home: string): string => text.replace(/\$\{HOME\}|\$HOME(?![A-Za-z0-9_])/g, home)
 
-const reaches = (path: string, cwd: string, home: string): boolean => {
-  const landed = landing(path, cwd, home)
-  if (landed === null) return false
+const landedReaches = (landed: string, home: string): boolean => {
   if (!GLOB.test(landed)) return LANDED.test(landed)
   const pattern = globbed(landed)
-  const folder = globbed(landed.slice(0, landed.lastIndexOf("/")))
-  return probes(home).some((probe) => pattern.test(probe)) || keptFolders(home).some((kept) => folder.test(kept))
+  return probes(home).some((probe) => pattern.test(probe)) || leadingParts(landed).some((part) => keptFolders(home).some((kept) => globbed(part).test(kept)))
+}
+
+const reaches = (path: string, cwd: string, home: string): boolean => {
+  if ((path.match(/\{/g) ?? []).length > BRACES_AT_MOST) return true
+  return expanded(path).some((one) => {
+    const landed = landing(one, cwd, home)
+    return landed !== null && landedReaches(landed, home)
+  })
 }
 
 const REDIRECT = /^[0-9]*[<>]+&?/
