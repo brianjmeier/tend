@@ -1,5 +1,5 @@
 ID: AFTER-197
-Status: in-review
+Status: done
 Type: feature
 Created: 2026-12-01
 Project: upkeep
@@ -27,3 +27,4 @@ Spec: [After the first install](../spec.md)
 **Ref**: AFTER-109, AFTER-111, FD-R244, FD-R245, FD-R348, FD-R400. Only the real server can show that its sign-in takes the callback address as the proxy sends it.
 
 **2 Dec**: built on brian/mcp-client in three slices and the settings page: a server registers itself or brings a client (id and callback in the setting); the secret is kept by the person alone, through mcpProxy.client.keep, in the proxy machine's own store; proved on the fake server and on two daemons in one test. In review.
+- 2 Dec, 09:12: landed on main (FD-R416) after a landing suite of 13 green steps. An independent read came first; its findings are fixed in the lane (the secret pinned to its first host, redirects refused, the rule's bracket classes). Left as tickets: AFTER-207, AFTER-211. Not yet in an installed build.
