@@ -6590,14 +6590,16 @@ describe("a garden is set up by asking its Tendy: one settings.change, one card,
     expect(written).toEqual(["safety-rules.rules", rows, true] as never)
   })
 
-  test("the settings tools stay with a garden's head: settings.read offers no role their toolkit, and roles.carry refuses it in words", async () => {
+  test("who may carry a derived toolkit is its declaration's: Settings only a garden's head, so settings.read offers it to no role and roles.carry refuses it in words, while Garden's stay carriable by any role", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     const read = await call("settings.read", { garden: shed })
     const carried = await call("settings.change", { garden: shed, changes: [{ id: "roles.carry", value: [{ role: "builder", toolkit: "settings" }], was: null }] })
+    const garden = await call("settings.change", { garden: shed, changes: [{ id: "roles.carry", value: [{ role: "builder", toolkit: "tendies" }, { role: "builder", toolkit: "machines" }], was: null }] })
     await daemon.stop()
     const offered = JSON.stringify(read)
-    expect([read.kind, offered.includes('{"id":"github","name":"GitHub"}'), offered.includes('{"id":"settings","name":"Settings"}')]).toEqual(["done", true, false])
-    expect(carried).toEqual(refused("invalid", "Each role's toolkits here cannot take that value: Settings is Tend's own and comes only with the roles that declare it, the head of a garden among them, so a garden does not add it to builder.") as never)
+    expect([read.kind, offered.includes('{"id":"github","name":"GitHub"}'), offered.includes('{"id":"tendies","name":"Garden"}'), offered.includes('{"id":"machines","name":"Garden"}'), offered.includes('{"id":"settings","name":"Settings"}')]).toEqual(["done", true, true, true, false])
+    expect(carried).toEqual(refused("invalid", "Each role's toolkits here cannot take that value: Settings is carried only by the head of a garden, as its declaration says, so a garden does not add it to builder.") as never)
+    expect(garden.kind).toEqual("done")
   })
 
   test("a Tendy changing the settings of a garden above its own is refused, and a secret named in a set is refused in words that say what to do instead", async () => {
