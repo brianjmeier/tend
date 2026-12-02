@@ -146,6 +146,7 @@ export type Tendies = {
   root(): TendyId | null
   homeOn(): string | null
   startHome(machine: string, by: Hand): Promise<Answer>
+  homeStartedOn(home: TendyId, on: string): Promise<void>
   homes(): Homes
   homeMoving(): HomeMoving | null
   homeStill(tendy: TendyId): string | null
@@ -1190,6 +1191,11 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (by.kind !== "person") return Promise.resolve(refused("denied", "Home is started by the person alone"))
     if (on !== machine) return Promise.resolve(refused("invalid", `this start of Home names ${on}, and it reached ${machine}, which starts Home only on itself: the router sends a start to the machine it names, so this is the router's fault, and nothing was started`))
     return inTurn(() => homeStarted(by))
+  }
+
+  const homeStartedOn = async (home: TendyId, on: string): Promise<void> => {
+    const placed: KeptHomes = { homes: [...keptHomes().filter((one) => one.home !== home), { home, seen: 0, mark: { kind: "gave", to: on } }] }
+    await own.commit(() => new Map<PartKey, Json | null>([[HOME, placed]]))
   }
 
   const spawnOf = (entry: Live): Spawn => models.resolveSpawn(gardenOf(entry), entry.role, models.pinned(entry.id)?.on ?? null)
@@ -2261,6 +2267,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     root,
     homeOn,
     startHome,
+    homeStartedOn,
     homes,
     homeMoving,
     homeStill,
