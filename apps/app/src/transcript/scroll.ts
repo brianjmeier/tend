@@ -8,10 +8,6 @@ export type Box = Size & Point
 
 export type Anchor = { readonly row: number; readonly offset: number }
 
-export type Glide = { readonly from: Point; readonly to: Point }
-
-export type Glided = "ended" | "cut"
-
 export type Scroll = {
   readonly anchor: (log: HTMLElement) => Anchor | null
   readonly hold: (log: HTMLElement, anchor: Anchor) => boolean
@@ -25,8 +21,6 @@ export type Scroll = {
   readonly place: (element: HTMLElement) => Size
   readonly box: (element: HTMLElement, within: HTMLElement) => Box
   readonly under: (element: HTMLElement, changed: (room: number | null) => void) => () => void
-  readonly glide: (element: HTMLElement, move: Glide) => Promise<Glided>
-  readonly still: (element: HTMLElement) => void
   readonly pointed: (document: Document, at: Spot) => Element | null
 }
 

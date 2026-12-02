@@ -75,22 +75,6 @@ export const browserScroll: Scroll = {
     if (scroller !== null) observer.observe(scroller)
     return () => observer.disconnect()
   },
-  glide: (element, { from, to }) => {
-    const view = element.ownerDocument.defaultView
-    if (view === null) return Promise.resolve("ended")
-    const tokens = view.getComputedStyle(element.ownerDocument.documentElement)
-    const duration = millisecondsOf(tokens.getPropertyValue("--duration-glide"))
-    if (!(duration > 0)) return Promise.resolve("ended")
-    const style = view.getComputedStyle(element)
-    const now = new view.DOMMatrixReadOnly(style.transform === "none" || style.transform === "" ? undefined : style.transform)
-    element.getAnimations().forEach((running) => running.cancel())
-    const moving = element.animate([{ transform: `translate(${from.x + now.m41}px, ${from.y + now.m42}px)` }, { transform: `translate(${to.x}px, ${to.y}px)` }], { duration, easing: tokens.getPropertyValue("--ease-in-out").trim(), fill: "forwards" })
-    return moving.finished.then(
-      () => "ended",
-      () => "cut",
-    )
-  },
-  still: (element) => element.getAnimations().forEach((running) => running.cancel()),
 }
 
 export const browserVisibility: Visibility = {

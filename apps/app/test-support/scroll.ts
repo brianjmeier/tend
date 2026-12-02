@@ -1,5 +1,5 @@
 import type { Size } from "../src/kit/measure"
-import type { Anchor, Box, Glided, Point, Scroll, Spot } from "../src/transcript/scroll"
+import type { Anchor, Box, Scroll, Spot } from "../src/transcript/scroll"
 
 export type FakeScroll = Scroll & {
   near: Scroll["near"]
@@ -22,22 +22,10 @@ export type FakeScroll = Scroll & {
   placeOf: (element: HTMLElement) => Size | null
   extent: Size
   boxOf: (element: HTMLElement) => Box
-  readonly glided: { readonly element: HTMLElement; readonly from: Point; readonly to: Point }[]
-  holdsGlides: boolean
-  readonly stilled: HTMLElement[]
-  readonly endGlide: (at: number) => Promise<void>
-  readonly cutGlide: (at: number) => Promise<void>
   pointedAt: (document: Document, at: Spot) => Element | null
 }
 
 export const fakeScroll = (): FakeScroll => {
-  const gliding = new Map<number, (how: Glided) => void>()
-  const settled =
-    (how: Glided) =>
-    (at: number): Promise<void> => {
-      gliding.get(at)?.(how)
-      return Promise.resolve()
-    }
   const watchers = new Set<() => void>()
   const on = new Map<() => void, HTMLElement>()
   const fake: FakeScroll = {
@@ -88,17 +76,6 @@ export const fakeScroll = (): FakeScroll => {
       watchers.add(told)
       return () => watchers.delete(told)
     },
-    glided: [],
-    holdsGlides: false,
-    glide: (element, { from, to }) => {
-      fake.glided.push({ element, from, to })
-      const at = fake.glided.length - 1
-      return fake.holdsGlides ? new Promise<Glided>((resolve) => void gliding.set(at, resolve)) : Promise.resolve("ended")
-    },
-    stilled: [],
-    still: (element) => void fake.stilled.push(element),
-    endGlide: settled("ended"),
-    cutGlide: settled("cut"),
     resize: () => watchers.forEach((changed) => changed()),
     resizeWhere: (changed) => [...on].filter(([, element]) => changed(element)).forEach(([told]) => told()),
     watched: () => watchers.size,

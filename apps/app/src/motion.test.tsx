@@ -12,7 +12,7 @@ import { POPUP } from "./kit/menu"
 import { pressClass } from "./kit/primitives"
 import { SURFACE } from "./descriptions/parts/overlay/covering"
 import { bedWith, curveOf, lengthsOf, MOVES, type Bed, type Motion } from "../test-support/motion-bed"
-import { browserScroll, millisecondsOf } from "./browser-window"
+import { millisecondsOf } from "./browser-window"
 import { movedByIn } from "./screen/moved-by"
 
 afterEach(cleanup)
@@ -64,33 +64,12 @@ describe("what moves", () => {
   })
 })
 
-const animated = (bed: Bed): { readonly element: HTMLElement; readonly asked: KeyframeAnimationOptions[] } => {
-  const element = bed.drawn("")
-  const asked: KeyframeAnimationOptions[] = []
-  Object.assign(element, {
-    getAnimations: () => [],
-    animate: (_frames: Keyframe[], options: KeyframeAnimationOptions) => {
-      asked.push(options)
-      return { finished: Promise.resolve() }
-    },
-  })
-  return { element, asked }
-}
-
 describe("reduced motion, proved by what happens", () => {
   for (const move of MOVES)
     test(`${move} ends in one step when a person asks for reduced motion, and moves when they do not`, () => {
       expect(lengthsOf(bedWith("reduce").drawn(move)).every((length) => length === 0)).toBe(true)
       expect(lengthsOf(bedWith("no-preference").drawn(move)).some((length) => length > 0)).toBe(true)
     })
-
-  test("the frame's glide ends in one step when a person asks for reduced motion, and moves when they do not", async () => {
-    const still = animated(bedWith("reduce"))
-    expect([await browserScroll.glide(still.element, { from: { x: 248, y: -46 }, to: { x: 0, y: 0 } }), still.asked.length]).toEqual(["ended", 0])
-    const moving = animated(bedWith("no-preference"))
-    await browserScroll.glide(moving.element, { from: { x: 248, y: -46 }, to: { x: 0, y: 0 } })
-    expect(moving.asked.map((one) => (Number(one.duration) > 0))).toEqual([true])
-  })
 })
 
 describe("the sidebar's peek", () => {
@@ -112,15 +91,6 @@ describe("the sidebar's peek", () => {
       ["0 0", "1", true, true],
       ["0 0", "0", true, true],
     ])
-  })
-})
-
-describe("the glide's curve", () => {
-  test("the frame's column moves on the curve for something already on screen moving to a new place", async () => {
-    const bed = bedWith("no-preference")
-    const moving = animated(bed)
-    await browserScroll.glide(moving.element, { from: { x: 0, y: 0 }, to: { x: 248, y: -46 } })
-    expect(moving.asked.map((one) => one.easing)).toEqual([bed.view.getComputedStyle(bed.root).getPropertyValue("--ease-in-out").trim()])
   })
 })
 
@@ -160,12 +130,5 @@ describe("a key gives no movement", () => {
     bed.happens("keydown")
     bed.happens("pointermove")
     expect(lengthsOf(element).some((length) => length > 0)).toBe(true)
-  })
-
-  test("the frame's glide does not move after a key", async () => {
-    const bed = keyed()
-    bed.happens("keydown")
-    const still = animated(bed)
-    expect([await browserScroll.glide(still.element, { from: { x: 0, y: 0 }, to: { x: 248, y: -46 } }), still.asked.length]).toEqual(["ended", 0])
   })
 })

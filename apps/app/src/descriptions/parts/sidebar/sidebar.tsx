@@ -75,8 +75,6 @@ const usePeek = (): Peeking => {
   }
 }
 
-const UNDER_THE_GLIDE = "absolute inset-y-0 left-0"
-
 const FOLDED_AT: Readonly<Record<Side, string>> = { "by width": "hidden @max-[720px]/shell:flex", turned: "@max-[720px]/shell:hidden" }
 
 const SIDEBAR_KEY = printedFor("sidebar", "⌘")
@@ -102,7 +100,7 @@ const goes = (event: MouseEvent<HTMLElement>): boolean => {
 }
 
 export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
-  const { side: shown, gliding, laid, screen, turnSide, restSide } = useFrame()
+  const { side: shown, screen, turnSide, restSide } = useFrame()
   const unfold = useShellUnfold()
   const folded = useRef<HTMLDivElement | null>(null)
   const peeking = usePeek()
@@ -121,7 +119,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     restSide("press")
   }
   const press = (
-    <div ref={folded} data-side-folded="" className={cx("flex min-w-0 flex-wrap items-center gap-1.5", unfold === null && "flex-none p-2", FOLDED_AT[laid])}>
+    <div ref={folded} data-side-folded="" className={cx("flex min-w-0 flex-wrap items-center gap-1.5", unfold === null && "flex-none p-2", FOLDED_AT[shown])}>
       <PressButton look="ghost" glyph="tree" word={props.name} onPress={() => turnSide("press")} />
       {unfold === null ? null : held(props.children.filter(isSteps))}
       {unfold === null ? null : <span className="flex">{held(props.children.filter(isJump))}</span>}
@@ -136,7 +134,7 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
       <nav
         aria-label={props.name}
         data-peek={peek}
-        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in pr-2", "text-ink", gliding ? UNDER_THE_GLIDE : NAV_AT[screen][shown])}
+        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in pr-2", "text-ink", NAV_AT[screen][shown])}
         onKeyDown={onKeyDown}
         onPointerEnter={peeking.stay}
         onPointerLeave={peeking.leave}

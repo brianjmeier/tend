@@ -14,12 +14,9 @@ export type FrameScreen = "window" | "touch"
 export type FrameState = {
   readonly side: Side
   readonly by: Turn
-  readonly gliding: boolean
-  readonly laid: Side
   readonly screen: FrameScreen
   readonly turnSide: (by: Turn) => void
   readonly restSide: (by: Turn) => void
-  readonly glides: (gliding: boolean) => void
 }
 
 const Held = createContext<FrameState | null>(null)
@@ -44,19 +41,15 @@ const turned = (side: Side): Side => (side === "by width" ? "turned" : "by width
 
 export const useFrameState = (screen: FrameScreen): FrameState => {
   const [{ side, by }, setTurned] = useState<Turned>({ side: "by width", by: "width" })
-  const [gliding, glides] = useState(false)
   return useMemo(
     () => ({
       side,
       by,
-      gliding,
-      laid: gliding ? "turned" : side,
       screen,
       turnSide: (how: Turn) => setTurned((was) => ({ side: turned(was.side), by: how })),
       restSide: (how: Turn) => setTurned({ side: "by width", by: how }),
-      glides,
     }),
-    [side, by, gliding, screen],
+    [side, by, screen],
   )
 }
 
