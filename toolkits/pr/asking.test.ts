@@ -46,10 +46,10 @@ const held = async (as: "fixer" | "builder", listed: readonly string[]): Promise
   return { g, me: (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId }
 }
 
-const look = async (g: Garden, shown: Shown, reads: number): Promise<void> => {
+const look = async (g: Garden, shown: Shown, reads: number): Promise<string | null> => {
   Array.from({ length: reads }).forEach(() => answer(g.world.http, detailOf(shownOf(shown, 1, TEND), { login: TEND })))
   await g.advance(WATCH_LOOK_MS)
-  await g.acted()
+  return (await g.acted()).filter((one) => String(one.listener) === "watch").map((one) => (one.outcome.kind === "failed" ? one.outcome.refusal.why : one.outcome.kind)).at(-1) ?? null
 }
 
 const requests = (g: Garden): readonly Json[] => allSent(g).filter((sent) => sent.method === "POST" && sent.url === REQUESTED).map((sent) => sent.body)
@@ -122,19 +122,15 @@ describe("the person's list of reviewers is asked by code on each held pull requ
     expect(requests(g)).toEqual([])
   })
 
-  test("a request GitHub refuses is told to the holder once and tried again on the next look", async () => {
+  test("a request GitHub does not take fails the look in words that leave the Tendy nothing to do, writes no letter of its own, and is tried again on the next look", async () => {
     const { g, me } = await held("fixer", ["fern-dev"])
     g.world.http.respond("POST", REQUESTED, status(500, [], ""))
     g.world.http.respond("POST", REQUESTED, status(500, [], ""))
     answering(g, 1)
     const before = lettersTo(g, me).length
-    await look(g, READY, 2)
-    await look(g, READY, 2)
-    await look(g, READY, 2)
-    await look(g, READY, 2)
-    const told = lettersTo(g, me).slice(before)
-    expect([requests(g).length, told.length]).toEqual([3, 1])
-    expect(told).toEqual(["Tend could not ask fern-dev to review https://github.com/o/r/pull/1 from the person's list of reviewers this time: GitHub did not take the request. Tend tries again on its next look, and there is nothing for you to do."])
+    const looks = [await look(g, READY, 2), await look(g, READY, 2), await look(g, READY, 2), await look(g, READY, 1)]
+    const failing = "Tend could not ask fern-dev to review https://github.com/o/r/pull/1 from the person's list of reviewers this time: GitHub did not take the request. Tend tries again on its next look, and there is nothing for you to do."
+    expect([requests(g).length, lettersTo(g, me).length - before, looks]).toEqual([3, 0, [failing, failing, "settled", "settled"]])
   })
 
   test("a holder whose role does not pick pr.requestReview is told once, and nothing is sent", async () => {
