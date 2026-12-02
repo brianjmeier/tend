@@ -15,11 +15,11 @@ const DECLS: readonly RunDecl[] = [ROLE_MODELS, ROLE_ACCOUNTS]
 
 export type Picks = { readonly kind: "read"; readonly picks: Pickable } | { readonly kind: "unanswered"; readonly why: string }
 
-export const unansweredWords = (machine: string): string => `${machine} gave no answer, so nothing is offered from ${machine} until it answers`
+export const unansweredWords = (machine: string): string => `${machine} gave no answer: nothing is offered from ${machine} until it answers`
 
 export const picksRead = (machine: string, read: Read<Pickable>): Picks => {
   if (read.kind === "read") return { kind: "read", picks: read.answer }
-  return { kind: "unanswered", why: read.kind === "waits" ? unansweredWords(machine) : `nothing is offered from ${machine}: ${read.why}` }
+  return { kind: "unanswered", why: read.kind === "waits" ? unansweredWords(machine) : `nothing is offered from ${machine} until it answers: ${read.why}` }
 }
 
 export type RunsOptions = {
@@ -180,6 +180,7 @@ export const roleRuns = (options: RunsOptions) => {
     const offers = programs.map((program) => ({ program, offers: offersOf(offered, program) }))
     const roleWords = `the ${options.roles().find((one) => one.id === role)?.name.toLowerCase() ?? role}`
     const listWords = offers.map((one) => `${shownOf(offered, one.program)}, which offers ${one.offers.length === 0 ? "no model yet" : one.offers.map((offer) => `${offer.name} (${offer.id})`).join(" and ")}`).join(", and on ")
+    if (picks.some((one) => one.model === null && one.effort !== null)) return `${label} name the program's default with effort null, since the default runs at its own default effort`
     for (const pick of picks.filter((one) => one.model !== null)) {
       const offer = offers.flatMap((one) => one.offers).find((one) => one.id === pick.model)
       if (offer === undefined) return `${label} cannot run ${pick.model}: ${roleWords} runs on ${listWords}`
