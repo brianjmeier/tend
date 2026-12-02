@@ -54,6 +54,7 @@ const BLOCK = /^( {4}|\t|[#>|`~*+-]|\d+[.)]\s)/
 
 const after = (opening: string, words: string): string => {
   const kept = words.replace(/^\s*\n/, "").trimEnd()
+  if (kept === "") return opening
   return kept.includes("\n") || BLOCK.test(kept) ? `${opening}\n\n${kept}` : `${opening} ${kept.trim()}`
 }
 

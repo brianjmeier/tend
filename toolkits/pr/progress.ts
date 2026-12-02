@@ -1,7 +1,7 @@
 import type { Json, Tend, World } from "tend"
 
 import { client, type Client } from "../github/client"
-import { progressOf } from "../garden/voice"
+import { ownWords, progressOf } from "../garden/voice"
 import { fresh, isMissing, type PrRef, type Refused } from "./reads"
 import { change, readRecord, type Progress } from "./record"
 import { blank, commentPath, commentsPath, invalid, postedOf, sentOnce, wrote, wroteRefusal, type Posted, type Wrote } from "./send"
@@ -45,8 +45,8 @@ const show = async (tend: Tend, github: Client, ref: PrRef, standing: Progress |
 }
 
 export const progress = async (tend: Tend, ref: PrRef, line: string, ended: string | null): Promise<Wrote> => {
-  if (blank(line)) return invalid("pr.progress needs a line saying where the work stands")
-  if (ended !== null && blank(ended)) return invalid("ended must say how the work ended")
+  if (blank(ownWords(line))) return invalid("pr.progress needs a line saying where the work stands")
+  if (ended !== null && blank(ownWords(ended))) return invalid("ended must say how the work ended")
   const by = handOf(tend.caller)
   const kept = await readRecord(tend, ref)
   if (kept.kind === "refused") return kept

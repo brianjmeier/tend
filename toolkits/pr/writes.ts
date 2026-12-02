@@ -5,7 +5,7 @@ import { decodeWith, list, succeeded, text, type Json, type Tend } from "tend"
 import { client, type Client, type Fault } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
 import { shape, type PrFacts } from "../github/facts"
-import { commented, replied, type Reply } from "../garden/voice"
+import { commented, ownWords, replied, type Reply } from "../garden/voice"
 import { PULL_REQUESTS } from "./left"
 import { drawSeed } from "./progress"
 import { fresh, type PrRef, type Refused } from "./reads"
@@ -83,7 +83,7 @@ type ItemAnswer = { readonly kind: "item"; readonly item: { readonly [field: str
 const replyOne = async (tend: Tend, github: Client, ref: PrRef, facts: PrFacts, item: ReplyItem): Promise<ItemAnswer> => {
   const to = item.thread ?? "comment"
   const failed = (why: string): ItemAnswer => ({ kind: "item", item: { to, ok: false, why } })
-  if (blank(item.body)) return failed("the reply's body is empty; nothing was sent for it")
+  if (blank(item.outcome === "fixed" ? item.body : ownWords(item.body))) return failed("the reply's body is empty; nothing was sent for it")
   const unframed = framingRefusal(item)
   if (unframed !== null) return failed(unframed)
   if (item.thread !== null && !ownsThread(facts, item.thread)) return failed(foreignThread(ref, item.thread))
@@ -138,7 +138,7 @@ export const resolve = async (tend: Tend, ref: PrRef, threads: readonly string[]
 const DISMISSABLE: readonly string[] = ["APPROVED", "CHANGES_REQUESTED"]
 
 export const dismiss = async (tend: Tend, ref: PrRef, review: string, message: string): Promise<Wrote> => {
-  if (blank(message)) return invalid("pr.dismiss needs a message saying why: GitHub shows it on the pull request")
+  if (blank(ownWords(message))) return invalid("pr.dismiss needs a message saying why: GitHub shows it on the pull request")
   const github = client(tend)
   const found = await fresh(github, ref)
   if (found.kind !== "found") return found

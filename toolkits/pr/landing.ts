@@ -2,7 +2,7 @@ import { decodeWith, flag, refusesNothing, stampOf as stamp, type Json, type Set
 
 import { client, isAnsweredNo, type Client, type Read } from "../github/client"
 import { keptFacts, shape, tends, type MergeMethod, type PrFacts } from "../github/facts"
-import { commented, NAME } from "../garden/voice"
+import { commented, NAME, ownWords } from "../garden/voice"
 import { draftBlocks, landBlocks } from "./gates"
 import { gateInputRefusal, gateRefusal, gatesView, gateWords, liftedFrom, liftedMail, passedGates, withGate, withoutGate, withoutLifted } from "./named-gates"
 import { actRefusal, lookerOf } from "./holder"
@@ -453,6 +453,7 @@ export const merge = async (tend: Tend, ref: PrRef, how: MergeHow): Promise<Wrot
 export const ONLY_THE_OPENING = "pr.close's comment is only Tendy's opening, which Tend writes itself: give the words after it, or no comment; nothing was closed"
 
 export const close = async (tend: Tend, ref: PrRef, comment: string | null): Promise<Wrote> => {
+  if (comment !== null && !blank(comment) && blank(ownWords(comment))) return invalid(ONLY_THE_OPENING)
   const who = await actRefusal(tend, ref, "closes")
   if (who !== null) return who
   const kept = await readRecord(tend, ref)
