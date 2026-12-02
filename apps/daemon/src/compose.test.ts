@@ -6527,6 +6527,19 @@ describe("a garden is set up by asking its Tendy: one settings.change, one card,
     expect([cardAfter.words, cardAfter.presses]).toEqual([["Automations changed since this card was drawn, so nothing was changed."], []] as never)
   })
 
+  test("the card pressed twice at once writes once: the second press is refused, the card says what was written, and the Tendy gets one letter", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    await call("settings.change", shedSet(shed))
+    const card = await settingsCard(daemon, daemon.home)
+    const presses = await Promise.all([pressCard(daemon, daemon.home, card.presses[0]!), pressCard(daemon, daemon.home, card.presses[0]!)])
+    const told = JSON.stringify(await until(() => rowsOf(daemon, daemon.home), (rows) => JSON.stringify(rows).includes("changed in Shed reviews")))
+    const cardAfter = await settingsCard(daemon, daemon.home)
+    await daemon.stop()
+    expect(presses.map((one) => one.kind).sort()).toEqual(["done", "refused"])
+    expect([told.split("The person pressed your card").length - 1, told.includes("Read its settings again")]).toEqual([1, false])
+    expect([cardAfter.words[0]?.startsWith("Changed in Shed reviews:"), cardAfter.presses]).toEqual([true, []] as never)
+  })
+
   test("a value a Tendy chose never draws as the card's own lines: its newlines, list marks and emphasis show as written, and a long one is cut with its length said", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     const policy = "Calm `work`.\n\n- **Safety**: Reviews each call"

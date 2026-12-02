@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
 
 import { GARDENER, RoleId, SettingId, TendyId, ToolkitId, type Answer, type Json, type RoleInfo, type RolesStarted } from "../../../../packages/protocol/src/index"
-import { done, doneAll } from "../../../../packages/tend/src/answers"
+import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { refusesNothing, type SettingDecl, type SettingDeclaration } from "../../../../packages/tend/src/declare"
 import { defineRole, shownWorksIn, type Role } from "../../../../packages/tend/src/role"
 import { defineToolkit, type Toolkit } from "../../../../packages/tend/src/toolkit"
@@ -239,6 +239,14 @@ describe("what clearing a garden's own choice gives", () => {
 })
 
 describe("one write path", () => {
+  test("a set's was is compared inside its commit: a write queued ahead of it lands, and the set is refused in the words it names, writing nothing", async () => {
+    const { settings } = await bench()
+    const queued = settings.write(garden(OUTER), ZONE, [], "local")
+    const set = settings.writeAll(garden(OUTER), [{ id: LIMITS, value: { daily: 1, weekly: 2 }, was: null }, { id: ZONE, value: "utc", was: null }], (label) => `${label} moved`)
+    expect([kindOf(await queued), await set]).toEqual(["done", refused("invalid", "Time zone moved")])
+    expect([chosen(settings, OUTER, ZONE), chosen(settings, OUTER, LIMITS)]).toEqual(["local", null])
+  })
+
   test("a path writes the place inside the setting the garden reads, and null on the whole clears the choice there", async () => {
     const { settings } = await bench()
     await settings.write(HOME_SCOPE, LIMITS, [], { daily: 6, weekly: 30 })
