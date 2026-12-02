@@ -95,7 +95,7 @@ describe("onlyReads", () => {
 
   test("listen says when the first look comes, how to read what tend.call answers, that a thrown error is kept and shown, and when mail to yourself arrives", () => {
     const says = tendy.tools.listen.says
-    for (const word of ["one `every` after you add it", "firstLook", 'r.kind === "done" ? r.done.<field> : null', "r.refusal.why", "do not catch", "tendy.listeners", "when your turn ends"]) expect(says).toContain(word)
+    for (const word of ["one `every` after you add it", "firstLook", 'r.kind === "done" ? r.done.<field> : null', "r.refusal.why", "kept and shown by tendy.listeners", "three in a row mail you once", "when your turn ends"]) expect(says).toContain(word)
   })
 
   test("takeRole says the new role may move you to another program", () => {

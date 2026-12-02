@@ -1654,7 +1654,7 @@ describe("a listener a Tendy writes for itself", () => {
     await d.stop()
   })
 
-  test("a listener that fails tells its Tendy once, naming it as one it wrote, and again only after it has worked and fails again", async () => {
+  test("a listener that threw on its last three looks in a row tells its Tendy once, naming it as one it wrote, and again only after it has worked and thrown three times more", async () => {
     const d = await wearing(quietCode(), [fern], YOLO)
     const r = ran()
     let failing = true
@@ -1669,13 +1669,19 @@ describe("a listener a Tendy writes for itself", () => {
       async () => null,
     )
     await own(d, fern).listen(LISTENER)
-    await stepped(d, 3 * MINUTE)
+    await stepped(d, 2 * MINUTE)
+    expect(d.told).toEqual([])
+    await stepped(d, MINUTE)
     expect(d.told).toEqual([{ tendy: FERN, words: "Your listener ci, which you wrote with tendy.listen, crashed while it looked: the source failed: the shelf is gone" }])
+    await stepped(d, 2 * MINUTE)
+    expect(d.told).toHaveLength(1)
     failing = false
     await stepped(d, MINUTE)
     failing = true
+    await stepped(d, 2 * MINUTE)
+    expect(d.told).toHaveLength(1)
     await stepped(d, MINUTE)
-    expect([d.told.length, r.whens.length]).toEqual([2, 5])
+    expect([d.told.length, r.whens.length]).toEqual([2, 9])
     await d.stop()
   })
 
