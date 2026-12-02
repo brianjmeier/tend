@@ -808,6 +808,20 @@ describe("a list grows down the gardens", () => {
     ])
   })
 
+  test("a value kept under an id nothing declares any more, as the list of reviewers kept before it was removed, is passed over: the settings beside it read and write as before", async () => {
+    const { settings, writer } = await listBench()
+    await writer.commit(() => new Map([[partKey(["settings", "home"]), { "pr.reviewers": [{ login: "fern-dev" }], "hours.notes": [note("home")] }]]))
+    const written = await settings.write(garden(INNER), NOTES, [], [note("inner")])
+    expect([kindOf(written), listing(settings, INNER, NOTES)?.items]).toEqual([
+      "done",
+      [
+        { value: note("inner"), from: at(INNER) },
+        { value: note("home"), from: at(HOME) },
+        { value: note("from the code"), from: DEFAULT },
+      ],
+    ] as never)
+  })
+
   test("Safety's rules kept as one object read as the rows they mean where they were kept: at Home they are Home's, on a garden they replace what is above it until rows are saved there", async () => {
     const made = await bench()
     made.declarations = declared(registryOf([safetyRules], [role(GARDENER, [], []), builder()]))
