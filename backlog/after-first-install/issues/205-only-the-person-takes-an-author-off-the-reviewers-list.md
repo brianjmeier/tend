@@ -1,5 +1,5 @@
 ID: AFTER-205
-Status: doing
+Status: done
 Type: bug
 Created: 2026-12-02
 Project: upkeep
@@ -40,3 +40,5 @@ Through the toolkit as a Tendy and as a press call it: the head's remove
 is refused and the list is unchanged; the same author's approval is
 still held afterwards; the person's press removes; the head's add still
 adds.
+
+- 2 Dec, 07:55: on main at e3b8e01d61.

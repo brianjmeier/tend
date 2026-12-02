@@ -1,5 +1,5 @@
 ID: AFTER-204
-Status: doing
+Status: done
 Type: bug
 Created: 2026-12-02
 Project: upkeep
@@ -43,3 +43,5 @@ first's window data says Home is away on the second, never unplaced.
 In the window: the words, and no press that starts a Home. An older
 record reads as moved with no name. Pictures at 1440 light and dark
 and 390 with touch.
+
+- 2 Dec, 07:55: on main at e3b8e01d61.
