@@ -9,11 +9,15 @@ export type ProcedurePort<N extends ToolProcedureName> = (tend: Tend, input: Inp
 
 const toolkitIdOf = (call: string): string => call.slice(0, call.indexOf("."))
 
-const DERIVED = new WeakSet<Toolkit>()
+export type CarriedBy = "anyRole" | "gardenHead"
+
+const DERIVED = new WeakMap<Toolkit, CarriedBy>()
 
 export const isDerived = (toolkit: Toolkit): boolean => DERIVED.has(toolkit)
 
-export const derivedToolkit = <N extends ToolProcedureName>(name: N, toolkitName: string, port: ProcedurePort<N>): Toolkit => {
+export const carriedByOf = (toolkit: Toolkit): CarriedBy => DERIVED.get(toolkit) ?? "anyRole"
+
+export const derivedToolkit = <N extends ToolProcedureName>(name: N, toolkitName: string, carriedBy: CarriedBy, port: ProcedurePort<N>): Toolkit => {
   const { tool } = PROCEDURES[name]
   const whole = inputSchemaOf(name)
   const call = (tend: Tend, given: InferToolInput<ToolInputSchema>): Promise<Answer> => {
@@ -36,7 +40,7 @@ export const derivedToolkit = <N extends ToolProcedureName>(name: N, toolkitName
     components: {},
     ended: async () => {},
   })
-  DERIVED.add(toolkit)
+  DERIVED.set(toolkit, carriedBy)
   return toolkit
 }
 
@@ -47,7 +51,7 @@ export const derivedClash = (held: Toolkit, derived: Toolkit): string | null => 
 
 export const withDerived = (held: Toolkit, derived: Toolkit): Toolkit => {
   const whole = { ...held, tools: { ...held.tools, ...derived.tools } }
-  if (isDerived(held)) DERIVED.add(whole)
+  if (isDerived(held)) DERIVED.set(whole, carriedByOf(held) === "gardenHead" || carriedByOf(derived) === "gardenHead" ? "gardenHead" : "anyRole")
   return whole
 }
 

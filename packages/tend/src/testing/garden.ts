@@ -348,8 +348,8 @@ export const garden = (planted: Planted): Garden => gardenDescribedBy(planted, N
 
 export const gardenDescribedBy = (planted: Planted, describer: Describer): Garden => {
   const fake = fakeWorld(FAKE_START)
-  const starts = derivedToolkit("tendies.start", "Garden", namedByTheTool(async (tend, input) => startFrom(tend, input, null)))
-  const machinesRead = derivedToolkit("machines.held", "Garden", async () => machinesHeld(linkedEntries(HOST, links), async (on) => heldAnswer(heldOn(on))))
+  const starts = derivedToolkit("tendies.start", "Garden", "anyRole", namedByTheTool(async (tend, input) => startFrom(tend, input, null)))
+  const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async () => machinesHeld(linkedEntries(HOST, links), async (on) => heldAnswer(heldOn(on))))
   const toolkits = unique("toolkit", withBoards(derivedIn(derivedIn(planted.toolkits, starts), machinesRead))) as Map<ToolkitId, Toolkit>
   const given = unique("role", planted.roles) as Map<RoleId, Role>
   if (!given.has(GARDENER)) given.set(GARDENER, BARE_GARDENER)

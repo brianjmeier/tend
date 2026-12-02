@@ -1,7 +1,7 @@
 import { closest, declaredIn, RoleId, type Answer, type CarryFault, type Carrying, type GateAnswer, type HeldFrom, type ProgramTools, type Skill, type TendyId } from "../../protocol/src/index"
 import { refused } from "./answers"
 import type { Listener } from "./declare"
-import { isDerived } from "./derived"
+import { carriedByOf } from "./derived"
 import { callName, toolkitOf, toolOf, type CallName, type PartName, type ToolkitId, type ToolName } from "./ids"
 import { getTendy, tendyCaller, type Caller, type Gated, type Roster, type RosterEntry } from "./ports"
 import type { Role } from "./role"
@@ -131,10 +131,10 @@ export const carriedRefusal = (roles: readonly Role[], toolkits: readonly Toolki
   const toolkit = toolkits.find((one) => one.id === pair.toolkit)
   if (toolkit === undefined) return `no toolkit called ${JSON.stringify(pair.toolkit)} is loaded, and the loaded ones closest to it are ${closest(pair.toolkit, toolkits.filter(carriable).map((one) => one.id)).join(", ")}`
   if (toolkit.base) return `every role has ${toolkit.name} already, so a garden does not add it to ${pair.role}`
-  return isDerived(toolkit) ? `${toolkit.name} is Tend's own and comes only with the roles that declare it, the head of a garden among them, so a garden does not add it to ${pair.role}` : null
+  return carriedByOf(toolkit) === "gardenHead" ? `${toolkit.name} is carried only by the head of a garden, as its declaration says, so a garden does not add it to ${pair.role}` : null
 }
 
-export const carriable = (toolkit: Toolkit): boolean => !toolkit.base && !isDerived(toolkit) && (Object.keys(toolkit.tools).length > 0 || toolkit.listens.length > 0)
+export const carriable = (toolkit: Toolkit): boolean => !toolkit.base && carriedByOf(toolkit) === "anyRole" && (Object.keys(toolkit.tools).length > 0 || toolkit.listens.length > 0)
 
 export type KeptCarry = Carried & { readonly at: TendyId }
 

@@ -201,7 +201,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const unlit = new Set<TendyId>()
   const unloaded = new Set<RoleId>()
   const links = new Map<string, Linked>()
-  const machinesRead = derivedToolkit("machines.held", "Garden", async () => machinesHeld(linkedEntries(machine, links), async (on) => heldAnswer(on === machine ? [] : linkedHeld(links, on, []))))
+  const machinesRead = derivedToolkit("machines.held", "Garden", "anyRole", async () => machinesHeld(linkedEntries(machine, links), async (on) => heldAnswer(on === machine ? [] : linkedHeld(links, on, []))))
   const registry = registryOf(derivedIn(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), machinesRead), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)), unloaded)
   const report = (what: string, error: unknown): void => {
     if (what.startsWith("the listener ") || what.endsWith("so its last value is kept")) return

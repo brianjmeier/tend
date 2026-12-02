@@ -4,11 +4,12 @@ import { RoleId, TendyId, ToolkitId } from "../../protocol/src/index"
 import { localMachine } from "../../world/src/index"
 import { done } from "./answers"
 import { holdingBase } from "./helpers"
-import { carriedWhy, holding, programToolRefusal, type Code, type Handed, type HeldWhy, type KeptCarry } from "./holding"
+import { carriable, carriedRefusal, carriedWhy, holding, programToolRefusal, type Code, type Handed, type HeldWhy, type KeptCarry } from "./holding"
 import { PartName } from "./ids"
 import type { Gated, RosterEntry } from "./ports"
 import { defineRole, type Role } from "./role"
 import { defineToolkit, type Toolkit } from "./toolkit"
+import { derivedToolkit } from "./derived"
 
 const GARDEN = TendyId.spelled("t-garden")
 
@@ -113,5 +114,15 @@ describe("the refusal of a reading Tendy's own edit names it by the name it is k
       "Juniper reads the code and does not change it, so its Edit did not run. Start a Tendy that works in a worktree for the change.",
       "Juniper's folder becomes a checkout of its garden's repository once one is chosen, and what is written there does not stay, so its Edit did not run. Choose a repository on Juniper's board, then start a Tendy that works in a worktree for the change.",
     ])
+  })
+})
+
+describe("who may carry a derived toolkit, as its declaration says", () => {
+  test("one any role may carry is offered and taken, and one only a garden's head carries is offered to none and refused in words", () => {
+    const anyRole = derivedToolkit("machines.held", "Shelf", "anyRole", async () => done("held", 0))
+    const headOnly = derivedToolkit("settings.read", "Settings", "gardenHead", async () => done("read", 0))
+    const roles = [role("builder", [])]
+    const pair = (toolkit: Toolkit) => ({ role: RoleId.spelled("builder"), toolkit: ToolkitId.spelled(toolkit.id) })
+    expect([carriable(anyRole), carriedRefusal(roles, [anyRole], pair(anyRole)), carriable(headOnly), carriedRefusal(roles, [headOnly], pair(headOnly))]).toEqual([true, null, false, "Settings is carried only by the head of a garden, as its declaration says, so a garden does not add it to builder"])
   })
 })
