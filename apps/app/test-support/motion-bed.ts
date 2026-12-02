@@ -13,32 +13,45 @@ export type Move = (typeof MOVES)[number]
 
 export type Motion = "no-preference" | "reduce"
 
-type Block = "at" | "rule" | "layer" | "dropped"
+type Open = { readonly head: string; readonly kind: "at" | "rule" | "layer"; readonly selector: string | null; decls: string; inner: string }
 
-const blockOf = (head: string, around: Block | undefined): Block => {
-  if (around === "rule" || around === "dropped") return "dropped"
-  if (head.startsWith("@layer")) return "layer"
-  return head.startsWith("@") ? "at" : "rule"
+const selectorIn = (head: string, around: string | null): string => {
+  if (around === null) return head
+  return head.includes("&") ? head.replaceAll("&", around) : `${around} ${head}`
 }
 
-const kept = (block: Block | undefined): boolean => block === "at" || block === "rule"
+const opened = (head: string, around: Open | undefined): Open => {
+  const selector = around === undefined ? null : around.selector
+  if (head.startsWith("@layer")) return { head, kind: "layer", selector, decls: "", inner: "" }
+  if (head.startsWith("@")) return { head, kind: "at", selector, decls: "", inner: "" }
+  return { head, kind: "rule", selector: selectorIn(head, selector), decls: "", inner: "" }
+}
+
+const closed = (block: Open): string => {
+  const own = block.decls === "" ? "" : block.selector === null ? block.decls : `${block.selector}{${block.decls}}`
+  if (block.kind === "layer") return block.inner
+  if (block.kind === "at") return `${block.head}{${own}${block.inner}}`
+  return `${own}${block.inner}`
+}
 
 export const flattened = (css: string): string => {
-  const open: Block[] = []
+  const open: Open[] = []
   let out = ""
   let prelude = ""
   for (const char of css) {
-    const dropping = open.includes("dropped")
     if (char === "{") {
-      const block = blockOf(prelude.trim(), open.at(-1))
-      open.push(block)
-      if (kept(block)) out += `${prelude.trim()}{`
+      open.push(opened(prelude.trim(), open.at(-1)))
       prelude = ""
     } else if (char === "}") {
-      if (kept(open.pop())) out += `${dropping ? "" : prelude}}`
+      const block = open.pop()!
+      if (prelude.trim() !== "") block.decls += `${prelude.trim()};`
+      const above = open.at(-1)
+      if (above === undefined) out += closed(block)
+      else above.inner += closed(block)
       prelude = ""
     } else if (char === ";") {
-      if (!dropping && open.at(-1) === "rule") out += `${prelude};`
+      const within = open.at(-1)
+      if (within !== undefined) within.decls += `${prelude.trim()};`
       prelude = ""
     } else prelude += char
   }
@@ -52,7 +65,7 @@ export const read = async (id: string, from: string) => {
 
 const built = async (): Promise<string> => {
   const compiler = await compile(await Bun.file(SHEET).text(), { base: dirname(SHEET.pathname), loadStylesheet: read })
-  return flattened(compiler.build([...MOVES, "transition-colors", "transition-transform"]))
+  return flattened(compiler.build([...MOVES, "peeks", "transition-colors", "transition-transform"]))
 }
 
 const CSS = await built()

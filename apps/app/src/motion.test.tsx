@@ -11,7 +11,7 @@ import { Confirm } from "./kit/confirm"
 import { POPUP } from "./kit/menu"
 import { pressClass } from "./kit/primitives"
 import { SURFACE } from "./descriptions/parts/overlay/covering"
-import { bedWith, curveOf, lengthsOf, MOVES, type Bed } from "../test-support/motion-bed"
+import { bedWith, curveOf, lengthsOf, MOVES, type Bed, type Motion } from "../test-support/motion-bed"
 import { browserScroll, millisecondsOf } from "./browser-window"
 import { movedByIn } from "./screen/moved-by"
 
@@ -90,6 +90,28 @@ describe("reduced motion, proved by what happens", () => {
     const moving = animated(bedWith("no-preference"))
     await browserScroll.glide(moving.element, { from: { x: 248, y: -46 }, to: { x: 0, y: 0 } })
     expect(moving.asked.map((one) => (Number(one.duration) > 0))).toEqual([true])
+  })
+})
+
+describe("the sidebar's peek", () => {
+  const peekOf = (motion: Motion, peek: "in" | "out"): CSSStyleDeclaration => {
+    const element = bedWith(motion).drawn("peeks")
+    element.dataset.peek = peek
+    return element.ownerDocument.defaultView!.getComputedStyle(element)
+  }
+
+  test("comes in and leaves on the curve for something entering or leaving", () => {
+    const tokens = bedWith("no-preference")
+    const easeOut = tokens.view.getComputedStyle(tokens.root).getPropertyValue("--ease-out").trim().replaceAll(" ", "")
+    expect([peekOf("no-preference", "in"), peekOf("no-preference", "out")].map((style) => style.transitionTimingFunction.replaceAll(" ", "").includes(easeOut))).toEqual([true, true])
+  })
+
+  test("fades in place when a person asks for reduced motion: it never slides, and the fade takes time both ways", () => {
+    const moved = [peekOf("reduce", "in"), peekOf("reduce", "out")]
+    expect(moved.map((style) => [style.getPropertyValue("translate"), style.opacity, style.transitionProperty.includes("opacity"), style.transitionDuration.split(",").some((length) => millisecondsOf(length) > 0)])).toEqual([
+      ["0 0", "1", true, true],
+      ["0 0", "0", true, true],
+    ])
   })
 })
 
