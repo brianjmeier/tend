@@ -641,6 +641,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     setting: (garden, id) => settings.secret(id) ?? settings.read(garden, id),
     items: (garden, id) => settings.items(garden, id),
     mail: (from, to, body) => letters.send(from, to, body, null, ABOUT_NOTHING),
+    fyi: (from, to, body) => letters.fyi(from, to, body),
+    unfyi: (by, to, id) => letters.unfyi(by, to, id),
     told: async (tendy) => toldIn(outcomeIn(await asked("tendies.told", { tendy }, TEND))),
     ask: (by, ask) => asks.raise(by, ask),
     revise: (by, revision) => asks.revise(by, revision),

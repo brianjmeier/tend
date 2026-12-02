@@ -21,7 +21,7 @@ export { briefNames } from "./work"
 export { admission, admit, listing, reachTendy } from "./admission"
 export type { Reach } from "./admission"
 export type { ListenerSource } from "./work"
-export { actsFor, ambiguousTendy, callHash, coveredBy, findMailed, gardenCalled, findTendy, gardenHolds, gardensAbove, getTendy, inReach, nameKey, peersOf, personCaller, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolkitCaller, treeBelow, voiceOf, weigh } from "./ports"
+export { actsFor, ambiguousTendy, FYI_NOT_WAITING, FYI_SAYS_SOMETHING, callHash, coveredBy, findMailed, gardenCalled, findTendy, gardenHolds, gardensAbove, getTendy, inReach, nameKey, peersOf, personCaller, seenBy, standsIn, supervisorCaller, supervisorsOver, tendiesNamed, tendyCaller, toolkitCaller, treeBelow, voiceOf, weigh } from "./ports"
 export type {
   Admission,
   Admit,

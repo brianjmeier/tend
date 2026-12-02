@@ -37,7 +37,7 @@ export type MailOptions = {
   readonly world: Pick<World, "ids" | "files">
   readonly lookup: TendyLookup
   readonly roles: Pick<RoleBook, "roles">
-  readonly conversations: Pick<Conversations, "of">
+  readonly conversations: Pick<Conversations, "of" | "fyi" | "unfyi">
   readonly wake: (tendy: TendyId) => Promise<Woken>
   readonly asked: (by: Hand, letter: Mailing) => Promise<Answer | Waited>
   readonly under: string
@@ -54,6 +54,8 @@ export type Mail = {
   address(to: string): Addressed
   send(from: Hand, to: string, body: string, key: string | null, about: MailAbout): Promise<Answer>
   deliver(by: Hand, letter: Mailing): Promise<Answer>
+  fyi(from: Hand, to: string, body: string): Promise<Answer>
+  unfyi(by: Hand, to: string, id: SayId): Promise<Answer>
 }
 
 type Receipt = { readonly body: string; readonly answer: Answer }
@@ -288,5 +290,9 @@ export const mail = (options: MailOptions): Mail => {
     return key === null ? delivering() : keyed(by, to, body, key, delivering)
   }
 
-  return { address, send, deliver }
+  const fyi = async (): Promise<Answer> => refused("invalid", "an fyi is not kept yet")
+
+  const unfyi = async (): Promise<Answer> => refused("invalid", "an fyi is not kept yet")
+
+  return { address, send, deliver, fyi, unfyi }
 }

@@ -363,6 +363,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
       return [...kept.items.map((value) => ({ value, from: { kind: "chosen", at: garden } as const })), ...fallen]
     },
     mail: (from, to, body) => send(from, to, body, null),
+    fyi: (from, to, body) => letters.fyi(from, to, body),
+    unfyi: (by, to, id) => letters.unfyi(by, to, id),
     told: (tendy) => roster.told(tendy),
     ask: (by, ask) => asks.raise(by, ask),
     revise: (by, revision) => asks.revise(by, revision),

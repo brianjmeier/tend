@@ -15,11 +15,11 @@ export const letterFromCodec = union<LetterFrom>({ person: {}, tendy: { tendy: T
 
 export type Naming = { readonly person: string; readonly tendy: (tendy: TendyId) => string }
 
-export const aboutKept = (from: Hand, about: MailAbout): MailAbout => (from.kind === "tend" ? about : ABOUT_NOTHING)
+export const aboutKept = (from: Hand, about: MailAbout): MailAbout => (from.kind === "tend" || about.kind === "fyi" ? about : ABOUT_NOTHING)
 
 export const letterFrom = (from: Hand, about: MailAbout): LetterFrom => {
   const kept = aboutKept(from, about)
-  if (kept.kind === "nothing") return from
+  if (kept.kind === "nothing" || kept.kind === "fyi") return from
   if (kept.kind === "page") return { kind: "page", page: kept.page, region: kept.region }
   return { kind: kept.kind }
 }

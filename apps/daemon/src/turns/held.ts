@@ -9,7 +9,7 @@ export const NOTHING_HELD: Held = { stopped: false, words: [], notice: NO_NOTICE
 
 const letterRow = struct<LetterRow>({ words: text, about: mailAbout })
 
-const fields = struct<Delivery>({ by: hand, words: text, kind: words<Delivery["kind"]>(["words", "mail", "wake"]), id: nullable(SayId), goes, files: list(keptFile), letter: nullable(letterRow), pressed: nullable(pressed) })
+const fields = struct<Delivery>({ by: hand, words: text, kind: words<Delivery["kind"]>(["words", "mail", "wake", "fyi"]), id: nullable(SayId), goes, files: list(keptFile), letter: nullable(letterRow), pressed: nullable(pressed) })
 
 const delivery: Decoder<Delivery> = { decode: (value, where, refuse) => fields.decode(isRecord(value) && !Object.hasOwn(value, "pressed") ? { ...value, pressed: null } : value, where, refuse) }
 

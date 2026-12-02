@@ -149,6 +149,8 @@ export type Tend = {
   close(ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(to: TendyId, body: string): Promise<Answer>
   draw(region: string, view: View, words: DrawnWords): Promise<Answer>
+  fyi(to: TendyId, body: string): Promise<Answer>
+  unfyi(to: TendyId, fyi: string): Promise<Answer>
   page(region: string, page: string, body: PageBody): Promise<Answer>
   pageAsCaller(region: string, page: string, body: PageBody): Promise<Answer>
   propose(edit: BoardEdit): Promise<Answer>
@@ -211,6 +213,8 @@ export type Host = {
   withdraw(tend: Tend, ask: AskId, why: string): Promise<Answer>
   close(tend: Tend, ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(tend: Tend, to: TendyId, body: string): Promise<Answer>
+  fyi(tend: Tend, to: TendyId, body: string): Promise<Answer>
+  unfyi(tend: Tend, to: TendyId, fyi: string): Promise<Answer>
   draw(tend: Tend, toolkit: ToolkitId | null, region: RegionId, view: View): Promise<Answer>
   page(tend: Tend, toolkit: ToolkitId | null, region: RegionId, page: PageId, body: PageBody): Promise<Answer>
   propose(tend: Tend, edit: BoardEdit): Promise<Answer>
@@ -476,6 +480,8 @@ export const openTend = (opening: Opening): Opened => {
       if (words === "caller") return inItsOwnName(() => spelled(RegionId, region, (id) => host.draw(tend, null, id, view)))
       return Promise.resolve(refused("invalid", WORDS_UNSAID))
     },
+    fyi: (to, body) => act(() => host.fyi(tend, to, body)),
+    unfyi: (to, fyi) => act(() => host.unfyi(tend, to, fyi)),
     page: (region, page, body) => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, toolkit, id, pageId, body))),
     pageAsCaller: (region, page, body) => inItsOwnName(() => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, null, id, pageId, body)))),
     propose: (edit) => {

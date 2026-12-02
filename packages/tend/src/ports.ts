@@ -153,6 +153,10 @@ export const seenBy = (roster: Roster, who: Hand): Roster => (who.kind === "tend
 
 export const unheardWords = (roster: Roster, supervisor: ToolkitId, to: TendyId): string => `${supervisor} supervises ${getTendy(roster, to)?.name ?? to}, and a Tendy never hears from its supervisor`
 
+export const FYI_SAYS_SOMETHING = "an fyi needs words: say what the Tendy should know"
+
+export const FYI_NOT_WAITING = "no fyi of yours waits under that id: it was read already, taken back, or sent by another"
+
 export const gardensAbove = (roster: Roster, tendy: TendyId): TendyId[] => {
   const above: TendyId[] = []
   let at = getTendy(roster, tendy)?.parent ?? null

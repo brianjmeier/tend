@@ -1,4 +1,4 @@
-import { CheckId, closest, type Above, type AboveAt, decodeWith, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
+import { CheckId, closest, SayId, type Above, type AboveAt, decodeWith, startedBy, hand as handCodec, isRecord, list, nullable, pageToldRefusal, REPOSITORY, RoleId, struct, TendyId as TendyIdCodec, text, type Answer, type Raising, type Revision, type Automations, type AskId, type Decoder, type At, type BuildId, type BoardEdit, type Described, type GateAnswer, type Hand, type InputField, type Json, type ListItem, type Maker, type PageBody, type PageId, type Pressed, type PressKept, type RegionId, type SettingId, type Subject, type TendyId, type TendyStart, type View, type ReportedGroup } from "../../../../packages/protocol/src/index"
 import { InputShapeRefused, validateToolInput } from "../../../../packages/tend/src/tool-schema"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import type { Tool } from "../../../../packages/tend/src/tool"
@@ -102,6 +102,8 @@ export type RuntimeOptions = {
   readonly setting: (garden: TendyId, id: SettingId) => SettingValue | null
   readonly items: (garden: TendyId, id: SettingId) => readonly ListItem[]
   readonly mail: (from: Hand, to: TendyId, body: string) => Promise<Answer>
+  readonly fyi: (from: Hand, to: TendyId, body: string) => Promise<Answer>
+  readonly unfyi: (by: Hand, to: TendyId, fyi: SayId) => Promise<Answer>
   readonly told: (tendy: TendyId) => Promise<Telling>
   readonly ask: (by: Hand, raising: Raising) => Promise<Answer>
   readonly revise: (by: Hand, revision: Revision) => Promise<Answer>
@@ -219,7 +221,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, above, endedBy, takeRole, takeable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
+  const { world, folders, machine, build, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, above, endedBy, takeRole, takeable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, fyi, unfyi, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, sources, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -584,6 +586,11 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     withdraw: (tend, id, why) => withdraw(tend.caller.who, id, why),
     close: (tend, id, why, answeredElsewhere) => close(tend.caller.who, id, why, answeredElsewhere),
     mail: async (tend, to, body) => (tend.caller.kind === "person" && tend.madeBy.kind === "pressed" ? say(to, body, tend.madeBy.pressed) : (unheard(tend.caller, to) ?? mail(voiceOf(tend.caller.who, tend.madeBy), to, body))),
+    fyi: async (tend, to, body) => unheard(tend.caller, to) ?? fyi(voiceOf(tend.caller.who, tend.madeBy), to, body),
+    unfyi: async (tend, to, id) => {
+      const parsed = SayId.parse(id)
+      return parsed.kind === "id" ? unfyi(voiceOf(tend.caller.who, tend.madeBy), to, parsed.id) : refused("invalid", `${id} is not the id of an fyi: give the id messages.fyi answered`)
+    },
     draw: async (tend, toolkit, region, view) => {
       const wrong = drawnRefusal(view, inputOf)
       if (wrong !== null) return refused("invalid", wrong)

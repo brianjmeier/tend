@@ -92,6 +92,7 @@ import { derivedIn, derivedToolkit } from "../derived"
 import { chooseThere, machinesHeld } from "../machines"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
+import { FYI_NOT_WAITING, FYI_SAYS_SOMETHING } from "../ports"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
 import { chooserRefusal, choiceRefusal, HERE, heldRefusal, repositoriesAnswer, REPOSITORY_BY_A_TENDY, REPOSITORY_SETTING, repositoryOf, type Works } from "../repository"
 import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "./machines"
@@ -148,6 +149,7 @@ import { onceOf, startedAgain, type StartedOnce } from "../once"
 export type Drawn = { readonly by: Hand; readonly on: TendyId; readonly region: RegionId; readonly view: View; readonly made: Maker }
 export type Paged = { readonly by: Hand; readonly region: RegionId; readonly page: PageId; readonly body: PageBody; readonly made: Maker }
 export type Mailed = { readonly by: Hand; readonly to: TendyId; readonly body: string }
+export type Fyied = { readonly id: string; readonly by: Hand; readonly to: TendyId; readonly body: string }
 export type Breakable = { readonly keep: string } | "mail" | "changeRole" | "hand" | "takeBack" | "end" | "onMachine"
 
 const breakKey = (what: Breakable): string => (typeof what === "string" ? what : `keep:${what.keep}`)
@@ -171,6 +173,7 @@ export type Recorded = {
   readonly asks: readonly Ask[]
   readonly closes: readonly Closed[]
   readonly mails: readonly Mailed[]
+  readonly fyis: readonly Fyied[]
   readonly roleChanges: readonly RoleChanged[]
   readonly draws: readonly Drawn[]
   readonly pages: readonly Paged[]
@@ -294,6 +297,7 @@ const emptyRecord = (): Kept => ({
   asks: [],
   closes: [],
   mails: [],
+  fyis: [],
   roleChanges: [],
   draws: [],
   pages: [],
@@ -1046,6 +1050,21 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       if (supervisor !== null && !ownHelper) return refused("denied", unheardWords(roster.roster(), supervisor, to))
       kept.mails.push({ by: voiceOf(tend.caller.who, tend.madeBy), to, body })
       return done("mailed", to)
+    },
+    fyi: async (tend, to, body) => {
+      if (body.trim() === "") return refused("invalid", FYI_SAYS_SOMETHING)
+      const refusing = roster.live(to)
+      if (refusing !== null) return { kind: "refused", refusal: refusing }
+      const id = `fyi-${mint()}`
+      kept.fyis.push({ id, by: voiceOf(tend.caller.who, tend.madeBy), to, body })
+      return done("fyi", id)
+    },
+    unfyi: async (tend, to, id) => {
+      const by = voiceOf(tend.caller.who, tend.madeBy)
+      const found = kept.fyis.findIndex((one) => one.id === id && one.to === to && (by.kind === "person" || sameHand(one.by, by)))
+      if (found === -1) return refused("invalid", FYI_NOT_WAITING)
+      kept.fyis.splice(found, 1)
+      return done("unfyied", id)
     },
     draw: async (tend, toolkit, region, view) => {
       const wrong = drawnRefusal(view, inputAt)

@@ -36,7 +36,7 @@ export type { HandOffWhy } from "./hand-off"
 
 export type LetterRow = { readonly words: string; readonly about: MailAbout }
 
-export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "wake"; readonly id: SayId | null; readonly goes: Goes; readonly files: readonly KeptFile[]; readonly letter: LetterRow | null; readonly pressed: Pressed | null }
+export type Delivery = { readonly by: Hand; readonly words: string; readonly kind: "words" | "mail" | "wake" | "fyi"; readonly id: SayId | null; readonly goes: Goes; readonly files: readonly KeptFile[]; readonly letter: LetterRow | null; readonly pressed: Pressed | null }
 
 export type Prepare = (tendy: TendyId, files: readonly KeptFile[]) => Promise<Prepared>
 
@@ -68,6 +68,8 @@ export type Conversation = {
   answer(id: AskedId, answer: AskAnswer): Promise<AskTaken>
   stop(by: Hand): Promise<Stopped>
   withdraw(id: SayId): Promise<Withdrawn>
+  fyi(delivery: Delivery): Promise<Delivered>
+  unfyi(id: SayId, by: Hand): Promise<Withdrawn>
   steer(id: SayId): Promise<Delivered>
   resume(by: Hand): Promise<void>
   carryOn(words: string): Promise<Delivered>
@@ -145,6 +147,8 @@ export type Conversations = {
   goBack(tendy: TendyId, row: number, ended: () => Promise<Refusal | null>): Promise<GoneBack>
   broughtBack(tendy: TendyId, kept: () => Promise<Refusal | null>): Promise<BroughtBack>
   notify(tendy: TendyId, notice: string): Promise<void>
+  fyi(tendy: TendyId, delivery: Delivery): Promise<Delivered>
+  unfyi(tendy: TendyId, id: SayId, by: Hand): Promise<Withdrawn>
   handOff(tendy: TendyId, why: HandOffWhy, folder: string): Promise<void>
   draft(tendy: TendyId): Promise<string>
   keepDraft(tendy: TendyId, draft: string): Promise<void>
@@ -1078,6 +1082,8 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       return answer
     },
     withdraw: (id) => job(async () => withdrawOne(id)),
+    fyi: async () => refused({ kind: "invalid" }, "an fyi is not kept yet"),
+    unfyi: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "an fyi is not kept yet" } }),
     steer: (id) => job(() => steerOne(id)),
     stop: async (by) => {
       void running.stop().catch(noted)
@@ -1421,6 +1427,8 @@ export const conversations = (
       if (open !== null) return open.notify(words)
       return owedWhileResting(tendy, async () => ({ rows: [], change: (now) => ({ ...now, words }) }))
     },
+    fyi: async () => refused({ kind: "invalid" }, "an fyi is not kept yet"),
+    unfyi: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "an fyi is not kept yet" } }),
     handOff: (tendy, why, folder) => {
       const open = openOwned(tendy)
       if (open !== null) return open.handOff(why, folder)

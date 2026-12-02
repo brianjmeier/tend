@@ -410,3 +410,44 @@ describe("its words", () => {
     expect([messages.tools.ask.says.startsWith("Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too"), messages.tools.ask.says.includes("A choice you made without them")]).toEqual([true, false])
   })
 })
+
+describe("messages.fyi and messages.unfyi", () => {
+  const fyiPlanted = () => garden({ toolkits: [messages, board], roles: [role("teller", ["messages.fyi", "messages.unfyi"]), role("quiet", [])] })
+
+  const idOf = (answer: Answer): string => {
+    if (answer.kind !== "done" || typeof answer.done.fyi !== "string") throw new Error(JSON.stringify(answer))
+    return answer.done.fyi
+  }
+
+  test("queues words for a Tendy named by its name or id, wakes nobody, and answers the id to take it back by", async () => {
+    const g = fyiPlanted()
+    const teller = g.wear("teller")
+    const other = tendyOf(g.wear("quiet"))
+    const name = g.roster.roster().entries.find((entry) => entry.id === other)!.name
+    const first = idOf(await teller.call("messages.fyi", { to: name, body: "the shelf moved" }))
+    idOf(await teller.call("messages.fyi", { to: other, body: "the jam is labelled" }))
+    expect(g.record().fyis.map((one) => [one.id === first, one.to, one.body])).toEqual([[true, other, "the shelf moved"], [false, other, "the jam is labelled"]])
+    expect(g.record().mails).toEqual([])
+  })
+
+  test("its sender takes one back by its id; a second take back, and one by another Tendy, are refused", async () => {
+    const g = fyiPlanted()
+    const teller = g.wear("teller")
+    const another = g.wear("teller")
+    const other = tendyOf(g.wear("quiet"))
+    const id = idOf(await teller.call("messages.fyi", { to: other, body: "the shelf moved" }))
+    const byAnother = await another.call("messages.unfyi", { to: other, fyi: id })
+    const bySender = await teller.call("messages.unfyi", { to: other, fyi: id })
+    const again = await teller.call("messages.unfyi", { to: other, fyi: id })
+    expect([kindOf(byAnother), kindOf(bySender), kindOf(again)]).toEqual(["invalid", "done", "invalid"])
+    expect(g.record().fyis).toEqual([])
+  })
+
+  test("an empty body and an unknown Tendy are refused, and nothing is queued", async () => {
+    const g = fyiPlanted()
+    const teller = g.wear("teller")
+    const other = tendyOf(g.wear("quiet"))
+    expect([kindOf(await teller.call("messages.fyi", { to: other, body: "  " })), kindOf(await teller.call("messages.fyi", { to: "nobody here", body: "hi" }))]).toEqual(["invalid", "unknown"])
+    expect(g.record().fyis).toEqual([])
+  })
+})
