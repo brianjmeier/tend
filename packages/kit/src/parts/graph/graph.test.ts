@@ -4,7 +4,7 @@ import { said } from "../../said"
 import { inStack } from "../../test-support/stack"
 import { NAME_WORDS, STATE_WORDS, WORD_CHARS } from "../../given"
 import { KIT_DESCRIBER } from "../../describer"
-import { EDGE_WORDS, GRAPH_EDGES, GRAPH_NODES, graphOf, NODE_LINE_WORDS, NODE_TITLE_WORDS } from "./graph"
+import { EDGE_WORDS, Graph, GRAPH_EDGES, GRAPH_NODES, graphOf, NODE_LINE_WORDS, NODE_TITLE_WORDS } from "./graph"
 
 const graph = (nodes: string, edges: string) => inStack(`Graph("How the work moves", ${nodes}, ${edges})`)
 
@@ -113,4 +113,8 @@ describe("Graph", () => {
     expect(said(graph(`[["${long}", "A", "", "", ""]]`, "[]"))).toEqual([`${PROBLEM}: a word is at most ${WORD_CHARS} characters, and a node's id has one of ${WORD_CHARS + 1}: say it in shorter words`])
     expect(said(graph('[["a", "A", "", "", ""], ["b", "B", "", "", ""]]', `[["a", "b", "${long}"]]`))).toEqual([`In root, Graph "edges": a word is at most ${WORD_CHARS} characters, and the words on the edge from a to b have one of ${WORD_CHARS + 1}: say it in shorter words`])
   })
+})
+
+test("the Graph's description says that in one column the nodes stand in the order given", () => {
+  expect(Graph.description).toContain("in one column the nodes stand in the order given, so give what comes first first")
 })
