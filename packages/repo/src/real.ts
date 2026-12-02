@@ -202,8 +202,14 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
   const save = (clone: string, record: Ledger): Promise<void> =>
     files.writeAtomic(recordFile(clone), encoder.encode(`${JSON.stringify(record, null, 2)}\n`))
 
+  const addressed = (asked: Remote): Remote => {
+    const named = githubRepositoryOf(origins, asked)
+    const kept = named === null ? asked : parseRemote(named.address)
+    return typeof kept === "string" ? kept : asked
+  }
+
   const resolvedOf = async (asked: Remote, signal: AbortSignal | null): Promise<Resolved> => {
-    if (!asked.startsWith("/")) return { kind: "kept", origin: asked }
+    if (!asked.startsWith("/")) return { kind: "kept", origin: addressed(asked) }
     if ((await files.kind(asked)).kind === "missing") return { kind: "unreachable", why: `${asked} could not be read, so Tend cannot tell which repository it is a checkout of: it is not there` }
     const folder = await files.canonicalize(asked)
     const ceiling: Pairs = [["GIT_CEILING_DIRECTORIES", folder.slice(0, folder.lastIndexOf("/")) || "/"]]
