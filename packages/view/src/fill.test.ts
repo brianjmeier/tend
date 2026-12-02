@@ -685,9 +685,9 @@ describe("proposals on a board", () => {
   test("a move that pushes others down draws them where they would go, and names each by what the board calls it on the moved region's proposal", () => {
     const board = proposed([proposal("p-1", { kind: "move", region: "conversation", area: { column: 1, row: 1, columns: 12, rows: 1 }, displaced: [{ region: "canvas", area: { column: 1, row: 2, columns: 8, rows: 2 } }, { region: "asks", area: { column: 9, row: 2, columns: 4, rows: 1 } }] }, { kind: "tendy", tendy: TIDAL_WREN })])
     expect(board.regions.map(({ region, proposals }) => [region.id, region.area.row, proposals])).toEqual([
+      ["conversation", 1, [{ id: "p-1", change: "move", by: "Linden", pushed: ["canvas", "Needs you"] }]],
       ["canvas", 2, []],
       ["asks", 2, []],
-      ["conversation", 1, [{ id: "p-1", change: "move", by: "Linden", pushed: ["canvas", "Needs you"] }]],
     ])
   })
 

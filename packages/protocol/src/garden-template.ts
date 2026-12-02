@@ -486,13 +486,31 @@ export const parseTemplate = (template: Template, catalogue: Catalogue, of: Temp
   return laidOut({ id: template.id, regions: read })
 }
 
+const lowered = (area: GridArea, settled: readonly GridArea[]): GridArea => {
+  const hit = settled.filter((one) => covers(one, area))
+  return hit.length === 0 ? area : lowered({ ...area, row: Math.max(...hit.map((one) => one.row + one.rows)) }, settled)
+}
+
+const fromTheTop = (left: Region, right: Region): number => left.area.row - right.area.row || left.area.column - right.area.column
+
+const pushedDown = (regions: readonly Region[], id: string, area: GridArea): readonly Region[] => {
+  const settled = regions
+    .filter((region) => region.id !== id)
+    .sort(fromTheTop)
+    .reduce<ReadonlyMap<string, GridArea>>((placed, region) => new Map([...placed, [region.id, lowered(region.area, [...placed.values()])]]), new Map([[id, area]]))
+  return regions.map((region) => ({ ...region, area: settled.get(region.id)! }))
+}
+
 export const moveRegion = (template: Template, id: string, area: GridArea): Parsed => {
   if (!template.regions.some((region) => region.id === id)) return missingRegion(template, id)
   const reasons = areaReasons(`Region "${id}"`, area)
   if (reasons.length > 0) return { kind: "refused", reasons }
   const placed: GridArea = { column: area.column, row: area.row, columns: area.columns, rows: area.rows }
-  return laidOut({ ...template, regions: template.regions.map((region) => (region.id === id ? { ...region, area: placed } : region)) })
+  return laidOut({ ...template, regions: pushedDown(template.regions, id, placed) })
 }
+
+const displacedIn = (before: Template, after: Template, id: string): readonly Displaced[] =>
+  after.regions.filter((region) => region.id !== id && JSON.stringify(region.area) !== JSON.stringify(regionNamed(before, region.id).area)).map((region) => ({ region: region.id, area: region.area }))
 
 const removeRegion = (template: Template, id: string): Parsed => {
   if (!template.regions.some((region) => region.id === id)) return missingRegion(template, id)
@@ -528,7 +546,7 @@ const editOf = (template: Template, kind: EditKind, input: Record<string, unknow
   }
   if (typeof input.region !== "string" || input.region === "") return refusedFor([`The ${kind} edit must name a region.`])
   const id = input.region
-  if (kind === "move") return editedAs(moveRegion(template, id, input.area as GridArea), (after) => ({ kind, region: id, area: regionNamed(after, id).area, displaced: [] }))
+  if (kind === "move") return editedAs(moveRegion(template, id, input.area as GridArea), (after) => ({ kind, region: id, area: regionNamed(after, id).area, displaced: displacedIn(template, after, id) }))
   return editedAs(removeRegion(template, id), () => ({ kind, region: id }))
 }
 

@@ -16,7 +16,9 @@ const COMPONENT_NAMES = Object.keys(COMPONENTS) as ComponentName[]
 
 const AREA = { column: "number", row: "number", columns: "number", rows: "number" } as const
 
-const PLACED = `column and row count from 1: column is 1 to ${GRID_COLUMNS}, columns how many it spans, at most ${GRID_COLUMNS + 1} minus column; row is 1 to ${GRID_ROWS}, rows how many it spans, at most ${GRID_ROWS + 1} minus row; and a region must overlap none already there`
+const GRID = `column and row count from 1: column is 1 to ${GRID_COLUMNS}, columns how many it spans, at most ${GRID_COLUMNS + 1} minus column; row is 1 to ${GRID_ROWS}, rows how many it spans, at most ${GRID_ROWS + 1} minus row`
+
+const PLACED = `${GRID}; and a region must overlap none already there`
 
 const coreShown = (component: ComponentName): readonly string[] => Object.keys(CORE_SOURCES).filter((source) => CORE_SOURCES[source]!.shape === COMPONENTS[component])
 
@@ -235,7 +237,7 @@ export default defineToolkit({
       },
     },
     move: {
-      says: `Proposes moving a region of your board to a new area on the 12-column grid. On the grid, ${PLACED}. ${READ_FIRST} The person keeps or drops it. ${LASTING} ${RULE}`,
+      says: `Proposes moving a region of your board to a new area on the 12-column grid. On the grid, ${GRID}. An area other regions stand in pushes them down, each in its own order below what stands above it, in this one proposal: never propose one move per region. ${READ_FIRST} The person keeps or drops it. ${LASTING} ${RULE}`,
       input: { region: "string", ...AREA },
       onlyReads: false,
       call: async (tend, input) => tend.propose({ kind: "move", region: input.region, area: { column: input.column, row: input.row, columns: input.columns, rows: input.rows } }),

@@ -14,7 +14,7 @@ describe("a garden's board on the wire", () => {
     const board = {
       template: { id: "garden", regions: [tendies] },
       proposals: [
-        { id: "p-1", edit: { kind: "move", region: "tendies", area: { column: 1, row: 3, columns: 6, rows: 2 } }, by: { kind: "person" }, at: "2026-11-11T10:00:00.000Z" },
+        { id: "p-1", edit: { kind: "move", region: "tendies", area: { column: 1, row: 3, columns: 6, rows: 2 }, displaced: [] }, by: { kind: "person" }, at: "2026-11-11T10:00:00.000Z" },
         { id: "p-2", edit: { kind: "add", region: { ...tendies, id: "more" } }, by: { kind: "tendy", tendy: "t-a" }, at: "2026-11-11T10:01:00.000Z" },
         { id: "p-3", edit: { kind: "remove", region: "more" }, by: { kind: "person" }, at: "2026-11-11T10:02:00.000Z" },
         { id: "p-4", edit: { kind: "remove", region: "tendies" }, by: { kind: "role", role: "builder" }, at: "2026-11-11T10:03:00.000Z" },

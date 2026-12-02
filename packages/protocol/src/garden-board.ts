@@ -25,7 +25,10 @@ export const regionOf = (edit: KeptEdit | BoardEdit): string => (edit.kind === "
 
 const drawn = (regions: readonly Region[], edit: KeptEdit): readonly Region[] => {
   if (edit.kind === "add") return [...regions.filter((region) => region.id !== edit.region.id), edit.region]
-  if (edit.kind === "move") return regions.map((region) => (region.id === edit.region ? { ...region, area: edit.area } : region))
+  if (edit.kind === "move") {
+    const areas = new Map([[edit.region, edit.area], ...edit.displaced.map((one) => [one.region, one.area] as const)])
+    return regions.map((region) => ({ ...region, area: areas.get(region.id) ?? region.area }))
+  }
   return regions
 }
 
@@ -40,7 +43,11 @@ const onShownRegions = (board: GardenBoard, proposals: readonly Proposal[]): rea
 
 const askedOf = (edit: KeptEdit): BoardEdit => (edit.kind === "move" ? { kind: edit.kind, region: edit.region, area: edit.area } : edit)
 
-const reapplied = (template: Template, edit: KeptEdit, catalogue: Catalogue): Edited => editTemplate(template, askedOf(edit), catalogue)
+const reapplied = (template: Template, edit: KeptEdit, catalogue: Catalogue): Edited => {
+  const outcome = editTemplate(template, askedOf(edit), catalogue)
+  if (outcome.kind === "refused" || JSON.stringify(outcome.edit) === JSON.stringify(edit)) return outcome
+  return refused(`The board changed since it was proposed: moving "${regionOf(edit)}" there now moves other regions than it showed.`)
+}
 
 const pendingOf = (board: GardenBoard, catalogue: Catalogue): Pending =>
   board.proposals.reduce<Pending>((pending, proposal) => {

@@ -285,8 +285,9 @@ describe("an edit to a template holding a region whose source is gone", () => {
     expect(editTemplate(holding, { kind: "remove", region: "pulls" }, CATALOGUE).kind).toBe("edited")
   })
 
-  test("still refuses a move onto another region and a new region bound to the gone source", () => {
-    expect(editTemplate(holding, { kind: "move", region: "running", area: { column: 1, row: 6, columns: 8, rows: 1 } }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Regions "running" and "pulls" overlap.'] })
+  test("pushes it down like any region when a move lands on it, and still refuses a new region bound to the gone source", () => {
+    const moved = editTemplate(holding, { kind: "move", region: "running", area: { column: 1, row: 6, columns: 8, rows: 1 } }, CATALOGUE)
+    expect(moved.kind === "edited" && moved.edit).toEqual({ kind: "move", region: "running", area: { column: 1, row: 6, columns: 8, rows: 1 }, displaced: [{ region: "pulls", area: { column: 1, row: 7, columns: 12, rows: 1 } }] })
     expect(editTemplate(holding, { kind: "add", region: { ...stale, id: "again", area: { column: 1, row: 8, columns: 12, rows: 1 } } }, CATALOGUE)).toEqual({
       kind: "refused",
       reasons: [`Region "again": "gone.list" is not a source. The sources are: ${Object.keys(SOURCES).sort().join(", ")}.`],

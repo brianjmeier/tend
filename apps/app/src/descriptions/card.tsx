@@ -81,7 +81,14 @@ export type CardShape = {
 
 const CHANGES: Readonly<Record<ProposalView["change"], (name: string) => string>> = { add: (name) => `adds "${name}"`, move: (name) => `moves "${name}" here`, remove: (name) => `removes "${name}"` }
 
-export const changeWords = (proposal: ProposalView, name: string): string => CHANGES[proposal.change](name)
+const quoted = (names: readonly string[]): string => {
+  const each = names.map((name) => `"${name}"`)
+  return each.length < 2 ? each.join("") : `${each.slice(0, -1).join(", ")} and ${each.at(-1)}`
+}
+
+const pushedWords = (pushed: readonly string[]): string => (pushed.length === 0 ? "" : `, and moves ${quoted(pushed)} down`)
+
+export const changeWords = (proposal: ProposalView, name: string): string => `${CHANGES[proposal.change](name)}${pushedWords(proposal.pushed)}`
 
 export const regionAbout = (region: string, name: string): CommentAbout => {
   const parsed = RegionId.parse(region)
