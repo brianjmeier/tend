@@ -4,8 +4,9 @@ import { TONES } from "../../../../../../packages/kit/src/parts/badge/badge"
 import { Columns } from "../../../../../../packages/kit/src/parts/columns/columns"
 import type { RowGroup, RowTone, TendyId } from "../../../../../../packages/protocol/src/index"
 import type { BoardRegion, ListItem, ListView, PressedOn } from "../../../../../../packages/view/src/index"
-import { cx } from "../../../kit/icons"
-import { FACT, Named, TONE } from "../../../kit/list-row"
+import { cx, Icon } from "../../../kit/icons"
+import { FACT, Named, OPENS, TONE } from "../../../kit/list-row"
+import { useWords } from "../../../transcript/markdown"
 import { CardPresses } from "../../../kit/press-card"
 import { useOffered } from "../../../kit/offered"
 import { regionIn, Unread, useLive, type Live } from "../../live"
@@ -25,15 +26,34 @@ type Opening = { readonly on: PressedOn; readonly onOpen: (tendy: TendyId) => vo
 
 type InColumn = { readonly column: string | null }
 
+const WEB = /^https?:\/\//
+
+const webOf = (item: ListItem): string | null => (item.opens === null && item.address !== null && WEB.test(item.address) ? item.address : null)
+
+function Head({ item, onOpen }: { readonly item: ListItem; readonly onOpen: (tendy: TendyId) => void }) {
+  const open = useWords().open
+  const web = webOf(item)
+  if (web === null) return <Named item={item} onOpen={onOpen} />
+  return (
+    <>
+      <span className={FACT}>{item.id}</span>
+      <button type="button" className={cx(OPENS, "-ml-2 font-semibold")} onClick={() => open(web)}>
+        <Icon name="external" size={14} />
+        <bdi>{item.title}</bdi>
+      </button>
+    </>
+  )
+}
+
 function Card({ item, on, onOpen, column }: { readonly item: ListItem } & Opening & InColumn) {
   return (
     <div data-card={item.id} className="min-w-0">
       <CardFace stop={false}>
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 self-stretch text-ui">
-          <Named item={item} onOpen={onOpen} />
+          <Head item={item} onOpen={onOpen} />
         </div>
         {item.word === null || item.word === column ? null : <p className={cx("m-0 min-w-0 text-meta [overflow-wrap:anywhere]", TONE[item.tone])}>{item.word}</p>}
-        {item.address === null ? null : <p className={cx(FACT, "m-0 min-w-0 [overflow-wrap:anywhere]")}>{item.address}</p>}
+        {item.address === null || webOf(item) !== null ? null : <p className={cx(FACT, "m-0 min-w-0 [overflow-wrap:anywhere]")}>{item.address}</p>}
         {item.tags.length === 0 ? null : (
           <div className="flex min-w-0 flex-wrap gap-1.5">
             {item.tags.map((tag) => (

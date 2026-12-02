@@ -8,7 +8,7 @@ export const FACT = "font-mono text-fact text-muted"
 
 export const TONE: Readonly<Record<LineTone, string>> = { plain: "text-muted", ok: "text-green", warn: "text-amber", waits: "text-waits-text" }
 
-const OPENS = pressClass("ghost").replace("whitespace-nowrap", "whitespace-normal break-words text-left").replace("h-6", "min-h-6 py-[3px]").replace("text-muted", "text-ink")
+export const OPENS = pressClass("ghost").replace("whitespace-nowrap", "whitespace-normal break-words text-left").replace("h-6", "min-h-6 py-[3px]").replace("text-muted", "text-ink")
 
 export function Named({ item, onOpen }: { readonly item: ListItem; readonly onOpen: (tendy: TendyId) => void }) {
   const opens = item.opens
