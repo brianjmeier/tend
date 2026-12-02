@@ -30,8 +30,6 @@ const MOST_WORDS = 8
 
 const WORD_CHARS = 40
 
-const MODE_WORDS = "· waits for you"
-
 export type Seen = { readonly pull: PrRef; readonly facts: PrFacts | null; readonly record: PrRecord; readonly holder: string | null }
 
 type Tone = "good" | "warn" | "waits" | "plain"
@@ -60,12 +58,12 @@ const ciWords = (facts: PrFacts): Stands => {
 
 const GATE_WORDS: { readonly [G in GateName]: (facts: PrFacts) => Stands } = {
   readWhole: () => ["reviews partly read", "plain"],
-  approved: () => ["needs approval", "waits"],
+  approved: () => ["needs approval", "plain"],
   changesAnswered: () => ["changes asked", "warn"],
   ciGreen: ciWords,
   noConflict: (facts) => (facts.mergeable === "CONFLICTING" ? ["conflicts", "warn"] : ["checking conflicts", "plain"]),
   ready: () => ["draft", "plain"],
-  unstacked: () => ["stacked", "waits"],
+  unstacked: () => ["stacked", "plain"],
   notAdr: () => ["ADR: yours", "waits"],
 }
 
@@ -81,15 +79,15 @@ const waitsOn = (seen: readonly Seen[], one: Seen): number | null => {
 
 const stackedOn = (seen: readonly Seen[], one: Seen, facts: PrFacts): Stands => {
   const base = seen.find((other) => other.facts !== null && sameRepository(other.pull, one.pull) && other.facts.headRef === facts.baseRef)
-  return base === undefined ? ["stacked", "waits"] : [`stacked on #${base.pull.number}`, "waits"]
+  return base === undefined ? ["stacked", "plain"] : [`stacked on #${base.pull.number}`, "plain"]
 }
 
 const openStands = (seen: readonly Seen[], one: Seen, facts: PrFacts, rulings: Rulings): Stands => {
   const waiting = waitsOn(seen, one)
   const failing = gates(facts, rulings).gates.find((gate) => !gate.holds)
   if (one.record.held !== null) return ["held by you", "waits"]
-  if (one.record.gates.length > 0) return ["gated", "waits"]
-  if (waiting !== null) return [`waits on #${waiting}`, "waits"]
+  if (one.record.gates.length > 0) return ["gated", "plain"]
+  if (waiting !== null) return [`waits on #${waiting}`, "plain"]
   if (facts.defaultBranch !== null && facts.baseRef !== facts.defaultBranch) return stackedOn(seen, one, facts)
   if (facts.queuePosition !== null) return ["in merge queue", "plain"]
   return failing === undefined ? ["ready to merge", "waits"] : GATE_WORDS[failing.gate](facts)
@@ -104,13 +102,13 @@ const standsOf = (seen: readonly Seen[], one: Seen, rulings: Rulings): Stands =>
 
 const titleOf = (one: Seen): string => (one.facts === null ? named(one.pull) : clipped(`#${one.pull.number} ${one.facts.title}`, MOST_WORDS))
 
-const lineOf = (one: Seen): string => `${clipped(one.holder ?? "nobody", MOST_WORDS - wordsOf(MODE_WORDS).length - 1)} holds ${MODE_WORDS}`
+const lineOf = (one: Seen): string => `${clipped(one.holder ?? "nobody", MOST_WORDS - 1)} holds`
 
 export const drawTrain = (train: Train, seen: readonly Seen[], rulings: Rulings): Json => ({
   name: TRAIN_NAME,
   none: TRAIN_NONE,
   nodes: seen.map((one) => [idOf(train, one.pull), titleOf(one), lineOf(one), [...standsOf(seen, one, rulings)], ""]),
-  edges: train.edges.map((one) => [idOf(train, one.from), idOf(train, one.to), one.kind]),
+  edges: train.edges.map((one) => [idOf(train, one.from), idOf(train, one.to), one.kind === "stacked" ? "stacked" : ""]),
 })
 
 const seenOf = async (tend: Tend, pull: PrRef): Promise<Seen> => {
