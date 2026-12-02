@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { RoleId, TendyId, ToolkitId } from "../../protocol/src/index"
 import { localMachine } from "../../world/src/index"
 import { done } from "./answers"
+import { holdingBase } from "./helpers"
 import { carriedWhy, holding, programToolRefusal, type Code, type Handed, type HeldWhy, type KeptCarry } from "./holding"
 import { PartName } from "./ids"
 import type { Gated, RosterEntry } from "./ports"
@@ -88,6 +89,16 @@ describe("the skills a Tendy holds", () => {
     expect([named(held.holds(wearing("keeper"))), named(held.starting(RoleId.spelled("keeper"), wearing("keeper"), handed))]).toEqual([
       ["planning", "lighting", "ringing", "handing-in"],
       ["planning", "lighting", "ringing", "handing-in"],
+    ])
+  })
+  test("hold the skills of every base toolkit, which every role holds without picking or carrying it (AFTER-220)", () => {
+    const base = defineToolkit({ id: "garden", name: "Garden", settings: [], secrets: [], tools: { look: { says: "Looks", input: {}, onlyReads: true, call: async () => done("looked", 0) } }, listens: [], publishes: {}, base: true, supervises: null, parts: {}, skills: [{ name: "speaking", description: "How Tendy words what it writes.", body: "Speak as Tendy." }], components: {}, ended: async () => {} })
+    const kits = [base, skilled("lamp", "lighting")]
+    const code = codeOf(kits, [holdingBase(wearer("keeper", [], []), kits), holdingBase(wearer("sweeper", ["lamp"], []), kits)])
+    const held = holding(() => code, () => [], () => [])
+    expect([named(held.holds(wearing("keeper"))), named(held.holds(wearing("sweeper")))]).toEqual([
+      ["planning", "speaking"],
+      ["planning", "speaking", "lighting"],
     ])
   })
 })
