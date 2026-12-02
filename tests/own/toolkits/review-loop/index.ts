@@ -454,7 +454,7 @@ export default defineToolkit({
         const head = whoOf(tend)
         if (started.kind !== "done" || head === null) return started
         await placeFlow(tend, head)
-        return from === "conversation" ? doneAll({ ...started.done, begins: BUILDER_BEGINS }) : started
+        return from === "conversation" && started.done["ended"] === undefined ? doneAll({ ...started.done, begins: BUILDER_BEGINS }) : started
       },
     },
     flow: {
