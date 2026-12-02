@@ -234,66 +234,38 @@ describe("the frame's top strip in the desktop window", () => {
   const COLLAPSE = "Collapse the sidebar (⌘B)"
   const PIN = "Keep the sidebar open (⌘B)"
   const press = (name: string) => act(async () => void fireEvent.click(within(sideNav()).getByRole("button", { name })))
-  const gliding = async () => {
+  const folding = async () => {
     const scroll = fakeScroll()
     scroll.sizeOf = stripsUnlaid
     columnBox(scroll, { x: 248, y: 6 }, { x: 6, y: 6 })
     const { clock } = pageAt("panes", openingOf([MOSS_TAB], MOSS_TAB), fixture(), scroll, {})
     await act(async () => frame())
-    const pinned = async () => {
+    const peeked = async () => {
+      await act(async () => void fireEvent.transitionEnd(sideNav()))
+      await act(async () => void fireEvent.pointerMove(document.querySelector<HTMLElement>("[data-shell-pane]")!))
       await act(async () => void fireEvent.pointerOver(document.querySelector<HTMLElement>("[data-side-edge]")!))
       await act(async () => clock.advance(120))
-      await press(PIN)
     }
-    return { scroll, pinned }
+    return { peeked }
   }
-  const ended = (scroll: ReturnType<typeof fakeScroll>, at: number) => act(async () => scroll.endGlide(at))
-  const cut = (scroll: ReturnType<typeof fakeScroll>, at: number) => act(async () => scroll.cutGlide(at))
-  const underTheGlide = (): readonly boolean[] => [sideNav().classList.contains("inset-y-0"), sideNav().classList.contains("peeks")]
+  const pressedNow = (name: string) => act(() => void fireEvent.click(within(sideNav()).getByRole("button", { name })))
+  const column = (): HTMLElement => document.querySelector<HTMLElement>("[data-shell-column]")!
+  const floatsWhole = (): readonly boolean[] => ["absolute", "z-[6]", "w-[248px]", "peeks"].map((name) => sideNav().classList.contains(name))
 
-  test("a press on the collapse glyph glides the frame's column back from where its pane stood, pinning the sidebar that came in plays the glide forward to where the pane will stand, and a key turns the sidebar without moving anything", async () => {
-    const { scroll, pinned } = await gliding()
+  test("a press on the collapse glyph folds the frame in one step: the board takes its folded room at once and does not move, while the sidebar floats above it at its whole width and slides out as one piece", async () => {
+    await folding()
+    pressedNow(COLLAPSE)
+    expect([sideOf(), ...floatsWhole(), sideNav().dataset.peek, column().style.transform, band().classList.contains("hidden")]).toEqual(["turned", true, true, true, true, "out", "", true])
+  })
+
+  test("pinning the sidebar that came in keeps it where it stands and gives the board its open room in one step, with nothing gliding under it, and a key turns the sidebar without moving anything", async () => {
+    const { peeked } = await folding()
     await press(COLLAPSE)
-    await pinned()
-    expect(scroll.glided.map((one) => [one.element.dataset.shellColumn, one.from, one.to])).toEqual([
-      ["", { x: 242, y: 0 }, { x: 0, y: 0 }],
-      ["", { x: 0, y: 0 }, { x: 242, y: 0 }],
-    ])
+    await peeked()
+    pressedNow(PIN)
+    expect([sideOf(), sideNav().classList.contains("absolute"), sideNav().classList.contains("peeks"), column().style.transform]).toEqual(["by width", false, false, ""])
     await act(async () => void fireEvent.keyDown(document.body, { key: "b", metaKey: true }))
-    expect(sideOf()).toBe("turned")
-    expect(scroll.glided.length).toBe(2)
-  })
-
-  test("while the sidebar opens it stays under the glide and the frame keeps its folded layout, so no strip of frame shows and the pane rewraps once, at the end, and no band stands above the canvas either side of it", async () => {
-    const { scroll, pinned } = await gliding()
-    await press(COLLAPSE)
-    await ended(scroll, 0)
-    scroll.holdsGlides = true
-    await pinned()
-    expect([sideOf(), ...underTheGlide(), band().classList.contains("hidden")]).toEqual(["by width", true, false, true])
-    await ended(scroll, 1)
-    expect([sideOf(), ...underTheGlide(), band().classList.contains("hidden")]).toEqual(["by width", false, false, true])
-  })
-
-  test("a second press mid-way ends where it asked: the glide it cut ends nothing, and the sidebar stays drawn under the glide until the last one ends", async () => {
-    const { scroll, pinned } = await gliding()
-    await press(COLLAPSE)
-    await ended(scroll, 0)
-    scroll.holdsGlides = true
-    await pinned()
-    await press(COLLAPSE)
-    await cut(scroll, 1)
-    expect([sideOf(), ...underTheGlide()]).toEqual(["turned", true, false])
-    await ended(scroll, 2)
-    expect([sideOf(), ...underTheGlide()]).toEqual(["turned", true, true])
-    await pinned()
-    await press(COLLAPSE)
-    await pinned()
-    await cut(scroll, 3)
-    await cut(scroll, 4)
-    expect([sideOf(), ...underTheGlide()]).toEqual(["by width", true, false])
-    await ended(scroll, 5)
-    expect([sideOf(), ...underTheGlide()]).toEqual(["by width", false, false])
+    expect([sideOf(), ...floatsWhole(), column().style.transform]).toEqual(["turned", true, true, true, true, ""])
   })
 
   test("the empty part of each pane's tab row and the frame's gaps around its panes drag the window, while a tab, a press and the pane's page never do", async () => {
