@@ -18,7 +18,7 @@ query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name }
     pullRequest(number: $number) {
-      id number title url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state isDraft mergeable reviewDecision
+      id number title url author { __typename login } authorAssociation isCrossRepository labels(first: 20) { nodes { name } } headRefOid headRefName baseRefName baseRefOid state mergedAt mergedBy { login } closedAt isDraft mergeable reviewDecision
       mergeQueueEntry { position } autoMergeRequest { enabledAt mergeMethod }
       commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage } nodes { __typename ... on CheckRun { name status conclusion startedAt checkSuite { app { slug } } } ... on StatusContext { context state creator { login } } } } } } } }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
@@ -305,6 +305,9 @@ export type RawPull = {
   readonly baseRefName: string
   readonly baseRefOid: string
   readonly state: keyof typeof PULL_STATES
+  readonly mergedAt: string | null
+  readonly mergedBy: { readonly login: string } | null
+  readonly closedAt: string | null
   readonly isDraft: boolean
   readonly mergeable: Mergeable
   readonly reviewDecision: Decision | null
@@ -386,6 +389,9 @@ export const rawPull: Decoder<RawPull> = shape<RawPull>({
   baseRefName: text,
   baseRefOid: text,
   state: words<keyof typeof PULL_STATES>(["OPEN", "CLOSED", "MERGED"]),
+  mergedAt: absentOr(text, null),
+  mergedBy: absentOr(shape<{ readonly login: string }>({ login: text }), null),
+  closedAt: absentOr(text, null),
   isDraft: flag,
   mergeable: words<Mergeable>(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
   reviewDecision: absentOr(words<Decision>(DECISIONS), null),
@@ -482,8 +488,8 @@ export const factsOf = (raw: RawPull, tend: string | null, defaultBranch: string
     defaultBranch,
     behindBase,
     state: PULL_STATES[raw.state],
-    endedAt: null,
-    mergedBy: null,
+    endedAt: raw.mergedAt ?? raw.closedAt,
+    mergedBy: raw.mergedBy?.login ?? null,
     draft: raw.isDraft,
     mergeable: raw.mergeable,
     decision: raw.reviewDecision,
