@@ -14,6 +14,8 @@ import messagesToolkit from "../../toolkits/messages/index"
 import pr from "../../toolkits/pr/index"
 import { opening, scriptOpen } from "../../toolkits/pr/fixtures"
 import { ORPHAN_LOOK_MS } from "../../toolkits/pr/orphans"
+import review from "../../toolkits/review/index"
+import reviewer from "../reviewer/index"
 import gardener from "./index"
 
 const builder = defineRole({ id: "builder", tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
@@ -140,6 +142,16 @@ describe("the Gardener looks for a pull request nobody holds in its garden", () 
       "gardener does not pick pr.open",
       { kind: "done", done: { held: [], worktreeOn: null } },
     ] as never)
+  })
+
+  test("the Gardener of any garden starts a Reviewer on a pull request of its garden's repository: one Reviewer inside its own garden, holding review.work and review.post", async () => {
+    const g = garden({ toolkits: [gardenToolkit, messagesToolkit, github, pr, review], roles: [gardener, reviewer] })
+    signedIn(g.world.processes, "t0ken")
+    g.choose("repository", "https://github.com/o/r.git")
+    const started = await g.tendOf(g.home).call("pr.startReviewer", ONE)
+    const entry = g.roster.roster().entries.find((one) => one.id === (started.kind === "done" ? started.done.started : ""))
+    const calls = entry === undefined ? [] : g.holds(entry).tools.map((one): string => one.call)
+    expect([started.kind === "refused" ? started.refusal.why : started.kind, entry?.role, entry?.parent, calls.includes("review.work"), calls.includes("review.post")]).toEqual(["done", "reviewer", g.home, true, true] as never)
   })
 
   test("a Builder opens a pull request in Home and Home ends it: Home's look starts one Fixer inside Home for it", async () => {
