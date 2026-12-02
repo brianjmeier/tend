@@ -1,5 +1,5 @@
 ID: AFTER-212
-Status: todo
+Status: doing
 Type: improvement
 Created: 2026-12-02
 Project: upkeep
@@ -52,3 +52,19 @@ brings the sidebar back.
 Pictures at 1440 light and dark, open, collapsed and hovered, measured:
 the crumb row's top is the same in all three; no press under 28 px; in
 the real window, a drag on the row moves it and a double click zooms it.
+
+- 2 Dec, 08:24: the owner, on the design page with the sidebar hovered
+  in: "on this case the rest of the canvas should have an overlap
+  focusin on the sidebar. Like this", with a picture of another app
+  whose sidebar comes in over a dimmed window. Ruled: while the sidebar
+  is in, the rest of the window dims. The page's choice between a
+  shadow and a dim is gone.
+- 2 Dec, 08:30: he answered the page's three questions. Nothing but
+  the edge and the keybind brings the sidebar back: "agreed". The entry
+  zone: "keep 8". The wordmark when collapsed: "agreed crumbs step
+  asaide and (something that's not on the design) stop lights should be
+  alinged with the breadcrumbs, always so they look centered when the
+  sidebar collapses". So: no wordmark when collapsed, the crumbs start
+  after the window buttons, and the window buttons sit on the crumb
+  row's centre line in both states. Jump in the open sidebar was not
+  ruled and stays. Building.
