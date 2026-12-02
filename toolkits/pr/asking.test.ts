@@ -1,0 +1,146 @@
+import { describe, expect, test } from "bun:test"
+import { defineRole, type Json, type TendyId } from "tend"
+import { garden, type Garden } from "tend/testing"
+
+import github from "../github/index"
+import { answer, detailOf, head, ok, pull, signedIn, status, TEND, type Pull } from "../github/fixtures"
+import { allSent, ONE } from "./fixtures"
+import pr from "./index"
+import { ASKING_LOOK_MS } from "./asking"
+
+const REQUESTED = "https://api.github.com/repos/o/r/pulls/1/requested_reviewers"
+const LISTED = ["fern-dev", "moss-dev", "reed-dev", "acme/kettles"]
+const AUTHOR = { __typename: "User", login: "reed-dev" }
+const WHOLE = { hasPreviousPage: false, startCursor: null }
+
+const tools = (but: string | null) => Object.keys(pr.tools).map((name) => `pr.${name}`).filter((call) => call !== but)
+
+const role = (id: string, but: string | null) => defineRole({ id, tools: [...tools(but), "github.pulls"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+type Shown = { readonly version: number; readonly draft: boolean; readonly state: string; readonly ci: string; readonly requested: readonly string[]; readonly reviews: readonly (readonly [string, number])[] }
+
+const READY: Shown = { version: 1, draft: false, state: "OPEN", ci: "SUCCESS", requested: [], reviews: [] }
+
+const shownOf = (shown: Shown): Pull => ({
+  ...pull(1, shown.version),
+  author: AUTHOR,
+  isDraft: shown.draft,
+  state: shown.state,
+  commits: { nodes: [{ commit: { statusCheckRollup: { state: shown.ci } } }] },
+  reviewRequests: { nodes: shown.requested.map((login) => ({ requestedReviewer: { login } })) },
+  reviews: { pageInfo: WHOLE, nodes: shown.reviews.map(([login, version], at) => ({ id: `R${at}`, author: { __typename: "User", login }, authorAssociation: "MEMBER", state: "COMMENTED", body: "", commit: { oid: head(1, version) } })) },
+})
+
+type Held = { readonly g: Garden; readonly me: TendyId }
+
+const held = async (as: "fixer" | "builder", listed: readonly string[]): Promise<Held> => {
+  const g = garden({ toolkits: [github, pr], roles: [role("fixer", null), role("builder", "pr.requestReview")] })
+  signedIn(g.world.processes, "t0ken")
+  g.choose("automations", "on")
+  if (listed.length > 0) g.choose("pr.reviewers", listed.map((login) => ({ login })))
+  const tend = g.wear(as)
+  await tend.call("pr.take", ONE)
+  return { g, me: (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId }
+}
+
+const look = async (g: Garden, shown: Shown, reads: number): Promise<void> => {
+  Array.from({ length: reads }).forEach(() => answer(g.world.http, detailOf(shownOf(shown), { login: TEND })))
+  await g.advance(ASKING_LOOK_MS)
+  await g.acted()
+}
+
+const requests = (g: Garden): readonly Json[] => allSent(g).filter((sent) => sent.method === "POST" && sent.url === REQUESTED).map((sent) => sent.body)
+
+const lettersTo = (g: Garden, tendy: TendyId): readonly string[] => g.record().mails.filter((mail) => mail.to === tendy).map((mail) => mail.body)
+
+const answering = (g: Garden, times: number): void => {
+  Array.from({ length: times }).forEach(() => g.world.http.respond("POST", REQUESTED, ok({})))
+}
+
+describe("the person's list of reviewers is asked by code on each held pull request", () => {
+  test("a held, open, ready pull request with green checks gets every listed reviewer requested once, in one request, the author skipped; a second look with nothing changed requests nobody", async () => {
+    const { g } = await held("fixer", LISTED)
+    answering(g, 2)
+    await look(g, READY, 2)
+    await look(g, READY, 2)
+    expect(requests(g)).toEqual([{ reviewers: ["fern-dev", "moss-dev"], team_reviewers: ["kettles"] }])
+  })
+
+  test("a reviewer requested now or with a review at the head is not asked", async () => {
+    const { g } = await held("fixer", LISTED)
+    answering(g, 1)
+    await look(g, { ...READY, requested: ["fern-dev"], reviews: [["moss-dev", 1]] }, 2)
+    expect(requests(g)).toEqual([{ reviewers: [], team_reviewers: ["kettles"] }])
+  })
+
+  test("a new head makes a reviewer whose review stands on an older head due again, once", async () => {
+    const { g } = await held("fixer", ["fern-dev", "moss-dev"])
+    answering(g, 3)
+    await look(g, READY, 2)
+    await look(g, { ...READY, version: 2, requested: ["moss-dev"], reviews: [["fern-dev", 1]] }, 2)
+    await look(g, { ...READY, version: 2, requested: ["moss-dev"], reviews: [["fern-dev", 1]] }, 2)
+    expect(requests(g)).toEqual([
+      { reviewers: ["fern-dev", "moss-dev"], team_reviewers: [] },
+      { reviewers: ["fern-dev"], team_reviewers: [] },
+    ])
+  })
+
+  test("a draft, a closed or merged pull request, and checks not green yet request nobody", async () => {
+    const shown: readonly Shown[] = [{ ...READY, draft: true }, { ...READY, state: "CLOSED" }, { ...READY, state: "MERGED" }, { ...READY, ci: "PENDING" }, { ...READY, ci: "FAILURE" }]
+    const sent: (readonly Json[])[] = []
+    for (const one of shown) {
+      const { g } = await held("fixer", LISTED)
+      await look(g, one, 1)
+      sent.push(requests(g))
+    }
+    expect(sent).toEqual(shown.map(() => []))
+  })
+
+  test("an empty list, a pull request nobody holds, and automations off in the garden request nobody and read nothing", async () => {
+    const empty = await held("fixer", [])
+    await empty.g.advance(ASKING_LOOK_MS)
+    const off = await held("fixer", LISTED)
+    off.g.choose("automations", "off")
+    await off.g.advance(ASKING_LOOK_MS)
+    const nobody = garden({ toolkits: [github, pr], roles: [role("fixer", null)] })
+    signedIn(nobody.world.processes, "t0ken")
+    nobody.choose("automations", "on")
+    nobody.choose("pr.reviewers", [{ login: "fern-dev" }])
+    nobody.wear("fixer")
+    await nobody.advance(ASKING_LOOK_MS)
+    expect([empty.g, off.g, nobody].map((g) => allSent(g).filter((sent) => sent.url !== "https://api.github.com/user").length)).toEqual([0, 0, 0])
+  })
+
+  test("a fault reading GitHub requests nobody", async () => {
+    const { g } = await held("fixer", LISTED)
+    answer(g.world.http, status(500, [], ""))
+    await g.advance(ASKING_LOOK_MS)
+    await g.acted()
+    expect(requests(g)).toEqual([])
+  })
+
+  test("a request GitHub refuses is told to the holder once and tried again on the next look", async () => {
+    const { g, me } = await held("fixer", ["fern-dev"])
+    g.world.http.respond("POST", REQUESTED, status(500, [], ""))
+    g.world.http.respond("POST", REQUESTED, status(500, [], ""))
+    answering(g, 1)
+    const before = lettersTo(g, me).length
+    await look(g, READY, 2)
+    await look(g, READY, 2)
+    await look(g, READY, 2)
+    await look(g, READY, 2)
+    const told = lettersTo(g, me).slice(before)
+    expect([requests(g).length, told.length]).toEqual([3, 1])
+    expect(told[0]).toStartWith("Tend did not ask fern-dev to review https://github.com/o/r/pull/1 from the person's list of reviewers: ")
+  })
+
+  test("a holder whose role does not pick pr.requestReview is told once, and nothing is sent", async () => {
+    const { g, me } = await held("builder", ["fern-dev"])
+    const before = lettersTo(g, me).length
+    await look(g, READY, 1)
+    await look(g, READY, 1)
+    const told = lettersTo(g, me).slice(before)
+    expect([requests(g), told.length]).toEqual([[], 1])
+    expect(told[0]).toStartWith("Tend did not ask fern-dev to review https://github.com/o/r/pull/1 from the person's list of reviewers: ")
+  })
+})
