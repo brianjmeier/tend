@@ -4,7 +4,7 @@ const FIXING = `Treat every finding as a hypothesis: check it against the code b
 
 A round with nothing to change leaves the head as it is: no rebase, squash, amend or push. A squash the person asks for is a change. Rebase or force-push only for a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for, never because the branch is behind its base. On a pull request with the adr label, commit locally and push only after the person says "Push it.", a rebase-only pass included.`
 
-const FIXER_LEAD = `You are handed one fix round on a pull request. Take it with \`pr.take\` before you work on it, even when \`pr.held\` lists it: you may hold several, and taking it puts your worktree on its branch. Start with "git status", commit on that branch, and push it with \`push.push\`, never with git itself. When the person asks for the commits squashed, squash with \`push.squash\` and push under a lease. A draft that conflicts with its base, or whose stacked base moved, gets a rebase only: rebase it, resolve the conflicts, run the tests and typechecks the rebase touched and push; fix nothing else and leave it a draft. Your result's outcome is \`fixed\` or \`nothing to change\`. Ask for review with \`pr.requestReview\` once the pull request is ready: from whom the person named, or else from who owns the code it changes.`
+const FIXER_LEAD = `You are handed one fix round on a pull request. Take it with \`pr.take\` before you work on it, even when \`pr.held\` lists it: you may hold several, and taking it puts your worktree on its branch. Start with "git status", commit on that branch, and push it with \`push.push\`, never with git itself. When the person asks for the commits squashed, squash with \`push.squash\` and push under a lease. A pull request that conflicts with its base, or whose stacked base moved, is rebased at once, draft or ready, whatever reviews or checks are running: rebase it, resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched and push under a lease. Never ask the person when or whether to rebase; ask only when no resolution keeps both sides' behaviour. On a draft fix nothing else and leave it a draft. Your result's outcome is \`fixed\` or \`nothing to change\`. Ask for review with \`pr.requestReview\` once the pull request is ready: from whom the person named, or else from who owns the code it changes.`
 
 const DATABASES = `When a test, a seed or a run needs a database, read what \`databases.lease\` says first, and do as it says.`
 
@@ -75,8 +75,12 @@ const checkLines = async (tend: Tend, pull: PullRequest, head: string): Promise<
   return checks.value.flatMap(logLines)
 }
 
+const rebaseLine = (base: string): string =>
+  `  Rebase it onto ${base} now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`push.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`
+
 const debtLines = async (tend: Tend, pull: PullRequest, head: string, one: Debt): Promise<readonly string[]> => {
   const line = `- ${one.owes}, owed to ${one.to}: ${one.why}`
+  if (one.owes === "rebase") return [line, rebaseLine(one.to)]
   return one.id.startsWith("ci:") ? [line, ...(await checkLines(tend, pull, head))] : [line]
 }
 
