@@ -602,6 +602,15 @@ flowchart TD
     Q125{"2 Dec, 11:12: Tend has no Slack tool; a Tendy posts there with its program's own. How does the voice reach Slack?"}
     Q125 ==> A125["One skill text every Tendy holds, tried on a weak model before it ships"]
     Q125 --> B125["A Slack tool of Tend's own that frames each post: a new toolkit for a line of text"]
+
+    Q126{"2 Dec, 11:30: any Gardener should start a Reviewer, and core's tool for it is picked by no role. How?"}
+    Q126 ==> A126["The Gardener picks the tool that exists; one line in its picks, a failing test first"]
+    Q126 --> B126["A new start path for the Reviewer role in the garden toolkit: a second way to do what the tool does"]
+    Q126 --> C126["A sentence in the Gardener's opening text as well: needs the weak-model trial, and the tool says it"]
+
+    Q127{"2 Dec, 11:36: a recording shows the canvas refusing to move up over a tall note. Who finds the cause?"}
+    Q127 ==> A127["A builder reproduces it in a browser first, from what I measured in the frames, then test, then fix"]
+    Q127 --> B127["Bound the pan by the whole drawn extent: the canvas could then be moved to where nothing is in view"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
