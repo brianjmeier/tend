@@ -124,10 +124,12 @@ const nothingWhy = (facts: PrFacts, followUps: readonly Debt[], unread: readonly
   return "no change request at the head, red CI, conflict, comment or thread waits on it"
 }
 
-type Sorted = { readonly owed: Owed; readonly unread: readonly Finding[]; readonly readAsNothing: readonly Finding[] }
+type Sorted = { readonly owed: Owed; readonly unread: readonly Finding[]; readonly readAsNothing: readonly Finding[]; readonly standing: readonly string[] }
+
+const unsettled = (facts: PrFacts): readonly string[] => (facts.mergeable === "UNKNOWN" ? [`conflict:${facts.baseHead}`] : [])
 
 const sorted = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], lapsed: readonly Lapsed[]): Sorted => {
-  if (facts.state !== "open") return { owed: { kind: "nothing", why: `it is ${facts.state}`, followUps: [] }, unread: [], readAsNothing: [] }
+  if (facts.state !== "open") return { owed: { kind: "nothing", why: `it is ${facts.state}`, followUps: [] }, unread: [], readAsNothing: [], standing: [] }
   const owing = always(facts)
   const asked = facts.draft ? [] : feedback(facts)
   const approved = rulings.followUpsOnceApproved && approvedByPerson(facts).length > 0
@@ -137,7 +139,8 @@ const sorted = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], l
   const readAsNothing = reading ? asked.flatMap((debt) => readNothing(debt, verdictOn(verdicts, facts, debt.id))) : []
   const debts = facts.draft ? owing.filter((debt) => debt.owes === "rebase") : [...owing, ...(approved ? [] : owedAsked)]
   const followUps = approved ? asked : []
-  return { owed: debts.length === 0 ? { kind: "nothing", why: nothingWhy(facts, followUps, unread), followUps } : { kind: "owed", debts, followUps }, unread, readAsNothing }
+  const standing = [...[...owing, ...feedback(facts)].map((debt) => debt.id), ...unsettled(facts)].filter((id) => !debts.some((debt) => debt.id === id))
+  return { owed: debts.length === 0 ? { kind: "nothing", why: nothingWhy(facts, followUps, unread), followUps } : { kind: "owed", debts, followUps }, unread, readAsNothing, standing }
 }
 
 export const findings = sorted

@@ -331,11 +331,11 @@ describe("pr.owes", () => {
     expect([owed.kind, owed.followUps.map((debt) => debt.id)]).toEqual(["nothing", ["thread:T1"]])
   })
 
-  test("with pr.readFirst off, as it is until the person turns it on, it answers number, head, owed, no reading and no end while it is open, and a thread no one has read is owed", async () => {
+  test("with pr.readFirst off, as it is until the person turns it on, it answers number, head, owed, no reading, nothing standing aside and no end while it is open, and a thread no one has read is owed", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detailOf({ ...pull(1, 1), reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: [] } }, { login: TEND }))
     const asked = doneOf(await call(g, "pr.owes", ONE))
-    expect([Object.keys(asked), asked.reading, decoded(owing, asked.owed).debts.map((debt) => debt.id)]).toEqual([["number", "head", "owed", "reading", "ended"], null, ["thread:T1"]])
+    expect([Object.keys(asked), asked.reading, asked.standing, decoded(owing, asked.owed).debts.map((debt) => debt.id)]).toEqual([["number", "head", "owed", "reading", "standing", "ended"], null, [], ["thread:T1"]])
   })
 
   test("with pr.readFirst on, the thread owes nothing and comes back unread, with who wrote it and why", async () => {
