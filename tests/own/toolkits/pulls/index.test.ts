@@ -100,6 +100,6 @@ describe("pulls, one list of pull requests that two roles show", () => {
     const shown = g.board(kept).template.regions.find((region) => region.id === "merged")
     const pressed = await g.pressOn(kept, { region: RegionId.spelled("merged"), at: 0, label: "Open #12", tool: "pulls.open", input: { pr: 12 } })
     expect([shown?.component, shown !== undefined && "params" in shown ? shown.params : null, pressed.kind === "refused" ? pressed.refusal.why.includes("holds no press now") : pressed]).toEqual(["pulls.list", { which: "merged" }, true])
-    expect(g.reading(kept, "pulls.waiting", { which: "merged" })).toEqual({ kind: "failed", why: 'pulls.waiting could not be read: which is "review" or "fix", not "merged"', since: new Date(wearing.world.clock.now() - MINUTE).toISOString(), rests: null })
+    expect(g.reading(kept, "pulls.waiting", { which: "merged" })).toEqual({ kind: "failed", why: 'which is "review" or "fix", not "merged"', since: new Date(wearing.world.clock.now() - MINUTE).toISOString(), rests: null })
   })
 })

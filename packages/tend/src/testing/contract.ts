@@ -715,7 +715,7 @@ export const published = (make: MakeBench): void => {
       const b = await make([notes], [stocker])
       const tend = await b.wear("stocker")
       await b.advance(MINUTE)
-      expect(b.reading(tendyOf(tend), "notes.kept", { kind: "todo" })).toEqual({ kind: "failed", why: `notes.kept could not be read: ${thrown.slice(0, 300)}…`, since: new Date(tend.world.clock.now() - MINUTE).toISOString(), rests: null })
+      expect(b.reading(tendyOf(tend), "notes.kept", { kind: "todo" })).toEqual({ kind: "failed", why: `${thrown.slice(0, 300)}…`, since: new Date(tend.world.clock.now() - MINUTE).toISOString(), rests: null })
     })
 
     test("a read of a source that takes parameters that never returns is that reading failed once its deadline passes, and is read again only when next due", async () => {
@@ -724,7 +724,7 @@ export const published = (make: MakeBench): void => {
       const tend = await b.wear("stocker")
       await b.advance(MINUTE)
       await b.advance(TOOL_DEADLINE_MS)
-      expect(b.reading(tendyOf(tend), "notes.kept", { kind: "todo" })).toEqual({ kind: "failed", why: `notes.kept did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due`, since: new Date(tend.world.clock.now() - TOOL_DEADLINE_MS).toISOString(), rests: null })
+      expect(b.reading(tendyOf(tend), "notes.kept", { kind: "todo" })).toEqual({ kind: "failed", why: `it did not answer within ${TOOL_DEADLINE_MS / 1000} s`, since: new Date(tend.world.clock.now() - TOOL_DEADLINE_MS).toISOString(), rests: null })
     })
 
     type Shelf = { failing: string | null; rests: number; read: { readonly from: string; readonly at: number }[] }
@@ -780,8 +780,8 @@ export const published = (make: MakeBench): void => {
       shelf.failing = null
       await b.advance(2 * MINUTE)
       expect(failed).toEqual([
-        { kind: "kept", value: { from: "kept todo", items: [] }, at: lastGood, why: "shelf.kept could not be read: the shelf is locked", since: failedAt, rests: null },
-        { kind: "kept", value: { from: "all", items: [] }, at: lastGood, why: "shelf.all could not be read: the shelf is locked", since: failedAt, rests: null },
+        { kind: "kept", value: { from: "kept todo", items: [] }, at: lastGood, why: "the shelf is locked", since: failedAt, rests: null },
+        { kind: "kept", value: { from: "all", items: [] }, at: lastGood, why: "the shelf is locked", since: failedAt, rests: null },
       ])
       expect([b.reading(garden, "shelf.kept", { kind: "todo" }), b.reading(garden, "shelf.all", {})]).toEqual([
         { kind: "read", value: { from: "kept todo", items: [] }, at: stampedNow(tend) },
@@ -823,7 +823,7 @@ export const published = (make: MakeBench): void => {
       const held = b.reading(garden, "shelf.kept", { kind: "todo" })
       const readAfter = keptMinutes(shelf, start).length
       await b.advance(7 * MINUTE)
-      expect([again, readAfter - read, held]).toEqual([{ kind: "resting", until: rests }, 0, { kind: "kept", value: { from: "kept todo", items: [] }, at: new Date(start).toISOString(), why: "shelf.kept could not be read: the shelf asked for quiet", since: new Date(start + MINUTE).toISOString(), rests }])
+      expect([again, readAfter - read, held]).toEqual([{ kind: "resting", until: rests }, 0, { kind: "kept", value: { from: "kept todo", items: [] }, at: new Date(start).toISOString(), why: "the shelf asked for quiet", since: new Date(start + MINUTE).toISOString(), rests }])
       expect(keptMinutes(shelf, start)).toEqual([1, 11, 12])
     })
 

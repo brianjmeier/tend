@@ -28,6 +28,7 @@ const listOf = (rows: readonly { readonly id: string; readonly press: Press | nu
     on: { board: { kind: "tendy", tendy: OTTER }, region: RegionId.spelled("waiting") },
     unpressed: null,
     here: true,
+    read: { source: { name: "pulls.waiting", params: {} }, every: 60_000, at: "2026-11-11T11:30:00.000Z", failed: null },
   }
 }
 

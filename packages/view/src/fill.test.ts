@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { addRegion, AskId, ComponentId, decodeWith, listed, lockedBoard, own, PageId, RegionId, RoleId, TendyId, ToolkitId, type GardenBoard, type Proposal, type Region, type Shape, type Subject, type View, type WaitingCall, type Json, pressesOf, type MachineEntry, type MachineLink, type ProgramFound, type TendyHolds, type SourceRead } from "../../protocol/src/index"
-import { CATALOGUE, deletionsFixture, FIXTURE_NOW, fixture, FLOW, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
+import { CATALOGUE, deletionsFixture, FIXTURE_AT, FIXTURE_NOW, fixture, FLOW, gardenerInsideFixture, HAZEL, LEASES, LEASES_VALUE, waitsBehindDetailsFixture } from "./fake"
 import { piecesOf, type Piece } from "./press"
 import { fillBoard, gardenFactsOf, holdsWaits, listWaits, gardenPathOf, gardenTreeOf, homeKnownOf, homePoseOf, stateWordsOf, staysWords, linkedWith, linkedWithout, setUpMachinesOf, setUpOf, type ProgramsRead, type SetUp, type SetUpReads } from "./fill"
 import { laddersFor } from "./set-up"
@@ -175,7 +175,7 @@ describe("the board filled for Home", () => {
 
   test("a region bound to a value a toolkit publishes draws what its Tendy's daemon lists it reads of that source", () => {
     const leases = LEASES_VALUE as { readonly from: string; readonly groups: readonly unknown[]; readonly items: readonly { readonly press: { readonly label: string; readonly tool: string; readonly input: object } }[] }
-    expect(pairedOf(home, "databases").view as unknown).toEqual({ shape: "list", view: { from: leases.from, groups: leases.groups, items: leases.items.map((item, at) => ({ ...item, press: expect.objectContaining({ at, label: item.press.label, tool: item.press.tool, input: item.press.input }) })), on: { board: { kind: "home" }, region: RegionId.spelled("databases") }, unpressed: null, here: true } })
+    expect(pairedOf(home, "databases").view as unknown).toEqual({ shape: "list", view: { from: leases.from, groups: leases.groups, items: leases.items.map((item, at) => ({ ...item, press: expect.objectContaining({ at, label: item.press.label, tool: item.press.tool, input: item.press.input }) })), on: { board: { kind: "home" }, region: RegionId.spelled("databases") }, unpressed: null, here: true, read: { source: { name: "databases.leases", params: {} }, every: 60_000, at: FIXTURE_AT, failed: null } } })
   })
 
   test("Home's resting pose presents while anything waits on you and is quiet otherwise", () => {
@@ -1076,7 +1076,7 @@ describe("a region of a source or a component that takes parameters", () => {
   const pairRegions: readonly Region[] = [{ id: "low", title: null, area: at(1, 2, 12), component: KIND, params: { kind: "low" } } as Region, { id: "top", title: null, area: at(1, 1, 12), component: KIND, params: { kind: "top" } } as Region]
   const shows = (id: string, component: ComponentId, row: number, params: Readonly<Record<string, string>>): Region => ({ id, title: null, area: at(1, row, 12), component, params }) as Region
   const rows = (from: string): Json => ({ from, groups: [{ name: "Rows", waits: false }], items: [{ id: from, title: from, end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null }] })
-  const listedOn = (from: string, region: string) => ({ shape: "list", view: { from, groups: [{ name: "Rows", waits: false }], items: [{ id: from, title: from, end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: null, also: null, address: null, opens: null, asks: null }], on: { board: { kind: "tendy", tendy: MOSS }, region: RegionId.spelled(region) }, unpressed: null, here: true } })
+  const listedOn = (from: string, region: string) => ({ shape: "list", view: { from, groups: [{ name: "Rows", waits: false }], items: [{ id: from, title: from, end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: null, also: null, address: null, opens: null, asks: null }], on: { board: { kind: "tendy", tendy: MOSS }, region: RegionId.spelled(region) }, unpressed: null, here: true, read: { source: { name: "notes.kept", params: { kind: from } }, every: 60_000, at: READ_AT, failed: null } } })
   const READ_AT = "2026-11-11T11:30:00.000Z"
   const timed = (read: { readonly kind: "read"; readonly value: Json } | { readonly kind: "kept"; readonly value: Json; readonly why: string } | { readonly kind: "failed"; readonly why: string }): SourceRead => {
     if (read.kind === "read") return { ...read, at: READ_AT }
@@ -1143,10 +1143,17 @@ describe("a region of a source or a component that takes parameters", () => {
     ])
   })
 
-  test("a reading that failed is that one region in trouble in the words the daemon kept, and the region beside it draws", () => {
-    const why = "notes.kept could not be read: the shelf is locked"
+  const emptyOn = (kind: string, failed: { readonly why: string; readonly since: string } | null) => ({ shape: "list", view: { from: "", groups: [], items: [], on: { board: { kind: "tendy", tendy: MOSS }, region: RegionId.spelled(kind) }, unpressed: null, here: true, read: { source: { name: "notes.kept", params: { kind } }, every: 60_000, at: null, failed } } })
+
+  test("a source that failed before it ever read draws an empty list that says why and since when, not a trouble, and the region beside it draws", () => {
+    const why = "the shelf is locked"
     const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" }), shows("done", KIND, 4, { kind: "done" })], [readOf("todo", { kind: "failed", why }), readOf("done", { kind: "read", value: rows("done") })], "local"), opened(MOSS))
-    expect([listIn(moss, "todo", ["list"]), listIn(moss, "done", ["list"])]).toEqual([why, listedOn("done", "done")])
+    expect([listIn(moss, "todo", ["list"]), listIn(moss, "done", ["list"])]).toEqual([emptyOn("todo", { why, since: READ_AT }), listedOn("done", "done")])
+  })
+
+  test("a source not read yet draws an empty list that says it has not read, with no reading of when or why", () => {
+    const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" }), shows("done", KIND, 4, { kind: "done" })], [readOf("done", { kind: "read", value: rows("done") })], "local"), opened(MOSS))
+    expect([listIn(moss, "todo", ["list"]), listIn(moss, "done", ["list"])]).toEqual([emptyOn("todo", null), listedOn("done", "done")])
   })
 
   test("a garden whose daemon runs an older Tend, which lists no readings, says so in each region of a toolkit's source, and the rest of the board draws", () => {
@@ -1197,13 +1204,13 @@ describe("a region of a source or a component that takes parameters", () => {
     expect([shown.view.items, shown.view.here]).toEqual([[], false])
   })
 
-  test("a reading kept from before a read that failed draws the rows it read last with no press, under the failure's words", () => {
+  test("a reading kept from before a read that failed draws the rows it read last with no press, and carries when they were read and why and since when it could not read", () => {
     const opening = (pr: number) => ({ label: `Open #${pr}`, tool: "pulls.open", input: { pr }, open: [], glyph: null })
     const read: Json = { from: "todo", groups: [{ name: "Rows", waits: false }], items: [{ id: "a", title: "a", end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: opening(12) }] }
-    const why = "notes.kept could not be read: the shelf is locked"
+    const why = "the shelf is locked"
     const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" })], [readOf("todo", { kind: "kept", value: read, why })], "local"), opened(MOSS))
-    const shown = listIn(moss, "todo", ["list"]) as { readonly view: { readonly items: readonly { readonly id: string; readonly press: unknown }[]; readonly unpressed: string | null } }
-    expect([shown.view.items.map((item) => [item.id, item.press]), shown.view.unpressed]).toEqual([[["a", null]], `${why}. These are the rows it read last, and they hold no press until it reads again.`])
+    const shown = listIn(moss, "todo", ["list"]) as { readonly view: { readonly items: readonly { readonly id: string; readonly press: unknown }[]; readonly unpressed: string | null; readonly read: unknown } }
+    expect([shown.view.items.map((item) => [item.id, item.press]), shown.view.unpressed, shown.view.read]).toEqual([[["a", null]], "These are the rows it read last, and they hold no press until it reads again.", { source: { name: "notes.kept", params: { kind: "todo" } }, every: 60_000, at: READ_AT, failed: { why, since: READ_AT } }])
   })
 
   test("a region that waits on the person as a change to the layout draws its rows with no press, and says they can be pressed once the layout is locked", () => {

@@ -1,12 +1,14 @@
 import "../../../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent } from "@testing-library/react"
+import { cleanup, fireEvent, waitFor } from "@testing-library/react"
+
+import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
 
 import { TendyId, type Json } from "../../../../../../packages/protocol/src/index"
-import { fixture, LEASES_VALUE } from "../../../../../../packages/view/src/fake"
+import { FIXTURE_NOW, fixture, LEASES_VALUE } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
-import { drawnLive } from "../../../../test-support/descriptions/seen-live"
+import { drawnLive, drawnLiveCalling } from "../../../../test-support/descriptions/seen-live"
 
 afterEach(cleanup)
 
@@ -62,4 +64,51 @@ test("Listed of a region whose toolkit says its list is not here draws nothing a
 test("Listed of a region the garden lacks yet draws nothing", () => {
   const { view } = drawnLive('root = Stack("stack", [Listed("landable")])', fixture())
   expect(view.container.textContent).toBe("")
+})
+
+const MINUTE = 60_000
+
+const stamp = (ms: number): string => new Date(ms).toISOString()
+
+const withRead = (data: Data, read: Json | null): Data => ({
+  ...data,
+  tendies: data.tendies.map((tendy) => (tendy.parent === null ? { ...tendy, readings: read === null ? [] : [{ source: LEASES, every: MINUTE, read: read as never }] } : tendy)),
+})
+
+const ROWS = { from: "Databases", groups: [], items: [] }
+
+const ageOf = (view: ReturnType<typeof drawnLive>["view"]): string | null => view.container.querySelector("[data-rows-age]")?.textContent ?? null
+
+test("a list read within twice its every says nothing of its age", () => {
+  const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', withRead(fixture(), { kind: "read", value: ROWS, at: stamp(FIXTURE_NOW - 2 * MINUTE) }))
+  expect(ageOf(view)).toBeNull()
+})
+
+test("a list last read longer ago than twice its every says when it read, in the person's own clock", () => {
+  const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', withRead(fixture(), { kind: "read", value: ROWS, at: stamp(FIXTURE_NOW - 2 * MINUTE - 1) }))
+  expect(ageOf(view)).toBe("Read 11:27 AM.")
+})
+
+test("a list whose read failed keeps its rows and says when it last read and since when it could not, in the source's own words", () => {
+  const value = LEASES_VALUE as { readonly from: string; readonly groups: Json; readonly items: readonly Record<string, Json>[] }
+  const kept = { kind: "kept", value: { from: value.from, groups: value.groups, items: value.items.map((item) => ({ ...item, press: null })) }, at: "2026-11-11T11:02:00.000Z", why: "the shelf is locked", since: "2026-11-11T11:20:00.000Z", rests: null }
+  const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', withRead(fixture(), kept))
+  expect([ageOf(view), view.container.querySelectorAll("[data-list-row]").length]).toEqual(["Read 11:02 AM. Could not read since 11:20 AM: the shelf is locked", 2])
+})
+
+test("a list that never read says so in words under its heading, and nothing as if it were read and empty", () => {
+  const never = drawnLive('root = Stack("stack", [Listed("databases")])', withRead(fixture(), null)).view
+  const neverSaid = [ageOf(never), never.queryByText("Nothing is listed here yet.")]
+  cleanup()
+  const failed = drawnLive('root = Stack("stack", [Listed("databases")])', withRead(fixture(), { kind: "failed", why: "the shelf is locked", since: "2026-11-11T11:20:00.000Z", rests: null })).view
+  expect([...neverSaid, ageOf(failed), failed.getByRole("heading", { name: "Databases" }) !== null]).toEqual(["Not read yet.", null, "Not read yet. Could not read since 11:20 AM: the shelf is locked", true])
+})
+
+test("Again on the list's head asks its source to be read now, and under a rest says until when, in the person's clock, and reads nothing", async () => {
+  const asked: Json[] = []
+  const client = fakeClient({ live: [], reachable: true, stream: [], script: { "boards.again": (input: Json) => (asked.push(input), answered({ kind: "resting", until: "2026-11-11T11:40:00.000Z" })) } })
+  const { view } = drawnLiveCalling('root = Stack("stack", [Listed("databases")])', withRead(fixture(), { kind: "read", value: ROWS, at: stamp(FIXTURE_NOW) }), client.call)
+  fireEvent.click(view.getByRole("button", { name: "Again" }))
+  await waitFor(() => expect(view.container.querySelector("[data-again-said]")?.textContent).toBe("It asked to rest until 11:40 AM, so it was not read now: it reads again by itself then."))
+  expect(asked).toEqual([{ board: { kind: "home" }, source: LEASES }])
 })

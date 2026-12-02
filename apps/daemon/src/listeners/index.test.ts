@@ -709,8 +709,8 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     await jumped(d, TOOL_DEADLINE_MS)
     expect(valueOf(d, "tally.count")).toEqual({ n: 0 })
     expect(d.reports).toEqual([
-      "tally.count could not be read, so its last value is kept: tally.count could not be read: the shelf is locked",
-      `tally.count could not be read, so its last value is kept: tally.count did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due`,
+      "tally.count could not be read, so its last value is kept: the shelf is locked",
+      `tally.count could not be read, so its last value is kept: it did not answer within ${TOOL_DEADLINE_MS / 1000} s`,
     ])
     t.read = async () => ({ n: 9 })
     await stepped(d, 3 * MINUTE - 1)
@@ -859,8 +859,8 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
     await jumped(d, TOOL_DEADLINE_MS)
     expect([triedOnce, thrown, readIn(d, HOME, [kept("todo")])]).toEqual([
       1,
-      [["todo", { kind: "failed", why: `notes.kept could not be read: ${`the shelf is locked ${"x".repeat(400)}`.slice(0, 300)}…`, since: readAt(0), rests: null }]],
-      [["todo", { kind: "failed", why: `notes.kept did not answer within ${TOOL_DEADLINE_MS / 1000} s, so it is read again when next due`, since: readAt(0), rests: null }]],
+      [["todo", { kind: "failed", why: `${`the shelf is locked ${"x".repeat(400)}`.slice(0, 300)}…`, since: readAt(0), rests: null }]],
+      [["todo", { kind: "failed", why: `it did not answer within ${TOOL_DEADLINE_MS / 1000} s`, since: readAt(0), rests: null }]],
     ])
     await d.stop()
   })

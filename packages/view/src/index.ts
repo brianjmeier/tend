@@ -45,6 +45,7 @@ import {
   type WaitingCall,
   type WorkState,
   placeWordsOf,
+  type SourceBinding,
 } from "../../protocol/src/index"
 import type { Piece, PressedOn, PressShown } from "./press"
 import type { RepositoryLine } from "./repository"
@@ -278,7 +279,11 @@ export type RunningView = { readonly items: readonly RunningItem[] }
 
 export type ListItem = { readonly id: string; readonly title: string; readonly end: string; readonly word: string | null; readonly tone: LineTone; readonly press: PressShown | null; readonly also: PressShown | null; readonly address: string | null; readonly opens: TendyId | null; readonly asks: RowAsks | null; readonly group: string | null; readonly tags: readonly RowTag[]; readonly progress: RowProgress | null }
 
-export type ListView = { readonly from: string; readonly groups: readonly RowGroup[]; readonly items: readonly ListItem[]; readonly on: PressedOn; readonly unpressed: string | null; readonly here: boolean }
+export type RowsFailed = { readonly why: string; readonly since: string | null }
+
+export type RowsRead = { readonly source: SourceBinding; readonly every: number | null; readonly at: string | null; readonly failed: RowsFailed | null }
+
+export type ListView = { readonly from: string; readonly groups: readonly RowGroup[]; readonly items: readonly ListItem[]; readonly on: PressedOn; readonly unpressed: string | null; readonly here: boolean; readonly read: RowsRead }
 
 export type Drawing =
   | { readonly kind: "view"; readonly pieces: readonly Piece[]; readonly on: PressedOn }

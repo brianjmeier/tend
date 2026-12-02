@@ -42,6 +42,8 @@ import {
   type RoleId,
   type Shape,
   type SourceRead,
+  type SourceBinding,
+  sourceKey,
   type Standing,
   type Subject,
   type TendyId,
@@ -88,6 +90,7 @@ import {
   type TendyHeaderView,
   type TendyRowView,
   type WaitingLine,
+  type RowsRead,
 } from "./index"
 import { ageOf, whenWords } from "./age"
 import { piecesOf, presser, type PressedOn, type PressShown } from "./press"
@@ -114,6 +117,13 @@ const UNLOCKED = "These rows can be pressed once you lock the layout."
 const unpressedOf = (read: SourceRead, pressable: boolean, place: Place): string | null => {
   if (read.kind === "kept") return `${read.why}. These are the rows it read last, and they hold no press until it reads again.`
   return pressable ? place.unpressed : null
+}
+
+const rowsReadOf = (source: SourceBinding, every: number | null, read: SourceRead | null): RowsRead => {
+  if (read === null) return { source, every, at: null, failed: null }
+  if (read.kind === "read") return { source, every, at: read.at, failed: null }
+  if (read.kind === "kept") return { source, every, at: read.at, failed: { why: read.why, since: read.since } }
+  return { source, every, at: null, failed: { why: read.why, since: read.since } }
 }
 
 const placeKey = (within: readonly string[], row: number, slot: RowSlot): string => JSON.stringify([within, row, slot])
@@ -429,7 +439,11 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     }
   }
 
-  const readIn = (region: BoundRegion, given: Params) => (owner.readings === null ? null : readingOf(owner.readings, { name: region.source.name, params: givenTo(region.source.params, given) }))
+  const bindingIn = (region: BoundRegion, given: Params): SourceBinding => ({ name: region.source.name, params: givenTo(region.source.params, given) })
+
+  const readIn = (region: BoundRegion, given: Params) => (owner.readings === null ? null : readingOf(owner.readings, bindingIn(region, given)))
+
+  const everyIn = (binding: SourceBinding): number | null => owner.readings?.find((one) => sourceKey(one.source) === sourceKey(binding))?.every ?? null
 
   const publishedIn = (region: BoundRegion, given: Params, place: Place, within: readonly string[]): SourceView | null => {
     const read = readIn(region, given)
@@ -445,7 +459,8 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     const each = rows ?? []
     const items = each.map((row, index): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: place.at(within, index, "press"), also: place.at(within, index, "also"), address: row.address, opens: row.opens, asks: row.asks, group: row.group, tags: row.tags, progress: row.progress }))
     const unpressed = unpressedOf(read, each.some((row) => row.press !== null || row.also !== null), place)
-    return { shape: "list", view: { from: decoded.value.from, groups: "groups" in decoded.value ? decoded.value.groups : [], items, on: place.on, unpressed, here: rows !== null } }
+    const binding = bindingIn(region, given)
+    return { shape: "list", view: { from: decoded.value.from, groups: "groups" in decoded.value ? decoded.value.groups : [], items, on: place.on, unpressed, here: rows !== null, read: rowsReadOf(binding, everyIn(binding), read) } }
   }
 
   const readTrouble = (region: Region, given: Params): string | null => {
