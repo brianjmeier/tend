@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import type { Tend } from "tend"
-import type { Garden } from "tend/testing"
+import { defineRole, type Tend, type TendyId } from "tend"
+import { garden, type Garden } from "tend/testing"
 
-import { answer, detail, head, ok, status } from "../github/fixtures"
-import { call, doneOf, ONE, planted, REST, reviewWords, supervisedBy, writesSent } from "./fixtures"
+import github from "../github/index"
+import { answer, detail, head, ok, signedIn, status } from "../github/fixtures"
+import review from "../review/index"
+import { call, doneOf, ONE, planted, REST, writesSent } from "./fixtures"
 import pr from "./index"
 import { CLOSING_VERBS, LEAVES, LOADING_PHRASES, SIGN_OFFS } from "./progress"
 
@@ -20,6 +22,18 @@ const bodies = (g: Garden): readonly string[] => writesSent(g).map((sent) => Str
 const phraseIn = (body: string): string => LOADING_PHRASES.find((phrase) => body.startsWith(`${LEAVES.underway} Tend is ${phrase}`)) ?? "no phrase"
 
 const GOODBYE = new RegExp(`Bye for now, I'll (${CLOSING_VERBS.join("|")}) away (${SIGN_OFFS.join("|")})$`, "u")
+
+const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+const REVIEWER = defineRole({ id: "reviewer", tools: ["pr.progress", "pr.review", "review.work", "review.post"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+
+const handed = async (): Promise<{ readonly g: Garden; readonly reviewer: Tend }> => {
+  const g = garden({ toolkits: [github, pr, review], roles: [LEAD, REVIEWER] })
+  signedIn(g.world.processes, "t0ken")
+  g.choose("repository", "https://github.com/o/r.git")
+  const started = doneOf(await call(g.wear("lead"), "pr.startReviewer", ONE))
+  return { g, reviewer: g.tendOf(String(started.started) as TendyId) }
+}
 
 const opened = (g: Garden, id: number): void => {
   answer(g.world.http, detail(1, 1))
@@ -156,8 +170,7 @@ describe("the progress comment", () => {
 
 describe("a posted review", () => {
   test("deletes its caller's progress comment and forgets it, so the next line opens a new one, and closes with the goodbye too (bcfcc8f82)", async () => {
-    const g = supervisedBy("t0ken", reviewWords)
-    const reviewer = g.wear("reviewer")
+    const { g, reviewer } = await handed()
     opened(g, 11)
     answer(g.world.http, detail(1, 1))
     g.world.http.respond("POST", `${REST}/pulls/1/reviews`, ok({ id: 40, html_url: "https://github.com/o/r/pull/1#pullrequestreview-40" }))
@@ -178,16 +191,16 @@ describe("a posted review", () => {
   })
 
   test("a review with no progress comment deletes nothing", async () => {
-    const g = supervisedBy("t0ken", reviewWords)
+    const { g, reviewer } = await handed()
     answer(g.world.http, detail(1, 1))
     g.world.http.respond("POST", `${REST}/pulls/1/reviews`, ok({ id: 41, html_url: "u" }))
-    const reviewed = doneOf(await call(g.wear("reviewer"), "pr.review", { ...ONE, commit: head(1, 1), verdict: "approve" }))
+    const reviewed = doneOf(await call(reviewer, "pr.review", { ...ONE, commit: head(1, 1), verdict: "approve" }))
     expect([reviewed.progress, writesSent(g).length]).toEqual(["none", 1])
   })
 
   test("a change request without a body or line comments is refused and sends nothing", async () => {
-    const g = supervisedBy("t0ken", reviewWords)
-    const answered = await call(g.wear("reviewer"), "pr.review", { ...ONE, commit: head(1, 1), verdict: "request-changes" })
+    const { g, reviewer } = await handed()
+    const answered = await call(reviewer, "pr.review", { ...ONE, commit: head(1, 1), verdict: "request-changes" })
     expect(answered.kind === "refused" ? answered.refusal.why : answered.kind).toBe("a request-changes review needs a body or line comments saying what to change")
     expect(g.world.http.sent()).toEqual([])
   })

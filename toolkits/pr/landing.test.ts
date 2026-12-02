@@ -490,19 +490,19 @@ describe("gates a Tendy sets (39699bf6d, 2d029d9d8)", () => {
     expect(did(g)).toEqual(["autoMergeOff", "draft", "ready", "autoMergeOn"])
   })
 
-  test("a Tendy replaces only a gate it set, and only the person, or a call allowed on the person's words, lifts one", async () => {
+  test("a Tendy replaces only a gate it set, and only the person's own press lifts one, even when a supervisor allows a Tendy's lift", async () => {
     const { g } = planted()
     const fixer = g.wear("fixer")
     await gateAs(fixer, "preview", "deploy")
     const replaced = await gateAs(g.wear("reviewer"), "preview", "e2e")
     const lifted = await call(fixer, "pr.liftGate", { ...ONE, name: "preview" })
     expect([kindOf(replaced), kindOf(lifted)]).toEqual(["denied", "denied"])
-    expect(why(lifted)).toBe("only the person lifts a gate, or a call allowed on the person's own words: a Tendy waiting on #1's preview gate never lifts it")
+    expect(why(lifted)).toBe("only the person's own press lifts a gate: a Tendy waiting on #1's preview gate never lifts it")
     expect(doneOf(await call(g.press(g.home), "pr.liftGate", { ...ONE, name: "preview" }))).toEqual({ lifted: "preview" })
     const words = plantedWith([onWords]).g
     const heard = words.wear("fixer")
     await gateAs(heard, "preview", "deploy")
-    expect(doneOf(await call(heard, "pr.liftGate", { ...ONE, name: "preview" }))).toEqual({ lifted: "preview" })
+    expect(kindOf(await call(heard, "pr.liftGate", { ...ONE, name: "preview" }))).toBe("denied")
     expect([g.world.http.sent(), words.world.http.sent()]).toEqual([[], []])
   })
 
@@ -551,17 +551,15 @@ describe("who merges a pull request (AFTER-126)", () => {
     const merged = await call(other, "pr.merge", { ...ONE, how: "squash" })
     expect([kindOf(merged), why(merged), g.world.http.sent()]).toEqual([
       "denied",
-      `o/r#1 is held by ${nameOf(holder)}, and only its holder, the person, or a call on the person's own words merges it: ask ${nameOf(holder)} with messages.mail, or the person with messages.ask`,
+      `o/r#1 is held by ${nameOf(holder)}, and only its holder or the person's own press merges it: write to ${nameOf(holder)} with messages.mail`,
       [],
     ] as never)
   })
 
-  test("a Tendy's merge on the person's own words goes through at the head its gates judged, holding it or not", async () => {
+  test("with Safety on, a supervisor allowing a Tendy's merge does not make it the holder: it is refused naming pr.take, and GitHub is not called", async () => {
     const { g } = plantedWith([onWords])
-    shows(g)
-    g.world.http.respond("PUT", MERGE, ok({ merged: true, sha: head(1, 1) }))
-    expect(doneOf(await call(g.wear("fixer"), "pr.merge", { ...ONE, how: "squash" }))).toEqual({ merged: 1, head: head(1, 1), how: "squash" })
-    expect(allSent(g).at(-1)).toEqual({ method: "PUT", url: MERGE, body: { merge_method: "squash", sha: head(1, 1) } })
+    const merged = await call(g.wear("fixer"), "pr.merge", { ...ONE, how: "squash" })
+    expect([kindOf(merged), why(merged), g.world.http.sent()]).toEqual(["denied", "nobody holds o/r#1, and only its holder or the person's own press merges it: hold it first with pr.take", []] as never)
   })
 })
 
@@ -589,20 +587,19 @@ describe("who closes a pull request (AFTER-126)", () => {
     await call(holder, "pr.take", ONE)
     const held = await closeAs(other)
     expect([[kindOf(unheld), why(unheld)], [kindOf(held), why(held)], g.world.http.sent()]).toEqual([
-      ["denied", "nobody holds o/r#1, and only its holder, the person, or a call on the person's own words closes it: hold it first with pr.take, or ask the person with messages.ask"],
-      ["denied", `o/r#1 is held by ${nameOf(holder)}, and only its holder, the person, or a call on the person's own words closes it: ask ${nameOf(holder)} with messages.mail, or the person with messages.ask`],
+      ["denied", "nobody holds o/r#1, and only its holder or the person's own press closes it: hold it first with pr.take"],
+      ["denied", `o/r#1 is held by ${nameOf(holder)}, and only its holder or the person's own press closes it: write to ${nameOf(holder)} with messages.mail`],
       [],
     ] as never)
   })
 
-  test("the person's press closes it, and so does a Tendy's call on the person's own words", async () => {
+  test("the person's press closes it; with Safety on, a supervisor allowing a Tendy's close does not, and the refusal names pr.take", async () => {
     const { g } = planted()
     closed(g)
     const pressed = await closeAs(g.press(g.home))
     const words = plantedWith([onWords]).g
-    closed(words)
     const worded = await closeAs(words.wear("fixer"))
-    expect([pressed.kind, worded.kind, writesSent(g).length, writesSent(words).length]).toEqual(["done", "done", 1, 1])
+    expect([pressed.kind, [kindOf(worded), why(worded)], writesSent(g).length, words.world.http.sent()]).toEqual(["done", ["denied", "nobody holds o/r#1, and only its holder or the person's own press closes it: hold it first with pr.take"], 1, []] as never)
   })
 
   test("its holder is refused a close while the person's Draft press holds it or a named gate stands, in the words a merge is refused, and nothing is sent", async () => {
@@ -678,8 +675,8 @@ describe("a Tendy that no longer holds a pull request, or never held it, neither
     ["merges", "closes"].map((act) => [
       "denied",
       holder === null
-        ? `nobody holds o/r#1, and only its holder, the person, or a call on the person's own words ${act} it: hold it first with pr.take, or ask the person with messages.ask`
-        : `o/r#1 is held by ${holder}, and only its holder, the person, or a call on the person's own words ${act} it: ask ${holder} with messages.mail, or the person with messages.ask`,
+        ? `nobody holds o/r#1, and only its holder or the person's own press ${act} it: hold it first with pr.take`
+        : `o/r#1 is held by ${holder}, and only its holder or the person's own press ${act} it: write to ${holder} with messages.mail`,
     ])
 
   test("a holder that left it with pr.leave is refused, and GitHub is not called", async () => {
@@ -726,7 +723,7 @@ describe("only a holding pr recorded decides a merge or a close, never a pull-re
   const LINKED = "https://github.com/o/r/pull/1"
   const NOBODY = (act: string): readonly [string, string] => [
     "denied",
-    `nobody holds o/r#1, and only its holder, the person, or a call on the person's own words ${act} it: hold it first with pr.take, or ask the person with messages.ask`,
+    `nobody holds o/r#1, and only its holder or the person's own press ${act} it: hold it first with pr.take`,
   ]
   const acts = async (tend: Tend): Promise<readonly (readonly [string, string])[]> => {
     const merged = await call(tend, "pr.merge", { ...ONE, how: "squash" })

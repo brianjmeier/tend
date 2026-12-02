@@ -10,7 +10,13 @@ import tendyToolkit from "../tendy/index"
 import reviewer from "../../roles/safety-reviewer/index"
 import { PERSON_CHOOSES, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, REVIEWERS_LISTED } from "./judging"
 import { REVIEWERS_SETTING } from "../pr/reviewers"
+import github from "../github/index"
+import { answer, detail, ok, signedIn } from "../github/fixtures"
+import { ONE, REST, writesSent } from "../pr/fixtures"
+import realPr from "../pr/index"
 import { NEEDS_HOME } from "./credential"
+
+const outsideList = (name: string): string => `${name} is not on the person's list of reviewers. ${REQUEST_NEEDS_WORDS} The person adds names under Settings › Home and gardens › Pull requests › Who is asked to review.`
 
 const VIEW = "pr.view"
 const AT = "2026-01-05T09:00:00.000Z"
@@ -233,7 +239,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     expect(g.record().mails.at(-1)?.body).toContain(REQUEST_NEEDS_WORDS)
   })
 
-  test("pr.requestReview naming only reviewers on the person's list runs by rule with no reviewer, carrying that reason; one name outside it still goes to the reviewer", async () => {
+  test("pr.requestReview naming only reviewers on the person's list runs by rule with no reviewer, carrying that reason; one name outside it goes to the reviewer in words naming who is outside the list and where the person adds names", async () => {
     const { g, tend } = planted()
     await ruled(g, tend, LEFT_OPEN)
     g.choose("pr.reviewers", [{ login: "fern-dev" }, { login: "moss-dev" }])
@@ -241,7 +247,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     const ran = await tend.call("pr.requestReview", { reviewers: ["fern-dev", "moss-dev"] })
     expect([ran, g.record().mails.length - before]).toEqual([done("checked", [{ reason: REVIEWERS_LISTED, by: "safety-rules", words: null }]), 0])
     await held(g, () => tend.call("pr.requestReview", { reviewers: ["fern-dev", "reed-dev"] }))
-    expect(g.record().mails.at(-1)?.body).toContain(REQUEST_NEEDS_WORDS)
+    expect(g.record().mails.at(-1)?.body).toContain(outsideList("reed-dev"))
   })
 
   test("with nothing declaring the list, a gh line that requests reviewers is still refused in Safety's own words, never a crash", async () => {
@@ -320,6 +326,36 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
       true,
       ["pr.tidy: done"],
       ["pr.tidy: done", "pr.keepRules: safety-rules refused pr.keepRules: nothing waits on it"],
+    ])
+  })
+})
+
+describe("Safety alone decides who a Tendy asks to review, and the real pr toolkit sends what it is let through (AFTER-218)", () => {
+  const REQUESTED = `${REST}/pulls/1/requested_reviewers`
+
+  test("a listed name is allowed by rule and sent; a name outside the list goes to the reviewer, and once it allows on the person's words the tool sends it without looking at why, on a pull request the Tendy does not hold", async () => {
+    const g = garden({ toolkits: [safetyRulesToolkit, gardenToolkit, tendyToolkit, github, realPr], roles: [reviewer, builder] })
+    signedIn(g.world.processes, "t0ken")
+    const fern = g.wear("builder")
+    const id = fern.caller.who.kind === "tendy" ? fern.caller.who.tendy : ("" as TendyId)
+    await ruled(g, fern, LEFT_OPEN)
+    g.choose("pr.reviewers", [{ login: "moss-dev" }])
+    answer(g.world.http, detail(1, 1))
+    g.world.http.respond("POST", REQUESTED, ok({}))
+    answer(g.world.http, detail(1, 1))
+    g.world.http.respond("POST", REQUESTED, ok({}))
+    const before = g.record().mails.length
+    const listed = await fern.call("pr.requestReview", { ...ONE, reviewers: ["moss-dev"] })
+    const mailsByRule = g.record().mails.length - before
+    g.words.say(id, { line: "Ask reed-dev to review it.", answered: "Who should review?", at: AT, how: { kind: "typed" } })
+    const check = await held(g, () => fern.call("pr.requestReview", { ...ONE, reviewers: ["reed-dev"] }))
+    const outsideMail = g.record().mails.at(-1)?.body ?? ""
+    await g.tendOf(check.reviewer).call("safety-rules.verdict", { check: check.check, verdict: "allow", reason: "the person asked", words: [{ tendy: id, quote: "Ask reed-dev" }], presses: [] })
+    const outside = await answered(g, check.answer)
+    expect([listed, mailsByRule, outsideMail.includes(outsideList("reed-dev")), outside]).toEqual([done("requested", ["moss-dev"]), 0, true, done("requested", ["reed-dev"])])
+    expect(writesSent(g)).toEqual([
+      { method: "POST", url: REQUESTED, body: { reviewers: ["moss-dev"], team_reviewers: [] } },
+      { method: "POST", url: REQUESTED, body: { reviewers: ["reed-dev"], team_reviewers: [] } },
     ])
   })
 })

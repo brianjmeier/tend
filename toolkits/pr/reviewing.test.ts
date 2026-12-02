@@ -159,7 +159,7 @@ describe("a Reviewer started on a pull request, holding the pr toolkit's reviewe
   })
 })
 
-const NOT_HANDED = "nothing was posted on o/r#2: work handed to you to review is answered with review.post, and pr.review is for a pull request you were handed to review on GitHub or one the person asked for"
+const NOT_HANDED = "nothing was posted on o/r#2: work handed to you to review is answered with review.post, and pr.review is for a pull request you were handed to review on GitHub, or the person's own press"
 
 const movedWords = (read: string, now: string): string => `o/r#1's head is ${now.slice(0, 7)} now, not ${read.slice(0, 7)} that you read, so this review is not posted: read it again with pr.view and pr.diff, then review the head you read`
 
@@ -198,7 +198,7 @@ describe("pr.review, a review written on GitHub for everyone (AFTER-126)", () =>
     expect([kindOf(asked), why(asked), g.world.http.sent()]).toEqual(["denied", NOT_HANDED, []] as never)
   })
 
-  test("a Tendy no pull request was handed to is refused the same way; the person's press and a call on the person's own words post", async () => {
+  test("a Tendy no pull request was handed to is refused the same way, even when a supervisor allows its call; the person's press posts", async () => {
     const bare = plantedPr("t0ken")
     const refusedOne = await bare.wear("reviewer").call("pr.review", { ...ONE, number: 2, commit: head(2, 1), verdict: "approve" })
     const pressed = plantedPr("t0ken")
@@ -206,10 +206,8 @@ describe("pr.review, a review written on GitHub for everyone (AFTER-126)", () =>
     pressed.world.http.respond("POST", REVIEWS, ok({ id: 43, html_url: "u" }))
     const byPress = await pressed.press(pressed.home).call("pr.review", { ...ONE, commit: head(1, 1), verdict: "comment", body: "Looks right." })
     const worded = supervisedBy("t0ken", reviewWords)
-    answer(worded.world.http, detail(1, 1))
-    worded.world.http.respond("POST", REVIEWS, ok({ id: 44, html_url: "u" }))
-    const byWords = await worded.wear("reviewer").call("pr.review", { ...ONE, commit: head(1, 1), verdict: "comment", body: "Looks right." })
-    expect([[kindOf(refusedOne), why(refusedOne)], byPress.kind, byWords.kind, bare.world.http.sent()]).toEqual([["denied", NOT_HANDED], "done", "done", []] as never)
+    const byWords = await worded.wear("reviewer").call("pr.review", { ...ONE, number: 2, commit: head(2, 1), verdict: "comment", body: "Looks right." })
+    expect([[kindOf(refusedOne), why(refusedOne)], byPress.kind, [kindOf(byWords), why(byWords)], bare.world.http.sent(), worded.world.http.sent()]).toEqual([["denied", NOT_HANDED], "done", ["denied", NOT_HANDED], [], []] as never)
   })
 
   test("it names the commit it read: a call without one is refused before anything is read", async () => {

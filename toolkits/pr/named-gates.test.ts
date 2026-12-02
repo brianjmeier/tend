@@ -9,11 +9,11 @@ const names: Names = (hand) => (hand === "tendy:t-1" ? "fern" : "moss")
 const gate = (name: string, check: string, by: string, at: number): NamedGate => ({ name, check, by, at })
 
 describe("named gates (39699bf6d, 2d029d9d8)", () => {
-  test("a Tendy replaces only a gate it set; the person, or a call on their words, replaces any", () => {
+  test("a Tendy replaces only a gate it set; the person's own press replaces any", () => {
     const held = [gate("preview", "deploy", "tendy:t-1", 1)]
     expect(withGate(held, gate("preview", "e2e", "tendy:t-2", 2), false, 7, names)).toEqual({
       kind: "refused",
-      why: "#7's preview gate was set by fern: only they or the person replace it. Set a gate under another name, or ask the person",
+      why: "#7's preview gate was set by fern: only they or the person's own press replace it. Set a gate under another name",
     })
     expect(withGate(held, gate("preview", "e2e", "tendy:t-1", 2), false, 7, names)).toEqual({ kind: "gates", gates: [gate("preview", "e2e", "tendy:t-1", 2)] })
     expect(withGate(held, gate("preview", "e2e", "tendy:t-2", 2), true, 7, names).kind).toBe("gates")

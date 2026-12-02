@@ -10,6 +10,8 @@ import { NATIVE_ASK_GOES, nativeAskRuling, PERSON_CHOOSES, READS_IN_REACH, readL
 import { UNMATCHED } from "./rules"
 import { reviewerOf, sameReviewer } from "../pr/reviewers"
 
+const outsideList = (name: string): string => `${name} is not on the person's list of reviewers. ${REQUEST_NEEDS_WORDS} The person adds names under Settings › Home and gardens › Pull requests › Who is asked to review.`
+
 const LISTENER = { kind: "listener", listener: "keep" } as GatedCall["madeBy"]
 const CALLER: GatedCall["madeBy"] = { kind: "caller" }
 const WRITTEN = { kind: "written", listener: "keep" } as GatedCall["madeBy"]
@@ -118,7 +120,7 @@ describe("what each rule rules", () => {
     ])
   })
 
-  test("pr.requestReview naming only reviewers on the person's list is allowed by rule; one outside it goes to the reviewer needing the person's words; a gh line stays refused and points at pr.requestReview", () => {
+  test("pr.requestReview naming only reviewers on the person's list is allowed by rule; one outside it goes to the reviewer needing the person's words, in words naming who is outside and where the person adds names; a gh line stays refused and points at pr.requestReview", () => {
     const LISTED = ["fern-dev", "Moss-Dev", "acme/kettles"]
     expect([
       reviewersRuling(toolCall("pr.requestReview", { owner: "o", repo: "r", number: 1, reviewers: ["@fern-dev", "moss-dev", "acme/kettles"] }).gated, LISTED),
@@ -129,7 +131,7 @@ describe("what each rule rules", () => {
       reviewersRuling(command("bash -c x").gated, LISTED),
     ]).toEqual([
       { kind: "ruled", ruling: { kind: "allow", reason: REVIEWERS_LISTED, words: null } },
-      { kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true },
+      { kind: "review", reason: outsideList("reed-dev"), needsWords: true },
       { kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true },
       { kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true },
       { kind: "ruled", ruling: { kind: "refuse", reason: PERSON_CHOOSES } },
@@ -139,7 +141,7 @@ describe("what each rule rules", () => {
   })
 
   test("a reviewer that is not text is not on the list, so the call goes to the reviewer", () => {
-    expect(reviewersRuling(toolCall("pr.requestReview", { reviewers: ["fern-dev", 7] }).gated, ["fern-dev"])).toEqual({ kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true })
+    expect(reviewersRuling(toolCall("pr.requestReview", { reviewers: ["fern-dev", 7] }).gated, ["fern-dev"])).toEqual({ kind: "review", reason: outsideList("7"), needsWords: true })
   })
 
   test("Safety's rule and the tool read the same names the same way: what the rule allows, the tool finds on the list", () => {
@@ -152,7 +154,7 @@ describe("what each rule rules", () => {
   })
 
   test("with an empty list, pr.requestReview goes to the reviewer as before", () => {
-    expect(reviewersRuling(toolCall("pr.requestReview", { reviewers: ["fern-dev"] }).gated, [])).toEqual({ kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true })
+    expect(reviewersRuling(toolCall("pr.requestReview", { reviewers: ["fern-dev"] }).gated, [])).toEqual({ kind: "review", reason: outsideList("fern-dev"), needsWords: true })
   })
 
   test("the shared rules' ruling stands as it is", () => {

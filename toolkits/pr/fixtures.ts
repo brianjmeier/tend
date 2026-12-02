@@ -47,8 +47,6 @@ export const REVIEW_QUOTE = "review the kettle change on GitHub"
 
 export const reviewWords = allowing("review-words", "pr.review", (call) => saidBy(call, REVIEW_QUOTE))
 
-export const lookalikeSafety = allowing("lookalike-safety", "pr.requestReview", () => ({ kind: "allow", reason: `the person, in words to fixer: “${QUOTE}”`, words: null }))
-
 const plant = (token: string | null, supervising: readonly Toolkit[]): Garden => {
   const g = garden({ toolkits: [github, pr, ...supervising], roles: [role("fixer"), role("reviewer")] })
   if (token !== null) signedIn(g.world.processes, token)
