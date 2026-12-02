@@ -123,7 +123,7 @@ const refusingKeeps: Toolkit = defineToolkit({
   ended: async () => {},
 })
 
-const HEAD_CALLS = ["pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.held", "pr.leave", "github.pulls"]
+const HEAD_CALLS = ["pr.take", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.held", "pr.leave", "github.pulls"]
 
 const headRole = defineRole({ id: "head", tools: HEAD_CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -378,10 +378,12 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     expect([didFrom(g, from), lettersTo(g, idOf(holder)).filter((one) => one.includes(KEEP_REFUSED)).length]).toEqual([[], 1])
   })
 
-  test("a looker whose role does not pick pr.keepRules, as a head that drew the wait and holds nothing, is refused by admission, and it is told so once, not left in silence", async () => {
+  test("a looker whose role does not pick pr.keepRules, as a head that holds and drew the wait, is refused by admission, and it is told so once, not left in silence", async () => {
     const g = garden({ toolkits: [github, pr], roles: [headRole] })
     signedIn(g.world.processes, "t0ken")
     const head = g.wear("head")
+    await head.call("pr.take", { owner: "o", repo: "r", number: 4 })
+    await head.call("pr.take", B)
     answer(g.world.http, detailOf({ ...pull(4, 1), id: "PR_tray_4" }, { login: TEND }))
     doneOf(await head.call("pr.trainAdd", { owner: "o", repo: "r", number: 4 }))
     shows(g)

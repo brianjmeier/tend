@@ -117,6 +117,7 @@ describe("the train on the head's board", () => {
   const shows = (g: Garden, n: number): void => answer(g.world.http, detailOf({ ...pull(n, 1), id: `PR_tray_${n}` }, { login: TEND }))
   const add = async (g: Garden, tend: Tend, n: number): Promise<void> => {
     shows(g, n)
+    await tend.call("pr.take", ref(n))
     const added = await tend.call("pr.trainAdd", ref(n))
     if (added.kind !== "done") throw new Error(JSON.stringify(added))
   }

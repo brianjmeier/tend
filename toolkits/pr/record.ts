@@ -77,6 +77,13 @@ export const NO_RULES: Rules = { rules: [], proofs: [], unmet: [], judgedAt: nul
 
 export const RECORD_PREFIX = "pr:"
 
+const KEY = /^pr:([^/]+)\/([^#]+)#(\d+)$/
+
+export const refOfKey = (key: string): PrRef | null => {
+  const found = KEY.exec(key)
+  return found === null ? null : { owner: found[1]!, repo: found[2]!, number: Number(found[3]) }
+}
+
 export const keyOf = (ref: PrRef): string => `${RECORD_PREFIX}${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}#${ref.number}`
 
 const RULE: { readonly [K in Rule["kind"]]: Decoder<Rule> } = {

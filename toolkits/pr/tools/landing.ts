@@ -2,8 +2,12 @@ import { defineTool, refused, text, type Tend } from "tend"
 
 import { autoMerge, BOT_NUDGE, draft, keepRules, liftGate, merge, MERGE_HOWS, mergeRules, ready, resolveBot, ruleMet, setGate } from "../landing"
 import { askBot } from "../nudge"
+import type { Refused } from "../reads"
 import { RULE_KINDS } from "../rules"
+import { edgesFollowRules } from "../train"
 import { answered, PR, refOf } from "./answers"
+
+const edgeLeft = (left: Refused): Refused => ({ kind: "refused", refusing: "unreachable", why: `the rules are written, but the train's edge for a removed after rule is still drawn: ${left.why}` })
 
 const nudgeOf = (tend: Tend): string | null => {
   const read = tend.setting(BOT_NUDGE, text)
@@ -15,7 +19,12 @@ export const landingTools = {
     says: `Set every rule a pull request must meet before it merges, beyond its gates, replacing the ones it has (an empty list clears them): any of ${RULE_KINDS}. preview, testRecord and approvals count only at the current head, and approvals never count Tend's own. While one is unmet Tend keeps it a draft with auto-merge off and refuses to merge it or mark it ready; once every rule holds it marks it ready and turns auto-merge on again. Only the person or whoever set a rule removes it; only the person clears a note.`,
     input: { ...PR, rules: { type: "array", items: "string" } },
     onlyReads: false,
-    call: async (tend, input) => answered(await mergeRules(tend, refOf(input), input.rules)),
+    call: async (tend, input) => {
+      const ref = refOf(input)
+      const moved = await mergeRules(tend, ref, input.rules)
+      const edges = await edgesFollowRules(tend, ref)
+      return answered(edges === null || moved.kind === "refused" ? moved : edgeLeft(edges))
+    },
   }),
   ruleMet: defineTool({
     says: "Record that a pull request's preview or testRecord rule is met at its head as GitHub shows it now, with the link to the comment on that pull request that shows it; a new head unmeets it.",

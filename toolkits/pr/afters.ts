@@ -6,7 +6,7 @@ import { callerOf, lookerOf } from "./holder"
 import { namesOf, planned } from "./landing"
 import { tellOnceIn } from "./orphans"
 import { faultRefusal, fresh, isMissing, repoPath, type PrRef } from "./reads"
-import { decodeRecord, keyOf, NO_RULES, RECORD_PREFIX, type PrRecord, type Rules, type SetRule } from "./record"
+import { decodeRecord, keyOf, NO_RULES, RECORD_PREFIX, refOfKey, type PrRecord, type Rules, type SetRule } from "./record"
 import { NOTHING_DONE, ruleWords, UNKEPT_METHOD } from "./rules"
 import { rulingsOf } from "./rulings"
 import { named } from "./send"
@@ -17,14 +17,7 @@ export const AFTERS_TOLD = "afters:told"
 
 const SETTLED: Outcome = { kind: "settled" }
 
-const KEY = /^pr:([^/]+)\/([^#]+)#(\d+)$/
-
 type Looked = { readonly pull: PrRef; readonly record: PrRecord; readonly book: Rules }
-
-const pullOfKey = (key: string): PrRef | null => {
-  const found = KEY.exec(key)
-  return found === null ? null : { owner: found[1]!, repo: found[2]!, number: Number(found[3]) }
-}
 
 const aftersOf = (book: Rules): readonly SetRule[] => book.rules.filter((set) => set.rule.kind === "after")
 
@@ -38,7 +31,7 @@ const waitingFor = async (tend: Tend): Promise<readonly Looked[] | null> => {
   const keys = (await tend.store.keys()).filter((key) => key.startsWith(RECORD_PREFIX)).sort()
   const looked: Looked[] = []
   for (const key of keys) {
-    const pull = pullOfKey(key)
+    const pull = refOfKey(key)
     const read = decodeRecord(key, await tend.store.get(key))
     if (pull !== null && read.kind === "kept" && kept(read.record) && lookerOf(tend, read.record) === me) looked.push({ pull, record: read.record, book: read.record.rules ?? NO_RULES })
   }
