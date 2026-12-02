@@ -155,3 +155,10 @@ test("with one tab the crumbs are lifted into the top row beside the arrows, so 
 test("the window buttons stand on the top row's middle: the pane starts 6 px down and its top row is 40 px tall", () => {
   expect(LIGHTS.middle).toBe(6 + 40 / 2)
 })
+
+test("the sidebar that comes in keeps its head on the window buttons' line: the panel stands 8 px in and its head is lifted by the same 8 px", async () => {
+  const mount = await collapsed()
+  await hoveredIn(mount)
+  const classes = sideNav().className.split(" ")
+  expect([classes.includes("inset-y-2"), classes.includes("[&_[data-side-head]]:-mt-2")]).toEqual([true, true])
+})
