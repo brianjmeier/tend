@@ -34,14 +34,23 @@ const runsOver = (stored: readonly Json[]) => {
   })
 }
 
+const SHARED: Json = { kind: "models", name: "Shared", applies: { kind: "roles", roles: ["builder", "fixer"] }, start: "large", cards: [{ id: "large", target: { kind: "model", model: "lamp-large" }, effort: null, at: { x: 0, y: 0 } }], lines: [] }
+
+const SMALL_FOR_BUILDER = { role: BUILDER, decl: { part: "models" as const, critical: { why: "it changes what the role runs on and what it spends" } }, value: [{ model: "lamp-small", effort: null }], was: [{ model: "lamp-large", effort: null }] }
+
 describe("a role's set rebuilds only that role's own map", () => {
-  test("a model set beside an older-shaped item and an unreadable one keeps both exactly as stored, and only the role's models map changes", async () => {
-    const stored = [OLDER, UNREADABLE, ACCOUNTS, MODELS]
-    const composed = await runsOver(stored).compose(GARDEN, [{ role: BUILDER, decl: { part: "models", critical: null }, value: [{ model: "lamp-small", effort: null }], was: [{ model: "lamp-large", effort: null }] }], (label) => `${label} moved`)
+  test("a model set keeps every other stored map exactly as stored, and takes the role out of a shared map by its applies alone", async () => {
+    const stored = [ACCOUNTS, SHARED]
+    const composed = await runsOver(stored).compose(GARDEN, [SMALL_FOR_BUILDER], (label) => `${label} moved`)
     const own = composed.kind === "composed" ? (composed.own as readonly Json[]) : []
-    const builder = laddersIn(own as Json).filter(isModels).find((one) => String(one.name) === "Builder")
-    expect(composed.kind).toBe("composed")
-    expect([JSON.stringify(own[0]), JSON.stringify(own[1]), JSON.stringify(own[2])]).toEqual([JSON.stringify(OLDER), JSON.stringify(UNREADABLE), JSON.stringify(ACCOUNTS)])
-    expect([own.length, builder?.cards.map((card) => card.target)]).toEqual([4, [{ kind: "model", model: "lamp-small" }]] as never)
+    expect([composed.kind, JSON.stringify(own[0]), own[1]]).toEqual(["composed", JSON.stringify(ACCOUNTS), { ...(SHARED as object), applies: { kind: "roles", roles: ["fixer"] } }] as never)
+    expect(laddersIn([own[2] ?? null] as Json).map((one) => [one.kind, one.cards.map((card) => ("target" in card ? card.target : null))])).toEqual([["models", [{ kind: "model", model: "lamp-small" }]]] as never)
+  })
+
+  test("in a garden whose Fallbacks hold an older-shaped map or one that does not read, a role set is refused naming the map and that only the person rewrites it on the settings page under Fallbacks", async () => {
+    const older = await runsOver([OLDER, ACCOUNTS, MODELS]).compose(GARDEN, [SMALL_FOR_BUILDER], (label) => `${label} moved`)
+    const unreadable = await runsOver([ACCOUNTS, UNREADABLE, MODELS]).compose(GARDEN, [SMALL_FOR_BUILDER], (label) => `${label} moved`)
+    expect(older).toEqual({ kind: "refused", why: "Builder's models cannot be set by a Tendy in Shed: its Fallbacks hold fallback map 1 in an older form, and a set rewrites Fallbacks whole. Only the person can rewrite that map, on the settings page under Fallbacks: ask them to, then set it again, so nothing was changed" })
+    expect(unreadable).toEqual({ kind: "refused", why: "Builder's models cannot be set by a Tendy in Shed: its Fallbacks hold fallback map 2, which does not read, and a set rewrites Fallbacks whole. Only the person can rewrite that map, on the settings page under Fallbacks: ask them to, then set it again, so nothing was changed" })
   })
 })
