@@ -6382,6 +6382,133 @@ const keeperDaemonOver = async (orphan: TendyId | null, over: (repo: Repo) => Re
   return yolo({ under, socket: composed.socket, app, program, remote, bare, root, stop: () => runtime.dispose() })
 }
 
+const shedCode = async (): Promise<string> => {
+  const code = await realRolesCode()
+  const kept = (path: string): boolean => !path.endsWith(".test.ts") && !path.endsWith("fixtures.ts")
+  await cp(resolve(ROOT, "tests/own/toolkits/reviewers"), `${code}/toolkits/reviewers`, { recursive: true, filter: kept })
+  return code
+}
+
+type Shed = { readonly daemon: Builders; readonly call: (name: string, input: Json) => Promise<Answer>; readonly shed: TendyId }
+
+const SHED = "Shed reviews"
+
+const shedSet = (garden: TendyId): Json => ({
+  garden,
+  changes: [
+    { id: "roles.carry", value: [{ role: "gardener", toolkit: "reviewers" }, { role: "gardener", toolkit: "github" }, { role: "gardener", toolkit: "review" }], was: null },
+    { id: "roles.board", value: [{ role: "gardener", component: "reviewers.desk" }], was: null },
+    { id: "automations", value: "on", was: null },
+    { id: "reviewers.autoReview", value: true, was: null },
+  ],
+})
+
+const SHED_IDS: readonly string[] = ["roles.carry", "roles.board", "automations", "reviewers.autoReview"]
+
+const SHED_CARD = [
+  "Change in Shed reviews:",
+  "",
+  "- **Each role's toolkits here** (now none):",
+  "  - Gardener: Reviewers",
+  "  - Gardener: GitHub",
+  "  - Gardener: Review",
+  "- **The board each role starts from here** (now none):",
+  "  - Gardener: Reviewers desk",
+  "- **Automations**: On (now Off)",
+  "- **Auto Review**: On (now Off)",
+].join("\n")
+
+const SETTINGS_PROPOSED = "Nothing is written yet: the person sees every change of the set on one card on your board, with one press. You are told when they press it, or when nothing could be written because a value moved since."
+
+const homeTendyIn = async (): Promise<Shed> => {
+  const daemon = await buildersOn(await scratch(), NONE, await shedCode())
+  daemon.program.play([{ kind: "say", text: "hello" }])
+  await rpc(daemon, "tendies.say", daemon.app, { tendy: daemon.home, words: "hello", id: sayOf("hello"), goes: "now", files: [] })
+  await until(() => rowsOf(daemon, daemon.home), (rows) => rows.some((row) => row.kind === "agent"))
+  const token = tendyToken(daemon, daemon.program.launches().length - 1)
+  const call = (name: string, input: Json): Promise<Answer> => rpcAnswer(daemon, "tools.call", token, { call: name, input })
+  const shed = startedBy(await call("garden.start", { role: "gardener", parent: daemon.home, name: SHED, brief: "Review the pull requests of o/shed.", machine: null, route: null, once: null }))
+  if (shed === null) throw new Error("Shed reviews was not started")
+  return { daemon, call, shed }
+}
+
+const shedChosen = async (daemon: Daemon, garden: TendyId): Promise<readonly (readonly [string, Json, boolean])[]> =>
+  listedOf(await rpcAnswer(daemon, "tendies.settings", daemon.app, { tendy: garden }) as unknown as Json).filter(([id]) => SHED_IDS.includes(id))
+
+type CardPress = { readonly label: string; readonly tool: string; readonly input: Json }
+
+const settingsCard = async (daemon: Daemon, tendy: TendyId): Promise<{ readonly words: readonly string[]; readonly presses: readonly CardPress[] }> => {
+  const found = (await firstData(daemon)).data.drawn.find((one) => one.by === tendy && one.region === "settings")
+  if (found === undefined) return { words: [], presses: [] }
+  const card = found.view as unknown as { readonly items: readonly { readonly kind: string; readonly markdown?: string; readonly label?: string; readonly tool?: string; readonly input?: Json }[] }
+  return { words: card.items.flatMap((item) => (item.kind === "prose" ? [item.markdown ?? ""] : [])), presses: card.items.flatMap((item) => (item.kind === "press" ? [{ label: item.label ?? "", tool: item.tool ?? "", input: item.input ?? null }] : [])) }
+}
+
+const pressCard = (daemon: Daemon, tendy: TendyId, press: CardPress): Promise<Answer> => rpcAnswer(daemon, "boards.press", daemon.app, { board: { kind: "tendy", tendy }, region: "settings", at: 0, label: press.label, tool: press.tool, input: press.input })
+
+describe("a garden is set up by asking its Tendy: one settings.change, one card, the person's press", () => {
+  test("Home's Tendy starts a garden for o/shed and changes its settings in one set: nothing is written until the person presses the one card, then everything is, and the Tendy is told", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    const proposed = await call("settings.change", shedSet(shed))
+    const before = await shedChosen(daemon, shed)
+    const card = await settingsCard(daemon, daemon.home)
+    const pressed = await pressCard(daemon, daemon.home, card.presses[0]!)
+    const after = await shedChosen(daemon, shed)
+    const told = await until(() => rowsOf(daemon, daemon.home), (rows) => JSON.stringify(rows).includes("changed in Shed reviews"))
+    const cardAfter = await settingsCard(daemon, daemon.home)
+    await daemon.stop()
+    expect(proposed).toEqual(done("proposed", SETTINGS_PROPOSED) as never)
+    expect(before).toEqual([["automations", "off", false], ["roles.carry", [], false], ["roles.board", [], false], ["reviewers.autoReview", false, false]] as never)
+    expect([card.words, card.presses.map((one) => [one.label, one.tool, one.input])]).toEqual([[SHED_CARD], [["Change 4 settings", "settings.change", shedSet(shed)]]] as never)
+    expect(pressed.kind).toEqual("done")
+    expect(after).toEqual([
+      ["automations", "on", true],
+      ["roles.carry", [{ role: "gardener", toolkit: "reviewers" }, { role: "gardener", toolkit: "github" }, { role: "gardener", toolkit: "review" }], true],
+      ["roles.board", [{ role: "gardener", component: "reviewers.desk" }], true],
+      ["reviewers.autoReview", true, true],
+    ] as never)
+    expect([JSON.stringify(told).includes("The person pressed your card: 4 settings changed in Shed reviews."), cardAfter.presses]).toEqual([true, []] as never)
+  })
+
+  test("a set with nothing critical in it is written at once, and the Tendy is told done", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    const changed = await call("settings.change", { garden: shed, changes: [{ id: "roles.board", value: [{ role: "gardener", component: "reviewers.desk" }], was: null }] })
+    const after = await shedChosen(daemon, shed)
+    const card = await settingsCard(daemon, daemon.home)
+    await daemon.stop()
+    expect([changed.kind, after.find(([id]) => id === "roles.board"), card.presses]).toEqual(["done", ["roles.board", [{ role: "gardener", component: "reviewers.desk" }], true], []] as never)
+  })
+
+  test("a value the person changed since the card was drawn refuses the whole set when pressed, says so on the card, and writes nothing", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    await call("settings.change", shedSet(shed))
+    const card = await settingsCard(daemon, daemon.home)
+    const onPage = await rpcAnswer(daemon, "settings.change" as never, daemon.app, { garden: shed, changes: [{ id: "automations", value: "on", was: null }] })
+    const pressed = await pressCard(daemon, daemon.home, card.presses[0]!)
+    const after = await shedChosen(daemon, shed)
+    const cardAfter = await settingsCard(daemon, daemon.home)
+    await daemon.stop()
+    expect((onPage as Answer).kind).toEqual("done")
+    expect(pressed).toEqual(refused("invalid", "Automations changed since this card was drawn, so nothing was changed") as never)
+    expect(after).toEqual([["automations", "on", true], ["roles.carry", [], false], ["roles.board", [], false], ["reviewers.autoReview", false, false]] as never)
+    expect([cardAfter.words[0]?.startsWith("Nothing was changed: Automations changed since this card was drawn."), cardAfter.presses]).toEqual([true, []] as never)
+  })
+
+  test("a Tendy changing the settings of a garden above its own is refused, and a secret named in a set is refused in words that say what to do instead", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    const shedToken = tendyToken(daemon, daemon.program.launches().length - 1)
+    const fromShed = await rpcAnswer(daemon, "tools.call", shedToken, { call: "settings.change", input: { garden: daemon.home, changes: [{ id: "automations", value: "on", was: null }] } })
+    const secret = await call("settings.change", { garden: shed, changes: [{ id: "tickets.linear.token", value: "lin_made_up", was: null }] })
+    const homeAfter = await shedChosen(daemon, daemon.home)
+    await daemon.stop()
+    expect([fromShed, secret]).toEqual([
+      refused("denied", "Home is not your garden nor one inside it: its settings are changed by the Tendy heading it or one above, so nothing was changed"),
+      refused("invalid", "Linear API key is a secret, and a secret never passes through a Tendy: leave it out of the set, since it is given on the settings page, where its field says whether one is given"),
+    ] as never)
+    expect(homeAfter.find(([id]) => id === "automations")).toEqual(["automations", "off", false] as never)
+  })
+})
+
 describe("a garden's repository, chosen by a Tendy among those its machine holds", () => {
   const of = (seen: Data["repositories"], garden: TendyId) => seen.find((one) => one.garden === garden) ?? null
 
