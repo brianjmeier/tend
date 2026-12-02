@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import type { Answer, Json, Tend, TendyId } from "tend"
 import type { Garden } from "tend/testing"
 
-import { answer, detailOf, ok, pull, status, TEND, why, type Pull } from "../github/fixtures"
+import { answer, detailOf, head, ok, pull, status, TEND, why, type Pull } from "../github/fixtures"
 import { allSent, doneOf, planted, REST } from "./fixtures"
 
 const LOOK = 2 * 60_000
@@ -21,6 +21,9 @@ const shows = (g: Garden, ...changes: readonly Pull[]): void => answer(g.world.h
 const mutates = (g: Garden, times: number): void => Array.from({ length: times }).forEach(() => answer(g.world.http, ok({ data: { done: { pullRequest: { number: 1 } } } })))
 
 const comments = (g: Garden, times: number): void => Array.from({ length: times }).forEach((_, n) => g.world.http.respond("POST", COMMENTS, ok({ id: n + 1, html_url: `https://github.com/o/r/pull/1#issuecomment-${n + 1}` })))
+
+const runs = (g: Garden, times: number): void =>
+  Array.from({ length: times }).forEach(() => g.world.http.respond("GET", `${REST}/commits/${head(1, 1)}/check-runs?per_page=100&page=1`, ok({ total_count: 0, check_runs: [] })))
 
 type State = "open" | "merged" | "closed"
 
@@ -68,6 +71,7 @@ const waitingOn = async (number: number, shown: readonly Pull[]): Promise<Waitin
   const holder = g.wear("fixer")
   await holder.call("pr.take", B)
   shows(g, AUTO, ...shown)
+  runs(g, shown.length)
   stands(g, number, "open", 1)
   mutates(g, 2)
   comments(g, 2)
@@ -136,13 +140,16 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
   })
 
   test("the stack's gate still holds B after A merges: B is not marked ready and nothing merges it", async () => {
-    const { g, from } = await waitingOn(4, [STACKED])
+    const { g, holder, from } = await waitingOn(4, [STACKED])
     stands(g, 4, "merged", 2)
     shows(g, DRAFT, STACKED)
+    runs(g, 1)
     mutates(g, 1)
     await look(g)
-    const did = didFrom(g, from)
-    expect([did.includes("ready"), did.some((one) => one.startsWith("PUT"))]).toEqual([false, false])
+    shows(g, DRAFT, STACKED)
+    runs(g, 1)
+    const gates = doneOf(await holder.call("pr.gates", B)).held as { readonly unmet: readonly string[] }
+    expect([didFrom(g, from), gates.unmet]).toEqual([["autoMergeOn"], []])
   })
 
   test("with automations off in the garden the look writes nothing and reads nothing", async () => {

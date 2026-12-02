@@ -98,16 +98,16 @@ const orphansIn = async (tend: Tend): Promise<Orphans | null> => {
   return orphans.length === 0 && tells.length === 0 && faults.length === 0 ? null : { orphans, tells, faults }
 }
 
-const toldOf = async (tend: Tend): Promise<readonly string[]> => {
-  const kept = decodeWith(list(text), await tend.store.get(ORPHANS_TOLD))
+const toldOf = async (tend: Tend, book: string): Promise<readonly string[]> => {
+  const kept = decodeWith(list(text), await tend.store.get(book))
   return kept.kind === "decoded" ? kept.value : []
 }
 
-const tellOnce = async (tend: Tend, me: TendyId, entry: string, words: string): Promise<string | null> => {
-  if ((await toldOf(tend)).includes(entry)) return null
+export const tellOnceIn = async (tend: Tend, book: string, me: TendyId, entry: string, words: string): Promise<string | null> => {
+  if ((await toldOf(tend, book)).includes(entry)) return null
   const mailed = await tend.mail(me, words)
   if (mailed.kind !== "done") return `${words} was not said in the conversation: ${mailed.kind === "refused" ? mailed.refusal.why : "the letter waits to be let through"}`
-  const kept = await tend.store.update(ORPHANS_TOLD, (now) => {
+  const kept = await tend.store.update(book, (now) => {
     const was = decodeWith(list(text), now)
     return [...(was.kind === "decoded" ? was.value : []), entry].slice(-TOLD_AT_MOST)
   })
@@ -142,7 +142,7 @@ const adopt = async (tend: Tend, me: TendyId, orphan: Orphan): Promise<string | 
   const told = `${keyOf(orphan.pull)} after ${orphan.orphaning}`
   const started = await tend.start({ role: FIXER, parent: actsFor(tend.caller), name: null, brief: fixerBrief(orphan.pull), machine: null, route: null, once: startKey(orphan.pull, orphan.orphaning) })
   const fixer = valueOf(started, "started", text)
-  if (fixer.kind !== "value") return tellOnce(tend, me, `${told}: unstarted`, unstartedWords(orphan.pull, orphan.owes, fixer.kind === "refused" ? fixer.refusal.why : "the start waits to be let through"))
+  if (fixer.kind !== "value") return tellOnceIn(tend, ORPHANS_TOLD, me, `${told}: unstarted`, unstartedWords(orphan.pull, orphan.owes, fixer.kind === "refused" ? fixer.refusal.why : "the start waits to be let through"))
   const tendy = fixer.value as TendyId
   const held = await holdIfNobody(tend, orphan.pull, me, tendy, (was) => nextFixers(was?.fixers ?? null, orphan.owing), null)
   if (held.kind === "refused") return `${linkOf(orphan.pull)}: ${held.why}`

@@ -1,5 +1,6 @@
 import { defineTool, defineToolkit, fill, own } from "tend"
 
+import { afters } from "./afters"
 import { landable, LANDABLE } from "./bar"
 import { endClaims } from "./claims"
 import { endHoldings } from "./holder"
@@ -37,7 +38,7 @@ export default defineToolkit({
     unread: unreadTool,
     judge: judgeTool,
   },
-  listens: [watching, orphans],
+  listens: [watching, orphans, afters],
   publishes: { [LANDABLE]: { shape: "list", every: LANDABLE_EVERY_MS, read: landable } },
   base: false,
   supervises: null,
