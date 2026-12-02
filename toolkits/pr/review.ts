@@ -24,7 +24,7 @@ const said = (opening: string, body: string | null, goodbye: string): string => 
 export const inputRefusal = (verdict: Verdict, body: string | null, comments: readonly LineComment[]): Wrote | null => {
   if (comments.some((one) => !Number.isInteger(one.line) || one.line < 1)) return invalid("each line comment's line is a whole number from 1, on the new side of the diff")
   if (comments.some((one) => blank(one.path) || blank(one.body))) return invalid("each line comment needs its file's path and a body")
-  if (verdict !== "approve" && (body === null || blank(body)) && comments.length === 0) return invalid(`a ${verdict} review needs a body or line comments saying what to change`)
+  if (verdict !== "approve" && (body === null || blank(ownWords(body))) && comments.length === 0) return invalid(`a ${verdict} review needs a body or line comments saying what to change`)
   return null
 }
 
