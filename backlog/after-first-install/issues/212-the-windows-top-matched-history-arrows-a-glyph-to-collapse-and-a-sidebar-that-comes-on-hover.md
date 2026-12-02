@@ -1,5 +1,5 @@
 ID: AFTER-212
-Status: doing
+Status: in-review
 Type: improvement
 Created: 2026-12-02
 Project: upkeep
@@ -68,3 +68,4 @@ the real window, a drag on the row moves it and a double click zooms it.
   after the window buttons, and the window buttons sit on the crumb
   row's centre line in both states. Jump in the open sidebar was not
   ruled and stays. Building.
+- 2 Dec, 09:27: landed on main (FD-R417), 13 green steps. With one tab the crumbs sit in the top row with the window buttons; with more tabs the buttons stand on the tab row and the crumbs keep a second row (shown to him in pictures). Owed in the installed window: the drag, the double click that zooms, the real window buttons against the row's middle, and the left edge in full screen.
