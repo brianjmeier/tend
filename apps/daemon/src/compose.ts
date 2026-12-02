@@ -39,7 +39,7 @@ import { farEntriesOf, shown } from "./machines/shown"
 import { askedAgain, forPeers, route, type RouteOptions } from "./machines/route"
 import { heardKept } from "./machines/heard"
 import { handedCredential, machineOf, machinesHere, type ThisMachine } from "./machines/here"
-import { machinesHeld } from "./machines/held"
+import { chooseThere, machinesHeld } from "../../../packages/tend/src/machines"
 import { LINKED_SETTING, MACHINES_LINKED } from "./machines/linked"
 import { ownPacked } from "./machines/own"
 import { machineSignIns } from "./machines/sign-in"
@@ -684,21 +684,10 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   }
   const heldOn = async (on: string, signal: AbortSignal): Promise<Answer> => (on === machine ? withHeld((held) => done("held", held)) : linkWaited(outcomeIn(await askedIn("machines.repositories", { machine: on }, PERSON, signal))))
   const machinesListed = (signal: AbortSignal): Promise<Answer> => machinesHeld(machines.entries(), (on) => heldOn(on, signal))
-  const chooseThere = async (garden: TendyId, name: string, on: string, repository: string): Promise<Answer> => {
-    const chosenAlready = choiceRefusal(name, worksOf(garden), false)
-    if (chosenAlready !== null) return refused("denied", chosenAlready)
-    const read = await heldOn(on, unrouting.signal)
-    if (read.kind !== "done") return read
-    const held = read.done["held"]
-    const unheld = heldRefusal(repository, Array.isArray(held) ? held.map(String) : [], placeWordsOf(on))
-    if (unheld !== null) return refused("invalid", `${unheld}; garden.machines answers what each machine holds`)
-    const written = linkWaited(outcomeIn(await asked("settings.write", { tendy: garden, id: REPOSITORY, path: [], value: repository }, PERSON)))
-    return written.kind === "done" ? done("chosen", repository) : written
-  }
   const chooseRepositoryFor = (garden: TendyId, repository: string): Promise<Answer> => {
     const entry = getTendy(showing.roster(), garden)
     const name = entry?.name ?? garden
-    if (entry !== null && entry.machine !== machine) return chooseThere(garden, name, entry.machine, repository)
+    if (entry !== null && entry.machine !== machine) return chooseThere({ works: worksOf(garden), heldOn: (on) => heldOn(on, unrouting.signal), write: async () => linkWaited(outcomeIn(await asked("settings.write", { tendy: garden, id: REPOSITORY, path: [], value: repository }, PERSON))) }, name, entry.machine, repository)
     const chosenAlready = choiceRefusal(name, worksOf(garden), garden === roster.root())
     if (chosenAlready !== null) return Promise.resolve(refused("denied", chosenAlready))
     return withHeld((held) => chooseHeld(garden, repository, held))

@@ -86,12 +86,13 @@ import { branchRef, parseMachineId, stampOf, type Branch, type MachineId, type P
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
 import { forkedRefusal, forkWaitingWords, handedParentRefusal, helperParentRefusal, namedByTheTool, onceRefusal, tendyStartRefusal } from "../starting"
-import { derivedClash, derivedToolkit, withDerived } from "../derived"
+import { derivedIn, derivedToolkit } from "../derived"
+import { chooseThere, machinesHeld } from "../machines"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Listener, type OlderItems, type Refuses } from "../declare"
 import { chooserRefusal, choiceRefusal, HERE, heldRefusal, repositoriesAnswer, REPOSITORY_BY_A_TENDY, REPOSITORY_SETTING, repositoryOf, type Works } from "../repository"
-import type { Linked } from "./machines"
+import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "./machines"
 import { defineRole, type Role } from "../role"
 import { type Tool } from "../tool"
 import { defineToolkit, type Ending, type Toolkit } from "../toolkit"
@@ -250,14 +251,6 @@ export const FAKE_SDK = "/opt/tend/code"
 
 const BOARD_TOOLKIT = defineToolkit({ id: "board", name: "Board", settings: [], secrets: [], tools: {}, listens: [], publishes: {}, base: false, supervises: null, parts: {}, skills: [], components: BOARD_COMPONENTS, ended: async () => {} })
 
-const derivedIn = (toolkits: readonly Toolkit[], derived: Toolkit): readonly Toolkit[] => {
-  const held = toolkits.find((toolkit) => toolkit.id === derived.id)
-  if (held === undefined) return [...toolkits, derived]
-  const clash = derivedClash(held, derived)
-  if (clash !== null) throw new Error(clash)
-  return toolkits.map((toolkit) => (toolkit === held ? withDerived(held, derived) : toolkit))
-}
-
 export const withBoards = (toolkits: readonly Toolkit[]): readonly Toolkit[] => (toolkits.some((toolkit) => toolkit.id === BOARD_TOOLKIT.id) ? toolkits : [...toolkits, BOARD_TOOLKIT])
 
 const BARE_GARDENER = defineRole({ id: GARDENER, tools: [], listens: [], skills: [], settings: [], secrets: [], board: "board.home", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })
@@ -354,7 +347,8 @@ export const garden = (planted: Planted): Garden => gardenDescribedBy(planted, N
 export const gardenDescribedBy = (planted: Planted, describer: Describer): Garden => {
   const fake = fakeWorld(FAKE_START)
   const starts = derivedToolkit("tendies.start", "Garden", namedByTheTool(async (tend, input) => startFrom(tend, input, null)))
-  const toolkits = unique("toolkit", withBoards(derivedIn(planted.toolkits, starts))) as Map<ToolkitId, Toolkit>
+  const machinesRead = derivedToolkit("machines.held", "Garden", async () => machinesHeld(linkedEntries(HOST, links), async (on) => heldAnswer(heldOn(on))))
+  const toolkits = unique("toolkit", withBoards(derivedIn(derivedIn(planted.toolkits, starts), machinesRead))) as Map<ToolkitId, Toolkit>
   const given = unique("role", planted.roles) as Map<RoleId, Role>
   if (!given.has(GARDENER)) given.set(GARDENER, BARE_GARDENER)
   given.forEach((role) =>
@@ -849,7 +843,13 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return typeof atHome === "string" && atHome !== "" ? atHome : null
   }
   const ownRepository = (garden: TendyId): string | null => (garden === HOME ? homeRepository() : (ownRepositories.get(garden) ?? null))
-  const heldRepositories = (): readonly string[] => [...clones, ...ownRepositories.values(), ...[homeRepository()].flatMap((one) => one ?? [])]
+  const chosenOn = (machine: string): readonly string[] => [...ownRepositories].filter(([garden]) => machineOf(garden) === machine).map(([, repository]) => repository)
+  const heldHere = (): readonly string[] => [...clones, ...chosenOn(HOST), ...[homeRepository()].flatMap((one) => one ?? [])]
+  const heldOn = (machine: string): readonly string[] | string => (machine === HOST ? heldHere() : linkedHeld(links, machine, chosenOn(machine)))
+  const chosenFor = async (garden: TendyId, repository: string): Promise<Answer> => {
+    ownRepositories.set(garden, repository)
+    return done("chosen", repository)
+  }
   const aboveIn = (garden: TendyId): readonly TendyId[] => {
     const parent = getTendy(roster.roster(), garden)?.parent ?? null
     return parent === null || parent === garden ? [] : [parent, ...aboveIn(parent)]
@@ -951,17 +951,22 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
       return done("ended", tendy)
     },
     rename: async (tend, tendy, name) => renameNow(tend, tendy, name),
-    repositories: async (tend) => (tend.caller.kind === "tendy" ? doneAll(repositoriesAnswer(heldRepositories(), worksIn(tend.caller.who.tendy))) : refused("denied", REPOSITORY_BY_A_TENDY)),
+    repositories: async (tend) => {
+      if (tend.caller.kind !== "tendy") return refused("denied", REPOSITORY_BY_A_TENDY)
+      const held = heldOn(tend.machine)
+      return typeof held === "string" ? refused("unreachable", held) : doneAll(repositoriesAnswer(held, worksIn(tend.caller.who.tendy)))
+    },
     chooseRepository: async (tend, garden, repository) => {
       if (tend.caller.kind !== "tendy") return refused("denied", REPOSITORY_BY_A_TENDY)
       const why = chooserRefusal(roster.roster(), tend.caller.who.tendy, garden)
       if (why !== null) return refused("denied", why)
-      const chosenAlready = choiceRefusal(getTendy(roster.roster(), garden)?.name ?? garden, worksIn(garden), garden === HOME)
+      const name = getTendy(roster.roster(), garden)?.name ?? garden
+      const on = machineOf(garden)
+      if (on !== HOST) return chooseThere({ works: worksIn(garden), heldOn: async (machine) => heldAnswer(heldOn(machine)), write: () => chosenFor(garden, repository) }, name, on, repository)
+      const chosenAlready = choiceRefusal(name, worksIn(garden), garden === HOME)
       if (chosenAlready !== null) return refused("denied", chosenAlready)
-      const unheld = heldRefusal(repository, heldRepositories(), HERE)
-      if (unheld !== null) return refused("invalid", unheld)
-      ownRepositories.set(garden, repository)
-      return done("chosen", repository)
+      const unheld = heldRefusal(repository, heldHere(), HERE)
+      return unheld === null ? chosenFor(garden, repository) : refused("invalid", unheld)
     },
     proposeDeletion: async (tend, tendy, why) => proposeDeletionNow(tend, tendy, why),
     archived: (tend) => archivedFor(tend),

@@ -9,8 +9,10 @@ export const linkedEntries = (here: string, links: ReadonlyMap<string, Linked>):
   ...[...links].map(([machine, linked]): MachineEntry => (linked.kind === "answers" ? { kind: "connected", machine } : { kind: "notConnected", machine, lastConnected: null, reach: linked.reach, redials: true })),
 ]
 
-export const linkedHeld = (links: ReadonlyMap<string, Linked>, machine: string, chosen: readonly string[]): Answer => {
+export const linkedHeld = (links: ReadonlyMap<string, Linked>, machine: string, chosen: readonly string[]): readonly string[] | string => {
   const linked = links.get(machine)
-  if (linked === undefined) return refused("unreachable", `${machine} is not a machine the person linked`)
-  return linked.kind === "answers" ? done("held", [...linked.held, ...chosen]) : refused("unreachable", reachWords(linked.reach))
+  if (linked === undefined) return `${machine} is not a machine the person linked`
+  return linked.kind === "answers" ? [...linked.held, ...chosen] : reachWords(linked.reach)
 }
+
+export const heldAnswer = (held: readonly string[] | string): Answer => (typeof held === "string" ? refused("unreachable", held) : done("held", held))

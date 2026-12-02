@@ -18,7 +18,9 @@ import { ListenerId } from "../../../../../packages/tend/src/ids"
 import { openPicksOf, programToolsFor, programToolsOf, toolOfCall, type Holding } from "../../../../../packages/tend/src/holding"
 import { gardensAbove, getTendy, standsIn, tendyCaller, type Caller, type Isolate, type RosterEntry } from "../../../../../packages/tend/src/ports"
 import { fakeIsolate, type FakeIsolate } from "../../../../../packages/tend/src/testing/fakes"
-import type { Linked } from "../../../../../packages/tend/src/testing/machines"
+import { heldAnswer, linkedEntries, linkedHeld, type Linked } from "../../../../../packages/tend/src/testing/machines"
+import { derivedIn, derivedToolkit } from "../../../../../packages/tend/src/derived"
+import { machinesHeld } from "../../../../../packages/tend/src/machines"
 import { withBoards } from "../../../../../packages/tend/src/testing/garden"
 import { KIT_DESCRIBER } from "../../../../../packages/kit/src/index"
 import { descriptions } from "../../descriptions/index"
@@ -198,7 +200,9 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const taught = fakeIsolate()
   const unlit = new Set<TendyId>()
   const unloaded = new Set<RoleId>()
-  const registry = registryOf(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)), unloaded)
+  const links = new Map<string, Linked>()
+  const machinesRead = derivedToolkit("machines.held", "Garden", async () => machinesHeld(linkedEntries(machine, links), async (on) => heldAnswer(on === machine ? [] : linkedHeld(links, on, []))))
+  const registry = registryOf(derivedIn(toolkits.map((toolkit) => watchedToolkit(toolkit, w)), machinesRead), [GARDENER_ROLE, ...roles].map((role) => watchedRole(role, w)), unloaded)
   const report = (what: string, error: unknown): void => {
     if (what.startsWith("the listener ") || what.endsWith("so its last value is kept")) return
     throw new Error(`${what}: ${thrownWords(error)}`)
@@ -209,7 +213,6 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const ownStarts = new Map<TendyId, readonly Json[]>()
   const chosen = new Map<string, Json>()
   const troubles: ReportedGroup[] = []
-  const links = new Map<string, Linked>()
   const boot = async () => {
   const held = codeHolding(() => registry, (entry) => keptIn(settings.items(entry.id, ROLES_CARRY)), (entry) => roster.handedTo(entry.id))
   const opened = await openWriter(world, `${UNDER}/state`, "the daemon's bench")

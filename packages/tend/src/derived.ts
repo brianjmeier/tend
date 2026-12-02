@@ -46,3 +46,11 @@ export const derivedClash = (held: Toolkit, derived: Toolkit): string | null => 
 }
 
 export const withDerived = (held: Toolkit, derived: Toolkit): Toolkit => ({ ...held, tools: { ...held.tools, ...derived.tools } })
+
+export const derivedIn = (toolkits: readonly Toolkit[], derived: Toolkit): readonly Toolkit[] => {
+  const held = toolkits.find((toolkit) => toolkit.id === derived.id)
+  if (held === undefined) return [...toolkits, derived]
+  const clash = derivedClash(held, derived)
+  if (clash !== null) throw new Error(clash)
+  return toolkits.map((toolkit) => (toolkit === held ? withDerived(held, derived) : toolkit))
+}
