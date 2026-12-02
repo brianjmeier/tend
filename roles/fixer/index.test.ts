@@ -377,11 +377,11 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     expect([letters(), asked().length]).toEqual([[CI_LETTER], 4])
   })
 
-  test("a closed or merged pull request sends nothing, whatever its checks, and the listener goes on looking", async () => {
+  test("a closed or merged pull request sends no debt, whatever its checks, only that it ended, and the listener goes on looking", async () => {
     const { tend, look, letters, asked } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
     await look([detailOf({ ...pull(1, 1), commits: RED, state: "MERGED" }, { login: TEND }), detailOf({ ...pull(1, 1), commits: RED, state: "CLOSED" }, { login: TEND })])
-    expect([letters(), asked().length]).toEqual([[], 2])
+    expect([letters(), asked().length]).toEqual([[`${LINK} was merged.`, `${LINK} was closed without a merge.`], 2])
   })
 
   test("a refused pr.owes marks nothing, and the next look sends", async () => {
@@ -825,8 +825,8 @@ describe("a Fixer is told when a pull request it holds is merged or closed", () 
     const { g, tend, letters } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
     await tend.call("pr.take", { owner: "o", repo: "r", number: 2 })
-    for (const number of [1, 2, 1]) {
-      answer(g.world.http, detailOf({ ...pull(number, 1), state: "MERGED", mergedAt: "2026-01-06T10:00:00Z", mergedBy: { login: "moss" } }, { login: TEND }))
+    for (const merged of [[1], [1, 2], [1, 2]]) {
+      for (const number of [1, 2]) answer(g.world.http, detailOf({ ...pull(number, 1), ...(merged.includes(number) ? { state: "MERGED", mergedAt: "2026-01-06T10:00:00Z", mergedBy: { login: "moss" } } : {}) }, { login: TEND }))
       await g.advance(OWED_LOOK_MS)
       await g.acted()
     }

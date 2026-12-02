@@ -1,4 +1,4 @@
-import { decodeWith, defineRole, json, list, nullable, outcomeOf, refusal, struct, text, valueOf, whole, type Got, type Json, type Outcome, type Tend } from "tend"
+import { decodeWith, defineRole, flag, isRecord, json, list, nullable, outcomeOf, refusal, struct, text, valueOf, whole, words, type Decoder, type Got, type Json, type Outcome, type Tend } from "tend"
 
 const FIXING = `Treat every finding as a hypothesis: check it against the code before you change anything, then test and typecheck what you touched. Answer each where it was made, with \`pr.reply\` and its outcome: fixed, with the commit that fixed it; left as it is, with why it does not hold; or asked, when it is the person's call. Tend writes each reply's opening, so write only what follows it, in plain words. When every finding is answered, leave your result with \`tendy.leaveResult\`: in its words the link, the head commit and what you changed.
 
@@ -15,6 +15,8 @@ export const LETTER_LOG_LINES = 20
 export const TOLD_AT_MOST = 200
 
 export const TOLD = "fixer.told"
+
+export const ENDED_TOLD = "fixer.ended"
 
 type PullRequest = { readonly link: string; readonly owner: string; readonly repo: string; readonly number: number }
 
@@ -35,6 +37,14 @@ type Reading = { readonly unread: readonly Finding[]; readonly readAsNothing: re
 const finding = struct<Finding>({ id: text, to: text, why: text })
 
 const reading = nullable(struct<Reading>({ unread: list(finding), readAsNothing: list(finding) }))
+
+type Ended = { readonly kind: "merged"; readonly at: string | null; readonly by: string | null } | { readonly kind: "closed"; readonly at: string | null; readonly toldByItsRules: boolean }
+
+const mergedEnd = struct<Extract<Ended, { readonly kind: "merged" }>>({ kind: words(["merged"]), at: nullable(text), by: nullable(text) })
+
+const closedEnd = struct<Extract<Ended, { readonly kind: "closed" }>>({ kind: words(["closed"]), at: nullable(text), toldByItsRules: flag })
+
+const ended: Decoder<Ended | null> = nullable({ decode: (value, where, refuse) => (isRecord(value) && value.kind === "closed" ? closedEnd.decode(value, where, refuse) : mergedEnd.decode(value, where, refuse)) })
 
 const pullRequest = struct<PullRequest>({ link: text, owner: text, repo: text, number: whole })
 
@@ -119,10 +129,32 @@ const tellOwed = async (tend: Tend, pull: PullRequest): Promise<Outcome> => {
   const read = valueOf(asked, "reading", reading)
   if (read.kind !== "value") return outcomeOf(read)
   const handed = read.value === null ? null : await tend.call("pr.read", { owner: pull.owner, repo: pull.repo, number: pull.number, head: head.value, unread: read.value.unread.map((one) => one.id) })
+  const end = valueOf(asked, "ended", ended)
+  if (end.kind !== "value") return outcomeOf(end)
+  if (end.value !== null) return tellEnded(tend, pull, end.value)
   const letter = await tellDebts(tend, pull, head.value, debts.value)
   const quiet = read.value === null ? SETTLED : await tellNothing(tend, pull, read.value.readAsNothing)
   if (handed !== null && handed.kind !== "done") return outcomeOf(handed)
   return letter.kind === "settled" ? quiet : letter
+}
+
+const atWords = (at: string | null): string => (at === null ? "" : ` at ${at}`)
+
+const endedWords = (pull: PullRequest, end: Ended): string => {
+  if (end.kind === "closed") return `${pull.link} was closed without a merge${atWords(end.at)}.`
+  return `${pull.link} was merged${atWords(end.at)}${end.by === null ? "" : ` by @${end.by}`}.`
+}
+
+const tellEnded = async (tend: Tend, pull: PullRequest, end: Ended): Promise<Outcome> => {
+  if (tend.caller.who.kind !== "tendy" || (end.kind === "closed" && end.toldByItsRules)) return SETTLED
+  const entry = `${pull.link} ${end.kind}`
+  const kept = await tend.store.get(ENDED_TOLD)
+  const told = Array.isArray(kept) ? kept.filter((one): one is string => typeof one === "string") : []
+  if (told.includes(entry)) return SETTLED
+  const mailed = await tend.call("messages.mail", { to: tend.caller.who.tendy, body: endedWords(pull, end) })
+  if (mailed.kind !== "done") return outcomeOf(mailed)
+  const written = await tend.store.put(ENDED_TOLD, [...told, entry].slice(-TOLD_AT_MOST))
+  return written.kind === "written" ? SETTLED : { kind: "failed", refusal: refusal("unreachable", `the Fixer was told ${pull.link} ended, and could not keep that it was told`) }
 }
 
 const tellNothing = async (tend: Tend, pull: PullRequest, found: readonly Finding[]): Promise<Outcome> => {
