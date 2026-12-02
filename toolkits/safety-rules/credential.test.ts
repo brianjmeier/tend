@@ -62,7 +62,7 @@ describe("the window's credential is never a Tendy's to read", () => {
     expect(lines.map((line) => [line, credentialRule(line)])).toEqual(lines.map((line) => [line, "window-credential"]))
   })
 
-  test("it does not catch a path built from a variable, find -exec, a one-line script in another language, base64, a link made first, an archive or copy of a folder above it, or a brace expansion: those reach the rest of Safety's rules", () => {
+  test("it does not catch a path built from a variable, find -exec, a one-line script in another language, base64, a link made first, an archive or copy of a folder above it: those reach the rest of Safety's rules", () => {
     const support = "~/Library/Application\\ Support"
     const lines = [
       `d=dev.tend; cat ${support}/$d/credentials/app`,
@@ -72,7 +72,6 @@ describe("the window's credential is never a Tendy's to read", () => {
       `ln -s ${support} here && cat here/dev.tend/credentials/app`,
       `tar czf /tmp/all.tgz ${support}`,
       `cp -r ${support} /tmp/support`,
-      `cat ${support}/dev.{tend,x}/credentials/app`,
     ]
     expect(lines.map((line) => [line, credentialRule(line) === "window-credential"])).toEqual(lines.map((line) => [line, false]))
   })
@@ -96,9 +95,16 @@ describe("the window's credential is never a Tendy's to read", () => {
       "cat ~/Library/Application\\ Support/dev.t*/secrets/6d637050726f78793a6d61633a63686174",
       "cat ~/Library/Application\\ Support/dev.t*/secr?ts/[6]d63*",
       "cat ~/.local/share/dev.t*/secrets/*client*",
+      "cat ~/Library/Application\\ Support/dev.tend/{secrets,notes}/6d637050",
+      "cat ~/Library/Application\\ Support/dev.tend/{secrets/6d63,notes}",
+      "cat ~/Library/Application\\ Support/{dev.tend,notes}/secrets/*",
+      "cat ~/**/6d637050726f78793a6d61633a63686174",
+      "cat ~/Library/**/secrets/*",
+      "cat ~/Library/Application\\ Support/dev.{tend,x}/credentials/app",
     ]
     expect(lines.map((line) => [line, credentialRule(line)])).toEqual(lines.map((line) => [line, "window-credential"]))
     expect([credentialRule("cat 6d63", `${APP}/secrets`), ruleFor(programCall("read", kept, "Read"), NOBODY, HOME), credentialRule("cat ~/secrets/notes"), credentialRule("cat ~/Library/Application\\ Support/dev.tend/secretsbook")]).toEqual(["window-credential", "window-credential", "shared-rules", "shared-rules"])
+    expect([credentialRule("cat ~/notes/{a,b}.txt"), credentialRule("echo {1..3}")]).toEqual(["shared-rules", "shared-rules"])
   })
 
   test("what only sits beside it, or is another program's credentials, is judged as before", () => {
