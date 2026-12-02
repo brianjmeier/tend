@@ -1,4 +1,4 @@
-import { isRecord, REPOSITORY, type Answer, type Control, type FieldControl, type Json, type ListControl, type SettingChange, type SettingsAsked, type SettingsChange, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { isRecord, REPOSITORY, unseenEscaped, type Answer, type Control, type FieldControl, type Json, type ListControl, type SettingChange, type SettingsAsked, type SettingsChange, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { canonical } from "../../../../packages/tend/src/ports"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
@@ -57,14 +57,25 @@ const fieldAt = (item: Json, path: readonly string[]): Json => path.reduce<Json>
 
 const ON_OFF = (value: Json): string => (value === true ? "On" : "Off")
 
-const plainWords = (value: Json): string => (typeof value === "string" ? value : JSON.stringify(value))
+const SHOWN_CHARS = 120
+
+const coded = (text: string): string => unseenEscaped(text).replaceAll("`", "\\u0060")
+
+const asWritten = (text: string): string => {
+  const chars = Array.from(text)
+  if (chars.length <= SHOWN_CHARS) return `\`${coded(text)}\``
+  return `\`${coded(chars.slice(0, SHOWN_CHARS).join(""))}…\` (${chars.length} characters in all)`
+}
+
+const plainWords = (value: Json): string => asWritten(typeof value === "string" ? value : JSON.stringify(value))
 
 const controlWords = (control: Control | FieldControl, value: Json, names: Names): string => {
   if (control.kind === "toggle") return ON_OFF(value)
   if (control.kind === "select") return control.options.find((one) => one.value === value)?.words ?? plainWords(value)
-  if (control.kind === "role") return names.role(plainWords(value)) ?? plainWords(value)
-  if (control.kind === "toolkit") return names.toolkit(plainWords(value)) ?? plainWords(value)
-  if (control.kind === "component") return names.component(plainWords(value)) ?? plainWords(value)
+  if (control.kind === "role") return names.role(String(value)) ?? plainWords(value)
+  if (control.kind === "toolkit") return names.toolkit(String(value)) ?? plainWords(value)
+  if (control.kind === "component") return names.component(String(value)) ?? plainWords(value)
+  if (control.kind === "count" || control.kind === "duration") return String(value)
   if (value === "") return "none"
   return plainWords(value)
 }
