@@ -120,13 +120,24 @@ const proposedFillable = (board: GardenBoard, region: RegionId): boolean => boar
 const proposedByItself = (board: GardenBoard, tendy: TendyId): readonly RegionId[] =>
   board.proposals.flatMap((one) => (one.edit.kind === "add" && one.by.kind === "tendy" && one.by.tendy === tendy && filledByTendy(one.edit.region) ? [one.edit.region.id as RegionId] : []))
 
-export const fillable = (board: GardenBoard, tendy: TendyId): readonly RegionId[] => {
-  const kept = board.template.regions.filter(filledByTendy).map((one) => one.id as RegionId)
+const ownerOf = (region: Region): string | null => {
+  if (!bindsSource(region) || region.source.name !== "garden.drawing") return null
+  const [owner, ...named] = String(region.source.params.drawing).split(".")
+  return named.length === 0 ? null : owner!
+}
+
+const filledBy = (made: Maker) => (region: Region): boolean => {
+  const owner = ownerOf(region)
+  return filledByTendy(region) && (owner === null || (made.kind === "toolkit" && made.toolkit === owner))
+}
+
+export const fillable = (board: GardenBoard, tendy: TendyId, made: Maker): readonly RegionId[] => {
+  const kept = board.template.regions.filter(filledBy(made)).map((one) => one.id as RegionId)
   return [...kept, ...proposedByItself(board, tendy).filter((one) => !kept.includes(one))]
 }
 
-export const regionRefusal = (name: string, board: GardenBoard, tendy: TendyId, region: RegionId): string | null => {
-  const open = fillable(board, tendy)
+export const regionRefusal = (name: string, board: GardenBoard, tendy: TendyId, region: RegionId, made: Maker): string | null => {
+  const open = fillable(board, tendy, made)
   if (open.includes(region)) return null
   if (proposedFillable(board, region)) return `"${region}" is a change to ${name}'s board that waits on the person, so it cannot be filled yet: it can once the person presses Keep on it, or "Lock layout" on the board`
   if (open.length === 0) return `${name}'s board has no region for ${name} to fill, so "${region}" cannot be filled: a list, a table or a note for the work at hand is shown with board.note; a place for pages that should last beyond this piece of work is proposed with board.add (component canvas, source garden.canvas)`

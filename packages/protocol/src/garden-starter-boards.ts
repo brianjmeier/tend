@@ -24,7 +24,7 @@ export type BoardComponentName = "home" | "garden" | "blank" | "agent" | "code-t
 const HOME_REGIONS: readonly Region[] = [
   { id: "gardens", title: "Gardens", area: { column: 1, row: 1, columns: 3, rows: 1 }, component: "gardens", source: own("garden.tendies") },
   { id: "asks", title: "Needs you", area: { column: 4, row: 1, columns: 9, rows: 1 }, component: "needs-you", source: own("garden.asks") },
-  { id: "settings", title: null, area: { column: 1, row: 6, columns: 12, rows: 1 }, component: "drawn", source: drawing("settings") },
+  { id: "settings", title: null, area: { column: 1, row: 6, columns: 12, rows: 1 }, component: "drawn", source: drawing("settings.card") },
 ]
 
 export const BOARD_COMPONENTS: Readonly<Record<BoardComponentName, readonly Region[]>> = {

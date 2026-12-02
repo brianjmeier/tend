@@ -5,6 +5,7 @@ import { resolve } from "node:path"
 import { garden } from "tend/testing"
 
 import { loadRegistry, type Registry } from "../../apps/daemon/src/registry/index"
+import { SETTINGS_PROVIDED } from "../../apps/daemon/src/settings/test-support/provided"
 import { PROCEDURES, RoleId, type Answer, type Json, type TendyId } from "../../packages/protocol/src/index"
 import { CallName } from "../../packages/tend/src/ids"
 import { defineToolkit, done } from "../../packages/tend/src/index"
@@ -100,7 +101,7 @@ const NOT_PICKED = [
 ]
 
 const registry = async (): Promise<Registry> => {
-  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [])
+  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], SETTINGS_PROVIDED)
   if (loaded.kind === "refused") throw new Error(loaded.why)
   return loaded.registry
 }

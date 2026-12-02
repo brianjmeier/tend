@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { resolve } from "node:path"
 
 import { loadRegistry, type Registry } from "../apps/daemon/src/registry/index"
+import { SETTINGS_PROVIDED } from "../apps/daemon/src/settings/test-support/provided"
 import { PROCEDURES } from "../packages/protocol/src/index"
 import { CallName, toolkitOf } from "../packages/tend/src/ids"
 import { realWorld } from "../packages/world/src/real"
@@ -10,7 +11,7 @@ const ROOT = resolve(import.meta.dir, "..")
 const CALLS_NAMED = /`([a-z-]+\.[a-zA-Z]+)`/g
 
 const registry = async (): Promise<Registry> => {
-  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [])
+  const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], SETTINGS_PROVIDED)
   if (loaded.kind === "refused") throw new Error(loaded.why)
   return loaded.registry
 }

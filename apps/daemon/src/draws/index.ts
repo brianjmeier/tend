@@ -101,7 +101,7 @@ const written = (part: Part, page: PageId, body: PageBody): Part => {
 export const forgotten = (doc: Doc, tendy: TendyId, before: GardenBoard, after: GardenBoard): ReadonlyMap<PartKey, Json> => {
   const held = heldAt(doc, tendy)
   const shown = shownRegions(after).map((one) => one.id)
-  const gone = fillable(before, tendy).filter((region) => !before.template.regions.some((one) => one.id === region) && !shown.includes(region))
+  const gone = fillable(before, tendy, { kind: "tendy", tendy }).filter((region) => !before.template.regions.some((one) => one.id === region) && !shown.includes(region))
   const proposedAt = (region: RegionId): At | null => before.proposals.find((one) => one.edit.kind === "add" && one.edit.region.id === region && one.by.kind === "tendy" && one.by.tendy === tendy)?.at ?? null
   const sinceProposed = (one: Fill): boolean => {
     const at = proposedAt(one.region)
@@ -130,7 +130,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
     return placed.kind === "here" ? { name: placed.name, board: shownBoard(doc, tendy, placed.starter) } : null
   }
 
-  const fill = async (tendy: TendyId, region: RegionId, change: Change, answer: Answer): Promise<Answer> => {
+  const fill = async (tendy: TendyId, region: RegionId, drawnBy: Maker, change: Change, answer: Answer): Promise<Answer> => {
     const outcome: { answer: Answer; wrote: boolean } = { answer, wrote: false }
     await writer.commit((doc) => {
       const placed = place(tendy)
@@ -138,7 +138,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
       if (placed.kind === "unknown") outcome.answer = refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept here, so it has no board to fill`)
       if (placed.kind !== "here") return new Map()
       const name = placed.name
-      const wrong = regionRefusal(name, shownBoard(doc, tendy, placed.starter), tendy, region)
+      const wrong = regionRefusal(name, shownBoard(doc, tendy, placed.starter), tendy, region, drawnBy)
       if (wrong !== null) {
         outcome.answer = refused("invalid", wrong)
         return new Map()
@@ -182,8 +182,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
         unread(tendy, shown.name)
         return []
       }
-      const open = fillable(shown.board, tendy)
-      const draws = held.part.draws.filter((one) => open.includes(one.region))
+      const draws = held.part.draws.filter((one) => fillable(shown.board, tendy, one.made).includes(one.region))
       return [{ tendy, part: { revision: held.part.revision, draws, pages: held.part.pages.filter((kept) => draws.some((one) => pointsAt(one.view, tendy, kept.page))) } }]
     })
   }
@@ -200,7 +199,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
   return {
     draw: async (tendy, region, drawn, made) => {
       const view = decodeView(drawn)
-      return fill(tendy, region, (part) => viewRefusal(region, view) ?? { ...part, draws: filled(part, { region, view, made, at: nowAt(clock), since: nowAt(clock) }, false) }, drawnAnswer(region))
+      return fill(tendy, region, made, (part) => viewRefusal(region, view) ?? { ...part, draws: filled(part, { region, view, made, at: nowAt(clock), since: nowAt(clock) }, false) }, drawnAnswer(region))
     },
     page: async (tendy, region, page, given, made) => {
       const read = decodeWith(pageBody, given)
@@ -215,6 +214,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
       return fill(
         tendy,
         region,
+        made,
         (part) => {
           const kept = written(part, page, body)
           return { ...kept, draws: filled(part, { region, view, made, at: nowAt(clock), since: nowAt(clock) }, kept !== part) }
@@ -269,8 +269,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
       const shown = boardOf(doc, tendy)
       const held = heldAt(doc, tendy)
       if (shown === null || held.kind === "unread") return page
-      const open = fillable(shown.board, tendy)
-      const showing = held.part.draws.filter((one) => open.includes(one.region) && pointsAt(one.view, tendy, page)).map((one) => one.region)
+      const showing = held.part.draws.filter((one) => fillable(shown.board, tendy, one.made).includes(one.region) && pointsAt(one.view, tendy, page)).map((one) => one.region)
       return regionNameOf(shownRegions(shown.board), showing, page)
     },
     regions: (tendy) => {
