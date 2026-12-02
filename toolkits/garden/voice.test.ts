@@ -43,6 +43,15 @@ describe("the agent's words stand after the opening without breaking their markd
     expect(commented("The lock moved.\nThe write waits.")).toBe("🌱 Tendy here.\n\nThe lock moved.\nThe write waits.")
   })
 
+  test("a body of one line that starts with anything but a letter goes on its own paragraph, the reader's three included (AFTER-220 delta read)", () => {
+    const starts = ["  - the lock", " # one space", "<details><summary>Log</summary>x</details>", "[1]: https://o.example/shed", "1.5 s is the wait now.", "![shed](https://o.example/shed.png)", "`shed.ts` waits.", "\"quoted\" words", "@moss asked."]
+    expect(starts.map((body) => commented(body))).toEqual(starts.map((body) => `🌱 Tendy here.\n\n${body}`))
+  })
+
+  test("a body of one line that starts with a letter, in any script, stays on the opening's line", () => {
+    expect([commented("The lock waits."), commented("Écrit à la main."), commented("éxito")]).toEqual(["🌱 Tendy here. The lock waits.", "🌱 Tendy here. Écrit à la main.", "🌱 Tendy here. éxito"])
+  })
+
   test("a body of one plain line stays on the opening's line", () => {
     expect(replied({ kind: "left as it is" }, 0, "  The split keeps the migration reviewable.  ")).toBe("🌱 Tendy: leaving this one as it is. The split keeps the migration reviewable.")
   })
