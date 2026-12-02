@@ -44,7 +44,9 @@ const checksAllow = (facts: PrFacts, now: number, afterMs: number | null): boole
   return afterMs !== null && facts.headAt !== null && now - Date.parse(facts.headAt) >= afterMs
 }
 
-const ready = (tend: Tend, facts: PrFacts): boolean => facts.state === "open" && !facts.draft && checksAllow(facts, tend.world.clock.now(), afterMsOf(tend))
+const writtenAsTend = (facts: PrFacts): boolean => facts.tend !== null && sameReviewer(facts.tend, facts.author.login)
+
+const ready = (tend: Tend, facts: PrFacts): boolean => writtenAsTend(facts) && facts.state === "open" && !facts.draft && checksAllow(facts, tend.world.clock.now(), afterMsOf(tend))
 
 const toldOf = async (tend: Tend): Promise<readonly string[]> => {
   const kept = decodeWith(list(text), await tend.store.get(ASKING_TOLD))
