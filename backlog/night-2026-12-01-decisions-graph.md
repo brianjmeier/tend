@@ -743,6 +743,15 @@ flowchart TD
     Q156{"2 Dec: his Mac's ai-sharing checkout is ahead, behind and dirty. Pull it on his yes?"}
     Q156 ==> A156["No: pull the devbox, tell him what stands in the way on the Mac"]
     Q156 --> B156["Rebase his commits over his uncommitted work: his work touched on a general yes"]
+
+    Q157{"2 Dec: a Fixer's pull request, or one it is stacked on, is merged. How does it learn?"}
+    Q157 ==> A157["Code tells it once and wakes it: a merge changes what it does next"]
+    Q157 --> B157["An fyi read on its next turn: nothing may ever start that turn"]
+    Q157 --> C157["Tell the Tendy that started it as well: he said just the Fixer"]
+
+    Q158{"2 Dec: the security check flags a toolkit's own card and its folded line. Change them?"}
+    Q158 ==> A158["No: built on purpose and reviewed; a toolkit is code he loaded by his press"]
+    Q158 --> B158["Allow them for named toolkits only: a list of names in core"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
