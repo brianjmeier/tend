@@ -5588,6 +5588,20 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await b.stop()
   })
 
+  test("the person speaking to a Tendy that waits for its starter's turn to end makes no run of its own: once the turn ends it runs once, as a fork", async () => {
+    const b = await bench(fakeWorld(FAKE_START), withDesk(FORKS))
+    const { starter, held } = await planning(b)
+    const forked = startedTendy(await handedFork(b, starter))
+    const before = b.program.launches().length
+    await b.roster.say({ tendy: forked, words: "hello", id: sayOf("hello"), goes: "now", files: [] }, [])
+    await b.roster.say({ tendy: forked, words: "hello again", id: sayOf("hello again"), goes: "now", files: [] }, [])
+    await turnEnds(b, starter)
+    await until(() => texts(b).length === 2)
+    await settle()
+    expect([b.program.launches().slice(before).map((one) => one.resume), b.ran.all().filter((one) => one.tendy === forked).length]).toEqual([[{ kind: "fork", token: held }], 1] as never)
+    await b.stop()
+  })
+
   test("three starts from the conversation in one turn each begin when the starter's turn ends, from the same conversation, each told its own brief last and holding its part", async () => {
     const b = await bench(fakeWorld(FAKE_START), withDesk(FORKS))
     const { starter, held } = await planning(b)
