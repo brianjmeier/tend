@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
-import { bubbleKey, CLOSED, draggedTo, keptBubbleOf, pixelsOf, roomOf, stepOf, type Kept } from "./sizes"
+import { bubbleKey, CLOSED, coversPane, draggedTo, firstBubbleIn, keptBubbleOf, pixelsOf, roomOf, stepOf, type Kept } from "./sizes"
 
 const WIDE = { width: 1180, height: 760 }
 
@@ -79,7 +79,7 @@ test("a drag on the free corner grows the bubble by the pointer's travel, up and
   ])
 })
 
-test("what the store holds is read as a bubble only when it is one, and anything else is the bubble folded at reading size", () => {
+test("what the store holds is read as a bubble only when it is one, and anything else is nothing kept", () => {
   expect([
     keptBubbleOf({ open: true, width: 0.5, height: 0.25 }),
     keptBubbleOf({ open: false, width: 0.5, height: 0.25 }),
@@ -87,7 +87,11 @@ test("what the store holds is read as a bubble only when it is one, and anything
     keptBubbleOf({ open: "yes", width: 0.5, height: 0.25 }),
     keptBubbleOf(null),
     keptBubbleOf([1, 2]),
-  ]).toEqual([{ open: true, width: 0.5, height: 0.25 }, { open: false, width: 0.5, height: 0.25 }, CLOSED, CLOSED, CLOSED, CLOSED])
+  ]).toEqual([{ open: true, width: 0.5, height: 0.25 }, { open: false, width: 0.5, height: 0.25 }, null, null, null, null])
+})
+
+test("with nothing kept the bubble is open at reading size, and folded on a phone where it would cover the whole board", () => {
+  expect([firstBubbleIn({ width: 1440, height: 900 }), firstBubbleIn({ width: 390, height: 844 }), coversPane({ ...CLOSED, open: true }, { width: 390, height: 844 })]).toEqual([{ ...CLOSED, open: true }, CLOSED, true])
 })
 
 test("on a pane of a two-pane split the step press skips a step that would change the bubble by less than 24 px", () => {

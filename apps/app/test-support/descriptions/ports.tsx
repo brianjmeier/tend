@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react"
 import { NO_NAMING } from "../../src/comments/naming"
+import type { Stashes } from "../../src/composer/stash"
 import type { ReactNode } from "react"
 
 import type { TendyId } from "../../../../packages/protocol/src/index"
@@ -56,13 +57,17 @@ export const windowFactsOn = (call: Call, named: readonly DrawnPage[]): WindowFa
     visibility: fakeVisibility(),
     pages,
     startNotes: memoryNotes().notes,
-    stashes: () => ({ read: () => null, write: () => {} }),
+    stashes: bubblesFolded,
     stored: fakeStored(),
     face: "light",
     stops: stopsOf(),
     shows: showsOf(),
   }
 }
+
+export const FOLDED_BUBBLE = JSON.stringify({ open: false, width: 1 / 3, height: 1 })
+
+export const bubblesFolded: Stashes = (key) => ({ read: () => (key.startsWith("tend.bubble.") ? FOLDED_BUBBLE : null), write: () => {} })
 
 export const windowOn = (call: Call, named: readonly DrawnPage[]): WindowPorts => windowOf(windowFactsOn(call, named))
 

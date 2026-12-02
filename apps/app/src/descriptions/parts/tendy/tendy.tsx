@@ -19,7 +19,7 @@ import { useSeats } from "../../seats"
 import { useWindowPorts } from "../../window"
 import { drawn } from "../drawing"
 import { useKeeping } from "../keeping"
-import { bubbleKey, bubbleStyleOf, draggedTo, GAP_PX, grippedAt, INSET_PX, keptBubbleOf, onPhone, readingOf, shownIn, stepOf, type Grip, type Gripped, type Kept } from "./sizes"
+import { bubbleKey, bubbleStyleOf, CLOSED, draggedTo, firstBubbleIn, GAP_PX, grippedAt, INSET_PX, keptBubbleOf, onPhone, readingOf, shownIn, stepOf, type Grip, type Gripped, type Kept } from "./sizes"
 
 const NOTHING_MEASURED: Size = { width: 0, height: 0 }
 
@@ -37,24 +37,25 @@ const WIDE_GRIPS: readonly Grip[] = ["corner", "top", "side"]
 
 const PHONE_GRIPS: readonly Grip[] = ["top"]
 
-export type Bubble = { readonly kept: Kept; readonly show: (kept: Kept) => void; readonly keep: (kept: Kept) => void }
+export type Bubble = { readonly unkept: boolean; readonly keptIn: (pane: Size) => Kept; readonly show: (kept: Kept) => void; readonly keep: (kept: Kept) => void }
 
 export const openBubble = (stashes: Stashes, tendy: TendyId): void => {
   const place = stashes(bubbleKey(tendy))
-  writeKept(place, readingOf(keptBubbleOf(readKept(place))))
+  writeKept(place, readingOf(keptBubbleOf(readKept(place)) ?? CLOSED))
 }
 
 export const useBubble = (tendy: TendyId): Bubble => {
   const { stashes } = useWindowPorts()
   const place = useMemo(() => stashes(bubbleKey(tendy)), [stashes, tendy])
-  const [held, setHeld] = useState<Kept>(() => keptBubbleOf(readKept(place)))
+  const [held, setHeld] = useState<Kept | null>(() => keptBubbleOf(readKept(place)))
   const [shown, setShown] = useState<Kept | null>(null)
   useKeeping(place, held)
   const keep = useCallback((next: Kept): void => {
     setShown(null)
     setHeld(next)
   }, [])
-  return { kept: shown ?? held, show: setShown, keep }
+  const keptIn = useCallback((pane: Size): Kept => shown ?? held ?? firstBubbleIn(pane), [shown, held])
+  return { unkept: held === null, keptIn, show: setShown, keep }
 }
 
 function Standing({ tendy }: { readonly tendy: TendyId }) {
@@ -75,7 +76,8 @@ function Standing({ tendy }: { readonly tendy: TendyId }) {
   )
 }
 
-export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly tendy: TendyId; readonly pane: Size; readonly bubble: Bubble }) {
+export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readonly tendy: TendyId; readonly pane: Size; readonly bubble: Bubble }) {
+  const kept = keptIn(pane)
   const live = useLive()
   const { beside } = useSeats()
   const { granted, stops } = useWindowPorts()
@@ -212,9 +214,9 @@ export function Corner({ tendy, pane, bubble: { kept, show, keep } }: { readonly
 function Measured({ tendy }: { readonly tendy: TendyId }) {
   const scroll = useScroll()
   const bubble = useBubble(tendy)
-  const open = bubble.kept.open
   const layer = useRef<HTMLDivElement | null>(null)
   const [pane, setPane] = useState<Size>(NOTHING_MEASURED)
+  const open = bubble.unkept || bubble.keptIn(pane).open
   useLayoutEffect(() => {
     const element = layer.current
     if (element === null || !open) return

@@ -65,7 +65,11 @@ const drawnKept = (width: number, tall: number, data: Data, stashes: Stashes, he
   return { view, scroll, talks, clock }
 }
 
-const drawnAt = (width: number, tall: number, data: Data) => drawnKept(width, tall, data, keptIn({}).stashes, MOSS_GARDEN)
+const FOLDED = JSON.stringify({ open: false, width: 1 / 3, height: 1 })
+
+const keptFolded = () => keptIn({ "tend.bubble.t-moss": FOLDED, "tend.bubble.t-fern": FOLDED })
+
+const drawnAt = (width: number, tall: number, data: Data) => drawnKept(width, tall, data, keptFolded().stashes, MOSS_GARDEN)
 
 type View = ReturnType<typeof drawnAt>["view"]
 
@@ -80,7 +84,7 @@ const step = (view: View) => fireEvent.click(view.getByRole("button", { name: /^
 test("folded, only the garden's Tendy stands in the corner: its picture, as a press that says the whole action and its key", () => {
   const { view } = drawnAt(1000, 600, NOTHING_WAITS())
   const tendy = tendyOf(view)
-  expect([tendy.getAttribute("aria-label"), tendy.getAttribute("aria-expanded"), tendy.querySelector("[data-sprite]") !== null, bubbleOf(view), view.container.querySelector("[data-waits-dot]")]).toEqual(["Say something to Moss (S)", "false", true, null, null])
+  expect([tendy.getAttribute("aria-label"), tendy.getAttribute("aria-expanded"), tendy.querySelector("[data-sprite]") !== null, bubbleOf(view) === null, view.container.querySelector("[data-waits-dot]") === null]).toEqual(["Say something to Moss (S)", "false", true, true, true])
 })
 
 test("the Tendy's words show as a tooltip when it takes the keyboard's focus", async () => {
@@ -100,7 +104,7 @@ test("pressing the Tendy opens its bubble: where it stands first, then the conve
   const bubble = bubbleOf(view)!
   expect([tendyOf(view).getAttribute("aria-label"), tendyOf(view).getAttribute("aria-expanded"), bubble.firstElementChild!.querySelector("[data-standing]") !== null, bubble.textContent!.includes("Talk with t-moss")]).toEqual(["Fold Moss's bubble", "true", true, true])
   fireEvent.click(tendyOf(view))
-  expect([bubbleOf(view), tendyOf(view).getAttribute("aria-label")]).toEqual([null, "Say something to Moss (S)"])
+  expect([bubbleOf(view) === null, tendyOf(view).getAttribute("aria-label")]).toEqual([true, "Say something to Moss (S)"])
 })
 
 const RESTING = (): Data => {
@@ -238,7 +242,7 @@ test("Esc in the bubble folds it and gives the keyboard back to the Tendy", () =
   const { view } = drawnAt(1000, 600, NOTHING_WAITS())
   fireEvent.click(tendyOf(view))
   fireEvent.keyDown(bubbleOf(view)!, { key: "Escape" })
-  expect([bubbleOf(view), document.activeElement]).toEqual([null, tendyOf(view)])
+  expect([bubbleOf(view) === null, document.activeElement === tendyOf(view)]).toEqual([true, true])
 })
 
 test("the garden's keys reach the bubble: talk opens it, and a fold is offered only while it is open", () => {
@@ -248,7 +252,7 @@ test("the garden's keys reach the bubble: talk opens it, and a fold is offered o
   const open = bubbleOf(view) !== null
   const fold = talks.get(MOSS_GARDEN)!.fold
   act(() => fold!())
-  expect([folded, open, bubbleOf(view)]).toEqual([null, true, null])
+  expect([folded, open, bubbleOf(view) === null]).toEqual([null, true, true])
 })
 
 test("with no conversation handed in, as on a page that is not a garden, no Tendy stands in the corner", () => {
@@ -269,7 +273,7 @@ test("the bubble opens as this device left it for its garden, read as the garden
 })
 
 test("the bubble's size and its fold come back on this device after the garden is drawn again", () => {
-  const { stashes } = keptIn({})
+  const { stashes } = keptFolded()
   const first = drawnKept(1000, 600, NOTHING_WAITS(), stashes, MOSS_GARDEN)
   fireEvent.click(tendyOf(first.view))
   step(first.view)
@@ -283,12 +287,12 @@ test("the bubble's size and its fold come back on this device after the garden i
 test("two gardens keep two bubbles, each under its own key", () => {
   const { stashes, writes } = keptIn({ [MOSS_KEY]: JSON.stringify(KEPT_OPEN) })
   const fern = drawnKept(1000, 600, NOTHING_WAITS(), stashes, FERN_GARDEN)
-  const folded = bubbleOf(fern.view)
+  const opened = bubbleOf(fern.view) !== null
   fireEvent.click(tendyOf(fern.view))
   act(() => fern.clock.advance(300))
   cleanup()
   const moss = drawnKept(1000, 600, NOTHING_WAITS(), stashes, MOSS_GARDEN).view
-  expect([folded, writes.map(([key]) => key), sizeOf(moss)]).toEqual([null, ["tend.bubble.t-fern"], ["484px", "128px"]])
+  expect([opened, writes.map(([key]) => key), sizeOf(moss)]).toEqual([true, ["tend.bubble.t-fern"], ["484px", "128px"]])
 })
 
 test("a garden whose bubble has nothing kept on this device opens with its chat open at reading size, and writes nothing until the person changes it", () => {
@@ -309,19 +313,17 @@ test("on a phone, where an open bubble would cover the whole board, a garden wit
   expect([bubbleOf(view) === null, tendyOf(view).getAttribute("aria-expanded")]).toEqual([true, "false"])
 })
 
-test("broken text in this device's stash reads as nothing kept: the bubble stands folded and opens at reading size", () => {
+test("broken text in this device's stash reads as nothing kept: the bubble opens at reading size", () => {
   const shown = ["{not json", JSON.stringify({ open: true, width: 600, height: 0.25 }), JSON.stringify([1, 2])].map((text) => {
     const { view } = drawnKept(1600, 600, NOTHING_WAITS(), keptIn({ [MOSS_KEY]: text }).stashes, MOSS_GARDEN)
-    const folded = bubbleOf(view)
-    fireEvent.click(tendyOf(view))
     const opened = sizeOf(view)
     cleanup()
-    return [folded, opened]
+    return opened
   })
   expect(shown).toEqual([
-    [null, ["523px", "512px"]],
-    [null, ["523px", "512px"]],
-    [null, ["523px", "512px"]],
+    ["523px", "512px"],
+    ["523px", "512px"],
+    ["523px", "512px"],
   ])
 })
 
@@ -334,7 +336,7 @@ test("nothing is written while the person changes nothing, nor when the garden c
 })
 
 test("opening, stepping and folding keep the bubble once, 300 ms after the last change, as shares under its garden's key", () => {
-  const { stashes, writes } = keptIn({})
+  const { stashes, writes } = keptFolded()
   const { view, clock } = drawnKept(1000, 600, NOTHING_WAITS(), stashes, MOSS_GARDEN)
   fireEvent.click(tendyOf(view))
   step(view)
@@ -346,7 +348,7 @@ test("opening, stepping and folding keep the bubble once, 300 ms after the last 
 })
 
 test("a change not yet kept when the garden closes is kept as it closes", () => {
-  const { stashes, writes } = keptIn({})
+  const { stashes, writes } = keptFolded()
   const { view } = drawnKept(1000, 600, NOTHING_WAITS(), stashes, MOSS_GARDEN)
   fireEvent.click(tendyOf(view))
   cleanup()
@@ -486,12 +488,12 @@ test("the bubble's head holds two glyph presses, the step and a fold, each named
   fireEvent.focus(fold)
   const tip = (await view.findByRole("tooltip")).textContent
   fireEvent.click(fold)
-  expect([working, seen, tip, bubbleOf(view), document.activeElement]).toEqual([
+  expect([working, seen, tip, bubbleOf(view) === null, document.activeElement === tendyOf(view)]).toEqual([
     [["Make it bigger", "grow", ""], ["Fold Moss's bubble", "fold", ""]],
     [["Make it bigger", "grow", ""], ["Fold Moss's bubble (Esc)", "fold", ""]],
     "Fold Moss's bubble (Esc)",
-    null,
-    tendyOf(view),
+    true,
+    true,
   ])
 })
 

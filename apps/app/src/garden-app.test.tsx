@@ -35,6 +35,7 @@ import { startingBoard } from "../../../packages/protocol/test-support/garden-bo
 import { fakeVisibility } from "../test-support/visibility"
 import { HOME_RUNS } from "../test-support/home-runs"
 import { memoryNotes } from "../test-support/starts"
+import { bubblesFolded } from "../test-support/descriptions/ports"
 import { fakeStored } from "./stored/fake"
 import type { Builds, UpdateSnapshot, UpdatesPort } from "./updates/updates"
 import { BUILDS_EVERY_MS } from "./updates/update-settings"
@@ -138,7 +139,7 @@ const mountedWith = (scene: Partial<Scene>, opening: Opening, kept: KeptRuns, up
   const stored = fakeStored()
   const view = render(
     <GardenApp
-      stashes={(key) => ({ read: () => stashed.get(key) ?? null, write: (text) => void stashed.set(key, text) })}
+      stashes={(key) => ({ read: () => stashed.get(key) ?? bubblesFolded(key).read(), write: (text) => void stashed.set(key, text) })}
       stored={stored}
       starts={memoryNotes().notes}
       client={client}
@@ -214,7 +215,7 @@ describe("the Settings tab", () => {
     })
     render(
       <GardenApp
-        stashes={() => NOWHERE}
+        stashes={bubblesFolded}
         stored={fakeStored()}
         starts={memoryNotes().notes}
         client={client}
@@ -385,7 +386,7 @@ describe("the Archive tab", () => {
     const client = fakeClient({ live: [], reachable: true, stream: [fixture()], script: { ...archived(), "tendies.restore": () => answered({ kind: "done", done: { restored: CLOVER } }) } })
     render(
       <GardenApp
-        stashes={() => NOWHERE}
+        stashes={bubblesFolded}
         stored={fakeStored()}
         starts={memoryNotes().notes}
         client={client}
@@ -1921,7 +1922,7 @@ describe("a question from a Tendy you are not looking at", () => {
     const world: Alerted = { notes: [], focused: true, listeners: new Set() }
     render(
       <GardenApp
-        stashes={() => NOWHERE}
+        stashes={bubblesFolded}
         stored={fakeStored()}
         starts={memoryNotes().notes}
         client={client}
@@ -2065,7 +2066,7 @@ describe("an ended Tendy's conversation", () => {
     const client = fakeClient({ live: [], reachable: true, stream: [fixture()], script: { ...NO_TRANSCRIPT, "tendies.archived": () => answered(archivedFixture()), ...script } })
     render(
       <GardenApp
-        stashes={() => NOWHERE}
+        stashes={bubblesFolded}
         stored={fakeStored()}
         starts={memoryNotes().notes}
         client={client}

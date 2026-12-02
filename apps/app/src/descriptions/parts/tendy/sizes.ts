@@ -109,9 +109,11 @@ export const draggedTo = ({ from, least }: Gripped, pane: Size, by: { readonly x
 
 const isShare = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 1
 
-export const keptBubbleOf = (value: unknown): Kept => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return CLOSED
+export const keptBubbleOf = (value: unknown): Kept | null => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null
   const { open, width, height } = value as Record<string, unknown>
-  if (typeof open !== "boolean" || !isShare(width) || !isShare(height)) return CLOSED
+  if (typeof open !== "boolean" || !isShare(width) || !isShare(height)) return null
   return { open, width, height }
 }
+
+export const firstBubbleIn = (pane: Size): Kept => (onPhone(pane) ? CLOSED : readingOf(CLOSED))

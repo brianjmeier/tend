@@ -14,7 +14,7 @@ import { manualClock, seqIds } from "../../../../packages/world/src/fake"
 import { NO_ALERTS } from "../asks/alerts"
 import { revealInBrowser } from "../files/downloads"
 import { GardenApp, HOME_OPENING } from "../garden-app"
-import { NOWHERE, NO_WINDOWS, openingOf, type Opening } from "../shell/tabs"
+import { NO_WINDOWS, openingOf, type Opening } from "../shell/tabs"
 import { workspaceOf, workspaceText } from "../shell/layout"
 import type { Screens } from "../screen/screen"
 import { RESTING_APPEARANCE } from "../../test-support/appearance"
@@ -27,6 +27,7 @@ import { fakeVisibility } from "../../test-support/visibility"
 import { phoneWordsFor } from "../../../../packages/view/src/phone-line"
 import { memoryNotes } from "../../test-support/starts"
 import { fakeStored } from "../stored/fake"
+import { bubblesFolded } from "../../test-support/descriptions/ports"
 
 afterEach(cleanup)
 
@@ -64,7 +65,7 @@ const mountedAs = ({ data, opening, screens, script, scroll, open }: OnPhone) =>
   const client = fakeClient({ live: [], reachable: true, stream: [data], script })
   render(
     <GardenApp
-      stashes={() => NOWHERE}
+      stashes={bubblesFolded}
       stored={fakeStored()}
       starts={memoryNotes().notes}
       client={client}
@@ -507,7 +508,7 @@ describe("the garden's opening", () => {
     const client = fakeClient({ live: [], reachable: true, stream: [fixture()], script: PHONE_SCRIPT })
     const page = (opening: Opening) => (
       <GardenApp
-        stashes={() => NOWHERE}
+        stashes={bubblesFolded}
         stored={fakeStored()}
         starts={memoryNotes().notes}
         client={client}

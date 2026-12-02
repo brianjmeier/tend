@@ -10,7 +10,7 @@ import { revealInBrowser } from "../src/files/downloads"
 import { GardenApp, HOME_OPENING } from "../src/garden-app"
 import { WINDOW_REACH, type GardenReach } from "../src/kit/offered"
 import type { UpdatesPort } from "../src/updates/updates"
-import { NOWHERE, type Opening } from "../src/shell/tabs"
+import type { Opening } from "../src/shell/tabs"
 import type { Layout, ScreenKind, Screens } from "../src/screen/screen"
 import { RESTING_APPEARANCE } from "./appearance"
 import { pickingNothing } from "./files"
@@ -21,6 +21,7 @@ import { fakeScroll, type FakeScroll } from "./scroll"
 import { memoryNotes } from "./starts"
 import { fakeVisibility, type FakeVisibility } from "./visibility"
 import { fakeStored } from "../src/stored/fake"
+import { bubblesFolded } from "./descriptions/ports"
 
 export const ON_THE_PAGE: Script = {
   "tendies.transcript": () => answered({ rows: [], older: null, newer: null }),
@@ -54,7 +55,7 @@ const mounted = ({ data, script, reach, updates, opening, screens, scroll, seen 
   const clock = manualClock(FIXTURE_NOW)
   const view = render(
     <GardenApp
-      stashes={() => NOWHERE}
+      stashes={bubblesFolded}
       stored={fakeStored()}
       starts={memoryNotes().notes}
       client={client}

@@ -265,7 +265,7 @@ function Zoom({ camera, onCamera, pane, extent, mode }: { readonly camera: Camer
   )
 }
 
-function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly tendy: TendyId; readonly held: ReactNode; readonly covers: (pane: Size) => boolean; readonly talk: (pane: Size) => number; readonly crowds: boolean; readonly uncover: (pane: Size) => void; readonly over: (pane: Size) => ReactNode }) {
+function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly tendy: TendyId; readonly held: ReactNode; readonly covers: (pane: Size) => boolean; readonly talk: (pane: Size) => number; readonly crowds: (pane: Size) => boolean; readonly uncover: (pane: Size) => void; readonly over: (pane: Size) => ReactNode }) {
   const scroll = useScroll()
   const live = useLive()
   const offered = useOffered()
@@ -520,7 +520,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     moveTo(next)
   }, [asked, open.y, open.height, camera.x, camera.y, camera.scale])
   const makeRoom = (needed: Size): void => {
-    if (phone && crowds && !covering && needed.height > open.height - 2 * MARGIN_PX) uncover(pane)
+    if (phone && crowds(pane) && !covering && needed.height > open.height - 2 * MARGIN_PX) uncover(pane)
   }
   const seat: CanvasSeat = {
     layer,
@@ -686,7 +686,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
 
 function Laid({ tendy, held }: { readonly tendy: TendyId; readonly held: ReactNode }) {
   const bubble = useBubble(tendy)
-  return <Canvas tendy={tendy} held={held} covers={(pane) => coversPane(bubble.kept, pane)} talk={(pane) => besideOf(bubble.kept, pane)} crowds={aboveSmallest(bubble.kept)} uncover={(pane) => bubble.keep(smallestOf(bubble.kept, pane))} over={(pane) => <Corner tendy={tendy} pane={pane} bubble={bubble} />} />
+  return <Canvas tendy={tendy} held={held} covers={(pane) => coversPane(bubble.keptIn(pane), pane)} talk={(pane) => besideOf(bubble.keptIn(pane), pane)} crowds={(pane) => aboveSmallest(bubble.keptIn(pane))} uncover={(pane) => bubble.keep(smallestOf(bubble.keptIn(pane), pane))} over={(pane) => <Corner tendy={tendy} pane={pane} bubble={bubble} />} />
 }
 
 export const DrawnConversation = drawn(Conversation, ({ props, held }) => {

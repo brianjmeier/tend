@@ -13,7 +13,7 @@ import { RESTING_APPEARANCE } from "../../test-support/appearance"
 import { pickingNothing } from "../../test-support/files"
 import { pageAt } from "../../test-support/page"
 import { heldScreens } from "../../test-support/screens"
-import { NOWHERE, openingOf, type OpenTab } from "./tabs"
+import { openingOf, type OpenTab } from "./tabs"
 import { tabsOf, workspaceRead } from "./layout"
 import { WINDOW_REACH } from "../kit/offered"
 import { afterEach, describe, expect, test } from "bun:test"
@@ -25,6 +25,7 @@ import { fakeVisibility } from "../../test-support/visibility"
 import { fakeScroll } from "../../test-support/scroll"
 import { memoryNotes } from "../../test-support/starts"
 import { fakeStored } from "../stored/fake"
+import { bubblesFolded } from "../../test-support/descriptions/ports"
 
 afterEach(cleanup)
 
@@ -223,7 +224,7 @@ describe("the app's edges on a touch screen", () => {
     const client = fakeClient({ live: [], reachable: true, stream: [data], script: { "tendies.transcript": () => answered({ rows: [], older: null, newer: null }), "machines.press": () => failed(503, "unreachable", "devbox did not answer") } })
     renderOnTheMac(
       <GardenApp
-        stashes={() => NOWHERE}
+        stashes={bubblesFolded}
         stored={fakeStored()}
         starts={memoryNotes().notes}
         client={client}

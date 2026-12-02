@@ -23,6 +23,7 @@ import { memoryNotes } from "../../test-support/starts"
 import { fakeStored } from "../stored/fake"
 
 import { readsOf } from "../../test-support/comments"
+import { bubblesFolded } from "../../test-support/descriptions/ports"
 
 afterEach(cleanup)
 
@@ -46,7 +47,7 @@ const tallScroll = () => {
   return scroll
 }
 
-const mountedWith = (live: readonly LiveLine[], data: Data, stashes: Stashes = () => NOWHERE, scroll = tallScroll()) => mountedOn(SCRIPT, live, data, stashes, scroll)
+const mountedWith = (live: readonly LiveLine[], data: Data, stashes: Stashes = bubblesFolded, scroll = tallScroll()) => mountedOn(SCRIPT, live, data, stashes, scroll)
 
 const mountedOn = (script: Script, live: readonly LiveLine[], data: Data, stashes: Stashes, scroll: ReturnType<typeof tallScroll>) => {
   const client = fakeClient({ live, reachable: true, script, stream: [data] })

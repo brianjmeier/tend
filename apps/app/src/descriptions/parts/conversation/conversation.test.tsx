@@ -11,7 +11,7 @@ import { FIXTURE_NOW, fixture } from "../../../../../../packages/view/src/fake"
 import { GARDEN_IN_VIEW } from "../../live"
 import { COLUMN_PX } from "./camera"
 import { windowOf } from "../../window"
-import { drawnWith, portsFor, SEEN_SEATS, talkShownFor, UNSCRIPTED, windowFactsOn } from "../../../../test-support/descriptions/ports"
+import { drawnWith, FOLDED_BUBBLE, portsFor, SEEN_SEATS, talkShownFor, UNSCRIPTED, windowFactsOn } from "../../../../test-support/descriptions/ports"
 import { recordedPresses, MOSS_GARDEN } from "../../../../test-support/descriptions/seen-live"
 import { fakeScroll } from "../../../../test-support/scroll"
 
@@ -438,7 +438,7 @@ test("folded, the bubble draws no standing", () => {
 const FERN_GARDEN = TendyId.spelled("t-fern")
 
 const keptIn = (entries: Readonly<Record<string, string>>) => {
-  const kept = new Map(Object.entries(entries))
+  const kept = new Map(Object.entries({ "tend.bubble.t-moss": FOLDED_BUBBLE, "tend.bubble.t-fern": FOLDED_BUBBLE, ...entries }))
   const writes: (readonly [string, unknown])[] = []
   const stashes: Stashes = (key) => ({ read: () => kept.get(key) ?? null, write: (text) => void (kept.set(key, text), writes.push([key, JSON.parse(text)])) })
   return { stashes, writes }
@@ -553,7 +553,7 @@ test("folding the bubble leaves the canvas where it was and writes no camera", (
   const { view, before, settled } = steadyCanvas()
   opened(view)
   fireEvent.click(tendyOf(view))
-  expect([view.container.querySelector("[data-bubble]"), settled()]).toEqual([null, before])
+  expect([view.container.querySelector("[data-bubble]") === null, settled()]).toEqual([true, before])
 })
 
 test("resizing the bubble, by its step press or by dragging its corner, leaves the canvas where it was and writes no camera", () => {
