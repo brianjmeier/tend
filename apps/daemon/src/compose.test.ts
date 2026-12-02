@@ -9104,7 +9104,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     const toldWords = told(daemon)
     await daemon.stop()
     expect([taken, listed, lines.find((one) => one.id === tendy)?.parent, lines.filter((one) => one.parent === tendy).map((one) => one.id)]).toEqual([done("role", "fixer"), "fixer", home, [child]])
-    expect([agentSaid("built")(rows), plan.skills.map((skill) => String(skill.name)), plan.resume?.kind as string | undefined, toldWords]).toEqual([true, ["fixing"], "continue", [`${OWN}\n\nfix it`]])
+    expect([agentSaid("built")(rows), plan.skills.map((skill) => String(skill.name)), plan.resume?.kind as string | undefined, toldWords]).toEqual([true, ["fixing", "speaking-as-tendy"], "continue", [`${OWN}\n\nfix it`]])
     expect([count, put]).toEqual([done("count", 0), refused("denied", "fixer does not pick shelf.put")])
   })
 
@@ -9125,7 +9125,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
     await daemon.stop()
     expect(turn.filter((row) => row.kind === "tool")).toEqual([{ kind: "tool", tool: "tendy.takeRole", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }])
     expect([afterTurn, ended]).toEqual([{ launches: 1, role: "fixer" }, 401])
-    expect([plans.length, plans[0]!.skills.map((skill) => String(skill.name)), plans[1]!.skills.map((skill) => String(skill.name)), plans[1]!.resume?.kind as string | undefined]).toEqual([2, ["building"], ["fixing"], "continue"])
+    expect([plans.length, plans[0]!.skills.map((skill) => String(skill.name)), plans[1]!.skills.map((skill) => String(skill.name)), plans[1]!.resume?.kind as string | undefined]).toEqual([2, ["building", "speaking-as-tendy"], ["fixing", "speaking-as-tendy"], "continue"])
     expect(delivered).toEqual(["take the fixer's role", `${OWN}\n\nfix it`])
   })
 
@@ -9603,7 +9603,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     expect([seen.toReviewer.length, seen.reviewersMidway.map((one) => one.id)]).toEqual([1, [seen.reviewer.id]])
     expect([builderLine?.role, finalLines.filter((one) => one.role === "reviewer").map((one) => one.id), finalLines.some((one) => one.id === seen.builder && one.parent === daemon.head), toHead]).toEqual(["fixer", [], true, []] as never)
     expect(later.map((words) => words.slice(0, words.indexOf(":\n\n") + 1))).toEqual([CHANGES, APPROVED])
-    expect([seen.approvedLetter.length, seen.next.length, seen.next.concat(seen.approvedLetter).some((text) => text.includes(CHANGED_ROLE)), plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined]).toEqual([1, 1, true, ["role"], "continue"])
+    expect([seen.approvedLetter.length, seen.next.length, seen.next.concat(seen.approvedLetter).some((text) => text.includes(CHANGED_ROLE)), plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined]).toEqual([1, 1, true, ["role", "speaking-as-tendy"], "continue"])
   })
 
   const CHECK_ID = /The check's id:\n````\n(\S+)\n/
@@ -9611,7 +9611,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
 
   const checkAllower = (daemon: Daemon): (() => Promise<void>) => {
     const answered = new Set<string>()
-    const reviewerTokens = (): readonly string[] => daemon.program.launches().flatMap((plan, at) => (plan.skills.length === 0 ? [tendyToken(daemon, at)] : [])).reverse()
+    const reviewerTokens = (): readonly string[] => daemon.program.launches().flatMap((plan, at) => (plan.guidance.items.some((item) => item.includes("safety-rules.verdict")) ? [tendyToken(daemon, at)] : [])).reverse()
     return async () => {
       const asked = daemon.program.deliveries().flatMap((one) => CHECK_ID.exec(one.text)?.[1] ?? []).filter((check) => !answered.has(check))
       for (const check of asked) {
@@ -9835,7 +9835,7 @@ describe("the review loop, kept in your folder and started by a head that carrie
     await daemon.stop()
     expect([role, woken.length, later.length, letters.length]).toEqual(["fixer", 1, 1, 1] as never)
     expect([woken[0]?.includes(CI_FAILS), letters[0]?.includes(CI_FAILS)]).toEqual([true, true])
-    expect([plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined, daemon.github.asked.every((asked) => JSON.stringify(asked) === JSON.stringify({ owner: "acme", name: "shelf", number: 7 }) || JSON.stringify(asked) === JSON.stringify({ id: "PR_shelf_7" }))]).toEqual([["role"], "continue", true])
+    expect([plan?.skills.map((one) => String(one.name)), plan?.resume?.kind as string | undefined, daemon.github.asked.every((asked) => JSON.stringify(asked) === JSON.stringify({ owner: "acme", name: "shelf", number: 7 }) || JSON.stringify(asked) === JSON.stringify({ id: "PR_shelf_7" }))]).toEqual([["role", "speaking-as-tendy"], "continue", true])
   })
 
   test("a Fixer the person started, which takes its pull request, is woken once when a review thread waits on its author", async () => {
