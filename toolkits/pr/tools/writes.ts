@@ -34,7 +34,7 @@ export const writeTools = {
     call: async (tend, input) => answered(await resolve(tend, refOf(input), input.threads)),
   }),
   review: defineTool({
-    says: "Write a review on GitHub for everyone: approve, comment or request changes, with a body and line comments on the new side of the diff, pinned to commit, the head you read; it deletes your progress comment there, and the next progress line opens a new one. It posts only on a pull request pr.startReviewer handed you, from the code that handed you a review, or on the person's own press, and is refused once the head moved past commit.",
+    says: "Write a review on GitHub for everyone: approve, comment or request changes, with a body and line comments on the new side of the diff, pinned to commit, the head you read; it deletes your progress comment there, and the next progress line opens a new one. It posts only on a pull request pr.startReviewer or the code that hands out reviews handed you, and is refused once the head moved past commit.",
     input: {
       ...PR,
       commit: "string",

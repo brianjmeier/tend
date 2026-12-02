@@ -396,7 +396,7 @@ export const setGate = async (tend: Tend, ref: PrRef, name: string, until: { rea
 }
 
 export const liftGate = async (tend: Tend, ref: PrRef, name: string): Promise<Wrote> => {
-  if (!thePerson(tend)) return denied(`only the person's own press lifts a gate: a Tendy waiting on #${ref.number}'s ${name} gate never lifts it`)
+  if (!thePerson(tend)) return denied(`#${ref.number}'s ${name} gate lifts by itself when its check passes at the head; lifting it by hand is the person's, never a Tendy's`)
   const changed = await change<readonly string[] | null>(tend, ref, (record) => {
     const result = withoutGate(record.gates, name)
     return result.kind === "unknown" ? { record, value: result.names } : { record: { ...record, gates: result.gates }, value: null }

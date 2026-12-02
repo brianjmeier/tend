@@ -45,7 +45,7 @@ export const landingTools = {
     call: async (tend, input) => answered(await setGate(tend, refOf(input), input.name, input.until)),
   }),
   liftGate: defineTool({
-    says: "Lift a pull request's gate by name: only the person's own press lifts one.",
+    says: "Lift a pull request's gate by name. A gate lifts by itself when its check passes at the head; lifting one by hand is the person's, never a Tendy's.",
     input: { ...PR, name: "string" },
     onlyReads: false,
     call: async (tend, input) => answered(await liftGate(tend, refOf(input), input.name)),

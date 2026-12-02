@@ -20,7 +20,7 @@ export type GatesChanged = { readonly kind: "gates"; readonly gates: readonly Na
 export const withGate = (gates: readonly NamedGate[], gate: NamedGate, person: boolean, number: number, names: Names): GatesChanged => {
   const standing = gates.find((held) => held.name === gate.name)
   if (standing !== undefined && !person && standing.by !== gate.by) {
-    return { kind: "refused", why: `#${number}'s ${standing.name} gate was set by ${names(standing.by)}: only they or the person's own press replace it. Set a gate under another name` }
+    return { kind: "refused", why: `#${number}'s ${standing.name} gate was set by ${names(standing.by)}: only its setter replaces it, so set a gate under another name` }
   }
   return { kind: "gates", gates: [...gates.filter((held) => held.name !== gate.name), gate] }
 }
@@ -43,10 +43,10 @@ export const liftedFrom = (before: readonly NamedGate[], after: readonly NamedGa
 export const gateRefusal = (number: number, gates: readonly NamedGate[]): string | null => {
   const first = gates[0]
   if (first === undefined) return null
-  return `#${number} is gated by ${gateWords(first)}: it stays a draft with auto-merge off, and it does not merge, until then. The person can lift the gate with pr.liftGate`
+  return `#${number} is gated by ${gateWords(first)}: it stays a draft with auto-merge off, and it does not merge, until then: it lifts by itself when that check passes at the head, and lifting it by hand is the person's`
 }
 
 export const liftedMail = (gate: NamedGate, number: number): string => `The ${gate.name} gate on #${number} lifted: its ${gate.check} check passed. Tend no longer keeps #${number} a draft for it.`
 
 export const gatesView = (gates: readonly NamedGate[], names: Names) =>
-  gates.map((gate) => ({ name: gate.name, until: `its ${gate.check} check passes at the head`, setBy: names(gate.by), at: stampOf(gate.at), releases: `its ${gate.check} check passing at the head, or the person's pr.liftGate` }))
+  gates.map((gate) => ({ name: gate.name, until: `its ${gate.check} check passes at the head`, setBy: names(gate.by), at: stampOf(gate.at), releases: `its ${gate.check} check passing at the head, or the person lifting it by hand` }))
