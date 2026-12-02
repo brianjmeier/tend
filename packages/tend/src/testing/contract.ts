@@ -571,6 +571,34 @@ export const taughtListeners = (make: MakeBench): void => {
       await b.advance(MINUTE)
       expect(said).toEqual(["denied"])
     })
+
+    test("a Tendy's listeners say how many looks each made, what its last look answered (nothing, fired with when then ran, or threw with the error's words) and when its next look is due", async () => {
+      const b = await make([], [plain("builder", [])])
+      const builder = await b.wear("builder")
+      const when = "async (tend) => tend.store.get('shelf')"
+      const then = "async (tend, seen) => tend.store.put('seen', seen)"
+      b.teach(when, async (tend) => {
+        const shelf = await tend.store.get("shelf")
+        if (shelf === "gone") throw new Error("the shelf is gone")
+        return shelf
+      })
+      b.teach(then, async (tend, [seen]) => (await tend.store.put("seen", seen ?? null)).kind)
+      await builder.listen({ id: "shelf", every: MINUTE, when, then })
+      const looked = (): Readonly<Record<string, Json>> => (builder.listeners()[0] ?? {}) as unknown as Readonly<Record<string, Json>>
+      const lastOf = (): Readonly<Record<string, Json>> => (looked().last ?? {}) as Readonly<Record<string, Json>>
+      const msOf = (at: Json | undefined): number => Date.parse(String(at))
+      const fresh = looked()
+      expect([fresh.looks, fresh.last, typeof fresh.next]).toEqual([0, null, "string"])
+      await b.advance(MINUTE)
+      expect([looked().looks, lastOf().answered, msOf(looked().next) - msOf(lastOf().at), msOf(looked().next) - msOf(fresh.next)]).toEqual([1, "nothing", MINUTE, MINUTE])
+      await builder.store.put("shelf", "moss")
+      await b.advance(MINUTE)
+      await b.acted()
+      expect([looked().looks, lastOf().answered, typeof lastOf().thenRan]).toEqual([2, "fired", "string"])
+      await builder.store.put("shelf", "gone")
+      await b.advance(MINUTE)
+      expect([looked().looks, lastOf().answered, String(lastOf().error).includes("the shelf is gone")]).toEqual([3, "threw", true])
+    })
   })
 }
 
