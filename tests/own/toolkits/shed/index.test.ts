@@ -82,7 +82,7 @@ describe("shed.tickets, a made-up tracker a Tendy binds to columns on its board"
     expect(listed.find((one) => (one as { readonly source: string }).source === "shed.tickets")).toEqual({
       source: "shed.tickets",
       toolkit: "Shed",
-      params: "team=<a value>&who=<a value>",
+      params: "needs every one of team and who, written team=<a value>&who=<a value>",
       rows: "a list of rows, each with an id, a title, a line of facts, a status word and its tone, a group it stands in, tags, a link, a progress, a garden it opens and presses",
       drawnBy: ["bound-list", "bound-columns"],
     })
