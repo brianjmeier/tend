@@ -244,12 +244,12 @@ export const runningOver = (piped: Piped, opening: readonly ProgramEvent[], hand
       if (answer.success) return { kind: "accepted" }
       return { kind: "refused", why: `Pi would not abort its turn: ${answer.error}` }
     },
-    compact: async (): Promise<Delivered> => {
+    compact: async (keep): Promise<Delivered> => {
       if (gone) return { kind: "gone" }
       if (busy) return { kind: "busy" }
       compacting = true
       toldByAnswer = false
-      const command = send({ type: "compact" })
+      const command = send(keep === null ? { type: "compact" } : { type: "compact", customInstructions: keep })
       if (!(await command.written)) return { kind: "gone" }
       void command.answered.then((answer) => {
         if (!compacting) return

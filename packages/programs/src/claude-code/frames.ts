@@ -22,4 +22,4 @@ export const promptFrame = (delivery: Delivery): Framed => {
 export const interruptFrame = (request: string): string =>
   JSON.stringify({ type: "control_request", request_id: request, request: { subtype: "interrupt", cancel_queued: true } })
 
-export const compactFrame = (): string => JSON.stringify({ type: "user", message: { role: "user", content: "/compact" } })
+export const compactFrame = (keep: string | null): string => JSON.stringify({ type: "user", message: { role: "user", content: keep === null ? "/compact" : `/compact ${keep}` } })

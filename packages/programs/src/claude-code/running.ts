@@ -174,11 +174,11 @@ export const runningOver = (piped: Piped, launched: Launched, signal: AbortSigna
       })
       return answered
     },
-    compact: async (): Promise<Delivered> => {
+    compact: async (keep): Promise<Delivered> => {
       if (gone) return { kind: "gone" }
       if (busy) return { kind: "busy" }
       busy = true
-      if (await send(compactFrame())) return { kind: "taken" }
+      if (await send(compactFrame(keep))) return { kind: "taken" }
       busy = false
       return { kind: "gone" }
     },

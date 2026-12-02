@@ -65,6 +65,8 @@ const USAGE = /^say your usage$/i
 
 const COMPACT = /^compact$/i
 
+const ASKED_COMPACTION = /^\/compact(\s|$)/
+
 const STAND_IN_MODEL = "claude-stand-in"
 
 const STAND_IN_SUMMARY = "We put **jam** on the shelf and read the plan."
@@ -504,7 +506,7 @@ const main = async (): Promise<void> => {
   const turn = async (frame: Fields): Promise<void> => {
     const text = textOf(frame)
     appendFileSync("prompts-seen", `${JSON.stringify(frame.message)}\n`)
-    if (text.trim() === "/compact") return compacted()
+    if (ASKED_COMPACTION.test(text.trim())) return compacted()
     say(tagged({ type: "user", message: fieldsOf(frame.message), parent_tool_use_id: null, isReplay: true }))
     if (COMPACT.test(text.trim())) {
       say(tagged({ type: "system", subtype: "status", status: "compacting" }))

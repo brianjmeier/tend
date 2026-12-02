@@ -339,12 +339,12 @@ const startRunning = (shared: Shared, plan: LaunchPlan, launched: ProgramEvent, 
       poke()
       return { kind: "accepted" }
     },
-    compact: async (): Promise<Delivered> => {
+    compact: async (keep): Promise<Delivered> => {
       if (ended) return { kind: "gone" }
       if (!shared.can.compact) return { kind: "refused", why: `${plan.route.program} cannot compact its context` }
       if (busy) return { kind: "busy" }
       shared.compactions += 1
-      shared.traffic.push({ kind: "sent", message: JSON.stringify({ compact: true }) })
+      shared.traffic.push({ kind: "sent", message: JSON.stringify({ compact: true, keep }) })
       pending.push(event({ kind: "compacting" }), { kind: "pause" }, event({ kind: "context-reset", summary: null }))
       poke()
       return { kind: "taken" }
