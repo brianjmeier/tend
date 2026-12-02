@@ -159,4 +159,12 @@ describe("the person's list of reviewers is asked by code on each held pull requ
     await look(old.g, { ...READY, ci: null, pushed: new Date(old.g.clock.now() - 26 * 60_000).toISOString() }, 2)
     expect([requests(young.g), requests(old.g)]).toEqual([[], [{ reviewers: ["fern-dev"], team_reviewers: [] }]])
   })
+
+  test("a list whose value cannot be read makes the look fail in words and asks nobody", async () => {
+    const { g } = await held("fixer", [])
+    g.choose("pr.reviewers", [{ name: "fern-dev" }])
+    await g.advance(ASKING_LOOK_MS)
+    const failed = (await g.acted()).filter((one) => String(one.listener) === "askReviewers").map((one) => (one.outcome.kind === "failed" ? one.outcome.refusal.why : one.outcome.kind))
+    expect([failed.length, failed.every((why) => why.startsWith("the person's list of reviewers could not be read, so nobody was asked: ")), requests(g)]).toEqual([1, true, []])
+  })
 })
