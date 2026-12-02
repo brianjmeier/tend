@@ -6,7 +6,8 @@ import { join } from "node:path"
 import { parseBranch, parseRefName, type Branch, type Command, type CommitId, type Files, type Processes, type RefName } from "../../world/src/index"
 import { realWorld } from "../../world/src/real"
 import { repoContract, type Bench } from "./contract"
-import { GITHUB, parseRemote, type Remote, type Repo, type RepoDir, type Underway } from "./index"
+import { GITHUB } from "../../world/src/github"
+import { parseRemote, type Remote, type Repo, type RepoDir, type Underway } from "./index"
 import { gitRepo } from "./real"
 
 const world = realWorld()

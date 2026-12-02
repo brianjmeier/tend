@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto"
 
 import { parseBranch, parseCommitId, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
-import { absentWords, defaultWords, detachedWords, githubRepositoryOf, parseRemote, strandedWords, underwayWords, type Checkout, type Clone, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type Origins, type SignedOut, type Worktree } from "./index"
+import { githubRepositoryOf, type Origins } from "../../world/src/github"
+import { absentWords, defaultWords, detachedWords, parseRemote, strandedWords, underwayWords, type Checkout, type Clone, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
 
 type Kept = { readonly at: string; readonly branch: Branch; readonly gitdir: string }
 
