@@ -25,6 +25,15 @@ export const holderOf = (tend: Tend, holding: Holding | null): TendyId | null =>
 
 export const nameOf = (tend: Tend, tendy: TendyId): string => getTendy(tend.roster(), tendy)?.name ?? tendy
 
+const TENDY_HAND = "tendy:"
+
+const liveSetter = (tend: Tend, record: PrRecord): TendyId | null => {
+  const setters = (record.rules?.rules ?? []).flatMap((set) => (set.by.startsWith(TENDY_HAND) ? [set.by.slice(TENDY_HAND.length)] : []))
+  return (tend.roster().entries.find((entry) => setters.includes(entry.id))?.id ?? null) as TendyId | null
+}
+
+export const lookerOf = (tend: Tend, record: PrRecord): TendyId | null => holderOf(tend, record.holding) ?? liveSetter(tend, record)
+
 export const callerOf = (tend: Tend): TendyId | null => (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : null)
 
 export const sameRef = (one: PrRef, other: PrRef): boolean => keyOf(one) === keyOf(other)

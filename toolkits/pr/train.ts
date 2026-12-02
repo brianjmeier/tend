@@ -2,10 +2,10 @@ import { decodeWith, json, list, struct, text, whole, words, type Decoder, type 
 
 import { client } from "../github/client"
 import { linkOf } from "./holder"
-import { moveRules, namesOf, startedBy, thePerson } from "./landing"
+import { moveRules, namesOf, startedBy, thePerson, type Moved } from "./landing"
 import { handOf } from "./progress"
 import { fresh, type PrRef, type Refused } from "./reads"
-import { keyOf } from "./record"
+import { keyOf, readRecord } from "./record"
 import { named, wrote, type Wrote } from "./send"
 
 export const TRAIN_PREFIX = "train:"
@@ -16,7 +16,9 @@ export const MOST_EDGES = 80
 
 export const MOST_STEPS = 4
 
-export const RELEASING = ["pr.merge", "pr.autoMerge", "pr.ready", "pr.liftGate", "pr.mergeRules"] as const
+export const RELEASING = ["pr.merge", "pr.autoMerge", "pr.ready", "pr.liftGate", "pr.mergeRules", "pr.keepRules", "pr.ruleMet", "pr.trainUnedge", "pr.trainOff", "pr.dismiss", "pr.resolve"] as const
+
+export const MOST_INPUT_CHARS = 2_000
 
 export type Merges = { readonly kind: "waitsForPerson" }
 
@@ -125,7 +127,7 @@ export const trainAdd = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   return changed ?? answer(tend)
 }
 
-const pathFrom = (edges: readonly Edge[], at: PrRef, goal: PrRef, seen: readonly string[]): readonly PrRef[] | null => {
+const pathFrom = (edges: readonly Wait[], at: PrRef, goal: PrRef, seen: readonly string[]): readonly PrRef[] | null => {
   if (same(at, goal)) return [at]
   const next = edges.filter((one) => same(one.from, at) && !seen.includes(keyOf(one.to)))
   return next.reduce<readonly PrRef[] | null>((found, one) => found ?? prepend(at, pathFrom(edges, one.to, goal, [...seen, keyOf(at)])), null)
@@ -135,7 +137,7 @@ const prepend = (at: PrRef, rest: readonly PrRef[] | null): readonly PrRef[] | n
 
 const loopWords = (edge: { readonly from: PrRef; readonly to: PrRef }, path: readonly PrRef[]): string => {
   const through = path.slice(1, -1)
-  if (through.length === 0) return `${arrow(edge)} would close a loop: ${arrow({ from: edge.to, to: edge.from })} is drawn`
+  if (through.length === 0) return `${arrow(edge)} would close a loop: ${named(edge.from)} already waits on ${named(edge.to)}`
   return `${arrow(edge)} would close a loop through ${through.map(named).join(", ")}`
 }
 
@@ -143,19 +145,23 @@ const RELEASING_WORDS = `a step merges or releases a merge: ${RELEASING.slice(0,
 
 const stepsRefusal = (steps: readonly Step[]): string | null => {
   if (steps.length > MOST_STEPS) return `an edge carries ${MOST_STEPS} steps at most`
-  if (steps.some((step) => (RELEASING as readonly string[]).includes(step.call))) return RELEASING_WORDS
+  if (steps.some((step) => RELEASING.some((call) => call.toLowerCase() === step.call.toLowerCase()))) return RELEASING_WORDS
+  const long = steps.find((step) => JSON.stringify(step.input).length > MOST_INPUT_CHARS)
+  if (long !== undefined) return `a step's input is at most ${MOST_INPUT_CHARS} characters of JSON, and ${long.call}'s is ${JSON.stringify(long.input).length}`
   const bad = steps.find((step) => !/^[a-z][\w-]*\.[a-zA-Z]\w*$/.test(step.call))
   if (bad !== undefined) return `"${bad.call}" names no call: a step is one call such as pr.view`
   return null
 }
 
-const drawRefusal = (now: Train, edge: { readonly from: PrRef; readonly to: PrRef }): string | null => {
+type Wait = { readonly from: PrRef; readonly to: PrRef }
+
+const drawRefusal = (now: Train, edge: Wait, ruled: readonly Wait[]): string | null => {
   if (same(edge.from, edge.to)) return `an edge from ${named(edge.from)} to ${named(edge.to)} waits on itself`
   const missingOne = [edge.from, edge.to].find((one) => !isMember(now, one))
   if (missingOne !== undefined) return `${named(missingOne)} is not on this garden's train: add it with pr.trainAdd first`
   if (!sameRepository(edge.from, edge.to)) return `an edge joins pull requests of one repository: ${named(edge.from)} and ${named(edge.to)} are not`
   if (now.edges.some((one) => same(one.from, edge.from) && same(one.to, edge.to))) return `${arrow(edge)} is drawn already`
-  const loop = pathFrom(now.edges, edge.to, edge.from, [])
+  const loop = pathFrom([...now.edges, ...ruled], edge.to, edge.from, [])
   if (loop !== null) return loopWords(edge, loop)
   if (now.edges.length >= MOST_EDGES) return `the train holds ${MOST_EDGES} edges, the most a graph draws`
   return null
@@ -173,10 +179,26 @@ const githubRefusal = async (tend: Tend, from: PrRef, to: PrRef, kind: EdgeKind,
   return waiting.facts.baseRef === source.facts.headRef ? null : refusedWith(`stacked: ${named(to)}'s base is not ${named(from)}'s branch`)
 }
 
-const withAfter = (tend: Tend, from: PrRef, to: PrRef): Promise<Wrote> => moveRules(tend, to, (book) => [...book.rules.map((set) => set.rule), { kind: "after", pr: from.number }])
+const withAfter = (tend: Tend, from: PrRef, to: PrRef): Promise<Moved> => moveRules(tend, to, (book) => [...book.rules.map((set) => set.rule), { kind: "after", pr: from.number }])
 
-const withoutAfter = (tend: Tend, from: PrRef, to: PrRef): Promise<Wrote> =>
+const withoutAfter = (tend: Tend, from: PrRef, to: PrRef): Promise<Moved> =>
   moveRules(tend, to, (book) => book.rules.map((set) => set.rule).filter((rule) => !(rule.kind === "after" && rule.pr === from.number)))
+
+const ruledWaits = async (tend: Tend, now: Train): Promise<readonly Wait[]> => {
+  const waits: Wait[] = []
+  for (const member of now.members) {
+    const kept = await readRecord(tend, member.pull)
+    const afters = kept.kind === "kept" ? (kept.record.rules?.rules ?? []).flatMap((set) => (set.rule.kind === "after" ? [set.rule.pr] : [])) : []
+    waits.push(...afters.map((number) => ({ from: { ...member.pull, number }, to: member.pull })))
+  }
+  return waits
+}
+
+const sameEdge = (one: Edge, other: Edge): boolean => same(one.from, other.from) && same(one.to, other.to) && one.by === other.by && one.at === other.at
+
+const unreachable = (why: string): Refused => ({ kind: "refused", refusing: "unreachable", why })
+
+const keptWords = (moved: Moved): string | null => (moved.kind === "moved" && moved.answer.kind === "refused" ? moved.answer.why : null)
 
 export const trainEdge = async (tend: Tend, from: PrRef, to: PrRef, kind: EdgeKind, steps: readonly Step[]): Promise<Wrote> => {
   const actor = actorRefusal(tend)
@@ -185,25 +207,50 @@ export const trainEdge = async (tend: Tend, from: PrRef, to: PrRef, kind: EdgeKi
   if (stepping !== null) return denied(stepping)
   const read = await readTrain(tend)
   if (read.kind === "refused") return read
-  const drawing = drawRefusal(read.train, { from, to })
+  const ruled = await ruledWaits(tend, read.train)
+  const drawing = drawRefusal(read.train, { from, to }, ruled)
   if (drawing !== null) return refusedWith(drawing)
   const seen = await githubRefusal(tend, from, to, kind, steps)
   if (seen !== null) return seen
-  const ruled = kind === "after" ? await withAfter(tend, from, to) : null
-  if (ruled !== null && ruled.kind === "refused") return ruled
   const edge: Edge = { from, to, kind, steps, by: handOf(tend.caller), at: tend.world.clock.now() }
-  const changed = await changeTrain(tend, (now) => drawRefusal(now, edge) ?? { ...now, edges: [...now.edges, edge] })
-  return changed ?? answer(tend)
+  const claimed = await changeTrain(tend, (now) => drawRefusal(now, edge, ruled) ?? { ...now, edges: [...now.edges, edge] })
+  if (claimed !== null) return claimed
+  if (kind === "stacked") return answer(tend)
+  const moved = await withAfter(tend, from, to)
+  if (moved.kind === "refused") {
+    const back = await changeTrain(tend, (now) => ({ ...now, edges: now.edges.filter((one) => !sameEdge(one, edge)) }))
+    return back === null ? moved : unreachable(`${moved.why}; and the edge drawn for it was not taken back: ${back.why}`)
+  }
+  const failed = keptWords(moved)
+  return failed === null ? answer(tend) : unreachable(`${arrow(edge)} is drawn and ${named(to)} waits on ${named(from)}, but ${failed}`)
 }
 
 const drawnRefusal = (tend: Tend, edge: Edge): string | null => (speaksFor(tend, edge.by) ? null : `${namesOf(tend)(edge.by)} drew ${arrow(edge)}: keep it, or ask the person`)
 
-const removeEdges = async (tend: Tend, edges: readonly Edge[]): Promise<Refused | null> => {
-  for (const edge of edges.filter((one) => one.kind === "after")) {
-    const ruled = await withoutAfter(tend, edge.from, edge.to)
-    if (ruled.kind === "refused") return ruled
+type Dropped = { readonly kind: "dropped"; readonly failed: readonly string[] } | Refused
+
+const dropEdge = async (tend: Tend, edge: Edge): Promise<Dropped> => {
+  const moved = edge.kind === "after" ? await withoutAfter(tend, edge.from, edge.to) : null
+  if (moved !== null && moved.kind === "refused") return moved
+  const dropped = await changeTrain(tend, (now) => ({ ...now, edges: now.edges.filter((one) => !(same(one.from, edge.from) && same(one.to, edge.to))) }))
+  if (dropped !== null) return dropped
+  const failed = moved === null ? null : keptWords(moved)
+  return { kind: "dropped", failed: failed === null ? [] : [`${arrow(edge)} is taken off and ${named(edge.to)} no longer waits on ${named(edge.from)}, but ${failed}`] }
+}
+
+const dropEdges = async (tend: Tend, edges: readonly Edge[]): Promise<Dropped> => {
+  const failed: string[] = []
+  for (const edge of edges) {
+    const dropped = await dropEdge(tend, edge)
+    if (dropped.kind === "refused") return failed.length === 0 ? dropped : { ...dropped, why: `${dropped.why}; before it, ${failed.join("; ")}` }
+    failed.push(...dropped.failed)
   }
-  return changeTrain(tend, (now) => ({ ...now, edges: now.edges.filter((one) => !edges.some((gone) => same(gone.from, one.from) && same(gone.to, one.to))) }))
+  return { kind: "dropped", failed }
+}
+
+const droppedAnswer = async (tend: Tend, dropped: Dropped): Promise<Wrote> => {
+  if (dropped.kind === "refused") return dropped
+  return dropped.failed.length === 0 ? answer(tend) : unreachable(dropped.failed.join("; "))
 }
 
 export const trainUnedge = async (tend: Tend, from: PrRef, to: PrRef): Promise<Wrote> => {
@@ -215,8 +262,10 @@ export const trainUnedge = async (tend: Tend, from: PrRef, to: PrRef): Promise<W
   if (edge === undefined) return refusedWith(`${arrow({ from, to })} is not drawn on this garden's train`)
   const drawn = drawnRefusal(tend, edge)
   if (drawn !== null) return denied(drawn)
-  return (await removeEdges(tend, [edge])) ?? answer(tend)
+  return droppedAnswer(tend, await dropEdge(tend, edge))
 }
+
+const othersEdge = (tend: Tend, edge: Edge): boolean => !speaksFor(tend, edge.by) && (edge.kind === "after" || edge.steps.length > 0)
 
 export const trainOff = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const actor = actorRefusal(tend)
@@ -225,10 +274,10 @@ export const trainOff = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   if (read.kind === "refused") return read
   if (!isMember(read.train, ref)) return refusedWith(`${named(ref)} is not on this garden's train`)
   const touching = read.train.edges.filter((one) => same(one.from, ref) || same(one.to, ref))
-  const others = touching.find((one) => one.kind === "after" && !speaksFor(tend, one.by))
+  const others = touching.find((one) => othersEdge(tend, one))
   if (others !== undefined) return denied(`taking ${named(ref)} off removes ${arrow(others)}, which ${namesOf(tend)(others.by)} drew: ask the person`)
-  const removed = await removeEdges(tend, touching)
-  if (removed !== null) return removed
+  const removed = await dropEdges(tend, touching)
+  if (removed.kind === "refused") return removed
   const changed = await changeTrain(tend, (now) => ({ ...now, members: now.members.filter((one) => !same(one.pull, ref)) }))
-  return changed ?? answer(tend)
+  return changed ?? droppedAnswer(tend, removed)
 }

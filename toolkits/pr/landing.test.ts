@@ -5,6 +5,7 @@ import { garden, type Garden } from "tend/testing"
 import { answer, detailOf, handFacts, head, kindOf, ok, pull, signedIn, startOf, status, TEND, why, type Pull } from "../github/fixtures"
 import { allSent, doneOf, graphqlOk, lostAnswer, ONE, writesSent } from "./fixtures"
 import pr from "./index"
+import { STILL_DRAFT_WORDS } from "./rules"
 import github from "../github/index"
 
 const GRAPHQL = "https://api.github.com/graphql"
@@ -137,7 +138,7 @@ const rulesAs = (tend: Tend, rules: readonly string[]): Promise<Answer> => call(
 describe("merge rules: what a keep does", () => {
   test("a pull request without rules or gates keeps nothing: no read, no write", async () => {
     const { g } = planted()
-    expect(doneOf(await keepAs(g.wear("fixer")))).toEqual({ unmet: [], wrote: [], troubles: [], held: false, gated: [], judgedFrom: "nothing: it has no merge rules or gates" })
+    expect(doneOf(await keepAs(g.wear("fixer")))).toEqual({ kept: "settled", unmet: [], wrote: [], lifted: [], waits: [], held: false, gated: [], judgedFrom: "nothing: it has no merge rules or gates" })
     expect(g.world.http.sent()).toEqual([])
   })
 
@@ -217,7 +218,7 @@ describe("merge rules: what a keep does", () => {
     expect(did(g)).toEqual(["autoMergeOff", "draft", "comment", "comment", "ready", "comment", "autoMergeOn"])
   })
 
-  test("a comment GitHub refuses leaves the draft standing and is said as a trouble", async () => {
+  test("a comment GitHub refuses leaves the draft standing, and the keep is refused naming what failed and what went through", async () => {
     const { g } = planted()
     const fixer = g.wear("fixer")
     shows(g, DRAFT)
@@ -226,9 +227,8 @@ describe("merge rules: what a keep does", () => {
     shows(g)
     mutates(g, 1)
     g.world.http.respond("POST", COMMENTS, status(422, [], '{"message": "Validation Failed"}'))
-    const done = doneOf(await keepAs(fixer))
-    expect(done.wrote).toEqual(["draft"])
-    expect(done.troubles).toEqual(["the comment saying why: GitHub answered HTTP 422"])
+    const kept = await keepAs(fixer)
+    expect([kindOf(kept), why(kept)]).toEqual(["unreachable", "o/r#1 was not kept whole: the comment saying why: GitHub answered HTTP 422; draft went through; the next look tries again"])
     shows(g, DRAFT)
     await keepAs(fixer)
     expect(did(g)).toEqual(["comment", "draft", "comment"])
@@ -484,7 +484,7 @@ describe("gates a Tendy sets (39699bf6d, 2d029d9d8)", () => {
       "#1 is gated by preview (until its deploy check passes): it stays a draft with auto-merge off, and it does not merge, until then. The person can lift the gate with pr.liftGate",
     ])
     shows(g, DRAFT, passing("deploy"))
-    expect(doneOf(await keepAs(fixer))).toMatchObject({ wrote: [], gated: [], troubles: [] })
+    expect(doneOf(await keepAs(fixer))).toMatchObject({ kept: "waits", wrote: [], gated: [], waits: [STILL_DRAFT_WORDS] })
     expect(g.record().mails.map((mail) => mail.body)).toEqual(["The preview gate on #1 lifted: its deploy check passed. Tend no longer keeps #1 a draft for it."])
     expect(did(g)).toEqual(["draft", "autoMergeOff"])
   })
@@ -505,13 +505,13 @@ describe("gates a Tendy sets (39699bf6d, 2d029d9d8)", () => {
     expect([g.world.http.sent(), words.world.http.sent()]).toEqual([[], []])
   })
 
-  test("a gate whose setter ended still lifts, and saying so is a trouble", async () => {
+  test("a gate whose setter ended still lifts, and the keep says nobody was told", async () => {
     const { g } = planted()
     const fixer = g.wear("fixer")
     await gateAs(fixer, "preview", "deploy")
     await g.leave(fixer.caller.who.kind === "tendy" ? fixer.caller.who.tendy : g.home, { kind: "tendy", tendy: g.home })
     shows(g, DRAFT, passing("deploy"))
-    expect(doneOf(await keepAs(g.press(g.home))).troubles).toEqual(["the lifted preview gate was not told to its setter: it has ended"])
+    expect(doneOf(await keepAs(g.press(g.home))).lifted).toEqual(["preview: its setter has ended, so nobody was told"])
   })
 
   test("a gate waits for a check and nothing else: one naming a file is not a gate Tend knows", async () => {

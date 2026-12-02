@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test"
 import type { Answer, Json, Tend, TendyId } from "tend"
 import type { Garden } from "tend/testing"
 
-import { answer, detailOf, head, ok, pull, TEND, why, type Pull } from "../github/fixtures"
+import { answer, detailOf, head, ok, pull, status, TEND, why, type Pull } from "../github/fixtures"
 import { doneOf, planted, REST } from "./fixtures"
 
 const A = { owner: "o", repo: "r", number: 1 }
 const B = { owner: "o", repo: "r", number: 2 }
+
+const GRAPHQL = "https://api.github.com/graphql"
 
 const DRAFT: Pull = { isDraft: true }
 
@@ -148,8 +150,17 @@ describe("the train holds pull requests and edges (AFTER-193)", () => {
 
   test("a step that merges or releases a merge is refused at drawing (ruling 6)", async () => {
     const { fern } = await twoOn()
-    const refused = await Promise.all(["pr.merge", "pr.autoMerge", "pr.ready", "pr.liftGate", "pr.mergeRules"].map((call) => edge(fern, 1, 2, "after", [{ call, input: { owner: "o", repo: "r", number: 2 } }])))
-    expect(refused.map(refusal)).toEqual(Array.from({ length: 5 }, () => ["refused", "a step merges or releases a merge: pr.merge, pr.autoMerge, pr.ready, pr.liftGate and pr.mergeRules are not steps"]))
+    const calls = ["pr.merge", "pr.autoMerge", "pr.ready", "pr.liftGate", "pr.mergeRules", "pr.keepRules", "pr.ruleMet", "pr.trainUnedge", "pr.trainOff", "pr.dismiss", "pr.resolve", "pr.Merge", "PR.keeprules"]
+    const refused = await Promise.all(calls.map((call) => edge(fern, 1, 2, "after", [{ call, input: { owner: "o", repo: "r", number: 2 } }])))
+    expect(refused.map(refusal)).toEqual(
+      calls.map(() => ["refused", "a step merges or releases a merge: pr.merge, pr.autoMerge, pr.ready, pr.liftGate, pr.mergeRules, pr.keepRules, pr.ruleMet, pr.trainUnedge, pr.trainOff, pr.dismiss and pr.resolve are not steps"]),
+    )
+  })
+
+  test("a step whose input is over 2,000 characters of JSON is refused, saying how long it is", async () => {
+    const { fern } = await twoOn()
+    const input = { owner: "o", repo: "r", number: 2, body: "x".repeat(2_000) }
+    expect(refusal(await edge(fern, 1, 2, "after", [{ call: "pr.comment", input }]))).toEqual(["refused", `a step's input is at most 2000 characters of JSON, and pr.comment's is ${JSON.stringify(input).length}`])
   })
 
   test("an edge with steps from a pull request that merged already is refused", async () => {
@@ -169,10 +180,52 @@ describe("the train holds pull requests and edges (AFTER-193)", () => {
     const sent = g.world.http.sent().length
     await g.advance(4 * 60_000)
     await g.acted()
-    expect([(await trainOf(fern)).edges, g.world.http.sent().slice(sent).filter((one) => one.method !== "GET").map((one) => one.url)]).toEqual([
+    expect([(await trainOf(fern)).edges, g.world.http.sent().slice(sent).filter((one) => one.method !== "GET" && (one.url !== GRAPHQL || JSON.stringify(one.body ?? null).includes("mutation"))).map((one) => one.url)]).toEqual([
       [{ from: "o/r#1", to: "o/r#2", kind: "after", steps: [step], drawnBy: nameOf(g, fern) }],
       [],
     ] as never)
+  })
+
+  test("a draw whose GitHub writes fail keeps the edge and its rule and says what failed and that the next look tries again", async () => {
+    const { g, fern } = await twoOn()
+    answer(g.world.http, detailOf({ ...pull(2, 1), id: "PR_tray_2", autoMergeRequest: { enabledAt: "2026-01-04T00:00:00Z", mergeMethod: "SQUASH" } }, { login: TEND }))
+    stands(g, 1, false)
+    answer(g.world.http, status(502, [], ""))
+    answer(g.world.http, status(502, [], ""))
+    comments(g, 2, 1)
+    const drawn = await edge(fern, 1, 2, "after", [])
+    expect([drawn.kind, why(drawn).startsWith("o/r#1→o/r#2 is drawn and o/r#2 waits on o/r#1, but"), why(drawn).endsWith("the next look tries again"), (await trainOf(fern)).edges.length, (await rulesOf(g, fern, B)).length]).toEqual(["refused", true, true, 1, 1])
+  })
+
+  test("two Tendies drawing A→B and B→A at once: one is drawn with its rule, the other is refused as a loop and writes no rule", async () => {
+    const { g, fern, moss } = await twoOn()
+    shows(g, 2, DRAFT)
+    shows(g, 1, DRAFT)
+    stands(g, 1, false)
+    stands(g, 2, false)
+    comments(g, 2, 1)
+    comments(g, 1, 1)
+    const both = await Promise.all([edge(fern, 1, 2, "after", []), edge(moss, 2, 1, "after", [])])
+    const kinds = both.map((one) => one.kind).sort()
+    expect([kinds, (await trainOf(fern)).edges.length, (await rulesOf(g, fern, A)).length + (await rulesOf(g, fern, B)).length]).toEqual([["done", "refused"], 1, 1])
+  })
+
+  test("a wait written outside the train counts toward a loop: B already waiting on A by pr.mergeRules refuses A waiting on B", async () => {
+    const { g, fern } = await twoOn()
+    shows(g, 2, DRAFT)
+    stands(g, 1, false)
+    comments(g, 2, 1)
+    doneOf(await g.press(g.home).call("pr.mergeRules", { ...B, rules: ["after: #1"] }))
+    expect(refusal(await edge(fern, 2, 1, "after", []))).toEqual(["refused", "o/r#2→o/r#1 would close a loop: o/r#2 already waits on o/r#1"])
+  })
+
+  test("taking a pull request off is refused when a stacked edge with steps that another drew touches it", async () => {
+    const { g, fern, moss } = await twoOn()
+    shows(g, 1)
+    shows(g, 2, { baseRefName: "robin/pr-1" })
+    g.world.http.respond("GET", `${REST}/commits/${head(2, 1)}/check-runs?per_page=100&page=1`, ok({ total_count: 0, check_runs: [] }))
+    doneOf(await edge(fern, 1, 2, "stacked", [{ call: "pr.view", input: { owner: "o", repo: "r", number: 2 } }]))
+    expect(refusal(await moss.call("pr.trainOff", A))).toEqual(["refused", `taking o/r#1 off removes o/r#1→o/r#2, which ${nameOf(g, fern)} drew: ask the person`])
   })
 
   test("an edge needs both pull requests on the train", async () => {

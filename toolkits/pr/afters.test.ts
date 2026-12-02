@@ -6,6 +6,7 @@ import github from "../github/index"
 import { answer, detailOf, head, ok, pull, signedIn, status, TEND, why, type Pull } from "../github/fixtures"
 import { allSent, doneOf, planted, REST, supervisedBy } from "./fixtures"
 import pr from "./index"
+import { NOBODY_LOOKS } from "./landing"
 
 const LOOK = 2 * 60_000
 
@@ -133,6 +134,7 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     const { g, from } = await waitingOn(4, [])
     stands(g, 4, "merged", 2)
     shows(g, DRAFT)
+    shows(g, DRAFT)
     mutates(g, 2)
     comments(g, 1)
     await look(g)
@@ -142,11 +144,12 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     expect([first, allSent(g).length - sent]).toEqual([["ready", READY_NOTE, "autoMergeOn"], 0])
   })
 
-  test("A still open: the look reads A and writes nothing to B", async () => {
+  test("A still open, B a draft Tend made: each look reads A once and nothing else, and writes nothing to B", async () => {
     const { g, from } = await waitingOn(4, [])
-    stands(g, 4, "open", 1)
+    stands(g, 4, "open", 2)
     await look(g)
-    expect([didFrom(g, from), allSent(g).length - from]).toEqual([[], 1])
+    await look(g)
+    expect([didFrom(g, from), allSent(g).map((one) => one.url).slice(from)]).toEqual([[], [`${REST}/pulls/4`, `${REST}/pulls/4`]])
   })
 
   test("A closes without merging: B stays as it is, nothing is written to it on GitHub, and its holder is told once; a second look tells nobody", async () => {
@@ -163,22 +166,25 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     expect(rules.unmet).toEqual(["merges after #4"])
   })
 
-  test("the person's Draft press still holds B after A merges: nothing is written, and the next look writes nothing either", async () => {
+  test("the person's Draft press still holds B after A merges: nothing is written, and the next look reads B but not A again and writes nothing either", async () => {
     const { g, from } = await waitingOn(4, [])
     shows(g, DRAFT)
     doneOf(await g.press(g.home).call("pr.draft", B))
     stands(g, 4, "merged", 2)
     shows(g, DRAFT)
+    shows(g, DRAFT)
     await look(g)
     const sent = allSent(g).length
+    shows(g, DRAFT)
     await look(g)
-    expect([didFrom(g, from), allSent(g).length - sent]).toEqual([[], 0])
+    expect([didFrom(g, from), allSent(g).slice(sent).some((one) => one.url === `${REST}/pulls/4`)]).toEqual([[], false])
   })
 
   test("a named gate still holds B after A merges: the after wait is released and nothing is written", async () => {
     const { g, holder, from } = await waitingOn(4, [])
     doneOf(await holder.call("pr.setGate", { ...B, name: "preview", until: { check: "deploy" } }))
     stands(g, 4, "merged", 2)
+    shows(g, DRAFT)
     shows(g, DRAFT)
     await look(g)
     shows(g, DRAFT)
@@ -190,7 +196,8 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     const { g, holder, from } = await waitingOn(4, [STACKED])
     stands(g, 4, "merged", 2)
     shows(g, DRAFT, STACKED)
-    runs(g, 1)
+    shows(g, DRAFT, STACKED)
+    runs(g, 2)
     await look(g)
     shows(g, DRAFT, STACKED)
     runs(g, 1)
@@ -223,20 +230,20 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     ])
   })
 
-  test("a release write GitHub refuses after A merges is a trouble the look answers with, and the next look tries it again", async () => {
+  test("a release write GitHub refuses after A merges is a trouble the look answers with, auto-merge waits for the ready, and the next look tries both again", async () => {
     const { g, from } = await waitingOn(4, [])
     stands(g, 4, "merged", 2)
     shows(g, DRAFT)
+    shows(g, DRAFT)
     answer(g.world.http, status(502, [], ""))
-    mutates(g, 1)
     await look(g)
     const first = await outcomes(g)
-    stands(g, 4, "merged", 2)
     shows(g, DRAFT)
-    mutates(g, 1)
+    shows(g, DRAFT)
+    mutates(g, 2)
     comments(g, 1)
     await look(g)
-    expect([first.map((one) => (one as { readonly kind: string }).kind), JSON.stringify(first).includes("ready: GitHub answered HTTP 502"), didFrom(g, from)]).toEqual([["failed"], true, ["ready", "autoMergeOn", "ready", READY_NOTE]])
+    expect([first.map((one) => (one as { readonly kind: string }).kind), JSON.stringify(first).includes("ready: GitHub answered HTTP 502"), didFrom(g, from)]).toEqual([["failed"], true, ["ready", "ready", READY_NOTE, "autoMergeOn"]])
   })
 
   test("a fault reading A releases nothing and is a trouble; the next look reads A again", async () => {
@@ -245,6 +252,7 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     await look(g)
     const first = await outcomes(g)
     stands(g, 4, "merged", 2)
+    shows(g, DRAFT)
     shows(g, DRAFT)
     mutates(g, 2)
     comments(g, 1)
@@ -256,20 +264,23 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     const { g, from } = await waitingWith(4, autoBy("REBASE"), [])
     stands(g, 4, "merged", 2)
     shows(g, DRAFT)
+    shows(g, DRAFT)
     mutates(g, 2)
     comments(g, 1)
     await look(g)
     expect([didFrom(g, from), methodsFrom(g, from)]).toEqual([["ready", READY_NOTE, "autoMergeOn"], ["REBASE"]])
   })
 
-  test("auto-merge whose method was never kept is not turned back on by any method Tend picks: it is said as a trouble", async () => {
-    const { g, from } = await waitingWith(4, UNSAID_AUTO, [])
+  test("auto-merge whose method was never kept is not turned back on by any method Tend picks: the holder is told so once", async () => {
+    const { g, holder, from } = await waitingWith(4, UNSAID_AUTO, [])
     stands(g, 4, "merged", 2)
+    shows(g, DRAFT)
     shows(g, DRAFT)
     mutates(g, 1)
     comments(g, 1)
     await look(g)
-    expect([didFrom(g, from), JSON.stringify(await outcomes(g)).includes("which way it merged was not kept")]).toEqual([["ready", READY_NOTE], true])
+    await look(g)
+    expect([didFrom(g, from), lettersTo(g, idOf(holder)).filter((one) => one.includes("which way it merged was not kept")).length]).toEqual([["ready", READY_NOTE], 1])
   })
 
   test("two keeps of B at once post the ready comment once", async () => {
@@ -285,7 +296,8 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
 
   test("B merged outside Tend: when A merges nothing is written to B, what held it is forgotten, and the next look reads nothing", async () => {
     const { g, from } = await waitingOn(4, [])
-    stands(g, 4, "merged", 2)
+    stands(g, 4, "merged", 1)
+    shows(g, DRAFT, { state: "MERGED" })
     shows(g, DRAFT, { state: "MERGED" })
     await look(g)
     const sent = allSent(g).length
@@ -293,7 +305,7 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     expect([didFrom(g, from), allSent(g).length - sent]).toEqual([[], 0])
   })
 
-  test("B closed outside Tend: when A merges nothing is written to B, the look says so, and its rules, gates and the person's hold stay for a reopen", async () => {
+  test("B closed outside Tend: when A merges nothing is written to B, its holder is told once, and its rules, gates and the person's hold stay for a reopen", async () => {
     const { g, holder, from } = await waitingOn(4, [])
     doneOf(await holder.call("pr.setGate", { ...B, name: "preview", until: { check: "deploy" } }))
     shows(g, DRAFT)
@@ -301,19 +313,25 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     stands(g, 4, "merged", 2)
     shows(g, DRAFT, { state: "CLOSED" })
     await look(g)
+    stands(g, 4, "merged", 1)
+    shows(g, DRAFT, { state: "CLOSED" })
+    await look(g)
     shows(g, DRAFT)
     const kept = doneOf(await holder.call("pr.gates", B)).held as { readonly rules: readonly Json[]; readonly gates: readonly Json[]; readonly held: Json }
-    expect([didFrom(g, from), JSON.stringify(await outcomes(g)).includes("#1 is closed"), kept.rules.length, kept.gates.length, kept.held === null]).toEqual([[], true, 1, 1, false])
+    expect([didFrom(g, from), lettersTo(g, idOf(holder)).filter((one) => one.includes("o/r#1 is closed")).length, kept.rules.length, kept.gates.length, kept.held === null]).toEqual([[], 1, 1, 1, false])
   })
 
-  test("the look asks Tend for the keep as a call Safety judges: when Safety refuses it nothing is written, and the refusal is the look's trouble", async () => {
-    const { g, from } = await waitingIn(supervisedBy("t0ken", refusingKeeps), 4, AUTO, [])
-    stands(g, 4, "merged", 1)
+  test("the look asks Tend for the keep as a call Safety judges: when Safety refuses it nothing is written, and the looker is told once", async () => {
+    const { g, holder, from } = await waitingIn(supervisedBy("t0ken", refusingKeeps), 4, AUTO, [])
+    stands(g, 4, "merged", 2)
+    shows(g, DRAFT)
+    shows(g, DRAFT)
     await look(g)
-    expect([didFrom(g, from), JSON.stringify(await outcomes(g)).includes(KEEP_REFUSED)]).toEqual([[], true])
+    await look(g)
+    expect([didFrom(g, from), lettersTo(g, idOf(holder)).filter((one) => one.includes(KEEP_REFUSED)).length]).toEqual([[], 1])
   })
 
-  test("a looker whose role does not pick pr.keepRules, as a head that drew the wait and holds nothing, is refused by admission, and that is the look's trouble, not silence", async () => {
+  test("a looker whose role does not pick pr.keepRules, as a head that drew the wait and holds nothing, is refused by admission, and it is told so once, not left in silence", async () => {
     const g = garden({ toolkits: [github, pr], roles: [headRole] })
     signedIn(g.world.processes, "t0ken")
     const head = g.wear("head")
@@ -328,8 +346,38 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     doneOf(await head.call("pr.trainEdge", { from: { owner: "o", repo: "r", number: 4 }, to: B, kind: "after", steps: [] }))
     const from = allSent(g).length
     stands(g, 4, "merged", 1)
+    shows(g, DRAFT)
     await look(g)
-    expect([didFrom(g, from), JSON.stringify(await outcomes(g)).includes("pr.keepRules")]).toEqual([[], true])
+    expect([didFrom(g, from), lettersTo(g, idOf(head)).filter((one) => one.includes("pr.keepRules")).length]).toEqual([[], 1])
+  })
+
+  test("A merges while B's CI still runs: nothing is readied and auto-merge stays off on the draft; once CI is green the next look readies it and turns auto-merge on", async () => {
+    const RUNNING: Pull = { commits: { nodes: [{ commit: { statusCheckRollup: { state: "PENDING" } } }] } }
+    const { g, from } = await waitingOn(4, [])
+    stands(g, 4, "merged", 2)
+    shows(g, DRAFT, RUNNING)
+    shows(g, DRAFT, RUNNING)
+    runs(g, 4)
+    await look(g)
+    const first = didFrom(g, from)
+    shows(g, DRAFT)
+    shows(g, DRAFT)
+    mutates(g, 2)
+    comments(g, 1)
+    await look(g)
+    expect([first, didFrom(g, from)]).toEqual([[], ["ready", READY_NOTE, "autoMergeOn"]])
+  })
+
+  test("a keep that fails where no look will come back says that nothing looks again by itself and names pr.keepRules", async () => {
+    const g = planted("t0ken")
+    const person = g.press(g.home)
+    shows(g, AUTO)
+    stands(g, 4, "open", 1)
+    answer(g.world.http, status(502, [], ""))
+    answer(g.world.http, status(502, [], ""))
+    comments(g, 1)
+    const set = await person.call("pr.mergeRules", { ...B, rules: ["after: #4"] })
+    expect([set.kind, why(set).endsWith(NOBODY_LOOKS)]).toEqual(["refused", true])
   })
 
   test("an after naming a pull request in another repository is refused in words when it is written", async () => {

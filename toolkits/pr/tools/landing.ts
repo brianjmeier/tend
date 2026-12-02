@@ -1,6 +1,6 @@
 import { defineTool, refused, text, type Tend } from "tend"
 
-import { autoMerge, BOT_NUDGE, draft, keep, liftGate, merge, MERGE_HOWS, mergeRules, ready, resolveBot, ruleMet, setGate } from "../landing"
+import { autoMerge, BOT_NUDGE, draft, keepRules, liftGate, merge, MERGE_HOWS, mergeRules, ready, resolveBot, ruleMet, setGate } from "../landing"
 import { askBot } from "../nudge"
 import { RULE_KINDS } from "../rules"
 import { answered, PR, refOf } from "./answers"
@@ -27,7 +27,7 @@ export const landingTools = {
     says: "Judge a pull request's merge rules and gates at its head now and write what they ask: draft or ready, auto-merge off or on, one comment saying why; a gate whose check passed lifts and its setter is told. facts (github.pulls' facts as JSON) and open (its repository's open pull request numbers) are read again by no one only when Tend's own code passes them; from a Tendy they are ignored and GitHub is read.",
     input: { ...PR, facts: { type: "string", optional: true }, open: { type: "array", items: "number", optional: true } },
     onlyReads: false,
-    call: async (tend, input) => answered(await keep(tend, refOf(input), { facts: input.facts ?? null, open: input.open ?? [] })),
+    call: async (tend, input) => answered(await keepRules(tend, refOf(input), { facts: input.facts ?? null, open: input.open ?? [] })),
   }),
   setGate: defineTool({
     says: "Gate a pull request by name until a check named in until.check passes at its head: until then Tend keeps it a draft with auto-merge off, no one marks it ready, and only the person merges it. Tend tells you when it lifts. You replace only a gate you set.",
