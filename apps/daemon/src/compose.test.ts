@@ -5463,6 +5463,19 @@ export default defineToolkit({
     expect([answer.kind, away, data.homesAway]).toEqual(["done", gone, gone] as never)
   })
 
+  test("once Home is started on devbox from the first machine, the first machine's data says where it runs, and opened again with devbox cut off it still says so", async () => {
+    const pair = await devboxPair()
+    const root = await homeOf(pair.home)
+    const placed = (await firstData(pair.home)).data.homesAway
+    await pair.cut()
+    const home = await pair.restartHome()
+    const { data } = await firstData(home)
+    await home.stop()
+    await pair.stopFar()
+    const there = [{ home: root, to: { kind: "machine", machine: "devbox" } }]
+    expect([placed, data.homesAway]).toEqual([there, there] as never)
+  })
+
   const refusalOfBody = (body: Json): readonly [string, string] => {
     const answer = decoded(answerCodec, body)
     return answer.kind === "refused" ? [answer.refusal.kind.kind, answer.refusal.why] : [answer.kind, ""]
