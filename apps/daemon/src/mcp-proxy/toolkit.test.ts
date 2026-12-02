@@ -5,7 +5,7 @@ import { done, refused } from "../../../../packages/tend/src/answers"
 import { defineRole } from "../../../../packages/tend/src/role"
 import { garden } from "../../../../packages/tend/src/testing/index"
 import type { SecretStore } from "../settings/index"
-import { fakeOAuthMcpServer, type FakeTool } from "./fake-server"
+import { fakeOAuthMcpServer, NO_SECRET_CARRIED, type FakeTool } from "./fake-server"
 import { MCP_PROXY_REDIRECT_URL, mcpProxy } from "./index"
 import { mcpProxyToolkit } from "./toolkit"
 
@@ -36,7 +36,7 @@ const planted = async (signIn: boolean) => {
   const remote = fakeOAuthMcpServer({ origin: "https://notes.example", tools: [runQuery], paging: { kind: "one page" }, clients: { kind: "registered" } })
   const servers: readonly McpProxyServer[] = [{ name: "notes", url: remote.mcpUrl, pinned: [], signIn: { kind: "registers" } }]
   let keys = 0
-  const proxying = mcpProxy({ machine: "mac", servers: () => servers, secrets: keptSecrets(), fetch: remote.fetch, randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
+  const proxying = mcpProxy({ machine: "mac", servers: () => servers, secrets: keptSecrets(), fetch: remote.fetch, secretCarrier: NO_SECRET_CARRIED, randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
   if (signIn) {
     const started = await proxying.beginSignIn("notes")
     if (started.kind === "refused") throw new Error(started.why)

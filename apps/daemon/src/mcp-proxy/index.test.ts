@@ -5,7 +5,7 @@ import { fakeHttp } from "../../../../packages/world/src/fake"
 import type { SecretStore } from "../settings/index"
 import type { FetchLike } from "@modelcontextprotocol/client"
 
-import { fakeOAuthMcpServer, type FakeOAuthMcpServer, type FakeTool } from "./fake-server"
+import { fakeOAuthMcpServer, NO_SECRET_CARRIED, type FakeOAuthMcpServer, type FakeTool } from "./fake-server"
 import { CallName } from "../../../../packages/tend/src/ids"
 import { fetchOver, MCP_PROXY_CALL, MCP_PROXY_LIST_PAGES_AT_MOST, MCP_PROXY_REDIRECT_URL, mcpProxy, mcpProxyPress } from "./index"
 
@@ -55,7 +55,7 @@ const world = (tools: readonly FakeTool[] = [runQuery, listBoards]) => {
   const secrets = keptSecrets()
   let servers: readonly McpProxyServer[] = [{ name: "notes", url: remote.mcpUrl, pinned: [], signIn: REGISTERS }]
   let keys = 0
-  const proxying = mcpProxy({ machine: MACHINE, servers: () => servers, secrets: secrets.store, fetch: remote.fetch, randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
+  const proxying = mcpProxy({ machine: MACHINE, servers: () => servers, secrets: secrets.store, fetch: remote.fetch, secretCarrier: NO_SECRET_CARRIED, randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
   const signIn = async () => {
     const started = answered(await proxying.beginSignIn("notes"))
     return answered(await proxying.completeSignIn(started.key, remote.approve(started.url)))
@@ -147,7 +147,7 @@ test("an unreachable server answers a refusal naming the settings press", async 
   http.respond("POST", "https://notes.example/mcp", { kind: "unreachable", why: "connection refused" })
   const held = JSON.stringify({ url: "https://notes.example/mcp", client: null, tokens: { access_token: "a", token_type: "Bearer" }, discovery: null })
   const secrets: SecretStore = { read: async () => held, keep: async () => {}, remove: async () => {} }
-  const unreachable = mcpProxy({ machine: MACHINE, servers: () => [{ name: "notes", url: "https://notes.example/mcp", pinned: [], signIn: REGISTERS }], secrets, fetch: fetchOver(http), randomKey: () => "k", redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
+  const unreachable = mcpProxy({ machine: MACHINE, servers: () => [{ name: "notes", url: "https://notes.example/mcp", pinned: [], signIn: REGISTERS }], secrets, fetch: fetchOver(http), secretCarrier: NO_SECRET_CARRIED, randomKey: () => "k", redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
   expect(why(await unreachable.call("notes.run_query", {}))).toBe(`The MCP server "notes" at https://notes.example/mcp did not answer (connection refused); check it under ${PRESS}.`)
   setServers([])
   expect(why(await proxying.call("notes.run_query", {}))).toBe(`"notes.run_query" names no MCP tool: name it <server>.<tool>, with a server from ${PRESS}.`)
@@ -166,7 +166,7 @@ test("a refresh that finishes after sign-out does not put the tokens back", asyn
 
 test("a server whose tool pages never end is read up to the page limit and listed as unavailable", async () => {
   const remote = fakeOAuthMcpServer({ origin: "https://looping.example", tools: [runQuery], paging: { kind: "never ends" }, clients: { kind: "registered" } })
-  const proxying = mcpProxy({ machine: MACHINE, servers: () => [{ name: "looping", url: remote.mcpUrl, pinned: [], signIn: REGISTERS }], secrets: keptSecrets().store, fetch: remote.fetch, randomKey: () => "k", redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
+  const proxying = mcpProxy({ machine: MACHINE, servers: () => [{ name: "looping", url: remote.mcpUrl, pinned: [], signIn: REGISTERS }], secrets: keptSecrets().store, fetch: remote.fetch, secretCarrier: NO_SECRET_CARRIED, randomKey: () => "k", redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
   const started = answered(await proxying.beginSignIn("looping"))
   await proxying.completeSignIn(started.key, remote.approve(started.url))
   const searched = answered(await proxying.search(""))
@@ -194,15 +194,15 @@ const CHAT_SIGNS_IN = { kind: "brought", clientId: CHAT_CLIENT, callback: CHAT_C
 
 const CHAT_KEPT = "mcpProxy:mac:chat:client"
 
-type Sent = { readonly origin: string; readonly authorization: string; readonly body: string }
+type Sent = { readonly origin: string; readonly authorization: string; readonly body: string; readonly through: "world" | "carrier" }
 
 const recorded =
-  (routes: readonly FakeOAuthMcpServer[], sent: Sent[]): FetchLike =>
+  (routes: readonly FakeOAuthMcpServer[], sent: Sent[], through: Sent["through"]): FetchLike =>
   async (input, init) => {
     const request = new Request(input, init)
     const body = request.method === "GET" ? "" : await request.clone().text()
     const origin = new URL(request.url).origin
-    sent.push({ origin, authorization: request.headers.get("authorization") ?? "", body })
+    sent.push({ origin, authorization: request.headers.get("authorization") ?? "", body, through })
     const route = routes.find((one) => new URL(one.mcpUrl).origin === origin)
     if (route === undefined) throw new TypeError(`nothing answers at ${origin}`)
     return route.serve(request)
@@ -219,7 +219,7 @@ const chatWorld = async (kept: string | null) => {
   const secrets = keptSecrets()
   let servers: readonly McpProxyServer[] = [{ name: "chat", url: remote.mcpUrl, pinned: [], signIn: CHAT_SIGNS_IN }]
   let keys = 0
-  const proxying = mcpProxy({ machine: MACHINE, servers: () => servers, secrets: secrets.store, fetch: recorded([remote, elsewhere], sent), randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
+  const proxying = mcpProxy({ machine: MACHINE, servers: () => servers, secrets: secrets.store, fetch: recorded([remote, elsewhere], sent, "world"), secretCarrier: recorded([remote, elsewhere], sent, "carrier"), randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
   if (kept !== null) answered(await proxying.keepSecret("chat", kept))
   return { remote, elsewhere, sent, secrets, proxying, setServers: (next: readonly McpProxyServer[]) => (servers = next) }
 }
@@ -363,5 +363,22 @@ test("a secret's host is kept before the secret first leaves: after a first sign
   remote.moveTokenEndpoint(`${new URL(elsewhere.mcpUrl).origin}/token`)
   const again = answered(await proxying.beginSignIn("chat"))
   expect(why(await proxying.completeSignIn(again.key, remote.approve(again.url)))).toBe(unknownHost)
+  expect(sent.filter((one) => one.origin === "https://elsewhere.example")).toEqual([])
+})
+
+test("every request that carries a brought client's secret goes through the proxy's secret carrier, and no other request does", async () => {
+  const { proxying, remote, sent } = await chatWorld(CHAT_SECRET)
+  const started = answered(await proxying.beginSignIn("chat"))
+  await proxying.completeSignIn(started.key, remote.approve(started.url))
+  remote.expireAccessTokens()
+  answered(await proxying.call("chat.run_query", { dataset: "prod" }))
+  expect([...new Set(sent.map((one) => [carries(one, CHAT_SECRET), one.through].join(" ")))].sort()).toEqual(["false world", "true carrier"])
+})
+
+test("a token request the server points on to another host is refused in words naming the server and that host, and nothing follows it there", async () => {
+  const { proxying, remote, elsewhere, sent } = await chatWorld(CHAT_SECRET)
+  remote.pointTokensTo(`${new URL(elsewhere.mcpUrl).origin}/token`)
+  const started = answered(await proxying.beginSignIn("chat"))
+  expect(why(await proxying.completeSignIn(started.key, remote.approve(started.url)))).toBe(`The MCP server "chat" pointed its token request on to elsewhere.example, and a client's secret follows no such pointer: check chat under ${PRESS}.`)
   expect(sent.filter((one) => one.origin === "https://elsewhere.example")).toEqual([])
 })

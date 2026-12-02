@@ -35,6 +35,7 @@ const kept = async () => {
     ],
     secrets: fileSecretStore(realWorld().files, folder),
     fetch: remote.fetch,
+    secretCarrier: remote.fetch,
     randomKey: () => "k",
     redirectUrl: MCP_PROXY_REDIRECT_URL,
     clientVersion: "test",

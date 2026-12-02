@@ -277,7 +277,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   runtime.scope("serve").own(() => loading.abort())
   await steps.next("the code")
   const mcpProxyServersHere = (): readonly McpProxyServer[] => mcpProxyServersIn(valueOf(settings.here(MCP_PROXY_SERVERS)))
-  const proxying = mcpProxy({ machine, servers: mcpProxyServersHere, secrets, fetch: fetchOver(world.http), randomKey: () => unguessable(world), redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: buildId })
+  const proxying = mcpProxy({ machine, servers: mcpProxyServersHere, secrets, fetch: fetchOver(world.http), secretCarrier: fetchOver(world.http), randomKey: () => unguessable(world), redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: buildId })
   const named = (): readonly string[] => ownFoldersOf(chosenHere(writer.doc(), CODE_OWN))
   const codeAsked = async (): Promise<readonly string[]> => [code, ...(here.kind === "linked" ? handedFolders(await handedAt(world.files, here.own)) : named())]
   const hashing = { files: world.files, digest: world.crypto.digest }

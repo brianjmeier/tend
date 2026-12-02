@@ -32,6 +32,7 @@ export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly 
   const given = options.clients.kind === "given" ? options.clients : null
   let tokenEndpoint = `${origin}/token`
   let echoing = false
+  let tokensPointTo: string | null = null
 
   const metadata = () => ({
     issuer: origin,
@@ -138,6 +139,7 @@ export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly 
       clients.add(clientId)
       return Response.json({ ...body, client_id: clientId, client_id_issued_at: 1 }, { status: 201 })
     }
+    if (url.pathname === "/token" && request.method === "POST" && tokensPointTo !== null) return new Response(null, { status: 302, headers: { location: tokensPointTo } })
     if (url.pathname === "/token" && request.method === "POST") return tokenAnswer(request)
     if (url.pathname !== "/mcp") return new Response("not found", { status: 404 })
     const auth = await bearer(request)
@@ -171,6 +173,9 @@ export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly 
     echoCredentials: () => {
       echoing = true
     },
+    pointTokensTo: (to: string) => {
+      tokensPointTo = to
+    },
     revokeRefreshTokens: () => refreshTokens.clear(),
     seenAuthorizations: (): readonly string[] => [...seenAuthorizations],
     counts,
@@ -178,3 +183,7 @@ export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly 
 }
 
 export type FakeOAuthMcpServer = ReturnType<typeof fakeOAuthMcpServer>
+
+export const NO_SECRET_CARRIED: FetchLike = async () => {
+  throw new TypeError("This test carries no client's secret.")
+}

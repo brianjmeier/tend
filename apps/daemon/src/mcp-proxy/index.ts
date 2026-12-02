@@ -55,6 +55,7 @@ export type McpProxyOptions = {
   readonly servers: () => readonly McpProxyServer[]
   readonly secrets: SecretStore
   readonly fetch: FetchLike
+  readonly secretCarrier: FetchLike
   readonly randomKey: () => string
   readonly redirectUrl: string
   readonly clientVersion: string
