@@ -196,3 +196,29 @@ test("the arrows and the pane's presses stand in a box of a tab's height on the 
   const row = split.closest<HTMLElement>("[data-pane-top]")!
   expect([standsLikeATab(within(row).getAllByRole("tab")[0]!), standsLikeATab(row.querySelector("[data-pane-steps]")!), standsLikeATab(split.parentElement!), row.className.includes("items-end")]).toEqual([true, true, true, true])
 })
+
+const SYSTEM_LIGHTS_ACROSS = 54
+
+const GROUPS_APART = 12
+
+test("the buttons, the arrows and the tabs stand one gap of 12 px apart, and the two arrows 2 px apart inside their group", async () => {
+  const scroll = fakeScroll()
+  scroll.sizeOf = stripsUnlaid
+  pageAt("panes", openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), fixture(), scroll, {})
+  const row = await waitFor(() => document.querySelector<HTMLElement>("[data-pane-strip]")!.closest<HTMLElement>("[data-pane-top]")!)
+  const classes = (element: Element): readonly string[] => element.className.split(" ")
+  expect([LIGHTS.clear - LIGHTS.left - SYSTEM_LIGHTS_ACROSS, classes(row).includes("gap-x-3"), classes(row.querySelector("[data-pane-steps]")!).includes("gap-0.5")]).toEqual([GROUPS_APART, true, true])
+})
+
+test("with one tab the crumbs stand the same 12 px after the arrows as the tabs do", async () => {
+  const scroll = fakeScroll()
+  scroll.boxOf = (element) => {
+    if (element.matches("[data-pane-steps]")) return { x: 14, y: 15, width: 58, height: 32 }
+    if (element.matches("h1, [data-page-title]")) return { x: 120, y: 33, width: 40, height: 14 }
+    return { x: 0, y: 26, width: 900, height: 28 }
+  }
+  pageAt("panes", HOME_OPENING, fixture(), scroll, {})
+  await frameShown()
+  const head = await waitFor(() => document.querySelector<HTMLElement>("[data-beside-steps]")!)
+  expect(head.style.getPropertyValue("--steps-room")).toBe(`${14 + 58 + GROUPS_APART}px`)
+})
