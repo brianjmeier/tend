@@ -1,11 +1,12 @@
-import { useContext, useState, type KeyboardEvent } from "react"
+import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react"
 
 import { commentPlace, type CommentAbout, type TendyId } from "../../../../packages/protocol/src/index"
 import { Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
 import { FOCUS_RING, iconButtonClass, Press, pressClass } from "../kit/primitives"
 import { heldIn, sendsAbout, type Draft } from "./book"
-import { focusKept, useCommenting, useFramed } from "./context"
+import { BoxedContext, focusKept, useCommenting, useFramed } from "./context"
+import { BoardCommentsContext } from "./dots"
 import { useNamedCard } from "./naming"
 import { NumberChip, NumbersContext } from "./numbered"
 
@@ -24,20 +25,36 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
   readonly onClose: () => void
 }) {
   const { drafting } = useCommenting()
+  const board = useContext(BoardCommentsContext)
+  const edits = board?.edits
+  const edited = editing?.id ?? null
+  useEffect(() => (edited === null || edits === undefined ? undefined : edits(edited)), [edited, edits])
   const numbers = useContext(NumbersContext)
   const number = unsent.number ?? (editing === null ? numbers.size + 1 : (numbers.get(editing.id) ?? numbers.size + 1))
   const frame = useFramed("rounded-card border border-line-strong bg-card px-3 py-2")
   const [words, setWords] = useState(editing === null ? (drafting.book.unsent.get(unsent.key)?.words ?? "") : editing.body)
+  const latest = useRef({ words, left: false })
+  latest.current.words = words
+  const reword = drafting.reword
+  useEffect(
+    () => () => {
+      const last = latest.current
+      if (editing !== null && !last.left && last.words.trim() !== "" && last.words !== editing.body) reword(editing.id, last.words)
+    },
+    [],
+  )
   const keep = (typed: string): void => {
     if (editing === null) drafting.keepUnsent(unsent.key, { tendy: unsent.tendy, about: unsent.about, words: typed })
   }
   const commit = (): void => {
     if (words.trim() === "") return
+    latest.current.left = true
     keep("")
     onCommit(words)
   }
   const close = (): void => {
     if (words.trim() !== "" && (editing === null || editing.body !== words)) return commit()
+    latest.current.left = true
     keep("")
     onClose()
   }
@@ -96,7 +113,14 @@ export function Composer({ heading, spot, editing, unsent, onCommit, onClose }: 
   )
 }
 
-export function DraftShown({ draft, onEdit }: { readonly draft: Draft; readonly onEdit: () => void }) {
+export function DraftShown(shown: { readonly draft: Draft; readonly onEdit: () => void }) {
+  const board = useContext(BoardCommentsContext)
+  const boxed = useContext(BoxedContext)
+  if (boxed && board?.inPanel === shown.draft.id) return null
+  return <DraftWhole {...shown} />
+}
+
+function DraftWhole({ draft, onEdit }: { readonly draft: Draft; readonly onEdit: () => void }) {
   const { drafting, whoOf, naming } = useCommenting()
   const namedCard = useNamedCard()
   const frame = useFramed("rounded-card border border-line bg-paper px-3 py-2")

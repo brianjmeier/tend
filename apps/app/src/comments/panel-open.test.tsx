@@ -136,7 +136,7 @@ const blocks = (board: Board): readonly HTMLElement[] => [...board.view.containe
 
 const drafted = async (): Promise<{ readonly board: Board; readonly id: string }> => {
   const board = await opened(1440)
-  fireEvent.click(blocks(board)[2]!)
+  fireEvent.click(blocks(board)[1]!)
   const field = within(document.querySelector<HTMLElement>("[data-composer]")!).getByRole("textbox", { name: "Comment" })
   fireEvent.change(field, { target: { value: "Name the bank." } })
   fireEvent.keyDown(field, { key: "Enter", metaKey: true })
@@ -170,15 +170,23 @@ test("pressing a draft's words edits it too; Cancel leaves the words as they wer
   expect([refusal, draftWords(board, id), within(rowOf(board, id)).queryByRole("checkbox") !== null]).toEqual(["A comment needs words: write some, or remove the draft.", "Name the bank.", true])
 })
 
-test("a draft being edited in the panel is not drawn in its box on the board, and one being edited on the board is not taken by the panel, which says so", async () => {
+test("a draft being edited in the panel is not drawn in its box on the board; a press on Edit in the panel closes the board's editor of that draft, keeping what was typed there, and the panel edits those words", async () => {
   const { board, id } = await drafted()
-  fireEvent.click(document.querySelector<HTMLElement>(`[data-comment-pin="${id}"]`)!)
+  fireEvent.click(within(panel(board)).getByRole("button", { name: "Close comments" }))
+  fireEvent.click(within(board.view.container.querySelector<HTMLElement>("[data-comment-bar]")!).getByRole("button", { name: /^Comment list/ }))
+  const pin = (): HTMLElement => document.querySelector<HTMLElement>(`[data-comment-pin="${id}"]`)!
   const boxed = () => document.querySelector(`[data-dot-thread] [data-draft="${id}"]`)
+  fireEvent.click(pin())
   const shownFirst = boxed() !== null
   fireEvent.click(within(rowOf(board, id)).getByRole("button", { name: /^Edit draft/ }))
+  if (document.querySelector("[data-dot-thread]") === null) fireEvent.click(pin())
   const whilePanel = boxed()
   fireEvent.click(within(rowOf(board, id)).getByRole("button", { name: "Cancel" }))
+  if (document.querySelector("[data-dot-thread]") === null) fireEvent.click(pin())
   fireEvent.click(within(document.querySelector<HTMLElement>("[data-dot-thread]")!).getByRole("button", { name: "Edit" }))
+  const composer = (): HTMLElement | null => document.querySelector<HTMLElement>("[data-composer]")
+  fireEvent.change(within(composer()!).getByRole("textbox", { name: "Comment" }), { target: { value: "Typed on the board." } })
   fireEvent.click(within(rowOf(board, id)).getByRole("button", { name: /^Edit draft/ }))
-  expect([shownFirst, whilePanel, within(rowOf(board, id)).queryByRole("textbox"), within(rowOf(board, id)).getByRole("status").textContent]).toEqual([true, null, null, "This draft is open beside its pin on the board: save or close it there first."])
+  const field = within(rowOf(board, id)).getByRole("textbox", { name: /^Draft/ }) as HTMLTextAreaElement
+  expect([shownFirst, whilePanel, composer(), field.value]).toEqual([true, null, null, "Typed on the board."])
 })

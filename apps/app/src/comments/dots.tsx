@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import type { CommentAbout, Thread, ThreadId } from "../../../../packages/protocol/src/index"
@@ -33,6 +33,8 @@ export type BoardKept = {
   readonly saw: (threads: readonly Thread[]) => void
   readonly inPanel: string | null
   readonly hold: (key: string | null) => void
+  readonly onBoard: ReadonlySet<string>
+  readonly edits: (draft: string) => () => void
 }
 
 export type BoardComments = BoardKept & { readonly listed: boolean }
@@ -52,6 +54,11 @@ export const useBoardComments = (stash: Place): { readonly board: BoardKept; rea
   const [entries, setEntries] = useState<ReadonlyMap<string, Commented>>(new Map())
   const [seen, setSeen] = useState(() => readSeen(stash))
   const [inPanel, hold] = useState<string | null>(null)
+  const [onBoard, setOnBoard] = useState<ReadonlySet<string>>(new Set())
+  const edits = useCallback((draft: string) => {
+    setOnBoard((was) => new Set([...was, draft]))
+    return () => setOnBoard((was) => new Set([...was].filter((one) => one !== draft)))
+  }, [])
   const board = useMemo<BoardKept>(
     () => ({
       enter: (entry) => {
@@ -74,8 +81,10 @@ export const useBoardComments = (stash: Place): { readonly board: BoardKept; rea
       },
       inPanel,
       hold,
+      onBoard,
+      edits,
     }),
-    [seen, stash, inPanel],
+    [seen, stash, inPanel, onBoard, edits],
   )
   return { board, entries: [...entries.values()] }
 }

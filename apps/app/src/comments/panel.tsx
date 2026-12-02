@@ -1,14 +1,14 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react"
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
 
 import { commentPlace, onWords, spotWords, type AskId, type CommentAbout, type TendyId, type Thread } from "../../../../packages/protocol/src/index"
 import type { Data } from "../../../../packages/view/src/index"
 import { cx, Icon } from "../kit/icons"
-import { FOCUS_RING, iconButtonClass, pressClass } from "../kit/primitives"
+import { FOCUS_RING, iconButtonClass, Press, pressClass } from "../kit/primitives"
 import { Switch } from "../kit/switch"
 import { Tip } from "../kit/tip"
 import { heldIn, standsIn, type Draft } from "./book"
 import { SendTrouble } from "./composer"
-import { useCommenting } from "./context"
+import { focusKept, useCommenting } from "./context"
 import type { BoardComments, Commented } from "./dots"
 import { useNamedCard, type CardFacts } from "./naming"
 import { NumberChip, rowsOf, type Row, type State } from "./numbered"
@@ -74,31 +74,123 @@ const ROW_PRESS = cx("m-0 flex min-w-0 flex-1 cursor-pointer items-start gap-2 r
 
 const firstLine = (body: string): string => body.split("\n")[0] ?? ""
 
-function DraftRow({ row, data, held, pinOf, onOpen }: { readonly row: Row; readonly data: Data; readonly held: Held; readonly pinOf: (key: string) => HTMLElement | null; readonly onOpen: (open: () => void) => void }) {
+const EMPTY_WORDS = "A comment needs words: write some, or remove the draft."
+
+const ON_BOARD_WORDS = "This draft is open beside its pin on the board: save or close it there first."
+
+const isCommit = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => event.key === "Enter" && (event.metaKey || event.ctrlKey)
+
+function DraftField({ number, body, onSave, onClose }: { readonly number: number; readonly body: string; readonly onSave: (words: string) => void; readonly onClose: () => void }) {
+  const [words, setWords] = useState(body)
+  const [empty, setEmpty] = useState(false)
+  const typed = useRef({ words: body, left: false })
+  typed.current.words = words
+  useEffect(
+    () => () => {
+      const last = typed.current
+      if (!last.left && last.words.trim() !== "" && last.words !== body) onSave(last.words)
+    },
+    [],
+  )
+  const leave = (then: () => void): void => {
+    typed.current.left = true
+    then()
+  }
+  const save = (): void => {
+    if (words.trim() === "") return setEmpty(true)
+    leave(() => onSave(words))
+  }
+  return (
+    <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <textarea
+        ref={focusKept}
+        aria-label={`Draft ${number}`}
+        rows={2}
+        value={words}
+        className={cx("w-full resize-y rounded-press border border-input-line bg-paper px-2 py-1 text-ui text-ink touch:min-h-11", FOCUS_RING)}
+        onChange={(event) => {
+          setWords(event.target.value)
+          setEmpty(false)
+        }}
+        onKeyDown={(event) => {
+          if (isCommit(event)) {
+            event.preventDefault()
+            save()
+          }
+          if (event.key !== "Escape") return
+          event.preventDefault()
+          event.stopPropagation()
+          leave(onClose)
+        }}
+      />
+      <span className="flex flex-wrap items-center gap-1">
+        <Press kind="primary" icon="check" onClick={save}>
+          Save
+        </Press>
+        <Press kind="quiet" icon="x" onClick={() => leave(onClose)}>
+          Cancel
+        </Press>
+      </span>
+      {empty ? (
+        <span role="alert" className="text-meta text-red">
+          {EMPTY_WORDS}
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+function DraftRow({ row, data, held, board }: { readonly row: Row; readonly data: Data; readonly held: Held; readonly board: BoardComments }) {
   const { drafting, naming } = useCommenting()
   const namedCard = useNamedCard()
   const facts = namedCard(naming(row.tendy), row.tendy)
-  const stands = standsIn(data, row)
-  const place = stands ? commentPlace(row.about, facts) : leftWords(facts, row.about)
+  const place = standsIn(data, row) ? commentPlace(row.about, facts) : leftWords(facts, row.about)
+  const taken = board.inPanel === row.key
+  const elsewhere = board.onBoard.has(row.key)
+  const editing = taken && !elsewhere
+  const edit = (): void => board.hold(row.key)
   return (
-    <li data-panel-row={row.key} className="flex items-start gap-2 py-1">
-      <label data-panel-tick="" className="flex flex-none cursor-pointer justify-center pt-1 touch:size-11 touch:items-center touch:pt-0">
-        <input type="checkbox" aria-label={`Send draft ${row.number}`} className={cx("m-0 size-4 cursor-pointer accent-accent touch:size-6", FOCUS_RING)} checked={!held.back.has(row.key)} onChange={(event) => held.hold(row.key, !event.target.checked)} />
-      </label>
-      <button type="button" data-panel-comment={row.key} aria-label={`Open comment ${row.number}: ${place}`} className={ROW_PRESS} onClick={() => (stands ? onOpen(() => pinOf(row.key)?.click()) : undefined)}>
+    <li data-panel-row={row.key} className="flex flex-col gap-1 py-1">
+      <div data-panel-comment={row.key} className="flex items-start gap-2">
+        <label data-panel-tick="" className="flex flex-none cursor-pointer justify-center pt-1 touch:size-11 touch:items-center touch:pt-0">
+          <input type="checkbox" aria-label={`Send draft ${row.number}`} className={cx("m-0 size-4 cursor-pointer accent-accent touch:size-6", FOCUS_RING)} checked={!held.back.has(row.key)} onChange={(event) => held.hold(row.key, !event.target.checked)} />
+        </label>
         <span className="mt-0.5">
           <NumberChip number={row.number} state={row.state} />
         </span>
-        <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span data-panel-place="" className="text-fact text-muted [overflow-wrap:anywhere]">{place}</span>
-          <span data-panel-words="" className="text-ui text-ink [overflow-wrap:anywhere]">{firstLine(row.body)}</span>
+          {editing ? (
+            <DraftField key={row.body} number={row.number} body={row.body} onSave={(words) => {
+              drafting.reword(row.key, words)
+              board.hold(null)
+            }} onClose={() => board.hold(null)} />
+          ) : (
+            <button type="button" data-panel-words="" aria-label={`Edit the words of draft ${row.number}: ${row.body}`} className={cx("m-0 cursor-text rounded-press border-0 bg-transparent p-0 text-left text-ui whitespace-pre-wrap text-ink hover:bg-hover [overflow-wrap:anywhere] touch:min-h-11", FOCUS_RING)} onClick={edit}>
+              {row.body}
+            </button>
+          )}
         </span>
-      </button>
-      <Tip text={`Remove draft ${row.number}`}>
-        <button type="button" aria-label={`Remove draft ${row.number}`} className={iconButtonClass(false, "size-6")} onClick={() => drafting.remove(row.key)}>
-          <Icon name="x" size={12} />
-        </button>
-      </Tip>
+        {editing ? null : (
+          <span className="flex flex-none items-center">
+            <Tip text={`Edit draft ${row.number}`}>
+              <button type="button" aria-label={`Edit draft ${row.number}`} className={iconButtonClass(false, "size-6")} onClick={edit}>
+                <Icon name="pencil" size={12} />
+              </button>
+            </Tip>
+            <Tip text={`Remove draft ${row.number}`}>
+              <button type="button" aria-label={`Remove draft ${row.number}`} className={iconButtonClass(false, "size-6")} onClick={() => drafting.remove(row.key)}>
+                <Icon name="x" size={12} />
+              </button>
+            </Tip>
+          </span>
+        )}
+      </div>
+      {taken && elsewhere ? (
+        <p role="status" className="m-0 pl-7 text-meta text-muted">
+          {ON_BOARD_WORDS}
+        </p>
+      ) : null}
     </li>
   )
 }
@@ -166,7 +258,7 @@ const toWhom = (drafts: readonly Draft[], tendy: TendyId, whoOf: (tendy: TendyId
 
 export type Layout = { readonly kind: "side" | "float" | "sheet"; readonly style: CSSProperties }
 
-export function CommentPanel({ layout, board, data, tendy, drafts, threads, entries, held, showResolved, onShowResolved, pinOf, onOpen, onBring, onClose }: {
+export function CommentPanel({ layout, board, data, tendy, drafts, threads, entries, held, showResolved, onShowResolved, onBring, onClose }: {
   readonly layout: Layout
   readonly board: BoardComments
   readonly data: Data
@@ -177,8 +269,6 @@ export function CommentPanel({ layout, board, data, tendy, drafts, threads, entr
   readonly held: Held
   readonly showResolved: boolean
   readonly onShowResolved: (on: boolean) => void
-  readonly pinOf: (key: string) => HTMLElement | null
-  readonly onOpen: (open: () => void) => void
   readonly onBring: (key: string) => void
   readonly onClose: () => void
 }) {
@@ -197,7 +287,7 @@ export function CommentPanel({ layout, board, data, tendy, drafts, threads, entr
     const thread = threads.find((one) => one.id === row.key)
     return thread === undefined ? null : <PlacedRow key={row.key} row={row} thread={thread} board={board} gone={gone} onOpen={opened} />
   }
-  const listOf = (state: State) => shown(state).map((row) => (row.state === "draft" ? <DraftRow key={row.key} row={row} data={data} held={held} pinOf={pinOf} onOpen={onOpen} /> : threadRow(row, false)))
+  const listOf = (state: State) => shown(state).map((row) => (row.state === "draft" ? <DraftRow key={row.key} row={row} data={data} held={held} board={board} /> : threadRow(row, false)))
   const resolved = rows.filter((row) => row.state === "resolved").length
   const gone = rows.flatMap((row) => {
     const thread = threads.find((one) => one.id === row.key)

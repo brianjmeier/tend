@@ -70,13 +70,6 @@ test("on a board too narrow for the panel a bar at the foot says what waits and 
   expect([...before, panel(board)?.getAttribute("data-comment-panel")]).toEqual([null, true, "float"])
 })
 
-test("a draft's row opens its pin, showing the draft's words beside it", async () => {
-  const board = await twoWritten(1440)
-  fireEvent.click(within(panel(board)!).getByRole("button", { name: /^Open comment 2:/ }))
-  const opened = [...board.view.container.ownerDocument.querySelectorAll<HTMLElement>("[data-dot-thread] [data-draft-words]")].map((words) => words.textContent)
-  expect(opened).toContain("Name the reviewer.")
-})
-
 test("a comment whose page is no longer drawn stays in the panel in its own group, named by the words it was on, and opens there whole to take a reply", async () => {
   const gone = { id: ThreadId.spelled("th-gone-1"), tendy: WILLOW, about: { kind: "page" as const, page: PageId.spelled("old-plan"), on: { kind: "element" as const, selector: "p:nth-of-type(2)", quote: "ship on Friday" } }, body: "Friday is too soon.", at: "2026-11-11T11:21:00.000Z", replies: [{ from: { kind: "tendy" as const, tendy: WILLOW }, body: "Moved to Monday.", at: "2026-11-11T11:23:00.000Z" }], resolved: null }
   const data = fixture()
