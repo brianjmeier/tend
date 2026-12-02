@@ -550,14 +550,32 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     ] as never)
   })
 
-  test("nothing wakes no one; when the Fixer is woken for something else, its letter says how many findings were read as needing nothing and where they are shown", async () => {
-    const { step, judge, letters, readers } = await readingGarden(true, EVERY_ROLE)
+  test("nothing wakes no one: the Fixer is told by one fyi per look, each sentence once, and a letter for something else does not count them", async () => {
+    const { g, me, step, judge, letters, readers } = await readingGarden(true, EVERY_ROLE)
+    const fyis = () => g.record().fyis.filter((one) => one.to === me).map((one) => one.body)
     await step(ASKED(1, NO_COMMENT), 1)
     await judge("thread:T1", "nothing", "It is a question already answered in the description.", ASKED(1, NO_COMMENT))
     await step(ASKED(1, NO_COMMENT), 2)
-    const quiet = [...letters()]
+    const quiet = [[...letters()], fyis()]
     await step(asking(1, NO_COMMENT, "FAILURE"), 1)
-    expect([quiet, readers().length, letters()]).toEqual([[], 1, [`${CI_LETTER}\nOne finding at ${AT} was read as needing nothing; pr.owes shows it.`]] as never)
+    expect([quiet, readers().length, letters(), fyis().length]).toEqual([
+      [[], [`Findings on ${LINK} you were not woken for:\n- @ana's thread is unresolved; read as needing nothing:\n> It is a question already answered in the description.`]],
+      1,
+      [CI_LETTER],
+      1,
+    ] as never)
+  })
+
+  test("a finding read as needing nothing at a later look is told in an fyi of its own, carrying only its sentence", async () => {
+    const { g, me, step, judge } = await readingGarden(true, EVERY_ROLE)
+    const fyis = () => g.record().fyis.filter((one) => one.to === me).map((one) => one.body)
+    await step(ASKED(1, NO_COMMENT), 1)
+    await judge("thread:T1", "nothing", "Thanks.", ASKED(1, NO_COMMENT))
+    await step(ASKED(1, NO_COMMENT), 1)
+    await step(ASKED(1, KIM_ASKS), 1)
+    await judge("comment:C7", "nothing", "It asks what the description already says.", ASKED(1, KIM_ASKS))
+    await step(ASKED(1, KIM_ASKS), 2)
+    expect(fyis().map((body) => body.split("\n").filter((line) => line.startsWith("> ")))).toEqual([["> Thanks."], ["> It asks what the description already says."]])
   })
 
   test("a finding that comes after the reader ended starts a new one, briefed again", async () => {
