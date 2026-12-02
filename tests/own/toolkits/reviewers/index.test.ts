@@ -5,7 +5,7 @@ import type { Json } from "tend"
 import { head, ok, TEND } from "../../../../toolkits/github/fixtures"
 import { commented } from "../../../../toolkits/garden/voice"
 import { ALREADY_POSTED, briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, LOOK_MS, NOT_OPEN, UNKEPT } from "./index"
-import { BOT, failing, oursAt, idOf, KIM, LINK, opened, planted, read, refusal, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, shownAt, shownWith, SIGNED_IN } from "./fixtures"
+import { BOT, failing, oursAt, idOf, KIM, LINK, opened, planted, plantedOn, read, refusal, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, shownAt, shownWith, SIGNED_IN } from "./fixtures"
 
 describe("reviewers, carried by the head of a garden, reviews what others open in its repository", () => {
   test("with Auto Review on, a pull request nobody asked the owner to review starts none", async () => {
@@ -174,5 +174,30 @@ describe("reviewers, carried by the head of a garden, reviews what others open i
     shownAt(g, 1, "MERGED")
     const merged = await as.call("review.post", { verdict: "approve", words: "Looks fine." })
     expect([refusal(unread), refusal(moved), refusal(merged), reviewsSent(g)]).toEqual([`invalid: ${HEAD_MOVED}`, `invalid: ${HEAD_MOVED}`, `gone: ${NOT_OPEN}`, []] as never)
+  })
+})
+
+describe("the head's lists when GitHub refuses a look", () => {
+  const LISTS = ["reviewers.pulls", "reviewers.authors"] as const
+
+  test("with its GitHub read refused, the pull requests, the closer look and a Reviewer's decision keep the rows they last read and say why, and the next good look reads them again", async () => {
+    const { g, head, queue, look, starts } = plantedOn(true, "reviewers.desk")
+    await look([opened(7, 1, KIM)])
+    await g.advance(60_000)
+    const garden = idOf(head)
+    const reviewer = starts()[0]?.tendy ?? garden
+    const kinds = () => [...LISTS.map((name) => g.reading(garden, name, {})?.kind ?? null), g.reading(reviewer, "reviewers.held", {})?.kind ?? null]
+    const before = kinds()
+    await g.advance(LOOK_MS)
+    await g.acted()
+    await g.advance(60_000)
+    const whys = [...LISTS.map((name) => g.reading(garden, name, {})), g.reading(reviewer, "reviewers.held", {})].map((read) => (read?.kind === "kept" ? read.why : read?.kind ?? null))
+    const after = kinds()
+    queue([opened(7, 1, KIM)])
+    await g.advance(LOOK_MS)
+    await g.acted()
+    await g.advance(2 * 60_000)
+    expect([before, after, new Set(whys).size, whys[0]?.startsWith("GitHub refused the last look at the pull requests: ")]).toEqual([["read", "read", "read"], ["kept", "kept", "kept"], 1, true])
+    expect(kinds()).toEqual(["read", "read", "read"])
   })
 })
