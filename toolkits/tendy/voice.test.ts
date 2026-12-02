@@ -1,0 +1,72 @@
+import { describe, expect, test } from "bun:test"
+
+import { CATCHES, CLOSING_VERBS, commented, goodbyeOf, LOADING_PHRASES, movedToDraft, movedToReady, progressOf, replied, reviewOpening, rulesChanged, SIGN_OFFS, SPROUT } from "./voice"
+
+const SHA = "abc1234def5678abc1234def5678abc1234def5"
+
+const GOODBYE = new RegExp(`^Bye for now, I'll (${CLOSING_VERBS.join("|")}) away (${SIGN_OFFS.join("|")})$`, "u")
+
+describe("Tendy's voice on a thread", () => {
+  test("a fixed reply names Tendy, the short commit and one small thanks, then the Tendy's words", () => {
+    const thanks = CATCHES.map((_, seed) => replied({ kind: "fixed", commit: SHA }, seed, "The lock is taken before the write now."))
+    expect(thanks).toEqual(CATCHES.map((catching) => `🌱 Tendy: fixed in abc1234, ${catching}. The lock is taken before the write now.`))
+    expect(CATCHES.length).toBeGreaterThanOrEqual(2)
+  })
+
+  test("a reply left as it is says so, then the Tendy's reason", () => {
+    expect(replied({ kind: "left as it is" }, 0, "The cache is cleared on every write already.")).toBe("🌱 Tendy: leaving this one as it is. The cache is cleared on every write already.")
+  })
+
+  test("a reply that asks the person names them by login, and the person's word when no login is known", () => {
+    expect(replied({ kind: "asked", login: "moss" }, 0, "Should the kettle sing on boil?")).toBe("🌱 Tendy: that one is @moss's call, so I've asked. Should the kettle sing on boil?")
+    expect(replied({ kind: "asked", login: null }, 0, "Should it sing?")).toBe("🌱 Tendy: that one is the person's call, so I've asked. Should it sing?")
+  })
+
+  test("a thread reply never carries the goodbye", () => {
+    const replies = [replied({ kind: "fixed", commit: SHA }, 3, "x"), replied({ kind: "left as it is" }, 3, "x"), replied({ kind: "asked", login: "moss" }, 3, "x")]
+    expect(replies.filter((one) => one.includes("Bye for now"))).toEqual([])
+  })
+})
+
+describe("Tendy's voice in a comment, a review and a progress comment", () => {
+  test("a comment of its own opens with Tendy here", () => {
+    expect(commented("The checks are green at abc1234.")).toBe("🌱 Tendy here. The checks are green at abc1234.")
+  })
+
+  test("a review's first line follows its verdict and names the commit read", () => {
+    expect([reviewOpening("approve", SHA), reviewOpening("request-changes", SHA), reviewOpening("comment", SHA)]).toEqual([
+      "🌱 Tendy read `abc1234` and approves.",
+      "🌱 Tendy read `abc1234` and asks for changes.",
+      "🌱 Tendy read `abc1234` and left some notes.",
+    ])
+  })
+
+  test("a running progress comment opens with Tendy here and a phrase that moves on with each edit", () => {
+    const heads = [0, 1, 2].map((edit) => progressOf(5, edit, ["reading the diff"], null).split("\n\n")[0])
+    expect(heads).toEqual([5, 6, 7].map((at) => `🌱 Tendy here, ${LOADING_PHRASES[at % LOADING_PHRASES.length]}`))
+  })
+
+  test("a finished progress comment says how it ended, keeps its lines and closes with the goodbye", () => {
+    const [opening, lines, goodbye] = progressOf(2, 4, ["reading the diff", "pushed abc1234"], "pushed the fix.").split("\n\n")
+    expect([opening, lines]).toEqual(["🌱 Tendy's done here: pushed the fix.", "reading the diff\npushed abc1234"])
+    expect(goodbye).toMatch(GOODBYE)
+  })
+
+  test("the same seed renders the same words each time", () => {
+    expect([goodbyeOf(9), progressOf(9, 1, ["a"], "done"), replied({ kind: "fixed", commit: SHA }, 9, "a")]).toEqual([goodbyeOf(9), progressOf(9, 1, ["a"], "done"), replied({ kind: "fixed", commit: SHA }, 9, "a")])
+  })
+})
+
+describe("Tendy's voice in the merge notes", () => {
+  test("moving to draft, back to ready and a change of rules each speak as Tendy, saying the state in words", () => {
+    expect(movedToDraft(["- 1 approval at this head, set by the person at 2026-12-02 10:00"], "it has 1 approval")).toBe(
+      "🌱 Tendy here. I moved this pull request to draft: its merge rules are not all met, and a draft is what keeps GitHub from merging it.\n- 1 approval at this head, set by the person at 2026-12-02 10:00\nIt goes back to ready once it has 1 approval.",
+    )
+    expect(movedToReady).toBe("🌱 Tendy here. Every merge rule holds now, so I moved this pull request back to ready.")
+    expect(rulesChanged("Fern", "added #4 merges", "It now waits on: #4 merges.")).toBe("🌱 Tendy here. Fern changed this pull request's merge rules: added #4 merges. It now waits on: #4 merges.")
+  })
+
+  test("the sprout is the only leaf an opening carries", () => {
+    expect(SPROUT).toBe("🌱")
+  })
+})
