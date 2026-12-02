@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
-import { CARDS, HoldsContext, type Holds } from "../../canvas-holds"
+import { CARDS, heldOn, HoldsContext, type Holds } from "../../canvas-holds"
 import { cardsOn, OutlinedContext } from "../../outlined"
 
 import { Conversation } from "../../../../../../packages/kit/src/parts/conversation/conversation"
@@ -64,9 +64,9 @@ type Moving = { readonly kind: "still" } | { readonly kind: "press" | "drag"; re
 
 const STILL: Moving = { kind: "still" }
 
-type Measured = { readonly cards: readonly Card[]; readonly asks: readonly Card[]; readonly covered: Box; readonly foot: readonly Box[]; readonly head: readonly Box[]; readonly selected: Box | null }
+type Measured = { readonly cards: readonly Card[]; readonly held: readonly Box[]; readonly asks: readonly Card[]; readonly covered: Box; readonly foot: readonly Box[]; readonly head: readonly Box[]; readonly selected: Box | null }
 
-const NOTHING_MEASURED_YET: Measured = { cards: [], asks: [], covered: NO_BOX, foot: [], head: [], selected: null }
+const NOTHING_MEASURED_YET: Measured = { cards: [], held: [], asks: [], covered: NO_BOX, foot: [], head: [], selected: null }
 
 const shownBy = ({ kept, moved, extent, pane }: Viewed): Camera => {
   if (moved !== null) return moved
@@ -425,7 +425,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     lastStrip.current = tall
     if (grew > 0 && onPhone(now.current.pane)) setViewed((was) => movedTo(was, { ...shownBy(was), y: shownBy(was).y + grew }))
     const selected = content.querySelector<HTMLElement>("[data-selected]")
-    const next: Measured = { cards, asks, covered: bubble === null ? NO_BOX : scroll.box(bubble, element), foot, head, selected: selected === null ? null : scroll.box(selected, content) }
+    const next: Measured = { cards, held: heldOn(content).map((one) => scroll.box(one, content)), asks, covered: bubble === null ? NO_BOX : scroll.box(bubble, element), foot, head, selected: selected === null ? null : scroll.box(selected, content) }
     latest.current = next
     setMeasured((was) => (sameMeasured(was, next) ? was : next))
   })
@@ -443,7 +443,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
   const reserve = commenting && !onPhone(pane) && !covers(pane) ? panelReserveOf(free.width) : 0
   const headed = onPhone(pane) ? clearOf(free, [], measured.head) : clearOf(free, measured.head, [])
   const open = { ...headed, width: Math.max(0, headed.width - reserve) }
-  now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.cards.map((card) => card.box) }
+  now.current = { camera, extent, pane, open: covering ? { x: 0, y: 0, ...pane } : open, held: measured.held }
   const goTo = (region: string, from: Camera): void => {
     const card = measured.cards.find((one) => one.region === region)
     const element = world.current === null ? null : cardIn(world.current, region)

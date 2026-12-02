@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react"
 
 import { cx } from "../kit/icons"
+import { NAMED_CARDS } from "./canvas-holds"
 
 export const OutlinedContext = createContext<ReadonlySet<string>>(new Set())
 
@@ -14,7 +15,7 @@ const keyOf = (element: HTMLElement): string | null => {
 }
 
 export const cardsOn = (world: HTMLElement): readonly CardOnCanvas[] =>
-  [...world.querySelectorAll<HTMLElement>("[data-card], [data-card-rest]")].flatMap((element) => {
+  [...world.querySelectorAll<HTMLElement>(NAMED_CARDS)].flatMap((element) => {
     const region = keyOf(element)
     return region === null ? [] : [{ region, element }]
   })
