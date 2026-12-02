@@ -8965,6 +8965,7 @@ describe("a Builder changes its own role, through the daemon's socket", () => {
 describe("a Tendy leaves a result and a listener another Tendy wrote reads it, through the daemon's socket", () => {
   const STEP_MS = 5_000
   const MINUTE_MS = 60_000
+  const LOOK_EVERY_MS = 90_000
   const PICKS = `"shelf.put", "tendy.listen", "tendy.leaveResult", "tendy.result", "messages.mail"]`
   const CHASE = "Your turn ended with no result: leave one with tendy.leaveResult."
   const CAME_BACK = "The review came back"
@@ -9007,6 +9008,17 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     },
   })
 
+  const settled = async <T>(look: () => Promise<T>, holds: (seen: T) => boolean, waiting: string): Promise<T> => {
+    const seen = await until(look, holds)
+    if (!holds(seen)) throw new Error(`${waiting}, and the last look saw ${JSON.stringify(seen)}`)
+    return seen
+  }
+
+  const lookedOnce = async (clock: ManualClock, sources: Sources, everyMs: number): Promise<void> => {
+    clock.advance(everyMs)
+    await settled(async () => ({ armed: clock.pending().includes(everyMs), running: sources.running() }), (seen) => seen.armed && seen.running === 0, `the listener did not look and arm its next look ${everyMs} ms on with no source left running`)
+  }
+
   const openedOn = async (code: string, under: string, clock: ManualClock, sources: Sources): Promise<Daemon> => {
     const standIn = helperStandIn(realWorld())
     const world = { ...standIn, processes: sources.processes(standIn.processes), clock }
@@ -9022,9 +9034,9 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
   const lettersTo = async (daemon: Daemon, tendy: TendyId, words: string): Promise<readonly string[]> => (await mailRows(daemon, tendy)).flatMap((row) => (row.kind === "mail" && row.words.includes(words) ? [row.words] : []))
 
 
-  const watching = (peer: TendyId) => ({
+  const watching = (peer: TendyId, every: number) => ({
     id: "review-back",
-    every: MINUTE_MS,
+    every,
     when: `async (tend) => {
       const peers = await tend.call("garden.peers", {})
       const peer = peers.kind === "done" ? peers.done.peers.find((one) => one.id === "${peer}") : undefined
@@ -9065,10 +9077,12 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     daemon.program.play([{ kind: "call", tool: "tendy_leaveResult" }, { kind: "say", text: "Reviewed." }])
     const peer = await peerBeside(daemon, token)
     const rested = await idleOn(daemon, peer)
-    const added = await tool(daemon, token, "tendy.listen", watching(peer))
-    const woken = await steppedUntil(clock, STEP_MS, 3 * MINUTE_MS, () => lettersTo(daemon, builder, CAME_BACK), (seen) => seen.length >= 1)
+    const added = await tool(daemon, token, "tendy.listen", watching(peer, LOOK_EVERY_MS))
+    await lookedOnce(clock, sources, LOOK_EVERY_MS)
+    const { woken } = await settled(async () => ({ woken: await lettersTo(daemon, builder, CAME_BACK), running: sources.running() }), (seen) => seen.woken.length >= 1 && seen.running === 0, "the Builder was not woken with no source left running")
     const wokeAt = clock.now()
-    const later = await steppedThrough(clock, STEP_MS, 4 * MINUTE_MS, () => lettersTo(daemon, builder, CAME_BACK))
+    while (clock.now() - wokeAt < 4 * MINUTE_MS) await lookedOnce(clock, sources, LOOK_EVERY_MS)
+    const later = await lettersTo(daemon, builder, CAME_BACK)
     const toBuilder = await mailRows(daemon, builder)
     const chased = daemon.program.deliveries().filter((one) => one.text.includes(CHASE))
     const turn = await rowsOf(daemon, peer)
@@ -9086,7 +9100,7 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const peer = await peerBeside(daemon, token)
     const rested = await idleOn(daemon, peer)
     daemon.program.play([{ kind: "call", tool: "tendy_leaveResult" }, { kind: "say", text: "Left one." }])
-    await tool(daemon, token, "tendy.listen", watching(peer))
+    await tool(daemon, token, "tendy.listen", watching(peer, MINUTE_MS))
     const woken = await steppedUntil(clock, STEP_MS, 5 * MINUTE_MS, () => lettersTo(daemon, builder, CAME_BACK), (seen) => seen.length >= 1)
     const chased = daemon.program.deliveries().filter((one) => one.text.includes(CHASE))
     const toPeer = await lettersTo(daemon, peer, CHASE)
