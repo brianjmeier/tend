@@ -1,4 +1,5 @@
 import {
+  ABOUT_FYI,
   ABOUT_NOTHING,
   aboutKept,
   answer as answerCodec,
@@ -24,7 +25,7 @@ import {
 } from "../../../../packages/protocol/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
 import { tellWaitsWords } from "../../../../packages/tend/src/press"
-import { findMailed, gardenCalled, nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
+import { findMailed, FYI_SAYS_SOMETHING, gardenCalled, nameKey, type RoleBook, type RosterEntry, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { hexOf, nameOf, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import type { Woken } from "../tendies/index"
@@ -169,13 +170,13 @@ export const mail = (options: MailOptions): Mail => {
 
   type Framed = { readonly words: string; readonly letter: string }
 
-  const wordsFor = async (to: TendyId, sender: string, body: string): Promise<Framed> => {
-    if (encoder.encode(body).length <= INLINE_BYTES) return { words: `Mail from ${sender}:\n\n${body}`, letter: body }
+  const wordsFor = async (to: TendyId, opening: string, body: string): Promise<Framed> => {
+    if (encoder.encode(body).length <= INLINE_BYTES) return { words: `${opening}:\n\n${body}`, letter: body }
     const path = `${under}/${to}/mail/${ids.mint()}.txt`
     await files.writeAtomic(path, encoder.encode(body))
     const preview = [...body].slice(0, PREVIEW_CHARS).join("")
     const long = `It is long, so the whole of it is in ${path}. It begins:\n\n${preview}`
-    return { words: `Mail from ${sender}. ${long}`, letter: long }
+    return { words: `${opening}. ${long}`, letter: long }
   }
 
   const letterId = (): SayId => SayId.spelled(`mail-${ids.mint()}`)
@@ -240,7 +241,7 @@ export const mail = (options: MailOptions): Mail => {
     inTurn(to, async () => {
       await found
       if (about.kind === "page" && (await pageWaits(to, about.region))) return refused("denied", tellWaitsWords(lookup.get(to)?.name ?? to, about.region))
-      const framed = await wordsFor(to, sender, body)
+      const framed = await wordsFor(to, `Mail from ${sender}`, body)
       const words = framed.words
       const letter: LetterRow = { words: framed.letter, about }
       const woken = await wake(to)
@@ -278,21 +279,44 @@ export const mail = (options: MailOptions): Mail => {
     return sent.kind === "waits" ? queued(`the link to ${sent.machine} to carry it to ${recipient}`, "delivery") : sent
   }
 
+  const kept = (by: Hand, sender: string, to: TendyId, body: string): Promise<Answer> =>
+    inTurn(to, async () => {
+      const framed = await wordsFor(to, `FYI from ${sender}, to know and consider`, body)
+      const id = SayId.spelled(`fyi-${ids.mint()}`)
+      const delivered = await conversations.fyi(to, { by, words: framed.words, kind: "fyi", id, goes: "now", files: [], letter: { words: framed.letter, about: ABOUT_FYI }, pressed: null })
+      return delivered.kind === "refused" ? { kind: "refused", refusal: delivered.refusal } : done("fyi", id)
+    })
+
   const deliver = async (by: Hand, letter: Mailing): Promise<Answer> => {
-    if (by.kind === "person") return refused("invalid", "the person's words go to a Tendy as their own prompt, never as mail")
+    if (by.kind === "person" && letter.about.kind !== "fyi") return refused("invalid", "the person's words go to a Tendy as their own prompt, never as mail")
     const { to, from, body, key, about } = letter
     const entry = lookup.get(to)
     if (entry === null) return { kind: "refused", refusal: missing(to) }
     if (entry.machine !== machine) return refused("unreachable", `${to} is not hosted on ${machine}, so mail to it is not delivered here`)
+    if (about.kind === "fyi") return kept(by, letterFromWords(letterFrom(by, about), { person: PERSON, tendy: (tendy) => `${from}, ${relationWords(relationOf(tendy, entry, lookup.get))}` }), entry.id, body)
     const senderOf = (tendy: TendyId): string => `${from}, ${relationWords(relationOf(tendy, entry, lookup.get))}; if you will not do what it asks, tell ${from} so with \`messages.mail\``
     const named = letterFromWords(letterFrom(by, about), { person: PERSON, tendy: senderOf })
     const delivering = (): Promise<Answer> => here(by, named, entry.id, body, aboutKept(by, about))
     return key === null ? delivering() : keyed(by, to, body, key, delivering)
   }
 
-  const fyi = async (): Promise<Answer> => refused("invalid", "an fyi is not kept yet")
+  const fyi = async (from: Hand, to: string, body: string): Promise<Answer> => {
+    if (body.trim() === "") return refused("invalid", FYI_SAYS_SOMETHING)
+    const resolved = resolve(to)
+    if (resolved.kind === "refused") return resolved
+    const recipient = resolved.entry.id
+    const sent = await asked(from, { to: recipient, from: senderName(from), body, key: null, about: ABOUT_FYI })
+    return sent.kind === "waits" ? queued(`the link to ${sent.machine} to carry it to ${recipient}`, "delivery") : sent
+  }
 
-  const unfyi = async (): Promise<Answer> => refused("invalid", "an fyi is not kept yet")
+  const unfyi = async (by: Hand, to: string, id: SayId): Promise<Answer> => {
+    const resolved = resolve(to)
+    if (resolved.kind === "refused") return resolved
+    const entry = resolved.entry
+    if (entry.machine !== machine) return refused("unreachable", `${entry.name} is hosted on ${entry.machine}, and an fyi is taken back only on the machine that hosts its Tendy`)
+    const taken = await inTurn(entry.id, () => conversations.unfyi(entry.id, id, by))
+    return taken.kind === "taken" ? done("unfyied", id) : { kind: "refused", refusal: taken.refusal }
+  }
 
   return { address, send, deliver, fyi, unfyi }
 }

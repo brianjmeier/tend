@@ -60,7 +60,7 @@ import { PlacesContext } from "../transcript/places"
 import { usePlaces } from "../comments/aim"
 import { useCardsBeside } from "../transcript/cards"
 import { ANSWER_FIRST, noted, notesIntoDraft, ReviewNotes, withoutNote } from "./notes"
-import type { Caption } from "../transcript/turns"
+import { FYI_WAITS_FOR, type Caption } from "../transcript/turns"
 import type { ViewerClock } from "../transcript/turn-time"
 import { lastRead, useHosting, type Hosting } from "./hosting"
 import { useReach } from "../kit/offered"
@@ -541,11 +541,13 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
   const queuedCaption = (one: QueuedSay): Caption => {
     if (one.waits.kind === "steering") return { kind: "steering" }
     if (one.waits.kind === "held") return { kind: "held", waitsFor: one.waits.waitsFor, onTakeBack: offers.editSent ? () => void takeBack(one.id) : null }
+    if (one.waits.kind === "fyi") return { kind: "held", waitsFor: FYI_WAITS_FOR, onTakeBack: offers.editSent ? () => void takeBack(one.id) : null }
     return { kind: "queued", onSteer: steers ? () => void steer(one.id) : null, onTakeBack: offers.editSent ? () => void takeBack(one.id) : null }
   }
 
   const letterWaits = (one: QueuedSay): LetterWaits => {
     if (one.waits.kind === "steering") return { kind: "steering" }
+    if (one.waits.kind === "fyi") return { kind: "fyi" }
     return { kind: "waiting", onSteer: steers && one.waits.kind === "queued" ? () => void steer(one.id) : null }
   }
 

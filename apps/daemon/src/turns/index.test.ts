@@ -2124,7 +2124,7 @@ describe("words the person says after the run", () => {
 
   test("are kept as words said after in what a conversation holds, so a daemon started anew still waits with them", async () => {
     const b = bench(NONE, null)
-    const kept = { stopped: false, words: [sayAfter("then the honey", "say-honey"), say("and the jam", "say-jam")], notice: NO_NOTICE, keep: null }
+    const kept = { stopped: false, words: [sayAfter("then the honey", "say-honey"), say("and the jam", "say-jam")], notice: NO_NOTICE, keep: null, fyis: [] }
     await writeHeld(b.w.world.files, "/tend/held.json", kept)
     expect(await readHeld(b.w.world.files, "/tend/held.json")).toEqual({ kind: "read", held: kept })
   })
@@ -2132,12 +2132,12 @@ describe("words the person says after the run", () => {
   test("a line a press said is held with its press, and words held before presses were kept read as no press's", async () => {
     const b = bench(NONE, null)
     const pressed = { label: "Approve", tool: "messages.mail", input: {}, region: RegionId.spelled("canvas"), drawnBy: { kind: "unknown" } as const, at: "2026-01-05T09:00:00.000Z" }
-    const kept = { stopped: true, words: [{ ...sayAfter("ship it", "say-ship"), pressed }], notice: NO_NOTICE, keep: null }
+    const kept = { stopped: true, words: [{ ...sayAfter("ship it", "say-ship"), pressed }], notice: NO_NOTICE, keep: null, fyis: [] }
     await writeHeld(b.w.world.files, "/tend/held.json", kept)
     const fromPress = await readHeld(b.w.world.files, "/tend/held.json")
     const { pressed: _dropped, ...before } = sayAfter("then the honey", "say-honey")
     await b.w.world.files.writePrivate("/tend/held.json", new TextEncoder().encode(JSON.stringify({ stopped: false, words: [before], notice: NO_NOTICE })))
-    expect([fromPress, await readHeld(b.w.world.files, "/tend/held.json")]).toEqual([{ kind: "read", held: kept }, { kind: "read", held: { stopped: false, words: [sayAfter("then the honey", "say-honey")], notice: NO_NOTICE, keep: null } }])
+    expect([fromPress, await readHeld(b.w.world.files, "/tend/held.json")]).toEqual([{ kind: "read", held: kept }, { kind: "read", held: { stopped: false, words: [sayAfter("then the honey", "say-honey")], notice: NO_NOTICE, keep: null, fyis: [] } }])
   })
 })
 
@@ -2684,7 +2684,7 @@ describe("going back to an earlier message (from the old daemon's relaunch with 
     await opened.conversation.stop(PERSON)
     await opened.conversation.deliver(mail("held"))
     await opened.conversation.rest(PERSON)
-    await writeHeld(waiting.w.world.files, `${UNDER}/${BUILDER}/held.json`, { stopped: true, words: [mail("held")], notice: NO_NOTICE, keep: null })
+    await writeHeld(waiting.w.world.files, `${UNDER}/${BUILDER}/held.json`, { stopped: true, words: [mail("held")], notice: NO_NOTICE, keep: null, fyis: [] })
     const restarted = waiting.again()
     expect([resting, await restarted.goBack(BUILDER, opened.second, ENDED)]).toEqual([{ kind: "wentBack", words: "two" }, { kind: "refused", refusal: { kind: { kind: "invalid" }, why: BACK_WORDS_WAIT } }])
   })

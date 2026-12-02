@@ -1,4 +1,4 @@
-import { ambiguousTendy, closest, defineToolkit, findMailed, refused, seenBy, stampOf, type Answer, type Ask, type AskId, type Raising, type RegionId, type Tend, type TendyId } from "tend"
+import { ambiguousTendy, closest, defineToolkit, findMailed, FYI_SAYS_SOMETHING, refused, seenBy, stampOf, type Answer, type Ask, type AskId, type Raising, type RegionId, type Tend, type TendyId } from "tend"
 
 const FLOOR_MINUTES = 10
 
@@ -10,15 +10,24 @@ type OptionInput = { readonly label: string; readonly consequence: string; reado
 
 type WaitInput = { readonly kind: "blocks" | "assumption"; readonly assumption?: string }
 
-const mail = async (tend: Tend, to: string, body: string): Promise<Answer> => {
-  if (body.trim() === "") return refused("invalid", "a mail needs a body: say what the Tendy should hear")
+const addressed = async (tend: Tend, to: string, reach: (tendy: TendyId) => Promise<Answer>): Promise<Answer> => {
   const roster = seenBy(tend.roster(), tend.caller.who)
   const found = findMailed(roster, to)
-  if (found !== null) return tend.mail(found.id, body)
+  if (found !== null) return reach(found.id)
   const ambiguous = ambiguousTendy(roster, to)
   if (ambiguous !== null) return refused("invalid", ambiguous)
-  if (to.startsWith("t-")) return tend.mail(to as TendyId, body)
+  if (to.startsWith("t-")) return reach(to as TendyId)
   return refused({ kind: "unknown", closest: closest(to, roster.entries.map((entry) => entry.name)) }, `no Tendy is called ${to}`)
+}
+
+const mail = async (tend: Tend, to: string, body: string): Promise<Answer> => {
+  if (body.trim() === "") return refused("invalid", "a mail needs a body: say what the Tendy should hear")
+  return addressed(tend, to, (tendy) => tend.mail(tendy, body))
+}
+
+const fyi = async (tend: Tend, to: string, body: string): Promise<Answer> => {
+  if (body.trim() === "") return refused("invalid", FYI_SAYS_SOMETHING)
+  return addressed(tend, to, (tendy) => tend.fyi(tendy, body))
 }
 
 const waitOf = (wait: WaitInput): Ask["wait"] | null => {
@@ -120,6 +129,18 @@ export default defineToolkit({
       input: { to: "string", body: "string" },
       onlyReads: false,
       call: async (tend, input) => mail(tend, input.to, input.body),
+    },
+    fyi: {
+      says: "Tells another Tendy something to know and consider, without waking it: your words wait until it next wakes for any other reason and are read at the head of that turn, once, in the order they were told; a Tendy whose turn runs reads them in that turn. Nothing comes back, and a Tendy that never wakes never reads them. to is its name or id, as for messages.mail. Answers the fyi's id, by which messages.unfyi takes it back before it is read. Use messages.mail when the Tendy must act now.",
+      input: { to: "string", body: "string" },
+      onlyReads: false,
+      call: async (tend, input) => fyi(tend, input.to, input.body),
+    },
+    unfyi: {
+      says: "Takes back an fyi you told a Tendy, by the id messages.fyi answered, before that Tendy reads it. One already read, or told by another, is refused.",
+      input: { to: "string", fyi: "string" },
+      onlyReads: false,
+      call: async (tend, input) => addressed(tend, input.to, (tendy) => tend.unfyi(tendy, input.fyi)),
     },
     ask: {
       says: "Ask when only the person can answer, in one or two sentences. A choice you made that the person may want otherwise is an ask too, waiting on the assumption you act on; a step they do outside Tend is an ask with one option. Offer only options you or a tool of yours can act on once picked: a pick reaches you as words, and nothing else is done with it. An open ask is not repeated in chat. Asks the person your questions, as your own ask under a key of yours, saying what waiting on it holds up; it waits on the person, blocking you or on an assumption you name. A question whose words are shown takes the person's own words, which reach you as a line they typed. Past answerWithinMinutes the person is told once that it waits; you are not woken. When the reasons need more than a line, put them on a page of your own board with board.page and name its region as the argument: when your board's description draws a Conversation, the person's card then offers to show them that page. When the question changes, revise it by its key instead of asking again.",

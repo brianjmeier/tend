@@ -48,7 +48,7 @@ export const rowText = (row: TurnRow): string | null => {
   if (row.kind === "agent") return `You: ${row.words}`
   if (row.kind === "thinking") return null
   if (row.kind === "tool") return `Tool ${row.tool}: ${row.outcome.kind}`
-  if (row.kind === "mail") return `Mail from ${letterFromWords(letterFrom(row.from, row.about), HISTORY_NAMING)}: ${row.words}`
+  if (row.kind === "mail") return `${row.about.kind === "fyi" ? "FYI" : "Mail"} from ${letterFromWords(letterFrom(row.from, row.about), HISTORY_NAMING)}: ${row.words}`
   if (row.kind === "startedOver" || row.kind === "wentBack") return null
   if (row.kind === "switched") return `Note: ${row.caveats.join(" ")}`
   if (row.kind === "compacted") return row.summary.kind === "said" ? `Note: The program compacted its context: ${row.summary.words}` : null

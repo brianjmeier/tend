@@ -19,6 +19,7 @@ import {
   type TurnOf,
   STOP_GRACE_MS,
 } from "../../../../packages/programs/src/index"
+import { FYI_NOT_WAITING } from "../../../../packages/tend/src/ports"
 import type { World } from "../../../../packages/world/src/index"
 import type { Prepared } from "../attached/index"
 import type { Report } from "../scope/task"
@@ -26,7 +27,7 @@ import { assembler, type Moved } from "./assembler"
 import { kept as keptOf } from "./caps"
 import { DRAFT_FILE, readDraft, sentOf, writeDraft } from "./draft"
 import { HAND_OFF_BYTES, handOffText, HISTORY_FILE, NO_NOTICE, noteWords, sinceStartOver, writtenText, type HandOff, type HandOffWhy, type Notice } from "./hand-off"
-import { heldText, NOTHING_HELD, readHeld, writeHeld } from "./held"
+import { heldText, NOTHING_HELD, readHeld, writeHeld, type Held } from "./held"
 import { liveHub, type LiveNext } from "./live"
 import { keptWidget } from "./widgets"
 import { transcript, type Cursor, type Kept, type PersonLine, type Transcript, type TranscriptPage, type TurnRow, type WholeRead, WHOLES_BYTES } from "./transcript"
@@ -196,7 +197,7 @@ const howOf = (pressed: Pressed | null): HowSaid => (pressed === null ? TYPED : 
 const shownOf = (delivery: Delivery): LetterRow => delivery.letter ?? { words: delivery.words, about: ABOUT_NOTHING }
 
 const said = (delivery: Delivery): TurnRow =>
-  isPerson(delivery) ? { kind: "person", words: delivery.words, id: delivery.id, files: delivery.files.map(factsOf), how: howOf(delivery.pressed) } : { kind: "mail", from: delivery.by, ...shownOf(delivery) }
+  isPerson(delivery) && delivery.kind !== "fyi" ? { kind: "person", words: delivery.words, id: delivery.id, files: delivery.files.map(factsOf), how: howOf(delivery.pressed) } : { kind: "mail", from: delivery.by, ...shownOf(delivery) }
 
 const isPick = (row: TurnRow, how: PickedHow): boolean => row.kind === "person" && row.how.kind === "answered" && row.how.ask === how.ask && row.how.question === how.question
 
@@ -214,7 +215,19 @@ const goesNow = (delivery: Delivery): boolean => delivery.goes === "now"
 
 const isSay = (id: SayId) => (delivery: Delivery): boolean => isPerson(delivery) && delivery.id === id
 
-const isQueued = (id: SayId) => (delivery: Delivery): boolean => delivery.id === id && (isPerson(delivery) || delivery.kind === "mail")
+const isQueued = (id: SayId) => (delivery: Delivery): boolean => delivery.id === id && (isPerson(delivery) || delivery.kind === "mail" || delivery.kind === "fyi")
+
+const isFyi = (id: SayId) => (delivery: Delivery): boolean => delivery.id === id && delivery.kind === "fyi"
+
+const FYI_WAITS: SayWaits = { kind: "fyi" }
+
+const PERSON: Hand = { kind: "person" }
+
+const sameHand = (a: Hand, b: Hand): boolean => a.kind === b.kind && (a.kind !== "tendy" || (b.kind === "tendy" && a.tendy === b.tendy))
+
+const mayTakeBack = (delivery: Delivery, by: Hand): boolean => by.kind === "person" || sameHand(delivery.by, by)
+
+const FYI_GONE: Withdrawn = { kind: "refused", refusal: { kind: { kind: "invalid" }, why: FYI_NOT_WAITING } }
 
 const UNREADABLE_HELD = "What this conversation held could not be read."
 
@@ -321,7 +334,7 @@ const STEERING: SayWaits = { kind: "steering" }
 
 const sayOf = (delivery: Delivery, waits: SayWaits): readonly QueuedSay[] =>
   delivery.id !== null && isQueued(delivery.id)(delivery)
-    ? [{ id: delivery.id, from: delivery.by, words: isPerson(delivery) ? delivery.words : shownOf(delivery).words, about: shownOf(delivery).about, files: delivery.files.map(factsOf), waits }]
+    ? [{ id: delivery.id, from: delivery.by, words: isPerson(delivery) && delivery.kind !== "fyi" ? delivery.words : shownOf(delivery).words, about: shownOf(delivery).about, files: delivery.files.map(factsOf), waits }]
     : []
 
 const queuedOf = (queue: readonly Delivery[], steering: SayId | null, waits: SayWaits): readonly QueuedSay[] =>
@@ -363,6 +376,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   const items = assembler(callOf)
   let loaded = false
   let queue: Delivery[] = []
+  let fyis: Delivery[] = []
   let unread: Delivery[] = []
   let owed: ((back: readonly Returned[]) => void) | null = null
   let givenBack: Delivery[] = []
@@ -422,7 +436,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   }
 
   const showQueue = (): void => {
-    const queued = [...unread.flatMap((delivery) => sayOf(delivery, STEERING)), ...queuedOf(queue, steering, waitsNow())]
+    const queued = [...unread.flatMap((delivery) => sayOf(delivery, STEERING)), ...queuedOf(queue, steering, waitsNow()), ...fyis.flatMap((delivery) => sayOf(delivery, FYI_WAITS))]
     const text = queuedText(queued)
     if (text === shownQueue) return
     shownQueue = text
@@ -431,7 +445,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
 
   const keep = async (): Promise<void> => {
     showQueue()
-    const now = { stopped, words: [...unread, ...queue], notice, keep: armed }
+    const now = { stopped, words: [...unread, ...queue], notice, keep: armed, fyis }
     const text = heldText(now)
     if (!loaded || text === kept) return
     await writeHeld(files, heldAt, now)
@@ -723,10 +737,11 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
 
   const begin = async (delivery: Delivery, since: number): Promise<Delivered> => {
     const told = notice
+    const reading = fyis
     const lead = told.handOff === null ? [] : [await handedOff(told.handOff)]
     const readied = await ready(tendy)
     const tendSaid = [...(told.words === null ? [] : [told.words]), ...(readied === null ? [] : [readied])]
-    const text = [...lead, ...tendSaid, delivery.words].join("\n\n")
+    const text = [...lead, ...tendSaid, ...reading.map((one) => one.words), delivery.words].join("\n\n")
     const answer = await given(text, delivery.files, "prompt")
     if (answer.kind === "busy") {
       queue.unshift(delivery)
@@ -734,6 +749,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     }
     if (answer.kind !== "taken") return refusedBy(answer)
     if (notice === told) notice = NO_NOTICE
+    fyis = fyis.filter((one) => !reading.includes(one))
     took(delivery, "prompt")
     owner.started = delivery.words
     const live: Live = { stops: since, of: "work", aborted: false, interrupted: false, seen: false, unanswered: isPerson(delivery) ? returnedOf(delivery) : null, grace: null }
@@ -741,7 +757,8 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     turn = live
     tell(tendy, { kind: "started" })
     listen()
-    await write([...tendSaid.map((words) => ({ kind: "mail", from: TEND, words, about: ABOUT_NOTHING }) as const), said(delivery)])
+    showQueue()
+    await write([...tendSaid.map((words) => ({ kind: "mail", from: TEND, words, about: ABOUT_NOTHING }) as const), ...reading.map(said), said(delivery)])
     if (since < stops && !live.aborted) interrupt(live)
     await restIfStoppedAndOver()
     return STARTED
@@ -1022,8 +1039,29 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     }
   }
 
+  const steersNow = (): boolean => turn !== null && !turn.aborted && !compacting && switching === null && intoTurn() === "steer"
+
+  const fyiOne = async (delivery: Delivery): Promise<Delivered> => {
+    if (steersNow()) {
+      const answer = await sendInto(delivery, "steer")
+      if (answer.kind === "taken") return STEERED
+    }
+    fyis = [...fyis, delivery]
+    showQueue()
+    return QUEUED
+  }
+
+  const unfyiOne = (id: SayId, by: Hand): Withdrawn => {
+    const delivery = fyis.find(isFyi(id))
+    if (delivery === undefined || !mayTakeBack(delivery, by)) return FYI_GONE
+    fyis = fyis.filter((one) => one !== delivery)
+    showQueue()
+    return { kind: "taken", words: shownOf(delivery).words, files: delivery.files }
+  }
+
   const withdrawOne = (id: SayId): Withdrawn => {
     const delivery = queue.find(isSay(id))
+    if (delivery === undefined && fyis.some(isFyi(id))) return unfyiOne(id, PERSON)
     if (delivery === undefined) return { kind: "refused", refusal: { kind: { kind: "invalid" }, why: NO_LONGER_QUEUED } }
     queue = queue.filter((one) => one !== delivery)
     return { kind: "taken", words: delivery.words, files: delivery.files }
@@ -1048,6 +1086,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
     if (read.kind === "unreadable") await write([{ kind: "note", words: UNREADABLE_HELD, detail: read.why }])
     const taken = read.kind === "read" ? read.held : NOTHING_HELD
     queue = [...taken.words]
+    fyis = [...taken.fyis]
     stopped = taken.stopped
     notice = taken.notice
     armed = taken.keep
@@ -1082,8 +1121,8 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       return answer
     },
     withdraw: (id) => job(async () => withdrawOne(id)),
-    fyi: async () => refused({ kind: "invalid" }, "an fyi is not kept yet"),
-    unfyi: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "an fyi is not kept yet" } }),
+    fyi: (delivery) => job(() => fyiOne(delivery)),
+    unfyi: (id, by) => job(async () => unfyiOne(id, by)),
     steer: (id) => job(() => steerOne(id)),
     stop: async (by) => {
       void running.stop().catch(noted)
@@ -1338,6 +1377,21 @@ export const conversations = (
     return written
   }
 
+  const heldWhileResting = <T>(tendy: TendyId, change: (was: Held) => { readonly held: Held; readonly answer: T }): Promise<T> => {
+    const owner = ownerOf(tendy)
+    const heldAt = `${under}/${tendy}/held.json`
+    const done = owner.chain.then(async () => {
+      const read = await readHeld(world.files, heldAt)
+      const was = read.kind === "read" ? read.held : NOTHING_HELD
+      const changed = change(was)
+      if (changed.held !== was) await writeHeld(world.files, heldAt, changed.held)
+      hub.told(tendy, [{ kind: "queued", queued: [...queuedOf(changed.held.words, null, { kind: "queued" }), ...changed.held.fyis.flatMap((one) => sayOf(one, FYI_WAITS))] }])
+      return changed.answer
+    })
+    owner.chain = done.catch(() => undefined)
+    return done
+  }
+
   const unarmed = async (tendy: TendyId): Promise<void> => {
     const heldAt = `${under}/${tendy}/held.json`
     const read = await readHeld(world.files, heldAt)
@@ -1427,8 +1481,20 @@ export const conversations = (
       if (open !== null) return open.notify(words)
       return owedWhileResting(tendy, async () => ({ rows: [], change: (now) => ({ ...now, words }) }))
     },
-    fyi: async () => refused({ kind: "invalid" }, "an fyi is not kept yet"),
-    unfyi: async () => ({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "an fyi is not kept yet" } }),
+    fyi: (tendy, delivery) => {
+      const open = of(tendy)
+      if (open !== null) return open.fyi(delivery)
+      return heldWhileResting(tendy, (was) => ({ held: { ...was, fyis: [...was.fyis, delivery] }, answer: QUEUED }))
+    },
+    unfyi: (tendy, id, by) => {
+      const open = of(tendy)
+      if (open !== null) return open.unfyi(id, by)
+      return heldWhileResting(tendy, (was): { readonly held: Held; readonly answer: Withdrawn } => {
+        const delivery = was.fyis.find(isFyi(id))
+        if (delivery === undefined || !mayTakeBack(delivery, by)) return { held: was, answer: FYI_GONE }
+        return { held: { ...was, fyis: was.fyis.filter((one) => one !== delivery) }, answer: { kind: "taken", words: shownOf(delivery).words, files: delivery.files } }
+      })
+    },
     handOff: (tendy, why, folder) => {
       const open = openOwned(tendy)
       if (open !== null) return open.handOff(why, folder)

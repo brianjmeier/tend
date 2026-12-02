@@ -29,6 +29,8 @@ export const STEERING = "Steering…"
 
 export const STEER_NOW = "Steer now"
 
+export const FYI_WAITS_FOR = "its next turn, without waking it"
+
 const QUEUED_MARK: Readonly<Record<Caption["kind"], string | undefined>> = {
   none: undefined,
   sending: undefined,

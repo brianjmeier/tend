@@ -3,9 +3,9 @@ import { FileError, type Files } from "../../../../packages/world/src/index"
 import { NO_NOTICE, notice, type Notice } from "./hand-off"
 import type { Delivery, LetterRow } from "./index"
 
-export type Held = { readonly stopped: boolean; readonly words: readonly Delivery[]; readonly notice: Notice; readonly keep: string | null }
+export type Held = { readonly stopped: boolean; readonly words: readonly Delivery[]; readonly notice: Notice; readonly keep: string | null; readonly fyis: readonly Delivery[] }
 
-export const NOTHING_HELD: Held = { stopped: false, words: [], notice: NO_NOTICE, keep: null }
+export const NOTHING_HELD: Held = { stopped: false, words: [], notice: NO_NOTICE, keep: null, fyis: [] }
 
 const letterRow = struct<LetterRow>({ words: text, about: mailAbout })
 
@@ -13,9 +13,11 @@ const fields = struct<Delivery>({ by: hand, words: text, kind: words<Delivery["k
 
 const delivery: Decoder<Delivery> = { decode: (value, where, refuse) => fields.decode(isRecord(value) && !Object.hasOwn(value, "pressed") ? { ...value, pressed: null } : value, where, refuse) }
 
-const heldNow = struct<Held>({ stopped: flag, words: list(delivery), notice, keep: nullable(text) })
+const heldNow = struct<Held>({ stopped: flag, words: list(delivery), notice, keep: nullable(text), fyis: list(delivery) })
 
-const held: Decoder<Held> = { decode: (value, where, refuse) => heldNow.decode(isRecord(value) && !Object.hasOwn(value, "keep") ? { ...value, keep: null } : value, where, refuse) }
+const ADDED_SINCE_FIRST: Pick<Held, "keep" | "fyis"> = { keep: null, fyis: [] }
+
+const held: Decoder<Held> = { decode: (value, where, refuse) => heldNow.decode(isRecord(value) ? { ...ADDED_SINCE_FIRST, ...value } : value, where, refuse) }
 
 export type ReadHeld = { readonly kind: "read"; readonly held: Held } | { readonly kind: "unreadable"; readonly why: string }
 

@@ -14,7 +14,7 @@ import { Markdown, ProseLinks } from "./markdown"
 import { PlacesContext } from "./places"
 import { ToolOutput } from "./tool-output-view"
 import { FoldedHeading, FoldedTurn, ToolHeading, Trace, type TraceWord } from "./trace"
-import { STEER_NOW, SteeringCaption, UserTurn, WaitingCaption, type Caption } from "./turns"
+import { FYI_WAITS_FOR, STEER_NOW, SteeringCaption, UserTurn, WaitingCaption, type Caption } from "./turns"
 import { DETAIL_BYTES, useWholes, wholeOf } from "./wholes"
 
 export const MAIL_CALL = "messages.mail"
@@ -120,7 +120,7 @@ export { STEER_NOW }
 
 export const WHOLE_PAGE = "The whole page"
 
-export type LetterWaits = { readonly kind: "heard" } | { readonly kind: "waiting"; readonly onSteer: (() => void) | null } | { readonly kind: "steering" }
+export type LetterWaits = { readonly kind: "heard" } | { readonly kind: "waiting"; readonly onSteer: (() => void) | null } | { readonly kind: "steering" } | { readonly kind: "fyi" }
 
 const HEARD: LetterWaits = { kind: "heard" }
 
@@ -178,6 +178,12 @@ const commentsOn = (count: number): string => `${count} ${count === 1 ? "comment
 
 function LetterWaitsCaption({ waits }: { readonly waits: Exclude<LetterWaits, { readonly kind: "heard" }> }) {
   if (waits.kind === "steering") return <SteeringCaption />
+  if (waits.kind === "fyi")
+    return (
+      <span className="mt-[3px] text-meta text-faint" data-queued-caption="">
+        Waits for {FYI_WAITS_FOR}
+      </span>
+    )
   return (
     <WaitingCaption side="start">
       {waits.onSteer === null ? null : (
@@ -224,6 +230,12 @@ export function Letter({ from, words, about, waits, nameOf }: { readonly from: H
             {shown.thread.body}
           </p>
           <Markdown text={shown.reply} drawnIn="row" />
+        </FoldedTurn>
+      )
+    case "fyi":
+      return (
+        <FoldedTurn icon="inbox" verb="FYI from" party={<Party from={from} nameOf={nameOf} />} gist={gistOf(words)} action={action} open={open} onToggle={toggle}>
+          <Markdown text={words} drawnIn="row" />
         </FoldedTurn>
       )
     case "page":
