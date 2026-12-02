@@ -7,10 +7,12 @@ import { answer, detailOf, head, ok, pull, signedIn, status, TEND, type Pull } f
 import { allSent, ONE } from "./fixtures"
 import pr from "./index"
 import { ASKING_LOOK_MS } from "./asking"
+import { WATCH_LOOK_MS } from "./watch"
 
 const REQUESTED = "https://api.github.com/repos/o/r/pulls/1/requested_reviewers"
 const LISTED = ["fern-dev", "moss-dev", "reed-dev", "acme/kettles"]
 const AUTHOR = { __typename: "User", login: "reed-dev" }
+const WATCH_READS = WATCH_LOOK_MS === 3 * ASKING_LOOK_MS ? 1 : 0
 const WHOLE = { hasPreviousPage: false, startCursor: null }
 
 const tools = (but: string | null) => Object.keys(pr.tools).map((name) => `pr.${name}`).filter((call) => call !== but)
@@ -127,7 +129,7 @@ describe("the person's list of reviewers is asked by code on each held pull requ
     const before = lettersTo(g, me).length
     await look(g, READY, 2)
     await look(g, READY, 2)
-    await look(g, READY, 2)
+    await look(g, READY, 2 + WATCH_READS)
     await look(g, READY, 2)
     const told = lettersTo(g, me).slice(before)
     expect([requests(g).length, told.length]).toEqual([3, 1])
