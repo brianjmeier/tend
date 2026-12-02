@@ -293,7 +293,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     if (element === null || content === null) return
     const read = (): void => {
       const size = scroll.size(element)
-      const measured = reachOf(scroll.place(content), cardsOn(content).map((card) => scroll.box(card.element, content)))
+      const measured = reachOf(scroll.place(content), cardsOn(content).filter((card) => card.element.hasAttribute("data-wide")).map((card) => scroll.box(card.element, content)))
       setViewed((was) => (sameSize(was.pane, size) && sameSize(was.extent, measured) ? was : { ...was, pane: size, extent: measured, moved: sameSize(was.pane, size) ? was.moved : null }))
     }
     read()

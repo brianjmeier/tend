@@ -20,4 +20,4 @@ export const cardsOn = (world: HTMLElement): readonly CardOnCanvas[] =>
     return region === null ? [] : [{ region, element }]
   })
 
-export const useCardLook = (region: string): string => cx("w-auto min-w-0", useContext(OutlinedContext).has(region) && "rounded-card outline-2 outline-offset-2 outline-accent")
+export const useCardLook = (region: string): string => cx(useContext(OutlinedContext).has(region) && "rounded-card outline-2 outline-offset-2 outline-accent")

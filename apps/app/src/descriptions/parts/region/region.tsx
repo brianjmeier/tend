@@ -2,7 +2,7 @@ import { Region } from "../../../../../../packages/kit/src/parts/region/region"
 import { isComponent, regionWords } from "../../../../../../packages/protocol/src/index"
 import type { BoardRegion, ProposalView } from "../../../../../../packages/view/src/index"
 import { Proposed, RegionBody } from "../../region-kinds/region-body"
-import { CARD, WIDE_CARD, WIDTHS } from "../../region-kinds/regions"
+import { CARD, WIDE_CARD, WIDTHS, type Width } from "../../region-kinds/regions"
 import { useOffered } from "../../../kit/offered"
 import { regionPlacedIn, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
@@ -19,7 +19,11 @@ export const cardNameOf = (shown: BoardRegion, named: DrawingNamer): string => {
   return regionWords(shown.region)
 }
 
-const layingOut = (component: string): boolean => isComponent(component) && WIDTHS[component] === "its columns"
+const widthOf = (component: string): Width => (isComponent(component) ? WIDTHS[component] : "reading")
+
+const FRAMES: { readonly [W in Width]: string } = { reading: CARD, "its columns": WIDE_CARD }
+
+const UNFRAMED = "w-auto min-w-0"
 
 const emptyCanvas = (shown: BoardRegion): boolean => shown.view?.shape === "canvas" && shown.view.view.drawn === null
 
@@ -46,7 +50,7 @@ export function Shown({ shown, live, body }: { readonly shown: BoardRegion; read
   const headed = body === "drawn" && (drawnOnIt(shown) || (added && emptyCanvas(shown) && shown.region.title !== null))
   const said = headed ? shown.proposals.filter((proposal) => proposal.change !== "add") : shown.proposals
   const framed = useCanvasSeat() !== null && body === "drawn" && shown.view !== null && shown.view.shape !== "drawing" && shown.view.shape !== "canvas"
-  const wide = layingOut(shown.region.component)
+  const width = widthOf(shown.region.component)
   return (
     <Card
       tendy={live.here}
@@ -54,8 +58,8 @@ export function Shown({ shown, live, body }: { readonly shown: BoardRegion; read
       name={name}
       proposals={shown.proposals}
       as="section"
-      look={cx("flex min-w-0 flex-col gap-2 empty:hidden", look, framed ? (wide ? WIDE_CARD : CARD) : "")}
-      marks={body === "drawn" ? { "data-card": shown.region.id, "data-region-part": shown.region.id, "data-component": shown.region.component, ...(framed ? { "data-drawing-card": "" } : {}), ...(wide ? { "data-wide": "" } : {}) } : { "data-card": shown.region.id, "data-changes-of": shown.region.id }}
+      look={cx("flex flex-col gap-2 empty:hidden", look, framed ? FRAMES[width] : UNFRAMED)}
+      marks={body === "drawn" ? { "data-card": shown.region.id, "data-region-part": shown.region.id, "data-component": shown.region.component, ...(framed ? { "data-drawing-card": "" } : {}), ...(width === "its columns" ? { "data-wide": "" } : {}) } : { "data-card": shown.region.id, "data-changes-of": shown.region.id }}
     >
       <Changes shown={shown} proposals={said} />
       {body === "not drawn" ? null : <RegionBody region={shown.region} view={shown.view} trouble={shown.trouble} />}

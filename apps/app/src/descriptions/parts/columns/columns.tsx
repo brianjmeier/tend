@@ -139,6 +139,8 @@ const COLUMN_GAP = "0.625rem"
 
 export const columnsWidth = (count: number): string => `calc(${count} * var(--container-column) + ${count - 1} * ${COLUMN_GAP})`
 
+const SPANS = { canvas: "min-w-(--wants) phone:min-w-0 phone:max-w-full", page: "min-w-0 max-w-full" } as const
+
 export function ColumnsOf({ title, view, act }: { readonly title: string; readonly view: ListView; readonly act: Live["act"] }) {
   if (!view.here) return null
   const opening: Opening = { on: view.on, onOpen: (tendy) => act({ kind: "open", subject: { kind: "tendy", tendy } }) }
@@ -148,7 +150,12 @@ export function ColumnsOf({ title, view, act }: { readonly title: string; readon
   const columns = view.items.length === 0 ? [] : view.groups.filter((group) => !group.waits)
   const onCanvas = useCanvasSeat() !== null
   return (
-    <section aria-label={title} className="@container/columns flex min-w-0 flex-col gap-2.5 self-stretch">
+    <section
+      aria-label={title}
+      data-wants={onCanvas ? "" : undefined}
+      style={onCanvas ? ({ "--wants": columnsWidth(columns.length) } as CSSProperties) : undefined}
+      className={`@container/columns ${SPANS[onCanvas ? "canvas" : "page"]} flex flex-col gap-2.5 self-stretch`}
+    >
       <RowsHead title={title} view={view} count={null} />
       {view.items.length === 0 ? <p className="m-0 text-meta text-muted">{NOTHING_LISTED}</p> : null}
       {view.groups.length === 0 && view.items.length > 0 ? (
@@ -162,9 +169,7 @@ export function ColumnsOf({ title, view, act }: { readonly title: string; readon
       {columns.length === 0 ? null : (
         <div
           data-columns=""
-          data-wants={onCanvas ? "" : undefined}
-          style={onCanvas ? ({ "--wants": columnsWidth(columns.length) } as CSSProperties) : undefined}
-          className="min-w-(--wants) phone:min-w-0 grid min-w-0 max-w-full items-start gap-2.5 @min-[420px]/columns:grid-flow-col @min-[420px]/columns:auto-cols-[minmax(var(--container-column),1fr)] @min-[420px]/columns:overflow-x-auto @min-[420px]/columns:pb-1 phone:grid-flow-row phone:auto-cols-auto phone:overflow-x-visible phone:pb-0"
+          className="grid min-w-0 max-w-full items-start gap-2.5 @min-[420px]/columns:grid-flow-col @min-[420px]/columns:auto-cols-[minmax(var(--container-column),1fr)] @min-[420px]/columns:overflow-x-auto @min-[420px]/columns:pb-1 phone:grid-flow-row phone:auto-cols-auto phone:overflow-x-visible phone:pb-0"
         >
           {columns.map(groupOf)}
         </div>
