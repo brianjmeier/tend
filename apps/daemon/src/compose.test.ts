@@ -6486,6 +6486,23 @@ describe("a garden is set up by asking its Tendy: one settings.change, one card,
     expect(again.map((one) => one.kind)).toEqual(["refused", "refused"])
   })
 
+  test("the head of Shed reviews, started from the reviewers desk, whose board has no region for the card, changes its own Automations and gets its card and press all the same", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    await call("settings.change", { garden: shed, changes: [{ id: "roles.board", value: [{ role: "gardener", component: "reviewers.desk" }], was: null }] })
+    const token = tendyToken(daemon, daemon.program.launches().length - 1)
+    const shedCall = (name: string, input: Json): Promise<Answer> => rpcAnswer(daemon, "tools.call", token, { call: name, input })
+    const proposed = await shedCall("settings.change", { garden: shed, changes: [{ id: "automations", value: "on", was: null }] })
+    const data = (await firstData(daemon)).data
+    const regions = data.tendies.find((one) => one.id === shed)?.board?.template.regions.map((one) => one.id) ?? []
+    const card = await settingsCard(daemon, shed)
+    const pressed = card.presses.length === 0 ? null : await pressCard(daemon, shed, card.presses[0]!)
+    const after = await shedChosen(daemon, shed)
+    await daemon.stop()
+    expect([proposed, regions.includes("settings"), regions.length > 0]).toEqual([done("proposed", SETTINGS_PROPOSED), false, true] as never)
+    expect([card.words, card.presses.map((one) => one.label), pressed?.kind]).toEqual([["Change in Shed reviews:\n\n- **Automations**: On (now Off)"], ["Change 1 setting", "Drop"], "done"] as never)
+    expect(after.find(([id]) => id === "automations")).toEqual(["automations", "on", true] as never)
+  })
+
   test("a set with nothing critical in it is written at once, and the Tendy is told done", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     const changed = await call("settings.change", { garden: shed, changes: [{ id: "roles.board", value: [{ role: "gardener", component: "reviewers.desk" }], was: null }] })
