@@ -625,7 +625,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const key = once === null ? null : `${scopeOf(tend.caller)}\u0000${once}`
     const asked = onceOf(input, tend.machine, handing === null ? [] : handing.parts.map((part) => ({ toolkit: handing.toolkit, part })))
     const first = key === null ? undefined : keyed.get(key)
-    if (first !== undefined && once !== null) return startedAgain(once, first, asked, getTendy(roster.roster(), first.tendy) !== null)
+    if (first !== undefined && once !== null) return startedAgain(once, first, asked, !archive.has(first.tendy))
     if (!roles.has(role)) return refused({ kind: "unknown", closest: closest(role, roles.keys()) }, `no role is called ${role}: you can start ${oneOf(startable())}`)
     const helper = helperRefusal(tend.caller, role)
     if (helper !== null) return helper

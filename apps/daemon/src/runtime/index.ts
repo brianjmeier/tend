@@ -390,7 +390,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     const part = partKeyIn(["starts", ...scope, key])
     if (part === null) return refused("invalid", START_KEY_TOO_LONG)
     const first = keptOf(writer.doc().part(part))
-    if (first !== null) return startedAgain(key, first, asked, getTendy(lookup.now(), first.tendy) !== null)
+    if (first !== null) return startedAgain(key, first, asked, endedBy(first.tendy) === null)
     return run((tendy) => [part, { tendy, ...asked }])
   }
 
