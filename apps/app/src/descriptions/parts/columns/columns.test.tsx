@@ -304,7 +304,7 @@ describe("a region added with board.add as bound-columns draws its rows as Colum
   const tickets = (counts: Readonly<Record<(typeof STATUSES)[number], number>>): Json => ({
     from: "Shed · Shed",
     groups: STATUSES.map((name) => ({ name, waits: false })),
-    items: STATUSES.flatMap((name) => Array.from({ length: counts[name] }, (_, at) => card(`${name.slice(0, 2).toUpperCase()}-${at + 1}`, `${name} ticket ${at + 1}`, name, { word: name, tags: [{ word: "shed", tone: "plain" }], address: `https://shed.example/${name}/${at + 1}` }))),
+    items: STATUSES.flatMap((name) => Array.from({ length: counts[name] }, (_, at) => card(`${name.slice(0, 2).toUpperCase()}-${at + 1}`, `Shed job ${at + 1}`, name, { word: name, tags: [{ word: "shed", tone: "plain" }], address: `https://shed.example/${name.slice(0, 2).toUpperCase()}-${at + 1}` }))),
   })
 
   const asColumns = (value: Json): Data => {
@@ -325,7 +325,7 @@ describe("a region added with board.add as bound-columns draws its rows as Colum
     const first = shownOn.querySelector<HTMLElement>('[data-card="TO-1"]')!
     expect([
       columns.map((one) => [one.getAttribute("data-group"), within(one).getByRole("heading").textContent, cardsIn(one)]),
-      ["Todo ticket 1", "Todo", "shed", "https://shed.example/Todo/1"].filter((one) => !(first.textContent ?? "").includes(one)),
+      ["Shed job 1", "shed"].filter((one) => !(first.textContent ?? "").includes(one)),
     ]).toEqual([
       [
         ["Todo", "Todo2", ["TO-1", "TO-2"]],
@@ -335,6 +335,19 @@ describe("a region added with board.add as bound-columns draws its rows as Colum
       ],
       [],
     ])
+  })
+
+  test("a card in the column of its own status does not say that status again; one whose word differs from its column says it", () => {
+    const value = tickets({ Todo: 1, "In progress": 1, "In review": 0, Done: 0 }) as { readonly from: string; readonly groups: Json; readonly items: readonly Json[] }
+    const blocked = card("IN-9", "Shed job 9", "In progress", { word: "Blocked", tone: "warn" })
+    const shownOn = regionOf({ ...value, items: [...value.items, blocked] }).container
+    const said = (id: string) => shownOn.querySelector<HTMLElement>(`[data-card="${id}"]`)!.textContent ?? ""
+    expect([said("TO-1").includes("Todo"), said("IN-1").includes("In progress"), said("IN-9").includes("Blocked")]).toEqual([false, false, true])
+  })
+
+  test("rows given with no groups keep their status word on each card", () => {
+    const shownOn = regionOf({ from: "Shed", groups: [], items: [card("SHD-1", "Shed job 1", "", { word: "Todo", group: null })] }).container
+    expect(shownOn.querySelector<HTMLElement>('[data-card="SHD-1"]')!.textContent?.includes("Todo")).toBe(true)
   })
 
   test("a column shows its first 12 cards and folds the rest behind a press with its glyph and whole words; opened, it holds every card and scrolls inside itself", () => {
