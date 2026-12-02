@@ -35,7 +35,7 @@ import {
   voiceOf,
   actsFor,
 } from "../../../../packages/tend/src/ports"
-import { AUTOMATIONS_OFF, awayCallsWords, GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
+import { AUTOMATIONS_OFF, awayCallsWords, COMPACTED_BY_ITS_TENDY, GIVEN_BY_A_TENDY, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, parsePlace, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, type Tend, TOOL_DEADLINE_MS, TOOLKIT_MOVES_OFF, unseenBoardWords, unseenCallsWords, wordsOf, type BoardRead, type CallsRead, type CodeHere, type Host, type Opening, type Place, type SettingValue, type Store } from "../../../../packages/tend/src/tend"
 import { nowAt, sleep, type MachineId, type World } from "../../../../packages/world/src/index"
 import type { Comments } from "../comments/index"
 import type { Diagnostics } from "../diagnostics/index"
@@ -218,7 +218,7 @@ const keptOf = (part: Json | null): StartedOnce | null => {
 }
 
 export const runtime = (options: RuntimeOptions): Runtime => {
-  const { world, folders, machine, build, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, above, endedBy, takeRole, takeable, opensRole, leaveResult, resultOf, proposeName, stand, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
+  const { world, folders, machine, build, registry, lookup, admit, turns, safety, refusing, heard, writer, worktree, report, holding, start, homeUnheard, hand, takeBack, handedTo, end, rename, proposeDeletion, archived, above, endedBy, takeRole, takeable, opensRole, leaveResult, resultOf, proposeName, stand, compactItself, setting, items, mail, told, ask, revise, withdraw, close, draw, pressHeld, pageTell, keepPressed, say, page, propose, describe, described, board, code, comments, held, listened, automations, root, onMachine, give, owing, troubles } = options
   const life = new AbortController()
   const live = new Map<CheckId, Live>()
   const endings = new Set<Promise<void>>()
@@ -576,7 +576,7 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     resultOf: (_tend, tendy) => resultOf(tendy),
     proposeName: async (tend, name) => asTendy(tend.caller, refused("denied", NAME_PROPOSED_BY_ITS_TENDY), (tendy) => proposeName(tendy, name)),
     stand: async (tend, line) => asTendy(tend.caller, refused("denied", STANDING_SET_BY_ITS_TENDY), (tendy) => stand(tendy, line)),
-    compact: async () => refused("invalid", "not yet"),
+    compact: async (tend, keep) => asTendy(tend.caller, refused("denied", COMPACTED_BY_ITS_TENDY), (tendy) => compactItself(tendy, keep)),
     ask: (tend, raised) => ask(tend.caller.who, raised),
     revise: (tend, revision) => revise(tend.caller.who, revision),
     trouble: async (tend, toolkit, tendies, trouble) => asTendy(tend.caller, refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT), (owner) => owing.trouble(owner, toolkit, tendies, trouble)),

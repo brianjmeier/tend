@@ -36,6 +36,12 @@ export default defineToolkit({
       onlyReads: true,
       call: async (tend, input) => tend.resultOf(input.of),
     },
+    compact: {
+      says: "Compacts your own conversation when this turn ends: use it after you finish a piece of work and before a long next one, then end your turn. keep is what you need afterwards (what is done, where it is kept, what comes next), and Tend hands it back to you once the compaction is over.",
+      input: { keep: "string" },
+      onlyReads: false,
+      call: async (tend, input) => tend.compact(input.keep),
+    },
     listen: {
       says: "Adds a listener as you, so something outside your conversation wakes you instead of you waiting in a turn. Every `every` milliseconds (1000 at least) it runs `when`, the source of a function `async (tend) => …`; while that answers anything but null or false it runs `then`, `async (tend, seen) => …`, with what it answered. Inside both, tend holds caller, call(name, input) for any call your role picks, mail(caller.who.tendy, body) to wake yourself, and store.get, put, remove and keys over a store of your own. It is yours alone, lasts until you remove it, replaces the one with the same id, and you hold 16 at most.",
       input: { id: "string", every: "number", when: "string", then: "string" },

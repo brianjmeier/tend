@@ -131,7 +131,7 @@ import {
   type Roster,
   type RosterEntry,
 } from "../ports"
-import { AUTOMATIONS_OFF, HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, awayCallsWords, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, TOOLKIT_MOVES_OFF, runToolOutcome, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
+import { AUTOMATIONS_OFF, COMPACTED_BY_ITS_TENDY, HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT, awayCallsWords, hear, NAME_PROPOSED_BY_ITS_TENDY, STANDING_SET_BY_ITS_TENDY, nobodyRuled, openTend, PROPOSED_BY_ITS_TENDY, refusedBy, RESULT_LEFT_BY_ITS_TENDY, ROLE_TAKEN_BY_ITS_TENDY, runTool, TOOLKIT_MOVES_OFF, runToolOutcome, readSource, runThen, runWhen, TOOL_DEADLINE_MS, unseenBoardWords, unseenCallsWords, withTend, type CallsRead, type CodeHere, type Host, type Opening, type Place, type Store, type Tend, type WorktreeLeaving, type Written } from "../tend"
 import { briefRefusal, type ListenerSource } from "../work"
 import { boardRefusal, componentCatalogue, ROLES_BOARD_TITLE, startedBoard, startedFrom, startRefusal, startsOf, templateOf, toolkitSources, type KeptStart, type Starts } from "../starts"
 import { nearest, owedAfter, shown, type Missed, type Trouble } from "../owing"
@@ -793,6 +793,13 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     return done("proposed", name)
   }
 
+  const compactNow = (tend: Tend, keep: string): Answer => {
+    const who = tend.caller.who
+    if (who.kind !== "tendy") return refused("denied", COMPACTED_BY_ITS_TENDY)
+    kept.compactions.push({ tendy: who.tendy, keep })
+    return done("compactsWhenTurnEnds", who.tendy)
+  }
+
   const standings = new Map<TendyId, Standing>()
 
   const standNow = (tend: Tend, said: string): Answer => {
@@ -979,7 +986,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     resultOf: async (_tend, tendy) => resultNow(tendy),
     proposeName: async (tend, name) => proposeNow(tend, name),
     stand: async (tend, line) => standNow(tend, line),
-    compact: async () => refused("invalid", "not yet"),
+    compact: async (tend, keep) => compactNow(tend, keep),
     ask: async (tend, raising) => {
       const who = tend.caller.who
       if (who.kind !== "tendy") return refused("denied", "an ask is raised by a Tendy, as its own")

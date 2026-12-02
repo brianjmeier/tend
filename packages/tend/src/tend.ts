@@ -282,6 +282,8 @@ export const TROUBLE_SHOWN_BY_ITS_TOOLKIT = "trouble is shown by a toolkit's cod
 
 export const RESULT_LEFT_BY_ITS_TENDY = "a result is left by a Tendy, as its own and nobody else's: the person, a supervisor and a toolkit's own hand leave none"
 
+const KEEP_SAYS_SOMETHING = "keep says what you need after the compaction: what is done, where it is and what comes next, so it cannot be blank"
+
 export const COMPACTED_BY_ITS_TENDY = "a Tendy compacts its own conversation alone: a supervisor and a toolkit's own hand compact none"
 
 export const STANDING_SET_BY_ITS_TENDY = "a standing is set by a Tendy, for its own work alone: a supervisor and a toolkit's own hand set none"
@@ -455,7 +457,7 @@ export const openTend = (opening: Opening): Opened => {
     resultOf: reading,
     proposeName: (name) => act(() => host.proposeName(tend, name)),
     stand: (line) => act(() => host.stand(tend, line)),
-    compact: (keep) => act(() => host.compact(tend, keep)),
+    compact: (keep) => (keep.trim() === "" ? Promise.resolve(refused("invalid", KEEP_SAYS_SOMETHING)) : act(() => host.compact(tend, keep))),
     ask: (raising) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.ask(tend, raising))),
     revise: (revision) => notThePerson(PERSON_ASKS_NOBODY, () => act(() => host.revise(tend, revision))),
     trouble: (tendies, trouble) => (toolkit === null || caller.kind !== "tendy" ? Promise.resolve(refused("denied", TROUBLE_SHOWN_BY_ITS_TOOLKIT)) : act(() => host.trouble(tend, toolkit, tendies, trouble))),
