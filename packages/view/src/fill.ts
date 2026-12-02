@@ -117,11 +117,11 @@ const UNLOCKED = "These rows can be pressed once you lock the layout."
 
 const unpressedOf = (pressable: boolean, place: Place): string | null => (pressable ? place.unpressed : null)
 
-const rowsReadOf = (source: SourceBinding, quiet: RowsQuiet | null, read: SourceRead | null): RowsRead => {
+const rowsReadOf = (source: SourceBinding, quiet: RowsQuiet | null, read: SourceRead | null, pressable: boolean): RowsRead => {
   if (read === null) return { source, at: null, failed: null, quiet }
   if (read.kind === "read") return { source, at: read.at, failed: null, quiet }
-  if (read.kind === "kept") return { source, at: read.at, failed: { why: read.why, since: read.since }, quiet }
-  return { source, at: null, failed: { why: read.why, since: read.since }, quiet }
+  if (read.kind === "kept") return { source, at: read.at, failed: { why: read.why, since: read.since, pressesWait: pressable }, quiet }
+  return { source, at: null, failed: { why: read.why, since: read.since, pressesWait: false }, quiet }
 }
 
 const placeKey = (within: readonly string[], row: number, slot: RowSlot): string => JSON.stringify([within, row, slot])
@@ -465,12 +465,12 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     const read = readIn(region, given)
     const binding = bindingIn(region, given)
     const shape = shapeOfComponent(region.component)
-    if (shape === "list" && read !== null && read.kind === "failed") return { shape: "list", view: { from: "", groups: [], items: [], on: place.on, unpressed: null, here: true, read: rowsReadOf(binding, null, read) } }
-    if (shape === "graph" && read !== null && read.kind === "failed") return { shape: "graph", view: { name: region.title ?? "", none: "", drawn: null, on: place.on, read: rowsReadOf(binding, null, read) } }
+    if (shape === "list" && read !== null && read.kind === "failed") return { shape: "list", view: { from: "", groups: [], items: [], on: place.on, unpressed: null, here: true, read: rowsReadOf(binding, null, read, false) } }
+    if (shape === "graph" && read !== null && read.kind === "failed") return { shape: "graph", view: { name: region.title ?? "", none: "", drawn: null, on: place.on, read: rowsReadOf(binding, null, read, false) } }
     if (read === null || read.kind === "failed") return null
     if (shape === "graph") {
       const graphed = graphedOf(read.value)
-      return graphed.kind === "graph" ? { shape: "graph", view: { ...graphed.view, on: place.on, read: rowsReadOf(binding, quietOf(binding, read), read) } } : null
+      return graphed.kind === "graph" ? { shape: "graph", view: { ...graphed.view, on: place.on, read: rowsReadOf(binding, quietOf(binding, read), read, false) } } : null
     }
     if (shape !== "list") return null
     const decoded = decodeWith(listed, read.value)
@@ -479,7 +479,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     const each = rows ?? []
     const items = each.map((row, index): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: place.at(within, index, "press"), also: place.at(within, index, "also"), address: row.address, opens: row.opens, asks: row.asks, group: row.group, tags: row.tags, progress: row.progress }))
     const unpressed = unpressedOf(each.some((row) => row.press !== null || row.also !== null), place)
-    return { shape: "list", view: { from: decoded.value.from, groups: "groups" in decoded.value ? decoded.value.groups : [], items, on: place.on, unpressed, here: rows !== null, read: rowsReadOf(binding, quietOf(binding, read), read) } }
+    return { shape: "list", view: { from: decoded.value.from, groups: "groups" in decoded.value ? decoded.value.groups : [], items, on: place.on, unpressed, here: rows !== null, read: rowsReadOf(binding, quietOf(binding, read), read, each.some((row) => row.press !== null || row.also !== null)) } }
   }
 
   const readTrouble = (region: Region, given: Params): string | null => {
