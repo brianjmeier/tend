@@ -318,6 +318,8 @@ describe("MCP servers in this machine's settings", () => {
     await typed("Callback address", "http://127.0.0.1:7911/chat/landed")
     const secret = within(entry()).getByLabelText("Client secret") as HTMLInputElement
     expect([secret.type, secret.autocomplete]).toEqual(["password", "new-password"])
+    expect([...entry().querySelectorAll("[data-field]")].map((one) => one.getAttribute("data-field"))).toEqual(["name", "url", "signIn.kind", "signIn.clientId", "signIn.callback", "secret", "pinned"])
+    expect(secret.className).toBe(within(entry()).getByLabelText("Callback address").className)
     await typed("Client secret", CHAT_SECRET)
     await press(within(entry()).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(serverRow("chat")).not.toBeNull())
