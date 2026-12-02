@@ -68,18 +68,17 @@ const debtLines = async (tend: Tend, pull: PullRequest, head: string, one: Debt)
   return one.id.startsWith("ci:") ? [line, ...(await checkLines(tend, pull, head))] : [line]
 }
 
-const nothingLines = (count: number, head: string): readonly string[] => {
-  if (count === 0) return []
-  return [count === 1 ? `One finding at ${short(head)} was read as needing nothing; pr.owes shows it.` : `${count} findings at ${short(head)} were read as needing nothing; pr.owes shows them.`]
-}
-
-const owedLetter = async (tend: Tend, pull: PullRequest, head: string, debts: readonly Debt[], readAsNothing: number): Promise<string> => {
+const owedLetter = async (tend: Tend, pull: PullRequest, head: string, debts: readonly Debt[]): Promise<string> => {
   const lines: string[] = [`Your pull request ${pull.link} at ${short(head)} owes:`]
   for (const one of debts) lines.push(...(await debtLines(tend, pull, head, one)))
-  return [...lines, ...nothingLines(readAsNothing, head)].join("\n")
+  return lines.join("\n")
 }
 
 const toldEntry = (pull: PullRequest, one: Debt): string => `${pull.link} ${one.id}`
+
+const nothingEntry = (pull: PullRequest, one: Finding): string => `${pull.link} ${one.id} ${one.why}`
+
+const nothingFyi = (pull: PullRequest, found: readonly Finding[]): string => [`Findings on ${pull.link} you were not woken for:`, ...found.map((one) => `- ${one.why}`)].join("\n")
 
 const ownPullRequests = async (tend: Tend): Promise<readonly PullRequest[] | null> => {
   if (tend.caller.who.kind !== "tendy") return null
@@ -120,16 +119,29 @@ const tellOwed = async (tend: Tend, pull: PullRequest): Promise<Outcome> => {
   const read = valueOf(asked, "reading", reading)
   if (read.kind !== "value") return outcomeOf(read)
   const handed = read.value === null ? null : await tend.call("pr.read", { owner: pull.owner, repo: pull.repo, number: pull.number, head: head.value, unread: read.value.unread.map((one) => one.id) })
-  const letter = await tellDebts(tend, pull, head.value, debts.value, read.value === null ? 0 : read.value.readAsNothing.length)
-  return handed !== null && handed.kind !== "done" ? outcomeOf(handed) : letter
+  const letter = await tellDebts(tend, pull, head.value, debts.value)
+  const quiet = read.value === null ? SETTLED : await tellNothing(tend, pull, read.value.readAsNothing)
+  if (handed !== null && handed.kind !== "done") return outcomeOf(handed)
+  return letter.kind === "settled" ? quiet : letter
 }
 
-const tellDebts = async (tend: Tend, pull: PullRequest, head: string, debts: readonly Debt[], readAsNothing: number): Promise<Outcome> => {
+const tellNothing = async (tend: Tend, pull: PullRequest, found: readonly Finding[]): Promise<Outcome> => {
+  if (tend.caller.who.kind !== "tendy") return SETTLED
+  const told = await toldOf(tend)
+  const untold = found.filter((one) => !told.includes(nothingEntry(pull, one)))
+  if (untold.length === 0) return SETTLED
+  const sent = await tend.call("messages.fyi", { to: tend.caller.who.tendy, body: nothingFyi(pull, untold) })
+  if (sent.kind !== "done") return outcomeOf(sent)
+  const kept = await tend.store.put(TOLD, [...told, ...untold.map((one) => nothingEntry(pull, one))].slice(-TOLD_AT_MOST))
+  return kept.kind === "written" ? SETTLED : { kind: "failed", refusal: refusal("unreachable", "the Fixer was told what was read as needing nothing, and could not keep that it was told") }
+}
+
+const tellDebts = async (tend: Tend, pull: PullRequest, head: string, debts: readonly Debt[]): Promise<Outcome> => {
   if (tend.caller.who.kind !== "tendy") return SETTLED
   const told = await toldOf(tend)
   const untold = debts.filter((one) => !told.includes(toldEntry(pull, one)))
   if (untold.length === 0) return SETTLED
-  const mailed = await tend.call("messages.mail", { to: tend.caller.who.tendy, body: await owedLetter(tend, pull, head, untold, readAsNothing) })
+  const mailed = await tend.call("messages.mail", { to: tend.caller.who.tendy, body: await owedLetter(tend, pull, head, untold) })
   if (mailed.kind !== "done") return outcomeOf(mailed)
   const kept = await tend.store.put(TOLD, [...told, ...untold.map((one) => toldEntry(pull, one))].slice(-TOLD_AT_MOST))
   return kept.kind === "written" ? SETTLED : { kind: "failed", refusal: refusal("unreachable", "the Fixer was told what its pull request owes, and could not keep that it was told") }
