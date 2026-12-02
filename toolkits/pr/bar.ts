@@ -14,6 +14,8 @@ export const LANDABLE = "landable"
 
 export const BAR_WORDS = "every gate and merge rule holds at this head: it may merge"
 
+export const READ_AS_NOTHING = "Read as needing nothing"
+
 export const atBar = (facts: PrFacts, rulings: Rulings, record: PrRecord): boolean =>
   facts.state === "open" && landBlocks(facts, rulings, true).length === 0 && rulesRefusal(facts.number, record.rules, facts.head) === null && record.gates.length === 0 && record.held === null
 
@@ -34,8 +36,21 @@ const lineOf = async (tend: Tend, key: string, held: ReadonlySet<string>): Promi
   return [{ id: key.slice(RECORD_PREFIX.length), title: read.record.bar.title, end: short(read.record.bar.head), word: BAR_WORDS, tone: "ok", group: PULL_REQUESTS, tags: [], progress: null }]
 }
 
+const nothingOf = async (tend: Tend, key: string, held: ReadonlySet<string>): Promise<readonly Json[]> => {
+  if (!held.has(key)) return []
+  const read = decodeRecord(key, await tend.store.get(key))
+  if (read.kind === "refused") return []
+  const pull = key.slice(RECORD_PREFIX.length)
+  return read.record.verdicts
+    .filter((one) => one.verdict === "nothing")
+    .map((one) => ({ id: `${pull} ${one.finding}`, title: `${one.to} on ${pull}`, end: "", word: one.why, tone: "plain", group: READ_AS_NOTHING, tags: [], progress: null }))
+}
+
 export const landable = async (tend: Tend): Promise<Json> => {
   const held = new Set((await allHeld(tend)).map((one) => keyOf(one.held)))
   const keys = (await tend.store.keys()).filter((key) => key.startsWith(RECORD_PREFIX)).sort()
-  return { from: PULL_REQUESTS, groups: [{ name: PULL_REQUESTS, waits: false }], items: (await Promise.all(keys.map((key) => lineOf(tend, key, held)))).flat() }
+  const lines = (await Promise.all(keys.map((key) => lineOf(tend, key, held)))).flat()
+  const nothing = (await Promise.all(keys.map((key) => nothingOf(tend, key, held)))).flat()
+  const groups = nothing.length === 0 ? [{ name: PULL_REQUESTS, waits: false }] : [{ name: PULL_REQUESTS, waits: false }, { name: READ_AS_NOTHING, waits: false }]
+  return { from: PULL_REQUESTS, groups, items: [...lines, ...nothing] }
 }
