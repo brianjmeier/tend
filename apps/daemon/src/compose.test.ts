@@ -6458,7 +6458,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one card,
     await daemon.stop()
     expect(proposed).toEqual(done("proposed", SETTINGS_PROPOSED) as never)
     expect(before).toEqual([["automations", "off", false], ["roles.carry", [], false], ["roles.board", [], false], ["reviewers.autoReview", false, false]] as never)
-    expect([card.words, card.presses.map((one) => [one.label, one.tool, one.input])]).toEqual([[SHED_CARD], [["Change 4 settings", "settings.change", shedSet(shed)]]] as never)
+    expect([card.words, card.presses.map((one) => [one.label, one.tool, one.input])]).toEqual([[SHED_CARD], [["Change 4 settings", "settings.change", shedSet(shed)], ["Drop", "settings.change", { garden: shed, changes: [] }]]] as never)
     expect([scribbled.kind === "refused" && scribbled.refusal.why.includes("is shown with board.note"), kept]).toEqual([true, card] as never)
     expect(pressed.kind).toEqual("done")
     expect(after).toEqual([
@@ -6468,6 +6468,22 @@ describe("a garden is set up by asking its Tendy: one settings.change, one card,
       ["reviewers.autoReview", true, true],
     ] as never)
     expect([JSON.stringify(told).includes("The person pressed your card: 4 settings changed in Shed reviews."), cardAfter.presses]).toEqual([true, []] as never)
+  })
+
+  test("the person drops the card: nothing is written, the card says so in one line, the Tendy is told, and neither press runs again", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    await call("settings.change", shedSet(shed))
+    const card = await settingsCard(daemon, daemon.home)
+    const dropped = await pressCard(daemon, daemon.home, card.presses.find((one) => one.label === "Drop")!)
+    const after = await shedChosen(daemon, shed)
+    const told = await until(() => rowsOf(daemon, daemon.home), (rows) => JSON.stringify(rows).includes("dropped your card"))
+    const cardAfter = await settingsCard(daemon, daemon.home)
+    const again = await Promise.all(card.presses.map((one) => pressCard(daemon, daemon.home, one)))
+    await daemon.stop()
+    expect(dropped.kind).toEqual("done")
+    expect(after).toEqual([["automations", "off", false], ["roles.carry", [], false], ["roles.board", [], false], ["reviewers.autoReview", false, false]] as never)
+    expect([JSON.stringify(told).includes("The person dropped your card: nothing was changed in Shed reviews."), cardAfter]).toEqual([true, { words: ["Dropped: nothing was changed in Shed reviews."], presses: [] }] as never)
+    expect(again.map((one) => one.kind)).toEqual(["refused", "refused"])
   })
 
   test("a set with nothing critical in it is written at once, and the Tendy is told done", async () => {
