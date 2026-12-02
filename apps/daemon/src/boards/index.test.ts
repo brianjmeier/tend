@@ -178,7 +178,7 @@ describe("a kept board", () => {
   test("a proposal that does not apply is refused in the helper's words and nothing is written", async () => {
     const on = await bench()
     const answer = await on.boards.propose(HOME_BOARD, { kind: "add", region: overlapping }, PERSON)
-    expect(answer).toEqual({ kind: "refused", reasons: ['The proposal does not apply: Regions "gardens" and "over" overlap.'] })
+    expect(answer).toEqual({ kind: "refused", reasons: ['The proposal does not apply: Regions "gardens" and "over" overlap. The regions are: "gardens" (column 1, row 1, columns 3, rows 1), "asks" (column 4, row 1, columns 9, rows 1).'] })
     expect(boardParts(on.writer)).toEqual([])
     expect(on.touches()).toBe(0)
   })

@@ -355,7 +355,7 @@ describe("a region that shows a component a toolkit declared", () => {
   })
 
   test("is held to the grid like any region", () => {
-    expect(refusalsIn({ id: "two", regions: [shows("a", "pr.small", 1), shows("b", "pr.desk", 4)] }, DECLARED)).toEqual(['Regions "a" and "b" overlap.'])
+    expect(refusalsIn({ id: "two", regions: [shows("a", "pr.small", 1), shows("b", "pr.desk", 4)] }, DECLARED)).toEqual(['Regions "a" and "b" overlap.', 'The regions are: "a" (column 1, row 1, columns 6, rows 1).'])
   })
 
   test("its title and its place on the grid are held as any region's, both named in one pass", () => {

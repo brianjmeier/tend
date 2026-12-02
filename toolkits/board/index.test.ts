@@ -334,8 +334,8 @@ describe("board.add, board.show, board.move and board.remove", () => {
     const waiting = g.board(tendyOf(drawer.caller.who)).proposals
     expect([given, waiting.map((one) => one.edit)]).toEqual([done("proposed", waiting[0]!.id), [{ kind: "add", region: { id: "todo", title: null, area: AREA, component: "shelf.kind", params: { kind: "to do" } } }]] as never)
     expect(answers.map(whyOf)).toEqual([
-      'The proposal does not apply: Region "bare": shelf.kind needs kind. Missing: kind. Regions "todo" and "bare" overlap.',
-      'The proposal does not apply: Region "more": shelf.kind needs kind. Not taken: sort. Regions "todo" and "more" overlap.',
+      'The proposal does not apply: Region "bare": shelf.kind needs kind. Missing: kind. Regions "todo" and "bare" overlap. The regions are: "canvas" (column 1, row 1, columns 8, rows 2), "asks" (column 9, row 1, columns 4, rows 1), "conversation" (column 9, row 2, columns 4, rows 1), "databases" (column 1, row 4, columns 12, rows 1), "todo" (column 1, row 3, columns 12, rows 1).',
+      'The proposal does not apply: Region "more": shelf.kind needs kind. Not taken: sort. Regions "todo" and "more" overlap. The regions are: "canvas" (column 1, row 1, columns 8, rows 2), "asks" (column 9, row 1, columns 4, rows 1), "conversation" (column 9, row 2, columns 4, rows 1), "databases" (column 1, row 4, columns 12, rows 1), "todo" (column 1, row 3, columns 12, rows 1).',
       "params names kind twice: give each parameter once, as name=value pairs joined by &",
     ])
   })

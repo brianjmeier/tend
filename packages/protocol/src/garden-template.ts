@@ -424,9 +424,13 @@ const regionOf = (input: Record<string, unknown>, catalogue: Catalogue): Region 
   return { ...placed, component: input.component as string, source: { name: source.name, params: Object.fromEntries(catalogue.sources[source.name]!.params.map((param) => [param, source.params[param]!])) } }
 }
 
+const placedWords = (region: Region): string => `"${region.id}" (column ${region.area.column}, row ${region.area.row}, columns ${region.area.columns}, rows ${region.area.rows})`
+
+const layoutWords = (regions: readonly Region[]): string => `The regions are: ${regions.map(placedWords).join(", ")}.`
+
 const missingRegion = (template: Template, id: string): Refused => ({
   kind: "refused",
-  reasons: [`There is no region "${id}". The regions are: ${template.regions.map((region) => region.id).join(", ")}.`],
+  reasons: [`There is no region "${id}". ${layoutWords(template.regions)}`],
 })
 
 const laidOut = (template: Template): Parsed => {
@@ -443,7 +447,8 @@ const laidOut = (template: Template): Parsed => {
 const placedReasons = (template: Template, region: Region): string[] => {
   const twice = template.regions.some((each) => each.id === region.id) ? [`Two regions are called "${region.id}".`] : []
   if (areaReasons(`Region "${region.id}"`, region.area).length > 0) return twice
-  return [...twice, ...template.regions.filter((each) => each.id !== region.id && covers(each.area, region.area)).map((each) => `Regions "${each.id}" and "${region.id}" overlap.`)]
+  const overlaps = template.regions.filter((each) => each.id !== region.id && covers(each.area, region.area)).map((each) => `Regions "${each.id}" and "${region.id}" overlap.`)
+  return overlaps.length === 0 ? twice : [...twice, ...overlaps, layoutWords(template.regions)]
 }
 
 export const addRegion = (template: Template, region: Region, catalogue: Catalogue): Parsed => {
