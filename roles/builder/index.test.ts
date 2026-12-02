@@ -117,6 +117,10 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     expect([builder.tools.includes(CallName.spelled("tendy.takeRole")), fixer?.tools.includes(CallName.spelled("tendy.takeRole")), ["takerole", "take a role", "your role", "fixer"].filter((word) => words.includes(word))]).toEqual([true, false, []])
   })
 
+  test("it picks tendy.compact, to compact its own conversation between pieces of work", () => {
+    expect(builder.tools.includes(CallName.spelled("tendy.compact"))).toBe(true)
+  })
+
   test("it picks tendy.leaveResult and tendy.result; its skills say to leave its own result when its pull request is open and again when every finding is answered, and nothing of whose result to read or what follows", () => {
     const said = (name: string): string => (builder.skills.find((skill) => skill.name === name)?.body ?? "").replace(/\s+/g, " ")
     const words = builder.skills.map((skill) => skill.body).join("\n").toLowerCase()
