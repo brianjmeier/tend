@@ -222,13 +222,14 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
   const [signIn, setSignIn] = useState<SignIn | null>(null)
   const [opened, setOpened] = useState<Opened>(CLOSED)
   const { root, backTo } = useFocusBack()
+  const [secret, setSecret] = useState("")
   const close = (): void => {
     backTo(opened.kind === "editing" ? `server:${opened.server}` : "add")
     setOpened(CLOSED)
+    setSecret("")
   }
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
-  const [secret, setSecret] = useState("")
   const setting = listed.setting
   const control = setting.control
   const own = ownServers(listed)
@@ -278,7 +279,6 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
     const told = await saved([...own, server])
     if (told !== null || !brings(server)) return told
     const why = await keep(nameOf(server), secret)
-    setSecret("")
     setNotice(why === null ? null : { words: why, tone: "error" })
     return null
   }
