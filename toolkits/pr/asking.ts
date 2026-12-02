@@ -3,6 +3,7 @@ import { decodeWith, list, refusal, struct, text, type Answer, type ListenerDecl
 import { client, type Client } from "../github/client"
 import type { PrFacts } from "../github/facts"
 import { callerOf, heldByCaller, linkOf, type Held } from "./holder"
+import { afterMsOf } from "./nudge"
 import { fresh } from "./reads"
 import { keyOf } from "./record"
 import { listedReviewers, sameReviewer, together, type Listed } from "./reviewers"
@@ -30,13 +31,20 @@ const askedAt = async (tend: Tend, pull: Held, head: string): Promise<readonly s
 
 const among = (logins: readonly string[], login: string): boolean => logins.some((one) => sameReviewer(one, login))
 
-const dueOf = (facts: PrFacts, listed: readonly string[], already: readonly string[]): readonly string[] => {
+const ofThisOwner = (pull: Held, login: string): boolean => !login.includes("/") || sameReviewer(login.slice(0, login.indexOf("/")), pull.owner)
+
+const dueOf = (pull: Held, facts: PrFacts, listed: readonly string[], already: readonly string[]): readonly string[] => {
   const reviewed = facts.reviews.filter((review) => review.head === facts.head).map((review) => review.by.login)
   const skipped = [facts.author.login, ...facts.requestedReviewers, ...reviewed, ...already]
-  return listed.filter((login) => !among(skipped, login))
+  return listed.filter((login) => ofThisOwner(pull, login) && !among(skipped, login))
 }
 
-const ready = (facts: PrFacts): boolean => facts.state === "open" && !facts.draft && facts.ci === "green"
+const checksAllow = (facts: PrFacts, now: number, afterMs: number | null): boolean => {
+  if (facts.ci !== null) return facts.ci === "green"
+  return afterMs !== null && facts.headAt !== null && now - Date.parse(facts.headAt) >= afterMs
+}
+
+const ready = (tend: Tend, facts: PrFacts): boolean => facts.state === "open" && !facts.draft && checksAllow(facts, tend.world.clock.now(), afterMsOf(tend))
 
 const toldOf = async (tend: Tend): Promise<readonly string[]> => {
   const kept = decodeWith(list(text), await tend.store.get(ASKING_TOLD))
@@ -70,8 +78,8 @@ const askOn = async (tend: Tend, me: TendyId, github: Client, pull: Held, listed
   if (found.kind === "refused" && found.refusing === "gone") return null
   if (found.kind === "refused") return `${linkOf(pull)} could not be read: ${found.why}`
   const facts = found.facts
-  if (!ready(facts)) return null
-  const due = dueOf(facts, listed, await askedAt(tend, pull, facts.head))
+  if (!ready(tend, facts)) return null
+  const due = dueOf(pull, facts, listed, await askedAt(tend, pull, facts.head))
   if (due.length === 0) return null
   const answer = await tend.call("pr.requestReview", { owner: pull.owner, repo: pull.repo, number: pull.number, reviewers: [...due] })
   if (answer.kind === "done") return keepAsked(tend, pull, facts.head, due)

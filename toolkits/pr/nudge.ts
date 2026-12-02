@@ -70,7 +70,7 @@ export const nudgeStop = (facts: PrFacts, record: PrRecord, nudge: string, now: 
   return null
 }
 
-const afterMsOf = (tend: Tend): number | null => {
+export const afterMsOf = (tend: Tend): number | null => {
   const read = tend.setting(NUDGE_AFTER, words(NUDGE_AFTER_MINUTES))
   return read.kind === "value" ? Number(read.value) * MINUTE_MS : null
 }

@@ -54,6 +54,7 @@ export default defineRole({
     "pr.mergeRules",
     "pr.ruleMet",
     "pr.setGate",
+    "pr.requestReview",
     "github.pulls",
     "tunnels.tunnel",
     "tunnels.closeTunnel",
