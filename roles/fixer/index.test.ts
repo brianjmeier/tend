@@ -793,3 +793,43 @@ describe("what a reader's verdict says to the Fixer when its pull request moved 
     expect(letters().map((letter) => letter.endsWith("> It asks why the loop is there."))).toEqual([true])
   })
 })
+
+const ended = (state: "MERGED" | "CLOSED", changes: Json): Answered => detailOf({ ...pull(1, 1), commits: RED, state, ...(changes as object) }, { login: TEND })
+
+const MERGED_BY_OLIVE = ended("MERGED", { mergedAt: "2026-01-06T10:00:00Z", mergedBy: { login: "olive" }, closedAt: "2026-01-06T10:00:00Z" })
+
+describe("a Fixer is told when a pull request it holds is merged or closed", () => {
+  test("merged: one letter says when and by whom, with its link, and no debt it still had is mailed; the next looks say nothing", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    await look([MERGED_BY_OLIVE, MERGED_BY_OLIVE, MERGED_BY_OLIVE])
+    expect(letters()).toEqual([`${LINK} was merged at 2026-01-06T10:00:00Z by @olive.`])
+  })
+
+  test("closed without a merge: one letter in its own words, once", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    const closed = ended("CLOSED", { mergedAt: null, mergedBy: null, closedAt: "2026-01-07T09:00:00Z" })
+    await look([closed, closed])
+    expect(letters()).toEqual([`${LINK} was closed without a merge at 2026-01-07T09:00:00Z.`])
+  })
+
+  test("a merge GitHub gives no time or merger for is told without them", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    await look([ended("MERGED", { mergedAt: null, mergedBy: null, closedAt: null })])
+    expect(letters()).toEqual([`${LINK} was merged.`])
+  })
+
+  test("each pull request it holds is told once of its own end", async () => {
+    const { g, tend, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    await tend.call("pr.take", { owner: "o", repo: "r", number: 2 })
+    for (const number of [1, 2, 1]) {
+      answer(g.world.http, detailOf({ ...pull(number, 1), state: "MERGED", mergedAt: "2026-01-06T10:00:00Z", mergedBy: { login: "moss" } }, { login: TEND }))
+      await g.advance(OWED_LOOK_MS)
+      await g.acted()
+    }
+    expect([...letters()].sort()).toEqual([`${LINK} was merged at 2026-01-06T10:00:00Z by @moss.`, "https://github.com/o/r/pull/2 was merged at 2026-01-06T10:00:00Z by @moss."])
+  })
+})
