@@ -1,4 +1,4 @@
-import { type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
+import { type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, type Subject, type AgainAnswer, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, shownNamesOf, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { onDaemon } from "../../../packages/programs/src/environment"
@@ -223,6 +223,11 @@ const clientIdOf = (signIn: McpProxySignIn): string | null => (signIn.kind === "
 
 const mcpProxyDone = <A>(read: Proxying<A>, field: string, value: (answer: A) => Json): Answer => (read.kind === "answered" ? done(field, value(read.value)) : refused("invalid", read.why))
 
+const gardenOfBoard = (board: Subject, root: TendyId | null): TendyId | null => {
+  if (board.kind === "tendy") return board.tendy
+  return board.kind === "home" ? root : null
+}
+
 export const compose = async (composition: Composition): Promise<Composed> => {
   const { diagnostics, world } = composition
   const startedAt = world.clock.monotonic()
@@ -260,6 +265,11 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   let calls: Runtime | null = null
   let schedule: Listeners | null = null
   let changing: Changing
+  const againOn = async (board: Subject, source: SourceBinding): Promise<AgainAnswer> => {
+    const garden = gardenOfBoard(board, roster.root())
+    if (garden === null || schedule === null) return { kind: "refused", words: `Again reads a source on Home's board or a Tendy's, and the ${board.kind} page has none` }
+    return schedule.again(garden, source)
+  }
   const readingsFor = (garden: TendyId, sources: readonly SourceBinding[]): readonly Reading[] => (schedule === null ? [] : schedule.readings(garden, sources))
   let asking: Asks | null = null
   let routed: Routing | null = null
@@ -993,6 +1003,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       procedure("boards.lock", "app", (input) => layouts.lock(input.board)),
       procedure("boards.press", "app", (input, _as, signal) => running.pressOn(input.board, input, signal)),
       procedure("boards.tell", "app", (input) => running.tellOn(input.board, input.region, input.words)),
+      procedure("boards.again", "app", (input) => againOn(input.board, input.source)),
       procedure("gardens.press", "app", (input) => describing.press(input)),
       procedure("boards.fields", "app", async (input) => running.fields(input.tool)),
       reading("boards.page", "app", async (input) => {
