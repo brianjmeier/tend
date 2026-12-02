@@ -6527,6 +6527,16 @@ describe("a garden is set up by asking its Tendy: one settings.change, one card,
     expect([cardAfter.words, cardAfter.presses]).toEqual([["Automations changed since this card was drawn, so nothing was changed."], []] as never)
   })
 
+  test("a second set from the same Tendy while its card waits takes the first card down, and the Tendy is told that nothing of the first was written", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    await call("settings.change", shedSet(shed))
+    const second = await call("settings.change", { garden: shed, changes: [{ id: "automations", value: "on", was: null }] })
+    const card = await settingsCard(daemon, daemon.home)
+    await daemon.stop()
+    expect(second).toEqual(done("proposed", `${SETTINGS_PROPOSED} Your card for Shed reviews was still waiting for the person's press: it is taken down, and nothing of it was written.`) as never)
+    expect(card.presses.map((one) => one.label)).toEqual(["Change 1 setting", "Drop"])
+  })
+
   test("the card pressed twice at once writes once: the second press is refused, the card says what was written, and the Tendy gets one letter", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     await call("settings.change", shedSet(shed))
