@@ -49,8 +49,6 @@ export type MergeHow = (typeof MERGE_HOWS)[number]
 
 export const thePerson = (tend: Tend): boolean => tend.caller.kind === "person"
 
-const onPersonsWords = (tend: Tend): boolean => thePerson(tend) || tend.checked().some((allowed) => allowed.words !== null)
-
 const ownCode = (tend: Tend): boolean => tend.caller.kind === "toolkit" || tend.caller.kind === "supervisor"
 
 const denied = (why: string): Refused => ({ kind: "refused", refusing: "denied", why })
@@ -389,7 +387,7 @@ export const setGate = async (tend: Tend, ref: PrRef, name: string, until: { rea
   if (refusal !== null) return invalid(refusal)
   const gate = { name: name.trim(), check, by: handOf(tend.caller), at: tend.world.clock.now() }
   const changed = await change<string | null>(tend, ref, (record) => {
-    const result = withGate(record.gates, gate, onPersonsWords(tend), ref.number, namesOf(tend))
+    const result = withGate(record.gates, gate, thePerson(tend), ref.number, namesOf(tend))
     return result.kind === "refused" ? { record, value: result.why } : { record: { ...record, gates: result.gates }, value: null }
   })
   if (changed.kind === "refused") return changed
@@ -398,7 +396,7 @@ export const setGate = async (tend: Tend, ref: PrRef, name: string, until: { rea
 }
 
 export const liftGate = async (tend: Tend, ref: PrRef, name: string): Promise<Wrote> => {
-  if (!onPersonsWords(tend)) return denied(`only the person lifts a gate, or a call allowed on the person's own words: a Tendy waiting on #${ref.number}'s ${name} gate never lifts it`)
+  if (!thePerson(tend)) return denied(`only the person's own press lifts a gate: a Tendy waiting on #${ref.number}'s ${name} gate never lifts it`)
   const changed = await change<readonly string[] | null>(tend, ref, (record) => {
     const result = withoutGate(record.gates, name)
     return result.kind === "unknown" ? { record, value: result.names } : { record: { ...record, gates: result.gates }, value: null }

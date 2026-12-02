@@ -5,7 +5,6 @@ import { progress } from "../progress"
 import { VERDICTS } from "../review"
 import { reviewOnGitHub } from "../reviewing"
 import { close } from "../landing"
-import { ANYONE_ELSE, LISTED_SOURCE } from "../reviewers"
 import { attach, dismiss, edit, reply, requestReview, resolve } from "../writes"
 import { answered, PR, refOf } from "./answers"
 
@@ -35,7 +34,7 @@ export const writeTools = {
     call: async (tend, input) => answered(await resolve(tend, refOf(input), input.threads)),
   }),
   review: defineTool({
-    says: "Write a review on GitHub for everyone: approve, comment or request changes, with a body and line comments on the new side of the diff, pinned to commit, the head you read; it deletes your progress comment there, and the next progress line opens a new one. It posts only on a pull request pr.startReviewer handed you, from the code that handed you a review, or on the person's own press or words, and is refused once the head moved past commit.",
+    says: "Write a review on GitHub for everyone: approve, comment or request changes, with a body and line comments on the new side of the diff, pinned to commit, the head you read; it deletes your progress comment there, and the next progress line opens a new one. It posts only on a pull request pr.startReviewer handed you, from the code that handed you a review, or on the person's own press, and is refused once the head moved past commit.",
     input: {
       ...PR,
       commit: "string",
@@ -47,13 +46,13 @@ export const writeTools = {
     call: async (tend, input) => answered(await reviewOnGitHub(tend, refOf(input), input.verdict, input.body ?? null, input.comments ?? [], input.commit)),
   }),
   close: defineTool({
-    says: "Close a pull request without merging it, posting a comment as it closes when one is given. Only its holder (pr.held), the person, or a call on the person's own words closes it, never while the person's Draft press holds it or a named gate stands; a close forgets its merge rules, gates and holder.",
+    says: "Close a pull request without merging it, posting a comment as it closes when one is given. Only its holder (pr.held) or the person's own press closes it, never while the person's Draft press holds it or a named gate stands; a close forgets its merge rules, gates and holder.",
     input: { ...PR, comment: { type: "string", optional: true } },
     onlyReads: false,
     call: async (tend, input) => answered(await close(tend, refOf(input), input.comment ?? null)),
   }),
   requestReview: defineTool({
-    says: `Ask people, or org/team for a team of the pull request's own organisation, to review a pull request. On a pull request you hold, people on ${LISTED_SOURCE} go through; ${ANYONE_ELSE}. The pull request's author is never asked, and the answer says the request's source.`,
+    says: "Ask people, or org/team for a team of the pull request's own organisation, to review a pull request. Safety decides who may be asked. The pull request's author is never asked.",
     input: { ...PR, reviewers: { type: "array", items: "string" } },
     onlyReads: false,
     call: async (tend, input) => answered(await requestReview(tend, refOf(input), input.reviewers)),

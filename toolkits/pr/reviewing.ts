@@ -3,7 +3,7 @@ import { actsFor, decodeWith, defineTool, doneAll, fill, nullable, refused, REPO
 import { client } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
 import { post, work, type Verdict } from "../review/index"
-import { sameRef, sourceOf } from "./holder"
+import { sameRef } from "./holder"
 import { short } from "./landing"
 import { diff, fresh, repositoryIn } from "./reads"
 import { inputRefusal, review, type LineComment, type Verdict as GitHubVerdict } from "./review"
@@ -109,7 +109,7 @@ export const startReviewer = defineTool({
 })
 
 const notHanded = (ref: PrRef): string =>
-  `nothing was posted on ${named(ref)}: work handed to you to review is answered with review.post, and pr.review is for a pull request you were handed to review on GitHub or one the person asked for`
+  `nothing was posted on ${named(ref)}: work handed to you to review is answered with review.post, and pr.review is for a pull request you were handed to review on GitHub, or the person's own press`
 
 const handedHere = async (tend: Tend, ref: PrRef): Promise<boolean> => {
   const me = whoOf(tend)
@@ -119,7 +119,7 @@ const handedHere = async (tend: Tend, ref: PrRef): Promise<boolean> => {
   return kept.some((one) => one.kind === "decoded" && sameRef(refOf(one.value), ref))
 }
 
-const mayReview = async (tend: Tend, ref: PrRef): Promise<boolean> => sourceOf(tend) !== null || tend.madeBy.kind === "handed" || (await handedHere(tend, ref))
+const mayReview = async (tend: Tend, ref: PrRef): Promise<boolean> => tend.caller.kind === "person" || tend.madeBy.kind === "handed" || (await handedHere(tend, ref))
 
 export const reviewOnGitHub = async (tend: Tend, ref: PrRef, verdict: GitHubVerdict, body: string | null, comments: readonly LineComment[], commit: string): Promise<Wrote> => {
   const unfit = inputRefusal(verdict, body, comments)

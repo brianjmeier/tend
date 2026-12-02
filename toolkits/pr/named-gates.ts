@@ -20,7 +20,7 @@ export type GatesChanged = { readonly kind: "gates"; readonly gates: readonly Na
 export const withGate = (gates: readonly NamedGate[], gate: NamedGate, person: boolean, number: number, names: Names): GatesChanged => {
   const standing = gates.find((held) => held.name === gate.name)
   if (standing !== undefined && !person && standing.by !== gate.by) {
-    return { kind: "refused", why: `#${number}'s ${standing.name} gate was set by ${names(standing.by)}: only they or the person replace it. Set a gate under another name, or ask the person` }
+    return { kind: "refused", why: `#${number}'s ${standing.name} gate was set by ${names(standing.by)}: only they or the person's own press replace it. Set a gate under another name` }
   }
   return { kind: "gates", gates: [...gates.filter((held) => held.name !== gate.name), gate] }
 }

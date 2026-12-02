@@ -130,15 +130,27 @@ const reviewersIn = (input: Json): readonly Json[] => {
 
 const nameOf = (one: Json): string | null => (typeof one === "string" ? one.trim().replace(/^@/, "").toLowerCase() : null)
 
-const allListed = (input: Json, listed: readonly string[]): boolean => {
-  const asked = reviewersIn(input).map(nameOf)
+const outsideOf = (input: Json, listed: readonly string[]): readonly string[] => {
   const lowered = listed.map((one) => one.toLowerCase())
-  return asked.length > 0 && asked.every((one) => one !== null && lowered.includes(one))
+  return reviewersIn(input).filter((one) => {
+    const name = nameOf(one)
+    return name === null || !lowered.includes(name)
+  }).map((one) => (typeof one === "string" ? one.trim() : JSON.stringify(one)))
+}
+
+const OUTSIDE_ADDED = "The person adds names under Settings › Home and gardens › Pull requests › Who is asked to review."
+
+const outsideReason = (outside: readonly string[]): string =>
+  `${outside.join(", ")} ${outside.length === 1 ? "is" : "are"} not on the person's list of reviewers. ${REQUEST_NEEDS_WORDS} ${OUTSIDE_ADDED}`
+
+const toolRuling = (input: Json, listed: readonly string[]): Judged => {
+  const outside = outsideOf(input, listed)
+  if (reviewersIn(input).length > 0 && outside.length === 0) return { kind: "ruled", ruling: { kind: "allow", reason: REVIEWERS_LISTED, words: null } }
+  return { kind: "review", reason: outside.length === 0 ? REQUEST_NEEDS_WORDS : outsideReason(outside), needsWords: true }
 }
 
 export const reviewersRuling = (gated: Gated, listed: readonly string[]): Judged => {
-  if (gated.kind === "tool" && allListed(gated.input, listed)) return { kind: "ruled", ruling: { kind: "allow", reason: REVIEWERS_LISTED, words: null } }
-  if (gated.kind === "tool") return { kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true }
+  if (gated.kind === "tool") return toolRuling(gated.input, listed)
   const unread = gated.kind === "command" && readLine(gated.line) === "unread"
   return { kind: "ruled", ruling: { kind: "refuse", reason: unread ? UNREAD_LINE : PERSON_CHOOSES } }
 }
