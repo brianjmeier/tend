@@ -382,3 +382,30 @@ test("a token request the server points on to another host is refused in words n
   expect(why(await proxying.completeSignIn(started.key, remote.approve(started.url)))).toBe(`The MCP server "chat" pointed its token request on to elsewhere.example, and a client's secret follows no such pointer: check chat under ${PRESS}.`)
   expect(sent.filter((one) => one.origin === "https://elsewhere.example")).toEqual([])
 })
+
+const fadingAfter = (inner: SecretStore, id: string) => {
+  let reads: number | null = null
+  const store: SecretStore = {
+    read: async (asked) => {
+      if (asked !== id || reads === null) return inner.read(asked)
+      reads -= 1
+      return reads >= 0 ? inner.read(asked) : null
+    },
+    keep: (asked, value) => inner.keep(asked, value),
+    remove: (asked) => inner.remove(asked),
+  }
+  return { store, foundOnly: (times: number) => void (reads = times) }
+}
+
+test("a token request whose kept secret is removed while it is under way is refused, and never goes out through the world's Http", async () => {
+  const remote = fakeOAuthMcpServer({ origin: "https://chat.example", tools: [runQuery], paging: { kind: "one page" }, clients: GIVEN_CHAT })
+  const sent: Sent[] = []
+  const fading = fadingAfter(keptSecrets().store, CHAT_KEPT)
+  let keys = 0
+  const proxying = mcpProxy({ machine: MACHINE, servers: () => [{ name: "chat", url: remote.mcpUrl, pinned: [], signIn: CHAT_SIGNS_IN }], secrets: fading.store, fetch: recorded([remote], sent, "world"), secretCarrier: recorded([remote], sent, "carrier"), randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
+  answered(await proxying.keepSecret("chat", CHAT_SECRET))
+  const started = answered(await proxying.beginSignIn("chat"))
+  fading.foundOnly(2)
+  expect(why(await proxying.completeSignIn(started.key, remote.approve(started.url)))).toBe(`The MCP server "chat" brings its own client, and that client's secret is not kept on mac: enter it beside chat under ${PRESS}, then sign in.`)
+  expect(sent.filter((one) => one.through === "world" && carries(one, CHAT_SECRET))).toEqual([])
+})
