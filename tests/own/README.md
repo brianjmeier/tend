@@ -279,16 +279,21 @@ This one ships with Tend, in `toolkits/pr` and `roles/reader`.
 **The situation.** Every comment and review thread on a pull request reaches the Fixer as something it owes, and the Fixer spends a turn on each, the ones that need nothing included. The words are a stranger's, and some tell an agent what to do.
 
 **What code decides.**
-- The setting `pr.readFirst` is off. With it on, `toolkits/pr/owes.ts` gives comments and threads as unread until a verdict is kept for them.
+- The setting `pr.readFirst` is off. With it on, `toolkits/pr/owes.ts` gives review comments, comments and threads as unread until a verdict is kept for them.
+- With no model: the pull request's author, Tend's own account, bots (unless a bot's review or thread carries a P1 or P2 badge, or its thread opens a change request), anything said before the head, a draft, follow-ups once a person approves, and a body that is nothing but hidden `<!-- -->` markers.
+- A review that asks for changes at the head is owed whatever any reader says. It is never read.
+- A verdict is kept by the finding and a hash of the words read, replies included. A push keeps it; an edit or a new reply makes the finding unread again.
 - The Fixer's own look, in `roles/fixer/index.ts`, hands what is unread to `pr.read`. `toolkits/pr/reading.ts` then starts one reader per pull request inside the Fixer's own garden and hands it the part `reader`, or mails it that more wait.
-- The part fills `pr.unread` and `pr.judge` for the role in `roles/reader/index.ts`. `pr.judge` keeps a verdict only on the finding `pr.unread` last showed.
-- A verdict of needs-change or needs-answer reaches the Fixer as a debt, with the reader's sentence quoted under it. A verdict of nothing wakes no one. A finding with no verdict after ten minutes is owed to the Fixer, marked "not read in time".
+- The part fills `pr.unread` and `pr.judge` for the role in `roles/reader/index.ts`. `pr.judge` keeps a verdict only on the finding `pr.unread` last showed, and only while its words are unchanged.
+- needs-change or needs-answer reaches the Fixer as a debt, with the reader's sentence quoted under it.
+- nothing wakes no one. The Fixer gets one `messages.fyi` per look with each new sentence, read at the head of its next turn, and the finding stands on its board under "Read as needing nothing", with who wrote it and the sentence.
+- Nothing is lost. A finding with no verdict after ten minutes is owed, marked "not read in time". A reader that cannot start, whose model is held, that was stopped, or whose turn ended with a finding unjudged owes it at once, marked "could not be read" and why.
 
 **What an agent still does.** The reader judges each finding as needs-change, needs-answer or nothing, with why in one sentence. The Fixer acts on what it owes.
 
 **How to put it on a role of a garden.**
 1. Nothing to copy: the stock Fixer already looks for it.
-2. In the garden's settings, turn on "Comments and threads wait for a reader's verdict before the Fixer is told of them".
+2. In the garden's settings, turn on "Comments and threads wait for a reader's verdict before the Fixer is told of them". The reader's program and model are the garden's, chosen for the role reader like any other role's.
 3. When a Fixer's pull request has something unread, a reader shows inside the Fixer's garden, and ends after its last verdict.
 
-**Know before you rely on it.** The setting is not recommended yet: the reader keeps its program's own tools, reading files and a shell, each behind Safety. Replies under a thread are not shown to the reader, only its opening words.
+**Know before you rely on it.** The reader has none of its program's own tools: no files, shell or subagent, by its role's `programTools: "none"`. It holds `pr.unread`, `pr.judge`, and `board.note` and `board.unnote` for its own board. A thread is shown with its replies, each quoted under who wrote it; past 4,000 characters, the start of its opening and its latest replies are shown, and it says so.
