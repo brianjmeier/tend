@@ -56,6 +56,8 @@ const PICKS = [
   "databases.release",
   "databases.keep",
   "messages.mail",
+  "messages.fyi",
+  "messages.unfyi",
   "files.give",
   "messages.ask",
   "messages.revise",

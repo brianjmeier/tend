@@ -163,6 +163,8 @@ export default defineRole({
     "databases.release",
     "databases.keep",
     "messages.mail",
+    "messages.fyi",
+    "messages.unfyi",
     "files.give",
     "board.note",
     "board.unnote",
