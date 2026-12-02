@@ -175,6 +175,21 @@ describe("a Builder started from an approved plan", () => {
     const forked = startedOf(await lead.call("review-loop.start", { brief: "Hang the nets.", key: "nets" }))
     expect([builders().length, JSON.stringify(built).includes("conversation"), g.record().forks]).toEqual([4, false, [forked]] as never)
   })
+
+  test("review-loop.start answers the plan's hand with no word of when its Builder begins, since it starts at once from the brief", async () => {
+    const answers: Answer[] = []
+    const start = reviewLoop.tools.start
+    const call: typeof start.call = async (tend, input) => {
+      const answer = await start.call(tend, input)
+      answers.push(answer)
+      return answer
+    }
+    const { plan, approve } = await projectGardenWith({ ...reviewLoop, tools: { ...reviewLoop.tools, start: { ...start, call } } })
+    await plan(PLAN, TICKETS)
+    await approve()
+    await plan(PLAN, TICKETS)
+    expect(answers.map((answer) => (answer.kind === "done" ? Object.keys(answer.done).sort() : [answer.kind]))).toEqual(TICKETS.map(() => ["started"]))
+  })
 })
 
 describe("each Builder of the plan is reviewed apart from the others", () => {
