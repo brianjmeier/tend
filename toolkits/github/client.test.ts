@@ -140,7 +140,7 @@ describe("the budget", () => {
 })
 
 describe("failures are classified from what GitHub answered", () => {
-  test("GitHub answering no, with an errors body or a 4xx, is told apart from a fault that may clear, by the fault's kind alone", () => {
+  test("GitHub answering no, with a typed error that is not a passing one or a 4xx, is told apart from a fault that may clear, by the fault's kind and type alone", () => {
     const faults: readonly Fault[] = [
         { kind: "graphql", type: "UNPROCESSABLE", path: ["done"], why: "Pull request is in clean status" },
         { kind: "status", status: 422 },
@@ -151,8 +151,12 @@ describe("failures are classified from what GitHub answered", () => {
         { kind: "tried", tries: 3, last: { kind: "status", status: 503 } },
         { kind: "resting", until: "2026-01-05T10:00:00Z" },
         { kind: "no-sign-in" },
+        { kind: "graphql", type: null, path: [], why: "Something went wrong while executing your query. This may be the result of a timeout" },
+        { kind: "graphql", type: "TIMEOUT", path: [], why: "the query timed out" },
+        { kind: "graphql", type: "SERVICE_UNAVAILABLE", path: [], why: "try again" },
+        { kind: "graphql", type: "INTERNAL", path: [], why: "an internal error" },
     ]
-    expect(faults.map(isAnsweredNo)).toEqual([true, true, true, false, false, false, false, false, false])
+    expect(faults.map(isAnsweredNo)).toEqual([true, true, true, false, false, false, false, false, false, false, false, false, false])
   })
 
   test("a gateway answer whose words say rate limit starts no rest", async () => {
