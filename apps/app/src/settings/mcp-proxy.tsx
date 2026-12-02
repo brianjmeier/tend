@@ -126,15 +126,15 @@ const SECRET_FIELD = cx(FIELD, "w-[250px] max-w-full font-mono text-fact")
 
 type Keys = ((event: KeyboardEvent<HTMLInputElement>) => void) | null
 
-function SecretInput({ value, onChange, keys }: { readonly value: string; readonly onChange: (value: string) => void; readonly keys: Keys }) {
-  return <input type="password" aria-label={SECRET_LABEL} autoComplete="new-password" value={value} className={SECRET_FIELD} onChange={(event) => onChange(event.currentTarget.value)} onKeyDown={keys ?? undefined} />
+function SecretInput({ value, onChange, keys, drawn }: { readonly value: string; readonly onChange: (value: string) => void; readonly keys: Keys; readonly drawn: string }) {
+  return <input type="password" aria-label={SECRET_LABEL} autoComplete="new-password" value={value} className={drawn} onChange={(event) => onChange(event.currentTarget.value)} onKeyDown={keys ?? undefined} />
 }
 
 function SecretField({ value, said, onChange }: { readonly value: string; readonly said: string | null; readonly onChange: (value: string) => void }) {
   return (
     <div data-field="secret" className="flex flex-wrap items-center gap-2 text-meta text-muted">
       <span className="w-[88px] break-words">{SECRET_LABEL}</span>
-      <SecretInput value={value} onChange={onChange} keys={null} />
+      <SecretInput value={value} onChange={onChange} keys={null} drawn={cx(FIELD, "flex-1")} />
       {said === null ? null : <FieldSaid words={said} />}
     </div>
   )
@@ -180,7 +180,7 @@ function SecretLine({ secret, onKeep }: { readonly secret: ShownSecret; readonly
       </div>
       {open ? (
         <div data-field="secret" className="flex flex-wrap items-center gap-2">
-          <SecretInput value={draft} onChange={typed} keys={onEnter(() => void keep(), close)} />
+          <SecretInput value={draft} onChange={typed} keys={onEnter(() => void keep(), close)} drawn={SECRET_FIELD} />
           <Press kind="primary" icon="check" onClick={() => void keep()}>
             Keep the secret
           </Press>
@@ -283,6 +283,7 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
     return null
   }
   const withSecret: ItemExtra = {
+    after: ["signIn", "callback"],
     drawn: (item, tried) => (brings(item) ? <SecretField value={secret} said={tried && secret.trim() === "" ? NO_SECRET_TYPED : null} onChange={setSecret} /> : null),
     refusal: (item) => (brings(item) && secret.trim() === "" ? NO_SECRET_TYPED : null),
   }

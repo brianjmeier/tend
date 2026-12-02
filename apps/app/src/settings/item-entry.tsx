@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import type { Refused, Waits } from "../../../../packages/client/src/index"
 import { valueAt, type ItemField, type Json, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
@@ -196,9 +196,15 @@ const isTyped = (target: EventTarget): boolean => target instanceof HTMLInputEle
 
 export type Fixed = { readonly path: readonly string[]; readonly why: string }
 
-export type ItemExtra = { readonly drawn: (item: Json, tried: boolean) => ReactNode; readonly refusal: (item: Json) => string | null }
+export type ItemExtra = { readonly after: readonly string[] | null; readonly drawn: (item: Json, tried: boolean) => ReactNode; readonly refusal: (item: Json) => string | null }
 
-export const NO_EXTRA: ItemExtra = { drawn: () => null, refusal: () => null }
+export const NO_EXTRA: ItemExtra = { after: null, drawn: () => null, refusal: () => null }
+
+const extraPlaceOf = (extra: ItemExtra, applying: readonly ItemField[]): string | null => {
+  if (extra.after === null) return null
+  const after = spot(extra.after)
+  return applying.some((field) => spot(field.path) === after) ? after : null
+}
 
 export const NOTHING_FIXED: readonly Fixed[] = []
 
@@ -251,6 +257,8 @@ export function ItemEntry({ label, fields, fixed, start, extra, offers, onSave, 
     setNotice(await onSave(trimmed))
   }
   const notes = fieldNotesOf(fields, trimmedOf(fields, item))
+  const applying = fieldsApplyingOf(fields, item)
+  const extraAt = extraPlaceOf(extra, applying)
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || !event.currentTarget.contains(event.target as Node)) return
     if (event.key === "Escape") {
@@ -263,7 +271,7 @@ export function ItemEntry({ label, fields, fixed, start, extra, offers, onSave, 
   }
   return (
     <div ref={group} role="group" aria-label={label} data-list-entry="" className="flex flex-col gap-2 border-b border-line py-2 pl-3" onKeyDown={onKeyDown}>
-      {fieldsApplyingOf(fields, item).map((field) => {
+      {applying.map((field) => {
         const note = notes.get(spot(field.path))
         const held = fixed.find((one) => spot(one.path) === spot(field.path))
         const drawn: Drawn = {
@@ -283,14 +291,17 @@ export function ItemEntry({ label, fields, fixed, start, extra, offers, onSave, 
           },
         }
         return (
-          <div key={spot(field.path)} data-field={spot(field.path)} className="flex flex-wrap items-center gap-2 text-meta text-muted">
-            <span className="w-[88px] break-words">{field.label}</span>
-            {held === undefined ? controlOf(drawn) : <FixedField value={valueAt(item, field.path)} why={held.why} />}
-            {note !== undefined && (tried || note.kind === "wrong") ? <FieldSaid words={note.words} /> : null}
-          </div>
+          <Fragment key={spot(field.path)}>
+            <div data-field={spot(field.path)} className="flex flex-wrap items-center gap-2 text-meta text-muted">
+              <span className="w-[88px] break-words">{field.label}</span>
+              {held === undefined ? controlOf(drawn) : <FixedField value={valueAt(item, field.path)} why={held.why} />}
+              {note !== undefined && (tried || note.kind === "wrong") ? <FieldSaid words={note.words} /> : null}
+            </div>
+            {spot(field.path) === extraAt ? extra.drawn(item, tried) : null}
+          </Fragment>
         )
       })}
-      {extra.drawn(item, tried)}
+      {extraAt === null ? extra.drawn(item, tried) : null}
       <Note notice={notice} />
       <div className="flex items-center gap-2">
         <Press kind="primary" icon="check" onClick={() => void save()}>
