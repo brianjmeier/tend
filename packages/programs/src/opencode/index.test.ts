@@ -309,10 +309,10 @@ describe("OpenCode's commands and compaction (from opencode-transport.ts)", () =
 
   test("a compaction asked of it is a prompt of /compact; it is compacting at once, its end is the reset, and the turn's words are the reset's summary, never a reply", async () => {
     const bench = await launched()
-    expect(await bench.running.compact()).toEqual({ kind: "taken" })
+    expect(await bench.running.compact(null)).toEqual({ kind: "taken" })
     const asked = await bench.talk.sentWith((frame) => frame.method === "session/prompt")
     expect(asked.params).toEqual({ sessionId: OPENED, prompt: [{ type: "text", text: "/compact" }] })
-    expect(await bench.running.compact()).toEqual({ kind: "busy" })
+    expect(await bench.running.compact(null)).toEqual({ kind: "busy" })
     expect(await bench.running.deliver(prompt("meanwhile"))).toEqual({ kind: "busy" })
     await bench.talk.say({ method: "session/update", params: { sessionId: OPENED, update: { sessionUpdate: "agent_message_chunk", messageId: "msg_summary", content: { type: "text", text: "Summary: kept the plan." } } } })
     await bench.talk.say({ id: asked.id, result: { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } })
@@ -325,12 +325,12 @@ describe("OpenCode's commands and compaction (from opencode-transport.ts)", () =
 
   test("a compaction that ends with no words said resets with no summary, and the words of one compaction are not the next one's", async () => {
     const bench = await launched()
-    await bench.running.compact()
+    await bench.running.compact(null)
     const first = await bench.talk.sentWith((frame) => frame.method === "session/prompt")
     await bench.talk.say({ method: "session/update", params: { sessionId: OPENED, update: { sessionUpdate: "agent_message_chunk", messageId: "msg_summary", content: { type: "text", text: "Summary: first." } } } })
     await bench.talk.say({ id: first.id, result: { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } })
     expect((await eventsUntil(bench, "context-reset")).at(-1)).toEqual({ kind: "context-reset", summary: "Summary: first." })
-    await bench.running.compact()
+    await bench.running.compact(null)
     const second = await bench.talk.sentWith((frame) => frame.method === "session/prompt" && frame.id !== first.id)
     await bench.talk.say({ id: second.id, result: { stopReason: "end_turn", usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } })
     expect((await eventsUntil(bench, "context-reset")).at(-1)).toEqual({ kind: "context-reset", summary: null })
@@ -338,7 +338,7 @@ describe("OpenCode's commands and compaction (from opencode-transport.ts)", () =
 
   test("a compaction OpenCode answers with an error is a failed compaction, and the next prompt is taken", async () => {
     const bench = await launched()
-    await bench.running.compact()
+    await bench.running.compact(null)
     const asked = await bench.talk.sentWith((frame) => frame.method === "session/prompt")
     await bench.talk.say({ id: asked.id, error: { code: -32603, message: "nothing to compact" } })
     const seen = await eventsUntil(bench, "compaction-failed")
@@ -349,7 +349,7 @@ describe("OpenCode's commands and compaction (from opencode-transport.ts)", () =
   test("a compaction mid-turn is busy", async () => {
     const bench = await launched()
     await bench.running.deliver(prompt("hello"))
-    expect(await bench.running.compact()).toEqual({ kind: "busy" })
+    expect(await bench.running.compact(null)).toEqual({ kind: "busy" })
   })
 })
 

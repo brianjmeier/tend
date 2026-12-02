@@ -302,7 +302,7 @@ export type Running = {
   events(): AsyncIterable<ProgramEvent>
   stop(): Promise<Interrupt>
   answer(id: AskedId, answer: AskAnswer): Promise<AskTaken>
-  compact(): Promise<Delivered>
+  compact(keep: string | null): Promise<Delivered>
 }
 
 export type CallKind = "edit" | "read" | "mcp" | "web" | "other"

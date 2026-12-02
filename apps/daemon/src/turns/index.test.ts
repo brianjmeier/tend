@@ -64,7 +64,7 @@ const launched = async (program: FakeProgram): Promise<Counted> => {
   let stops = 0
   const inner = launch.running
   return {
-    running: { deliver: (delivery) => inner.deliver(delivery), events: () => inner.events(), stop: () => { stops += 1; return inner.stop() }, answer: (asked, answer) => inner.answer(asked, answer), compact: () => inner.compact() },
+    running: { deliver: (delivery) => inner.deliver(delivery), events: () => inner.events(), stop: () => { stops += 1; return inner.stop() }, answer: (asked, answer) => inner.answer(asked, answer), compact: (keep) => inner.compact(keep) },
     stops: () => stops,
     end,
   }

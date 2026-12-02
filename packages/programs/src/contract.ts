@@ -366,7 +366,7 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
   "a compaction between turns is compacting, then a reset context, and the next prompt is taken; a program that cannot compact refuses it": async (bench) => {
     const { world, program } = bench.subject
     const opened = await launch(bench, bench.plan)
-    const asked = await opened.running.compact()
+    const asked = await opened.running.compact(null)
     if (!program.can().compact) {
       if (asked.kind !== "refused") fail(`a compaction the port does not advertise answered ${shown(asked)}, not refused`)
       return

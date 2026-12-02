@@ -605,10 +605,10 @@ describe("words delivered to a running Codex", () => {
 describe("Codex compacting (from codex-transport.ts)", () => {
   test("a compaction asked of it is thread/compact/start on its thread; the compaction item reads as compacting and the reset inside the turn Codex runs for it", async () => {
     const bench = await launchedOn(fake(), plan({}), { ...HANDSHAKE, "thread/compact/start": () => ({ result: {} }) })
-    expect(await bench.running.compact()).toEqual({ kind: "taken" })
+    expect(await bench.running.compact(null)).toEqual({ kind: "taken" })
     const asked = await bench.talk.sentWith((frame) => frame.method === "thread/compact/start")
     expect(asked.params).toEqual({ threadId: "thr_1" })
-    expect(await bench.running.compact()).toEqual({ kind: "busy" })
+    expect(await bench.running.compact(null)).toEqual({ kind: "busy" })
     expect(await bench.running.deliver(words("meanwhile", "prompt"))).toEqual({ kind: "busy" })
     await bench.talk.say({ method: "turn/started", params: { threadId: "thr_1", turn: { id: "turn_4", status: "inProgress", items: [] } } })
     await bench.talk.say({ method: "item/started", params: { item: { type: "contextCompaction", id: "item_9" }, threadId: "thr_1", turnId: "turn_4" } })
@@ -627,9 +627,9 @@ describe("Codex compacting (from codex-transport.ts)", () => {
   test("a compaction Codex refuses comes back in its words, and the next is taken", async () => {
     let refuse = true
     const bench = await launchedOn(fake(), plan({}), { ...HANDSHAKE, "thread/compact/start": () => (refuse ? { error: { code: -32600, message: "thread is busy" } } : { result: {} }) })
-    expect(await bench.running.compact()).toEqual({ kind: "refused", why: "thread is busy" })
+    expect(await bench.running.compact(null)).toEqual({ kind: "refused", why: "thread is busy" })
     refuse = false
-    expect(await bench.running.compact()).toEqual({ kind: "taken" })
+    expect(await bench.running.compact(null)).toEqual({ kind: "taken" })
   })
 })
 

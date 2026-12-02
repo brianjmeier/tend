@@ -212,7 +212,7 @@ describe("Pi's commands and compaction (from pi-transport.ts)", () => {
 
   test("a compaction asked of it is the RPC compact; compaction_start and compaction_end read as compacting and the reset, and its answer adds nothing", async () => {
     const bench = await launched()
-    const compacting = bench.running.compact()
+    const compacting = bench.running.compact(null)
     const command = await nextWritten(bench)
     expect(command).toEqual({ type: "compact", id: "tend-1" })
     expect(await compacting).toEqual({ kind: "taken" })
@@ -225,7 +225,7 @@ describe("Pi's commands and compaction (from pi-transport.ts)", () => {
 
   test("a compaction whose answer comes before its compaction_end is one reset, and a later compaction of Pi's own is read again", async () => {
     const bench = await launched()
-    const compacting = bench.running.compact()
+    const compacting = bench.running.compact(null)
     const command = await nextWritten(bench)
     await compacting
     await said(bench, { type: "compaction_start", reason: "manual" })
@@ -241,13 +241,13 @@ describe("Pi's commands and compaction (from pi-transport.ts)", () => {
 
   test("a compaction answered with no events of its own is read from its answer: success the reset, a refusal a failed compaction", async () => {
     const bench = await launched()
-    const first = bench.running.compact()
+    const first = bench.running.compact(null)
     const asked = await nextWritten(bench)
     await first
     await said(bench, { id: asked.id, type: "response", command: "compact", success: true, data: { summary: "kept" } })
     await until(bench, "resumable")
     expect(await nextEvent(bench)).toEqual({ kind: "context-reset", summary: "kept" })
-    const second = bench.running.compact()
+    const second = bench.running.compact(null)
     const again = await nextWritten(bench)
     await second
     await said(bench, { id: again.id, type: "response", command: "compact", success: false, error: "Nothing to compact" })
@@ -257,11 +257,11 @@ describe("Pi's commands and compaction (from pi-transport.ts)", () => {
   test("a compaction mid-turn is busy, and one asked of a Pi that has ended is gone", async () => {
     const bench = await launched()
     await delivered(bench, words("go", "prompt"), null)
-    expect(await bench.running.compact()).toEqual({ kind: "busy" })
+    expect(await bench.running.compact(null)).toEqual({ kind: "busy" })
     await bench.program.says.close()
     bench.w.processes.end(bench.program.group, { kind: "code", code: 0 })
     await until(bench, "exited")
-    expect(await bench.running.compact()).toEqual({ kind: "gone" })
+    expect(await bench.running.compact(null)).toEqual({ kind: "gone" })
   })
 })
 
@@ -409,7 +409,7 @@ describe("words delivered to a running Pi", () => {
     const bench = await launched()
     expect(await bench.running.stop()).toEqual({ kind: "nothing-running" })
     await delivered(bench, prompt("go"), null)
-    expect(await bench.running.compact()).toEqual({ kind: "busy" })
+    expect(await bench.running.compact(null)).toEqual({ kind: "busy" })
     await said(bench, { type: "agent_settled", aborted: false })
     while ((await anyWritten(bench)).type !== STATS_COMMAND) {}
     expect(await bench.running.stop()).toEqual({ kind: "nothing-running" })

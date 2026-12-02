@@ -497,9 +497,9 @@ describe("Claude Code's commands and compaction (from claude-code-transport.ts)"
 
   test("a compaction asked of it is the user message /compact, and its status, boundary and result read as compacting, the reset and the end, with no words written as a reply", async () => {
     const bench = await launched()
-    expect(await bench.running.compact()).toEqual({ kind: "taken" })
+    expect(await bench.running.compact(null)).toEqual({ kind: "taken" })
     expect(await nextWritten(bench)).toEqual({ type: "user", message: { role: "user", content: "/compact" } })
-    expect(await bench.running.compact()).toEqual({ kind: "busy" })
+    expect(await bench.running.compact(null)).toEqual({ kind: "busy" })
     expect(await bench.running.deliver(prompt("meanwhile"))).toEqual({ kind: "busy" })
     for (const frame of COMPACT_FRAMES) await said(bench, frame)
     const seen: ProgramEvent[] = []
@@ -517,7 +517,7 @@ describe("Claude Code's commands and compaction (from claude-code-transport.ts)"
     await bench.program.says.close()
     bench.end(0)
     await untilKind(bench, "exited")
-    expect(await bench.running.compact()).toEqual({ kind: "gone" })
+    expect(await bench.running.compact(null)).toEqual({ kind: "gone" })
   })
 })
 

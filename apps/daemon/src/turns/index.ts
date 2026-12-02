@@ -928,7 +928,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
   const compactNow = async (): Promise<Refusal | null> => {
     const why = compactRefusal()
     if (why !== null) return why
-    const answer = await running.compact()
+    const answer = await running.compact(null)
     if (answer.kind === "taken") {
       compacting = true
       compactionAsked = true
