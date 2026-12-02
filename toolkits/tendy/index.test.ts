@@ -32,7 +32,7 @@ describe("tendy.listen, tendy.listeners and tendy.unlisten", () => {
       await tend.mail(g.home, String(args[0]))
       return null
     })
-    expect(await builder.call("tendy.listen", LISTENER)).toEqual(done("listening", "pr-green"))
+    expect(await builder.call("tendy.listen", LISTENER)).toEqual(doneAll({ listening: "pr-green", firstLook: expect.any(String) }))
     await g.advance(2000)
     await g.acted()
     expect(g.isolate.ran().map((run) => run.by)).toEqual([builder.caller.who, builder.caller.who, builder.caller.who, builder.caller.who])
@@ -91,6 +91,11 @@ describe("onlyReads", () => {
   test("listen says what its source is handed and its limits, so an agent can write one from the words alone", () => {
     const says = tendy.tools.listen.says
     for (const word of ["async (tend) =>", "async (tend, seen) =>", "null or false", "call(name, input)", "mail(caller.who.tendy, body) to wake yourself", "store.get, put, remove and keys", "1000", "16"]) expect(says).toContain(word)
+  })
+
+  test("listen says when the first look comes, how to read what tend.call answers, that a thrown error is kept and shown, and when mail to yourself arrives", () => {
+    const says = tendy.tools.listen.says
+    for (const word of ["one `every` after you add it", "firstLook", 'r.kind === "done" ? r.done.<field> : null', "r.refusal.why", "do not catch", "tendy.listeners", "when your turn ends"]) expect(says).toContain(word)
   })
 
   test("takeRole says the new role may move you to another program", () => {

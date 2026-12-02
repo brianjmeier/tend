@@ -573,6 +573,19 @@ export const taughtListeners = (make: MakeBench): void => {
       expect(said).toEqual(["denied"])
     })
 
+    test("listen answers when the first look comes, one interval after it is written, and the listener looks then and not before", async () => {
+      const b = await make([], [plain("builder", [])])
+      const builder = await b.wear("builder")
+      const source = "async () => null"
+      b.teach(source, async () => null)
+      const answer = await builder.listen({ id: "shelf", every: MINUTE, when: source, then: source })
+      expect(answer).toEqual(doneAll({ listening: "shelf", firstLook: builder.listeners()[0]?.next ?? "" }))
+      await b.advance(MINUTE - 1)
+      expect(builder.listeners()[0]?.looks).toBe(0)
+      await b.advance(1)
+      expect(builder.listeners()[0]?.looks).toBe(1)
+    })
+
     test("a Tendy's listeners say how many looks each made, what its last look answered (nothing, fired with when then ran, or threw with the error's words) and when its next look is due", async () => {
       const b = await make([], [plain("builder", [])])
       const builder = await b.wear("builder")
