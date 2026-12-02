@@ -51,7 +51,7 @@ import { answerRefusal, pickedOne } from "../../../../packages/programs/src/aski
 import type { Trouble } from "../../../../packages/tend/src/owing"
 import { askedId, type AskAnswer, type Asked, type AskedQuestion, type AskTaken, type TakenBack, type TendyTurnEvent } from "../../../../packages/programs/src/index"
 import { done, queued, refusal, refused } from "../../../../packages/tend/src/answers"
-import { getTendy, type Roster, type TendyLookup } from "../../../../packages/tend/src/ports"
+import { getTendy, HOME_NAME, type Roster, type TendyLookup } from "../../../../packages/tend/src/ports"
 import { nowAt, stampOf, thrownWords, type World } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 import { parsePartKey, type Doc, type PartKey, type Writer } from "../state/index"
@@ -332,6 +332,13 @@ const tendyRefusal = (ask: Ask, replies: readonly AskReply[]): string | null => 
 
 export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const { world, writer, lookup, mail, say, picked, holdsPage, pageWords, program, programAsks, touched, answering, clearing, report, life } = options
+  const shownName = (tendy: TendyId, kept: string): string => {
+    const now = lookup.get(tendy)
+    if (now === null) return kept
+    return now.parent === null ? HOME_NAME : now.name
+  }
+  const askerNow = (part: Part): string => shownName(part.ask.from, part.asker)
+  const named = (part: Part): Part => ({ ...part, asker: askerNow(part) })
   const parts = new Map<AskId, Part>()
   try {
     partsOf(writer.doc()).forEach((part) => parts.set(part.ask.id, part))
@@ -582,14 +589,14 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const changedSince = (part: Part): string => {
     const last = part.ask.changes.at(-1)
     const why = last === undefined ? "" : ` at ${utc(last.at)}: ${last.why}`
-    return `Your answer was not sent, because ${part.asker} changed this question since you read it${why}. The card now shows the question as it stands; answer that one.`
+    return `Your answer was not sent, because ${askerNow(part)} changed this question since you read it${why}. The card now shows the question as it stands; answer that one.`
   }
 
   const answer = (given: Answering): Promise<AnswerRead> =>
     serial(async () => {
       const seen = found(given.ask)
       if (!isPart(seen)) return { kind: "refused", refusal: seen }
-      if (seen.state.kind !== "open") return { kind: "refused", refusal: refusal("gone", settledWords(seen, seen.state)) }
+      if (seen.state.kind !== "open") return { kind: "refused", refusal: refusal("gone", settledWords(named(seen), seen.state)) }
       if (given.version !== seen.ask.version) return { kind: "refused", refusal: refusal("invalid", changedSince(seen)) }
       if (seen.ask.askedBy === "program") return answerProgram(seen, given.replies)
       const wrong = tendyRefusal(seen.ask, given.replies)
@@ -627,9 +634,9 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
     serial(async () => {
       const seen = found(id)
       if (!isPart(seen)) return seen
-      if (seen.state.kind === "answered") return refusal("gone", `the answer has already gone to ${seen.asker}`)
-      if (seen.state.kind === "handed") return refusal("gone", `the answer has already gone to ${seen.asker}'s program`)
-      if (seen.state.kind !== "open") return refusal("gone", settledWords(seen, seen.state))
+      if (seen.state.kind === "answered") return refusal("gone", `the answer has already gone to ${askerNow(seen)}`)
+      if (seen.state.kind === "handed") return refusal("gone", `the answer has already gone to ${askerNow(seen)}'s program`)
+      if (seen.state.kind !== "open") return refusal("gone", settledWords(named(seen), seen.state))
       return refusal("invalid", `${id} has no answer to take back`)
     })
 
@@ -643,13 +650,13 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
   const settledOrOpen = (id: AskId): Part | Answer => {
     const seen = found(id)
     if (!isPart(seen)) return { kind: "refused", refusal: seen }
-    if (seen.state.kind !== "open") return refused("gone", settledWords(seen, seen.state))
+    if (seen.state.kind !== "open") return refused("gone", settledWords(named(seen), seen.state))
     return seen
   }
 
   const isOpenPart = (seen: Part | Answer): seen is Part => "ask" in seen
 
-  const raisedByTend = (part: Part): Answer => refused("denied", `${part.ask.id} was raised by Tend in ${part.asker}'s name, so only the person clears it`)
+  const raisedByTend = (part: Part): Answer => refused("denied", `${part.ask.id} was raised by Tend in ${askerNow(part)}'s name, so only the person clears it`)
 
   const clearNow = async (part: Part): Promise<Answer> => {
     const letter: Letter | null = raisedInName(part.ask.askedBy) === null ? { from: TEND, key: `ask-cleared-${part.ask.id}`, body: clearBody(part.ask), handed: false } : null
@@ -665,7 +672,7 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       const seen = settledOrOpen(id)
       if (!isOpenPart(seen)) return seen
       if (by.kind === "person") return byPerson(seen)
-      if (!isRaiser(seen, by)) return refused("denied", `${id} is ${seen.asker}'s to withdraw; another Tendy closes it, saying why`)
+      if (!isRaiser(seen, by)) return refused("denied", `${id} is ${askerNow(seen)}'s to withdraw; another Tendy closes it, saying why`)
       if (raisedInName(seen.ask.askedBy) !== null) return raisedByTend(seen)
       return withdrawNow(seen, why)
     })
@@ -676,9 +683,9 @@ export const openAsks = async (options: AsksOptions): Promise<OpenedAsks> => {
       if (!isOpenPart(seen)) return seen
       if (raisedInName(seen.ask.askedBy) !== null && by.kind === "tendy") return raisedByTend(seen)
       if (isRaiser(seen, by)) return withdrawNow(seen, why)
-      if (by.kind !== "tendy") return refused("denied", `${id} is closed by a Tendy, in its own hand, or withdrawn by ${seen.asker}`)
-      if (why.trim() === "") return refused("invalid", `closing ${seen.asker}'s ask needs a why: say what made it stale or where it was answered`)
-      const closer = lookup.get(by.tendy)?.name ?? by.tendy
+      if (by.kind !== "tendy") return refused("denied", `${id} is closed by a Tendy, in its own hand, or withdrawn by ${askerNow(seen)}`)
+      if (why.trim() === "") return refused("invalid", `closing ${askerNow(seen)}'s ask needs a why: say what made it stale or where it was answered`)
+      const closer = shownName(by.tendy, by.tendy)
       const letter: Letter = { from: by, key: `ask-closed-${id}`, body: closeBody(seen.ask, closer, why, elsewhere), handed: false }
       send(await settle(seen, { kind: "closed", at: nowAt(world.clock), why, closer, order: nextOrder(), letter }))
       return done("closed", id)
