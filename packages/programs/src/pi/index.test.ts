@@ -210,6 +210,13 @@ describe("Pi's commands and compaction (from pi-transport.ts)", () => {
     expect(await nextEvent(bench)).toEqual({ kind: "commands", commands: [{ name: "reload", description: "Reload", kind: "command" }] })
   })
 
+  test("a compaction asked with a note of what to keep is the RPC compact carrying the note as its custom instructions", async () => {
+    const bench = await launched()
+    const compacting = bench.running.compact("Keep the plan for Moss.")
+    expect(await nextWritten(bench)).toEqual({ type: "compact", customInstructions: "Keep the plan for Moss.", id: "tend-1" })
+    expect(await compacting).toEqual({ kind: "taken" })
+  })
+
   test("a compaction asked of it is the RPC compact; compaction_start and compaction_end read as compacting and the reset, and its answer adds nothing", async () => {
     const bench = await launched()
     const compacting = bench.running.compact(null)

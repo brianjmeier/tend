@@ -182,6 +182,32 @@ const untilTakenBack = async (opened: Opened, world: World, asked: Asked, last: 
   if (!back) fail(`the question ${asked.id} was still open at ${last}, and no event took it back first`)
 }
 
+const KEEP_NOTE = "Keep the word marmalade and that the work is a contract check."
+
+const compactedBetweenTurns = async (bench: Bench, keep: string | null): Promise<void> => {
+  const { world, program } = bench.subject
+  const opened = await launch(bench, bench.plan)
+  const asked = await opened.running.compact(keep)
+  if (!program.can().compact) {
+    if (asked.kind !== "refused") fail(`a compaction the port does not advertise answered ${shown(asked)}, not refused`)
+    return
+  }
+  if (asked.kind !== "taken") fail(`a compaction between turns was not taken: ${shown(asked)}`)
+  const seen: ProgramEvent["kind"][] = []
+  while (!seen.includes("context-reset")) {
+    const event = await nextEvent(opened.events, world)
+    if (event.kind === "compaction-failed") fail("a compaction between turns failed")
+    seen.push(event.kind)
+  }
+  if (!seen.includes("compacting")) fail(`a compaction reset the context without saying it was compacting: ${shown(seen)}`)
+  const first = await opened.running.deliver({ text: THEN_STOP, mode: "prompt", attachments: [] })
+  if (first.kind === "taken") return
+  if (first.kind !== "busy") fail(`a prompt after a compaction was refused: ${shown(first)}`)
+  let event = await nextEvent(opened.events, world)
+  while (event.kind !== "turn-ended") event = await nextEvent(opened.events, world)
+  await prompted(opened, THEN_STOP)
+}
+
 export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<void>>> = {
   "a launch writes nothing into the working folder and carries the plan's guidance, naming where the tools are, and the plan's MCP server and hook": async (bench) => {
     const { plan } = bench
@@ -363,29 +389,9 @@ export const programClauses: Readonly<Record<string, (bench: Bench) => Promise<v
     if (fault !== null) fail(`its answer about its models is not one Tend keeps: ${fault}`)
   },
 
-  "a compaction between turns is compacting, then a reset context, and the next prompt is taken; a program that cannot compact refuses it": async (bench) => {
-    const { world, program } = bench.subject
-    const opened = await launch(bench, bench.plan)
-    const asked = await opened.running.compact(null)
-    if (!program.can().compact) {
-      if (asked.kind !== "refused") fail(`a compaction the port does not advertise answered ${shown(asked)}, not refused`)
-      return
-    }
-    if (asked.kind !== "taken") fail(`a compaction between turns was not taken: ${shown(asked)}`)
-    const seen: ProgramEvent["kind"][] = []
-    while (!seen.includes("context-reset")) {
-      const event = await nextEvent(opened.events, world)
-      if (event.kind === "compaction-failed") fail("a compaction between turns failed")
-      seen.push(event.kind)
-    }
-    if (!seen.includes("compacting")) fail(`a compaction reset the context without saying it was compacting: ${shown(seen)}`)
-    const first = await opened.running.deliver({ text: THEN_STOP, mode: "prompt", attachments: [] })
-    if (first.kind === "taken") return
-    if (first.kind !== "busy") fail(`a prompt after a compaction was refused: ${shown(first)}`)
-    let event = await nextEvent(opened.events, world)
-    while (event.kind !== "turn-ended") event = await nextEvent(opened.events, world)
-    await prompted(opened, THEN_STOP)
-  },
+  "a compaction between turns is compacting, then a reset context, and the next prompt is taken; a program that cannot compact refuses it": (bench) => compactedBetweenTurns(bench, null),
+
+  "a compaction between turns with a note of what to keep is taken as one without: compacting, then a reset context, and the next prompt is taken": (bench) => compactedBetweenTurns(bench, KEEP_NOTE),
 
   "a delivery mode mid-turn is taken exactly when the port advertises it": async (bench) => {
     const { world, program } = bench.subject

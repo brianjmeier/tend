@@ -428,6 +428,16 @@ describe("the fake program's turns", () => {
     expect(await opened.running.deliver(prompt("Hello."))).toEqual({ kind: "taken" })
   })
 
+  test("a compaction is sent with the note of what to keep it was asked with, or none", async () => {
+    const w = fakeWorld(FAKE_START)
+    const program = fake(w, { ...BLOCKING, compact: true })
+    const opened = await launched(program, plan(hook()))
+    await opened.running.compact("Keep the plan for Fern.")
+    await opened.running.compact(null)
+
+    expect(program.traffic().filter((traffic) => traffic.kind === "sent").map((traffic) => JSON.parse(traffic.message))).toEqual([{ compact: true, keep: "Keep the plan for Fern." }, { compact: true, keep: null }])
+  })
+
   test("a stop the program refuses says why and the turn runs on", async () => {
     const w = fakeWorld(FAKE_START)
     const program = fake(w, BLOCKING)

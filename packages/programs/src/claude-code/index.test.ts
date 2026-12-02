@@ -495,6 +495,12 @@ describe("Claude Code's commands and compaction (from claude-code-transport.ts)"
     expect(after).not.toContain("commands")
   })
 
+  test("a compaction asked with a note of what to keep is the user message /compact followed by the note", async () => {
+    const bench = await launched()
+    expect(await bench.running.compact("Keep the plan for Fern and the branch name.")).toEqual({ kind: "taken" })
+    expect(await nextWritten(bench)).toEqual({ type: "user", message: { role: "user", content: "/compact Keep the plan for Fern and the branch name." } })
+  })
+
   test("a compaction asked of it is the user message /compact, and its status, boundary and result read as compacting, the reset and the end, with no words written as a reply", async () => {
     const bench = await launched()
     expect(await bench.running.compact(null)).toEqual({ kind: "taken" })
