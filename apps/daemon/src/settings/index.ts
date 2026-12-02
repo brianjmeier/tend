@@ -68,6 +68,7 @@ export type Settings = {
   write(at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer>
   declared(id: SettingId): SettingShown | null
   own(garden: TendyId, id: SettingId): Json | null
+  written(id: SettingId, value: Json): Json
   refusal(at: Scope, chosen: readonly Chosen[]): Answer | null
   writeAll(at: Scope, chosen: readonly Chosen[]): Promise<Answer>
   add(at: Scope, id: SettingId, item: Json): Promise<Answer>
@@ -450,6 +451,11 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       return declared === undefined ? null : { id, label: declared.label, heading: declared.heading, control: declared.control, critical: declared.critical, here: reachOf(id, declared) === "thisMachine" }
     },
     own: (garden, id) => ownOf(writer.doc(), garden, id),
+    written: (id, value) => {
+      const declared = declarationsNow().get(id)
+      const whole = declared === undefined ? null : wholeOf(id, declared, value)
+      return whole?.kind === "whole" ? whole.whole : value
+    },
     refusal: (at, chosen) => {
       const plan = planned(writer.doc(), at, chosen)
       return plan.kind === "refused" ? plan.answer : null

@@ -24,7 +24,7 @@ const namedIn = (offers: readonly Offer[]) => (id: string): string | null => off
 const namesOf = (offered: Offered): Names => ({ role: namedIn(offered.roles), toolkit: namedIn(offered.toolkits), component: namedIn(offered.boards) })
 
 export type ChangeOptions = {
-  readonly settings: Pick<Settings, "declared" | "own" | "read" | "listed" | "refusal" | "writeAll">
+  readonly settings: Pick<Settings, "declared" | "own" | "read" | "listed" | "refusal" | "writeAll" | "written">
   readonly gardenRefusal: GardenRefusal
   readonly root: () => TendyId | null
   readonly hosts: (garden: TendyId) => boolean
@@ -182,8 +182,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       const shown = settings.declared(change.id)
       if (shown === null) return []
       const read = settings.read(input.garden, change.id)
-      const now = withNow ? nowWords(shown, read === null ? null : (read.chosen ?? read.default), names) : null
-      return [lineOf(shown, change.value, now, names)]
+      const now = withNow ? nowWords(shown, settings.written(change.id, read === null ? null : (read.chosen ?? read.default)), names) : null
+      return [lineOf(shown, change.value === null ? null : settings.written(change.id, change.value), now, names)]
     })
   }
 

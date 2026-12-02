@@ -6538,7 +6538,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one card,
     await pressCard(daemon, daemon.home, older.presses[0]!)
     const written = listedOf(await rpcAnswer(daemon, "tendies.settings", daemon.app, { tendy: shed }) as unknown as Json).find(([id]) => id === "safety-rules.rules")
     await daemon.stop()
-    expect([older.words, older.words[0]?.includes("none")]).toEqual([asRows.words, false] as never)
+    expect([older.words, older.words[0]?.includes("**: none (now")]).toEqual([asRows.words, false] as never)
     expect(written).toEqual(["safety-rules.rules", rows, true] as never)
   })
 
