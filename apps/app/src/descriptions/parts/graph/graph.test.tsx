@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-libra
 
 import { answered, fakeClient } from "../../../../../../packages/client/src/fake"
 
-import { lockedBoard, own, TendyId, type Json } from "../../../../../../packages/protocol/src/index"
+import { lockedBoard, own, TendyId, type Json, type SourceRead } from "../../../../../../packages/protocol/src/index"
 import { startingBoard } from "../../../../../../packages/protocol/test-support/garden-boards"
 import { archivedFixture, fixture, FLOW } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
@@ -187,4 +187,22 @@ test("a region a toolkit's published graph fills is drawn by the Graph's own dra
 test("a published graph with no nodes says its one line in place of a drawing", () => {
   const { view } = drawnLiveAt('root = Stack("stack", [Region("flow")])', flowOn({ ...FLOWING, nodes: [], edges: [] }), REED)
   expect([view.getByText("Nothing is moving yet.").tagName, view.container.querySelectorAll("[data-node]").length]).toEqual(["P", 0])
+})
+
+const flowRead = (read: SourceRead): Data => {
+  const data = fixture()
+  const region = { id: "flow", title: "The flow", area: { column: 1, row: 1, columns: 12, rows: 1 }, component: "bound-graph" as const, source: own(FLOW) }
+  return { ...data, tendies: data.tendies.map((each) => (each.id === REED ? { ...each, board: lockedBoard({ id: "garden", regions: [...startingBoard("blank").template.regions, region] }), readings: [{ source: own(FLOW), every: 60_000, read }] } : each)) }
+}
+
+test("a graph a source feeds carries Again and says, as a list does, when it last read and why it could not since, keeping its drawing; one that never read says so under its head", () => {
+  const kept = drawnLiveAt('root = Stack("stack", [Region("flow")])', flowRead({ kind: "kept", value: FLOWING, at: "2026-11-11T11:02:00.000Z", why: "the flow is locked", since: "2026-11-11T11:20:00.000Z", rests: null }), REED).view
+  const keptSaid = [kept.container.querySelector("[data-rows-age]")?.textContent ?? null, kept.container.querySelectorAll("[data-graph] [data-node]").length, [...kept.container.querySelectorAll("button")].some((one) => one.textContent === "Again")]
+  cleanup()
+  const failed = drawnLiveAt('root = Stack("stack", [Region("flow")])', flowRead({ kind: "failed", why: "the flow is locked", since: "2026-11-11T11:20:00.000Z", rests: null }), REED).view
+  expect([keptSaid, failed.container.querySelector("[data-rows-age]")?.textContent ?? null, failed.getByRole("heading", { name: "The flow" }) !== null]).toEqual([
+    ["Read 11:02 AM. Could not read since 11:20 AM: the flow is locked", 2, true],
+    "Not read yet. Could not read since 11:20 AM: the flow is locked",
+    true,
+  ])
 })

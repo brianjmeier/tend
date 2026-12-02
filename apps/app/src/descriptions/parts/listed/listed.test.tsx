@@ -120,6 +120,6 @@ test("Again on the list's head asks its source to be read now, and under a rest 
   const client = fakeClient({ live: [], reachable: true, stream: [], script: { "boards.again": (input: Json) => (asked.push(input), answered({ kind: "resting", until: "2026-11-11T11:40:00.000Z" })) } })
   const { view } = drawnLiveCalling('root = Stack("stack", [Listed("databases")])', withRead(fixture(), { kind: "read", value: ROWS, at: stamp(FIXTURE_NOW) }), client.call)
   fireEvent.click(view.getByRole("button", { name: "Again" }))
-  await waitFor(() => expect(view.container.querySelector("[data-again-said]")?.textContent).toBe("It asked to rest until 11:40 AM, so it was not read now: it reads again by itself then."))
+  await waitFor(() => expect(view.container.querySelector("[data-again-said]")?.textContent).toBe("Databases asked to rest until 11:40 AM; it reads again by itself then."))
   expect(asked).toEqual([{ board: { kind: "home" }, source: LEASES }])
 })

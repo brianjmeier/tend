@@ -321,10 +321,30 @@ describe("the board filled for a Tendy", () => {
   test("a published graph fills a graph region with its name, its nodes and edges as the kit reads them, and the line it says when it holds none", () => {
     const value = { name: "Who does what", none: "Nothing is building yet.", nodes: [["tendy", MOSS, "", "building"], ["tendy", FERN, ""]], edges: [[MOSS, FERN, "started", "started by"]] }
     const graphed = (read: Json): Data => ({ ...data, tendies: data.tendies.map((each) => (each.id === REED ? { ...each, board: withRegions(boardOf(data, opened(REED))!, [regionAt("flow", 3, "bound-graph", FLOW)]), readings: [{ source: own(FLOW), every: 60_000, read: { at: "2026-11-11T11:30:00.000Z", kind: "read" as const, value: read } }] } : each)) })
-    expect(viewOf(filled(graphed(value), opened(REED)), "flow", "graph")).toEqual({ name: "Who does what", none: "Nothing is building yet.", drawn: { nodes: [{ kind: "tendy", id: MOSS, lane: null, line: "building" }, { kind: "tendy", id: FERN, lane: null, line: null }], edges: [{ from: MOSS, to: FERN, words: "started", reached: "started by" }] } })
-    expect(viewOf(filled(graphed({ ...value, nodes: [], edges: [] }), opened(REED)), "flow", "graph")).toEqual({ name: "Who does what", none: "Nothing is building yet.", drawn: null })
+    const fed = { on: { board: { kind: "tendy", tendy: REED }, region: RegionId.spelled("flow") }, read: { source: own(FLOW), at: "2026-11-11T11:30:00.000Z", failed: null, quiet: null } }
+    expect(viewOf(filled(graphed(value), opened(REED)), "flow", "graph")).toEqual({ name: "Who does what", none: "Nothing is building yet.", drawn: { nodes: [{ kind: "tendy", id: MOSS, lane: null, line: "building" }, { kind: "tendy", id: FERN, lane: null, line: null }], edges: [{ from: MOSS, to: FERN, words: "started", reached: "started by" }] }, ...fed })
+    expect(viewOf(filled(graphed({ ...value, nodes: [], edges: [] }), opened(REED)), "flow", "graph")).toEqual({ name: "Who does what", none: "Nothing is building yet.", drawn: null, ...fed })
     const wrong = pairedOf(filled(graphed({ ...value, edges: [[MOSS, "t-gone", ""]] }), opened(REED)), "flow")
     expect([wrong.view, wrong.trouble?.startsWith(`${FLOW} sent a graph this board cannot draw: `)]).toEqual([null, true])
+  })
+
+  test("a graph region says how old it is as a list does: kept from before a failed read it keeps its drawing and says why and since when, and failed before it ever read it draws its head and says so, not a trouble", () => {
+    const value = { name: "Who does what", none: "Nothing is building yet.", nodes: [["tendy", MOSS, "", "building"]], edges: [] }
+    const at = "2026-11-11T11:02:00.000Z"
+    const since = "2026-11-11T11:20:00.000Z"
+    const graphed = (read: SourceRead): Data => ({ ...data, tendies: data.tendies.map((each) => (each.id === REED ? { ...each, board: withRegions(boardOf(data, opened(REED))!, [{ ...regionAt("flow", 3, "bound-graph", FLOW), title: "The flow" }]), readings: [{ source: own(FLOW), every: 60_000, read }] } : each)) })
+    const kept = pairedOf(filled(graphed({ kind: "kept", value, at, why: "the flow is locked", since, rests: null }), opened(REED)), "flow")
+    const failed = pairedOf(filled(graphed({ kind: "failed", why: "the flow is locked", since, rests: null }), opened(REED)), "flow")
+    const read = (view: unknown) => (view as { readonly view: { readonly name: string; readonly drawn: unknown; readonly read: unknown } } | null)?.view
+    expect([kept.trouble, read(kept.view)?.drawn !== null, read(kept.view)?.read, failed.trouble, read(failed.view)?.name, read(failed.view)?.drawn, read(failed.view)?.read]).toEqual([
+      null,
+      true,
+      { source: own(FLOW), at, failed: { why: "the flow is locked", since }, quiet: null },
+      null,
+      "The flow",
+      null,
+      { source: own(FLOW), at: null, failed: { why: "the flow is locked", since }, quiet: null },
+    ])
   })
 
   test("a published value that is not a list stays empty in a list region", () => {
