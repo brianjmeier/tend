@@ -6,11 +6,9 @@ const readWords = (at: string | null, now: number, clock: ViewerClock): string =
 
 const failedWords = (why: string, since: string | null, now: number, clock: ViewerClock): string => (since === null ? `Could not read: ${why}` : `Could not read since ${turnTimeWords(since, now, clock)}: ${why}`)
 
-const isStale = (read: RowsRead, now: number): boolean => read.at !== null && read.every !== null && now - Date.parse(read.at) > 2 * read.every
-
 export const ageWords = (read: RowsRead, now: number, clock: ViewerClock): string | null => {
   if (read.failed !== null) return `${readWords(read.at, now, clock)} ${failedWords(read.failed.why, read.failed.since, now, clock)}`
-  return isStale(read, now) ? readWords(read.at, now, clock) : null
+  return null
 }
 
 export const againWords = (answer: AgainAnswer, now: number, clock: ViewerClock): string | null => {

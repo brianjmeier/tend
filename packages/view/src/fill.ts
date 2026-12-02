@@ -90,6 +90,7 @@ import {
   type TendyHeaderView,
   type TendyRowView,
   type WaitingLine,
+  type RowsQuiet,
   type RowsRead,
 } from "./index"
 import { ageOf, whenWords } from "./age"
@@ -119,11 +120,11 @@ const unpressedOf = (read: SourceRead, pressable: boolean, place: Place): string
   return pressable ? place.unpressed : null
 }
 
-const rowsReadOf = (source: SourceBinding, every: number | null, read: SourceRead | null): RowsRead => {
-  if (read === null) return { source, every, at: null, failed: null }
-  if (read.kind === "read") return { source, every, at: read.at, failed: null }
-  if (read.kind === "kept") return { source, every, at: read.at, failed: { why: read.why, since: read.since } }
-  return { source, every, at: null, failed: { why: read.why, since: read.since } }
+const rowsReadOf = (source: SourceBinding, quiet: RowsQuiet | null, read: SourceRead | null): RowsRead => {
+  if (read === null) return { source, at: null, failed: null, quiet }
+  if (read.kind === "read") return { source, at: read.at, failed: null, quiet }
+  if (read.kind === "kept") return { source, at: read.at, failed: { why: read.why, since: read.since }, quiet }
+  return { source, at: null, failed: { why: read.why, since: read.since }, quiet }
 }
 
 const placeKey = (within: readonly string[], row: number, slot: RowSlot): string => JSON.stringify([within, row, slot])
@@ -449,7 +450,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     const read = readIn(region, given)
     const binding = bindingIn(region, given)
     const shape = shapeOfComponent(region.component)
-    if (shape === "list" && read !== null && read.kind === "failed") return { shape: "list", view: { from: "", groups: [], items: [], on: place.on, unpressed: null, here: true, read: rowsReadOf(binding, everyIn(binding), read) } }
+    if (shape === "list" && read !== null && read.kind === "failed") return { shape: "list", view: { from: "", groups: [], items: [], on: place.on, unpressed: null, here: true, read: rowsReadOf(binding, null, read) } }
     if (read === null || read.kind === "failed") return null
     if (shape === "graph") {
       const graphed = graphedOf(read.value)
@@ -462,7 +463,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     const each = rows ?? []
     const items = each.map((row, index): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: place.at(within, index, "press"), also: place.at(within, index, "also"), address: row.address, opens: row.opens, asks: row.asks, group: row.group, tags: row.tags, progress: row.progress }))
     const unpressed = unpressedOf(read, each.some((row) => row.press !== null || row.also !== null), place)
-    return { shape: "list", view: { from: decoded.value.from, groups: "groups" in decoded.value ? decoded.value.groups : [], items, on: place.on, unpressed, here: rows !== null, read: rowsReadOf(binding, everyIn(binding), read) } }
+    return { shape: "list", view: { from: decoded.value.from, groups: "groups" in decoded.value ? decoded.value.groups : [], items, on: place.on, unpressed, here: rows !== null, read: rowsReadOf(binding, null, read) } }
   }
 
   const readTrouble = (region: Region, given: Params): string | null => {

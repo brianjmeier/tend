@@ -380,7 +380,7 @@ describe("the region kinds a garden's regions are drawn by", () => {
   })
 
   test("a region fed a shape its component does not show says so, inside the region", () => {
-    drawn(withView(HOME_BOARD, "running", { shape: "list", view: { from: "databases", groups: [], items: [], on: { board: { kind: "home" }, region: RegionId.spelled("running") }, unpressed: null, here: true, read: { source: { name: "garden.running", params: {} }, every: null, at: null, failed: null } } }))
+    drawn(withView(HOME_BOARD, "running", { shape: "list", view: { from: "databases", groups: [], items: [], on: { board: { kind: "home" }, region: RegionId.spelled("running") }, unpressed: null, here: true, read: { source: { name: "garden.running", params: {} }, at: null, failed: null, quiet: null } } }))
 
     expect(within(region("running")).getByRole("alert").textContent).toBe("Always running could not draw: garden.running sent list, and always-running shows running.")
   })

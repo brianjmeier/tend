@@ -660,7 +660,7 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     await d.stop()
   })
 
-  test("a published value is read at start, after a reload and on its schedule; each read moves the pulse once, so a board can say how old its rows are, and a listener's first look moves it too", async () => {
+  test("a published value is read at start, after a reload and on its schedule; only a change moves the pulse, a listener's first look among them", async () => {
     const t = tallied()
     const d = await daemonOf(tallyCode(t))
     t.answer = async () => null
@@ -668,7 +668,7 @@ describe("a toolkit's listeners and published values, on the daemon's schedule",
     const started = d.touches()
     expect(started).toBe(1)
     await stepped(d, MINUTE)
-    const looked = started + 2
+    const looked = started + 1
     expect(d.touches()).toBe(looked)
     await d.calls.call(STOCKER, "tally.count", {}, null)
     t.read = async () => ({ n: 5 })
@@ -827,7 +827,7 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
     await d.stop()
   })
 
-  test("is read again on its clock, and each read moves the page once, as the toolkit's source read for everyone does: one that changes nothing moves it only for the time it read", async () => {
+  test("is read again on its clock; a read that changes nothing moves nothing on the page, and one that changes moves it once", async () => {
     const shelf = shelved()
     const d = await daemonOf(notesCode(shelf))
     d.show([{ garden: HOME, sources: [kept("todo")] }])
@@ -837,7 +837,30 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
     const same = d.touches()
     shelf.read = async () => ({ from: "changed", items: [] })
     await stepped(d, MINUTE)
-    expect([shelf.reads.length, same - shown, d.touches() - same, readIn(d, HOME, [kept("todo")])]).toEqual([2, 2, 2, [["todo", { kind: "read", value: { from: "changed", items: [] }, at: readAt(2 * MINUTE) }]]])
+    expect([shelf.reads.length, same - shown, d.touches() - same, readIn(d, HOME, [kept("todo")])]).toEqual([2, 0, 1, [["todo", { kind: "read", value: { from: "changed", items: [] }, at: readAt(2 * MINUTE) }]]])
+    await d.stop()
+  })
+
+  test("ten good reads that change nothing move no pulse; the first failure moves it once and carries the last good read's time, and a second failure in the same words moves nothing", async () => {
+    const shelf = shelved()
+    const d = await daemonOf(notesCode(shelf))
+    d.show([{ garden: HOME, sources: [kept("todo")] }])
+    await settle()
+    const shown = d.touches()
+    await stepped(d, 10 * MINUTE)
+    const quiet = d.touches()
+    shelf.read = async () => {
+      throw new Error("the shelf is locked")
+    }
+    await stepped(d, MINUTE)
+    const failedOnce = d.touches()
+    const first = readIn(d, HOME, [kept("todo")])
+    await stepped(d, 2 * MINUTE)
+    expect([shelf.reads.length, quiet - shown, failedOnce - quiet, d.touches() - failedOnce]).toEqual([11, 0, 1, 0])
+    expect([first, readIn(d, HOME, [kept("todo")])]).toEqual([
+      [["todo", { kind: "kept", value: { from: "t-home:todo", items: [] }, at: readAt(10 * MINUTE), why: "the shelf is locked", since: readAt(11 * MINUTE), rests: null }]],
+      [["todo", { kind: "kept", value: { from: "t-home:todo", items: [] }, at: readAt(10 * MINUTE), why: "the shelf is locked", since: readAt(11 * MINUTE), rests: null }]],
+    ])
     await d.stop()
   })
 
@@ -1037,16 +1060,12 @@ describe("what a listener last did, kept beside its last look", () => {
     expect([t.looks.length, whileRunning]).toEqual([1, [{ of: LOOK, every: MINUTE, looked: ranAt(1), acted: ranAt(1), failed: null }]])
   })
 
-  test("its first look moves the pulse; ten looks after it that find nothing move it zero times; an act and a failure each move it once, beside the move each read of its toolkit's source makes", async () => {
+  test("its first look moves the pulse; ten looks after it that find nothing move it zero times; an act and a failure each move it once", async () => {
     const t = tallied()
-    const read = { times: 0 }
-    t.read = async () => {
-      read.times += 1
-      return { n: 0 }
-    }
+    t.read = async () => ({ n: 0 })
     t.answer = async () => null
     const d = await daemonOf(tallyCode(t))
-    const moves = (): number => d.touches() - read.times
+    const moves = (): number => d.touches()
     const started = moves()
     await stepped(d, MINUTE)
     expect([t.looks.length, moves()]).toEqual([1, started + 1])

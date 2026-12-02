@@ -281,7 +281,9 @@ export type ListItem = { readonly id: string; readonly title: string; readonly e
 
 export type RowsFailed = { readonly why: string; readonly since: string | null }
 
-export type RowsRead = { readonly source: SourceBinding; readonly every: number | null; readonly at: string | null; readonly failed: RowsFailed | null }
+export type RowsQuiet = { readonly machine: string; readonly since: string | null }
+
+export type RowsRead = { readonly source: SourceBinding; readonly at: string | null; readonly failed: RowsFailed | null; readonly quiet: RowsQuiet | null }
 
 export type ListView = { readonly from: string; readonly groups: readonly RowGroup[]; readonly items: readonly ListItem[]; readonly on: PressedOn; readonly unpressed: string | null; readonly here: boolean; readonly read: RowsRead }
 

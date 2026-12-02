@@ -79,14 +79,25 @@ const ROWS = { from: "Databases", groups: [], items: [] }
 
 const ageOf = (view: ReturnType<typeof drawnLive>["view"]): string | null => view.container.querySelector("[data-rows-age]")?.textContent ?? null
 
-test("a list read within twice its every says nothing of its age", () => {
-  const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', withRead(fixture(), { kind: "read", value: ROWS, at: stamp(FIXTURE_NOW - 2 * MINUTE) }))
+const unheardSince = (data: Data, lastConnected: string | null): Data => ({
+  ...data,
+  machines: [{ kind: "here", machine: "local" }, { kind: "notConnected", machine: "devbox", lastConnected, reach: { kind: "trying" }, redials: true }],
+  tendies: data.tendies.map((tendy) => (tendy.parent === null ? { ...tendy, machine: "devbox" } : tendy)),
+})
+
+test("a list whose machine is heard says nothing of its age, however long ago its rows changed", () => {
+  const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', withRead(fixture(), { kind: "read", value: ROWS, at: stamp(FIXTURE_NOW - 30 * MINUTE) }))
   expect(ageOf(view)).toBeNull()
 })
 
-test("a list last read longer ago than twice its every says when it read, in the person's own clock", () => {
-  const { view } = drawnLive('root = Stack("stack", [Listed("databases")])', withRead(fixture(), { kind: "read", value: ROWS, at: stamp(FIXTURE_NOW - 2 * MINUTE - 1) }))
-  expect(ageOf(view)).toBe("Read 11:27 AM.")
+test("a list whose machine has not answered for more than twice its every names the machine and since when, in the person's clock, and claims no read time", () => {
+  const read = { kind: "read", value: ROWS, at: stamp(FIXTURE_NOW - 30 * MINUTE) }
+  const within = ageOf(drawnLive('root = Stack("stack", [Listed("databases")])', unheardSince(withRead(fixture(), read), stamp(FIXTURE_NOW - 2 * MINUTE))).view)
+  cleanup()
+  const past = ageOf(drawnLive('root = Stack("stack", [Listed("databases")])', unheardSince(withRead(fixture(), read), stamp(FIXTURE_NOW - 3 * MINUTE))).view)
+  cleanup()
+  const never = ageOf(drawnLive('root = Stack("stack", [Listed("databases")])', unheardSince(withRead(fixture(), read), null)).view)
+  expect([within, past, never]).toEqual([null, "devbox has not answered since 11:27 AM.", "devbox has not answered yet."])
 })
 
 test("a list whose read failed keeps its rows and says when it last read and since when it could not, in the source's own words", () => {

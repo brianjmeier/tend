@@ -32,7 +32,7 @@ const listOf = (rows: readonly { readonly id: string; readonly press: Press | nu
     on: { board: { kind: "tendy", tendy: OTTER }, region: RegionId.spelled("waiting") },
     unpressed: null,
     here: true,
-    read: { source: { name: "pulls.waiting", params: {} }, every: 60_000, at: "2026-11-11T11:30:00.000Z", failed: null },
+    read: { source: { name: "pulls.waiting", params: {} }, at: "2026-11-11T11:30:00.000Z", failed: null, quiet: null },
   }
 }
 
@@ -167,20 +167,20 @@ describe("a press on a row of a list a toolkit's source reads", () => {
 
 
 describe("how old a board's list is", () => {
-  const read = (at: string | null, failed: { readonly why: string; readonly since: string } | null) => ({ ...listOf([{ id: "#9", press: null }]), read: { source: { name: "pulls.waiting", params: {} }, every: 60_000, at, failed } })
+  const read = (at: string | null, failed: { readonly why: string; readonly since: string } | null, quiet: { readonly machine: string; readonly since: string | null } | null) => ({ ...listOf([{ id: "#9", press: null }]), read: { source: { name: "pulls.waiting", params: {} }, at, failed, quiet } })
   const ageIn = (shownOn: HTMLElement): string | null => shownOn.querySelector("[data-rows-age]")?.textContent ?? null
 
-  test("a fresh list says nothing of its age; a stale one says when it read; a failed one keeps its rows and says why and since when, in the person's clock", () => {
-    const fresh = ageIn(listed(read("2026-11-11T11:30:00.000Z", null), {}))
+  test("a list whose machine is heard says nothing of its age; one whose machine has gone quiet says which and since when; a failed one keeps its rows and says why and since when, in the person's clock", () => {
+    const fresh = ageIn(listed(read("2026-11-11T11:02:00.000Z", null, null), {}))
     cleanup()
-    const stale = ageIn(listed(read("2026-11-11T11:16:00.000Z", null), {}))
+    const quiet = ageIn(listed(read("2026-11-11T11:02:00.000Z", null, { machine: "devbox", since: "2026-11-11T11:16:00.000Z" }), {}))
     cleanup()
-    const failedOn = listed(read("2026-11-11T11:02:00.000Z", { why: "the Shed's key was turned away", since: "2026-11-11T11:20:00.000Z" }), {})
-    expect([fresh, stale, ageIn(failedOn), failedOn.querySelectorAll("[data-list-row]").length]).toEqual([null, "Read 11:16 AM.", "Read 11:02 AM. Could not read since 11:20 AM: the Shed's key was turned away", 1])
+    const failedOn = listed(read("2026-11-11T11:02:00.000Z", { why: "the Shed's key was turned away", since: "2026-11-11T11:20:00.000Z" }, null), {})
+    expect([fresh, quiet, ageIn(failedOn), failedOn.querySelectorAll("[data-list-row]").length]).toEqual([null, "devbox has not answered since 11:16 AM.", "Read 11:02 AM. Could not read since 11:20 AM: the Shed's key was turned away", 1])
   })
 
   test("Again on its head under a rest says until when and reads nothing", async () => {
-    const shownOn = listed(read("2026-11-11T11:30:00.000Z", null), { "boards.again": () => answered({ kind: "resting", until: "2026-11-11T11:40:00.000Z" }) })
+    const shownOn = listed(read("2026-11-11T11:30:00.000Z", null, null), { "boards.again": () => answered({ kind: "resting", until: "2026-11-11T11:40:00.000Z" }) })
     fireEvent.click(buttonNamed(shownOn, "Again"))
     await waitFor(() => expect(shownOn.querySelector("[data-again-said]")?.textContent).toBe("It asked to rest until 11:40 AM, so it was not read now: it reads again by itself then."))
   })
