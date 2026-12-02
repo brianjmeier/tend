@@ -1210,6 +1210,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
         const point = await pointOf(owner.transcript, row)
         if (point.kind === "refused") return point
         rested = true
+        armed = null
         quiet()
         if (owner.current?.conversation === conversation) owner.current = null
         return point
@@ -1331,6 +1332,12 @@ export const conversations = (
     return written
   }
 
+  const unarmed = async (tendy: TendyId): Promise<void> => {
+    const heldAt = `${under}/${tendy}/held.json`
+    const read = await readHeld(world.files, heldAt)
+    if (read.kind === "read" && read.held.keep !== null) await writeHeld(world.files, heldAt, { ...read.held, keep: null })
+  }
+
   const pointWhileResting = (tendy: TendyId, row: number): Promise<GoneBack> => {
     const owner = ownerOf(tendy)
     const done = owner.chain.then(async (): Promise<GoneBack> => {
@@ -1404,6 +1411,7 @@ export const conversations = (
       owner.widgets = []
       owner.warning = null
       return written(tendy, async (kept) => {
+        await unarmed(tendy)
         await kept.dropWholes()
         return kept.append([STARTED_OVER])
       })
@@ -1427,7 +1435,10 @@ export const conversations = (
       if (gone.kind === "refused") return gone
       const refusal = await ended()
       if (refusal !== null) return { kind: "refused", refusal }
-      await written(tendy, (kept) => kept.append([markerOf(row)]))
+      await written(tendy, async (kept) => {
+        await unarmed(tendy)
+        return kept.append([markerOf(row)])
+      })
       const owner = ownerOf(tendy)
       owner.facts = []
       owner.widgets = []
