@@ -365,7 +365,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   }
 
   const keepHeld = (into: Map<string, Kept>, key: string, after: HeldRead): void => {
-    const text = JSON.stringify(after.read)
+    const text = JSON.stringify(after.read.kind === "read" ? after.read.value : after.read)
     const changed = into.get(key)?.text !== text
     into.set(key, { held: after, text })
     if (changed) touched()
