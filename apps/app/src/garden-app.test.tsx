@@ -4277,6 +4277,25 @@ describe("a garden opens on its board with its Tendy in the corner", () => {
     expect(main().querySelector<HTMLElement>("[data-tendy-alone]")!.style.top).toBe("46px")
   })
 
+  test("a note put above the gardens while Home is open moves the bubble's top up to the head strip as the board under the head grows", async () => {
+    const { scroll } = mounted({ stream: [described(fixture(), [[JUNIPER, HOME_TEMPLATE]])], script: NO_TRANSCRIPT })
+    await wide(scroll)
+    await waitFor(() => expect(within(main()).queryByRole("radiogroup", { name: "Show gardens as" })).not.toBeNull())
+    const toggle = within(main()).getByRole("radiogroup", { name: "Show gardens as" })
+    const strip = main().querySelector<HTMLElement>("[data-garden-strip]")!
+    const rowAt = { y: 48 }
+    scroll.boxOf = (element) => {
+      if (element.hasAttribute("data-garden-strip")) return { x: 32, y: 6, width: 900, height: 28 }
+      if (element.contains(toggle)) return { x: 32, y: rowAt.y, width: 900, height: 28 }
+      return { x: 0, y: 0, width: 0, height: 0 }
+    }
+    await act(async () => scroll.resize())
+    const before = main().querySelector<HTMLElement>("[data-tendy-alone]")!.style.top
+    rowAt.y = 300
+    await act(async () => scroll.resizeWhere((element) => element.contains(strip) && element.contains(toggle)))
+    expect([before, main().querySelector<HTMLElement>("[data-tendy-alone]")!.style.top]).toEqual(["88px", "46px"])
+  })
+
   test("Home's page is unchanged at a wide width: its own parts in their order, no conversation in its body, and Home's Tendy folded in its corner", async () => {
     const { scroll } = mounted({ stream: [described(fixture(), [[JUNIPER, HOME_TEMPLATE]])], script: NO_TRANSCRIPT })
     await wide(scroll)
