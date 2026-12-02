@@ -181,7 +181,7 @@ const namedOf = (declared: unknown, fault: Fault): string => (typeof declared ==
 
 const HOLDS_NOTHING = "is empty, and the toolkit holds nothing else: it must hold a tool, a listener, a published value, a supervisor, a part, a skill or a component"
 
-const SKILLS_WORDS = "must be a list of the skills every Tendy that carries this toolkit holds, each { name, description, body }: [] when the toolkit gives none"
+const SKILLS_WORDS = "must be a list of the skills every Tendy that carries this toolkit, or holds it as a base toolkit, holds, each { name, description, body }: [] when the toolkit gives none"
 
 const COMPONENTS_WORDS = "must be a record of components, each a list of regions: {} when the toolkit declares none"
 

@@ -328,7 +328,7 @@ describe("defineToolkit checks the declaration when the file loads", () => {
     expect(() => defineToolkit(toolkit({ skills: [{ name: "two words", description: "When.", body: "How." }] }))).toThrow('toolkit "hours": skills[0].name')
     const { skills: _skills, ...silent } = toolkit({})
     // @ts-expect-error
-    expect(() => defineToolkit(silent)).toThrow('toolkit "hours": skills must be a list of the skills every Tendy that carries this toolkit holds, each { name, description, body }: [] when the toolkit gives none')
+    expect(() => defineToolkit(silent)).toThrow('toolkit "hours": skills must be a list of the skills every Tendy that carries this toolkit, or holds it as a base toolkit, holds, each { name, description, body }: [] when the toolkit gives none')
   })
 
   test("a part names the one call its Tendy owes before its work is done, or null; a name that is no call is refused, and a part written before owes is told to write it", () => {
