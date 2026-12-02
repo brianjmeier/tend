@@ -559,7 +559,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     const quiet = [[...letters()], fyis()]
     await step(asking(1, NO_COMMENT, "FAILURE"), 1)
     expect([quiet, readers().length, letters(), fyis().length]).toEqual([
-      [[], [`Findings on ${LINK} you were not woken for:\n- @ana's thread is unresolved; read as needing nothing:\n> It is a question already answered in the description.`]],
+      [[], [`@ana on ${LINK}, read as needing nothing:\n> It is a question already answered in the description.`]],
       1,
       [CI_LETTER],
       1,
@@ -596,6 +596,61 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     await second.call("pr.judge", { finding: "comment:C7", verdict: "nothing", why: "It asks what the description already says." })
     await step(ASKED(1, KIM_ASKS), 2)
     expect(fyis().map((body) => body.split("\n").filter((line) => line.startsWith("> ")))).toEqual([["> Thanks."], ["> It asks what the description already says."]])
+  })
+
+  test("a debt that clears and comes back, read again as needing a change, wakes the Fixer again with the new sentence", async () => {
+    const { step, judge, letters, readers, g } = await readingGarden(true, EVERY_ROLE)
+    const said = (login: string, body: string): Json => ({ author: { __typename: "User", login }, body, pullRequestReview: { state: "COMMENTED" } })
+    const talk = (...each: readonly Json[]): Answered =>
+      detailOf({ ...pull(1, 1), reviews: startOf([]), commits: { nodes: [{ commit: { committedDate: "2026-01-04T00:00:00Z", statusCheckRollup: { state: "SUCCESS" } } }] }, comments: NO_COMMENT, reviewThreads: { nodes: [{ id: "T1", isResolved: false, comments: { totalCount: each.length, nodes: each.slice(0, 1) }, latest: { nodes: each } }] } }, { login: TEND })
+    await step(ASKED(1, NO_COMMENT), 1)
+    await judge("thread:T1", "needs-change", "It asks why the loop is there.", ASKED(1, NO_COMMENT))
+    await step(ASKED(1, NO_COMMENT), 1)
+    const answered = talk(said("ana", "why a loop?"), said("robin", "It retries the lock; done."))
+    await step(answered, 1)
+    const again = talk(said("ana", "why a loop?"), said("robin", "It retries the lock; done."), said("ana", "Still loops forever; also name the retry."))
+    await step(again, 1)
+    const second = g.tendOf(readers().at(-1)!.tendy)
+    answer(g.world.http, again)
+    await second.call("pr.unread", {})
+    answer(g.world.http, again)
+    await second.call("pr.judge", { finding: "thread:T1", verdict: "needs-change", why: "It says the loop never ends and asks to name the retry." })
+    await step(again, 1)
+    expect(letters().map((letter) => letter.split("\n").at(-1))).toEqual(["> It asks why the loop is there.", "> It says the loop never ends and asks to name the retry."])
+  })
+
+  test("more sentences read as needing nothing than the Fixer keeps of its debts never make it told a debt twice", async () => {
+    const { step, letters, readers, g } = await readingGarden(true, EVERY_ROLE)
+    const many = { nodes: Array.from({ length: TOLD_AT_MOST - 1 }, (_, at) => ({ id: `C${at + 1}`, author: { __typename: "User", login: "kim" }, body: `Thanks ${at + 1}.`, createdAt: "2026-01-05T00:00:00Z" })) }
+    const red = asking(1, many, "FAILURE")
+    await step(red, 1)
+    const reader = g.tendOf(readers().at(-1)!.tendy)
+    for (const id of [...many.nodes.map((one) => `comment:${one.id}`), "thread:T1"]) {
+      answer(g.world.http, red)
+      await reader.call("pr.unread", {})
+      answer(g.world.http, red)
+      await reader.call("pr.judge", { finding: id, verdict: "nothing", why: `It thanks the author for ${id}.` })
+    }
+    await step(red, 3)
+    expect(letters().filter((letter) => letter.includes("CI fails at the head")).length).toBe(1)
+  })
+
+  test("in the fyi each finding read as needing nothing says who wrote it, where, and the reader's sentence quoted on its own lines", async () => {
+    const { g, me, step, judge } = await readingGarden(true, EVERY_ROLE)
+    await step(ASKED(1, NO_COMMENT), 1)
+    await judge("thread:T1", "nothing", "It thanks the author.", ASKED(1, NO_COMMENT))
+    await step(ASKED(1, NO_COMMENT), 1)
+    expect(g.record().fyis.filter((one) => one.to === me).map((one) => one.body)).toEqual([`@ana on ${LINK}, read as needing nothing:\n> It thanks the author.`])
+  })
+
+  test("a row read as needing nothing leaves the Fixer's board once pr.owes no longer names it so", async () => {
+    const { g, step, judge } = await readingGarden(true, EVERY_ROLE)
+    await step(ASKED(1, NO_COMMENT), 1)
+    await judge("thread:T1", "nothing", "It thanks the author.", ASKED(1, NO_COMMENT))
+    await step(ASKED(1, NO_COMMENT), 1)
+    const shown = (g.published("pr.landable") as { readonly items: readonly Json[] }).items.length
+    await step(detailOf({ ...pull(1, 1), reviews: startOf([]), commits: { nodes: [{ commit: { committedDate: "2026-01-04T00:00:00Z", statusCheckRollup: { state: "SUCCESS" } } }] }, comments: NO_COMMENT, reviewThreads: { nodes: [] } }, { login: TEND }), 1)
+    expect([shown, g.published("pr.landable")]).toEqual([1, { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [] }] as never)
   })
 
   test("a finding that comes after the reader ended starts a new one, briefed again", async () => {
