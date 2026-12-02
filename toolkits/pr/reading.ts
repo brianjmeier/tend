@@ -1,4 +1,4 @@
-import { actsFor, decodeWith, doneAll, getTendy, isRecord, list, nullable, refused, struct, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId } from "tend"
+import { actsFor, decodeWith, doneAll, getTendy, isRecord, list, nullable, refused, struct, text, valueOf, whole, type Answer, type Json, type Outcome, type Tend, type TendyId, type WorkState } from "tend"
 
 import { client } from "../github/client"
 import { THREAD_WORDS_AT_MOST, type PrFacts } from "../github/facts"
@@ -250,10 +250,29 @@ const told = async (tend: Tend, key: string, reader: TendyId, head: string, ids:
   return marked.kind === "done" ? doneAll({ waiting: ids.length }) : marked
 }
 
-const unstarted = async (tend: Tend, held: Held, key: string, asked: Asked, why: string): Promise<Answer> => {
+const owedNow = (tend: Tend, held: Held, head: string, findings: readonly string[], why: string): Promise<Answer> => {
   const now = tend.world.clock.now()
+  return keptWaits(tend, held, (waits) => waits.map((one) => (one.head === head && findings.includes(one.finding) ? { ...one, owedAt: Math.min(one.owedAt, now), why } : one)))
+}
+
+const failedWhy = (state: WorkState, turns: number): string | null => {
+  if (state.kind === "held") return "its reader's model refused it or reached a limit"
+  if (state.kind === "stoppedByDaemon") return "its reader was stopped"
+  return state.kind === "idle" && turns > 0 ? "its reader ended its turn without judging it" : null
+}
+
+const toldOrOwed = async (tend: Tend, held: Held, key: string, reader: TendyId, asked: Asked, kept: Reading): Promise<Answer> => {
+  const entry = getTendy(tend.roster(), reader)
+  const why = entry === null ? null : failedWhy(entry.state, entry.turns)
+  const waited = asked.unread.filter((id) => kept.told.includes(toldEntry(asked.head, id)))
+  if (why === null || waited.length === 0) return told(tend, key, reader, asked.head, asked.unread, kept)
+  const owed = await owedNow(tend, held, asked.head, waited, why)
+  return owed.kind === "done" ? told(tend, key, reader, asked.head, asked.unread, kept) : owed
+}
+
+const unstarted = async (tend: Tend, held: Held, key: string, asked: Asked, why: string): Promise<Answer> => {
   await keptAt(tend, key, (kept) => ({ ...kept, starting: null }))
-  const owed = await keptWaits(tend, held, (waits) => waits.map((one) => (one.head === asked.head && asked.unread.includes(one.finding) ? { ...one, owedAt: Math.min(one.owedAt, now) } : one)))
+  const owed = await owedNow(tend, held, asked.head, asked.unread, `its reader could not start (${why})`)
   if (owed.kind !== "done") return owed
   return refused("unreachable", `the findings on ${held.link} could not be handed to be read (${why}), so the ${asked.unread.length} that wait are owed to you unread from now`)
 }
@@ -296,7 +315,7 @@ export const readOf = async (tend: Tend, asked: Asked): Promise<Answer> => {
   })
   if (written.kind !== "written") return refused("unreachable", `the call ended before pr could keep who reads ${held.link}; call it again`)
   if (claim.taken === "wait") return doneAll({ waiting: asked.unread.length })
-  if (claim.taken === "tell") return told(tend, key, claim.kept.reader as TendyId, asked.head, asked.unread, claim.kept)
+  if (claim.taken === "tell") return toldOrOwed(tend, held, key, claim.kept.reader as TendyId, asked, claim.kept)
   return started(tend, held, key, me, asked)
 }
 
