@@ -85,7 +85,7 @@ const PLACEMENT: Readonly<Record<Subject["kind"], Placement>> = { settings: "scr
 
 const UNDER_THE_TABS = "pt-5"
 
-const OVER_THE_PAGE = "pointer-events-none absolute inset-x-0 top-0 z-[1] [&_[data-pane-steps]]:translate-y-(--steps-drop)"
+const OVER_THE_PAGE = "pointer-events-none absolute inset-x-0 top-0 z-[1]"
 
 const PAGE_PADDING = cx("px-6 pb-5 @max-[560px]/shell:px-4", UNDER_THE_TABS)
 
@@ -183,7 +183,7 @@ const HEAD_ROWS = "[data-garden-strip], [data-page-header]"
 
 const HEAD_NAMES = "h1, [data-page-title]"
 
-const HEAD_BESIDE_STEPS = "[&_[data-beside-steps]]:ms-(--steps-room)!"
+const HEAD_BESIDE_STEPS = "[&_[data-beside-steps]]:ms-(--steps-room)! [&_[data-beside-steps]]:-mt-(--head-lift)!"
 
 const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, floating: boolean): void => {
   const scroll = useScroll()
@@ -197,8 +197,8 @@ const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, float
       marked.head?.removeAttribute("data-beside-steps")
       marked.head?.removeAttribute("data-tauri-drag-region")
       marked.head?.style.removeProperty("--steps-room")
+      marked.head?.style.removeProperty("--head-lift")
       marked.head = null
-      row.style.setProperty("--steps-drop", "0px")
     }
     const measure = (): void => {
       const name = holder.querySelector<HTMLElement>(HEAD_NAMES)
@@ -211,7 +211,8 @@ const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, float
       const drawn = getComputedStyle(head)
       const gap = parseFloat(drawn.columnGap)
       const room = steps.x + steps.width + (Number.isNaN(gap) ? 0 : gap) - (box.x - (parseFloat(drawn.marginLeft) || 0))
-      row.style.setProperty("--steps-drop", `${named.y + named.height / 2 - (steps.y + steps.height / 2)}px`)
+      const lifted = parseFloat(head.style.getPropertyValue("--head-lift")) || 0
+      head.style.setProperty("--head-lift", `${Math.max(0, named.y + named.height / 2 + lifted - (steps.y + steps.height / 2))}px`)
       head.setAttribute("data-beside-steps", "")
       head.setAttribute("data-tauri-drag-region", DRAGS)
       head.style.setProperty("--steps-room", `${Math.max(0, room)}px`)
