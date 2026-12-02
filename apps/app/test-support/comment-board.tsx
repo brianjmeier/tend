@@ -2,7 +2,7 @@ import { expect } from "bun:test"
 import { act, render, waitFor } from "@testing-library/react"
 import { useState } from "react"
 
-import { answered, fakeClient } from "../../../packages/client/src/fake"
+import { answered, failed, fakeClient } from "../../../packages/client/src/fake"
 import type { TendyId } from "../../../packages/protocol/src/index"
 import { FIXTURE_NOW, fixtureBodies } from "../../../packages/view/src/fake"
 import type { Data } from "../../../packages/view/src/index"
@@ -28,7 +28,7 @@ const SIZES: Readonly<Record<string, { readonly width: number; readonly height: 
 const whoOf = (data: Data) => (hand: { readonly kind: string; readonly tendy?: TendyId }) => (hand.kind === "person" ? "you" : (data.tendies.find((one) => one.id === hand.tendy)?.name ?? hand.kind))
 
 export const boardWith = async (first: Data, here: TendyId, boxes: Readonly<Record<string, Box>>, wide: number) => {
-  const client = fakeClient({ live: [], reachable: true, stream: [], script: { "comments.send": () => answered({ sent: 1 }), "comments.reply": () => answered({ replied: "th" }), "comments.resolve": () => answered({ resolved: "th" }), "boards.page": answersBodies(fixtureBodies()) } })
+  const client = fakeClient({ live: [], reachable: true, stream: [], script: { "comments.send": () => answered({ sent: 1 }), "comments.reply": () => answered({ replied: "th" }), "comments.resolve": () => answered({ resolved: "th" }), "comments.delete": (input: { readonly thread: string }) => (input.thread === "th-refused" ? failed(409, "invalid", "the thread is kept in a shape this version cannot read") : answered({ deleted: input.thread })), "comments.clear": () => answered({ cleared: 1 }), "boards.page": answersBodies(fixtureBodies()) } })
   const scroll = fakeScroll()
   scroll.wide = wide
   scroll.tall = 900

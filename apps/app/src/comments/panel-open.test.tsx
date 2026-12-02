@@ -190,3 +190,27 @@ test("a draft being edited in the panel is not drawn in its box on the board; a 
   const field = within(rowOf(board, id)).getByRole("textbox", { name: /^Draft/ }) as HTMLTextAreaElement
   expect([shownFirst, whilePanel, composer(), field.value]).toEqual([true, null, null, "Typed on the board."])
 })
+
+test("Delete under an open thread, sent or resolved, deletes it without asking first", async () => {
+  const board = await opened(1440)
+  press(board, "th-second")
+  fireEvent.click(within(rowOf(board, "th-second")).getByRole("button", { name: "Delete this comment" }))
+  fireEvent.click(within(panel(board)).getByRole("switch", { name: "Show resolved" }))
+  press(board, "th-closed")
+  fireEvent.click(within(rowOf(board, "th-closed")).getByRole("button", { name: "Delete this comment" }))
+  await waitFor(() => expect(board.called("comments.delete")).toEqual([{ thread: "th-second" }, { thread: "th-closed" }]))
+})
+
+test("a delete the daemon refuses says why under its thread, with Try again; one that waits for its machine says so there", async () => {
+  const refused = threadOn("th-refused", "half to even", "Too late?", [], null)
+  const waits = threadOn("th-waits", "half to even", "Still here?", [], null)
+  const base = data()
+  const board = await boardWith({ ...base, threads: [...base.threads, refused, waits], waiting: [{ id: "call-9", procedure: "comments.delete", about: { kind: "kept", what: "thread", id: "th-waits" }, machine: "devbox", at: "2026-11-11T11:28:00.000Z", hand: { kind: "person" }, from: { kind: "person" }, refused: null }] }, WILLOW, {}, 1440)
+  fireEvent.keyDown(document.body, { key: "n" })
+  press(board, "th-refused")
+  fireEvent.click(within(rowOf(board, "th-refused")).getByRole("button", { name: "Delete this comment" }))
+  const alert = await waitFor(() => within(rowOf(board, "th-refused")).getByRole("alert"))
+  const tryAgain = within(rowOf(board, "th-refused")).queryByRole("button", { name: "Try again" }) !== null
+  press(board, "th-waits")
+  expect([alert.textContent, tryAgain, within(rowOf(board, "th-waits")).getByRole("status").textContent]).toEqual(["The comment was not deleted: the thread is kept in a shape this version cannot read", true, "Delete a comment to Willow waits for the link to devbox."])
+})
