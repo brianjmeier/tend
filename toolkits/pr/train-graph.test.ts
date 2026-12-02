@@ -154,4 +154,18 @@ describe("the train on the head's board", () => {
     const id = (fixer.caller.who as { readonly tendy: TendyId }).tendy
     expect([g.board(g.home).proposals.length, g.board(id).proposals.length]).toEqual([0, 0])
   })
+
+  test("a Tendy's add to the train of the garden above it proposes nothing, and that garden's head proposes the train on its own look, once", async () => {
+    const g = garden({ toolkits: [github, pr], roles: [head("board.garden"), defineRole({ id: "fixer", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })
+    signedIn(g.world.processes, "t0ken")
+    g.automate(g.home, "on")
+    await add(g, g.wear("fixer"), 1)
+    const before = g.board(g.home).proposals.length
+    await g.advance(5 * 60_000)
+    await g.acted()
+    const once = g.board(g.home).proposals.map((proposal) => proposal.edit.kind === "add" && proposal.edit.region.id)
+    await g.advance(10 * 60_000)
+    await g.acted()
+    expect([before, once, g.board(g.home).proposals.length]).toEqual([0, ["train"], 1])
+  })
 })

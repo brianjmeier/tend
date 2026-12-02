@@ -254,4 +254,16 @@ describe("the train holds pull requests and edges (AFTER-193)", () => {
       [],
     ] as never)
   })
+
+  test("a Tendy with Tendies under it acts on the train of the garden it heads, and one with none on the train of the garden it stands in", async () => {
+    const g = planted("t0ken")
+    const fern = g.wear("fixer")
+    const moss = g.wear("fixer")
+    doneOf(await add(g, fern, 1))
+    const entry = g.roster.roster().entries.find((one) => one.id === idOf(fern))!
+    g.roster.put({ ...entry, id: "t-sprout" as TendyId, name: "Sprout", parent: idOf(fern) })
+    doneOf(await add(g, fern, 2))
+    const pulls = async (tend: Tend): Promise<readonly Json[]> => (await trainOf(tend)).members.map((one) => (one as { readonly pull: Json }).pull)
+    expect([await pulls(fern), await pulls(g.tendOf("t-sprout" as TendyId)), await pulls(moss)]).toEqual([["o/r#2"], ["o/r#2"], ["o/r#1"]])
+  })
 })
