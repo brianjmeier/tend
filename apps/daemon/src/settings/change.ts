@@ -1,6 +1,5 @@
 import { isRecord, REPOSITORY, unseenEscaped, type Answer, type Control, type FieldControl, type Json, type ListControl, type SettingChange, type SettingsAsked, type SettingsChange, type TendyId, type View } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
-import { canonical } from "../../../../packages/tend/src/ports"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
 import type { Tend } from "../../../../packages/tend/src/tend"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
@@ -48,8 +47,6 @@ export type Changing = {
 const sentence = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
 
 const counted = (count: number): string => `${count} setting${count === 1 ? "" : "s"}`
-
-const same = (one: Json, other: Json): boolean => JSON.stringify(canonical(one)) === JSON.stringify(canonical(other))
 
 const twice = (changes: readonly SettingChange[]): string | null => changes.map((one) => String(one.id)).find((id, at, all) => all.indexOf(id) !== at) ?? null
 
@@ -152,8 +149,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (shown === null) return refused("invalid", `nothing declares the setting ${change.id}: settings.read lists the settings of ${nameOf(garden)}`)
     if (shown.control.kind === "secret") return refused("invalid", secretWords(changer, shown.label))
     if (changer.kind === "tendy" && change.id === REPOSITORY) return refused("invalid", "a garden's repository is chosen with garden.chooseRepository, which checks that the machine holds it: leave it out of the set")
-    if (shown.here) return refused("invalid", thisMachineWords(change.id))
-    return same(settings.own(garden, change.id), change.was) ? null : refused("invalid", movedWords(changer, shown.label))
+    return shown.here ? refused("invalid", thisMachineWords(change.id)) : null
   }
 
   const chosenOf = (change: SettingChange): Chosen => ({ id: change.id, value: change.id === REPOSITORY && change.value === "" ? null : change.value, was: change.was })
@@ -261,12 +257,17 @@ export const readPort =
     return changer.kind === "refused" ? changer.answer : changing().read(changer.changer, input.garden)
   }
 
+export const PRESSED_ALREADY = "this card was pressed already, so nothing more was changed"
+
 export const changePort =
-  (changing: () => Changing) =>
+  (changing: () => Changing, pressed: Set<TendyId>) =>
   async (tend: Tend, input: SettingsChange): Promise<Answer> => {
     const changer = changerOf(tend)
     if (changer.kind === "refused") return changer.answer
+    if (changer.changer.kind === "card" && pressed.has(tend.caller.garden)) return refused("invalid", PRESSED_ALREADY)
+    if (changer.changer.kind === "card") pressed.add(tend.caller.garden)
     const answer = await changing().change(changer.changer, input, (view) => tend.draw(SETTINGS_REGION, view))
+    if (changer.changer.kind === "tendy" && answer.kind === "done") pressed.delete(changer.changer.tendy)
     if (changer.changer.kind !== "card") return answer
     const after = changing().pressed(input, answer)
     await tend.draw(SETTINGS_REGION, after.view)
@@ -274,4 +275,4 @@ export const changePort =
     return answer
   }
 
-export const settingsToolkits = (changing: () => Changing): readonly Toolkit[] => [derivedToolkit("settings.read", "Settings", readPort(changing)), derivedToolkit("settings.change", "Settings", changePort(changing))]
+export const settingsToolkits = (changing: () => Changing): readonly Toolkit[] => [derivedToolkit("settings.read", "Settings", readPort(changing)), derivedToolkit("settings.change", "Settings", changePort(changing, new Set()))]

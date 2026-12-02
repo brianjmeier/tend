@@ -2,6 +2,7 @@ import { isRecord, kindRefusal, replacedWords, SettingId, writeAt, type Answer, 
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { cannotTake, keptAs, olderOf, refusesNothing, type Critical, type OlderItems, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
 import { toolkitOf, type ToolkitId } from "../../../../packages/tend/src/ids"
+import { canonical } from "../../../../packages/tend/src/ports"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { thrownWords } from "../../../../packages/world/src/index"
 import type { Registry } from "../registry/index"
@@ -26,6 +27,8 @@ export type SettingShown = { readonly id: SettingId; readonly label: string; rea
 export type Chosen = { readonly id: SettingId; readonly value: Json | null; readonly was: Json | null }
 
 export type Moved = (label: string) => string
+
+const same = (one: Json | null, other: Json | null): boolean => JSON.stringify(canonical(one)) === JSON.stringify(canonical(other))
 
 const opaque: unique symbol = Symbol("declarations")
 
@@ -350,11 +353,18 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
 
   type Planned = { readonly kind: "planned"; readonly parts: ReadonlyMap<PartKey, Json> } | { readonly kind: "refused"; readonly answer: Answer }
 
-  const planned = (doc: Doc, at: Scope, chosen: readonly Chosen[], _moved: Moved): Planned => {
+  const ownIn = (doc: Doc, key: PartKey, id: SettingId, declared: Declared): Json | null => {
+    const choices = choicesIn(doc.part(key))
+    if (!Object.hasOwn(choices, id)) return null
+    return declared.control.kind === "list" ? [...keptAs(declared.older, choices[id]!).items] : choices[id]!
+  }
+
+  const planned = (doc: Doc, at: Scope, chosen: readonly Chosen[], moved: Moved): Planned => {
     const parts = new Map<PartKey, Choices>()
     for (const one of chosen) {
       const placed = placedAt(at, one.id)
       if (placed.kind === "refused") return placed
+      if (!same(ownIn(doc, placed.part.key, one.id, placed.declared), one.was)) return { kind: "refused", answer: refused("invalid", moved(placed.declared.label)) }
       const choices = parts.get(placed.part.key) ?? choicesIn(doc.part(placed.part.key))
       const whole = one.value === null ? null : wholeOf(one.id, placed.declared, one.value)
       if (whole !== null && whole.kind === "refused") return whole
@@ -367,10 +377,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     const declared = declarationsNow().get(id)
     if (declared === undefined || declared.control.kind === "secret") return null
     const key = reachOf(id, declared) === "thisMachine" ? MACHINE_PART : scopePart(garden === root() ? { kind: "home" } : { kind: "garden", garden })?.key
-    if (key === undefined) return null
-    const choices = choicesIn(doc.part(key))
-    if (!Object.hasOwn(choices, id)) return null
-    return declared.control.kind === "list" ? [...keptAs(declared.older, choices[id]!).items] : choices[id]!
+    return key === undefined ? null : ownIn(doc, key, id, declared)
   }
 
   type Choosing = { readonly kind: "clear" } | { readonly kind: "write"; readonly written: (now: Json) => Json | null; readonly nowhere: string }
