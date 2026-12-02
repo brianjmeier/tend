@@ -2508,6 +2508,16 @@ export const handing = (make: MakeBench): void => {
       expect([first === again, field(await lead.call("relay.holds", { tendy: String(first) }), "holds"), there.kind === "refused" ? there.refusal.why : there.kind]).toEqual([true, ["baton"], forkedElsewhereWords(lead.machine)])
     })
 
+    test("it waits until its caller's turn ends, and only then begins", async () => {
+      const b = await make([relay], roles)
+      const lead = await b.wear("lead")
+      const worker = field(await lead.call("relay.fork", { key: "shelf" }), "started") as TendyId
+      const stateOf = (): string => getTendy(lead.roster(), worker)?.state.kind ?? "gone"
+      const before = stateOf()
+      await b.endTurn(tendyOf(lead))
+      expect([before, stateOf() === "waits"]).toEqual(["waits", false])
+    })
+
     test("naming a route is refused in words, since it runs where the conversation runs", async () => {
       const b = await make([relay], roles)
       const lead = await b.wear("lead")
