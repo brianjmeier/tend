@@ -131,3 +131,54 @@ test("Resolve under the open thread resolves it from the panel", async () => {
   fireEvent.click(within(rowOf(board, "th-second")).getByRole("button", { name: "Resolve" }))
   await waitFor(() => expect(board.called("comments.resolve")).toEqual([{ thread: "th-second", resolved: true }]))
 })
+
+const blocks = (board: Board): readonly HTMLElement[] => [...board.view.container.querySelectorAll<HTMLElement>("[data-block]")]
+
+const drafted = async (): Promise<{ readonly board: Board; readonly id: string }> => {
+  const board = await opened(1440)
+  fireEvent.click(blocks(board)[2]!)
+  const field = within(document.querySelector<HTMLElement>("[data-composer]")!).getByRole("textbox", { name: "Comment" })
+  fireEvent.change(field, { target: { value: "Name the bank." } })
+  fireEvent.keyDown(field, { key: "Enter", metaKey: true })
+  const row = panel(board).querySelector<HTMLElement>("[data-panel-row] [data-panel-tick]")!.closest<HTMLElement>("[data-panel-row]")!
+  return { board, id: row.getAttribute("data-panel-row")! }
+}
+
+const draftWords = (board: Board, id: string): string | null | undefined => rowOf(board, id).querySelector("[data-panel-words]")?.textContent
+
+test("a draft's Edit turns its words into a field in place; Save keeps the new words, and Cmd or Ctrl with Enter saves too", async () => {
+  const { board, id } = await drafted()
+  fireEvent.click(within(rowOf(board, id)).getByRole("button", { name: /^Edit draft/ }))
+  const field = within(rowOf(board, id)).getByRole("textbox", { name: /^Draft/ })
+  fireEvent.change(field, { target: { value: "Name the bank and the rule." } })
+  fireEvent.click(within(rowOf(board, id)).getByRole("button", { name: "Save" }))
+  const saved = draftWords(board, id)
+  fireEvent.click(within(rowOf(board, id)).getByRole("button", { name: /^Edit draft/ }))
+  const again = within(rowOf(board, id)).getByRole("textbox", { name: /^Draft/ })
+  fireEvent.change(again, { target: { value: "Say the rule." } })
+  fireEvent.keyDown(again, { key: "Enter", ctrlKey: true })
+  expect([saved, draftWords(board, id), within(rowOf(board, id)).queryByRole("textbox")]).toEqual(["Name the bank and the rule.", "Say the rule.", null])
+})
+
+test("pressing a draft's words edits it too; Cancel leaves the words as they were; an empty save is refused in words and the field stays", async () => {
+  const { board, id } = await drafted()
+  fireEvent.click(within(rowOf(board, id)).getByRole("button", { name: /^Edit the words of draft/ }))
+  fireEvent.change(within(rowOf(board, id)).getByRole("textbox", { name: /^Draft/ }), { target: { value: "   " } })
+  fireEvent.click(within(rowOf(board, id)).getByRole("button", { name: "Save" }))
+  const refusal = within(rowOf(board, id)).getByRole("alert").textContent
+  fireEvent.click(within(rowOf(board, id)).getByRole("button", { name: "Cancel" }))
+  expect([refusal, draftWords(board, id), within(rowOf(board, id)).queryByRole("checkbox") !== null]).toEqual(["A comment needs words: write some, or remove the draft.", "Name the bank.", true])
+})
+
+test("a draft being edited in the panel is not drawn in its box on the board, and one being edited on the board is not taken by the panel, which says so", async () => {
+  const { board, id } = await drafted()
+  fireEvent.click(document.querySelector<HTMLElement>(`[data-comment-pin="${id}"]`)!)
+  const boxed = () => document.querySelector(`[data-dot-thread] [data-draft="${id}"]`)
+  const shownFirst = boxed() !== null
+  fireEvent.click(within(rowOf(board, id)).getByRole("button", { name: /^Edit draft/ }))
+  const whilePanel = boxed()
+  fireEvent.click(within(rowOf(board, id)).getByRole("button", { name: "Cancel" }))
+  fireEvent.click(within(document.querySelector<HTMLElement>("[data-dot-thread]")!).getByRole("button", { name: "Edit" }))
+  fireEvent.click(within(rowOf(board, id)).getByRole("button", { name: /^Edit draft/ }))
+  expect([shownFirst, whilePanel, within(rowOf(board, id)).queryByRole("textbox"), within(rowOf(board, id)).getByRole("status").textContent]).toEqual([true, null, null, "This draft is open beside its pin on the board: save or close it there first."])
+})
