@@ -9,6 +9,7 @@ import { realWorld } from "../../packages/world/src/real"
 import { loadCode, type FolderLine } from "../../apps/daemon/src/loader/index"
 import { realBuild } from "../../apps/daemon/src/loader/real"
 import { pointsAt } from "../../apps/daemon/src/loader/sdk"
+import { SETTINGS_PROVIDED } from "../../apps/daemon/src/settings/test-support/provided"
 
 const ROOT = resolve(import.meta.dir, "../..")
 const OWN = import.meta.dir
@@ -30,7 +31,7 @@ const loadedIds = async (): Promise<Loaded> => {
   const builds = await mkdtemp(join(tmpdir(), "tend-own-page-"))
   scratches.push(builds)
   const stop = new AbortController()
-  const answer = await loadCode({ files, clock: fakeWorld(FAKE_START).clock }, realBuild(builds, { modules: { tend: sdk }, point: pointsAt(files, { kind: "tree", root: ROOT }) }), async () => [ROOT, OWN], [], stop.signal)
+  const answer = await loadCode({ files, clock: fakeWorld(FAKE_START).clock }, realBuild(builds, { modules: { tend: sdk }, point: pointsAt(files, { kind: "tree", root: ROOT }) }), async () => [ROOT, OWN], SETTINGS_PROVIDED, stop.signal)
   stop.abort()
   if (answer.kind === "refused") throw new Error(answer.why)
   const idsOf = (kind: Kind): readonly string[] => {
