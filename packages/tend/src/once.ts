@@ -40,3 +40,5 @@ const takenWords = (key: string, first: StartedOnce, asked: Once): string => {
 }
 
 export const startedAgain = (key: string, first: StartedOnce, asked: Once): Answer => (sameAsk(first, asked) ? done("started", first.tendy) : refused("invalid", takenWords(key, first, asked)))
+
+export const endedKeyWords = (key: string): string => `the Tendy the key ${key} started has ended, so this key starts nothing more: start it again under a new key`

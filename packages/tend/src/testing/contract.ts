@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { drawnAnswer } from "../answers"
 import { keptText } from "../describe"
 import { forkedElsewhereWords } from "../starting"
+import { endedKeyWords } from "../once"
 
 import {
   CallName,
@@ -2431,7 +2432,7 @@ export const handing = (make: MakeBench): void => {
       expect([started(mine) === started(theirs), workersUnder(lead, tendyOf(lead)), workersUnder(other, tendyOf(other)), kindOf(racked)]).toEqual([false, [started(mine)], [started(theirs)], "invalid"])
     })
 
-    test("a key whose Tendy has ended answers that Tendy again and starts none, as a start once by key does", async () => {
+    test("a key whose Tendy has ended answers that Tendy again, saying it ended and to start it again under a new key, and starts none, as a start once by key does", async () => {
       const b = await make([shelf("shelf", ["pen"])], shelved)
       const lead = await b.wear("lead")
       const first = await lead.call("shelf.start", keyedStart("desk-1", "pen"))
@@ -2439,7 +2440,8 @@ export const handing = (make: MakeBench): void => {
       const plainFirst = await lead.call("shelf.plain", { key: "desk-2" })
       await lead.end(started(plainFirst), "done")
       const answers = [await lead.call("shelf.start", keyedStart("desk-1", "pen")), await lead.call("shelf.plain", { key: "desk-2" })]
-      expect([answers, workersUnder(lead, tendyOf(lead))]).toEqual([[first, plainFirst], []])
+      const endedOf = (answer: Answer, key: string): Answer => doneAll({ started: started(answer), ended: endedKeyWords(key) })
+      expect([answers, workersUnder(lead, tendyOf(lead))]).toEqual([[endedOf(first, "desk-1"), endedOf(plainFirst, "desk-2")], []] as never)
     })
 
     test("a handed start once by key hands at least one part: one with none is refused in words, starts nothing and takes no key, so a start once by key under it then starts", async () => {
