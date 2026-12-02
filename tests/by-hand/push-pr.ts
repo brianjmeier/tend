@@ -305,7 +305,7 @@ const check = async (given: Given): Promise<number> => {
     const shown = await viewed()
     if (!step("7. pr.view", `open, a draft, head ${given.branch}`, `${String(shown.state)}, draft ${String(shown.draft)}, head ${String(shown.headRef)}`, shown.state === "open" && shown.draft === true && shown.headRef === given.branch)) return
 
-    const replied = await prCall("reply", pr.tools.reply, { ...ref(), replies: [{ body: "Scratch: a plain comment from the proof run." }] })
+    const replied = await prCall("reply", pr.tools.reply, { ...ref(), replies: [{ outcome: "comment", body: "Scratch: a plain comment from the proof run." }] })
     if (!step("8. pr.reply with one plain comment", "done posted 1 of 1", answerWords(replied), field(replied, "posted") === 1 && field(replied, "of") === 1)) return
 
     const issueComments = `https://api.github.com/repos/${encodeURIComponent(given.owner)}/${encodeURIComponent(given.repo)}/issues`
