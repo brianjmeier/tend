@@ -12,6 +12,7 @@ import { realWorld } from "../../packages/world/src/real"
 import { loadCode, type Code } from "../../apps/daemon/src/loader/index"
 import { realBuild } from "../../apps/daemon/src/loader/real"
 import { pointsAt } from "../../apps/daemon/src/loader/sdk"
+import { SETTINGS_PROVIDED } from "../../apps/daemon/src/settings/test-support/provided"
 import { loadedCatalogue } from "../../apps/daemon/src/registry/index"
 import { drawnAt } from "./toolkits/presses/index"
 
@@ -29,7 +30,7 @@ const loaded = async (): Promise<Code> => {
   const builds = await mkdtemp(join(tmpdir(), "tend-own-"))
   scratches.push(builds)
   const stop = new AbortController()
-  const answer = await loadCode({ files: realWorld().files, clock: fakeWorld(FAKE_START).clock }, realBuild(builds, { modules: { tend: sdk }, point: pointsAt(realWorld().files, { kind: "tree", root: SHIPPED }) }), async () => [SHIPPED, OWN], [], stop.signal)
+  const answer = await loadCode({ files: realWorld().files, clock: fakeWorld(FAKE_START).clock }, realBuild(builds, { modules: { tend: sdk }, point: pointsAt(realWorld().files, { kind: "tree", root: SHIPPED }) }), async () => [SHIPPED, OWN], SETTINGS_PROVIDED, stop.signal)
   stop.abort()
   if (answer.kind === "refused") throw new Error(answer.why)
   return answer.code
