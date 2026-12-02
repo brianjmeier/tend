@@ -259,7 +259,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     expect(await rule.then(tend, call, true)).toEqual({ kind: "refuse", reason: PERSON_CHOOSES, stands: "until the person speaks" })
   })
 
-  test("a list that cannot be read, or that no toolkit declares, allows nothing by rule: pr.requestReview goes to the reviewer as before", async () => {
+  test("a list that cannot be read, or that no toolkit declares, allows nothing by rule: pr.requestReview goes to the reviewer in words saying the list could not be read, never that a name is not on it", async () => {
     const unread = planted()
     await ruled(unread.g, unread.tend, LEFT_OPEN)
     unread.g.choose("pr.reviewers", [{ name: "fern-dev" }])
@@ -268,7 +268,11 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     await ruled(bare, bare.wear("builder"), LEFT_OPEN)
     const tend = bare.wear("builder")
     await held(bare, () => tend.call("pr.requestReview", { reviewers: ["fern-dev"] }))
-    expect([unread.g.record().mails.at(-1)?.body, bare.record().mails.at(-1)?.body].map((body) => body?.includes(REQUEST_NEEDS_WORDS) ?? false)).toEqual([true, true])
+    const bodies = [unread.g.record().mails.at(-1)?.body ?? "", bare.record().mails.at(-1)?.body ?? ""]
+    expect(bodies.map((body) => [body.includes("The person's list of reviewers could not be read ("), body.includes("so this request goes to judgment"), body.includes(REQUEST_NEEDS_WORDS), body.includes("not on the person's list")])).toEqual([
+      [true, true, true, false],
+      [true, true, true, false],
+    ])
   })
 
   test("pr.keepRules made by a toolkit's listener and left open by the shared rules goes to a reviewer, while another call it leaves open from the same listener runs as a repeat (AFTER-193)", async () => {
