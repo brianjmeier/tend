@@ -205,7 +205,7 @@ export type KeepAnswer =
   | ({ readonly kind: "failed"; readonly failed: readonly Failure[]; readonly waits: readonly string[]; readonly again: string } & Said)
   | Refused
 
-export const LOOKS_AGAIN = "the next look tries again"
+export const LOOKS_AGAIN = "a look tries again while automations are on in the looker's garden, its role picks pr.keepRules and Safety lets the call through; otherwise call pr.keepRules once the trouble clears"
 
 export const NOBODY_LOOKS = "nothing looks at it again by itself: call pr.keepRules once the trouble clears"
 
@@ -313,7 +313,7 @@ const saidOf = (kept: Exclude<KeepAnswer, Refused>): { readonly [field: string]:
 
 export const keepAnswer = (ref: PrRef, kept: KeepAnswer): Wrote => {
   if (kept.kind === "refused") return kept
-  if (kept.kind === "failed") return unreachable(`${named(ref)} was not kept whole: ${failedWords(kept)}`)
+  if (kept.kind === "failed") return unreachable(`not kept whole: ${failedWords(kept)}`)
   return wrote(saidOf(kept))
 }
 
