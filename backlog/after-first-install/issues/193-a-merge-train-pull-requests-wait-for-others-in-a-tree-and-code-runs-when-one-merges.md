@@ -1,0 +1,26 @@
+ID: AFTER-193
+Status: todo
+Type: feature
+Created: 2026-12-01
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# A merge train: pull requests wait for others in a tree, and code runs when one merges
+
+**Why**: The person, 1 Dec: "we should have this concept that you can check on claude code desktop I used for the monorepo called the merge train. Sometimes prs need to wait for others even though they are not stacked (or if they are no matter) so we create a tree of prs with listeners on the edges and code that runs when others merge. This is similar to the pr rules we had on stations and also the stacked pr rules, but generalized with listeners."
+
+He ran it by hand that day: a lead session kept a list of pull requests, each naming those that must merge first, and a loop that queued each to merge once it was approved, green, not a draft and based on main with everything it waits for merged. The loop woke the lead when one was queued, merged or dropped out of the queue; the session that owned each pull request then restacked onto main, left draft, asked for review again or said it was ready for the train.
+
+**What exists**: For one pull request at a time, the toolkit has the merge rule `after: #<pr>`, gates by name that lift when a check passes, the stack's rules (a stacked pull request is not marked ready), and it keeps a pull request a draft with auto-merge off while a rule is unmet. Nothing holds the whole tree, nothing runs when the pull request on an edge merges, and nothing shows it.
+
+**What**: To be shaped from the map, then ruled by the person before it is built.
+
+- One thing in place of three: an edge from one pull request to another, stacked or not, with what runs when the first merges. The `after` rule and the stack's rules become cases of it, not siblings.
+- What can run on an edge is a fixed set of things the toolkit already does through its tools (move the base to main and rebase, mark ready, ask for review again, queue to merge, tell the holder), chosen by whoever draws the edge. No free code from a Tendy.
+- A pull request that drops out of the merge queue, or conflicts after another merged, is said to its holder once, with why.
+- The train is seen: a graph of the pull requests and their edges on a board, each node saying where it stands in words, drawn by the kit's Graph from what the toolkit publishes.
+- Whatever the person can do on the train (add an edge, take a pull request off, hold the train), a Tendy can do through the same tool, and merging stays the person's or on the person's own words, as today.
+
+**How**: Map first, read only: `toolkits/pr` (rules, gates, named gates, the keeper, the watcher, landing), the stack's rules, the old stations' rules on `origin/backup/main-before-gardens`, and what a listener and a published graph can do since AFTER-189. The map ends in the smallest shape and the rulings it needs. Built after AFTER-192, which is in the same files.
+
+**How it is proved**: To be written with the shape.
