@@ -186,7 +186,7 @@ describe("the fixing skill's words", () => {
   })
 
   test("each finding is answered where it was made, with pr.reply and its outcome (AFTER-220)", () => {
-    expect(said()).toContain("Answer each where it was made, with `pr.reply` and its outcome: fixed, with the commit that fixed it; left as it is, with why it does not hold; or asked, when it is the person's call. Tend opens each reply as Tendy, so write only what follows the opening, in plain words.")
+    expect(said()).toContain("Answer each where it was made, with `pr.reply` and its outcome: fixed, with the commit that fixed it; left as it is, with why it does not hold; or asked, when it is the person's call. Tend writes each reply's opening, so write only what follows it, in plain words.")
   })
 
   test("a round with nothing to change leaves the head exactly as it is, and a squash the person asks for is a change", () => {
