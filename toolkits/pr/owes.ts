@@ -113,7 +113,7 @@ const judgedDebt = (debt: Debt, judged: Judged | null, lapsed: readonly Lapsed[]
 }
 
 const readNothing = (debt: Debt, judged: Judged | null): readonly Finding[] =>
-  judged !== null && judged.verdict === "nothing" ? [{ id: debt.id, to: debt.to, why: `${debt.why}; read as needing nothing:\n> ${judged.why}` }] : []
+  judged !== null && judged.verdict === "nothing" ? [{ id: debt.id, to: debt.to, why: judged.why }] : []
 
 const findingOf = (debt: Debt): Finding => ({ id: debt.id, to: debt.to, why: debt.why })
 

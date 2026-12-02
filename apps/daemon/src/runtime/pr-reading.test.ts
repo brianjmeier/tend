@@ -69,10 +69,10 @@ describe("on the daemon, a Fixer whose garden reads first is woken only for what
     await judge(QUIET, "thread:T1", "nothing", "It thanks the author.")
     await look(QUIET)
     await look(QUIET)
-    const quiet = [await b.letters(me), await turnsOf(me), b.delivered().filter((text) => text.includes("you were not woken for"))]
+    const quiet = [await b.letters(me), await turnsOf(me), b.delivered().filter((text) => text.includes("read as needing nothing:"))]
     await look({ ...QUIET, ci: "FAILURE" })
     await look({ ...QUIET, ci: "FAILURE" })
-    const woken = b.delivered().filter((text) => text.includes("you were not woken for"))
+    const woken = b.delivered().filter((text) => text.includes("read as needing nothing:"))
     expect([quiet, (await readers()).length, woken.length, woken[0]?.includes("CI fails at the head"), woken[0]?.includes("> It thanks the author.")]).toEqual([[[], 0, []], 0, 1, true, true])
   })
 

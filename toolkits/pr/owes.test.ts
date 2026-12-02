@@ -268,9 +268,9 @@ describe("what a pull request owes when its findings are read first", () => {
     ])
   })
 
-  test("what was read as needing nothing is listed with the reading's sentence quoted, and nothing read on other words", () => {
+  test("what was read as needing nothing is listed with the reader's sentence as its why, and nothing read on other words", () => {
     const verdicts = [judged("thread:T1", "nothing"), { ...judged("comment:C1", "nothing"), read: "0123456789abcdef" }, judged("comment-review:R2", "needs-change")]
-    expect(readAsNothing(handFacts(feedback), READING, verdicts, [])).toEqual([{ id: "thread:T1", to: "@kim", why: "@kim's thread is unresolved; read as needing nothing:\n> it asks for the docs to say how" }])
+    expect(readAsNothing(handFacts(feedback), READING, verdicts, [])).toEqual([{ id: "thread:T1", to: "@kim", why: "it asks for the docs to say how" }])
     expect(readAsNothing(handFacts(feedback), DEFAULT_RULINGS, verdicts, [])).toEqual([])
   })
 

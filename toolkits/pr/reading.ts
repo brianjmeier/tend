@@ -5,7 +5,7 @@ import { THREAD_WORDS_AT_MOST, type PrFacts } from "../github/facts"
 import { heldByCaller, holdersOf, sameRef, type Held } from "./holder"
 import { findings, lapsedOf, READ_WITHIN_MS, readKey, type Finding } from "./owes"
 import { fresh, type PrRef, type Refused } from "./reads"
-import { change, FINDING_VERDICTS, readRecord, type Wait } from "./record"
+import { change, FINDING_VERDICTS, readRecord, type Judged, type Wait } from "./record"
 import { rulingsOf } from "./rulings"
 import { named } from "./send"
 import { echoed, keepVerdict } from "./verdicts"
@@ -198,13 +198,14 @@ export const judgeOf = async (tend: Tend, input: Judging, owner: Tend): Promise<
   return answered(judged)
 }
 
-type Asked = { readonly owner: string; readonly repo: string; readonly number: number; readonly head: string; readonly unread: readonly string[] }
+type Asked = { readonly owner: string; readonly repo: string; readonly number: number; readonly head: string; readonly unread: readonly string[]; readonly readAsNothing: readonly string[] }
 
 const FINDING = /^(comment-review|comment|thread):\S{1,200}$/
 
 const askedRefusal = (asked: Asked): string | null => {
   if (asked.unread.length > READ_ASKED_AT_MOST) return `at most ${READ_ASKED_AT_MOST} findings wait to be read at once, not ${asked.unread.length}`
-  const wrong = asked.unread.find((id) => !FINDING.test(id)) ?? null
+  if (asked.readAsNothing.length > READ_ASKED_AT_MOST) return `at most ${READ_ASKED_AT_MOST} findings are named as read as needing nothing at once, not ${asked.readAsNothing.length}`
+  const wrong = [...asked.unread, ...asked.readAsNothing].find((id) => !FINDING.test(id)) ?? null
   if (wrong !== null) return `a finding is named as pr.owes names it, comment-review:, comment: or thread: and its id, not ${echoed(wrong)}`
   return asked.head.trim() === "" ? "pr.read names the head pr.owes read" : null
 }
@@ -223,6 +224,15 @@ const endedReader = async (tend: Tend, key: string, me: TendyId, why: string): P
 const waitsWith = (waits: readonly Wait[], head: string, ids: readonly string[], owedAt: number): readonly Wait[] => {
   const atHead = waits.filter((one) => one.head === head)
   return [...atHead, ...ids.filter((id) => !atHead.some((one) => one.finding === id)).map((finding) => ({ finding, head, owedAt, why: null }))].slice(-READ_ASKED_AT_MOST)
+}
+
+const stillNamed = async (tend: Tend, held: Held, named: readonly string[]): Promise<Answer> => {
+  const unnamed = (one: Judged): boolean => one.verdict === "nothing" && !named.includes(one.finding)
+  const now = await readRecord(tend, held)
+  if (now.kind === "refused") return refusing(now)
+  if (!now.record.verdicts.some(unnamed)) return KEPT
+  const changed = await change(tend, held, (record) => ({ record: { ...record, verdicts: record.verdicts.filter((one) => !unnamed(one)) }, value: null }))
+  return changed.kind === "refused" ? refusing(changed) : KEPT
 }
 
 const keptWaits = async (tend: Tend, held: Held, move: (waits: readonly Wait[]) => readonly Wait[]): Promise<Answer> => {
@@ -302,6 +312,8 @@ export const readOf = async (tend: Tend, asked: Asked): Promise<Answer> => {
   const wrong = askedRefusal(asked)
   if (wrong !== null) return refused("invalid", wrong)
   const key = readingKey(held)
+  const pruned = await stillNamed(tend, held, asked.readAsNothing)
+  if (pruned.kind !== "done") return pruned
   if (!ruled.rulings.readFirst) return endedReader(tend, key, me, READ_FIRST_OFF)
   if (asked.unread.length === 0) return endedReader(tend, key, me, `nothing waits to be read on ${held.link} at ${short(asked.head)}`)
   const now = tend.world.clock.now()
@@ -354,7 +366,7 @@ export const UNREAD_SAYS = "The next finding on the pull request you read that w
 
 export const JUDGE_SAYS = "Keeps your verdict on the finding pr.unread last showed you, at the pull request's head: needs-change, needs-answer or nothing, and why in one sentence on one line."
 
-export const READ_SAYS = "Hands the findings pr.owes answered as unread to be read, with the head it read them at; nothing unread ends their reading."
+export const READ_SAYS = "Hands the findings pr.owes answered as unread to be read, with the head it read them at; nothing unread ends their reading. readAsNothing names those pr.owes answered as read as needing nothing; any other kept as needing nothing leaves your board."
 
 export const unreadTool = { says: UNREAD_SAYS, input: {}, onlyReads: true, call: null } as const
 

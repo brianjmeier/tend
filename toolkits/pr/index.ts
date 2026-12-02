@@ -36,7 +36,7 @@ export default defineToolkit({
     ...landingTools,
     ...trainTools,
     startReviewer,
-    read: defineTool({ says: READ_SAYS, input: { ...PR, head: "string", unread: { type: "array", items: "string" } }, onlyReads: false, call: (tend, input) => readOf(tend, input) }),
+    read: defineTool({ says: READ_SAYS, input: { ...PR, head: "string", unread: { type: "array", items: "string" }, readAsNothing: { type: "array", items: "string" } }, onlyReads: false, call: (tend, input) => readOf(tend, input) }),
     unread: unreadTool,
     judge: judgeTool,
   },

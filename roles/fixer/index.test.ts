@@ -464,14 +464,14 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     expect([letters(), asked().length]).toEqual([[`Your pull request ${LINK} at ${AT} owes:\n${THREAD_LINE}`], 1])
   })
 
-  test("the ids it told are kept in the Fixer's own store under fixer.told, at most the 200 latest", async () => {
+  test("the debts it told are kept in the Fixer's own store under fixer.told with their why, at most the 200 latest, and one its pull request no longer owes is dropped", async () => {
     const { tend, look } = owedGarden("fixer")
-    const older = Array.from({ length: TOLD_AT_MOST }, (_, at) => `${LINK} thread:OLD${at}`)
-    await tend.store.put(TOLD, older)
+    const older = Array.from({ length: TOLD_AT_MOST }, (_, at) => `https://github.com/o/r/pull/2 thread:OLD${at} @kim's thread is unresolved`)
+    await tend.store.put(TOLD, [...older, `${LINK} thread:GONE @kim's thread is unresolved`])
     await tend.call("pr.take", ONE_PR)
     await look([failing()])
     const kept = (await tend.store.get(TOLD)) as readonly string[]
-    expect([(await tend.store.keys()).filter((key) => key.startsWith("fixer.")), kept.length, kept[0], kept.at(-1)]).toEqual([[TOLD], TOLD_AT_MOST, `${LINK} thread:OLD1`, `${LINK} ci:${"0".repeat(19)}1${"0".repeat(19)}1`])
+    expect([(await tend.store.keys()).filter((key) => key.startsWith("fixer.")), kept.length, kept[0], kept.at(-1)]).toEqual([[TOLD], TOLD_AT_MOST, "https://github.com/o/r/pull/2 thread:OLD1 @kim's thread is unresolved", `${LINK} ci:${"0".repeat(19)}1${"0".repeat(19)}1 CI fails at the head`])
   })
 })
 
@@ -509,7 +509,7 @@ const readingOf = (owed: ReturnType<typeof owedGarden>) => {
     answer(owed.g.world.http, answered)
     return owed.g.tendOf(readerOf()).call("pr.judge", { finding, verdict, why })
   }
-  const read = (tend: typeof owed.tend, unreadIds: readonly string[]): Promise<Answer> => tend.call("pr.read", { owner: "o", repo: "r", number: 1, head: head(1, 1), unread: unreadIds })
+  const read = (tend: typeof owed.tend, unreadIds: readonly string[]): Promise<Answer> => tend.call("pr.read", { owner: "o", repo: "r", number: 1, head: head(1, 1), unread: unreadIds, readAsNothing: [] })
   return { ...owed, step, readers, readerOf, mailsTo, ended, unread, judge, read }
 }
 
@@ -649,7 +649,7 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     await judge("thread:T1", "nothing", "It thanks the author.", ASKED(1, NO_COMMENT))
     await step(ASKED(1, NO_COMMENT), 1)
     const shown = (g.published("pr.landable") as { readonly items: readonly Json[] }).items.length
-    await step(detailOf({ ...pull(1, 1), reviews: startOf([]), commits: { nodes: [{ commit: { committedDate: "2026-01-04T00:00:00Z", statusCheckRollup: { state: "SUCCESS" } } }] }, comments: NO_COMMENT, reviewThreads: { nodes: [] } }, { login: TEND }), 1)
+    await step(detailOf({ ...pull(1, 1), reviews: startOf([]), commits: { nodes: [{ commit: { committedDate: "2026-01-04T00:00:00Z", statusCheckRollup: { state: "SUCCESS" } } }] }, comments: NO_COMMENT, reviewThreads: { nodes: [] } }, { login: TEND }), 2)
     expect([shown, g.published("pr.landable")]).toEqual([1, { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [] }] as never)
   })
 

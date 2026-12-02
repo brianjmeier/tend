@@ -8,7 +8,7 @@ import { short } from "./landing"
 import type { PrRef } from "./reads"
 import { change, decodeRecord, keyOf, RECORD_PREFIX, type PrRecord } from "./record"
 import { rulesRefusal } from "./rules"
-import type { Rulings } from "./rulings"
+import { rulingsOf, type Rulings } from "./rulings"
 
 export const LANDABLE = "landable"
 
@@ -50,7 +50,9 @@ export const landable = async (tend: Tend): Promise<Json> => {
   const held = new Set((await allHeld(tend)).map((one) => keyOf(one.held)))
   const keys = (await tend.store.keys()).filter((key) => key.startsWith(RECORD_PREFIX)).sort()
   const lines = (await Promise.all(keys.map((key) => lineOf(tend, key, held)))).flat()
-  const nothing = (await Promise.all(keys.map((key) => nothingOf(tend, key, held)))).flat()
+  const ruled = rulingsOf(tend)
+  const reading = ruled.kind === "rulings" && ruled.rulings.readFirst
+  const nothing = reading ? (await Promise.all(keys.map((key) => nothingOf(tend, key, held)))).flat() : []
   const groups = nothing.length === 0 ? [{ name: PULL_REQUESTS, waits: false }] : [{ name: PULL_REQUESTS, waits: false }, { name: READ_AS_NOTHING, waits: false }]
   return { from: PULL_REQUESTS, groups, items: [...lines, ...nothing] }
 }

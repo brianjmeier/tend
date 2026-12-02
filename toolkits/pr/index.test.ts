@@ -369,7 +369,7 @@ describe("pr.read", () => {
     return { g, tend }
   }
 
-  const reading = { ...ONE, head: head(1, 1), unread: ["thread:T1"] }
+  const reading = { ...ONE, head: head(1, 1), unread: ["thread:T1"], readAsNothing: [] }
 
   test("an invalid pr.readFirst ruling is said in words, not read as off", async () => {
     const { g, tend } = await holding(1)

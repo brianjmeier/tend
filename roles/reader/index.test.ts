@@ -70,7 +70,7 @@ const readerGarden = async (threadWords: string) => {
   const holder = g.wear("fixer")
   const fixing = (holder.caller.who.kind === "tendy" ? holder.caller.who.tendy : g.home) as TendyId
   await holder.call("pr.take", { owner: "o", repo: "r", number: 1 })
-  const handed = await holder.call("pr.read", { owner: "o", repo: "r", number: 1, head: AT, unread: EVERY })
+  const handed = await holder.call("pr.read", { owner: "o", repo: "r", number: 1, head: AT, unread: EVERY, readAsNothing: [] })
   const started = g.record().starts.filter((one) => one.role === "reader")
   const read = started[0]!.tendy
   const unread = async (): Promise<Answer> => {
