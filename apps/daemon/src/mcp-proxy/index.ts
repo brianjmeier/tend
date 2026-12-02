@@ -247,10 +247,8 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
       if (kept === null || !carriesSecret(request, await request.clone().text())) return options.fetch(input, init)
       const host = new URL(request.url).host
       if (kept.sentTo !== null && kept.sentTo !== host) return unknownHost(server.name, host, kept.sentTo)
-      const response = await options.fetch(input, init)
-      const now = await keptFor(server, signIn)
-      if (response.ok && now !== null && now.secret === kept.secret && now.sentTo === null) await keepClient(server.name, { ...now, sentTo: host })
-      return withheld(response, kept.secret)
+      if (kept.sentTo === null) await keepClient(server.name, { ...kept, sentTo: host })
+      return withheld(await options.fetch(input, init), kept.secret)
     }
   }
 
