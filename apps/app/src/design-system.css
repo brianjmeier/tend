@@ -29,6 +29,7 @@
   --duration-pop: 150ms;
   --duration-cover: 200ms;
   --duration-glide: 200ms;
+  --duration-leave: 160ms;
   --duration-sheet: 300ms;
   --press-scale: 0.97;
   --pop-scale: 0.97;
@@ -71,6 +72,20 @@
   transition-timing-function: var(--ease-out);
   @starting-style {
     opacity: 0;
+  }
+}
+
+@utility peeks {
+  transition-property: translate, visibility;
+  transition-duration: var(--duration-leave);
+  transition-timing-function: var(--ease-in-out);
+  translate: calc(-100% - 16px) 0;
+  visibility: hidden;
+  &[data-peek="in"] {
+    translate: 0 0;
+    visibility: visible;
+    transition-duration: var(--duration-glide);
+    transition-timing-function: var(--ease-out);
   }
 }
 
@@ -542,6 +557,7 @@
     --duration-pop: 0ms;
     --duration-cover: 0ms;
     --duration-glide: 0ms;
+    --duration-leave: 0ms;
     --duration-sheet: 0ms;
   }
   @media (prefers-reduced-motion: reduce) {
@@ -550,6 +566,7 @@
       --duration-pop: 0ms;
       --duration-cover: 0ms;
       --duration-glide: 0ms;
+    --duration-leave: 0ms;
       --duration-sheet: 0ms;
       --press-scale: 1;
       --pop-scale: 1;

@@ -8,6 +8,7 @@ import { RegionId, TendyId, type Subject } from "../../../../packages/protocol/s
 import type { Data } from "../../../../packages/view/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
 import { frame } from "../../test-support/dom"
+import { shellDragsFrom } from "../../test-support/drag-region"
 import { pageAt } from "../../test-support/page"
 import { fakeScroll, stripsUnlaid } from "../../test-support/scroll"
 import { openingOf, type OpenTab } from "./tabs"
@@ -233,57 +234,64 @@ describe("the frame's top strip in the desktop window", () => {
 
   const sideOf = (): string => document.querySelector<HTMLElement>("[data-side]")!.dataset.side!
   const band = (): HTMLElement => document.querySelector<HTMLElement>("[data-shell-top]")!
-  const press = (where: HTMLElement, name: string) => act(async () => void fireEvent.click(within(where).getByRole("button", { name })))
+  const COLLAPSE = "Collapse the sidebar (⌘B)"
+  const PIN = "Keep the sidebar open (⌘B)"
+  const press = (name: string) => act(async () => void fireEvent.click(within(sideNav()).getByRole("button", { name })))
   const gliding = async () => {
     const scroll = fakeScroll()
     scroll.sizeOf = stripsUnlaid
-    columnBox(scroll, { x: 248, y: 6 }, { x: 0, y: 52 })
-    pageAt("panes", openingOf([MOSS_TAB], MOSS_TAB), fixture(), scroll, {})
+    columnBox(scroll, { x: 248, y: 6 }, { x: 6, y: 6 })
+    const { clock } = pageAt("panes", openingOf([MOSS_TAB], MOSS_TAB), fixture(), scroll, {})
     await act(async () => frame())
-    return scroll
+    const pinned = async () => {
+      await act(async () => void fireEvent.pointerOver(document.querySelector<HTMLElement>("[data-side-edge]")!))
+      await act(async () => clock.advance(120))
+      await press(PIN)
+    }
+    return { scroll, pinned }
   }
   const ended = (scroll: ReturnType<typeof fakeScroll>, at: number) => act(async () => scroll.endGlide(at))
   const cut = (scroll: ReturnType<typeof fakeScroll>, at: number) => act(async () => scroll.cutGlide(at))
-  const underTheGlide = (): readonly boolean[] => [sideNav().classList.contains("absolute"), sideNav().classList.contains("hidden")]
+  const underTheGlide = (): readonly boolean[] => [sideNav().classList.contains("inset-y-0"), sideNav().classList.contains("peeks")]
 
-  test("a press on Hide glides the frame's column back from where its pane stood, a press on Gardens plays the glide forward to where the pane will stand, and a key turns the sidebar without moving anything", async () => {
-    const scroll = await gliding()
-    await press(sideNav(), "Hide")
-    await press(band(), "Gardens")
+  test("a press on the collapse glyph glides the frame's column back from where its pane stood, pinning the sidebar that came in plays the glide forward to where the pane will stand, and a key turns the sidebar without moving anything", async () => {
+    const { scroll, pinned } = await gliding()
+    await press(COLLAPSE)
+    await pinned()
     expect(scroll.glided.map((one) => [one.element.dataset.shellColumn, one.from, one.to])).toEqual([
-      ["", { x: 248, y: -46 }, { x: 0, y: 0 }],
-      ["", { x: 0, y: 0 }, { x: 248, y: -46 }],
+      ["", { x: 242, y: 0 }, { x: 0, y: 0 }],
+      ["", { x: 0, y: 0 }, { x: 242, y: 0 }],
     ])
     await act(async () => void fireEvent.keyDown(document.body, { key: "b", metaKey: true }))
     expect(sideOf()).toBe("turned")
     expect(scroll.glided.length).toBe(2)
   })
 
-  test("while the sidebar opens it stays under the glide and the frame keeps its folded layout, so no strip of frame shows and the pane rewraps once, at the end", async () => {
-    const scroll = await gliding()
-    await press(sideNav(), "Hide")
+  test("while the sidebar opens it stays under the glide and the frame keeps its folded layout, so no strip of frame shows and the pane rewraps once, at the end, and no band stands above the canvas either side of it", async () => {
+    const { scroll, pinned } = await gliding()
+    await press(COLLAPSE)
     await ended(scroll, 0)
     scroll.holdsGlides = true
-    await press(band(), "Gardens")
-    expect([sideOf(), ...underTheGlide(), band().classList.contains("hidden")]).toEqual(["by width", true, false, false])
+    await pinned()
+    expect([sideOf(), ...underTheGlide(), band().classList.contains("hidden")]).toEqual(["by width", true, false, true])
     await ended(scroll, 1)
     expect([sideOf(), ...underTheGlide(), band().classList.contains("hidden")]).toEqual(["by width", false, false, true])
   })
 
   test("a second press mid-way ends where it asked: the glide it cut ends nothing, and the sidebar stays drawn under the glide until the last one ends", async () => {
-    const scroll = await gliding()
-    await press(sideNav(), "Hide")
+    const { scroll, pinned } = await gliding()
+    await press(COLLAPSE)
     await ended(scroll, 0)
     scroll.holdsGlides = true
-    await press(band(), "Gardens")
-    await press(sideNav(), "Hide")
+    await pinned()
+    await press(COLLAPSE)
     await cut(scroll, 1)
     expect([sideOf(), ...underTheGlide()]).toEqual(["turned", true, false])
     await ended(scroll, 2)
     expect([sideOf(), ...underTheGlide()]).toEqual(["turned", false, true])
-    await press(band(), "Gardens")
-    await press(sideNav(), "Hide")
-    await press(band(), "Gardens")
+    await pinned()
+    await press(COLLAPSE)
+    await pinned()
     await cut(scroll, 3)
     await cut(scroll, 4)
     expect([sideOf(), ...underTheGlide()]).toEqual(["by width", true, false])
@@ -296,9 +304,9 @@ describe("the frame's top strip in the desktop window", () => {
     const row = document.querySelector<HTMLElement>("[data-pane-strip]")!
     const list = within(row).getByRole("tablist")
     const column = document.querySelector<HTMLElement>("[data-shell-column]")!
-    expect([row.dataset.tauriDragRegion, list.dataset.tauriDragRegion, column.dataset.tauriDragRegion]).toEqual(["", "", ""])
+    expect([row, list, column].map(shellDragsFrom)).toEqual([true, true, true])
     const never = [...within(row).getAllByRole("tab"), ...within(row).getAllByRole("button"), document.querySelector<HTMLElement>("[data-shell-pane]")!]
-    expect(never.filter((one) => one.closest("[data-tauri-drag-region='deep']") !== null || one.hasAttribute("data-tauri-drag-region"))).toEqual([])
+    expect(never.filter(shellDragsFrom)).toEqual([])
   })
 
   test("the sidebar's head and the folded frame's top band are painted by the frame's own colour token, never a written colour", async () => {

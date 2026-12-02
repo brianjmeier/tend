@@ -118,7 +118,7 @@ test("the crumb row is the title bar: its empty part drags and zooms through the
   const row = document.querySelector<HTMLElement>("[data-pane-top]")!
   const arrow = row.querySelector<HTMLElement>("[data-pane-steps] button")!
   const head = document.querySelector<HTMLElement>("[data-beside-steps]")!
-  const name = within(head).getByRole("heading", { level: 1 })
+  const name = within(head).getAllByRole("button")[0]!
   expect([shellDragsFrom(row), shellDragsFrom(row.querySelector("[data-pane-steps]")!), shellDragsFrom(arrow), shellDragsFrom(arrow.querySelector("svg")!), shellDragsFrom(head), shellDragsFrom(name)]).toEqual([true, true, false, false, true, false])
 })
 

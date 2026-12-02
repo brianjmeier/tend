@@ -417,7 +417,7 @@ describe("the Archive tab", () => {
 describe("the palette", () => {
   const CLOVER = TendyId.spelled("t-clover")
   const TITLE = "Jump to a garden or a Tendy"
-  const jumpBox = () => within(document.querySelector<HTMLElement>("[data-shell-top]")!).getByRole("button", { name: /^Jump/ })
+  const jumpBox = () => within(body().getByRole("navigation", { name: "Gardens" })).getByRole("button", { name: /^Jump/ })
   const palette = () => body().queryByRole("dialog", { name: TITLE })
   const field = () => body().getByRole("combobox", { name: TITLE })
   const commandK = (target: Element = document.body) => fireEvent.keyDown(target, { key: "k", metaKey: true })
@@ -2271,11 +2271,11 @@ describe("the frame round the gardens", () => {
   const DESCRIBED = 'root = Stack("stack", [Press("Ship it", "check", @Do("Ship the kitchen now."))])'
   const describing = (): Data => ({ ...fixture(), descriptions: [{ tendy: MOSS, text: DESCRIBED, kit: 1 }] })
 
-  test("the tree of gardens sits at its side, Jump at its top, the gardens in their tabs in its body, and the garden's Tendy in its corner", async () => {
+  test("the tree of gardens sits at its side with Jump at its top, the gardens in their tabs in its body, and the garden's Tendy in its corner", async () => {
     mounted({})
     expect(await body().findByRole("navigation", { name: "Gardens" })).toBeDefined()
     expect(within(sideTree()).getByRole("treeitem", { name: "Home" }).getAttribute("aria-current")).toBe("page")
-    expect(within(frameOf().querySelector<HTMLElement>("[data-shell-top]")!).getByRole("button", { name: /^Jump/ })).toBeDefined()
+    expect(within(body().getByRole("navigation", { name: "Gardens" })).getByRole("button", { name: /^Jump/ })).toBeDefined()
     expect(within(within(frameOf()).getByRole("main")).getByRole("tabpanel", { name: "Home" })).toBeDefined()
     expect(await within(frameOf()).findByRole("button", { name: "Say something to Juniper (S)" })).toBeDefined()
   })
@@ -2532,8 +2532,8 @@ describe("the design's keys", () => {
     expect([scrollers, talk.querySelector('[role="log"]')!.className.split(" ").includes("overflow-y-auto")]).toEqual([[], true])
   })
 
-  test("[ turns the gardens at the side away from what the width gives and back, as Hide and the Gardens press do", async () => {
-    mounted({ script: NO_TRANSCRIPT })
+  test("[ turns the gardens at the side away from what the width gives and back, as the collapse glyph and the pin in the sidebar that comes in do", async () => {
+    const { clock } = mounted({ script: NO_TRANSCRIPT })
     await waitFor(frameOf)
     const side = () => frameOf().querySelector("[data-side]")!.getAttribute("data-side")
     const seen: (string | null)[] = []
@@ -2541,9 +2541,11 @@ describe("the design's keys", () => {
     seen.push(side())
     await pressed("[", gardenOf())
     seen.push(side())
-    fireEvent.click(within(frameOf()).getByRole("button", { name: "Hide" }))
+    fireEvent.click(within(frameOf()).getByRole("button", { name: "Collapse the sidebar (⌘B)" }))
     seen.push(side())
-    fireEvent.click(within(frameOf()).getByRole("button", { name: "Gardens" }))
+    await act(async () => void fireEvent.pointerOver(frameOf().querySelector<HTMLElement>("[data-side-edge]")!))
+    await waited(clock, 120)
+    fireEvent.click(within(frameOf()).getByRole("button", { name: "Keep the sidebar open (⌘B)" }))
     seen.push(side())
     expect(seen).toEqual(["turned", "by width", "turned", "by width"])
   })
@@ -3550,7 +3552,6 @@ describe("each pane says where it is, under its tabs", () => {
   test("the top bar holds what belongs to the window: no path and no Out", async () => {
     mountedIn(LINDEN, described)
     await waitFor(() => expect(selected()).toBe("Linden"))
-    await waitFor(() => within(topOf()).getByRole("button", { name: /^Jump/ }))
     expect({ path: within(topOf()).queryByRole("navigation", { name: "Where you are" }) !== null, out: within(topOf()).queryByRole("button", { name: "Out" }) !== null }).toEqual({ path: false, out: false })
   })
 
@@ -3682,18 +3683,17 @@ describe("each pane says where it is, under its tabs", () => {
   const before = (first: Node, second: Node): boolean => (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
   const wordsIn = (place: HTMLElement) => within(place).getAllByRole("button").map((press) => press.textContent?.trim())
 
-  test("with the sidebar open there is no top band and Jump sits in the sidebar under its one-row head; with it hidden a band holds only the unfold press and Jump", async () => {
+  test("with the sidebar open there is no top band and Jump sits in the sidebar under its one-row head; with it collapsed on the desktop window there is no band either", async () => {
     mountedIn(LINDEN, described)
     await waitFor(() => expect(selected()).toBe("Linden"))
     await act(async () => {})
     const head = sideOf().querySelector<HTMLElement>("[data-side-head]")
-    expect(head === null ? "no head row" : [head.querySelector("[data-wordmark]") !== null, wordsIn(head)]).toEqual([true, ["Hide"]])
+    expect(head === null ? "no head row" : [head.querySelector("[data-wordmark]") !== null, within(head).getAllByRole("button").map((press) => press.getAttribute("aria-label"))]).toEqual([true, ["Collapse the sidebar (⌘B)"]])
     const jump = within(sideOf()).getByRole("button", { name: /^Jump/ })
     expect([before(head!, jump), before(jump, within(sideOf()).getByRole("tree", { name: "Gardens" }))]).toEqual([true, true])
     expect(topOf().className.split(" ")).toEqual(expect.arrayContaining(["hidden", "@max-[720px]/shell:flex"]))
-    fireEvent.click(within(head!).getByRole("button", { name: "Hide" }))
-    expect(topOf().className.split(" ")).not.toContain("hidden")
-    expect(wordsIn(topOf())).toEqual(["Gardens", "Jump⌘K"])
+    fireEvent.click(within(head!).getByRole("button", { name: "Collapse the sidebar (⌘B)" }))
+    expect([topOf().className.split(" ").includes("hidden"), within(topOf()).queryAllByRole("button")]).toEqual([true, []])
   })
 
   test("⌘B on a wide window hides the sidebar and shows it again, the garden and its tabs staying, and Jump and the tab keys still work with it hidden", async () => {
@@ -3701,7 +3701,7 @@ describe("each pane says where it is, under its tabs", () => {
     await waitFor(() => expect(selected()).toBe("Fern"))
     await act(async () => {})
     const commandB = () => act(async () => void fireEvent.keyDown(document.body, { key: "b", metaKey: true }))
-    const hidden = () => sideOf().className.split(" ").includes("hidden")
+    const hidden = () => frameOf().querySelector("[data-side]")!.getAttribute("data-side") === "turned"
     const seen: (readonly [boolean, string])[] = [[hidden(), selected()]]
     await commandB()
     seen.push([hidden(), selected()])

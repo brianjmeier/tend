@@ -8,7 +8,7 @@ import { SAID_IN_CONSOLE, troublesOf, TroublesIn } from "./could-not-draw"
 import { DrawnFrom } from "./parts/drawing"
 import type { FoldersOn } from "../kit/folder-picker"
 import { CoveredIn, type Covered } from "./covered"
-import { FrameActsIn, FrameStateIn, OwnFrame, OwnFrameState, type FrameActs, type FrameState } from "./frame-state"
+import { FrameActsIn, FrameStateIn, OwnFrame, OwnFrameState, type FrameActs, type FrameScreen, type FrameState } from "./frame-state"
 import type { Presses } from "./acts"
 import { LiveData, type Moment } from "./live"
 import { PressesIn } from "./presses"
@@ -97,7 +97,7 @@ function Description({ text, writer, onDo }: { readonly text: string; readonly w
   )
 }
 
-export type FrameHeld = { readonly kind: "own" } | { readonly kind: "inside"; readonly acts: FrameActs } | { readonly kind: "shared"; readonly acts: FrameActs; readonly state: FrameState }
+export type FrameHeld = { readonly kind: "own"; readonly screen: FrameScreen } | { readonly kind: "inside"; readonly acts: FrameActs; readonly screen: FrameScreen } | { readonly kind: "shared"; readonly acts: FrameActs; readonly state: FrameState }
 
 export type Offers = { readonly folders: FoldersOn | null; readonly routes: RoutesOffered | null }
 
@@ -119,11 +119,11 @@ export type Ports = {
 
 
 function Framed({ frame, children }: { readonly frame: FrameHeld; readonly children: ReactNode }) {
-  if (frame.kind === "own") return <OwnFrame>{children}</OwnFrame>
+  if (frame.kind === "own") return <OwnFrame screen={frame.screen}>{children}</OwnFrame>
   if (frame.kind === "inside")
     return (
       <FrameActsIn acts={frame.acts}>
-        <OwnFrameState>{children}</OwnFrameState>
+        <OwnFrameState screen={frame.screen}>{children}</OwnFrameState>
       </FrameActsIn>
     )
   return (

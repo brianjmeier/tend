@@ -9,7 +9,7 @@ import { Shell } from "../../../../../../packages/kit/src/parts/shell/shell"
 import { cx } from "../../../kit/icons"
 import { useScroll, type Box, type Glided, type Point } from "../../../transcript/scroll"
 import { DRAGS, ROOM_DOWN, ROOM_START } from "../../../window-room"
-import { useFrame, type Side } from "../../frame-state"
+import { useFrame, type FrameScreen, type Side } from "../../frame-state"
 import { footOf, useLive } from "../../live"
 import { drawn, drawnFrame, Nothing } from "../drawing"
 import { useSeats } from "../../seats"
@@ -22,7 +22,15 @@ const partOf = (child: unknown): string => placedIn(child)?.part ?? ""
 
 const NARROW_AT_MOST = 720
 
-const BAND_BESIDE_SIDE: Readonly<Record<Side, string>> = { "by width": "hidden @max-[720px]/shell:flex", turned: "flex" }
+const BAND_BESIDE_SIDE: Readonly<Record<FrameScreen, Readonly<Record<Side, string>>>> = {
+  window: { "by width": "hidden @max-[720px]/shell:flex", turned: "hidden" },
+  touch: { "by width": "hidden @max-[720px]/shell:flex", turned: "flex" },
+}
+
+const CRUMBS_AT: Readonly<Record<FrameScreen, Readonly<Record<Side, string>>>> = {
+  window: { "by width": "", turned: "[&_[data-pane-top]]:ps-[max(14px,calc(var(--lights-across,0px)-(--spacing(1.5))))]" },
+  touch: { "by width": "", turned: "" },
+}
 
 type Band = { readonly at: string; readonly bars: ReactNode }
 
@@ -32,13 +40,13 @@ type Stood = { readonly pane: Box; readonly wide: number }
 
 const STILL: Point = { x: 0, y: 0 }
 
-const back = (point: Point): Point => ({ x: -point.x, y: -point.y })
+const back = (point: Point): Point => ({ x: 0 - point.x, y: 0 - point.y })
 
 const ShellUnfold = createContext<HTMLElement | null>(null)
 
 export const useShellUnfold = (): HTMLElement | null => useContext(ShellUnfold)
 
-function Framed({ side, top, body, foot, over, toast }: { readonly side: ReactNode; readonly top: Band; readonly body: Body; readonly foot: ReactNode | null; readonly over: ReactNode; readonly toast: ReactNode }) {
+function Framed({ side, top, crumbs, body, foot, over, toast }: { readonly side: ReactNode; readonly top: Band; readonly crumbs: string; readonly body: Body; readonly foot: ReactNode | null; readonly over: ReactNode; readonly toast: ReactNode }) {
   const [unfold, setUnfold] = useState<HTMLElement | null>(null)
   const { side: shown, by, gliding, restSide, glides } = useFrame()
   const scroll = useScroll()
@@ -95,7 +103,7 @@ function Framed({ side, top, body, foot, over, toast }: { readonly side: ReactNo
   }, [scroll, shown, restSide])
   return (
     <div ref={room} className="@container/shell h-full min-w-0">
-      <div data-shell="" className="relative flex h-full min-w-0 bg-chrome text-chrome-ink">
+      <div data-shell="" className={cx("relative flex h-full min-w-0 bg-chrome text-chrome-ink", crumbs)}>
           <ShellUnfold.Provider value={unfold}>
             <div data-shell-side="" data-ground="chrome" className="flex min-h-0 min-w-0 flex-none">
               {side}
@@ -127,7 +135,7 @@ function Framed({ side, top, body, foot, over, toast }: { readonly side: ReactNo
 }
 
 export const DrawnShell = drawnFrame(Shell, ({ props, held, kept }) => {
-  const { laid } = useFrame()
+  const { laid, screen } = useFrame()
   const footed = footOf(useLive()) !== null
   const bars = kept(props.children, Bar)
   const sides = kept(props.children, Sidebar)
@@ -137,7 +145,8 @@ export const DrawnShell = drawnFrame(Shell, ({ props, held, kept }) => {
   return (
     <Framed
       side={sides.map((side) => side.drawn)}
-      top={{ at: sides.length === 0 ? "flex" : BAND_BESIDE_SIDE[laid], bars: at("top") }}
+      top={{ at: sides.length === 0 ? "flex" : BAND_BESIDE_SIDE[screen][laid], bars: at("top") }}
+      crumbs={sides.length === 0 ? "" : CRUMBS_AT[screen][laid]}
       body={{ flush: inBody.length > 0 && inBody.every((child) => partOf(child) === Outlet.name), drawn: held(inBody) ?? <Nothing /> }}
       foot={footed && feet.length > 0 ? feet : null}
       over={held(props.children.filter((child) => COVERING.has(partOf(child))))}

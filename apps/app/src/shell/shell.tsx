@@ -44,6 +44,7 @@ import { shownIn } from "./shown"
 import { usePaneDrag, type DragDrop, type PaneDrag } from "./use-pane-drag"
 import { GROUND_UNDER_HOME_BAR, SAFE_BOTTOM } from "../screen/ground"
 import { useScroll } from "../transcript/scroll"
+import { DRAGS } from "../window-room"
 
 const ARCHIVE: Subject = { kind: "archive" }
 
@@ -158,11 +159,11 @@ type StepsProps = { readonly stepTo: (delta: -1 | 1) => Subject | null; readonly
 
 export function PaneSteps({ stepTo, labelOf, onStep, printed }: StepsProps) {
   return (
-    <span data-pane-steps="" className="pointer-events-auto mb-[6px] flex flex-none items-center gap-px touch:mb-0">
+    <span data-pane-steps="" className="pointer-events-auto mb-[6px] flex flex-none items-center gap-0.5 touch:mb-0">
       {STEPS.map((words) => {
         const step = stepTo(words.delta)
         const said = step === null ? words.none : `${words.toward} ${labelOf(step)}`
-        return <GlyphPress key={words.delta} glyph={words.icon} words={withKey(said, printed(words.delta))} look="quiet" disabled={step === null} onPress={() => onStep(words.delta)} />
+        return <GlyphPress key={words.delta} glyph={words.icon} words={withKey(said, printed(words.delta))} look="title bar" disabled={step === null} onPress={() => onStep(words.delta)} />
       })}
     </span>
   )
@@ -182,7 +183,7 @@ const HEAD_ROWS = "[data-garden-strip], [data-page-header]"
 
 const HEAD_NAMES = "h1, [data-page-title]"
 
-const HEAD_BESIDE_STEPS = "[&_[data-beside-steps]]:ms-(--steps-room)"
+const HEAD_BESIDE_STEPS = "[&_[data-beside-steps]]:ms-(--steps-room)!"
 
 const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, floating: boolean): void => {
   const scroll = useScroll()
@@ -194,6 +195,7 @@ const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, float
     const marked: { head: HTMLElement | null } = { head: null }
     const unmark = (): void => {
       marked.head?.removeAttribute("data-beside-steps")
+      marked.head?.removeAttribute("data-tauri-drag-region")
       marked.head?.style.removeProperty("--steps-room")
       marked.head = null
       row.style.setProperty("--steps-drop", "0px")
@@ -211,6 +213,7 @@ const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, float
       const room = steps.x + steps.width + (Number.isNaN(gap) ? 0 : gap) - (box.x - (parseFloat(drawn.marginLeft) || 0))
       row.style.setProperty("--steps-drop", `${named.y + named.height / 2 - (steps.y + steps.height / 2)}px`)
       head.setAttribute("data-beside-steps", "")
+      head.setAttribute("data-tauri-drag-region", DRAGS)
       head.style.setProperty("--steps-room", `${Math.max(0, room)}px`)
       marked.head = head
     }
@@ -218,9 +221,11 @@ const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, float
     const changes = new MutationObserver(measure)
     changes.observe(holder, { childList: true, subtree: true })
     const unwatched = scroll.resized(holder, measure)
+    const rowUnwatched = scroll.resized(row, measure)
     return () => {
       changes.disconnect()
       unwatched()
+      rowUnwatched()
       unmark()
     }
   }, [top, floating, scroll])
@@ -230,7 +235,7 @@ function StepsOverPage(props: FocusedProps) {
   const top = useRef<HTMLDivElement | null>(null)
   useHeadBesideSteps(top, true)
   return (
-    <div ref={top} data-pane-top="" className={cx(PANE_TOP, OVER_THE_PAGE)}>
+    <div ref={top} data-pane-top="" data-tauri-drag-region={DRAGS} className={cx(PANE_TOP, OVER_THE_PAGE)}>
       <FocusedSteps {...props} />
     </div>
   )
@@ -336,7 +341,7 @@ function Pane(props: PaneProps) {
         if (!focused) change((held) => focusedOn(held, leaf.id))
       }}
     >
-      <div ref={topRef} data-pane-top="" className={cx(PANE_TOP, hasStrip ? OVER_THE_STRIP : OVER_THE_PAGE)}>
+      <div ref={topRef} data-pane-top="" data-tauri-drag-region={DRAGS} className={cx(PANE_TOP, hasStrip ? OVER_THE_STRIP : OVER_THE_PAGE)}>
         {props.steps === "in the bar" ? null : (
           <PaneSteps
             stepTo={(delta) => stepOf(leaf, delta)}
@@ -352,11 +357,10 @@ function Pane(props: PaneProps) {
           <div
             ref={stripRef}
             data-pane-strip=""
-            data-tauri-drag-region=""
             className={cx("flex min-h-10 min-w-0 flex-1 items-end justify-between gap-x-2 pr-[14px]", narrow ? "flex-nowrap" : "flex-wrap")}
             onPointerDown={begin}
           >
-            <div role="tablist" aria-label="Gardens and Tendies" data-tauri-drag-region="" className="flex min-w-24 flex-auto items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
+            <div role="tablist" aria-label="Gardens and Tendies" className="flex min-w-24 flex-auto items-end gap-[2px] overflow-x-auto [scrollbar-width:none]">
               {leaf.tabs.map((tab) => (
                 <PaneTab
                   key={tabKey(tab)}

@@ -181,7 +181,7 @@ export function KitPage() {
     seats: KIT_SEATS,
     place: IN_THE_BOX,
     covered: NOTHING_COVERED,
-    frame: { kind: "own" },
+    frame: { kind: "own", screen: "touch" },
     offers: { folders: KIT_FOLDERS, routes: KIT_ROUTES },
     listing,
     renaming: null,

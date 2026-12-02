@@ -245,7 +245,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
   const { offered, tellsTheLine } = reach
   const reached = lost === null
   const frame = useMemo(() => frameFor(offered, reached), [offered, reached])
-  const frameState = useFrameState()
+  const frameState = useFrameState(layout === "panes" ? "window" : "touch")
   const frameActs = useFrameActs()
   const { boxes, run: runInBox } = useBoxes()
   const terminalHosts = useTerminalHosts()
@@ -381,7 +381,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     const after = standardAfter(text, holdsAsks)
     const live: Moment = { data, now, here: tendy, inView: GARDEN_IN_VIEW }
     const covered = coveredBy(text)
-    const inside: FrameHeld = { kind: "inside", acts: frameActs }
+    const inside: FrameHeld = { kind: "inside", acts: frameActs, screen: frameState.screen }
     const talking: Seats = { ...INERT_SEATS, beside }
     return (
       <>
@@ -393,7 +393,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
     )
   }
 
-  const shippedPorts = (settings: SettingsPort): Ports => ({ ...drawnOf("tend", { data, now, here: home.id, inView: GARDEN_IN_VIEW }, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, NOTHING_COVERED, { kind: "inside", acts: frameActs }, frameListing), settings })
+  const shippedPorts = (settings: SettingsPort): Ports => ({ ...drawnOf("tend", { data, now, here: home.id, inView: GARDEN_IN_VIEW }, NOTHING_TOLD, INERT_SEATS, IN_THE_GARDEN, NOTHING_COVERED, { kind: "inside", acts: frameActs, screen: frameState.screen }, frameListing), settings })
 
   const shippedOf = (text: string): ReactNode => <Surface text={text} ports={shippedPorts(NO_SETTINGS)} />
 

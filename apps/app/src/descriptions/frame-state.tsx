@@ -9,11 +9,14 @@ export type FrameActs = {
 
 export type Turn = "press" | "keys" | "width"
 
+export type FrameScreen = "window" | "touch"
+
 export type FrameState = {
   readonly side: Side
   readonly by: Turn
   readonly gliding: boolean
   readonly laid: Side
+  readonly screen: FrameScreen
   readonly turnSide: (by: Turn) => void
   readonly restSide: (by: Turn) => void
   readonly glides: (gliding: boolean) => void
@@ -39,7 +42,7 @@ type Turned = { readonly side: Side; readonly by: Turn }
 
 const turned = (side: Side): Side => (side === "by width" ? "turned" : "by width")
 
-export const useFrameState = (): FrameState => {
+export const useFrameState = (screen: FrameScreen): FrameState => {
   const [{ side, by }, setTurned] = useState<Turned>({ side: "by width", by: "width" })
   const [gliding, glides] = useState(false)
   return useMemo(
@@ -48,11 +51,12 @@ export const useFrameState = (): FrameState => {
       by,
       gliding,
       laid: gliding ? "turned" : side,
+      screen,
       turnSide: (how: Turn) => setTurned((was) => ({ side: turned(was.side), by: how })),
       restSide: (how: Turn) => setTurned({ side: "by width", by: how }),
       glides,
     }),
-    [side, by, gliding],
+    [side, by, gliding, screen],
   )
 }
 
@@ -60,14 +64,14 @@ export function FrameStateIn({ state, children }: { readonly state: FrameState; 
   return <Held.Provider value={state}>{children}</Held.Provider>
 }
 
-export function OwnFrameState({ children }: { readonly children: ReactNode }) {
-  return <FrameStateIn state={useFrameState()}>{children}</FrameStateIn>
+export function OwnFrameState({ screen, children }: { readonly screen: FrameScreen; readonly children: ReactNode }) {
+  return <FrameStateIn state={useFrameState(screen)}>{children}</FrameStateIn>
 }
 
-export function OwnFrame({ children }: { readonly children: ReactNode }) {
+export function OwnFrame({ screen, children }: { readonly screen: FrameScreen; readonly children: ReactNode }) {
   return (
     <FrameActsIn acts={useFrameActs()}>
-      <OwnFrameState>{children}</OwnFrameState>
+      <OwnFrameState screen={screen}>{children}</OwnFrameState>
     </FrameActsIn>
   )
 }

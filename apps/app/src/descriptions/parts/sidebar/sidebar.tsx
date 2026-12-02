@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type MouseEvent } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react"
 import { createPortal } from "react-dom"
 
 import { placedIn } from "../../../../../../packages/kit/src/index"
@@ -7,9 +7,12 @@ import { Jump } from "../../../../../../packages/kit/src/parts/jump/jump"
 import { Steps } from "../../../../../../packages/kit/src/parts/steps/steps"
 import { Sidebar } from "../../../../../../packages/kit/src/parts/sidebar/sidebar"
 import { Wordmark } from "../../../../../../packages/kit/src/parts/wordmark/wordmark"
+import { GlyphPress, withKey } from "../../../composer/glyph-press"
 import { cx } from "../../../kit/icons"
+import { useTimers } from "../../../kit/timers"
+import { printedFor } from "../../../shell/keys"
 import { DRAGS, ROOM_DOWN, ROOM_START_IN_SIDE } from "../../../window-room"
-import { useFrame, type Side } from "../../frame-state"
+import { useFrame, type FrameScreen, type Side } from "../../frame-state"
 import { drawn, Nothing } from "../drawing"
 import { PressButton } from "../press/press"
 import { useShellUnfold } from "../shell/shell"
@@ -18,11 +21,63 @@ const HIDE = "Hide"
 
 const SHEET = "@max-[720px]/shell:absolute @max-[720px]/shell:inset-y-0 @max-[720px]/shell:left-0 @max-[720px]/shell:z-[6] @max-[720px]/shell:w-[min(300px,calc(100%-48px))] @max-[720px]/shell:bg-chrome @max-[720px]/shell:pt-3 @max-[720px]/shell:shadow-pop @max-[720px]/shell:slides-in"
 
-const NAV_AT: Readonly<Record<Side, string>> = { "by width": "@max-[720px]/shell:hidden", turned: cx("hidden @max-[720px]/shell:flex", SHEET) }
+const FLOATS = "peeks absolute inset-y-2 left-2 z-[6] rounded-pane bg-chrome shadow-pop"
+
+const NAV_AT: Readonly<Record<FrameScreen, Readonly<Record<Side, string>>>> = {
+  window: { "by width": "@max-[720px]/shell:hidden", turned: FLOATS },
+  touch: { "by width": "@max-[720px]/shell:hidden", turned: cx("hidden @max-[720px]/shell:flex", SHEET) },
+}
+
+const ROOT_AT: Readonly<Record<FrameScreen, Readonly<Record<Side, string>>>> = {
+  window: { "by width": "", turned: "w-1.5" },
+  touch: { "by width": "", turned: "" },
+}
+
+const COLLAPSE = "Collapse the sidebar"
+
+const PIN = "Keep the sidebar open"
+
+const PEEK_IN_MS = 120
+
+const PEEK_OUT_MS = 300
+
+type Peek = "in" | "out"
+
+type Peeking = { readonly peek: Peek; readonly arrive: () => void; readonly leave: () => void; readonly stay: () => void; readonly drop: () => void }
+
+const usePeek = (): Peeking => {
+  const timers = useTimers()
+  const [peek, setPeek] = useState<Peek>("out")
+  const pending = useRef<unknown>(null)
+  const stay = (): void => {
+    if (pending.current !== null) timers.clearTimeout(pending.current)
+    pending.current = null
+  }
+  const after = (ms: number, next: Peek): void => {
+    stay()
+    pending.current = timers.setTimeout(() => {
+      pending.current = null
+      setPeek(next)
+    }, ms)
+  }
+  useEffect(() => stay, [])
+  return {
+    peek,
+    arrive: () => (peek === "in" ? stay() : after(PEEK_IN_MS, "in")),
+    leave: () => (peek === "in" ? after(PEEK_OUT_MS, "out") : stay()),
+    stay,
+    drop: () => {
+      stay()
+      setPeek("out")
+    },
+  }
+}
 
 const UNDER_THE_GLIDE = "absolute inset-y-0 left-0"
 
 const FOLDED_AT: Readonly<Record<Side, string>> = { "by width": "hidden @max-[720px]/shell:flex", turned: "@max-[720px]/shell:hidden" }
+
+const SIDEBAR_KEY = printedFor("sidebar", "⌘")
 
 const isA =
   (name: string) =>
@@ -45,14 +100,23 @@ const goes = (event: MouseEvent<HTMLElement>): boolean => {
 }
 
 export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
-  const { side: shown, gliding, laid, turnSide, restSide } = useFrame()
+  const { side: shown, gliding, laid, screen, turnSide, restSide } = useFrame()
   const unfold = useShellUnfold()
   const folded = useRef<HTMLDivElement | null>(null)
+  const peeking = usePeek()
+  const floating = screen === "window" && shown === "turned"
+  const peek: Peek = floating ? peeking.peek : "out"
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (shown !== "turned" || event.key !== "Escape") return
     event.preventDefault()
+    if (floating) return peeking.drop()
     restSide("keys")
     folded.current?.querySelector("button")?.focus()
+  }
+  const collapse = (): void => {
+    if (peek === "out") return turnSide("press")
+    peeking.drop()
+    restSide("press")
   }
   const press = (
     <div ref={folded} data-side-folded="" className={cx("flex min-w-0 flex-wrap items-center gap-1.5", unfold === null && "flex-none p-2", FOLDED_AT[laid])}>
@@ -61,22 +125,28 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
       {unfold === null ? null : <span className="flex">{held(props.children.filter(isJump))}</span>}
     </div>
   )
+  const folding = screen === "window" ? null : press
   return (
-    <div data-side={shown} className="flex min-h-0 min-w-0 max-w-full flex-none">
-      {unfold === null ? press : createPortal(press, unfold)}
-      {shown === "turned" ? <div data-side-dim="" aria-hidden="true" className="dims-in absolute inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block" onClick={() => restSide("press")} /> : null}
+    <div data-side={shown} className={cx("flex min-h-0 min-w-0 max-w-full flex-none", ROOT_AT[screen][shown])}>
+      {unfold === null || folding === null ? folding : createPortal(folding, unfold)}
+      {shown === "turned" && screen === "touch" ? <div data-side-dim="" aria-hidden="true" className="dims-in absolute inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block" onClick={() => restSide("press")} /> : null}
+      {peek === "in" ? <div data-side-dim="" aria-hidden="true" className="dims-in absolute inset-0 z-[5] bg-scrim" onClick={peeking.drop} /> : null}
+      {floating ? <div data-side-edge="" aria-hidden="true" className="absolute inset-y-0 left-0 z-[7] w-2" onPointerEnter={peeking.arrive} onPointerLeave={peeking.leave} /> : null}
       <nav
         aria-label={props.name}
-        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in pr-2", "text-ink", gliding ? UNDER_THE_GLIDE : NAV_AT[shown])}
+        data-peek={peek}
+        className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in pr-2", "text-ink", gliding ? UNDER_THE_GLIDE : NAV_AT[screen][shown])}
         onKeyDown={onKeyDown}
+        onPointerEnter={peeking.stay}
+        onPointerLeave={peeking.leave}
         onClick={(event) => {
-          if (shown === "turned" && goes(event)) restSide("press")
+          if (shown === "turned" && !floating && goes(event)) restSide("press")
         }}
       >
         <div data-side-head="" data-tauri-drag-region={DRAGS} className={cx("flex min-w-0 flex-none items-center justify-between gap-2", ROOM_DOWN, ROOM_START_IN_SIDE)}>
           <div className="min-w-0">{held(props.children.filter(isMark))}</div>
           <div data-side-hide="" className="flex flex-none">
-            <PressButton look="ghost" glyph="tree" word={HIDE} onPress={() => turnSide("press")} />
+            {screen === "window" ? <GlyphPress glyph="tree" words={withKey(peek === "in" ? PIN : COLLAPSE, SIDEBAR_KEY)} look="title bar" disabled={false} onPress={collapse} /> : <PressButton look="ghost" glyph="tree" word={HIDE} onPress={() => turnSide("press")} />}
           </div>
         </div>
         {props.children.some(isJump) ? <div data-side-jump="" className="flex min-w-0 flex-none flex-col">{held(props.children.filter(isJump))}</div> : null}
