@@ -22,9 +22,9 @@ const hasLaterVerdictAtHead = (facts: PrFacts, review: Review): boolean => {
   return later.some((next) => (next.state === "APPROVED" || next.state === "CHANGES_REQUESTED") && sameLogin(next.by.login, review.by.login) && next.head === review.head)
 }
 
-const HIDDEN = /<!--[\s\S]*?-->/g
+const ONLY_MARKERS = /^(?:\s*<!--(?!-?>)(?:(?!--!?>)[\s\S])*-->)+\s*$/
 
-const onlyMarkers = (words: string): boolean => words.includes("<!--") && words.replace(HIDDEN, "").trim() === ""
+const onlyMarkers = (words: string): boolean => ONLY_MARKERS.test(words)
 
 const isReviewComment = (facts: PrFacts, review: Review): boolean =>
   review.state === "COMMENTED" &&
