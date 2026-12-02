@@ -8141,6 +8141,19 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     expect([board.template.regions.map((one) => one.id), board.proposals]).toEqual([["gardens", "asks", "pantry"], []])
   })
 
+  test("Again on a source a board shows is the person's: read a moment ago it answers when, a source the board does not show is refused in words, and a Tendy's credential is refused", async () => {
+    const daemon = await openedOn(await scratch())
+    await proposed(daemon, HOME_BOARD, pantry)
+    await rpc(daemon, "boards.lock", daemon.app, { board: HOME_BOARD })
+    const name = await nameOn(daemon, await homeOf(daemon))
+    await startBuilder(daemon)
+    const soon = await rpc(daemon, "boards.again", daemon.app, { board: HOME_BOARD, source: { name: "pantry.stocked", params: {} } })
+    const unshown = await rpc(daemon, "boards.again", daemon.app, { board: HOME_BOARD, source: { name: "pantry.other", params: {} } })
+    const byTendy = await rpc(daemon, "boards.again", tendyToken(daemon, 0), { board: HOME_BOARD, source: { name: "pantry.stocked", params: {} } })
+    await daemon.stop()
+    expect([soon.status, (soon.body as { readonly kind: string }).kind, unshown.body, byTendy.status]).toEqual([200, "soon", { kind: "refused", words: `pantry.other is on no region of ${name}'s board, so there is nothing to read again` }, 401])
+  })
+
   test("a Tendy's credential is refused each of the four, and the board is left as it was", async () => {
     const daemon = await openedOn(await scratch())
     const home = await homeOf(daemon)

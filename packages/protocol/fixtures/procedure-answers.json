@@ -267,6 +267,10 @@
       "why": "the lease ended"
     }
   },
+  "boards.again": {
+    "kind": "resting",
+    "until": "2026-11-11T11:40:00.000Z"
+  },
   "boards.tell": {
     "kind": "refused",
     "refusal": {

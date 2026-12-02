@@ -2,7 +2,7 @@ import { dict, filledSince, flag, isRecord, json, list, nullable, refined, struc
 import { shownRegions, troublesOf, type GardenBoard } from "./garden-board"
 import { coreSourceOf } from "./garden-starter-boards"
 import { TendyId } from "./ids"
-import { press, type Press } from "./view"
+import { press, subject, type Press, type Subject } from "./view"
 import { bindsSource, declaredComponentOf, expandedBoard, givenIn, givenTo, sourceKey, type Catalogue, type Params, type Region, type SourceBinding } from "./garden-template"
 
 export type TimedRead =
@@ -20,7 +20,13 @@ export type Reading = { readonly source: SourceBinding; readonly every: number |
 
 export type AgainAnswer = { readonly kind: "read" } | { readonly kind: "resting"; readonly until: string } | { readonly kind: "soon"; readonly tried: string } | { readonly kind: "refused"; readonly words: string }
 
+export const againAnswer = union<AgainAnswer>({ read: {}, resting: { until: text }, soon: { tried: text }, refused: { words: text } })
+
+export type BoardAgain = { readonly board: Subject; readonly source: SourceBinding }
+
 const sourceBinding = struct<SourceBinding>({ name: text, params: dict(text, text) })
+
+export const boardAgain = struct<BoardAgain>({ board: subject, source: sourceBinding })
 
 const timesIn = union<SourceRead>({
   read: { value: json, at: nullable(text) },

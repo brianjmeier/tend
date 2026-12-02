@@ -138,6 +138,18 @@
       "database": "db-3"
     }
   },
+  "boards.again": {
+    "board": {
+      "kind": "home"
+    },
+    "source": {
+      "name": "shed.tickets",
+      "params": {
+        "team": "Shed",
+        "who": "anyone"
+      }
+    }
+  },
   "boards.tell": {
     "board": {
       "kind": "home"

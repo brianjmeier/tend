@@ -1,5 +1,5 @@
 [
-  { "source": { "name": "pulls.waiting", "params": { "which": "review" } }, "read": { "kind": "read", "value": { "from": "made up for the example", "items": [] } } },
-  { "source": { "name": "ledger.all", "params": {} }, "read": { "kind": "kept", "value": { "from": "all", "items": [] }, "why": "ledger.all could not be read: the whole ledger is locked" } },
-  { "source": { "name": "pulls.waiting", "params": { "which": "merged" } }, "read": { "kind": "failed", "why": "pulls.waiting could not be read: which is \"review\" or \"fix\", not \"merged\"" } }
+  { "source": { "name": "pulls.waiting", "params": { "which": "review" } }, "every": 60000, "read": { "kind": "read", "value": { "from": "made up for the example", "items": [] }, "at": "2026-11-11T11:30:00.000Z" } },
+  { "source": { "name": "ledger.all", "params": {} }, "every": 60000, "read": { "kind": "kept", "value": { "from": "all", "items": [] }, "at": "2026-11-11T11:02:00.000Z", "why": "ledger.all could not be read: the whole ledger is locked", "since": "2026-11-11T11:20:00.000Z", "rests": "2026-11-11T11:40:00.000Z" } },
+  { "source": { "name": "pulls.waiting", "params": { "which": "merged" } }, "every": 60000, "read": { "kind": "failed", "why": "pulls.waiting could not be read: which is \"review\" or \"fix\", not \"merged\"", "since": "2026-11-11T11:20:00.000Z", "rests": null } }
 ]

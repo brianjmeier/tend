@@ -12,6 +12,7 @@ import { gardenPress } from "./described"
 import { SETTINGS_CHANGE_SAYS, SETTINGS_READ_SAYS, settingsAsked, settingsChange } from "./settings-change"
 import { daemonReport, reportAsked } from "./health"
 import { landing } from "./landing"
+import { againAnswer, boardAgain } from "./readings"
 import { fact, limitShown, type Fact, type LimitShown } from "./facts"
 import { machineLink, machinePress, machineReports, memoryFloor, programFound, programsOf, sshHosts, storageLine } from "./machines"
 import { listedSetting, rolesCarried, rolesStarted, secretGiving, settingAdded, settingChoice, settingHere } from "./settings"
@@ -393,6 +394,7 @@ export const PROCEDURES = {
   "boards.phonePage": procedure(pageAsked, phonePage, itsTendy, unkept),
   "boards.press": procedure(boardPress, answer, itsBoard, unkept),
   "boards.tell": procedure(boardTell, answer, itsBoard, unkept),
+  "boards.again": procedure(boardAgain, againAnswer, itsBoard, unkept),
   "gardens.press": procedure(gardenPress, answer, itsTendy, unkept),
   "boards.fields": procedure(fieldsAsked, nullable(list(inputField)), itsBoard, unkept),
   "boards.propose": procedure(proposing, proposed, itsBoard, "kept"),
