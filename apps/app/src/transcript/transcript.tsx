@@ -106,12 +106,12 @@ function Above({ above, moves, nameOf, programOf, now, viewer }: { readonly abov
         </DividerPress>
       )}
       {shown.parts.map((part) => (
-        <section key={part.starter} aria-label={`${part.name}'s conversation`} data-above={part.starter}>
-          <p className="my-2 flex flex-wrap items-center text-meta text-muted" data-above-line="">
+        <section key={part.starter} aria-label={`${part.name}'s conversation`} className="mb-3 border-b border-line pb-3" data-above={part.starter}>
+          <p className="my-2 flex flex-wrap items-center gap-x-1 text-meta text-muted" data-above-line="">
+            <span>Forked at {turnTimeWords(part.at, now, viewer)} from the conversation of</span>
             <Press kind="ghost" icon="arrow_ur" onClick={() => above.open(part.starter, part.name)}>
               {part.name}
             </Press>
-            <span>’s conversation, up to the fork at {turnTimeWords(part.at, now, viewer)}</span>
           </p>
           <div className="opacity-70" data-above-rows="">
             <Rows rows={part.rows} gaps={NO_GAPS} loading={false} onGap={noGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={NO_BACK} />

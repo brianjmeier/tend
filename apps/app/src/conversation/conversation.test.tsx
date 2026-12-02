@@ -1873,7 +1873,7 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
     const part = await body().findByRole("region", { name: "Fern's conversation" })
     const log = body().getByRole("log", { name: "Transcript with Moss" })
     const line = part.querySelector("[data-above-line]")!
-    expect([line.textContent, entries(part), part.compareDocumentPosition(own(log)) & Node.DOCUMENT_POSITION_FOLLOWING, part.querySelector("[data-above-rows]")?.className.includes("opacity")]).toEqual(["Fern’s conversation, up to the fork at 11:00 AM", ["10:30 AMplan the shelves", "10:30 AMThe plan has three shelves."], Node.DOCUMENT_POSITION_FOLLOWING, true])
+    expect([line.textContent, entries(part), part.compareDocumentPosition(own(log)) & Node.DOCUMENT_POSITION_FOLLOWING, part.querySelector("[data-above-rows]")?.className.includes("opacity")]).toEqual(["Forked at 11:00 AM from the conversation ofFern", ["10:30 AMplan the shelves", "10:30 AMThe plan has three shelves."], Node.DOCUMENT_POSITION_FOLLOWING, true])
     fireEvent.click(within(part).getByRole("button", { name: "Fern" }))
     expect(acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: FERN } }])
   })
