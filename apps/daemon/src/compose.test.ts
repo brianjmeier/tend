@@ -8405,6 +8405,22 @@ export default defineRole({
     expect(rows.filter((row) => row.kind === "person" || row.kind === "mail")).toEqual([])
   })
 
+  test("a listener's call its tool refused as unreachable is made again, the same, on the next look, and goes through once the fault clears (AFTER-193)", async () => {
+    const code = await watchCode()
+    const flaky = SEEN_TOOL.replace('import { defineToolkit, done, type Json } from "tend"', 'import { defineToolkit, done, refused, type Json } from "tend"').replace(
+      "      call: async (tend) => {\n",
+      '      call: async (tend) => {\n        const tries = ((await tend.store.get("tries")) ?? 0) as number\n        await tend.store.update("tries", () => tries + 1)\n        if (tries === 0) return refused("unreachable", "GitHub answered HTTP 502")\n',
+    )
+    await writeFile(`${code}/toolkits/seen.ts`, flaky)
+    const clock = manualClock(FAKE_START)
+    const daemon = await openedOn(code, await scratch(), clock)
+    const first = clock.now()
+    const watcher = await startUnder(daemon, "watcher", await homeOf(daemon))
+    const marks = await stepped(daemon, clock, (seen) => seen.length >= 1, 240_000)
+    await daemon.stop()
+    expect([flaky.includes("GitHub answered HTTP 502"), marks.map((one) => one.who), marks[0]!.at >= first + 2 * MINUTE_MS]).toEqual([true, [watcher], true])
+  })
+
   test("a Tendy that takes another role by its own call stops looking as the old role's listener, every 60 s, and looks as the new role's alone, every 45 s", async () => {
     const code = await watchCode()
     await cp(TENDY_TOOL, `${code}/toolkits/tendy.ts`)
