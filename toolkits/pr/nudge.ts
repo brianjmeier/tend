@@ -29,13 +29,13 @@ const MINUTE_MS = 60_000
 
 const AT_WORK = /\b(review in progress|reviewing|currently processing|is working|working on it|nothing to review|no (?:new )?(?:changes|files) to review|review (?:was )?skipped)\b/i
 
-const FAILED = /\bcouldn.t produce a complete response\b/i
+const FAILED = /^[^\p{L}\p{N}]*(?:i\s+)?couldn.t\s+produce\s+a\s+complete\s+response(?:\s+to\s+this\s+request)?[\p{P}\s]*(?:please\s+try\s+again[\p{P}\s]*)?$/iu
 
-const RATE_LIMITED = /\brate limited\b|\brate limit exceeded\b/i
+const RATE_LIMITED = /^[^\p{L}\p{N}]*(?:review\s+)?rate\s+limit(?:ed|\s+exceeded)[\p{P}\s]*$/iu
 
 export const STATUS_AT_MOST = 500
 
-const NAMED = /(?<!\S)@([a-z\d](?:[a-z\d-]*[a-z\d])?(?:\[bot\])?)/gi
+const NAMED = /(?<![\p{L}\p{N}._-])@([a-z\d](?:[a-z\d-]*[a-z\d])?(?:\[bot\])?)/giu
 
 export const RETRY_AFTER_MS = 15 * MINUTE_MS
 
@@ -102,7 +102,7 @@ export const nudgeOnClock = async (tend: Tend, held: Held, facts: PrFacts, recor
 type Reply = "answered" | "failed" | "rateLimited"
 
 const replyOf = (body: string): Reply => {
-  const line = body.trim().split("\n")[0] ?? ""
+  const line = (body.trim().split("\n")[0] ?? "").trim()
   if (body.length > STATUS_AT_MOST) return "answered"
   if (RATE_LIMITED.test(line)) return "rateLimited"
   if (FAILED.test(line)) return "failed"
@@ -122,11 +122,8 @@ type Standing = "none" | "unanswered" | "answered"
 
 export type Asks = { readonly bot: string; readonly asked: number; readonly standing: Standing; readonly failures: number; readonly lastFailure: number | null; readonly rateLimited: boolean; readonly lastSaid: string | null }
 
-const saidAtHead = (facts: PrFacts, since: number | null): readonly Said[] =>
-  facts.comments
-    .filter((one: Comment) => madeSinceHead(facts, one.at))
-    .map((one) => ({ id: one.id, body: one.body, by: one.by, at: Date.parse(one.at ?? "") }))
-    .filter((one) => since === null || one.at > since)
+const saidAtHead = (facts: PrFacts): readonly Said[] =>
+  facts.comments.filter((one: Comment) => madeSinceHead(facts, one.at)).map((one) => ({ id: one.id, body: one.body, by: one.by, at: Date.parse(one.at ?? "") }))
 
 type Read = { readonly id: string; readonly at: number; readonly reply: Reply }
 
@@ -144,14 +141,15 @@ const standingOf = (unanswered: boolean, replies: readonly Reply[]): Standing =>
 }
 
 export const asksOf = (facts: PrFacts, words: { readonly ask: string; readonly resolve: string }, bot: string, since: number | null): Asks => {
-  const said = saidAtHead(facts, since)
+  const said = saidAtHead(facts)
   const asks = said.filter((one) => one.body.trim() === words.ask || (tends(facts, one.by) && one.body.trim() !== words.resolve && names(one.body, bot)))
   const fromBot = said.filter((one) => sameLogin(one.by.login, bot))
   const crossedBetween = (from: number, to: number): boolean => said.some((one) => !tends(facts, one.by) && !sameLogin(one.by.login, bot) && one.at > from && one.at < to && names(one.body, bot))
   const readOf = (one: Said): Read | null => {
     const next = fromBot.find((reply) => reply.at > one.at) ?? null
     if (next === null) return null
-    return { id: next.id, at: next.at, reply: crossedBetween(one.at, next.at) ? "answered" : replyOf(next.body) }
+    const unreadable = (since !== null && next.at <= since) || crossedBetween(one.at, next.at)
+    return { id: next.id, at: next.at, reply: unreadable ? "answered" : replyOf(next.body) }
   }
   const reads = asks.map(readOf)
   const read = keptReads(reads)
