@@ -3,7 +3,7 @@ import { afterAll } from "bun:test"
 import { ABOUT_NOTHING, BuildId, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
 import { ADAPTERS, shownNamesOf } from "../../../../../packages/programs/src/adapters"
 import { fakeAdapters, fakeEntry, fakeProgram, type Step } from "../../../../../packages/programs/src/fake"
-import { NONE, programToolsRefusal } from "../../../../../packages/programs/src/index"
+import { NONE, programToolsRefusal, type Capabilities } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
 import { worktreeActs } from "../../worktrees/acts"
 import { admission } from "../../../../../packages/tend/src/admission"
@@ -194,7 +194,9 @@ const startedOrThrown = (answer: Answer, what: string): TendyId => {
   return tendy
 }
 
-const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<DaemonBench> => {
+const HOLDS_NONE: Capabilities = { ...NONE, holdsNone: true }
+
+const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[], can: Capabilities): Promise<DaemonBench> => {
   const fake = fakeWorld(FAKE_START)
   const world = fake.world
   const machine = localMachine()
@@ -223,7 +225,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
   const scopes = createDaemonRuntime()
   const life = new AbortController()
   const changes = pulse()
-  const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, holdsNone: true }, world)
+  const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), can, world)
   const talks = conversations(world, `${UNDER}/conversations`, attached(world, `${UNDER}/conversations`).prepare, async () => null, { forking: () => false, waitsFor: (tendy, why) => `${tendy} ${why}` }, (tool) => tool, life.signal, changes.touch, async () => "no move on the bench", (tendy, waiting) => roster.endRun(tendy, waiting), () => {}, () => routeNamesOf((program) => program, () => null))
   const programAsks = talks.events.subscribe(life.signal)
   const ran = runs({ world, adapters: fakeAdapters(() => program), here: { machine, words: (one) => one, called: (kind) => ADAPTERS[kind].called }, entries: () => [fakeEntry(program, machine)], scope: scopes.scope("runs"), report, under: UNDER, socket: installUnder(UNDER).socket, helper: { command: "/bun", args: [] }, opened: (tendy, _run, running, able, limits) => talks.open(tendy, running, able, limits), fresh: (tendy, why, folder) => talks.handOff(tendy, why, folder), answer: (tendy) => programToolsFor(registry, roster.roster(), tendy) })
@@ -556,7 +558,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     clear: (ask) => up.asks.dismiss(ask),
     answered: () => up.asks.answered(),
     journal: () => up.calls.journal(),
-    delivered: () => up.program.deliveries().map((one) => one.text),
+    delivered: () => up.program.deliveries().map((one) => `${one.mode}: ${one.text}`),
     play: (turn) => up.program.play(turn),
     tell: (tendy, words) => up.roster.say({ tendy, words, id: SayId.spelled(`said-${fake.world.ids.mint()}`), goes: "now", files: [] }, []),
     press: (call, input) => up.calls.press(up.home, call, input, null),
@@ -626,36 +628,38 @@ const rootOf = async (roster: Tendies, machine: string): Promise<TendyId> => {
   return roster.root()!
 }
 
-export const daemonBench: MakeBench = (toolkits, roles) => daemon(toolkits, roles)
+export const daemonBench: MakeBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
-export const safetyDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]) => daemon(toolkits, roles)
+export const safetyDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]) => daemon(toolkits, roles, HOLDS_NONE)
 
-export const namingDaemon: MakeNamingBench = (toolkits, roles) => daemon(toolkits, roles)
+export const namingDaemon: MakeNamingBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
-export const proposingDaemon: MakeProposingBench = (toolkits, roles) => daemon(toolkits, roles)
+export const proposingDaemon: MakeProposingBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
-export const commentingDaemon: MakeCommentingBench = (toolkits, roles) => daemon(toolkits, roles)
+export const commentingDaemon: MakeCommentingBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
-export const pressingDaemon: MakePressingBench = (toolkits, roles) => daemon(toolkits, roles)
+export const pressingDaemon: MakePressingBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
-export const makersDaemon: MakeMakersBench = (toolkits, roles) => daemon(toolkits, roles)
+export const makersDaemon: MakeMakersBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
-export const describingDaemon: contract.MakeDescribingBench = (toolkits, roles) => daemon(toolkits, roles)
+export const describingDaemon: contract.MakeDescribingBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
-export const listingDaemon: contract.MakeListingBench = (toolkits, roles) => daemon(toolkits, roles)
+export const listingDaemon: contract.MakeListingBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
-export const valuesDaemon: MakeValuesBench = (toolkits, roles) => daemon(toolkits, roles)
+export const valuesDaemon: MakeValuesBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
-export const keepingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<KeepingBench> => daemon(toolkits, roles)
+export const keepingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<KeepingBench> => daemon(toolkits, roles, HOLDS_NONE)
 
-export const holdingDaemon: contract.MakeHoldingBench = (toolkits, roles) => daemon(toolkits, roles)
+export const holdingDaemon: contract.MakeHoldingBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
-export const readingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<DaemonBench> => daemon(toolkits, roles)
+export const readingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<DaemonBench> => daemon(toolkits, roles, HOLDS_NONE)
 
-export const owningDaemon: contract.MakeOwnCallsBench = (toolkits, roles) => daemon(toolkits, roles)
+export const steeringDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<DaemonBench> => daemon(toolkits, roles, { ...HOLDS_NONE, steer: true })
 
-export const machinesDaemon: contract.MakeMachinesBench = (toolkits, roles) => daemon(toolkits, roles)
+export const owningDaemon: contract.MakeOwnCallsBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
-export const troublesDaemon: contract.MakeTroublesBench = (toolkits, roles) => daemon(toolkits, roles)
+export const machinesDaemon: contract.MakeMachinesBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
 
-export const templatesDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<contract.DescribingBench & ProposingBench> => daemon(toolkits, roles)
+export const troublesDaemon: contract.MakeTroublesBench = (toolkits, roles) => daemon(toolkits, roles, HOLDS_NONE)
+
+export const templatesDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<contract.DescribingBench & ProposingBench> => daemon(toolkits, roles, HOLDS_NONE)
