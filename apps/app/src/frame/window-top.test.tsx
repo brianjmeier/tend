@@ -86,14 +86,14 @@ test("back and forward are a matched pair: inert at the ends, live between, each
   ])
 })
 
-test("collapsed, the pointer at the left edge brings the sidebar in over the canvas after 120 ms, dims the rest, and it leaves 300 ms after the pointer leaves it", async () => {
+test("collapsed, the pointer at the left edge brings the sidebar in over the canvas after 120 ms with nothing dimmed, since a peek blocks nothing, and it leaves 300 ms after the pointer leaves it", async () => {
   const mount = await collapsed()
   const paneBefore = pane().className
   await act(async () => void fireEvent.pointerOver(edge()!))
   await act(async () => mount.clock.advance(119))
   const early = [sideNav().dataset.peek, dim()]
   await act(async () => mount.clock.advance(1))
-  const shown = [sideNav().dataset.peek, dim() !== null, pane().className === paneBefore]
+  const shown = [sideNav().dataset.peek, dim() === null, pane().className === paneBefore]
   await act(async () => void fireEvent.pointerOut(sideNav(), { relatedTarget: document.body }))
   await act(async () => mount.clock.advance(299))
   const lingering = sideNav().dataset.peek
