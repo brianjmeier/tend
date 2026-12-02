@@ -637,12 +637,29 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     const helping = tend.caller.kind === "supervisor" ? tend.caller.toolkit : null
     const tendy = plant(role, parent, helping, tidied, input.machine)
     if (handedAtStart.length > 0) handed.set(tendy, handedAtStart)
-    words.brief(tendy, brief)
     const started: Started = { by, tendy, role, brief, place, once }
     kept.starts.push(started)
-    if (handing !== null && handing.from === "conversation") kept.forks.push(tendy)
+    if (handing !== null && handing.from === "conversation" && by.kind === "tendy") heldForTurn(by.tendy, tendy, brief)
+    else words.brief(tendy, brief)
     if (key !== null) keyed.set(key, { kind: "asked", tendy, asked })
     return done("started", tendy)
+  }
+
+  const forksWaiting = new Map<TendyId, readonly { readonly tendy: TendyId; readonly brief: string }[]>()
+
+  const heldForTurn = (starter: TendyId, tendy: TendyId, brief: string): void => {
+    kept.forks.push(tendy)
+    roster.put({ ...entryOf(tendy), state: { kind: "waits", forStep: `${entryOf(starter).name}'s turn to end` } })
+    forksWaiting.set(starter, [...(forksWaiting.get(starter) ?? []), { tendy, brief }])
+  }
+
+  const forksBegun = (starter: TendyId): void => {
+    const waiting = forksWaiting.get(starter) ?? []
+    forksWaiting.delete(starter)
+    waiting.filter((one) => getTendy(roster.roster(), one.tendy) !== null).forEach((one) => {
+      roster.put({ ...entryOf(one.tendy), state: { kind: "idle" } })
+      words.brief(one.tendy, one.brief)
+    })
   }
 
   const oneLevelDown = (who: Hand, target: { readonly parent: TendyId | null; readonly helping: ToolkitId | null }): boolean => who.kind === "tendy" && target.parent === who.tendy && target.helping === null
@@ -1549,6 +1566,7 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     endTurn: (tendy) => {
       const entry = entryOf(tendy)
       roster.put({ ...entry, turns: entry.turns + 1, state: { kind: "idle" } })
+      forksBegun(tendy)
       turnOwed(entry)
     },
     restart: () => {
