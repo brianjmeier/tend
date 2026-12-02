@@ -191,4 +191,31 @@ describe("the person's list of reviewers is asked by code on each held pull requ
     await g.acted()
     expect([allSent(g).filter((sent) => sent.url === GRAPHQL).length - before, requests(g)]).toEqual([2, []])
   })
+  test("a reviewer the person took off by hand, asked before with no review and not requested now, is left off on the next head", async () => {
+    const { g } = await held("fixer", ["fern-dev"])
+    answering(g, 2)
+    await look(g, READY, 2)
+    await look(g, { ...READY, version: 2 }, 2)
+    expect(requests(g)).toEqual([{ reviewers: ["fern-dev"], team_reviewers: [] }])
+  })
+
+  test("a reviewer with a review on an older head is asked again once on a new head, and not again on the head after when taken off by hand with no newer review", async () => {
+    const { g } = await held("fixer", ["fern-dev"])
+    answering(g, 3)
+    await look(g, READY, 2)
+    await look(g, { ...READY, version: 2, reviews: [["fern-dev", 1]] }, 2)
+    await look(g, { ...READY, version: 3, reviews: [["fern-dev", 1]] }, 2)
+    expect(requests(g)).toEqual([
+      { reviewers: ["fern-dev"], team_reviewers: [] },
+      { reviewers: ["fern-dev"], team_reviewers: [] },
+    ])
+  })
+
+  test("a listed team is asked once per pull request, not again on a new head", async () => {
+    const { g } = await held("fixer", ["o/kettles"])
+    answering(g, 2)
+    await look(g, READY, 2)
+    await look(g, { ...READY, version: 2 }, 2)
+    expect(requests(g)).toEqual([{ reviewers: [], team_reviewers: ["kettles"] }])
+  })
 })
