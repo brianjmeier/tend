@@ -692,6 +692,16 @@ flowchart TD
     Q145 ==> A145["Tell him the cause and that the build waits on his word; write no second fix"]
     Q145 --> B145["Cut the build another way: goes around a refusal"]
     Q145 --> C145["Teach Builders not to ask before a plain push: hides the fault and loosens a sound habit"]
+
+    Q146{"2 Dec: build as soon as possible, with four built lanes if possible. How are four lanes landed fast?"}
+    Q146 ==> A146["Join them on main in one branch and run one landing suite; a red suite drops the lane at fault"]
+    Q146 --> B146["Four suites in a row: close to an hour before the build starts"]
+    Q146 --> C146["Build from main without them: Home's chat stays a sliver, and a second build means a second restart of his Tendies"]
+
+    Q147{"2 Dec: a card for a critical set shows the raw call under its press, by a rule that no label may hide a call. Keep it?"}
+    Q147 ==> A147["Fold it, closed, on a drawing a toolkit made; open as before on one a Tendy drew itself"]
+    Q147 --> B147["Keep it open everywhere: every toolkit's card says its change twice, once in ids"]
+    Q147 --> C147["Hide it for the settings toolkit only: a rule keyed on one toolkit's name"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

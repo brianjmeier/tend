@@ -1,5 +1,5 @@
 ID: AFTER-229
-Status: doing
+Status: in-review
 Type: feature
 Created: 2026-12-02
 Project: upkeep
@@ -43,3 +43,4 @@ a weak model in three made-up situations.
 - 2 Dec (FD-R441): built on `brian/self-compact`, eleven commits, not
   landed: landing waits on the owner (FD-R445). Owed by hand: a real
   Claude Code and a real Pi taking the note.
+- 2 Dec, 16:00 (FD-R452): landed on main through c078aee5d9, joined with three other lanes on one green landing suite; pushed by the owner.

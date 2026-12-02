@@ -1,5 +1,5 @@
 ID: AFTER-231
-Status: doing
+Status: in-review
 Type: bug
 Created: 2026-12-02
 Project: upkeep
@@ -35,3 +35,4 @@ the page is told reads working, not idle.
 - 2 Dec (FD-R443): reproduced and fixed on `brian/state-shown`, two
   commits, not landed: landing waits on the owner (FD-R445). Limits:
   nothing says the Tendy is being moved; not seen on a real link.
+- 2 Dec, 16:00 (FD-R452): landed on main through c078aee5d9, joined with three other lanes on one green landing suite; pushed by the owner.

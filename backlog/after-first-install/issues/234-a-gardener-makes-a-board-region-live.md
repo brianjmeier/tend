@@ -1,5 +1,5 @@
 ID: AFTER-234
-Status: todo
+Status: doing
 Type: feature
 Created: 2026-12-02
 Project: upkeep
@@ -47,3 +47,4 @@ browser check at 1440 px and 390 px.
   three choices: a toolkit in the owner's folder first; loading it
   waits for his press; the tracker adapter in core stays. Slice 1
   starts when the board lane (AFTER-233) reports.
+- 2 Dec, 15:55 (FD-R454): slice 1 started on `brian/live-columns`, on top of the board lane.
