@@ -30,6 +30,24 @@ describe("Tendy's voice on a thread", () => {
   })
 })
 
+describe("the agent's words stand after the opening without breaking their markdown (AFTER-220 review)", () => {
+  const FENCED = "```ts\nconst shed = 1\n```\nThe lock moved."
+
+  test("a body that starts with a block goes on its own paragraph, its first line kept whole", () => {
+    const starts = [FENCED, "- the lock\n- the write", "## Summary\nIt holds.", "| a | b |\n| - | - |", "> quoted", "    indented code", "1. first", "* starred", "+ plus", "~~~\nx\n~~~"]
+    expect(starts.map((body) => commented(body))).toEqual(starts.map((body) => `🌱 Tendy here.\n\n${body}`))
+    expect(replied({ kind: "left as it is" }, 0, FENCED)).toBe(`🌱 Tendy: leaving this one as it is.\n\n${FENCED}`)
+  })
+
+  test("a body of several lines goes on its own paragraph even when it starts as plain words", () => {
+    expect(commented("The lock moved.\nThe write waits.")).toBe("🌱 Tendy here.\n\nThe lock moved.\nThe write waits.")
+  })
+
+  test("a body of one plain line stays on the opening's line", () => {
+    expect(replied({ kind: "left as it is" }, 0, "  The split keeps the migration reviewable.  ")).toBe("🌱 Tendy: leaving this one as it is. The split keeps the migration reviewable.")
+  })
+})
+
 describe("Tendy's voice in a comment, a review and a progress comment", () => {
   test("a comment of its own opens with Tendy here", () => {
     expect(commented("The checks are green at abc1234.")).toBe("🌱 Tendy here. The checks are green at abc1234.")

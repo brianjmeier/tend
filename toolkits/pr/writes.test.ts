@@ -192,6 +192,16 @@ describe("pr.reply", () => {
     expect(writesSent(g)).toEqual([])
   })
 
+  test("a fenced body and a list body reach GitHub whole, on their own paragraph after the opening (AFTER-220 review)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, REPLIED)
+    g.world.http.respond("POST", COMMENTS, ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }))
+    const fenced = "```ts\nconst shed = 1\n```\nThe lock moved."
+    await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T1", body: fenced }, { outcome: "comment", body: "- the lock\n- the write" }] })
+    expect(sentBodies(g)).toEqual([`🌱 Tendy: leaving this one as it is.\n\n${fenced}`, "🌱 Tendy here.\n\n- the lock\n- the write"])
+  })
+
   test("a reply to a foreign thread alone touches nothing on GitHub (report 43)", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
