@@ -1,7 +1,5 @@
 import { flag, list, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
 
-export const COMMENTS_AT_MOST = 100
-
 export const LIST_QUERY = `
 query($owner: String!, $name: String!, $after: String) {
   rateLimit { cost remaining resetAt }
@@ -26,7 +24,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
       reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
-      comments(last: ${COMMENTS_AT_MOST}) { nodes { id author { __typename login } body createdAt } }
+      comments(last: 100) { nodes { id author { __typename login } body createdAt } }
       reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1) { nodes { author { __typename login } body pullRequestReview { state } } } latest: comments(last: 1) { nodes { author { __typename login } } } } }
     }
   }

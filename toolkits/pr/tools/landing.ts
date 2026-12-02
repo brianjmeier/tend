@@ -66,7 +66,7 @@ export const landingTools = {
     call: async (tend, input) => answered(await autoMerge(tend, refOf(input), input.on)),
   }),
   askBot: defineTool({
-    says: "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. It posts only when the pull request is open with no conflicts, every check but the bot's own is green at the head, the bot's own check is not running, the head is as old as pr.botNudgeAfter, the bot has not reviewed the head and was not asked there; a failed answer is asked again 15 minutes after it, three asks at most. Called by hand or by Tend's clock, the rule decides: where no ask is due it posts nothing and says why in one line, because each ask spends one of the three.",
+    says: "Ask the review bot for a review: posts exactly the comment the person's pr.botAsk setting names, which names the bot with @. Up to three asks a head, at least 15 minutes apart, counted from Tend's own record; only while the pull request is open, not a draft, has no conflicts, every check but the bot's own is green, the bot's own check is not running, the head is as old as pr.botNudgeAfter and the bot has left no review on that commit. Called by hand or by Tend's clock, the rule decides: where no ask is due it posts nothing and says why in one line, because each ask spends one of the three. After three asks with no review on the commit, Tend's clock asks the bot to resolve its threads.",
     input: PR,
     onlyReads: false,
     call: async (tend, input) => answered(await askBot(tend, refOf(input))),
