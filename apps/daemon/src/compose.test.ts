@@ -6108,7 +6108,7 @@ export default defineToolkit({
   const firstVault = (bodies: readonly string[]): boolean => bodies.some((body) => body.includes(WORDS))
 
   test("Home moves with models.ladders naming a chain on each machine and an account kept only on the first machine: Home's settings on devbox equal the first machine's value for value, the account stays where it was added, and a word to Home reaches it on devbox", async () => {
-    const { pair } = await accountsPair()
+    const { pair } = await accountsPair(REGISTERED)
     const root = await homeOf(pair.home)
     const added = kindOfBody((await rpc(pair.home, "accounts.add", pair.home.app, { machine: "local", program: "stand-in", name: "first" })).body)
     const ladders = [...asMaps({ name: "stand-in", rungs: [{ program: "stand-in", credential: { kind: "home", name: "first" }, model: null, effort: null }, ownRung("stand-in-devbox")], onWarning: "stay", returnOnReset: true, onRefusal: null, serves: ["rest"] })]
@@ -11776,9 +11776,9 @@ describe("a client an MCP server brings, through the composed daemon", () => {
 
 const kindOf = (machine: ThisMachine): string => (machine.kind === "linked" ? "devbox" : "home")
 
-const accountsPair = async (): Promise<{ readonly pair: Severable; readonly kept: ReadonlyMap<string, Map<string, string>>; readonly remote: FakeOAuthMcpServer; readonly people: string }> => {
+const accountsPair = async (clients: FakeClients): Promise<{ readonly pair: Severable; readonly kept: ReadonlyMap<string, Map<string, string>>; readonly remote: FakeOAuthMcpServer; readonly people: string }> => {
   const people = await scratch()
-  const remote = fakeOAuthMcpServer({ origin: NOTES_ORIGIN, tools: [RUN_QUERY], paging: { kind: "one page" }, clients: { kind: "registered" } })
+  const remote = fakeOAuthMcpServer({ origin: NOTES_ORIGIN, tools: [RUN_QUERY], paging: { kind: "one page" }, clients })
   const kept = new Map<string, Map<string, string>>()
   shaping.world = (world, machine) => {
     const person = `${people}/${kindOf(machine)}`
@@ -11802,7 +11802,7 @@ const accountsOn = async (daemon: Daemon, machine: string): Promise<Json> => (aw
 
 describe("a machine's accounts and its own settings are answered by that machine, through the daemon the page talks to", () => {
   test("an account added on devbox through Home is kept on devbox with its home made there, listed through either daemon, scheduled and removed there, and Home's own machine never shows it", async () => {
-    const { pair, people } = await accountsPair()
+    const { pair, people } = await accountsPair(REGISTERED)
     await mkdir(`${people}/devbox/.claude`, { recursive: true })
     await writeFile(`${people}/devbox/.claude/settings.json`, "{}")
     const added = (await rpc(pair.home, "accounts.add", pair.home.app, { machine: "devbox", program: "stand-in-devbox", name: "work" })).body
@@ -11824,7 +11824,7 @@ describe("a machine's accounts and its own settings are answered by that machine
   })
 
   test("devbox's own settings are read and written through Home; with the link down, its accounts and settings are refused in words and nothing is kept", async () => {
-    const { pair } = await accountsPair()
+    const { pair } = await accountsPair(REGISTERED)
     const written = (await rpc(pair.home, "settings.writeOn", pair.home.app, { machine: "devbox", id: "mcpProxy.servers", path: [], value: [NOTES_SERVER([])] })).body
     const onDevbox = listedOf((await rpc(pair.far(), "settings.listHere", pair.far().app, {})).body).find(([id]) => id === "mcpProxy.servers")
     const throughHome = listedOf((await rpc(pair.home, "settings.listOn", pair.home.app, { machine: "devbox" })).body).find(([id]) => id === "mcpProxy.servers")
@@ -11847,7 +11847,7 @@ describe("a machine's accounts and its own settings are answered by that machine
   })
 
   test("an MCP server's sign-in begun in devbox's section through Home is kept on devbox, and not on the machine you sit at", async () => {
-    const { pair, kept, remote } = await accountsPair()
+    const { pair, kept, remote } = await accountsPair(REGISTERED)
     await rpc(pair.home, "settings.writeOn", pair.home.app, { machine: "devbox", id: "mcpProxy.servers", path: [], value: [NOTES_SERVER([])] })
     const begun = (await rpc(pair.home, "mcpProxy.signIn.begin", pair.home.app, { machine: "devbox", server: "notes" })).body as { key: string; url: string }
     const done = (await rpc(pair.home, "mcpProxy.signIn.complete", pair.home.app, { machine: "devbox", key: begun.key, landing: remote.approve(begun.url) })).body
@@ -11856,6 +11856,27 @@ describe("a machine's accounts and its own settings are answered by that machine
     expect(done).toEqual({ kind: "done", done: { signedIn: "notes" } })
     expect([[...(kept.get("devbox")?.keys() ?? [])], [...(kept.get("home")?.keys() ?? [])]]).toEqual([["mcpProxy:devbox:notes"], []])
     expect(rows).toEqual([[{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signIn: { kind: "registers" }, signedIn: true, secret: "unasked" }], []])
+  })
+
+  test("from the window at Home, devbox's server is added with a client it brings, its secret kept on devbox alone, and signed in by the pasted landing; a Tendy on devbox calls its tool, and a Tendy on Home does not see it", async () => {
+    const { pair, kept, remote } = await accountsPair(GIVEN)
+    const added = (await rpc(pair.home, "settings.writeOn", pair.home.app, { machine: "devbox", id: "mcpProxy.servers", path: [], value: [CHAT_SERVER(CHAT_CALLBACK)] })).body
+    const keptSecret = (await rpc(pair.home, "mcpProxy.client.keep", pair.home.app, { machine: "devbox", server: "chat", secret: CHAT_SECRET })).body
+    const signed = await chatSignIn(pair.home, remote, "devbox")
+    const { home, token } = await farBuilder(pair, "yolo")
+    await startUnder(pair.home, "builder", home)
+    const homeToken = tendyToken(pair.home, 0)
+    const onDevbox = (await rpc(pair.far(), "tools.call", token, { call: "mcp_proxy.call", input: { target: "chat.run_query", arguments: '{"dataset":"prod"}' } })).body
+    const onHome = (await rpc(pair.home, "tools.call", homeToken, { call: "mcp_proxy.search", input: { query: "" } })).body
+    const rows = (await rpc(pair.home, "mcpProxy.list", pair.home.app, { machine: "devbox" })).body
+    await pair.stop()
+    const homeFiles = await filesUnder(pair.home.under)
+    expect([added, keptSecret, signed]).toEqual([{ kind: "done", done: { written: "mcpProxy.servers" } }, { kind: "done", done: { kept: "chat" } }, { kind: "done", done: { signedIn: "chat" } }])
+    expect(onDevbox).toEqual({ kind: "done", done: { mcpProxyResult: { content: [{ type: "text", text: "rows of prod" }], isError: false } } })
+    expect(onHome).toEqual({ kind: "done", done: { found: { tools: [], unavailable: [] } } })
+    expect(secretOfRows(rows)).toEqual(["kept"])
+    expect([[...(kept.get("devbox")?.keys() ?? [])].sort(), [...(kept.get("home")?.keys() ?? [])]]).toEqual([["mcpProxy:devbox:chat", "mcpProxy:devbox:chat:client"], []])
+    expect([kept.get("devbox")?.get("mcpProxy:devbox:chat:client"), homeFiles.filter((one) => one.includes(CHAT_SECRET)), remote.counts.registrations]).toEqual([CHAT_SECRET, [], 0])
   })
 })
 
