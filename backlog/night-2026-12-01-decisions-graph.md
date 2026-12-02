@@ -477,6 +477,32 @@ flowchart TD
     Q96{"2 Dec, 08:50: one stopped session asks whether GitHub auto-merge stays on for two pull requests. Answer it?"}
     Q96 ==> A96["Left unanswered and told to you: both answers are yours, and unanswered changes nothing"]
     Q96 --> B96["Press 'leave it': it is your choice even when it changes nothing"]
+
+    Q97{"2 Dec, 09:08: you are asked who reviews on every pull request. Solve it in the role's words or in code?"}
+    Q97 ==> A97["A list you keep in settings: a Tendy's request naming only listed people passes, and code asks them by itself on held pull requests"]
+    Q97 --> B97["The role's words name the usual reviewers: names in Tend's own text, and a Tendy still thinks about it"]
+    Q97 --> C97["Safety allows every review request: a name outside your list would pass too"]
+
+    Q98{"2 Dec, 09:20: may a Tendy use your list on a pull request it does not hold?"}
+    Q98 ==> A98["Only the holder; any other request goes to judgment as before"]
+    Q98 --> B98["Any Tendy: the list would reach pull requests of gardens it has nothing to do with"]
+
+    Q99{"2 Dec, 09:10: who may ask Tend to apply a wait between pull requests?"}
+    Q99 ==> A99["The Builder, the Fixer and a garden's head: whoever may draw a wait may ask for it to be applied"]
+    Q99 --> B99["Only the Builder as before: a wait drawn by anyone else is released by nobody"]
+
+    Q100{"2 Dec, 09:41: the merge train's second read found the same kinds of fault as the first. A third fix round?"}
+    Q100 ==> A100["No: the keeper compares wanted against actual on every look and its answer cannot hide a failure; a third reader before it lands"]
+    Q100 --> B100["Patch each finding again: the first round did that and the kinds came back"]
+    Q100 --> C100["Land the first slice alone now: with checks still running at the merge it leaves a pull request a draft for good"]
+
+    Q101{"2 Dec, 09:35: the builder would recognise a garden's head by its role's name. Allowed?"}
+    Q101 ==> A101["By the fact that it heads a garden: a role's name in the toolkit is your flow written into code"]
+    Q101 --> B101["By the role's name: shorter, and wrong for any head with another role"]
+
+    Q102{"2 Dec, 09:27: the window's top landed and the reviewers fix was one review away. Build now or wait for both?"}
+    Q102 ==> A102["Build now and again when the fix lands: you said to build after every landing"]
+    Q102 --> B102["Wait and build once: the window's top would sit unbuilt behind a review"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
