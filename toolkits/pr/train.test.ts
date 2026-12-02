@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import type { Answer, Json, Tend, TendyId } from "tend"
 import type { Garden } from "tend/testing"
 
-import { answer, detailOf, ok, pull, TEND, why, type Pull } from "../github/fixtures"
+import { answer, detailOf, head, ok, pull, TEND, why, type Pull } from "../github/fixtures"
 import { doneOf, planted, REST } from "./fixtures"
 
 const A = { owner: "o", repo: "r", number: 1 }
@@ -141,6 +141,7 @@ describe("the train holds pull requests and edges (AFTER-193)", () => {
     const { g, fern } = await twoOn()
     shows(g, 1)
     shows(g, 2, { baseRefName: "robin/pr-1" })
+    g.world.http.respond("GET", `${REST}/commits/${head(2, 1)}/check-runs?per_page=100&page=1`, ok({ total_count: 0, check_runs: [] }))
     doneOf(await edge(fern, 1, 2, "stacked", []))
     expect([(await trainOf(fern)).edges, await rulesOf(g, fern, B)]).toEqual([[{ from: "o/r#1", to: "o/r#2", kind: "stacked", steps: [], drawnBy: nameOf(g, fern) }], []] as never)
   })

@@ -77,6 +77,7 @@ describe("the pr toolkit", () => {
       "open", "edit", "reply", "resolve", "review", "close", "requestReview", "dismiss", "attach", "progress",
       "claim", "release", "take", "leave", "held", "leaveFor", "offHere",
       "mergeRules", "ruleMet", "keepRules", "setGate", "liftGate", "merge", "ready", "draft", "autoMerge", "askBot", "resolveBot",
+      "train", "trainAdd", "trainEdge", "trainUnedge", "trainOff",
       "startReviewer", "read",
     ])
   })

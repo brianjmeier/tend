@@ -17,6 +17,7 @@ import { holdingTools } from "./tools/holding"
 import { landingTools } from "./tools/landing"
 import { PR } from "./tools/answers"
 import { readTools } from "./tools/reads"
+import { trainTools } from "./tools/train"
 import { writeTools } from "./tools/writes"
 import { watching } from "./watch"
 
@@ -33,6 +34,7 @@ export default defineToolkit({
     ...claimTools,
     ...holdingTools,
     ...landingTools,
+    ...trainTools,
     startReviewer,
     read: defineTool({ says: READ_SAYS, input: { ...PR, head: "string", unread: { type: "array", items: "string" } }, onlyReads: false, call: (tend, input) => readOf(tend, input) }),
     unread: unreadTool,

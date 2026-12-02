@@ -43,7 +43,7 @@ export const MERGE_HOWS = ["squash", "merge", "rebase"] as const
 
 export type MergeHow = (typeof MERGE_HOWS)[number]
 
-const thePerson = (tend: Tend): boolean => tend.caller.kind === "person"
+export const thePerson = (tend: Tend): boolean => tend.caller.kind === "person"
 
 const onPersonsWords = (tend: Tend): boolean => thePerson(tend) || tend.checked().some((allowed) => allowed.words !== null)
 
@@ -53,7 +53,7 @@ const denied = (why: string): Refused => ({ kind: "refused", refusing: "denied",
 
 const entryOf = (tend: Tend, hand: string) => (hand.startsWith(TENDY) ? (tend.roster().entries.find((entry) => entry.id === hand.slice(TENDY.length)) ?? null) : null)
 
-const startedBy = (tend: Tend): readonly string[] => {
+export const startedBy = (tend: Tend): readonly string[] => {
   const who = tend.caller.who
   if (who.kind !== "tendy") return []
   return tend.roster().entries.flatMap((entry) => (entry.parent === who.tendy ? [`${TENDY}${entry.id}`] : []))
@@ -225,13 +225,17 @@ export const mergeRules = async (tend: Tend, ref: PrRef, written: readonly strin
   const bad = parsed.find((one) => one.kind === "refused")
   if (bad?.kind === "refused") return invalid(bad.why)
   const next = parsed.flatMap((one) => (one.kind === "rule" ? [one.rule] : []))
+  return moveRules(tend, ref, () => next)
+}
+
+export const moveRules = async (tend: Tend, ref: PrRef, nextOf: (book: Rules) => readonly Rule[]): Promise<Wrote> => {
   const by = handOf(tend.caller)
   const at = tend.world.clock.now()
   const names = namesOf(tend)
   const started = startedBy(tend)
   const changed = await change<RulesMoved>(tend, ref, (record) => {
     const book = record.rules ?? NO_RULES
-    const result = withRules(book, next, { by, person: thePerson(tend), started, at, names })
+    const result = withRules(book, nextOf(book), { by, person: thePerson(tend), started, at, names })
     if (result.kind === "refused") return { record, value: result }
     return { record: { ...record, rules: result.rules }, value: { kind: "moved", before: book.rules } }
   })
