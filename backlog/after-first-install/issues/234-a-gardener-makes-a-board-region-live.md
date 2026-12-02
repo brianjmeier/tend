@@ -50,3 +50,4 @@ browser check at 1440 px and 390 px.
 - 2 Dec, 15:55 (FD-R454): slice 1 started on `brian/live-columns`, on top of the board lane.
 - 2 Dec, 17:33 (FD-R458): slice 1 (columns fed by a source) landed on main through cc8cf0cdb4. Slice 2 (honest age) is being built on the same branch, on the quiet link (FD-R459).
 - 2 Dec, 18:00 (FD-R465): slice 2 built on the quiet link; one fix round from the lead's look at its pictures.
+- 2 Dec, 19:08 (FD-R470): slice 2 (honest age) landed on main through bdcb313490. Slices 3 to 5 (live references, tune and pickers, reader hands) are not started.

@@ -752,6 +752,16 @@ flowchart TD
     Q158{"2 Dec: the security check flags a toolkit's own card and its folded line. Change them?"}
     Q158 ==> A158["No: built on purpose and reviewed; a toolkit is code he loaded by his press"]
     Q158 --> B158["Allow them for named toolkits only: a list of names in core"]
+
+    Q159{"2 Dec: an fyi was steered into a turn that was then stopped. Was it read?"}
+    Q159 ==> A159["Unknown, so it heads the next turn again: a repeat costs less than a loss"]
+    Q159 --> B159["Drop it once steered: it may never have been read"]
+    Q160{"2 Dec: the install changes the shape of what a Fixer was told. Tell every debt again?"}
+    Q160 ==> A160["No: older records are taken over without a letter, the install wakes no Fixer"]
+    Q160 --> B160["Yes, one letter each: every garden's Fixers wake at once for nothing"]
+    Q161{"2 Dec: twice a model set written at once turned out to move an account. Patch a third time?"}
+    Q161 ==> A161["No: a role's models wait for his press like its program and account"]
+    Q161 --> B161["Compare the whole order of accounts and write at once when it is the same"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
