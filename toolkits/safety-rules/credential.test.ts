@@ -106,6 +106,7 @@ describe("the window's credential is never a Tendy's to read", () => {
       "cat ~/Library/Application\\ Support/dev.tend/notes/{..,q}/secrets/6d63",
       "cd ~/Library/Application\\ Support/dev.tend/{secrets,notes} && cat 6d*",
       `cat ~/notes/${WIDE}${WIDE}${WIDE}`,
+      "cat ~/Library/Application\\ Support/dev.tend/secrets/{+1..+3}*",
     ]
     expect(lines.map((line) => [line, credentialRule(line)])).toEqual(lines.map((line) => [line, "window-credential"]))
     expect([credentialRule("cat 6d63", `${APP}/secrets`), ruleFor(programCall("read", kept, "Read"), NOBODY, HOME), credentialRule("cat ~/secrets/notes"), credentialRule("cat ~/Library/Application\\ Support/dev.tend/secretsbook")]).toEqual(["window-credential", "window-credential", "shared-rules", "shared-rules"])
