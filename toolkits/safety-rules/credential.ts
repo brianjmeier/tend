@@ -35,17 +35,28 @@ const GLOB = /[*?[{]/
 
 const BRACED = /\{([^{}]*)\}/
 
-const BRACES_AT_MOST = 8
+const SEQUENCE = /^(?:-?\d+|[A-Za-z])\.\.(?:-?\d+|[A-Za-z])(?:\.\.-?\d+)?$/
+
+const PATHS_AT_MOST = 256
 
 const choicesOf = (inside: string): readonly string[] => {
-  if (inside.includes("..")) return ["*"]
+  if (SEQUENCE.test(inside)) return ["*"]
   return inside.split(",")
 }
 
-const expanded = (path: string): readonly string[] => {
+const expandedOnce = (path: string): readonly string[] => {
   const found = BRACED.exec(path)
   if (found === null) return [path]
-  return choicesOf(found[1]!).flatMap((choice) => expanded(`${path.slice(0, found.index)}${choice}${path.slice(found.index + found[0].length)}`))
+  return choicesOf(found[1]!).map((choice) => `${path.slice(0, found.index)}${choice}${path.slice(found.index + found[0].length)}`)
+}
+
+const expanded = (path: string): readonly string[] | null => {
+  let paths: readonly string[] = [path]
+  while (paths.some((one) => BRACED.test(one))) {
+    paths = paths.flatMap(expandedOnce)
+    if (paths.length > PATHS_AT_MOST) return null
+  }
+  return paths
 }
 
 const globbed = (path: string): RegExp =>
@@ -71,8 +82,9 @@ const landedReaches = (landed: string, home: string): boolean => {
 }
 
 const reaches = (path: string, cwd: string, home: string): boolean => {
-  if ((path.match(/\{/g) ?? []).length > BRACES_AT_MOST) return true
-  return expanded(path).some((one) => {
+  const paths = expanded(path)
+  if (paths === null) return true
+  return paths.some((one) => {
     const landed = landing(one, cwd, home)
     return landed !== null && landedReaches(landed, home)
   })
