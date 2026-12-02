@@ -403,3 +403,24 @@ describe("pr.read", () => {
     expect([kindOf(answered), why(answered).length < 200]).toEqual(["invalid", true])
   })
 })
+
+describe("the words of the reads an agent compares against", () => {
+  const saysOf = (tools: object, name: string): string => (tools as Readonly<Record<string, { readonly says: string }>>)[name]?.says ?? ""
+
+  test("pr.view and github.pulls name CI's values, null with no checks, and pr.view names the states", () => {
+    const ci = "facts.ci is green, red or running, or null when GitHub shows no checks"
+    expect([saysOf(pr.tools, "view").includes(ci), saysOf(pr.tools, "view").includes("facts.state is open, closed or merged"), saysOf(github.tools, "pulls").includes(ci)]).toEqual([true, true, true])
+  })
+
+  test("github.pulls names its two kinds of item", () => {
+    expect(saysOf(github.tools, "pulls")).toContain("item is read, with facts, or failed, with why")
+  })
+
+  test("pr.owes names the kinds of what is owed and of each debt", () => {
+    expect([saysOf(pr.tools, "owes").includes("owed.kind is nothing or owed"), saysOf(pr.tools, "owes").includes("each debt's owes is fix, answer or rebase")]).toEqual([true, true])
+  })
+
+  test("pr.gates says lands and holds are true or false", () => {
+    expect(saysOf(pr.tools, "gates")).toContain("lands and each gate's holds are true or false")
+  })
+})
