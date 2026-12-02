@@ -16,7 +16,7 @@ He ran it by hand that day: a lead session kept a list of pull requests, each na
 **What**: To be shaped from the map, then ruled by the person before it is built.
 
 - One thing in place of three: an edge from one pull request to another, stacked or not, with what runs when the first merges. The `after` rule and the stack's rules become cases of it, not siblings.
-- What can run on an edge is a fixed set of things the toolkit already does through its tools (move the base to main and rebase, mark ready, ask for review again, queue to merge, tell the holder), chosen by whoever draws the edge. No free code from a Tendy.
+- A step on an edge is one call of any tool the Tendy that drew the edge may itself call, with a fixed input, run as that Tendy when the pull request the edge comes from has merged, once. Telling the holder is one such step, and it is how a rebase is asked for: the listener never rebases. No free code on an edge.
 - A pull request that drops out of the merge queue, or conflicts after another merged, is said to its holder once, with why.
 - The train is seen: a graph of the pull requests and their edges on a board, each node saying where it stands in words, drawn by the kit's Graph from what the toolkit publishes.
 - Each pull request on the train says whether it merges when it is ready or waits for the person to merge. Only the person sets "merges when ready", ahead of time; a Tendy that adds a pull request can only add it as waiting for the person. Each node of the graph says which.
@@ -29,3 +29,4 @@ He ran it by hand that day: a lead session kept a list of pull requests, each na
 ## Comments
 
 - 1 Dec, 21:19, ruled by the person (FD-R394): a rebase is the holder's job, the listener tells the holder to restack and never rebases by itself; and which pull requests merge when ready is his to decide ahead of time, one by one. Open: whether a step is one of a fixed list or one call of any tool the Tendy that drew the edge may itself call (the old app's run-time watch, UPK-254, which did not come over). A Tendy cannot set a listener while it runs.
+- 1 Dec, 21:20, ruled by the person (FD-R395): a step is one call of any tool its drawer may call, as the old run-time watch did; it saves the extra turn a wake-and-do-it step costs. The shape is ruled whole.
