@@ -5659,6 +5659,18 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await b.stop()
   })
 
+  test("a start from the conversation whose launch is refused while a run of it is live is not ended", async () => {
+    const b = await bench(fakeWorld(FAKE_START), withDesk(FORKS))
+    const { starter } = await planning(b)
+    const forked = startedTendy(await handedFork(b, starter))
+    const live = await b.ran.launch({ ...b.ran.live(starter)!.built, tendy: forked, resume: null, history: "new" })
+    await turnEnds(b, starter)
+    await until(() => b.program.launches().length === 3)
+    await settle()
+    expect([live.kind, b.ran.live(forked) !== null, b.roster.ended(forked), b.roster.handedTo(forked).map((one) => String(one.part))]).toEqual(["launched", true, false, ["baton"]])
+    await b.stop()
+  })
+
   test("a starter whose program never named its conversation leaves its fork to start fresh, saying so in the roster's own words", async () => {
     const b = await bench(fakeWorld(FAKE_START), { ...FORKS, names: false })
     const starter = await unbriefedUnder(b, b.roster.root()!)
