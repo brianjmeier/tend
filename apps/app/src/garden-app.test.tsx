@@ -596,6 +596,15 @@ describe("the garden shell on the daemon's data", () => {
     expect([...document.querySelectorAll("nav, aside")].map((one) => one.getAttribute("aria-label"))).toEqual(["Gardens"])
   })
 
+  test("with Home on devbox and the link to devbox down, every read about Home refused as the daemon refuses it, the window still opens on Home's board", async () => {
+    const down = () => failed(503, "machine", "the link to devbox is down, so it got no answer")
+    const data = fixture()
+    const homeOnDevbox: Data = { ...data, tendies: data.tendies.map((one) => (one.parent === null ? { ...one, machine: "devbox" } : one)), machines: [{ kind: "here", machine: "local" }, { kind: "connected", machine: "devbox" }] }
+    mounted({ stream: [homeOnDevbox], script: { "boards.page": down, "tendies.transcript": down, "settings.list": down, "tendies.picks": down } })
+    expect(await body().findByRole("tabpanel", { name: "Home" })).toBeDefined()
+    expect(selected()).toBe("Home")
+  })
+
   test("a garden pressed opens its tab and its board, where the conversation region talks to that Tendy", async () => {
     const { client } = mountedWide({ script: { ...NO_TRANSCRIPT, "tendies.say": () => answered({ kind: "done", done: { delivered: true } }) } })
     fireEvent.click(await waitFor(() => gardenLine(MOSS)))

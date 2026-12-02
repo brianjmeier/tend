@@ -5307,6 +5307,26 @@ export default defineToolkit({
     expect(pair.reports).toEqual([])
   })
 
+  test("with Home on devbox and devbox silent, the window's first reads on the dialing daemon answer at once and list Home on devbox, and a read of Home's board answers a refusal once the link gives devbox up", async () => {
+    const pair = await devboxPair()
+    const root = await homeOf(pair.home)
+    pair.stall()
+    let given = false
+    const board = rpc(pair.home, "boards.page", pair.home.app, { tendy: root, page: PageId.spelled("plan") }).then((answer) => {
+      given = true
+      return answer
+    })
+    const { data } = await firstData(pair.home)
+    const here = await rpc(pair.home, "settings.listHere", pair.home.app, {})
+    const homeSettings = await rpc(pair.home, "settings.list", pair.home.app, {})
+    const answeredBeforeLeaps = given
+    await leapedUntil(pair.clock, async () => given, (seen) => seen)
+    const page = await board
+    pair.mend()
+    await pair.stop()
+    expect([data.tendies.map((one) => [one.id, one.machine]), here.status, homeSettings.status, answeredBeforeLeaps, given, page.status, page.body]).toEqual([[[root, "devbox"]], 200, 200, false, true, 503, { error: { kind: "machine", why: "the link to devbox is down, so it got no answer" } }])
+  })
+
   test("devbox's phone is turned on and paired from the dialing daemon's socket across the link: devbox claims the route and keeps the phone, and the dialing daemon keeps no phone of its own", async () => {
     const pair = await devboxPair()
     const real = realWorld()
