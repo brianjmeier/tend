@@ -1820,6 +1820,20 @@ describe("a compaction the Tendy asks for itself, with a note of what to keep (f
     expect([kept, keptNotes(program), modes(program)]).toEqual([null, [], [["prompt", "from Moss"]]])
   })
 
+  test("going back to an earlier message clears the ask: the kept record reads no note, and after a restart nothing compacts and no carry-on is sent", async () => {
+    const { b, conversation } = await busy(COMPACTS)
+    expect(await conversation.compactWhenSettled(KEEP)).toBeNull()
+    await conversation.stop(PERSON)
+    b.freeCalls()
+    await settle()
+    await settle()
+    const start = (await b.rows()).findIndex((row) => row.kind === "person" && row.words === "start")
+    expect(await b.kept.goBack(BUILDER, start, async () => null)).toEqual({ kind: "wentBack", words: "start" })
+    const kept = await keptKeep(b)
+    const program = await restartedWith(b)
+    expect([kept, keptNotes(program), modes(program)]).toEqual([null, [], [["prompt", "from Moss"]]])
+  })
+
   test("the ask is kept on disk: after a daemon restart the conversation compacts with the note before it takes the words that wake it", async () => {
     const { b, conversation } = await busy(COMPACTS)
     expect(await conversation.compactWhenSettled(KEEP)).toBeNull()
