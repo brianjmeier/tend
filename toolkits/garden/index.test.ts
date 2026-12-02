@@ -5,7 +5,7 @@ import { contract, garden as planting } from "tend/testing"
 
 import { PROCEDURES } from "../../packages/protocol/src/index"
 import { NAMED_BY_A_TENDY } from "../../packages/tend/src/starting"
-import { SPEAKING } from "../tendy/voice"
+import { SPEAKING } from "./voice"
 import gardenToolkit from "./index"
 import { WORDS } from "./words"
 

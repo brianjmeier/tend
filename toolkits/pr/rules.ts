@@ -1,7 +1,7 @@
 import { stampOf as stamp } from "tend"
 
 import type { MergeMethod, PrFacts } from "../github/facts"
-import { movedToDraft, movedToReady, NAME, rulesChanged } from "../tendy/voice"
+import { movedToDraft, movedToReady, NAME, rulesChanged } from "../garden/voice"
 import { approvedByPerson } from "./hands"
 import { NO_RULES, type AnsweredNo, type Proof, type Rule, type Rules, type SetRule, type Write } from "./record"
 

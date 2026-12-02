@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { head, ok } from "../../../../toolkits/github/fixtures"
-import { commented } from "../../../../toolkits/tendy/voice"
+import { commented } from "../../../../toolkits/garden/voice"
 import type { Json } from "tend"
 
 import { changedLetter, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER } from "./index"

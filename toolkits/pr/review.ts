@@ -2,7 +2,7 @@ import type { Tend } from "tend"
 
 import { client } from "../github/client"
 import type { PrRef } from "./reads"
-import { goodbyeOf, reviewOpening, type Stance } from "../tendy/voice"
+import { goodbyeOf, reviewOpening, type Stance } from "../garden/voice"
 import { drawSeed, retire, standingOf } from "./progress"
 import { blank, BODY_LIMIT, clipped, invalid, pullPath, sentOnce, wrote, wroteRefusal, urlOf, type Wrote } from "./send"
 

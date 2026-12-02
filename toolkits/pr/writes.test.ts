@@ -8,7 +8,7 @@ import pr from "./index"
 import { allSent, call, doneOf, graphqlOk, lostAnswer, missingPull, ONE, planted, REST, supervisedBy, wordsSafety, writesSent } from "./fixtures"
 import { BODY_LIMIT } from "./send"
 import { NO_COMMIT, NO_THREAD, ON_A_THREAD } from "./writes"
-import { CATCHES } from "../tendy/voice"
+import { CATCHES } from "../garden/voice"
 
 const GRAPHQL_URL = "https://api.github.com/graphql"
 

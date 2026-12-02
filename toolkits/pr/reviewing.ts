@@ -2,7 +2,7 @@ import { actsFor, decodeWith, defineTool, doneAll, fill, nullable, refused, REPO
 
 import { client } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
-import type { Stance } from "../tendy/voice"
+import type { Stance } from "../garden/voice"
 import { post, work, type Verdict } from "../review/index"
 import { sameRef } from "./holder"
 import { short } from "./landing"

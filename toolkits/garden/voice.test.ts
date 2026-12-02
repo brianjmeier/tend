@@ -74,7 +74,7 @@ describe("Tendy's voice in the merge notes", () => {
 })
 
 const ROOT = join(import.meta.dir, "../..")
-const VOICE_FILE = "toolkits/tendy/voice.ts"
+const VOICE_FILE = "toolkits/garden/voice.ts"
 const SOURCES = ["toolkits", "tests/own/toolkits"].flatMap((folder) =>
   readdirSync(join(ROOT, folder), { recursive: true, encoding: "utf8" })
     .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts") && !name.endsWith("fixtures.ts"))
@@ -83,7 +83,7 @@ const SOURCES = ["toolkits", "tests/own/toolkits"].flatMap((folder) =>
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8")
 const MARKERS = [SPROUT, "🌿", "🍃", "🍂", "🍁", "☘", "༄", "Tendy here.", "Tendy here,", "Tendy:", "Tendy's done here", "Tendy read `", "Bye for now"]
 const writesToGitHub = (source: string): boolean => /\.rest\("(POST|PATCH|PUT)"/.test(source) || (/\.graphql\(/.test(source) && /\bmutation\b/.test(source))
-const speaks = (source: string): boolean => /from "(\.\.\/)+tendy\/voice"/.test(source)
+const speaks = (source: string): boolean => /from "(\.\.\/)+garden\/voice"/.test(source)
 const NOT_CODES_WORDS: { readonly [path: string]: string } = {
   "toolkits/github/client.ts": "the client sends what its callers hand it",
   "toolkits/pr/open.ts": "a pull request's title and description are the Tendy's own words",

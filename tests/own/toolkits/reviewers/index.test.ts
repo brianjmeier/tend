@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import type { Json } from "tend"
 
 import { head, ok, TEND } from "../../../../toolkits/github/fixtures"
-import { commented } from "../../../../toolkits/tendy/voice"
+import { commented } from "../../../../toolkits/garden/voice"
 import { ALREADY_POSTED, briefOf, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, LOOK_MS, NOT_OPEN, UNKEPT } from "./index"
 import { BOT, failing, oursAt, idOf, KIM, LINK, opened, planted, read, refusal, reviewerOn, REVIEWS, reviewOpenings, reviewsSent, shownAt, shownWith, SIGNED_IN } from "./fixtures"
 

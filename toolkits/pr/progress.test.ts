@@ -7,7 +7,7 @@ import { answer, detail, head, ok, signedIn, status } from "../github/fixtures"
 import review from "../review/index"
 import { call, doneOf, ONE, planted, REST, writesSent } from "./fixtures"
 import pr from "./index"
-import { CLOSING_VERBS, LOADING_PHRASES, SIGN_OFFS } from "../tendy/voice"
+import { CLOSING_VERBS, LOADING_PHRASES, SIGN_OFFS } from "../garden/voice"
 
 const COMMENTS = `${REST}/issues/1/comments`
 

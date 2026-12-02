@@ -2,7 +2,7 @@ import { decodeWith, flag, refusesNothing, stampOf as stamp, type Json, type Set
 
 import { client, isAnsweredNo, type Client, type Read } from "../github/client"
 import { keptFacts, shape, tends, type MergeMethod, type PrFacts } from "../github/facts"
-import { commented, NAME } from "../tendy/voice"
+import { commented, NAME } from "../garden/voice"
 import { draftBlocks, landBlocks } from "./gates"
 import { gateInputRefusal, gateRefusal, gatesView, gateWords, liftedFrom, liftedMail, passedGates, withGate, withoutGate, withoutLifted } from "./named-gates"
 import { actRefusal, lookerOf } from "./holder"
