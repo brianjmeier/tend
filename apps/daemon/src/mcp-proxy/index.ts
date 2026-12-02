@@ -11,7 +11,7 @@ import {
   type StoredOAuthTokens,
 } from "@modelcontextprotocol/client"
 
-import { isRecord, MCP_PROXY_REGISTERS, pinnedToolsOf, SettingId, type Json, type McpProxySecret, type McpProxyServer, type McpProxyServerRow, type McpProxySignIn, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
+import { isRecord, MCP_PROXY_REGISTERS, pinnedToolsOf, sameMcpProxySignIn, SettingId, type Json, type McpProxySecret, type McpProxyServer, type McpProxyServerRow, type McpProxySignIn, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
 import type { ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import { CallName } from "../../../../packages/tend/src/ids"
 import type { Listed } from "../registry/index"
@@ -75,7 +75,7 @@ export const fetchOver =
 
 type Held = {
   readonly url: string
-  readonly via: string
+  readonly via: McpProxySignIn
   readonly client: StoredOAuthClientInformation | null
   readonly tokens: StoredOAuthTokens | null
   readonly discovery: OAuthDiscoveryState | null
@@ -164,13 +164,11 @@ const landingOf = (landing: string): Landing => {
   return { code: code ?? "", state: url.searchParams.get("state"), iss: url.searchParams.get("iss"), at: placeOf(url) }
 }
 
-const viaOf = (signIn: McpProxySignIn): string => JSON.stringify(signIn)
+const unheld = (server: McpProxyServer): Held => ({ url: server.url, via: server.signIn, client: null, tokens: null, discovery: null })
 
-const unheld = (server: McpProxyServer): Held => ({ url: server.url, via: viaOf(server.signIn), client: null, tokens: null, discovery: null })
+const heldOf = (text: string): Held => ({ via: MCP_PROXY_REGISTERS, ...(JSON.parse(text) as Omit<Held, "via">) })
 
-const heldOf = (text: string): Held => ({ via: viaOf(MCP_PROXY_REGISTERS), ...(JSON.parse(text) as Omit<Held, "via">) })
-
-const sameServer = (one: McpProxyServer, other: McpProxyServer): boolean => one.url === other.url && viaOf(one.signIn) === viaOf(other.signIn)
+const sameServer = (one: McpProxyServer, other: McpProxyServer): boolean => one.url === other.url && sameMcpProxySignIn(one.signIn, other.signIn)
 
 export const MCP_PROXY_CALL = CallName.spelled("mcp_proxy.call")
 
@@ -199,7 +197,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
       held.set(server.name, text === null ? null : heldOf(text))
     }
     const found = held.get(server.name) ?? null
-    return found === null || found.url !== server.url || found.via !== viaOf(server.signIn) ? unheld(server) : found
+    return found === null || found.url !== server.url || !sameMcpProxySignIn(found.via, server.signIn) ? unheld(server) : found
   }
 
   const writeHeld = async (server: string, next: Held, generation: number): Promise<void> => {
