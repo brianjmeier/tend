@@ -51,3 +51,4 @@ reaches the origin, not the folder.
   beside the worktrees, `repo-origin-BUILD.md`).
 - 2 Dec, 10:43 (FD-R423): the owner ruled on sign-in: Tend relies on GitHub's CLI being signed in on the machine and holds no credential; when it is not, the fault says so, names the machine and gives the command that signs in there. Tend never runs the sign-in by itself.
 - 2 Dec, 13:30 (FD-R436): landed on main through 6724b61ade after a landing suite of 13 green steps. The first suite caught the SDK importing a package a person's own toolkits are not shipped; the address parser moved to `packages/world/src/github.ts` and `apps/pack/src/sdk-sources.test.ts` now guards the SDK's imports. Not seen on a real garden.
+- 2 Dec, 15:00 (FD-R451): the owner is still asked before every push on the devbox, because no build carries this yet; the build that does waits on his word.

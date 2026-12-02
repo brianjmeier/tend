@@ -672,6 +672,26 @@ flowchart TD
     Q141{"2 Dec: he refused the call that started a landing suite and has not said why. He has since withdrawn the block that suite carried. Resume?"}
     Q141 ==> A141["Hold every landing suite and build until he says; ask once, in one line"]
     Q141 --> B141["Resume without the block: guesses his reason for a refusal he made by hand"]
+
+    Q142{"2 Dec: a garden is to be set up by asking its Tendy. Who holds the tools that read and change settings?"}
+    Q142 ==> A142["The role that heads a garden, as it comes; a critical change still waits for his press on one card"]
+    Q142 --> B142["Nobody until he grants them: a manual step before the first ask, which he ruled out"]
+    Q142 --> C142["Every role: a builder could change its own garden's set-up"]
+
+    Q143{"2 Dec: the chat on Home cannot reach the top once a note stands above the gardens. Where does its room start?"}
+    Q143 ==> A143["Under the head strip; the Cards and Rows row counts only while it stands next to the strip"]
+    Q143 --> B143["Always under that row: the room shrinks with whatever a Tendy puts above the gardens"]
+    Q143 --> C143["Always under the strip: on a plain Home the tallest chat covers the two presses it was moved for"]
+
+    Q144{"2 Dec: boards fed by live data. Where does the code of one person's source live?"}
+    Q144 ==> A144["A toolkit in his folder, written once by the Gardener and loaded on his press; core ships the component and the clock"]
+    Q144 --> B144["A general source in core that maps an MCP tool's answer to rows: a mapping language, and code again at the first join"]
+    Q144 --> C144["The tracker's source in core: one person's tracker and team in everyone's build"]
+
+    Q145{"2 Dec: Builders ask before every push because the build's push goes to a folder. The fix is on main, the release commit was refused. What now?"}
+    Q145 ==> A145["Tell him the cause and that the build waits on his word; write no second fix"]
+    Q145 --> B145["Cut the build another way: goes around a refusal"]
+    Q145 --> C145["Teach Builders not to ask before a plain push: hides the fault and loosens a sound habit"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
