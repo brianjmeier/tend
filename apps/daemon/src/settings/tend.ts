@@ -4,6 +4,7 @@ import type { ProgramEntry } from "../../../../packages/programs/src/entries"
 import { parseRemote } from "../../../../packages/repo/src/index"
 import { refused } from "../../../../packages/tend/src/answers"
 import { cannotTake, refusesNothing, type SettingDecl } from "../../../../packages/tend/src/declare"
+import { isDerived } from "../../../../packages/tend/src/derived"
 import { carriable, carriedRefusal, carriedWhy, ROLES_CARRY_TITLE, type Carried, type KeptCarry } from "../../../../packages/tend/src/holding"
 import { ToolkitId } from "../../../../packages/tend/src/ids"
 import { declaredComponents, ROLES_BOARD_TITLE, startOf, startRefusal, type KeptStart, type Starts } from "../../../../packages/tend/src/starts"
@@ -144,7 +145,7 @@ export const offeredIn = (registry: Registry): Offered => ({
   roles: rolesNamed(registry),
   toolkits: registry
     .toolkits()
-    .filter((toolkit) => !toolkit.base)
+    .filter((toolkit) => !toolkit.base && !isDerived(toolkit))
     .map((toolkit) => ({ id: toolkit.id, name: toolkit.name })),
   boards: registry.toolkits().flatMap((toolkit) => Object.keys(toolkit.components).map((name) => ({ id: `${toolkit.id}.${name}`, name: `${toolkit.name} ${name}` }))),
 })

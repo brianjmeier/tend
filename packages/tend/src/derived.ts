@@ -45,7 +45,11 @@ export const derivedClash = (held: Toolkit, derived: Toolkit): string | null => 
   return both === undefined ? null : `${held.id}.${both} is derived by Tend from its own procedure, so the toolkit ${held.id} may not declare it`
 }
 
-export const withDerived = (held: Toolkit, derived: Toolkit): Toolkit => ({ ...held, tools: { ...held.tools, ...derived.tools } })
+export const withDerived = (held: Toolkit, derived: Toolkit): Toolkit => {
+  const whole = { ...held, tools: { ...held.tools, ...derived.tools } }
+  if (isDerived(held)) DERIVED.add(whole)
+  return whole
+}
 
 export const derivedIn = (toolkits: readonly Toolkit[], derived: Toolkit): readonly Toolkit[] => {
   const held = toolkits.find((toolkit) => toolkit.id === derived.id)
