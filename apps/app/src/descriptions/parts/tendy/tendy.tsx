@@ -150,6 +150,7 @@ export function Corner({ tendy, pane, bubble: { keptIn, show, keep } }: { readon
   const gripped = (grip: Grip) => ({
     onPointerDown: (event: ReactPointerEvent<HTMLElement>): void => {
       if (event.button !== 0) return
+      event.preventDefault()
       capture(event.currentTarget, event.pointerId)
       dragging.current = { grip, x: event.clientX, y: event.clientY, was: latest.current, gripped: grippedOf(latest.current) }
     },
