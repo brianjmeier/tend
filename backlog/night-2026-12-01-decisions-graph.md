@@ -584,6 +584,24 @@ flowchart TD
     Q121{"2 Dec, 10:55: code asks your reviewers by itself. On which pull requests?"}
     Q121 ==> A121["Held, ready, checks green or the head old enough, and written by the account Tend writes to GitHub as"]
     Q121 --> B121["Every held pull request: Tend would ask your reviewers onto a colleague's pull request a Tendy took"]
+
+    Q122{"2 Dec, 11:20: you removed the list of reviewers. The clock asked from that list. What does it do now?"}
+    Q122 ==> A122["If small: by GitHub's facts alone it asks again a person whose review stands on an older commit, once per new commit. First asks are the Tendy's"]
+    Q122 --> B122["Nothing by code: the Fixer must remember to ask again after every fix"]
+    Q122 --> C122["Keep a hidden list in code: the thing you removed, where you cannot see it"]
+
+    Q123{"2 Dec, 11:12: Tendy's voice on GitHub and Slack. How much character?"}
+    Q123 ==> A123["Tendy says I, with a small quirk in the opening and the sign-off; a finding, a number or a refusal is always plain"]
+    Q123 --> B123["The old voice with the name changed: reads as a status line, not a character"]
+    Q123 --> C123["Full character in every line: wears thin on the tenth comment a colleague gets"]
+
+    Q124{"2 Dec, 11:12: who writes the opening of a Fixer's reply on a review thread?"}
+    Q124 ==> A124["Code, from an outcome the Fixer gives with each reply: fixed with its commit, left as it is, or asked you"]
+    Q124 --> B124["The Fixer, told by a skill: the tone is lost again the first time a model forgets"]
+
+    Q125{"2 Dec, 11:12: Tend has no Slack tool; a Tendy posts there with its program's own. How does the voice reach Slack?"}
+    Q125 ==> A125["One skill text every Tendy holds, tried on a weak model before it ships"]
+    Q125 --> B125["A Slack tool of Tend's own that frames each post: a new toolkit for a line of text"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

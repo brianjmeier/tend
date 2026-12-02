@@ -56,3 +56,4 @@ or close and its refusal names `pr.take`; no file under `toolkits/` or
 - 2 Dec, 10:35: ruled, swept and filed (FD-R421). Brief kept beside the
   worktrees, `safety-alone-BUILD.md`.
 - 2 Dec, 11:05 (FD-R426): built on its branch and with the independent reader. The owner on the table of refusals for not being the person or not the holder: "I agree to keep all of those cases". They stay in the tools, unchanged.
+- 2 Dec, 11:20 (FD-R428): the independent read passed it (no must-fix). Widened by the owner's ruling on the list of reviewers: the list and Safety's rule that read it go in this lane; a review request is allowed by rule and the tool only checks its input.
