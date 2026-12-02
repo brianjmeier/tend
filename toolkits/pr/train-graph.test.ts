@@ -75,16 +75,16 @@ describe("the train is drawn (AFTER-193)", () => {
       one({}, after(9)),
       (drawTrain({ members: [member(1)], edges: [] }, [unread], DEFAULT_RULINGS) as { readonly nodes: readonly (readonly Json[])[] }).nodes[0],
     ]).toEqual([
-      ["closed unmerged", "bad"],
+      ["closed unmerged", "warn"],
       ["held by you", "waits"],
       ["gated", "waits"],
-      ["CI red", "bad"],
+      ["CI red", "warn"],
       ["CI running", "plain"],
       ["needs approval", "waits"],
-      ["conflicts", "bad"],
+      ["conflicts", "warn"],
       ["stacked", "waits"],
       ["waits on #9", "waits"],
-      ["pr-1", "o/r#1", "nobody holds · waits for you", ["cannot be read", "bad"], ""],
+      ["pr-1", "o/r#1", "nobody holds · waits for you", ["cannot be read", "warn"], ""],
     ])
   })
 
@@ -121,18 +121,19 @@ describe("the train on the head's board", () => {
     if (added.kind !== "done") throw new Error(JSON.stringify(added))
   }
 
-  test("a board showing the train reads it every five minutes as the graph of what the garden's train holds", async () => {
-    const g = planted("pr.train")
+  test("once the person keeps the proposed region, the head's board reads the train every five minutes as the graph of what the garden's train holds", async () => {
+    const g = planted("board.garden")
     const home = g.tendOf(g.home)
     await add(g, home, 1)
     await add(g, home, 2)
+    const kept = g.lock(g.home)
     shows(g, 1)
     shows(g, 2)
     await g.advance(5 * 60_000)
     const read = g.reading(g.home, "pr.train", {})
     const value = read !== null && read.kind === "read" ? read.value : null
     const graphed = value === null ? null : graphedOf(value)
-    expect([graphed?.kind, (value as { readonly nodes: readonly Json[] } | null)?.nodes.length, g.board(g.home).proposals.length]).toEqual(["graph", 2, 0])
+    expect([kept.kind, graphed?.kind, (value as { readonly nodes: readonly Json[] } | null)?.nodes.length, g.board(g.home).template.regions.filter((region) => region.id === "train").length]).toEqual(["done", "graph", 2, 1])
   })
 
   test("a head whose board does not show the train gets it proposed by its first add, once, below what the board holds", async () => {
