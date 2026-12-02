@@ -1,5 +1,5 @@
 ID: AFTER-198
-Status: doing
+Status: done
 Type: bug
 Created: 2026-12-02
 Project: upkeep
@@ -42,5 +42,7 @@ bench, a linked machine that never answers and `settings.listHere` still
 answers at once. Pictures of the three states at 1440 light and dark and
 390 with touch, measured.
 
-What left the owner's window empty that morning is not established: the
-daemon's own log was not read.
+- 2 Dec, 07:40: on main at cd5b5d131e. What left the window empty that
+  morning: the daemon accepted every call and answered none, after about
+  14 hours and a night of sleep. A restart of the daemon and reopening
+  the window cleared it. Why the daemon stopped answering is AFTER-208.
