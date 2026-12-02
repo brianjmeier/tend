@@ -182,6 +182,12 @@ describe("mail a Tendy sent", () => {
     expect(shown.container.querySelector("[data-folded-body] strong")!.textContent).toBe("jam")
   })
 
+  test("mail to a garden by its name, spaces and all, reads as a message to that name, as written", () => {
+    const shown = drawnRow(2, sent(MAIL_CALL, { to: "One-off tickets", body: "Start a worker on the draft pull request." }))
+    const heading = shown.container.querySelector("[data-turn='sent'] [aria-expanded]")
+    expect(heading?.textContent).toBe("Message toOne-off ticketsStart a worker on the draft pull request.")
+  })
+
   test("a refused mail says why under the message", () => {
     const shown = drawnRow(2, { ...sent(MAIL_CALL, { to: "Fern", body: "hello" }), outcome: { kind: "failed", why: "no Tendy is named Fern" } } as TranscriptRow)
     fireEvent.click(shown.container.querySelector("[data-turn='sent'] [aria-expanded]")!)
