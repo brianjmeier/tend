@@ -176,6 +176,10 @@ describe("the Fixer, the role a Tendy wears for one fix round on a pull request 
 })
 
 describe("the fixing skill's words", () => {
+  test("it says whom to ask for review, with no names in Tend's code", () => {
+    expect(said()).toContain("Ask for review with `pr.requestReview` once the pull request is ready: from whom the person named, or else from who owns the code it changes.")
+  })
+
   test("every finding is a hypothesis checked against the code first", () => {
     expect(said()).toContain("Treat every finding as a hypothesis: check it against the code before you change anything")
   })
