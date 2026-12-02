@@ -42,9 +42,16 @@ const openingOf = (reply: Reply, seed: number): string => {
   return `${OPENING}: that one is ${askedOf(reply.login)} call, so I've asked.`
 }
 
-export const replied = (reply: Reply, seed: number, words: string): string => `${openingOf(reply, seed)} ${words.trim()}`
+const BLOCK = /^( {4}|\t|[#>|`~*+-]|\d+[.)]\s)/
 
-export const commented = (words: string): string => `${HERE} ${words.trim()}`
+const after = (opening: string, words: string): string => {
+  const kept = words.replace(/^\s*\n/, "").trimEnd()
+  return kept.includes("\n") || BLOCK.test(kept) ? `${opening}\n\n${kept}` : `${opening} ${kept.trim()}`
+}
+
+export const replied = (reply: Reply, seed: number, words: string): string => after(openingOf(reply, seed), words)
+
+export const commented = (words: string): string => after(HERE, words)
 
 const STANCES: { readonly [S in Stance]: string } = { approve: "approves", "request-changes": "asks for changes", comment: "left some notes" }
 
