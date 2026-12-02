@@ -8,7 +8,8 @@ import safetyRulesToolkit from "./index"
 import gardenToolkit from "../garden/index"
 import tendyToolkit from "../tendy/index"
 import reviewer from "../../roles/safety-reviewer/index"
-import { REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING } from "./judging"
+import { REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, REVIEWERS_LISTED } from "./judging"
+import { REVIEWERS_SETTING } from "../pr/reviewers"
 import { NEEDS_HOME } from "./credential"
 
 const VIEW = "pr.view"
@@ -17,7 +18,7 @@ const AT = "2026-01-05T09:00:00.000Z"
 const pr = defineToolkit({
   id: "pr",
   name: "Pull requests",
-  settings: [],
+  settings: [REVIEWERS_SETTING],
   secrets: [],
   tools: {
     view: { says: "Reads a pull request.", input: {}, onlyReads: true, call: async () => done("viewed", null) },
@@ -226,6 +227,17 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     await verdict([{ tendy: id, quote: "Ask a reviewer" }])
     const ran = await answered(g, check.answer)
     expect(ran).toEqual(done("checked", [{ reason: "the person asked", by: "safety-rules", words: { kind: "typed", tendy: id, quote: "Ask a reviewer" } }]))
+    expect(g.record().mails.at(-1)?.body).toContain(REQUEST_NEEDS_WORDS)
+  })
+
+  test("pr.requestReview naming only reviewers on the person's list runs by rule with no reviewer, carrying that reason; one name outside it still goes to the reviewer", async () => {
+    const { g, tend } = planted()
+    await ruled(g, tend, LEFT_OPEN)
+    g.choose("pr.reviewers", [{ login: "fern-dev" }, { login: "moss-dev" }])
+    const before = g.record().mails.length
+    const ran = await tend.call("pr.requestReview", { reviewers: ["fern-dev", "moss-dev"] })
+    expect([ran, g.record().mails.length - before]).toEqual([done("checked", [{ reason: REVIEWERS_LISTED, by: "safety-rules", words: null }]), 0])
+    await held(g, () => tend.call("pr.requestReview", { reviewers: ["fern-dev", "reed-dev"] }))
     expect(g.record().mails.at(-1)?.body).toContain(REQUEST_NEEDS_WORDS)
   })
 })

@@ -6,7 +6,7 @@ import { RoleId, TendyId } from "../../packages/protocol/src/index"
 import type { MachineId } from "../../packages/world/src/index"
 
 import { callerIn, command, HOME, programCall, toolCall } from "./calls"
-import { NATIVE_ASK_GOES, nativeAskRuling, PERSON_CHOOSES, READS_IN_REACH, readLine, readsJudged, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, reviewerRuling, reviewersRuling, RULES, ruleFor, sharedRuling, UNREAD_LINE, type RuleId } from "./judging"
+import { NATIVE_ASK_GOES, nativeAskRuling, PERSON_CHOOSES, READS_IN_REACH, readLine, readsJudged, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, REVIEWERS_LISTED, reviewerRuling, reviewersRuling, RULES, ruleFor, sharedRuling, UNREAD_LINE, type RuleId } from "./judging"
 import { UNMATCHED } from "./rules"
 
 const LISTENER = { kind: "listener", listener: "keep" } as GatedCall["madeBy"]
@@ -116,12 +116,28 @@ describe("what each rule rules", () => {
     ])
   })
 
-  test("a reviewer request by command is refused because the person chooses reviewers, an unread line says it could not be read, and pr.requestReview goes to the reviewer needing the person's words", () => {
-    expect([reviewersRuling(command("gh pr edit 1 --add-reviewer someone").gated), reviewersRuling(command("bash -c x").gated), reviewersRuling(toolCall("pr.requestReview", {}).gated)]).toEqual([
+  test("pr.requestReview naming only reviewers on the person's list is allowed by rule; one outside it goes to the reviewer needing the person's words; a gh line stays refused and points at pr.requestReview", () => {
+    const LISTED = ["fern-dev", "Moss-Dev", "acme/kettles"]
+    expect([
+      reviewersRuling(toolCall("pr.requestReview", { owner: "o", repo: "r", number: 1, reviewers: ["@fern-dev", "moss-dev", "acme/kettles"] }).gated, LISTED),
+      reviewersRuling(toolCall("pr.requestReview", { owner: "o", repo: "r", number: 1, reviewers: ["fern-dev", "reed-dev"] }).gated, LISTED),
+      reviewersRuling(toolCall("pr.requestReview", { owner: "o", repo: "r", number: 1, reviewers: [] }).gated, LISTED),
+      reviewersRuling(toolCall("pr.requestReview", {}).gated, LISTED),
+      reviewersRuling(command("gh pr edit 1 --add-reviewer fern-dev").gated, LISTED),
+      reviewersRuling(command("bash -c x").gated, LISTED),
+    ]).toEqual([
+      { kind: "ruled", ruling: { kind: "allow", reason: REVIEWERS_LISTED, words: null } },
+      { kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true },
+      { kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true },
+      { kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true },
       { kind: "ruled", ruling: { kind: "refuse", reason: PERSON_CHOOSES } },
       { kind: "ruled", ruling: { kind: "refuse", reason: UNREAD_LINE } },
-      { kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true },
     ])
+    expect(PERSON_CHOOSES).toBe("A gh line never requests reviewers: call pr.requestReview, which asks those on the person's list of reviewers and needs the person's own press or words for anyone else.")
+  })
+
+  test("with an empty list, pr.requestReview goes to the reviewer as before", () => {
+    expect(reviewersRuling(toolCall("pr.requestReview", { reviewers: ["fern-dev"] }).gated, [])).toEqual({ kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true })
   })
 
   test("the shared rules' ruling stands as it is", () => {

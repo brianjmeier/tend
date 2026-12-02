@@ -21,6 +21,8 @@ export const REVIEWER_RUNS_NOTHING = "The Safety reviewer answers checks and run
 
 export const REQUEST_NEEDS_WORDS = "A reviewer request is allowed only on the person's own typed words asking for it."
 
+export const REVIEWERS_LISTED = ""
+
 export const NATIVE_ASK_GOES = "A program's own question goes to the person as a Tend ask."
 
 export const PERSON_CHOOSES = "The person chooses reviewers: a Tendy never asks for one."
@@ -120,7 +122,7 @@ export const nativeAskRuling = (): Settle => ({ kind: "allow", reason: NATIVE_AS
 export const reviewerRuling = (gated: Gated): Settle =>
   gated.kind === "tool" && gated.call === VERDICT ? { kind: "allow", reason: "The reviewer answers its check.", words: null } : { kind: "refuse", reason: REVIEWER_RUNS_NOTHING }
 
-export const reviewersRuling = (gated: Gated): Judged => {
+export const reviewersRuling = (gated: Gated, _listed: readonly string[]): Judged => {
   if (gated.kind === "tool") return { kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true }
   const unread = gated.kind === "command" && readLine(gated.line) === "unread"
   return { kind: "ruled", ruling: { kind: "refuse", reason: unread ? UNREAD_LINE : PERSON_CHOOSES } }

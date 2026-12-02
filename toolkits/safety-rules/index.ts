@@ -229,7 +229,7 @@ export default defineToolkit({
       { id: "window-credential", when: matched("window-credential"), then: async () => standing({ kind: "refuse", reason: WINDOW_CREDENTIAL }) },
       { id: "reviewer-runs-nothing", when: matched("reviewer-runs-nothing"), then: async (_tend, call) => standing(reviewerRuling(call.gated)) },
       { id: "native-asks", when: matched("native-asks"), then: async () => standing(nativeAskRuling()) },
-      { id: "reviewers-by-hand", when: matched("reviewers-by-hand"), then: (tend, call) => settled(tend, call, reviewersRuling(call.gated)) },
+      { id: "reviewers-by-hand", when: matched("reviewers-by-hand"), then: (tend, call) => settled(tend, call, reviewersRuling(call.gated, [])) },
       { id: "reads-in-reach", when: matched("reads-in-reach"), then: async (tend, call) => settled(tend, call, readsJudged(await safetyRules.rule(tend, call))) },
       { id: "shared-rules", when: matched("shared-rules"), then: async (tend, call) => settled(tend, call, sharedRuling(await safetyRules.rule(tend, call), call.madeBy)) },
     ],
