@@ -13,7 +13,9 @@ const NODE = "PR_tray_1"
 const COMMENTS = `${REST}/issues/1/comments`
 
 const DRAFT: Pull = { isDraft: true }
-const AUTO: Pull = { autoMergeRequest: { enabledAt: "2026-01-04T00:00:00Z" } }
+const autoBy = (mergeMethod: string): Pull => ({ autoMergeRequest: { enabledAt: "2026-01-04T00:00:00Z", mergeMethod } })
+const AUTO: Pull = autoBy("SQUASH")
+const UNSAID_AUTO: Pull = { autoMergeRequest: { enabledAt: "2026-01-04T00:00:00Z" } }
 const STACKED: Pull = { baseRefName: "robin/pr-7" }
 
 const shows = (g: Garden, ...changes: readonly Pull[]): void => answer(g.world.http, detailOf(Object.assign({ ...pull(1, 1), id: NODE }, ...changes), { login: TEND }))
@@ -66,11 +68,13 @@ const look = async (g: Garden): Promise<void> => {
 
 type Waiting = { readonly g: Garden; readonly holder: Tend; readonly from: number }
 
-const waitingOn = async (number: number, shown: readonly Pull[]): Promise<Waiting> => {
+const waitingOn = (number: number, shown: readonly Pull[]): Promise<Waiting> => waitingWith(number, AUTO, shown)
+
+const waitingWith = async (number: number, auto: Pull, shown: readonly Pull[]): Promise<Waiting> => {
   const g = planted("t0ken")
   const holder = g.wear("fixer")
   await holder.call("pr.take", B)
-  shows(g, AUTO, ...shown)
+  shows(g, auto, ...shown)
   runs(g, shown.length)
   stands(g, number, "open", 1)
   mutates(g, 2)
@@ -78,6 +82,14 @@ const waitingOn = async (number: number, shown: readonly Pull[]): Promise<Waitin
   doneOf(await holder.call("pr.mergeRules", { ...B, rules: [`after: #${number}`] }))
   return { g, holder, from: allSent(g).length }
 }
+
+const outcomes = async (g: Garden): Promise<readonly Json[]> => (await g.acted()).filter((one) => one.listener === "afters").map((one) => one.outcome as unknown as Json)
+
+const methodsFrom = (g: Garden, from: number): readonly Json[] =>
+  allSent(g)
+    .slice(from)
+    .filter((sent) => sent.url === GRAPHQL && queryOf(sent.body).includes("enablePullRequestAutoMerge"))
+    .map((sent) => (sent.body as { readonly variables: { readonly method: Json } }).variables.method ?? null)
 
 const READY_NOTE = "comment: Every merge rule holds now, so Tend moved this pull request back to ready."
 
@@ -139,17 +151,16 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     expect([didFrom(g, from), gates.unmet, gates.gates.length]).toEqual([[], [], 1])
   })
 
-  test("the stack's gate still holds B after A merges: B is not marked ready and nothing merges it", async () => {
+  test("the stack's gate still holds B after A merges: B is not marked ready and auto-merge stays off, so nothing merges it", async () => {
     const { g, holder, from } = await waitingOn(4, [STACKED])
     stands(g, 4, "merged", 2)
     shows(g, DRAFT, STACKED)
     runs(g, 1)
-    mutates(g, 1)
     await look(g)
     shows(g, DRAFT, STACKED)
     runs(g, 1)
     const gates = doneOf(await holder.call("pr.gates", B)).held as { readonly unmet: readonly string[] }
-    expect([didFrom(g, from), gates.unmet]).toEqual([["autoMergeOn"], []])
+    expect([didFrom(g, from), gates.unmet]).toEqual([[], []])
   })
 
   test("with automations off in the garden the look writes nothing and reads nothing", async () => {
@@ -163,7 +174,7 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     expect([allSent(g).length - from, lettersTo(g, idOf(holder))]).toEqual([0, []])
   })
 
-  test("an after naming a pull request the repository never had is said to the holder once in words, never thrown, and B stays as it is", async () => {
+  test("an after naming a pull request that cannot be seen is said to the holder once in words, never thrown, and B stays as it is", async () => {
     const { g, holder, from } = await waitingOn(9, [])
     g.world.http.respond("GET", `${REST}/pulls/9`, status(404, [], '{"message": "Not Found"}'))
     g.world.http.respond("GET", `${REST}/pulls/9`, status(404, [], '{"message": "Not Found"}'))
@@ -172,9 +183,81 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     const outcomes = (await g.acted()).filter((one) => one.listener === "afters").map((one) => one.outcome.kind)
     expect([didFrom(g, from), lettersTo(g, idOf(holder)), outcomes.includes("crashed")]).toEqual([
       [],
-      [`o/r has no pull request #9, so o/r#1 waits on what never merges, and Tend leaves it as it is: the person or ${nameOf(g, idOf(holder))} removes "merges after #9" with pr.mergeRules.`],
+      [`#9 cannot be seen: closed, never existed, or out of reach, so o/r#1 may wait on it for good, and Tend leaves it as it is: the person or ${nameOf(g, idOf(holder))} removes "merges after #9" with pr.mergeRules.`],
       false,
     ])
+  })
+
+  test("a release write GitHub refuses after A merges is a trouble the look answers with, and the next look tries it again", async () => {
+    const { g, from } = await waitingOn(4, [])
+    stands(g, 4, "merged", 2)
+    shows(g, DRAFT)
+    answer(g.world.http, status(502, [], ""))
+    mutates(g, 1)
+    await look(g)
+    const first = await outcomes(g)
+    stands(g, 4, "merged", 2)
+    shows(g, DRAFT)
+    mutates(g, 1)
+    comments(g, 1)
+    await look(g)
+    expect([first.map((one) => (one as { readonly kind: string }).kind), JSON.stringify(first).includes("ready: GitHub answered HTTP 502"), didFrom(g, from)]).toEqual([["failed"], true, ["ready", "autoMergeOn", "ready", READY_NOTE]])
+  })
+
+  test("a fault reading A releases nothing and is a trouble; the next look reads A again", async () => {
+    const { g, from } = await waitingOn(4, [])
+    g.world.http.respond("GET", `${REST}/pulls/4`, status(502, [], ""))
+    await look(g)
+    const first = await outcomes(g)
+    stands(g, 4, "merged", 2)
+    shows(g, DRAFT)
+    mutates(g, 2)
+    comments(g, 1)
+    await look(g)
+    expect([first.map((one) => (one as { readonly kind: string }).kind), JSON.stringify(first).includes("#4 could not be read"), didFrom(g, from)]).toEqual([["failed"], true, ["ready", READY_NOTE, "autoMergeOn"]])
+  })
+
+  test("auto-merge goes back on by the method it had when Tend turned it off, a rebase staying a rebase", async () => {
+    const { g, from } = await waitingWith(4, autoBy("REBASE"), [])
+    stands(g, 4, "merged", 2)
+    shows(g, DRAFT)
+    mutates(g, 2)
+    comments(g, 1)
+    await look(g)
+    expect([didFrom(g, from), methodsFrom(g, from)]).toEqual([["ready", READY_NOTE, "autoMergeOn"], ["REBASE"]])
+  })
+
+  test("auto-merge whose method was never kept is not turned back on by any method Tend picks: it is said as a trouble", async () => {
+    const { g, from } = await waitingWith(4, UNSAID_AUTO, [])
+    stands(g, 4, "merged", 2)
+    shows(g, DRAFT)
+    mutates(g, 1)
+    comments(g, 1)
+    await look(g)
+    expect([didFrom(g, from), JSON.stringify(await outcomes(g)).includes("which way it merged was not kept")]).toEqual([["ready", READY_NOTE], true])
+  })
+
+  test("two keeps of B at once post the ready comment once", async () => {
+    const { g, holder, from } = await waitingOn(4, [])
+    stands(g, 4, "merged", 2)
+    shows(g, DRAFT)
+    shows(g, DRAFT)
+    mutates(g, 4)
+    comments(g, 2)
+    await Promise.all([holder.call("pr.keepRules", B), holder.call("pr.keepRules", B)])
+    expect(didFrom(g, from).filter((one) => one === READY_NOTE)).toEqual([READY_NOTE])
+  })
+
+  test("B closed outside Tend: when A merges nothing is written to B, its rules are forgotten, and the next look reads nothing", async () => {
+    const { g, holder, from } = await waitingOn(4, [])
+    stands(g, 4, "merged", 2)
+    shows(g, DRAFT, { state: "CLOSED" })
+    await look(g)
+    const sent = allSent(g).length
+    await look(g)
+    shows(g, DRAFT, { state: "CLOSED" })
+    const gates = doneOf(await holder.call("pr.gates", B)).held as { readonly rules: readonly Json[] }
+    expect([didFrom(g, from), allSent(g).length - sent, gates.rules]).toEqual([[], 1, []])
   })
 
   test("an after naming a pull request in another repository is refused in words when it is written", async () => {

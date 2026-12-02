@@ -87,7 +87,7 @@ const planted = (): { readonly g: Garden; readonly heard: Heard } => plantedWith
 const call = (tend: Tend, name: string, input: Json): Promise<Answer> => tend.call(name, input)
 
 const DRAFT: Pull = { isDraft: true }
-const AUTO: Pull = { autoMergeRequest: { enabledAt: "2026-01-04T00:00:00Z" } }
+const AUTO: Pull = { autoMergeRequest: { enabledAt: "2026-01-04T00:00:00Z", mergeMethod: "SQUASH" } }
 const UNAPPROVED: Pull = { reviews: startOf([]) }
 const approvedAt = (at: string, ...by: readonly string[]): Pull => ({
   reviews: startOf(by.map((login, n) => ({ id: `R${n}`, author: { __typename: "User", login }, authorAssociation: "MEMBER", state: "APPROVED", body: "", commit: { oid: at } }))),
