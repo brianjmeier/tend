@@ -367,6 +367,12 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     expect([await finalPosts(0, noRollup), await finalPosts(3, noRollup), postsSeen(main.g)]).toEqual([[], [], []])
   })
 
+  test("a person's review under the bot's login does not make the bot's own list count as whole", async () => {
+    const personsOld = reviewBy("RP", NAMESAKE, head(1, 0))
+    const onlyAPerson: Shown = { ...RIPE, reviews: [personsOld], more: { reviews: { pageInfo: CUT, nodes: [personsOld] } } }
+    expect([await finalPosts(0, onlyAPerson), await finalPosts(3, onlyAPerson)]).toEqual([[], []])
+  })
+
   test("an ask that GitHub never took spaces the asks and counts toward three, and never toward the resolve", async () => {
     const { g, call } = unheld(ASK, RESOLVE)
     g.world.http.respond("POST", COMMENTS, status(502, [], ""))
