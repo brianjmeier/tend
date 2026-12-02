@@ -81,6 +81,7 @@ export default defineRole({
     "tendy.result",
     "tendy.proposeName",
     "tendy.standing",
+    "tendy.compact",
     "tickets.rows",
     "board.page",
     "board.scripted",

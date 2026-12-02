@@ -176,6 +176,7 @@ export default defineRole({
     "tendy.result",
     "tendy.proposeName",
     "tendy.standing",
+    "tendy.compact",
     "pr.gates",
     "pr.ready",
     "pr.merge",
