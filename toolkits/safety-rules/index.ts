@@ -1,4 +1,4 @@
-import { defineToolkit, doneAll, json, list, nowAt, refused, refusesNothing, text, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type ListItem, type Ruling, type Settle, type Tend } from "tend"
+import { defineToolkit, doneAll, json, list, nowAt, refused, refusesNothing, struct, text, thrownWords, type Answer, type CheckId, type GatedCall, type Json, type ListControl, type ListItem, type Ruling, type Settle, type Tend } from "tend"
 
 import { alwaysAnswer, noDecisionWords, PERSON_ONLY } from "./always"
 import { NEEDS_HOME, WINDOW_CREDENTIAL } from "./credential"
@@ -154,6 +154,13 @@ const alwaysAllowed = async (tend: Tend, written: string): Promise<Answer> => {
   return alwaysAnswer(call.gated, home, (decision) => answered(tend, call, [...read.decisions, decision]))
 }
 
+const LISTED_REVIEWERS = "pr.reviewers"
+
+const listedReviewers = (tend: Tend): readonly string[] => {
+  const read = tend.setting(LISTED_REVIEWERS, list(struct<{ readonly login: string }>({ login: text })))
+  return read.kind === "value" ? read.value.map((one) => one.login) : []
+}
+
 const standing = (settle: Settle): Ruling => (settle.kind === "allow" ? settle : { kind: "refuse", reason: settle.reason, stands: "until the person speaks" })
 
 const settled = async (tend: Tend, call: GatedCall, judged: Judged): Promise<Ruling> =>
@@ -229,7 +236,7 @@ export default defineToolkit({
       { id: "window-credential", when: matched("window-credential"), then: async () => standing({ kind: "refuse", reason: WINDOW_CREDENTIAL }) },
       { id: "reviewer-runs-nothing", when: matched("reviewer-runs-nothing"), then: async (_tend, call) => standing(reviewerRuling(call.gated)) },
       { id: "native-asks", when: matched("native-asks"), then: async () => standing(nativeAskRuling()) },
-      { id: "reviewers-by-hand", when: matched("reviewers-by-hand"), then: (tend, call) => settled(tend, call, reviewersRuling(call.gated, [])) },
+      { id: "reviewers-by-hand", when: matched("reviewers-by-hand"), then: (tend, call) => settled(tend, call, reviewersRuling(call.gated, listedReviewers(tend))) },
       { id: "reads-in-reach", when: matched("reads-in-reach"), then: async (tend, call) => settled(tend, call, readsJudged(await safetyRules.rule(tend, call))) },
       { id: "shared-rules", when: matched("shared-rules"), then: async (tend, call) => settled(tend, call, sharedRuling(await safetyRules.rule(tend, call), call.madeBy)) },
     ],

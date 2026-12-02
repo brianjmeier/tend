@@ -52,7 +52,7 @@ export const writeTools = {
     call: async (tend, input) => answered(await close(tend, refOf(input), input.comment ?? null)),
   }),
   requestReview: defineTool({
-    says: "Ask people, or org/team for a team, to review a pull request; it goes through on the person's own press or on the person's own words naming them, and records that source.",
+    says: "Ask people, or org/team for a team, to review a pull request. It goes through when everyone named is on the person's list of reviewers, or on the person's own press or words naming them, and answers that source; the pull request's author is never asked. Reviewers are the person's to choose: do not ask the person who reviews.",
     input: { ...PR, reviewers: { type: "array", items: "string" } },
     onlyReads: false,
     call: async (tend, input) => answered(await requestReview(tend, refOf(input), input.reviewers)),

@@ -281,7 +281,7 @@ describe("pr.requestReview", () => {
     answer(g.world.http, byAuthor("Fern-Dev"))
     g.world.http.respond("POST", REQUESTED, ok({}))
     const done = doneOf(await asFixer(g, "pr.requestReview", { ...ONE, reviewers: ["fern-dev", "moss-dev"] }))
-    expect(done).toEqual({ requested: ["moss-dev"], source: "the person's list of reviewers", notAsked: "fern-dev wrote o/r#1, so fern-dev is not asked to review it" })
+    expect(done).toEqual({ requested: ["moss-dev"], source: "the person's list of reviewers", notAsked: "Fern-Dev wrote o/r#1, so Fern-Dev is not asked to review it" })
     expect(writesSent(g)).toEqual([{ method: "POST", url: REQUESTED, body: { reviewers: ["moss-dev"], team_reviewers: [] } }])
   })
 

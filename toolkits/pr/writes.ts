@@ -6,7 +6,9 @@ import { client, type Client } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
 import { shape, type PrFacts } from "../github/facts"
 import { sourceOf } from "./holder"
+import { PULL_REQUESTS } from "./left"
 import { fresh, type PrRef, type Refused } from "./reads"
+import { LISTED_SOURCE, listedReviewers, REVIEWERS_LABEL, reviewerOf, sameReviewer, together } from "./reviewers"
 import { blank, BODY_LIMIT, clipped, commentsPath, invalid, named, pullPath, sentOnce, stops, TITLE_LIMIT, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
 
 export const edit = async (tend: Tend, ref: PrRef, change: { readonly title: string | null; readonly body: string | null }): Promise<Wrote> => {
@@ -119,19 +121,37 @@ export const dismiss = async (tend: Tend, ref: PrRef, review: string, message: s
   return wrote({ dismissed: review, was: standing.state, by: standing.by.login })
 }
 
-const askRoute = (ref: PrRef, reviewers: readonly string[]): string =>
-  `the person chooses reviewers, and no words of theirs came with this call: ask them with messages.ask ("Request review from ${reviewers.join(", ")} on ${named(ref)}?"); a request goes through on the person's own words naming them`
+const outsideWords = (ref: PrRef, outside: readonly string[]): string =>
+  `${together(outside)} ${outside.length === 1 ? "is" : "are"} not on ${LISTED_SOURCE}, so nobody was asked on ${named(ref)}: the person adds ${together(outside)} to that list (Settings › Home and gardens › ${PULL_REQUESTS} › ${REVIEWERS_LABEL}), or asks for this one request by their own press or words. Ask the person with messages.ask ("Request review from ${together(outside)} on ${named(ref)}?"), or request only those on the list.`
+
+type Sourced = { readonly kind: "source"; readonly source: string } | Refused
+
+const sourced = (tend: Tend, ref: PrRef, reviewers: readonly string[]): Sourced => {
+  const source = sourceOf(tend)
+  if (source !== null) return { kind: "source", source }
+  const listed = listedReviewers(tend)
+  if (listed.kind === "unread") return { kind: "refused", refusing: "invalid", why: `${LISTED_SOURCE} could not be read, so nobody was asked on ${named(ref)}: ${listed.why}` }
+  const outside = reviewers.filter((one) => !listed.logins.some((login) => sameReviewer(login, one)))
+  return outside.length === 0 ? { kind: "source", source: LISTED_SOURCE } : { kind: "refused", refusing: "denied", why: outsideWords(ref, outside) }
+}
 
 export const requestReview = async (tend: Tend, ref: PrRef, asked: readonly string[]): Promise<Wrote> => {
-  const reviewers = [...new Set(asked.map((one) => one.trim().replace(/^@/, "")).filter((one) => one !== ""))]
+  const reviewers = [...new Set(asked.map(reviewerOf).filter((one) => one !== ""))]
   if (reviewers.length === 0) return invalid("pr.requestReview needs at least one GitHub login, or org/team for a team")
-  const source = sourceOf(tend)
-  if (source === null) return { kind: "refused", refusing: "denied", why: askRoute(ref, reviewers) }
-  const users = reviewers.filter((one) => !one.includes("/"))
-  const teams = reviewers.filter((one) => one.includes("/")).map((one) => one.slice(one.indexOf("/") + 1))
-  const sent = await sentOnce(tend, client(tend), (within) => within.rest("POST", `${pullPath(ref)}/requested_reviewers`, { reviewers: users, team_reviewers: teams }))
+  const source = sourced(tend, ref, reviewers)
+  if (source.kind === "refused") return source
+  const github = client(tend)
+  const found = await fresh(github, ref)
+  if (found.kind !== "found") return found
+  const author = found.facts.author.login
+  const asking = reviewers.filter((one) => !sameReviewer(one, author))
+  const notAsked: { readonly [field: string]: Json } = asking.length === reviewers.length ? {} : { notAsked: `${author} wrote ${named(ref)}, so ${author} is not asked to review it` }
+  if (asking.length === 0) return wrote({ requested: [], source: source.source, ...notAsked })
+  const users = asking.filter((one) => !one.includes("/"))
+  const teams = asking.filter((one) => one.includes("/")).map((one) => one.slice(one.indexOf("/") + 1))
+  const sent = await sentOnce(tend, github, (within) => within.rest("POST", `${pullPath(ref)}/requested_reviewers`, { reviewers: users, team_reviewers: teams }))
   if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the review request")
-  return wrote({ requested: reviewers, source })
+  return wrote({ requested: asking, source: source.source, ...notAsked })
 }
 
 const OUTSIDE = /^\/|^[A-Za-z]:|(^|[\\/])\.\.([\\/]|$)/

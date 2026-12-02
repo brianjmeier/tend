@@ -8,6 +8,7 @@ import { PULL_REQUESTS } from "./left"
 import { BOT_ASK_SETTING, NUDGE_AFTER_SETTING } from "./nudge"
 import { orphans } from "./orphans"
 import { endReading, judgeOf, judgeTool, READ_SAYS, readerLife, READING_SKILL, readOf, unreadOf, unreadTool } from "./reading"
+import { REVIEWERS_SETTING } from "./reviewers"
 import { endReviewing, reviewerPart, startReviewer } from "./reviewing"
 import { SETTINGS } from "./rulings"
 import { claimTools } from "./tools/claims"
@@ -23,7 +24,7 @@ const LANDABLE_EVERY_MS = 60_000
 export default defineToolkit({
   id: "pr",
   name: PULL_REQUESTS,
-  settings: [...SETTINGS, BOT_ASK_SETTING, BOT_NUDGE_SETTING, NUDGE_AFTER_SETTING],
+  settings: [...SETTINGS, BOT_ASK_SETTING, BOT_NUDGE_SETTING, NUDGE_AFTER_SETTING, REVIEWERS_SETTING],
   secrets: [],
   tools: {
     ...readTools,
