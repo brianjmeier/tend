@@ -305,8 +305,10 @@ export const changePort =
     if (changer.kind === "refused") return changer.answer
     if (changer.changer.kind === "card" && pressed.has(tend.caller.garden)) return refused("invalid", PRESSED_ALREADY)
     if (changer.changer.kind === "card") pressed.add(tend.caller.garden)
-    const answer = await changing().change(changer.changer, input, (view) => tend.draw(SETTINGS_REGION, view))
-    if (changer.changer.kind === "tendy" && answer.kind === "done") pressed.delete(changer.changer.tendy)
+    const answer = await changing().change(changer.changer, input, (view) => {
+      if (changer.changer.kind === "tendy") pressed.delete(changer.changer.tendy)
+      return tend.draw(SETTINGS_REGION, view)
+    })
     if (changer.changer.kind !== "card") return answer
     const after = changing().pressed(input, answer)
     await tend.draw(SETTINGS_REGION, after.view)
