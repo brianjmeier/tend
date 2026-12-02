@@ -288,7 +288,7 @@ describe("the frame's top strip in the desktop window", () => {
     await cut(scroll, 1)
     expect([sideOf(), ...underTheGlide()]).toEqual(["turned", true, false])
     await ended(scroll, 2)
-    expect([sideOf(), ...underTheGlide()]).toEqual(["turned", false, true])
+    expect([sideOf(), ...underTheGlide()]).toEqual(["turned", true, true])
     await pinned()
     await press(COLLAPSE)
     await pinned()

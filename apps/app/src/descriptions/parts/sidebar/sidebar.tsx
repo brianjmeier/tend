@@ -21,7 +21,7 @@ const HIDE = "Hide"
 
 const SHEET = "@max-[720px]/shell:absolute @max-[720px]/shell:inset-y-0 @max-[720px]/shell:left-0 @max-[720px]/shell:z-[6] @max-[720px]/shell:w-[min(300px,calc(100%-48px))] @max-[720px]/shell:bg-chrome @max-[720px]/shell:pt-3 @max-[720px]/shell:shadow-pop @max-[720px]/shell:slides-in"
 
-const FLOATS = "peeks absolute inset-y-2 left-2 z-[6] rounded-pane bg-chrome shadow-pop [&_[data-side-head]]:-mt-2"
+const FLOATS = "peeks absolute inset-y-0 left-0 z-[6] rounded-r-pane bg-chrome shadow-pop"
 
 const NAV_AT: Readonly<Record<FrameScreen, Readonly<Record<Side, string>>>> = {
   window: { "by width": "@max-[720px]/shell:hidden", turned: FLOATS },
