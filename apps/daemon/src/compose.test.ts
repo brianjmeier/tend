@@ -2480,7 +2480,7 @@ const farStandIn = (): Reached => {
   return { aliases, life, reach: (alias) => { aliases.push(alias); return pipe }, upward: () => up }
 }
 
-type RepoOf = (world: World, under: string) => Repo
+type RepoOf = (world: World, under: string, machine: ThisMachine) => Repo
 
 const FAKE_REPO: RepoOf = () => fakeRepo()
 
@@ -2521,7 +2521,7 @@ const composedWith = async (code: string, build: (under: string) => Build, repoO
   const world = shaping.world({ ...tunnelStandIn(helperStandIn(realWorld()), under), clock }, machine)
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), { ...NONE, compact: true }, world)
   const watched = diagnosed({ ...world, clock: realWorld().clock }).diagnostics
-  const composed = await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: build(under), report: (what, error) => { watched.report(what, error); reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`) }, repo: repoOf(world, under), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: shaping.secrets(machine), sdk: ROOT, buildId: BUILD, diagnostics: watched })
+  const composed = await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: build(under), report: (what, error) => { watched.report(what, error); reports.push(`${what}: ${error instanceof Error ? error.message : String(error)}`) }, repo: repoOf(world, under, machine), worktrees: `${under}/worktrees`, holder: HOLDER, machine, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: shaping.secrets(machine), sdk: ROOT, buildId: BUILD, diagnostics: watched })
   return { runtime, composed, program, machine }
 }
 
@@ -6395,19 +6395,97 @@ describe("a garden's repository, chosen by a Tendy among those its machine holds
   })
 })
 
-describe("a garden's repository, for a garden on another machine", () => {
-  test("a Tendy choosing for a garden it started on devbox is refused first, in words that name devbox, never with this machine's list", async () => {
-    const code = await scratch()
-    await cp(ACCEPTANCE, code, { recursive: true })
-    await cp(GARDEN_TOOL, `${code}/toolkits/garden`, { recursive: true })
-    const pair = await linkedPairOn(code, (under) => realBuild(`${under}/builds`, SDK), FAKE_REPO, "yolo", "dialing")
-    const home = await homeOf(pair.home)
-    const lead = await startOn(pair.home, home, "local", "yolo")
-    const far = await startOn(pair.home, lead, "devbox", "yolo")
-    const farName = (await listedOn(pair.home, far)).find((one) => one.id === far)!.name
-    const chose = await rpcAnswer(pair.home, "tools.call", tendyToken(pair.home, 0), { call: "garden.chooseRepository", input: { garden: farName, repository: "/work/orchard" } })
+const WORK = "file:///work/orchard.git"
+
+const holding = (onHome: boolean, onFar: boolean): RepoOf => (_world, _under, machine) => {
+  const repo = fakeRepo()
+  if (machine.kind === "linked" ? onFar : onHome) {
+    repo.serve(parseRemote(WORK) as Remote)
+    void repo.ensure(parseRemote(WORK) as Remote, null)
+  }
+  return repo
+}
+
+const SAT_AT = "the machine you sit at"
+
+const farGardenCode = async (): Promise<string> => {
+  const code = await scratch()
+  await cp(ACCEPTANCE, code, { recursive: true })
+  await cp(GARDEN_TOOL, `${code}/toolkits/garden`, { recursive: true })
+  await writeFile(`${code}/roles/keeper.ts`, KEEPER.replace('tools: ["push.push", "push.squash"]', "tools: []"))
+  return code
+}
+
+type HomeTendy = { readonly pair: Severable; readonly home: TendyId; readonly call: (name: string, input: Json) => Promise<Answer> }
+
+const homeTendyOn = async (repos: RepoOf): Promise<HomeTendy> => {
+  const pair = await linkedPairOn(await farGardenCode(), (under) => realBuild(`${under}/builds`, SDK), repos, "yolo", "dialing")
+  const home = await homeOf(pair.home)
+  pair.home.program.play([{ kind: "say", text: "hello" }])
+  await rpc(pair.home, "tendies.say", pair.home.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [] })
+  await until(() => rowsOf(pair.home, home), (rows) => rows.some((row) => row.kind === "agent"))
+  const token = tendyToken(pair.home, pair.home.program.launches().length - 1)
+  return { pair, home, call: (name, input) => rpcAnswer(pair.home, "tools.call", token, { call: name, input }) }
+}
+
+const ONE_OFF = "One-off tickets"
+
+const oneOffStart = (home: TendyId, machine: string | null): Json => ({ role: "gardener", parent: home, name: ONE_OFF, brief: '"a garden for one-off tickets, on the other machine, on the work repository"', machine, route: null, once: null })
+
+describe("a garden asked for from Home stands on the machine that holds its repository", () => {
+  test("Home's Tendy reads the machines, starts the garden on the one that holds the repository, chooses it there, and the garden's Tendy starts a worker in it, with no ask", async () => {
+    const { pair, home, call } = await homeTendyOn(holding(false, true))
+    const machines = await call("garden.machines", {})
+    const garden = startedBy(await call("garden.start", oneOffStart(home, "devbox")))!
+    const listed = await listedOn(pair.home, garden)
+    await chosen(pair.home, garden, "yolo")
+    const chose = await call("garden.chooseRepository", { garden: ONE_OFF, repository: WORK })
+    await until(async () => pair.far().program.launches().length, (seen) => seen > 0)
+    const farCall = (name: string, input: Json): Promise<Answer> => rpcAnswer(pair.far(), "tools.call", tendyToken(pair.far(), 0), { call: name, input })
+    const read = await farCall("garden.repositories", {})
+    const worker = startedBy(await farCall("garden.start", { role: "keeper", parent: garden, name: "Draft pull request", brief: '"build on the draft pull request"', machine: null, route: null, once: null }))
+    const launched = await until(async () => pair.far().program.launches(), (seen) => seen.length > 1)
+    const asks = [(await firstData(pair.home)).data.asks, (await firstData(pair.far())).data.asks]
     await pair.stop()
-    expect(chose).toEqual(refused("unreachable", `${farName} stands on devbox, not this machine: its repository is chosen there, by its own Tendy or by the person on its board`) as never)
+    expect(machines).toEqual(done("machines", [{ kind: "answers", name: SAT_AT, machine: "local", yours: true, held: [] }, { kind: "answers", name: "devbox", machine: "devbox", yours: false, held: [WORK] }]) as never)
+    expect([listed.find((one) => one.id === garden)?.machine, chose]).toEqual(["devbox", done("chosen", WORK)] as never)
+    expect(read).toEqual(done("repositories", { held: [WORK], works: WORK, from: "own" }) as never)
+    expect([worker !== null, launched[1]!.cwd.includes("worktrees"), asks]).toEqual([true, true, [[], []]])
+  })
+
+  test("a machine that does not answer is listed with why, never left out", async () => {
+    const { pair, call } = await homeTendyOn(holding(false, true))
+    await pair.stopFar()
+    await until(async () => await rpcAnswer(pair.home, "machines.links", pair.home.app, {}), (seen) => seen[0]?.link.kind !== "connected")
+    const machines = await call("garden.machines", {})
+    await pair.stop()
+    const rows = (machines.kind === "done" ? machines.done.machines : []) as readonly { readonly kind: string; readonly name: string; readonly why: string }[]
+    expect(rows.map((one) => [one.kind, one.name, one.kind === "silent" ? one.why.length > 0 : true])).toEqual([["answers", SAT_AT, true], ["silent", "devbox", true]])
+  })
+
+  test("a repository both machines hold is listed on each", async () => {
+    const { pair, call } = await homeTendyOn(holding(true, true))
+    const machines = await call("garden.machines", {})
+    await pair.stop()
+    expect(machines).toEqual(done("machines", [{ kind: "answers", name: SAT_AT, machine: "local", yours: true, held: [WORK] }, { kind: "answers", name: "devbox", machine: "devbox", yours: false, held: [WORK] }]) as never)
+  })
+
+  test("a repository neither machine holds is refused for a garden on the other machine, in words that say what is held where, and nothing is chosen", async () => {
+    const { pair, home, call } = await homeTendyOn(holding(false, false))
+    const garden = startedBy(await call("garden.start", oneOffStart(home, "devbox")))!
+    await listedOn(pair.home, garden)
+    const chose = await call("garden.chooseRepository", { garden: ONE_OFF, repository: WORK })
+    const seen = (await firstData(pair.home)).data.repositories.find((one) => one.garden === garden)?.repository ?? ""
+    await pair.stop()
+    expect([chose, seen]).toEqual([refused("invalid", `devbox holds no repository yet, so ${JSON.stringify(WORK)} cannot be named: the person chooses one on a garden's board; garden.machines answers what each machine holds`), ""] as never)
+  })
+
+  test("a role that does not hold the machines read is refused it", async () => {
+    const pair = await linkedPair("yolo")
+    const { token } = await farBuilder(pair, "yolo")
+    const answer = await rpcAnswer(pair.far(), "tools.call", token, { call: "garden.machines", input: {} })
+    await pair.stop()
+    expect(answer.kind).toBe("refused")
   })
 })
 
