@@ -6684,6 +6684,8 @@ const SMALL_NOW: Json = [{ model: "lamp-small", effort: null }]
 
 const OWN = "The machine's own sign-in"
 
+const CARD_CHANGED = "What this card would change changed since it was drawn, so nothing was changed: it is drawn again as it now reads"
+
 const lampShed = (): Promise<Shed> => lampShedOn(LAMP_LADDERS)
 
 const lampShedOn = async (ladders: Json): Promise<Shed> => {
@@ -6764,6 +6766,23 @@ describe("a garden's head sets which program and model a role runs on, with sett
     expect(card.words).toEqual([`Change in Shed reviews:\n\n- **Builder's models**: Lamp small · default effort (now Lamp large · default effort); the builder would try lamp · ${OWN}, then taper · ${OWN} (now lamp · ${OWN}, then wick · ${OWN})`])
     expect([pressed.kind, after]).toEqual(["done", SMALL_NOW] as never)
     expect([launched.at(-1)?.route.program, launched.at(-1)?.route.credential]).toEqual([ProgramName.spelled("lamp"), { kind: "own" }] as never)
+  })
+
+  test("a press after the accounts changed under the card writes nothing, says so and draws the card again with its new words, and a press of that card writes it", async () => {
+    const shed = await lampShedOn(THREE_ACCOUNTS)
+    await readRoles(shed)
+    await shed.call("settings.change", { garden: shed.shed, changes: [{ id: "roles.builder.models", value: SMALL_NOW, was: LARGE_NOW }] })
+    const shown = await settingsCard(shed.daemon, shed.daemon.home)
+    const rewritten = await rpcAnswer(shed.daemon, "settings.write", shed.daemon.app, { tendy: shed.daemon.home, id: "models.ladders", path: [], value: threeAccounts([LARGE_TARGET, SMALL_TARGET]) })
+    const stale = await pressCard(shed.daemon, shed.daemon.home, shown.presses[0]!)
+    const between = runOf(await readRoles(shed), "builder")?.models.now
+    const redrawn = await settingsCard(shed.daemon, shed.daemon.home)
+    const pressed = await pressCard(shed.daemon, shed.daemon.home, redrawn.presses[0]!)
+    const after = runOf(await readRoles(shed), "builder")?.models.now
+    await shed.daemon.stop()
+    expect([rewritten.kind, stale, between]).toEqual(["done", refused("invalid", CARD_CHANGED), LARGE_NOW] as never)
+    expect(redrawn.words).toEqual([`${CARD_CHANGED}.`, "Change in Shed reviews:\n\n- **Builder's models**: Lamp small · default effort (now Lamp large · default effort)"])
+    expect([pressed.kind, after]).toEqual(["done", SMALL_NOW] as never)
   })
 
   test("a model set that would leave the builder unable to start, such as the program's default no account serves, is refused saying why, and nothing is written", async () => {
