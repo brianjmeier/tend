@@ -47,7 +47,9 @@ const CARRIES: { readonly [S in Shape]: string } = {
   holds: "what is held here",
 }
 
-const paramsWords = (params: readonly string[]): string => (params.length === 0 ? "none" : params.map((param) => `${param}=<a value>`).join("&"))
+const namedAll = (params: readonly string[]): string => (params.length === 1 ? params[0]! : `every one of ${params.slice(0, -1).join(", ")} and ${params.at(-1)!}`)
+
+const paramsWords = (params: readonly string[]): string => (params.length === 0 ? "none" : `needs ${namedAll(params)}, written ${params.map((param) => `${param}=<a value>`).join("&")}`)
 
 const sourceShown = (one: PublishedSource): Json => ({ source: one.source, toolkit: one.toolkit, params: paramsWords(one.params), rows: CARRIES[one.shape], drawnBy: COMPONENT_NAMES.filter((component) => COMPONENTS[component] === one.shape) })
 
