@@ -28,7 +28,7 @@ const SIZES: Readonly<Record<string, { readonly width: number; readonly height: 
 const whoOf = (data: Data) => (hand: { readonly kind: string; readonly tendy?: TendyId }) => (hand.kind === "person" ? "you" : (data.tendies.find((one) => one.id === hand.tendy)?.name ?? hand.kind))
 
 export const boardWith = async (first: Data, here: TendyId, boxes: Readonly<Record<string, Box>>, wide: number) => {
-  const client = fakeClient({ live: [], reachable: true, stream: [], script: { "comments.send": () => answered({ sent: 1 }), "boards.page": answersBodies(fixtureBodies()) } })
+  const client = fakeClient({ live: [], reachable: true, stream: [], script: { "comments.send": () => answered({ sent: 1 }), "comments.reply": () => answered({ replied: "th" }), "comments.resolve": () => answered({ resolved: "th" }), "boards.page": answersBodies(fixtureBodies()) } })
   const scroll = fakeScroll()
   scroll.wide = wide
   scroll.tall = 900
@@ -53,5 +53,6 @@ export const boardWith = async (first: Data, here: TendyId, boxes: Readonly<Reco
     scroll,
     rerender: (data: Data) => act(() => given.set(data)),
     sent: () => client.calls.filter((call) => call.name === "comments.send").map((call) => call.input),
+    called: (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input),
   }
 }

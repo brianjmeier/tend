@@ -1,7 +1,7 @@
 import "../../test-support/dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, within } from "@testing-library/react"
+import { cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { PageId, TendyId, ThreadId, type Thread } from "../../../../packages/protocol/src/index"
 import { fixture } from "../../../../packages/view/src/fake"
@@ -103,4 +103,31 @@ test("a resolved row opens in place, says who resolved it and when, and offers R
   press(board, "th-closed")
   const row = rowOf(board, "th-closed")
   expect([row.textContent?.includes("Resolved by you at"), within(row).queryByRole("button", { name: "Reopen" }) !== null, within(row).queryByRole("textbox", { name: "Reply" })]).toEqual([true, true, null])
+})
+
+test("under the open thread one reply field takes a reply, is empty and ready again, and takes the next one, the thread staying open", async () => {
+  const board = await opened(1440)
+  press(board, "th-asked")
+  const field = (): HTMLTextAreaElement => within(rowOf(board, "th-asked")).getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement
+  fireEvent.change(field(), { target: { value: "Thanks." } })
+  fireEvent.keyDown(field(), { key: "Enter", metaKey: true })
+  await waitFor(() => expect(field().value).toBe(""))
+  fireEvent.change(field(), { target: { value: "One more thing." } })
+  fireEvent.click(within(rowOf(board, "th-asked")).getByRole("button", { name: "Reply" }))
+  await waitFor(() => expect(board.called("comments.reply")).toHaveLength(2))
+  expect([board.called("comments.reply"), field().value, rowOf(board, "th-asked").querySelector("article") !== null]).toEqual([
+    [
+      { thread: "th-asked", body: "Thanks." },
+      { thread: "th-asked", body: "One more thing." },
+    ],
+    "",
+    true,
+  ])
+})
+
+test("Resolve under the open thread resolves it from the panel", async () => {
+  const board = await opened(1440)
+  press(board, "th-second")
+  fireEvent.click(within(rowOf(board, "th-second")).getByRole("button", { name: "Resolve" }))
+  await waitFor(() => expect(board.called("comments.resolve")).toEqual([{ thread: "th-second", resolved: true }]))
 })
