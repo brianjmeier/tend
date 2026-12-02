@@ -467,6 +467,12 @@
     "thread": "t-1",
     "resolved": false
   },
+  "comments.delete": {
+    "thread": "t-1"
+  },
+  "comments.clear": {
+    "tendy": "t-quiet-heron"
+  },
   "tools.call": {
     "call": "crew.mail",
     "input": {

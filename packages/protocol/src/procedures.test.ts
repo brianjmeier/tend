@@ -499,6 +499,16 @@ describe("mail is a procedure of the table", () => {
   })
 })
 
+describe("deleting a sent comment and clearing resolved ones", () => {
+  const table = PROCEDURES as unknown as Readonly<Record<string, { readonly silent: string; readonly addresses: (input: unknown) => Addressing } | undefined>>
+
+  test("a delete is kept and goes to the thread's machine, a clear is kept and goes to the board's Tendy", () => {
+    const deleting = table["comments.delete"]
+    const clearing = table["comments.clear"]
+    expect([deleting?.silent, deleting?.addresses({ thread: "t-1" }), clearing?.silent, clearing?.addresses({ tendy: "t-quiet-heron" })]).toEqual(["kept", kept("thread", "t-1"), "kept", tendy("t-quiet-heron")])
+  })
+})
+
 describe("what a link that gives no answer means", () => {
   const names = Object.keys(PROCEDURES) as ProcedureName[]
   const KEPT: readonly KeptName[] = [
