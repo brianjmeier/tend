@@ -1,25 +1,67 @@
-export const SPROUT = ""
-export const SIGN_OFFS: readonly string[] = []
-export const LOADING_PHRASES: readonly string[] = []
-export const CLOSING_VERBS: readonly string[] = []
-export const CATCHES: readonly string[] = []
+export const SPROUT = "🌱"
+export const NAME = "Tendy"
+export const SIGN_OFFS: readonly string[] = ["༄🍃", "༄🍂🍃", "🍃༄🍂", "༄˖°🍂", "༄🍃🍂"]
+export const LOADING_PHRASES: readonly string[] = [
+  "turning over the diff",
+  "following the threads",
+  "listening to the tests",
+  "tracing the roots",
+  "reading between the lines",
+  "walking the paths",
+  "sifting through the changes",
+  "watching the checks settle",
+  "raking through the commits",
+  "looking under the leaves",
+  "following the grain",
+  "turning the soil",
+]
+export const CLOSING_VERBS: readonly string[] = ["drift", "wander", "float", "blow", "rustle", "flutter", "tumble", "sway", "scatter", "whirl", "twirl", "glide", "spin", "sail"]
+export const CATCHES: readonly string[] = ["good catch", "nice catch", "well spotted"]
 
 export type Reply = { readonly kind: "fixed"; readonly commit: string } | { readonly kind: "left as it is" } | { readonly kind: "asked"; readonly login: string | null }
 
 export type Stance = "approve" | "request-changes" | "comment"
 
-export const goodbyeOf = (_seed: number): string => ""
+const OPENING = `${SPROUT} ${NAME}`
 
-export const replied = (_reply: Reply, _seed: number, _words: string): string => ""
+const HERE = `${OPENING} here.`
 
-export const commented = (_words: string): string => ""
+const pick = (from: readonly string[], at: number): string => from[at % from.length] ?? ""
 
-export const reviewOpening = (_stance: Stance, _commit: string): string => ""
+const short = (commit: string): string => commit.slice(0, 7)
 
-export const progressOf = (_seed: number, _edit: number, _lines: readonly string[], _ended: string | null): string => ""
+const sentence = (words: string): string => words.replace(/[.\s]+$/, "")
 
-export const movedToDraft = (_unmet: readonly string[], _release: string): string => ""
+export const goodbyeOf = (seed: number): string => `Bye for now, I'll ${pick(CLOSING_VERBS, seed)} away ${pick(SIGN_OFFS, seed)}`
 
-export const movedToReady = ""
+const askedOf = (login: string | null): string => (login === null ? "the person's" : `@${login}'s`)
 
-export const rulesChanged = (_by: string, _changed: string, _waits: string): string => ""
+const openingOf = (reply: Reply, seed: number): string => {
+  if (reply.kind === "fixed") return `${OPENING}: fixed in ${short(reply.commit)}, ${pick(CATCHES, seed)}.`
+  if (reply.kind === "left as it is") return `${OPENING}: leaving this one as it is.`
+  return `${OPENING}: that one is ${askedOf(reply.login)} call, so I've asked.`
+}
+
+export const replied = (reply: Reply, seed: number, words: string): string => `${openingOf(reply, seed)} ${words.trim()}`
+
+export const commented = (words: string): string => `${HERE} ${words.trim()}`
+
+const STANCES: { readonly [S in Stance]: string } = { approve: "approves", "request-changes": "asks for changes", comment: "left some notes" }
+
+export const reviewOpening = (stance: Stance, commit: string): string => `${OPENING} read \`${short(commit)}\` and ${STANCES[stance]}.`
+
+const progressHead = (seed: number, edit: number, ended: string | null): string =>
+  ended === null ? `${OPENING} here, ${pick(LOADING_PHRASES, seed + edit)}` : `${OPENING}'s done here: ${sentence(ended)}.`
+
+export const progressOf = (seed: number, edit: number, lines: readonly string[], ended: string | null): string => {
+  const shown = lines.length === 0 ? [] : [lines.join("\n")]
+  const goodbye = ended === null ? [] : [goodbyeOf(seed)]
+  return [progressHead(seed, edit, ended), ...shown, ...goodbye].join("\n\n")
+}
+
+export const movedToDraft = (unmet: readonly string[], release: string): string =>
+  [`${HERE} I moved this pull request to draft: its merge rules are not all met, and a draft is what keeps GitHub from merging it.`, ...unmet, `It goes back to ready once ${release}.`].join("\n")
+
+export const movedToReady = `${HERE} Every merge rule holds now, so I moved this pull request back to ready.`
+
+export const rulesChanged = (by: string, changed: string, waits: string): string => `${HERE} ${by} changed this pull request's merge rules: ${changed}. ${waits}`
