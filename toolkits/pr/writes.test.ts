@@ -351,7 +351,7 @@ describe("pr.requestReview", () => {
     const refused = await call(g.press(g.home), "pr.requestReview", { ...ONE, reviewers: ["nettle-dev", "o/kettles"] })
     const unreached = await call(g.press(g.home), "pr.requestReview", { ...ONE, reviewers: ["nettle-dev"] })
     expect([[kindOf(refused), why(refused)], kindOf(unreached)]).toEqual([
-      ["invalid", "GitHub answered HTTP 422 to the request for nettle-dev and o/kettles, so nobody was asked on o/r#1: GitHub refuses the whole request when one of them cannot review there"],
+      ["invalid", "GitHub answered HTTP 422 to the request for nettle-dev and o/kettles, so nobody was asked on o/r#1: GitHub refuses the whole request when a name in it cannot review there"],
       "unreachable",
     ])
   })

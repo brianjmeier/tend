@@ -2,7 +2,7 @@ import { extname, join, normalize } from "node:path"
 
 import { decodeWith, list, succeeded, text, type Json, type Tend } from "tend"
 
-import { client, type Client } from "../github/client"
+import { client, type Client, type Fault } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
 import { shape, type PrFacts } from "../github/facts"
 import { callerOf, holds, sourceOf } from "./holder"
@@ -150,6 +150,14 @@ const sourced = async (tend: Tend, ref: PrRef, reviewers: readonly string[]): Pr
   return { kind: "source", source: LISTED_SOURCE, reviewers: [...new Set(spelled as string[])] }
 }
 
+const refusedStatus = (fault: Fault): number | null => (fault.kind === "status" && fault.status >= 400 && fault.status < 500 && fault.status !== 404 ? fault.status : null)
+
+const reviewRefusal = (fault: Fault, ref: PrRef, asking: readonly string[]): Refused => {
+  const status = refusedStatus(fault)
+  if (status === null) return wroteRefusal(fault, ref, "the review request")
+  return invalid(`GitHub answered HTTP ${status} to the request for ${together(asking)}, so nobody was asked on ${named(ref)}: GitHub refuses the whole request when a name in it cannot review there`)
+}
+
 export const requestReview = async (tend: Tend, ref: PrRef, asked: readonly string[]): Promise<Wrote> => {
   const reviewers = [...new Set(asked.map(reviewerOf).filter((one) => one !== ""))]
   if (reviewers.length === 0) return invalid("pr.requestReview needs at least one GitHub login, or org/team for a team")
@@ -167,7 +175,7 @@ export const requestReview = async (tend: Tend, ref: PrRef, asked: readonly stri
   const users = asking.filter((one) => !one.includes("/"))
   const teams = asking.filter((one) => one.includes("/")).map((one) => one.slice(one.indexOf("/") + 1))
   const sent = await sentOnce(tend, github, (within) => within.rest("POST", `${pullPath(ref)}/requested_reviewers`, { reviewers: users, team_reviewers: teams }))
-  if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the review request")
+  if (sent.kind === "fault") return reviewRefusal(sent.fault, ref, asking)
   return wrote({ requested: asking, source: source.source, ...notAsked })
 }
 
