@@ -129,6 +129,15 @@ const pullOf = (repository: Repository, one: Facts): Pull => ({ owner: repositor
 
 const boardKey = (head: string): string => `${head}/board`.toLowerCase()
 
+const refusedKey = (head: string): string => `${head}/refused`.toLowerCase()
+
+const lookRefusedWords = (why: string): string => `GitHub refused the last look at the pull requests: ${why}`
+
+const refusedLook = async (tend: Tend, head: string): Promise<void> => {
+  const why = await tend.store.get(refusedKey(head))
+  if (typeof why === "string") throw new Error(lookRefusedWords(why))
+}
+
 type Snapshot = { readonly repository: string; readonly pulls: readonly Facts[] }
 
 const snapshot = struct<Snapshot>({ repository: text, pulls: list(facts) })
@@ -370,7 +379,9 @@ const lookThen = async (tend: Tend, chosen: Chosen): Promise<Outcome> => {
   if (chosen.kind === "unnamed") return outcomeOf(refused("invalid", noRepositoryWords(chosen.chosen)))
   const repository = chosen.repository
   const read = valueOf(await tend.call("github.pulls", repository), "items", list(json))
+  if (read.kind === "refused") await tend.store.put(refusedKey(me), read.refusal.why)
   if (read.kind !== "value") return outcomeOf(read)
+  await tend.store.remove(refusedKey(me))
   const items = read.value.map(listedOf).filter((one): one is Listed => one !== null)
   const open = new Set(items.flatMap((one) => openNumber(one)).map((number) => keyOf(me, { ...repository, number })))
   const shown = items.flatMap((one) => (one.kind === "read" && one.facts.state === "open" ? [one.facts] : []))
@@ -444,7 +455,9 @@ const heldRead = async (tend: Tend): Promise<Json> => {
   const mine = all.find((one) => one.kept?.review?.tendy === garden)
   const was = mine?.kept ?? null
   const review = was?.review ?? null
-  const seen = mine === undefined ? null : await snapshotOf(tend, mine.key.slice(0, mine.key.indexOf("/")))
+  const head = mine === undefined ? null : mine.key.slice(0, mine.key.indexOf("/"))
+  if (head !== null) await refusedLook(tend, head)
+  const seen = head === null ? null : await snapshotOf(tend, head)
   const now = seen?.pulls.find((one) => one.number === was?.number) ?? null
   if (was === null || review === null || seen === null || now === null) return reviewBoard("this Reviewer's pull request", { number: 0, link: "", title: "", author: "" }, { kind: "none" })
   return reviewBoard(seen.repository, { number: now.number, link: was.link, title: now.title, author: now.author.login }, standingHere(was, review, now))
@@ -579,6 +592,7 @@ const standingOf = async (tend: Tend, garden: TendyId, repository: Repository, o
 
 const pullsOf = async (tend: Tend): Promise<Json> => {
   const garden = tend.caller.garden
+  await refusedLook(tend, garden)
   const seen = await snapshotOf(tend, garden)
   const repository = seen === null ? null : repositoryOf(seen)
   if (seen === null || repository === null) return boardOf("this garden's repository", autoReview(tend), [])
@@ -631,6 +645,7 @@ const listChanged = async (tend: Tend, author: string, on: boolean): Promise<Ans
 
 const authorsRead = async (tend: Tend): Promise<Json> => {
   const garden = tend.caller.garden
+  await refusedLook(tend, garden)
   return authorsBoard(await authorsOf(tend, garden), (await snapshotOf(tend, garden))?.pulls ?? [])
 }
 
