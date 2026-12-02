@@ -5,7 +5,7 @@ import { boardOf, type Posted, type Standing } from "./board"
 import { CLEARED, heldCard, hold, isHeld, REASONS, reviewBoard, type Held, type HeldStanding, type Hold, type Settled } from "./hold"
 import { asksOf, facts, intakeOf, isBot, roundAt, type Facts, type Intake } from "./intake"
 import { POST_OR_HOLD } from "./judgment"
-import { ADR_WHY, ALREADY_POSTED, BEING_POSTED, RECORD_GONE, APPROVAL_KEPT, ASKED_AGAIN_LETTER, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, POSTED_ENDS, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, UNKNOWN_WHY, waitLetter, waitsWords, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
+import { ADR_WHY, ALREADY_POSTED, BEING_POSTED, RECORD_GONE, APPROVAL_KEPT, ASKED_AGAIN_LETTER, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, POSTED_ENDS, AUTO_OFF, briefOf, CLEAR_LETTER, conflictWhy, DRAFT_WHY, failingWhy, UNKNOWN_WHY, waitLetter, waitsWords, changedLetter, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, noRepositoryWords, NOT_A_TENDY, NOT_OPEN, NOTHING_HANDED, NOTHING_HELD, notAnAuthor, NOT_SEEN, NOT_WANTED, ONLY_HERE, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, TAKEN_OFF_BY_THE_PERSON, UNKEPT } from "./words"
 
 export { ALREADY_POSTED, BEING_POSTED, ADR_WHY, NOTHING_HELD, ONLY_ITS_OWN_PRESS, REPOSITORY_MOVED, STOPPED, STOPPED_LETTER, APPROVAL_KEPT, ASK_INSTEAD, POST_ASKS, ASKED_AGAIN_LETTER, AUTO_OFF, NOT_WANTED, briefOf, CLEAR_LETTER, waitLetter, waitsWords, changedLetter, CLOSER_LOOK, notAnAuthor, ONLY_HERE, TAKEN_OFF_BY_THE_PERSON, CLOSED_ENDS, conflictLine, failingLine, HEAD_MOVED, heldLine, HOLD_TAKEN, NO_REASON, NOT_OPEN, ONLY_THE_PERSON, PRESS_MOVED, STARTED_BY_THE_PERSON, STARTS_ON_THE_NEXT_LOOK, UNKEPT } from "./words"
 
@@ -611,6 +611,7 @@ type Change = { readonly kind: "changed"; readonly login: string } | { readonly 
 
 const listChanged = async (tend: Tend, author: string, on: boolean): Promise<Answer> => {
   if (tend.caller.kind === "person" && !drawnHere(tend)) return refused("denied", ONLY_ITS_OWN_PRESS)
+  if (tend.caller.kind !== "person" && !on) return refused("denied", TAKEN_OFF_BY_THE_PERSON)
   const garden = await listOwner(tend)
   if (garden === null) return refused("denied", ONLY_HERE)
   const change: { current: Change } = { current: { kind: "refused", answer: refused("unreachable", UNKEPT) } }
@@ -645,13 +646,13 @@ export default defineToolkit({
   secrets: [],
   tools: {
     addAuthor: {
-      says: "Gives an author the closer look in this garden: every approval of their pull requests waits for the person, and their Reviewers read each against its ticket and for security more strictly. Pick among the authors whose pull requests this garden has seen.",
+      says: "Gives an author the closer look in this garden: every approval of their pull requests waits for the person, and their Reviewers read each against its ticket and for security more strictly. Pick among the authors whose pull requests this garden has seen. The person and the Tendy that heads this garden add.",
       input: { author: { type: "string", description: "The login of an author this garden has seen." } },
       onlyReads: false,
       call: async (tend, input) => listChanged(tend, input.author, true),
     },
     removeAuthor: {
-      says: "Takes an author off this garden's list of authors who get the closer look.",
+      says: "Takes an author off this garden's list of authors who get the closer look, for the person alone: its press is on the author's row under Closer look on the garden's board. A Tendy that wants an author off asks the person.",
       input: { author: { type: "string", description: "The login of an author on the list." } },
       onlyReads: false,
       call: async (tend, input) => listChanged(tend, input.author, false),
