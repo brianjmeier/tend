@@ -1,51 +1,18 @@
 import type { Json, Tend, World } from "tend"
 
 import { client, type Client } from "../github/client"
+import { progressOf } from "../tendy/voice"
 import { fresh, isMissing, type PrRef, type Refused } from "./reads"
 import { change, readRecord, type Progress } from "./record"
 import { blank, commentPath, commentsPath, invalid, postedOf, sentOnce, wrote, wroteRefusal, type Posted, type Wrote } from "./send"
 
-export const VOICE = "Tend"
-export const LEAVES = { underway: "🌱", done: "🌿" } as const
-export const SIGN_OFFS: readonly string[] = ["༄🍃", "༄🍂🍃", "🍃༄🍂", "༄˖°🍂", "༄🍃🍂"]
-export const LOADING_PHRASES: readonly string[] = [
-  "turning over the diff",
-  "following the threads",
-  "listening to the tests",
-  "tracing the roots",
-  "reading between the lines",
-  "walking the paths",
-  "sifting through the changes",
-  "watching the checks settle",
-  "raking through the commits",
-  "looking under the leaves",
-  "following the grain",
-  "turning the soil",
-]
-export const CLOSING_VERBS: readonly string[] = ["drift", "wander", "float", "blow", "rustle", "flutter", "tumble", "sway", "scatter", "whirl", "twirl", "glide", "spin", "sail"]
-
 export const LINE_CAP = 200
 export const LINES_KEPT = 40
-
-const pick = (from: readonly string[], at: number): string => from[at % from.length] ?? ""
 
 export const capped = (words: string): string => {
   const flat = words.replace(/\s+/g, " ").trim().replace(/</g, "&lt;")
   const chars = [...flat]
   return chars.length <= LINE_CAP ? flat : `${chars.slice(0, LINE_CAP - 1).join("").trimEnd()}…`
-}
-
-export const phraseOf = (seed: number, edit: number): string => pick(LOADING_PHRASES, seed + edit)
-
-export const goodbyeOf = (seed: number): string => `Bye for now, I'll ${pick(CLOSING_VERBS, seed)} away ${pick(SIGN_OFFS, seed)}`
-
-const sentence = (words: string): string => words.replace(/[.\s]+$/, "")
-
-export const bodyOf = (seed: number, edit: number, lines: readonly string[], ended: string | null): string => {
-  const header = ended === null ? `${LEAVES.underway} ${VOICE} is ${phraseOf(seed, edit)}` : `${LEAVES.done} ${VOICE} finished: ${sentence(capped(ended))}.`
-  const shown = lines.length === 0 ? [] : [lines.join("\n")]
-  const goodbye = ended === null ? [] : [goodbyeOf(seed)]
-  return [header, ...shown, ...goodbye].join("\n\n")
 }
 
 export const drawSeed = (world: Pick<World, "random">): number => {
@@ -87,7 +54,7 @@ export const progress = async (tend: Tend, ref: PrRef, line: string, ended: stri
   const seed = standing?.seed ?? drawSeed(tend.world)
   const edits = standing?.edits ?? 0
   const lines = [...(standing?.lines ?? []), capped(line)].slice(-LINES_KEPT)
-  const comment = await show(tend, client(tend), ref, standing, bodyOf(seed, edits, lines, ended))
+  const comment = await show(tend, client(tend), ref, standing, progressOf(seed, edits, lines, ended === null ? null : capped(ended)))
   if (comment.kind === "refused") return comment
   const changed = await change(tend, ref, (record) => {
     const others = record.progress.filter((one) => one.by !== by)

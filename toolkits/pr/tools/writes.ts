@@ -5,7 +5,7 @@ import { progress } from "../progress"
 import { VERDICTS } from "../review"
 import { reviewOnGitHub } from "../reviewing"
 import { close } from "../landing"
-import { attach, dismiss, edit, reply, requestReview, resolve } from "../writes"
+import { attach, dismiss, edit, reply, REPLY_OUTCOMES, requestReview, resolve } from "../writes"
 import { answered, PR, refOf } from "./answers"
 
 export const writeTools = {
@@ -22,10 +22,25 @@ export const writeTools = {
     call: async (tend, input) => answered(await edit(tend, refOf(input), { title: input.title ?? null, body: input.body ?? null })),
   }),
   reply: defineTool({
-    says: "Post replies on a pull request: each one answers a review thread named by its id from pr.view, and may resolve it, or without a thread is a plain comment; one result per reply, and a thread not on this pull request is refused alone.",
-    input: { ...PR, replies: { type: "array", items: { type: "object", properties: { thread: { type: "string", optional: true }, body: "string", resolve: { type: "boolean", optional: true } } } } },
+    says: "Post replies on a pull request as Tendy, each with its outcome: fixed (commit names the commit that fixed it), left as it is (body says why) or asked (the person decides; body says what you asked) answers a review thread named by its id from pr.view, and may resolve it; comment is a comment of your own on no thread. Tend writes the opening that names Tendy and says the outcome, so body is only what follows it, in plain words. One result per reply, and a thread not on this pull request is refused alone.",
+    input: {
+      ...PR,
+      replies: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            outcome: { type: "string", enum: REPLY_OUTCOMES, description: "Each reply says how it ends: fixed, with the commit that fixed it; left as it is, with why; asked, when it is the person's call; or comment, for a comment of your own on no thread. Tend writes the opening that names Tendy, and body is what follows it." },
+            thread: { type: "string", optional: true },
+            commit: { type: "string", optional: true },
+            body: "string",
+            resolve: { type: "boolean", optional: true },
+          },
+        },
+      },
+    },
     onlyReads: false,
-    call: async (tend, input) => answered(await reply(tend, refOf(input), input.replies.map((one) => ({ thread: one.thread ?? null, body: one.body, resolve: one.resolve ?? false })))),
+    call: async (tend, input) => answered(await reply(tend, refOf(input), input.replies.map((one) => ({ outcome: one.outcome, thread: one.thread ?? null, commit: one.commit ?? null, body: one.body, resolve: one.resolve ?? false })))),
   }),
   resolve: defineTool({
     says: "Resolve review threads of a pull request, named by their ids from pr.view; one result per thread, and a thread not on this pull request is refused alone.",
@@ -46,7 +61,7 @@ export const writeTools = {
     call: async (tend, input) => answered(await reviewOnGitHub(tend, refOf(input), input.verdict, input.body ?? null, input.comments ?? [], input.commit)),
   }),
   close: defineTool({
-    says: "Close a pull request without merging it, posting a comment as it closes when one is given. Only its holder (pr.held) or the person's own press closes it, never while the person's Draft press holds it or a named gate stands; a close forgets its merge rules, gates and holder.",
+    says: "Close a pull request without merging it, posting a comment as it closes when one is given; Tend opens that comment as Tendy. Only its holder (pr.held) or the person's own press closes it, never while the person's Draft press holds it or a named gate stands; a close forgets its merge rules, gates and holder.",
     input: { ...PR, comment: { type: "string", optional: true } },
     onlyReads: false,
     call: async (tend, input) => answered(await close(tend, refOf(input), input.comment ?? null)),
@@ -58,13 +73,13 @@ export const writeTools = {
     call: async (tend, input) => answered(await requestReview(tend, refOf(input), input.reviewers)),
   }),
   dismiss: defineTool({
-    says: "Dismiss an approval or a change request on a pull request, named by its review id from pr.view, saying why; a review not on this pull request is refused.",
+    says: "Dismiss an approval or a change request on a pull request, named by its review id from pr.view, saying why, after the opening Tend writes as Tendy; a review not on this pull request is refused.",
     input: { ...PR, review: "string", message: "string" },
     onlyReads: false,
     call: async (tend, input) => answered(await dismiss(tend, refOf(input), input.review, input.message)),
   }),
   attach: defineTool({
-    says: "Upload images and videos (png, jpg, gif, webp, svg, mp4, mov, webm) from your checkout for a pull request through gh attach and answer their links; it posts no comment and writes no branch. files are paths relative to your checkout, to says where you will put the links (comment or body), caption is the link text and the upload's title (default the path). Answers files (each file's url) and markdown: images show inline, a video shows as a link, not a player. With to body, put markdown in the description with pr.edit; with comment, post it as a pr.reply without a thread. A path outside your checkout is refused, and so is a failed upload, in gh attach's own words.",
+    says: "Upload images and videos (png, jpg, gif, webp, svg, mp4, mov, webm) from your checkout for a pull request through gh attach and answer their links; it posts no comment and writes no branch. files are paths relative to your checkout, to says where you will put the links (comment or body), caption is the link text and the upload's title (default the path). Answers files (each file's url) and markdown: images show inline, a video shows as a link, not a player. With to body, put markdown in the description with pr.edit; with comment, post it as a pr.reply with outcome comment. A path outside your checkout is refused, and so is a failed upload, in gh attach's own words.",
     input: { ...PR, files: { type: "array", items: "string" }, to: { type: "string", enum: ["comment", "body"] }, caption: { type: "string", optional: true } },
     onlyReads: false,
     call: async (tend, input) => answered(await attach(tend, refOf(input), input.files, input.to, input.caption ?? null)),

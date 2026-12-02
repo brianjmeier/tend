@@ -1,6 +1,7 @@
 import { stampOf as stamp } from "tend"
 
 import type { MergeMethod, PrFacts } from "../github/facts"
+import { movedToDraft, movedToReady, NAME, rulesChanged } from "../tendy/voice"
 import { approvedByPerson } from "./hands"
 import { NO_RULES, type AnsweredNo, type Proof, type Rule, type Rules, type SetRule, type Write } from "./record"
 
@@ -62,7 +63,7 @@ export const releaseOf = (rule: Rule): string => {
   if (rule.kind === "after") return `#${rule.pr} merges`
   if (rule.kind === "preview") return "a preview round passes at its head and is recorded with pr.ruleMet"
   if (rule.kind === "testRecord") return "a test record is posted at its head and recorded with pr.ruleMet"
-  if (rule.kind === "approvals") return `it has ${rule.count} ${rule.count === 1 ? "approval" : "approvals"} at its head from people other than its author and Tend`
+  if (rule.kind === "approvals") return `it has ${rule.count} ${rule.count === 1 ? "approval" : "approvals"} at its head from people other than its author and ${NAME}`
   return "the person clears the note"
 }
 
@@ -236,14 +237,13 @@ const setterWords = (set: SetRule, names: Names): string => `set by ${inert(name
 export const movedNote = (judged: readonly Judged[], write: Write, head: string, names: Names): Note | null => {
   const unmet = judged.filter((one) => !one.met).map((one) => one.set)
   if (write === "draft" && unmet.length > 0) {
-    const lines = [
-      "Tend moved this pull request to draft: its merge rules are not all met, and a draft is what keeps GitHub from merging it.",
-      ...unmet.map((set) => `- ${publicWords(set.rule)}, ${setterWords(set, names)}`),
-      `It goes back to ready once ${listed(unmet.map((set) => releaseOf(set.rule)))}.`,
-    ]
-    return { id: `${head}:draft:${unmet.map((set) => ruleWords(set.rule)).join(";")}`, words: lines.join("\n") }
+    const words = movedToDraft(
+      unmet.map((set) => `- ${publicWords(set.rule)}, ${setterWords(set, names)}`),
+      listed(unmet.map((set) => releaseOf(set.rule))),
+    )
+    return { id: `${head}:draft:${unmet.map((set) => ruleWords(set.rule)).join(";")}`, words }
   }
-  if (write === "ready" && judged.length > 0) return { id: `${head}:ready`, words: "Every merge rule holds now, so Tend moved this pull request back to ready." }
+  if (write === "ready" && judged.length > 0) return { id: `${head}:ready`, words: movedToReady }
   return null
 }
 
@@ -268,7 +268,7 @@ export const changedNote = (by: string, at: number, kept: readonly SetRule[], no
   const unmet = now.rules.filter((set) => now.unmet.includes(ruleWords(set.rule))).map((set) => publicWords(set.rule))
   const waits = waitsOn(after.length, unmet)
   const ids = (rules: readonly Rule[]): string => rules.map(ruleWords).join(";")
-  return { id: `set:${at}:${ids(before)}>${ids(after)}`, words: `${capitalized(inert(names(by)))} changed this pull request's merge rules: ${changed}. ${waits}` }
+  return { id: `set:${at}:${ids(before)}>${ids(after)}`, words: rulesChanged(capitalized(inert(names(by))), changed, waits) }
 }
 
 export const unmetAt = (book: Rules, head: string): readonly string[] => {

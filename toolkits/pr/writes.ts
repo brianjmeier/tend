@@ -5,7 +5,9 @@ import { decodeWith, list, succeeded, text, type Json, type Tend } from "tend"
 import { client, type Client, type Fault } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
 import { shape, type PrFacts } from "../github/facts"
+import { commented, replied, type Reply } from "../tendy/voice"
 import { PULL_REQUESTS } from "./left"
+import { drawSeed } from "./progress"
 import { fresh, type PrRef, type Refused } from "./reads"
 import { reviewerOf, sameReviewer, together } from "./reviewers"
 import { blank, BODY_LIMIT, clipped, commentsPath, invalid, named, pullPath, sentOnce, stops, TITLE_LIMIT, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
@@ -56,7 +58,25 @@ export const NO_THREAD = 'outcomes "fixed", "left as it is" and "asked" answer a
 
 export const ON_A_THREAD = 'outcome "comment" is a comment of your own on the pull request, on no thread: answer a thread with "fixed", "left as it is" or "asked"; nothing was sent for it'
 
-export type ReplyItem = { readonly thread: string | null; readonly body: string; readonly resolve: boolean }
+export const REPLY_OUTCOMES = ["fixed", "left as it is", "asked", "comment"] as const
+
+export type ReplyOutcome = (typeof REPLY_OUTCOMES)[number]
+
+export type ReplyItem = { readonly outcome: ReplyOutcome; readonly thread: string | null; readonly commit: string | null; readonly body: string; readonly resolve: boolean }
+
+const COMMIT = /^[0-9a-f]{7,40}$/i
+
+const replyOf = (item: ReplyItem, login: string | null): Reply | string => {
+  if (item.outcome === "fixed") return item.commit !== null && COMMIT.test(item.commit.trim()) ? { kind: "fixed", commit: item.commit.trim() } : NO_COMMIT
+  if (item.outcome === "asked") return { kind: "asked", login }
+  return { kind: "left as it is" }
+}
+
+const framingRefusal = (item: ReplyItem): string | null => {
+  if (item.outcome === "comment" && item.thread !== null) return ON_A_THREAD
+  if (item.outcome !== "comment" && item.thread === null) return NO_THREAD
+  return null
+}
 
 type ItemAnswer = { readonly kind: "item"; readonly item: { readonly [field: string]: Json } } | { readonly kind: "stop"; readonly refused: Refused }
 
@@ -64,10 +84,14 @@ const replyOne = async (tend: Tend, github: Client, ref: PrRef, facts: PrFacts, 
   const to = item.thread ?? "comment"
   const failed = (why: string): ItemAnswer => ({ kind: "item", item: { to, ok: false, why } })
   if (blank(item.body)) return failed("the reply's body is empty; nothing was sent for it")
+  const unframed = framingRefusal(item)
+  if (unframed !== null) return failed(unframed)
   if (item.thread !== null && !ownsThread(facts, item.thread)) return failed(foreignThread(ref, item.thread))
   if (item.thread === null && item.resolve) return failed("only a reply to a thread resolves one; nothing was sent for it")
-  const body = clipped(item.body, BODY_LIMIT)
   const thread = item.thread
+  const reply = thread === null ? null : replyOf(item, facts.tend)
+  if (typeof reply === "string") return failed(reply)
+  const body = clipped(reply === null ? commented(item.body) : replied(reply, drawSeed(tend.world), item.body), BODY_LIMIT)
   const sent = await sentOnce(tend, github, (within) => (thread === null ? within.rest("POST", commentsPath(ref), { body }) : within.graphql(ADD_REPLY, { thread, body })))
   if (sent.kind === "fault" && stops(sent.fault)) return { kind: "stop", refused: wroteRefusal(sent.fault, ref, "the reply") }
   if (sent.kind === "fault") return failed(wroteRefusal(sent.fault, ref, "the reply").why)
@@ -121,7 +145,7 @@ export const dismiss = async (tend: Tend, ref: PrRef, review: string, message: s
   const standing = found.facts.reviews.find((one) => one.id === review) ?? null
   if (standing === null) return invalid(`${named(ref)} has no review ${review}: pr.view lists its reviews; nothing was sent`)
   if (!DISMISSABLE.includes(standing.state)) return invalid(`${named(ref)}'s review ${review} is ${standing.state}: GitHub dismisses only an approval or a change request`)
-  const sent = await sentOnce(tend, github, (within) => within.graphql(DISMISS, { review, message: clipped(message, BODY_LIMIT) }))
+  const sent = await sentOnce(tend, github, (within) => within.graphql(DISMISS, { review, message: clipped(commented(message), BODY_LIMIT) }))
   if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the dismissal")
   return wrote({ dismissed: review, was: standing.state, by: standing.by.login })
 }
@@ -224,6 +248,6 @@ export const attach = async (tend: Tend, ref: PrRef, files: readonly string[], t
   if (urls === null || urls.length !== files.length || urls.includes("")) return { kind: "refused", refusing: "unreachable", why: `gh attach answered ${urls?.length ?? 0} links for ${files.length} files on ${named(ref)}; read its answer before linking: ${stdout}` }
   const attached = files.map((file, at) => ({ file, url: urls[at]! }))
   const markdown = attached.map(({ file, url }) => `${kindOf(file) === "image" ? "!" : ""}[${caption === null || blank(caption) ? file : caption}](${url})`).join("\n")
-  const next = to === "comment" ? "post markdown as the body of a pr.reply without a thread" : "put markdown in the description you write with pr.edit"
+  const next = to === "comment" ? "post markdown as the body of a pr.reply with outcome comment" : "put markdown in the description you write with pr.edit"
   return wrote({ files: attached, markdown, how: `Uploaded ${files.join(", ")} to ${named(ref)}; nothing was posted. Now ${next}.` })
 }

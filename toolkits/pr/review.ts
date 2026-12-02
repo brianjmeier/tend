@@ -2,7 +2,8 @@ import type { Tend } from "tend"
 
 import { client } from "../github/client"
 import type { PrRef } from "./reads"
-import { drawSeed, goodbyeOf, retire, standingOf } from "./progress"
+import { goodbyeOf, reviewOpening, type Stance } from "../tendy/voice"
+import { drawSeed, retire, standingOf } from "./progress"
 import { blank, BODY_LIMIT, clipped, invalid, pullPath, sentOnce, wrote, wroteRefusal, urlOf, type Wrote } from "./send"
 
 export const VERDICTS = ["approve", "comment", "request-changes"] as const
@@ -13,9 +14,10 @@ const EVENT: { readonly [V in Verdict]: string } = { approve: "APPROVE", comment
 
 export type LineComment = { readonly path: string; readonly line: number; readonly body: string }
 
-const said = (body: string | null, goodbye: string): string => {
-  const room = BODY_LIMIT - [...goodbye].length - 2
-  return body === null || blank(body) ? goodbye : `${clipped(body, room)}\n\n${goodbye}`
+const said = (opening: string, body: string | null, goodbye: string): string => {
+  const room = BODY_LIMIT - [...opening].length - [...goodbye].length - 4
+  const words = body === null || blank(body) ? [] : [clipped(body, room)]
+  return [opening, ...words, goodbye].join("\n\n")
 }
 
 export const inputRefusal = (verdict: Verdict, body: string | null, comments: readonly LineComment[]): Wrote | null => {
@@ -25,7 +27,7 @@ export const inputRefusal = (verdict: Verdict, body: string | null, comments: re
   return null
 }
 
-export const review = async (tend: Tend, ref: PrRef, verdict: Verdict, body: string | null, comments: readonly LineComment[], commit: string | null): Promise<Wrote> => {
+export const review = async (tend: Tend, ref: PrRef, verdict: Verdict, stance: Stance, body: string | null, comments: readonly LineComment[], commit: string): Promise<Wrote> => {
   const unfit = inputRefusal(verdict, body, comments)
   if (unfit !== null) return unfit
   const standing = await standingOf(tend, ref)
@@ -33,9 +35,9 @@ export const review = async (tend: Tend, ref: PrRef, verdict: Verdict, body: str
   const github = client(tend)
   const posted = {
     event: EVENT[verdict],
-    body: said(body, goodbyeOf(standing.progress?.seed ?? drawSeed(tend.world))),
+    body: said(reviewOpening(stance, commit), body, goodbyeOf(standing.progress?.seed ?? drawSeed(tend.world))),
     comments: comments.map((one) => ({ path: one.path, line: one.line, body: clipped(one.body, BODY_LIMIT) })),
-    ...(commit === null ? {} : { commit_id: commit }),
+    commit_id: commit,
   }
   const sent = await sentOnce(tend, github, (within) => within.rest("POST", `${pullPath(ref)}/reviews`, posted))
   if (sent.kind === "fault") return wroteRefusal(sent.fault, ref, "the review")

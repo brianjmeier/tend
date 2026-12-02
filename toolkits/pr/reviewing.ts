@@ -2,6 +2,7 @@ import { actsFor, decodeWith, defineTool, doneAll, fill, nullable, refused, REPO
 
 import { client } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
+import type { Stance } from "../tendy/voice"
 import { post, work, type Verdict } from "../review/index"
 import { sameRef } from "./holder"
 import { short } from "./landing"
@@ -19,7 +20,7 @@ export const UNCHOSEN = "This garden has no repository chosen, so a Reviewer has
 
 export const notThisGarden = (asked: string, mine: string): string => `${asked} is not this garden's repository, ${mine}: a Reviewer started here reviews only its pull requests`
 
-const VERDICT_LINE: { readonly [V in Verdict]: string } = { approve: "Verdict: approve", "ask for changes": "Verdict: changes asked" }
+const STANCE: { readonly [V in Verdict]: Stance } = { approve: "approve", "ask for changes": "request-changes" }
 
 const chosenRepository = (tend: Tend): string => {
   const read = tend.setting(REPOSITORY, text)
@@ -86,7 +87,7 @@ const postOf = async (tend: Tend, input: { readonly verdict: Verdict; readonly w
   const found = await fresh(client(tend), ref)
   if (found.kind !== "found") return refusing(found)
   if (kept.pull.shown !== found.facts.head) return refused("invalid", HEAD_MOVED)
-  return answered(await review(tend, ref, "comment", `${VERDICT_LINE[input.verdict]}\n\n${input.words}`, [], kept.pull.shown))
+  return answered(await review(tend, ref, "comment", STANCE[input.verdict], input.words, [], kept.pull.shown))
 }
 
 export const startReviewer = defineTool({
@@ -128,7 +129,7 @@ export const reviewOnGitHub = async (tend: Tend, ref: PrRef, verdict: GitHubVerd
   const found = await fresh(client(tend), ref)
   if (found.kind !== "found") return found
   if (found.facts.head !== commit) return invalid(`${named(ref)}'s head is ${short(found.facts.head)} now, not ${short(commit)} that you read, so this review is not posted: read it again with pr.view and pr.diff, then review the head you read`)
-  return review(tend, ref, verdict, body, comments, commit)
+  return review(tend, ref, verdict, verdict, body, comments, commit)
 }
 
 export const endReviewing = async (tend: Tend, tendy: TendyId): Promise<void> => {

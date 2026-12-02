@@ -2,6 +2,7 @@ import { decodeWith, flag, refusesNothing, stampOf as stamp, type Json, type Set
 
 import { client, isAnsweredNo, type Client, type Read } from "../github/client"
 import { keptFacts, shape, tends, type MergeMethod, type PrFacts } from "../github/facts"
+import { commented, NAME } from "../tendy/voice"
 import { draftBlocks, landBlocks } from "./gates"
 import { gateInputRefusal, gateRefusal, gatesView, gateWords, liftedFrom, liftedMail, passedGates, withGate, withoutGate, withoutLifted } from "./named-gates"
 import { actRefusal, lookerOf } from "./holder"
@@ -65,7 +66,7 @@ export const namesOf =
   (tend: Tend): Names =>
   (hand) => {
     if (hand === "person") return "the person"
-    if (!hand.startsWith(TENDY)) return "Tend"
+    if (!hand.startsWith(TENDY)) return NAME
     return entryOf(tend, hand)?.name ?? `a Tendy that has ended (${hand.slice(TENDY.length)})`
   }
 
@@ -463,7 +464,7 @@ export const close = async (tend: Tend, ref: PrRef, comment: string | null): Pro
   const troubles: { readonly [field: string]: Json } = forgot.kind === "refused" ? { troubles: [`closed, but what held it was not forgotten: ${forgot.why}`] } : {}
   const url = urlOf(closed.value)
   if (comment === null || blank(comment)) return wrote({ closed: true, url, comment: null, ...troubles })
-  const said = await sentOnce(tend, github, (within) => within.rest("POST", commentsPath(ref), { body: clipped(comment, BODY_LIMIT) }))
+  const said = await sentOnce(tend, github, (within) => within.rest("POST", commentsPath(ref), { body: clipped(commented(comment), BODY_LIMIT) }))
   if (said.kind === "fault") return wrote({ closed: true, url, comment: null, why: `it is closed, but its comment was not posted: ${wroteRefusal(said.fault, ref, "the comment").why}`, ...troubles })
   return wrote({ closed: true, url, comment: urlOf(said.value), ...troubles })
 }

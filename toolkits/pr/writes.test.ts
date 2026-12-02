@@ -418,7 +418,7 @@ describe("pr.attach", () => {
     expect(g.world.processes.ran().filter((cmd) => cmd.program !== "gh")).toEqual([])
   })
 
-  test("attach to a comment answers markdown for a pr.reply without a thread, images inline and videos as links", async () => {
+  test("attach to a comment answers markdown for a pr.reply with outcome comment, images inline and videos as links", async () => {
     const g = planted("t0ken")
     const png = "https://github.com/o/r/blob/abc123/after.png?raw=true"
     const mov = "https://github.com/o/r/blob/abc123/clip.mov?raw=true"
@@ -427,7 +427,7 @@ describe("pr.attach", () => {
     const done = doneOf(await call(fixer, "pr.attach", { ...ONE, files: ["shots/after.png", "clip.mov"], to: "comment" }))
     expect(ghRan(g).map((cmd) => cmd.args)).toEqual([["attach", "--repo", "o/r", "--json", "1", `${CHECKOUT}/shots/after.png`, `${CHECKOUT}/clip.mov`]])
     expect(done.markdown).toBe(`![shots/after.png](${png})\n[clip.mov](${mov})`)
-    expect(String(done.how)).toContain("pr.reply without a thread")
+    expect(String(done.how)).toContain("pr.reply with outcome comment")
     expect(writesSent(g)).toEqual([])
   })
 
