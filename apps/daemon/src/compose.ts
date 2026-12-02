@@ -698,6 +698,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     runs: roleRuns({
       roles: () => offeredIn(registry()).roles,
       served: (garden, role) => choices.served(garden, role),
+      nextStart: (garden, role, items) => choices.nextStart(garden, role, items),
       maps: laddersFor,
       own: (garden) => laddersIn(settings.own(garden, MODELS_LADDERS)),
       around: (garden) => [garden, ...aboveOf(showing.roster(), garden)],

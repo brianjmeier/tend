@@ -991,7 +991,7 @@ describe("a press on a row a toolkit's source reads, sent over the socket", () =
     const onBoard = await until(() => standingOf(worker), (seen) => seen?.kind === "set")
     const inHome = await standingOf(lead)
     await daemon.stop()
-    expect(set.kind).toBe("done")
+    expect(set).toEqual(done("changed", ["Builder's models in Home: Lamp small · default effort, was The program's default · default effort"]) as never)
     expect([inHome, onBoard]).toEqual([
       { kind: "set", line: "Walking the beds before the frost", at: new Date(FAKE_START).toISOString() },
       { kind: "set", line: "Staking the tomatoes, two rows left", at: new Date(FAKE_START + 60_000).toISOString() },
@@ -6820,7 +6820,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
     } as never)
     expect(read.machines.flatMap((one) => ("programs" in one && one.machine === "local" ? one.programs : [])).find((one) => one.program === "wick")?.models).toEqual([{ id: "lamp-tiny", name: "Lamp tiny", efforts: ["low"] }] as never)
     expect(tiny).toEqual(refused("invalid", "Builder's models cannot run lamp-tiny: the builder runs on lamp, which offers Lamp small (lamp-small) and Lamp large (lamp-large), so nothing was changed") as never)
-    expect(set.kind).toBe("done")
+    expect(set).toEqual(done("changed", ["Builder's models in Home: Lamp small · default effort, was The program's default · default effort"]) as never)
     expect(devbox(silent)).toEqual({ machine: "devbox", unanswered: "nothing is offered from devbox until it answers: the link to devbox is down, so it got no answer" } as never)
     expect(unset).toEqual(refused("invalid", "Builder's models cannot be chosen now: nothing is offered from devbox until it answers: the link to devbox is down, so it got no answer, so nothing was changed") as never)
   })

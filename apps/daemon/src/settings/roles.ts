@@ -1,5 +1,6 @@
-import { CARD_STEP_Y, credentialWords, isRecord, LadderName, modelOfTarget, RoleId, sameCredential, type Json, type ModelsMap, type Pickable, type PickedCredential, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
-import type { AccountsMap, FallbackItem, Serving } from "../models/index"
+import { CARD_STEP_Y, credentialWords, isRecord, LadderName, modelOfTarget, RoleId, sameCredential, type Json, type ModelsMap, type ModelTarget, type Pickable, type PickedCredential, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
+import type { Route } from "../../../../packages/programs/src/index"
+import type { AccountsMap, FallbackItem, NextStart, Serving } from "../models/index"
 import type { Read } from "../serve/index"
 import type { Offer } from "./change"
 
@@ -25,6 +26,7 @@ export const picksRead = (machine: string, read: Read<Pickable>): Picks => {
 export type RunsOptions = {
   readonly roles: () => readonly Offer[]
   readonly served: (garden: TendyId, role: RoleId) => Serving
+  readonly nextStart: (garden: TendyId, role: RoleId, items: readonly FallbackItem[]) => NextStart
   readonly maps: (garden: TendyId) => readonly FallbackItem[]
   readonly own: (garden: TendyId) => readonly FallbackItem[]
   readonly around: (garden: TendyId) => readonly TendyId[]
@@ -44,9 +46,11 @@ type AccountPick = { readonly program: ProgramName; readonly account: PickedCred
 
 const NOTHING_CHANGED = ", so nothing was changed"
 
-export type Composed = { readonly kind: "composed"; readonly own: Json; readonly lines: readonly Worded[] } | { readonly kind: "refused"; readonly why: string }
+export type Composed = { readonly kind: "composed"; readonly own: Json; readonly lines: readonly Worded[]; readonly moves: boolean } | { readonly kind: "refused"; readonly why: string }
 
-export type Worded = { readonly label: string; readonly now: string; readonly was: string }
+export type Worded = { readonly label: string; readonly now: string; readonly was: string; readonly moves: string | null }
+
+type Moving = { readonly kind: "stays" } | { readonly kind: "moves"; readonly words: string } | { readonly kind: "refused"; readonly why: string }
 
 const PATTERN = /^roles\.(.+)\.(models|accounts)$/
 
@@ -178,15 +182,13 @@ export const roleRuns = (options: RunsOptions) => {
     const silent = unansweredFor(garden, offered, programs)
     if (silent !== null) return `${label} cannot be chosen now: ${silent}`
     const offers = programs.map((program) => ({ program, offers: offersOf(offered, program) }))
-    const roleWords = `the ${options.roles().find((one) => one.id === role)?.name.toLowerCase() ?? role}`
+    const roleWords = roleWordsOf(role)
     const listWords = offers.map((one) => `${shownOf(offered, one.program)}, which offers ${one.offers.length === 0 ? "no model yet" : one.offers.map((offer) => `${offer.name} (${offer.id})`).join(" and ")}`).join(", and on ")
     if (picks.some((one) => one.model === null && one.effort !== null)) return `${label} name the program's default with effort null, since the default runs at its own default effort`
     for (const pick of picks.filter((one) => one.model !== null)) {
       const offer = offers.flatMap((one) => one.offers).find((one) => one.id === pick.model)
       if (offer === undefined) return `${label} cannot run ${pick.model}: ${roleWords} runs on ${listWords}`
       if (pick.effort !== null && !offer.efforts.map(String).includes(pick.effort)) return `${label} cannot run ${offer.name} at ${pick.effort} effort: ${offer.name} takes ${offer.efforts.join(" or ")}`
-      const served = options.served(garden, role).accounts?.cards.some((card) => card.serves.some((target) => target.kind === "model" && target.model === pick.model)) ?? false
-      if (!served) return `${label} cannot run ${offer.name}: no account ${roleWords} runs on serves it, and which models an account serves is changed with roles.${role}.accounts, which waits for the person's press`
     }
     return null
   }
@@ -202,6 +204,39 @@ export const roleRuns = (options: RunsOptions) => {
       if (!known) return `${label} cannot use ${credentialWords(pick.account)} on ${found.entry.shown}: it offers ${[credentialWords({ kind: "own" }), ...found.entry.accounts.map((one) => credentialWords(one))].join(", ")}`
     }
     return null
+  }
+
+  const roleWordsOf = (role: RoleId): string => `the ${options.roles().find((one) => one.id === role)?.name.toLowerCase() ?? role}`
+
+  const accountWords = (offered: readonly Offered[], account: { readonly program: ProgramName; readonly credential: PickedCredential }): string => `${shownOf(offered, account.program)} · ${credentialWords(account.credential)}`
+
+  const targetWords = (offered: readonly Offered[], target: ModelTarget): string => modelName(offered, modelOfTarget(target))
+
+  const routeAccount = (route: Route) => ({ program: route.program, credential: route.credential as PickedCredential })
+
+  const movingOf = (offered: readonly Offered[], garden: TendyId, role: RoleId, after: readonly FallbackItem[], picks: readonly ModelPick[]): Moving => {
+    const roleWords = roleWordsOf(role)
+    const cards = options.served(garden, role).accounts?.cards ?? []
+    const wanted = picks.map((pick): ModelTarget => (pick.model === null ? { kind: "default" } : { kind: "model", model: pick.model } as ModelTarget))
+    const servesAny = (card: AccountsMap["cards"][number]): boolean => card.serves.some((target) => wanted.some((one) => JSON.stringify(one) === JSON.stringify(target)))
+    const wantedWords = wanted.map((target) => targetWords(offered, target)).join(" or ")
+    const servesWords = (card: AccountsMap["cards"][number]): string => `${accountWords(offered, card)} serves ${card.serves.map((target) => targetWords(offered, target)).join(" and ")}`
+    const next = options.nextStart(garden, role, after)
+    if (next.kind === "cannot") {
+      const why = cards.some(servesAny) ? next.why : `no account it runs on serves ${wantedWords} (${cards.map(servesWords).join("; ")})`
+      return { kind: "refused", why: `${roleWords} could not start, since ${why}` }
+    }
+    const before = options.nextStart(garden, role, options.maps(garden))
+    const afterWords = accountWords(offered, routeAccount(next.route))
+    const same = (one: { readonly program: ProgramName; readonly credential: PickedCredential }): boolean => one.program === next.route.program && sameCredential(one.credential, next.route.credential as PickedCredential)
+    const first = accountsNow(options.served(garden, role).accounts)[0]
+    if (before.kind === "cannot" && first !== undefined && same({ program: first.program, credential: first.account })) return { kind: "stays" }
+    if (before.kind === "cannot") return { kind: "moves", words: `${roleWords} would start on ${afterWords}, where now it cannot start` }
+    if (same(routeAccount(before.route))) return { kind: "stays" }
+    const beforeWords = accountWords(offered, routeAccount(before.route))
+    const was = cards.find((card) => card.program === before.route.program && sameCredential(card.credential as PickedCredential, before.route.credential as PickedCredential))
+    if (was === undefined || servesAny(was)) return { kind: "refused", why: `${roleWords} would start on ${afterWords} instead of ${beforeWords}, and why cannot be said in words: ${was === undefined ? `${beforeWords} is on no card of its accounts` : servesWords(was)}` }
+    return { kind: "moves", words: `${roleWords} would start on ${afterWords} (now ${beforeWords}), since ${beforeWords} does not serve ${wantedWords}` }
   }
 
   const uniqueName = (garden: TendyId, kind: FallbackItem["kind"], wanted: string): LadderName => {
@@ -251,7 +286,10 @@ export const roleRuns = (options: RunsOptions) => {
 
   const compose = async (garden: TendyId, changes: readonly RunChange[], moved: (label: string) => string): Promise<Composed> => {
     const offered = await offeredIn(garden)
-    let maps = options.own(garden)
+    const own = options.own(garden)
+    const inherited = options.maps(garden).filter((one) => !own.some((kept) => sameMap(kept, one)))
+    let maps = own
+    let moves = false
     const lines: Worded[] = []
     for (const change of changes) {
       const part = change.decl.part
@@ -267,6 +305,10 @@ export const roleRuns = (options: RunsOptions) => {
         if (refusing !== null) return { kind: "refused", why: `${refusing}${NOTHING_CHANGED}` }
         const without = withoutRole(maps, kind, change.role)
         maps = [...without.kept, modelsMapOf(without.name ?? uniqueName(garden, kind, roleName), change.role, picks)]
+        const moving = movingOf(offered, garden, change.role, [...maps, ...inherited], picks)
+        if (moving.kind === "refused") return { kind: "refused", why: `${label} cannot be ${wordsOf(offered, part, change.value)}: ${moving.why}${NOTHING_CHANGED}` }
+        moves = moves || moving.kind === "moves"
+        lines.push({ label, now: wordsOf(offered, part, change.value), was: wordsOf(offered, part, now), moves: moving.kind === "moves" ? moving.words : null })
       } else {
         const picks = accountPicksOf(change.value)
         if (picks === null) return { kind: "refused", why: `${label} takes a list of at least one { program, account }: a program's name from settings.read, and an account it offers there${NOTHING_CHANGED}` }
@@ -274,15 +316,15 @@ export const roleRuns = (options: RunsOptions) => {
         if (refusing !== null) return { kind: "refused", why: `${refusing}${NOTHING_CHANGED}` }
         const without = withoutRole(maps, kind, change.role)
         maps = [...without.kept, accountsMapOf(garden, without.name ?? uniqueName(garden, kind, roleName), change.role, picks)]
+        lines.push({ label, now: wordsOf(offered, part, change.value), was: wordsOf(offered, part, now), moves: null })
       }
-      lines.push({ label, now: wordsOf(offered, part, change.value), was: wordsOf(offered, part, now) })
     }
-    return { kind: "composed", own: maps as unknown as Json, lines }
+    return { kind: "composed", own: maps as unknown as Json, lines, moves }
   }
 
   const worded = async (garden: TendyId, changes: readonly RunChange[]): Promise<readonly Worded[]> => {
     const offered = await offeredIn(garden)
-    return changes.map((change) => ({ label: labelOf(change.role, change.decl.part), now: wordsOf(offered, change.decl.part, change.value), was: wordsOf(offered, change.decl.part, change.was) }))
+    return changes.map((change) => ({ label: labelOf(change.role, change.decl.part), now: wordsOf(offered, change.decl.part, change.value), was: wordsOf(offered, change.decl.part, change.was), moves: null }))
   }
 
   return { read, compose, worded }
