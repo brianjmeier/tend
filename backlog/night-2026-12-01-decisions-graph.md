@@ -455,6 +455,28 @@ flowchart TD
     Q91 ==> A91["A Tendy may add, since that holds more; only your press takes an author off, and a Tendy that wants one off asks you"]
     Q91 --> B91["Leave it to the heading Tendy: it could then post the approval the list was there to hold"]
     Q91 --> C91["Refuse a Tendy adding too: adding only makes the hold stricter"]
+
+    Q92{"2 Dec, 08:20: a lane's landing suite is red in four steps while its builder ran test folders in the same worktree. Land on the builder's green?"}
+    Q92 ==> A92["Nothing lands; the builder finds each cause, and from now a lane runs its folders once before my suite and nobody tests beside it"]
+    Q92 --> B92["Land on the builder's own green run: my suite is the bar, not its run"]
+    Q92 --> C92["Run the suite again and take the better: a red that goes away unexplained is a defect kept"]
+
+    Q93{"2 Dec, 08:25: you ruled the window's top with one row of crumbs. With two or more tabs there are two rows. Where do the window buttons sit?"}
+    Q93 ==> A93["One top row at one height: crumbs lifted into it with one tab, the tab row with more, crumbs under it; shown to you in pictures before it lands"]
+    Q93 --> B93["Stop the builder and ask first: the pictures answer faster than words"]
+
+    Q94{"2 Dec, 08:30: you said to keep only the previous build. The devbox keeps its old builds too. Delete them there?"}
+    Q94 ==> A94["Mac build folders pruned by me; on the devbox Tend prunes by itself, as a ticket"]
+    Q94 --> B94["Delete them over ssh: the devbox is read-only to me"]
+
+    Q95{"2 Dec, 08:52: my note to Home with each pull request's state was refused as too detailed. Send what?"}
+    Q95 ==> A95["A shorter note: the handoffs' folder, your words, the gap in Tend; the Gardener reads the detail where it lies"]
+    Q95 --> B95["Leave the long draft in the field for you to send: the move would wait on you"]
+    Q95 --> C95["Send the long note another way: a refused action is not routed around"]
+
+    Q96{"2 Dec, 08:50: one stopped session asks whether GitHub auto-merge stays on for two pull requests. Answer it?"}
+    Q96 ==> A96["Left unanswered and told to you: both answers are yours, and unanswered changes nothing"]
+    Q96 --> B96["Press 'leave it': it is your choice even when it changes nothing"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
