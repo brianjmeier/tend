@@ -175,7 +175,7 @@ describe("a press on a row of a list a toolkit's source reads", () => {
 
 
 describe("how old a board's list is", () => {
-  const read = (at: string | null, failed: { readonly why: string; readonly since: string } | null, quiet: { readonly machine: string; readonly since: string | null } | null) => ({ ...listOf([{ id: "#9", press: null }]), read: { source: { name: "pulls.waiting", params: {} }, at, failed, quiet } })
+  const read = (at: string | null, failed: { readonly why: string; readonly since: string; readonly pressesWait: boolean } | null, quiet: { readonly machine: string; readonly since: string | null } | null) => ({ ...listOf([{ id: "#9", press: null }]), read: { source: { name: "pulls.waiting", params: {} }, at, failed, quiet } })
   const ageIn = (shownOn: HTMLElement): string | null => shownOn.querySelector("[data-rows-age]")?.textContent ?? null
 
   test("a list whose machine is heard says nothing of its age; one whose machine has gone quiet says which and since when; a failed one keeps its rows and says why and since when, in the person's clock", () => {
@@ -183,8 +183,13 @@ describe("how old a board's list is", () => {
     cleanup()
     const quiet = ageIn(listed(read("2026-11-11T11:02:00.000Z", null, { machine: "devbox", since: "2026-11-11T11:16:00.000Z" }), {}))
     cleanup()
-    const failedOn = listed(read("2026-11-11T11:02:00.000Z", { why: "the Shed's key was turned away", since: "2026-11-11T11:20:00.000Z" }, null), {})
+    const failedOn = listed(read("2026-11-11T11:02:00.000Z", { why: "the Shed's key was turned away", since: "2026-11-11T11:20:00.000Z", pressesWait: false }, null), {})
     expect([fresh, quiet, ageIn(failedOn), failedOn.querySelectorAll("[data-list-row]").length]).toEqual([null, "devbox has not answered since 11:16 AM.", "Read 11:02 AM. Could not read since 11:20 AM: the Shed's key was turned away", 1])
+  })
+
+  test("a failed list whose kept rows would carry presses ends its one line saying they wait, and says nothing of presses when its rows carry none", () => {
+    const waiting = ageIn(listed(read("2026-11-11T11:02:00.000Z", { why: "the Shed's key was turned away", since: "2026-11-11T11:20:00.000Z", pressesWait: true }, null), {}))
+    expect([waiting, document.querySelectorAll("[data-rows-age]").length]).toEqual(["Read 11:02 AM. Could not read since 11:20 AM: the Shed's key was turned away. Its presses wait until it reads again.", 1])
   })
 
   test("Again on its head under a rest says until when and reads nothing", async () => {

@@ -339,11 +339,11 @@ describe("the board filled for a Tendy", () => {
     expect([kept.trouble, read(kept.view)?.drawn !== null, read(kept.view)?.read, failed.trouble, read(failed.view)?.name, read(failed.view)?.drawn, read(failed.view)?.read]).toEqual([
       null,
       true,
-      { source: own(FLOW), at, failed: { why: "the flow is locked", since }, quiet: null },
+      { source: own(FLOW), at, failed: { why: "the flow is locked", since, pressesWait: false }, quiet: null },
       null,
       "The flow",
       null,
-      { source: own(FLOW), at: null, failed: { why: "the flow is locked", since }, quiet: null },
+      { source: own(FLOW), at: null, failed: { why: "the flow is locked", since, pressesWait: false }, quiet: null },
     ])
   })
 
@@ -1163,12 +1163,12 @@ describe("a region of a source or a component that takes parameters", () => {
     ])
   })
 
-  const emptyOn = (kind: string, failed: { readonly why: string; readonly since: string } | null) => ({ shape: "list", view: { from: "", groups: [], items: [], on: { board: { kind: "tendy", tendy: MOSS }, region: RegionId.spelled(kind) }, unpressed: null, here: true, read: { source: { name: "notes.kept", params: { kind } }, at: null, failed, quiet: null } } })
+  const emptyOn = (kind: string, failed: { readonly why: string; readonly since: string; readonly pressesWait: boolean } | null) => ({ shape: "list", view: { from: "", groups: [], items: [], on: { board: { kind: "tendy", tendy: MOSS }, region: RegionId.spelled(kind) }, unpressed: null, here: true, read: { source: { name: "notes.kept", params: { kind } }, at: null, failed, quiet: null } } })
 
   test("a source that failed before it ever read draws an empty list that says why and since when, not a trouble, and the region beside it draws", () => {
     const why = "the shelf is locked"
     const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" }), shows("done", KIND, 4, { kind: "done" })], [readOf("todo", { kind: "failed", why }), readOf("done", { kind: "read", value: rows("done") })], "local"), opened(MOSS))
-    expect([listIn(moss, "todo", ["list"]), listIn(moss, "done", ["list"])]).toEqual([emptyOn("todo", { why, since: READ_AT }), listedOn("done", "done")])
+    expect([listIn(moss, "todo", ["list"]), listIn(moss, "done", ["list"])]).toEqual([emptyOn("todo", { why, since: READ_AT, pressesWait: false }), listedOn("done", "done")])
   })
 
   test("a source not read yet draws no list and no trouble, so the region says nothing has arrived yet", () => {
@@ -1224,13 +1224,13 @@ describe("a region of a source or a component that takes parameters", () => {
     expect([shown.view.items, shown.view.here]).toEqual([[], false])
   })
 
-  test("a reading kept from before a read that failed draws the rows it read last with their presses and no footnote, and carries when they were read and why and since when it could not read", () => {
+  test("a reading kept from before a read that failed draws the rows it read last with no press and no footnote, and carries when they were read, why and since when it could not read, and that its presses wait", () => {
     const opening = (pr: number) => ({ label: `Open #${pr}`, tool: "pulls.open", input: { pr }, open: [], glyph: null })
     const read: Json = { from: "todo", groups: [{ name: "Rows", waits: false }], items: [{ id: "a", title: "a", end: "", word: null, tone: "plain", group: "Rows", tags: [], progress: null, press: opening(12) }] }
     const why = "the shelf is locked"
     const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" })], [readOf("todo", { kind: "kept", value: read, why })], "local"), opened(MOSS))
-    const shown = listIn(moss, "todo", ["list"]) as { readonly view: { readonly items: readonly { readonly id: string; readonly press: { readonly at: number; readonly label: string } | null }[]; readonly unpressed: string | null; readonly read: unknown } }
-    expect([shown.view.items.map((item) => [item.id, item.press?.at, item.press?.label]), shown.view.unpressed, shown.view.read]).toEqual([[["a", 0, "Open #12"]], null, { source: { name: "notes.kept", params: { kind: "todo" } }, at: READ_AT, failed: { why, since: READ_AT }, quiet: null }])
+    const shown = listIn(moss, "todo", ["list"]) as { readonly view: { readonly items: readonly { readonly id: string; readonly press: unknown }[]; readonly unpressed: string | null; readonly read: unknown } }
+    expect([shown.view.items.map((item) => [item.id, item.press]), shown.view.unpressed, shown.view.read]).toEqual([[["a", null]], null, { source: { name: "notes.kept", params: { kind: "todo" } }, at: READ_AT, failed: { why, since: READ_AT, pressesWait: true }, quiet: null }])
   })
 
   test("rows read on a machine not heard for more than twice the source's every say which machine and since when, nothing while it is heard or heard within that, and nothing where the board's header already says when it was last heard", () => {
