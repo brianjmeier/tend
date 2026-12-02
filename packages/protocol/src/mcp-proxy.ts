@@ -21,6 +21,11 @@ export type McpProxyLanding = { readonly machine: string; readonly key: string; 
 
 export const MCP_PROXY_REGISTERS: McpProxySignIn = { kind: "registers" }
 
+export const sameMcpProxySignIn = (one: McpProxySignIn, other: McpProxySignIn): boolean => {
+  if (one.kind === "registers" || other.kind === "registers") return one.kind === other.kind
+  return one.clientId === other.clientId && one.callback === other.callback
+}
+
 const mcpProxySignIn = union<McpProxySignIn>({ registers: {}, brought: { clientId: text, callback: text } })
 
 export const mcpProxyServerRow = struct<McpProxyServerRow>({ name: text, url: text, pinned: list(text), signIn: mcpProxySignIn, signedIn: flag, secret: words<McpProxySecret>(["unasked", "kept", "missing"]) })

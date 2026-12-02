@@ -11,7 +11,7 @@ import {
   type StoredOAuthTokens,
 } from "@modelcontextprotocol/client"
 
-import { MCP_PROXY_REGISTERS, pinnedToolsOf, SettingId, type Json, type McpProxySecret, type McpProxyServer, type McpProxyServerRow, type McpProxySignIn, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
+import { isRecord, MCP_PROXY_REGISTERS, pinnedToolsOf, SettingId, type Json, type McpProxySecret, type McpProxyServer, type McpProxyServerRow, type McpProxySignIn, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
 import type { ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import { CallName } from "../../../../packages/tend/src/ids"
 import type { Listed } from "../registry/index"
@@ -87,6 +87,20 @@ type Flow = {
   readonly state: string
   verifier: string | null
   authorizationUrl: URL | null
+}
+
+type Brought = Extract<McpProxySignIn, { readonly kind: "brought" }>
+
+type KeptClient = { readonly url: string; readonly clientId: string; readonly secret: string }
+
+const keptClientOf = (text: string | null): KeptClient | null => {
+  if (text === null) return null
+  try {
+    const read: unknown = JSON.parse(text)
+    return isRecord(read) && typeof read.url === "string" && typeof read.clientId === "string" && typeof read.secret === "string" ? { url: read.url, clientId: read.clientId, secret: read.secret } : null
+  } catch {
+    return null
+  }
 }
 
 class Refused extends Error {}
@@ -192,11 +206,14 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
 
   const unkeptSecret = (server: string): never => refuse(`The MCP server "${server}" brings its own client, and that client's secret is not kept on ${machine}: enter it beside ${server} under ${press}, then sign in.`)
 
-  const secretKept = async (server: string): Promise<boolean> => (await options.secrets.read(clientSecretOf(server))) !== null
+  const keptFor = async (server: McpProxyServer, signIn: Brought): Promise<KeptClient | null> => {
+    const kept = keptClientOf(await options.secrets.read(clientSecretOf(server.name)))
+    return kept !== null && kept.url === server.url && kept.clientId === signIn.clientId ? kept : null
+  }
 
-  const broughtClient = async (server: string, signIn: Extract<McpProxySignIn, { readonly kind: "brought" }>, issued: { readonly issuer: string } | undefined): Promise<StoredOAuthClientInformation> => {
-    const secret = (await options.secrets.read(clientSecretOf(server))) ?? unkeptSecret(server)
-    return { client_id: signIn.clientId, client_secret: secret, ...(issued === undefined ? {} : { issuer: issued.issuer }) }
+  const broughtClient = async (server: McpProxyServer, signIn: Brought, issued: { readonly issuer: string } | undefined): Promise<StoredOAuthClientInformation> => {
+    const kept = (await keptFor(server, signIn)) ?? unkeptSecret(server.name)
+    return { client_id: signIn.clientId, client_secret: kept.secret, ...(issued === undefined ? {} : { issuer: issued.issuer }) }
   }
 
   const providerFor = (server: McpProxyServer, flow: Flow | null, generation: number): OAuthClientProvider => {
@@ -210,7 +227,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
         return clientMetadataOf(signIn)
       },
       state: () => flow?.state ?? options.randomKey(),
-      clientInformation: async (context) => (signIn.kind === "brought" ? broughtClient(server.name, signIn, context) : ((await readHeld(server)).client ?? undefined)),
+      clientInformation: async (context) => (signIn.kind === "brought" ? broughtClient(server, signIn, context) : ((await readHeld(server)).client ?? undefined)),
       saveClientInformation: async (client) => (signIn.kind === "brought" ? undefined : change((current) => ({ ...current, client }))),
       tokens: async () => (await readHeld(server)).tokens ?? undefined,
       saveTokens: (tokens) => change((current) => ({ ...current, tokens })),
@@ -280,7 +297,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
 
   const secretOfRow = async (server: McpProxyServer): Promise<McpProxySecret> => {
     if (server.signIn.kind === "registers") return "unasked"
-    return (await secretKept(server.name)) ? "kept" : "missing"
+    return (await keptFor(server, server.signIn)) === null ? "missing" : "kept"
   }
 
   const rowOf = async (name: string): Promise<McpProxyServerRow> => {
@@ -334,9 +351,11 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
 
   const keepSecret = async (name: string, secret: string): Promise<string> => {
     const server = serverOf(name)
-    if (server.signIn.kind === "registers") refuse(`The MCP server "${name}" registers itself with its server, so it keeps no client's secret.`)
+    const { signIn } = server
+    if (signIn.kind === "registers") return refuse(`The MCP server "${name}" registers itself with its server, so it keeps no client's secret.`)
     if (secret.trim() === "") refuse(`The secret of the client "${name}" brings is empty: paste the secret its app was given.`)
-    await options.secrets.keep(clientSecretOf(name), secret.trim())
+    const kept: KeptClient = { url: server.url, clientId: signIn.clientId, secret: secret.trim() }
+    await options.secrets.keep(clientSecretOf(name), JSON.stringify(kept))
     return name
   }
 

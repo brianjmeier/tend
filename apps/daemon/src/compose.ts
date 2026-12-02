@@ -1,4 +1,4 @@
-import { type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, isRecord, mcpProxyServersRead } from "../../../packages/protocol/src/index"
+import { type YourFolder, type PluginLine, ABOUT_NOTHING, placeWordsOf, AUTOMATIONS_OPTIONS, closest, SayId, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, type McpProxyServer, done as doneOf, type Automations, type Looking, type ArchivedLine, type Answering, type AskId, type KeptName, type ThreadId, type BuildId, SettingId, type Answer, type Done, type GateAnswer, type Hand, type InputOf, type AnswerOf, type ProcedureName, type ProgramName, type Json, type LadderName, type Pickable, type PickAccount, type ProgramCall, type Download, RoleId, type TendyId, type TendyStart, startedBy, type Reading, type SourceBinding, isRecord, mcpProxyServersRead, sameMcpProxySignIn, type McpProxySignIn } from "../../../packages/protocol/src/index"
 import { programOf, programsFound, shownNamesOf, type Adapters } from "../../../packages/programs/src/adapters"
 import { chosenEntry, entriesIn, programsRefusal, PROGRAMS_LIST, type ProgramEntry } from "../../../packages/programs/src/entries"
 import { onDaemon } from "../../../packages/programs/src/environment"
@@ -215,6 +215,8 @@ const changedRead = (changed: Changed): Answered<Download> => (changed.kind === 
 const RUN_IN_TENDS_HAND = "tools.run is asked in Tend's hand alone: a toolkit runs one of its own tools on a machine through its own code, never in a Tendy's hand"
 
 const answeredRead = <A>(read: Proxying<A>): Answered<A> => (read.kind === "answered" ? answered(read.value) : { kind: "refused", error: "invalid", why: read.why })
+
+const clientIdOf = (signIn: McpProxySignIn): string | null => (signIn.kind === "brought" ? signIn.clientId : null)
 
 const mcpProxyDone = <A>(read: Proxying<A>, field: string, value: (answer: A) => Json): Answer => (read.kind === "answered" ? done(field, value(read.value)) : refused("invalid", read.why))
 
@@ -732,9 +734,16 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     const written = await settings.write({ kind: "machine" }, MCP_PROXY_SERVERS, clears ? path : [], clears ? value : whole)
     if (written.kind !== "done") return written
     const kept = mcpProxyServersHere()
-    const removed = before.filter((one) => !kept.some((now) => now.name === one.name))
-    const moved = before.filter((one) => kept.some((now) => now.name === one.name && (now.url !== one.url || JSON.stringify(now.signIn) !== JSON.stringify(one.signIn))))
-    for (const server of removed) await proxying.forget(server.name)
+    const now = (one: McpProxyServer): McpProxyServer | null => kept.find((server) => server.name === one.name) ?? null
+    const forgotten = before.filter((one) => {
+      const after = now(one)
+      return after === null || after.url !== one.url || clientIdOf(after.signIn) !== clientIdOf(one.signIn)
+    })
+    const moved = before.filter((one) => {
+      const after = now(one)
+      return after !== null && !forgotten.includes(one) && !sameMcpProxySignIn(after.signIn, one.signIn)
+    })
+    for (const server of forgotten) await proxying.forget(server.name)
     for (const server of moved) await proxying.signOut(server.name)
     return written
   }
