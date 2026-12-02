@@ -908,7 +908,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       const why = launched.kind === "refused" ? launched.why : "its run ended at once"
       const note = source.kind === "fresh" ? freshFailedWords(entry.name, starter, source.why, why) : `Tend did not start ${entry.name} as a fork of ${starter}: ${why}`
       await conversations.note(entry.id, note)
-      return launched.kind === "refused" && runs.accepting() ? { kind: "unbegun", why, note } : { kind: "asleep", why }
+      return launched.kind === "refused" && run === null && runs.accepting() ? { kind: "unbegun", why, note } : { kind: "asleep", why }
     }
     await keepHeld(entry.id)
     const becoming = { name: entry.name, role: entry.role, opens: opensRole(run.plan.skills, run.plan.programTools), folder: run.plan.cwd, starter, brief: entry.brief }
