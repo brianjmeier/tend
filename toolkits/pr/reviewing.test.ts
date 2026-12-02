@@ -8,7 +8,7 @@ import { answer, detail, head, kindOf, ok, signedIn, why } from "../github/fixtu
 import review from "../review/index"
 import { ONE, planted as plantedPr, REST, reviewWords, supervisedBy, writesSent } from "./fixtures"
 import pr from "./index"
-import { HEAD_MOVED, notThisGarden, REVIEW_BRIEF, UNCHOSEN } from "./reviewing"
+import { HEAD_MOVED, notThisGarden, REVIEW_BRIEF, unchosenWords } from "./reviewing"
 
 const LEAD = defineRole({ id: "lead", tools: ["pr.startReviewer"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -76,13 +76,20 @@ describe("a Reviewer started on a pull request, holding the pr toolkit's reviewe
     const folderElsewhere = await folderLead.call("pr.startReviewer", ONE)
     const folderMine = await folderLead.call("pr.startReviewer", { owner: "o", repo: "shelf", number: 3 })
     expect([refusal(none), refusal(elsewhere), mine.kind, refusal(folderElsewhere), folderMine.kind, [unchosen, byAddress, byFolder].map((one) => one.record().starts.length)]).toEqual([
-      `invalid: ${UNCHOSEN}`,
+      `invalid: ${unchosenWords(false)}`,
       `denied: ${notThisGarden("x/r", "o/r")}`,
       "done",
       `denied: ${notThisGarden("o/r", "o/shelf")}`,
       "done",
       [0, 1, 1],
     ] as never)
+  })
+
+  test("a Reviewer refused for want of a repository tells the Tendy the tool that chooses one and what to pass, and in Home that Home's is the person's and where to start it instead", () => {
+    expect([unchosenWords(false), unchosenWords(true)]).toEqual([
+      'This garden has no repository chosen, so a Reviewer has none whose pull requests it reviews: choose one with garden.chooseRepository, garden "own" and a repository garden.repositories lists as held, then start the Reviewer again',
+      "Home has no repository chosen, so a Reviewer has none whose pull requests it reviews: Home's is the person's to choose, so start a garden inside Home for the reviews, choose its repository with garden.chooseRepository, naming that garden, and start the Reviewer there",
+    ])
   })
 
   test("review.work answers the pull request's facts and the first page of its diff, read from GitHub now", async () => {

@@ -16,7 +16,9 @@ export const REVIEW_BRIEF = "Review the pull request you are handed. Read it wit
 
 export const HEAD_MOVED = "the pull request's head moved since you read it, or you have not read it, so this review is not posted: read it with `review.work`, then post your review of it with `review.post`"
 
-export const UNCHOSEN = "This garden has no repository chosen, so a Reviewer has none whose pull requests it reviews: choose the repository on the garden's board, then start the Reviewer again"
+export const unchosenWords = (_home: boolean): string => UNCHOSEN
+
+const UNCHOSEN = "This garden has no repository chosen, so a Reviewer has none whose pull requests it reviews: choose the repository on the garden's board, then start the Reviewer again"
 
 export const notThisGarden = (asked: string, mine: string): string => `${asked} is not this garden's repository, ${mine}: a Reviewer started here reviews only its pull requests`
 
