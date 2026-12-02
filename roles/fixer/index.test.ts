@@ -464,6 +464,15 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     expect([letters(), asked().length]).toEqual([[`Your pull request ${LINK} at ${AT} owes:\n${THREAD_LINE}`], 1])
   })
 
+  test("a debt told in the older shape, by its finding alone, is adopted on the first look without a letter and kept in the new shape", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    const ci = `ci:${"0".repeat(19)}1${"0".repeat(19)}1`
+    await tend.store.put(TOLD, [`${LINK} ${ci}`])
+    await tend.call("pr.take", ONE_PR)
+    await look([failing(), failing()])
+    expect([letters(), await tend.store.get(TOLD)]).toEqual([[], [`${LINK} ${ci} CI fails at the head`]] as never)
+  })
+
   test("the debts it told are kept in the Fixer's own store under fixer.told with their why, at most the 200 latest, and one its pull request no longer owes is dropped", async () => {
     const { tend, look } = owedGarden("fixer")
     const older = Array.from({ length: TOLD_AT_MOST }, (_, at) => `https://github.com/o/r/pull/2 thread:OLD${at} @kim's thread is unresolved`)
@@ -617,6 +626,27 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     await second.call("pr.judge", { finding: "thread:T1", verdict: "needs-change", why: "It says the loop never ends and asks to name the retry." })
     await step(again, 1)
     expect(letters().map((letter) => letter.split("\n").at(-1))).toEqual(["> It asks why the loop is there.", "> It says the loop never ends and asks to name the retry."])
+  })
+
+  test("a thread told in the older shape is adopted through its reading without a letter, and new words on it are told once", async () => {
+    const { step, judge, letters, readers, g, tend } = await readingGarden(true, EVERY_ROLE)
+    await tend.store.put(TOLD, [`${LINK} thread:T1`])
+    const said = (login: string, body: string): Json => ({ author: { __typename: "User", login }, body, pullRequestReview: { state: "COMMENTED" } })
+    const talk = (...each: readonly Json[]): Answered =>
+      detailOf({ ...pull(1, 1), reviews: startOf([]), commits: { nodes: [{ commit: { committedDate: "2026-01-04T00:00:00Z", statusCheckRollup: { state: "SUCCESS" } } }] }, comments: NO_COMMENT, reviewThreads: { nodes: [{ id: "T1", isResolved: false, comments: { totalCount: each.length, nodes: each.slice(0, 1) }, latest: { nodes: each } }] } }, { login: TEND })
+    await step(ASKED(1, NO_COMMENT), 1)
+    await judge("thread:T1", "needs-change", "It asks why the loop is there.", ASKED(1, NO_COMMENT))
+    await step(ASKED(1, NO_COMMENT), 2)
+    const adopted = [...letters()]
+    const again = talk(said("ana", "why a loop?"), said("ana", "Also name the retry."))
+    await step(again, 1)
+    const second = g.tendOf(readers().at(-1)!.tendy)
+    answer(g.world.http, again)
+    await second.call("pr.unread", {})
+    answer(g.world.http, again)
+    await second.call("pr.judge", { finding: "thread:T1", verdict: "needs-change", why: "It asks to name the retry." })
+    await step(again, 2)
+    expect([adopted, letters().map((letter) => letter.split("\n").at(-1))]).toEqual([[], ["> It asks to name the retry."]] as never)
   })
 
   test("more sentences read as needing nothing than the Fixer keeps of its debts never make it told a debt twice", async () => {
