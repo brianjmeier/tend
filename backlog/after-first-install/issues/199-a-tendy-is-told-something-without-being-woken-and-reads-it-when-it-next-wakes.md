@@ -37,23 +37,24 @@ he gave it:
 - The person, a Tendy and a toolkit's own code can all queue, through
   the same tool.
 
-Open, with the lead's lean:
+Ruled by the owner, 2 Dec, 07:12: "I like messages.fyi. A waiting message
+shows, yes. A keybind: enter -> send / steer, cmd + enter -> send /
+queue, cmd + shift + enter -> fyi. If a tendy IS running fyi works just
+like steer. If an agent never wakes it never gets the message, that's
+fine."
 
-- **The name.** Lean `messages.fyi`: a word every person and model
-  already reads as "no answer wanted, no hurry". Others: `messages.aside`,
-  `messages.leaveWord`. Not "note": the board already has notes.
-- **Where it shows while it waits.** Lean: on the Tendy's conversation
-  as its own row that says it waits for the next turn, with a press to
-  take it back until it is read. This is the same question as the
-  "Queued" row still open with the owner.
-- **How the person sends one.** Lean: the composer's send has a second
-  press beside it, by glyph, for "tell it when it next wakes".
-- **Whether a queue can grow without end** for a Tendy that never
-  wakes. Lean: no cap; ending the Tendy drops what waits and says how
-  many.
-- **First user in code**: the review bot's clock (AFTER-192) tells the
-  Fixer "asked the review bot at this head" and "told it to resolve"
-  without a turn.
+- **The name** is `messages.fyi`.
+- **A waiting fyi shows** on the Tendy's conversation until it is read.
+- **The composer's keys**: Enter sends, or steers a Tendy that is
+  running; Cmd+Enter sends, or queues behind the running turn;
+  Cmd+Shift+Enter is an fyi. Each has its press with a glyph for touch.
+- **To a Tendy that is running**, an fyi is a steer: it is read in the
+  turn that runs.
+- **A Tendy that never wakes** never reads it. No cap, no expiry, no
+  word about it.
+- Still to settle while building: whether the sender can take one back
+  before it is read (lean yes), and the first user in code, the review
+  bot's clock (AFTER-192) telling the Fixer what it posted.
 
 **How**
 
