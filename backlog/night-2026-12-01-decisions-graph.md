@@ -543,7 +543,7 @@ flowchart TD
     Q111 --> C111["A new Safety rule for each now: four rules written in a hurry around merging"]
 
     Q112{"2 Dec, 10:35: your sentence is wider than the read: tools also refuse a Tendy for not being you or not the holder. Remove those too?"}
-    Q112 ==> A112["Not changed: listed for you as one table; holding and your own press are what those controls are"]
+    Q112 ==> A112["Not changed: listed for you as one table; holding and your own press are what those controls are. You, 11:05: keep all"]
     Q112 --> B112["Remove them all now: with Safety off any Tendy could merge, lift a gate or turn auto-merge on"]
 
     Q113{"2 Dec, 10:32: an independent read asked that a Tendy's listed review request pass only on a pull request you wrote. Take it?"}
