@@ -150,12 +150,11 @@ const sourced = async (tend: Tend, ref: PrRef, reviewers: readonly string[]): Pr
   return { kind: "source", source: LISTED_SOURCE, reviewers: [...new Set(spelled as string[])] }
 }
 
-const refusedStatus = (fault: Fault): number | null => (fault.kind === "status" && fault.status >= 400 && fault.status < 500 && fault.status !== 404 ? fault.status : null)
+export const REFUSED_BY_GITHUB = "GitHub refused to request review from "
 
 const reviewRefusal = (fault: Fault, ref: PrRef, asking: readonly string[]): Refused => {
-  const status = refusedStatus(fault)
-  if (status === null) return wroteRefusal(fault, ref, "the review request")
-  return invalid(`GitHub answered HTTP ${status} to the request for ${together(asking)}, so nobody was asked on ${named(ref)}: GitHub refuses the whole request when a name in it cannot review there`)
+  if (fault.kind !== "status" || fault.status !== 422) return wroteRefusal(fault, ref, "the review request")
+  return invalid(`${REFUSED_BY_GITHUB}${together(asking)} on ${named(ref)} (HTTP 422), so nobody was asked: GitHub refuses the whole request when a name in it cannot review there`)
 }
 
 export const requestReview = async (tend: Tend, ref: PrRef, asked: readonly string[]): Promise<Wrote> => {

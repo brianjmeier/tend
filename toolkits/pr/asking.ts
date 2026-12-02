@@ -5,6 +5,7 @@ import { callerOf, linkOf, type Held } from "./holder"
 import { afterMsOf } from "./nudge"
 import { keyOf } from "./record"
 import { listedReviewers, sameReviewer, together } from "./reviewers"
+import { REFUSED_BY_GITHUB } from "./writes"
 
 export const ASKING_TOLD = "asking:told"
 
@@ -14,11 +15,11 @@ const SETTLED: Outcome = { kind: "settled" }
 
 type AskedOne = { readonly login: string; readonly reviews: readonly string[] }
 
-type Asked = { readonly asked: readonly AskedOne[]; readonly refused: readonly string[] }
+type Asked = { readonly asked: readonly AskedOne[]; readonly refused: readonly string[]; readonly refusedUnder: readonly string[] }
 
-const asked = struct<Asked>({ asked: list(struct<AskedOne>({ login: text, reviews: list(text) })), refused: list(text) })
+const asked = struct<Asked>({ asked: list(struct<AskedOne>({ login: text, reviews: list(text) })), refused: list(text), refusedUnder: list(text) })
 
-const NONE: Asked = { asked: [], refused: [] }
+const NONE: Asked = { asked: [], refused: [], refusedUnder: [] }
 
 const askedKey = (pull: Held): string => `asking:${keyOf(pull)}`
 
@@ -34,6 +35,10 @@ const reviewsBy = (facts: PrFacts, login: string): readonly string[] => facts.re
 const askedAgain = (facts: PrFacts, before: AskedOne): boolean =>
   !before.login.includes("/") && facts.reviews.some((review) => sameReviewer(review.by.login, before.login) && review.head !== facts.head && !before.reviews.includes(review.id))
 
+const sameList = (one: readonly string[], other: readonly string[]): boolean => one.length === other.length && one.every((login) => among(other, login))
+
+const refusedUnder = (record: Asked, listed: readonly string[]): readonly string[] => (sameList(record.refusedUnder, listed) ? record.refused : [])
+
 const dueFor = (facts: PrFacts, record: Asked, login: string): boolean => {
   const before = record.asked.find((one) => sameReviewer(one.login, login)) ?? null
   return before === null || askedAgain(facts, before)
@@ -43,7 +48,7 @@ const ofThisOwner = (pull: Held, login: string): boolean => !login.includes("/")
 
 const dueOf = (pull: Held, facts: PrFacts, listed: readonly string[], record: Asked): readonly string[] => {
   const reviewed = facts.reviews.filter((review) => review.head === facts.head).map((review) => review.by.login)
-  const skipped = [facts.author.login, ...facts.requestedReviewers, ...reviewed, ...record.refused]
+  const skipped = [facts.author.login, ...facts.requestedReviewers, ...reviewed, ...refusedUnder(record, listed)]
   return listed.filter((login) => ofThisOwner(pull, login) && !among(skipped, login) && dueFor(facts, record, login))
 }
 
@@ -74,11 +79,11 @@ const tellOnce = async (tend: Tend, me: TendyId, entry: string, words: string): 
 
 const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : "the request waits to be let through")
 
-const keepAsked = async (tend: Tend, pull: Held, facts: PrFacts, now: readonly string[], refused: readonly string[]): Promise<string | null> => {
+const keepAsked = async (tend: Tend, pull: Held, facts: PrFacts, listed: readonly string[], now: readonly string[], refused: readonly string[]): Promise<string | null> => {
   const kept = await tend.store.update(askedKey(pull), (was) => {
     const before = askedOf(was)
     const asking = before.asked.filter((one) => !among(now, one.login))
-    return { asked: [...asking, ...now.map((login) => ({ login, reviews: [...reviewsBy(facts, login)] }))], refused: [...before.refused, ...refused] }
+    return { asked: [...asking, ...now.map((login) => ({ login, reviews: [...reviewsBy(facts, login)] }))], refused: [...refusedUnder(before, listed), ...refused], refusedUnder: [...listed] }
   })
   return kept.kind === "written" ? null : `${linkOf(pull)}: Tend asked ${together([...now, ...refused])} and could not keep that it did`
 }
@@ -86,7 +91,7 @@ const keepAsked = async (tend: Tend, pull: Held, facts: PrFacts, now: readonly s
 const requestOf = (tend: Tend, pull: Held, reviewers: readonly string[]): Promise<Answer> =>
   tend.call("pr.requestReview", { owner: pull.owner, repo: pull.repo, number: pull.number, reviewers: [...reviewers] })
 
-const refusedByGitHub = (answer: Answer): boolean => answer.kind === "refused" && answer.refusal.kind.kind === "invalid"
+const refusedByGitHub = (answer: Answer): boolean => answer.kind === "refused" && answer.refusal.kind.kind === "invalid" && answer.refusal.why.startsWith(REFUSED_BY_GITHUB)
 
 const eachAlone = async (tend: Tend, pull: Held, due: readonly string[], first: Answer): Promise<readonly Answer[]> => {
   if (due.length === 1) return [first]
@@ -103,21 +108,26 @@ const reasonOf = (answer: Answer): string => (answer.kind === "refused" && answe
 const notAskedWords = (pull: Held, due: readonly string[], answer: Answer): string =>
   `Tend could not ask ${together(due)} to review ${linkOf(pull)} from the person's list of reviewers this time: ${reasonOf(answer)}. Tend tries again on its next look, and there is nothing for you to do.`
 
+const notAsked = async (tend: Tend, me: TendyId, pull: Held, due: readonly string[], answer: Answer): Promise<string | null> => {
+  if (answer.kind === "refused" && answer.refusal.kind.kind === "unreachable") return notAskedWords(pull, due, answer)
+  return tellOnce(tend, me, `${keyOf(pull)}: ${whyOf(answer)}`, notAskedWords(pull, due, answer))
+}
+
 const askOn = async (tend: Tend, me: TendyId, pull: Held, facts: PrFacts, listed: readonly string[]): Promise<string | null> => {
   if (!ready(tend, facts)) return null
   const due = dueOf(pull, facts, listed, askedOf(await tend.store.get(askedKey(pull))))
   if (due.length === 0) return null
   const first = await requestOf(tend, pull, due)
-  if (first.kind === "done") return keepAsked(tend, pull, facts, due, [])
-  if (!refusedByGitHub(first)) return tellOnce(tend, me, `${keyOf(pull)}: ${whyOf(first)}`, notAskedWords(pull, due, first))
+  if (first.kind === "done") return keepAsked(tend, pull, facts, listed, due, [])
+  if (!refusedByGitHub(first)) return notAsked(tend, me, pull, due, first)
   const answers = await eachAlone(tend, pull, due, first)
   const done = due.filter((_, at) => answers[at]?.kind === "done")
   const refused = due.filter((_, at) => refusedByGitHub(answers[at] ?? first))
   const left = due.filter((login) => !among([...done, ...refused], login))
-  const troubles = [await keepAsked(tend, pull, facts, done, refused)]
+  const troubles = [await keepAsked(tend, pull, facts, listed, done, refused)]
   for (const login of refused) troubles.push(await tellOnce(tend, me, `${keyOf(pull)}: refused ${login}`, refusedWords(pull, login)))
   const other = answers.find((answer) => answer.kind !== "done" && !refusedByGitHub(answer)) ?? first
-  if (left.length > 0) troubles.push(await tellOnce(tend, me, `${keyOf(pull)}: ${whyOf(other)}`, notAskedWords(pull, left, other)))
+  if (left.length > 0) troubles.push(await notAsked(tend, me, pull, left, other))
   return troubles.find((trouble) => trouble !== null) ?? null
 }
 
