@@ -50,7 +50,15 @@ export type Checkout = {
   readonly ahead: number
 }
 
-export type SignedOut = "missing" | "signed-out"
+export type SignedOut = "missing" | "unconfirmed"
+
+export type Origins = { readonly web: string; readonly ssh: string; readonly cli: string }
+
+export const GITHUB: Origins = { web: "https://github.com", ssh: "github.com", cli: "gh" }
+
+export type GithubRepository = { readonly owner: string; readonly name: string; readonly by: "web" | "ssh" }
+
+export const githubRepositoryOf = (_origins: Origins, _address: string): GithubRepository | null => null
 
 export type RepoFault =
   | { readonly kind: "unreachable"; readonly why: string }

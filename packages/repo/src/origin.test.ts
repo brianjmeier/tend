@@ -1,12 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test"
-import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { branchRef, parseBranch, type Branch, type Command, type Processes } from "../../world/src/index"
 import { realWorld } from "../../world/src/real"
-import { parseRemote, signedOutWords, type Remote, type Repo, type RepoDir } from "./index"
-import { gitRepo, type Origins } from "./real"
+import { parseRemote, signedOutWords, type Origins, type Remote, type Repo, type RepoDir } from "./index"
+import { gitRepo } from "./real"
 
 const world = realWorld()
 const decoder = new TextDecoder()
@@ -16,6 +16,7 @@ const SERVED = join(ROOT, "served")
 const SIGNED = join(ROOT, "signed-bin")
 const WRONG = join(ROOT, "wrong-bin")
 const OUT = join(ROOT, "out-bin")
+const HANG = join(ROOT, "hang-bin")
 const WHERE = "Moss's bench"
 const SECRET = "bench-secret-only"
 const ON_PATH = "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
@@ -96,17 +97,17 @@ afterAll(async () => {
   await rm(ROOT, { recursive: true, force: true })
 })
 
-const standIn = async (bin: string, password: string | null): Promise<void> => {
+const standIn = async (bin: string, password: string | null, status: string): Promise<void> => {
   await mkdir(bin, { recursive: true })
   const answer = password === null ? "" : `[ "$3" = get ] && printf 'username=fern\\npassword=%s\\n' '${password}'\n`
-  const status = password === null ? 1 : 0
-  await writeFile(join(bin, "gh"), `#!/bin/sh\nif [ "$1 $2" = "auth status" ]; then exit ${status}; fi\ncat >/dev/null\n${answer}exit 0\n`)
+  await writeFile(join(bin, "gh"), `#!/bin/sh\nif [ "$1 $2" = "auth status" ]; then ${status}; fi\ncat >/dev/null\n${answer}exit 0\n`)
   await chmod(join(bin, "gh"), 0o755)
 }
 
-await standIn(SIGNED, SECRET)
-await standIn(WRONG, "not-the-one")
-await standIn(OUT, null)
+await standIn(SIGNED, SECRET, "exit 0")
+await standIn(WRONG, "not-the-one", "exit 0")
+await standIn(OUT, null, "exit 1")
+await standIn(HANG, null, "sleep 5; exit 0")
 
 const reachWith = (bin: string | null): readonly (readonly [string, string])[] => [["PATH", bin === null ? ON_PATH : `${bin}:${ON_PATH}`]]
 
@@ -131,7 +132,7 @@ const commitIn = async (at: string, name: string): Promise<string> => {
 
 const shed = async (origin: (address: string) => string): Promise<Shed> => {
   made += 1
-  const bare = join(SERVED, `${made}`, "o", "shed.git")
+  const bare = join(SERVED, `o${made}`, "shed.git")
   const folder = join(ROOT, `${made}`, "work", "shed")
   await benchGit(["init", "--quiet", "--bare", "--initial-branch=main", "--", bare], "/")
   await benchGit(["--git-dir", bare, "config", "http.receivepack", "true"], "/")
@@ -145,7 +146,7 @@ const shed = async (origin: (address: string) => string): Promise<Shed> => {
   await benchGit(["clone", "--quiet", "--branch", "main", "--", bare, folder], "/")
   await benchGit(["switch", "--quiet", "-c", "moss-wip"], folder)
   await commitIn(folder, "WIP")
-  const address = `${WEB}/${made}/o/shed.git`
+  const address = `${WEB}/o${made}/shed.git`
   await benchGit(["remote", "set-url", "origin", origin(address)], folder)
   return { bare, address: parseRemote(address) as Remote, folder: parseRemote(folder) as Remote, under: join(ROOT, `${made}`, "tend"), base: join(ROOT, `${made}`, "trees") }
 }
@@ -158,6 +159,14 @@ const answered = <A extends { readonly kind: string }, K extends A["kind"]>(answ
 const ensured = async (repo: Repo, remote: Remote): Promise<RepoDir> => answered(await repo.ensure(remote, null), "ensured").dir
 
 const remotesOf = async (repo: Repo): Promise<readonly string[]> => answered(await repo.clones(), "clones").clones.map((one) => one.remote)
+
+const oldLedger = async (dir: RepoDir): Promise<void> => {
+  const file = dir.path.replace(/\.git$/, ".json")
+  const { origin: _dropped, ...old } = JSON.parse(await readFile(file, "utf8")) as { readonly origin: unknown }
+  await writeFile(file, JSON.stringify(old))
+}
+
+const ledgerOf = async (dir: RepoDir): Promise<{ readonly remote: string; readonly origin?: string | null }> => JSON.parse(await readFile(dir.path.replace(/\.git$/, ".json"), "utf8"))
 
 const watched = (commands: Command[]): Processes => ({ ...world.processes, run: (cmd, signal) => { commands.push(cmd); return world.processes.run(cmd, signal) } })
 
@@ -212,13 +221,22 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     expect(commands.some((cmd) => JSON.stringify([cmd.program, cmd.args, cmd.env]).includes(SECRET))).toBe(false)
   })
 
-  test("with gh not signed in, the fault says so as a fact, names the machine and gives the command to run there, and nothing falls back to the folder", async () => {
+  test("with gh unable to confirm its sign-in, the fault claims no cause, names the machine and gives the command to run there, and nothing falls back to the folder", async () => {
     const made = await shed((address) => address)
     const repo = gitRepo(world, made.under, () => reachWith(OUT), ORIGINS, WHERE)
     const fault = await repo.ensure(made.folder, null)
 
-    expect(fault).toEqual({ kind: "signed-out", remote: made.address, cli: "gh", state: "signed-out", where: WHERE })
-    expect(fault.kind === "signed-out" ? signedOutWords(fault) : "").toBe(`${made.address} could not be reached: Tend signs in to GitHub through GitHub's CLI, gh, and gh is not signed in on Moss's bench. Run this on Moss's bench, then try again:\ngh auth login`)
+    expect(fault).toEqual({ kind: "signed-out", remote: made.address, cli: "gh", state: "unconfirmed", where: WHERE })
+    expect(fault.kind === "signed-out" ? signedOutWords(fault) : "").toBe(`${made.address} could not be reached: Tend signs in to GitHub through GitHub's CLI, gh, and gh could not confirm that it is signed in to GitHub on Moss's bench (it is not signed in there, or GitHub cannot be reached from there). To sign in, run this on Moss's bench, then try again:\ngh auth login`)
+  })
+
+  test("the sign-in check is called off with the call that asked for it", async () => {
+    const made = await shed((address) => address)
+    const calling = new AbortController()
+    const calledOff: Processes = { ...world.processes, run: (cmd, signal) => { const ran = world.processes.run(cmd, signal); if (cmd.args.join(" ").startsWith("auth status")) calling.abort(new Error("called off")); return ran } }
+    const repo = gitRepo({ processes: calledOff, files: world.files }, made.under, () => reachWith(HANG), ORIGINS, WHERE)
+
+    await expect(repo.ensure(made.folder, calling.signal)).rejects.toThrow("called off")
   })
 
   test("with no gh on the PATH git runs with, the fault says gh is missing there", async () => {
@@ -245,6 +263,7 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     const dir = await ensured(before, made.folder)
     const at = join(made.base, "fern")
     answered(await before.addWorktree(dir, branch("fern"), at), "added")
+    await oldLedger(dir)
     await benchGit(["fetch", "--quiet", made.bare, "fix-gate"], at)
     await benchGit(["reset", "--quiet", "--hard", "FETCH_HEAD"], at)
     const byHand = await commitIn(at, "BY-HAND")
@@ -260,5 +279,71 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     expect(await benchGit(["symbolic-ref", "--short", "HEAD"], at)).toBe("fix-gate")
     expect(await benchGit(["rev-parse", "refs/heads/fern"], at)).toBe(byHand)
     expect(await remotesOf(after)).toEqual([made.address])
+    expect((await ledgerOf(dir)).origin).toBe(made.address)
+  })
+
+  test("a plain folder inside a checkout is not followed to that checkout's origin: it fails as it did, and nothing is cloned", async () => {
+    const made = await shed((address) => address)
+    const notes = join(made.folder, "notes")
+    await mkdir(notes, { recursive: true })
+    const repo = gitRepo(world, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
+    const fault = await repo.ensure(parseRemote(notes) as Remote, null)
+
+    expect(fault.kind).toBe("unreachable")
+    expect(JSON.stringify(fault)).not.toContain(made.address)
+    expect(await remotesOf(repo)).toEqual([])
+  })
+
+  test("a clone that has resolved to an origin keeps it when the folder's origin is changed: a push still lands on the origin, and the folder gains no branch", async () => {
+    const made = await shed((address) => address)
+    const repo = gitRepo(world, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
+    const dir = await ensured(repo, made.folder)
+    const at = join(made.base, "fern")
+    answered(await repo.addWorktree(dir, branch("fern"), at), "added")
+    const mine = await commitIn(at, "ONE")
+    await benchGit(["remote", "set-url", "origin", "https://example.invalid/o/shed.git"], made.folder)
+    const remote = answered(await repo.checkout(at), "checkout").checkout.remote
+    const pushed = await repo.push(at, { to: branchRef(branch("fern")), lease: null }, null)
+
+    expect([remote, pushed.kind, await remotesOf(repo)]).toEqual([made.address, "pushed", [made.address]])
+    expect(await tipOf(made.bare, "fern")).toBe(mine)
+    expect(await benchGit(["branch", "--list", "fern"], made.folder)).toBe("")
+  })
+
+  test("a clone made before origins were kept, whose folder is gone, is refused in words that say the folder could not be read, and nothing is recorded", async () => {
+    const made = await shed((address) => address)
+    const repo = gitRepo(world, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
+    const dir = await ensured(repo, made.folder)
+    const at = join(made.base, "fern")
+    answered(await repo.addWorktree(dir, branch("fern"), at), "added")
+    await oldLedger(dir)
+    await rm(made.folder, { recursive: true, force: true })
+    const moved = await repo.move(at, branch("fix-gate"), "open", null)
+
+    expect(moved).toEqual({ kind: "unreachable", why: `${made.folder} could not be read, so Tend cannot tell which repository it is a checkout of: it is not there` })
+    expect("origin" in (await ledgerOf(dir))).toBe(false)
+  })
+
+  test("with three folder clones on the machine, a look at the clones starts no git command and a push asks no other folder", async () => {
+    const made = await shed((address) => address)
+    const others = [join(made.base, "..", "work", "shed-two"), join(made.base, "..", "work", "shed-three")]
+    for (const other of others) {
+      await benchGit(["clone", "--quiet", "--", made.bare, other], "/")
+      await benchGit(["remote", "set-url", "origin", made.address], other)
+    }
+    const commands: Command[] = []
+    const repo = gitRepo({ processes: watched(commands), files: world.files }, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
+    const dir = await ensured(repo, made.folder)
+    for (const other of others) await ensured(repo, parseRemote(other) as Remote)
+    const at = join(made.base, "fern")
+    answered(await repo.addWorktree(dir, branch("fern"), at), "added")
+    await commitIn(at, "ONE")
+    commands.length = 0
+    answered(await repo.clones(), "clones")
+    const looked = commands.length
+    answered(await repo.push(at, { to: branchRef(branch("fern")), lease: null }, null), "pushed")
+    const asked = commands.filter((cmd) => cmd.args.includes("-C"))
+
+    expect([looked, asked.length, commands.length]).toEqual([0, 0, 3])
   })
 })

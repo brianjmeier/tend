@@ -139,6 +139,13 @@ describe("a Tendy that takes a pull request another opened pushes its branch", (
     expect(doneOf(await taker.call("pr.take", ONE))).toEqual({ holds: LINK, stays: `o/r#1 is held, but your worktree stays on ${idOf(taker)}: it is a worktree of /work/shed, not of o/r, so push.push cannot push o/r#1's branch from it` })
   })
 
+  test("an address Tend would not push to as GitHub, though it names github.com and o/r, is another repository: the take moves nothing and says so", async () => {
+    const g = planted()
+    const takers = ["http://github.com/o/r.git", "git://github.com/o/r.git", "ssh://moss@github.com/o/r.git"].map((remote) => fixer(g, remote))
+    const took = await Promise.all(takers.map(async (one, at) => doneOf(await one.call("pr.take", { ...ONE, number: at + 1 }))))
+    expect([took.map((one) => typeof one.stays), g.world.http.sent(), g.record().moves]).toEqual([["string", "string", "string"], [], []])
+  })
+
   test("a remote that only names github.com inside its host or path is another repository: the take moves nothing", async () => {
     const g = planted()
     const takers = ["https://evilgithub.com/o/r.git", "https://example.com/github.com/o/r.git", "git@notgithub.com:o/r.git"].map((remote) => fixer(g, remote))

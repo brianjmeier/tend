@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 
 import { parseBranch, parseCommitId, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
-import { absentWords, defaultWords, detachedWords, parseRemote, strandedWords, underwayWords, type Checkout, type Clone, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type SignedOut, type Worktree } from "./index"
+import { absentWords, defaultWords, detachedWords, parseRemote, strandedWords, underwayWords, type Checkout, type Clone, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type Origins, type SignedOut, type Worktree } from "./index"
 
 type Kept = { readonly at: string; readonly branch: Branch; readonly gitdir: string }
 
@@ -134,10 +134,6 @@ const handedOn = (reach: Pairs): Pairs => {
   return [...reach, ...OWN]
 }
 
-export type Origins = { readonly web: string; readonly ssh: string; readonly cli: string }
-
-export const GITHUB: Origins = { web: "https://github.com", ssh: "github.com", cli: "gh" }
-
 export const gitRepo = (world: Pick<World, "processes" | "files">, under: string, reach: () => Pairs, origins: Origins, where: string): Repo => {
   const { processes, files } = world
   handedOn(reach())
@@ -236,7 +232,7 @@ export const gitRepo = (world: Pick<World, "processes" | "files">, under: string
     if (by === "ssh") return { kind: "unreachable", why: `${remote} could not be reached over ssh: give ssh on ${where} a key it can use without a prompt, then try again (git said: ${said})` }
     const cli = await cliAt()
     if (cli === null) return signedOut(remote, "missing")
-    return (await signedIn(cli)) ? { kind: "unreachable", why: said } : signedOut(remote, "signed-out")
+    return (await signedIn(cli)) ? { kind: "unreachable", why: said } : signedOut(remote, "unconfirmed")
   }
 
   const settle = async (clone: string, asked: Remote): Promise<Remote> => {
