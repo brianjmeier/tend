@@ -232,6 +232,24 @@ describe("a press drawn in a region", () => {
     expect(shownOn.querySelector("[data-drawn] [data-prose]")!.textContent).toBe("The plan is ready.")
   })
 
+  test("a press on a drawing a toolkit made folds what it runs behind one press, closed, which opens to the call and its whole input and closes again", async () => {
+    const folded = (pieces: Drawing): Drawing => (pieces.kind === "view" ? { ...pieces, pieces: pieces.pieces.map((piece) => (piece.kind === "press" ? { ...piece, press: { ...piece.press, runs: { ...piece.press.runs, shown: "folded" } } } : piece)) as never } : pieces)
+    const call = fakeClient({ live: [], reachable: true, script: {}, stream: [] }).call
+    const Drawn = RENDERS.drawn
+    const { container } = drawnWith(
+      <CommentsGiven call={call} ids={seqIds()} threads={[]} waiting={[]} named={[]} now={FIXTURE_NOW}>
+        <PressesIn presses={recordedPresses(call).presses}>
+          <Drawn title="Plan" view={{ by: "Willow", maker: "the lamp toolkit", line: "the lamp toolkit drew this · just now", drawing: folded(viewed(press("Change 2 settings", "settings.change", { garden: "t-moss", changes: [] }, []))) }} />
+        </PressesIn>
+      </CommentsGiven>,
+    ).view
+    const atRest = [container.querySelector("[data-runs]"), buttonNamed(container, "Show what this runs").querySelector("svg") !== null]
+    fireEvent.click(buttonNamed(container, "Show what this runs"))
+    const opened = container.querySelector("[data-runs]")?.textContent ?? ""
+    fireEvent.click(buttonNamed(container, "Hide what this runs"))
+    expect([...atRest, opened.startsWith("Runs settings.change with "), container.querySelector("[data-runs]")]).toEqual([null, true, true, null])
+  })
+
   test("the drawer's label sits isolated in its own direction and wraps whole, inside one frame with Tend's line, apart from the words drawn around it", async () => {
     const shownOn = await pressing({ kind: "stack", items: [{ kind: "prose", markdown: "Runs pr.close with {}" }, press("Approve the plan for the spring release now", "pr.merge", { pr: 42 }, [])] }, {})
     const frame = shownOn.querySelector("[data-press]")!

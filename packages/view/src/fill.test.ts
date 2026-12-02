@@ -431,6 +431,19 @@ describe("what a Tendy drew on its board", () => {
     })
   })
 
+  test("a press on a view a toolkit drew folds the line of what it runs, and one a Tendy drew keeps it open, since there a label could hide a call", () => {
+    const runsBy = (made: Drawn["made"]) => {
+      const moss = filled(drawnOn([{ by: MOSS, region: PLAN, view: press("Approve", "pr.merge", { pr: 42 }, []), made, at: AT }], []), opened(MOSS))
+      const drawing = viewOf(moss, "plan", "drawing").drawing
+      const [piece] = drawing.kind === "view" ? drawing.pieces : []
+      return piece?.kind === "press" ? piece.press.runs : null
+    }
+    expect([runsBy({ kind: "toolkit", toolkit: ToolkitId.spelled("lamp") }), runsBy({ kind: "tendy", tendy: MOSS })]).toEqual([
+      { line: 'Runs pr.merge with {"pr":42}', whole: null, shown: "folded" },
+      { line: 'Runs pr.merge with {"pr":42}', whole: null, shown: "open" },
+    ] as never)
+  })
+
   test("a press that sends nothing says only its tool, an empty list is an input it sends, and one whose drawer left fields open says so", () => {
     const drawing = drawnHere({ kind: "row", items: [press("Ping", "pr.ping", {}, []), press("List", "pr.list", [], []), press("Merge", "pr.merge", { pr: 42 }, ["method"])] })
     const [row] = drawing.pieces
