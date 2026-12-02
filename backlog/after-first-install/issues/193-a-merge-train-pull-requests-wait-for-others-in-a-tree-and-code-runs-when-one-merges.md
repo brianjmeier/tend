@@ -1,5 +1,5 @@
 ID: AFTER-193
-Status: todo
+Status: doing
 Type: feature
 Created: 2026-12-01
 Project: upkeep
@@ -32,3 +32,4 @@ He ran it by hand that day: a lead session kept a list of pull requests, each na
 - 1 Dec, 21:20, ruled by the person (FD-R395): a step is one call of any tool its drawer may call, as the old run-time watch did; it saves the extra turn a wake-and-do-it step costs. The shape is ruled whole.
 - 2 Dec, 08:45: the read-only map is back (kept beside the worktrees, `merge-train-MAP.md`). Found: main's keeper never runs on a clock, so an `after` rule is released only when someone calls `pr.mergeRules`, `pr.ruleMet` or `pr.keepRules`; when the other pull request merges, the waiting one stays a draft, though the tool's words say otherwise. And FD-R394's reason is out of date for two roles: the Builder and the Fixer can set a listener with `tendy.listen`; the ruling on steps (FD-R395) stands unchanged. Proposed in six slices: the keeper looks when a waited-on pull request merges; the train holds pull requests and edges; the train is drawn; steps run once as their drawer; drop-outs and conflicts are said once; "merges when ready" and hold. Six rulings asked of the owner before slices 4 to 6: how Safety judges a step, whether "merges when ready" is GitHub's auto-merge or a merge call, whether the mark survives a push, what a waiting pull request does when the one it waits on closes unmerged, what happens to steps whose drawer ended, and whether a step that merges or releases a merge is refused. Taken by lean: one train per garden.
 - 2 Dec, 08:55: the first real need. Four sessions of another program, each with its own order of pull requests, were handed to one garden through Home (FD-R413). Until slice 1 is built, whoever sees a merge calls `pr.keepRules` by hand for the ones waiting.
+- 2 Dec, 08:59, ruled by the person (FD-R414): "I agree with all 6 leans". The six open rulings stand as the map's leans. Slices 1 to 3 are in build (brief kept beside the worktrees, `merge-train-BUILD.md`).
