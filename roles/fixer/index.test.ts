@@ -200,8 +200,8 @@ describe("the fixing skill's words", () => {
     expect(said()).toContain("Rebase or force-push only for a conflict, a stacked base that moved, a rebase GitHub refused or a squash the person asks for, never because the branch is behind its base.")
   })
 
-  test("a conflicting draft, or one whose stacked base moved, gets the rebase-only pass: rebase, resolve, run what the rebase touched, push; no review or CI fixes; it stays a draft", () => {
-    expect(said()).toContain("A draft that conflicts with its base, or whose stacked base moved, gets a rebase only: rebase it, resolve the conflicts, run the tests and typechecks the rebase touched and push; fix nothing else and leave it a draft.")
+  test("a conflict, or a stacked base that moved, is rebased at once on a draft and a ready pull request alike and is never a question for the person; a draft gets the rebase only and stays a draft (AFTER-243)", () => {
+    expect(said()).toContain("A pull request that conflicts with its base, or whose stacked base moved, is rebased at once, draft or ready, whatever reviews or checks are running: rebase it, resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched and push under a lease. Never ask the person when or whether to rebase; ask only when no resolution keeps both sides' behaviour. On a draft fix nothing else and leave it a draft.")
   })
 
   test("on a pull request with the adr label every push waits for the person's \"Push it.\", a rebase-only pass included", () => {
@@ -237,6 +237,10 @@ const UNREAD_LOGS = "  its logs were not read: GitHub could not be reached: noth
 const CI_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- fix, owed to CI: CI fails at the head\n${UNREAD_LOGS}`
 
 const THREAD_LINE = "- answer, owed to @ana: @ana's thread is unresolved"
+
+const conflicting = (): Answered => detailOf({ ...pull(1, 1), mergeable: "CONFLICTING" }, { login: TEND })
+
+const CONFLICT_LETTER = `Your pull request ${LINK} at ${AT} owes:\n- rebase, owed to main: it conflicts with main\n  Rebase it onto main now, whatever reviews or checks are running, and do not ask the person when or whether. Resolve each conflict so both sides' behaviour is kept, run the tests and typechecks the rebase touched, and push with \`push.push\` under a lease, the head it had before the rebase. Ask the person only when no resolution keeps both sides' behaviour.`
 
 const REST = "https://api.github.com/repos/o/r"
 
@@ -353,6 +357,13 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     await tend.call("pr.take", ONE_PR)
     await look([failing(), failingAndAsked(), failingAndAsked()])
     expect(letters()).toEqual([CI_LETTER, `Your pull request ${LINK} at ${AT} owes:\n${THREAD_LINE}`])
+  })
+
+  test("a conflict is told with what to do, written by Tend: rebase now whatever is running, keep both sides' behaviour, push under a lease, and ask only when no resolution keeps both (AFTER-243)", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    await look([conflicting(), conflicting()])
+    expect(letters()).toEqual([CONFLICT_LETTER])
   })
 
   test("every debt not yet told goes in the one letter, one per line, and follow-ups are not listed", async () => {
