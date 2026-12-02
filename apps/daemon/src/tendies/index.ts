@@ -97,7 +97,8 @@ import { nowAt, parseBranch, parseRefName, sleep, thrownWords, type Branch, type
 import type { Models, Spawn } from "../models/index"
 import { loadedCatalogue, type Registry } from "../registry/index"
 import { opensRole, type History, type Launched, type Launching, type RunRecord, type Runs } from "../runs/index"
-import { cannotCarryWords, cannotForkWords, forkedWords, openAgainWords, forkIn, forkKey, freshFailedWords, freshWords, movedWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, unbegunWords, waitingWords } from "./forks"
+import { cannotCarryWords, cannotForkWords, forkedWords, openAgainWords, forkIn, forkKey, freshFailedWords, freshWords, movedWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, unbegunWords } from "./forks"
+import { forkWaitingWords } from "../../../../packages/tend/src/starting"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import { parsePartKey, type Claim, type Doc, type PartKey, type Writer } from "../state/index"
@@ -1287,7 +1288,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (mark.kind === "chooses") return { kind: "asleep", why: homeChoosesWords(mark.to, machine) }
     if (mark.kind === "arriving") return { kind: "asleep", why: homeArrivingWords(mark.from) }
     const forkOf = forkIn(writer.doc(), entry.id)
-    if (forkOf !== null) return { kind: "asleep", why: waitingWords(entry.name, starterName(forkOf)) }
+    if (forkOf !== null) return { kind: "asleep", why: forkWaitingWords(entry.name, starterName(forkOf)) }
     if (runs.live(entry.id) !== null && conversations.of(entry.id) !== null) return { kind: "awake" }
     return relaunch(entry, "kept")
   }

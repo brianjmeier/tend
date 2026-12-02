@@ -56,7 +56,8 @@ import { HANDED_BY_ITS_TOOLKIT, TROUBLE_SHOWN_BY_ITS_TOOLKIT } from "../../../..
 import type { Owing } from "../owing/index"
 import { DRAWN_BY_ITS_TENDY, drawerOf, drawnRefusal, fieldsTaken, pageRefusal, pressEndedOf, type InputOf, type PressHeld, type Sent } from "../../../../packages/tend/src/press"
 import { callsPicked } from "./ports"
-import { forkedRefusal, handedParentRefusal, helperParentRefusal, onceRefusal, tendyStartRefusal } from "../../../../packages/tend/src/starting"
+import { forkIn } from "../tendies/forks"
+import { forkedRefusal, forkWaitingWords, handedParentRefusal, helperParentRefusal, onceRefusal, tendyStartRefusal } from "../../../../packages/tend/src/starting"
 import { ASKED, type Made } from "../serve/index"
 import { onceOf, startedAgain, type HandedPart, type Once, type StartedOnce } from "../../../../packages/tend/src/once"
 import { partKey, partKeyIn, storeOver } from "./stores"
@@ -321,6 +322,15 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     }
   }
 
+  const forkWaitRefusal = (caller: Caller, madeBy: MadeBy): Answer | null => {
+    if (caller.who.kind !== "tendy" || madeBy.kind !== "caller") return null
+    const of = forkIn(writer.doc(), caller.who.tendy)
+    const roster = lookup.now()
+    const waiting = getTendy(roster, caller.who.tendy)
+    const starter = of === null ? null : getTendy(roster, of)
+    return waiting === null || starter === null ? null : refused("unreachable", forkWaitingWords(waiting.name, starter.name))
+  }
+
   const through = async (check: CheckId, claimed: Caller, name: string, input: Json, madeBy: MadeBy, signal: AbortSignal): Promise<Settled> => {
     if (signal.aborted) return cancelled(signal)
     const parsed = CallName.parse(name)
@@ -330,6 +340,8 @@ export const runtime = (options: RuntimeOptions): Runtime => {
     if (admission.kind === "refused") return answered({ kind: "refused", refusal: admission.refusal })
     if (signal.aborted) return cancelled(signal)
     const caller = admission.admitted.caller
+    const waiting = forkWaitRefusal(caller, madeBy)
+    if (waiting !== null) return answered(waiting)
     const code = registry()
     const found = toolFor(caller, call)
     if (found === null && isOpen(code, call)) return answered(refused("denied", unfilledWords(call)))

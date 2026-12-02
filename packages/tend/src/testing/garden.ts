@@ -85,7 +85,7 @@ import { fakeWorld, FAKE_START, type FakeWorld, type ManualClock } from "../../.
 import { branchRef, parseMachineId, stampOf, type Branch, type MachineId, type Push } from "../../../world/src/index"
 import { expandToJsonSchema, type ToolJsonSchema } from "../tool-schema"
 import { admit } from "../admission"
-import { forkedRefusal, handedParentRefusal, helperParentRefusal, namedByTheTool, onceRefusal, tendyStartRefusal } from "../starting"
+import { forkedRefusal, forkWaitingWords, handedParentRefusal, helperParentRefusal, namedByTheTool, onceRefusal, tendyStartRefusal } from "../starting"
 import { derivedClash, derivedToolkit, withDerived } from "../derived"
 import { belowRefusal, callsOf, toolOfCall, type Carried, carriedRefusal, ROLES_CARRY_TITLE, type Code, type Handed, handedBy, type Handing, givenRoleRefusal, handerCaller, handRefusal, type Holding, holding, isOpen, type KeptCarry, listenerOfHeld, notOnRoster, openPicksOf, partRefusal, programToolRefusal, stillHeld, toolOfHeld, unfilledRefusal, unfilledWords } from "../holding"
 import { done, doneAll, drawnAnswer, pagedAnswer, queued, refused, type Outcome } from "../answers"
@@ -653,6 +653,13 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     forksWaiting.set(starter, [...(forksWaiting.get(starter) ?? []), { tendy, brief }])
   }
 
+  const forkWaitRefusal = (caller: Caller, madeBy: MadeBy): Answer | null => {
+    if (caller.who.kind !== "tendy" || madeBy.kind !== "caller") return null
+    const tendy = caller.who.tendy
+    const starter = [...forksWaiting.entries()].find(([, waiting]) => waiting.some((one) => one.tendy === tendy))?.[0] ?? null
+    return starter === null ? null : refused("unreachable", forkWaitingWords(entryOf(tendy).name, entryOf(starter).name))
+  }
+
   const forksBegun = (starter: TendyId): void => {
     const waiting = forksWaiting.get(starter) ?? []
     forksWaiting.delete(starter)
@@ -906,6 +913,8 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
     call: async (tend, call, input) => {
       const admission = admit({ caller: tend.caller, call, input }, roster.roster(), held)
       if (admission.kind === "refused") return recordedCall(tend.caller, call, { kind: "answered", answer: { kind: "refused", refusal: admission.refusal } })
+      const waiting = forkWaitRefusal(admission.admitted.caller, tend.madeBy)
+      if (waiting !== null) return recordedCall(admission.admitted.caller, call, { kind: "answered", answer: waiting })
       const found = toolFor(admission.admitted.caller, call)
       if (found === null && isOpen(code, call)) return recordedCall(admission.admitted.caller, call, { kind: "answered", answer: refused("denied", unfilledWords(call)) })
       if (found === null) return recordedCall(admission.admitted.caller, call, { kind: "answered", answer: refused({ kind: "unknown", closest: closest(call, calls()) }, `no tool is called ${call}`) })

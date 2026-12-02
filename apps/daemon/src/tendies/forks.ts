@@ -41,7 +41,6 @@ export const unbegunWords = (name: string, role: RoleId, failed: string): string
 
 export const turnToEnd = (starter: string): string => `${starter}'s turn to end`
 
-export const waitingWords = (name: string, starter: string): string => `${name} starts as a fork of ${starter} once ${starter}'s turn ends: speak to it then`
 
 export const otherProgramWords = (starter: string, held: string, role: RoleId, runs: string): string =>
   `a fork carries ${starter}'s conversation, which is ${held}'s, and the role ${role} runs on ${runs}: a conversation is one program's, so start this Tendy fresh with garden.start, or fork it into a role that runs on ${held}`

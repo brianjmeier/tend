@@ -60,7 +60,11 @@ const loopGarden = () => {
   const lead = g.wear("lead")
   const head = idOf(lead)
   const entry = (id: TendyId) => g.roster.roster().entries.find((one) => one.id === id) ?? null
-  const start = async (brief: string): Promise<TendyId> => startedOf(await lead.call("review-loop.start", { brief, key: brief }))
+  const start = async (brief: string): Promise<TendyId> => {
+    const started = startedOf(await lead.call("review-loop.start", { brief, key: brief }))
+    g.endTurn(head)
+    return started
+  }
   const reviewers = () => g.record().starts.filter((one) => one.role === "reviewer")
   const reviewerOf = (n: number): TendyId => reviewers()[n]!.tendy
   const mailsTo = (to: TendyId): readonly string[] => g.record().mails.filter((mail) => mail.to === to).map((mail) => mail.body)
@@ -538,6 +542,7 @@ describe("two loops in one garden", () => {
     const other = one.g.wear("lead")
     const first = await one.start("Build the shelf.")
     const second = startedOf(await other.call("review-loop.start", { brief: "Build the lamp.", key: "lamp" }))
+    one.g.endTurn(idOf(other))
     await one.handIn(first, "The shelf holds jars.")
     await one.handIn(second, "The lamp is lit.")
     expect([await one.work(one.reviewerOf(0)), await one.work(one.reviewerOf(1)), one.entry(one.reviewerOf(1))?.parent]).toEqual([{ work: "The shelf holds jars.", pullRequest: LINK, round: 1 }, { work: "The lamp is lit.", pullRequest: LINK, round: 1 }, idOf(other)] as never)
@@ -917,10 +922,11 @@ describe("the flow on the head's board, read from what the loop keeps", () => {
   })
 
   test("review-loop.start starts each Builder from the head's conversation, once by its key, answering that it begins when the head's turn ends, as its own words say; the Reviewer starts from the brief alone", async () => {
-    const { g, lead, handInWith, reviewerOf } = loopGarden()
+    const { g, lead, head, handInWith, reviewerOf } = loopGarden()
     const answer = await lead.call("review-loop.start", { brief: "Order the seed.", key: "seed" })
     const again = await lead.call("review-loop.start", { brief: "Order the seed.", key: "seed" })
     const builder = startedOf(answer)
+    g.endTurn(head)
     expect((await handInWith(builder, "the shelf holds jars", "none")).kind).toBe("done")
     const begins = answer.kind === "done" ? answer.done["begins"] : null
     expect([g.record().forks, startedOf(again), begins, reviewLoop.tools["start"]!.says.includes(BUILDER_BEGINS), reviewerOf(0) !== builder]).toEqual([[builder], builder, BUILDER_BEGINS, true, true])

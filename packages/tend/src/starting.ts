@@ -37,3 +37,5 @@ export const forkedRefusal = (input: TendyStart, here: string): Answer | null =>
   if (input.machine !== null && input.machine !== here) return refused("invalid", forkedElsewhereWords(here))
   return input.route === null ? null : refused("invalid", FORKED_ROUTE_WORDS)
 }
+
+export const forkWaitingWords = (name: string, starter: string): string => `${name} starts as a fork of ${starter} once ${starter}'s turn ends: speak to it then`
