@@ -26,13 +26,13 @@ const refusedWords = (error: unknown): string => `Tend on this machine could not
 
 const notReady = <R,>(was: Reached<R>, next: Reached<R>): Reached<R> => (was.kind === "ready" ? was : next)
 
-const begun = <R,>(reads: () => Promise<R>): Promise<R> => {
-  const attempt = reads()
+const begun = <R,>(reads: (signal: AbortSignal) => Promise<R>): Promise<R> => {
+  const attempt = reads(new AbortController().signal)
   attempt.catch(() => undefined)
   return attempt
 }
 
-function Starting<R>({ first, reads, limitMs, clock, app }: { readonly first: Promise<R>; readonly reads: () => Promise<R>; readonly limitMs: number; readonly clock: Timers; readonly app: (ready: R) => ReactElement }) {
+function Starting<R>({ first, reads, limitMs, clock, app }: { readonly first: Promise<R>; readonly reads: (signal: AbortSignal) => Promise<R>; readonly limitMs: number; readonly clock: Timers; readonly app: (ready: R) => ReactElement }) {
   const [attempt, setAttempt] = useState(() => first)
   const [reached, setReached] = useState<Reached<R>>(REACHING)
   useEffect(() => {
@@ -80,7 +80,7 @@ function Starting<R>({ first, reads, limitMs, clock, app }: { readonly first: Pr
   )
 }
 
-export const startDrawn = <R,>(ports: StartPorts, reads: () => Promise<R>, app: (ready: R) => ReactElement): void => {
+export const startDrawn = <R,>(ports: StartPorts, reads: (signal: AbortSignal) => Promise<R>, app: (ready: R) => ReactElement): void => {
   const first = begun(reads)
   ports.draw(
     <TimersContext.Provider value={ports.clock}>

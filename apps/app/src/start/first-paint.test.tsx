@@ -29,7 +29,7 @@ const STRICT: Wrap = (page) => <StrictMode>{page}</StrictMode>
 
 const BARE: Wrap = (page) => page
 
-const started = <R,>(wrap: Wrap, reads: () => Promise<R>, app: (ready: R) => ReactElement) => {
+const started = <R,>(wrap: Wrap, reads: (signal: AbortSignal) => Promise<R>, app: (ready: R) => ReactElement) => {
   const clock = manualClock(0)
   const said: string[] = []
   let draws = 0
@@ -110,4 +110,31 @@ test("a throw at the root draws what could not be drawn and Try again, not an em
   const { said } = started(STRICT, async () => "Moss", () => <Broken />)
   await settled()
   expect([page().getByRole("alert").textContent, page().getByRole("button").textContent, said]).toEqual(["Tend could not draw: the garden broke", "Try again", ["Tend could not draw: the garden broke"]])
+})
+
+test("after the limit and Try again, the attempt that answers first stays drawn and mounted once, and the other is stopped when it answers later", async () => {
+  const tries: { readonly held: Held<string>; readonly signal: AbortSignal }[] = []
+  const mounts: string[] = []
+  function Garden({ name }: { readonly name: string }) {
+    const [kept] = useState(() => {
+      mounts.push(name)
+      return name
+    })
+    return <p>{kept}</p>
+  }
+  const { clock } = started(
+    BARE,
+    (signal) => {
+      const one = held<string>()
+      tries.push({ held: one, signal })
+      return one.promise
+    },
+    (ready) => <Garden name={ready} />,
+  )
+  act(() => clock.advance(LIMIT_MS))
+  fireEvent.click(page().getByRole("button", { name: "Try again" }))
+  await act(async () => tries[1]!.held.answer("Thistle"))
+  const stoppedOnFirst = tries.map((one) => one.signal.aborted)
+  await act(async () => tries[0]!.held.answer("Moss"))
+  expect([page().getByText("Thistle").textContent, page().queryByText("Moss"), mounts, stoppedOnFirst, tries.map((one) => one.signal.aborted)]).toEqual(["Thistle", null, ["Thistle"], [true, false], [true, false]])
 })
