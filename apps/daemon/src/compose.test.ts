@@ -9520,16 +9520,16 @@ describe("a Builder writes a listener for itself, run in the real isolate, throu
     expect([kindOfBody(ended.body), kindOfBody(forgotten.body), left]).toEqual(["done", "done", []])
   })
 
-  test("a call its role does not pick, made from the source, is refused as the Builder's, it is told once, and the listener goes on", async () => {
+  test("a call its role does not pick, made from the source, is refused as the Builder's, it is told once after three such looks in a row, and the listener goes on", async () => {
     const clock = manualClock(FAKE_START)
     const daemon = await openedOn(await listeningCode(), await scratch(), clock)
     const builder = await startUnder(daemon, "builder", await homeOf(daemon))
     const counting = { id: "counting", every: MINUTE_MS, when: "async () => true", then: `async (tend) => { const counted = await tend.call("shelf.count", {}); return tend.mail(tend.caller.who.tendy, "Counted: " + (counted.kind === "refused" ? counted.refusal.why : counted.kind)) }` }
     await tool(daemon, tendyToken(daemon, 0), "tendy.listen", counting)
-    const counted = await steppedUntil(clock, STEP_MS, 3 * MINUTE_MS, () => lettersTo(daemon, builder, "Counted: "), (seen) => seen.length >= 2)
+    const counted = await steppedUntil(clock, STEP_MS, 4 * MINUTE_MS, () => lettersTo(daemon, builder, "Counted: "), (seen) => seen.length >= 3)
     const told = await until(() => lettersTo(daemon, builder, "which you wrote with tendy.listen"), (seen) => seen.length > 0)
     await daemon.stop()
-    expect(counted.map((words) => words.slice(words.indexOf("Counted: ")))).toEqual(["Counted: builder does not pick shelf.count", "Counted: builder does not pick shelf.count"])
+    expect(counted.map((words) => words.slice(words.indexOf("Counted: ")))).toEqual(["Counted: builder does not pick shelf.count", "Counted: builder does not pick shelf.count", "Counted: builder does not pick shelf.count"])
     expect(told).toEqual(["Your listener counting, which you wrote with tendy.listen, was refused shelf.count: builder does not pick shelf.count"])
   })
 

@@ -74,6 +74,8 @@ const KEPT_UNDER = { role: "roles", toolkit: "tools" } as const
 
 const RAN = "ran"
 
+const toldAfter = (from: From): number => (from.kind === "written" ? 3 : 1)
+
 const KINDS = [KEPT_UNDER.role, KEPT_UNDER.toolkit, "picks", "written", "looks", "store", RAN]
 
 const stampedOr = (at: number | null): string | null => (at === null ? null : stampOf(at))
@@ -195,7 +197,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   const timers = new Map<string, unknown>()
   const since = new Map<string, number>()
   const running = new Set<string>()
-  const failing = new Set<string>()
+  const throwing = new Map<string, number>()
   const everyone = new Map<string, Kept>()
   const kept = new Map<string, Kept>()
   const unheard = new Set<string>()
@@ -221,8 +223,9 @@ export const listeners = (options: ListenersOptions): Listeners => {
     if (!units.has(unit.key)) return
     const at = clock.now()
     noted(unit, (ran) => ({ ...ran, failed: { at, what, why: keptWords(wordsOf(error)) } }))
-    if (failing.has(unit.key)) return
-    failing.add(unit.key)
+    const inARow = (throwing.get(unit.key) ?? 0) + 1
+    throwing.set(unit.key, inARow)
+    if (inARow !== toldAfter(looker.from)) return
     void tell(looker.entry.id, toldWords(looker.from, unit.named, what, error))
       .then((answer) => {
         if (answer.kind === "refused") report(`the listener ${titleOf(unit)} failed and its Tendy was not told`, new Error(answer.refusal.why))
@@ -231,7 +234,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   }
 
   const worked = (unit: Listening): void => {
-    failing.delete(unit.key)
+    throwing.delete(unit.key)
   }
 
   const openingOf = (unit: Listening): Opening => {
@@ -426,7 +429,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     timers.delete(key)
     units.delete(key)
     since.delete(key)
-    failing.delete(key)
+    throwing.delete(key)
   }
 
   const readHeard = (): void => {

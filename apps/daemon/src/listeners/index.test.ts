@@ -1685,7 +1685,7 @@ describe("a listener a Tendy writes for itself", () => {
     await d.stop()
   })
 
-  test("a when that never answers is cut at its deadline and told; a then still running when the next look is due is not started twice", async () => {
+  test("a when that never answers is cut at its deadline and, after three such looks, told; a then still running when the next look is due is not started twice", async () => {
     const d = await wearing(quietCode(), [fern, moss], YOLO)
     const r = ran()
     const slow = gate()
@@ -1702,7 +1702,7 @@ describe("a listener a Tendy writes for itself", () => {
     slow.open()
     await stepped(d, MINUTE / 3)
     expect(r.thens).toHaveLength(2)
-    await stepped(d, 2 * MINUTE)
+    await stepped(d, 3 * MINUTE)
     expect(d.told.map((one) => [one.tendy, one.words])).toEqual([[FERN, `Your listener ci, which you wrote with tendy.listen, did not answer when it looked, so nothing ran: ci ran past its ${TOOL_DEADLINE_MS / 1000} s deadline`]])
     await d.stop()
   })
