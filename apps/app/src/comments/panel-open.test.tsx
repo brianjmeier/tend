@@ -214,3 +214,22 @@ test("a delete the daemon refuses says why under its thread, with Try again; one
   press(board, "th-waits")
   expect([alert.textContent, tryAgain, within(rowOf(board, "th-waits")).getByRole("status").textContent]).toEqual(["the thread is kept in a shape this version cannot read", true, "Delete a comment to Willow waits for the link to devbox."])
 })
+
+test("Clear resolved stands at the head of the Resolved group, shown with it, and clears that board's resolved comments without asking first", async () => {
+  const board = await opened(1440)
+  const hidden = within(panel(board)).queryByRole("button", { name: "Clear resolved" })
+  fireEvent.click(within(panel(board)).getByRole("switch", { name: "Show resolved" }))
+  const group = within(panel(board)).getByRole("region", { name: "Resolved" })
+  fireEvent.click(within(group).getByRole("button", { name: "Clear resolved" }))
+  await waitFor(() => expect(board.called("comments.clear")).toEqual([{ tendy: WILLOW }]))
+  expect(hidden).toBeNull()
+})
+
+test("a clear that waits for its machine says so under the Resolved group", async () => {
+  const base = data()
+  const board = await boardWith({ ...base, waiting: [{ id: "call-8", procedure: "comments.clear", about: { kind: "tendy", tendy: WILLOW }, machine: "devbox", at: "2026-11-11T11:28:00.000Z", hand: { kind: "person" }, from: { kind: "person" }, refused: null }] }, WILLOW, {}, 1440)
+  fireEvent.keyDown(document.body, { key: "n" })
+  fireEvent.click(within(panel(board)).getByRole("switch", { name: "Show resolved" }))
+  const group = within(panel(board)).getByRole("region", { name: "Resolved" })
+  expect(within(group).getByRole("status").textContent).toBe("Clear the resolved comments to Willow waits for the link to devbox.")
+})
