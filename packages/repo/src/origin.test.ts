@@ -263,12 +263,12 @@ describe("a folder that is a checkout of a GitHub repository", () => {
     const dir = await ensured(before, made.folder)
     const at = join(made.base, "fern")
     answered(await before.addWorktree(dir, branch("fern"), at), "added")
-    await oldLedger(dir)
     await benchGit(["fetch", "--quiet", made.bare, "fix-gate"], at)
     await benchGit(["reset", "--quiet", "--hard", "FETCH_HEAD"], at)
     const byHand = await commitIn(at, "BY-HAND")
     await benchGit(["push", "--quiet", made.bare, "HEAD:refs/heads/fix-gate"], at)
     const wasFolder = await remotesOf(before)
+    await oldLedger(dir)
 
     const after = gitRepo(world, made.under, () => reachWith(SIGNED), ORIGINS, WHERE)
     const moved = await after.move(at, branch("fix-gate"), "open", null)
