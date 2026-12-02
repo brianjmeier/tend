@@ -58,3 +58,4 @@ person outside the list is refused in words that name who is outside it.
 
 - 2 Dec, 09:08: found and filed. Until it is installed, the answer to
   each ask is typed by hand.
+- 2 Dec, 09:54 (FD-R419): the first slice is on main. The list is "Who is asked to review" under Settings, Home and gardens, Pull requests; only the person's press writes it. A Tendy's request naming only listed people goes through on a pull request it holds, a team only of the pull request's own organisation, the author never; anything else goes to judgment as before. An independent read found three should-fixes (reach to any pull request, a team of another organisation, a refusal that sent the Tendy back to asking), all taken. Owed: the second slice, code asking by itself, with its own independent read; and the person filling the list once after the install.

@@ -503,6 +503,15 @@ flowchart TD
     Q102{"2 Dec, 09:27: the window's top landed and the reviewers fix was one review away. Build now or wait for both?"}
     Q102 ==> A102["Build now and again when the fix lands: you said to build after every landing"]
     Q102 --> B102["Wait and build once: the window's top would sit unbuilt behind a review"]
+
+    Q103{"2 Dec, 09:50: core puts a Tendy in its parent's garden. Whose train does a garden's head draw on?"}
+    Q103 ==> A103["A Tendy with Tendies under it draws on the train of the garden it heads; one with none, where it stands; asked of you if core must change"]
+    Q103 --> B103["Where it stands, as core says: a head's order lands on Home's train and its own garden's stays empty"]
+    Q103 --> C103["The tool takes which garden: a Tendy would have to think about gardens to add a pull request"]
+
+    Q104{"2 Dec, 09:48: when GitHub refuses the draft of a newly drawn wait, is the wait taken back?"}
+    Q104 ==> A104["Kept, and the answer says failed: the builder's point against my note, since a removed edge would hide a wait that stands"]
+    Q104 --> B104["Taken back, as my note said: nothing would retry the write"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
