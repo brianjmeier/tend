@@ -1873,9 +1873,17 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
     const part = await body().findByRole("region", { name: "Fern's conversation" })
     const log = body().getByRole("log", { name: "Transcript with Moss" })
     const line = part.querySelector("[data-above-line]")!
-    expect([line.textContent, entries(part), part.compareDocumentPosition(own(log)) & Node.DOCUMENT_POSITION_FOLLOWING, part.querySelector("[data-above-rows]")?.className.includes("opacity")]).toEqual(["Fern’s conversation, up to the fork at 11:00 AM", ["10:30 AMplan the shelves", "The plan has three shelves."], Node.DOCUMENT_POSITION_FOLLOWING, true])
+    expect([line.textContent, entries(part), part.compareDocumentPosition(own(log)) & Node.DOCUMENT_POSITION_FOLLOWING, part.querySelector("[data-above-rows]")?.className.includes("opacity")]).toEqual(["Fern’s conversation, up to the fork at 11:00 AM", ["10:30 AMplan the shelves", "10:30 AMThe plan has three shelves."], Node.DOCUMENT_POSITION_FOLLOWING, true])
     fireEvent.click(within(part).getByRole("button", { name: "Fern" }))
     expect(acts).toEqual([{ kind: "open", subject: { kind: "tendy", tendy: FERN } }])
+  })
+
+  test("when Fern has ended, its name opens Fern's ended conversation", async () => {
+    const BRACKEN = TendyId.spelled("t-bracken")
+    const { acts } = talking({ "tendies.above": () => pageOf(BRACKEN, "Bracken", FERNS, 0, null) }, MOSS, fixture(), MOSSES)
+    const part = await body().findByRole("region", { name: "Bracken's conversation" })
+    fireEvent.click(within(part).getByRole("button", { name: "Bracken" }))
+    expect(acts).toEqual([{ kind: "readEnded", tendy: BRACKEN, name: "Bracken" }])
   })
 
   test("a Tendy that started fresh draws nothing above its own first message", async () => {
@@ -1891,7 +1899,7 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
       if (found === null) throw new Error("no line")
       return found
     })
-    expect([line.textContent, entries(body().getByRole("log", { name: "Transcript with Moss" }))]).toEqual(["Fern's conversation could not be read, so what Moss was forked from is not shown.", ["I build the first shelf."]])
+    expect([line.textContent, entries(body().getByRole("log", { name: "Transcript with Moss" }))]).toEqual(["Fern's conversation could not be read, so what Moss was forked from is not shown.", ["11:30 AMI build the first shelf."]])
   })
 
   test("a long conversation above comes a page on open; Load earlier messages asks the next page by the older the daemon gave", async () => {
@@ -1907,7 +1915,7 @@ describe("a forked Tendy's conversation shows the conversation it was forked fro
     const before = [...asked]
     fireEvent.click(await body().findByRole("button", { name: "Load earlier messages" }))
     await waitFor(() => expect(entries(part).length).toBe(3))
-    expect([before, asked, entries(part), body().queryByRole("button", { name: "Load earlier messages" })]).toEqual([[null], [null, { fork: MOSS, row: 60 }], ["10:30 AMShelves come first.", "plan the shelves", "The plan has three shelves."], null])
+    expect([before, asked, entries(part), body().queryByRole("button", { name: "Load earlier messages" })]).toEqual([[null], [null, { fork: MOSS, row: 60 }], ["10:30 AMShelves come first.", "10:30 AMplan the shelves", "10:30 AMThe plan has three shelves."], null])
   })
 
   test("a fork of a fork draws Fern's part, then Moss's part, then its own", async () => {

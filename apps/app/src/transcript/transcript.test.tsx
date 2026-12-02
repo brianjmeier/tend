@@ -21,6 +21,7 @@ import { WholesContext, type Wholes } from "./wholes"
 import { DetailContext } from "./detail-context"
 import type { Detailed } from "./detail"
 import type { Paging } from "./transcript"
+import { NO_ABOVE } from "../conversation/above"
 
 afterEach(cleanup)
 
@@ -67,7 +68,7 @@ const page = (rows: readonly TranscriptRow[]): Transcript => ({
 })
 
 const drawn = (transcript: Transcript, mine: readonly Mine[]) =>
-  wrapped(<TranscriptView label="Transcript with Moss" transcript={transcript} open={[]} interrupted={false} mine={mine} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />)
+  wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" transcript={transcript} open={[]} interrupted={false} mine={mine} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />)
 
 describe("a system note", () => {
   test("prints as Tend's own muted line, whole — never as the program's words", () => {
@@ -179,19 +180,19 @@ describe("the transcript's page", () => {
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
     const three: TranscriptRow = { kind: "agent", words: "three", ended: { kind: "whole" } }
-    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     const followed = scroll.bottoms.count
     expect([followed > 0, scroll.held]).toEqual([true, []])
     scroll.close = false
     scroll.at = { row: 1, offset: -100 }
     fireEvent.scroll(log)
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two, three])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two, three])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([scroll.bottoms.count, scroll.held[scroll.held.length - 1]]).toEqual([followed, { row: 1, offset: -100 }])
     scroll.close = true
     fireEvent.scroll(log)
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[{ kind: "words", key: "say-4", words: "four", carried: { kind: "sent", files: [] }, caption: { kind: "steering" } }]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[{ kind: "words", key: "say-4", words: "four", carried: { kind: "sent", files: [] }, caption: { kind: "steering" } }]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect(scroll.bottoms.count).toBeGreaterThan(followed)
   })
 
@@ -200,16 +201,16 @@ describe("the transcript's page", () => {
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
     const sent: Mine = { kind: "words", key: "say-3", words: "three", carried: { kind: "sent", files: [] }, caption: { kind: "sending" } }
-    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     scroll.close = false
     scroll.at = { row: 0, offset: -60 }
     fireEvent.scroll(log)
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     const reading = scroll.bottoms.count
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[sent]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[sent]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     const sending = scroll.bottoms.count
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two, { kind: "person", words: "three", id: null, files: [], how: { kind: "typed" } }, { kind: "agent", words: "four", ended: { kind: "whole" } }])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two, { kind: "person", words: "three", id: null, files: [], how: { kind: "typed" } }, { kind: "agent", words: "four", ended: { kind: "whole" } }])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([sending > reading, scroll.bottoms.count > sending]).toEqual([true, true])
   })
 
@@ -217,12 +218,12 @@ describe("the transcript's page", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
-    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const following = scroll.bottoms.count
     scroll.top = -240
     scroll.close = false
     scroll.at = { row: 0, offset: -30 }
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([scroll.bottoms.count, scroll.held.at(-1)]).toEqual([following, { row: 0, offset: -30 }])
   })
 
@@ -230,7 +231,7 @@ describe("the transcript's page", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
-    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     scroll.close = false
     scroll.at = { row: 0, offset: -30 }
@@ -238,7 +239,7 @@ describe("the transcript's page", () => {
     const reading = scroll.bottoms.count
     scroll.top = 240
     scroll.close = true
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect(scroll.bottoms.count).toBeGreaterThan(reading)
   })
 
@@ -246,14 +247,14 @@ describe("the transcript's page", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const elsewhere: Mine = { kind: "words", key: "say-7", words: "from the phone", carried: { kind: "sent", files: [] }, caption: { kind: "queued", onSteer: null, onTakeBack: null } }
-    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     scroll.top = -240
     scroll.close = false
     scroll.at = { row: 0, offset: -30 }
     fireEvent.scroll(log)
     const reading = scroll.bottoms.count
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[elsewhere]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[elsewhere]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([scroll.bottoms.count, scroll.held.at(-1)]).toEqual([reading, { row: 0, offset: -30 }])
   })
 
@@ -262,14 +263,14 @@ describe("the transcript's page", () => {
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const queued: Mine = { kind: "words", key: "say-8", words: "and then", carried: { kind: "sent", files: [] }, caption: { kind: "queued", onSteer: null, onTakeBack: null } }
     const holding: Mine = { ...queued, caption: { kind: "held", waitsFor: "Crocus to start as a fork of Moss's conversation", onTakeBack: null } }
-    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[queued]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[queued]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     scroll.top = -240
     scroll.close = false
     scroll.at = { row: 0, offset: -30 }
     fireEvent.scroll(log)
     const reading = scroll.bottoms.count
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[holding]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[holding]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([scroll.bottoms.count, scroll.held.at(-1)]).toEqual([reading, { row: 0, offset: -30 }])
   })
 
@@ -277,13 +278,13 @@ describe("the transcript's page", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
-    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     scroll.top = -20
     scroll.at = { row: 0, offset: -20 }
     fireEvent.scroll(log)
     const nudged = scroll.bottoms.count
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([scroll.bottoms.count, scroll.held.at(-1)]).toEqual([nudged, { row: 0, offset: -20 }])
   })
 
@@ -292,18 +293,18 @@ describe("the transcript's page", () => {
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
     const three: TranscriptRow = { kind: "agent", words: "three", ended: { kind: "whole" } }
-    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     scroll.top = -60
     scroll.foot = -60
     scroll.at = { row: 0, offset: -20 }
     fireEvent.scroll(log)
     const grown = scroll.bottoms.count
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     const answered = scroll.bottoms.count
     scroll.top = -120
     scroll.foot = -120
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two, three])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two, three])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([answered > grown, scroll.bottoms.count > answered, scroll.held]).toEqual([true, true, []])
   })
 
@@ -311,14 +312,14 @@ describe("the transcript's page", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
-    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     scroll.top = -60.5
     scroll.foot = -60
     scroll.at = { row: 0, offset: -20 }
     fireEvent.scroll(log)
     const pulled = scroll.bottoms.count
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([scroll.bottoms.count > pulled, scroll.held]).toEqual([true, []])
   })
 
@@ -326,11 +327,11 @@ describe("the transcript's page", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
-    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const following = scroll.bottoms.count
     scroll.top = -20
     scroll.at = { row: 0, offset: -20 }
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([scroll.bottoms.count, scroll.held.at(-1)]).toEqual([following, { row: 0, offset: -20 }])
   })
 
@@ -338,7 +339,7 @@ describe("the transcript's page", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "two", ended: { kind: "whole" } }
-    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     scroll.top = -240
     scroll.close = false
@@ -347,7 +348,7 @@ describe("the transcript's page", () => {
     const reading = scroll.bottoms.count
     scroll.top = 0
     scroll.foot = 200
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect(scroll.bottoms.count).toBeGreaterThan(reading)
   })
 
@@ -355,7 +356,7 @@ describe("the transcript's page", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "said while away", ended: { kind: "whole" } }
-    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     act(() => SEEN.hide())
     scroll.close = false
@@ -363,7 +364,7 @@ describe("the transcript's page", () => {
     const away = scroll.bottoms.count
     act(() => SEEN.show())
     const shown = scroll.bottoms.count
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([shown > away, scroll.bottoms.count > shown, scroll.held]).toEqual([true, true, []])
   })
 
@@ -371,7 +372,7 @@ describe("the transcript's page", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "said while away", ended: { kind: "whole" } }
-    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     act(() => SEEN.hide())
     const away = scroll.bottoms.count
@@ -379,7 +380,7 @@ describe("the transcript's page", () => {
     scroll.close = scroll.bottoms.count > away
     fireEvent.scroll(log)
     const read = scroll.bottoms.count
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([scroll.close, scroll.bottoms.count > read, scroll.held]).toEqual([true, true, []])
   })
 
@@ -387,7 +388,7 @@ describe("the transcript's page", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
     const two: TranscriptRow = { kind: "agent", words: "said while away", ended: { kind: "whole" } }
-    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     scroll.close = false
     scroll.at = { row: 0, offset: -40 }
@@ -395,7 +396,7 @@ describe("the transcript's page", () => {
     const reading = scroll.bottoms.count
     act(() => SEEN.hide())
     act(() => SEEN.show())
-    view.rerender(held(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
+    view.rerender(held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one, two])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll, NOTHING_KEPT))
     expect([scroll.bottoms.count, scroll.held.at(-1)]).toEqual([reading, { row: 0, offset: -40 }])
     view.unmount()
     expect(SEEN.watched()).toBe(0)
@@ -404,7 +405,7 @@ describe("the transcript's page", () => {
   test("when the log is made shorter, as a phone's keyboard does, the newest row stays in view for a reader at the bottom, and not for one reading back", () => {
     const scroll = fakeScroll()
     const one: TranscriptRow = { kind: "person", words: "one", id: null, files: [], how: { kind: "typed" } }
-    const view = wrapped(<TranscriptView label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
+    const view = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" open={[]} interrupted={false} transcript={page([one])} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />, scroll)
     const log = view.getByRole("log", { name: "Transcript with Moss" })
     const before = scroll.bottoms.count
     scroll.resize()
@@ -499,7 +500,7 @@ describe("a reply cut short", () => {
 describe("what is still being written", () => {
   test("draws open words, thinking and a running tool open on its arguments and output so far, after the rows", () => {
     const view = wrapped(
-      <TranscriptView
+      <TranscriptView above={NO_ABOVE}
         label="Transcript with Moss"
         transcript={page([{ kind: "person", words: "go", id: null, files: [], how: { kind: "typed" } }])}
         open={[
@@ -527,7 +528,7 @@ describe("what is still being written", () => {
     const view = drawn(page([]), [])
     expect(view.queryByRole("status")).toBeNull()
     cleanup()
-    const cut = wrapped(<TranscriptView label="Transcript with Moss" transcript={page([])} open={[]} interrupted mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />)
+    const cut = wrapped(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" transcript={page([])} open={[]} interrupted mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={PAGING} back={NO_BACK} />)
     expect(cut.getByRole("status").textContent).toBe("Live output was interrupted. Waiting for the completed message.")
   })
 })

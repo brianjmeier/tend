@@ -21,6 +21,7 @@ import { NO_BACK, TranscriptView, type Paging } from "./transcript"
 import { DETAIL_BYTES, WholesContext, type WholeRead, type Wholes } from "./wholes"
 import { VisibilityContext } from "./visibility"
 import { fakeVisibility } from "../../test-support/visibility"
+import { NO_ABOVE } from "../conversation/above"
 
 afterEach(cleanup)
 
@@ -100,7 +101,7 @@ const paging = (history: HistoryView, pressed: Pressed): Paging => ({
 
 const fresh = (): Pressed => ({ earlier: [], gaps: [], pins: [] })
 
-const view = (rows: readonly Row[], given_: Paging) => <TranscriptView label="Transcript with Moss" transcript={{ kind: "read", rows }} open={[]} interrupted={false} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={given_} back={NO_BACK} />
+const view = (rows: readonly Row[], given_: Paging) => <TranscriptView above={NO_ABOVE} label="Transcript with Moss" transcript={{ kind: "read", rows }} open={[]} interrupted={false} mine={[]} nameOf={nameOf} programOf={NO_PROGRAMS} now={NOW} viewer={VIEWER} paging={given_} back={NO_BACK} />
 
 const drawnLog = (rows: readonly Row[], history: HistoryView = QUIET, scroll: FakeScroll = fakeScroll()) => {
   const pressed = fresh()

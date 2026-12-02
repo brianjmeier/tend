@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import type { Client, Refused, Waits } from "../../../../packages/client/src/index"
 import { COMPACTING, isImage, OWN_SIGN_IN, untilWords, isLongMessage, longMessageFile, SayId, type Answer, type AskId, type KeptFile, type KeptProgram, type Returned, type Effort, type Goes, type PickedCredential, type PinnedOn, type ProgramCan, type ProgramCommand, type ProgramWidget, type QueuedSay, type Row, type RunsOn, type TendyId, type Until, type WaitingCall, type WorkState } from "../../../../packages/protocol/src/index"
@@ -71,6 +71,7 @@ import { escStops, useStop, type Stops } from "./stop"
 import { useKeptDraft } from "./use-draft"
 import { useKeptSends } from "./use-kept-sends"
 import { useLive } from "./use-live"
+import { useAbove } from "./above"
 import { useFolded, Widgets } from "./widgets"
 import { discarded, uploaded } from "./upload"
 import { beforeThePoint, EDIT_AFTER_RUN, NO_FORK, pointsOf, pressed, refusedBack, restoredOf, RESTORING, settledBack, unsettled, waited, wentBack, type GoingBack, type Point } from "./go-back"
@@ -278,6 +279,8 @@ export type TalkProps = {
 
 export function Talk({ asked, transcript: drawsTranscript, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, boxes, stops, onAct, files, platform }: TalkProps) {
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
+  const opensStarter = useCallback((starter: TendyId, name: string): void => void onAct(data.tendies.some((one) => one.id === starter) ? { kind: "open", subject: { kind: "tendy", tendy: starter } } : { kind: "readEnded", tendy: starter, name }), [data.tendies, onAct])
+  const above = useAbove(client, tendy.id, transcript.kind === "read" && !history.earlier, opensStarter)
   const wholes = useMemo((): Wholes => ({
     read: async (row, part, from) => {
       const outcome = outcomeOf(await client.call("tendies.whole", { tendy: tendy.id, row, part, from }))
@@ -775,7 +778,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               <PlacesContext.Provider value={places}>
                 {drawsTranscript === "hidden" ? null : (
                   <Guard name="The transcript" given={[transcript, rows, going]} failing={IN_PLACE}>
-                    <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} back={back} />
+                    <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} above={above} back={back} />
                   </Guard>
                 )}
               </PlacesContext.Provider>

@@ -18,6 +18,7 @@ import { NO_BACK, TranscriptView, type Mine, type Paging } from "./transcript"
 import { WholesContext } from "./wholes"
 import { VisibilityContext } from "./visibility"
 import { fakeVisibility } from "../../test-support/visibility"
+import { NO_ABOVE } from "../conversation/above"
 
 afterEach(cleanup)
 
@@ -207,7 +208,7 @@ const queuedWords = (key: string, words: string): Mine => ({ kind: "words", key,
 
 const EMPTY: Transcript = { kind: "read", rows: [] }
 
-const transcript = (mine: readonly Mine[]) => held(<TranscriptView label="Transcript with Moss" transcript={EMPTY} open={[]} interrupted={false} mine={mine} nameOf={nameOf} programOf={NO_PROGRAMS} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} paging={PAGING} back={NO_BACK} />, null)
+const transcript = (mine: readonly Mine[]) => held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" transcript={EMPTY} open={[]} interrupted={false} mine={mine} nameOf={nameOf} programOf={NO_PROGRAMS} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} paging={PAGING} back={NO_BACK} />, null)
 
 describe("a letter waiting in the queue", () => {
   test("reads waiting with Steer now, which steers it; it offers no Take back", () => {

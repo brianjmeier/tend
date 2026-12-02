@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createPortal } from "react-dom"
 
 import type { Hand, MailAbout, OpenItem, Row } from "../../../../packages/protocol/src/index"
+import type { AboveDrawn } from "../conversation/above"
 import type { HistoryView } from "../conversation/live"
 import type { Transcript } from "../conversation/transcript"
 import { Guard, IN_PLACE } from "../descriptions/could-not-draw"
 import { Loader } from "../kit/loader"
+import { Press } from "../kit/primitives"
 import { ConversationDetail, type Detailed } from "./detail"
 import { DetailContext } from "./detail-context"
 import { DividerPress, Entry, Letter, PersonWords, Writing, type Carried, type LetterWaits, type ProgramOf, type NameOf } from "./rows"
@@ -78,7 +80,49 @@ function Rows({ rows, gaps, loading, onGap, nameOf, programOf, now, viewer, back
   )
 }
 
-function Windowed({ rows, reveal, following, paging, moves, nameOf, programOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly reveal: Reveal; readonly following: boolean; readonly paging: Paging; readonly moves: Moves; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
+const NO_GAPS: readonly number[] = []
+
+const noGap = (): void => {}
+
+function Above({ above, moves, nameOf, programOf, now, viewer }: { readonly above: AboveDrawn; readonly moves: Moves; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock }) {
+  const shown = above.shown
+  return (
+    <>
+      {shown.unreadable === null ? null : (
+        <p role="status" className="my-2 text-meta text-muted" data-above-unreadable="">
+          {shown.unreadable}
+        </p>
+      )}
+      {shown.older === null ? null : (
+        <DividerPress
+          icon="up"
+          expanded={null}
+          onPress={() => {
+            moves.hold()
+            void above.earlier()
+          }}
+        >
+          {shown.loading ? "Loading earlier…" : "Load earlier messages"}
+        </DividerPress>
+      )}
+      {shown.parts.map((part) => (
+        <section key={part.starter} aria-label={`${part.name}'s conversation`} data-above={part.starter}>
+          <p className="my-2 flex flex-wrap items-center text-meta text-muted" data-above-line="">
+            <Press kind="ghost" icon="arrow_ur" onClick={() => above.open(part.starter, part.name)}>
+              {part.name}
+            </Press>
+            <span>’s conversation, up to the fork at {turnTimeWords(part.at, now, viewer)}</span>
+          </p>
+          <div className="opacity-70" data-above-rows="">
+            <Rows rows={part.rows} gaps={NO_GAPS} loading={false} onGap={noGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={NO_BACK} />
+          </div>
+        </section>
+      ))}
+    </>
+  )
+}
+
+function Windowed({ rows, reveal, following, paging, above, moves, nameOf, programOf, now, viewer, back }: { readonly rows: readonly Row[]; readonly reveal: Reveal; readonly following: boolean; readonly paging: Paging; readonly above: AboveDrawn; readonly moves: Moves; readonly nameOf: NameOf; readonly programOf: ProgramOf; readonly now: number; readonly viewer: ViewerClock; readonly back: Back }) {
   const window = shownOf(rows, reveal, following)
   const history = paging.history
   const more = (count: number) => moves.reveal((held) => revealedMore(held, window.boundary, count))
@@ -114,6 +158,7 @@ function Windowed({ rows, reveal, following, paging, moves, nameOf, programOf, n
           {history.loading ? "Loading earlier…" : "Load earlier messages"}
         </DividerPress>
       ) : null}
+      {window.start === 0 && !history.earlier ? <Above above={above} moves={moves} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} /> : null}
       <Rows rows={window.shown} gaps={history.gaps} loading={history.loading} onGap={loadGap} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={back} />
       {window.below ? (
         <>
@@ -170,6 +215,7 @@ export function TranscriptView({
   now,
   viewer,
   paging,
+  above,
   back,
 }: {
   readonly label: string
@@ -182,6 +228,7 @@ export function TranscriptView({
   readonly now: number
   readonly viewer: ViewerClock
   readonly paging: Paging
+  readonly above: AboveDrawn
   readonly back: Back
 }) {
   const scroll = useScroll()
@@ -220,7 +267,7 @@ export function TranscriptView({
     placed.current = placing(log)
     if (follows !== following) setFollowing(follows)
     pin(scroll.seen(log))
-  }, [scroll, pin, following, reveal, transcript, open, interrupted, mine])
+  }, [scroll, pin, following, reveal, transcript, above.shown, open, interrupted, mine])
   useEffect(() => {
     const log = scroller.current
     if (log === null || !following) return
@@ -263,7 +310,7 @@ export function TranscriptView({
     >
       <div className="mx-auto w-full max-w-[800px]" data-column="">
         <DetailContext.Provider value={setDetailed}>
-          {transcript.kind === "read" ? <Windowed rows={transcript.rows} reveal={reveal} following={following} paging={paging} moves={moves} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={back} /> : failedOf(transcript)}
+          {transcript.kind === "read" ? <Windowed rows={transcript.rows} reveal={reveal} following={following} paging={paging} above={above} moves={moves} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} back={back} /> : failedOf(transcript)}
           {detailed === null || scroller.current === null ? null : createPortal(<ConversationDetail detailed={detailed} onClose={() => setDetailed(null)} />, scroller.current.ownerDocument.body)}
           {open.map((item) => (
             <div key={item.item} data-open-item={item.kind}>
