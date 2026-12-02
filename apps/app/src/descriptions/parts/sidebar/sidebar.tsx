@@ -45,12 +45,27 @@ const PEEK_OUT_MS = 300
 
 type Peek = "in" | "out"
 
-type Peeking = { readonly peek: Peek; readonly arrive: () => void; readonly leave: () => void; readonly stay: () => void; readonly drop: () => void }
+type Hold = "free" | "sliding" | "waiting"
+
+type Peeking = {
+  readonly peek: Peek
+  readonly arrive: () => void
+  readonly leave: () => void
+  readonly stay: () => void
+  readonly drop: () => void
+  readonly fold: () => void
+  readonly slid: () => void
+  readonly leftEdge: () => void
+  readonly movedOn: (target: EventTarget | null) => void
+}
+
+const onTheEdge = (target: EventTarget | null): boolean => target instanceof Element && target.closest("[data-side-edge]") !== null
 
 const usePeek = (): Peeking => {
   const timers = useTimers()
   const [peek, setPeek] = useState<Peek>("out")
   const pending = useRef<unknown>(null)
+  const held = useRef<Hold>("free")
   const stay = (): void => {
     if (pending.current !== null) timers.clearTimeout(pending.current)
     pending.current = null
@@ -65,12 +80,28 @@ const usePeek = (): Peeking => {
   useEffect(() => stay, [])
   return {
     peek,
-    arrive: () => (peek === "in" ? stay() : after(PEEK_IN_MS, "in")),
+    arrive: () => {
+      if (held.current !== "free") return
+      if (peek === "in") return stay()
+      after(PEEK_IN_MS, "in")
+    },
     leave: () => (peek === "in" ? after(PEEK_OUT_MS, "out") : stay()),
     stay,
     drop: () => {
       stay()
       setPeek("out")
+    },
+    fold: () => {
+      held.current = "sliding"
+    },
+    slid: () => {
+      if (held.current === "sliding") held.current = "waiting"
+    },
+    leftEdge: () => {
+      held.current = "free"
+    },
+    movedOn: (target) => {
+      if (held.current === "waiting" && !onTheEdge(target)) held.current = "free"
     },
   }
 }
@@ -104,8 +135,18 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
   const unfold = useShellUnfold()
   const folded = useRef<HTMLDivElement | null>(null)
   const peeking = usePeek()
+  const nav = useRef<HTMLElement | null>(null)
   const floating = screen === "window" && shown === "turned"
   const peek: Peek = floating ? peeking.peek : "out"
+  const movedOn = useRef(peeking.movedOn)
+  movedOn.current = peeking.movedOn
+  useEffect(() => {
+    const view = nav.current?.ownerDocument
+    if (!floating || view === undefined) return
+    const moved = (event: PointerEvent): void => movedOn.current(event.target)
+    view.addEventListener("pointermove", moved, true)
+    return () => view.removeEventListener("pointermove", moved, true)
+  }, [floating])
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (shown !== "turned" || event.key !== "Escape") return
     event.preventDefault()
@@ -114,7 +155,10 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     folded.current?.querySelector("button")?.focus()
   }
   const collapse = (): void => {
-    if (peek === "out") return turnSide("press")
+    if (peek === "out") {
+      peeking.fold()
+      return turnSide("press")
+    }
     peeking.drop()
     restSide("press")
   }
@@ -130,14 +174,32 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     <div data-side={shown} className={cx("flex min-h-0 min-w-0 max-w-full flex-none", ROOT_AT[screen][shown])}>
       {unfold === null || folding === null ? folding : createPortal(folding, unfold)}
       {shown === "turned" && screen === "touch" ? <div data-side-dim="" aria-hidden="true" className="dims-in absolute inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block" onClick={() => restSide("press")} /> : null}
-      {floating ? <div data-side-edge="" aria-hidden="true" className="absolute inset-y-0 left-0 z-[7] w-2" onPointerEnter={peeking.arrive} onPointerLeave={peeking.leave} /> : null}
+      {floating ? (
+        <div
+          data-side-edge=""
+          aria-hidden="true"
+          className="absolute inset-y-0 left-0 z-[7] w-2"
+          onPointerEnter={peeking.arrive}
+          onPointerLeave={() => {
+            peeking.leftEdge()
+            peeking.leave()
+          }}
+        />
+      ) : null}
       <nav
+        ref={nav}
         aria-label={props.name}
         data-peek={peek}
         className={cx("flex min-h-0 w-[248px] max-w-full flex-none flex-col gap-2 pt-0 pb-2 pl-side-in pr-2", "text-ink", NAV_AT[screen][shown])}
         onKeyDown={onKeyDown}
         onPointerEnter={peeking.stay}
         onPointerLeave={peeking.leave}
+        onTransitionEnd={(event) => {
+          if (event.target === event.currentTarget) peeking.slid()
+        }}
+        onTransitionCancel={(event) => {
+          if (event.target === event.currentTarget) peeking.slid()
+        }}
         onClick={(event) => {
           if (shown === "turned" && !floating && goes(event)) restSide("press")
         }}
