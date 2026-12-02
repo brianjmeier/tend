@@ -350,4 +350,29 @@ describe("where the code cannot be sure what the review bot answered, it posts n
     expect(await pushedLate([])).toEqual([])
     expect(await pushedLate([tendSaidResolve(at(24))])).toEqual([])
   })
+
+  const skewed = async (offsetMinutes: number): Promise<readonly (readonly string[])[]> => {
+    const gh = (minutes: number): string => at(minutes + offsetMinutes)
+    const { g, me } = await watched(ASK, RESOLVE)
+    posting(g, 1)
+    show(g, { comments: [], checks: [run("unit", "IN_PROGRESS", null, "ci-runner"), BOT_FAILED], more: {} })
+    await g.advance(WATCH_LOOK_MS)
+    await g.acted()
+    const newHead = (comments: readonly Json[]): Shown => ({ comments, checks: [UNIT, BOT_FAILED], more: { headRefOid: head(1, 2), commits: { nodes: [{ commit: { committedDate: gh(-29), statusCheckRollup: { state: "PENDING", contexts: { pageInfo: { hasNextPage: false }, nodes: [UNIT, BOT_FAILED] } } } }] } } })
+    const oldHeads = [asked("A1", gh(16)), said("L1", gh(17), LIMITED)]
+    show(g, newHead(oldHeads))
+    await g.advance(WATCH_LOOK_MS)
+    await g.acted()
+    const atFirstLook = [...postsSeen(g), ...lettersTo(g, me)]
+    await look(g, newHead([...oldHeads, asked("A2", gh(31)), said("L2", gh(32), LIMITED)]))
+    return [atFirstLook, postsSeen(g)]
+  }
+
+  test("with this machine's clock an hour behind or an hour ahead of GitHub's, the old head's rate limit is not read at the new head (nothing is posted or tried at the first look), and a reply made after the first look is", async () => {
+    expect([await skewed(60), await skewed(-60)]).toEqual([
+      [[], [RESOLVE]],
+      [[], [RESOLVE]],
+    ])
+  })
 })
+
