@@ -1,4 +1,4 @@
-import { isRecord, REPOSITORY, unseenEscaped, type Answer, type Control, type FieldControl, type Json, type ListControl, type SettingChange, type SettingsAsked, type SettingsChange, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { isRecord, REPOSITORY, TendyId, unseenEscaped, type Answer, type Control, type FieldControl, type Json, type ListControl, type SettingChange, type SettingsAsked, type SettingsChange, type View } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
 import { derivedToolkit } from "../../../../packages/tend/src/derived"
 import type { Tend } from "../../../../packages/tend/src/tend"
@@ -44,7 +44,6 @@ export type Changing = {
   write(changer: Changer, input: SettingsChange, chosen: readonly Chosen[]): Promise<Answer>
   change(changer: Changer, input: SettingsChange, card: (view: View) => Promise<Answer>): Promise<Answer>
   byPerson(input: SettingsChange): Promise<Answer>
-  proposal(input: SettingsChange): View
   pressed(input: SettingsChange, answer: Answer): { readonly view: View; readonly letter: string }
 }
 
@@ -68,29 +67,34 @@ const asWritten = (text: string): string => {
   return `\`${coded(chars.slice(0, SHOWN_CHARS).join(""))}…\` (${chars.length} characters in all)`
 }
 
-const plainWords = (value: Json): string => asWritten(typeof value === "string" ? value : JSON.stringify(value))
-
-const controlWords = (control: Control | FieldControl, value: Json, names: Names): string => {
+const controlWords = (control: Control | FieldControl, value: Json, names: Names): string | null => {
   if (control.kind === "toggle") return ON_OFF(value)
-  if (control.kind === "select") return control.options.find((one) => one.value === value)?.words ?? plainWords(value)
-  if (control.kind === "role") return names.role(String(value)) ?? plainWords(value)
-  if (control.kind === "toolkit") return names.toolkit(String(value)) ?? plainWords(value)
-  if (control.kind === "component") return names.component(String(value)) ?? plainWords(value)
-  if (control.kind === "count" || control.kind === "duration") return String(value)
-  if (value === "") return "none"
-  return plainWords(value)
+  if (control.kind === "select") return control.options.find((one) => one.value === value)?.words ?? null
+  if (control.kind === "role" && value === null) return control.none
+  if (control.kind === "role") return names.role(String(value))
+  if (control.kind === "toolkit") return names.toolkit(String(value))
+  if (control.kind === "component") return names.component(String(value))
+  if (control.kind === "count" || control.kind === "duration") return typeof value === "number" ? String(value) : null
+  if (control.kind === "json" || control.kind === "mcpTools") return null
+  if (value === "" || value === null) return "none"
+  return typeof value === "string" ? asWritten(value) : null
 }
 
-const itemsWords = (control: ListControl, items: readonly Json[], names: Names): string => {
+const allWorded = (words: readonly (string | null)[]): readonly string[] | null => (words.every((one): one is string => one !== null) ? words : null)
+
+const appliesTo = (item: Json) => (field: ListControl["fields"][number]): boolean => field.when === null || field.when.is.includes(String(fieldAt(item, field.when.path)))
+
+const itemsWords = (control: ListControl, items: readonly Json[], names: Names): string | null => {
   const titled = control.fields.find((field) => field.path[0] === control.titledBy)
-  const restOf = (item: Json): string => control.fields.filter((field) => field !== titled).map((field) => controlWords(field.control, fieldAt(item, field.path), names)).join(", ")
-  if (titled === undefined) return items.map(restOf).join("; ")
+  const restOf = (item: Json): string | null => allWorded(control.fields.filter((field) => field !== titled && appliesTo(item)(field)).map((field) => controlWords(field.control, fieldAt(item, field.path), names)))?.join(", ") ?? null
+  const rests = allWorded(items.map(restOf))
+  if (rests === null) return null
+  if (titled === undefined) return rests.join("; ")
+  const titles = allWorded(items.map((item) => controlWords(titled.control, fieldAt(item, titled.path), names)))
+  if (titles === null) return null
   const grouped = new Map<string, string[]>()
-  items.forEach((item) => {
-    const title = controlWords(titled.control, fieldAt(item, titled.path), names)
-    grouped.set(title, [...(grouped.get(title) ?? []), restOf(item)])
-  })
-  return [...grouped].map(([title, rests]) => `${title}: ${rests.join(", ")}`).join("; ")
+  titles.forEach((title, at) => grouped.set(title, [...(grouped.get(title) ?? []), rests[at]!]))
+  return [...grouped].map(([title, each]) => `${title}: ${each.join(", ")}`).join("; ")
 }
 
 const fieldTakes = (control: Control | FieldControl): string => {
@@ -113,25 +117,30 @@ const takesOf = (control: Control): string => {
 
 const listed = (value: Json): readonly Json[] => (Array.isArray(value) ? value : [])
 
-const nowWords = (shown: SettingShown, now: Json, names: Names): string => {
-  if (shown.control.kind !== "list") return controlWords(shown.control, now, names)
-  const items = listed(now)
-  return items.length === 0 ? "none" : itemsWords(shown.control as ListControl, items, names)
+const valueWords = (shown: SettingShown, value: Json, names: Names): string | null => {
+  if (shown.control.kind !== "list") return controlWords(shown.control, value, names)
+  const items = listed(value)
+  return items.length === 0 ? "none" : itemsWords(shown.control, items, names)
 }
 
-const lineOf = (shown: SettingShown, value: Json, now: string | null, names: Names): string => {
+const UNSAID = "a value only the settings page shows"
+
+type Line = { readonly kind: "line"; readonly line: string } | { readonly kind: "unworded"; readonly label: string }
+
+type Lines = { readonly kind: "lines"; readonly lines: readonly string[] } | { readonly kind: "unworded"; readonly label: string }
+
+const unwordedWords = (label: string): string => `${label} cannot be said in words on the card the person presses, so a Tendy does not change it: leave it out of the set, and the person changes it on the settings page`
+
+const lineOf = (shown: SettingShown, value: Json, now: string | null, names: Names): string | null => {
   const was = now === null ? "" : ` (now ${now})`
   if (value === null) return `- **${shown.label}**: as the garden above holds it${was}`
-  if (shown.control.kind !== "list") return `- **${shown.label}**: ${controlWords(shown.control, value, names)}${was}`
-  const items = listed(value)
-  if (items.length === 0) return `- **${shown.label}**: none${was}`
-  return `- **${shown.label}**: ${itemsWords(shown.control as ListControl, items, names)}${was}`
+  const words = valueWords(shown, value, names)
+  return words === null ? null : `- **${shown.label}**: ${words}${was}`
 }
 
 const waitingIn = (view: View): TendyId | null => {
-  const items = view.kind === "card" ? view.items : []
-  const press = items.find((item) => item.kind === "press" && isRecord(item.input) && Array.isArray(item.input.changes) && item.input.changes.length > 0)
-  return press?.kind === "press" && isRecord(press.input) && typeof press.input.garden === "string" ? (press.input.garden as TendyId) : null
+  const gardens = (view.kind === "card" ? view.items : []).flatMap((item) => (item.kind === "press" && isRecord(item.input) && Array.isArray(item.input.changes) && item.input.changes.length > 0 && typeof item.input.garden === "string" ? [TendyId.spelled(item.input.garden)] : []))
+  return gardens[0] ?? null
 }
 
 const takenDown = (name: string): string => `Your card for ${name} was still waiting for the person's press: it is taken down, and nothing of it was written.`
@@ -192,28 +201,41 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       if (declared === null || declared.control.kind === "secret") return []
       return [{ id: one.setting.id, label: declared.label, now: one.setting.value, here: settings.own(garden, one.setting.id), takes: takesOf(declared.control), critical: declared.critical === null ? null : declared.critical.why }]
     })
-    return doneAll({ garden: nameOf(garden), settings: shown, roles: offered.roles, toolkits: offered.toolkits, boards: offered.boards } as unknown as Readonly<Record<string, Json>>)
+    return doneAll({ garden: nameOf(garden), settings: shown, roles: offered.roles, toolkits: offered.toolkits, boards: offered.boards })
   }
 
-  const linesOf = (input: SettingsChange, withNow: boolean): readonly string[] => {
+  const lineFor = (input: SettingsChange, change: SettingChange, withNow: boolean, names: Names): Line => {
+    const shown = settings.declared(change.id)
+    if (shown === null) return { kind: "unworded", label: String(change.id) }
+    const read = settings.read(input.garden, change.id)
+    const now = withNow ? (valueWords(shown, settings.written(change.id, read === null ? null : (read.chosen ?? read.default)), names) ?? UNSAID) : null
+    const line = lineOf(shown, change.value === null ? null : settings.written(change.id, change.value), now, names)
+    return line === null ? { kind: "unworded", label: shown.label } : { kind: "line", line }
+  }
+
+  const linesOf = (input: SettingsChange, withNow: boolean): Lines => {
     const names = namesOf(options.offered())
-    return input.changes.flatMap((change) => {
-      const shown = settings.declared(change.id)
-      if (shown === null) return []
-      const read = settings.read(input.garden, change.id)
-      const now = withNow ? nowWords(shown, settings.written(change.id, read === null ? null : (read.chosen ?? read.default)), names) : null
-      return [lineOf(shown, change.value === null ? null : settings.written(change.id, change.value), now, names)]
-    })
+    const each = input.changes.map((change) => lineFor(input, change, withNow, names))
+    const unworded = each.find((one) => one.kind === "unworded")
+    if (unworded?.kind === "unworded") return unworded
+    return { kind: "lines", lines: each.flatMap((one) => (one.kind === "line" ? [one.line] : [])) }
   }
 
-  const proposal = (input: SettingsChange): View => ({
+  const pressInput = (input: SettingsChange): Json => ({ garden: input.garden, changes: input.changes.map((one) => ({ id: one.id, value: one.value, was: one.was })) })
+
+  const proposal = (input: SettingsChange, lines: readonly string[]): View => ({
     kind: "card",
     items: [
-      { kind: "prose", markdown: [`Change in ${nameOf(input.garden)}:`, "", ...linesOf(input, true)].join("\n") },
-      { kind: "press", label: `Change ${counted(input.changes.length)}`, tool: "settings.change", input: input as unknown as Json, open: [], glyph: "play" },
+      { kind: "prose", markdown: [`Change in ${nameOf(input.garden)}:`, "", ...lines].join("\n") },
+      { kind: "press", label: `Change ${counted(input.changes.length)}`, tool: "settings.change", input: pressInput(input), open: [], glyph: "play" },
       { kind: "press", label: "Drop", tool: "settings.change", input: { garden: input.garden, changes: [] }, open: [], glyph: "trash" },
     ],
   })
+
+  const changedLines = (input: SettingsChange): readonly string[] => {
+    const lines = linesOf(input, false)
+    return lines.kind === "lines" ? lines.lines : [`- ${counted(input.changes.length)}`]
+  }
 
   const pressed = (input: SettingsChange, answer: Answer): { readonly view: View; readonly letter: string } => {
     const name = nameOf(input.garden)
@@ -225,7 +247,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       }
     }
     return {
-      view: { kind: "card", items: [{ kind: "prose", markdown: [`Changed in ${name}:`, "", ...linesOf(input, false)].join("\n") }] },
+      view: { kind: "card", items: [{ kind: "prose", markdown: [`Changed in ${name}:`, "", ...changedLines(input)].join("\n") }] },
       letter: `The person pressed your card: ${counted(input.changes.length)} changed in ${name}.`,
     }
   }
@@ -237,7 +259,9 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (changer.kind !== "tendy" || !checked.critical) return write(changer, input, checked.chosen)
     const shown = options.drawn(changer.tendy).find((one) => String(one.region) === SETTINGS_REGION && one.made.kind === "toolkit" && String(one.made.toolkit) === SETTINGS_TOOLKIT)
     const earlier = shown === undefined ? null : waitingIn(shown.view)
-    const drawn = await card(proposal(input))
+    const lines = linesOf(input, true)
+    if (lines.kind === "unworded") return refused("invalid", unwordedWords(lines.label))
+    const drawn = await card(proposal(input, lines.lines))
     if (drawn.kind !== "done") return drawn
     return done("proposed", earlier === null ? SETTINGS_PROPOSED : `${SETTINGS_PROPOSED} ${takenDown(nameOf(earlier))}`)
   }
@@ -247,7 +271,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return checked.kind === "refused" ? checked.answer : write({ kind: "page" }, input, checked.chosen)
   }
 
-  return { read, check, write, change, byPerson, proposal, pressed }
+  return { read, check, write, change, byPerson, pressed }
 }
 
 export const ONLY_ITS_OWN_CARD = "settings are changed by a press only from the card settings.change drew with that set: this press was drawn by something else, so nothing was changed"
