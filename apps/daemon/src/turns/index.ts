@@ -80,6 +80,7 @@ export type Conversation = {
   switched(from: Route, to: Route, caveats: readonly string[]): Promise<void>
   again(): Promise<Delivered>
   compact(): Promise<Refusal | null>
+  compactWhenSettled(keep: string): Promise<Refusal | null>
   offers(): Offers
   state(): WorkState
   settled(): boolean
@@ -1105,6 +1106,7 @@ const owned = ({ world, tendy, running, can, limits, prepare, ready, holding, ca
       return conversation.deliver({ by: TEND, words, kind: "wake", id: null, goes: "now", files: [], letter: null, pressed: null })
     },
     compact: () => job(compactNow),
+    compactWhenSettled: async () => ({ kind: { kind: "invalid" }, why: CANNOT_COMPACT }),
     offers: () => ({ can: { steer: can.steer, compact: can.compact }, commands }),
     state: () => {
       if (compacting) return { kind: "working", verb: COMPACTING }

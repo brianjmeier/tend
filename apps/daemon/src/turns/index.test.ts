@@ -1739,6 +1739,79 @@ describe("a compaction, a switch and a start over are rows of their own", () => 
   })
 })
 
+describe("a compaction the Tendy asks for itself, with a note of what to keep (from the old daemon's sessions.compact)", () => {
+  const KEEP = "The plan for Fern is in plan.md; the branch is fern/shelf."
+  const ASKED_ROW = { kind: "note" as const, words: `Asked to compact its conversation once the turn ends, keeping: ${KEEP}`, detail: null }
+  const CARRY_ON = `Tend compacted your conversation as you asked. What you asked to keep:\n${KEEP}\n\nCarry on.`
+  const keptNotes = (program: FakeProgram): readonly unknown[] => program.traffic().flatMap((traffic) => (traffic.kind === "sent" && traffic.message.startsWith('{"compact"') ? [JSON.parse(traffic.message).keep] : []))
+
+  test("asked inside a turn, it waits for the turn to end, compacts with the note, then tells the Tendy to carry on from the note before the mail that waited", async () => {
+    const { b, conversation } = await busy(COMPACTS)
+    expect(await conversation.compactWhenSettled(KEEP)).toBeNull()
+    expect(await conversation.deliver(mail("from Moss"))).toEqual({ kind: "queued" })
+    expect(keptNotes(b.program)).toEqual([])
+    b.freeCalls()
+    await settle()
+    await settle()
+    expect([keptNotes(b.program), conversation.state()]).toEqual([[KEEP], { kind: "working", verb: "compacting" }])
+    b.program.carryOn()
+    await settle()
+    await settle()
+    await settle()
+    expect(modes(b.program)).toEqual([["prompt", "start"], ["prompt", CARRY_ON], ["prompt", "from Moss"]])
+    expect((await b.rows()).filter((row) => row.kind === "note" || row.kind === "compacted")).toEqual([ASKED_ROW, { kind: "compacted", summary: { kind: "unsaid" } }])
+  })
+
+  test("a second ask before it runs replaces the note, an ask while the program compacts is refused, and a program that cannot compact refuses in words", async () => {
+    const { b, conversation } = await busy(COMPACTS)
+    expect(await conversation.compactWhenSettled("an older note")).toBeNull()
+    expect(await conversation.compactWhenSettled(KEEP)).toBeNull()
+    b.freeCalls()
+    await settle()
+    await settle()
+    expect(await conversation.compactWhenSettled("while it compacts")).toEqual({ kind: { kind: "invalid" }, why: "The conversation is compacting now; ask again once it has finished." })
+    expect(keptNotes(b.program)).toEqual([KEEP])
+    const cannot = await busy(NONE)
+    expect(await cannot.conversation.compactWhenSettled(KEEP)).toEqual({ kind: { kind: "invalid" }, why: "This conversation's program cannot compact it." })
+  })
+
+  test("a compaction that fails tells the Tendy so with its note, and the conversation is as it was", async () => {
+    const b = bench(COMPACTS, null)
+    const fed = fedRunning()
+    const taken: string[] = []
+    const conversation = b.kept.open(BUILDER, { ...fed.running, deliver: async (delivery) => { taken.push(delivery.text); return { kind: "taken" } } }, COMPACTS, FOUR_IMAGES)
+    await settle()
+    fed.feed({ kind: "turn-started" })
+    await settle()
+    expect(await conversation.compactWhenSettled(KEEP)).toBeNull()
+    fed.feed({ kind: "turn-ended" })
+    await settle()
+    await settle()
+    fed.feed({ kind: "compacting" })
+    fed.feed({ kind: "compaction-failed" })
+    await settle()
+    await settle()
+    expect(taken).toEqual([`The compaction you asked for did not run: the program said it failed. Your conversation is as it was. What you asked to keep:\n${KEEP}\n\nCarry on.`])
+  })
+
+  test("the ask is kept on disk: after a daemon restart the conversation compacts with the note before it takes the words that wake it", async () => {
+    const { b, conversation } = await busy(COMPACTS)
+    expect(await conversation.compactWhenSettled(KEEP)).toBeNull()
+    await conversation.rest(PERSON)
+    const restarted = b.again()
+    const program = fakeProgram("claude-code", ProgramName.spelled("fake"), COMPACTS, b.w.world)
+    const { running } = await launched(program)
+    const next = restarted.open(BUILDER, running, COMPACTS, FOUR_IMAGES)
+    await settle()
+    expect(await next.deliver(mail("from Moss"))).toEqual({ kind: "held", why: "compacting" })
+    expect(keptNotes(program)).toEqual([KEEP])
+    program.carryOn()
+    await settle()
+    await settle()
+    expect(modes(program)).toEqual([["prompt", CARRY_ON]])
+  })
+})
+
 describe("which turns end as work and which as a compaction", () => {
   const COMPACTIONS: readonly (readonly [string, readonly ProgramEvent[]])[] = [
     ["Claude Code, which resets the context and then runs a turn of its own for the compaction", [{ kind: "compacting" }, { kind: "context-reset", summary: null }, { kind: "turn-started" }, { kind: "turn-ended" }]],
