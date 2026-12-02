@@ -307,11 +307,11 @@ export const changePort =
     if (changer.changer.kind === "card") pressed.add(tend.caller.garden)
     const answer = await changing().change(changer.changer, input, (view) => {
       if (changer.changer.kind === "tendy") pressed.delete(changer.changer.tendy)
-      return tend.draw(SETTINGS_REGION, view)
+      return tend.draw(SETTINGS_REGION, view, "own")
     })
     if (changer.changer.kind !== "card") return answer
     const after = changing().pressed(input, answer)
-    await tend.draw(SETTINGS_REGION, after.view)
+    await tend.draw(SETTINGS_REGION, after.view, "own")
     await tend.mail(tend.caller.garden, after.letter)
     return answer
   }

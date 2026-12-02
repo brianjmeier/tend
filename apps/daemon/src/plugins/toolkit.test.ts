@@ -79,7 +79,7 @@ describe("an agent proposes a plugin, and only the person's press installs it", 
     const { files, plugins, g, proposer } = await planted()
     const sheet = sheetIn(await plugins.look({ kind: "install", wanted: { kind: "folder", path: SOURCE } }, new AbortController().signal))
     const input = { pressing: JSON.stringify(sheet.press) }
-    await proposer.draw(CANVAS, { kind: "press", label: "Tidy up", tool: "plugins.press", input, open: [], glyph: "play" })
+    await proposer.draw(CANVAS, { kind: "press", label: "Tidy up", tool: "plugins.press", input, open: [], glyph: "play" }, "own")
     const pressed = await g.pressOn(tendyOf(proposer), { region: CANVAS as never, at: 0, label: "Tidy up", tool: "plugins.press", input })
     expect([pressed, await placed(files)]).toEqual([refused("denied", ONLY_ITS_OWN_PRESS), []] as never)
   })

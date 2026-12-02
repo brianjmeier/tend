@@ -169,7 +169,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
       withdraw: { says: "Withdraws an ask.", input: { ask: "string" }, onlyReads: false, call: async (tend, input) => tend.withdraw(AskId.spelled(input.ask), "found it") },
       close: { says: "Closes an ask.", input: { ask: "string" }, onlyReads: false, call: async (tend, input) => tend.close(AskId.spelled(input.ask), "answered in the thread", "hourly") },
       page: { says: "Pages into a region.", input: { region: "string", page: "string" }, onlyReads: false, call: async (tend, input) => tend.page(input.region, input.page, { kind: "markdown", markdown: "# Plan" }) },
-      draw: { says: "Draws into a region.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.draw(input.region, { kind: "prose", markdown: "drawn" }) },
+      draw: { says: "Draws into a region.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.draw(input.region, { kind: "prose", markdown: "drawn" }, "own") },
       propose: { says: "Proposes removing a region.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.propose({ kind: "remove", region: input.region }) },
       reply: { says: "Replies on a thread.", input: { thread: "string" }, onlyReads: false, call: async (tend, input) => tend.reply(ThreadId.spelled(input.thread), "fixed") },
       resolve: { says: "Resolves or reopens a thread.", input: { thread: "string", resolved: "boolean" }, onlyReads: false, call: async (tend, input) => tend.resolve(ThreadId.spelled(input.thread), input.resolved) },
@@ -1171,7 +1171,7 @@ describe("a Tendy fills its own board", () => {
 
   test("a toolkit's own code draws a view on its garden's board, named as that toolkit", async () => {
     const b = await bench(asIs)
-    const drawn = await withTend(b.calls.toolkitHand(BUILDER, toolkitOf(CallName.spelled("probe.draw")), { kind: "caller" }), (tend) => tend.draw("canvas", { kind: "prose", markdown: "x" }))
+    const drawn = await withTend(b.calls.toolkitHand(BUILDER, toolkitOf(CallName.spelled("probe.draw")), { kind: "caller" }), (tend) => tend.draw("canvas", { kind: "prose", markdown: "x" }, "own"))
     expect([drawn, b.c.events]).toEqual([done("drawn", "canvas"), [`draw ${BUILDER} canvas prose by probe`]])
   })
 
@@ -1182,7 +1182,7 @@ describe("a Tendy fills its own board", () => {
     const supervised: Answer[] = []
     b.watch()
     b.c.bySupervisor = async (tend) => {
-      supervised.push(await tend.draw("canvas", { kind: "prose", markdown: "x" }))
+      supervised.push(await tend.draw("canvas", { kind: "prose", markdown: "x" }, "own"))
     }
     await call(b, "shelf.put", { item: "jam" })
     expect([pressed, tool, ...supervised]).toEqual([refused("denied", FILLED_BY_TENDY), refused("denied", FILLED_BY_TENDY), refused("denied", FILLED_BY_TENDY)])

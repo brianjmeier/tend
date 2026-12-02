@@ -209,7 +209,7 @@ export default defineToolkit({
       call: async (tend, input) => {
         if (tend.caller.kind !== "tendy") return refused("denied", DRAWN_BY_A_TENDY)
         const read = viewOf(input.view)
-        return read.kind === "view" ? tend.drawAsCaller(input.region, read.view) : read.answer
+        return read.kind === "view" ? tend.draw(input.region, read.view, "caller") : read.answer
       },
     },
     describe: {

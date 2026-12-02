@@ -464,7 +464,7 @@ describe("an allow that rests on a press the person made", () => {
   const CANVAS = "canvas" as never
   const LABEL = "Approve the plan"
   const pressed = async (g: Garden, on: TendyId, tool: string, input: Json): Promise<Answer> => {
-    await g.tendOf(on).draw(CANVAS, { kind: "press", label: LABEL, tool, input, open: [], glyph: null })
+    await g.tendOf(on).draw(CANVAS, { kind: "press", label: LABEL, tool, input, open: [], glyph: null }, "own")
     return g.pressOn(on, { region: CANVAS, at: 0, label: LABEL, tool, input })
   }
   const citing = (check: string, presses: readonly Json[]): Json => ({ check, verdict: "allow", reason: "the person pressed it", words: [], presses: [...presses] })
@@ -567,7 +567,7 @@ describe("a check that needs the person's typed words", () => {
   test("is not allowed on a press, however real: only a line they typed", async () => {
     const { g, planner, id } = bench()
     asked.needsWords = true
-    await g.tendOf(id).draw("canvas" as never, { kind: "press", label: "Put the cup up", tool: "shelf.put", input: { item: "cup" }, open: [], glyph: null })
+    await g.tendOf(id).draw("canvas" as never, { kind: "press", label: "Put the cup up", tool: "shelf.put", input: { item: "cup" }, open: [], glyph: null }, "own")
     await g.pressOn(id, { region: "canvas" as never, at: 0, label: "Put the cup up", tool: "shelf.put", input: { item: "cup" } })
     const { check, reviewer } = await checking(g, planner, "cup")
     const pressedOnly = await verdict(g, reviewer, { check, verdict: "allow", reason: "the person approved", words: [], presses: [{ tendy: id, tool: "shelf.put", input: '{"item":"cup"}' }] })

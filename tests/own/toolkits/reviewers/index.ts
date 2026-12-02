@@ -421,7 +421,7 @@ const workOf = async (tend: Tend, owner: Tend): Promise<Answer> => {
   const stale = isHeld(found.kept.hold) && found.kept.hold.head !== view.facts.head
   const shown = await keeping(owner, found.key, ofReviewer(found.review.tendy, (review) => ({ ...review, shown: view.facts.head })), done("shown", view.facts.head))
   if (shown.kind === "refused") return shown
-  if (stale) await tend.draw(CANVAS, CLEARED)
+  if (stale) await tend.draw(CANVAS, CLEARED, "own")
   return doneAll({ pullRequest: found.kept.link, head: view.facts.head, facts: view.whole, diff: diff.done })
 }
 
@@ -465,7 +465,7 @@ const reviewSent = async (owner: Tend, key: string, pull: Pull, at: At, mayPost:
 const posted = async (tend: Tend, owner: Tend, found: Handed, view: Facts, verdict: Verdict, words: string): Promise<Answer> => {
   const written = await reviewSent(owner, found.key, found.kept, { head: view.head, round: found.review.round }, () => null, { verdict, words, by: "reviewer" })
   if (written.kind !== "done") return written
-  if (isHeld(found.kept.hold)) await tend.draw(CANVAS, CLEARED)
+  if (isHeld(found.kept.hold)) await tend.draw(CANVAS, CLEARED, "own")
   return written
 }
 
@@ -475,7 +475,7 @@ const keptForThePerson = async (tend: Tend, owner: Tend, found: Handed, view: Fa
   const held = { ...was, words }
   const written = await keepingHold(owner, found.key, held)
   if (written.kind === "refused") return written
-  const drawn = await tend.draw(CANVAS, heldCard(pulledOf(found.kept, view), held))
+  const drawn = await tend.draw(CANVAS, heldCard(pulledOf(found.kept, view), held), "own")
   if (drawn.kind === "refused") return drawn
   const told = await answered(owner, found.key, { ...found.kept, hold: held }, `held at ${view.head}`, heldLine(view.head))
   return told.kind === "refused" ? told : done("kept", APPROVAL_KEPT)

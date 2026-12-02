@@ -66,7 +66,7 @@ export const pluginsToolkit = (plugins: Plugins): Toolkit =>
         call: async (tend, input) => {
           const looked = await lookAt(plugins, input.what, input.plugin, tend.signal)
           if (looked.kind !== "done") return looked
-          const drawn = await tend.draw(input.region, sheetCard(looked.done["sheet"] as unknown as PluginSheet))
+          const drawn = await tend.draw(input.region, sheetCard(looked.done["sheet"] as unknown as PluginSheet), "own")
           return drawn.kind === "done" ? done("proposed", PROPOSED) : drawn
         },
       },

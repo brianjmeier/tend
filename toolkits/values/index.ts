@@ -145,7 +145,7 @@ const regionView = (tend: Tend, values: readonly Kept[], region: string): View =
     .map((value) => cardOf(tend, value)),
 })
 
-const drawRegion = async (tend: Tend, garden: string, region: string): Promise<Answer> => tend.draw(region, regionView(tend, await heldIn(tend, garden), region))
+const drawRegion = async (tend: Tend, garden: string, region: string): Promise<Answer> => tend.draw(region, regionView(tend, await heldIn(tend, garden), region), "own")
 
 const whoSets = (setBy: SetBy): string => (setBy === "person" ? "set by the person alone" : "set by the person and the Tendy that made it")
 
@@ -183,7 +183,7 @@ const make = async (tend: Tend, made: Made): Promise<Answer> => {
   const wrong = madeRefusal(made)
   if (wrong !== null) return refused("invalid", `${wrong}: ${NOTHING_MADE}`)
   const garden = caller.who.tendy
-  const tried = await tend.draw(made.region, regionView(tend, wouldBe(await heldIn(tend, garden), made, garden), made.region))
+  const tried = await tend.draw(made.region, regionView(tend, wouldBe(await heldIn(tend, garden), made, garden), made.region), "own")
   if (tried.kind === "refused") return tried
   const outcome = await change(tend, garden, making(made, garden))
   const stale = await notRedrawn(tend, garden, outcome !== null && outcome.kind === "remade" ? [made.region, outcome.was.region] : [made.region])

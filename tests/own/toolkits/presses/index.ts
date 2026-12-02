@@ -65,7 +65,7 @@ const CANVAS = "canvas"
 const drawnAlready = async (tend: Tend): Promise<true | null> => ((await tend.store.get("drawn")) === true ? null : true)
 
 const drawOnce = async (tend: Tend) => {
-  const drawn = await tend.draw(CANVAS, drawnAt(new Date(tend.world.clock.now()).toISOString()))
+  const drawn = await tend.draw(CANVAS, drawnAt(new Date(tend.world.clock.now()).toISOString()), "own")
   if (drawn.kind === "done") await tend.store.put("drawn", true)
   return outcomeOf(drawn)
 }
@@ -85,7 +85,7 @@ export default defineToolkit({
     comment: { says: "Posts a comment on a pull request, made up for the demo.", input: { pr: "number", body: "string" }, onlyReads: false, call: async (_tend, input) => done("commented", input.pr) },
     release: { says: "Waits for the release window, made up for the demo.", input: { version: "string" }, onlyReads: false, call: async () => queued("the release window on Thursday", "gate") },
     close: { says: "Refuses every close: closing is held in this garden.", input: { pr: "number" }, onlyReads: false, call: async () => refused("denied", "closing is held in this garden until the release is out") },
-    card: { says: "Draws the card that merges pull request #42 into a region of your board, as this toolkit keeps it.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.draw(input.region, MERGE_CARD) },
+    card: { says: "Draws the card that merges pull request #42 into a region of your board, as this toolkit keeps it.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.draw(input.region, MERGE_CARD, "own") },
     handoff: { says: "Puts up the hand-over page of pull request #42 in a region of your board, as this toolkit keeps it.", input: { region: "string" }, onlyReads: false, call: async (tend, input) => tend.page(input.region, "handoff", { kind: "markdown", markdown: HANDOFF }) },
   },
   listens: [{ id: "draw", every: 1_000, when: drawnAlready, then: drawOnce }],

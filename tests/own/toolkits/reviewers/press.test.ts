@@ -40,7 +40,7 @@ const listedOn = async (g: Garden, lead: Tend): Promise<readonly string[]> => {
 describe("only a press this toolkit drew posts, starts a review or changes the list", () => {
   test("a press the Reviewer drew under another label, for its held approval, is refused and GitHub is not called", async () => {
     const { g, as, reviewer } = await heldOn()
-    await as.drawAsCaller("canvas", pressOf("Looks fine", "reviewers.approve", APPROVING))
+    await as.draw("canvas", pressOf("Looks fine", "reviewers.approve", APPROVING), "caller")
     const pressed = await pressedOn(g, reviewer, "Looks fine", "reviewers.approve", APPROVING)
     expect([refusal(pressed), reviewsSent(g)]).toEqual([`denied: ${ONLY_ITS_OWN_PRESS}`, []] as never)
   })
@@ -55,7 +55,7 @@ describe("only a press this toolkit drew posts, starts a review or changes the l
   test("a press the head of the garden drew to start a review is refused, and none starts", async () => {
     const { g, head: lead, look, starts } = plantedOn(false, "reviewers.desk")
     await look([opened(7, 1, KIM)])
-    await lead.drawAsCaller("canvas", pressOf("Open it", "reviewers.start", { pullRequest: LINK }))
+    await lead.draw("canvas", pressOf("Open it", "reviewers.start", { pullRequest: LINK }), "caller")
     const pressed = await pressedOn(g, idOf(lead), "Open it", "reviewers.start", { pullRequest: LINK })
     await look([opened(7, 1, KIM)])
     expect([refusal(pressed), starts().length]).toEqual([`denied: ${ONLY_ITS_OWN_PRESS}`, 0] as never)
@@ -65,7 +65,7 @@ describe("only a press this toolkit drew posts, starts a review or changes the l
     const { g, head: lead, look } = plantedOn(true, "reviewers.desk")
     await look([opened(7, 1, KIM)])
     const added = await lead.call("reviewers.addAuthor", { author: "kim-okafor" })
-    await lead.drawAsCaller("canvas", pressOf("Thanks", "reviewers.removeAuthor", { author: "kim-okafor" }))
+    await lead.draw("canvas", pressOf("Thanks", "reviewers.removeAuthor", { author: "kim-okafor" }), "caller")
     const pressed = await pressedOn(g, idOf(lead), "Thanks", "reviewers.removeAuthor", { author: "kim-okafor" })
     expect([added.kind, refusal(pressed), await listedOn(g, lead)]).toEqual(["done", `denied: ${ONLY_ITS_OWN_PRESS}`, ["kim-okafor"]] as never)
   })

@@ -568,8 +568,8 @@ describe("listeners, draws and the repository", () => {
     const g = planted()
     const tend = g.wear("planner")
     const view = { kind: "prose", markdown: "Nine to six." } as const
-    expect(await tend.draw("canvas", view)).toEqual(drawnAnswer("canvas"))
-    expect(kindOf(await tend.draw("a region", view))).toBe("invalid")
+    expect(await tend.draw("canvas", view, "own")).toEqual(drawnAnswer("canvas"))
+    expect(kindOf(await tend.draw("a region", view, "own"))).toBe("invalid")
     await tend.page("canvas", "plan", { kind: "markdown", markdown: "# Plan" })
     const to = parseRefName("refs/heads/planning") as RefName
     expect(await tend.push({ to, lease: null })).toEqual(done("pushed", to))
@@ -587,7 +587,7 @@ describe("listeners, draws and the repository", () => {
     const name = who.kind === "tendy" ? getTendy(g.roster.roster(), who.tendy)!.name : ""
     const view = { kind: "prose", markdown: "Nine to six." } as const
     const words = `${name}'s board has no region "nowhere" left to ${name} to fill: ${name} can fill canvas`
-    expect(await tend.draw("nowhere", view)).toEqual(refused("invalid", words))
+    expect(await tend.draw("nowhere", view, "own")).toEqual(refused("invalid", words))
     expect(await tend.page("nowhere", "plan", { kind: "markdown", markdown: "# Plan" })).toEqual(refused("invalid", words))
     expect([g.record().draws.length, g.record().pages.length]).toEqual([0, 0])
   })
@@ -699,7 +699,7 @@ describe("the person's press", () => {
     expect(g.roster.roster().entries.find((one) => one.id === tendy)?.parent).toBe(g.home)
     expect(await person.start({ role: "planner", parent: actsFor(person.caller), name: null, brief: "Plan again.", machine: null, route: null, once: "plan" })).toEqual(await person.start({ role: "planner", parent: actsFor(person.caller), name: null, brief: "Plan again.", machine: null, route: null, once: "plan" }))
     await person.mail(tendy, "skip Friday")
-    const drawn = await person.draw("main", { kind: "prose", markdown: "Nine to six." })
+    const drawn = await person.draw("main", { kind: "prose", markdown: "Nine to six." }, "own")
     const paged = await person.page("main", "plan", { kind: "markdown", markdown: "# Plan" })
     const record = g.record()
     const hands = [record.starts[0]!.by, record.mails[0]!.by]

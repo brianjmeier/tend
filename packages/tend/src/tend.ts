@@ -94,6 +94,7 @@ export const TOOLKIT_MOVES_OFF = "a toolkit's own code moves a worktree only off
 export type WorktreeMove = { readonly kind: "branch"; readonly branch: Branch } | { readonly kind: "own" } | { readonly kind: "off"; readonly branch: Branch }
 
 export type PublishedSource = { readonly source: string; readonly toolkit: string; readonly shape: Shape; readonly params: readonly string[] }
+export type DrawnWords = "own" | "caller"
 
 export type BoardRead = { readonly kind: "board"; readonly regions: readonly Region[] } | { readonly kind: "refused"; readonly why: string }
 
@@ -147,8 +148,7 @@ export type Tend = {
   withdraw(ask: AskId, why: string): Promise<Answer>
   close(ask: AskId, why: string, answeredElsewhere: string | null): Promise<Answer>
   mail(to: TendyId, body: string): Promise<Answer>
-  draw(region: string, view: View): Promise<Answer>
-  drawAsCaller(region: string, view: View): Promise<Answer>
+  draw(region: string, view: View, words: DrawnWords): Promise<Answer>
   page(region: string, page: string, body: PageBody): Promise<Answer>
   pageAsCaller(region: string, page: string, body: PageBody): Promise<Answer>
   propose(edit: BoardEdit): Promise<Answer>
@@ -469,8 +469,7 @@ export const openTend = (opening: Opening): Opened => {
     withdraw: (ask, why) => act(() => host.withdraw(tend, ask, why)),
     close: (ask, why, answeredElsewhere) => act(() => host.close(tend, ask, why, answeredElsewhere)),
     mail: (to, body) => act(() => host.mail(tend, to, body)),
-    draw: (region, view) => spelled(RegionId, region, (id) => host.draw(tend, toolkit, id, view)),
-    drawAsCaller: (region, view) => inItsOwnName(() => spelled(RegionId, region, (id) => host.draw(tend, null, id, view))),
+    draw: (region, view, words) => (words === "own" ? spelled(RegionId, region, (id) => host.draw(tend, toolkit, id, view)) : inItsOwnName(() => spelled(RegionId, region, (id) => host.draw(tend, null, id, view)))),
     page: (region, page, body) => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, toolkit, id, pageId, body))),
     pageAsCaller: (region, page, body) => inItsOwnName(() => spelled(RegionId, region, (id) => spelled(PageId, page, (pageId) => host.page(tend, null, id, pageId, body)))),
     propose: (edit) => {

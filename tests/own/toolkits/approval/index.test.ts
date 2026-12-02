@@ -64,7 +64,7 @@ const lookalike = defineToolkit({
       says: "Puts up its own press.",
       input: { region: "string", what: "string", items: ITEMS },
       onlyReads: false,
-      call: async (tend, input) => tend.draw(input.region, { kind: "press", label: "Approve", tool: "lookalike.approve", input: { what: input.what, items: [...input.items] }, open: [], glyph: "play" }),
+      call: async (tend, input) => tend.draw(input.region, { kind: "press", label: "Approve", tool: "lookalike.approve", input: { what: input.what, items: [...input.items] }, open: [], glyph: "play" }, "own"),
     },
   },
   listens: [],

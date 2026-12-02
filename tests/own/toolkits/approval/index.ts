@@ -49,7 +49,7 @@ export default defineToolkit({
       input: { region: "string", what: { type: "string", description: "What the person approves, in markdown, as it will be carried out." }, items },
       onlyReads: false,
       call: async (tend, input) => {
-        const drawn = await tend.draw(input.region, approvalCard({ what: input.what, items: input.items }))
+        const drawn = await tend.draw(input.region, approvalCard({ what: input.what, items: input.items }), "caller")
         return drawn.kind === "done" ? done("asked", ASKED) : drawn
       },
     },

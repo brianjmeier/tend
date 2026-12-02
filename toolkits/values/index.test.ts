@@ -213,7 +213,7 @@ describe("a make whose card cannot be drawn again once the value is kept", () =>
       ...tend,
       draw: async (region, view) => {
         draws += 1
-        return draws === 1 ? tend.draw(region, view) : refused("invalid", "the region left the board")
+        return draws === 1 ? tend.draw(region, view, "own") : refused("invalid", "the region left the board")
       },
     }
   }
