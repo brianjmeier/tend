@@ -127,6 +127,24 @@ const HEAD_CALLS = ["pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge",
 
 const headRole = defineRole({ id: "head", tools: HEAD_CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
+const CHECKED = (check: string): Pull => ({
+  commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS", contexts: { pageInfo: { hasNextPage: false }, nodes: [{ __typename: "CheckRun", name: check, status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-01-04T00:00:00Z" }] } } } }] },
+})
+
+const answeredNo = (message: string) => ok({ data: { done: null }, errors: [{ type: "UNPROCESSABLE", path: ["done"], message }] })
+
+const showsOf = (g: Garden, number: number, ...changes: readonly Pull[]): void => answer(g.world.http, detailOf(Object.assign({ ...pull(number, 1), id: `PR_tray_${number}` }, ...changes), { login: TEND }))
+
+const waitsIn = async (g: Garden, holder: Tend, number: number, rules: readonly string[]): Promise<void> => {
+  const ref = { ...B, number }
+  await holder.call("pr.take", ref)
+  showsOf(g, number, AUTO)
+  rules.flatMap((rule) => (rule.startsWith("after: #") ? [Number(rule.slice(8))] : [])).forEach((after) => stands(g, after, "open", 1))
+  mutates(g, 2)
+  Array.from({ length: 2 }).forEach((_, n) => g.world.http.respond("POST", `${REST}/issues/${number}/comments`, ok({ id: n + 1, html_url: `https://github.com/o/r/pull/${number}#issuecomment-${n + 1}` })))
+  doneOf(await holder.call("pr.mergeRules", { ...ref, rules }))
+}
+
 const READY_NOTE = "comment: Every merge rule holds now, so Tend moved this pull request back to ready."
 
 describe("the keeper looks when a pull request another waits on merges (AFTER-193)", () => {
@@ -410,5 +428,140 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     const g = planted("t0ken")
     const refused: Answer = await g.wear("fixer").call("pr.mergeRules", { ...B, rules: ["after: o/other#4"] })
     expect([refused.kind, why(refused)]).toEqual(["refused", '"after: o/other#4" names no pull request: write after: #<pr>, like after: #41'])
+  })
+})
+
+describe("every waiting record is read on every look, each wait write is done once, a refusal GitHub answered is not a fault, and the record follows the effect (AFTER-193, round 4)", () => {
+  test("S1: an auto-merge off GitHub failed under an accepted draft is sent again on the next look, and the draft is not", async () => {
+    const g = planted("t0ken")
+    const holder = g.wear("fixer")
+    await holder.call("pr.take", B)
+    shows(g, AUTO)
+    stands(g, 4, "open", 1)
+    answer(g.world.http, status(502, [], ""))
+    mutates(g, 1)
+    comments(g, 1)
+    const set = await holder.call("pr.mergeRules", { ...B, rules: ["after: #4"] })
+    const from = allSent(g).length
+    stands(g, 4, "open", 2)
+    shows(g, DRAFT, AUTO)
+    shows(g, DRAFT, AUTO)
+    mutates(g, 1)
+    await look(g)
+    expect([set.kind, didFrom(g, from)]).toEqual(["refused", ["autoMergeOff"]])
+  })
+
+  test("a pull request the person readied by hand while it waits is left as it is, with an approvals rule as without (N6)", async () => {
+    const left = async (rules: readonly string[]): Promise<readonly string[]> => {
+      const g = planted("t0ken")
+      await waitsIn(g, g.wear("fixer"), 1, rules)
+      const from = allSent(g).length
+      stands(g, 4, "open", 2)
+      shows(g)
+      shows(g)
+      mutates(g, 2)
+      comments(g, 2)
+      await look(g)
+      return didFrom(g, from)
+    }
+    expect([await left(["after: #4"]), await left(["after: #4", "approvals: 1"])]).toEqual([[], []])
+  })
+
+  test("S2: an approvals rule that is met, with nothing drafted and auto-merge off, writes nothing and tells nobody over three looks", async () => {
+    const g = planted("t0ken")
+    const holder = g.wear("fixer")
+    await waitsIn(g, holder, 1, ["approvals: 1"])
+    const from = allSent(g).length
+    Array.from({ length: 6 }).forEach(() => shows(g))
+    mutates(g, 2)
+    await look(g)
+    await look(g)
+    await look(g)
+    expect([didFrom(g, from), lettersTo(g, idOf(holder))]).toEqual([[], []])
+  })
+
+  test("S3: a keep racing the person's pr.mergeRules with no rules brings no rule back, and nothing drafts the pull request again", async () => {
+    const { g, holder, from } = await waitingOn(4, [])
+    shows(g)
+    shows(g)
+    stands(g, 4, "open", 1)
+    mutates(g, 2)
+    comments(g, 2)
+    const [kept, cleared] = await Promise.all([holder.call("pr.keepRules", B), g.press(g.home).call("pr.mergeRules", { ...B, rules: [] })])
+    shows(g)
+    const left = (doneOf(await holder.call("pr.gates", B)).held as { readonly rules: readonly Json[] }).rules
+    expect([kept.kind, cleared.kind, left, didFrom(g, from).includes("draft")]).toEqual(["done", "done", [], false])
+  })
+
+  test("two keeps at once after A merges post the ready comment once, and the next look finds nothing owed", async () => {
+    const { g, holder, from } = await waitingOn(4, [])
+    stands(g, 4, "merged", 2)
+    shows(g, DRAFT)
+    shows(g, DRAFT)
+    mutates(g, 4)
+    comments(g, 2)
+    await Promise.all([holder.call("pr.keepRules", B), holder.call("pr.keepRules", B)])
+    const sent = allSent(g).length
+    shows(g, AUTO)
+    shows(g, AUTO)
+    await look(g)
+    expect([didFrom(g, from).filter((one) => one === READY_NOTE).length, didFrom(g, sent)]).toEqual([1, []])
+  })
+
+  test("S4: auto-merge on that GitHub answers no to is not a failure: it is sent once, the holder is told once in words, and the next looks write nothing", async () => {
+    const { g, holder, from } = await waitingOn(4, [])
+    stands(g, 4, "merged", 2)
+    shows(g, DRAFT)
+    shows(g, DRAFT)
+    mutates(g, 1)
+    answer(g.world.http, answeredNo("Pull request is in clean status"))
+    comments(g, 1)
+    await look(g)
+    const first = await outcomes(g)
+    Array.from({ length: 6 }).forEach(() => shows(g))
+    mutates(g, 3)
+    await look(g)
+    await look(g)
+    await look(g)
+    const letters = lettersTo(g, idOf(holder))
+    expect([first.map((one) => (one as { readonly kind: string }).kind), methodsFrom(g, from).length, letters.length, letters[0]?.includes("can merge now")]).toEqual([["settled"], 1, 1, true])
+  })
+
+  test("S5: a named gate's drift draft is kept as Tend's, so when the gate lifts the pull request is readied and auto-merge goes back on", async () => {
+    const g = planted("t0ken")
+    const holder = g.wear("fixer")
+    await holder.call("pr.take", B)
+    shows(g, AUTO)
+    mutates(g, 2)
+    comments(g, 2)
+    doneOf(await holder.call("pr.setGate", { ...B, name: "preview", until: { check: "deploy" } }))
+    const from = allSent(g).length
+    shows(g, DRAFT)
+    shows(g, DRAFT)
+    await look(g)
+    shows(g, DRAFT, CHECKED("deploy"))
+    shows(g, DRAFT, CHECKED("deploy"))
+    mutates(g, 2)
+    comments(g, 2)
+    await look(g)
+    expect(didFrom(g, from).filter((one) => !one.startsWith("comment"))).toEqual(["ready", "autoMergeOn"])
+  })
+
+  test("a look over three pull requests waiting on open ones reads each waited-on pull request once and each waiting one once, and writes nothing", async () => {
+    const g = planted("t0ken")
+    const holder = g.wear("fixer")
+    await waitsIn(g, holder, 1, ["after: #4"])
+    await waitsIn(g, holder, 2, ["after: #5"])
+    await waitsIn(g, holder, 3, ["after: #6"])
+    const from = allSent(g).length
+    stands(g, 4, "open", 1)
+    stands(g, 5, "open", 1)
+    stands(g, 6, "open", 1)
+    showsOf(g, 1, DRAFT)
+    showsOf(g, 2, DRAFT)
+    showsOf(g, 3, DRAFT)
+    await look(g)
+    const reads = allSent(g).slice(from).map((one) => (one.url === GRAPHQL ? "detail" : one.url.replace(REST, "")))
+    expect([reads, didFrom(g, from)]).toEqual([["/pulls/4", "detail", "/pulls/5", "detail", "/pulls/6", "detail"], []])
   })
 })
