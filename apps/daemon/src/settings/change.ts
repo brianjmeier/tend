@@ -69,11 +69,16 @@ const controlWords = (control: Control | FieldControl, value: Json, names: Names
   return plainWords(value)
 }
 
-const itemWords = (control: ListControl, item: Json, names: Names): string => {
+const itemsWords = (control: ListControl, items: readonly Json[], names: Names): string => {
   const titled = control.fields.find((field) => field.path[0] === control.titledBy)
-  const rest = control.fields.filter((field) => field !== titled).map((field) => controlWords(field.control, fieldAt(item, field.path), names))
-  if (titled === undefined) return rest.join(", ")
-  return `${controlWords(titled.control, fieldAt(item, titled.path), names)}: ${rest.join(", ")}`
+  const restOf = (item: Json): string => control.fields.filter((field) => field !== titled).map((field) => controlWords(field.control, fieldAt(item, field.path), names)).join(", ")
+  if (titled === undefined) return items.map(restOf).join("; ")
+  const grouped = new Map<string, string[]>()
+  items.forEach((item) => {
+    const title = controlWords(titled.control, fieldAt(item, titled.path), names)
+    grouped.set(title, [...(grouped.get(title) ?? []), restOf(item)])
+  })
+  return [...grouped].map(([title, rests]) => `${title}: ${rests.join(", ")}`).join("; ")
 }
 
 const fieldTakes = (control: Control | FieldControl): string => {
@@ -99,7 +104,7 @@ const listed = (value: Json): readonly Json[] => (Array.isArray(value) ? value :
 const nowWords = (shown: SettingShown, now: Json, names: Names): string => {
   if (shown.control.kind !== "list") return controlWords(shown.control, now, names)
   const items = listed(now)
-  return items.length === 0 ? "none" : items.map((item) => itemWords(shown.control as ListControl, item, names)).join("; ")
+  return items.length === 0 ? "none" : itemsWords(shown.control as ListControl, items, names)
 }
 
 const lineOf = (shown: SettingShown, value: Json, now: string | null, names: Names): string => {
@@ -108,7 +113,7 @@ const lineOf = (shown: SettingShown, value: Json, now: string | null, names: Nam
   if (shown.control.kind !== "list") return `- **${shown.label}**: ${controlWords(shown.control, value, names)}${was}`
   const items = listed(value)
   if (items.length === 0) return `- **${shown.label}**: none${was}`
-  return [`- **${shown.label}**${was}:`, ...items.map((item) => `  - ${itemWords(shown.control as ListControl, item, names)}`)].join("\n")
+  return `- **${shown.label}**: ${itemsWords(shown.control as ListControl, items, names)}${was}`
 }
 
 export const settingsChanging = (options: ChangeOptions): Changing => {
