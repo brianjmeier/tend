@@ -5,7 +5,7 @@ import { keptFacts, shape, tends, type MergeMethod, type PrFacts } from "../gith
 import { commented, NAME, ownWords } from "../garden/voice"
 import { draftBlocks, landBlocks } from "./gates"
 import { gateInputRefusal, gateRefusal, gatesView, gateWords, liftedFrom, liftedMail, passedGates, withGate, withoutGate, withoutLifted } from "./named-gates"
-import { actRefusal, lookerOf } from "./holder"
+import { actRefusal, callerOf, lookerOf } from "./holder"
 import { madeSinceHead } from "./owes"
 import { handOf } from "./progress"
 import { fresh, notOpen, repoPath, type PrRef, type Refused } from "./reads"
@@ -463,7 +463,8 @@ export const close = async (tend: Tend, ref: PrRef, comment: string | null): Pro
   const github = client(tend)
   const closed = await sentOnce(tend, github, (within) => within.rest("PATCH", pullPath(ref), { state: "closed" }))
   if (closed.kind === "fault") return wroteRefusal(closed.fault, ref, "closing it")
-  const forgot = await change(tend, ref, (now) => ({ record: { ...forgotten(now), claim: null, holding: null }, value: null }))
+  const closer = callerOf(tend)
+  const forgot = await change(tend, ref, (now) => ({ record: { ...forgotten(now), claim: null, holding: closer !== null && now.holding?.tendy === closer ? null : now.holding }, value: null }))
   const troubles: { readonly [field: string]: Json } = forgot.kind === "refused" ? { troubles: [`closed, but what held it was not forgotten: ${forgot.why}`] } : {}
   const url = urlOf(closed.value)
   if (comment === null || blank(comment)) return wrote({ closed: true, url, comment: null, ...troubles })
