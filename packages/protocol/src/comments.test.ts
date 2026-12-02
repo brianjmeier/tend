@@ -428,6 +428,6 @@ describe("the comment procedures", () => {
   test("resolve says which way, and the threads are read from the data, not asked for", () => {
     expect(decodeWith(PROCEDURES["comments.resolve"].input, { thread: "th-1", resolved: false }).kind).toBe("decoded")
     expect(decodeWith(PROCEDURES["comments.resolve"].input, { thread: "th-1" }).kind).toBe("refused")
-    expect(Object.keys(PROCEDURES).filter((name) => name.startsWith("comments."))).toEqual(["comments.send", "comments.reply", "comments.resolve"])
+    expect(Object.keys(PROCEDURES).filter((name) => name.startsWith("comments."))).toEqual(["comments.send", "comments.reply", "comments.resolve", "comments.delete", "comments.clear"])
   })
 })
