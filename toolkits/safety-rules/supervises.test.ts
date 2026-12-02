@@ -251,4 +251,16 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     const call: GatedCall = { check: "check-7" as CheckId, caller: tend.caller, gated: { kind: "command", line: "gh pr edit 1 --add-reviewer fern-dev", cwd: "/repo" }, at: AT, madeBy: { kind: "caller" } }
     expect(await rule.then(tend, call, true)).toEqual({ kind: "refuse", reason: PERSON_CHOOSES, stands: "until the person speaks" })
   })
+
+  test("a list that cannot be read, or that no toolkit declares, allows nothing by rule: pr.requestReview goes to the reviewer as before", async () => {
+    const unread = planted()
+    await ruled(unread.g, unread.tend, LEFT_OPEN)
+    unread.g.choose("pr.reviewers", [{ name: "fern-dev" }])
+    await held(unread.g, () => unread.tend.call("pr.requestReview", { reviewers: ["fern-dev"] }))
+    const bare = garden({ toolkits: [safetyRulesToolkit, gardenToolkit, tendyToolkit, { ...pr, settings: [] }], roles: [reviewer, builder] })
+    await ruled(bare, bare.wear("builder"), LEFT_OPEN)
+    const tend = bare.wear("builder")
+    await held(bare, () => tend.call("pr.requestReview", { reviewers: ["fern-dev"] }))
+    expect([unread.g.record().mails.at(-1)?.body, bare.record().mails.at(-1)?.body].map((body) => body?.includes(REQUEST_NEEDS_WORDS) ?? false)).toEqual([true, true])
+  })
 })
