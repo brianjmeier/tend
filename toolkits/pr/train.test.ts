@@ -27,6 +27,7 @@ const idOf = (tend: Tend): TendyId => {
 const nameOf = (g: Garden, tend: Tend): string => g.roster.roster().entries.find((entry) => entry.id === idOf(tend))?.name ?? ""
 
 const add = async (g: Garden, tend: Tend, n: number): Promise<Answer> => {
+  if (tend.caller.who.kind === "tendy") await tend.call("pr.take", { owner: "o", repo: "r", number: n })
   shows(g, n)
   return tend.call("pr.trainAdd", { owner: "o", repo: "r", number: n })
 }
@@ -94,6 +95,7 @@ describe("the train holds pull requests and edges (AFTER-193)", () => {
     const g = planted("t0ken")
     const person = g.press(g.home)
     const fern = g.wear("fixer")
+    await fern.call("pr.take", A)
     doneOf(await add(g, person, 1))
     doneOf(await add(g, fern, 2))
     doneOf(await after(g, fern, 1, 2))
@@ -115,8 +117,10 @@ describe("the train holds pull requests and edges (AFTER-193)", () => {
 
   test("a closed pull request is refused", async () => {
     const g = planted("t0ken")
+    const fern = g.wear("fixer")
+    await fern.call("pr.take", B)
     shows(g, 2, { state: "CLOSED" })
-    expect(refusal(await g.wear("fixer").call("pr.trainAdd", B))).toEqual(["refused", "o/r#2 is closed"])
+    expect(refusal(await fern.call("pr.trainAdd", B))).toEqual(["refused", "o/r#2 is closed"])
   })
 
   test("an edge from a pull request to itself is refused", async () => {
@@ -265,5 +269,58 @@ describe("the train holds pull requests and edges (AFTER-193)", () => {
     doneOf(await add(g, fern, 2))
     const pulls = async (tend: Tend): Promise<readonly Json[]> => (await trainOf(tend)).members.map((one) => (one as { readonly pull: Json }).pull)
     expect([await pulls(fern), await pulls(g.tendOf("t-sprout" as TendyId)), await pulls(moss)]).toEqual([["o/r#2"], ["o/r#2"], ["o/r#1"]])
+  })
+
+  test("a pull request held by nobody, or by a Tendy of another garden, is refused in words that say who takes it; one held by a Tendy of this garden is added", async () => {
+    const g = planted("t0ken")
+    const fern = g.wear("fixer")
+    const moss = g.wear("fixer")
+    const entry = g.roster.roster().entries.find((one) => one.id === idOf(moss))!
+    g.roster.put({ ...entry, id: "t-sprout" as TendyId, name: "Sprout", parent: idOf(moss) })
+    const nobody = await fern.call("pr.trainAdd", A)
+    await moss.call("pr.take", B)
+    shows(g, 2)
+    const sibling = await fern.call("pr.trainAdd", B)
+    await g.tendOf("t-sprout" as TendyId).call("pr.take", { owner: "o", repo: "r", number: 3 })
+    const outside = await fern.call("pr.trainAdd", { owner: "o", repo: "r", number: 3 })
+    expect([refusal(nobody), sibling.kind, refusal(outside)]).toEqual([
+      ["refused", "o/r#1 is held by nobody: a Tendy of this garden takes it with pr.take first"],
+      "done",
+      ["refused", "o/r#3 is held by Sprout, in another garden: a train takes only pull requests held in its own garden"],
+    ])
+  })
+
+  test("a pull request on another garden's train is refused, naming that garden", async () => {
+    const g = planted("t0ken")
+    const fern = g.wear("fixer")
+    doneOf(await add(g, fern, 1))
+    const entry = g.roster.roster().entries.find((one) => one.id === idOf(fern))!
+    g.roster.put({ ...entry, id: "t-sprout" as TendyId, name: "Sprout", parent: idOf(fern) })
+    shows(g, 1)
+    const home = g.roster.roster().entries.find((one) => one.id === g.home)?.name ?? ""
+    expect(refusal(await fern.call("pr.trainAdd", A))).toEqual(["refused", `o/r#1 is on the train of ${home}'s garden: a pull request rides one train`])
+  })
+
+  test("a loop through a pull request that is not on the train is refused: A waits on C and C on B by rules, so B waiting on A is refused", async () => {
+    const { g, fern } = await twoOn()
+    await fern.call("pr.take", { owner: "o", repo: "r", number: 3 })
+    shows(g, 1, DRAFT)
+    stands(g, 3, false)
+    comments(g, 1, 1)
+    doneOf(await fern.call("pr.mergeRules", { ...A, rules: ["after: #3"] }))
+    shows(g, 3, DRAFT)
+    stands(g, 2, false)
+    comments(g, 3, 1)
+    doneOf(await fern.call("pr.mergeRules", { owner: "o", repo: "r", number: 3, rules: ["after: #2"] }))
+    expect(refusal(await edge(fern, 1, 2, "after", []))).toEqual(["refused", "o/r#1→o/r#2 would close a loop through o/r#3"])
+  })
+
+  test("an after rule taken away with pr.mergeRules takes its edge off the train too", async () => {
+    const { g, fern } = await twoOn()
+    doneOf(await after(g, fern, 1, 2))
+    shows(g, 2, DRAFT)
+    comments(g, 2, 1)
+    doneOf(await g.press(g.home).call("pr.mergeRules", { ...B, rules: [] }))
+    expect((await trainOf(fern)).edges).toEqual([])
   })
 })
