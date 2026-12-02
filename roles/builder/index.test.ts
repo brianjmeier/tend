@@ -83,6 +83,7 @@ describe("the Builder, the role a started Tendy wears to do a piece of work", ()
     const code = await registry()
     expect(builder.tools.filter((call) => code.tool(callOf(call)) === null)).toEqual([])
     expect(["tendy.listen", "tendy.unlisten", "tendy.listeners"].filter((call) => !builder.tools.includes(call as never))).toEqual([])
+    expect(["pr.keepRules", "pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff"].filter((call) => !builder.tools.includes(call as never))).toEqual([])
   })
 
   test("the Builder, the Fixer and the Reviewer hold a database of their own, and each one's first skill points at databases.lease, whose words alone hold the rule", () => {

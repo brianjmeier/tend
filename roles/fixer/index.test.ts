@@ -73,13 +73,18 @@ const PICKS = [
   "pr.requestReview",
   "board.note",
   "board.unnote",
+  "pr.keepRules",
+  "pr.train",
+  "pr.trainAdd",
+  "pr.trainEdge",
+  "pr.trainUnedge",
+  "pr.trainOff",
 ]
 
 const NOT_PICKED = [
   "pr.resolve",
   "pr.mergeRules",
   "pr.ruleMet",
-  "pr.keepRules",
   "pr.setGate",
   "pr.liftGate",
   "pr.review",

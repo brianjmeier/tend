@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import type { Answer, Json, Tend, TendyId } from "tend"
-import type { Garden } from "tend/testing"
+import { defineRole, defineToolkit, doneAll, type Answer, type GatedCall, type Json, type Tend, type TendyId, type Toolkit } from "tend"
+import { garden, type Garden } from "tend/testing"
 
-import { answer, detailOf, head, ok, pull, status, TEND, why, type Pull } from "../github/fixtures"
-import { allSent, doneOf, planted, REST } from "./fixtures"
+import github from "../github/index"
+import { answer, detailOf, head, ok, pull, signedIn, status, TEND, why, type Pull } from "../github/fixtures"
+import { allSent, doneOf, planted, REST, supervisedBy } from "./fixtures"
+import pr from "./index"
 
 const LOOK = 2 * 60_000
 
@@ -70,8 +72,9 @@ type Waiting = { readonly g: Garden; readonly holder: Tend; readonly from: numbe
 
 const waitingOn = (number: number, shown: readonly Pull[]): Promise<Waiting> => waitingWith(number, AUTO, shown)
 
-const waitingWith = async (number: number, auto: Pull, shown: readonly Pull[]): Promise<Waiting> => {
-  const g = planted("t0ken")
+const waitingWith = (number: number, auto: Pull, shown: readonly Pull[]): Promise<Waiting> => waitingIn(planted("t0ken"), number, auto, shown)
+
+const waitingIn = async (g: Garden, number: number, auto: Pull, shown: readonly Pull[]): Promise<Waiting> => {
   const holder = g.wear("fixer")
   await holder.call("pr.take", B)
   shows(g, auto, ...shown)
@@ -90,6 +93,38 @@ const methodsFrom = (g: Garden, from: number): readonly Json[] =>
     .slice(from)
     .filter((sent) => sent.url === GRAPHQL && queryOf(sent.body).includes("enablePullRequestAutoMerge"))
     .map((sent) => (sent.body as { readonly variables: { readonly method: Json } }).variables.method ?? null)
+
+const KEEP_REFUSED = "Safety holds pr.keepRules on the work repository for now"
+
+const refusingKeeps: Toolkit = defineToolkit({
+  id: "keeps-safety",
+  name: "Keeps safety",
+  settings: [],
+  secrets: [],
+  tools: { rules: { says: "What it rules on.", input: {}, onlyReads: true, call: async () => doneAll({ rules: "keeps" }) } },
+  listens: [],
+  publishes: {},
+  base: false,
+  supervises: {
+    covers: "owner",
+    supervisors: [
+      {
+        id: "no-keeps",
+        when: async (_tend: Tend, call: GatedCall) => (call.gated.kind === "tool" && call.gated.call === "pr.keepRules" ? call : null),
+        then: async () => ({ kind: "refuse" as const, reason: KEEP_REFUSED, stands: "until the person speaks" as const }),
+      },
+    ],
+    helpers: [],
+  },
+  parts: {},
+  skills: [],
+  components: {},
+  ended: async () => {},
+})
+
+const HEAD_CALLS = ["pr.train", "pr.trainAdd", "pr.trainEdge", "pr.trainUnedge", "pr.trainOff", "pr.held", "pr.leave", "github.pulls"]
+
+const headRole = defineRole({ id: "head", tools: HEAD_CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const READY_NOTE = "comment: Every merge rule holds now, so Tend moved this pull request back to ready."
 
@@ -269,6 +304,32 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     shows(g, DRAFT)
     const kept = doneOf(await holder.call("pr.gates", B)).held as { readonly rules: readonly Json[]; readonly gates: readonly Json[]; readonly held: Json }
     expect([didFrom(g, from), JSON.stringify(await outcomes(g)).includes("#1 is closed"), kept.rules.length, kept.gates.length, kept.held === null]).toEqual([[], true, 1, 1, false])
+  })
+
+  test("the look asks Tend for the keep as a call Safety judges: when Safety refuses it nothing is written, and the refusal is the look's trouble", async () => {
+    const { g, from } = await waitingIn(supervisedBy("t0ken", refusingKeeps), 4, AUTO, [])
+    stands(g, 4, "merged", 1)
+    await look(g)
+    expect([didFrom(g, from), JSON.stringify(await outcomes(g)).includes(KEEP_REFUSED)]).toEqual([[], true])
+  })
+
+  test("a looker whose role does not pick pr.keepRules, as a head that drew the wait and holds nothing, is refused by admission, and that is the look's trouble, not silence", async () => {
+    const g = garden({ toolkits: [github, pr], roles: [headRole] })
+    signedIn(g.world.processes, "t0ken")
+    const head = g.wear("head")
+    answer(g.world.http, detailOf({ ...pull(4, 1), id: "PR_tray_4" }, { login: TEND }))
+    doneOf(await head.call("pr.trainAdd", { owner: "o", repo: "r", number: 4 }))
+    shows(g)
+    doneOf(await head.call("pr.trainAdd", B))
+    shows(g, AUTO)
+    stands(g, 4, "open", 1)
+    mutates(g, 2)
+    comments(g, 2)
+    doneOf(await head.call("pr.trainEdge", { from: { owner: "o", repo: "r", number: 4 }, to: B, kind: "after", steps: [] }))
+    const from = allSent(g).length
+    stands(g, 4, "merged", 1)
+    await look(g)
+    expect([didFrom(g, from), JSON.stringify(await outcomes(g)).includes("pr.keepRules")]).toEqual([[], true])
   })
 
   test("an after naming a pull request in another repository is refused in words when it is written", async () => {
