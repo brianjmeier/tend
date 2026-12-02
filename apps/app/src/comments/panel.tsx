@@ -8,6 +8,9 @@ import { Switch } from "../kit/switch"
 import { Tip } from "../kit/tip"
 import { heldIn, standsIn, type Draft } from "./book"
 import { SendTrouble } from "./composer"
+import { isAboutTendy, isWaiting, procedureWords, waitsWords } from "../../../../packages/view/src/waiting"
+import { Loader } from "../kit/loader"
+import { usePresses } from "../descriptions/presses"
 import { focusKept, useCommenting } from "./context"
 import type { BoardComments, Commented } from "./dots"
 import { useNamedCard, type CardFacts } from "./naming"
@@ -238,13 +241,61 @@ function PlacedRow({ row, thread, board, gone, onOpen }: { readonly row: Row; re
   return <ThreadRow row={row} thread={thread} place={place} board={board} open={board.inPanel === row.key} onOpen={(open) => onOpen(open ? row.key : null)} />
 }
 
-function Group({ title, count, children }: { readonly title: string; readonly count: number; readonly children: ReactNode }) {
+type Clearing = { readonly kind: "idle" } | { readonly kind: "going" } | { readonly kind: "refused"; readonly why: string }
+
+function ClearResolved({ tendies }: { readonly tendies: readonly TendyId[] }) {
+  const { ask } = usePresses()
+  const commenting = useCommenting()
+  const [clearing, setClearing] = useState<Clearing>({ kind: "idle" })
+  const clear = (): void => {
+    setClearing({ kind: "going" })
+    void Promise.all(tendies.map((tendy) => ask({ kind: "clearComments", tendy }))).then((answers) => {
+      const refused = answers.flatMap((answer) => (answer.kind === "refused" ? [answer.why] : []))[0]
+      setClearing(refused === undefined ? { kind: "idle" } : { kind: "refused", why: refused })
+    })
+  }
+  const waits = tendies.flatMap((tendy) => commenting.waiting.filter((call) => isWaiting(call) && call.procedure === "comments.clear" && isAboutTendy(call, tendy)).map((call) => ({ call, to: commenting.whoOf({ kind: "tendy", tendy }) })))
+  const going = clearing.kind === "going"
+  return (
+    <>
+      <button type="button" aria-busy={going || undefined} disabled={going} className={cx(pressClass("ghost"), "ml-auto")} onClick={clear}>
+        {going ? <Loader /> : <Icon name="trash" size={14} />}
+        Clear resolved
+      </button>
+      <span className="flex w-full flex-col gap-1">
+        {waits.map(({ call, to }) => (
+          <span key={call.id} role="status" className="flex items-center gap-[6px] text-meta font-normal text-muted">
+            <span className="text-faint">
+              <Icon name="clock" size={14} />
+            </span>
+            {`${waitsWords(procedureWords(call.procedure, to), call.machine)}.`}
+          </span>
+        ))}
+        {clearing.kind === "refused" ? (
+          <span className="flex flex-wrap items-center gap-2 font-normal">
+            <span role="alert" className="min-w-0 text-meta text-red">
+              {clearing.why}
+            </span>
+            <Press kind="quiet" icon="retry" onClick={clear}>
+              Try again
+            </Press>
+          </span>
+        ) : null}
+      </span>
+    </>
+  )
+}
+
+function Group({ title, count, head, children }: { readonly title: string; readonly count: number; readonly head: ReactNode; readonly children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col">
-      <h3 className="m-0 flex items-center gap-1.5 pt-2 pb-0.5 text-meta font-medium text-muted">
-        {title}
-        <span className="font-mono text-fact text-faint">{count}</span>
-      </h3>
+      <div className="flex flex-wrap items-center gap-x-1.5 pt-2 pb-0.5 text-meta font-medium text-muted">
+        <h3 className="m-0 flex items-center gap-1.5 text-meta font-medium">
+          {title}
+          <span className="font-mono text-fact text-faint">{count}</span>
+        </h3>
+        {head}
+      </div>
       <ol className="m-0 flex list-none flex-col p-0">{children}</ol>
     </section>
   )
@@ -308,11 +359,11 @@ export function CommentPanel({ layout, board, data, tendy, drafts, threads, entr
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
         {rows.length === 0 ? <p className="m-0 pb-2 text-ui text-muted">Press a card, or the words on a page, to leave a comment. Drafts stay yours until you send them.</p> : null}
-        {shown("draft").length > 0 ? <Group title="Drafts" count={shown("draft").length}>{listOf("draft")}</Group> : null}
-        {shown("sent").length > 0 ? <Group title="Sent" count={shown("sent").length}>{listOf("sent")}</Group> : null}
-        {shown("resolved").length > 0 && showResolved ? <Group title="Resolved" count={shown("resolved").length}>{listOf("resolved")}</Group> : null}
+        {shown("draft").length > 0 ? <Group title="Drafts" count={shown("draft").length} head={null}>{listOf("draft")}</Group> : null}
+        {shown("sent").length > 0 ? <Group title="Sent" count={shown("sent").length} head={null}>{listOf("sent")}</Group> : null}
+        {shown("resolved").length > 0 && showResolved ? <Group title="Resolved" count={shown("resolved").length} head={<ClearResolved tendies={[...new Set(shown("resolved").map((row) => row.tendy))]} />}>{listOf("resolved")}</Group> : null}
         {gone.length > 0 ? (
-          <Group title="No longer on the board" count={gone.length}>
+          <Group title="No longer on the board" count={gone.length} head={null}>
             {gone.map(({ row }) => threadRow(row, true))}
           </Group>
         ) : null}
