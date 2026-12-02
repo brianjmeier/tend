@@ -30,3 +30,5 @@ export const handedParentRefusal = (by: TendyId, input: TendyStart): Answer | nu
 export const helperParentRefusal = (toolkit: ToolkitId, owner: TendyId, input: TendyStart): Answer | null => (input.parent === owner ? null : refused("invalid", `a helper of ${toolkit} starts inside the garden ${toolkit} keeps, under ${owner}; ${input.parent} is not it`))
 
 export const forkedElsewhereWords = (machine: string): string => `a start that carries your conversation over runs on this machine, ${machine}, where that conversation is kept: name ${machine} or no machine`
+
+export const FORKED_ROUTE_WORDS = "a start that carries your conversation over runs where that conversation runs: name no route, or start from the brief"
