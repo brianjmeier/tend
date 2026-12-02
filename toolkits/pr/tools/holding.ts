@@ -4,7 +4,7 @@ import { heldByCaller, leave, leaveFor, offHere, take, worktreeOn } from "../hol
 import { LEAVE_SAYS } from "../left"
 import { answered, PR, refOf } from "./answers"
 
-export const TAKE_SAYS = "Hold a pull request, so its debts are yours to hear: you may hold any number, and it is refused while another Tendy holds it, naming that Tendy. When your worktree is of its repository, taking it puts your worktree on its branch, so you commit there and push that branch with push.push. Your worktree stands on one branch at a time: to work on another pull request you hold, take it again. One left alone is taken up again, though never by the Tendy that held it when it was left."
+export const TAKE_SAYS = "Hold a pull request, so its debts are yours to hear: you may hold any number, and it is refused while another Tendy holds it, naming that Tendy. When your worktree is of its repository, taking it puts your worktree on its branch, so you commit there and push that branch with push.push; when it is not, the answer says so in stays, and your worktree stays where it was. Your worktree stands on one branch at a time: to work on another pull request you hold, take it again. One left alone is taken up again, though never by the Tendy that held it when it was left."
 
 export const LEAVE_FOR_SAYS = "Leaves a pull request alone on this machine for the Tendy named in by, as pr.leave does; pr.leave runs it on the machines its Tendies one level down run on."
 

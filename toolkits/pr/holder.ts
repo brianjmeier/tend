@@ -152,6 +152,9 @@ const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.re
 
 const isRepository = (remote: string, ref: PrRef): boolean => repositoryIn(remote)?.toLowerCase() === `${ref.owner}/${ref.repo}`.toLowerCase()
 
+const staysWords = (ref: PrRef, branch: Branch, remote: string): string =>
+  `${named(ref)} is held, but your worktree stays on ${branch}: it is a worktree of ${remote}, not of ${ref.owner}/${ref.repo}, so push.push cannot push ${named(ref)}'s branch from it`
+
 const forkWords = (ref: PrRef): string =>
   `${named(ref)} comes from a fork, so its branch lives in another repository than ${ref.owner}/${ref.repo}: your worktree cannot push it, so it is not taken and your worktree stays where it was`
 
@@ -212,7 +215,10 @@ export const take = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   if (me === null && tend.caller.kind === "person") return pickUp(tend, ref)
   if (me === null) return invalid("only a Tendy holds a pull request, and Tend's own code called pr.take")
   const here = await tend.worktree()
-  return here.kind === "worktree" && isRepository(here.remote, ref) ? takeOnto(tend, ref, me, here.branch) : takeAs(tend, ref, me, null)
+  if (here.kind !== "worktree") return takeAs(tend, ref, me, null)
+  if (isRepository(here.remote, ref)) return takeOnto(tend, ref, me, here.branch)
+  const took = await takeAs(tend, ref, me, null)
+  return took.kind === "done" ? wrote({ ...took.done, stays: staysWords(ref, here.branch, here.remote) }) : took
 }
 
 const takeAs = async (tend: Tend, ref: PrRef, me: TendyId, branch: Branch | null): Promise<Wrote> => {
