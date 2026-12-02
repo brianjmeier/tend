@@ -52,7 +52,7 @@ import { partKey } from "../runtime/stores"
 import type { Doc, PartKey, Writer } from "../state/index"
 import { accountOf, freeAt as freeAtOn, markOf, sameAccount, SIGNED_OUT, stampOf, withMark, type Account, type CredentialSetup, type Ledger, type Mark, type Reset } from "./ledger"
 import { jitterOf, retryOf, type Retry, type RetryRecord } from "./retry"
-import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
+import { ANYTHING, crossesFence, crossingOfAccounts, decide as decideOn, fencedBy, fenceRefuses, isAccounts, isModels, itemsOf, LadderName, noModels, NOWHERE, onMachine, orderOf, pairOf, servingOf, type Serving, walkOf, type AccountsMap, type Decision, type FallbackItem, type Pair, type Walk, type Fence, type Ladder, type RoutingEvent, type Standing, type Wanted, type Why } from "./routing"
 
 export * from "./ledger"
 export * from "./retry"
@@ -116,6 +116,7 @@ export type Models = {
   pinned(tendy: TendyId): Pinned | null
   pinnable(garden: TendyId, role: RoleId): readonly LadderName[]
   serving(garden: TendyId, role: RoleId): LadderName | null
+  served(garden: TendyId, role: RoleId): Serving
   startsOn(garden: TendyId, role: RoleId): StartsOn
   moved(tendy: TendyId, from: Route, to: Route, why: Why, wanted: Wanted | null): Promise<void>
   land(tendy: TendyId, route: Route): Landing
@@ -443,7 +444,9 @@ export const models = (options: ModelsOptions): Models => {
     return { kind: "runs", map: start.map, program: start.route.program }
   }
 
-  const serving = (garden: TendyId, role: RoleId): LadderName | null => servingOf(maps(garden), role, gardensAround(garden), fenceOf(role)).accounts?.name ?? null
+  const served = (garden: TendyId, role: RoleId): Serving => servingOf(maps(garden), role, gardensAround(garden), fenceOf(role))
+
+  const serving = (garden: TendyId, role: RoleId): LadderName | null => served(garden, role).accounts?.name ?? null
 
   const untilOf = (from: Route, reason: LandingReason): Until => {
     const free = freeAtOn(ledger(), accountOf(from))
@@ -555,6 +558,7 @@ export const models = (options: ModelsOptions): Models => {
     pinned: (tendy) => kept(tendy).pin,
     pinnable,
     serving,
+    served,
     startsOn,
     moved,
     land,

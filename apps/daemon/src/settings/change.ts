@@ -4,7 +4,8 @@ import { derivedToolkit } from "../../../../packages/tend/src/derived"
 import type { Tend } from "../../../../packages/tend/src/tend"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { thisMachineWords, type Chosen, type Scope, type SettingShown, type Settings } from "./index"
-import type { GardenRefusal } from "./tend"
+import { runChangeOf, type RoleRuns, type RunChange, type Worded } from "./roles"
+import { MODELS_LADDERS, type GardenRefusal } from "./tend"
 import type { Drawn } from "../../../../packages/view/src/index"
 
 export const SETTINGS_REGION = "settings"
@@ -34,17 +35,18 @@ export type ChangeOptions = {
   readonly named: (garden: TendyId) => string
   readonly offered: () => Offered
   readonly drawn: (tendy: TendyId) => readonly Drawn[]
+  readonly runs: RoleRuns
 }
 
-export type Checked = { readonly kind: "checked"; readonly critical: boolean; readonly chosen: readonly Chosen[] } | { readonly kind: "refused"; readonly answer: Answer }
+export type Checked = { readonly kind: "checked"; readonly critical: boolean; readonly chosen: readonly Chosen[]; readonly runs: readonly Worded[] } | { readonly kind: "refused"; readonly answer: Answer }
 
 export type Changing = {
-  read(changer: Changer, garden: TendyId): Answer
-  check(changer: Changer, input: SettingsChange): Checked
+  read(changer: Changer, garden: TendyId): Promise<Answer>
+  check(changer: Changer, input: SettingsChange): Promise<Checked>
   write(changer: Changer, input: SettingsChange, chosen: readonly Chosen[]): Promise<Answer>
   change(changer: Changer, input: SettingsChange, card: (view: View) => Promise<Answer>): Promise<Answer>
   byPerson(input: SettingsChange): Promise<Answer>
-  pressed(input: SettingsChange, answer: Answer): { readonly view: View; readonly letter: string }
+  pressed(input: SettingsChange, answer: Answer): Promise<{ readonly view: View; readonly letter: string }>
 }
 
 const sentence = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
@@ -175,24 +177,38 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
 
   const chosenOf = (change: SettingChange): Chosen => ({ id: change.id, value: change.id === REPOSITORY && change.value === "" ? null : change.value, was: change.was })
 
-  const check = (changer: Changer, input: SettingsChange): Checked => {
+  const runOf = (change: SettingChange): RunChange | null => {
+    const run = runChangeOf(String(change.id), options.offered().roles)
+    return run === null ? null : { ...run, value: change.value, was: change.was }
+  }
+
+  const check = async (changer: Changer, input: SettingsChange): Promise<Checked> => {
     const refusing = (answer: Answer): Checked => ({ kind: "refused", answer })
     if (input.changes.length === 0) return refusing(refused("invalid", "a set names at least one change, so nothing was changed"))
     const doubled = twice(input.changes)
     if (doubled !== null) return refusing(refused("invalid", `${doubled} is named twice in the set: name each setting once, with its whole value, so nothing was changed`))
     const unreached = reachRefusal(changer, input.garden)
     if (unreached !== null) return refusing(unreached)
-    const each = input.changes.map((change) => changeRefusal(changer, input.garden, change) ?? options.gardenRefusal(input.garden, change.id, change.value)).find((one) => one !== null)
+    const runs = input.changes.flatMap((change) => runOf(change) ?? [])
+    const plain = input.changes.filter((change) => runOf(change) === null)
+    if (runs.length > 0 && plain.some((change) => change.id === MODELS_LADDERS)) return refusing(refused("invalid", "a set changes a role's models or accounts, or Fallbacks whole, not both, so nothing was changed"))
+    const each = plain.map((change) => changeRefusal(changer, input.garden, change) ?? options.gardenRefusal(input.garden, change.id, change.value)).find((one) => one !== null)
     if (each !== undefined) return refusing(each)
-    const chosen = input.changes.map(chosenOf)
+    const composed = runs.length === 0 ? null : await options.runs.compose(input.garden, runs, (label) => movedWords(changer, label))
+    if (composed !== null && composed.kind === "refused") return refusing(refused("invalid", composed.why))
+    const ladders = composed === null ? [] : [{ id: MODELS_LADDERS, value: composed.own, was: settings.own(input.garden, MODELS_LADDERS) }]
+    const laddersRefused = ladders.map((one) => options.gardenRefusal(input.garden, one.id, one.value)).find((one) => one !== null)
+    if (laddersRefused !== undefined) return refusing(laddersRefused)
+    const chosen = [...plain.map(chosenOf), ...ladders]
     const whole = settings.refusal(scopeOf(input.garden), chosen, (label) => movedWords(changer, label))
     if (whole !== null) return refusing(whole)
-    return { kind: "checked", critical: input.changes.some((change) => settings.declared(change.id)?.critical !== null), chosen }
+    const critical = plain.some((change) => settings.declared(change.id)?.critical !== null) || runs.some((run) => run.decl.critical !== null)
+    return { kind: "checked", critical, chosen, runs: composed === null ? [] : composed.lines }
   }
 
   const write = (changer: Changer, input: SettingsChange, chosen: readonly Chosen[]): Promise<Answer> => settings.writeAll(scopeOf(input.garden), chosen, (label) => movedWords(changer, label))
 
-  const read = (changer: Changer, garden: TendyId): Answer => {
+  const read = async (changer: Changer, garden: TendyId): Promise<Answer> => {
     const unreached = reachRefusal(changer, garden)
     if (unreached !== null) return unreached
     const offered = options.offered()
@@ -201,7 +217,8 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       if (declared === null || declared.control.kind === "secret") return []
       return [{ id: one.setting.id, label: declared.label, now: one.setting.value, here: settings.own(garden, one.setting.id), takes: takesOf(declared.control), critical: declared.critical === null ? null : declared.critical.why }]
     })
-    return doneAll({ garden: nameOf(garden), settings: shown, roles: offered.roles, toolkits: offered.toolkits, boards: offered.boards })
+    const runs = await options.runs.read(garden)
+    return doneAll({ garden: nameOf(garden), settings: shown, roles: offered.roles, toolkits: offered.toolkits, boards: offered.boards, runs: runs.runs, machines: runs.machines })
   }
 
   const lineFor = (input: SettingsChange, change: SettingChange, withNow: boolean, names: Names): Line => {
@@ -213,9 +230,15 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return line === null ? { kind: "unworded", label: shown.label } : { kind: "line", line }
   }
 
-  const linesOf = (input: SettingsChange, withNow: boolean): Lines => {
+  const linesOf = async (input: SettingsChange, withNow: boolean): Promise<Lines> => {
     const names = namesOf(options.offered())
-    const each = input.changes.map((change) => lineFor(input, change, withNow, names))
+    const runs = input.changes.map(runOf)
+    const worded = await options.runs.worded(input.garden, runs.flatMap((one) => one ?? []))
+    const runLine = (at: number): Line | null => {
+      const run = runs[at] === null ? undefined : worded[runs.slice(0, at).filter((one) => one !== null).length]
+      return run === undefined ? null : { kind: "line", line: `- **${run.label}**: ${run.now}${withNow ? ` (now ${run.was})` : ""}` }
+    }
+    const each = input.changes.map((change, at) => runLine(at) ?? lineFor(input, change, withNow, names))
     const unworded = each.find((one) => one.kind === "unworded")
     if (unworded?.kind === "unworded") return unworded
     return { kind: "lines", lines: each.flatMap((one) => (one.kind === "line" ? [one.line] : [])) }
@@ -232,12 +255,12 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     ],
   })
 
-  const changedLines = (input: SettingsChange): readonly string[] => {
-    const lines = linesOf(input, false)
+  const changedLines = async (input: SettingsChange): Promise<readonly string[]> => {
+    const lines = await linesOf(input, false)
     return lines.kind === "lines" ? lines.lines : [`- ${counted(input.changes.length)}`]
   }
 
-  const pressed = (input: SettingsChange, answer: Answer): { readonly view: View; readonly letter: string } => {
+  const pressed = async (input: SettingsChange, answer: Answer): Promise<{ readonly view: View; readonly letter: string }> => {
     const name = nameOf(input.garden)
     if (input.changes.length === 0) return { view: { kind: "card", items: [{ kind: "prose", markdown: `Dropped: nothing was changed in ${name}.` }] }, letter: `The person dropped your card: nothing was changed in ${name}.` }
     if (answer.kind === "refused") {
@@ -247,19 +270,23 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
       }
     }
     return {
-      view: { kind: "card", items: [{ kind: "prose", markdown: [`Changed in ${name}:`, "", ...changedLines(input)].join("\n") }] },
+      view: { kind: "card", items: [{ kind: "prose", markdown: [`Changed in ${name}:`, "", ...(await changedLines(input))].join("\n") }] },
       letter: `The person pressed your card: ${counted(input.changes.length)} changed in ${name}.`,
     }
   }
 
   const change = async (changer: Changer, input: SettingsChange, card: (view: View) => Promise<Answer>): Promise<Answer> => {
     if (changer.kind === "card" && input.changes.length === 0) return done("dropped", input.garden)
-    const checked = check(changer, input)
+    const checked = await check(changer, input)
     if (checked.kind === "refused") return checked.answer
+    if (changer.kind === "tendy" && !checked.critical && checked.runs.length > 0) {
+      const written = await write(changer, input, checked.chosen)
+      return written.kind === "done" ? done("changed", checked.runs.map((run) => `${run.label} in ${nameOf(input.garden)}: ${run.now}, was ${run.was}`)) : written
+    }
     if (changer.kind !== "tendy" || !checked.critical) return write(changer, input, checked.chosen)
     const shown = options.drawn(changer.tendy).find((one) => String(one.region) === SETTINGS_REGION && one.made.kind === "toolkit" && String(one.made.toolkit) === SETTINGS_TOOLKIT)
     const earlier = shown === undefined ? null : waitingIn(shown.view)
-    const lines = linesOf(input, true)
+    const lines = await linesOf(input, true)
     if (lines.kind === "unworded") return refused("invalid", unwordedWords(lines.label))
     const drawn = await card(proposal(input, lines.lines))
     if (drawn.kind !== "done") return drawn
@@ -267,7 +294,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
   }
 
   const byPerson = async (input: SettingsChange): Promise<Answer> => {
-    const checked = check({ kind: "page" }, input)
+    const checked = await check({ kind: "page" }, input)
     return checked.kind === "refused" ? checked.answer : write({ kind: "page" }, input, checked.chosen)
   }
 
@@ -293,7 +320,7 @@ export const readPort =
   (changing: () => Changing) =>
   async (tend: Tend, input: SettingsAsked): Promise<Answer> => {
     const changer = changerOf(tend)
-    return changer.kind === "refused" ? changer.answer : changing().read(changer.changer, input.garden)
+    return changer.kind === "refused" ? changer.answer : await changing().read(changer.changer, input.garden)
   }
 
 export const PRESSED_ALREADY = "this card was pressed already, so nothing more was changed"
@@ -310,7 +337,7 @@ export const changePort =
       return tend.draw(SETTINGS_REGION, view, "own")
     })
     if (changer.changer.kind !== "card") return answer
-    const after = changing().pressed(input, answer)
+    const after = await changing().pressed(input, answer)
     await tend.draw(SETTINGS_REGION, after.view, "own")
     await tend.mail(tend.caller.garden, after.letter)
     return answer

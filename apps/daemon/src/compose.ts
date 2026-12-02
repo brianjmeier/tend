@@ -81,6 +81,7 @@ import { linesKept, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, typ
 import { pluginsToolkit } from "./plugins/toolkit"
 import { derivedToolkit } from "../../../packages/tend/src/derived"
 import { settingsChanging, settingsToolkits, type Changing } from "./settings/change"
+import { picksRead, roleRuns } from "./settings/roles"
 import { namedByTheTool } from "../../../packages/tend/src/starting"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { keptWords, openBuildWriter, type PartKey } from "./state/index"
@@ -694,6 +695,17 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     named: (garden) => getTendy(showing.roster(), garden)?.name ?? garden,
     offered: () => offeredIn(registry()),
     drawn: (tendy) => drawing.drawn().filter((one) => one.by === tendy),
+    runs: roleRuns({
+      roles: () => offeredIn(registry()).roles,
+      served: (garden, role) => choices.served(garden, role),
+      maps: laddersFor,
+      own: (garden) => laddersIn(settings.own(garden, MODELS_LADDERS)),
+      around: (garden) => [garden, ...aboveOf(showing.roster(), garden)],
+      named: (garden) => (garden === roster.root() ? "Home" : (getTendy(showing.roster(), garden)?.name ?? garden)),
+      programs: (garden) => programsIn(garden).map((entry) => ({ name: entry.name, machine: String(entry.machine) })),
+      here: String(machine),
+      picks: async (garden, on) => picksRead(on, await asked("tendies.picks", { kind: "garden", garden, machine: on }, PERSON)),
+    }),
   })
   const withHeld = async (work: (held: readonly string[]) => Answer | Promise<Answer>): Promise<Answer> => {
     const cloned = await repo.clones()

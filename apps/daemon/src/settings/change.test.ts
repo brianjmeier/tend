@@ -38,12 +38,12 @@ describe("the card's press, held to the card that was pressed", () => {
     const seen: Seen = { drawn: [], mailed: [] }
     const writing = held()
     const changing: Changing = {
-      read: () => done("read", 0),
-      check: () => ({ kind: "checked", critical: false, chosen: [] }),
+      read: async () => done("read", 0),
+      check: async () => ({ kind: "checked", critical: false, chosen: [], runs: [] }),
       write: async () => done("changed", []),
       change: async (changer) => (changer.kind === "card" ? writing.answer : done("changed", ["models.release"])),
       byPerson: async () => done("changed", []),
-      pressed: (_input, answer) => ({ view: { kind: "prose", markdown: answer.kind }, letter: answer.kind === "done" ? "written" : "nothing was written" }),
+      pressed: async (_input, answer) => ({ view: { kind: "prose", markdown: answer.kind }, letter: answer.kind === "done" ? "written" : "nothing was written" }),
     }
     const port = changePort(() => changing, new Set())
     const first = port(pressedOnCard(seen), SET)
