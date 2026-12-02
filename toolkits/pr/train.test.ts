@@ -1,0 +1,203 @@
+import { describe, expect, test } from "bun:test"
+import type { Answer, Json, Tend, TendyId } from "tend"
+import type { Garden } from "tend/testing"
+
+import { answer, detailOf, ok, pull, TEND, why, type Pull } from "../github/fixtures"
+import { doneOf, planted, REST } from "./fixtures"
+
+const A = { owner: "o", repo: "r", number: 1 }
+const B = { owner: "o", repo: "r", number: 2 }
+
+const DRAFT: Pull = { isDraft: true }
+
+const shows = (g: Garden, n: number, ...changes: readonly Pull[]): void => answer(g.world.http, detailOf(Object.assign({ ...pull(n, 1), id: `PR_tray_${n}` }, ...changes), { login: TEND }))
+
+const comments = (g: Garden, n: number, times: number): void =>
+  Array.from({ length: times }).forEach((_, at) => g.world.http.respond("POST", `${REST}/issues/${n}/comments`, ok({ id: at + 1, html_url: `https://github.com/o/r/pull/${n}#issuecomment-${at + 1}` })))
+
+const stands = (g: Garden, number: number, merged: boolean): void => g.world.http.respond("GET", `${REST}/pulls/${number}`, ok({ number, merged, state: merged ? "closed" : "open" }))
+
+const idOf = (tend: Tend): TendyId => {
+  if (tend.caller.who.kind !== "tendy") throw new Error("not a Tendy")
+  return tend.caller.who.tendy
+}
+
+const nameOf = (g: Garden, tend: Tend): string => g.roster.roster().entries.find((entry) => entry.id === idOf(tend))?.name ?? ""
+
+const add = async (g: Garden, tend: Tend, n: number): Promise<Answer> => {
+  shows(g, n)
+  return tend.call("pr.trainAdd", { owner: "o", repo: "r", number: n })
+}
+
+const after = async (g: Garden, tend: Tend, from: number, to: number): Promise<Answer> => {
+  shows(g, to, DRAFT)
+  stands(g, from, false)
+  comments(g, to, 1)
+  return tend.call("pr.trainEdge", { from: { owner: "o", repo: "r", number: from }, to: { owner: "o", repo: "r", number: to }, kind: "after", steps: [] })
+}
+
+const edge = (tend: Tend, from: number, to: number, kind: "after" | "stacked", steps: readonly Json[]): Promise<Answer> =>
+  tend.call("pr.trainEdge", { from: { owner: "o", repo: "r", number: from }, to: { owner: "o", repo: "r", number: to }, kind, steps })
+
+const unedge = (g: Garden, tend: Tend, from: number, to: number): Promise<Answer> => {
+  shows(g, to, DRAFT)
+  comments(g, to, 1)
+  return tend.call("pr.trainUnedge", { from: { owner: "o", repo: "r", number: from }, to: { owner: "o", repo: "r", number: to } })
+}
+
+const rulesOf = async (g: Garden, tend: Tend, ref: typeof A): Promise<readonly Json[]> => {
+  shows(g, ref.number, DRAFT)
+  return (doneOf(await tend.call("pr.gates", ref)).held as { readonly rules: readonly Json[] }).rules
+}
+
+const refusal = (answered: Answer): readonly string[] => [answered.kind, why(answered)]
+
+const trainOf = async (tend: Tend): Promise<{ readonly members: readonly Json[]; readonly edges: readonly Json[] }> => doneOf(await tend.call("pr.train", {})) as never
+
+const twoOn = async (): Promise<{ readonly g: Garden; readonly fern: Tend; readonly moss: Tend }> => {
+  const g = planted("t0ken")
+  const fern = g.wear("fixer")
+  const moss = g.wear("fixer")
+  doneOf(await add(g, fern, 1))
+  doneOf(await add(g, fern, 2))
+  return { g, fern, moss }
+}
+
+describe("the train holds pull requests and edges (AFTER-193)", () => {
+  test("Fern adds A and B and draws A→B: B's record has after: #A set by Fern; Moss's removal is refused in words; the person's removal goes through; a Tendy's add waits for the person", async () => {
+    const { g, fern, moss } = await twoOn()
+    doneOf(await after(g, fern, 1, 2))
+    const rules = await rulesOf(g, fern, B)
+    const train = await trainOf(moss)
+    const refused = await unedge(g, moss, 1, 2)
+    const person = g.press(g.home)
+    const removed = await unedge(g, person, 1, 2)
+    expect([rules, train, refusal(refused), removed.kind, await rulesOf(g, fern, B), (await trainOf(moss)).edges]).toEqual([
+      [expect.objectContaining({ rule: "merges after #1", setBy: nameOf(g, fern) })],
+      {
+        members: [
+          { pull: "o/r#1", link: "https://github.com/o/r/pull/1", addedBy: nameOf(g, fern), merges: "waits for you" },
+          { pull: "o/r#2", link: "https://github.com/o/r/pull/2", addedBy: nameOf(g, fern), merges: "waits for you" },
+        ],
+        edges: [{ from: "o/r#1", to: "o/r#2", kind: "after", steps: [], drawnBy: nameOf(g, fern) }],
+      },
+      ["refused", `${nameOf(g, fern)} drew o/r#1→o/r#2: keep it, or ask the person`],
+      "done",
+      [],
+      [],
+    ] as never)
+  })
+
+  test("the person's add waits for the person too, and the drawer itself removes its edge with the rule", async () => {
+    const g = planted("t0ken")
+    const person = g.press(g.home)
+    const fern = g.wear("fixer")
+    doneOf(await add(g, person, 1))
+    doneOf(await add(g, fern, 2))
+    doneOf(await after(g, fern, 1, 2))
+    const removed = await unedge(g, fern, 1, 2)
+    expect([(await trainOf(fern)).members.map((one) => (one as { readonly merges: string }).merges), removed.kind, await rulesOf(g, fern, B)]).toEqual([["waits for you", "waits for you"], "done", []] as never)
+  })
+
+  test("a pull request already on the train is refused, saying so", async () => {
+    const { g, fern } = await twoOn()
+    expect(refusal(await add(g, fern, 1))).toEqual(["refused", "o/r#1 is on this garden's train already"])
+  })
+
+  test("the train holds 40 pull requests at most, the most a graph draws", async () => {
+    const g = planted("t0ken")
+    const fern = g.wear("fixer")
+    for (const n of Array.from({ length: 40 }, (_, at) => at + 1)) doneOf(await add(g, fern, n))
+    expect(refusal(await add(g, fern, 41))).toEqual(["refused", "the train holds 40 pull requests, the most a graph draws"])
+  })
+
+  test("a closed pull request is refused", async () => {
+    const g = planted("t0ken")
+    shows(g, 2, { state: "CLOSED" })
+    expect(refusal(await g.wear("fixer").call("pr.trainAdd", B))).toEqual(["refused", "o/r#2 is closed"])
+  })
+
+  test("an edge from a pull request to itself is refused", async () => {
+    const { fern } = await twoOn()
+    expect(refusal(await edge(fern, 1, 1, "after", []))).toEqual(["refused", "an edge from o/r#1 to o/r#1 waits on itself"])
+  })
+
+  test("an edge that closes a loop is refused, naming the pull request it loops through", async () => {
+    const { g, fern } = await twoOn()
+    doneOf(await add(g, fern, 3))
+    doneOf(await after(g, fern, 1, 2))
+    doneOf(await after(g, fern, 2, 3))
+    expect(refusal(await edge(fern, 3, 1, "after", []))).toEqual(["refused", "o/r#3→o/r#1 would close a loop through o/r#2"])
+  })
+
+  test("a stacked edge whose waiting pull request is not based on the other's branch is refused", async () => {
+    const { g, fern } = await twoOn()
+    shows(g, 1)
+    shows(g, 2)
+    expect(refusal(await edge(fern, 1, 2, "stacked", []))).toEqual(["refused", "stacked: o/r#2's base is not o/r#1's branch"])
+  })
+
+  test("a stacked edge whose waiting pull request is based on the other's branch is drawn, and writes no rule", async () => {
+    const { g, fern } = await twoOn()
+    shows(g, 1)
+    shows(g, 2, { baseRefName: "robin/pr-1" })
+    doneOf(await edge(fern, 1, 2, "stacked", []))
+    expect([(await trainOf(fern)).edges, await rulesOf(g, fern, B)]).toEqual([[{ from: "o/r#1", to: "o/r#2", kind: "stacked", steps: [], drawnBy: nameOf(g, fern) }], []] as never)
+  })
+
+  test("a step that merges or releases a merge is refused at drawing (ruling 6)", async () => {
+    const { fern } = await twoOn()
+    const refused = await Promise.all(["pr.merge", "pr.autoMerge", "pr.ready", "pr.liftGate", "pr.mergeRules"].map((call) => edge(fern, 1, 2, "after", [{ call, input: { owner: "o", repo: "r", number: 2 } }])))
+    expect(refused.map(refusal)).toEqual(Array.from({ length: 5 }, () => ["refused", "a step merges or releases a merge: pr.merge, pr.autoMerge, pr.ready, pr.liftGate and pr.mergeRules are not steps"]))
+  })
+
+  test("an edge with steps from a pull request that merged already is refused", async () => {
+    const { g, fern } = await twoOn()
+    shows(g, 1, { state: "MERGED" })
+    expect(refusal(await edge(fern, 1, 2, "after", [{ call: "pr.view", input: { owner: "o", repo: "r", number: 2 } }]))).toEqual(["refused", "o/r#1 merged already: its steps would never run"])
+  })
+
+  test("steps are stored with the edge and nothing runs them", async () => {
+    const { g, fern } = await twoOn()
+    shows(g, 1)
+    shows(g, 2, DRAFT)
+    stands(g, 1, false)
+    comments(g, 2, 1)
+    const step = { call: "pr.view", input: { owner: "o", repo: "r", number: 2 } }
+    doneOf(await edge(fern, 1, 2, "after", [step]))
+    const sent = g.world.http.sent().length
+    await g.advance(4 * 60_000)
+    await g.acted()
+    expect([(await trainOf(fern)).edges, g.world.http.sent().slice(sent).filter((one) => one.method !== "GET").map((one) => one.url)]).toEqual([
+      [{ from: "o/r#1", to: "o/r#2", kind: "after", steps: [step], drawnBy: nameOf(g, fern) }],
+      [],
+    ] as never)
+  })
+
+  test("an edge needs both pull requests on the train", async () => {
+    const { fern } = await twoOn()
+    expect(refusal(await edge(fern, 1, 3, "after", []))).toEqual(["refused", "o/r#3 is not on this garden's train: add it with pr.trainAdd first"])
+  })
+
+  test("an edge drawn already is refused", async () => {
+    const { g, fern } = await twoOn()
+    doneOf(await after(g, fern, 1, 2))
+    expect(refusal(await edge(fern, 1, 2, "after", []))).toEqual(["refused", "o/r#1→o/r#2 is drawn already"])
+  })
+
+  test("taking a pull request off removes its edges and their rules; one whose edge another drew is refused", async () => {
+    const { g, fern, moss } = await twoOn()
+    doneOf(await after(g, fern, 1, 2))
+    const refused = await moss.call("pr.trainOff", A)
+    shows(g, 2, DRAFT)
+    comments(g, 2, 1)
+    const off = await fern.call("pr.trainOff", A)
+    expect([refusal(refused), off.kind, (await trainOf(fern)).members.length, (await trainOf(fern)).edges, await rulesOf(g, fern, B)]).toEqual([
+      ["refused", `taking o/r#1 off removes o/r#1→o/r#2, which ${nameOf(g, fern)} drew: ask the person`],
+      "done",
+      1,
+      [],
+      [],
+    ] as never)
+  })
+})
