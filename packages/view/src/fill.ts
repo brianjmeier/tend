@@ -448,7 +448,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const headerShown = shownRegions(board).some((region) => bindsSource(region) && coreSourceOf(region.source.name)?.shape === "tendy")
 
-  const quietOf = (binding: SourceBinding): RowsQuiet | null => {
+  const quietOn = (binding: SourceBinding): RowsQuiet | null => {
     const every = everyIn(binding)
     const entry = data.machines.find((one) => one.machine === owner.machine) ?? null
     if (headerShown || every === null || entry === null || entry.kind !== "notConnected") return null
@@ -456,11 +456,19 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     return now - Date.parse(entry.lastConnected) > 2 * every ? { machine: machineWords(owner.machine), since: entry.lastConnected } : null
   }
 
+  const quietSaid = { already: false }
+
+  const quietOf = (binding: SourceBinding, read: SourceRead): RowsQuiet | null => {
+    const quiet = quietSaid.already || read.kind !== "read" ? null : quietOn(binding)
+    if (quiet !== null) quietSaid.already = true
+    return quiet
+  }
+
   const publishedIn = (region: BoundRegion, given: Params, place: Place, within: readonly string[]): SourceView | null => {
     const read = readIn(region, given)
     const binding = bindingIn(region, given)
     const shape = shapeOfComponent(region.component)
-    if (shape === "list" && read !== null && read.kind === "failed") return { shape: "list", view: { from: "", groups: [], items: [], on: place.on, unpressed: null, here: true, read: rowsReadOf(binding, quietOf(binding), read) } }
+    if (shape === "list" && read !== null && read.kind === "failed") return { shape: "list", view: { from: "", groups: [], items: [], on: place.on, unpressed: null, here: true, read: rowsReadOf(binding, null, read) } }
     if (read === null || read.kind === "failed") return null
     if (shape === "graph") {
       const graphed = graphedOf(read.value)
@@ -473,7 +481,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     const each = rows ?? []
     const items = each.map((row, index): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: place.at(within, index, "press"), also: place.at(within, index, "also"), address: row.address, opens: row.opens, asks: row.asks, group: row.group, tags: row.tags, progress: row.progress }))
     const unpressed = unpressedOf(read, each.some((row) => row.press !== null || row.also !== null), place)
-    return { shape: "list", view: { from: decoded.value.from, groups: "groups" in decoded.value ? decoded.value.groups : [], items, on: place.on, unpressed, here: rows !== null, read: rowsReadOf(binding, quietOf(binding), read) } }
+    return { shape: "list", view: { from: decoded.value.from, groups: "groups" in decoded.value ? decoded.value.groups : [], items, on: place.on, unpressed, here: rows !== null, read: rowsReadOf(binding, quietOf(binding, read), read) } }
   }
 
   const readTrouble = (region: Region, given: Params): string | null => {
