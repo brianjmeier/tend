@@ -242,7 +242,7 @@ export default defineToolkit({
       { id: "native-asks", when: matched("native-asks"), then: async () => standing(nativeAskRuling()) },
       { id: "reviewers-by-hand", when: matched("reviewers-by-hand"), then: (tend, call) => settled(tend, call, reviewersRuling(call.gated, call.gated.kind === "tool" ? listedReviewers(tend) : [])) },
       { id: "reads-in-reach", when: matched("reads-in-reach"), then: async (tend, call) => settled(tend, call, readsJudged(await safetyRules.rule(tend, call))) },
-      { id: "shared-rules", when: matched("shared-rules"), then: async (tend, call) => settled(tend, call, sharedRuling(await safetyRules.rule(tend, call), call.madeBy)) },
+      { id: "shared-rules", when: matched("shared-rules"), then: async (tend, call) => settled(tend, call, sharedRuling(await safetyRules.rule(tend, call), call.madeBy, call.gated)) },
     ],
     helpers: [REVIEWER],
   },

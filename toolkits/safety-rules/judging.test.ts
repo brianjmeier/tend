@@ -13,6 +13,7 @@ import { reviewerOf, sameReviewer } from "../pr/reviewers"
 const LISTENER = { kind: "listener", listener: "keep" } as GatedCall["madeBy"]
 const CALLER: GatedCall["madeBy"] = { kind: "caller" }
 const WRITTEN = { kind: "written", listener: "keep" } as GatedCall["madeBy"]
+const VIEW = toolCall("pr.view", { owner: "o", repo: "r", number: 1 }).gated
 
 const asReviewer = (call: GatedCall): GatedCall => ({ ...call, caller: callerIn("t-home", "safety-reviewer", "t-9") })
 
@@ -157,7 +158,7 @@ describe("what each rule rules", () => {
   test("the shared rules' ruling stands as it is", () => {
     const allowed: Settle = { kind: "allow", reason: "allowed by touch *", words: null }
     const refused: Settle = { kind: "refuse", reason: "denied by rm *" }
-    expect([sharedRuling({ kind: "ruled", ruling: allowed }, CALLER), sharedRuling({ kind: "ruled", ruling: refused }, LISTENER)]).toEqual([
+    expect([sharedRuling({ kind: "ruled", ruling: allowed }, CALLER, VIEW), sharedRuling({ kind: "ruled", ruling: refused }, LISTENER, VIEW)]).toEqual([
       { kind: "ruled", ruling: allowed },
       { kind: "ruled", ruling: refused },
     ])
@@ -165,13 +166,22 @@ describe("what each rule rules", () => {
 
   test("a call left to judgment is allowed when a listener repeats it, and otherwise goes to the reviewer with what the rules said, needing no words", () => {
     const left = { kind: "review", reason: "No allow, deny or check rule matched." } as const
-    const byListener = sharedRuling(left, LISTENER)
-    expect([byListener.kind === "ruled" && byListener.ruling.kind, sharedRuling(left, CALLER)]).toEqual(["allow", { kind: "review", reason: left.reason, needsWords: false }])
+    const byListener = sharedRuling(left, LISTENER, VIEW)
+    expect([byListener.kind === "ruled" && byListener.ruling.kind, sharedRuling(left, CALLER, VIEW)]).toEqual(["allow", { kind: "review", reason: left.reason, needsWords: false }])
+  })
+
+  test("pr.keepRules left to judgment goes to the reviewer when a listener makes it, as a Tendy's own call does: the clock's keep is judged like a Tendy's (AFTER-193)", () => {
+    const left = { kind: "review", reason: "No allow, deny or check rule matched." } as const
+    const keeps = toolCall("pr.keepRules", { owner: "o", repo: "r", number: 1 }).gated
+    expect([sharedRuling(left, LISTENER, keeps), sharedRuling(left, CALLER, keeps)]).toEqual([
+      { kind: "review", reason: left.reason, needsWords: false },
+      { kind: "review", reason: left.reason, needsWords: false },
+    ])
   })
 
   test("a call left to judgment that a listener its Tendy wrote makes goes to the reviewer, as the Tendy's own call does", () => {
     const left = { kind: "review", reason: "No allow, deny or check rule matched." } as const
-    expect(sharedRuling(left, WRITTEN)).toEqual({ kind: "review", reason: left.reason, needsWords: false })
+    expect(sharedRuling(left, WRITTEN, VIEW)).toEqual({ kind: "review", reason: left.reason, needsWords: false })
   })
 
   test("a read inside the caller's reach is allowed without the reviewer, whoever made it, and the reviewer's own read is still refused", () => {
