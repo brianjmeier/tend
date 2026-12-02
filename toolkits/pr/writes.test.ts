@@ -212,8 +212,6 @@ describe("pr.close", () => {
 describe("pr.requestReview", () => {
   const REQUESTED = `${PULL}/requested_reviewers`
 
-  const listed = (g: Garden, logins: readonly string[]): void => g.choose("pr.reviewers", logins.map((login) => ({ login })))
-
   const byAuthor = (login: string) => detailOf({ ...pull(1, 1), author: { __typename: "User", login } }, { login: TEND })
 
   const holding = async (g: Garden): Promise<Tend> => {
@@ -231,9 +229,8 @@ describe("pr.requestReview", () => {
     expect(writesSent(g)).toEqual([{ method: "POST", url: REQUESTED, body: { reviewers: ["moss-dev"], team_reviewers: ["kettles"] } }])
   })
 
-  test("with Safety off, a Tendy asks a name outside the person's list on a pull request it holds and on one nobody holds, and GitHub receives both", async () => {
+  test("with Safety off, a Tendy asks whom it decides on a pull request it holds and on one nobody holds, and GitHub receives both", async () => {
     const g = planted("t0ken")
-    listed(g, ["fern-dev"])
     const fern = await holding(g)
     answer(g.world.http, detail(1, 1))
     g.world.http.respond("POST", REQUESTED, ok({}))

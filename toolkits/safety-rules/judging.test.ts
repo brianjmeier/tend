@@ -6,11 +6,9 @@ import { RoleId, TendyId } from "../../packages/protocol/src/index"
 import type { MachineId } from "../../packages/world/src/index"
 
 import { callerIn, command, HOME, programCall, toolCall } from "./calls"
-import { NATIVE_ASK_GOES, nativeAskRuling, PERSON_CHOOSES, READS_IN_REACH, readLine, readsJudged, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, REVIEWERS_LISTED, reviewerRuling, reviewersRuling, RULES, ruleFor, sharedRuling, UNREAD_LINE, type RuleId } from "./judging"
+import { NATIVE_ASK_GOES, nativeAskRuling, READS_IN_REACH, readsJudged, REVIEWER_RUNS_NOTHING, reviewerRuling, RULES, ruleFor, sharedRuling, type RuleId } from "./judging"
 import { UNMATCHED } from "./rules"
-import { reviewerOf, sameReviewer } from "../pr/reviewers"
 
-const outsideList = (name: string): string => `${name} is not on the person's list of reviewers. ${REQUEST_NEEDS_WORDS} The person adds names under Settings › Home and gardens › Pull requests › Who is asked to review.`
 
 const LISTENER = { kind: "listener", listener: "keep" } as GatedCall["madeBy"]
 const CALLER: GatedCall["madeBy"] = { kind: "caller" }
@@ -54,17 +52,17 @@ const CALLS: readonly (readonly [string, GatedCall, RuleId])[] = [
   ["the reviewer's native ask", asReviewer(programCall("other", null, "AskUserQuestion")), "reviewer-runs-nothing"],
   ["a native ask", programCall("other", null, "AskUserQuestion"), "native-asks"],
   ["pi's native ask", programCall("other", null, "ask_user"), "native-asks"],
-  ["the pr toolkit's review request", toolCall("pr.requestReview", { pr: 12, reviewers: ["someone"] }), "reviewers-by-hand"],
-  ["gh pr edit --add-reviewer", command("gh pr edit 12 --add-reviewer someone"), "reviewers-by-hand"],
-  ["gh pr edit --repo .. --add-reviewer=", command("gh pr edit 12 --repo acme/app --add-reviewer=someone"), "reviewers-by-hand"],
-  ["gh pr create -dr", command("gh pr create -dr someone --title t"), "reviewers-by-hand"],
-  ["a quoted flag", command(`gh pr edit 12 "--add-reviewer" someone`), "reviewers-by-hand"],
-  ["through a wrapper", command("timeout 30 gh pr edit 12 --reviewer someone"), "reviewers-by-hand"],
-  ["a later link of a chain", command("git status && /usr/local/bin/gh pr edit 12 --add-reviewer someone"), "reviewers-by-hand"],
-  ["gh api requested_reviewers", command("gh api repos/acme/app/pulls/12/requested_reviewers -f reviewers[]=someone"), "reviewers-by-hand"],
-  ["gh api with the path's words split by quotes", command(`gh api repos/acme/app/pulls/12/"requested"_reviewers -f reviewers[]=someone`), "reviewers-by-hand"],
-  ["a subshell", command("echo $(gh pr view 12)"), "reviewers-by-hand"],
-  ["bash -c", command(`bash -c "gh pr edit 12"`), "reviewers-by-hand"],
+  ["the pr toolkit's review request, a call like any other", toolCall("pr.requestReview", { pr: 12, reviewers: ["someone"] }), "shared-rules"],
+  ["gh pr edit --add-reviewer", command("gh pr edit 12 --add-reviewer someone"), "shared-rules"],
+  ["gh pr edit --repo .. --add-reviewer=", command("gh pr edit 12 --repo acme/app --add-reviewer=someone"), "shared-rules"],
+  ["gh pr create -dr", command("gh pr create -dr someone --title t"), "shared-rules"],
+  ["a quoted flag", command(`gh pr edit 12 "--add-reviewer" someone`), "shared-rules"],
+  ["through a wrapper", command("timeout 30 gh pr edit 12 --reviewer someone"), "shared-rules"],
+  ["a later link of a chain", command("git status && /usr/local/bin/gh pr edit 12 --add-reviewer someone"), "shared-rules"],
+  ["gh api requested_reviewers", command("gh api repos/acme/app/pulls/12/requested_reviewers -f reviewers[]=someone"), "shared-rules"],
+  ["gh api with the path's words split by quotes", command(`gh api repos/acme/app/pulls/12/"requested"_reviewers -f reviewers[]=someone`), "shared-rules"],
+  ["a subshell", command("echo $(gh pr view 12)"), "shared-rules"],
+  ["bash -c", command(`bash -c "gh pr edit 12"`), "shared-rules"],
   ["a plain gh read", command("gh pr view 12 --json reviews"), "shared-rules"],
   ["gh pr edit without a reviewer", command("gh pr edit 12 --title better -R acme/app"), "shared-rules"],
   ["gh pr create's -d, -f, -w, -e only", command("gh pr create -dfwe"), "shared-rules"],
@@ -101,16 +99,6 @@ describe("each call is matched by exactly one of Safety's rules, since every rul
   })
 })
 
-describe("how a command line is read for a reviewer request", () => {
-  test("a request, an unread line and a plain one", () => {
-    expect([readLine("gh pr edit 1 -r someone"), readLine("eval gh pr edit 1"), readLine("gh pr list")]).toEqual(["requests", "unread", "plain"])
-  })
-
-  test("a request outranks an unread link in the same line", () => {
-    expect(readLine("sh -c x; gh pr edit 1 --add-reviewer someone")).toBe("requests")
-  })
-})
-
 describe("what each rule rules", () => {
   test("the reviewer's verdict is allowed and every other call of the reviewer refused", () => {
     expect([reviewerRuling(toolCall("safety-rules.verdict", {}).gated).kind, reviewerRuling(command("touch made").gated), reviewerRuling(toolCall("garden.peers", {}).gated)]).toEqual([
@@ -118,43 +106,6 @@ describe("what each rule rules", () => {
       { kind: "refuse", reason: REVIEWER_RUNS_NOTHING },
       { kind: "refuse", reason: REVIEWER_RUNS_NOTHING },
     ])
-  })
-
-  test("pr.requestReview naming only reviewers on the person's list is allowed by rule; one outside it goes to the reviewer needing the person's words, in words naming who is outside and where the person adds names; a gh line stays refused and points at pr.requestReview", () => {
-    const LISTED = ["fern-dev", "Moss-Dev", "acme/kettles"]
-    expect([
-      reviewersRuling(toolCall("pr.requestReview", { owner: "o", repo: "r", number: 1, reviewers: ["@fern-dev", "moss-dev", "acme/kettles"] }).gated, LISTED),
-      reviewersRuling(toolCall("pr.requestReview", { owner: "o", repo: "r", number: 1, reviewers: ["fern-dev", "reed-dev"] }).gated, LISTED),
-      reviewersRuling(toolCall("pr.requestReview", { owner: "o", repo: "r", number: 1, reviewers: [] }).gated, LISTED),
-      reviewersRuling(toolCall("pr.requestReview", {}).gated, LISTED),
-      reviewersRuling(command("gh pr edit 1 --add-reviewer fern-dev").gated, LISTED),
-      reviewersRuling(command("bash -c x").gated, LISTED),
-    ]).toEqual([
-      { kind: "ruled", ruling: { kind: "allow", reason: REVIEWERS_LISTED, words: null } },
-      { kind: "review", reason: outsideList("reed-dev"), needsWords: true },
-      { kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true },
-      { kind: "review", reason: REQUEST_NEEDS_WORDS, needsWords: true },
-      { kind: "ruled", ruling: { kind: "refuse", reason: PERSON_CHOOSES } },
-      { kind: "ruled", ruling: { kind: "refuse", reason: UNREAD_LINE } },
-    ])
-    expect(PERSON_CHOOSES).toBe("A gh line never requests reviewers: call pr.requestReview, which asks those on the person's list of reviewers and needs the person's own press or words for anyone else.")
-  })
-
-  test("a reviewer that is not text is not on the list, so the call goes to the reviewer", () => {
-    expect(reviewersRuling(toolCall("pr.requestReview", { reviewers: ["fern-dev", 7] }).gated, ["fern-dev"])).toEqual({ kind: "review", reason: outsideList("7"), needsWords: true })
-  })
-
-  test("Safety's rule and the tool read the same names the same way: what the rule allows, the tool finds on the list", () => {
-    const LIST = ["fern-dev", "Moss-Dev", "o/kettles"]
-    const asked = ["@fern-dev", " moss-dev ", "O/KETTLES", "reed-dev", "@@fern-dev", "fern dev"]
-    const byRule = asked.map((one) => reviewersRuling(toolCall("pr.requestReview", { reviewers: [one] }).gated, LIST).kind === "ruled")
-    const byTool = asked.map((one) => LIST.some((login) => sameReviewer(login, reviewerOf(one))))
-    expect(byRule).toEqual(byTool)
-    expect(byRule).toEqual([true, true, true, false, false, false])
-  })
-
-  test("with an empty list, pr.requestReview goes to the reviewer as before", () => {
-    expect(reviewersRuling(toolCall("pr.requestReview", { reviewers: ["fern-dev"] }).gated, [])).toEqual({ kind: "review", reason: outsideList("fern-dev"), needsWords: true })
   })
 
   test("the shared rules' ruling stands as it is", () => {
