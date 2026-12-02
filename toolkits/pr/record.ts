@@ -20,6 +20,12 @@ export type ProofKind = "preview" | "testRecord"
 
 export type Proof = { readonly kind: ProofKind; readonly head: string; readonly link: string; readonly by: string; readonly at: number }
 
+export const WRITES = ["draft", "ready", "autoMergeOff", "autoMergeOn"] as const
+
+export type Write = (typeof WRITES)[number]
+
+export type AnsweredNo = { readonly write: Write; readonly head: string; readonly why: string }
+
 export type Rules = {
   readonly rules: readonly SetRule[]
   readonly proofs: readonly Proof[]
@@ -30,6 +36,7 @@ export type Rules = {
   readonly requeueMethod: MergeMethod | null
   readonly merged: readonly number[]
   readonly noted: string | null
+  readonly answeredNo: readonly AnsweredNo[]
 }
 
 export type NamedGate = { readonly name: string; readonly check: string; readonly by: string; readonly at: number }
@@ -66,7 +73,7 @@ export type PrRecord = {
 
 export const EMPTY: PrRecord = { claim: null, progress: [], rules: null, gates: [], held: null, nudged: null, nudgeRefused: null, verdicts: [], bar: null, waits: [], holding: null }
 
-export const NO_RULES: Rules = { rules: [], proofs: [], unmet: [], judgedAt: null, drafted: false, requeue: false, requeueMethod: null, merged: [], noted: null }
+export const NO_RULES: Rules = { rules: [], proofs: [], unmet: [], judgedAt: null, drafted: false, requeue: false, requeueMethod: null, merged: [], noted: null, answeredNo: [] }
 
 export const RECORD_PREFIX = "pr:"
 
@@ -100,9 +107,10 @@ const rulesWhole: Decoder<Rules> = struct<Rules>({
   requeueMethod: nullable(words<MergeMethod>(MERGE_METHODS)),
   merged: list(whole),
   noted: nullable(text),
+  answeredNo: list(struct<AnsweredNo>({ write: words<Write>(WRITES), head: text, why: text })),
 })
 
-const RULES_ADDED: Pick<Rules, "requeueMethod"> = { requeueMethod: null }
+const RULES_ADDED: Pick<Rules, "requeueMethod" | "answeredNo"> = { requeueMethod: null, answeredNo: [] }
 
 const rules: Decoder<Rules> = {
   decode: (value, where, refuse) => rulesWhole.decode(typeof value === "object" && value !== null && !Array.isArray(value) ? { ...RULES_ADDED, ...value } : value, where, refuse),

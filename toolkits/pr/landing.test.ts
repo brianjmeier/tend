@@ -138,7 +138,7 @@ const rulesAs = (tend: Tend, rules: readonly string[]): Promise<Answer> => call(
 describe("merge rules: what a keep does", () => {
   test("a pull request without rules or gates keeps nothing: no read, no write", async () => {
     const { g } = planted()
-    expect(doneOf(await keepAs(g.wear("fixer")))).toEqual({ kept: "settled", unmet: [], wrote: [], lifted: [], waits: [], held: false, gated: [], judgedFrom: "nothing: it has no merge rules or gates" })
+    expect(doneOf(await keepAs(g.wear("fixer")))).toEqual({ kept: "settled", unmet: [], wrote: [], answeredNo: [], lifted: [], waits: [], held: false, gated: [], judgedFrom: "nothing: it has no merge rules or gates" })
     expect(g.world.http.sent()).toEqual([])
   })
 
@@ -467,14 +467,14 @@ describe("facts Tend's own code passes", () => {
 describe("gates a Tendy sets (39699bf6d, 2d029d9d8)", () => {
   const gateAs = (tend: Tend, name: string, check: string) => call(tend, "pr.setGate", { ...ONE, name, until: { check } })
 
-  test("a gated pull request that left draft with auto-merge on is put back and refused a merge or a ready press naming the gate; once its check passes the gate lifts and its setter is told", async () => {
+  test("a gated pull request that left draft with auto-merge on is put back and refused a merge or a ready press naming the gate; once its check passes the gate lifts, its setter is told, and the draft Tend made is readied with auto-merge back on", async () => {
     const { g } = planted()
     const fixer = g.wear("fixer")
     await call(fixer, "pr.take", ONE)
     expect(doneOf(await gateAs(fixer, "preview", "deploy"))).toEqual({ gated: 1, gate: "preview (until its deploy check passes)" })
     shows(g, AUTO)
     mutates(g, 2)
-    expect(doneOf(await keepAs(fixer))).toMatchObject({ wrote: ["draft", "auto-merge off"], gated: ["preview (until its deploy check passes)"] })
+    expect(doneOf(await keepAs(fixer))).toMatchObject({ wrote: ["auto-merge off", "draft"], gated: ["preview (until its deploy check passes)"] })
     shows(g)
     const merged = await call(fixer, "pr.merge", { ...ONE, how: "squash" })
     shows(g, DRAFT)
@@ -484,9 +484,10 @@ describe("gates a Tendy sets (39699bf6d, 2d029d9d8)", () => {
       "#1 is gated by preview (until its deploy check passes): it stays a draft with auto-merge off, and it does not merge, until then. The person can lift the gate with pr.liftGate",
     ])
     shows(g, DRAFT, passing("deploy"))
-    expect(doneOf(await keepAs(fixer))).toMatchObject({ kept: "waits", wrote: [], gated: [], waits: [STILL_DRAFT_WORDS] })
+    mutates(g, 2)
+    expect(doneOf(await keepAs(fixer))).toMatchObject({ kept: "settled", wrote: ["ready", "auto-merge on"], gated: [], waits: [] })
     expect(g.record().mails.map((mail) => mail.body)).toEqual(["The preview gate on #1 lifted: its deploy check passed. Tend no longer keeps #1 a draft for it."])
-    expect(did(g)).toEqual(["draft", "autoMergeOff"])
+    expect(did(g)).toEqual(["autoMergeOff", "draft", "ready", "autoMergeOn"])
   })
 
   test("a Tendy replaces only a gate it set, and only the person, or a call allowed on the person's words, lifts one", async () => {

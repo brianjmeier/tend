@@ -2,7 +2,7 @@ import { stampOf as stamp } from "tend"
 
 import type { MergeMethod, PrFacts } from "../github/facts"
 import { approvedByPerson } from "./hands"
-import { NO_RULES, type Proof, type Rule, type Rules, type SetRule } from "./record"
+import { NO_RULES, type AnsweredNo, type Proof, type Rule, type Rules, type SetRule, type Write } from "./record"
 
 export const RULE_KINDS = "after: #<pr>, preview, testRecord, approvals: <n>, note: <text>"
 
@@ -118,7 +118,7 @@ export const judge = (book: Rules, facts: PrFacts, merged: ReadonlySet<number>):
 
 export const unmetOf = (judged: readonly Judged[]): readonly string[] => judged.filter((one) => !one.met).map((one) => ruleWords(one.set.rule))
 
-export type Write = "draft" | "ready" | "autoMergeOff" | "autoMergeOn"
+export type { Write } from "./record"
 
 export const WRITE_WORDS: { readonly [W in Write]: string } = { draft: "draft", ready: "ready", autoMergeOff: "auto-merge off", autoMergeOn: "auto-merge on" }
 
@@ -126,7 +126,11 @@ export type Shown = { readonly head: string; readonly draft: boolean; readonly a
 
 export type Stops = { readonly held: boolean; readonly gated: boolean; readonly stacked: boolean; readonly draftBlocks: readonly string[] }
 
-export type Owed = { readonly writes: readonly Write[]; readonly waits: readonly string[]; readonly next: (accepted: readonly Write[]) => Rules | null }
+export type Done = { readonly accepted: readonly Write[]; readonly answeredNo: readonly AnsweredNo[] }
+
+export const NOTHING_DONE: Done = { accepted: [], answeredNo: [] }
+
+export type Owed = { readonly writes: readonly Write[]; readonly waits: readonly string[]; readonly next: (now: Rules, done: Done) => Rules | null }
 
 export const UNKEPT_METHOD = "auto-merge was on before Tend turned it off, but which way it merged was not kept, so Tend leaves it off rather than pick one: turn it on again with pr.autoMerge or on GitHub"
 
@@ -138,42 +142,83 @@ export const STACKED_WORDS = "stacked: auto-merge stays off until its base is th
 
 export const STILL_DRAFT_WORDS = "auto-merge stays off while it is a draft"
 
+export const answeredWords = (no: AnsweredNo): string => `${WRITE_WORDS[no.write]}: GitHub answered no at this head (${no.why}), so Tend sends it again only once the head changes`
+
 const settledOr = (book: Rules): Rules | null => (book.rules.length === 0 && !book.drafted && !book.requeue ? null : book)
 
 const holding = (stops: Stops): readonly string[] => [...(stops.held ? [HELD_WORDS] : []), ...(stops.gated ? [GATED_WORDS] : [])]
 
+const standingNo = (book: Rules, head: string): readonly AnsweredNo[] => book.answeredNo.filter((one) => one.head === head)
+
+const allowedAt =
+  (book: Rules, head: string) =>
+  (write: Write): boolean =>
+    !standingNo(book, head).some((one) => one.write === write)
+
+const answeredSince = (now: Rules, head: string, done: Done): readonly AnsweredNo[] => [
+  ...standingNo(now, head).filter((one) => !done.accepted.includes(one.write) && !done.answeredNo.some((no) => no.write === one.write)),
+  ...done.answeredNo,
+]
+
+const waitWrites = (book: Rules, shown: Shown): readonly Write[] => [
+  ...(shown.autoMerge && !book.requeue ? (["autoMergeOff"] as const) : []),
+  ...(shown.draft || book.drafted ? [] : (["draft"] as const)),
+]
+
 const waitOwed = (book: Rules, unmet: readonly string[], shown: Shown, stops: Stops): Owed => {
-  const writes: readonly Write[] = [...(shown.autoMerge ? (["autoMergeOff"] as const) : []), ...(shown.draft ? [] : (["draft"] as const))]
-  const next = (accepted: readonly Write[]): Rules | null => {
-    const off = accepted.includes("autoMergeOff")
-    return settledOr({ ...book, unmet, judgedAt: shown.head, drafted: book.drafted || accepted.includes("draft"), requeue: book.requeue || off, requeueMethod: off ? shown.autoMergeMethod : book.requeueMethod })
+  const writes = waitWrites(book, shown).filter(allowedAt(book, shown.head))
+  const next = (now: Rules, done: Done): Rules | null => {
+    const off = done.accepted.includes("autoMergeOff")
+    return settledOr({
+      ...now,
+      unmet,
+      judgedAt: shown.head,
+      drafted: now.drafted || done.accepted.includes("draft"),
+      requeue: now.requeue || off,
+      requeueMethod: off ? shown.autoMergeMethod : now.requeueMethod,
+      answeredNo: answeredSince(now, shown.head, done),
+    })
   }
-  return { writes, waits: [...unmet, ...holding(stops)], next }
+  return { writes, waits: [...unmet, ...holding(stops), ...standingNo(book, shown.head).map(answeredWords)], next }
 }
 
 const releaseOwed = (book: Rules, shown: Shown, stops: Stops): Owed => {
   const stopped = stops.held || stops.gated
+  const allowed = allowedAt(book, shown.head)
   const readyOwed = shown.draft && book.drafted
   const onOwed = book.requeue && !shown.autoMerge
   const unkept = onOwed && book.requeueMethod === null
-  const readyGoes = readyOwed && !stopped && stops.draftBlocks.length === 0
+  const readyGoes = readyOwed && !stopped && stops.draftBlocks.length === 0 && allowed("ready")
   const stillDraft = shown.draft && !readyGoes
   const onGoes = onOwed && !stopped && !stops.stacked && !unkept && !stillDraft
-  const drift: readonly Write[] = stops.gated ? [...(shown.draft ? [] : (["draft"] as const)), ...(shown.autoMerge ? (["autoMergeOff"] as const) : [])] : []
+  const drift: readonly Write[] = stops.gated ? waitWrites(book, shown).filter(allowed) : []
   const writes: readonly Write[] = [...(readyGoes ? (["ready"] as const) : []), ...(onGoes ? (["autoMergeOn"] as const) : []), ...drift]
   const waits = [
     ...holding(stops),
-    ...(readyOwed && !stopped && !readyGoes ? [`ready: its gates keep it a draft: ${stops.draftBlocks.join("; ")}`] : []),
+    ...(readyOwed && !stopped && !readyGoes && stops.draftBlocks.length > 0 ? [`ready: its gates keep it a draft: ${stops.draftBlocks.join("; ")}`] : []),
     ...(onOwed && !stopped && !unkept && stops.stacked ? [STACKED_WORDS] : []),
     ...(onOwed && !stopped && !unkept && !stops.stacked && stillDraft ? [STILL_DRAFT_WORDS] : []),
     ...(unkept && !stopped ? [UNKEPT_METHOD] : []),
+    ...standingNo(book, shown.head).map(answeredWords),
   ]
-  const next = (accepted: readonly Write[]): Rules | null => {
-    const off = accepted.includes("autoMergeOff")
-    const requeue = off || (book.requeue && !shown.autoMerge && !accepted.includes("autoMergeOn") && !(unkept && !stopped))
-    const kept = requeue ? book.requeueMethod : null
-    const requeueMethod = off ? shown.autoMergeMethod : kept
-    return settledOr({ ...book, unmet: [], judgedAt: shown.head, drafted: book.drafted && shown.draft && !accepted.includes("ready"), requeue, requeueMethod })
+  const readiedByHand = book.drafted && !shown.draft
+  const onByHand = book.requeue && shown.autoMerge
+  const givesUp = unkept && !stopped
+  const next = (now: Rules, done: Done): Rules | null => {
+    const took = (write: Write): boolean => done.accepted.includes(write)
+    const refusedOn = done.answeredNo.some((one) => one.write === "autoMergeOn")
+    const off = took("autoMergeOff")
+    const requeue = off || (now.requeue && !took("autoMergeOn") && !onByHand && !givesUp && !refusedOn)
+    const kept = requeue ? now.requeueMethod : null
+    return settledOr({
+      ...now,
+      unmet: [],
+      judgedAt: shown.head,
+      drafted: took("draft") || (now.drafted && !took("ready") && !readiedByHand),
+      requeue,
+      requeueMethod: off ? shown.autoMergeMethod : kept,
+      answeredNo: answeredSince(now, shown.head, done),
+    })
   }
   return { writes, waits, next }
 }
@@ -198,7 +243,7 @@ export const movedNote = (judged: readonly Judged[], write: Write, head: string,
     ]
     return { id: `${head}:draft:${unmet.map((set) => ruleWords(set.rule)).join(";")}`, words: lines.join("\n") }
   }
-  if (write === "ready") return { id: `${head}:ready`, words: "Every merge rule holds now, so Tend moved this pull request back to ready." }
+  if (write === "ready" && judged.length > 0) return { id: `${head}:ready`, words: "Every merge rule holds now, so Tend moved this pull request back to ready." }
   return null
 }
 

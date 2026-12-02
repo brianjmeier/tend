@@ -1,6 +1,6 @@
 import { decodeWith, flag, refusesNothing, stampOf as stamp, type Json, type SettingDeclaration, type Tend } from "tend"
 
-import { client, type Client, type Read } from "../github/client"
+import { client, isAnsweredNo, type Client, type Read } from "../github/client"
 import { keptFacts, shape, tends, type MergeMethod, type PrFacts } from "../github/facts"
 import { draftBlocks, landBlocks } from "./gates"
 import { gateInputRefusal, gateRefusal, gatesView, gateWords, liftedFrom, liftedMail, passedGates, withGate, withoutGate, withoutLifted } from "./named-gates"
@@ -8,9 +8,10 @@ import { actRefusal, lookerOf } from "./holder"
 import { madeSinceHead } from "./owes"
 import { handOf } from "./progress"
 import { fresh, notOpen, repoPath, type PrRef, type Refused } from "./reads"
-import { change, NO_RULES, readRecord, type NamedGate, type PrRecord, type ProofKind, type Rule, type Rules, type SetRule } from "./record"
+import { change, NO_RULES, readRecord, type AnsweredNo, type NamedGate, type PrRecord, type ProofKind, type Rule, type Rules, type SetRule } from "./record"
 import { rulingsOf, type Rulings } from "./rulings"
 import {
+  answeredWords,
   changedNote,
   judge,
   movedNote,
@@ -23,6 +24,7 @@ import {
   unmetAt,
   unmetOf,
   WRITE_WORDS,
+  type Done,
   type Judged,
   type Names,
   type Owed,
@@ -184,13 +186,18 @@ const liftPassed = async (tend: Tend, ref: PrRef, gates: readonly NamedGate[], f
 
 const sameJudging = (now: Rules, judged: Rules): boolean => JSON.stringify([now.rules, now.proofs]) === JSON.stringify([judged.rules, judged.proofs])
 
-const keptSince = (now: Rules | null, judged: Rules, kept: Rules | null): Rules | null => {
-  if (now === null || sameJudging(now, judged)) return kept
-  const base = kept ?? NO_RULES
-  return { ...base, rules: now.rules, proofs: now.proofs, unmet: [...new Set([...base.unmet, ...now.unmet])], judgedAt: null }
+const keptAfter = (now: Rules | null, plan: Planned, done: Done, merged: readonly number[]): Rules | null => {
+  const base = now ?? NO_RULES
+  const next = plan.owed.next(base, done)
+  if (next === null) return null
+  const cached = [...new Set([...base.merged, ...merged])]
+  const same = now !== null && plan.book !== null && sameJudging(now, plan.book)
+  return same ? { ...next, merged: cached } : { ...next, unmet: base.unmet, judgedAt: null, merged: cached }
 }
 
-type Said = { readonly wrote: readonly string[]; readonly lifted: readonly string[]; readonly unmet: readonly string[]; readonly held: boolean; readonly gated: readonly string[]; readonly judgedFrom: string }
+type Answered = { readonly write: Write; readonly head: string; readonly says: string }
+
+type Said = { readonly wrote: readonly string[]; readonly answeredNo: readonly Answered[]; readonly lifted: readonly string[]; readonly unmet: readonly string[]; readonly held: boolean; readonly gated: readonly string[]; readonly judgedFrom: string }
 
 export type KeepAnswer =
   | ({ readonly kind: "settled" } & Said)
@@ -210,7 +217,7 @@ const answerOf = (tend: Tend, record: PrRecord, said: Said, waits: readonly stri
 }
 
 const notOpenKeep = async (tend: Tend, ref: PrRef, record: PrRecord, facts: PrFacts, from: string): Promise<KeepAnswer> => {
-  const said = { wrote: [], lifted: [], unmet: [], held: record.held !== null, gated: record.gates.map(gateWords) }
+  const said = { wrote: [], answeredNo: [], lifted: [], unmet: [], held: record.held !== null, gated: record.gates.map(gateWords) }
   if (facts.state === "closed") return answerOf(tend, record, { ...said, judgedFrom: from }, [`#${ref.number} is closed: nothing is written to it, and its rules, gates and hold stay for a reopen`], [])
   const forgot = await change(tend, ref, (now) => ({ record: forgotten(now), value: null }))
   const failed = forgot.kind === "refused" ? [{ what: "what held it", why: `not forgotten: ${forgot.why}` }] : []
@@ -231,17 +238,21 @@ export const planned = (record: PrRecord, facts: PrFacts, merged: readonly numbe
   return { owed, judged, book, lifting }
 }
 
-const written = async (tend: Tend, github: Client, ref: PrRef, facts: PrFacts, plan: Planned): Promise<{ readonly accepted: readonly Write[]; readonly failed: readonly Failure[]; readonly noted: string | null }> => {
+type Sent = { readonly accepted: readonly Write[]; readonly answeredNo: readonly AnsweredNo[]; readonly failed: readonly Failure[] }
+
+const written = async (tend: Tend, github: Client, ref: PrRef, facts: PrFacts, plan: Planned): Promise<Sent> => {
   const accepted: Write[] = []
+  const answeredNo: AnsweredNo[] = []
   const failed: Failure[] = []
   const state = { noted: plan.book?.noted ?? null }
   const method = plan.book?.requeueMethod ?? PRESS_METHOD
   const readyFirst = plan.owed.writes.includes("ready")
   for (const write of plan.owed.writes) {
     const skipped = write === "autoMergeOn" && readyFirst && !accepted.includes("ready")
-    if (skipped) failed.push({ what: WRITE_WORDS[write], why: "not sent: the ready before it did not go through" })
+    if (skipped && failed.some((one) => one.what === WRITE_WORDS.ready)) failed.push({ what: WRITE_WORDS[write], why: "not sent: the ready before it did not go through" })
     const sent = skipped ? null : await sendWrite(tend, github, facts, write, method)
-    if (sent !== null && sent.kind === "fault") failed.push({ what: WRITE_WORDS[write], why: wroteRefusal(sent.fault, ref, WRITE_WORDS[write]).why })
+    if (sent !== null && sent.kind === "fault" && isAnsweredNo(sent.fault)) answeredNo.push({ write, head: facts.head, why: wroteRefusal(sent.fault, ref, WRITE_WORDS[write]).why })
+    if (sent !== null && sent.kind === "fault" && !isAnsweredNo(sent.fault)) failed.push({ what: WRITE_WORDS[write], why: wroteRefusal(sent.fault, ref, WRITE_WORDS[write]).why })
     if (sent !== null && sent.kind === "read") {
       accepted.push(write)
       const note = movedNote(plan.judged, write, facts.head, namesOf(tend))
@@ -252,15 +263,22 @@ const written = async (tend: Tend, github: Client, ref: PrRef, facts: PrFacts, p
       if (trouble !== null) failed.push({ what: "the comment saying why", why: trouble })
     }
   }
-  return { accepted, failed, noted: state.noted }
+  return { accepted, answeredNo, failed }
 }
+
+const onRefusedWords = (ref: PrRef, facts: PrFacts, no: AnsweredNo): string =>
+  facts.mergeable === "MERGEABLE"
+    ? `auto-merge was on before the wait, and GitHub will not turn it back on because ${named(ref)} can merge now: merging it is its holder's or the person's`
+    : `auto-merge was on before the wait, and GitHub answered no to turning it back on (${no.why}): Tend leaves it off, and turning it on or merging it is its holder's or the person's`
+
+const saysOf = (ref: PrRef, facts: PrFacts, no: AnsweredNo): string => (no.write === "autoMergeOn" ? onRefusedWords(ref, facts, no) : answeredWords(no))
 
 export const keep = async (tend: Tend, ref: PrRef, given: Given): Promise<KeepAnswer> => {
   const ready = await judging(tend, ref)
   if (ready.kind === "refused") return ready
   const record = ready.record
   const { rules: book, gates, held } = record
-  if (book === null && gates.length === 0) return { kind: "settled", wrote: [], lifted: [], unmet: [], held: held !== null, gated: [], judgedFrom: "nothing: it has no merge rules or gates" }
+  if (book === null && gates.length === 0) return { kind: "settled", wrote: [], answeredNo: [], lifted: [], unmet: [], held: held !== null, gated: [], judgedFrom: "nothing: it has no merge rules or gates" }
   const github = client(tend)
   const seen = await seenOf(tend, github, ref, given)
   if (seen.kind === "refused") return seen
@@ -270,16 +288,15 @@ export const keep = async (tend: Tend, ref: PrRef, given: Given): Promise<KeepAn
   const afters = book === null ? { merged: [], troubles: [] } : await mergedSet(github, ref, book, seen.open)
   const plan = planned({ ...record, gates: lifted.open }, facts, afters.merged, ready.rulings)
   const sent = await written(tend, github, ref, facts, plan)
-  const next = plan.owed.next(sent.accepted)
+  const done: Done = { accepted: sent.accepted, answeredNo: sent.answeredNo }
   const failed: Failure[] = [...lifted.failed, ...afters.troubles.map((why) => ({ what: "a pull request it waits on", why })), ...sent.failed]
-  if (plan.book !== null || next !== null) {
-    const kept = next === null ? null : { ...next, noted: sent.noted, merged: afters.merged }
-    const judgedBook = plan.book ?? NO_RULES
-    const stored = await change(tend, ref, (now) => ({ record: { ...now, rules: keptSince(now.rules, judgedBook, kept) }, value: null }))
+  if (plan.book !== null || sent.accepted.length > 0 || sent.answeredNo.length > 0) {
+    const stored = await change(tend, ref, (now) => ({ record: { ...now, rules: keptAfter(now.rules, plan, done, afters.merged) }, value: null }))
     if (stored.kind === "refused") failed.push({ what: "what the keep judged", why: `not kept: ${stored.why}` })
   }
-  const said = { wrote: sent.accepted.map((write) => WRITE_WORDS[write]), lifted: lifted.lifted, unmet: unmetOf(plan.judged), held: held !== null, gated: lifted.open.map(gateWords), judgedFrom: seen.from }
-  return answerOf(tend, record, said, plan.owed.waits, failed)
+  const answered = sent.answeredNo.map((no) => ({ write: no.write, head: no.head, says: saysOf(ref, facts, no) }))
+  const said = { wrote: sent.accepted.map((write) => WRITE_WORDS[write]), answeredNo: answered, lifted: lifted.lifted, unmet: unmetOf(plan.judged), held: held !== null, gated: lifted.open.map(gateWords), judgedFrom: seen.from }
+  return answerOf(tend, record, said, [...plan.owed.waits, ...answered.map((one) => one.says)], failed)
 }
 
 const failedWords = (kept: Extract<KeepAnswer, { readonly kind: "failed" }>): string => {
@@ -290,7 +307,7 @@ const failedWords = (kept: Extract<KeepAnswer, { readonly kind: "failed" }>): st
 const unreachable = (why: string): Refused => ({ kind: "refused", refusing: "unreachable", why })
 
 const saidOf = (kept: Exclude<KeepAnswer, Refused>): { readonly [field: string]: Json } => {
-  const base = { kept: kept.kind, wrote: kept.wrote, lifted: kept.lifted, unmet: kept.unmet, held: kept.held, gated: kept.gated, judgedFrom: kept.judgedFrom }
+  const base = { kept: kept.kind, wrote: kept.wrote, answeredNo: kept.answeredNo, lifted: kept.lifted, unmet: kept.unmet, held: kept.held, gated: kept.gated, judgedFrom: kept.judgedFrom }
   return kept.kind === "settled" ? { ...base, waits: [] } : { ...base, waits: kept.waits }
 }
 

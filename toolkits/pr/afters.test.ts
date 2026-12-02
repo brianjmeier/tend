@@ -8,7 +8,7 @@ import { allSent, doneOf, planted, REST, supervisedBy } from "./fixtures"
 import pr from "./index"
 import { NOBODY_LOOKS } from "./landing"
 
-const LOOK = 2 * 60_000
+const LOOK = 5 * 60_000
 
 const GRAPHQL = "https://api.github.com/graphql"
 const B = { owner: "o", repo: "r", number: 1 }
@@ -148,7 +148,7 @@ const waitsIn = async (g: Garden, holder: Tend, number: number, rules: readonly 
 const READY_NOTE = "comment: Every merge rule holds now, so Tend moved this pull request back to ready."
 
 describe("the keeper looks when a pull request another waits on merges (AFTER-193)", () => {
-  test("A merges: one look later B, which Tend drafted with auto-merge on, is ready with auto-merge on again and one comment saying why; a second look reads and writes nothing", async () => {
+  test("A merges: one look later B, which Tend drafted with auto-merge on, is ready with auto-merge on again and one comment saying why; a second look reads B alone and writes nothing", async () => {
     const { g, from } = await waitingOn(4, [])
     stands(g, 4, "merged", 2)
     shows(g, DRAFT)
@@ -158,16 +158,19 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     await look(g)
     const first = didFrom(g, from)
     const sent = allSent(g).length
+    shows(g, AUTO)
     await look(g)
-    expect([first, allSent(g).length - sent]).toEqual([["ready", READY_NOTE, "autoMergeOn"], 0])
+    expect([first, allSent(g).slice(sent).map((one) => one.url)]).toEqual([["ready", READY_NOTE, "autoMergeOn"], [GRAPHQL]])
   })
 
-  test("A still open, B a draft Tend made: each look reads A once and nothing else, and writes nothing to B", async () => {
+  test("A still open, B a draft Tend made: each look reads A once and B once, and writes nothing to B", async () => {
     const { g, from } = await waitingOn(4, [])
     stands(g, 4, "open", 2)
+    shows(g, DRAFT)
+    shows(g, DRAFT)
     await look(g)
     await look(g)
-    expect([didFrom(g, from), allSent(g).map((one) => one.url).slice(from)]).toEqual([[], [`${REST}/pulls/4`, `${REST}/pulls/4`]])
+    expect([didFrom(g, from), allSent(g).map((one) => one.url).slice(from)]).toEqual([[], [`${REST}/pulls/4`, GRAPHQL, `${REST}/pulls/4`, GRAPHQL]])
   })
 
   test("A closes without merging: B stays as it is, nothing is written to it on GitHub, and its holder is told once; a second look tells nobody", async () => {
@@ -485,7 +488,7 @@ describe("every waiting record is read on every look, each wait write is done on
     shows(g)
     shows(g)
     stands(g, 4, "open", 1)
-    mutates(g, 2)
+    mutates(g, 1)
     comments(g, 2)
     const [kept, cleared] = await Promise.all([holder.call("pr.keepRules", B), g.press(g.home).call("pr.mergeRules", { ...B, rules: [] })])
     shows(g)
@@ -531,20 +534,19 @@ describe("every waiting record is read on every look, each wait write is done on
     const g = planted("t0ken")
     const holder = g.wear("fixer")
     await holder.call("pr.take", B)
+    doneOf(await holder.call("pr.setGate", { ...B, name: "preview", until: { check: "deploy" } }))
+    const from = allSent(g).length
+    shows(g, AUTO)
     shows(g, AUTO)
     mutates(g, 2)
     comments(g, 2)
-    doneOf(await holder.call("pr.setGate", { ...B, name: "preview", until: { check: "deploy" } }))
-    const from = allSent(g).length
-    shows(g, DRAFT)
-    shows(g, DRAFT)
     await look(g)
     shows(g, DRAFT, CHECKED("deploy"))
     shows(g, DRAFT, CHECKED("deploy"))
     mutates(g, 2)
     comments(g, 2)
     await look(g)
-    expect(didFrom(g, from).filter((one) => !one.startsWith("comment"))).toEqual(["ready", "autoMergeOn"])
+    expect(didFrom(g, from).filter((one) => !one.startsWith("comment"))).toEqual(["autoMergeOff", "draft", "ready", "autoMergeOn"])
   })
 
   test("a look over three pull requests waiting on open ones reads each waited-on pull request once and each waiting one once, and writes nothing", async () => {

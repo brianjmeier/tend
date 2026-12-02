@@ -77,6 +77,11 @@ export const faultWords = (fault: Fault): string => {
 
 export const isSignInFault = (fault: Fault): boolean => fault.kind === "no-sign-in" || fault.kind === "sign-in-refused"
 
+export const isAnsweredNo = (fault: Fault): boolean => {
+  if (fault.kind === "tried") return isAnsweredNo(fault.last)
+  return fault.kind === "graphql" || (fault.kind === "status" && fault.status >= 400 && fault.status < 500 && fault.status !== 429)
+}
+
 export const isGone = (fault: Fault): boolean => {
   if (fault.kind === "tried") return isGone(fault.last)
   return (fault.kind === "status" && fault.status === 404) || (fault.kind === "graphql" && fault.type === "NOT_FOUND")

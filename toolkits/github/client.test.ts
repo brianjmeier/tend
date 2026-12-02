@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { Json } from "tend"
 
-import { client, faultWords, WRITE_TRIES, type Read } from "./client"
+import { client, faultWords, isAnsweredNo, WRITE_TRIES, type Fault, type Read } from "./client"
 import { answer, detail, drive, flush, GRAPHQL, itemsOf, kindOf, listPage, ok, planted, pulls, status, why } from "./fixtures"
 
 const MINUTE = 60_000
@@ -140,6 +140,21 @@ describe("the budget", () => {
 })
 
 describe("failures are classified from what GitHub answered", () => {
+  test("GitHub answering no, with an errors body or a 4xx, is told apart from a fault that may clear, by the fault's kind alone", () => {
+    const faults: readonly Fault[] = [
+        { kind: "graphql", type: "UNPROCESSABLE", path: ["done"], why: "Pull request is in clean status" },
+        { kind: "status", status: 422 },
+        { kind: "tried", tries: 3, last: { kind: "status", status: 403 } },
+        { kind: "status", status: 429 },
+        { kind: "status", status: 502 },
+        { kind: "timeout" },
+        { kind: "tried", tries: 3, last: { kind: "status", status: 503 } },
+        { kind: "resting", until: "2026-01-05T10:00:00Z" },
+        { kind: "no-sign-in" },
+    ]
+    expect(faults.map(isAnsweredNo)).toEqual([true, true, true, false, false, false, false, false, false])
+  })
+
   test("a gateway answer whose words say rate limit starts no rest", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")

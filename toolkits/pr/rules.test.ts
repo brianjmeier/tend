@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { handFacts, HEAD, OLD_HEAD, person, reviewed, TEND } from "../github/fixtures"
 import { NO_RULES, type Rule, type Rules, type SetRule } from "./record"
-import { changedNote, GATED_WORDS, HELD_WORDS, inert, judge, movedNote, owedOf, parseRule, RULE_KINDS, STACKED_WORDS, STILL_DRAFT_WORDS, UNKEPT_METHOD, ruleWords, rulesRefusal, withProof, withRules, type Names, type Shown, type Stops } from "./rules"
+import { answeredWords, changedNote, GATED_WORDS, HELD_WORDS, inert, judge, movedNote, NOTHING_DONE, owedOf, parseRule, RULE_KINDS, STACKED_WORDS, STILL_DRAFT_WORDS, UNKEPT_METHOD, ruleWords, rulesRefusal, withProof, withRules, type Done, type Names, type Shown, type Stops, type Write } from "./rules"
 
 const names: Names = (hand) => ({ person: "the person", tend: "Tend", "tendy:t-1": "fern", "tendy:t-2": "moss" })[hand] ?? "a Tendy that has ended"
 
@@ -112,18 +112,19 @@ describe("judging the rules", () => {
 
 describe("what a keep owes (581a0e2bda, eeb329f39, AFTER-193)", () => {
   const unmet = book([set("preview", "person")], {})
+  const took = (...accepted: readonly Write[]): Done => ({ accepted, answeredNo: [] })
 
   test("while a rule is unmet it owes auto-merge off and a draft, approved or not, and records them only once GitHub took them", () => {
     const owed = owedOf(unmet, judge(unmet, handFacts({}), new Set()), shown({ autoMerge: true, autoMergeMethod: "REBASE" }), OPEN)
-    const took = owed.next(["autoMergeOff", "draft"])
-    const refused = owed.next([])
-    expect([owed.writes, owed.waits, took?.drafted, took?.requeue, took?.requeueMethod, took?.judgedAt, refused?.drafted, refused?.requeue]).toEqual([["autoMergeOff", "draft"], ["a preview round passed at this head"], true, true, "REBASE", HEAD, false, false])
+    const both = owed.next(unmet, took("autoMergeOff", "draft"))
+    const refused = owed.next(unmet, NOTHING_DONE)
+    expect([owed.writes, owed.waits, both?.drafted, both?.requeue, both?.requeueMethod, both?.judgedAt, refused?.drafted, refused?.requeue]).toEqual([["autoMergeOff", "draft"], ["a preview round passed at this head"], true, true, "REBASE", HEAD, false, false])
   })
 
   test("once every rule holds it owes the ready of the draft it made and auto-merge on again, and nothing is left owed once both went through", () => {
     const drafted = book([set("after: #4", "person")], { drafted: true, requeue: true, requeueMethod: "SQUASH" })
     const owed = owedOf(drafted, allMet(drafted), shown({ draft: true }), OPEN)
-    expect([owed.writes, owed.waits, owed.next(["ready", "autoMergeOn"])?.drafted, owed.next(["ready", "autoMergeOn"])?.requeue, owed.next([])?.drafted, owed.next([])?.requeue]).toEqual([["ready", "autoMergeOn"], [], false, false, true, true])
+    expect([owed.writes, owed.waits, owed.next(drafted, took("ready", "autoMergeOn"))?.drafted, owed.next(drafted, took("ready", "autoMergeOn"))?.requeue, owed.next(drafted, NOTHING_DONE)?.drafted, owed.next(drafted, NOTHING_DONE)?.requeue]).toEqual([["ready", "autoMergeOn"], [], false, false, true, true])
   })
 
   test("a draft it did not make stays a draft once the rules hold, and auto-merge it did not turn off stays off", () => {
@@ -135,35 +136,61 @@ describe("what a keep owes (581a0e2bda, eeb329f39, AFTER-193)", () => {
     const rules = book([set("after: #4", "person")], { drafted: true, requeue: true, requeueMethod: "SQUASH" })
     const held = owedOf(rules, allMet(rules), shown({ draft: true }), { ...OPEN, held: true })
     const gated = owedOf(rules, allMet(rules), shown({ draft: true }), { ...OPEN, gated: true })
-    expect([held.writes, held.waits, held.next([])?.drafted, held.next([])?.requeue, gated.writes, gated.waits]).toEqual([[], [HELD_WORDS], true, true, [], [GATED_WORDS]])
+    expect([held.writes, held.waits, held.next(rules, NOTHING_DONE)?.drafted, held.next(rules, NOTHING_DONE)?.requeue, gated.writes, gated.waits]).toEqual([[], [HELD_WORDS], true, true, [], [GATED_WORDS]])
   })
 
-  test("a gated pull request that drifted is put back to draft with auto-merge off, rules or none, and the way auto-merge merged is kept for when the gate lifts", () => {
+  test("a gated pull request that drifted is put back to draft with auto-merge off, rules or none, and the draft and the way auto-merge merged are kept as Tend's for when the gate lifts", () => {
     const owed = owedOf(null, [], shown({ autoMerge: true, autoMergeMethod: "MERGE" }), { ...OPEN, gated: true })
-    const kept = owed.next(["draft", "autoMergeOff"])
-    expect([owed.writes, kept?.requeue, kept?.requeueMethod, owed.next(["draft"])]).toEqual([["draft", "autoMergeOff"], true, "MERGE", null])
+    const kept = owed.next(NO_RULES, took("draft", "autoMergeOff"))
+    expect([owed.writes, kept?.drafted, kept?.requeue, kept?.requeueMethod, owed.next(NO_RULES, took("draft"))?.drafted]).toEqual([["autoMergeOff", "draft"], true, true, "MERGE", true])
   })
 
   test("its own gates keeping it a draft is said, the ready is still owed, and auto-merge stays off while it stays a draft", () => {
     const rules = book([set("after: #4", "person")], { drafted: true, requeue: true, requeueMethod: "SQUASH" })
     const owed = owedOf(rules, allMet(rules), shown({ draft: true }), { ...OPEN, draftBlocks: ["CI is still running at the head"] })
-    expect([owed.writes, owed.waits, owed.next([])?.drafted, owed.next([])?.requeue]).toEqual([[], ["ready: its gates keep it a draft: CI is still running at the head", STILL_DRAFT_WORDS], true, true])
+    expect([owed.writes, owed.waits, owed.next(rules, NOTHING_DONE)?.drafted, owed.next(rules, NOTHING_DONE)?.requeue]).toEqual([[], ["ready: its gates keep it a draft: CI is still running at the head", STILL_DRAFT_WORDS], true, true])
   })
 
   test("a stack keeps auto-merge off once the pull request is ready", () => {
     const rules = book([set("after: #4", "person")], { requeue: true, requeueMethod: "SQUASH" })
     const owed = owedOf(rules, allMet(rules), shown({}), { ...OPEN, stacked: true })
-    expect([owed.writes, owed.waits, owed.next([])?.requeue]).toEqual([[], [STACKED_WORDS], true])
+    expect([owed.writes, owed.waits, owed.next(rules, NOTHING_DONE)?.requeue]).toEqual([[], [STACKED_WORDS], true])
   })
 
   test("auto-merge whose way was never kept is said and given up, not owed for ever", () => {
     const rules = book([set("after: #4", "person")], { requeue: true, requeueMethod: null })
     const owed = owedOf(rules, allMet(rules), shown({}), OPEN)
-    expect([owed.writes, owed.waits, owed.next([])]).toEqual([[], [UNKEPT_METHOD], expect.objectContaining({ requeue: false })])
+    expect([owed.writes, owed.waits, owed.next(rules, NOTHING_DONE)]).toEqual([[], [UNKEPT_METHOD], expect.objectContaining({ requeue: false })])
   })
 
   test("rules cleared with nothing left to undo leave no rules behind", () => {
-    expect(owedOf(NO_RULES, [], shown({}), OPEN).next([])).toBeNull()
+    expect(owedOf(NO_RULES, [], shown({}), OPEN).next(NO_RULES, NOTHING_DONE)).toBeNull()
+  })
+
+  test("a wait write is done once: a draft Tend made that the person readied, or auto-merge Tend turned off that the person turned on, is left as it is", () => {
+    const waited = book([set("preview", "person")], { drafted: true, requeue: true, requeueMethod: "SQUASH" })
+    expect(owedOf(waited, judge(waited, handFacts({}), new Set()), shown({ autoMerge: true, autoMergeMethod: "MERGE" }), OPEN).writes).toEqual([])
+  })
+
+  test("a write GitHub answered no to is not owed again at that head, is said, and is owed again once the head moves", () => {
+    const no = { write: "draft" as const, head: HEAD, why: "GitHub answered no" }
+    const refused = book([set("preview", "person")], { answeredNo: [no] })
+    const atHead = owedOf(refused, judge(refused, handFacts({}), new Set()), shown({}), OPEN)
+    const moved = owedOf(refused, judge(refused, handFacts({ head: OLD_HEAD }), new Set()), { ...shown({}), head: OLD_HEAD }, OPEN)
+    expect([atHead.writes, atHead.waits.includes(answeredWords(no)), moved.writes]).toEqual([[], true, ["draft"]])
+  })
+
+  test("auto-merge on that GitHub answered no to gives the requeue up instead of owing it for ever", () => {
+    const rules = book([set("after: #4", "person")], { requeue: true, requeueMethod: "SQUASH" })
+    const owed = owedOf(rules, allMet(rules), shown({}), OPEN)
+    const kept = owed.next(rules, { accepted: [], answeredNo: [{ write: "autoMergeOn", head: HEAD, why: "Pull request is in clean status" }] })
+    expect([owed.writes, kept?.requeue, kept?.requeueMethod]).toEqual([["autoMergeOn"], false, null])
+  })
+
+  test("what a keep took is applied to the record as it is now: rules the person took away meanwhile are not brought back, and the draft it made is still Tend's", () => {
+    const owed = owedOf(unmet, judge(unmet, handFacts({}), new Set()), shown({}), OPEN)
+    const kept = owed.next(NO_RULES, took("draft"))
+    expect([kept?.rules, kept?.drafted]).toEqual([[], true])
   })
 })
 
