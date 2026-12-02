@@ -317,7 +317,7 @@ describe("MCP servers in this machine's settings", () => {
     await typed("Client id", "chat-client-1")
     await typed("Callback address", "http://127.0.0.1:7911/chat/landed")
     const secret = within(entry()).getByLabelText("Client secret") as HTMLInputElement
-    expect([secret.type, secret.autocomplete]).toEqual(["password", "off"])
+    expect([secret.type, secret.autocomplete]).toEqual(["password", "new-password"])
     await typed("Client secret", CHAT_SECRET)
     await press(within(entry()).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(serverRow("chat")).not.toBeNull())
