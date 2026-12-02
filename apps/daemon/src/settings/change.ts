@@ -5,8 +5,11 @@ import type { Tend } from "../../../../packages/tend/src/tend"
 import type { Toolkit } from "../../../../packages/tend/src/toolkit"
 import { thisMachineWords, type Chosen, type Scope, type SettingShown, type Settings } from "./index"
 import type { GardenRefusal } from "./tend"
+import type { Drawn } from "../../../../packages/view/src/index"
 
 export const SETTINGS_REGION = "settings"
+
+const SETTINGS_TOOLKIT = "settings"
 
 export const SETTINGS_PROPOSED = "Nothing is written yet: the person sees every change of the set on one card with your asks, and presses Change to write it or Drop. You are told which they pressed, or when nothing could be written because a value moved since."
 
@@ -30,6 +33,7 @@ export type ChangeOptions = {
   readonly above: (garden: TendyId) => readonly TendyId[]
   readonly named: (garden: TendyId) => string
   readonly offered: () => Offered
+  readonly drawn: (tendy: TendyId) => readonly Drawn[]
 }
 
 export type Checked = { readonly kind: "checked"; readonly critical: boolean; readonly chosen: readonly Chosen[] } | { readonly kind: "refused"; readonly answer: Answer }
@@ -123,6 +127,14 @@ const lineOf = (shown: SettingShown, value: Json, now: string | null, names: Nam
   if (items.length === 0) return `- **${shown.label}**: none${was}`
   return `- **${shown.label}**: ${itemsWords(shown.control as ListControl, items, names)}${was}`
 }
+
+const waitingIn = (view: View): TendyId | null => {
+  const items = view.kind === "card" ? view.items : []
+  const press = items.find((item) => item.kind === "press" && isRecord(item.input) && Array.isArray(item.input.changes) && item.input.changes.length > 0)
+  return press?.kind === "press" && isRecord(press.input) && typeof press.input.garden === "string" ? (press.input.garden as TendyId) : null
+}
+
+const takenDown = (name: string): string => `Your card for ${name} was still waiting for the person's press: it is taken down, and nothing of it was written.`
 
 export const settingsChanging = (options: ChangeOptions): Changing => {
   const { settings } = options
@@ -223,8 +235,11 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const checked = check(changer, input)
     if (checked.kind === "refused") return checked.answer
     if (changer.kind !== "tendy" || !checked.critical) return write(changer, input, checked.chosen)
+    const shown = options.drawn(changer.tendy).find((one) => String(one.region) === SETTINGS_REGION && one.made.kind === "toolkit" && String(one.made.toolkit) === SETTINGS_TOOLKIT)
+    const earlier = shown === undefined ? null : waitingIn(shown.view)
     const drawn = await card(proposal(input))
-    return drawn.kind === "done" ? done("proposed", SETTINGS_PROPOSED) : drawn
+    if (drawn.kind !== "done") return drawn
+    return done("proposed", earlier === null ? SETTINGS_PROPOSED : `${SETTINGS_PROPOSED} ${takenDown(nameOf(earlier))}`)
   }
 
   const byPerson = async (input: SettingsChange): Promise<Answer> => {
@@ -239,7 +254,7 @@ export const ONLY_ITS_OWN_CARD = "settings are changed by a press only from the 
 
 export const NOT_BY_A_TOOLKIT = "a toolkit's own code changes no settings with settings.change: a Tendy changes its garden's settings, or the person does"
 
-const drawnBySettings = (tend: Tend): boolean => tend.madeBy.kind === "pressed" && tend.madeBy.pressed.drawnBy.kind === "toolkit" && tend.madeBy.pressed.drawnBy.toolkit === "settings"
+const drawnBySettings = (tend: Tend): boolean => tend.madeBy.kind === "pressed" && tend.madeBy.pressed.drawnBy.kind === "toolkit" && tend.madeBy.pressed.drawnBy.toolkit === SETTINGS_TOOLKIT
 
 type ChangerOf = { readonly kind: "changer"; readonly changer: Changer } | { readonly kind: "refused"; readonly answer: Answer }
 

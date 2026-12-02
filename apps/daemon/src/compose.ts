@@ -683,6 +683,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     above: (garden) => aboveOf(showing.roster(), garden),
     named: (garden) => getTendy(showing.roster(), garden)?.name ?? garden,
     offered: () => offeredIn(registry()),
+    drawn: (tendy) => drawing.drawn().filter((one) => one.by === tendy),
   })
   const withHeld = async (work: (held: readonly string[]) => Answer | Promise<Answer>): Promise<Answer> => {
     const cloned = await repo.clones()
