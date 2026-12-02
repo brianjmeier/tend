@@ -5,7 +5,7 @@ import { isWaits, type Client, type Refused, type Waits } from "../../../package
 import { REPOSITORY, SayId, startedBy, type Answer, type AskId, type Picked, type Answered, type BoardChanged, type KeptName, type RoleId, type Subject, type TendyId } from "../../../packages/protocol/src/index"
 import { fillBoard } from "../../../packages/view/src/fill"
 import { machineChoices, machineWords } from "../../../packages/view/src/machines"
-import { homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
+import { homeAwayWords, homeElsewhereShown, homeKnownOf, type HomeElsewhere as HomeElsewhereWords } from "../../../packages/view/src/set-up"
 import { actOffered, boardOffered, DONE_ON_THE_COMPUTER } from "../../../packages/view/src/offered"
 import { boardOf, HOME_NAME, homeOf, offeredOn, shownNameOf, type Act, type Board, type Data, type Tendy } from "../../../packages/view/src/index"
 import { nameIn, procedureWords, waitsWords } from "../../../packages/view/src/waiting"
@@ -921,7 +921,13 @@ export function GardenApp(props: GardenAppProps) {
     const known = homeKnownOf(data)
     if (known.kind === "place" && setUp === "unseen") setSetUp("shown")
     if (known.kind === "place" || (known.kind === "home" && setUp === "shown")) return <FirstPage client={props.client} data={data} now={now} viewer={props.viewer} every={props.every} onOpen={() => setSetUp("left")} />
-    if (known.kind === "unheard" || known.kind === "away")
+    if (known.kind === "away")
+      return (
+        <div className="flex h-full items-center justify-center bg-paper text-ink" data-app="">
+          <EmptyState icon="sprout">{homeAwayWords(known.to)}</EmptyState>
+        </div>
+      )
+    if (known.kind === "unheard")
       return (
         <div className="flex h-full items-center justify-center bg-paper text-ink" data-app="">
           <EmptyState icon="sprout">This machine has not heard from Home yet.</EmptyState>

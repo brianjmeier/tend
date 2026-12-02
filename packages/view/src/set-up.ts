@@ -1,4 +1,4 @@
-import { DIALING_MACHINE, isRecord, type AwayTo, keptFallbacksOf, LadderName, pairOfChain, linkRuns, machineStartWords, OWN_SIGN_IN, pickedCredential, ProgramName, REST, samePicked, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts } from "../../protocol/src/index"
+import { DIALING_MACHINE, isRecord, placeWordsOf, type AwayTo, keptFallbacksOf, LadderName, pairOfChain, linkRuns, machineStartWords, OWN_SIGN_IN, pickedCredential, ProgramName, REST, samePicked, type Json, type MachineEntry, type MachineLink, type ProgramFound, type SshHosts } from "../../protocol/src/index"
 import { homeOf, type Data, type Tendy } from "./index"
 import { heardSince } from "./machines"
 
@@ -7,9 +7,13 @@ export type HomeKnown = { readonly kind: "home"; readonly home: Tendy } | { read
 export const homeKnownOf = (data: Data): HomeKnown => {
   const home = homeOf(data)
   if (home !== null) return { kind: "home", home }
+  const away = data.homesAway[0]
+  if (away !== undefined) return { kind: "away", to: away.to }
   const dialing = data.machines.some((one) => one.kind === "here" && one.machine === DIALING_MACHINE)
   return dialing ? { kind: "place" } : { kind: "unheard" }
 }
+
+export const homeAwayWords = (to: AwayTo): string => (to.kind === "machine" ? `Home was moved from this machine to ${placeWordsOf(to.machine)}, and has not been heard from there yet.` : "Home was moved from this machine, and has not been heard from yet.")
 
 export type HomeElsewhere = { readonly title: string; readonly words: string }
 

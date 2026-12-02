@@ -73,6 +73,8 @@ import {
   type WorkState,
   type LimitShown,
   type Skill,
+  type AwayTo,
+  type HomeAway,
 } from "../../../../packages/protocol/src/index"
 import { CredentialName, Effort, resumeToken, type Credential, type Route } from "../../../../packages/programs/src/index"
 import { done, doneAll, queued, refusal, refused } from "../../../../packages/tend/src/answers"
@@ -517,7 +519,7 @@ export type HomeTaking = { readonly sent: Json; readonly parts: ReadonlyMap<Part
 
 export type HomeStepped = { readonly kind: "stepped"; readonly stepped: Stepped; readonly tendy: TendyId | null } | { readonly kind: "refused"; readonly why: HomeRefusal; readonly reply: About | null }
 
-type KeptMark = { readonly kind: "rests" } | { readonly kind: "moving"; readonly to: string; readonly generation: number; readonly keys: readonly string[] } | { readonly kind: "chooses"; readonly to: string; readonly generation: number; readonly keys: readonly string[] } | { readonly kind: "arriving"; readonly from: string }
+type KeptMark = { readonly kind: "rests" } | { readonly kind: "moving"; readonly to: string; readonly generation: number; readonly keys: readonly string[] } | { readonly kind: "chooses"; readonly to: string; readonly generation: number; readonly keys: readonly string[] } | { readonly kind: "arriving"; readonly from: string } | { readonly kind: "gave"; readonly to: string }
 
 type KeptHome = { readonly seen: number; readonly mark: KeptMark }
 
@@ -525,9 +527,11 @@ type KeptOne = { readonly home: TendyId; readonly seen: number; readonly mark: K
 
 type KeptHomes = { readonly homes: readonly KeptOne[] }
 
-const keptMarkCodec = union<KeptMark>({ rests: {}, moving: { to: text, generation: whole, keys: list(text) }, chooses: { to: text, generation: whole, keys: list(text) }, arriving: { from: text } })
+const keptMarkCodec = union<KeptMark>({ rests: {}, moving: { to: text, generation: whole, keys: list(text) }, chooses: { to: text, generation: whole, keys: list(text) }, arriving: { from: text }, gave: { to: text } })
 
 const KEPT_RESTING: KeptMark = { kind: "rests" }
+
+const gaveOr = (before: KeptMark): KeptMark => (before.kind === "gave" ? before : KEPT_RESTING)
 
 const keptHomeCodec = struct<KeptHome>({ seen: whole, mark: keptMarkCodec })
 
@@ -1036,7 +1040,15 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return record?.kind === "live" ? record : null
   }
 
-  const markFrom = (mark: KeptMark): Mark => (mark.kind === "moving" || mark.kind === "chooses" ? { kind: mark.kind, to: mark.to, generation: mark.generation } : mark)
+  const markFrom = (mark: KeptMark): Mark => {
+    if (mark.kind === "moving" || mark.kind === "chooses") return { kind: mark.kind, to: mark.to, generation: mark.generation }
+    if (mark.kind === "gave") return { kind: "rests" }
+    return mark
+  }
+
+  const awayOf = (mark: KeptMark): AwayTo => (mark.kind === "gave" ? { kind: "machine", machine: mark.to } : { kind: "unnamed" })
+
+  const homesAway = (): readonly HomeAway[] => keptHomes().filter((one) => one.home !== hostedRoot).map((one) => ({ home: one.home, to: awayOf(one.mark) }))
 
   const homes = (): Homes => {
     const home = hostedHome()
@@ -1070,7 +1082,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     homes: Object.keys(after).map((home): KeptOne => {
       const here = after[home]!
       const before = was.find((one) => one.home === home)?.mark ?? KEPT_RESTING
-      return { home: home as TendyId, seen: here.seen, mark: here.kind === "holds" ? markKept(here.mark, before, keys) : KEPT_RESTING }
+      return { home: home as TendyId, seen: here.seen, mark: here.kind === "holds" ? markKept(here.mark, before, keys) : gaveOr(before) }
     }),
   })
 
@@ -1087,10 +1099,12 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return home.id
   }
 
-  const droppedHome = async (entry: Live, after: Homes, was: readonly KeptOne[], keys: () => readonly PartKey[]): Promise<void> => {
+  const droppedHome = async (entry: Live, holder: string | null, after: Homes, was: readonly KeptOne[], keys: () => readonly PartKey[]): Promise<void> => {
     const mark = was.find((one) => one.home === entry.id)?.mark ?? KEPT_RESTING
     const parts = mark.kind === "moving" || mark.kind === "chooses" ? mark.keys.flatMap((key) => keyIn(key)) : keys()
-    await own.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== entry.id) }], [keyOf(entry.id), null], ...parts.map((part) => [part, null] as const), [HOME, keptOf(after, was, keys)]]))
+    const kept = keptOf(after, was, keys)
+    const gave: KeptHomes = { homes: kept.homes.map((one) => (one.home === entry.id && holder !== null ? { ...one, mark: { kind: "gave", to: holder } } : one)) }
+    await own.commit(() => new Map<PartKey, Json | null>([[INDEX, { ids: order.filter((id) => id !== entry.id) }], [keyOf(entry.id), null], ...parts.map((part) => [part, null] as const), [HOME, gave]]))
     records.delete(entry.id)
     order.splice(order.indexOf(entry.id), 1)
     hostedRoot = null
@@ -1146,7 +1160,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       if (stepped.effect === "dropped" && home !== null && home.id === stepped.home) {
         const holder = homeHolderOf(event)
         if (holder !== null) await options.homeGoes(home.id, holder as MachineId)
-        await droppedHome(home, stepped.homes, was, keys)
+        await droppedHome(home, holder, stepped.homes, was, keys)
         return { kind: "left", stepped, left: home }
       }
       const changed = await keptAfter(stepped.homes, was, keys)
@@ -2308,7 +2322,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     archived,
     archivedEntries,
     endedBy,
-    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], deletions: archived().filter((line) => line.deletion !== null), descriptions: [], appearances: [], homesAway: [], machineRoles: [{ machine, roles: registry().roles() }] }),
+    data: () => ({ roles: registry().roles(), tendies: alive().map(tendyOf), asks: [], answered: [], drawn: [], pages: [], threads: [], waiting: [], machines: [], automations: [], repositories: [], deletions: archived().filter((line) => line.deletion !== null), descriptions: [], appearances: [], homesAway: homesAway(), machineRoles: [{ machine, roles: registry().roles() }] }),
     follow,
     cut,
     revive,
