@@ -1,6 +1,8 @@
 import {
   closest,
   decodeWith,
+  hand,
+  words,
   letterRefusal,
   letterWords,
   othersThreadWords,
@@ -72,6 +74,16 @@ type Held = { readonly kind: "kept"; readonly part: Part } | { readonly kind: "u
 
 type Found = { readonly kind: "found"; readonly tendy: TendyId; readonly name: string; readonly thread: Thread } | { readonly kind: "refused"; readonly answer: Answer }
 
+type How = "deleted" | "cleared"
+
+type Put = { readonly thread: Thread; readonly by: Hand; readonly at: string; readonly how: How }
+
+type PutAway = { readonly threads: readonly Put[] }
+
+const putCodec: Decoder<PutAway> = struct<PutAway>({ threads: list(struct<Put>({ thread: threadCodec, by: hand, at: text, how: words<How>(["deleted", "cleared"]) })) })
+
+const NOTHING_PUT: PutAway = { threads: [] }
+
 const partCodec: Decoder<Part> = struct<Part>({ threads: list(threadCodec), sends: list(struct<Send>({ key: text, threads: list(ThreadId) })) })
 
 const EMPTY: Part = { threads: [], sends: [] }
@@ -79,6 +91,10 @@ const EMPTY: Part = { threads: [], sends: [] }
 const PREFIX = "comments"
 
 const TEND: Hand = { kind: "tend" }
+
+const DELETE_PERSONS = refused("denied", "deleting a comment is the person's own press")
+
+const CLEAR_PERSONS = refused("denied", "clearing resolved comments is the person's own press")
 
 const PERSONS_OWN = refused("denied", "a comment is the person's: a Tendy answers one with board.reply")
 
@@ -150,6 +166,55 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
   }
 
   const isPart = (made: Part | Answer): made is Part => !("kind" in made)
+
+  const putAway = async (by: Hand, tendy: TendyId, name: string, how: How, which: (thread: Thread) => boolean): Promise<number | Answer> => {
+    const outcome: { made: number | Answer } = { made: refused("unreachable", "the comment threads were not written") }
+    await writer.commit((doc) => {
+      const held = heldAt(doc, tendy)
+      if (held.kind === "unread") {
+        outcome.made = refused("invalid", unread(tendy, name))
+        return new Map()
+      }
+      const read = decodeWith(putCodec, doc.part(commentsPutKey(tendy)) ?? NOTHING_PUT)
+      const was = read.kind === "decoded" ? read.value : NOTHING_PUT
+      const moving = held.part.threads.filter(which)
+      outcome.made = moving.length
+      if (moving.length === 0) return new Map()
+      const at = nowAt(world.clock)
+      const put: PutAway = { threads: [...was.threads, ...moving.map((thread): Put => ({ thread, by, at, how }))] }
+      const part: Part = { ...held.part, threads: held.part.threads.filter((thread) => !which(thread)) }
+      return new Map([
+        [commentsKey(tendy), part as unknown as Json],
+        [commentsPutKey(tendy), put as unknown as Json],
+      ])
+    })
+    if (typeof outcome.made === "number" && outcome.made > 0) touched()
+    return outcome.made
+  }
+
+  const putAwayOf = (tendy: TendyId): PutAway => {
+    const read = decodeWith(putCodec, writer.doc().part(commentsPutKey(tendy)) ?? NOTHING_PUT)
+    return read.kind === "decoded" ? read.value : NOTHING_PUT
+  }
+
+  const remove = async (by: Hand, id: ThreadId): Promise<Answer> => {
+    if (by.kind !== "person") return DELETE_PERSONS
+    const answer = done("deleted", id)
+    if (tendiesKept(writer.doc()).some((tendy) => putAwayOf(tendy).threads.some((one) => one.thread.id === id))) return answer
+    const seen = found(by, id)
+    if (seen.kind === "refused") return seen.answer
+    const made = await putAway(by, seen.tendy, seen.name, "deleted", (thread) => thread.id === id)
+    return typeof made === "number" ? answer : made
+  }
+
+  const clear = async (by: Hand, tendy: TendyId): Promise<Answer> => {
+    if (by.kind !== "person") return CLEAR_PERSONS
+    const placed = place(tendy)
+    if (placed.kind === "unknown") return refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept here, so it has no comments to clear`)
+    if (placed.kind === "ended") return refused("gone", `${placed.name} has ended, so its comments are closed`)
+    const made = await putAway(by, tendy, placed.name, "cleared", (thread) => thread.resolved !== null)
+    return typeof made === "number" ? done("cleared", made) : made
+  }
 
   const deliver = async (by: Hand, letter: Letter, key: string): Promise<Answer> => {
     if (by.kind !== "person") return PERSONS_OWN
@@ -249,8 +314,8 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
     deliver,
     reply,
     resolve,
-    delete: async () => refused("invalid", "deleting a comment is not built"),
-    clear: async () => refused("invalid", "clearing resolved comments is not built"),
+    delete: remove,
+    clear,
     threads: (tendy) => keptOf(writer.doc(), tendy),
     belongsTo: (id) => allKept().find((one) => one.id === id)?.tendy ?? null,
     shown: () => {

@@ -9998,6 +9998,25 @@ export default defineToolkit({
     expect(errorOf(refusedSend.body).why).toBe(`${name} does not show a page "old" now: it shows "plan"`)
   })
 
+  test("the person deletes a thread and clears the resolved ones: they leave the data and what the Tendy reads, and the Tendy is told nothing", async () => {
+    const daemon = await openedAt(await commentingCode(), await scratch())
+    const tendy = await startBuilder(daemon)
+    const token = tendyToken(daemon, 0)
+    await tool(daemon, token, "board.page", { region: "canvas", page: "plan", markdown: "# Plan\n\nShip on Friday." })
+    await rpc(daemon, "comments.send", daemon.app, sendOf(letterOf(tendy, TWO), "draft-1"))
+    const [first, second] = (await firstData(daemon)).data.threads.map((one) => one.id)
+    const mailsBefore = (await mailRows(daemon, tendy)).length
+    await rpc(daemon, "comments.resolve", daemon.app, { thread: second!, resolved: true })
+    const deleted = await rpc(daemon, "comments.delete" as never, daemon.app, { thread: first! } as never)
+    const cleared = await rpc(daemon, "comments.clear" as never, daemon.app, { tendy } as never)
+    const after = (await firstData(daemon)).data.threads
+    const listed = await tool(daemon, token, "board.threads", {})
+    await settleFor(50)
+    const mailsAfter = (await mailRows(daemon, tendy)).length
+    await daemon.stop()
+    expect([deleted.body, cleared.body, after, listed.kind === "done" && listed.done.threads, mailsAfter - mailsBefore]).toEqual([{ deleted: first! }, { cleared: 1 }, [], [], 0])
+  })
+
   test("an ended Tendy's threads leave the data, come back with a restore, and go with a forget", async () => {
     const daemon = await openedAt(await commentingCode(), await scratch())
     const tendy = await startBuilder(daemon)
