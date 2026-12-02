@@ -6527,6 +6527,21 @@ describe("a garden is set up by asking its Tendy: one settings.change, one card,
     expect([cardAfter.words, cardAfter.presses]).toEqual([["Automations changed since this card was drawn, so nothing was changed."], []] as never)
   })
 
+  test("Safety's rules sent in their older object shape are worded on the card as the rows the press writes, never as none", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    const rows = [{ kind: "command", tier: "allow", pattern: "git status" }, { kind: "command", tier: "deny", pattern: "rm" }]
+    await call("settings.change", { garden: shed, changes: [{ id: "safety-rules.rules", value: rows, was: null }] })
+    const asRows = await settingsCard(daemon, daemon.home)
+    await pressCard(daemon, daemon.home, asRows.presses.find((one) => one.label === "Drop")!)
+    await call("settings.change", { garden: shed, changes: [{ id: "safety-rules.rules", value: { bash: { allow: ["git status"], deny: ["rm"] } }, was: null }] })
+    const older = await settingsCard(daemon, daemon.home)
+    await pressCard(daemon, daemon.home, older.presses[0]!)
+    const written = listedOf(await rpcAnswer(daemon, "tendies.settings", daemon.app, { tendy: shed }) as unknown as Json).find(([id]) => id === "safety-rules.rules")
+    await daemon.stop()
+    expect([older.words, older.words[0]?.includes("none")]).toEqual([asRows.words, false] as never)
+    expect(written).toEqual(["safety-rules.rules", rows, true] as never)
+  })
+
   test("a Tendy changing the settings of a garden above its own is refused, and a secret named in a set is refused in words that say what to do instead", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     const shedToken = tendyToken(daemon, daemon.program.launches().length - 1)
