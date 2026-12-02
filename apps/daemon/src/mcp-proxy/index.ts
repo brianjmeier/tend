@@ -91,16 +91,38 @@ type Flow = {
 
 type Brought = Extract<McpProxySignIn, { readonly kind: "brought" }>
 
-type KeptClient = { readonly url: string; readonly clientId: string; readonly secret: string }
+type KeptClient = { readonly url: string; readonly clientId: string; readonly secret: string; readonly sentTo: string | null }
 
 const keptClientOf = (text: string | null): KeptClient | null => {
   if (text === null) return null
   try {
     const read: unknown = JSON.parse(text)
-    return isRecord(read) && typeof read.url === "string" && typeof read.clientId === "string" && typeof read.secret === "string" ? { url: read.url, clientId: read.clientId, secret: read.secret } : null
+    if (!isRecord(read) || typeof read.url !== "string" || typeof read.clientId !== "string" || typeof read.secret !== "string") return null
+    if (read.sentTo !== null && typeof read.sentTo !== "string") return null
+    return { url: read.url, clientId: read.clientId, secret: read.secret, sentTo: read.sentTo }
   } catch {
     return null
   }
+}
+
+const WITHHELD = "•••"
+
+const basicCarries = (header: string, secret: string): boolean => {
+  if (!header.startsWith("Basic ")) return false
+  try {
+    return atob(header.slice("Basic ".length)).split(":").some((part) => decodeURIComponent(part) === secret)
+  } catch {
+    return false
+  }
+}
+
+const carriesSecret = (request: Request, body: string, secret: string): boolean => basicCarries(request.headers.get("authorization") ?? "", secret) || new URLSearchParams(body).get("client_secret") === secret
+
+const withheld = async (response: Response, secret: string): Promise<Response> => {
+  const body = [secret, encodeURIComponent(secret)].reduce((text, form) => text.replaceAll(form, WITHHELD), await response.text())
+  const headers = new Headers(response.headers)
+  headers.delete("content-length")
+  return new Response(body === "" ? null : body, { status: response.status, statusText: response.statusText, headers })
 }
 
 class Refused extends Error {}
@@ -168,6 +190,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
   const generations = new Map<string, number>()
   const generationOf = (server: string): number => generations.get(server) ?? 0
   const flows = new Map<string, Flow>()
+  const stopped = new Map<string, string>()
 
   const secretOf = (server: string): SettingId => SettingId.spelled(`mcpProxy:${machine}:${server}`)
 
@@ -214,6 +237,35 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
   const broughtClient = async (server: McpProxyServer, signIn: Brought, issued: { readonly issuer: string } | undefined): Promise<StoredOAuthClientInformation> => {
     const kept = (await keptFor(server, signIn)) ?? unkeptSecret(server.name)
     return { client_id: signIn.clientId, client_secret: kept.secret, ...(issued === undefined ? {} : { issuer: issued.issuer }) }
+  }
+
+  const keepClient = (server: string, kept: KeptClient): Promise<void> => options.secrets.keep(clientSecretOf(server), JSON.stringify(kept))
+
+  const unknownHost = (server: string, host: string, sentTo: string): never => {
+    const why = `The MCP server "${server}" now asks for its client's secret at ${host}, but the secret kept on ${machine} has only ever gone to ${sentTo}: if ${host} is truly ${server}'s, keep the secret again beside ${server} under ${press}, then sign in.`
+    stopped.set(server, why)
+    return refuse(why)
+  }
+
+  const fetchFor = (server: McpProxyServer): FetchLike => {
+    const { signIn } = server
+    if (signIn.kind === "registers") return options.fetch
+    return async (input, init) => {
+      const request = new Request(input, init)
+      const kept = await keptFor(server, signIn)
+      if (kept === null || !carriesSecret(request, await request.clone().text(), kept.secret)) return options.fetch(input, init)
+      const host = new URL(request.url).host
+      if (kept.sentTo !== null && kept.sentTo !== host) return unknownHost(server.name, host, kept.sentTo)
+      const response = await options.fetch(input, init)
+      const now = await keptFor(server, signIn)
+      if (response.ok && now !== null && now.secret === kept.secret && now.sentTo === null) await keepClient(server.name, { ...now, sentTo: host })
+      return withheld(response, kept.secret)
+    }
+  }
+
+  const stoppedOr = (server: string, otherwise: () => never): never => {
+    const why = stopped.get(server)
+    return why === undefined ? otherwise() : refuse(why)
   }
 
   const providerFor = (server: McpProxyServer, flow: Flow | null, generation: number): OAuthClientProvider => {
@@ -269,7 +321,8 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     const server = name
     const generation = generationOf(server)
     if (!(await isSignedIn(one))) return signedOut(server)
-    const transport = new StreamableHTTPClientTransport(new URL(url), { authProvider: providerFor(one, null, generation), fetch: options.fetch })
+    stopped.delete(server)
+    const transport = new StreamableHTTPClientTransport(new URL(url), { authProvider: providerFor(one, null, generation), fetch: fetchFor(one) })
     const client = new Client({ name: "tend", version: options.clientVersion }, { listMaxPages: MCP_PROXY_LIST_PAGES_AT_MOST })
     const unauthorized = async (error: unknown): Promise<boolean> => error instanceof UnauthorizedError || !(await isSignedIn(one))
     try {
@@ -277,13 +330,15 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
         await client.connect(transport)
       } catch (error) {
         if (error instanceof Refused) throw error
-        return (await unauthorized(error)) ? signedOut(server) : silent(server, url, error)
+        const signedOff = await unauthorized(error)
+        return stoppedOr(server, () => (signedOff ? signedOut(server) : silent(server, url, error)))
       }
       try {
         return await use(client)
       } catch (error) {
         if (error instanceof Refused) throw error
-        return (await unauthorized(error)) ? signedOut(server) : refuse(`The MCP server "${server}" refused the call: ${thrownWords(error)}`)
+        const signedOff = await unauthorized(error)
+        return stoppedOr(server, () => (signedOff ? signedOut(server) : refuse(`The MCP server "${server}" refused the call: ${thrownWords(error)}`)))
       }
     } finally {
       await closed(client)
@@ -297,7 +352,8 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
 
   const secretOfRow = async (server: McpProxyServer): Promise<McpProxySecret> => {
     if (server.signIn.kind === "registers") return { kind: "unasked" }
-    return (await keptFor(server, server.signIn)) === null ? { kind: "missing" } : { kind: "kept", sentTo: null }
+    const kept = await keptFor(server, server.signIn)
+    return kept === null ? { kind: "missing" } : { kind: "kept", sentTo: kept.sentTo }
   }
 
   const rowOf = async (name: string): Promise<McpProxyServerRow> => {
@@ -312,11 +368,12 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     if ((await secretOfRow(server)).kind === "missing") unkeptSecret(name)
     dropFlows(name)
     const flow: Flow = { key: options.randomKey(), server, state: options.randomKey(), verifier: null, authorizationUrl: null }
+    stopped.delete(name)
     try {
-      await auth(providerFor(server, flow, generationOf(name)), { serverUrl: server.url, fetchFn: options.fetch, forceReauthorization: true })
+      await auth(providerFor(server, flow, generationOf(name)), { serverUrl: server.url, fetchFn: fetchFor(server), forceReauthorization: true })
     } catch (error) {
       if (error instanceof Refused) throw error
-      return silent(name, server.url, error)
+      return stoppedOr(name, () => silent(name, server.url, error))
     }
     if (flow.authorizationUrl === null) return refuse(`The MCP server "${name}" offered no sign-in address.`)
     flows.set(flow.key, flow)
@@ -330,11 +387,12 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     if (state !== null && state !== flow.state) refuse("That address belongs to another sign-in: press Sign in again.")
     const now = serverNamed(name)
     if (now === null || !sameServer(now, flow.server)) refuse(`The MCP server "${name}" changed while it was signing in: press Sign in again.`)
+    stopped.delete(name)
     try {
-      await auth(providerFor(flow.server, flow, generationOf(name)), { serverUrl: url, authorizationCode: code, ...(iss === null ? {} : { iss }), fetchFn: options.fetch })
+      await auth(providerFor(flow.server, flow, generationOf(name)), { serverUrl: url, authorizationCode: code, ...(iss === null ? {} : { iss }), fetchFn: fetchFor(flow.server) })
     } catch (error) {
       if (error instanceof Refused) throw error
-      return refuse(`The MCP server "${name}" refused the sign-in (${thrownWords(error)}): press Sign in again.`)
+      return stoppedOr(name, () => refuse(`The MCP server "${name}" refused the sign-in (${thrownWords(error)}): press Sign in again.`))
     } finally {
       flows.delete(key)
     }
@@ -354,8 +412,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     const { signIn } = server
     if (signIn.kind === "registers") return refuse(`The MCP server "${name}" registers itself with its server, so it keeps no client's secret.`)
     if (secret.trim() === "") refuse(`The secret of the client "${name}" brings is empty: paste the secret its app was given.`)
-    const kept: KeptClient = { url: server.url, clientId: signIn.clientId, secret: secret.trim() }
-    await options.secrets.keep(clientSecretOf(name), JSON.stringify(kept))
+    await keepClient(name, { url: server.url, clientId: signIn.clientId, secret: secret.trim(), sentTo: null })
     return name
   }
 

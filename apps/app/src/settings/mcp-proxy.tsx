@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from "react"
 
 import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
-import { isRecord, mcpProxyServersRead, SettingId, valueAt, type Answer, type Json, type ListedSetting, type McpProxyServerRow, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
+import { isRecord, mcpProxyServersRead, SettingId, valueAt, type Answer, type Json, type ListedSetting, type McpProxySecret, type McpProxyServerRow, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
 import type { ToolsRead } from "../../../../packages/view/src/item-fields"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
@@ -140,7 +140,16 @@ function SecretField({ value, said, onChange }: { readonly value: string; readon
   )
 }
 
-function SecretLine({ kept, onKeep }: { readonly kept: boolean; readonly onKeep: (secret: string) => Promise<string | null> }) {
+type ShownSecret = Exclude<McpProxySecret, { readonly kind: "unasked" }>
+
+const secretWords = (secret: ShownSecret): string => {
+  if (secret.kind === "missing") return "no client secret kept"
+  if (secret.sentTo === null) return "client secret kept"
+  return `client secret kept, sent only to ${secret.sentTo}`
+}
+
+function SecretLine({ secret, onKeep }: { readonly secret: ShownSecret; readonly onKeep: (secret: string) => Promise<string | null> }) {
+  const kept = secret.kind === "kept"
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState("")
   const [said, setSaid] = useState<string | null>(null)
@@ -162,7 +171,7 @@ function SecretLine({ kept, onKeep }: { readonly kept: boolean; readonly onKeep:
   return (
     <div data-mcp-proxy-secret={kept ? "kept" : "missing"} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={cx(MARK, "break-words")}>{kept ? "client secret kept" : "no client secret kept"}</span>
+        <span className={cx(MARK, "break-words")}>{secretWords(secret)}</span>
         {open ? null : (
           <Press kind="ghost" icon={kept ? "pencil" : "plus"} onClick={() => setOpen(true)}>
             {kept ? "Replace the client secret" : "Keep the client secret"}
@@ -311,7 +320,7 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
                 <span className={cx(MARK, "break-words")}>{row.url}</span>
                 {row.pinned.length === 0 ? null : <span className={cx(MARK, "break-words")}>{`pinned ${row.pinned.join(", ")}`}</span>}
                 {row.signIn.kind === "brought" ? <span className={cx(MARK, "break-words")}>{`client ${row.signIn.clientId}, lands on ${row.signIn.callback}`}</span> : null}
-                {row.secret.kind === "unasked" ? null : <SecretLine kept={row.secret.kind === "kept"} onKeep={(typed) => keep(row.name, typed)} />}
+                {row.secret.kind === "unasked" ? null : <SecretLine secret={row.secret} onKeep={(typed) => keep(row.name, typed)} />}
                 {signIn?.server === row.name ? <Landing server={row.name} started={signIn.started} onLanded={(landing) => void complete(landing)} onCancel={() => setSignIn(null)} /> : null}
                 {opened.kind === "editing" && opened.server === row.name ? entry(row.name, NAMED, own.find((one) => nameOf(one) === row.name) ?? null, NO_EXTRA, (server) => saved(own.map((one) => (nameOf(one) === row.name ? server : one)))) : null}
               </>
