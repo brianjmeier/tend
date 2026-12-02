@@ -2,7 +2,7 @@ import { afterAll } from "bun:test"
 
 import { ABOUT_NOTHING, BuildId, GARDENER, HOLDS_NOTHING, isRecord, NOT_DESCRIBED, pickedReply, ProgramName, RoleId, SayId, SettingId, sourceKey, startedBy, type AnsweredAsk, type Answer, type AskId, type Automations, type Hand, type Json, type ReportedGroup, type RoleInfo, type SourceRead, type AgainAnswer, type TendyId } from "../../../../../packages/protocol/src/index"
 import { ADAPTERS, shownNamesOf } from "../../../../../packages/programs/src/adapters"
-import { fakeAdapters, fakeEntry, fakeProgram } from "../../../../../packages/programs/src/fake"
+import { fakeAdapters, fakeEntry, fakeProgram, type Step } from "../../../../../packages/programs/src/fake"
 import { NONE, programToolsRefusal } from "../../../../../packages/programs/src/index"
 import { fakeRepo } from "../../../../../packages/repo/src/fake"
 import { worktreeActs } from "../../worktrees/acts"
@@ -178,6 +178,8 @@ type DaemonBench = {
   answered(): readonly AnsweredAsk[]
   journal(): readonly Check[]
   tell(tendy: TendyId, words: string): Promise<Answer>
+  delivered(): readonly string[]
+  play(turn: readonly Step[]): void
 } & NamingBench & ProposingBench & CommentingBench & PressingBench & KeepingBench & contract.DescribingBench & contract.HoldingBench & Pick<contract.ListingBench, "lock"> & Pick<contract.OwnCallsBench, "own" | "unload" | "offered"> & Pick<contract.TroublesBench, "trouble"> & contract.MachinesBench
 
 const stops: (() => Promise<void>)[] = []
@@ -554,6 +556,8 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     clear: (ask) => up.asks.dismiss(ask),
     answered: () => up.asks.answered(),
     journal: () => up.calls.journal(),
+    delivered: () => up.program.deliveries().map((one) => one.text),
+    play: (turn) => up.program.play(turn),
     tell: (tendy, words) => up.roster.say({ tendy, words, id: SayId.spelled(`said-${fake.world.ids.mint()}`), goes: "now", files: [] }, []),
     press: (call, input) => up.calls.press(up.home, call, input, null),
     pressOn: (tendy, sent) => up.calls.pressOn({ kind: "tendy", tendy }, sent, null),
@@ -645,6 +649,8 @@ export const valuesDaemon: MakeValuesBench = (toolkits, roles) => daemon(toolkit
 export const keepingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<KeepingBench> => daemon(toolkits, roles)
 
 export const holdingDaemon: contract.MakeHoldingBench = (toolkits, roles) => daemon(toolkits, roles)
+
+export const readingDaemon = (toolkits: readonly Toolkit[], roles: readonly Role[]): Promise<DaemonBench> => daemon(toolkits, roles)
 
 export const owningDaemon: contract.MakeOwnCallsBench = (toolkits, roles) => daemon(toolkits, roles)
 
