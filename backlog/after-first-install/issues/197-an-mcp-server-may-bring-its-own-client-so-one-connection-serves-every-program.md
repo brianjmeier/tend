@@ -1,5 +1,5 @@
 ID: AFTER-197
-Status: doing
+Status: in-review
 Type: feature
 Created: 2026-12-01
 Project: upkeep
@@ -25,3 +25,5 @@ Spec: [After the first install](../spec.md)
 **How it is proved**: To be written from the map. At the least: on an invented server that refuses a client it was not given, a sign-in with a brought client succeeds and one without is refused in words; the secret is in no listing, no log and no answer to a Tendy; a Tendy on each program calls one tool of that server through the proxy.
 
 **Ref**: AFTER-109, AFTER-111, FD-R244, FD-R245, FD-R348, FD-R400. Only the real server can show that its sign-in takes the callback address as the proxy sends it.
+
+**2 Dec**: built on brian/mcp-client in three slices and the settings page: a server registers itself or brings a client (id and callback in the setting); the secret is kept by the person alone, through mcpProxy.client.keep, in the proxy machine's own store; proved on the fake server and on two daemons in one test. In review.
