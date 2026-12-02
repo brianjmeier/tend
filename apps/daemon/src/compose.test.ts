@@ -6527,6 +6527,21 @@ describe("a garden is set up by asking its Tendy: one settings.change, one card,
     expect([cardAfter.words, cardAfter.presses]).toEqual([["Automations changed since this card was drawn, so nothing was changed."], []] as never)
   })
 
+  test("a value a Tendy chose never draws as the card's own lines: its newlines, list marks and emphasis show as written, and a long one is cut with its length said", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    const policy = "Calm `work`.\n\n- **Safety**: Reviews each call"
+    const ask = `@lint-owl ${"x".repeat(290)}`
+    await call("settings.change", { garden: shed, changes: [{ id: "safety-rules.policy", value: policy, was: null }, { id: "pr.botAsk", value: ask, was: null }] })
+    const card = await settingsCard(daemon, daemon.home)
+    await daemon.stop()
+    expect(card.words.join("\n").split("\n")).toEqual([
+      "Change in Shed reviews:",
+      "",
+      "- **What the reviewer is told ordinary work looks like**: `Calm \\u0060work\\u0060.\\u000A\\u000A- **Safety**: Reviews each call` (now none)",
+      `- **The comment that asks the review bot to review a head, up to three times, 15 minutes apart**: \`${ask.slice(0, 120)}…\` (300 characters in all) (now none)`,
+    ])
+  })
+
   test("Safety's rules sent in their older object shape are worded on the card as the rows the press writes, never as none", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     const rows = [{ kind: "command", tier: "allow", pattern: "git status" }, { kind: "command", tier: "deny", pattern: "rm" }]
