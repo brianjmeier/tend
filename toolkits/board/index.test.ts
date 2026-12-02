@@ -278,6 +278,24 @@ describe("board.draw", () => {
 })
 
 describe("board.add, board.show, board.move and board.remove", () => {
+  test("move to the top, full width, is one call and one proposal that pushes every region it lands on down, and its words say so", async () => {
+    const g = planted()
+    const drawer = g.wear("drawer")
+    const moved = await drawer.call("board.move", { region: "databases", column: 1, row: 1, columns: 12, rows: 1 })
+    const waiting = g.board(tendyOf(drawer.caller.who)).proposals
+    expect([kindOf(moved), waiting.map((one) => one.edit)]).toEqual(["done", [{
+      kind: "move",
+      region: "databases",
+      area: { column: 1, row: 1, columns: 12, rows: 1 },
+      displaced: [
+        { region: "canvas", area: { column: 1, row: 2, columns: 8, rows: 2 } },
+        { region: "asks", area: { column: 9, row: 2, columns: 4, rows: 1 } },
+        { region: "conversation", area: { column: 9, row: 3, columns: 4, rows: 1 } },
+      ],
+    }]] as never)
+    expect(board.tools.move.says).toContain("An area other regions stand in pushes them down, each in its own order below what stands above it, in this one proposal: never propose one move per region.")
+  })
+
   test("add proposes the region it names on the caller's own board, by the caller, and answers the proposal's id", async () => {
     const g = planted()
     const drawer = g.wear("drawer")
@@ -383,7 +401,7 @@ describe("board.add, board.show, board.move and board.remove", () => {
     const removed = await drawer.call("board.remove", { region: "conversation" })
     const edits = g.board(tendyOf(drawer.caller.who)).proposals.map((one) => one.edit)
     expect([kindOf(moved), kindOf(removed)]).toEqual(["done", "done"])
-    expect(edits).toEqual([{ kind: "move", region: "asks", area: AREA }, { kind: "remove", region: "conversation" }])
+    expect(edits).toEqual([{ kind: "move", region: "asks", area: AREA, displaced: [] }, { kind: "remove", region: "conversation" }])
   })
 
   test("a bad area, an unknown component, missing parameters and a parameter named twice are refused in words, and nothing waits", async () => {

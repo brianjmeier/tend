@@ -322,7 +322,7 @@ export type ComponentView = { readonly id: ComponentId; readonly regions: readon
 
 export type SourceView = { readonly [S in Shape]: { readonly shape: S; readonly view: ShapeViews[S] } }[Shape] | { readonly shape: "component"; readonly view: ComponentView }
 
-export type ProposalView = { readonly id: string; readonly change: "add" | "move" | "remove"; readonly by: string }
+export type ProposalView = { readonly id: string; readonly change: "add" | "move" | "remove"; readonly by: string; readonly pushed: readonly string[] }
 
 export type BoardRegion = { readonly region: Region; readonly view: SourceView | null; readonly trouble: string | null; readonly proposals: readonly ProposalView[] }
 

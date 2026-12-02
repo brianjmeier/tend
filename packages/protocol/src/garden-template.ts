@@ -504,7 +504,11 @@ export type BoardEdit =
   | { readonly kind: "move"; readonly region: string; readonly area: GridArea }
   | { readonly kind: "remove"; readonly region: string }
 
-export type Edited = { readonly kind: "edited"; readonly edit: BoardEdit; readonly template: Template } | Refused
+export type Displaced = { readonly region: string; readonly area: GridArea }
+
+export type KeptEdit = Exclude<BoardEdit, { readonly kind: "move" }> | { readonly kind: "move"; readonly region: string; readonly area: GridArea; readonly displaced: readonly Displaced[] }
+
+export type Edited = { readonly kind: "edited"; readonly edit: KeptEdit; readonly template: Template } | Refused
 
 export const EDIT_KEYS = { add: ["kind", "region"], move: ["kind", "region", "area"], remove: ["kind", "region"] } as const
 
@@ -514,7 +518,7 @@ const refusedFor = (reasons: readonly string[]): Refused => ({ kind: "refused", 
 
 const regionNamed = (template: Template, id: string): Region => template.regions.find((region) => region.id === id)!
 
-const editedAs = (outcome: Parsed, edit: (template: Template) => BoardEdit): Edited =>
+const editedAs = (outcome: Parsed, edit: (template: Template) => KeptEdit): Edited =>
   outcome.kind === "refused" ? outcome : { kind: "edited", edit: edit(outcome.template), template: outcome.template }
 
 const editOf = (template: Template, kind: EditKind, input: Record<string, unknown>, catalogue: Catalogue): Edited => {
@@ -524,7 +528,7 @@ const editOf = (template: Template, kind: EditKind, input: Record<string, unknow
   }
   if (typeof input.region !== "string" || input.region === "") return refusedFor([`The ${kind} edit must name a region.`])
   const id = input.region
-  if (kind === "move") return editedAs(moveRegion(template, id, input.area as GridArea), (after) => ({ kind, region: id, area: regionNamed(after, id).area }))
+  if (kind === "move") return editedAs(moveRegion(template, id, input.area as GridArea), (after) => ({ kind, region: id, area: regionNamed(after, id).area, displaced: [] }))
   return editedAs(removeRegion(template, id), () => ({ kind, region: id }))
 }
 

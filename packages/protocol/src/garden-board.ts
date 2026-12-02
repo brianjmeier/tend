@@ -1,4 +1,4 @@
-import { AREA_KEYS, bindsSource, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, expandedBoard, givenIn, goneWords, isComponent, GRID_COLUMNS, paramWords, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type GridArea, type Refused, type Region, type Template } from "./garden-template"
+import { AREA_KEYS, bindsSource, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, expandedBoard, type Displaced, type Edited, type KeptEdit, givenIn, goneWords, isComponent, GRID_COLUMNS, paramWords, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type GridArea, type Refused, type Region, type Template } from "./garden-template"
 import { expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, struct, text, type Decoder, type Refuse } from "./decode"
 import { ComponentId } from "./ids"
 
@@ -7,7 +7,7 @@ export type Proposer =
   | { readonly kind: "tendy"; readonly tendy: string }
   | { readonly kind: "role"; readonly role: string }
 
-export type Proposal = { readonly id: string; readonly edit: BoardEdit; readonly by: Proposer; readonly at: string }
+export type Proposal = { readonly id: string; readonly edit: KeptEdit; readonly by: Proposer; readonly at: string }
 
 export type GardenBoard = { readonly template: Template; readonly proposals: readonly Proposal[] }
 
@@ -19,11 +19,11 @@ type Pending = { readonly template: Template; readonly stale: readonly string[] 
 
 const refused = (reason: string): Refused => ({ kind: "refused", reasons: [reason] })
 
-const DOES: Readonly<Record<BoardEdit["kind"], string>> = { add: "adds", move: "moves", remove: "removes" }
+const DOES: Readonly<Record<KeptEdit["kind"], string>> = { add: "adds", move: "moves", remove: "removes" }
 
-export const regionOf = (edit: BoardEdit): string => (edit.kind === "add" ? edit.region.id : edit.region)
+export const regionOf = (edit: KeptEdit | BoardEdit): string => (edit.kind === "add" ? edit.region.id : edit.region)
 
-const drawn = (regions: readonly Region[], edit: BoardEdit): readonly Region[] => {
+const drawn = (regions: readonly Region[], edit: KeptEdit): readonly Region[] => {
   if (edit.kind === "add") return [...regions.filter((region) => region.id !== edit.region.id), edit.region]
   if (edit.kind === "move") return regions.map((region) => (region.id === edit.region ? { ...region, area: edit.area } : region))
   return regions
@@ -38,9 +38,13 @@ const onShownRegions = (board: GardenBoard, proposals: readonly Proposal[]): rea
     return shown ? [...kept, proposal] : kept
   }, [])
 
+const askedOf = (edit: KeptEdit): BoardEdit => (edit.kind === "move" ? { kind: edit.kind, region: edit.region, area: edit.area } : edit)
+
+const reapplied = (template: Template, edit: KeptEdit, catalogue: Catalogue): Edited => editTemplate(template, askedOf(edit), catalogue)
+
 const pendingOf = (board: GardenBoard, catalogue: Catalogue): Pending =>
   board.proposals.reduce<Pending>((pending, proposal) => {
-    const outcome = editTemplate(pending.template, proposal.edit, catalogue)
+    const outcome = reapplied(pending.template, proposal.edit, catalogue)
     if (outcome.kind === "edited") return { ...pending, template: outcome.template }
     return { ...pending, stale: [...pending.stale, `The proposal that ${DOES[proposal.edit.kind]} "${regionOf(proposal.edit)}" no longer applies: ${outcome.reasons.join(" ")}`] }
   }, { template: board.template, stale: [] })
@@ -130,11 +134,11 @@ export const locked = (board: GardenBoard, catalogue: Catalogue): Changed => {
 export const keptOne = (board: GardenBoard, id: string, catalogue: Catalogue): Changed => {
   const proposal = board.proposals.find((candidate) => candidate.id === id)
   if (proposal === undefined) return refused("That proposal is no longer waiting on this board.")
-  const outcome = editTemplate(board.template, proposal.edit, catalogue)
+  const outcome = reapplied(board.template, proposal.edit, catalogue)
   if (outcome.kind === "refused") {
     const what = `The proposal that ${DOES[proposal.edit.kind]} "${regionOf(proposal.edit)}"`
     const before = pendingOf({ ...board, proposals: board.proposals.slice(0, board.proposals.indexOf(proposal)) }, catalogue).template
-    if (editTemplate(before, proposal.edit, catalogue).kind === "edited") return refused(`${what} applies only after the proposals waiting before it: keep those first, or press "Lock layout".`)
+    if (reapplied(before, proposal.edit, catalogue).kind === "edited") return refused(`${what} applies only after the proposals waiting before it: keep those first, or press "Lock layout".`)
     return refused(`${what} no longer applies: ${outcome.reasons.join(" ")} Drop it.`)
   }
   const next = { template: outcome.template, proposals: [] }
@@ -226,7 +230,24 @@ export const decodeEdit = (value: unknown, where: string, refuse: Refuse): Board
   return edit
 }
 
-const decodeKeptEdit = editWith(decodeArea)
+const keptAsked = editWith(decodeArea)
+
+const decodeDisplaced = (value: unknown, where: string, refuse: Refuse): Displaced => {
+  const record = expectExactRecord(value, ["region", "area"], where, refuse)
+  return { region: expectNonEmptyString(record.region, `${where}.region`, refuse), area: decodeArea(record.area, `${where}.area`, refuse) }
+}
+
+const decodeKeptEdit = (value: unknown, where: string, refuse: Refuse): KeptEdit => {
+  const record = expectRecord(value, where, refuse)
+  if (!Object.hasOwn(record, "displaced")) {
+    const before = keptAsked(value, where, refuse)
+    return before.kind === "move" ? { ...before, displaced: [] } : before
+  }
+  const { displaced, ...asked } = record
+  const edit = keptAsked(asked, where, refuse)
+  if (edit.kind !== "move") refuse(`${where} has "displaced", which only a move takes`)
+  return { kind: "move", region: edit.region as string, area: (edit as { readonly area: GridArea }).area, displaced: expectList(displaced, `${where}.displaced`, refuse, decodeDisplaced) }
+}
 
 const decodeProposer = (value: unknown, where: string, refuse: Refuse): Proposer => {
   const kind = expectOneOf(expectRecord(value, where, refuse).kind, ["person", "tendy", "role"] as const, `${where}.kind`, refuse)

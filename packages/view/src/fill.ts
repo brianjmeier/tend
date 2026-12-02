@@ -452,7 +452,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     return roleNameIn(rolesOn(data, owner.machine), by.role)
   }
 
-  const proposalOf = (proposal: Proposal): ProposalView => ({ id: proposal.id, change: proposal.edit.kind, by: proposerOf(proposal.by) })
+  const proposalOf = (proposal: Proposal): ProposalView => ({ id: proposal.id, change: proposal.edit.kind, by: proposerOf(proposal.by), pushed: [] })
 
   const troubleIn = (region: Region): string | null => owner.troubles.find((one) => one.region === region.id)?.why ?? null
 

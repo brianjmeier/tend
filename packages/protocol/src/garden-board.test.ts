@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import { declaring, MAIN_REGIONS, SAMPLE_BOARDS, sourcesOnly } from "../test-support/garden-boards"
 import { CORE_SOURCES } from "./garden-starter-boards"
 import type { ComponentId } from "./ids"
-import type { BoardEdit, Catalogue, Region } from "./garden-template"
+import type { BoardEdit, Catalogue, KeptEdit, Region } from "./garden-template"
 import { readsOf } from "./readings"
 import { componentsShown, decodeEdit, decodeGardenBoard, discarded, keptOne, locked, lockedBoard, regionOf, shownRegions, troublesOf, withoutProposal, withProposal, type Changed, type GardenBoard, type Proposer } from "./garden-board"
 
@@ -16,6 +16,7 @@ const AT = "2026-11-11T10:00:00.000Z"
 const widget: Region = { id: "widget", title: "Widget", area: { column: 1, row: 5, columns: 6, rows: 1 }, component: "tendies", source: { name: "garden.tendies", params: {} } }
 const ADD: BoardEdit = { kind: "add", region: widget }
 const moveTo = (column: number): BoardEdit => ({ kind: "move", region: "widget", area: { ...widget.area, column } })
+const keptMoveTo = (column: number): KeptEdit => ({ kind: "move", region: "widget", area: { ...widget.area, column }, displaced: [] })
 const REMOVE_CONVERSATION: BoardEdit = { kind: "remove", region: "conversation" }
 
 const GARDEN = lockedBoard(SAMPLE_BOARDS.garden)
@@ -33,6 +34,44 @@ const refusalOf = (outcome: Changed): string => {
 const proposedAll = (edits: readonly (readonly [string, BoardEdit, Proposer])[]): GardenBoard =>
   edits.reduce((board, [id, edit, by]) => boardOf(withProposal(board, edit, { id, by, at: AT }, CORE)), GARDEN)
 
+const TO_TOP: BoardEdit = { kind: "move", region: "conversation", area: { column: 1, row: 1, columns: 12, rows: 1 } }
+
+const PUSHED: KeptEdit = {
+  ...TO_TOP,
+  displaced: [
+    { region: "tendy", area: { column: 1, row: 2, columns: 12, rows: 1 } },
+    { region: "asks", area: { column: 1, row: 3, columns: 4, rows: 1 } },
+    { region: "tendies", area: { column: 5, row: 3, columns: 8, rows: 1 } },
+  ],
+}
+
+describe("one move that pushes others down", () => {
+  test("is one proposal holding every region it moves, shown as the whole new layout while it waits, and keeping it writes that layout", () => {
+    const board = proposedAll([["p1", TO_TOP, LEAD]])
+    const rows = (regions: readonly Region[]) => regions.map((region) => [region.id, region.area])
+    const after = [["tendy", { column: 1, row: 2, columns: 12, rows: 1 }], ["asks", { column: 1, row: 3, columns: 4, rows: 1 }], ["tendies", { column: 5, row: 3, columns: 8, rows: 1 }], ["conversation", { column: 1, row: 1, columns: 12, rows: 1 }]]
+    expect([board.proposals.map((one) => one.edit), rows(shownRegions(board)), rows(boardOf(keptOne(board, "p1", CORE)).template.regions)]).toEqual([[PUSHED], after, after])
+  })
+
+  test("keeping it is refused when the board has changed since so the move would push other regions than it showed, and the board stays", () => {
+    const board = proposedAll([["p1", TO_TOP, LEAD]])
+    const changed = { ...board, template: { ...board.template, regions: board.template.regions.filter((region) => region.id !== "asks") } }
+    expect([refusalOf(keptOne(changed, "p1", CORE)), refusalOf(locked(changed, CORE))]).toEqual([
+      'The proposal that moves "conversation" no longer applies: The board changed since it was proposed: moving "conversation" there now moves other regions than it showed. Drop it.',
+      'The proposal that moves "conversation" no longer applies: The board changed since it was proposed: moving "conversation" there now moves other regions than it showed. Drop it, then lock.',
+    ])
+  })
+
+  test("reads back from what is kept with every region it moves, and a move kept before moves pushed reads as one that moves no other", () => {
+    const board = proposedAll([["p1", TO_TOP, LEAD]])
+    const refuse = (why: string): never => {
+      throw new Error(why)
+    }
+    const older = { ...board, proposals: [{ ...board.proposals[0]!, edit: TO_TOP }] }
+    expect([decodeGardenBoard(structuredClone(board), "board", refuse), decodeGardenBoard(structuredClone(older), "board", refuse).proposals[0]!.edit]).toEqual([board, { ...TO_TOP, displaced: [] }] as never)
+  })
+})
+
 describe("proposing", () => {
   test("a proposal waits beside the template, with who made it and when", () => {
     const board = proposedAll([["p1", ADD, LEAD]])
@@ -41,7 +80,7 @@ describe("proposing", () => {
 
   test("a proposal applies on top of the ones already waiting", () => {
     const board = proposedAll([["p1", ADD, PERSON], ["p2", moveTo(7), PERSON]])
-    expect(board.proposals.map((each) => each.edit)).toEqual([ADD, moveTo(7)])
+    expect(board.proposals.map((each) => each.edit)).toEqual([ADD, keptMoveTo(7)])
   })
 
   test.each([
@@ -140,7 +179,7 @@ describe("keeping one proposal at once", () => {
   test("a proposal kept once is no longer waiting, and one the board already shows is kept and gone with the board as it is", () => {
     const shown = boardOf(keptOne(proposedAll([["p1", ADD, LEAD]]), "p1", CORE))
     expect(refusalOf(keptOne(shown, "p1", CORE))).toBe("That proposal is no longer waiting on this board.")
-    expect(boardOf(keptOne({ ...shown, proposals: [{ id: "p2", edit: moveTo(1), by: LEAD, at: AT }] }, "p2", CORE))).toEqual(shown)
+    expect(boardOf(keptOne({ ...shown, proposals: [{ id: "p2", edit: keptMoveTo(1), by: LEAD, at: AT }] }, "p2", CORE))).toEqual(shown)
   })
 
   test("a proposal that applies only after one waiting before it says to keep that one first, or Lock layout", () => {

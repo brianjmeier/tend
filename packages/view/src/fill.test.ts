@@ -669,17 +669,26 @@ describe("proposals on a board", () => {
   test("draw in place: an added region joins the board, a moved one stands where it would go, a removed one stays until the lock, and the board counts the changes", () => {
     const note: Region = { ...regionAt("note", 3, "drawn", "garden.drawing"), area: { column: 1, row: 3, columns: 6, rows: 1 }, source: { name: "garden.drawing", params: { drawing: "note" } } }
     const board = proposed([
-      proposal("p-1", { kind: "move", region: "asks", area: { column: 7, row: 3, columns: 6, rows: 1 } }, { kind: "tendy", tendy: TIDAL_WREN }),
+      proposal("p-1", { kind: "move", region: "asks", area: { column: 7, row: 3, columns: 6, rows: 1 }, displaced: [] }, { kind: "tendy", tendy: TIDAL_WREN }),
       proposal("p-2", { kind: "remove", region: "conversation" }, { kind: "person" }),
       proposal("p-3", { kind: "add", region: note }, { kind: "role", role: "fixer" }),
     ])
     expect(board.regions.map(({ region, proposals }) => [region.id, region.area.row, proposals])).toEqual([
       ["canvas", 1, []],
-      ["conversation", 2, [{ id: "p-2", change: "remove", by: "you" }]],
-      ["note", 3, [{ id: "p-3", change: "add", by: "Fixer" }]],
-      ["asks", 3, [{ id: "p-1", change: "move", by: "Linden" }]],
+      ["conversation", 2, [{ id: "p-2", change: "remove", by: "you", pushed: [] }]],
+      ["note", 3, [{ id: "p-3", change: "add", by: "Fixer", pushed: [] }]],
+      ["asks", 3, [{ id: "p-1", change: "move", by: "Linden", pushed: [] }]],
     ])
     expect(board.layout).toEqual({ kind: "changes", count: 3 })
+  })
+
+  test("a move that pushes others down draws them where they would go, and names each by what the board calls it on the moved region's proposal", () => {
+    const board = proposed([proposal("p-1", { kind: "move", region: "conversation", area: { column: 1, row: 1, columns: 12, rows: 1 }, displaced: [{ region: "canvas", area: { column: 1, row: 2, columns: 8, rows: 2 } }, { region: "asks", area: { column: 9, row: 2, columns: 4, rows: 1 } }] }, { kind: "tendy", tendy: TIDAL_WREN })])
+    expect(board.regions.map(({ region, proposals }) => [region.id, region.area.row, proposals])).toEqual([
+      ["canvas", 2, []],
+      ["asks", 2, []],
+      ["conversation", 1, [{ id: "p-1", change: "move", by: "Linden", pushed: ["canvas", "Needs you"] }]],
+    ])
   })
 
   test("a region removed and added again under the same id draws once, where the add puts it, with both proposals on it", () => {
@@ -695,8 +704,8 @@ describe("proposals on a board", () => {
 
   test("a proposal by a Tendy the data does not hold reads as the id it was made by, and by a role not listed as the role's name made from its id", () => {
     const board = proposed([proposal("p-1", { kind: "remove", region: "asks" }, { kind: "tendy", tendy: "t-long-gone" }), proposal("p-2", { kind: "remove", region: "canvas" }, { kind: "role", role: "pantry" })])
-    expect(pairedOf(board, "asks").proposals).toEqual([{ id: "p-1", change: "remove", by: "t-long-gone" }])
-    expect(pairedOf(board, "canvas").proposals).toEqual([{ id: "p-2", change: "remove", by: "Pantry" }])
+    expect(pairedOf(board, "asks").proposals).toEqual([{ id: "p-1", change: "remove", by: "t-long-gone", pushed: [] }])
+    expect(pairedOf(board, "canvas").proposals).toEqual([{ id: "p-2", change: "remove", by: "Pantry", pushed: [] }])
   })
 })
 

@@ -134,8 +134,7 @@ describe("editing a template", () => {
     expect(moved.regions.filter((region) => region.id !== "tendy")).toEqual(roomy(HOME_TEMPLATE).regions.filter((region) => region.id !== "tendy"))
   })
 
-  test("moving a region onto another, off the grid, or one that is not there, is refused, and a region not there is answered with every region and its area", () => {
-    expect(moveRegion(HOME_TEMPLATE, "tendy", { column: 1, row: 2, columns: 4, rows: 1 })).toEqual({ kind: "refused", reasons: ['Regions "tendy" and "asks" overlap.'] })
+  test("moving a region off the grid, or one that is not there, is refused, and a region not there is answered with every region and its area", () => {
     expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 1, columns: 9, rows: 1 })).toEqual({ kind: "refused", reasons: ['Region "tendies": from column 5 it may take 1 to 8 columns, not 9.'] })
     expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 1_000_000_000, columns: 8, rows: 1 })).toEqual({ kind: "refused", reasons: ['Region "tendies": row must be a whole number from 1 to 100.'] })
     expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 99, columns: 8, rows: 5 })).toEqual({ kind: "refused", reasons: ['Region "tendies": from row 99 it may take 1 to 2 rows, not 5.'] })
@@ -143,6 +142,25 @@ describe("editing a template", () => {
       kind: "refused",
       reasons: [`There is no region "nowhere". The regions are: ${HOME_LAYOUT}.`],
     })
+  })
+
+  test("moving a region onto others pushes each down, in their own order from the top, below what already stands there, and leaves the rest where they are", () => {
+    const moved = editTemplate(HOME_TEMPLATE, { kind: "move", region: "running", area: { column: 1, row: 1, columns: 12, rows: 1 } }, CATALOGUE)
+    expect(moved.kind === "edited" && moved.edit).toEqual({
+      kind: "move",
+      region: "running",
+      area: { column: 1, row: 1, columns: 12, rows: 1 },
+      displaced: [
+        { region: "tendy", area: { column: 1, row: 2, columns: 4, rows: 1 } },
+        { region: "tendies", area: { column: 5, row: 2, columns: 8, rows: 2 } },
+        { region: "asks", area: { column: 1, row: 3, columns: 4, rows: 1 } },
+      ],
+    })
+    expect(taken(moveRegion(HOME_TEMPLATE, "tendy", { column: 1, row: 2, columns: 4, rows: 1 })).regions.map((region) => [region.id, region.area.row])).toEqual([["tendy", 2], ["tendies", 1], ["asks", 3], ["running", 4]])
+  })
+
+  test("a push that would take a region past the grid's last row is refused naming it", () => {
+    expect(moveRegion(HOME_TEMPLATE, "running", { column: 1, row: 1, columns: 12, rows: 100 })).toEqual({ kind: "refused", reasons: ['Region "tendy": row must be a whole number from 1 to 100.', 'Region "tendies": row must be a whole number from 1 to 100.', 'Region "asks": row must be a whole number from 1 to 100.'] })
   })
 
   test("removing a region drops it; removing one that is not there is refused", () => {
@@ -159,7 +177,7 @@ describe("one edit, as a proposal carries it", () => {
     const added = editTemplate(HOME_TEMPLATE, { kind: "add", region: placed }, CATALOGUE)
     expect(added).toEqual({ kind: "edited", edit: { kind: "add", region: placed }, template: { ...HOME_TEMPLATE, regions: [...HOME_TEMPLATE.regions, placed] } })
     const moved = editTemplate(HOME_TEMPLATE, { kind: "move", region: "running", area: { column: 1, row: 4, columns: 8, rows: 1 } }, CATALOGUE)
-    expect(moved.kind === "edited" && moved.edit).toEqual({ kind: "move", region: "running", area: { column: 1, row: 4, columns: 8, rows: 1 } })
+    expect(moved.kind === "edited" && moved.edit).toEqual({ kind: "move", region: "running", area: { column: 1, row: 4, columns: 8, rows: 1 }, displaced: [] })
     const removed = editTemplate(HOME_TEMPLATE, { kind: "remove", region: "running" }, CATALOGUE)
     expect(removed.kind === "edited" && removed.template.regions.map((region) => region.id)).toEqual(["tendy", "tendies", "asks"])
   })
