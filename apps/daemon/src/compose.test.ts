@@ -6565,6 +6565,16 @@ describe("a garden is set up by asking its Tendy: one settings.change, one card,
     ])
   })
 
+  test("a critical setting the card cannot say in words, such as JSON, is refused for a Tendy and goes up on no card", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    const checkout = { envFile: ".env", env: {}, seed: ["make", "seed"], seedNeeds: "db", seedRequires: "" }
+    const asked = await call("settings.change", { garden: shed, changes: [{ id: "automations", value: "on", was: null }, { id: "databases.checkout", value: checkout, was: null }] })
+    const card = await settingsCard(daemon, daemon.home)
+    await daemon.stop()
+    expect(asked).toEqual(refused("invalid", "How a checkout is pointed at its database and seeded: the env file and its lines, and the seed command with what it needs cannot be said in words on the card the person presses, so a Tendy does not change it: leave it out of the set, and the person changes it on the settings page") as never)
+    expect(card).toEqual({ words: [], presses: [] })
+  })
+
   test("Safety's rules sent in their older object shape are worded on the card as the rows the press writes, never as none", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     const rows = [{ kind: "command", tier: "allow", pattern: "git status" }, { kind: "command", tier: "deny", pattern: "rm" }]
