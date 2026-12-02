@@ -449,11 +449,12 @@ export default defineToolkit({
       input: { brief: "string", key: { type: "string", description: "Names this Builder's start, yours alone: another Builder takes another key, and a key that started a Builder on another brief is refused." } },
       onlyReads: false,
       call: async (tend, input) => {
-        const started = await tend.startHanded({ role: "builder", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: String(input.key), from: carriedFrom(tend) }, ["author"])
+        const from = carriedFrom(tend)
+        const started = await tend.startHanded({ role: "builder", parent: actsFor(tend.caller), name: null, brief: input.brief, machine: null, route: null, once: String(input.key), from }, ["author"])
         const head = whoOf(tend)
         if (started.kind !== "done" || head === null) return started
         await placeFlow(tend, head)
-        return doneAll({ ...started.done, begins: BUILDER_BEGINS })
+        return from === "conversation" ? doneAll({ ...started.done, begins: BUILDER_BEGINS }) : started
       },
     },
     flow: {
