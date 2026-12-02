@@ -503,12 +503,17 @@ export const sentMailOf = (tool: string, input: ToolInput): SentMail | null => {
   return to === null || body === null ? null : { to, body }
 }
 
+function MailedTo({ to, nameOf }: { readonly to: string; readonly nameOf: NameOf }) {
+  const read = decodeWith(TendyId, to)
+  return read.kind === "decoded" ? <Party from={{ kind: "tendy", tendy: read.value }} nameOf={nameOf} /> : <span className="font-mono text-fact text-ink">{to}</span>
+}
+
 function MessageTo({ mail, outcome, nameOf }: { readonly mail: SentMail; readonly outcome: ToolOutcome; readonly nameOf: NameOf }) {
   const [open, setOpen] = useState(false)
   const state: ToolState = { kind: "ended", outcome }
   const why = whyOf(state)
   const word = why === null ? null : wordOf(state)
-  const party = <Party from={{ kind: "tendy", tendy: TendyId.spelled(mail.to) }} nameOf={nameOf} />
+  const party = <MailedTo to={mail.to} nameOf={nameOf} />
   const body = (
     <div className="min-w-0 py-1 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch" data-folded-body="">
       <Markdown text={mail.body} drawnIn="row" />
