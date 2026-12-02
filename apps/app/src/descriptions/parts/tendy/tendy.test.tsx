@@ -291,6 +291,24 @@ test("two gardens keep two bubbles, each under its own key", () => {
   expect([folded, writes.map(([key]) => key), sizeOf(moss)]).toEqual([null, ["tend.bubble.t-fern"], ["484px", "128px"]])
 })
 
+test("a garden whose bubble has nothing kept on this device opens with its chat open at reading size, and writes nothing until the person changes it", () => {
+  const { stashes, writes } = keptIn({})
+  const { view, clock } = drawnKept(1000, 600, NOTHING_WAITS(), stashes, MOSS_GARDEN)
+  act(() => clock.advance(1000))
+  expect([sizeOf(view), tendyOf(view).getAttribute("aria-expanded"), writes]).toEqual([["400px", "512px"], "true", []])
+})
+
+test("a bubble the person folded stays folded when its garden opens again", () => {
+  const { stashes } = keptIn({ [MOSS_KEY]: JSON.stringify({ ...KEPT_OPEN, open: false }) })
+  const { view } = drawnKept(1000, 600, NOTHING_WAITS(), stashes, MOSS_GARDEN)
+  expect([bubbleOf(view) === null, tendyOf(view).getAttribute("aria-expanded")]).toEqual([true, "false"])
+})
+
+test("on a phone, where an open bubble would cover the whole board, a garden with nothing kept opens on its board with the bubble folded", () => {
+  const { view } = drawnKept(390, 700, NOTHING_WAITS(), keptIn({}).stashes, MOSS_GARDEN)
+  expect([bubbleOf(view) === null, tendyOf(view).getAttribute("aria-expanded")]).toEqual([true, "false"])
+})
+
 test("broken text in this device's stash reads as nothing kept: the bubble stands folded and opens at reading size", () => {
   const shown = ["{not json", JSON.stringify({ open: true, width: 600, height: 0.25 }), JSON.stringify([1, 2])].map((text) => {
     const { view } = drawnKept(1600, 600, NOTHING_WAITS(), keptIn({ [MOSS_KEY]: text }).stashes, MOSS_GARDEN)
