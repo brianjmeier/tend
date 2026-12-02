@@ -35,12 +35,10 @@ const GLOB = /[*?[{]/
 
 const BRACED = /\{([^{}]*)\}/
 
-const SEQUENCE = /^(?:-?\d+|[A-Za-z])\.\.(?:-?\d+|[A-Za-z])(?:\.\.-?\d+)?$/
-
 const PATHS_AT_MOST = 256
 
 const choicesOf = (inside: string): readonly string[] => {
-  if (SEQUENCE.test(inside)) return ["*"]
+  if (!inside.includes(",") && inside.includes("..")) return ["*"]
   return inside.split(",")
 }
 
