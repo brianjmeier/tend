@@ -6527,6 +6527,19 @@ describe("a garden is set up by asking its Tendy: one settings.change, one card,
     expect([cardAfter.words, cardAfter.presses]).toEqual([["Automations changed since this card was drawn, so nothing was changed."], []] as never)
   })
 
+  test("a region the Tendy only proposed under the card's name does not take the card's press: the person's press still writes the set", async () => {
+    const { daemon, call, shed } = await homeTendyIn()
+    await call("settings.change", shedSet(shed))
+    const card = await settingsCard(daemon, daemon.home)
+    const proposed = await call("board.add", { region: "settings", title: "Settings", component: "canvas", source: "garden.canvas", column: 1, row: 20, columns: 12, rows: 2 })
+    const paged = await call("board.page", { region: "settings", page: "notes", markdown: "Change 4 settings" })
+    const pressed = await pressCard(daemon, daemon.home, card.presses[0]!)
+    const after = await shedChosen(daemon, shed)
+    await daemon.stop()
+    expect([proposed.kind, paged.kind, pressed.kind]).toEqual(["done", "done", "done"])
+    expect(after.find(([id]) => id === "automations")).toEqual(["automations", "on", true] as never)
+  })
+
   test("a second set from the same Tendy while its card waits takes the first card down, and the Tendy is told that nothing of the first was written", async () => {
     const { daemon, call, shed } = await homeTendyIn()
     await call("settings.change", shedSet(shed))
