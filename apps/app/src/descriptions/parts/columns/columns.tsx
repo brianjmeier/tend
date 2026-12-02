@@ -23,14 +23,16 @@ const TAG_TONE: Readonly<Record<RowTone, (typeof TONES)[number]>> = { plain: "pl
 
 type Opening = { readonly on: PressedOn; readonly onOpen: (tendy: TendyId) => void }
 
-function Card({ item, on, onOpen }: { readonly item: ListItem } & Opening) {
+type InColumn = { readonly column: string | null }
+
+function Card({ item, on, onOpen, column }: { readonly item: ListItem } & Opening & InColumn) {
   return (
     <div data-card={item.id} className="min-w-0">
       <CardFace stop={false}>
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 self-stretch text-ui">
           <Named item={item} onOpen={onOpen} />
         </div>
-        {item.word === null ? null : <p className={cx("m-0 min-w-0 text-meta [overflow-wrap:anywhere]", TONE[item.tone])}>{item.word}</p>}
+        {item.word === null || item.word === column ? null : <p className={cx("m-0 min-w-0 text-meta [overflow-wrap:anywhere]", TONE[item.tone])}>{item.word}</p>}
         {item.address === null ? null : <p className={cx(FACT, "m-0 min-w-0 [overflow-wrap:anywhere]")}>{item.address}</p>}
         {item.tags.length === 0 ? null : (
           <div className="flex min-w-0 flex-wrap gap-1.5">
@@ -75,7 +77,7 @@ function Group({ group, items, on, onOpen }: { readonly group: RowGroup; readonl
   if (group.waits && count === 0) return null
   const shown = opened ? items : items.slice(0, WIDE_FOLD)
   const cardAt = (item: ListItem, at: number) => {
-    const card = <Card key={item.id} item={item} on={on} onOpen={onOpen} />
+    const card = <Card key={item.id} item={item} on={on} onOpen={onOpen} column={group.name} />
     if (opened || at < STACKED_FOLD) return card
     return (
       <div key={item.id} data-past-stacked-fold="" className={cx("min-w-0", STACKED)}>
@@ -126,7 +128,7 @@ export function ColumnsOf({ title, view, act }: { readonly title: string; readon
       {view.groups.length === 0 && view.items.length > 0 ? (
         <div className={LAID_OUT.cards}>
           {view.items.map((item) => (
-            <Card key={item.id} item={item} {...opening} />
+            <Card key={item.id} item={item} {...opening} column={null} />
           ))}
         </div>
       ) : null}
