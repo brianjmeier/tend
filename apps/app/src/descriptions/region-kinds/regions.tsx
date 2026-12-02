@@ -765,7 +765,7 @@ function BoundColumns({ title, view }: { readonly title: string | null; readonly
 }
 
 function BoundGraph({ view }: { readonly title: string | null; readonly view: GraphView }) {
-  const head = <SourceHead heading={view.name === "" ? null : <h3 className="m-0 text-pane-title font-semibold text-ink">{view.name}</h3>} from={null} fed={{ name: view.name === "" ? view.read.source.name : view.name, on: view.on, read: view.read }} />
+  const head = <SourceHead heading={<BoundHeading title={view.name === "" ? null : view.name} count={null} />} from={null} fed={{ name: view.name === "" ? view.read.source.name : view.name, on: view.on, read: view.read }} />
   if (view.drawn !== null) return <GraphShown name={view.name} head={head} graph={view.drawn} />
   return (
     <section data-graph-none="" className="flex min-w-0 flex-col gap-1">

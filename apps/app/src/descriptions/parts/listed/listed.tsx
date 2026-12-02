@@ -26,7 +26,7 @@ type Saying = { readonly kind: "idle" } | { readonly kind: "asking" } | { readon
 
 export type SourceFed = { readonly name: string; readonly on: PressedOn; readonly read: RowsRead }
 
-export const fedBy = (view: ListView): SourceFed => ({ name: view.from === "" ? view.read.source.name : view.from, on: view.on, read: view.read })
+export const fedBy = (view: ListView): SourceFed => ({ name: view.from === "" ? view.read.source.name : (view.from.split(PARTS)[0] ?? view.from), on: view.on, read: view.read })
 
 function AgainPress({ fed }: { readonly fed: SourceFed }) {
   const { ask } = usePresses()
