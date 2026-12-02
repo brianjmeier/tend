@@ -221,7 +221,9 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     token_endpoint_auth_method: signIn.kind === "brought" ? "client_secret_basic" : "none",
   })
 
-  const unkeptSecret = (server: string): never => refuse(`The MCP server "${server}" brings its own client, and that client's secret is not kept on ${machine}: enter it beside ${server} under ${press}, then sign in.`)
+  const unkeptWords = (server: string): string => `The MCP server "${server}" brings its own client, and that client's secret is not kept on ${machine}: enter it beside ${server} under ${press}, then sign in.`
+
+  const unkeptSecret = (server: string): never => refuse(unkeptWords(server))
 
   const keptFor = async (server: McpProxyServer, signIn: Brought): Promise<KeptClient | null> => {
     const kept = keptClientOf(await options.secrets.read(clientSecretOf(server.name)))
@@ -235,6 +237,11 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
 
   const keepClient = (server: string, kept: KeptClient): Promise<void> => options.secrets.keep(clientSecretOf(server), JSON.stringify(kept))
 
+  const stoppedUnkept = (server: string): never => {
+    stopped.set(server, unkeptWords(server))
+    return unkeptSecret(server)
+  }
+
   const unknownHost = (server: string, host: string, sentTo: string): never => {
     const why = `The MCP server "${server}" now asks for its client's secret at ${host}, but the secret kept on ${machine} has only ever gone to ${sentTo}: if ${host} is truly ${server}'s, keep the secret again beside ${server} under ${press}, then sign in.`
     stopped.set(server, why)
@@ -246,8 +253,8 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     if (signIn.kind === "registers") return options.fetch
     return async (input, init) => {
       const request = new Request(input, init)
-      const kept = await keptFor(server, signIn)
-      if (kept === null || !carriesSecret(request, await request.clone().text())) return options.fetch(input, init)
+      if (!carriesSecret(request, await request.clone().text())) return options.fetch(input, init)
+      const kept = (await keptFor(server, signIn)) ?? stoppedUnkept(server.name)
       const host = new URL(request.url).host
       if (kept.sentTo !== null && kept.sentTo !== host) return unknownHost(server.name, host, kept.sentTo)
       if (kept.sentTo === null) await keepClient(server.name, { ...kept, sentTo: host })
