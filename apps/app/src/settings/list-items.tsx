@@ -9,7 +9,7 @@ import type { DeclaredState } from "./use-declared"
 import { isHere, shownItems } from "./edits"
 import { textOf } from "./machine-picks"
 import { Opener, useFocusBack } from "./focus-back"
-import { ItemEntry, NOTHING_FIXED, type ItemOffers } from "./item-entry"
+import { ItemEntry, NO_EXTRA, NOTHING_FIXED, type ItemOffers } from "./item-entry"
 import { Note } from "./note"
 import { RecordLine, RecordOpen, Records } from "../kit/records"
 
@@ -95,7 +95,7 @@ export function ListRows({ label, titledBy, shows, starts, fields, offers, items
         rows={items.map((item, at) =>
           opened.kind === "editing" && opened.at === at ? (
             <RecordOpen key={at} marks={{}}>
-              <ItemEntry label={titleOf(item.value, titledBy)} fields={fields} fixed={NOTHING_FIXED} start={item.value} offers={offers} onSave={(value) => saved(own.map((one, index) => (index === at ? value : one)))} onCancel={close} />
+              <ItemEntry label={titleOf(item.value, titledBy)} fields={fields} fixed={NOTHING_FIXED} start={item.value} extra={NO_EXTRA} offers={offers} onSave={(value) => saved(own.map((one, index) => (index === at ? value : one)))} onCancel={close} />
             </RecordOpen>
           ) : (
             <RecordLine busy={false}
@@ -126,7 +126,7 @@ export function ListRows({ label, titledBy, shows, starts, fields, offers, items
         )}
         empty={NOTHING_LISTED}
       />
-      {opened.kind === "adding" ? <ItemEntry label={`New item for ${label}`} fields={fields} fixed={NOTHING_FIXED} start={starts} offers={offers} onSave={(value) => saved([...own, value])} onCancel={close} /> : null}
+      {opened.kind === "adding" ? <ItemEntry label={`New item for ${label}`} fields={fields} fixed={NOTHING_FIXED} start={starts} extra={NO_EXTRA} offers={offers} onSave={(value) => saved([...own, value])} onCancel={close} /> : null}
     </div>
   )
 }

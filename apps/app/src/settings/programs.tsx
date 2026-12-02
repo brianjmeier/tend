@@ -14,7 +14,7 @@ import type { Place } from "./declared"
 import type { DeclaredState } from "./use-declared"
 import { shownItems } from "./edits"
 import { AddableRows, type Adding } from "./list-items"
-import { ItemEntry, NOTHING_FIXED, offersOf, useReadings } from "./item-entry"
+import { ItemEntry, NO_EXTRA, NOTHING_FIXED, offersOf, useReadings } from "./item-entry"
 import { textOf, type MachinePicks } from "./machine-picks"
 import { Note } from "./note"
 import { RecordLine, RemovePress } from "../kit/records"
@@ -119,7 +119,7 @@ function ProgramOffers({ place, kept, fields, adding }: { readonly place: Place;
   useEffect(() => {
     group.current?.querySelector("button")?.focus()
   }, [])
-  if (byPath) return <ItemEntry label="New program" fields={fields} fixed={NOTHING_FIXED} start={adding.starts} offers={offersOf(place)} onSave={adding.onSave} onCancel={adding.onCancel} />
+  if (byPath) return <ItemEntry label="New program" fields={fields} fixed={NOTHING_FIXED} start={adding.starts} extra={NO_EXTRA} offers={offersOf(place)} onSave={adding.onSave} onCancel={adding.onCancel} />
   const shown = programOffersOf(place.machines, reads, kept)
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.defaultPrevented || event.key !== "Escape") return

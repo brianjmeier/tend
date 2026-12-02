@@ -196,6 +196,10 @@ const isTyped = (target: EventTarget): boolean => target instanceof HTMLInputEle
 
 export type Fixed = { readonly path: readonly string[]; readonly why: string }
 
+export type ItemExtra = { readonly drawn: (item: Json, tried: boolean) => ReactNode; readonly refusal: (item: Json) => string | null }
+
+export const NO_EXTRA: ItemExtra = { drawn: () => null, refusal: () => null }
+
 export const NOTHING_FIXED: readonly Fixed[] = []
 
 function FixedField({ value, why }: { readonly value: Json | undefined; readonly why: string }) {
@@ -207,7 +211,7 @@ function FixedField({ value, why }: { readonly value: Json | undefined; readonly
   )
 }
 
-function FieldSaid({ words }: { readonly words: string }) {
+export function FieldSaid({ words }: { readonly words: string }) {
   return (
     <span role="status" data-field-said="" className="basis-full break-words text-meta text-red">
       {words}
@@ -220,12 +224,13 @@ export type ItemEntryProps = {
   readonly fields: readonly ItemField[]
   readonly fixed: readonly Fixed[]
   readonly start: Json
+  readonly extra: ItemExtra
   readonly offers: ItemOffers
   readonly onSave: (item: Json) => Promise<Notice | null>
   readonly onCancel: () => void
 }
 
-export function ItemEntry({ label, fields, fixed, start, offers, onSave, onCancel }: ItemEntryProps) {
+export function ItemEntry({ label, fields, fixed, start, extra, offers, onSave, onCancel }: ItemEntryProps) {
   const [item, setItem] = useState<Json>(start)
   const [texts, setTexts] = useState<ReadonlyMap<string, string>>(new Map())
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -242,7 +247,7 @@ export function ItemEntry({ label, fields, fixed, start, offers, onSave, onCance
     const trimmed = trimmedOf(fields, whole.value)
     setTried(true)
     setNotice(null)
-    if (fieldNotesOf(fields, trimmed).size > 0) return
+    if (fieldNotesOf(fields, trimmed).size > 0 || extra.refusal(trimmed) !== null) return
     setNotice(await onSave(trimmed))
   }
   const notes = fieldNotesOf(fields, trimmedOf(fields, item))
@@ -285,6 +290,7 @@ export function ItemEntry({ label, fields, fixed, start, offers, onSave, onCance
           </div>
         )
       })}
+      {extra.drawn(item, tried)}
       <Note notice={notice} />
       <div className="flex items-center gap-2">
         <Press kind="primary" icon="check" onClick={() => void save()}>

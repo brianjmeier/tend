@@ -347,7 +347,7 @@ describe("MCP servers in this machine's settings", () => {
     const field = within(serverRow("chat")).getByLabelText("Client secret") as HTMLInputElement
     expect(field.type).toBe("password")
     await act(async () => void fireEvent.change(field, { target: { value: CHAT_SECRET } }))
-    await press(within(serverRow("chat")).getByRole("button", { name: "Keep it" }))
+    await press(within(serverRow("chat")).getByRole("button", { name: "Keep the secret" }))
     await waitFor(() => expect(within(serverRow("chat")).getByText("client secret kept")).toBeDefined())
     expect(within(serverRow("chat")).queryByLabelText("Client secret")).toBeNull()
     await press(within(serverRow("chat")).getByRole("button", { name: "Replace the client secret" }))

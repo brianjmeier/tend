@@ -63,8 +63,8 @@ export const MCP_PROXY_SERVERS_LIST: ListControl = {
       control: {
         kind: "select",
         options: [
-          { value: "registers", words: "It registers Tend with the server" },
-          { value: "brought", words: "With a client you were given" },
+          { value: "registers", words: "Registers itself" },
+          { value: "brought", words: "With a given client" },
         ],
       },
       when: null,
