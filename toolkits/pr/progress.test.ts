@@ -100,6 +100,16 @@ describe("the progress comment", () => {
     expect(ended.split("\n\n").slice(0, 2)).toEqual(["🌱 Tendy's done here: pushed the fix.", "reading the diff\npushed abc1234"])
   })
 
+  test("a line or an ending that is only Tendy's opening is refused like an empty one and sends nothing (AFTER-220 delta read)", async () => {
+    const g = planted("t0ken")
+    const fixer = g.wear("fixer")
+    const line = await report(fixer, "🌱 Tendy here, ")
+    const ended = await call(fixer, "pr.progress", { ...ONE, line: "pushed abc1234", ended: "🌱 Tendy here." })
+    const whys = [line, ended].map((answered) => (answered.kind === "refused" ? answered.refusal.why : answered.kind))
+    expect(whys).toEqual(["pr.progress needs a line saying where the work stands", "ended must say how the work ended"])
+    expect(g.world.http.sent()).toEqual([])
+  })
+
   test("each caller keeps its own one comment on a pull request", async () => {
     const g = planted("t0ken")
     const fixer = g.wear("fixer")

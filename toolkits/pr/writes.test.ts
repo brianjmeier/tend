@@ -8,6 +8,7 @@ import pr from "./index"
 import { allSent, call, doneOf, graphqlOk, lostAnswer, missingPull, ONE, planted, REST, supervisedBy, wordsSafety, writesSent } from "./fixtures"
 import { BODY_LIMIT } from "./send"
 import { NO_COMMIT, NO_THREAD, ON_A_THREAD } from "./writes"
+import { ONLY_THE_OPENING } from "./landing"
 import { CATCHES } from "../garden/voice"
 
 const GRAPHQL_URL = "https://api.github.com/graphql"
@@ -211,6 +212,32 @@ describe("pr.reply", () => {
     expect(sentBodies(g)).toEqual(["🌱 Tendy: leaving this one as it is. It holds.", "🌱 Tendy here. Thanks, all."])
   })
 
+  test("a body that is only Tendy's opening is refused like an empty one and sends nothing, but a fixed reply needs no more words (AFTER-220 delta read)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, REPLIED)
+    const done = doneOf(
+      await asFixer(g, "pr.reply", {
+        ...ONE,
+        replies: [
+          { outcome: "comment", body: "🌱 Tendy here." },
+          { outcome: "left as it is", thread: "T1", body: " 🌱 Tendy: " },
+          { outcome: "asked", thread: "T1", body: "🌱 Tendy here, " },
+          { outcome: "fixed", thread: "T1", commit: "abc1234", body: "🌱 Tendy:" },
+        ],
+      }),
+    )
+    const empty = "the reply's body is empty; nothing was sent for it"
+    expect(done.results).toEqual([
+      { to: "comment", ok: false, why: empty },
+      { to: "T1", ok: false, why: empty },
+      { to: "T1", ok: false, why: empty },
+      { to: "T1", ok: true, posted: "https://github.com/o/r/pull/1#r1" },
+    ])
+    expect(sentBodies(g)).toHaveLength(1)
+    expect(sentBodies(g)[0]).toMatch(new RegExp(`^🌱 Tendy: fixed in abc1234, (${CATCHES.join("|")})\\.$`, "u"))
+  })
+
   test("a reply to a foreign thread alone touches nothing on GitHub (report 43)", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
@@ -260,6 +287,13 @@ describe("pr.dismiss", () => {
     expect(writesSent(g)).toEqual([{ method: "POST", url: GRAPHQL_URL, body: { review: "R1", message: "🌱 Tendy here. Stale after the rebase." } }])
   })
 
+  test("a dismissal message that is only Tendy's opening is refused like an empty one and sends nothing (AFTER-220 delta read)", async () => {
+    const g = planted("t0ken")
+    const answered = await asFixer(g, "pr.dismiss", { ...ONE, review: "R1", message: "🌱 Tendy here." })
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", "pr.dismiss needs a message saying why: GitHub shows it on the pull request"])
+    expect(g.world.http.sent()).toEqual([])
+  })
+
   test("dismisses the pull request's own approval with its message", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
@@ -292,6 +326,16 @@ describe("pr.close", () => {
     await call(fixer, "pr.take", ONE)
     await call(fixer, "pr.close", { ...ONE, comment: "🌱 Tendy here. Superseded by #2." })
     expect(writesSent(g)[1]).toEqual({ method: "POST", url: COMMENTS, body: { body: "🌱 Tendy here. Superseded by #2." } })
+  })
+
+  test("a closing comment that is only Tendy's opening is refused before anything is closed or sent (AFTER-220 delta read)", async () => {
+    const g = planted("t0ken")
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    const before = g.world.http.sent().length
+    const answered = await call(fixer, "pr.close", { ...ONE, comment: "🌱 Tendy here." })
+    expect([kindOf(answered), why(answered)]).toEqual(["invalid", ONLY_THE_OPENING])
+    expect(g.world.http.sent()).toHaveLength(before)
   })
 
   test("its holder closes the pull request, then posts its comment", async () => {

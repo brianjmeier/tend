@@ -450,6 +450,8 @@ export const merge = async (tend: Tend, ref: PrRef, how: MergeHow): Promise<Wrot
   return wrote({ merged: ref.number, head: facts.head, how, ...(forgot.kind === "refused" ? { troubles: [`merged, but what held it was not forgotten: ${forgot.why}`] } : {}) })
 }
 
+export const ONLY_THE_OPENING = "pr.close's comment is only Tendy's opening, which Tend writes itself: give the words after it, or no comment; nothing was closed"
+
 export const close = async (tend: Tend, ref: PrRef, comment: string | null): Promise<Wrote> => {
   const who = await actRefusal(tend, ref, "closes")
   if (who !== null) return who
