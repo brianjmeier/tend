@@ -61,7 +61,7 @@ const globbed = (path: string): RegExp =>
   new RegExp(
     `^${path
       .replace(/\[[^\]/]*\]/g, "\u0000")
-      .replace(/[.+^${}()|\\]/g, "\\$&")
+      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
       .replace(/\*\*/g, "\u0001")
       .replace(/\*/g, "[^/]*")
       .replace(/[?\u0000]/g, "[^/]")
