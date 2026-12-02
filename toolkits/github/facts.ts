@@ -433,7 +433,7 @@ const namesIn = (latest: ReadonlyMap<string, Check>, ci: Ci): readonly string[] 
 const seenOf = (one: Check): CheckSeen => ({ name: nameOf(one), by: one.by, ci: ciOfCheck(one) })
 
 export const ciOf = (read: Rollup | null): { readonly ci: Ci | null; readonly passed: readonly string[]; readonly failed: readonly string[]; readonly checks: readonly CheckSeen[] | null } => {
-  if (read === null) return { ci: null, passed: [], failed: [], checks: [] }
+  if (read === null) return { ci: null, passed: [], failed: [], checks: null }
   if (read.contexts === null) return { ci: rollupCi(read.state), passed: [], failed: [], checks: null }
   const latest = latestOf(read.contexts.checks)
   if (read.contexts.cut) return { ci: worst([...read.contexts.checks.map(ciOfCheck), rollupCi(read.state)]), passed: [], failed: namesIn(latest, "red"), checks: null }
