@@ -77,9 +77,12 @@ export const faultWords = (fault: Fault): string => {
 
 export const isSignInFault = (fault: Fault): boolean => fault.kind === "no-sign-in" || fault.kind === "sign-in-refused"
 
+export const PASSING_ERROR_TYPES: readonly string[] = ["RATE_LIMITED", "TIMEOUT", "SERVICE_UNAVAILABLE", "INTERNAL"]
+
 export const isAnsweredNo = (fault: Fault): boolean => {
   if (fault.kind === "tried") return isAnsweredNo(fault.last)
-  return fault.kind === "graphql" || (fault.kind === "status" && fault.status >= 400 && fault.status < 500 && fault.status !== 429)
+  if (fault.kind === "graphql") return fault.type !== null && !PASSING_ERROR_TYPES.includes(fault.type)
+  return fault.kind === "status" && fault.status >= 400 && fault.status < 500 && fault.status !== 429
 }
 
 export const isGone = (fault: Fault): boolean => {
