@@ -7,7 +7,7 @@ import { fixture } from "../../../../packages/view/src/fake"
 import { PALETTE_TITLE } from "../../../../packages/view/src/palette"
 import { shellDragsFrom } from "../../test-support/drag-region"
 import { frameShown, pageAt, pageOn } from "../../test-support/page"
-import { fakeScroll } from "../../test-support/scroll"
+import { fakeScroll, stripsUnlaid } from "../../test-support/scroll"
 import { TendyId } from "../../../../packages/protocol/src/index"
 import { openingOf } from "../shell/tabs"
 import { LIGHTS } from "../screen/lights"
@@ -164,4 +164,17 @@ test("the sidebar that comes in stands on the window's left edge at its full hei
     edges: ["inset-y-0", "left-0", "rounded-r-pane"].map((one) => classes.includes(one)),
     inset: ["inset-y-2", "left-2", "rounded-pane", "[&_[data-side-head]]:-mt-2"].map((one) => classes.includes(one)),
   }).toEqual({ edges: [true, true, true], inset: [false, false, false, false] })
+})
+
+const TAB_HIGH = ["h-8", "-mb-px", "items-center"]
+
+const standsLikeATab = (element: Element): boolean => TAB_HIGH.every((one) => element.className.split(" ").includes(one))
+
+test("the arrows and the pane's presses stand in a box of a tab's height on the row's foot, so their middle is the tabs' middle", async () => {
+  const scroll = fakeScroll()
+  scroll.sizeOf = stripsUnlaid
+  pageAt("panes", openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), fixture(), scroll, {})
+  const split = await waitFor(() => within(document.querySelector<HTMLElement>("[data-pane-strip]")!).getByRole("button", { name: "Split right" }))
+  const row = split.closest<HTMLElement>("[data-pane-top]")!
+  expect([standsLikeATab(within(row).getAllByRole("tab")[0]!), standsLikeATab(row.querySelector("[data-pane-steps]")!), standsLikeATab(split.parentElement!), row.className.includes("items-end")]).toEqual([true, true, true, true])
 })
