@@ -161,7 +161,7 @@ describe("a kept board", () => {
     on.catalogue = CORE
     const answer = await on.boards.lock(HOME_BOARD)
     expect(answer.kind).toBe("refused")
-    expect(answer.kind === "refused" ? answer.reasons.join(" ") : "").toStartWith('The proposal that adds "pantry" no longer applies: Region "pantry": "pantry.stocked" is not a source.')
+    expect(answer.kind === "refused" ? answer.reasons.join(" ") : "").toBe('The proposal that adds "Pantry" no longer applies: what it shows can no longer be drawn on this board. Drop it, then lock.')
     expect(answer.kind === "refused" ? answer.reasons.join(" ") : "").toEndWith("Drop it, then lock.")
     expect(on.board(HOME).proposals.map((one) => one.id)).toEqual([id])
   })
@@ -210,7 +210,7 @@ describe("a kept board", () => {
     const id = await proposalOf(on, HOME_BOARD, pantry, PERSON)
     on.catalogue = CORE
     const answer = await on.boards.keep(HOME_BOARD, id)
-    expect(answer.kind === "refused" ? answer.reasons.join(" ") : answer.kind).toStartWith('The proposal that adds "pantry" no longer applies: Region "pantry": "pantry.stocked" is not a source.')
+    expect(answer.kind === "refused" ? answer.reasons.join(" ") : answer.kind).toBe('The proposal that adds "Pantry" no longer applies: what it shows can no longer be drawn on this board. Drop it.')
     expect(answer.kind === "refused" ? answer.reasons.join(" ") : answer.kind).toEndWith("Drop it.")
     expect(on.board(HOME).proposals.map((one) => one.id)).toEqual([id])
   })

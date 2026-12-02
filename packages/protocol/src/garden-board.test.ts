@@ -158,7 +158,7 @@ describe("what is waiting", () => {
     const board = boardOf(withoutProposal(proposedAll([["p1", REMOVE_CONVERSATION, PERSON], ["p2", inConversationsPlace, PERSON], ["p3", { kind: "remove", region: "asks" }, PERSON]]), "p1", PERSON))
     expect(board.proposals.map((each) => each.id)).toEqual(["p2", "p3"])
     expect(refusalOf(locked(board, CORE)))
-      .toBe('The proposal that adds "Widget" no longer applies: Regions "conversation" and "widget" overlap. The regions are: "tendy" (column 1, row 1, columns 12, rows 1), "asks" (column 1, row 2, columns 4, rows 1), "tendies" (column 5, row 2, columns 8, rows 1), "conversation" (column 1, row 3, columns 12, rows 1). Drop it, then lock.')
+      .toBe('The proposal that adds "Widget" no longer applies: "Talk" now stands where it would go. Drop it, then lock.')
     const beside: BoardEdit = { kind: "add", region: { ...widget, id: "beside", area: { column: 1, row: 2, columns: 4, rows: 1 } } }
     expect(boardOf(withProposal(board, beside, { id: "p4", by: PERSON, at: AT }, CORE)).proposals.map((each) => each.id)).toEqual(["p2", "p3", "p4"])
   })
@@ -191,7 +191,7 @@ describe("keeping one proposal at once", () => {
   test("a proposal that no longer applies is refused naming what it does and why, and the board stays", () => {
     const inConversationsPlace: BoardEdit = { kind: "add", region: { ...widget, area: { column: 1, row: 3, columns: 12, rows: 1 } } }
     const board = boardOf(withoutProposal(proposedAll([["p1", REMOVE_CONVERSATION, PERSON], ["p2", inConversationsPlace, PERSON]]), "p1", PERSON))
-    expect(refusalOf(keptOne(board, "p2", CORE))).toBe('The proposal that adds "Widget" no longer applies: Regions "conversation" and "widget" overlap. The regions are: "tendy" (column 1, row 1, columns 12, rows 1), "asks" (column 1, row 2, columns 4, rows 1), "tendies" (column 5, row 2, columns 8, rows 1), "conversation" (column 1, row 3, columns 12, rows 1). Drop it.')
+    expect(refusalOf(keptOne(board, "p2", CORE))).toBe('The proposal that adds "Widget" no longer applies: "Talk" now stands where it would go. Drop it.')
   })
 })
 
@@ -227,7 +227,7 @@ describe("locking and discarding", () => {
     const moved: BoardEdit = { kind: "move", region: "conversation", area: { column: 1, row: 3, columns: 6, rows: 1 } }
     const board = boardOf(withoutProposal(proposedAll([["p1", REMOVE_CONVERSATION, PERSON], ["p2", again, PERSON], ["p3", moved, PERSON]]), "p2", PERSON))
     expect(refusalOf(locked(board, CORE)))
-      .toBe('The proposal that moves "conversation" no longer applies: There is no region "conversation". The regions are: "tendy" (column 1, row 1, columns 12, rows 1), "asks" (column 1, row 2, columns 4, rows 1), "tendies" (column 5, row 2, columns 8, rows 1). Drop it, then lock.')
+      .toBe('The proposal that moves a region no longer applies: that region is no longer on the board. Drop it, then lock.')
   })
 
   test("discarding drops every proposal and keeps the template", () => {
