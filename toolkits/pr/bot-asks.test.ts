@@ -15,7 +15,7 @@ const PUSHED = "2026-01-05T08:30:00Z"
 const START = Date.parse("2026-01-05T09:00:00Z")
 const BOT = { __typename: "Bot", login: "review-bot" }
 const FAILED = "I couldn't produce a complete response to this request. Please try again."
-const LIMITED = "Review rate limited: the next review is possible in 40 minutes."
+const LIMITED = "## Review rate limited\nThe next review is possible in 40 minutes."
 const ANSWERED = "Actionable comments posted: 2"
 
 const at = (minutes: number): string => new Date(START + minutes * 60_000).toISOString()
@@ -248,6 +248,8 @@ describe("the review bot is asked for a review, its first answer to each ask is 
 
 const person = (id: string, when: string, body: string): Json => ({ id, author: { __typename: "User", login: "kim" }, body, createdAt: when })
 
+const tendSaidResolve = (when: string): Json => ({ id: "R0", author: { __typename: "User", login: TEND }, body: RESOLVE, createdAt: when })
+
 const LONG = " The change moves the upload into its own module and keeps the old path for one release.".repeat(8)
 
 describe("where the code cannot be sure what the review bot answered, it posts nothing", () => {
@@ -284,7 +286,7 @@ describe("where the code cannot be sure what the review bot answered, it posts n
     expect(await lookedOnce(ripe([person("P", at(-20), ASK)]))).toEqual([])
   })
 
-  test("a head pushed long after it was committed does not inherit the old head's rate limit", async () => {
+  test("a head pushed long after it was committed does not inherit the old head's rate limit: the old ask still counts, its answer is not read, and nothing is posted", async () => {
     const { g } = await watched(ASK, RESOLVE)
     posting(g, 1)
     show(g, { comments: [], checks: [run("unit", "IN_PROGRESS", null, "ci-runner"), BOT_FAILED], more: {} })
@@ -292,7 +294,7 @@ describe("where the code cannot be sure what the review bot answered, it posts n
     await g.acted()
     const later: Shown = { comments: [asked("A1", at(19)), said("L", at(20), LIMITED)], checks: [UNIT, BOT_FAILED], more: { headRefOid: head(1, 2), commits: { nodes: [{ commit: { committedDate: at(-29), statusCheckRollup: { state: "PENDING", contexts: { pageInfo: { hasNextPage: false }, nodes: [UNIT, BOT_FAILED] } } } }] } } }
     await look(g, later)
-    expect(postsSeen(g)).toEqual([ASK])
+    expect(postsSeen(g)).toEqual([])
   })
 
   test("with a full page of comments nothing is asked, and the tool says why", async () => {
@@ -316,5 +318,36 @@ describe("where the code cannot be sure what the review bot answered, it posts n
   test("an address in the ask does not name a bot: the @ starts the words or follows a space", () => {
     const refuses = pr.settings.find((one) => one.id === "pr.botAsk")?.refuses ?? (() => "no such setting")
     expect([refuses("review please, mail me@lint-owl.com"), refuses("please @lint-owl review")]).toEqual(["Name the review bot once with @, as in \"@lint-owl review\".", null])
+  })
+
+  test("a short reply that uses the phrase inside a sentence is an answer: nothing is resolved", async () => {
+    expect(await lookedOnce(ripe([asked("A1", at(-20)), said("W", at(-19), "Rate limit exceeded errors are handled in this file, looks good")]))).toEqual([])
+  })
+
+  test("a person naming the bot in brackets between the ask and its answer is asking it: the answer about a rate limit resolves nothing", async () => {
+    const crossed = ripe([asked("A1", at(-20)), person("P", at(-18), "Should the client back off here (@review-bot)?"), said("B", at(-17), "Yes: when rate limited by a 429 the client should wait.")])
+    expect(await lookedOnce(crossed)).toEqual([])
+  })
+
+  test("the bot is named after a bracket, and not inside an address", () => {
+    const refuses = pr.settings.find((one) => one.id === "pr.botAsk")?.refuses ?? (() => "no such setting")
+    expect([refuses("(@lint-owl) review"), refuses("review, mail me@lint-owl.com"), refuses("review, see notes_@lint-owl")]).toEqual([null, "Name the review bot once with @, as in \"@lint-owl review\".", "Name the review bot once with @, as in \"@lint-owl review\"."])
+  })
+
+  const pushedLate = async (more: readonly Json[]): Promise<readonly string[]> => {
+    const { g } = await watched(ASK, RESOLVE)
+    posting(g, 1)
+    show(g, { comments: [], checks: [run("unit", "IN_PROGRESS", null, "ci-runner"), BOT_FAILED], more: {} })
+    await g.advance(WATCH_LOOK_MS)
+    await g.acted()
+    const failedThrice = [asked("A1", at(16)), said("F1", at(17), FAILED), asked("A2", at(19)), said("F2", at(20), FAILED), asked("A3", at(22)), said("F3", at(23), FAILED), ...more]
+    const late: Shown = { comments: failedThrice, checks: [UNIT, BOT_FAILED], more: { headRefOid: head(1, 2), commits: { nodes: [{ commit: { committedDate: at(-29), statusCheckRollup: { state: "PENDING", contexts: { pageInfo: { hasNextPage: false }, nodes: [UNIT, BOT_FAILED] } } } }] } } }
+    await look(g, late)
+    return postsSeen(g)
+  }
+
+  test("three failed asks made before Tend first saw a head still count: no fourth ask, and a resolve already posted is not posted again", async () => {
+    expect(await pushedLate([])).toEqual([])
+    expect(await pushedLate([tendSaidResolve(at(24))])).toEqual([])
   })
 })
