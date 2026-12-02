@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { drawnAnswer, pagedAnswer } from "../../packages/tend/src/answers"
 
-import { decodeView, defineRole, defineToolkit, done, DRAWN_KINDS, PAGE_BOUNDS, PAGE_COLOURS, unreadIn, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
+import { COMPONENTS, decodeView, defineRole, defineToolkit, done, DRAWN_KINDS, PAGE_BOUNDS, PAGE_COLOURS, unreadIn, type Answer, type Hand, type Json, type TendyId, type View } from "tend"
 import { contract, garden, gardenDescribedBy, type MakeDescribingBench, type MakeMakersBench } from "tend/testing"
 import { KIT_DESCRIBER, KIT_VERSION } from "../../packages/kit/src/index"
 import { problemsIn } from "../../packages/kit/src/check"
@@ -905,5 +905,30 @@ describe("the parts a Tendy hands its data to", () => {
   test("each example is drawn by the kit with no problems", () => {
     const names = DATA_EXAMPLES.map((example) => example.slice(0, example.indexOf(" =")))
     expect(problemsIn([`root = Stack("stack", [${names.join(", ")}])`, ...DATA_EXAMPLES].join("\n"))).toEqual([])
+  })
+})
+
+describe("board.sources", () => {
+  const toolNamed = (name: string) => Object.entries(board.tools).find(([one]) => one === name)?.[1] ?? { says: "", onlyReads: false }
+
+  test("answers every source a toolkit publishes, with its toolkit's name, the parameters it takes, the fields its rows carry and the components that draw it, and no source of Tend's own", async () => {
+    const g = garden({ toolkits: [board, databases, refusedListed], roles: [role("reader", ["board.sources"])] })
+    const answer = await g.wear("reader").call("board.sources", {})
+    const rows = "a list of rows, each with an id, a title, a line of facts, a status word and its tone, a group it stands in, tags, a link, a progress, a garden it opens and presses"
+    expect(answer).toEqual(
+      done("sources", [
+        { source: "databases.leases", toolkit: "Databases", params: "none", rows, drawnBy: ["bound-list", "bound-columns"] },
+        { source: "safety-rules.refused", toolkit: "Safety rules", params: "none", rows, drawnBy: ["bound-list", "bound-columns"] },
+      ]),
+    )
+  })
+
+  test("its words make it the call a Tendy makes before board.add to show data, and board.page and board.draw send rows of data there", () => {
+    const sentThere = "A page is words; rows that change are a source: for anything that is rows of data, read board.sources and add a region that shows one with board.add."
+    expect([toolNamed("sources").says.startsWith("Answers every source a board can show"), toolNamed("sources").says.includes("before board.add"), toolNamed("sources").onlyReads, [board.tools.page, board.tools.scripted, board.tools.draw].map((tool) => tool.says.includes(sentThere))]).toEqual([true, true, true, [true, true, true]])
+  })
+
+  test("bound-columns is a component board.add takes, shown from a source a toolkit publishes, and its words say it draws the rows as cards in columns by their group", () => {
+    expect([COMPONENTS["bound-columns" as keyof typeof COMPONENTS], board.tools.add.says.includes("bound-columns shows a source a toolkit publishes"), board.tools.add.says.includes("bound-columns draws its rows as cards in a column for each group")]).toEqual(["list", true, true])
   })
 })

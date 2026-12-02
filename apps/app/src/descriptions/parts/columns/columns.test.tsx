@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, fakeClient, type Script } from "../../../../../../packages/client/src/fake"
-import { TendyId, type Json } from "../../../../../../packages/protocol/src/index"
+import { TendyId, type BoundRegion, type Json } from "../../../../../../packages/protocol/src/index"
 import { fixture, FIXTURE_NOW, LEASES, LEASES_VALUE } from "../../../../../../packages/view/src/fake"
 import type { Data } from "../../../../../../packages/view/src/index"
 import { drawnWith, portsFor } from "../../../../test-support/descriptions/ports"
@@ -293,5 +293,84 @@ describe("a press on a card", () => {
         { board: { kind: "home" }, region: "databases", at: 2, label: "Keep OR-5", tool: "quill.keep", input: { id: "OR-5" } },
       ],
     ])
+  })
+})
+
+describe("a region added with board.add as bound-columns draws its rows as Columns does, folded", () => {
+  const REGIONS = 'root = Stack("stack", [Regions()])'
+
+  const STATUSES = ["Todo", "In progress", "In review", "Done"] as const
+
+  const tickets = (counts: Readonly<Record<(typeof STATUSES)[number], number>>): Json => ({
+    from: "Shed · Shed",
+    groups: STATUSES.map((name) => ({ name, waits: false })),
+    items: STATUSES.flatMap((name) => Array.from({ length: counts[name] }, (_, at) => card(`${name.slice(0, 2).toUpperCase()}-${at + 1}`, `${name} ticket ${at + 1}`, name, { word: name, tags: [{ word: "shed", tone: "plain" }], address: `https://shed.example/${name}/${at + 1}` }))),
+  })
+
+  const asColumns = (value: Json): Data => {
+    const data = homeReading(value)
+    return {
+      ...data,
+      tendies: data.tendies.map((tendy) =>
+        tendy.id === JUNIPER ? { ...tendy, board: { ...tendy.board, template: { ...tendy.board.template, regions: tendy.board.template.regions.map((region) => (region.id === "databases" ? { ...(region as BoundRegion), component: "bound-columns" } : region)) } } } : tendy,
+      ),
+    }
+  }
+
+  const regionOf = (value: Json) => drawnLive(REGIONS, asColumns(value)).view
+
+  test("each status a column in the order the source gives, each card its title, its status word, its tags and its link", () => {
+    const shownOn = regionOf(tickets({ Todo: 2, "In progress": 1, "In review": 0, Done: 1 })).container
+    const columns = [...shownOn.querySelectorAll<HTMLElement>("[data-group]")]
+    const first = shownOn.querySelector<HTMLElement>('[data-card="TO-1"]')!
+    expect([
+      columns.map((one) => [one.getAttribute("data-group"), within(one).getByRole("heading").textContent, cardsIn(one)]),
+      ["Todo ticket 1", "Todo", "shed", "https://shed.example/Todo/1"].filter((one) => !(first.textContent ?? "").includes(one)),
+    ]).toEqual([
+      [
+        ["Todo", "Todo2", ["TO-1", "TO-2"]],
+        ["In progress", "In progress1", ["IN-1"]],
+        ["In review", "In review0", []],
+        ["Done", "Done1", ["DO-1"]],
+      ],
+      [],
+    ])
+  })
+
+  test("a column shows its first 12 cards and folds the rest behind a press with its glyph and whole words; opened, it holds every card and scrolls inside itself", () => {
+    const view = regionOf(tickets({ Todo: 130, "In progress": 3, "In review": 0, Done: 12 }))
+    const todo = columnNamed(view.container, "Todo")
+    const folded = cardsIn(todo).length
+    const press = within(todo).getByRole("button", { name: "118 more" })
+    const doneHasPress = columnNamed(view.container, "Done").querySelector('[data-fold-when="wide"]') !== null
+    fireEvent.click(press)
+    const opened = todo.querySelector<HTMLElement>("[data-opened]")!
+    expect([folded, press.querySelector("svg") !== null, doneHasPress, cardsIn(todo).length, opened.className.includes("overflow-y-auto"), todo.querySelectorAll("[data-fold-when]").length]).toEqual([12, true, false, 130, true, 0])
+  })
+
+  test("stacked, a column folds at 5: the cards past 5 hide when the columns stack, and its own press says how many it holds back there", () => {
+    const view = regionOf(tickets({ Todo: 8, "In progress": 20, "In review": 0, Done: 0 }))
+    const todo = columnNamed(view.container, "Todo")
+    const inProgress = columnNamed(view.container, "In progress")
+    const stackedHidden = (column: HTMLElement) => [...column.querySelectorAll<HTMLElement>("[data-card]")].map((one) => one.closest("[data-past-stacked-fold]") !== null)
+    const pressWords = (column: HTMLElement) => [...column.querySelectorAll<HTMLElement>("[data-fold-when]")].map((one) => [one.getAttribute("data-fold-when"), one.textContent])
+    expect([stackedHidden(todo), pressWords(todo), pressWords(inProgress)]).toEqual([
+      [false, false, false, false, false, true, true, true],
+      [["stacked", "3 more"]],
+      [
+        ["wide", "8 more"],
+        ["stacked", "15 more"],
+      ],
+    ])
+  })
+
+  test("a source with no rows says so in words on the region, and draws no empty columns", () => {
+    const shownOn = regionOf(tickets({ Todo: 0, "In progress": 0, "In review": 0, Done: 0 })).container
+    expect([(shownOn.textContent ?? "").includes("Nothing is listed here yet."), shownOn.querySelectorAll("[data-group]").length]).toEqual([true, 0])
+  })
+
+  test("takes the whole width it is given: a board column lifts the 720 pixel cap for it alone", () => {
+    const shownOn = regionOf(tickets({ Todo: 1, "In progress": 0, "In review": 0, Done: 0 })).container
+    expect(shownOn.querySelector('[data-component="bound-columns"]')?.hasAttribute("data-wide")).toBe(true)
   })
 })
