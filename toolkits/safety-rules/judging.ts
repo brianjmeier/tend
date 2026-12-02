@@ -149,6 +149,8 @@ const toolRuling = (input: Json, listed: readonly string[]): Judged => {
   return { kind: "review", reason: outside.length === 0 ? REQUEST_NEEDS_WORDS : outsideReason(outside), needsWords: true }
 }
 
+export const unreadListReason = (why: string): string => `The person's list of reviewers could not be read (${why}), so this request goes to judgment. ${REQUEST_NEEDS_WORDS}`
+
 export const reviewersRuling = (gated: Gated, listed: readonly string[]): Judged => {
   if (gated.kind === "tool") return toolRuling(gated.input, listed)
   const unread = gated.kind === "command" && readLine(gated.line) === "unread"
