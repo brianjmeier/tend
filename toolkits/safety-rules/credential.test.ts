@@ -14,6 +14,8 @@ const APP = `${HOME}/Library/Application Support/dev.tend`
 
 const credentialRule = (line: string, cwd?: string): string => ruleFor(cwd === undefined ? command(line) : command(line, cwd), NOBODY, HOME)
 
+const WIDE = `{${Array.from({ length: 40 }, (_, at) => `n${String(at)}`).join(",")}}`
+
 describe("the window's credential is never a Tendy's to read", () => {
   test("a command that reads, copies, links or packs the file the window proves itself with is refused by its own rule, in each spelling the shell reads", () => {
     const lines = [
@@ -101,6 +103,9 @@ describe("the window's credential is never a Tendy's to read", () => {
       "cat ~/**/6d637050726f78793a6d61633a63686174",
       "cat ~/Library/**/secrets/*",
       "cat ~/Library/Application\\ Support/dev.{tend,x}/credentials/app",
+      "cat ~/Library/Application\\ Support/dev.tend/notes/{..,q}/secrets/6d63",
+      "cd ~/Library/Application\\ Support/dev.tend/{secrets,notes} && cat 6d*",
+      `cat ~/notes/${WIDE}${WIDE}${WIDE}`,
     ]
     expect(lines.map((line) => [line, credentialRule(line)])).toEqual(lines.map((line) => [line, "window-credential"]))
     expect([credentialRule("cat 6d63", `${APP}/secrets`), ruleFor(programCall("read", kept, "Read"), NOBODY, HOME), credentialRule("cat ~/secrets/notes"), credentialRule("cat ~/Library/Application\\ Support/dev.tend/secretsbook")]).toEqual(["window-credential", "window-credential", "shared-rules", "shared-rules"])
