@@ -1,5 +1,5 @@
 ID: AFTER-217
-Status: doing
+Status: in-review
 Type: bug
 Created: 2026-12-02
 Project: upkeep
@@ -50,3 +50,4 @@ reaches the origin, not the folder.
 - 2 Dec, 10:30: found, traced and filed. The map is in build (brief kept
   beside the worktrees, `repo-origin-BUILD.md`).
 - 2 Dec, 10:43 (FD-R423): the owner ruled on sign-in: Tend relies on GitHub's CLI being signed in on the machine and holds no credential; when it is not, the fault says so, names the machine and gives the command that signs in there. Tend never runs the sign-in by itself.
+- 2 Dec, 13:30 (FD-R436): landed on main through 6724b61ade after a landing suite of 13 green steps. The first suite caught the SDK importing a package a person's own toolkits are not shipped; the address parser moved to `packages/world/src/github.ts` and `apps/pack/src/sdk-sources.test.ts` now guards the SDK's imports. Not seen on a real garden.

@@ -624,6 +624,28 @@ flowchart TD
     Q130{"2 Dec, 12:00: the folder-repository lane's last point (the Reviewer start still searches upward) is not small. Hold the lane?"}
     Q130 ==> A130["Land without it and file it with the builder's smaller way: the daemon answers the garden's recorded origin"]
     Q130 --> B130["Build it in the lane: a second SDK name and rescripted tests for a rare garden shape"]
+
+    Q131{"2 Dec, 13:00: the landing suite is red on the folder lane: the SDK imports a package a person's own toolkits are not shipped. How to fix?"}
+    Q131 ==> A131["Move the address parser into a package the copy already carries, and a fast test that follows the SDK's imports"]
+    Q131 --> B131["Ship the repository package in the copy: the real git and its fake reach every person's folder"]
+
+    Q132{"2 Dec, 13:02: the top strip was green beside the folder lane, which failed. Land it alone on that evidence?"}
+    Q132 ==> A132["No: one more suite on the exact head that lands, beside the fixed folder lane"]
+    Q132 --> B132["Push it on two suites that were each red for another lane's reason: no green run of the head that lands"]
+
+    Q133{"2 Dec, 13:15: the chat lane opens every bubble with nothing kept, Home's too, and Home's cards then stack at 1600. One rule?"}
+    Q133 ==> A133["One rule for every board, Home included; his kept bubbles do not change"]
+    Q133 --> B133["Home stays folded when nothing is kept: a second rule for the root garden"]
+
+    Q134{"2 Dec, 13:18: the voice lane's re-read finds lost words where an agent's own opening is dropped, the same kind of fault as the round before. Patch again?"}
+    Q134 ==> A134["Stop patching: only the exact openings are dropped, a body is inline only when one line starting with a letter"]
+    Q134 --> B134["A third patch of the pattern: the next edge is one more round away"]
+    Q134 --> C134["Refuse any body that starts with an opening: exact too, but costs the agent a turn each time"]
+
+    Q135{"2 Dec, 13:10: no single reply call works on the installed build and the build with the voice, and his own Reviewers toolkit makes that call. How?"}
+    Q135 ==> A135["Change his copy when the build with the voice is published; the garden has never been set up"]
+    Q135 --> B135["A version branch inside his toolkit so it runs on both: code to delete next week"]
+    Q135 --> C135["Keep the outcome optional in the tool: against his rule on required fields, and the opening would be guessed"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

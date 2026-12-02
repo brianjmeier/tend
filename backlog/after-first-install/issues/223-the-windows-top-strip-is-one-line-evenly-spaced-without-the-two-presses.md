@@ -1,5 +1,5 @@
 ID: AFTER-223
-Status: doing
+Status: in-review
 Type: feature
 Created: 2026-12-02
 Project: upkeep
@@ -33,3 +33,4 @@ selected tab stands on the pane's line.
 Tests on what places each group; pictures with a ruler line and
 measures. The window buttons are drawn by macOS, so the real window is
 looked at after the install.
+- 2 Dec, 13:30 (FD-R437): landed on main in the same suite; the native window test passes. The lift of 1.5 px for the window buttons is a guess until the real window is seen after the install.
