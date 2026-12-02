@@ -53,6 +53,7 @@ import { ListRow } from "../../kit/list-row"
 import { DrawnPieces } from "./press"
 import { GraphShown } from "../parts/graph/graph"
 import { ColumnsOf } from "../parts/columns/columns"
+import { fromWords } from "../parts/listed/listed"
 import { gardenLines, pressingIn, ROW_STATE, shownOf, leafLine, startedLines, stateWordsOf, stepOf, type ListedLine } from "./lines"
 import { useListing } from "../listing"
 
@@ -726,12 +727,17 @@ function Gardens({ title, view }: { readonly title: string | null; readonly view
 
 const NOTHING_LISTED = "Nothing is listed here yet."
 
+function BoundFrom({ title, from }: { readonly title: string | null; readonly from: string }) {
+  const words = title === null ? from : fromWords(title, from)
+  return words === null ? null : <span className="text-meta text-muted [overflow-wrap:anywhere]">{`from ${words}`}</span>
+}
+
 function BoundList({ title, view }: { readonly title: string | null; readonly view: ListView }) {
   const act = usePresses().send
   if (!view.here) return null
   return (
     <>
-      <RegionHeading title={title} count={view.items.length} said={null} voice="quiet" end={view.from === title ? null : <span className="text-meta text-muted [overflow-wrap:anywhere]">{`from ${view.from}`}</span>} />
+      <RegionHeading title={title} count={view.items.length} said={null} voice="quiet" end={<BoundFrom title={title} from={view.from} />} />
       {view.unpressed === null ? null : (
         <p data-unpressed className="m-0 pb-2 text-meta text-amber [overflow-wrap:anywhere]">
           {view.unpressed}

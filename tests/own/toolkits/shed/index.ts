@@ -63,7 +63,7 @@ export default defineToolkit({
         const who = given(params, "who")
         const kept = (await keptTickets(await tend.store.get(TICKETS))).filter((one) => one.team === team && (who === ANYONE || one.who === who))
         if (kept.length > MOST_ROWS) throw new Error(tooMany(kept.length, team))
-        return { from: `Shed · ${team}`, groups: STATUSES.map((name) => ({ name, waits: false })), items: kept.map(rowOf) }
+        return { from: `Shed tickets · Team ${team} · ${who === ANYONE ? "Anyone" : `For ${who}`}`, groups: STATUSES.map((name) => ({ name, waits: false })), items: kept.map(rowOf) }
       },
     },
   },

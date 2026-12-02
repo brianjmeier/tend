@@ -9,6 +9,19 @@ import { drawn } from "../drawing"
 
 const WORDS = { nothing: "Nothing is listed here yet.", from: (name: string) => `from ${name}` } as const
 
+const PARTS = " · "
+
+export const fromWords = (title: string, from: string): string | null => {
+  const said = new Set(title.split(PARTS))
+  const left = from.split(PARTS).filter((part) => !said.has(part))
+  return left.length === 0 ? null : left.join(PARTS)
+}
+
+function FromLine({ title, from }: { readonly title: string; readonly from: string }) {
+  const words = fromWords(title, from)
+  return words === null ? null : <span className="text-meta text-muted">{WORDS.from(words)}</span>
+}
+
 export function RowsHead({ title, view, count }: { readonly title: string; readonly view: ListView; readonly count: ReactNode }) {
   return (
     <>
@@ -17,7 +30,7 @@ export function RowsHead({ title, view, count }: { readonly title: string; reado
           <h3 className="m-0 text-pane-title font-semibold text-ink">{title}</h3>
           {count}
         </div>
-        {view.from === title ? null : <span className="text-meta text-muted">{WORDS.from(view.from)}</span>}
+        <FromLine title={title} from={view.from} />
       </div>
       {view.unpressed === null ? null : <p className="m-0 pb-2 text-meta text-amber [overflow-wrap:anywhere]">{view.unpressed}</p>}
     </>
