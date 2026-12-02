@@ -1,8 +1,8 @@
 import { Region } from "../../../../../../packages/kit/src/parts/region/region"
-import { regionWords, type ComponentName } from "../../../../../../packages/protocol/src/index"
+import { isComponent, regionWords } from "../../../../../../packages/protocol/src/index"
 import type { BoardRegion, ProposalView } from "../../../../../../packages/view/src/index"
 import { Proposed, RegionBody } from "../../region-kinds/region-body"
-import { CARD, WIDE_CARD } from "../../region-kinds/regions"
+import { CARD, WIDE_CARD, WIDTHS } from "../../region-kinds/regions"
 import { useOffered } from "../../../kit/offered"
 import { regionPlacedIn, useLive, type Live } from "../../live"
 import { drawn } from "../drawing"
@@ -19,7 +19,7 @@ export const cardNameOf = (shown: BoardRegion, named: DrawingNamer): string => {
   return regionWords(shown.region)
 }
 
-const WIDE: ReadonlySet<string> = new Set<ComponentName>(["bound-columns"])
+const layingOut = (component: string): boolean => isComponent(component) && WIDTHS[component] === "its columns"
 
 const emptyCanvas = (shown: BoardRegion): boolean => shown.view?.shape === "canvas" && shown.view.view.drawn === null
 
@@ -46,7 +46,7 @@ export function Shown({ shown, live, body }: { readonly shown: BoardRegion; read
   const headed = body === "drawn" && (drawnOnIt(shown) || (added && emptyCanvas(shown) && shown.region.title !== null))
   const said = headed ? shown.proposals.filter((proposal) => proposal.change !== "add") : shown.proposals
   const framed = useCanvasSeat() !== null && body === "drawn" && shown.view !== null && shown.view.shape !== "drawing" && shown.view.shape !== "canvas"
-  const wide = WIDE.has(shown.region.component)
+  const wide = layingOut(shown.region.component)
   return (
     <Card
       tendy={live.here}

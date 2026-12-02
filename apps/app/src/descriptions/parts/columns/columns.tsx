@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useId, useState, type CSSProperties } from "react"
 
 import { TONES } from "../../../../../../packages/kit/src/parts/badge/badge"
 import { Columns } from "../../../../../../packages/kit/src/parts/columns/columns"
@@ -11,6 +11,7 @@ import { CardPresses } from "../../../kit/press-card"
 import { useOffered } from "../../../kit/offered"
 import { regionIn, Unread, useLive, type Live } from "../../live"
 import { PressButton } from "../press/press"
+import { useCanvasSeat } from "../../selection"
 import { COUNT_VOICE } from "../../region-kinds/regions"
 import { BadgeChip } from "../badge/badge"
 import { CardFace } from "../card/card"
@@ -134,6 +135,10 @@ function Group({ group, items, on, onOpen }: { readonly group: RowGroup; readonl
   )
 }
 
+const COLUMN_GAP = "0.625rem"
+
+export const columnsWidth = (count: number): string => `calc(${count} * var(--container-column) + ${count - 1} * ${COLUMN_GAP})`
+
 export function ColumnsOf({ title, view, act }: { readonly title: string; readonly view: ListView; readonly act: Live["act"] }) {
   if (!view.here) return null
   const opening: Opening = { on: view.on, onOpen: (tendy) => act({ kind: "open", subject: { kind: "tendy", tendy } }) }
@@ -141,6 +146,7 @@ export function ColumnsOf({ title, view, act }: { readonly title: string; readon
   const groupOf = (group: RowGroup) => <Group key={group.name} group={group} items={itemsOf(group.name)} {...opening} />
   const waiting = view.groups.filter((group) => group.waits && itemsOf(group.name).length > 0)
   const columns = view.items.length === 0 ? [] : view.groups.filter((group) => !group.waits)
+  const onCanvas = useCanvasSeat() !== null
   return (
     <section aria-label={title} className="@container/columns flex min-w-0 flex-col gap-2.5 self-stretch">
       <RowsHead title={title} view={view} count={null} />
@@ -156,7 +162,9 @@ export function ColumnsOf({ title, view, act }: { readonly title: string; readon
       {columns.length === 0 ? null : (
         <div
           data-columns=""
-          className="grid min-w-0 max-w-full items-start gap-2.5 @min-[420px]/columns:grid-flow-col @min-[420px]/columns:auto-cols-[minmax(var(--container-column),1fr)] @min-[420px]/columns:overflow-x-auto @min-[420px]/columns:pb-1 phone:grid-flow-row phone:auto-cols-auto phone:overflow-x-visible phone:pb-0"
+          data-wants={onCanvas ? "" : undefined}
+          style={onCanvas ? ({ "--wants": columnsWidth(columns.length) } as CSSProperties) : undefined}
+          className="min-w-(--wants) phone:min-w-0 grid min-w-0 max-w-full items-start gap-2.5 @min-[420px]/columns:grid-flow-col @min-[420px]/columns:auto-cols-[minmax(var(--container-column),1fr)] @min-[420px]/columns:overflow-x-auto @min-[420px]/columns:pb-1 phone:grid-flow-row phone:auto-cols-auto phone:overflow-x-visible phone:pb-0"
         >
           {columns.map(groupOf)}
         </div>

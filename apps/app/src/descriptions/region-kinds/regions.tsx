@@ -870,11 +870,11 @@ function NotPaged({ view, drawing }: { readonly view: DrawingView; readonly draw
   return <Quiet words={UNHELD} />
 }
 
-const CARD_FACE = "box-content flex w-auto min-w-0 flex-col gap-2 rounded-card border border-line bg-card p-3"
+const CARD_FACE = "box-content flex flex-col gap-2 rounded-card border border-line bg-card p-3"
 
-export const CARD = cx(CARD_FACE, "max-w-[min(720px,calc(100%-26px))]")
+export const CARD = cx(CARD_FACE, "w-auto min-w-0 max-w-[min(720px,calc(100%-26px))]")
 
-export const WIDE_CARD = cx(CARD_FACE, "max-w-[calc(100%-26px)]")
+export const WIDE_CARD = cx(CARD_FACE, "w-fit min-w-[calc(100%-26px)]")
 
 const commentedOn = (drawing: Drawing, name: string): { readonly tendy: TendyId; readonly about: CommentAbout } | null => {
   if (drawing.kind === "page") return { tendy: drawing.tendy, about: { kind: "page", page: drawing.page, on: { kind: "page" } } }
@@ -966,6 +966,24 @@ export function CanvasShown({ title, view }: { readonly title: string | null; re
 
 type Renders = {
   readonly [C in ComponentName]: (props: { readonly title: string | null; readonly view: ShapeViews[(typeof COMPONENTS)[C]] }) => ReactNode
+}
+
+export type Width = "reading" | "its columns"
+
+export const WIDTHS: { readonly [C in ComponentName]: Width } = {
+  "tendy-header": "reading",
+  "needs-you": "reading",
+  tendies: "reading",
+  "tendies-started": "reading",
+  gardens: "reading",
+  "bound-list": "reading",
+  "bound-columns": "its columns",
+  "bound-graph": "reading",
+  "always-running": "reading",
+  drawn: "reading",
+  conversation: "reading",
+  canvas: "reading",
+  holds: "reading",
 }
 
 export const RENDERS: Renders = {

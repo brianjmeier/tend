@@ -34,7 +34,7 @@ import { BoardCommentsContext } from "../../../comments/context"
 import { COMMENTS_SEEN_KEY, Dimmed, useBoardComments } from "../../../comments/dots"
 import { freeBeside, MARGIN_PX, placeBeside, placeClear } from "../../../comments/pins"
 import { askWords, barBeside, broughtIn, clearOf, compassOf, compassWords, inView, keptStill, marksIn, NO_BOX, onScreen, openPartOf, readableFloor, ringAround, slidClear, useSeenAfter, useSeenMarks, useShown, whollyOut, type Card, type Edge, type Pointer, liftForBar } from "./seen"
-import { bounded, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Side, type Point, type ZoomStep, type ZoomWay } from "./camera"
+import { bounded, reachOf, cameraKey, cameraOf, cameraTransformOf, centreOf, firstCamera, keptOf, percentOf, readCamera, columnOf, showsAny, pinchCamera, scaledAbout, wheelCamera, wheelPixels, zoomStepOf, type Camera, type Kept, type Side, type Point, type ZoomStep, type ZoomWay } from "./camera"
 
 const scrollsAside = (target: EventTarget | null, toward: number, until: Element): boolean => {
   if (!(target instanceof HTMLElement) || target === until) return false
@@ -293,7 +293,7 @@ function Canvas({ tendy, held, covers, talk, crowds, uncover, over }: { readonly
     if (element === null || content === null) return
     const read = (): void => {
       const size = scroll.size(element)
-      const measured = scroll.place(content)
+      const measured = reachOf(scroll.place(content), cardsOn(content).map((card) => scroll.box(card.element, content)))
       setViewed((was) => (sameSize(was.pane, size) && sameSize(was.extent, measured) ? was : { ...was, pane: size, extent: measured, moved: sameSize(was.pane, size) ? was.moved : null }))
     }
     read()
