@@ -132,6 +132,14 @@ describe("a key gives no movement", () => {
       expect(lengthsOf(element).some((length) => length > 0)).toBe(true)
     })
 
+  test("a pointer that moves after a key gives movement back, since what it brings in, as the sidebar at the window's edge, is the pointer's", () => {
+    const bed = keyed()
+    const element = bed.drawn("dims-in")
+    bed.happens("keydown")
+    bed.happens("pointermove")
+    expect(lengthsOf(element).some((length) => length > 0)).toBe(true)
+  })
+
   test("the frame's glide does not move after a key", async () => {
     const bed = keyed()
     bed.happens("keydown")
