@@ -6,7 +6,7 @@ import type { DrawnPage } from "../../../../packages/view/src/index"
 import { FAKE_START, fakeWorld, type FakeWorld } from "../../../../packages/world/src/fake"
 import type { Place } from "../boards/index"
 import { openWriter, type PartKey, type Writer } from "../state/index"
-import { comments, commentsKey, PART_BYTES, type Comments } from "./index"
+import { comments, commentsKey, commentsPutKey, PART_BYTES, type Comments } from "./index"
 import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
 
 const DIR = "/home/someone/tend/state"
@@ -476,6 +476,56 @@ describe("resolving and reopening a thread", () => {
     const id = await sentOne(b, "Which Friday?")
     expect(whyOf(await b.comments.resolve(asFinch, id, true))).toBe(`denied: thread ${id} is on Wren's page "plan": only the person and Wren answer or close it`)
     expect(b.comments.threads(WREN)[0]!.resolved).toBeNull()
+  })
+})
+
+describe("deleting a sent comment and clearing resolved ones", () => {
+  const putAway = (b: Bench): readonly { readonly thread: { readonly id: string }; readonly by: Hand; readonly how: string }[] => {
+    const part = b.writer.doc().part(commentsPutKey(WREN)) as { readonly threads: readonly { readonly thread: { readonly id: string }; readonly by: Hand; readonly how: string }[] } | null
+    return part?.threads ?? []
+  }
+
+  test("the person deletes a sent thread: it leaves the data and the Tendy's threads, is put away whole with who and how, and nobody is mailed", async () => {
+    const b = await bench()
+    const kept = await sentOne(b, "Which Friday?")
+    const gone = await sentOne(b, "Who ships?")
+    await b.comments.reply(asWren, gone, "Finch does.")
+    const mails = b.mailed.length
+    expect(await b.comments.delete(PERSON, gone)).toEqual(done("deleted", gone))
+    expect([b.comments.threads(WREN).map((one) => one.id), b.comments.shown().map((one) => one.id), putAway(b).map((one) => [one.thread.id, one.by, one.how]), b.mailed.length - mails]).toEqual([[kept], [kept], [[gone, PERSON, "deleted"]], 0])
+  })
+
+  test("a resolved thread is deleted the same way, a delete asked again answers deleted and puts nothing away twice, and what is put away is kept across a reopen", async () => {
+    const b = await bench()
+    const id = await sentOne(b, "Which Friday?")
+    await b.comments.resolve(PERSON, id, true)
+    await b.comments.delete(PERSON, id)
+    expect(await b.comments.delete(PERSON, id)).toEqual(done("deleted", id))
+    const again = await b.reopen()
+    expect([again.comments.threads(WREN), putAway(again).map((one) => one.thread.id)]).toEqual([[], [id]])
+  })
+
+  test("a Tendy's delete or clear is refused in words, and nothing moves", async () => {
+    const b = await bench()
+    const id = await sentOne(b, "Which Friday?")
+    await b.comments.resolve(PERSON, id, true)
+    expect([whyOf(await b.comments.delete(asWren, id)), whyOf(await b.comments.clear(asWren, WREN)), b.comments.threads(WREN).map((one) => one.id)]).toEqual(["denied: deleting a comment is the person's own press", "denied: clearing resolved comments is the person's own press", [id]])
+  })
+
+  test("clearing puts away every resolved thread of the Tendy and only those, and says how many", async () => {
+    const b = await bench()
+    const open = await sentOne(b, "Which Friday?")
+    const one = await sentOne(b, "Who ships?")
+    const other = await sentOne(b, "Which plan?")
+    await b.comments.resolve(PERSON, one, true)
+    await b.comments.resolve(asWren, other, true)
+    expect(await b.comments.clear(PERSON, WREN)).toEqual(done("cleared", 2))
+    expect([b.comments.threads(WREN).map((kept) => kept.id), putAway(b).map((kept) => [kept.thread.id, kept.how]), await b.comments.clear(PERSON, WREN)]).toEqual([[open], [[one, "cleared"], [other, "cleared"]], done("cleared", 0)])
+  })
+
+  test("a thread nobody keeps and a Tendy nobody keeps are refused in words", async () => {
+    const b = await bench()
+    expect([whyOf(await b.comments.delete(PERSON, ThreadId.spelled("th-none"))), whyOf(await b.comments.clear(PERSON, TendyId.spelled("t-none")))]).toEqual(["unknown: no comment thread th-none is kept", "unknown: no Tendy t-none is kept here, so it has no comments to clear"])
   })
 })
 

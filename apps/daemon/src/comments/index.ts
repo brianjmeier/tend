@@ -57,6 +57,8 @@ export type Comments = {
   deliver(by: Hand, letter: Letter, key: string): Promise<Answer>
   reply(by: Hand, thread: ThreadId, body: string): Promise<Answer>
   resolve(by: Hand, thread: ThreadId, resolved: boolean): Promise<Answer>
+  delete(by: Hand, thread: ThreadId): Promise<Answer>
+  clear(by: Hand, tendy: TendyId): Promise<Answer>
   threads(tendy: TendyId): readonly Thread[]
   shown(): readonly Thread[]
   belongsTo(thread: ThreadId): TendyId | null
@@ -81,6 +83,8 @@ const TEND: Hand = { kind: "tend" }
 const PERSONS_OWN = refused("denied", "a comment is the person's: a Tendy answers one with board.reply")
 
 export const commentsKey = (tendy: TendyId): PartKey => partKey([PREFIX, tendy])
+
+export const commentsPutKey = (tendy: TendyId): PartKey => partKey(["comments-put", tendy])
 
 const bytesOf = (part: Part): number => new TextEncoder().encode(JSON.stringify(part)).length
 
@@ -245,6 +249,8 @@ export const comments = ({ world, writer, place, pages, regionName, regions, ask
     deliver,
     reply,
     resolve,
+    delete: async () => refused("invalid", "deleting a comment is not built"),
+    clear: async () => refused("invalid", "clearing resolved comments is not built"),
     threads: (tendy) => keptOf(writer.doc(), tendy),
     belongsTo: (id) => allKept().find((one) => one.id === id)?.tendy ?? null,
     shown: () => {
