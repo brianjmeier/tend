@@ -36,6 +36,9 @@ export const movedWords = (held: string, role: RoleId, runs: string): string => 
 export const freshFailedWords = (name: string, starter: string, why: string, failed: string): string =>
   `Tend could not start ${name} as a fork of ${starter} (${why}), and starting it fresh failed too: ${failed}`
 
+export const unbegunWords = (name: string, role: RoleId, failed: string): string =>
+  `${name}, the ${role} you started from your conversation, could not begin: ${failed}. Tend ended it, so it holds nothing: start it again from the brief, under a new key if you gave it one.`
+
 export const turnToEnd = (starter: string): string => `${starter}'s turn to end`
 
 export const waitingWords = (name: string, starter: string): string => `${name} starts as a fork of ${starter} once ${starter}'s turn ends: speak to it then`

@@ -54,6 +54,7 @@ export type Runs = {
   holder(credential: string): TendyId | null
   all(): readonly RunRecord[]
   forks(tendy: TendyId, route: Route): boolean
+  accepting(): boolean
 }
 
 type Continuing = { readonly kind: "continue"; readonly token: ResumeToken } | { readonly kind: "fresh"; readonly why: HandOffWhy }
@@ -319,6 +320,7 @@ export const runs = (options: RunsOptions): Runs => {
     },
     holder: (token) => credentials.get(token) ?? null,
     forks,
+    accepting: () => scope.accepting,
     all: () => [...records],
   }
 }

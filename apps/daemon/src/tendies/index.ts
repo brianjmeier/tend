@@ -97,7 +97,7 @@ import { nowAt, parseBranch, parseRefName, sleep, thrownWords, type Branch, type
 import type { Models, Spawn } from "../models/index"
 import { loadedCatalogue, type Registry } from "../registry/index"
 import { opensRole, type History, type Launched, type Launching, type RunRecord, type Runs } from "../runs/index"
-import { cannotCarryWords, cannotForkWords, forkedWords, openAgainWords, forkIn, forkKey, freshFailedWords, freshWords, movedWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, waitingWords } from "./forks"
+import { cannotCarryWords, cannotForkWords, forkedWords, openAgainWords, forkIn, forkKey, freshFailedWords, freshWords, movedWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, unbegunWords, waitingWords } from "./forks"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
 import { parsePartKey, type Claim, type Doc, type PartKey, type Writer } from "../state/index"
@@ -118,7 +118,7 @@ export type TendiesOptions = {
   readonly registry: () => Registry
   readonly models: Pick<Models, "resolveSpawn" | "pin" | "unpin" | "pinned" | "pinnable" | "pickRefusal" | "limit" | "startedAnew">
   readonly repinned: (tendy: TendyId) => void
-  readonly runs: Pick<Runs, "launch" | "end" | "live" | "all" | "forks">
+  readonly runs: Pick<Runs, "launch" | "end" | "live" | "all" | "forks" | "accepting">
   readonly conversations: Pick<Conversations, "of" | "said" | "events" | "pages" | "note" | "startedOver" | "goBack" | "broughtBack" | "notify" | "forget" | "facts" | "widgets" | "warning">
   readonly forget: (tendy: TendyId) => Promise<void>
   readonly elsewhere: () => readonly RosterEntry[]
@@ -888,7 +888,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const forkLaunched = (launching: Omit<Launching, "resume" | "history">, source: Source): Promise<Launched> =>
     runs.launch(source.kind === "fork" ? { ...launching, resume: { token: resumeToken(source.held.token), program: source.held.program }, history: "forked" } : { ...launching, resume: null, history: "new" })
 
-  const forkTaken = async (asked: Live, of: TendyId): Promise<Woken> => {
+  type Taken = Woken | { readonly kind: "unbegun"; readonly why: string; readonly note: string }
+
+  const forkTaken = async (asked: Live, of: TendyId): Promise<Taken> => {
     await following
     const entry = live(asked.id)
     if (!isLive(entry) || forkIn(writer.doc(), entry.id) !== of) return { kind: "asleep", why: `${asked.name} no longer waits to start` }
@@ -903,8 +905,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const run = runs.live(entry.id)
     if (launched.kind === "refused" || run === null) {
       const why = launched.kind === "refused" ? launched.why : "its run ended at once"
-      await conversations.note(entry.id, source.kind === "fresh" ? freshFailedWords(entry.name, starter, source.why, why) : `Tend did not start ${entry.name} as a fork of ${starter}: ${why}`)
-      return { kind: "asleep", why }
+      const note = source.kind === "fresh" ? freshFailedWords(entry.name, starter, source.why, why) : `Tend did not start ${entry.name} as a fork of ${starter}: ${why}`
+      await conversations.note(entry.id, note)
+      return launched.kind === "refused" && runs.accepting() ? { kind: "unbegun", why, note } : { kind: "asleep", why }
     }
     await keepHeld(entry.id)
     const becoming = { name: entry.name, role: entry.role, opens: opensRole(run.plan.skills, run.plan.programTools), folder: run.plan.cwd, starter, brief: entry.brief }
@@ -925,9 +928,22 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const waiting = alive().filter((one) => one.machine === machine && !relaunching.has(one.id) && forkIn(writer.doc(), one.id) === of)
     waiting.forEach((entry) => {
       const taking = forkTaken(entry, of)
-      relaunching.set(entry.id, taking)
-      void taking.finally(() => relaunching.delete(entry.id)).catch((error: unknown) => report(`starting ${entry.name} as a fork of ${of}`, error))
+      relaunching.set(entry.id, taking.then((taken): Woken => (taken.kind === "unbegun" ? { kind: "asleep", why: taken.why } : taken)))
+      void taking
+        .finally(() => relaunching.delete(entry.id))
+        .then((taken) => (taken.kind === "unbegun" ? unbegun(entry.id, of, taken) : undefined))
+        .catch((error: unknown) => report(`starting ${entry.name} as a fork of ${of}`, error))
     })
+  }
+
+  const unbegun = async (tendy: TendyId, of: TendyId, taken: Extract<Taken, { readonly kind: "unbegun" }>): Promise<void> => {
+    const entry = live(tendy)
+    if (!isLive(entry)) return
+    const ended = await end(tendy, TEND, taken.note)
+    if (ended.kind === "refused") return report(`ending ${entry.name}, which could not begin`, new Error(ended.refusal.why))
+    const conversation = conversations.of(of)
+    const told = conversation === null ? refusedWith("gone", "its program ended") : await conversation.deliver({ by: TEND, words: unbegunWords(entry.name, entry.role, taken.why), kind: "words", id: null, goes: "now", files: [], letter: null, pressed: null })
+    if (told.kind === "refused") report(`telling ${starterName(of)} that ${entry.name} could not begin`, new Error(told.refusal.why))
   }
 
   const start = (start: TendyStart, by: Hand, helping: ToolkitId | null, handed: readonly Handed[]): Promise<Answer> => startWith(start, by, helping, handed, null, null, null)
@@ -1312,7 +1328,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
   const mayEnd = (entry: Live, by: Hand): string | null => {
     if (entry.parent === null) return "Home's Tendy is never ended"
     if (by.kind === "person") return null
-    if (by.kind === "tend" && entry.helping !== null) return null
+    if (by.kind === "tend" && (entry.helping !== null || forkIn(writer.doc(), entry.id) !== null)) return null
     if (by.kind === "tendy" && entry.helping !== null) return `${entry.name} is a helper of ${entry.helping}, and ${entry.helping} ends its own helpers`
     if (by.kind === "tendy" && entry.parent === by.tendy) return null
     return oneLevelUp(entry, "ended")

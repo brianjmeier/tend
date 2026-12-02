@@ -1,5 +1,5 @@
 import type { Answer, Json, TendyId, TendyStart } from "../../protocol/src/index"
-import { done, refused } from "./answers"
+import { done, doneAll, refused } from "./answers"
 import type { PartName, ToolkitId } from "./ids"
 
 export type Once = { readonly role: string; readonly parent: string; readonly name: string | null; readonly brief: string; readonly machine: string; readonly route: Json; readonly parts: readonly string[] }
@@ -39,6 +39,8 @@ const takenWords = (key: string, first: StartedOnce, asked: Once): string => {
   return `the key ${key} already stands for another start: give this start a key of its own, or ask again with the same role, parent, name, brief, machine${handed ? ", route and parts handed" : " and route"}`
 }
 
-export const startedAgain = (key: string, first: StartedOnce, asked: Once): Answer => (sameAsk(first, asked) ? done("started", first.tendy) : refused("invalid", takenWords(key, first, asked)))
+const answeredAgain = (key: string, first: StartedOnce, alive: boolean): Answer => (alive ? done("started", first.tendy) : doneAll({ started: first.tendy, ended: endedKeyWords(key) }))
+
+export const startedAgain = (key: string, first: StartedOnce, asked: Once, alive: boolean): Answer => (sameAsk(first, asked) ? answeredAgain(key, first, alive) : refused("invalid", takenWords(key, first, asked)))
 
 export const endedKeyWords = (key: string): string => `the Tendy the key ${key} started has ended, so this key starts nothing more: start it again under a new key`

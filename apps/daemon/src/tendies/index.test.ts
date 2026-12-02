@@ -5660,7 +5660,7 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     const forked = startedTendy(await forkUnder(b, starter, starter))
     await b.roster.takeRole({ tendy: forked, role: FIXER }, PERSON, CALLER)
     await turnEnds(b, starter)
-    await until(() => b.ran.all().length === 1 && b.roster.state(forked).kind !== "waits")
+    await until(() => b.roster.ended(forked))
     await settle()
     expect([b.program.launches().length, (await notesOf(b, forked)).map((one) => (one as { words: string }).words).find((words) => words.startsWith("Tend could not start"))]).toEqual([1, `Tend could not start ${nameIn(b, forked)} as a fork of ${nameIn(b, starter)} (that conversation is stand-in's and the role fixer now runs on other-program), and starting it fresh failed too: the program other-program is not listed: list it under Programs in the garden's settings`])
     await b.stop()
@@ -5877,16 +5877,16 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await b.stop()
   })
 
-  test("a fork whose launch failed does not hold its starter: a message sent after the failure reaches it", async () => {
+  test("a fork whose launch failed does not hold its starter: it is ended, its starter is told, and a message sent after reaches it", async () => {
     const b = await bench(fakeWorld(FAKE_START), fixingOn([]))
     const { starter } = await planning(b)
     const forked = startedTendy(await forkUnder(b, starter, starter))
     await b.roster.takeRole({ tendy: forked, role: FIXER }, PERSON, CALLER)
     await turnEnds(b, starter)
-    for (let tries = 0; tries < 500 && !(await notesOf(b, forked)).some((one) => (one as { words: string }).words.startsWith("Tend could not start")); tries += 1) await settle()
+    await until(() => b.roster.ended(forked))
     const said = await sayNow(b, starter, "say the plan again")
     await until(() => texts(b).includes("say the plan again"))
-    expect([said.kind, texts(b)]).toEqual(["done", ["plan the shelves", "say the plan again"]])
+    expect([said.kind, texts(b)]).toEqual(["done", ["plan the shelves", `${nameIn(b, forked)}, the fixer you started from your conversation, could not begin: the program other-program is not listed: list it under Programs in the garden's settings. Tend ended it, so it holds nothing: start it again from the brief, under a new key if you gave it one.`, "say the plan again"]])
     await b.stop()
   })
 
