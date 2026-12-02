@@ -33,3 +33,20 @@ export const BoxedContext = createContext(false)
 export const useFramed = (frame: string): string => (useContext(BoxedContext) ? "py-1" : frame)
 
 export const focusKept = (element: HTMLElement | null | undefined): void => element?.focus({ preventScroll: true })
+
+export type Commented = { readonly key: string; readonly name: string; readonly threads: readonly Thread[]; readonly open: (thread: ThreadId) => void }
+
+export type BoardKept = {
+  readonly enter: (entry: Commented) => () => void
+  readonly unread: (thread: Thread) => boolean
+  readonly fresh: (thread: Thread) => number
+  readonly saw: (threads: readonly Thread[]) => void
+  readonly inPanel: string | null
+  readonly hold: (key: string | null) => void
+  readonly onBoard: ReadonlySet<string>
+  readonly edits: (draft: string) => () => void
+}
+
+export type BoardComments = BoardKept & { readonly listed: boolean }
+
+export const BoardCommentsContext = createContext<BoardComments | null>(null)

@@ -3,7 +3,7 @@ import { createContext } from "react"
 import type { CommentAbout, TendyId, Thread } from "../../../../packages/protocol/src/index"
 import { cx, Icon } from "../kit/icons"
 import type { Draft } from "./book"
-import type { Commented } from "./dots"
+import type { Commented } from "./context"
 
 export const ResolvedShownContext = createContext(false)
 

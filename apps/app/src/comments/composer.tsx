@@ -6,7 +6,7 @@ import { Loader } from "../kit/loader"
 import { FOCUS_RING, iconButtonClass, Press, pressClass } from "../kit/primitives"
 import { heldIn, sendsAbout, type Draft } from "./book"
 import { BoxedContext, focusKept, useCommenting, useFramed } from "./context"
-import { BoardCommentsContext } from "./dots"
+import { BoardCommentsContext } from "./context"
 import { useNamedCard } from "./naming"
 import { NumberChip, NumbersContext } from "./numbered"
 

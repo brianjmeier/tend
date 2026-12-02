@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import type { CommentAbout, Thread, ThreadId } from "../../../../packages/protocol/src/index"
@@ -12,7 +12,7 @@ import type { Place } from "../shell/tabs"
 import { useScroll, useSizeOf, type Box, type Scroll } from "../transcript/scroll"
 import type { Draft } from "./book"
 import { NumbersContext } from "./numbered"
-import { BoxedContext, focusKept, useCommenting } from "./context"
+import { BoardCommentsContext, BoxedContext, focusKept, useCommenting, type BoardComments, type BoardKept, type Commented } from "./context"
 import type { CardFacts } from "./naming"
 import { onLine, ResolvedFold, timeOf } from "./thread"
 
@@ -23,23 +23,6 @@ export const COMMENTS_SEEN_KEY = "tend.comments.seen"
 export const THREAD_ROOM_PX = 332
 
 const CLOSE_WORDS = "Close the comments"
-
-export type Commented = { readonly key: string; readonly name: string; readonly threads: readonly Thread[]; readonly open: (thread: ThreadId) => void }
-
-export type BoardKept = {
-  readonly enter: (entry: Commented) => () => void
-  readonly unread: (thread: Thread) => boolean
-  readonly fresh: (thread: Thread) => number
-  readonly saw: (threads: readonly Thread[]) => void
-  readonly inPanel: string | null
-  readonly hold: (key: string | null) => void
-  readonly onBoard: ReadonlySet<string>
-  readonly edits: (draft: string) => () => void
-}
-
-export type BoardComments = BoardKept & { readonly listed: boolean }
-
-export const BoardCommentsContext = createContext<BoardComments | null>(null)
 
 const readSeen = (stash: Place): ReadonlyMap<string, number> => {
   const kept = readKept(stash)

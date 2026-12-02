@@ -9,7 +9,7 @@ import { usePresses } from "../descriptions/presses"
 import { Markdown } from "../transcript/markdown"
 import { instantWords } from "../transcript/turn-time"
 import { BoxedContext, useCommenting, useFramed, type Commenting } from "./context"
-import { BoardCommentsContext } from "./dots"
+import { BoardCommentsContext } from "./context"
 
 type Attempt = { readonly kind: "reply"; readonly body: string } | { readonly kind: "resolve"; readonly resolved: boolean } | { readonly kind: "delete" }
 
