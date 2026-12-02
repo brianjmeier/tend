@@ -10,7 +10,7 @@ import { ASKING_LOOK_MS } from "./asking"
 import { WATCH_LOOK_MS } from "./watch"
 
 const REQUESTED = "https://api.github.com/repos/o/r/pulls/1/requested_reviewers"
-const LISTED = ["fern-dev", "moss-dev", "reed-dev", "acme/kettles"]
+const LISTED = ["fern-dev", "moss-dev", "reed-dev", "o/kettles", "acme/kettles"]
 const AUTHOR = { __typename: "User", login: "reed-dev" }
 const WATCH_READS = WATCH_LOOK_MS === 3 * ASKING_LOOK_MS ? 1 : 0
 const WHOLE = { hasPreviousPage: false, startCursor: null }
@@ -19,16 +19,18 @@ const tools = (but: string | null) => Object.keys(pr.tools).map((name) => `pr.${
 
 const role = (id: string, but: string | null) => defineRole({ id, tools: [...tools(but), "github.pulls"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
-type Shown = { readonly version: number; readonly draft: boolean; readonly state: string; readonly ci: string; readonly requested: readonly string[]; readonly reviews: readonly (readonly [string, number])[] }
+type Shown = { readonly version: number; readonly draft: boolean; readonly state: string; readonly ci: string | null; readonly pushed: string; readonly requested: readonly string[]; readonly reviews: readonly (readonly [string, number])[] }
 
-const READY: Shown = { version: 1, draft: false, state: "OPEN", ci: "SUCCESS", requested: [], reviews: [] }
+const PUSHED = "2026-01-05T08:00:00.000Z"
+
+const READY: Shown = { version: 1, draft: false, state: "OPEN", ci: "SUCCESS", pushed: PUSHED, requested: [], reviews: [] }
 
 const shownOf = (shown: Shown): Pull => ({
   ...pull(1, shown.version),
   author: AUTHOR,
   isDraft: shown.draft,
   state: shown.state,
-  commits: { nodes: [{ commit: { statusCheckRollup: { state: shown.ci } } }] },
+  commits: { nodes: [{ commit: { committedDate: shown.pushed, statusCheckRollup: shown.ci === null ? null : { state: shown.ci } } }] },
   reviewRequests: { nodes: shown.requested.map((login) => ({ requestedReviewer: { login } })) },
   reviews: { pageInfo: WHOLE, nodes: shown.reviews.map(([login, version], at) => ({ id: `R${at}`, author: { __typename: "User", login }, authorAssociation: "MEMBER", state: "COMMENTED", body: "", commit: { oid: head(1, version) } })) },
 })
@@ -60,7 +62,7 @@ const answering = (g: Garden, times: number): void => {
 }
 
 describe("the person's list of reviewers is asked by code on each held pull request", () => {
-  test("a held, open, ready pull request with green checks gets every listed reviewer requested once, in one request, the author skipped; a second look with nothing changed requests nobody", async () => {
+  test("a held, open, ready pull request with green checks gets every listed reviewer requested once, in one request, through the holder's own call, the author and a team of another organisation left out; a second look with nothing changed requests nobody", async () => {
     const { g } = await held("fixer", LISTED)
     answering(g, 2)
     await look(g, READY, 2)
@@ -144,5 +146,17 @@ describe("the person's list of reviewers is asked by code on each held pull requ
     const told = lettersTo(g, me).slice(before)
     expect([requests(g), told.length]).toEqual([[], 1])
     expect(told[0]).toStartWith("Tend did not ask fern-dev to review https://github.com/o/r/pull/1 from the person's list of reviewers: ")
+  })
+
+  test("a head with no checks at all is asked once it is older than the review bot's head age, and a younger one waits", async () => {
+    const young = await held("fixer", ["fern-dev"])
+    young.g.choose("pr.botNudgeAfter", "30")
+    const now = young.g.clock.now()
+    await look(young.g, { ...READY, ci: null, pushed: new Date(now - 20 * 60_000).toISOString() }, 1)
+    const old = await held("fixer", ["fern-dev"])
+    old.g.choose("pr.botNudgeAfter", "30")
+    answering(old.g, 1)
+    await look(old.g, { ...READY, ci: null, pushed: new Date(old.g.clock.now() - 26 * 60_000).toISOString() }, 2)
+    expect([requests(young.g), requests(old.g)]).toEqual([[], [{ reviewers: ["fern-dev"], team_reviewers: [] }]])
   })
 })
