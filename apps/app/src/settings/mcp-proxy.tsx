@@ -127,7 +127,7 @@ const SECRET_FIELD = cx(FIELD, "w-[250px] max-w-full font-mono text-fact")
 type Keys = ((event: KeyboardEvent<HTMLInputElement>) => void) | null
 
 function SecretInput({ value, onChange, keys }: { readonly value: string; readonly onChange: (value: string) => void; readonly keys: Keys }) {
-  return <input type="password" aria-label={SECRET_LABEL} autoComplete="off" value={value} className={SECRET_FIELD} onChange={(event) => onChange(event.currentTarget.value)} onKeyDown={keys ?? undefined} />
+  return <input type="password" aria-label={SECRET_LABEL} autoComplete="new-password" value={value} className={SECRET_FIELD} onChange={(event) => onChange(event.currentTarget.value)} onKeyDown={keys ?? undefined} />
 }
 
 function SecretField({ value, said, onChange }: { readonly value: string; readonly said: string | null; readonly onChange: (value: string) => void }) {
