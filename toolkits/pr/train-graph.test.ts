@@ -38,23 +38,23 @@ const FIVE_SEEN: readonly Seen[] = [
 ]
 
 describe("the train is drawn (AFTER-193)", () => {
-  test("the five pull requests of the map are drawn as a graph: each node says where it stands in a few words with its tone, under a line naming its holder and that it waits for the person, and each edge its kind", () => {
+  test("the five pull requests of the map are drawn as a graph: each node says where it stands in a few words with its tone, under a line naming its holder only; only what waits on the person takes the waits tone, and only a stacked edge is named", () => {
     const drawn = drawTrain(FIVE, FIVE_SEEN, DEFAULT_RULINGS)
     expect(drawn).toEqual({
       name: TRAIN_NAME,
       none: TRAIN_NONE,
       nodes: [
-        ["pr-1", "#1 Add the tray API", "Fern holds · waits for you", ["merged", "good"], ""],
-        ["pr-2", "#2 Rename the soil table", "Moss holds · waits for you", ["ready to merge", "waits"], ""],
-        ["pr-3", "#3 Water on a timer", "Sage holds · waits for you", ["waits on #2", "waits"], ""],
-        ["pr-4", "#4 Timer settings page", "Sage holds · waits for you", ["stacked on #3", "waits"], ""],
-        ["pr-5", "#5 Tray API docs", "Fern holds · waits for you", ["in merge queue", "plain"], ""],
+        ["pr-1", "#1 Add the tray API", "Fern holds", ["merged", "good"], ""],
+        ["pr-2", "#2 Rename the soil table", "Moss holds", ["ready to merge", "waits"], ""],
+        ["pr-3", "#3 Water on a timer", "Sage holds", ["waits on #2", "plain"], ""],
+        ["pr-4", "#4 Timer settings page", "Sage holds", ["stacked on #3", "plain"], ""],
+        ["pr-5", "#5 Tray API docs", "Fern holds", ["in merge queue", "plain"], ""],
       ],
       edges: [
-        ["pr-1", "pr-3", "after"],
-        ["pr-2", "pr-3", "after"],
+        ["pr-1", "pr-3", ""],
+        ["pr-2", "pr-3", ""],
         ["pr-3", "pr-4", "stacked"],
-        ["pr-1", "pr-5", "after"],
+        ["pr-1", "pr-5", ""],
       ],
     })
     expect(graphedOf(drawn).kind).toBe("graph")
@@ -77,14 +77,14 @@ describe("the train is drawn (AFTER-193)", () => {
     ]).toEqual([
       ["closed unmerged", "warn"],
       ["held by you", "waits"],
-      ["gated", "waits"],
+      ["gated", "plain"],
       ["CI red", "warn"],
       ["CI running", "plain"],
-      ["needs approval", "waits"],
+      ["needs approval", "plain"],
       ["conflicts", "warn"],
-      ["stacked", "waits"],
-      ["waits on #9", "waits"],
-      ["pr-1", "o/r#1", "nobody holds · waits for you", ["cannot be read", "warn"], ""],
+      ["stacked", "plain"],
+      ["waits on #9", "plain"],
+      ["pr-1", "o/r#1", "nobody holds", ["cannot be read", "warn"], ""],
     ])
   })
 
