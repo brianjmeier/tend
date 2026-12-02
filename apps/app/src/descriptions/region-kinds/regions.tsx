@@ -50,6 +50,7 @@ import { PageFetched, type PageBar, type PageDrawing } from "../../pages/shown"
 import { useDrawingNamer } from "../drawing-name"
 import { usePresses } from "../presses"
 import { ListRow } from "../../kit/list-row"
+import { COUNT_VOICE } from "./count-voice"
 import { DrawnPieces } from "./press"
 import { GraphShown } from "../parts/graph/graph"
 import { ColumnsOf } from "../parts/columns/columns"
@@ -66,8 +67,6 @@ import { Card, regionAbout } from "../card"
 const TONE_TEXT: Readonly<Record<LineTone, string>> = { plain: "", ok: "text-green", warn: "text-amber", waits: "text-waits-text" }
 
 const FACT = "font-mono text-fact text-muted"
-
-export const COUNT_VOICE = { quiet: "font-mono text-fact text-faint", loud: "rounded-full bg-waits-wash px-[7px] py-px font-mono text-fact font-medium text-waits-text" } as const
 
 export function RegionHeading({
   title,
