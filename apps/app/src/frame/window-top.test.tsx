@@ -1,0 +1,137 @@
+import "../../test-support/dom"
+
+import { afterEach, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
+
+import { fixture } from "../../../../packages/view/src/fake"
+import { PALETTE_TITLE } from "../../../../packages/view/src/palette"
+import { shellDragsFrom } from "../../test-support/drag-region"
+import { frameShown, pageAt, pageOn } from "../../test-support/page"
+import { fakeScroll } from "../../test-support/scroll"
+import { TendyId } from "../../../../packages/protocol/src/index"
+import { openingOf } from "../shell/tabs"
+
+afterEach(cleanup)
+
+const MOSS = TendyId.spelled("t-moss")
+
+const page = () => within(document.body)
+
+const shell = (): HTMLElement => document.querySelector<HTMLElement>("[data-shell]")!
+
+const sideNav = (): HTMLElement => page().getByRole("navigation", { name: "Gardens" })
+
+const pane = (): HTMLElement => document.querySelector<HTMLElement>("[data-shell-pane]")!
+
+const band = (): HTMLElement => document.querySelector<HTMLElement>("[data-shell-top]")!
+
+const edge = (): HTMLElement | null => document.querySelector<HTMLElement>("[data-side-edge]")
+
+const dim = (): HTMLElement | null => document.querySelector<HTMLElement>("[data-side-dim]")
+
+const collapsePress = (): HTMLElement => within(sideNav()).getByRole("button", { name: "Collapse the sidebar (⌘B)" })
+
+const opened = async () => {
+  const mount = pageOn(fixture(), {})
+  await frameShown()
+  await waitFor(() => within(sideNav()).getByRole("treeitem", { name: /^Moss/ }))
+  return mount
+}
+
+const collapsed = async () => {
+  const mount = await opened()
+  await act(async () => void fireEvent.click(collapsePress()))
+  return mount
+}
+
+const pressed = (name: RegExp): HTMLElement | null => page().queryByRole("button", { name })
+
+const hoveredIn = async (mount: Awaited<ReturnType<typeof collapsed>>) => {
+  await act(async () => void fireEvent.pointerOver(edge()!))
+  await act(async () => mount.clock.advance(120))
+}
+
+test("collapsed, nothing stands above the canvas: the band is gone at desktop width, with no Gardens press and no Jump field, and the canvas keeps its top", async () => {
+  await opened()
+  const paneOpen = pane().className
+  await act(async () => void fireEvent.click(collapsePress()))
+  const top = band()
+  expect([shell().querySelector("[data-side]")!.getAttribute("data-side"), top.className.split(" ").includes("hidden"), within(top).queryByRole("button", { name: /^Gardens/ }), within(top).queryByRole("button", { name: /^Jump/ }), pane().className === paneOpen]).toEqual(["turned", true, null, null, true])
+})
+
+test("no press reads Gardens or Hide, and the collapse press is the sidebar glyph alone with its name and keybind", async () => {
+  await opened()
+  const press = collapsePress()
+  expect([pressed(/^Hide/), pressed(/^Gardens$/), press.textContent!.trim(), press.querySelector("[data-glyph]")!.getAttribute("data-glyph")]).toEqual([null, null, "", "tree"])
+})
+
+test("back and forward are a matched pair: inert at the ends, live between, each the same box", async () => {
+  await opened()
+  const arrows = (): readonly HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[data-pane-steps] button")]
+  const live = (): readonly string[] => arrows().map((one) => one.getAttribute("aria-disabled")!)
+  const atStart = live()
+  await act(async () => void fireEvent.click(within(sideNav()).getByRole("treeitem", { name: /^Moss/ })))
+  const walked = live()
+  await act(async () => void fireEvent.click(arrows()[0]!))
+  const back = live()
+  expect([atStart, walked, back, arrows().map((one) => one.className).every((name) => name === arrows()[0]!.className), arrows()[0]!.className.includes("size-7"), arrows()[0]!.className.includes("touch:size-10")]).toEqual([
+    ["true", "true"],
+    ["false", "true"],
+    ["true", "false"],
+    true,
+    true,
+    true,
+  ])
+})
+
+test("collapsed, the pointer at the left edge brings the sidebar in over the canvas after 120 ms, dims the rest, and it leaves 300 ms after the pointer leaves it", async () => {
+  const mount = await collapsed()
+  const paneBefore = pane().className
+  await act(async () => void fireEvent.pointerOver(edge()!))
+  await act(async () => mount.clock.advance(119))
+  const early = [sideNav().dataset.peek, dim()]
+  await act(async () => mount.clock.advance(1))
+  const shown = [sideNav().dataset.peek, dim() !== null, pane().className === paneBefore]
+  await act(async () => void fireEvent.pointerOut(sideNav(), { relatedTarget: document.body }))
+  await act(async () => mount.clock.advance(299))
+  const lingering = sideNav().dataset.peek
+  await act(async () => mount.clock.advance(1))
+  expect([early, shown, lingering, sideNav().dataset.peek, dim()]).toEqual([["out", null], ["in", true, true], "in", "out", null])
+})
+
+test("the edge is there only while collapsed", async () => {
+  await opened()
+  const open = edge()
+  await act(async () => void fireEvent.click(collapsePress()))
+  expect([open, edge() !== null]).toEqual([null, true])
+})
+
+test("the collapse glyph inside the sidebar that came in pins it open", async () => {
+  const mount = await collapsed()
+  await hoveredIn(mount)
+  await act(async () => void fireEvent.click(within(sideNav()).getByRole("button", { name: "Keep the sidebar open (⌘B)" })))
+  expect([shell().querySelector("[data-side]")!.getAttribute("data-side"), sideNav().dataset.peek, edge(), dim(), within(sideNav()).getByRole("button", { name: "Collapse the sidebar (⌘B)" }) !== null]).toEqual(["by width", "out", null, null, true])
+})
+
+test("the crumb row is the title bar: its empty part drags and zooms through the shell's drag region, and its presses press", async () => {
+  await opened()
+  const row = document.querySelector<HTMLElement>("[data-pane-top]")!
+  const arrow = row.querySelector<HTMLElement>("[data-pane-steps] button")!
+  const head = document.querySelector<HTMLElement>("[data-beside-steps]")!
+  const name = within(head).getByRole("heading", { level: 1 })
+  expect([shellDragsFrom(row), shellDragsFrom(row.querySelector("[data-pane-steps]")!), shellDragsFrom(arrow), shellDragsFrom(arrow.querySelector("svg")!), shellDragsFrom(head), shellDragsFrom(name)]).toEqual([true, true, false, false, true, false])
+})
+
+test("with tabs, the row of tabs drags from its empty part and never from a tab or a press", async () => {
+  pageAt("panes", openingOf([{ kind: "tendy", tendy: MOSS }], { kind: "tendy", tendy: MOSS }), fixture(), fakeScroll(), {})
+  const row = await waitFor(() => document.querySelector<HTMLElement>("[data-pane-strip]")!.closest<HTMLElement>("[data-pane-top]")!)
+  const tab = within(row).getAllByRole("tab")[0]!
+  const press = within(row).getAllByRole("button").at(-1)!
+  expect([shellDragsFrom(row), shellDragsFrom(row.querySelector("[data-pane-strip]")!), shellDragsFrom(row.querySelector('[role="tablist"]')!), shellDragsFrom(tab), shellDragsFrom(tab.firstElementChild ?? tab), shellDragsFrom(press)]).toEqual([true, true, true, false, false, false])
+})
+
+test("collapsed, the keybind opens Jump", async () => {
+  await collapsed()
+  await act(async () => void fireEvent.keyDown(document.body, { key: "k", metaKey: true }))
+  expect(page().getByRole("combobox", { name: PALETTE_TITLE })).not.toBeNull()
+})
