@@ -11758,19 +11758,27 @@ describe("a client an MCP server brings, through the composed daemon", () => {
     expect([...daemon.kept.keys()].sort()).toEqual(["mcpProxy:local:chat", "mcpProxy:local:chat:client"])
   })
 
-  test("changing the client's callback signs the server out, and removing the server forgets its secret and its sign-in", async () => {
+  test("changing the client's callback signs the server out; changing its address or its client id forgets the secret too; removing the server forgets its secret and its sign-in", async () => {
     const daemon = await proxyingDaemon("yolo", GIVEN)
+    const keep = () => rpc(daemon, "mcpProxy.client.keep", daemon.app, { machine: "local", server: "chat", secret: CHAT_SECRET })
     await serversWritten(daemon, [CHAT_SERVER(CHAT_CALLBACK)])
-    await rpc(daemon, "mcpProxy.client.keep", daemon.app, { machine: "local", server: "chat", secret: CHAT_SECRET })
+    await keep()
     await chatSignIn(daemon, daemon.remote, "local")
     const signedIn = await mcpProxyRows(daemon)
     await serversWritten(daemon, [CHAT_SERVER("http://127.0.0.1:7912/chat/landed")])
     const moved = await mcpProxyRows(daemon)
+    await serversWritten(daemon, [{ ...(CHAT_SERVER(CHAT_CALLBACK) as Record<string, Json>), url: "https://elsewhere.example/mcp" }])
+    const readdressed = await mcpProxyRows(daemon)
+    const keptReaddressed = [...daemon.kept.keys()]
+    await serversWritten(daemon, [CHAT_SERVER(CHAT_CALLBACK)])
+    await keep()
+    await serversWritten(daemon, [{ ...(CHAT_SERVER(CHAT_CALLBACK) as Record<string, Json>), signIn: { kind: "brought", clientId: "chat-client-2", callback: CHAT_CALLBACK } }])
+    const reclient = await mcpProxyRows(daemon)
     await serversWritten(daemon, [])
     const kept = [...daemon.kept.keys()]
     await daemon.stop()
     const signedOf = (body: Json): readonly [boolean, string][] => (body as readonly { readonly signedIn: boolean; readonly secret: string }[]).map((row) => [row.signedIn, row.secret])
-    expect([signedOf(signedIn), signedOf(moved), kept]).toEqual([[[true, "kept"]], [[false, "kept"]], []])
+    expect([signedOf(signedIn), signedOf(moved), signedOf(readdressed), keptReaddressed, signedOf(reclient), kept]).toEqual([[[true, "kept"]], [[false, "kept"]], [[false, "missing"]], [], [[false, "missing"]], []])
   })
 })
 
@@ -11876,7 +11884,7 @@ describe("a machine's accounts and its own settings are answered by that machine
     expect(onHome).toEqual({ kind: "done", done: { found: { tools: [], unavailable: [] } } })
     expect(secretOfRows(rows)).toEqual(["kept"])
     expect([[...(kept.get("devbox")?.keys() ?? [])].sort(), [...(kept.get("home")?.keys() ?? [])]]).toEqual([["mcpProxy:devbox:chat", "mcpProxy:devbox:chat:client"], []])
-    expect([kept.get("devbox")?.get("mcpProxy:devbox:chat:client"), homeFiles.filter((one) => one.includes(CHAT_SECRET)), remote.counts.registrations]).toEqual([CHAT_SECRET, [], 0])
+    expect([kept.get("devbox")?.get("mcpProxy:devbox:chat:client")?.includes(CHAT_SECRET), homeFiles.filter((one) => one.includes(CHAT_SECRET)), remote.counts.registrations]).toEqual([true, [], 0])
   })
 })
 
