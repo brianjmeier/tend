@@ -65,6 +65,7 @@ import { notWritten } from "./machines/route"
 import { PLANT_NAMES } from "./tendies/names"
 import { skillDescription } from "../../../packages/tend/src/role"
 import { ASK_DEADLINE_MS, FAR_HOME, FAR_HOME_BACK, homeUnreadWords, MOVE_AGAIN_MS } from "./tendies/home-move"
+import { SETTINGS_PROVIDED } from "./settings/test-support/provided"
 
 
 const BOARD_KIT = resolve(import.meta.dir, "../../../toolkits/board/index.ts")
@@ -1887,7 +1888,7 @@ const POST_TOOL = `import { defineToolkit, done, refusesNothing } from "tend"
 export default defineToolkit({
   id: "post",
   name: "Post",
-  settings: [{ id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: [{ value: "grey", words: "Grey" }, { value: "blue", words: "Blue" }] }, refuses: refusesNothing }],
+  settings: [{ id: "post.colour", label: "Colour", default: "grey", control: { kind: "select", options: [{ value: "grey", words: "Grey" }, { value: "blue", words: "Blue" }] }, refuses: refusesNothing, critical: null }],
   secrets: [],
   tools: {
     send: { says: "Mails a Tendy by its id.", input: { to: "string", body: "string" }, onlyReads: false, call: async (tend, input) => tend.mail(input.to as never, input.body) },
@@ -2093,7 +2094,7 @@ describe("the composed daemon reads and serves settings", () => {
   })
 
   test("code that declares Tend's own gate.safety refuses the daemon's start in the check's words, naming both", async () => {
-    const code = await postCode(POST_TOOL.replace('settings: [{ id: "post.colour"', 'settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, refuses: refusesNothing }, { id: "post.colour"').replace('id: "post"', 'id: "gate"').replace(/"post\./g, '"gate.'))
+    const code = await postCode(POST_TOOL.replace('settings: [{ id: "post.colour"', 'settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, refuses: refusesNothing, critical: null }, { id: "post.colour"').replace('id: "post"', 'id: "gate"').replace(/"post\./g, '"gate.'))
     await writeFile(`${code}/roles/poster.ts`, POSTER.replace(/post\./g, "gate."))
     const { runtime, composed } = await composedOn(code, [])
     await runtime.dispose()
@@ -2102,7 +2103,7 @@ describe("the composed daemon reads and serves settings", () => {
 
   test("a reload whose settings the check refuses keeps the settings it had, and reports the refusal", async () => {
     const daemon = await posted(POST_TOOL)
-    await writeFile(`${daemon.code}/toolkits/gate.ts`, POST_TOOL.replace('settings: [{ id: "post.colour"', 'settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, refuses: refusesNothing }, { id: "post.colour"').replace('id: "post"', 'id: "gate"').replace(/"post\./g, '"gate.'))
+    await writeFile(`${daemon.code}/toolkits/gate.ts`, POST_TOOL.replace('settings: [{ id: "post.colour"', 'settings: [{ id: "gate.safety", label: "Mine", default: "yolo", control: { kind: "text", trims: false }, refuses: refusesNothing, critical: null }, { id: "post.colour"').replace('id: "post"', 'id: "gate"').replace(/"post\./g, '"gate.'))
     await writeFile(`${daemon.code}/roles/poster.ts`, POSTER.replace('"post.colour"]', '"post.colour", "gate.colour"]'))
     daemon.clock.advance(BEAT_MS)
     const reports = await until(async () => daemon.reports, (seen) => seen.length > 0)
@@ -5205,7 +5206,7 @@ export default defineToolkit({
     const rootName = await nameOn(pair.home, root)
     await pair.stop()
     const [atHome, onDevbox] = both
-    expect(rootPaged).toEqual(refused("invalid", `${rootName}'s board has no region for ${rootName} to fill, so "canvas" cannot be filled: a list, a table or a note for the work at hand is shown with board.note; a place for pages that should last beyond this piece of work is proposed with board.add (component canvas, source garden.canvas)`))
+    expect(rootPaged).toEqual(refused("invalid", `${rootName}'s board has no region "canvas" left to ${rootName} to fill: ${rootName} can fill settings`))
     expect(treeOf(onDevbox)).toEqual(treeOf(atHome))
     expect(atHome.tendies.map((one) => one.id).sort()).toEqual([root, near, far].sort())
     expect([atHome, onDevbox].map((data) => [data.tendies.filter((one) => one.parent === null).map((one) => one.id), parentsHeld(data)])).toEqual([[[root], true], [[root], true]])
@@ -6491,7 +6492,7 @@ describe("a garden is set up by asking its Tendy: one settings.change, one card,
     expect((onPage as Answer).kind).toEqual("done")
     expect(pressed).toEqual(refused("invalid", "Automations changed since this card was drawn, so nothing was changed") as never)
     expect(after).toEqual([["automations", "on", true], ["roles.carry", [], false], ["roles.board", [], false], ["reviewers.autoReview", false, false]] as never)
-    expect([cardAfter.words[0]?.startsWith("Nothing was changed: Automations changed since this card was drawn."), cardAfter.presses]).toEqual([true, []] as never)
+    expect([cardAfter.words, cardAfter.presses]).toEqual([["Automations changed since this card was drawn, so nothing was changed."], []] as never)
   })
 
   test("a Tendy changing the settings of a garden above its own is refused, and a secret named in a set is refused in words that say what to do instead", async () => {
@@ -7986,7 +7987,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     await daemon.stop()
     expect(boardOn(first.data, home).proposals).toEqual([])
     expect(boardOn(waiting.data, home).proposals.map((one) => one.id)).toEqual([proposal])
-    expect(boardOn(waiting.data, home).template.regions.map((one) => one.id)).toEqual(["gardens", "asks"])
+    expect(boardOn(waiting.data, home).template.regions.map((one) => one.id)).toEqual(["gardens", "asks", "settings"])
     expect(locked.body).toEqual({ kind: "changed" })
     expect(after.sequence).toBeGreaterThan(waiting.sequence)
     expect(boardOn(after.data, home).template.regions).toContainEqual(alwaysRunning)
@@ -8005,7 +8006,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     await daemon.stop()
     expect(gone.body).toEqual({ kind: "refused", reasons: ["That proposal is no longer waiting on this board."] })
     expect(discarded.body).toEqual({ kind: "changed" })
-    expect([board.template.regions.map((one) => one.id), board.proposals]).toEqual([["gardens", "asks", "pantry"], []])
+    expect([board.template.regions.map((one) => one.id), board.proposals]).toEqual([["gardens", "asks", "settings", "pantry"], []])
   })
 
   test("a Tendy's credential is refused each of the four, and the board is left as it was", async () => {
@@ -8037,7 +8038,7 @@ describe("the composed daemon keeps a board per Tendy, changed by the person pro
     const { data } = await firstData(daemon)
     await daemon.stop()
     expect(boardOn(data, builder).template.regions.map((one) => one.id)).toEqual(["canvas", "asks", "conversation", "running"])
-    expect(boardOn(data, home).template.regions.map((one) => one.id)).toEqual(["gardens", "asks", "running"])
+    expect(boardOn(data, home).template.regions.map((one) => one.id)).toEqual(["gardens", "asks", "settings", "running"])
     expect(settings.body).toEqual({ kind: "refused", reasons: ["The settings page has no board to change: a board is Home's or a Tendy's."] })
   })
 
@@ -8296,7 +8297,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     expect(person.status).toBe(401)
   })
 
-  test("a region not on its board is refused naming canvas; the Gardener, whose board has none, is refused saying so", async () => {
+  test("a region not on its board is refused naming canvas; the Gardener, whose board holds only the settings card, is refused naming that", async () => {
     const daemon = await openedAt(await drawingCode(), await scratch())
     const tendy = await startBuilder(daemon)
     const name = await nameOn(daemon, tendy)
@@ -8310,7 +8311,7 @@ describe("the composed daemon keeps what a Tendy puts on its board", () => {
     const kept = await drawnOf(daemon)
     await daemon.stop()
     expect(whyOf(missing)).toBe(`${name}'s board has no region "plan" left to ${name} to fill: ${name} can fill canvas`)
-    expect(whyOf(gardener)).toBe(`${homeName}'s board has no region for ${homeName} to fill, so "canvas" cannot be filled: a list, a table or a note for the work at hand is shown with board.note; a place for pages that should last beyond this piece of work is proposed with board.add (component canvas, source garden.canvas)`)
+    expect(whyOf(gardener)).toBe(`${homeName}'s board has no region "canvas" left to ${homeName} to fill: ${homeName} can fill settings`)
     expect(kept).toEqual({ drawn: [], pages: [] })
   })
 
@@ -10991,7 +10992,7 @@ describe("what Safety learned from the person is settings on gardens", () => {
 
 describe("the call a program's tool spelling names", () => {
   test("the mail call reads as messages.mail under each spelling a program hands over, and a stranger's tool is left as it came", async () => {
-    const loaded = await loadRegistry(realWorld().files, (path) => import(path), [resolve(import.meta.dir, "../../..")], [])
+    const loaded = await loadRegistry(realWorld().files, (path) => import(path), [resolve(import.meta.dir, "../../..")], SETTINGS_PROVIDED)
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const named = callOf(() => loaded.registry)
     expect(["messages_mail", "mcp__tend_0123456789abcdef__messages_mail", "github/create_issue"].map(named)).toEqual(["messages.mail", "messages.mail", "github/create_issue"])

@@ -1,0 +1,35 @@
+import { json, struct, type Decoder, type Json, type Schemed } from "./decode"
+import { SettingId, TendyId } from "./ids"
+
+export type SettingChange = { readonly id: SettingId; readonly value: Json; readonly was: Json }
+
+export type SettingsChange = { readonly garden: TendyId; readonly changes: readonly SettingChange[] }
+
+export type SettingsAsked = { readonly garden: TendyId }
+
+const said = <T>(decoder: Decoder<T> & { readonly schema: Json }, description: string): Schemed<T> => ({ ...decoder, schema: { ...(decoder.schema as Readonly<Record<string, Json>>), description } })
+
+const anyValue = (description: string): Schemed<Json> => ({ ...json, schema: { description } })
+
+const GARDEN = "The id of the garden: your own, or one inside it."
+
+const settingChange = struct<SettingChange>({
+  id: said(SettingId, "The setting's id, as settings.read gives it."),
+  value: anyValue("Its new value, of the shape settings.read says it takes; null to take what the garden above holds again. A list is the whole list this garden holds itself."),
+  was: anyValue("What settings.read gave as here for it: what this garden holds itself, null when it takes the garden above's."),
+})
+
+const changesOf: Schemed<readonly SettingChange[]> = {
+  decode: (value, where, refuse) => (Array.isArray(value) ? value.map((one, at) => settingChange.decode(one, `${where}[${at}]`, refuse)) : refuse(`${where} must be a list`)),
+  schema: { type: "array", items: settingChange.schema, description: "Every change of the set, each setting named once." },
+}
+
+export const settingsChange = struct<SettingsChange>({ garden: said(TendyId, GARDEN), changes: changesOf })
+
+export const settingsAsked = struct<SettingsAsked>({ garden: said(TendyId, GARDEN) })
+
+export const SETTINGS_READ_SAYS =
+  "Reads a garden's settings, to set the garden up as the person asks. Each setting comes by id with its label, what it holds now, what this garden holds itself as here (null when it takes the garden above's), what it takes, and critical: why a change to it waits for the person's press, or null. Also the roles here, the toolkits a role may be given and the boards a role may start from, each by its id and the name the person reads."
+
+export const SETTINGS_CHANGE_SAYS =
+  'Changes a garden\'s settings in one set, written all or none. Each change names a setting by its id, its new value and was, the here settings.read gave for it. A set with nothing critical in it is written at once. A set with anything critical writes nothing yet: it goes up as one card on your board with one press for the person, and you are told when they press it. A list\'s value is the whole list this garden holds itself, as [{"role":"gardener","toolkit":"reviewers"}] for each role\'s toolkits here. A secret is never in a set, and a garden\'s repository is chosen with garden.chooseRepository.'

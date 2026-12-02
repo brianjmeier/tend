@@ -11,6 +11,7 @@ import type { SettingValue } from "../../../../packages/tend/src/tend"
 import type { Safety } from "../gate/index"
 import { LADDERS_LIST, laddersIn, laddersRefusal, laddersRefusalIn, unlistedRefusal } from "../models/index"
 import type { Registry } from "../registry/index"
+import type { Offered } from "./change"
 import type { Scope, Settings } from "./index"
 
 export const GATE_SAFETY = SettingId.spelled("gate.safety")
@@ -139,6 +140,15 @@ export const rolesCarriedOf = (registry: Registry, yours: readonly ToolkitId[], 
   ),
 })
 
+export const offeredIn = (registry: Registry): Offered => ({
+  roles: rolesNamed(registry),
+  toolkits: registry
+    .toolkits()
+    .filter((toolkit) => !toolkit.base)
+    .map((toolkit) => ({ id: toolkit.id, name: toolkit.name })),
+  boards: registry.toolkits().flatMap((toolkit) => Object.keys(toolkit.components).map((name) => ({ id: `${toolkit.id}.${name}`, name: `${toolkit.name} ${name}` }))),
+})
+
 export const ROLES_BOARD = SettingId.spelled("roles.board")
 
 const START_WORDS = 'each pair names a role and the component its board starts from, with its toolkit, as { role, component: "board.garden" }'
@@ -246,30 +256,32 @@ export type GardenWriteOptions = {
   readonly root: () => TendyId | null
 }
 
-export const gardenWrite =
-  ({ settings, registry, programsIn, shown, root }: GardenWriteOptions): ((garden: TendyId, id: SettingId, path: readonly string[], value: Json | null) => Promise<Answer>) =>
-  async (garden, id, path, value) => {
-    const at: Scope = garden === root() ? { kind: "home" } : { kind: "garden", garden }
-    if (id === REPOSITORY) {
-      const whole = writtenValue(settings.read(garden, id), path, value)
-      const refusing = repositoryRefusal(whole)
-      if (refusing !== null) return refused("invalid", refusing)
-      if (whole === "") return settings.write(at, id, [], null)
-    }
-    if (id === ROLES_CARRY) {
-      const refusing = carriedWritten(registry(), settings, garden, writtenValue(settings.read(garden, id), path, value))
-      if (refusing !== null) return refused("invalid", cannotTake(id, ROLES_CARRY_SETTING, refusing))
-    }
-    if (id === ROLES_BOARD) {
-      const refusing = newPairRefusal(STARTS, settings, garden, writtenValue(settings.read(garden, id), path, value), (pair) => startRefusal(registry().roles().map((info) => info.id), registry().toolkits(), pair))
-      if (refusing !== null) return refused("invalid", cannotTake(id, ROLES_BOARD_SETTING, refusing))
-    }
-    if (id === MODELS_LADDERS) {
-      const whole = writtenValue(settings.read(garden, id), path, value)
-      const unread = Array.isArray(whole) ? laddersRefusalIn(whole, shown(garden)) : null
-      if (unread !== null) return refused("invalid", cannotTake(id, MODELS_LADDERS_SETTING, unread))
-      const unlisted = whole === null ? null : unlistedRefusal(laddersIn(whole), programsIn(garden).map((entry) => entry.name))
-      if (unlisted !== null) return refused("invalid", cannotTake(id, MODELS_LADDERS_SETTING, unlisted))
-    }
-    return settings.write(at, id, path, value)
+export type GardenRefusal = (garden: TendyId, id: SettingId, whole: Json | null) => Answer | null
+
+export const gardenRefusal =
+  ({ settings, registry, programsIn, shown }: Omit<GardenWriteOptions, "root">): GardenRefusal =>
+  (garden, id, whole) => {
+    const refusing = id === REPOSITORY ? repositoryRefusal(whole) : null
+    if (refusing !== null) return refused("invalid", refusing)
+    const carried = id === ROLES_CARRY ? carriedWritten(registry(), settings, garden, whole) : null
+    if (carried !== null) return refused("invalid", cannotTake(id, ROLES_CARRY_SETTING, carried))
+    const started = id === ROLES_BOARD ? newPairRefusal(STARTS, settings, garden, whole, (pair) => startRefusal(registry().roles().map((info) => info.id), registry().toolkits(), pair)) : null
+    if (started !== null) return refused("invalid", cannotTake(id, ROLES_BOARD_SETTING, started))
+    if (id !== MODELS_LADDERS) return null
+    const unread = Array.isArray(whole) ? laddersRefusalIn(whole, shown(garden)) : null
+    if (unread !== null) return refused("invalid", cannotTake(id, MODELS_LADDERS_SETTING, unread))
+    const unlisted = whole === null ? null : unlistedRefusal(laddersIn(whole), programsIn(garden).map((entry) => entry.name))
+    return unlisted === null ? null : refused("invalid", cannotTake(id, MODELS_LADDERS_SETTING, unlisted))
   }
+
+export const gardenWrite = (options: GardenWriteOptions): ((garden: TendyId, id: SettingId, path: readonly string[], value: Json | null) => Promise<Answer>) => {
+  const refusal = gardenRefusal(options)
+  return async (garden, id, path, value) => {
+    const at: Scope = garden === options.root() ? { kind: "home" } : { kind: "garden", garden }
+    const whole = writtenValue(options.settings.read(garden, id), path, value)
+    const refusing = refusal(garden, id, whole)
+    if (refusing !== null) return refusing
+    if (id === REPOSITORY && whole === "") return options.settings.write(at, id, [], null)
+    return options.settings.write(at, id, path, value)
+  }
+}

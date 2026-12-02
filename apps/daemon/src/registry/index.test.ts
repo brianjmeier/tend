@@ -9,6 +9,7 @@ import { memFiles } from "../../../../packages/world/src/fake"
 import { realWorld } from "../../../../packages/world/src/real"
 import { MAIN_REGIONS } from "../../../../packages/protocol/test-support/garden-boards"
 import { entries, foldersOf, loadRegistry, toolkitsPicked, type Folder, type Loaded, type Registry } from "./index"
+import { SETTINGS_PROVIDED } from "../settings/test-support/provided"
 
 const REVIEW = { says: "Reviews the change.", input: { change: "string" }, onlyReads: true, call: null } as const
 
@@ -111,7 +112,7 @@ describe("the registry", () => {
   test("every shipped role wears the colours it wore when they came from its place among the roles, and a folder whose role ids sort before, between and after theirs changes none of them", async () => {
     const root = resolve(import.meta.dir, "../../../..")
     const worn = async (folders: readonly string[]) => {
-      const roles = registryOf(await loadRegistry(realWorld().files, (path) => import(path), folders, [])).roles()
+      const roles = registryOf(await loadRegistry(realWorld().files, (path) => import(path), folders, SETTINGS_PROVIDED)).roles()
       return Object.fromEntries(roles.filter((role) => Object.hasOwn(SHIPPED_COLOURS, role.id)).map((role) => [role.id, role.palette]))
     }
     const alone = await worn([root])
@@ -121,7 +122,7 @@ describe("the registry", () => {
 
   test("the Builder says it is the role Start a Tendy offers first, and no other shipped or folder role says so", async () => {
     const root = resolve(import.meta.dir, "../../../..")
-    const roles = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [root, resolve(root, "tests/own")], [])).roles()
+    const roles = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [root, resolve(root, "tests/own")], SETTINGS_PROVIDED)).roles()
     expect(roles).toMatchObject(roles.map((role) => ({ id: role.id, offeredFirst: role.id === "builder" })))
   })
 
@@ -316,7 +317,7 @@ describe("the registry", () => {
   })
 
   test("a role's board starts from the component it names, which a toolkit declares; every shipped role starts with the board it started with before components, with the Databases region below on all but a blank, an agent's and a code Tendy's, Home's with the Safety region below that, and a Gardener's Home's with a canvas", async () => {
-    const shipped = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [resolve(import.meta.dir, "../../../..")], []))
+    const shipped = registryOf(await loadRegistry(realWorld().files, (path) => import(path), [resolve(import.meta.dir, "../../../..")], SETTINGS_PROVIDED))
     const held = (regions: readonly Region[], row: number): readonly Region[] => [...regions, { id: "databases", title: "Databases", area: { column: 1, row, columns: 12, rows: 1 }, component: "bound-list", source: own("databases.leases") }]
     const safety: Region = { id: "safety", title: "Safety", area: { column: 1, row: 3, columns: 12, rows: 1 }, component: "bound-list", source: own("safety-rules.refused") }
     const [home, garden, pull] = [[...held(MAIN_REGIONS.home, 2), safety], held(MAIN_REGIONS.garden, 4), held(MAIN_REGIONS["pull-request"], 4)]

@@ -17,6 +17,7 @@ import { fakeSecretStore } from "./fake"
 import { startedFrom, startOf } from "../../../../packages/tend/src/starts"
 import { carriedIn, gardenWrite, REPOSITORY, REPOSITORY_SETTING, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, keptStarts, rolesCarriedOf, rolesStartedOf } from "./tend"
 import { declarationsOf, settingsOn, type Declarations, type GardenValue, type SecretStore, type Settings, type SettingsOptions } from "./index"
+import { SETTINGS_PROVIDED } from "./test-support/provided"
 
 const DIR = "/bench/state"
 const HOME = TendyId.spelled("t-home")
@@ -936,8 +937,8 @@ describe("what a garden's roles carry", () => {
     const toolless = await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "hour" }])
     const shapeless = await write(OUTER, ROLES_CARRY, [], [{ role: "builder" }])
     expect([roleless, toolless].map((answer) => (answer.kind === "refused" ? answer.refusal.why : ""))).toEqual([
-      'Toolkits each role carries here cannot take that value: no role is called "fixer" to carry hours: the closest are gardener, builder.',
-      'Toolkits each role carries here cannot take that value: no toolkit called "hour" is loaded, and the loaded ones closest to it are hours.',
+      `Each role's toolkits here cannot take that value: no role is called "fixer" to carry hours: the closest are gardener, builder.`,
+      `Each role's toolkits here cannot take that value: no toolkit called "hour" is loaded, and the loaded ones closest to it are hours.`,
     ])
     expect([kindOf(shapeless), settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["refused invalid", null])
   })
@@ -1023,7 +1024,7 @@ describe("the board each role starts from, as the page picks it", () => {
   const OWN = resolve(ROOT, "tests/own")
   const GREETING = ToolkitId.spelled("greeting")
   const loadedWith = async (folders: readonly string[]) => {
-    const loaded = await loadRegistry(realWorld().files, (path) => import(path), folders, [])
+    const loaded = await loadRegistry(realWorld().files, (path) => import(path), folders, SETTINGS_PROVIDED)
     if (loaded.kind === "refused") throw new Error(loaded.why)
     return loaded
   }
@@ -1146,7 +1147,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
     const write = gardenWrite({ settings, registry: () => now, programsIn: () => [], shown: () => String, root: () => HOME })
     const again = await write(OUTER, ROLES_CARRY, [], [{ role: "keeper", toolkit: "hours" }])
-    expect([again.kind === "refused" ? again.refusal.why : again.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["Toolkits each role carries here cannot take that value: keeper always carries Working hours, so a garden does not add it.", null])
+    expect([again.kind === "refused" ? again.refusal.why : again.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["Each role's toolkits here cannot take that value: keeper always carries Working hours, so a garden does not add it.", null])
   })
 
   test("a pair this garden already keeps stays when what it names is no longer loaded, so the rest of the garden's list is still written; a new pair naming what is not loaded is still refused", async () => {
@@ -1166,8 +1167,8 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const why = (answer: Answer): string => (answer.kind === "refused" ? answer.refusal.why : answer.kind)
     expect([first, removed, added].map(kindOf)).toEqual(["done", "done", "done"])
     expect([why(fromAbove), why(unknown)]).toEqual([
-      'Toolkits each role carries here cannot take that value: no toolkit called "dusk" is loaded, and the loaded ones closest to it are hours.',
-      'Toolkits each role carries here cannot take that value: no toolkit called "dawn" is loaded, and the loaded ones closest to it are hours.',
+      `Each role's toolkits here cannot take that value: no toolkit called "dusk" is loaded, and the loaded ones closest to it are hours.`,
+      `Each role's toolkits here cannot take that value: no toolkit called "dawn" is loaded, and the loaded ones closest to it are hours.`,
     ])
     expect(carriedIn(settings.read(OUTER, ROLES_CARRY)).map((pair) => `${pair.role} ${pair.toolkit}`)).toEqual(["builder dusk", "builder tally", "night-owl hours", "gardener hours", "gardener dusk"])
   })
@@ -1178,7 +1179,7 @@ describe("what each role carries in a garden, and where each comes from", () => 
     const settings = await settingsWith(await writerOn(fakeWorld(FAKE_START)), fakeSecretStore(), () => found.declarations, ALL_HERE)
     const write = gardenWrite({ settings, registry: () => now, programsIn: () => [], shown: () => String, root: () => HOME })
     const based = await write(OUTER, ROLES_CARRY, [], [{ role: "builder", toolkit: "clock" }])
-    expect([based.kind === "refused" ? based.refusal.why : based.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["Toolkits each role carries here cannot take that value: every role has Clock already, so a garden does not add it to builder.", null])
+    expect([based.kind === "refused" ? based.refusal.why : based.kind, settings.read(OUTER, ROLES_CARRY)?.chosen ?? null]).toEqual(["Each role's toolkits here cannot take that value: every role has Clock already, so a garden does not add it to builder.", null])
   })
 })
 

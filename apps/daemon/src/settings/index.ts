@@ -1,6 +1,6 @@
 import { isRecord, kindRefusal, replacedWords, SettingId, writeAt, type Answer, type Control, type From, type Json, type ListedSetting, type ListItem, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
-import { cannotTake, keptAs, olderOf, refusesNothing, type OlderItems, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
+import { cannotTake, keptAs, olderOf, refusesNothing, type Critical, type OlderItems, type Refuses, type SecretDecl, type SettingDecl } from "../../../../packages/tend/src/declare"
 import { toolkitOf, type ToolkitId } from "../../../../packages/tend/src/ids"
 import type { SettingValue } from "../../../../packages/tend/src/tend"
 import { thrownWords } from "../../../../packages/world/src/index"
@@ -18,7 +18,12 @@ type Declared = {
   readonly control: Control
   readonly refuses: Refuses
   readonly older: OlderItems | null
+  readonly critical: Critical
 }
+
+export type SettingShown = { readonly id: SettingId; readonly label: string; readonly heading: string; readonly control: Control; readonly critical: Critical; readonly here: boolean }
+
+export type Chosen = { readonly id: SettingId; readonly value: Json | null }
 
 const opaque: unique symbol = Symbol("declarations")
 
@@ -61,6 +66,10 @@ export type Settings = {
   listedHere(): readonly ListedSetting[]
   listing(gardens: readonly TendyId[]): readonly GardenValues[]
   write(at: Scope, id: SettingId, path: readonly string[], value: Json | null): Promise<Answer>
+  declared(id: SettingId): SettingShown | null
+  own(garden: TendyId, id: SettingId): Json | null
+  refusal(at: Scope, chosen: readonly Chosen[]): Answer | null
+  writeAll(at: Scope, chosen: readonly Chosen[]): Promise<Answer>
   add(at: Scope, id: SettingId, item: Json): Promise<Answer>
   keepSecret(id: SettingId, value: string | null): Promise<Answer>
   forget(garden: TendyId): Promise<void>
@@ -77,9 +86,11 @@ const isUnder = (owner: string, id: string): boolean => id === owner || id.start
 
 export const TEND_HEADING = "Tend"
 
+export const thisMachineWords = (id: SettingId): string => `${id} is this machine's own: it is chosen on the machine it is for, under This machine, and never in a garden's settings`
+
 const declaredOf = (owner: Owner, heading: string, settings: readonly SettingDecl[], secrets: readonly SecretDecl[]): readonly (readonly [SettingId, Declared])[] => [
-  ...settings.map((setting) => [setting.id, { owner, heading, label: setting.label, default: setting.default, control: setting.control, refuses: setting.refuses, older: olderOf(setting) }] as const),
-  ...secrets.map((secret) => [secret.id, { owner, heading, label: secret.label, default: null, control: { kind: "secret" }, refuses: refusesNothing, older: null }] as const),
+  ...settings.map((setting) => [setting.id, { owner, heading, label: setting.label, default: setting.default, control: setting.control, refuses: setting.refuses, older: olderOf(setting), critical: setting.critical }] as const),
+  ...secrets.map((secret) => [secret.id, { owner, heading, label: secret.label, default: null, control: { kind: "secret" }, refuses: refusesNothing, older: null, critical: null }] as const),
 ]
 
 export const declarationsOf = (registry: Registry, own: readonly SettingDecl[]): { readonly kind: "declared"; readonly declarations: Declarations } | { readonly kind: "refused"; readonly why: string } => {
@@ -300,7 +311,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
 
   const writtenAt = (at: Scope, id: SettingId, declared: Declared): Written | Answer => {
     const here = reachOf(id, declared) === "thisMachine"
-    if (here && at.kind !== "machine") return refused("invalid", `${id} is this machine's own: it is chosen on the machine it is for, under This machine, and never in a garden's settings`)
+    if (here && at.kind !== "machine") return refused("invalid", thisMachineWords(id))
     if (here) return { key: MACHINE_PART, now: (doc) => seenHere((key) => doc.part(key), id, declared).value }
     if (at.kind === "machine") return refused("invalid", `${id} is chosen in a garden's settings, and this machine's own settings hold only what is this machine's`)
     const part = scopePart(at)
@@ -309,16 +320,62 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     return { key: part.key, now: (doc) => seen((key) => doc.part(key), part.at, id, declared).value }
   }
 
+  type Whole = { readonly kind: "whole"; readonly whole: Json } | { readonly kind: "refused"; readonly answer: Answer }
+
+  const wholeOf = (id: SettingId, declared: Declared, written: Json): Whole => {
+    const olderShape = declared.older !== null && isRecord(written)
+    const unread = olderShape ? declared.refuses(written) : null
+    if (unread !== null) return { kind: "refused", answer: refused("invalid", cannotTake(id, declared, unread)) }
+    const whole = olderShape ? [...declared.older!(written)] : written
+    const outside = kindRefusal(declared.control, whole)
+    if (outside !== null) return { kind: "refused", answer: refused("invalid", cannotTake(id, declared, outside)) }
+    const refusal = declared.refuses(whole)
+    return refusal === null ? { kind: "whole", whole } : { kind: "refused", answer: refused("invalid", cannotTake(id, declared, refusal)) }
+  }
+
+  type Placed = { readonly kind: "placed"; readonly declared: Declared; readonly part: Written } | { readonly kind: "refused"; readonly answer: Answer }
+
+  const placedAt = (at: Scope, id: SettingId): Placed => {
+    const declared = declarationsNow().get(id)
+    if (declared === undefined) return { kind: "refused", answer: refused("invalid", `nothing declares the setting ${id}`) }
+    if (declared.control.kind === "secret") return { kind: "refused", answer: refused("invalid", `${id} is a secret: keep it through keepSecret, never as a setting's value`) }
+    const elsewhere = options.chosenElsewhere.get(id)
+    if (elsewhere !== undefined) return { kind: "refused", answer: refused("invalid", elsewhere) }
+    const part = writtenAt(at, id, declared)
+    return "kind" in part ? { kind: "refused", answer: part } : { kind: "placed", declared, part }
+  }
+
+  type Planned = { readonly kind: "planned"; readonly parts: ReadonlyMap<PartKey, Json> } | { readonly kind: "refused"; readonly answer: Answer }
+
+  const planned = (doc: Doc, at: Scope, chosen: readonly Chosen[]): Planned => {
+    const parts = new Map<PartKey, Choices>()
+    for (const one of chosen) {
+      const placed = placedAt(at, one.id)
+      if (placed.kind === "refused") return placed
+      const choices = parts.get(placed.part.key) ?? choicesIn(doc.part(placed.part.key))
+      const whole = one.value === null ? null : wholeOf(one.id, placed.declared, one.value)
+      if (whole !== null && whole.kind === "refused") return whole
+      parts.set(placed.part.key, whole === null ? without(choices, one.id) : { ...choices, [one.id]: whole.whole })
+    }
+    return { kind: "planned", parts }
+  }
+
+  const ownOf = (doc: Doc, garden: TendyId, id: SettingId): Json | null => {
+    const declared = declarationsNow().get(id)
+    if (declared === undefined || declared.control.kind === "secret") return null
+    const key = reachOf(id, declared) === "thisMachine" ? MACHINE_PART : scopePart(garden === root() ? { kind: "home" } : { kind: "garden", garden })?.key
+    if (key === undefined) return null
+    const choices = choicesIn(doc.part(key))
+    if (!Object.hasOwn(choices, id)) return null
+    return declared.control.kind === "list" ? [...keptAs(declared.older, choices[id]!).items] : choices[id]!
+  }
+
   type Choosing = { readonly kind: "clear" } | { readonly kind: "write"; readonly written: (now: Json) => Json | null; readonly nowhere: string }
 
   const chooseOne = async (at: Scope, id: SettingId, choosing: Choosing): Promise<Answer> => {
-    const declared = declarationsNow().get(id)
-    if (declared === undefined) return refused("invalid", `nothing declares the setting ${id}`)
-    if (declared.control.kind === "secret") return refused("invalid", `${id} is a secret: keep it through keepSecret, never as a setting's value`)
-    const elsewhere = options.chosenElsewhere.get(id)
-    if (elsewhere !== undefined) return refused("invalid", elsewhere)
-    const part = writtenAt(at, id, declared)
-    if ("kind" in part) return part
+    const placed = placedAt(at, id)
+    if (placed.kind === "refused") return placed.answer
+    const { declared, part } = placed
     let answer: Answer = done("written", id)
     const failed = await committed(`${id} was not written`, (doc) => {
       const choices = choicesIn(doc.part(part.key))
@@ -331,23 +388,12 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
         answer = refused("invalid", choosing.nowhere)
         return new Map()
       }
-      const olderShape = declared.older !== null && isRecord(written)
-      const unread = olderShape ? declared.refuses(written) : null
-      if (unread !== null) {
-        answer = refused("invalid", cannotTake(id, declared, unread))
+      const checked = wholeOf(id, declared, written)
+      if (checked.kind === "refused") {
+        answer = checked.answer
         return new Map()
       }
-      const whole = olderShape ? [...declared.older!(written)] : written
-      const outside = kindRefusal(declared.control, whole)
-      if (outside !== null) {
-        answer = refused("invalid", cannotTake(id, declared, outside))
-        return new Map()
-      }
-      const refusal = declared.refuses(whole)
-      if (refusal !== null) {
-        answer = refused("invalid", cannotTake(id, declared, refusal))
-        return new Map()
-      }
+      const whole = checked.whole
       if (at.kind === "garden" && Object.hasOwn(choices, id) && Array.isArray(whole) && keptAs(declared.older, choices[id]!).kind === "replaces") answer = replacedAbove(doc, at.garden, id, declared) ?? answer
       return new Map([[part.key, { ...choices, [id]: whole }]])
     })
@@ -399,6 +445,25 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
     listed: (garden) => [...declarationsNow()].filter(([id, declared]) => listedIn(garden, id, declared)).map(([id, declared]) => listedOne(garden, id, declared)),
     listedHere: () => [...declarationsNow()].filter(([id, declared]) => reachOf(id, declared) === "thisMachine" && !options.chosenElsewhere.has(id)).map(([id, declared]) => listedHere(id, declared)),
     write: writeOne,
+    declared: (id) => {
+      const declared = declarationsNow().get(id)
+      return declared === undefined ? null : { id, label: declared.label, heading: declared.heading, control: declared.control, critical: declared.critical, here: reachOf(id, declared) === "thisMachine" }
+    },
+    own: (garden, id) => ownOf(writer.doc(), garden, id),
+    refusal: (at, chosen) => {
+      const plan = planned(writer.doc(), at, chosen)
+      return plan.kind === "refused" ? plan.answer : null
+    },
+    writeAll: async (at, chosen) => {
+      let answer: Answer = done("changed", chosen.map((one) => String(one.id)))
+      const failed = await committed(`${chosen.map((one) => one.id).join(", ")} were not written`, (doc) => {
+        const plan = planned(doc, at, chosen)
+        if (plan.kind === "planned") return new Map(plan.parts)
+        answer = plan.answer
+        return new Map()
+      })
+      return failed ?? answer
+    },
     add: addOne,
     keepSecret: async (id, value) => {
       const declared = declarationsNow().get(id)

@@ -305,6 +305,8 @@ const kept = (what: "ask" | "thread" | "run" | "check" | "capture", id: string):
 const ADDRESSED: Readonly<Record<ProcedureName, Addressing>> = {
   "settings.list": DAEMON,
   "settings.write": tendy("home"),
+  "settings.read": tendy("home"),
+  "settings.change": tendy("home"),
   "settings.add": tendy("home"),
   "settings.listHere": DAEMON,
   "settings.writeHere": DAEMON,

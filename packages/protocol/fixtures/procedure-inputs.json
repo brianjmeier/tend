@@ -11,6 +11,11 @@
     "path": [],
     "value": false
   },
+  "settings.read": { "garden": "home" },
+  "settings.change": {
+    "garden": "home",
+    "changes": [{ "id": "automations", "value": "on", "was": null }]
+  },
   "settings.listHere": {},
   "settings.writeHere": {
     "id": "machines.linked",

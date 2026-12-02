@@ -1,0 +1,258 @@
+import { isRecord, REPOSITORY, type Answer, type Control, type FieldControl, type Json, type ListControl, type SettingChange, type SettingsAsked, type SettingsChange, type TendyId, type View } from "../../../../packages/protocol/src/index"
+import { done, doneAll, refused } from "../../../../packages/tend/src/answers"
+import { canonical } from "../../../../packages/tend/src/ports"
+import { derivedToolkit } from "../../../../packages/tend/src/derived"
+import type { Tend } from "../../../../packages/tend/src/tend"
+import type { Toolkit } from "../../../../packages/tend/src/toolkit"
+import { thisMachineWords, type Chosen, type Scope, type SettingShown, type Settings } from "./index"
+import type { GardenRefusal } from "./tend"
+
+export const SETTINGS_REGION = "settings"
+
+export const SETTINGS_PROPOSED = "Nothing is written yet: the person sees every change of the set on one card on your board, with one press. You are told when they press it, or when nothing could be written because a value moved since."
+
+export type Changer = { readonly kind: "page" } | { readonly kind: "card" } | { readonly kind: "tendy"; readonly tendy: TendyId }
+
+export type Offer = { readonly id: string; readonly name: string }
+
+export type Offered = { readonly roles: readonly Offer[]; readonly toolkits: readonly Offer[]; readonly boards: readonly Offer[] }
+
+type Names = { readonly role: (id: string) => string | null; readonly toolkit: (id: string) => string | null; readonly component: (id: string) => string | null }
+
+const namedIn = (offers: readonly Offer[]) => (id: string): string | null => offers.find((one) => one.id === id)?.name ?? null
+
+const namesOf = (offered: Offered): Names => ({ role: namedIn(offered.roles), toolkit: namedIn(offered.toolkits), component: namedIn(offered.boards) })
+
+export type ChangeOptions = {
+  readonly settings: Pick<Settings, "declared" | "own" | "read" | "listed" | "refusal" | "writeAll">
+  readonly gardenRefusal: GardenRefusal
+  readonly root: () => TendyId | null
+  readonly hosts: (garden: TendyId) => boolean
+  readonly above: (garden: TendyId) => readonly TendyId[]
+  readonly named: (garden: TendyId) => string
+  readonly offered: () => Offered
+}
+
+export type Checked = { readonly kind: "checked"; readonly critical: boolean; readonly chosen: readonly Chosen[] } | { readonly kind: "refused"; readonly answer: Answer }
+
+export type Changing = {
+  read(changer: Changer, garden: TendyId): Answer
+  check(changer: Changer, input: SettingsChange): Checked
+  write(input: SettingsChange, chosen: readonly Chosen[]): Promise<Answer>
+  change(changer: Changer, input: SettingsChange, card: (view: View) => Promise<Answer>): Promise<Answer>
+  byPerson(input: SettingsChange): Promise<Answer>
+  proposal(input: SettingsChange): View
+  pressed(input: SettingsChange, answer: Answer): { readonly view: View; readonly letter: string }
+}
+
+const sentence = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
+
+const counted = (count: number): string => `${count} setting${count === 1 ? "" : "s"}`
+
+const same = (one: Json, other: Json): boolean => JSON.stringify(canonical(one)) === JSON.stringify(canonical(other))
+
+const twice = (changes: readonly SettingChange[]): string | null => changes.map((one) => String(one.id)).find((id, at, all) => all.indexOf(id) !== at) ?? null
+
+const fieldAt = (item: Json, path: readonly string[]): Json => path.reduce<Json>((at, key) => (isRecord(at) && Object.hasOwn(at, key) ? (at[key] as Json) : null), item)
+
+const ON_OFF = (value: Json): string => (value === true ? "On" : "Off")
+
+const plainWords = (value: Json): string => (typeof value === "string" ? value : JSON.stringify(value))
+
+const controlWords = (control: Control | FieldControl, value: Json, names: Names): string => {
+  if (control.kind === "toggle") return ON_OFF(value)
+  if (control.kind === "select") return control.options.find((one) => one.value === value)?.words ?? plainWords(value)
+  if (control.kind === "role") return names.role(plainWords(value)) ?? plainWords(value)
+  if (control.kind === "toolkit") return names.toolkit(plainWords(value)) ?? plainWords(value)
+  if (control.kind === "component") return names.component(plainWords(value)) ?? plainWords(value)
+  if (value === "") return "none"
+  return plainWords(value)
+}
+
+const itemWords = (control: ListControl, item: Json, names: Names): string => {
+  const titled = control.fields.find((field) => field.path[0] === control.titledBy)
+  const rest = control.fields.filter((field) => field !== titled).map((field) => controlWords(field.control, fieldAt(item, field.path), names))
+  if (titled === undefined) return rest.join(", ")
+  return `${controlWords(titled.control, fieldAt(item, titled.path), names)}: ${rest.join(", ")}`
+}
+
+const fieldTakes = (control: Control | FieldControl): string => {
+  if (control.kind === "select") return `one of ${control.options.map((one) => `"${one.value}" (${one.words})`).join(", ")}`
+  if (control.kind === "toggle") return "true or false"
+  if (control.kind === "count") return `a whole number from ${control.least} to ${control.most}`
+  if (control.kind === "duration") return `milliseconds, at least ${control.least}`
+  if (control.kind === "json") return "JSON"
+  if (control.kind === "role") return "a role's id, as roles lists"
+  if (control.kind === "toolkit") return "a toolkit's id, as toolkits lists"
+  if (control.kind === "component") return "a board's id, as boards lists"
+  if (control.kind === "folder") return "a folder's whole path"
+  return "text"
+}
+
+const takesOf = (control: Control): string => {
+  if (control.kind !== "list") return fieldTakes(control)
+  return `a list, each { ${control.fields.map((field) => `"${field.path.join(".")}": ${fieldTakes(field.control)}`).join(", ")} }`
+}
+
+const listed = (value: Json): readonly Json[] => (Array.isArray(value) ? value : [])
+
+const nowWords = (shown: SettingShown, now: Json, names: Names): string => {
+  if (shown.control.kind !== "list") return controlWords(shown.control, now, names)
+  const items = listed(now)
+  return items.length === 0 ? "none" : items.map((item) => itemWords(shown.control as ListControl, item, names)).join("; ")
+}
+
+const lineOf = (shown: SettingShown, value: Json, now: string | null, names: Names): string => {
+  const was = now === null ? "" : ` (now ${now})`
+  if (value === null) return `- **${shown.label}**: as the garden above holds it${was}`
+  if (shown.control.kind !== "list") return `- **${shown.label}**: ${controlWords(shown.control, value, names)}${was}`
+  const items = listed(value)
+  if (items.length === 0) return `- **${shown.label}**: none${was}`
+  return [`- **${shown.label}**${was}:`, ...items.map((item) => `  - ${itemWords(shown.control as ListControl, item, names)}`)].join("\n")
+}
+
+export const settingsChanging = (options: ChangeOptions): Changing => {
+  const { settings } = options
+  const scopeOf = (garden: TendyId): Scope => (garden === options.root() ? { kind: "home" } : { kind: "garden", garden })
+  const nameOf = (garden: TendyId): string => (garden === options.root() ? "Home" : options.named(garden))
+
+  const movedWords = (changer: Changer, label: string): string => {
+    if (changer.kind === "card") return `${label} changed since this card was drawn, so nothing was changed`
+    if (changer.kind === "tendy") return `${label} changed since it was read, so nothing was changed: read it again with settings.read`
+    return `${label} changed since it was read, so nothing was changed`
+  }
+
+  const secretWords = (changer: Changer, label: string): string =>
+    changer.kind === "tendy" ? `${label} is a secret, and a secret never passes through a Tendy: leave it out of the set, since it is given on the settings page, where its field says whether one is given` : `${label} is a secret: it is given on its own, never in a set of settings`
+
+  const reachRefusal = (changer: Changer, garden: TendyId): Answer | null => {
+    if (changer.kind !== "tendy") return null
+    if (changer.tendy !== garden && !options.above(garden).includes(changer.tendy)) return refused("denied", `${nameOf(garden)} is not your garden nor one inside it: its settings are changed by the Tendy heading it or one above, so nothing was changed`)
+    return options.hosts(garden) ? null : refused("unreachable", `${nameOf(garden)} is hosted on another machine, and a Tendy changes the settings only of a garden hosted on its own machine for now, so nothing was changed`)
+  }
+
+  const changeRefusal = (changer: Changer, garden: TendyId, change: SettingChange): Answer | null => {
+    const shown = settings.declared(change.id)
+    if (shown === null) return refused("invalid", `nothing declares the setting ${change.id}: settings.read lists the settings of ${nameOf(garden)}`)
+    if (shown.control.kind === "secret") return refused("invalid", secretWords(changer, shown.label))
+    if (changer.kind === "tendy" && change.id === REPOSITORY) return refused("invalid", "a garden's repository is chosen with garden.chooseRepository, which checks that the machine holds it: leave it out of the set")
+    if (shown.here) return refused("invalid", thisMachineWords(change.id))
+    return same(settings.own(garden, change.id), change.was) ? null : refused("invalid", movedWords(changer, shown.label))
+  }
+
+  const chosenOf = (change: SettingChange): Chosen => ({ id: change.id, value: change.id === REPOSITORY && change.value === "" ? null : change.value })
+
+  const check = (changer: Changer, input: SettingsChange): Checked => {
+    const refusing = (answer: Answer): Checked => ({ kind: "refused", answer })
+    if (input.changes.length === 0) return refusing(refused("invalid", "a set names at least one change, so nothing was changed"))
+    const doubled = twice(input.changes)
+    if (doubled !== null) return refusing(refused("invalid", `${doubled} is named twice in the set: name each setting once, with its whole value, so nothing was changed`))
+    const unreached = reachRefusal(changer, input.garden)
+    if (unreached !== null) return refusing(unreached)
+    const each = input.changes.map((change) => changeRefusal(changer, input.garden, change) ?? options.gardenRefusal(input.garden, change.id, change.value)).find((one) => one !== null)
+    if (each !== undefined) return refusing(each)
+    const chosen = input.changes.map(chosenOf)
+    const whole = settings.refusal(scopeOf(input.garden), chosen)
+    if (whole !== null) return refusing(whole)
+    return { kind: "checked", critical: input.changes.some((change) => settings.declared(change.id)?.critical !== null), chosen }
+  }
+
+  const write = (input: SettingsChange, chosen: readonly Chosen[]): Promise<Answer> => settings.writeAll(scopeOf(input.garden), chosen)
+
+  const read = (changer: Changer, garden: TendyId): Answer => {
+    const unreached = reachRefusal(changer, garden)
+    if (unreached !== null) return unreached
+    const offered = options.offered()
+    const shown = settings.listed(garden).flatMap((one) => {
+      const declared = settings.declared(one.setting.id)
+      if (declared === null || declared.control.kind === "secret") return []
+      return [{ id: one.setting.id, label: declared.label, now: one.setting.value, here: settings.own(garden, one.setting.id), takes: takesOf(declared.control), critical: declared.critical === null ? null : declared.critical.why }]
+    })
+    return doneAll({ garden: nameOf(garden), settings: shown, roles: offered.roles, toolkits: offered.toolkits, boards: offered.boards } as unknown as Readonly<Record<string, Json>>)
+  }
+
+  const linesOf = (input: SettingsChange, withNow: boolean): readonly string[] => {
+    const names = namesOf(options.offered())
+    return input.changes.flatMap((change) => {
+      const shown = settings.declared(change.id)
+      if (shown === null) return []
+      const read = settings.read(input.garden, change.id)
+      const now = withNow ? nowWords(shown, read === null ? null : (read.chosen ?? read.default), names) : null
+      return [lineOf(shown, change.value, now, names)]
+    })
+  }
+
+  const proposal = (input: SettingsChange): View => ({
+    kind: "card",
+    items: [
+      { kind: "prose", markdown: [`Change in ${nameOf(input.garden)}:`, "", ...linesOf(input, true)].join("\n") },
+      { kind: "press", label: `Change ${counted(input.changes.length)}`, tool: "settings.change", input: input as unknown as Json, open: [], glyph: "play" },
+    ],
+  })
+
+  const pressed = (input: SettingsChange, answer: Answer): { readonly view: View; readonly letter: string } => {
+    const name = nameOf(input.garden)
+    if (answer.kind === "refused") {
+      return {
+        view: { kind: "card", items: [{ kind: "prose", markdown: `${sentence(answer.refusal.why)}.` }] },
+        letter: `The person pressed your card for ${name}: ${answer.refusal.why}. Read its settings again with settings.read and change them again.`,
+      }
+    }
+    return {
+      view: { kind: "card", items: [{ kind: "prose", markdown: [`Changed in ${name}:`, "", ...linesOf(input, false)].join("\n") }] },
+      letter: `The person pressed your card: ${counted(input.changes.length)} changed in ${name}.`,
+    }
+  }
+
+  const change = async (changer: Changer, input: SettingsChange, card: (view: View) => Promise<Answer>): Promise<Answer> => {
+    const checked = check(changer, input)
+    if (checked.kind === "refused") return checked.answer
+    if (changer.kind !== "tendy" || !checked.critical) return write(input, checked.chosen)
+    const drawn = await card(proposal(input))
+    return drawn.kind === "done" ? done("proposed", SETTINGS_PROPOSED) : drawn
+  }
+
+  const byPerson = async (input: SettingsChange): Promise<Answer> => {
+    const checked = check({ kind: "page" }, input)
+    return checked.kind === "refused" ? checked.answer : write(input, checked.chosen)
+  }
+
+  return { read, check, write, change, byPerson, proposal, pressed }
+}
+
+export const ONLY_ITS_OWN_CARD = "settings are changed by a press only from the card settings.change drew with that set: this press was drawn by something else, so nothing was changed"
+
+export const NOT_BY_A_TOOLKIT = "a toolkit's own code changes no settings with settings.change: a Tendy changes its garden's settings, or the person does"
+
+const drawnBySettings = (tend: Tend): boolean => tend.madeBy.kind === "pressed" && tend.madeBy.pressed.drawnBy.kind === "toolkit" && tend.madeBy.pressed.drawnBy.toolkit === "settings"
+
+type ChangerOf = { readonly kind: "changer"; readonly changer: Changer } | { readonly kind: "refused"; readonly answer: Answer }
+
+const changerOf = (tend: Tend): ChangerOf => {
+  if (tend.caller.kind === "tendy") return { kind: "changer", changer: { kind: "tendy", tendy: tend.caller.who.tendy } }
+  if (tend.caller.kind !== "person") return { kind: "refused", answer: refused("denied", NOT_BY_A_TOOLKIT) }
+  if (tend.madeBy.kind !== "pressed") return { kind: "changer", changer: { kind: "page" } }
+  return drawnBySettings(tend) ? { kind: "changer", changer: { kind: "card" } } : { kind: "refused", answer: refused("denied", ONLY_ITS_OWN_CARD) }
+}
+
+export const readPort =
+  (changing: () => Changing) =>
+  async (tend: Tend, input: SettingsAsked): Promise<Answer> => {
+    const changer = changerOf(tend)
+    return changer.kind === "refused" ? changer.answer : changing().read(changer.changer, input.garden)
+  }
+
+export const changePort =
+  (changing: () => Changing) =>
+  async (tend: Tend, input: SettingsChange): Promise<Answer> => {
+    const changer = changerOf(tend)
+    if (changer.kind === "refused") return changer.answer
+    const answer = await changing().change(changer.changer, input, (view) => tend.draw(SETTINGS_REGION, view))
+    if (changer.changer.kind !== "card") return answer
+    const after = changing().pressed(input, answer)
+    await tend.draw(SETTINGS_REGION, after.view)
+    await tend.mail(tend.caller.garden, after.letter)
+    return answer
+  }
+
+export const settingsToolkits = (changing: () => Changing): readonly Toolkit[] => [derivedToolkit("settings.read", "Settings", readPort(changing)), derivedToolkit("settings.change", "Settings", changePort(changing))]

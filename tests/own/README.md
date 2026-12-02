@@ -70,7 +70,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **How to put it on a role of a garden.**
 1. Copy `tests/own/toolkits/presses` into the `toolkits` folder of your folder.
 2. Point Tend at your folder.
-3. In the garden's settings, under "Toolkits each role carries here", add "Presses" to a role. Its Tendies there are listed every tool of the toolkit, and its listener runs as them.
+3. In the garden's settings, under "Each role's toolkits here", add "Presses" to a role. Its Tendies there are listed every tool of the toolkit, and its listener runs as them.
 4. The card "Pull request #42 is ready" shows in a `canvas` region. Ask one of those Tendies to call `presses.card` with a region of its board: the card "Pull request #42 is ready to merge" shows with the press "Merge #42", and your press runs `presses.merge` as you.
 
 **Know before you rely on it.** Every tool is made up and changes nothing. The listener draws its card once on a machine, and never again after.
@@ -89,7 +89,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **How to put it on a role of a garden.**
 1. Copy `tests/own/toolkits/holds` into the `toolkits` folder of your folder. Its merge is made up: put your own merge in place of `holds.merge`.
 2. Point Tend at your folder.
-3. In the garden's settings, under "Toolkits each role carries here", add "Holds" to the role that merges.
+3. In the garden's settings, under "Each role's toolkits here", add "Holds" to the role that merges.
 4. Ask the Tendy that heads the garden, or a garden above it, to make the value `merge-hold` with `values.make`: a toggle, set by the person, in a region of its board.
 5. Its board shows the value's card, "drawn by the Values toolkit", with the press that sets it. While it is on, a merge is refused in words that say where to turn it off.
 
@@ -109,7 +109,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **How to put it on a role of a garden.**
 1. Copy `tests/own/toolkits/approval` into the `toolkits` folder of your folder.
 2. Point Tend at your folder.
-3. Let a role ask: list `approval.ask` in the `tools` of a role in your folder, as `tests/own/roles/planner.ts` does, or add "Approval" to the role under "Toolkits each role carries here" in the garden's settings.
+3. Let a role ask: list `approval.ask` in the `tools` of a role in your folder, as `tests/own/roles/planner.ts` does, or add "Approval" to the role under "Each role's toolkits here" in the garden's settings.
 4. The asker's board shows "Waiting for your approval" with "Approve". Your press runs `approval.approve`, and the asker is mailed what you approved.
 5. Code of yours that must wait for you imports `approvedOn` from the toolkit, as `tests/own/toolkits/project/index.ts` does.
 
@@ -154,7 +154,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 1. Copy `tests/own/toolkits/review-loop/index.ts` and `tests/own/toolkits/review-loop/words.ts` into a folder `review-loop` in the `toolkits` folder of your folder.
 2. Give every other toolkit in your folder `skills: []` beside its `components`, unless it hands skills of its own. Tend refuses a toolkit without `skills` and names it. Give every `tend.startHanded` in it `from: "brief"` beside its `once`, unless the start should carry over its caller's conversation.
 3. Point Tend at your folder.
-4. In the garden's settings, under "Toolkits each role carries here", add "Review loop" to the role that heads the garden.
+4. In the garden's settings, under "Each role's toolkits here", add "Review loop" to the role that heads the garden.
 5. That head starts a Builder with `review-loop.start`, giving it the brief and a key. A new key starts another Builder. After the first start, keep the proposal at the foot of the head's board: it is the graph "Who builds what". When the Builder hands its work in, a Reviewer shows beside it there.
 6. For reviews of pull requests, choose the garden's repository on the line at the top of its board. The Builder and the Reviewer each work in a worktree of it.
 
@@ -174,7 +174,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **How to put it on a role of a garden.** These are the steps `tests/acceptance/scenarios/project-garden.ts` takes.
 1. Copy `tests/own/toolkits/project`, `tests/own/toolkits/approval` and the review loop's two files into the `toolkits` folder of your folder, and `tests/own/roles/planner.ts` into its `roles` folder.
 2. Point Tend at your folder.
-3. In the garden's settings, under "Toolkits each role carries here", add "Project" and "Review loop" to the role that heads the garden.
+3. In the garden's settings, under "Each role's toolkits here", add "Project" and "Review loop" to the role that heads the garden.
 4. Ask the head to start the project. It calls `project.start` with the brief, and a planner starts inside its garden.
 5. The planner's board shows "Waiting for your approval": the plan, and each ticket on a card of its own. Press "Approve". The planner hands the plan in again, and one Builder per ticket starts in the head's garden.
 
@@ -196,7 +196,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **How to put it on a role of a garden.**
 1. Copy `tests/own/toolkits/step-back` into the `toolkits` folder of your folder, and `tests/own/roles/advisor.ts` into its `roles` folder.
 2. Point Tend at your folder.
-3. In the garden's settings, under "Toolkits each role carries here", add "Step back" to the Fixer.
+3. In the garden's settings, under "Each role's toolkits here", add "Step back" to the Fixer.
 4. To change how many commits it takes, set "Ask the Fixer whether to step back once this many commits of a pull request drew a blocking review" in the garden's settings. It is 3 until you change it.
 5. When it steps in, the Fixer's pushes wait for its answer. A carry on shows on the Fixer's board. After a step back, once the proposal is in, you are asked, as the Fixer's question, where it should take the advisor's design, with the advisor's words quoted and three answers: Here, Later, Wider.
 
@@ -216,7 +216,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 **How to put it on a role of a garden.**
 1. Copy `tests/own/toolkits/follow-ups` into the `toolkits` folder of your folder.
 2. Point Tend at your folder.
-3. In the garden's settings, under "Toolkits each role carries here", add "Follow-ups" to the Fixer.
+3. In the garden's settings, under "Each role's toolkits here", add "Follow-ups" to the Fixer.
 4. To see the queue, choose `follow-ups.queue` for a role under "The board each role starts from here", or ask a Gardener or a Builder to show it with `board.show`. It reads "Follow-ups waiting for a Builder".
 
 **Know before you rely on it.** The queue is the toolkit's own, and nothing is filed in Linear. A done Builder that fixed part of its batch loses the rest. A quiet day starts a Builder only while a Fixer of that garden still looks, and each machine keeps its own queue.
@@ -242,7 +242,7 @@ Code decides what code can decide; only what needs reading and judgement stays w
 1. Copy `tests/own/toolkits/reviewers` into the `toolkits` folder of your folder.
 2. Point Tend at your folder.
 3. Make a garden for the reviews, and choose its repository on the line at the top of its board.
-4. In the garden's settings, under "Toolkits each role carries here", add "Reviewers", "Pull requests" and "GitHub" to the role that heads the garden. Without "Pull requests" no review can be posted, and without "GitHub" the listener cannot list the pull requests.
+4. In the garden's settings, under "Each role's toolkits here", add "Reviewers", "Pull requests" and "GitHub" to the role that heads the garden. Without "Pull requests" no review can be posted, and without "GitHub" the listener cannot list the pull requests.
 5. Under "The board each role starts from here", choose `reviewers.desk` for that role, and `reviewers.review` for the role `reviewer`. Without the second, a held approval has no press to post it.
 6. Turn the garden's Automations on. Leave Auto Review off until you have watched a review or two started from the board.
 

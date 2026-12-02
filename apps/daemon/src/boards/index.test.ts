@@ -20,6 +20,7 @@ import { startedBoard } from "../../../../packages/tend/src/starts"
 import { boardKey, boards, boardsShown, catalogueOf, forgetSavedTemplates, heldShown, shownBoard, type Boards, type Place } from "./index"
 import { forgotten } from "../draws/index"
 import { startingBoard } from "../../../../packages/protocol/test-support/garden-boards"
+import { SETTINGS_PROVIDED } from "../settings/test-support/provided"
 
 const DIR = "/home/someone/tend/state"
 const HOME = TendyId.spelled("t-home")
@@ -109,7 +110,7 @@ describe("a kept board", () => {
     const on = await bench()
     const id = await proposalOf(on, HOME_BOARD, running, PERSON)
     const board = on.board(HOME)
-    expect(ids(board.template.regions)).toEqual(["gardens", "asks"])
+    expect(ids(board.template.regions)).toEqual(["gardens", "asks", "settings"])
     expect(board.proposals).toEqual([{ id, edit: { kind: "add", region: running }, by: { kind: "person" }, at: new Date(FAKE_START).toISOString() }])
     expect(id).toStartWith("proposal-")
     expect(ids(shownRegions(board))).toContain("running")
@@ -129,7 +130,7 @@ describe("a kept board", () => {
     const second = await proposalOf(on, { kind: "tendy", tendy: HOME }, pantry, PERSON)
     expect(on.board(HOME).proposals.map((one) => one.id)).toEqual([first, second])
     expect(await on.boards.lock({ kind: "tendy", tendy: HOME })).toEqual({ kind: "changed" })
-    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "running", "pantry"])
+    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "settings", "running", "pantry"])
   })
 
   test("Home's subject is the root's board, read at use: with no root heard it is refused in words and nothing is written, and once heard it is the root's", async () => {
@@ -200,7 +201,7 @@ describe("a kept board", () => {
     const second = await proposalOf(on, HOME_BOARD, pantry, BY_FERN)
     expect(await on.boards.keep(HOME_BOARD, second)).toEqual({ kind: "changed" })
     const board = on.board(HOME)
-    expect([ids(board.template.regions), board.proposals.map((one) => one.id)]).toEqual([["gardens", "asks", "pantry"], [first]])
+    expect([ids(board.template.regions), board.proposals.map((one) => one.id)]).toEqual([["gardens", "asks", "settings", "pantry"], [first]])
     expect(await on.boards.keep(HOME_BOARD, second)).toEqual({ kind: "refused", reasons: ["That proposal is no longer waiting on this board."] })
     expect(on.touches()).toBe(3)
   })
@@ -229,7 +230,7 @@ describe("a kept board", () => {
     await proposalOf(on, HOME_BOARD, pantry, PERSON)
     expect(await on.boards.discard(HOME_BOARD)).toEqual({ kind: "changed" })
     const board = on.board(HOME)
-    expect(ids(board.template.regions)).toEqual(["gardens", "asks", "running"])
+    expect(ids(board.template.regions)).toEqual(["gardens", "asks", "settings", "running"])
     expect(board.proposals).toEqual([])
   })
 
@@ -238,7 +239,7 @@ describe("a kept board", () => {
     await proposalOf(on, FERN_BOARD, { ...running, area: { column: 1, row: 3, columns: 12, rows: 1 } }, PERSON)
     await on.boards.lock(FERN_BOARD)
     expect(ids(on.board(FERN).template.regions)).toEqual(["canvas", "asks", "conversation", "running"])
-    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks"])
+    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "settings"])
   })
 
   test("a Tendy's terminal has no board, and a change to it is refused in words", async () => {
@@ -318,7 +319,7 @@ describe("a kept board", () => {
     expect([on.board(HOME), troublesOf(on.board(HOME), CORE)]).toEqual([kept as never, []])
     await proposalOf(on, HOME_BOARD, running, PERSON)
     expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
-    expect([on.board(HOME).template.id, ids(on.board(HOME).template.regions)]).toEqual(["home", ["gardens", "asks", "running"]])
+    expect([on.board(HOME).template.id, ids(on.board(HOME).template.regions)]).toEqual(["home", ["gardens", "asks", "settings", "running"]])
   })
 
   test("a kept board with a region naming a component this version does not draw reads as it was: that one region is in trouble in words, and the rest of the board still changes", async () => {
@@ -329,7 +330,7 @@ describe("a kept board", () => {
     expect(troublesOf(on.board(HOME), CORE)).toEqual([{ region: "queue", why: "pr-queue is a component this version of Tend does not draw." }])
     await proposalOf(on, HOME_BOARD, running, PERSON)
     expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
-    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "queue", "running"])
+    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "settings", "queue", "running"])
   })
 
   test("a kept proposal to add a region naming a component this version does not draw reads with its board: that region is in trouble, the board is not its starter, and once the proposal is dropped the board changes", async () => {
@@ -340,7 +341,7 @@ describe("a kept board", () => {
     expect(await on.boards.drop(HOME_BOARD, "p-queue")).toEqual({ kind: "changed" })
     await proposalOf(on, HOME_BOARD, running, PERSON)
     expect(await on.boards.lock(HOME_BOARD)).toEqual({ kind: "changed" })
-    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "running"])
+    expect(ids(on.board(HOME).template.regions)).toEqual(["gardens", "asks", "settings", "running"])
   })
 
   test("the person adds a component a toolkit declared to a live board as one region, kept by its name alone; a name nothing declares is refused naming the loaded ones", async () => {
@@ -565,7 +566,7 @@ describe("the stock board a Fixer gets", () => {
   const MAY_MERGE = { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [{ id: "o/r#1", title: "Teach the kettle to whistle", end: "abc1234", word: "every gate and merge rule holds at this head: it may merge", tone: "ok" as const, group: "Pull requests", tags: [], progress: null }] }
 
   test("shows the pull requests at their bar as pr lists them, with nothing set by the person", async () => {
-    const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], [])
+    const loaded = await loadRegistry(realWorld().files, (path) => import(path), [ROOT], SETTINGS_PROVIDED)
     if (loaded.kind === "refused") throw new Error(loaded.why)
     const board = startedBoard(loaded.registry, RoleId.spelled("fixer"), [])
     const region = board.template.regions.filter(bindsSource).find((one) => one.source.name === "pr.landable")

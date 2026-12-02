@@ -71,7 +71,7 @@ import { ASKED, claimOf, claimed, doorOf, handOf, madeBy, procedure, reading, se
 import { eachChange, pulse } from "./serve/pulse"
 import { answered, doneRead, linkWaited, outcomeIn, ranIn, toldIn, unread } from "./serve/answers"
 import { chosenHere, declarationsOf, settingsOn, type Declarations, type SecretStore } from "./settings/index"
-import { APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, gardenWrite, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
+import { APPEARANCE, appearanceOf, AUTOMATIONS, OVERLAY_KEYS, OVERLAY_ON, OVERLAY_SETTINGS, automationsOf, CODE_OWN, CODE_OWN_SETTING, FIRST_RUN_SETTING, gardenRefusal, gardenWrite, offeredIn, GATE_SAFETY, GATE_SAFETY_SETTING, keptIn, MODELS_LADDERS, MODELS_LADDERS_SETTING, MODELS_RELEASE, ownFoldersOf, PROGRAMS, REPOSITORY, REPOSITORY_SETTING, repositoryOf, ROLES_BOARD, ROLES_BOARD_SETTING, ROLES_CARRY, ROLES_CARRY_SETTING, rolesCarriedOf, rolesStartedOf, gatingOf, keptStarts, valueOf, writtenValue } from "./settings/tend"
 import { fetchOver, MCP_PROXY_REDIRECT_URL, mcpProxy, targetedInput, type Proxying, type SecretCarrier } from "./mcp-proxy/index"
 import { mcpProxyToolkit } from "./mcp-proxy/toolkit"
 import { gitReach } from "./git-reach"
@@ -80,6 +80,7 @@ import { gitFetch, GIT_TRANSPORTS } from "./plugins/git"
 import { linesKept, NO_FOLDER_FOR_PLUGINS, pluginsOf, PLUGINS_WHERE_YOU_SIT, type HeldId, type Serving, type YourPlace } from "./plugins/index"
 import { pluginsToolkit } from "./plugins/toolkit"
 import { derivedToolkit } from "../../../packages/tend/src/derived"
+import { settingsChanging, settingsToolkits, type Changing } from "./settings/change"
 import { namedByTheTool } from "../../../packages/tend/src/starting"
 import { holderLine, holderWords, type Holder } from "./state/holder"
 import { keptWords, openBuildWriter, type PartKey } from "./state/index"
@@ -258,6 +259,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   if (opened.kept !== null) diagnostics.log({ kind: "start", reason: "kept the state document", subject: state, words: keptWords(opened.kept) })
   let calls: Runtime | null = null
   let schedule: Listeners | null = null
+  let changing: Changing
   const readingsFor = (garden: TendyId, sources: readonly SourceBinding[]): readonly Reading[] => (schedule === null ? [] : schedule.readings(garden, sources))
   let asking: Asks | null = null
   let routed: Routing | null = null
@@ -302,7 +304,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     return line.kind === "refused" ? { kind: "refused", why: line.why } : { kind: "served", toolkits: line.toolkits, roles: line.holds.roles, refused: line.refused }
   }
   const plugins = pluginsOf({ hashing, files: world.files, fetch: gitFetch(world, `${under}/plugins`, () => gitReach(world.env), GIT_TRANSPORTS), place: pluginPlace, held: pluginIdsHeld, carriers: (line) => carriersIn(registry(), roster.roster().entries.map((entry) => ({ entry, kept: keptIn(settings.items(entry.id, ROLES_CARRY)) })), line), served: pluginServed })
-  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), derivedToolkit("tendies.start", "Garden", namedByTheTool((tend, input) => running.startBy(tend, input))), derivedToolkit("machines.held", "Garden", () => machinesListed(unrouting.signal))], loading.signal)
+  const loaded = await loadCode(world, build, codeAsked, [mcpProxyToolkit(proxying), pluginsToolkit(plugins), derivedToolkit("tendies.start", "Garden", namedByTheTool((tend, input) => running.startBy(tend, input))), derivedToolkit("machines.held", "Garden", () => machinesListed(unrouting.signal)), ...settingsToolkits(() => changing)], loading.signal)
   if (loaded.kind === "refused") return { kind: "refused", why: loaded.why }
   const pluginLines = linesKept(hashing)
   const pluginsIn = async (folders: readonly string[]): Promise<readonly PluginLine[]> => (folders[0] === undefined ? [] : pluginLines(folders[0]))
@@ -671,7 +673,17 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
   loaded.code.watch(() => void roster.reloaded().catch((error: unknown) => report("holding each live run to its role's answer after the code was loaded again", error)), loading.signal)
   loaded.code.watch(() => changes.touch(), loading.signal)
 
-  const writeSetting = gardenWrite({ settings, registry, programsIn, shown: (garden) => shownNamesOf(adapters, programsIn(garden)), root: roster.root })
+  const gardenChecks = { settings, registry, programsIn, shown: (garden: TendyId) => shownNamesOf(adapters, programsIn(garden)), root: roster.root }
+  const writeSetting = gardenWrite(gardenChecks)
+  changing = settingsChanging({
+    settings,
+    gardenRefusal: gardenRefusal(gardenChecks),
+    root: roster.root,
+    hosts: (garden) => roster.known(garden),
+    above: (garden) => aboveOf(showing.roster(), garden),
+    named: (garden) => getTendy(showing.roster(), garden)?.name ?? garden,
+    offered: () => offeredIn(registry()),
+  })
   const withHeld = async (work: (held: readonly string[]) => Answer | Promise<Answer>): Promise<Answer> => {
     const cloned = await repo.clones()
     if (cloned.kind !== "clones") return refused("unreachable", `the repositories this machine holds cannot be listed: ${faultWords(cloned)}`)
@@ -878,6 +890,8 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
       if (getTendy(held, input.tendy) === null) return answered(refused({ kind: "unknown", closest: closest(input.tendy, held.entries.map((entry) => entry.id)) }, `no Tendy ${input.tendy} is on the roster`))
       return answered(await writeSetting(input.tendy, input.id, input.path, input.value))
     }),
+    procedure("settings.read", "app", async (input) => changing.read({ kind: "page" }, input.garden)),
+    procedure("settings.change", "app", (input) => changing.byPerson(input)),
     reading("settings.add", "app", async (input) => {
       if (input.id !== DECISIONS_SETTING) return answered(refused("invalid", `settings.add only adds a decision the person's Always allow made to ${DECISIONS}, so it adds nothing to ${input.id}: change that setting with settings.write`))
       const at = showing.host(input.tendy)

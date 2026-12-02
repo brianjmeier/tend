@@ -65,6 +65,7 @@ export const MAIN_REGIONS = {
   home: [
     { id: "gardens", title: "Gardens", area: { column: 1, row: 1, columns: 3, rows: 1 }, component: "gardens", source: own("garden.tendies") },
     { id: "asks", title: "Needs you", area: { column: 4, row: 1, columns: 9, rows: 1 }, component: "needs-you", source: own("garden.asks") },
+    { id: "settings", title: null, area: { column: 1, row: 6, columns: 12, rows: 1 }, component: "drawn", source: { name: "garden.drawing", params: { drawing: "settings" } } },
   ],
   garden: [
     { id: "canvas", title: null, area: { column: 1, row: 1, columns: 8, rows: 2 }, component: "canvas", source: own("garden.canvas") },

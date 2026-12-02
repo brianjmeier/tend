@@ -32,6 +32,14 @@
       "written": "agents.sound"
     }
   },
+  "settings.read": {
+    "kind": "done",
+    "done": { "garden": "Home", "settings": [] }
+  },
+  "settings.change": {
+    "kind": "done",
+    "done": { "changed": ["automations"] }
+  },
   "settings.listHere": [
     {
       "setting": {

@@ -9,6 +9,7 @@ import { decodeEdit } from "./garden-board"
 import type { BoardEdit } from "./garden-template"
 import { AskId, CheckId, LadderName, PageId, ProgramName, RegionId, RoleId, SayId, ThreadId, TendyId } from "./ids"
 import { gardenPress } from "./described"
+import { SETTINGS_CHANGE_SAYS, SETTINGS_READ_SAYS, settingsAsked, settingsChange } from "./settings-change"
 import { daemonReport, reportAsked } from "./health"
 import { landing } from "./landing"
 import { fact, limitShown, type Fact, type LimitShown } from "./facts"
@@ -331,6 +332,8 @@ const keptBy =
 export const PROCEDURES = {
   "settings.list": procedure(noInput, list(listedSetting), daemon, unkept),
   "settings.write": procedure(settingChoice, answer, itsTendy, "kept"),
+  "settings.read": withTool(settingsAsked, answer, (input: { readonly garden: TendyId }): Address => ({ kind: "tendy", tendy: input.garden }), unkept, { calls: ["settings.read"], says: SETTINGS_READ_SAYS, onlyReads: true }),
+  "settings.change": withTool(settingsChange, answer, (input: { readonly garden: TendyId }): Address => ({ kind: "tendy", tendy: input.garden }), unkept, { calls: ["settings.change"], says: SETTINGS_CHANGE_SAYS, onlyReads: false }),
   "settings.add": procedure(settingAdded, answer, itsTendy, "refused"),
   "settings.listHere": procedure(noInput, list(listedSetting), daemon, unkept),
   "settings.writeHere": procedure(settingHere, answer, daemon, unkept),
