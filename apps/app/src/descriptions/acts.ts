@@ -29,6 +29,8 @@ export type Answers = {
   readonly browseFolders: FolderAnswer
   readonly replyComment: CommentAnswer
   readonly resolveComment: CommentAnswer
+  readonly deleteComment: CommentAnswer
+  readonly clearComments: CommentAnswer
   readonly sayTo: SayAnswer
   readonly readLinks: LinksAnswer
   readonly readReport: ReportAnswer
@@ -45,6 +47,8 @@ type Asks = {
   readonly browseFolders: { readonly garden: TendyId; readonly at: string | null }
   readonly replyComment: { readonly thread: ThreadId; readonly body: string }
   readonly resolveComment: { readonly thread: ThreadId; readonly resolved: boolean }
+  readonly deleteComment: { readonly thread: ThreadId }
+  readonly clearComments: { readonly tendy: TendyId }
   readonly sayTo: { readonly tendy: TendyId; readonly words: string; readonly id: SayId }
   readonly readLinks: Record<never, never>
   readonly readReport: { readonly machine: string }

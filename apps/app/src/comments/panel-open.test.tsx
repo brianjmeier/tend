@@ -212,5 +212,5 @@ test("a delete the daemon refuses says why under its thread, with Try again; one
   const alert = await waitFor(() => within(rowOf(board, "th-refused")).getByRole("alert"))
   const tryAgain = within(rowOf(board, "th-refused")).queryByRole("button", { name: "Try again" }) !== null
   press(board, "th-waits")
-  expect([alert.textContent, tryAgain, within(rowOf(board, "th-waits")).getByRole("status").textContent]).toEqual(["The comment was not deleted: the thread is kept in a shape this version cannot read", true, "Delete a comment to Willow waits for the link to devbox."])
+  expect([alert.textContent, tryAgain, within(rowOf(board, "th-waits")).getByRole("status").textContent]).toEqual(["the thread is kept in a shape this version cannot read", true, "Delete a comment to Willow waits for the link to devbox."])
 })

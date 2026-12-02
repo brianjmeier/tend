@@ -52,7 +52,7 @@ Every press a part makes goes through one required pair, `Presses` in
   app has already shown why.
 - `ask(question)` asks something that answers: `pressBoard`, `readFields`,
   `tellBoard`, `setRepository`, `browseFolders`, `replyComment`,
-  `resolveComment`, `sayTo`, `readLinks`, `readReport`, `readArchive`,
+  `resolveComment`, `deleteComment`, `clearComments`, `sayTo`, `readLinks`, `readReport`, `readArchive`,
   `restoreTendy` and `forgetTendy`. It resolves with that question's own
   answer, a union in the domain's words (`PressAnswer`, `OpenFields`,
   `TellAnswer`, `RepositoryAnswer`, `FolderAnswer`, `CommentAnswer`,

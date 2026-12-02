@@ -31,6 +31,8 @@ const noted = (answering: Answering, seen: Pressed[]): Answering => ({
   browseFolders: (question) => (seen.push(question), answering.browseFolders(question)),
   replyComment: (question) => (seen.push(question), answering.replyComment(question)),
   resolveComment: (question) => (seen.push(question), answering.resolveComment(question)),
+  deleteComment: (question) => (seen.push(question), answering.deleteComment(question)),
+  clearComments: (question) => (seen.push(question), answering.clearComments(question)),
   sayTo: (question) => (seen.push(question), answering.sayTo(question)),
   readLinks: (question) => (seen.push(question), answering.readLinks(question)),
   readReport: (question) => (seen.push(question), answering.readReport(question)),

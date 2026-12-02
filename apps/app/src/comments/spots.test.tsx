@@ -798,13 +798,13 @@ test("an open thread's Reply field comes next after its pin in Tab order, its la
   const pins = [...shown.view.container.querySelectorAll<HTMLElement>("[data-spot-pin]")]
   fireEvent.click(pins[0]!, { detail: 0 })
   const reply = within(boxOf(shown)!).getByRole("textbox", { name: "Reply" })
-  const resolve = within(boxOf(shown)!).getByRole("button", { name: "Resolve" })
+  const last = within(boxOf(shown)!).getByRole("button", { name: "Delete this comment" })
   const tabbed = (from: HTMLElement, shiftKey: boolean) => {
     from.focus()
     fireEvent.keyDown(from, { key: "Tab", shiftKey })
     return document.activeElement
   }
-  expect([tabbed(pins[0]!, false) === reply, tabbed(reply, true) === pins[0], tabbed(resolve, false) === pins[1], tabbed(pins[1]!, true) === resolve]).toEqual([true, true, true, true])
+  expect([tabbed(pins[0]!, false) === reply, tabbed(reply, true) === pins[0], tabbed(last, false) === pins[1], tabbed(pins[1]!, true) === last]).toEqual([true, true, true, true])
 })
 
 const pinSeenOn = (shown: Mounted): Box => {

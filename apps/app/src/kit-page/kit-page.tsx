@@ -142,6 +142,8 @@ const kitAnswers = (did: (words: string) => void): Answering => ({
   browseFolders: ({ at }) => KIT_FOLDERS.browse(at),
   replyComment: async () => (did("reply to a comment"), { kind: "done" }),
   resolveComment: async ({ resolved }) => (did(resolved ? "resolve a comment" : "reopen a comment"), { kind: "done" }),
+  deleteComment: async () => (did("delete a comment"), { kind: "done" }),
+  clearComments: async () => (did("clear the resolved comments"), { kind: "done" }),
   sayTo: async ({ words }) => (did(`say to a Tendy: ${words}`), { kind: "sent" }),
   readLinks: async () => ({ kind: "read", links: [] }),
   readReport: async () => ({ kind: "read", report: KIT_REPORT }),

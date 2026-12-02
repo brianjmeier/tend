@@ -43,7 +43,7 @@ export const boardWith = async (first: Data, here: TendyId, boxes: Readonly<Reco
     const [data, setData] = useState(first)
     given.set = setData
     const drafting = useDrafting(client.call, ids, data, NOWHERE)
-    const window = windowOf({ ...facts, scroll, comments: { drafting, threads: data.threads, waiting: [], whoOf: whoOf(data), naming: namingIn(data), now: FIXTURE_NOW } })
+    const window = windowOf({ ...facts, scroll, comments: { drafting, threads: data.threads, waiting: data.waiting, whoOf: whoOf(data), naming: namingIn(data), now: FIXTURE_NOW } })
     return <Surface text={BOARD_TALK} ports={{ ...portsFor({ data, now: FIXTURE_NOW, here, inView: GARDEN_IN_VIEW }, recorded.presses, () => {}), window, seats: { ...SEEN_SEATS, beside: { ...SEEN_SEATS.beside, drawn: () => () => {} } } }} />
   }
   const view = render(<Drawn />)

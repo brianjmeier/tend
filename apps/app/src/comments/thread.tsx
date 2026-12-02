@@ -11,7 +11,7 @@ import { instantWords } from "../transcript/turn-time"
 import { BoxedContext, useCommenting, useFramed, type Commenting } from "./context"
 import { BoardCommentsContext } from "./dots"
 
-type Attempt = { readonly kind: "reply"; readonly body: string } | { readonly kind: "resolve"; readonly resolved: boolean }
+type Attempt = { readonly kind: "reply"; readonly body: string } | { readonly kind: "resolve"; readonly resolved: boolean } | { readonly kind: "delete" }
 
 type Trying = { readonly kind: "idle" } | { readonly kind: "going"; readonly attempt: Attempt } | { readonly kind: "refused"; readonly attempt: Attempt; readonly why: string }
 
@@ -22,9 +22,14 @@ type Tried = { readonly trying: Trying; readonly run: (attempt: Attempt) => void
 const useAttempt = (thread: ThreadId, done: () => void): Tried => {
   const { ask } = usePresses()
   const [trying, setTrying] = useState<Trying>(IDLE)
+  const askedFor = (attempt: Attempt) => {
+    if (attempt.kind === "reply") return ask({ kind: "replyComment", thread, body: attempt.body })
+    if (attempt.kind === "resolve") return ask({ kind: "resolveComment", thread, resolved: attempt.resolved })
+    return ask({ kind: "deleteComment", thread })
+  }
   const run = (attempt: Attempt): void => {
     setTrying({ kind: "going", attempt })
-    const answer = attempt.kind === "reply" ? ask({ kind: "replyComment", thread, body: attempt.body }) : ask({ kind: "resolveComment", thread, resolved: attempt.resolved })
+    const answer = askedFor(attempt)
     void answer.then((answered) => {
       if (answered.kind === "refused") return setTrying({ kind: "refused", attempt, why: answered.why })
       setTrying(IDLE)
@@ -83,7 +88,7 @@ function Refused({ tried }: { readonly tried: Tried }) {
 function ThreadWaits({ thread }: { readonly thread: Thread }) {
   const commenting = useCommenting()
   const to = commenting.whoOf({ kind: "tendy", tendy: thread.tendy })
-  const calls = commenting.waiting.filter((call) => isWaiting(call) && (call.procedure === "comments.reply" || call.procedure === "comments.resolve") && isAboutKept(call, "thread", thread.id))
+  const calls = commenting.waiting.filter((call) => isWaiting(call) && (call.procedure === "comments.reply" || call.procedure === "comments.resolve" || call.procedure === "comments.delete") && isAboutKept(call, "thread", thread.id))
   return calls.map((call) => (
     <p key={call.id} role="status" className="m-0 flex items-center gap-[6px] text-meta text-muted">
       <span className="text-faint">
@@ -94,7 +99,7 @@ function ThreadWaits({ thread }: { readonly thread: Thread }) {
   ))
 }
 
-function Going({ going, icon, children, onClick }: { readonly going: boolean; readonly icon: "send" | "check" | "undo"; readonly children: ReactNode; readonly onClick: () => void }) {
+function Going({ going, icon, children, onClick }: { readonly going: boolean; readonly icon: "send" | "check" | "undo" | "trash"; readonly children: ReactNode; readonly onClick: () => void }) {
   return (
     <button type="button" aria-busy={going || undefined} disabled={going} className={pressClass("quiet")} onClick={onClick}>
       {going ? <Loader /> : <Icon name={icon} size={14} />}
@@ -125,6 +130,12 @@ function ThreadWhole({ thread, named, headed, changed }: { readonly thread: Thre
   }
   const replying = useAttempt(thread.id, () => typed(""))
   const resolving = useAttempt(thread.id, () => {})
+  const deleting = useAttempt(thread.id, () => {})
+  const remove = (
+    <Going going={deleting.going} icon="trash" onClick={() => deleting.run({ kind: "delete" })}>
+      Delete this comment
+    </Going>
+  )
   const frame = useFramed("rounded-card border border-line bg-card px-3 py-2")
   const sendReply = (): void => {
     if (reply.trim() === "") return
@@ -159,20 +170,24 @@ function ThreadWhole({ thread, named, headed, changed }: { readonly thread: Thre
             <Going going={resolving.going} icon="check" onClick={() => resolving.run({ kind: "resolve", resolved: true })}>
               Resolve
             </Going>
+            <span className="flex-1" />
+            {remove}
           </div>
         </>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-meta text-muted">{`Resolved by ${commenting.whoOf(thread.resolved.by)} at ${timeOf(commenting, thread.resolved.at)}`}</span>
-          <span className="flex-1" />
+          <span className="w-full text-meta text-muted">{`Resolved by ${commenting.whoOf(thread.resolved.by)} at ${timeOf(commenting, thread.resolved.at)}`}</span>
           <Going going={resolving.going} icon="undo" onClick={() => resolving.run({ kind: "resolve", resolved: false })}>
             Reopen
           </Going>
+          <span className="flex-1" />
+          {remove}
         </div>
       )}
       <ThreadWaits thread={thread} />
       <Refused tried={replying} />
       <Refused tried={resolving} />
+      <Refused tried={deleting} />
     </article>
   )
 }
