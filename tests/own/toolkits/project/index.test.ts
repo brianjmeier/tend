@@ -90,13 +90,13 @@ describe("project.start, the one call the head of a project garden makes", () =>
 })
 
 describe("project.plan, the planner's plan handed in", () => {
-  test("a plan the person has not approved starts nothing: its whole text is put up on the planner's board with the Approval toolkit's press, and the planner is told to wait", async () => {
+  test("a plan the person has not approved starts nothing: its whole text is put up on the planner's board in the planner's words with the Approval toolkit's press, and the planner is told to wait", async () => {
     const { g, planner: started, plan, builders } = await projectGarden()
     const answer = await plan(PLAN, TICKETS)
     const drawn = g.record().draws.filter((one) => one.on === started).map((one) => [one.made, pressIn(one.view as View)])
     expect([answer, drawn, builders()]).toEqual([
       { kind: "done", done: { asked: ASKED_FIRST } },
-      [[{ kind: "toolkit", toolkit: "approval" }, { label: "Approve", tool: "approval.approve", input: approvalOf(PLAN, TICKETS) }]],
+      [[{ kind: "tendy", tendy: started }, { label: "Approve", tool: "approval.approve", input: approvalOf(PLAN, TICKETS) }]],
       [],
     ] as never)
   })
