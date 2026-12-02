@@ -30,17 +30,19 @@ export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly 
   const seenAuthorizations: string[] = []
   const counts = { refreshes: 0, registrations: 0, calls: 0, pages: 0 }
   const given = options.clients.kind === "given" ? options.clients : null
+  let tokenEndpoint = `${origin}/token`
+  let echoing = false
 
-  const metadata = {
+  const metadata = () => ({
     issuer: origin,
     authorization_endpoint: `${origin}/authorize`,
-    token_endpoint: `${origin}/token`,
+    token_endpoint: tokenEndpoint,
     ...(given === null ? { registration_endpoint: `${origin}/register` } : {}),
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: given === null ? ["none"] : ["client_secret_basic", "client_secret_post"],
-  }
+  })
 
   const issue = (clientId: string) => {
     const access = next("access")
@@ -96,8 +98,14 @@ export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly 
     return given === null ? client.secret === null : client.id === given.clientId && client.secret === given.secret
   }
 
+  const echoed = (request: Request, body: URLSearchParams): Response => {
+    const client = clientOf(request, body)
+    return Response.json({ error: "invalid_client", error_description: `could not check ${client.id}:${client.secret ?? ""}` }, { status: 401 })
+  }
+
   const tokenAnswer = async (request: Request): Promise<Response> => {
     const body = await form(request)
+    if (echoing) return echoed(request, body)
     if (!knownClient(request, body)) return unknownClient()
     if (body.get("grant_type") === "authorization_code") {
       const code = body.get("code") ?? ""
@@ -122,7 +130,7 @@ export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly 
     const authorization = request.headers.get("authorization")
     if (authorization !== null) seenAuthorizations.push(authorization)
     if (url.pathname === "/.well-known/oauth-protected-resource/mcp" || url.pathname === "/.well-known/oauth-protected-resource") return Response.json({ resource: mcpUrl, authorization_servers: [origin] })
-    if (url.pathname === "/.well-known/oauth-authorization-server" || url.pathname === "/.well-known/openid-configuration") return Response.json(metadata)
+    if (url.pathname === "/.well-known/oauth-authorization-server" || url.pathname === "/.well-known/openid-configuration") return Response.json(metadata())
     if (url.pathname === "/register" && request.method === "POST" && given === null) {
       counts.registrations += 1
       const body = (await request.json()) as Record<string, unknown>
@@ -157,6 +165,12 @@ export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly 
     fetch: (async (input, init) => serve(new Request(input, init))) as FetchLike,
     approve,
     expireAccessTokens: () => accessTokens.clear(),
+    moveTokenEndpoint: (to: string) => {
+      tokenEndpoint = to
+    },
+    echoCredentials: () => {
+      echoing = true
+    },
     revokeRefreshTokens: () => refreshTokens.clear(),
     seenAuthorizations: (): readonly string[] => [...seenAuthorizations],
     counts,

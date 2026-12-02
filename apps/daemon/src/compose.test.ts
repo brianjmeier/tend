@@ -11574,7 +11574,7 @@ const chatSignIn = async (daemon: Daemon, remote: FakeOAuthMcpServer, machine: s
   return (await rpc(daemon, "mcpProxy.signIn.complete", daemon.app, { machine, key: begun.key, landing: remote.approve(begun.url) })).body
 }
 
-const secretOfRows = (body: Json): readonly string[] => (body as readonly { readonly secret: string }[]).map((row) => row.secret)
+const secretOfRows = (body: Json): readonly string[] => (body as readonly { readonly secret: { readonly kind: string } }[]).map((row) => row.secret.kind)
 
 describe("MCP servers through the composed daemon", () => {
   test("mcpProxy.servers is this machine's: Tend's own names, a tool's name, a bad name and a non-http address are refused, and a good server saved as before sign-ins were asked is kept as one that registers itself and listed signed out", async () => {
@@ -11594,7 +11594,7 @@ describe("MCP servers through the composed daemon", () => {
       `MCP servers cannot take that value: an MCP server's name is letters, digits, - and _, at most 64 characters, and "two words" is not.`,
       "MCP servers cannot take that value: the address of notes must be an http(s) address.",
     ])
-    expect([good, here, rows]).toEqual([{ kind: "done", done: { written: "mcpProxy.servers" } }, ["mcpProxy.servers", [NOTES_SERVER([])], true], [{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signIn: { kind: "registers" }, signedIn: false, secret: "unasked" }]])
+    expect([good, here, rows]).toEqual([{ kind: "done", done: { written: "mcpProxy.servers" } }, ["mcpProxy.servers", [NOTES_SERVER([])], true], [{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signIn: { kind: "registers" }, signedIn: false, secret: { kind: "unasked" } }]])
   })
 
   test("the tools a server lists are read for the settings page by the names it gives them: signed out it says so, signed in it lists them, and a Tendy's own credential is refused it", async () => {
@@ -11628,7 +11628,7 @@ describe("MCP servers through the composed daemon", () => {
     await serversWritten(daemon, [NOTES_SERVER([])])
     const rows = await mcpProxyRows(daemon)
     await daemon.stop()
-    expect([signed, keptBefore, keptAfter, rows]).toEqual([{ kind: "done", done: { signedIn: "notes" } }, ["mcpProxy:local:notes"], [], [{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signIn: { kind: "registers" }, signedIn: false, secret: "unasked" }]])
+    expect([signed, keptBefore, keptAfter, rows]).toEqual([{ kind: "done", done: { signedIn: "notes" } }, ["mcpProxy:local:notes"], [], [{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signIn: { kind: "registers" }, signedIn: false, secret: { kind: "unasked" } }]])
   })
 
   test("a Tendy whose role picks nothing lists the MCP proxy's search, describe and call and the pinned tools, finds the rest by search, and its calls reach the server once signed in, handed on unchanged", async () => {
@@ -11777,7 +11777,7 @@ describe("a client an MCP server brings, through the composed daemon", () => {
     await serversWritten(daemon, [])
     const kept = [...daemon.kept.keys()]
     await daemon.stop()
-    const signedOf = (body: Json): readonly [boolean, string][] => (body as readonly { readonly signedIn: boolean; readonly secret: string }[]).map((row) => [row.signedIn, row.secret])
+    const signedOf = (body: Json): readonly [boolean, string][] => (body as readonly { readonly signedIn: boolean; readonly secret: { readonly kind: string } }[]).map((row) => [row.signedIn, row.secret.kind])
     expect([signedOf(signedIn), signedOf(moved), signedOf(readdressed), keptReaddressed, signedOf(reclient), kept]).toEqual([[[true, "kept"]], [[false, "kept"]], [[false, "missing"]], [], [[false, "missing"]], []])
   })
 })
@@ -11863,7 +11863,7 @@ describe("a machine's accounts and its own settings are answered by that machine
     await pair.stop()
     expect(done).toEqual({ kind: "done", done: { signedIn: "notes" } })
     expect([[...(kept.get("devbox")?.keys() ?? [])], [...(kept.get("home")?.keys() ?? [])]]).toEqual([["mcpProxy:devbox:notes"], []])
-    expect(rows).toEqual([[{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signIn: { kind: "registers" }, signedIn: true, secret: "unasked" }], []])
+    expect(rows).toEqual([[{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signIn: { kind: "registers" }, signedIn: true, secret: { kind: "unasked" } }], []])
   })
 
   test("from the window at Home, devbox's server is added with a client it brings, its secret kept on devbox alone, and signed in by the pasted landing; a Tendy on devbox calls its tool, and a Tendy on Home does not see it", async () => {

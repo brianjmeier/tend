@@ -1239,7 +1239,9 @@
         "kind": "registers"
       },
       "signedIn": true,
-      "secret": "unasked"
+      "secret": {
+        "kind": "unasked"
+      }
     },
     {
       "name": "chat",
@@ -1251,7 +1253,10 @@
         "callback": "http://127.0.0.1:7911/chat/landed"
       },
       "signedIn": false,
-      "secret": "kept"
+      "secret": {
+        "kind": "kept",
+        "sentTo": "chat.example"
+      }
     }
   ],
   "mcpProxy.tools": [

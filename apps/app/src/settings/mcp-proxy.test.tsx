@@ -25,9 +25,11 @@ const daemon = (first: readonly McpProxyServer[], listing: "answers" | "fails") 
   let servers: readonly McpProxyServer[] = first
   const signed = new Set<string>()
   const keptFor = new Set<string>()
+  const sentFor = new Map<string, string>()
   const secretOf = (server: McpProxyServer): McpProxySecret => {
-    if (server.signIn.kind === "registers") return "unasked"
-    return keptFor.has(server.name) ? "kept" : "missing"
+    if (server.signIn.kind === "registers") return { kind: "unasked" }
+    if (!keptFor.has(server.name)) return { kind: "missing" }
+    return { kind: "kept", sentTo: sentFor.get(server.name) ?? null }
   }
   const listedHere = (): ListedSetting[] => [
     {
@@ -63,6 +65,7 @@ const daemon = (first: readonly McpProxyServer[], listing: "answers" | "fails") 
       },
       "mcpProxy.client.keep": ({ server }) => {
         keptFor.add(server)
+        sentFor.delete(server)
         return answered({ kind: "done", done: { kept: server } })
       },
       "mcpProxy.signOut": ({ server }) => {
@@ -72,7 +75,7 @@ const daemon = (first: readonly McpProxyServer[], listing: "answers" | "fails") 
     },
   })
   const called = (name: string) => client.calls.filter((call) => call.name === name).map((call) => call.input)
-  return { client, called, signed, keptFor }
+  return { client, called, signed, keptFor, sentFor }
 }
 
 const TOOLS = [
@@ -360,6 +363,18 @@ describe("MCP servers in this machine's settings", () => {
       { machine: "mac", server: "chat", secret: `${CHAT_SECRET}-2` },
     ])
     expect(document.body.innerHTML.includes(CHAT_SECRET)).toBe(false)
+  })
+
+  test("once a kept secret has been sent, the row names the one host it goes to, and keeping it again forgets that host", async () => {
+    const shown = daemon([CHAT], "answers")
+    shown.keptFor.add("chat")
+    shown.sentFor.set("chat", "chat.example")
+    await opened(shown.client)
+    await waitFor(() => expect(within(serverRow("chat")).getByText("client secret kept, sent only to chat.example")).toBeDefined())
+    await press(within(serverRow("chat")).getByRole("button", { name: "Replace the client secret" }))
+    await act(async () => void fireEvent.change(within(serverRow("chat")).getByLabelText("Client secret"), { target: { value: CHAT_SECRET } }))
+    await press(within(serverRow("chat")).getByRole("button", { name: "Keep the secret" }))
+    await waitFor(() => expect(within(serverRow("chat")).getByText("client secret kept")).toBeDefined())
   })
 
   test("a server that registers itself says nothing of a client's secret", async () => {

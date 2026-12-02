@@ -311,7 +311,7 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
                 <span className={cx(MARK, "break-words")}>{row.url}</span>
                 {row.pinned.length === 0 ? null : <span className={cx(MARK, "break-words")}>{`pinned ${row.pinned.join(", ")}`}</span>}
                 {row.signIn.kind === "brought" ? <span className={cx(MARK, "break-words")}>{`client ${row.signIn.clientId}, lands on ${row.signIn.callback}`}</span> : null}
-                {row.secret === "unasked" ? null : <SecretLine kept={row.secret === "kept"} onKeep={(typed) => keep(row.name, typed)} />}
+                {row.secret.kind === "unasked" ? null : <SecretLine kept={row.secret.kind === "kept"} onKeep={(typed) => keep(row.name, typed)} />}
                 {signIn?.server === row.name ? <Landing server={row.name} started={signIn.started} onLanded={(landing) => void complete(landing)} onCancel={() => setSignIn(null)} /> : null}
                 {opened.kind === "editing" && opened.server === row.name ? entry(row.name, NAMED, own.find((one) => nameOf(one) === row.name) ?? null, NO_EXTRA, (server) => saved(own.map((one) => (nameOf(one) === row.name ? server : one)))) : null}
               </>

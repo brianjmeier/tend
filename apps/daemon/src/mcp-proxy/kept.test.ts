@@ -49,7 +49,7 @@ test("a brought client's secret is kept on the proxy's machine in a file only it
   expect(await proxying.keepSecret("chat", CHAT_SECRET)).toEqual({ kind: "answered", value: "chat" })
   const [name] = await readdir(folder)
   expect([(await stat(folder)).mode & 0o777, (await stat(join(folder, name!))).mode & 0o777]).toEqual([0o700, 0o600])
-  expect(await proxying.rows()).toMatchObject({ kind: "answered", value: [{ name: "chat", secret: "kept" }, { name: "notes", secret: "unasked" }] })
+  expect(await proxying.rows()).toMatchObject({ kind: "answered", value: [{ name: "chat", secret: { kind: "kept" } }, { name: "notes", secret: { kind: "unasked" } }] })
 })
 
 test("a secret is kept only for a server that brings its client, and is never empty; no refusal says it", async () => {

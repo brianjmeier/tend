@@ -296,8 +296,8 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
   const serverTools = (server: string): Promise<readonly McpProxyTool[]> => withClient(server, async (client) => (await listed(client)).map((tool) => ({ ...tool, name: `${server}.${tool.name}` })))
 
   const secretOfRow = async (server: McpProxyServer): Promise<McpProxySecret> => {
-    if (server.signIn.kind === "registers") return "unasked"
-    return (await keptFor(server, server.signIn)) === null ? "missing" : "kept"
+    if (server.signIn.kind === "registers") return { kind: "unasked" }
+    return (await keptFor(server, server.signIn)) === null ? { kind: "missing" } : { kind: "kept", sentTo: null }
   }
 
   const rowOf = async (name: string): Promise<McpProxyServerRow> => {
@@ -309,7 +309,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
 
   const beginSignIn = async (name: string): Promise<McpProxySignInStarted> => {
     const server = serverOf(name)
-    if ((await secretOfRow(server)) === "missing") unkeptSecret(name)
+    if ((await secretOfRow(server)).kind === "missing") unkeptSecret(name)
     dropFlows(name)
     const flow: Flow = { key: options.randomKey(), server, state: options.randomKey(), verifier: null, authorizationUrl: null }
     try {
