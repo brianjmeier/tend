@@ -3,6 +3,7 @@ import type { LineTone, ListItem, PressedOn } from "../../../../packages/view/sr
 import { cx, Icon } from "./icons"
 import { AlsoPress, ROW_END, RowPress } from "./press-card"
 import { pressClass } from "./primitives"
+import { useWords } from "../transcript/markdown"
 
 export const FACT = "font-mono text-fact text-muted"
 
@@ -10,8 +11,27 @@ export const TONE: Readonly<Record<LineTone, string>> = { plain: "text-muted", o
 
 export const OPENS = pressClass("ghost").replace("whitespace-nowrap", "whitespace-normal break-words text-left").replace("h-6", "min-h-6 py-[3px]").replace("text-muted", "text-ink")
 
+const WEB = /^https?:\/\//
+
+export const webOf = (item: ListItem): string | null => (item.opens === null && item.address !== null && WEB.test(item.address) ? item.address : null)
+
+function WebTitle({ item, web }: { readonly item: ListItem; readonly web: string }) {
+  const open = useWords().open
+  return (
+    <>
+      <span className={FACT}>{item.id}</span>
+      <button type="button" className={cx(OPENS, "-ml-2 font-semibold")} onClick={() => open(web)}>
+        <Icon name="external" size={14} />
+        <bdi>{item.title}</bdi>
+      </button>
+    </>
+  )
+}
+
 export function Named({ item, onOpen }: { readonly item: ListItem; readonly onOpen: (tendy: TendyId) => void }) {
   const opens = item.opens
+  const web = webOf(item)
+  if (web !== null) return <WebTitle item={item} web={web} />
   if (opens === null)
     return (
       <>
@@ -33,7 +53,7 @@ export function ListRow({ item, on, onOpen }: { readonly item: ListItem; readonl
     <div data-list-row={item.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-line py-[7px] text-ui">
       <Named item={item} onOpen={onOpen} />
       {item.word === null ? null : <span className={cx("min-w-0 text-meta [overflow-wrap:anywhere]", TONE[item.tone])}>{item.word}</span>}
-      {item.address === null ? null : <span className={cx(FACT, "min-w-0 [overflow-wrap:anywhere]")}>{item.address}</span>}
+      {item.address === null || webOf(item) !== null ? null : <span className={cx(FACT, "min-w-0 [overflow-wrap:anywhere]")}>{item.address}</span>}
       {item.press === null ? (
         <span className={ROW_END}>
           {end}
