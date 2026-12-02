@@ -346,3 +346,11 @@ test("a pasted address that is not where a brought client's sign-in lands is ref
   expect(why(await proxying.completeSignIn(started.key, stranger))).toBe(`That address is not where chat's sign-in lands: paste the address the browser landed on, which starts ${CHAT_CALLBACK}.`)
   expect(answered(await proxying.completeSignIn(started.key, new URL(landing).searchParams.get("code")!))).toEqual(chatRow(true, KEPT_AT_CHAT))
 })
+
+test("a server's sign-in written with its keys in another order is the same sign-in, and stays signed in", async () => {
+  const { proxying, remote, setServers } = await chatWorld(CHAT_SECRET)
+  const started = answered(await proxying.beginSignIn("chat"))
+  await proxying.completeSignIn(started.key, remote.approve(started.url))
+  setServers([{ name: "chat", url: remote.mcpUrl, pinned: [], signIn: { callback: CHAT_CALLBACK, clientId: CHAT_CLIENT, kind: "brought" } }])
+  expect(answered(await proxying.rows()).map((row) => row.signedIn)).toEqual([true])
+})
