@@ -536,6 +536,27 @@ flowchart TD
     Q110{"2 Dec, 10:12: on the drawn train three states shared one red tint. Which one is yours?"}
     Q110 ==> A110["Only 'ready to merge' takes the tone for what waits on you; waiting on another pull request is plain; trouble warns"]
     Q110 --> B110["All waiting states alike: you could not see which node needs you"]
+
+    Q111{"2 Dec, 10:35: you banned tools reading Safety's record. Four other calls passed a Tendy through on your words that way. What now gets it through?"}
+    Q111 ==> A111["Merge and close: the holder or your press. A posted review: the Tendy handed it or your press. Gates: your press. Each refusal names that, never an ask for words"]
+    Q111 --> B111["Open all four to any Tendy: with Safety on, nothing would judge a merge by a Tendy that does not hold it"]
+    Q111 --> C111["A new Safety rule for each now: four rules written in a hurry around merging"]
+
+    Q112{"2 Dec, 10:35: your sentence is wider than the read: tools also refuse a Tendy for not being you or not the holder. Remove those too?"}
+    Q112 ==> A112["Not changed: listed for you as one table; holding and your own press are what those controls are"]
+    Q112 --> B112["Remove them all now: with Safety off any Tendy could merge, lift a gate or turn auto-merge on"]
+
+    Q113{"2 Dec, 10:32: an independent read asked that a Tendy's listed review request pass only on a pull request you wrote. Take it?"}
+    Q113 ==> A113["Taken back: it made a second ask that could never pass; the clock keeps that bound, a Tendy in its turn does not"]
+    Q113 --> B113["Kept, with Safety reading who wrote it: Safety tied to another toolkit for a harmless request"]
+
+    Q114{"2 Dec, 10:31: the merge train's third read found a failed write still unretried, through a saving of reads I asked for. Keep the saving?"}
+    Q114 ==> A114["Taken back: every pull request with rules is read on every look, every five minutes; nothing is guessed"]
+    Q114 --> B114["Keep it and add a flag for what is owed: one more thing to remember correctly"]
+
+    Q115{"2 Dec, 10:31: through the train a Fixer or a head could draft any open pull request. Bound it?"}
+    Q115 ==> A115["The train takes only pull requests held in its own garden, and one pull request sits on one train"]
+    Q115 --> B115["Leave it: a Builder could already do it on main"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
