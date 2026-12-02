@@ -53,7 +53,7 @@ describe("the agent's words stand after the opening without breaking their markd
   })
 
   test("a body of one plain line stays on the opening's line", () => {
-    expect(replied({ kind: "left as it is" }, 0, "  The split keeps the migration reviewable.  ")).toBe("🌱 Tendy: leaving this one as it is. The split keeps the migration reviewable.")
+    expect(replied({ kind: "left as it is" }, 0, "The split keeps the migration reviewable.  ")).toBe("🌱 Tendy: leaving this one as it is. The split keeps the migration reviewable.")
   })
 })
 

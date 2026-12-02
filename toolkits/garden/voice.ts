@@ -50,12 +50,12 @@ export const ownWords = (words: string): string => {
   return taught === undefined ? words : start.slice(taught.length).replace(/^[ \t]+/, "")
 }
 
-const BLOCK = /^( {4}|\t|[#>|`~*+-]|\d+[.)]\s)/
+const INLINE = /^\p{L}[^\n]*$/u
 
 const after = (opening: string, words: string): string => {
   const kept = words.replace(/^\s*\n/, "").trimEnd()
   if (kept === "") return opening
-  return kept.includes("\n") || BLOCK.test(kept) ? `${opening}\n\n${kept}` : `${opening} ${kept.trim()}`
+  return INLINE.test(kept) ? `${opening} ${kept}` : `${opening}\n\n${kept}`
 }
 
 export const replied = (reply: Reply, seed: number, words: string): string => after(openingOf(reply, seed), ownWords(words))
