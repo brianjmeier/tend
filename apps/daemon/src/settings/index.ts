@@ -23,7 +23,9 @@ type Declared = {
 
 export type SettingShown = { readonly id: SettingId; readonly label: string; readonly heading: string; readonly control: Control; readonly critical: Critical; readonly here: boolean }
 
-export type Chosen = { readonly id: SettingId; readonly value: Json | null }
+export type Chosen = { readonly id: SettingId; readonly value: Json | null; readonly was: Json | null }
+
+export type Moved = (label: string) => string
 
 const opaque: unique symbol = Symbol("declarations")
 
@@ -69,8 +71,8 @@ export type Settings = {
   declared(id: SettingId): SettingShown | null
   own(garden: TendyId, id: SettingId): Json | null
   written(id: SettingId, value: Json): Json
-  refusal(at: Scope, chosen: readonly Chosen[]): Answer | null
-  writeAll(at: Scope, chosen: readonly Chosen[]): Promise<Answer>
+  refusal(at: Scope, chosen: readonly Chosen[], moved: Moved): Answer | null
+  writeAll(at: Scope, chosen: readonly Chosen[], moved: Moved): Promise<Answer>
   add(at: Scope, id: SettingId, item: Json): Promise<Answer>
   keepSecret(id: SettingId, value: string | null): Promise<Answer>
   forget(garden: TendyId): Promise<void>
@@ -348,7 +350,7 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
 
   type Planned = { readonly kind: "planned"; readonly parts: ReadonlyMap<PartKey, Json> } | { readonly kind: "refused"; readonly answer: Answer }
 
-  const planned = (doc: Doc, at: Scope, chosen: readonly Chosen[]): Planned => {
+  const planned = (doc: Doc, at: Scope, chosen: readonly Chosen[], _moved: Moved): Planned => {
     const parts = new Map<PartKey, Choices>()
     for (const one of chosen) {
       const placed = placedAt(at, one.id)
@@ -456,14 +458,14 @@ export const settingsOn = async (options: SettingsOptions): Promise<SettingsOpen
       const whole = declared === undefined ? null : wholeOf(id, declared, value)
       return whole?.kind === "whole" ? whole.whole : value
     },
-    refusal: (at, chosen) => {
-      const plan = planned(writer.doc(), at, chosen)
+    refusal: (at, chosen, moved) => {
+      const plan = planned(writer.doc(), at, chosen, moved)
       return plan.kind === "refused" ? plan.answer : null
     },
-    writeAll: async (at, chosen) => {
+    writeAll: async (at, chosen, moved) => {
       let answer: Answer = done("changed", chosen.map((one) => String(one.id)))
       const failed = await committed(`${chosen.map((one) => one.id).join(", ")} were not written`, (doc) => {
-        const plan = planned(doc, at, chosen)
+        const plan = planned(doc, at, chosen, moved)
         if (plan.kind === "planned") return new Map(plan.parts)
         answer = plan.answer
         return new Map()

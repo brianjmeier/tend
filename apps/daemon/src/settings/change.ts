@@ -38,7 +38,7 @@ export type Checked = { readonly kind: "checked"; readonly critical: boolean; re
 export type Changing = {
   read(changer: Changer, garden: TendyId): Answer
   check(changer: Changer, input: SettingsChange): Checked
-  write(input: SettingsChange, chosen: readonly Chosen[]): Promise<Answer>
+  write(changer: Changer, input: SettingsChange, chosen: readonly Chosen[]): Promise<Answer>
   change(changer: Changer, input: SettingsChange, card: (view: View) => Promise<Answer>): Promise<Answer>
   byPerson(input: SettingsChange): Promise<Answer>
   proposal(input: SettingsChange): View
@@ -156,7 +156,7 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     return same(settings.own(garden, change.id), change.was) ? null : refused("invalid", movedWords(changer, shown.label))
   }
 
-  const chosenOf = (change: SettingChange): Chosen => ({ id: change.id, value: change.id === REPOSITORY && change.value === "" ? null : change.value })
+  const chosenOf = (change: SettingChange): Chosen => ({ id: change.id, value: change.id === REPOSITORY && change.value === "" ? null : change.value, was: change.was })
 
   const check = (changer: Changer, input: SettingsChange): Checked => {
     const refusing = (answer: Answer): Checked => ({ kind: "refused", answer })
@@ -168,12 +168,12 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     const each = input.changes.map((change) => changeRefusal(changer, input.garden, change) ?? options.gardenRefusal(input.garden, change.id, change.value)).find((one) => one !== null)
     if (each !== undefined) return refusing(each)
     const chosen = input.changes.map(chosenOf)
-    const whole = settings.refusal(scopeOf(input.garden), chosen)
+    const whole = settings.refusal(scopeOf(input.garden), chosen, (label) => movedWords(changer, label))
     if (whole !== null) return refusing(whole)
     return { kind: "checked", critical: input.changes.some((change) => settings.declared(change.id)?.critical !== null), chosen }
   }
 
-  const write = (input: SettingsChange, chosen: readonly Chosen[]): Promise<Answer> => settings.writeAll(scopeOf(input.garden), chosen)
+  const write = (changer: Changer, input: SettingsChange, chosen: readonly Chosen[]): Promise<Answer> => settings.writeAll(scopeOf(input.garden), chosen, (label) => movedWords(changer, label))
 
   const read = (changer: Changer, garden: TendyId): Answer => {
     const unreached = reachRefusal(changer, garden)
@@ -226,14 +226,14 @@ export const settingsChanging = (options: ChangeOptions): Changing => {
     if (changer.kind === "card" && input.changes.length === 0) return done("dropped", input.garden)
     const checked = check(changer, input)
     if (checked.kind === "refused") return checked.answer
-    if (changer.kind !== "tendy" || !checked.critical) return write(input, checked.chosen)
+    if (changer.kind !== "tendy" || !checked.critical) return write(changer, input, checked.chosen)
     const drawn = await card(proposal(input))
     return drawn.kind === "done" ? done("proposed", SETTINGS_PROPOSED) : drawn
   }
 
   const byPerson = async (input: SettingsChange): Promise<Answer> => {
     const checked = check({ kind: "page" }, input)
-    return checked.kind === "refused" ? checked.answer : write(input, checked.chosen)
+    return checked.kind === "refused" ? checked.answer : write({ kind: "page" }, input, checked.chosen)
   }
 
   return { read, check, write, change, byPerson, proposal, pressed }
