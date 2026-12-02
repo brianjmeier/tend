@@ -68,3 +68,4 @@ To be written with the spec. At the least: queueing starts no turn (the
 bench counts turns); the next turn, started by something else, carries
 everything queued, once, in order; taking one back before it is read.
 - 2 Dec, 17:25 (FD-R460): the owner named its first user, the reader that keeps a Fixer from being woken (AFTER-236); the core is built in that lane, the composer's keys after.
+- 2 Dec, 17:50 (FD-R465): the core is built on `brian/fixer-quiet` (`messages.fyi`, `messages.unfyi`), not landed. Left: the composer's keys, a press to take back a Tendy's fyi.

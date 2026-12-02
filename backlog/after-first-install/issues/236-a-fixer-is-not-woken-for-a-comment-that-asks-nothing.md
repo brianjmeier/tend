@@ -38,3 +38,4 @@ decides start no reader; a failing model owes at once. A trial of
 ten made-up comments on the cheapest Claude model.
 
 - 2 Dec, 17:25 (FD-R460): started on `brian/fixer-quiet`, the map first.
+- 2 Dec, 17:40 (FD-R461): the map is done and answered; the reader keeps no program tools. 17:50 (FD-R465): slice 1, the fyi core, built; slice 2, the reader, started.

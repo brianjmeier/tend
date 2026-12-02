@@ -729,6 +729,20 @@ flowchart TD
     Q153 ==> A153["Finish the reader main already has: code decides what it can, a cheaper model reads the rest, nothing reaches the Fixer as an fyi"]
     Q153 --> B153["Rules in code only, by who wrote the comment: misses a person's thank-you and a bot's real finding"]
     Q153 --> C153["Tell the Fixer in its words to ignore such comments: it still pays the turn"]
+
+    Q154{"2 Dec: a Tendy changes what a role runs on. Does it wait for his press?"}
+    Q154 ==> A154["The model is written at once; the program and its account stay on the card, since they spend seats and name accounts"]
+    Q154 --> B154["Everything at once: a Tendy could move a role onto another account unseen"]
+    Q154 --> C154["Everything on the card: a press for every small model change"]
+
+    Q155{"2 Dec: a role's programs run on another machine. Which models is the Tendy offered?"}
+    Q155 ==> A155["That machine's, asked the way the settings page asks; a silent machine gives a refusal naming it"]
+    Q155 --> B155["This machine's list: models the role cannot run"]
+    Q155 --> C155["Refuse every role that runs elsewhere: his work gardens are exactly that case"]
+
+    Q156{"2 Dec: his Mac's ai-sharing checkout is ahead, behind and dirty. Pull it on his yes?"}
+    Q156 ==> A156["No: pull the devbox, tell him what stands in the way on the Mac"]
+    Q156 --> B156["Rebase his commits over his uncommitted work: his work touched on a general yes"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
