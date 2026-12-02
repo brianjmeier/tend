@@ -132,7 +132,6 @@ export const DrawnSidebar = drawn(Sidebar, ({ props, held }) => {
     <div data-side={shown} className={cx("flex min-h-0 min-w-0 max-w-full flex-none", ROOT_AT[screen][shown])}>
       {unfold === null || folding === null ? folding : createPortal(folding, unfold)}
       {shown === "turned" && screen === "touch" ? <div data-side-dim="" aria-hidden="true" className="dims-in absolute inset-0 z-[5] hidden bg-scrim @max-[720px]/shell:block" onClick={() => restSide("press")} /> : null}
-      {peek === "in" ? <div data-side-dim="" aria-hidden="true" className="dims-in absolute inset-0 z-[5] bg-scrim" onClick={peeking.drop} /> : null}
       {floating ? <div data-side-edge="" aria-hidden="true" className="absolute inset-y-0 left-0 z-[7] w-2" onPointerEnter={peeking.arrive} onPointerLeave={peeking.leave} /> : null}
       <nav
         aria-label={props.name}
