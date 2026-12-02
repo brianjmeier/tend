@@ -193,17 +193,30 @@ describe("the review bot is asked for a review, its first answer to each ask is 
     expect(both.map((one) => doneOf(one).posted === null).sort()).toEqual([false, true])
   })
 
-  test("asked by hand where nothing is due, each tool posts nothing and says why in one line", async () => {
+  test("pr.askBot asked by hand where no ask is due posts nothing and says why in one line", async () => {
+    const { g, call } = await watched(ASK, RESOLVE)
+    posting(g, 1)
+    await g.advance(WATCH_LOOK_MS - 60_000)
+    show(g, ripe([asked("A1", at(-20)), said("W", at(-19), ANSWERED)]))
+    const ask = doneOf(await call("pr.askBot"))
+    expect([ask.posted, String(ask.done), postsSeen(g)]).toEqual([null, `#1: the review bot answered the ask at ${head(1, 1).slice(0, 7)}; nothing was posted`, []])
+  })
+
+  test("pr.resolveBot called by hand with the review ask set and no resolve due still posts the resolve comment once per head, as the narrow resolve it always was", async () => {
     const { g, call } = await watched(ASK, RESOLVE)
     posting(g, 1)
     await g.advance(WATCH_LOOK_MS - 60_000)
     const answeredHere = ripe([asked("A1", at(-20)), said("W", at(-19), ANSWERED)])
     show(g, answeredHere)
-    const ask = doneOf(await call("pr.askBot"))
+    const first = doneOf(await call("pr.resolveBot"))
     show(g, answeredHere)
-    const resolve = doneOf(await call("pr.resolveBot"))
-    expect([ask.posted, resolve.posted, postsSeen(g)]).toEqual([null, null, []])
-    expect([String(ask.done), String(resolve.done)]).toEqual([`#1: the review bot answered the ask at ${head(1, 1).slice(0, 7)}; nothing was posted`, `#1: the review bot has not failed three times or said it is rate limited at ${head(1, 1).slice(0, 7)}; nothing was posted`])
+    const again = doneOf(await call("pr.resolveBot"))
+    expect([first.posted === null, again.posted, String(again.done), postsSeen(g)]).toEqual([false, null, `#1: the review bot was already asked at ${head(1, 1).slice(0, 7)}; nothing was posted`, [RESOLVE]])
+  })
+
+  test("the two tools say which is ruled and which is free: pr.askBot applies the whole rule, pr.resolveBot posts once per head whenever it is called", () => {
+    expect(pr.tools.askBot?.says).toContain("one of the three")
+    expect(pr.tools.resolveBot?.says).toContain("whenever it is called")
   })
 
   test("with the resolve ask empty, three failures end with nothing posted and the tool saying why", async () => {
