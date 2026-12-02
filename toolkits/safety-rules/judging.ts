@@ -122,17 +122,18 @@ export const nativeAskRuling = (): Settle => ({ kind: "allow", reason: NATIVE_AS
 export const reviewerRuling = (gated: Gated): Settle =>
   gated.kind === "tool" && gated.call === VERDICT ? { kind: "allow", reason: "The reviewer answers its check.", words: null } : { kind: "refuse", reason: REVIEWER_RUNS_NOTHING }
 
-const reviewersIn = (input: Json): readonly string[] => {
+const reviewersIn = (input: Json): readonly Json[] => {
   if (input === null || typeof input !== "object" || Array.isArray(input)) return []
   const reviewers = (input as { readonly [key: string]: Json })["reviewers"]
-  if (!Array.isArray(reviewers)) return []
-  return reviewers.filter((one): one is string => typeof one === "string").map((one) => one.trim().replace(/^@/, "").toLowerCase())
+  return Array.isArray(reviewers) ? reviewers : []
 }
 
+const nameOf = (one: Json): string | null => (typeof one === "string" ? one.trim().replace(/^@/, "").toLowerCase() : null)
+
 const allListed = (input: Json, listed: readonly string[]): boolean => {
-  const asked = reviewersIn(input)
+  const asked = reviewersIn(input).map(nameOf)
   const lowered = listed.map((one) => one.toLowerCase())
-  return asked.length > 0 && asked.every((one) => lowered.includes(one))
+  return asked.length > 0 && asked.every((one) => one !== null && lowered.includes(one))
 }
 
 export const reviewersRuling = (gated: Gated, listed: readonly string[]): Judged => {

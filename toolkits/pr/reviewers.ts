@@ -6,6 +6,8 @@ export const REVIEWERS_LABEL = "Who is asked to review"
 
 export const LISTED_SOURCE = "the person's list of reviewers"
 
+export const ANYONE_ELSE = "anyone else needs the person's own press or words, so ask the person only when this pull request really needs someone outside the list"
+
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\/[A-Za-z0-9._-]+)?$/
 
 const LIST: ListControl = {

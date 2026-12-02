@@ -5,10 +5,10 @@ import { decodeWith, list, succeeded, text, type Json, type Tend } from "tend"
 import { client, type Client } from "../github/client"
 import { handedToChildren } from "../github/sign-in"
 import { shape, type PrFacts } from "../github/facts"
-import { sourceOf } from "./holder"
+import { callerOf, holds, sourceOf } from "./holder"
 import { PULL_REQUESTS } from "./left"
 import { fresh, type PrRef, type Refused } from "./reads"
-import { LISTED_SOURCE, listedReviewers, REVIEWERS_LABEL, reviewerOf, sameReviewer, together } from "./reviewers"
+import { ANYONE_ELSE, LISTED_SOURCE, listedReviewers, REVIEWERS_LABEL, reviewerOf, sameReviewer, together } from "./reviewers"
 import { blank, BODY_LIMIT, clipped, commentsPath, invalid, named, pullPath, sentOnce, stops, TITLE_LIMIT, urlOf, wrote, wroteRefusal, type Wrote } from "./send"
 
 export const edit = async (tend: Tend, ref: PrRef, change: { readonly title: string | null; readonly body: string | null }): Promise<Wrote> => {
@@ -122,30 +122,47 @@ export const dismiss = async (tend: Tend, ref: PrRef, review: string, message: s
 }
 
 const outsideWords = (ref: PrRef, outside: readonly string[]): string =>
-  `${together(outside)} ${outside.length === 1 ? "is" : "are"} not on ${LISTED_SOURCE}, so nobody was asked on ${named(ref)}: the person adds ${together(outside)} to that list (Settings › Home and gardens › ${PULL_REQUESTS} › ${REVIEWERS_LABEL}), or asks for this one request by their own press or words. Ask the person with messages.ask ("Request review from ${together(outside)} on ${named(ref)}?"), or request only those on the list.`
+  `${together(outside)} ${outside.length === 1 ? "is" : "are"} not on ${LISTED_SOURCE}, so nobody was asked on ${named(ref)}: request only those on the list; ${ANYONE_ELSE}. The person adds others under Settings › Home and gardens › ${PULL_REQUESTS} › ${REVIEWERS_LABEL}.`
 
-type Sourced = { readonly kind: "source"; readonly source: string } | Refused
+const unheldWords = (ref: PrRef): string =>
+  `you do not hold ${named(ref)}, so ${LISTED_SOURCE} does not cover a request on it: request review from the list only on a pull request you hold (pr.held lists them); on any other, only the person's own press or words ask anyone.`
 
-const sourced = (tend: Tend, ref: PrRef, reviewers: readonly string[]): Sourced => {
+const orgOf = (team: string): string => team.slice(0, team.indexOf("/"))
+
+const foreignTeam = (ref: PrRef, reviewers: readonly string[]): Refused | null => {
+  const team = reviewers.find((one) => one.includes("/") && orgOf(one).toLowerCase() !== ref.owner.toLowerCase()) ?? null
+  if (team === null) return null
+  return invalid(`${team} is a team of ${orgOf(team)}, and ${named(ref)} belongs to ${ref.owner}: GitHub asks only a team of the pull request's own organisation, so nobody was asked`)
+}
+
+type Sourced = { readonly kind: "source"; readonly source: string; readonly reviewers: readonly string[] } | Refused
+
+const sourced = async (tend: Tend, ref: PrRef, reviewers: readonly string[]): Promise<Sourced> => {
   const source = sourceOf(tend)
-  if (source !== null) return { kind: "source", source }
+  if (source !== null) return { kind: "source", source, reviewers }
   const listed = listedReviewers(tend)
   if (listed.kind === "unread") return { kind: "refused", refusing: "invalid", why: `${LISTED_SOURCE} could not be read, so nobody was asked on ${named(ref)}: ${listed.why}` }
-  const outside = reviewers.filter((one) => !listed.logins.some((login) => sameReviewer(login, one)))
-  return outside.length === 0 ? { kind: "source", source: LISTED_SOURCE } : { kind: "refused", refusing: "denied", why: outsideWords(ref, outside) }
+  const spelled = reviewers.map((one) => listed.logins.find((login) => sameReviewer(login, one)) ?? null)
+  const outside = reviewers.filter((_, at) => spelled[at] === null)
+  if (outside.length > 0) return { kind: "refused", refusing: "denied", why: outsideWords(ref, outside) }
+  const me = callerOf(tend)
+  if (me === null || !(await holds(tend, me, ref))) return { kind: "refused", refusing: "denied", why: unheldWords(ref) }
+  return { kind: "source", source: LISTED_SOURCE, reviewers: [...new Set(spelled as string[])] }
 }
 
 export const requestReview = async (tend: Tend, ref: PrRef, asked: readonly string[]): Promise<Wrote> => {
   const reviewers = [...new Set(asked.map(reviewerOf).filter((one) => one !== ""))]
   if (reviewers.length === 0) return invalid("pr.requestReview needs at least one GitHub login, or org/team for a team")
-  const source = sourced(tend, ref, reviewers)
+  const foreign = foreignTeam(ref, reviewers)
+  if (foreign !== null) return foreign
+  const source = await sourced(tend, ref, reviewers)
   if (source.kind === "refused") return source
   const github = client(tend)
   const found = await fresh(github, ref)
   if (found.kind !== "found") return found
   const author = found.facts.author.login
-  const asking = reviewers.filter((one) => !sameReviewer(one, author))
-  const notAsked: { readonly [field: string]: Json } = asking.length === reviewers.length ? {} : { notAsked: `${author} wrote ${named(ref)}, so ${author} is not asked to review it` }
+  const asking = source.reviewers.filter((one) => !sameReviewer(one, author))
+  const notAsked: { readonly [field: string]: Json } = asking.length === source.reviewers.length ? {} : { notAsked: `${author} wrote ${named(ref)}, so ${author} is not asked to review it` }
   if (asking.length === 0) return wrote({ requested: [], source: source.source, ...notAsked })
   const users = asking.filter((one) => !one.includes("/"))
   const teams = asking.filter((one) => one.includes("/")).map((one) => one.slice(one.indexOf("/") + 1))

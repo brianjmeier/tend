@@ -5,6 +5,7 @@ import { progress } from "../progress"
 import { VERDICTS } from "../review"
 import { reviewOnGitHub } from "../reviewing"
 import { close } from "../landing"
+import { ANYONE_ELSE, LISTED_SOURCE } from "../reviewers"
 import { attach, dismiss, edit, reply, requestReview, resolve } from "../writes"
 import { answered, PR, refOf } from "./answers"
 
@@ -52,7 +53,7 @@ export const writeTools = {
     call: async (tend, input) => answered(await close(tend, refOf(input), input.comment ?? null)),
   }),
   requestReview: defineTool({
-    says: "Ask people, or org/team for a team, to review a pull request. It goes through when everyone named is on the person's list of reviewers, or on the person's own press or words naming them, and answers that source; the pull request's author is never asked. Reviewers are the person's to choose: do not ask the person who reviews.",
+    says: `Ask people, or org/team for a team of the pull request's own organisation, to review a pull request. On a pull request you hold, people on ${LISTED_SOURCE} go through; ${ANYONE_ELSE}. The pull request's author is never asked, and the answer says the request's source.`,
     input: { ...PR, reviewers: { type: "array", items: "string" } },
     onlyReads: false,
     call: async (tend, input) => answered(await requestReview(tend, refOf(input), input.reviewers)),
