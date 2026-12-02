@@ -50,6 +50,8 @@ export type Checkout = {
   readonly ahead: number
 }
 
+export type SignedOut = "missing" | "signed-out"
+
 export type RepoFault =
   | { readonly kind: "unreachable"; readonly why: string }
   | { readonly kind: "missing"; readonly path: string }
@@ -57,6 +59,7 @@ export type RepoFault =
   | { readonly kind: "rejected"; readonly to: RefName; readonly why: string }
   | { readonly kind: "dirty"; readonly path: string }
   | { readonly kind: "refused"; readonly why: string }
+  | { readonly kind: "signed-out"; readonly remote: Remote; readonly cli: string; readonly state: SignedOut; readonly where: string }
 
 export type Repo = {
   ensure(remote: Remote, signal: AbortSignal | null): Promise<{ readonly kind: "ensured"; readonly dir: RepoDir } | RepoFault>
@@ -73,3 +76,11 @@ export type Repo = {
   readings(dir: RepoDir): Promise<{ readonly kind: "readings"; readonly readings: readonly string[] } | RepoFault>
   unread(at: string, signal: AbortSignal | null): Promise<{ readonly kind: "unread" } | RepoFault>
 }
+
+const signedOutReason = (fault: Extract<RepoFault, { readonly kind: "signed-out" }>): string =>
+  fault.state === "missing"
+    ? `${fault.cli} is not on the PATH Tend runs git with on ${fault.where}. Install ${fault.cli} there, run this, then try again:`
+    : `${fault.cli} is not signed in on ${fault.where}. Run this on ${fault.where}, then try again:`
+
+export const signedOutWords = (fault: Extract<RepoFault, { readonly kind: "signed-out" }>): string =>
+  `${fault.remote} could not be reached: Tend signs in to GitHub through GitHub's CLI, ${fault.cli}, and ${signedOutReason(fault)}\n${fault.cli} auth login`

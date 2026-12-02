@@ -32,7 +32,7 @@ const fail = (why: string): never => {
   throw new Error(why)
 }
 
-const FAULTS: ReadonlySet<string> = new Set<RepoFault["kind"]>(["unreachable", "missing", "taken", "rejected", "dirty", "refused"])
+const FAULTS: ReadonlySet<string> = new Set<RepoFault["kind"]>(["unreachable", "missing", "taken", "rejected", "dirty", "refused", "signed-out"])
 
 const done = <A extends { readonly kind: string }>(call: string, answer: A): Exclude<A, RepoFault> => {
   if (FAULTS.has(answer.kind)) return fail(`${call} failed: ${shown(answer)}`)

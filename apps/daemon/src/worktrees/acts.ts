@@ -1,5 +1,5 @@
 import { TendyId, type Answer } from "../../../../packages/protocol/src/index"
-import type { Leaving, Repo, RepoFault } from "../../../../packages/repo/src/index"
+import { signedOutWords, type Leaving, type Repo, type RepoFault } from "../../../../packages/repo/src/index"
 import { done, refused } from "../../../../packages/tend/src/answers"
 import type { TendyLookup } from "../../../../packages/tend/src/ports"
 import { wordsOf } from "../../../../packages/tend/src/tend"
@@ -24,6 +24,7 @@ const faulted = (fault: RepoFault): Answer => {
   if (fault.kind === "taken") return refused("invalid", `${fault.branch} is checked out at ${fault.at}`)
   if (fault.kind === "rejected") return refused("invalid", `${fault.to} was rejected: ${fault.why}`)
   if (fault.kind === "dirty") return refused("invalid", `${fault.path} has changes that are not committed`)
+  if (fault.kind === "signed-out") return refused("unreachable", signedOutWords(fault))
   return refused("denied", fault.why)
 }
 

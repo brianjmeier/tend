@@ -1,5 +1,5 @@
 import { TendyId } from "../../../../packages/protocol/src/index"
-import type { Remote, Repo, RepoFault, Worktree } from "../../../../packages/repo/src/index"
+import { signedOutWords, type Remote, type Repo, type RepoFault, type Worktree } from "../../../../packages/repo/src/index"
 import { parseRefName, sleep, thrownWords, type Branch, type CommitId, type Files, type RefName, type Timers } from "../../../../packages/world/src/index"
 import type { Report } from "../scope/task"
 
@@ -60,6 +60,7 @@ export const faultWords = (fault: RepoFault): string => {
   if (fault.kind === "taken") return `the branch ${fault.branch} is checked out at ${fault.at}`
   if (fault.kind === "dirty") return `${fault.path} has changes that are not committed`
   if (fault.kind === "rejected") return `the remote refused ${fault.to}: ${fault.why}`
+  if (fault.kind === "signed-out") return signedOutWords(fault)
   return fault.why
 }
 

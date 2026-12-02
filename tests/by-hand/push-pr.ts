@@ -194,7 +194,7 @@ const check = async (given: Given): Promise<number> => {
   const world = watched(realWorld(), sent)
   const tmp = `${tmpdir()}/push-pr-check-${process.pid}`
   const reach = gitReach(world.env)
-  const repo = gitRepo(world, `${tmp}/repos`, () => reach, GITHUB)
+  const repo = gitRepo(world, `${tmp}/repos`, () => reach, GITHUB, "the bench machine")
   const kept = worktrees(repo, world.files, `${tmp}/worktrees`)
   if ("kind" in kept) {
     console.log(`the worktrees cannot live under ${tmp}: ${kept.why}`)

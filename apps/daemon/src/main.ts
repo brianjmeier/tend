@@ -3,7 +3,7 @@ import { resolve } from "node:path"
 import { LISTENING } from "../../helper/src/start"
 import { ADAPTERS } from "../../../packages/programs/src/adapters"
 import { lines } from "../../../packages/programs/src/lines"
-import type { BuildId } from "../../../packages/protocol/src/index"
+import { placeWordsOf, type BuildId } from "../../../packages/protocol/src/index"
 import * as tendSdk from "../../../packages/tend/src/index"
 import { GITHUB, gitRepo } from "../../../packages/repo/src/real"
 import { parseMachineId, type MachineId } from "../../../packages/world/src/index"
@@ -16,7 +16,7 @@ import { launchEnv } from "./launch-path/index"
 import { BUILD_FLAG, buildOf, HELPER_MODE, runsAgain, type Itself } from "./itself"
 import { handedLinkCredential } from "./link/index"
 import { FAR_FLAG, reachOver, readFarFile, shellOver } from "./machines/far-file"
-import type { ThisMachine } from "./machines/here"
+import { machineOf, type ThisMachine } from "./machines/here"
 import { OWN_FLAG } from "./machines/own"
 import { readShips, SHIPS_FLAG } from "./machines/placer"
 import { MANIFEST } from "../../pack/src/index"
@@ -197,7 +197,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
       isolate: runsAgain(itself, [ISOLATE_FLAG]),
       build: realBuild(`${resolve(flags.under)}/builds`, { modules: { tend: tendSdk }, point: pointsAt(world.files, held) }),
       report,
-      repo: gitRepo(launchWorld, `${resolve(flags.under)}/repos`, () => gitReach(launchWorld.env), GITHUB),
+      repo: gitRepo(launchWorld, `${resolve(flags.under)}/repos`, () => gitReach(launchWorld.env), GITHUB, placeWordsOf(machineOf(machine))),
       worktrees: resolve(flags.worktrees),
       holder: { pid: process.pid, words: `the tend daemon with pid ${process.pid}` },
       machine,
