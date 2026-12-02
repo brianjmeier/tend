@@ -398,8 +398,16 @@ describe("a region added with board.add as bound-columns draws its rows as Colum
     expect([(shownOn.textContent ?? "").includes("Nothing is listed here yet."), shownOn.querySelectorAll("[data-group]").length]).toEqual([true, 0])
   })
 
-  test("takes the whole width it is given: a board column lifts the 720 pixel cap for it alone", () => {
-    const shownOn = regionOf(tickets({ Todo: 1, "In progress": 0, "In review": 0, Done: 0 })).container
-    expect(shownOn.querySelector('[data-component="bound-columns"]')?.hasAttribute("data-wide")).toBe(true)
+  test("on a garden's canvas the columns ask for the width their columns need, each at its reading width, but not on a phone, and the region's card fits them with no 720 pixel cap", () => {
+    const four = tickets({ Todo: 1, "In progress": 1, "In review": 1, Done: 1 })
+    const onCanvas = drawnLive('root = Stack("stack", [Conversation("Talk", [Regions()])])', titledColumns(four, "Shed tickets")).view.container
+    const card = onCanvas.querySelector<HTMLElement>('[data-component="bound-columns"]')!
+    const columns = card.querySelector<HTMLElement>("[data-wants]")!
+    expect([card.hasAttribute("data-wide"), card.className.includes("w-fit"), card.className.includes("720px"), columns.style.getPropertyValue("--wants"), columns.className.includes("phone:min-w-0")]).toEqual([true, true, false, "calc(4 * var(--container-column) + 3 * 0.625rem)", true])
+  })
+
+  test("off a canvas the columns ask for no width of their own, so they stack when narrow", () => {
+    const shownOn = regionOf(tickets({ Todo: 1, "In progress": 1, "In review": 1, Done: 1 })).container
+    expect(shownOn.querySelector("[data-wants]")).toBeNull()
   })
 })

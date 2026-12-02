@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 
 import { TendyId } from "../../../../../../packages/protocol/src/index"
 
-import { cameraOf, cameraKey, COLUMN_PX, firstCamera, keptOf, pinchCamera, readCamera, showsAny, wheelCamera, wheelPixels, WHEEL_LINE_PX, ZOOM_MAX, ZOOM_MIN, type Camera, type Kept } from "./camera"
+import { cameraOf, cameraKey, reachOf, COLUMN_PX, firstCamera, keptOf, pinchCamera, readCamera, showsAny, wheelCamera, wheelPixels, WHEEL_LINE_PX, ZOOM_MAX, ZOOM_MIN, type Camera, type Kept } from "./camera"
 import type { Size } from "../../../kit/measure"
 import { writeKept } from "../../../composer/stash"
 
@@ -86,4 +86,10 @@ test("a kept camera is read back as shares, and anything else kept there reads a
 
 test("each garden keeps its camera under its own key", () => {
   expect(cameraKey(TendyId.spelled("t-moss"))).toBe("tend.canvas.camera.t-moss")
+})
+
+test("what the canvas fits reaches the farthest card, even one wider than the board column, so Fit shows a wide card whole", () => {
+  const column = { width: 680, height: 900 }
+  expect([reachOf(column, []), reachOf(column, [{ x: 0, y: 0, width: 600, height: 300 }]), reachOf(column, [{ x: 0, y: 40, width: 1100, height: 1200 }])]).toEqual([column, column, { width: 1100, height: 1240 }])
+  expect(firstCamera(reachOf(column, [{ x: 0, y: 40, width: 1100, height: 1200 }]), { width: 900, height: 700 }).scale).toBe((900 - 48) / 1100)
 })

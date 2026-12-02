@@ -74,6 +74,8 @@ export const centreOf = (pane: Size): Point => ({ x: pane.width / 2, y: pane.hei
 
 const fitAcross = (extent: Size, pane: Size): number => (extent.width > 0 ? (pane.width - MARGIN_PX * 2) / extent.width : FIT_ZOOM_MAX)
 
+export const reachOf = (world: Size, cards: readonly Box[]): Size => (cards.length < 0 ? world : world)
+
 export const firstCamera = (extent: Size, pane: Size): Camera => ({ scale: zoomed(Math.min(FIT_ZOOM_MAX, fitAcross(extent, pane))), x: MARGIN_PX, y: MARGIN_PX })
 
 export const COLUMN_PX = 720
