@@ -1,4 +1,4 @@
-import { decodeWith, struct, TendyId as TendyIdCodec, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
+import { at as atCodec, decodeWith, struct, TendyId as TendyIdCodec, whole, type At, type RoleId, type TendyId } from "../../../../packages/protocol/src/index"
 import { partKey } from "../runtime/stores"
 import type { Doc, PartKey } from "../state/index"
 
@@ -14,6 +14,23 @@ export const forkIn = (doc: Doc, tendy: TendyId): TendyId | null => {
   const decoded = decodeWith(forkCodec, kept)
   return decoded.kind === "decoded" ? decoded.value.of : null
 }
+
+export type ForkedFrom = { readonly of: TendyId; readonly before: number; readonly at: At }
+
+const forkedFromCodec = struct<ForkedFrom>({ of: TendyIdCodec, before: whole, at: atCodec })
+
+export const forkedFromKey = (tendy: TendyId): PartKey => partKey(["forkedFrom", tendy])
+
+export const forkedFromIn = (doc: Doc, tendy: TendyId): ForkedFrom | null => {
+  const kept = doc.part(forkedFromKey(tendy))
+  if (kept === null) return null
+  const decoded = decodeWith(forkedFromCodec, kept)
+  return decoded.kind === "decoded" ? decoded.value : null
+}
+
+export const unreadableWords = (starter: string, fork: string): string => `${starter}'s conversation could not be read, so what ${fork} was forked from is not shown.`
+
+export const deletedWords = (fork: string): string => `The Tendy ${fork} was forked from was deleted, so its conversation is gone.`
 
 export type Becoming = { readonly name: string; readonly role: RoleId; readonly opens: boolean; readonly folder: string; readonly starter: string; readonly brief: string }
 

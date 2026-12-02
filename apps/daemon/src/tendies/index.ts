@@ -97,11 +97,11 @@ import { boardKey, shownBoardOr, type Place as BoardPlace } from "../boards/inde
 import { commentsKey } from "../comments/index"
 import { drawsKey } from "../draws/index"
 import { listenerParts } from "../listeners/index"
-import { nowAt, parseBranch, parseRefName, sleep, thrownWords, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
+import { FileError, nowAt, parseBranch, parseRefName, sleep, thrownWords, type Branch, type MachineId, type RefName, type World } from "../../../../packages/world/src/index"
 import type { Models, Spawn } from "../models/index"
 import { loadedCatalogue, type Registry } from "../registry/index"
 import { opensRole, type History, type Launched, type Launching, type RunRecord, type Runs } from "../runs/index"
-import { cannotCarryWords, cannotForkWords, forkedWords, openAgainWords, forkIn, forkKey, freshFailedWords, freshWords, movedWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, unbegunWords } from "./forks"
+import { cannotCarryWords, cannotForkWords, deletedWords, forkedFromIn, forkedFromKey, forkedWords, openAgainWords, forkIn, forkKey, unreadableWords, type ForkedFrom, freshFailedWords, freshWords, movedWords, otherProgramWords, STARTER_ENDED, STARTER_UNNAMED, turnToEnd, unbegunWords } from "./forks"
 import { forkWaitingWords } from "../../../../packages/tend/src/starting"
 import { partKey } from "../runtime/stores"
 import type { Report } from "../scope/task"
@@ -391,7 +391,7 @@ const INDEX = partKey([ROSTER, "index"])
 const keyOf = (tendy: TendyId): PartKey => partKey([ROSTER, "tendies", tendy])
 const UNDER = `${ROSTER}/tendies/`
 
-export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), handedKey(tendy), missedKey(tendy), pressedKey(tendy), ...listenerParts(doc, tendy)]
+export const keptFor = (doc: Doc, tendy: TendyId): readonly PartKey[] => [boardKey(tendy), drawsKey(tendy), commentsKey(tendy), handedKey(tendy), missedKey(tendy), pressedKey(tendy), forkedFromKey(tendy), ...listenerParts(doc, tendy)]
 
 const HELD: Readonly<Record<Exclude<HeldWhy, "forking">, (name: string) => string>> = {
   stopped: (name) => `you to resume ${name}, which you stopped`,
@@ -910,6 +910,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const starter = starterName(of)
     const source = sourceOf(of, route.routes.on, entry.role)
     const skills = skillsHeld.held(rosterEntry(entry))
+    const from: ForkedFrom | null = source.kind === "fork" ? { of, before: await conversations.pages(of).mark(), at: at() } : null
     const launched = await forkLaunched({ tendy: entry.id, tools: role.tools, worktree: entry.worktree, skills, brief: entry.brief, route: route.routes.on, home: route.routes.home }, source)
     const run = runs.live(entry.id)
     if (launched.kind === "refused" || run === null) {
@@ -928,7 +929,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
       await conversations.note(entry.id, `Tend did not send ${entry.name} its first words, so it starts again as a fork of ${starter} when ${starter}'s next turn ends or the daemon starts again: ${delivered.refusal.why}`)
       return { kind: "asleep", why: delivered.refusal.why }
     }
-    await writer.commit(() => new Map<PartKey, Json | null>([[forkKey(entry.id), null]]))
+    await writer.commit(() => new Map<PartKey, Json | null>([[forkKey(entry.id), null], ...(from === null ? [] : [[forkedFromKey(entry.id), from] as const])]))
     touched()
     return { kind: "awake" }
   }
@@ -2214,7 +2215,35 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const forking = (tendy: TendyId): boolean => called.has(tendy)
 
-  const above = async (_tendy: TendyId, _at: AboveAt | null): Promise<Above> => ({ kind: "none" })
+  const chainOf = (tendy: TendyId, seen: readonly TendyId[]): readonly TendyId[] => {
+    const from = forkedFromIn(writer.doc(), tendy)
+    return from === null || seen.includes(from.of) ? [...seen, tendy] : chainOf(from.of, [...seen, tendy])
+  }
+
+  const olderLink = (starter: TendyId): AboveAt | null => {
+    const next = forkedFromIn(writer.doc(), starter)
+    return next === null ? null : { fork: starter, row: next.before }
+  }
+
+  const aboveFrom = async (fork: TendyId, from: ForkedFrom, before: number): Promise<Above> => {
+    const forkName = find(fork)?.name ?? "this Tendy"
+    const starter = find(from.of)
+    if (starter === null) return { kind: "unreadable", why: deletedWords(forkName) }
+    const page = await conversations.pages(from.of).upTo(from.before, before).catch((error: unknown) => {
+      if (error instanceof FileError) return null
+      throw error
+    })
+    if (page === null) return { kind: "unreadable", why: unreadableWords(starter.name, forkName) }
+    const older = page.older === null ? olderLink(from.of) : { fork, row: page.older.row }
+    return { kind: "read", starter: from.of, name: starter.name, at: from.at, rows: page.rows, older }
+  }
+
+  const above = async (tendy: TendyId, asked: AboveAt | null): Promise<Above> => {
+    const fork = asked === null ? tendy : asked.fork
+    const from = chainOf(tendy, []).includes(fork) ? forkedFromIn(writer.doc(), fork) : null
+    if (from === null) return { kind: "none" }
+    return aboveFrom(fork, from, asked === null ? from.before : asked.row)
+  }
 
   const forkNames = (starter: TendyId): readonly string[] => (called.get(starter) ?? []).flatMap((fork) => find(fork)?.name ?? [])
 

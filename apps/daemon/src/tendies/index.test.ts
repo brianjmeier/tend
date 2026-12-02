@@ -4041,10 +4041,10 @@ describe("a restore and a forget of a Tendy that grew under a Tendy on the other
     await b.stop()
   })
 
-  test("the parts a forget drops beside a Tendy's record are its board, draws and comments, the parts it was handed, the turns it ended without an owed call, the presses made on its board, and the listeners kept for it", async () => {
+  test("the parts a forget drops beside a Tendy's record are its board, draws and comments, the parts it was handed, the turns it ended without an owed call, the presses made on its board, whom it was forked from, and the listeners kept for it", async () => {
     const b = await bench(fakeWorld(FAKE_START))
     const tendy = await builderUnder(b, b.roster.root()!)
-    expect(keptFor(b.writer.doc(), tendy)).toEqual([partKey(["boards", tendy]), partKey(["draws", tendy]), partKey(["comments", tendy]), partKey(["handed", tendy]), partKey(["missed", tendy]), partKey(["pressed", tendy])])
+    expect(keptFor(b.writer.doc(), tendy)).toEqual([partKey(["boards", tendy]), partKey(["draws", tendy]), partKey(["comments", tendy]), partKey(["handed", tendy]), partKey(["missed", tendy]), partKey(["pressed", tendy]), partKey(["forkedFrom", tendy])])
     await b.stop()
   })
 })
@@ -6068,7 +6068,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
       return b.roster.state(starter).kind === "idle"
     })
   const told = (b: Bench, count: number): Promise<void> => until(() => texts(b).length === count)
-  const forkOf = async (b: Bench, starter: TendyId): Promise<TendyId> => startedTendy(await b.roster.startForked({ name: null, role: BUILDER, parent: starter, brief: "build the first shelf", machine: "local", route: null, once: null }, starter))
+  const forkOf = async (b: Bench, starter: TendyId): Promise<TendyId> => startedTendy(await b.roster.startForked({ name: null, role: BUILDER, parent: b.roster.root()!, brief: "build the first shelf", machine: "local", route: null, once: null }, starter))
   const turn = async (b: Bench, tendy: TendyId, words: string, answer: string): Promise<void> => {
     b.program.play([{ kind: "say", text: answer }])
     await b.roster.say({ tendy, words, id: sayOf(words), goes: "now", files: [] }, [])
@@ -6201,7 +6201,7 @@ describe("a forked Tendy's conversation reads, above its own, the conversation i
     for (const shelf of Array.from({ length: 120 }, (_, n) => n)) await b.talks.note(fern, `shelf ${shelf} is counted`)
     const moss = await forkingTurn(b, fern, "plan the shelves")
     await told(b, 2)
-    const whole = (await b.rows(fern)).length
+    const whole = await b.talks.pages(fern).mark()
     await b.stop()
     const fernsRows = `/under/conversations/${fern}/rows.ndjson`
     const reads: string[] = []

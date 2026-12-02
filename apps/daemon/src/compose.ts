@@ -798,6 +798,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     procedure("files.complete", "app", (input) => keptFor(input.tendy, () => handed.complete(input.tendy, input.upload))),
     procedure("files.discard", "app", (input) => keptFor(input.tendy, () => handed.discard(input.tendy, input.file))),
     reading("tendies.transcript", "app", (input) => readKept(input.tendy, async () => answered(await talks.pages(input.tendy).page(input.at)))),
+    reading("tendies.above", "app", (input) => readKept(input.tendy, async () => answered(await roster.above(input.tendy, input.at)))),
     reading("tendies.whole", "app", (input) =>
       readKept(input.tendy, async () => {
         const read = await talks.pages(input.tendy).whole(input.row, input.part, input.from)
