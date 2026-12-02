@@ -23,7 +23,9 @@ afterEach(() => {
   reported.length = 0
 })
 
-const entry = (id: string, name: string): RosterEntry => ({ id: TendyId.spelled(id), name, role: BUILDER, parent: null, machine: MAC, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null})
+const HOME_ID = TendyId.spelled("t-sorrel")
+
+const entry = (id: string, name: string): RosterEntry => ({ id: TendyId.spelled(id), name, role: BUILDER, parent: HOME_ID, machine: MAC, worktree: null, state: { kind: "idle" }, helping: null, turns: 0, result: null, runsOn: null})
 
 const FERN = entry("t-fern", "quiet fern")
 const MOSS = entry("t-moss", "soft moss")
@@ -507,6 +509,18 @@ describe("withdrawing and closing an ask", () => {
     expect([other, own]).toEqual([refused("denied", `${id} is quiet fern's to withdraw; another Tendy closes it, saying why`), done("withdrawn", id)])
     expect([again, answered]).toEqual([refused("gone", `${id} was withdrawn by quiet fern: found it in the docs`), { kind: "refused", refusal: { kind: { kind: "gone" }, why: `${id} was withdrawn by quiet fern: found it in the docs` } }])
     expect([b.asks.open(), mail.sent]).toEqual([[], []])
+  })
+
+  test("the words a settled ask is refused in name its asker as the person reads it now: its new name after a rename, and Home for Home's own Tendy", async () => {
+    const roster = fakeRoster([FERN, MOSS, { ...FERN, id: HOME_ID, name: "sorrel", parent: null }])
+    const b = await opened(fakeWorld(FAKE_START), roster, recording().send)
+    const fern = await raised(b, FERN, BLOCKS)
+    const home = await raised(b, { ...FERN, id: HOME_ID }, BLOCKS)
+    await b.asks.withdraw(handOf(FERN), fern, "found it in the docs")
+    await b.asks.withdraw({ kind: "tendy", tendy: HOME_ID }, home, "found it in the docs")
+    roster.put({ ...FERN, name: "Thistle" })
+    const again = [await b.asks.withdraw(handOf(FERN), fern, "again"), await b.asks.withdraw({ kind: "tendy", tendy: HOME_ID }, home, "again")]
+    expect(again).toEqual([refused("gone", `${fern} was withdrawn by Thistle: found it in the docs`), refused("gone", `${home} was withdrawn by Home: found it in the docs`)])
   })
 
   test("another Tendy's close needs a why, settles the ask as closed, and the asker is told in the closer's own hand with what it said was answered elsewhere", async () => {
