@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
-import { CATCHES, CLOSING_VERBS, commented, SPEAKING, goodbyeOf, LOADING_PHRASES, movedToDraft, movedToReady, progressOf, replied, reviewOpening, rulesChanged, SIGN_OFFS, SPROUT } from "./voice"
+import { CATCHES, CLOSING_VERBS, commented, ownWords, SPEAKING, goodbyeOf, LOADING_PHRASES, movedToDraft, movedToReady, progressOf, replied, reviewOpening, rulesChanged, SIGN_OFFS, SPROUT } from "./voice"
 
 const SHA = "abc1234def5678abc1234def5678abc1234def5"
 
@@ -45,6 +45,37 @@ describe("the agent's words stand after the opening without breaking their markd
 
   test("a body of one plain line stays on the opening's line", () => {
     expect(replied({ kind: "left as it is" }, 0, "  The split keeps the migration reviewable.  ")).toBe("🌱 Tendy: leaving this one as it is. The split keeps the migration reviewable.")
+  })
+})
+
+describe("an opening the agent wrote itself is dropped, so Tendy's never doubles (AFTER-220 review)", () => {
+  const OWN = [
+    "🌱 Tendy: fixed in abc1234, good catch. The lock is taken first.",
+    "Tendy: fixed in abc1234. The lock is taken first.",
+    "🌱 Tendy: leaving this one as it is. The lock is taken first.",
+    "🌱 Tendy: that one is @moss's call, so I've asked. The lock is taken first.",
+    "🌱 Tendy here. The lock is taken first.",
+    "Tendy here, The lock is taken first.",
+    "🌱 Tendy read `abc1234` and approves. The lock is taken first.",
+    "🌱 Tendy's done here: The lock is taken first.",
+    "🌱 Tendy: The lock is taken first.",
+    "🌱 The lock is taken first.",
+  ]
+
+  test("each form the voice writes, with or without the sprout, is dropped once from the front", () => {
+    expect(OWN.map((words) => ownWords(words))).toEqual(OWN.map(() => "The lock is taken first."))
+    expect(ownWords("🌱 Tendy here. 🌱 Tendy here. Twice.")).toBe("🌱 Tendy here. Twice.")
+  })
+
+  test("words that only mention Tendy, or start with a block, are kept as they are", () => {
+    const kept = ["Tendy fixed the lock.", "I asked Tendy here first.", "```ts\nconst shed = 1\n```", "The 🌱 stays inside."]
+    expect(kept.map((words) => ownWords(words))).toEqual(kept)
+  })
+
+  test("a reply, a comment, a progress comment and a review each carry one opening", () => {
+    expect(replied({ kind: "fixed", commit: SHA }, 0, "🌱 Tendy: fixed in abc1234. It holds.")).toBe(`🌱 Tendy: fixed in abc1234, ${CATCHES[0]}. It holds.`)
+    expect(commented("🌱 Tendy here. It holds.")).toBe("🌱 Tendy here. It holds.")
+    expect(progressOf(0, 0, ["🌱 Tendy here, reading the diff"], "🌱 Tendy's done here: pushed the fix.").split("\n\n").slice(0, 2)).toEqual(["🌱 Tendy's done here: pushed the fix.", "reading the diff"])
   })
 })
 

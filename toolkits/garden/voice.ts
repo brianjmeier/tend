@@ -42,6 +42,8 @@ const openingOf = (reply: Reply, seed: number): string => {
   return `${OPENING}: that one is ${askedOf(reply.login)} call, so I've asked.`
 }
 
+export const ownWords = (words: string): string => words
+
 const BLOCK = /^( {4}|\t|[#>|`~*+-]|\d+[.)]\s)/
 
 const after = (opening: string, words: string): string => {

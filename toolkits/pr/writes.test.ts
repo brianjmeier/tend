@@ -202,6 +202,15 @@ describe("pr.reply", () => {
     expect(sentBodies(g)).toEqual([`🌱 Tendy: leaving this one as it is.\n\n${fenced}`, "🌱 Tendy here.\n\n- the lock\n- the write"])
   })
 
+  test("a reply or a comment whose body opens as Tendy already reaches GitHub with one opening (AFTER-220 review)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, REPLIED)
+    g.world.http.respond("POST", COMMENTS, ok({ id: 5, html_url: "https://github.com/o/r/pull/1#c5" }))
+    await asFixer(g, "pr.reply", { ...ONE, replies: [{ outcome: "left as it is", thread: "T1", body: "🌱 Tendy: leaving this one as it is. It holds." }, { outcome: "comment", body: "🌱 Tendy here. Thanks, all." }] })
+    expect(sentBodies(g)).toEqual(["🌱 Tendy: leaving this one as it is. It holds.", "🌱 Tendy here. Thanks, all."])
+  })
+
   test("a reply to a foreign thread alone touches nothing on GitHub (report 43)", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
@@ -243,6 +252,14 @@ describe("pr.resolve", () => {
 })
 
 describe("pr.dismiss", () => {
+  test("a dismissal message that opens as Tendy already is sent with one opening (AFTER-220 review)", async () => {
+    const g = planted("t0ken")
+    answer(g.world.http, detail(1, 1))
+    answer(g.world.http, graphqlOk({ dismissPullRequestReview: { pullRequestReview: { id: "R1", state: "DISMISSED" } } }))
+    await asFixer(g, "pr.dismiss", { ...ONE, review: "R1", message: "Tendy here. Stale after the rebase." })
+    expect(writesSent(g)).toEqual([{ method: "POST", url: GRAPHQL_URL, body: { review: "R1", message: "🌱 Tendy here. Stale after the rebase." } }])
+  })
+
   test("dismisses the pull request's own approval with its message", async () => {
     const g = planted("t0ken")
     answer(g.world.http, detail(1, 1))
@@ -267,6 +284,16 @@ describe("pr.dismiss", () => {
 })
 
 describe("pr.close", () => {
+  test("a closing comment that opens as Tendy already is posted with one opening (AFTER-220 review)", async () => {
+    const g = planted("t0ken")
+    g.world.http.respond("PATCH", PULL, ok({ html_url: "https://github.com/o/r/pull/1" }))
+    g.world.http.respond("POST", COMMENTS, ok({ id: 9, html_url: "https://github.com/o/r/pull/1#c9" }))
+    const fixer = g.wear("fixer")
+    await call(fixer, "pr.take", ONE)
+    await call(fixer, "pr.close", { ...ONE, comment: "🌱 Tendy here. Superseded by #2." })
+    expect(writesSent(g)[1]).toEqual({ method: "POST", url: COMMENTS, body: { body: "🌱 Tendy here. Superseded by #2." } })
+  })
+
   test("its holder closes the pull request, then posts its comment", async () => {
     const g = planted("t0ken")
     g.world.http.respond("PATCH", PULL, ok({ html_url: "https://github.com/o/r/pull/1" }))

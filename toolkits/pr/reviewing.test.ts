@@ -94,6 +94,16 @@ describe("a Reviewer started on a pull request, holding the pr toolkit's reviewe
     expect([read.kind, done["pull"], (done["facts"] as { readonly number: number } | undefined)?.number, ((done["diff"] as { readonly files: readonly { readonly path: string }[] } | undefined)?.files ?? []).map((one) => one.path)]).toEqual(["done", ONE, 1, ["src/kettle.ts"]] as never)
   })
 
+  test("review.post words that open as Tendy already are posted under one opening (AFTER-220 review)", async () => {
+    const { g, as } = await onPull()
+    await shown(g, as, 1)
+    g.world.http.respond("POST", REVIEWS, ok({ id: 40, html_url: "https://github.com/o/r/pull/1#pullrequestreview-40" }))
+    answer(g.world.http, detail(1, 1))
+    await as.call("review.post", { verdict: "approve", words: "🌱 Tendy here. abc1234: ran the kettle tests." })
+    const body = String((posts(g)[0]?.body as { readonly body: string }).body)
+    expect(body.split("\n\n").slice(0, 2)).toEqual([`🌱 Tendy read \`${head(1, 1).slice(0, 7)}\` and approves.`, "abc1234: ran the kettle tests."])
+  })
+
   test("review.post posts one review on GitHub as a comment pinned to the head the Reviewer read, never an approval or a change request: its first line says in Tendy's words the commit it read and the verdict, then its words; it starts no Tendy and changes no role", async () => {
     const { g, entry, as } = await onPull()
     await shown(g, as, 1)
