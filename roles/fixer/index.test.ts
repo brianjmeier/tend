@@ -473,6 +473,29 @@ describe("the Fixer's listener owed, the edge from what its pull request owes to
     expect([letters(), await tend.store.get(TOLD)]).toEqual([[], [`${LINK} ${ci} CI fails at the head`]] as never)
   })
 
+  test("a debt told and still standing is not mailed again when its pull request goes draft and back", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    const drafted = detailOf({ ...pull(1, 1), commits: RED, reviews: startOf([]), isDraft: true }, { login: TEND })
+    await look([failingAndAsked(), drafted, failingAndAsked()])
+    expect(letters()).toEqual([`${CI_LETTER}\n${THREAD_LINE}`])
+  })
+
+  test("a debt told and still standing is not mailed again when an approval sets it aside and is then dismissed", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    await look([failingAndAsked(), failing(), failingAndAsked()])
+    expect(letters()).toEqual([`${CI_LETTER}\n${THREAD_LINE}`])
+  })
+
+  test("a conflict told is not mailed again after one look GitHub answers its mergeability as UNKNOWN", async () => {
+    const { tend, look, letters } = owedGarden("fixer")
+    await tend.call("pr.take", ONE_PR)
+    const mergeable = (state: string): Answered => detailOf({ ...pull(1, 1), mergeable: state }, { login: TEND })
+    await look([mergeable("CONFLICTING"), mergeable("UNKNOWN"), mergeable("CONFLICTING")])
+    expect(letters().length).toBe(1)
+  })
+
   test("the debts it told are kept in the Fixer's own store under fixer.told with their why, at most the 200 latest, and one its pull request no longer owes is dropped", async () => {
     const { tend, look } = owedGarden("fixer")
     const older = Array.from({ length: TOLD_AT_MOST }, (_, at) => `https://github.com/o/r/pull/2 thread:OLD${at} @kim's thread is unresolved`)
