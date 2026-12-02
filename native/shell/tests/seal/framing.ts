@@ -55,6 +55,7 @@ import { IN_THE_GARDEN } from "../../../../apps/app/src/descriptions/place"
 import type { Shown } from "../../../../apps/app/src/descriptions/seats"
 import type { Face } from "../../../../apps/app/src/settings/appearance"
 import { measureLaidOut } from "./laid"
+import { foldedIfBubble } from "../../../../apps/app/test-support/bubbles"
 
 const timers = browserClock
 
@@ -80,7 +81,7 @@ const WINDOW = windowOf({
   visibility: browserVisibility,
   pages: pageBook(noDaemon, WHOLE_PAGES),
   startNotes: startNotes((key) => ({ read: () => kept.get(key) ?? null, write: (text) => (kept.set(key, text), { kind: "written" }), clear: () => void kept.delete(key) })),
-  stashes: (key) => ({ read: () => kept.get(key) ?? null, write: (text) => void kept.set(key, text) }),
+  stashes: (key) => ({ read: () => kept.get(key) ?? foldedIfBubble(key), write: (text) => void kept.set(key, text) }),
   stored: fakeStored(),
   face: "light",
   stops: stopsOf(),

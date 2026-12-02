@@ -27,6 +27,9 @@ import { WINDOW_REACH } from "../../src/kit/offered"
 import { fakeStored } from "../../src/stored/fake"
 import { stopsOf } from "../../src/conversation/stop"
 import { showsOf } from "../../src/descriptions/shows"
+import { bubblesFolded, FOLDED_BUBBLE } from "../bubbles"
+
+export { bubblesFolded, FOLDED_BUBBLE }
 
 export const talkShownFor = (tendy: TendyId): ReactNode => <p data-talk-seat={tendy}>Talk with {tendy}</p>
 
@@ -64,10 +67,6 @@ export const windowFactsOn = (call: Call, named: readonly DrawnPage[]): WindowFa
     shows: showsOf(),
   }
 }
-
-export const FOLDED_BUBBLE = JSON.stringify({ open: false, width: 1 / 3, height: 1 })
-
-export const bubblesFolded: Stashes = (key) => ({ read: () => (key.startsWith("tend.bubble.") ? FOLDED_BUBBLE : null), write: () => {} })
 
 export const windowOn = (call: Call, named: readonly DrawnPage[]): WindowPorts => windowOf(windowFactsOn(call, named))
 

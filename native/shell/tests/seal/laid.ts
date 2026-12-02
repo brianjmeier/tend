@@ -22,6 +22,7 @@ import { fakeStored } from "../../../../apps/app/src/stored/fake"
 import { pickingNothing } from "../../../../apps/app/test-support/files"
 import { answersBodies } from "../../../../apps/app/test-support/pages"
 import { memoryNotes } from "../../../../apps/app/test-support/starts"
+import { foldedIfBubble } from "../../../../apps/app/test-support/bubbles"
 
 export type Sized = (width: number, height: number) => Promise<unknown>
 
@@ -306,7 +307,7 @@ const drawnOn = (scene: Scene, named: Named, face: Face, stashed: Map<string, st
   const root = createRoot(holder, { onUncaughtError: (error) => void thrown.push(String(error)), onCaughtError: (error) => void thrown.push(String(error)) })
   root.render(
     createElement(GardenApp, {
-      stashes: (key) => ({ read: () => stashed.get(key) ?? null, write: (text) => void stashed.set(key, text) }),
+      stashes: (key) => ({ read: () => stashed.get(key) ?? foldedIfBubble(key), write: (text) => void stashed.set(key, text) }),
       stored,
       starts: memoryNotes().notes,
       client,
