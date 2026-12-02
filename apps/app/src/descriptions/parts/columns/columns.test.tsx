@@ -307,17 +307,17 @@ describe("a region added with board.add as bound-columns draws its rows as Colum
     items: STATUSES.flatMap((name) => Array.from({ length: counts[name] }, (_, at) => card(`${name.slice(0, 2).toUpperCase()}-${at + 1}`, `Shed job ${at + 1}`, name, { word: name, tags: [{ word: "shed", tone: "plain" }], address: `https://shed.example/${name.slice(0, 2).toUpperCase()}-${at + 1}` }))),
   })
 
-  const asColumns = (value: Json): Data => {
+  const titledColumns = (value: Json, title: string): Data => {
     const data = homeReading(value)
     return {
       ...data,
       tendies: data.tendies.map((tendy) =>
-        tendy.id === JUNIPER ? { ...tendy, board: { ...tendy.board, template: { ...tendy.board.template, regions: tendy.board.template.regions.map((region) => (region.id === "databases" ? { ...(region as BoundRegion), component: "bound-columns" } : region)) } } } : tendy,
+        tendy.id === JUNIPER ? { ...tendy, board: { ...tendy.board, template: { ...tendy.board.template, regions: tendy.board.template.regions.map((region) => (region.id === "databases" ? { ...(region as BoundRegion), title, component: "bound-columns" } : region)) } } } : tendy,
       ),
     }
   }
 
-  const regionOf = (value: Json) => drawnLive(REGIONS, asColumns(value)).view
+  const regionOf = (value: Json) => drawnLive(REGIONS, titledColumns(value, "Databases")).view
 
   test("each status a column in the order the source gives, each card its title, its status word, its tags and its link", () => {
     const shownOn = regionOf(tickets({ Todo: 2, "In progress": 1, "In review": 0, Done: 1 })).container
@@ -352,6 +352,13 @@ describe("a region added with board.add as bound-columns draws its rows as Colum
     const linked = shownOn.querySelector<HTMLElement>('[data-card="TO-1"]')!
     const press = within(linked).getByRole("button", { name: "Shed job 1" })
     expect([(linked.textContent ?? "").includes("https://"), press.querySelector("svg") !== null, shownOn.querySelector<HTMLElement>('[data-card="TO-7"]')!.textContent?.includes("127.0.0.1:54322")]).toEqual([false, true, true])
+  })
+
+  test("the head says where the rows come from once, leaving out what the region's title already says", () => {
+    const value = tickets({ Todo: 1, "In progress": 0, "In review": 0, Done: 0 }) as { readonly from: string; readonly groups: Json; readonly items: readonly Json[] }
+    const region = drawnLive(REGIONS, titledColumns({ ...value, from: "Shed tickets · Team Shed · Anyone" }, "Shed tickets")).view.container.querySelector<HTMLElement>('[data-component="bound-columns"]')!
+    const head = region.querySelector<HTMLElement>("h3")!.parentElement!.parentElement!
+    expect([head.textContent, (region.textContent ?? "").split("Shed tickets").length - 1]).toEqual(["Shed ticketsfrom Team Shed · Anyone", 1])
   })
 
   test("rows given with no groups keep their status word on each card", () => {

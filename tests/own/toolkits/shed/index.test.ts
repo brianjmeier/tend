@@ -88,6 +88,18 @@ describe("shed.tickets, a made-up tracker a Tendy binds to columns on its board"
     })
   })
 
+  test("its rows say where they come from in words a person reads: the source's name, then each parameter by its label and value", async () => {
+    const g = garden({ toolkits: [board, shed], roles: [keeper] })
+    const tendy = g.wear("keeper")
+    await g.press(tendyOf(tendy)).call("shed.file", { tickets: filed(FIRST) })
+    await tendy.call("board.add", { region: "everyone", component: "bound-columns", source: "shed.tickets", params: "team=Shed&who=anyone", column: 1, row: 5, columns: 12, rows: 1 })
+    await tendy.call("board.add", { region: "fern", component: "bound-columns", source: "shed.tickets", params: "team=Shed&who=Fern", column: 1, row: 6, columns: 12, rows: 1 })
+    g.lock(tendyOf(tendy))
+    await g.advance(MINUTE)
+    const fromOf = (who: string) => (g.reading(tendyOf(tendy), "shed.tickets", { team: "Shed", who }) as unknown as { readonly value: { readonly from: string } }).value.from
+    expect([fromOf(ANYONE), fromOf("Fern")]).toEqual(["Shed tickets · Team Shed · Anyone", "Shed tickets · Team Shed · For Fern"])
+  })
+
   test("past its cap on rows the read is refused with its count, in words that say how to narrow it", async () => {
     const g = garden({ toolkits: [board, shed], roles: [keeper] })
     const tendy = g.wear("keeper")
