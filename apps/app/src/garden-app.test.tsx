@@ -2544,6 +2544,8 @@ describe("the design's keys", () => {
     seen.push(side())
     fireEvent.click(within(frameOf()).getByRole("button", { name: "Collapse the sidebar (⌘B)" }))
     seen.push(side())
+    await act(async () => void fireEvent.transitionEnd(within(frameOf()).getByRole("navigation", { name: "Gardens" })))
+    await act(async () => void fireEvent.pointerMove(frameOf().querySelector<HTMLElement>("[data-shell-pane]")!))
     await act(async () => void fireEvent.pointerOver(frameOf().querySelector<HTMLElement>("[data-side-edge]")!))
     await waited(clock, 120)
     fireEvent.click(within(frameOf()).getByRole("button", { name: "Keep the sidebar open (⌘B)" }))

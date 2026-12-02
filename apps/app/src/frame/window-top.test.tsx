@@ -43,12 +43,16 @@ const opened = async () => {
 const collapsed = async () => {
   const mount = await opened()
   await act(async () => void fireEvent.click(collapsePress()))
+  await act(async () => void fireEvent.transitionEnd(sideNav()))
   return mount
 }
+
+const travelled = () => act(async () => void fireEvent.pointerMove(pane()))
 
 const pressed = (name: RegExp): HTMLElement | null => page().queryByRole("button", { name })
 
 const hoveredIn = async (mount: Awaited<ReturnType<typeof collapsed>>) => {
+  await travelled()
   await act(async () => void fireEvent.pointerOver(edge()!))
   await act(async () => mount.clock.advance(120))
 }
@@ -89,6 +93,7 @@ test("back and forward are a matched pair: inert at the ends, live between, each
 test("collapsed, the pointer at the left edge brings the sidebar in over the canvas after 120 ms with nothing dimmed, since a peek blocks nothing, and it leaves 300 ms after the pointer leaves it", async () => {
   const mount = await collapsed()
   const paneBefore = pane().className
+  await travelled()
   await act(async () => void fireEvent.pointerOver(edge()!))
   await act(async () => mount.clock.advance(119))
   const early = [sideNav().dataset.peek, dim()]
@@ -99,6 +104,21 @@ test("collapsed, the pointer at the left edge brings the sidebar in over the can
   const lingering = sideNav().dataset.peek
   await act(async () => mount.clock.advance(1))
   expect([early, shown, lingering, sideNav().dataset.peek, dim()]).toEqual([["out", null], ["in", true, true], "in", "out", null])
+})
+
+test("after a fold by the press the sidebar does not come in for a pointer that reached the edge while it slid out: it comes in once the pointer has left the edge and come back", async () => {
+  const mount = await opened()
+  await act(async () => void fireEvent.click(collapsePress()))
+  await act(async () => void fireEvent.pointerOver(edge()!))
+  await act(async () => void fireEvent.transitionEnd(sideNav()))
+  await act(async () => mount.clock.advance(120))
+  await act(async () => void fireEvent.pointerMove(edge()!))
+  await act(async () => mount.clock.advance(120))
+  const stayed = sideNav().dataset.peek
+  await act(async () => void fireEvent.pointerOut(edge()!, { relatedTarget: pane() }))
+  await act(async () => void fireEvent.pointerOut(pane(), { relatedTarget: edge() }))
+  await act(async () => mount.clock.advance(120))
+  expect([stayed, sideNav().dataset.peek]).toEqual(["out", "in"])
 })
 
 test("the edge is there only while collapsed", async () => {
