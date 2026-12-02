@@ -63,3 +63,13 @@ test("every shipped role that holds a board tool whose words say to read board.s
   })
   expect([pointing.length > 0, told.length > 0, told.filter(([, reads]) => !reads).map(([id]) => id)]).toEqual([true, true, []])
 })
+
+test("every shipped role that mails a Tendy can also tell it an fyi, and take that fyi back", async () => {
+  const code = await registry()
+  const mailing = code.roles().flatMap((info) => {
+    const role = code.role(info.id)
+    return role !== null && role.tools.includes(CallName.spelled("messages.mail")) ? [role] : []
+  })
+  expect(mailing.length).toBeGreaterThan(0)
+  expect(mailing.filter((role) => !role.tools.includes(CallName.spelled("messages.fyi")) || !role.tools.includes(CallName.spelled("messages.unfyi"))).map((role) => role.id)).toEqual([])
+})
