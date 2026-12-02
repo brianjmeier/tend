@@ -337,3 +337,12 @@ test("a token endpoint that echoes the client's credentials in its refusal never
   const started = answered(await proxying.beginSignIn("chat"))
   expect(why(await proxying.completeSignIn(started.key, remote.approve(started.url)))).toBe('The MCP server "chat" refused the sign-in (could not check chat-client-1:•••): press Sign in again.')
 })
+
+test("a pasted address that is not where a brought client's sign-in lands is refused in words, and a bare code is still taken", async () => {
+  const { proxying, remote } = await chatWorld(CHAT_SECRET)
+  const started = answered(await proxying.beginSignIn("chat"))
+  const landing = remote.approve(started.url)
+  const stranger = landing.replace(CHAT_CALLBACK, "https://elsewhere.example/chat/landed")
+  expect(why(await proxying.completeSignIn(started.key, stranger))).toBe(`That address is not where chat's sign-in lands: paste the address the browser landed on, which starts ${CHAT_CALLBACK}.`)
+  expect(answered(await proxying.completeSignIn(started.key, new URL(landing).searchParams.get("code")!))).toEqual(chatRow(true, KEPT_AT_CHAT))
+})
