@@ -31,6 +31,7 @@
   --duration-glide: 200ms;
   --duration-leave: 160ms;
   --duration-sheet: 300ms;
+  --duration-fade: 150ms;
   --press-scale: 0.97;
   --pop-scale: 0.97;
   --sheet-from: -100%;
@@ -78,14 +79,23 @@
 @utility peeks {
   transition-property: translate, visibility;
   transition-duration: var(--duration-leave);
-  transition-timing-function: var(--ease-in-out);
+  transition-timing-function: var(--ease-out);
   translate: calc(-100% - 16px) 0;
   visibility: hidden;
   &[data-peek="in"] {
     translate: 0 0;
     visibility: visible;
     transition-duration: var(--duration-glide);
-    transition-timing-function: var(--ease-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    translate: 0 0;
+    opacity: 0;
+    transition-property: opacity, visibility;
+    transition-duration: var(--duration-fade);
+    &[data-peek="in"] {
+      opacity: 1;
+      transition-duration: var(--duration-fade);
+    }
   }
 }
 
@@ -560,6 +570,7 @@
     --duration-glide: 0ms;
     --duration-leave: 0ms;
     --duration-sheet: 0ms;
+    --duration-fade: 0ms;
   }
   @media (prefers-reduced-motion: reduce) {
     :root {
