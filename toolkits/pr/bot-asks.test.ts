@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import type { Answer, Json, TendyId } from "tend"
-import type { Garden } from "tend/testing"
+import { defineRole, type Answer, type Json, type Tend, type TendyId } from "tend"
+import { garden, type Garden } from "tend/testing"
 
-import { answer, detailOf, head, ok, pull, status, TEND, type Pull } from "../github/fixtures"
-import { allSent, doneOf, ONE, planted } from "./fixtures"
+import github from "../github/index"
+import { answer, detailOf, head, ok, pull, signedIn, status, TEND, type Pull } from "../github/fixtures"
+import { allSent, doneOf, ONE } from "./fixtures"
 import pr from "./index"
 import { WATCH_LOOK_MS } from "./watch"
 
@@ -37,12 +38,20 @@ const BOT_REVIEWED_HEAD = reviewBy("RH", BOT, head(1, 1))
 
 const NAMESAKE_REVIEWED_HEAD = reviewBy("RN", NAMESAKE, head(1, 1))
 
+const WHOLE = { hasPreviousPage: false, startCursor: null }
+
+const CUT = { hasPreviousPage: true, startCursor: null }
+
+const byLogin = (reviews: readonly Json[], login: string): Json => ({ pageInfo: WHOLE, nodes: reviews.filter((one) => (one as { readonly author: { readonly login: string } }).author.login === login) })
+
 const shownOf = (shown: Shown): Pull =>
   Object.assign(
     {
       ...pull(1, 1),
       commits: { nodes: [{ commit: { committedDate: PUSHED, statusCheckRollup: { state: "PENDING", contexts: { pageInfo: { hasNextPage: false }, nodes: shown.checks } } } }] },
-      reviews: { pageInfo: { hasPreviousPage: false, startCursor: null }, nodes: shown.reviews },
+      reviews: { pageInfo: WHOLE, nodes: shown.reviews },
+      byBot: byLogin(shown.reviews, "review-bot"),
+      byBotApp: byLogin(shown.reviews, "review-bot[bot]"),
       comments: { nodes: shown.comments },
     },
     shown.more,
@@ -52,15 +61,30 @@ const RIPE: Shown = { comments: [], checks: [UNIT, BOT_FAILED], reviews: [OLD_RE
 
 const atHead = (version: number): Shown => ({ ...RIPE, more: { headRefOid: head(1, version) } })
 
-type Watched = { readonly g: Garden; readonly me: TendyId; readonly call: (name: string) => Promise<Answer> }
+type Watched = { readonly g: Garden; readonly me: TendyId; readonly call: (name: string) => Promise<Answer>; readonly read: (key: string) => Promise<Json>; readonly plant: (key: string, value: Json) => Promise<Answer> }
+
+const keeping = {
+  ...pr,
+  tools: {
+    ...pr.tools,
+    plant: { says: "Keeps a value as pr kept it before.", input: { key: "string", value: "string" }, onlyReads: false, call: async (tend: Tend, input: { readonly key: string; readonly value: string }) => {
+      const kept = await tend.store.put(input.key, JSON.parse(input.value) as Json)
+      return kept.kind === "written" ? { kind: "done", done: { kept: input.key } } : { kind: "refused", refusal: { kind: { kind: "unreachable" }, why: "not kept" } }
+    } },
+    peek: { says: "Reads a value pr keeps.", input: { key: "string" }, onlyReads: true, call: async (tend: Tend, input: { readonly key: string }) => ({ kind: "done", done: { value: await tend.store.get(input.key) } }) },
+  },
+} as typeof pr
+
+const fixer = defineRole({ id: "fixer", tools: [...Object.keys(keeping.tools).map((name) => `pr.${name}`), "github.pulls"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const unheld = (ask: string, resolve: string): Watched => {
-  const g = planted("t0ken")
+  const g = garden({ toolkits: [github, keeping], roles: [fixer] })
+  signedIn(g.world.processes, "t0ken")
   if (ask !== "") g.choose("pr.botAsk", ask)
   if (resolve !== "") g.choose("pr.botNudge", resolve)
   const tend = g.wear("fixer")
   const me = (tend.caller.who.kind === "tendy" ? tend.caller.who.tendy : g.home) as TendyId
-  return { g, me, call: (name) => tend.call(name, ONE) }
+  return { g, me, call: (name) => tend.call(name, ONE), read: async (key) => doneOf(await tend.call("pr.peek", { key })).value ?? null, plant: (key, value) => tend.call("pr.plant", { key, value: JSON.stringify(value) }) }
 }
 
 const watched = async (ask: string, resolve: string): Promise<Watched> => {
@@ -71,14 +95,32 @@ const watched = async (ask: string, resolve: string): Promise<Watched> => {
 
 const show = (g: Garden, shown: Shown): void => answer(g.world.http, detailOf(shownOf(shown), { login: TEND }))
 
-const look = async (g: Garden, shown: Shown): Promise<void> => {
-  show(g, shown)
-  show(g, shown)
+const shows = (g: Garden, shown: Shown, times: number): void => {
+  Array.from({ length: times }).forEach(() => show(g, shown))
+}
+
+const ASK_READS = 4
+
+const MOST_READS = 5
+
+const lookReading = async (g: Garden, shown: Shown, reads: number): Promise<void> => {
+  shows(g, shown, reads)
   await g.advance(WATCH_LOOK_MS)
   await g.acted()
 }
 
+const look = (g: Garden, shown: Shown): Promise<void> => lookReading(g, shown, MOST_READS)
+
+const askLook = (g: Garden, shown: Shown): Promise<void> => lookReading(g, shown, ASK_READS)
+
 const looks = (g: Garden, times: number, shown: Shown): Promise<void> => Array.from({ length: times }).reduce<Promise<void>>((before) => before.then(() => look(g, shown)), Promise.resolve())
+
+const askLooks = (g: Garden, times: number, shown: Shown): Promise<void> => Array.from({ length: times }).reduce<Promise<void>>((before) => before.then(() => askLook(g, shown)), Promise.resolve())
+
+const byHand = async (g: Garden, call: (name: string) => Promise<Answer>, shown: Shown): Promise<Answer> => {
+  shows(g, shown, 2)
+  return call("pr.askBot")
+}
 
 const postsSeen = (g: Garden): readonly string[] => allSent(g).filter((sent) => sent.method === "POST" && sent.url === COMMENTS).map((sent) => String((sent.body as { readonly body: Json }).body))
 
@@ -91,7 +133,7 @@ const lettersTo = (g: Garden, tendy: TendyId): readonly string[] => g.record().m
 const finalPosts = async (asks: number, last: Shown): Promise<readonly string[]> => {
   const { g } = await watched(ASK, RESOLVE)
   posting(g, asks + 1)
-  await looks(g, asks, RIPE)
+  await askLooks(g, asks, RIPE)
   const before = postsSeen(g).length
   await look(g, last)
   return postsSeen(g).slice(before)
@@ -205,28 +247,22 @@ describe("the review bot is asked up to three times a head by Tend's own record,
   test("an ask is asked again 15 minutes after the last and not at 14, by hand", async () => {
     const { g, call } = unheld(ASK, RESOLVE)
     posting(g, 2)
-    show(g, RIPE)
-    const first = doneOf(await call("pr.askBot"))
+    const first = doneOf(await byHand(g, call, RIPE))
     await g.advance(14 * MINUTE)
-    show(g, RIPE)
-    const early = doneOf(await call("pr.askBot"))
+    const early = doneOf(await byHand(g, call, RIPE))
     await g.advance(MINUTE)
-    show(g, RIPE)
-    const due = doneOf(await call("pr.askBot"))
+    const due = doneOf(await byHand(g, call, RIPE))
     expect([first.posted === null, early.posted, String(early.done), due.posted === null]).toEqual([false, null, `#1: the last ask at ${head(1, 1).slice(0, 7)} is less than 15 minutes old; nothing was posted`, false])
   })
 
   const resolvedAfter = async (lastAskAt: number): Promise<readonly (readonly string[])[]> => {
     const { g, call } = unheld(ASK, RESOLVE)
     posting(g, 4)
-    show(g, RIPE)
-    await call("pr.askBot")
+    await byHand(g, call, RIPE)
     await g.advance(15 * MINUTE)
-    show(g, RIPE)
-    await call("pr.askBot")
+    await byHand(g, call, RIPE)
     await g.advance((lastAskAt - 15) * MINUTE)
-    show(g, RIPE)
-    await call("pr.askBot")
+    await byHand(g, call, RIPE)
     await call("pr.take")
     const asked = postsSeen(g).length
     await look(g, RIPE)
@@ -243,7 +279,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
   test("a new head starts at no asks: the old head's three asks never count there", async () => {
     const { g } = await watched(ASK, RESOLVE)
     posting(g, 4)
-    await looks(g, 3, RIPE)
+    await askLooks(g, 3, RIPE)
     await look(g, atHead(2))
     expect(postsSeen(g)).toEqual([ASK, ASK, ASK, ASK])
   })
@@ -251,8 +287,8 @@ describe("the review bot is asked up to three times a head by Tend's own record,
   test("head A, then B, then A again: each return starts at no asks, and no resolve comes from asks at another head", async () => {
     const { g } = await watched(ASK, RESOLVE)
     posting(g, 5)
-    await looks(g, 3, RIPE)
-    await look(g, atHead(2))
+    await askLooks(g, 3, RIPE)
+    await askLook(g, atHead(2))
     await look(g, RIPE)
     expect(postsSeen(g)).toEqual([ASK, ASK, ASK, ASK, ASK])
   })
@@ -260,8 +296,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
   test("two looks at once post one ask", async () => {
     const { g, call } = unheld(ASK, RESOLVE)
     posting(g, 2)
-    show(g, RIPE)
-    show(g, RIPE)
+    shows(g, RIPE, 4)
     const both = await Promise.all([call("pr.askBot"), call("pr.askBot")])
     expect(postsSeen(g)).toEqual([ASK])
     expect(both.map((one) => doneOf(one).posted === null).sort()).toEqual([false, true])
@@ -271,17 +306,13 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     const refused = unheld(ASK, RESOLVE)
     refused.g.world.http.respond("POST", COMMENTS, status(403, [], "{}"))
     posting(refused.g, 1)
-    show(refused.g, RIPE)
-    const first = await refused.call("pr.askBot")
-    show(refused.g, RIPE)
-    const again = doneOf(await refused.call("pr.askBot"))
+    const first = await byHand(refused.g, refused.call, RIPE)
+    const again = doneOf(await byHand(refused.g, refused.call, RIPE))
     const lost = unheld(ASK, RESOLVE)
     lost.g.world.http.respond("POST", COMMENTS, status(502, [], ""))
     posting(lost.g, 1)
-    show(lost.g, RIPE)
-    const timedOut = await lost.call("pr.askBot")
-    show(lost.g, RIPE)
-    const waited = doneOf(await lost.call("pr.askBot"))
+    const timedOut = await byHand(lost.g, lost.call, RIPE)
+    const waited = doneOf(await byHand(lost.g, lost.call, RIPE))
     expect([first.kind, again.posted === null, timedOut.kind, waited.posted, postsSeen(lost.g).length]).toEqual(["refused", false, "refused", null, 1])
   })
 
@@ -289,8 +320,7 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     const { g, me, call } = await watched(ASK, "")
     posting(g, 4)
     await looks(g, 5, RIPE)
-    show(g, RIPE)
-    const ask = doneOf(await call("pr.askBot"))
+    const ask = doneOf(await byHand(g, call, RIPE))
     expect([postsSeen(g), lettersTo(g, me), String(ask.done)]).toEqual([[ASK, ASK, ASK], [], `#1: the review bot was asked three times at ${head(1, 1).slice(0, 7)}; nothing was posted`])
   })
 
@@ -308,10 +338,75 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     expect(await Promise.all([running, red, conflicts, botRunning, draft, cut].map((one) => finalPosts(0, one)))).toEqual([[], [], [], [], [], []])
   })
 
-  test("no resolve while the bot's own check runs or when the list of reviews is cut", async () => {
+  test("no resolve while the bot's own check runs, or while another check runs or failed, though the bot's own check failing never holds it", async () => {
     const botRunning: Shown = { ...RIPE, checks: [UNIT, posted("Review bot", "PENDING", "review-bot[bot]")] }
-    const cut: Shown = { ...RIPE, more: { reviews: { pageInfo: { hasPreviousPage: true, startCursor: null }, nodes: [OLD_REVIEW] } } }
-    expect([await finalPosts(3, botRunning), await finalPosts(3, cut)]).toEqual([[], []])
+    const red: Shown = { ...RIPE, checks: [run("unit", "COMPLETED", "FAILURE", "ci-runner"), BOT_FAILED] }
+    const running: Shown = { ...RIPE, checks: [run("unit", "IN_PROGRESS", null, "ci-runner"), BOT_FAILED] }
+    expect([await finalPosts(3, botRunning), await finalPosts(3, red), await finalPosts(3, running), await finalPosts(3, RIPE)]).toEqual([[], [], [], [RESOLVE]])
+  })
+
+  test("the bot's reviews are read on their own list: the pull request's list being cut holds nothing back, the bot's own being cut holds every post", async () => {
+    const othersCut: Shown = { ...RIPE, more: { reviews: { pageInfo: CUT, nodes: [OLD_REVIEW] } } }
+    const botsCut: Shown = { ...RIPE, more: { byBot: { pageInfo: CUT, nodes: [OLD_REVIEW] } } }
+    const onlyOnItsList: Shown = { ...RIPE, more: { reviews: { pageInfo: CUT, nodes: [OLD_REVIEW] }, byBot: { pageInfo: WHOLE, nodes: [OLD_REVIEW, BOT_REVIEWED_HEAD] } } }
+    const posts = await Promise.all([finalPosts(0, othersCut), finalPosts(3, othersCut), finalPosts(0, botsCut), finalPosts(3, botsCut), finalPosts(0, onlyOnItsList), finalPosts(3, onlyOnItsList)])
+    expect(posts).toEqual([[ASK], [RESOLVE], [], [], [], []])
+  })
+
+  test("with no review by the bot listed under its name, the bot's reviews on the pull request's own list still count, and that list cut holds every post", async () => {
+    const appOnly: Shown = { ...RIPE, more: { byBot: { pageInfo: WHOLE, nodes: [] }, reviews: { pageInfo: WHOLE, nodes: [OLD_REVIEW, BOT_REVIEWED_HEAD] } } }
+    const neither: Shown = { ...RIPE, more: { byBot: { pageInfo: WHOLE, nodes: [] }, reviews: { pageInfo: CUT, nodes: [] } } }
+    expect([await finalPosts(3, appOnly), await finalPosts(0, neither), await finalPosts(3, neither)]).toEqual([[], [], []])
+  })
+
+  test("an ask that GitHub never took spaces the asks and counts toward three, and never toward the resolve", async () => {
+    const { g, call } = unheld(ASK, RESOLVE)
+    g.world.http.respond("POST", COMMENTS, status(502, [], ""))
+    posting(g, 3)
+    await byHand(g, call, RIPE)
+    await g.advance(15 * MINUTE)
+    await byHand(g, call, RIPE)
+    await g.advance(15 * MINUTE)
+    await byHand(g, call, RIPE)
+    await call("pr.take")
+    await looks(g, 3, RIPE)
+    expect(postsSeen(g)).toEqual([ASK, ASK, ASK])
+  })
+
+  test("an ask claimed before a crash, never posted, counts toward three and never toward the resolve", async () => {
+    const { g, plant } = await watched(ASK, RESOLVE)
+    await plant("bot-asks:o/r#1", { head: head(1, 1), slots: [{ at: START - 60 * MINUTE, sent: false }] })
+    posting(g, 3)
+    await looks(g, 5, RIPE)
+    expect(postsSeen(g)).toEqual([ASK, ASK])
+  })
+
+  test("the asks are kept under their own key, so the record keeps main's fields and a build of main reads it", async () => {
+    const { g, read } = await watched(ASK, RESOLVE)
+    posting(g, 1)
+    await askLook(g, RIPE)
+    const record = (await read("pr:o/r#1")) as { readonly [field: string]: Json }
+    expect([Object.keys(record).sort(), await read("bot-asks:o/r#1")]).toEqual([
+      ["bar", "claim", "gates", "held", "holding", "nudgeRefused", "nudged", "progress", "rules", "verdicts", "waits"],
+      { head: head(1, 1), slots: [{ at: START + 15 * MINUTE, sent: true }] },
+    ])
+  })
+
+  test("a bot comment saying it skipped or is at work never holds the ask back, and still holds the resolve back, as on main", async () => {
+    const skipped: Shown = { ...RIPE, comments: [{ id: "K", author: BOT, body: "Review skipped: automatic reviews are off. Comment @review-bot review to start one.", createdAt: "2026-01-04T08:00:00Z" }] }
+    expect([await finalPosts(0, skipped), await finalPosts(3, skipped)]).toEqual([[ASK], []])
+  })
+
+  test("the clock reads the pull request again just before the resolve, and a review by the bot there holds it back", async () => {
+    const { g } = await watched(ASK, RESOLVE)
+    posting(g, 4)
+    await askLooks(g, 3, RIPE)
+    const before = postsSeen(g).length
+    shows(g, RIPE, 2)
+    shows(g, { ...RIPE, reviews: [OLD_REVIEW, BOT_REVIEWED_HEAD] }, 3)
+    await g.advance(WATCH_LOOK_MS)
+    await g.acted()
+    expect(postsSeen(g).slice(before)).toEqual([])
   })
 
   test("nothing is mailed to the Tendy when an ask goes out, and a refused ask tells the holder once for that head", async () => {

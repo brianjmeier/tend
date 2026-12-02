@@ -29,6 +29,21 @@ describe("a pass", () => {
     expect(first.readAt).toBe("2026-01-05T09:00:00.000Z")
   })
 
+  test("the facts kept between passes sit under keys a build that reads no checks never opens", async () => {
+    const g = planted("t0ken")
+    const tend = g.wear("lander")
+    const http = g.world.http
+    answer(http, listPage([[1, 1], [2, 1]]))
+    answer(http, detail(1, 1))
+    answer(http, detail(2, 1))
+    await pulls(tend)
+
+    const kept = (await g.keys("github")).filter((key) => key.includes("#"))
+
+    expect(kept.filter((key) => key.startsWith("detail:"))).toEqual([])
+    expect(kept.length).toBe(2)
+  })
+
   test("an unchanged pull request whose detail is under ten minutes old is not read again", async () => {
     const g = planted("t0ken")
     const tend = g.wear("lander")
