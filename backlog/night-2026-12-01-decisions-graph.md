@@ -373,6 +373,88 @@ flowchart TD
     Q73 ==> A73["The Send line stays at the foot as in the old app; the rule lets through only a card taller than the room, its top in view"]
     Q73 --> B73["Move the Send line to the top: not the old app, which you asked for exactly"]
     Q73 --> C73["Drop the rule while commenting: a short card could hide under the line"]
+
+    Q74{"19:43: the one start left the SDK and your folder of toolkits still calls it. Cut the build now?"}
+    Q74 ==> A74["No build until your folder moves with it: one build after the flow lane, with Step back and the review bot lane, and one update of your folder; only Step back enters it now"]
+    Q74 --> B74["Publish now: one build sooner and two pulls of your folder"]
+    Q74 --> C74["Change your folder before the install: it breaks the Tend you run now, and the devbox the moment you pull there"]
+
+    Q75{"20:55: is asking the review bot part of the Fixer? Only the nudge came over, not the old station's asking again and resolving"}
+    Q75 ==> A75["Port the old rules into the pull request toolkit: a setting holds the asking comment, the bot read is the one it names, an empty setting keeps that part off"]
+    Q75 --> B75["Name the bot in core: which bot reviews is a set-up's choice"]
+    Q75 --> C75["Keep the one nudge per head: you said write the ticket and fix it"]
+
+    Q76{"21:12: your words: a merge train, a tree of pull requests with listeners on the edges. Build it now?"}
+    Q76 ==> A76["A ticket and a read-only map first, the shape to you before a build, built after the flow lane and the review bot lane, as you set the order"]
+    Q76 --> B76["Build it now: it merges your work's pull requests and changes the files the review bot lane is in"]
+
+    Q77{"21:19: on the merge train, who rebases, and who decides that a pull request merges?"}
+    Q77 ==> A77["The holder rebases when the listener tells it; each pull request merges when ready or waits for you, and only you set merges when ready, ahead of time"]
+    Q77 --> B77["The listener rebases by itself: a rebase is the holder's job"]
+    Q77 --> C77["A Tendy that adds a pull request may set it to merge when ready: you decide that ahead of time"]
+
+    Q78{"21:20: what may a step on an edge be, now that a Tendy cannot set a listener while it runs?"}
+    Q78 ==> A78["One call of any tool the Tendy that drew the edge may call, with a fixed input, run as that Tendy; telling the holder is one such step"]
+    Q78 --> B78["A fixed list of steps and a second listener for the rest: a Tendy cannot set one, and it costs an extra turn"]
+    Q78 --> C78["Free code on an edge: Safety would not see it"]
+
+    Q79{"21:23: does the Fixer step back by code? Your words: a consideration, not a forced redesign"}
+    Q79 ==> A79["At the count the Fixer answers before it pushes again: step back, or carry on with its reason kept for you; asked again after as many more blocked commits"]
+    Q79 --> B79["Force the redesign at the count, as built: it only counts, so the Fixer may push back"]
+    Q79 --> C79["Trigger on the kind of finding, not a count: you took the shortfalls as they are"]
+
+    Q80{"21:30: your words: adding toolkits one by one on settings is not a good solution. How does a role come to hold them?"}
+    Q80 ==> A80["A Tendy puts the whole set up as one card and your press writes it; toolkits are listed like skills, with their own glyph in the slash list; no word carry anywhere you read"]
+    Q80 --> B80["One pair at a time on the settings page: no Tendy can do it"]
+    Q80 --> C80["Make the examples a plugin now: deferred, toolkits and plugins should become one thing, a spec with you"]
+
+    Q81{"21:50: the review bot lane's third round found a third way to a wrong post. A fourth patch?"}
+    Q81 ==> A81["Rebuild on one rule: the resolve is due only with three asks at a head in Tend's record, the last 15 minutes old, and no review by the bot on that commit"]
+    Q81 --> B81["A fourth patch round: the inputs that pair wrongly never end"]
+    Q81 --> C81["Asks only: drops what you asked for"]
+    Q81 --> D81["A debt to the Fixer: a model would decide the one post that approves"]
+
+    Q82{"22:15: a garden asked of Home never started, and the chat service should reach every program through Tend on the devbox. Fix at once?"}
+    Q82 ==> A82["Two tickets and two read-only maps before any build; the client's id and secret, the Sign in press and the other programs' setups stay yours"]
+    Q82 --> B82["Set the server up on the devbox by hand: nothing of mine is written on that machine"]
+
+    Q83{"22:20: where is the chat service client's secret kept?"}
+    Q83 ==> A83["On the machine that runs the proxy, beside its sign-in tokens, entered by you only, sent once over the link, never shown again"]
+    Q83 --> B83["At Home, sent at each sign-in and refresh: it would cross machines every time, not once"]
+
+    Q84{"22:20: where does a garden asked of Home start?"}
+    Q84 ==> A84["Home has a default machine for new gardens, and Home may start a garden wherever you ask"]
+    Q84 --> B84["Only where the repository named is held, with no setting: you asked for a default"]
+
+    Q85{"2 Dec, 06:52: the installed window is empty under its title bar. Fix it in this morning's build?"}
+    Q85 ==> A85["A lane of its own: the first paint waits on no call, a failed start says so with Try again; not in this build, whose restart should bring the window back"]
+    Q85 --> B85["Read the daemon's log to find which call failed: it is in the app's data, which I do not read"]
+
+    Q86{"2 Dec, 06:52: two lanes to land before 07:15. A landing suite each?"}
+    Q86 ==> A86["Stack Step back and the review bot lane and run one landing suite; if it fails, split them and run one at a time"]
+    Q86 --> B86["One suite each: your hour would be missed"]
+
+    Q87{"2 Dec, 06:52: your words: queue messages for a Tendy that wake nobody. What is it called and how does it behave?"}
+    Q87 ==> A87["messages.fyi; a waiting message shows; enter sends or steers, cmd+enter queues, cmd+shift+enter is fyi; to a running Tendy it is a steer; a Tendy that never wakes never reads it"]
+    Q87 --> B87["Wake the Tendy for it: you asked that it wakes nobody"]
+
+    Q88{"2 Dec, 07:05: a machine whose Home moved away keeps no record of where. Fix it in the empty-window lane?"}
+    Q88 ==> A88["Its own lane, so the empty-window lane lands as it stands"]
+    Q88 --> B88["Fix it in the empty-window lane: that lane would wait on a second change"]
+
+    Q89{"2 Dec, 07:05: an agent brought your folder up to main and was refused its commit. Commit it from here?"}
+    Q89 ==> A89["The folder's commit waits for your word"]
+    Q89 --> B89["Commit it from this session: a refused action is not done for the session that was refused"]
+
+    Q90{"2 Dec, 07:20: the daemon accepts calls and answers none, and my restart of it was refused. Restart it another way?"}
+    Q90 ==> A90["You ran the restart and reopened the window; the cause in the daemon is a ticket of its own, with the process sample kept"]
+    Q90 --> B90["Stop the daemon by another command: a refused action is not routed around"]
+    Q90 --> C90["Read the daemon log for the cause now: it is the installed app data"]
+
+    Q91{"2 Dec, 07:25: a security read found the Tendy heading a Reviewers garden can take an author off your list. Who may?"}
+    Q91 ==> A91["A Tendy may add, since that holds more; only your press takes an author off, and a Tendy that wants one off asks you"]
+    Q91 --> B91["Leave it to the heading Tendy: it could then post the approval the list was there to hold"]
+    Q91 --> C91["Refuse a Tendy adding too: adding only makes the hold stricter"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
@@ -551,6 +633,24 @@ flowchart TD
 | 58 | No GitHub token in Tend; the machine's sign-in is used | Your ruling. A machine that can already reach its remote needs nothing typed into Tend, and a secret kept at Home never reached a far machine anyway. | Say other forges should work now, and the pull request toolkit gets its own lane. |
 | 59 | Explaining is drawn: every role holds the parts, and one fixed shape carries the old decision page | The old skill worked because it fixed the order and made each claim say how it was checked; as a shape Tend draws, a Tendy fills fields and cannot write an essay or a file. A text to load is what you ruled against on 30 Nov. | Say the order is wrong for you, and the fields change in one place. |
 | 60 | A Tendy's database needs nothing set on a machine, and the texts say it is asked of Tend | The Fixer did the wrong thing for a reason Tend gave it: the service refused over a setting no Tendy can give, and nothing told it a database is asked for. The same day you ruled on the GitHub token: nothing to set, do not over complicate it. | Say a machine's databases must live in a folder you choose, and the setting comes back as a choice with a derived start. |
+| 91 | Only your press takes an author off the Reviewers' list | You ruled on 30 Nov that the list is enforced by code. Your folder takes the same change; until you pull it, keep Auto Review off there. | Say a heading Tendy may take authors off. |
+| 90 | I do not restart your daemon | The permission check refused it, and that is final. Why it stopped answering after the night is not found. | Say in chat that I may restart it, and allow it in the permission settings. |
+| 89 | Your folder's commit waits for you | A refusal is final for whoever asks next too. | Say commit it. |
+| 88 | The moved-Home record is a lane of its own | The empty-window lane lands as it stands; until the record exists, the window shows the first run's question until the other machine is heard. | Say both should land as one. |
+| 87 | messages.fyi, with its own key | Your rulings of 07:12. Specified with you, nothing built; the review bot's clock is its first user. | Nothing to choose. |
+| 86 | One landing suite for two stacked lanes | Your hour. It came back 13 of 13 at 07:05. | Say each lane lands on a suite of its own. |
+| 85 | The empty window gets its own lane, after this build | Which call left it empty is not established. That the restart brings it back is read from the install's code, not seen. | Say the build should wait for this fix. |
+| 84 | A default machine for new gardens, and Home starts one wherever you ask | Your ruling at 06:52. | Nothing to choose. |
+| 83 | The secret lives where the proxy runs | You agreed at 06:52. It crosses machines once and no Tendy reads it. | Nothing to choose. |
+| 82 | Two maps before any build | What failed spans two machines, and the proxy as built cannot sign in to that server. | Say a lane may build without its map. |
+| 81 | The resolve is due by Tend's own record of asks, never by a comment's words | A comment's words and times are tied to no commit and no ask. Given up: a retry follows an ask with no review, and a rate limit resolves after about 45 minutes. You took both at 06:52. | Nothing to choose. |
+| 80 | A role's toolkits come by one card and your press, and every Tendy knows them as it knows skills | Your rulings of 2 Dec, 07:12. Mine, not your words: a toolkit you name that the role does not yet hold comes as that card. | Say a toolkit you name should be added without a card. |
+| 79 | Step back is a question to the Fixer, not an order | Your ruling. Code decides when and that it answers; the Fixer decides which. Its words are tried on a weak model both ways. | Nothing to choose. |
+| 78 | A step is one tool call, run as the Tendy that drew the edge | Your words: it prevents the hack that costs an extra turn. Safety sees each step and the Tendy's own tools bound it. | Nothing to choose. |
+| 77 | The holder rebases; you alone mark what merges when ready | Your rulings of 21:19. A Tendy adds a pull request only as waiting for you, and the graph shows which on each node. | Nothing to choose. |
+| 76 | The merge train is mapped first and built after two lanes | Your order: after the flow lane and the review bot lane. It merges your work's pull requests, so its shape comes to you first. | Nothing to choose. |
+| 75 | The review bot's asking comes into your toolkit by settings | You said fix it. No bot's name in core, and a set-up with only the resolve comment behaves as today. | Say the bot should be named in core. |
+| 74 | One build after the flow lane, with your folder changed in the same install | A build over your folder as it stands fails every start of a Builder or Reviewer, on both machines. You said your lean at 06:52. | Nothing to choose. |
 | 73 | The Send line stays at the foot | That is where the old app had it. The bed's rule now lets through only a card taller than the room with its top in view. | Say the Send line should stand at the top. |
 | 72 | A toolkit without `skills` is refused by name and the rest serves | A required field cannot be forgotten, and the refusal says what to write. It costs your folder one line in two toolkits. | Say the field should be optional. |
 | 71 | The flow's graph arrives as a proposal you keep once | Your 1 Dec ruling: a proposal is for what outlasts the session. | Say the start should place it without asking. |
