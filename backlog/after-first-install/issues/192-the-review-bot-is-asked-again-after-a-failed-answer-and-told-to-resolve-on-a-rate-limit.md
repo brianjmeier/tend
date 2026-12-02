@@ -1,5 +1,5 @@
 ID: AFTER-192
-Status: doing
+Status: in-review
 Type: bug
 Created: 2026-12-01
 Project: upkeep
@@ -22,3 +22,7 @@ Spec: [After the first install](../spec.md)
 **How**: `toolkits/pr/nudge.ts`, `landing.ts`, `watch.ts`, `record.ts`, and the facts in `toolkits/github/facts.ts`. Asks and replies are read from the pull request's own comments, so the record keeps only what stops two posts at once. The words that mean failed ("couldn't produce a complete response", "please try again") and rate limited stand beside `AT_WORK`. The clock is the injected one. A record written before this change loads with no asks. Tests first, through the tools and the watcher's listener, with UPK-92's cases: a failed answer is asked again at 15 minutes and not at 14; three failures end in one resolve and no fourth ask; a rate limit is resolved at once; no ask while other checks run or fail, with conflicts, or while the bot's check is pending; an ask when the others are green and the bot's check failed or is missing; a real answer stops the asks; words about a rate limit that are not the first reply to an ask resolve nothing; and the old report's sequence (failure, ask again, rate limit) ends in the resolve.
 
 **How it is proved**: The tests above, an independent review before landing because this posts on real pull requests, and pictures of the toolkit's settings with both comments at 1440 and at 390 with touch.
+
+## Comments
+
+- 2026-12-01: built on `brian/bot-asks` (tests first, then the fix): a new setting `pr.botAsk` holds the review ask and names the bot with @; `pr.askBot` posts it and the Fixer carries it; the bot's own check is the one its app or login posted; with `pr.botAsk` empty nothing changes. In review; not yet checked against real GitHub.
