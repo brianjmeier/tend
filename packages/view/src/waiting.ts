@@ -3,8 +3,10 @@ import { HOME_NAME, homeOf, shownNameOf, type Data } from "./index"
 
 type Named = { readonly to: string; readonly from: string }
 
+export const settingWords = (to: string): string => `A setting for ${to}`
+
 const WORDS: { readonly [N in KeptName]: (named: Named) => string } = {
-  "settings.write": ({ to }) => `A setting for ${to}`,
+  "settings.write": ({ to }) => settingWords(to),
   "boards.propose": ({ to }) => `A change proposed to ${to}'s board`,
   "boards.drop": ({ to }) => `A proposal dropped from ${to}'s board`,
   "boards.keep": ({ to }) => `A proposal kept on ${to}'s board`,

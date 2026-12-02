@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
 import type { Answer, Json, ListedSetting, ListItem, Setting, SettingId } from "../../../../packages/protocol/src/index"
-import { procedureWords } from "../../../../packages/view/src/waiting"
+import { settingWords } from "../../../../packages/view/src/waiting"
 import type { Notice } from "../kit/refusal"
 import { noticeOf, outcomeOf, toldOf } from "../outcome"
 import { pendingEdits, without, type Edit, type Edits } from "./edits"
@@ -56,7 +56,7 @@ export const useDeclared = (call: Call, writeSetting: WriteSetting, name: string
     setNotes((held) => without(held, setting.id))
     setEdits((held) => new Map(held).set(setting.id, edit))
     const answer = await writeSetting(setting.id, edit.kind === "default" ? null : edit.value, wasIn(listing, setting.id))
-    const told = toldOf(answer, procedureWords("settings.write", name))
+    const told = toldOf(answer, settingWords(name))
     if (told !== null) setEdits((held) => (held.get(setting.id) === edit ? without(held, setting.id) : held))
     await read()
     return told
