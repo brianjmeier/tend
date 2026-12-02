@@ -96,6 +96,7 @@ const noting = (first: Data, seeded: Held) => {
             onSettings={() => {}}
             stashAt={NOWHERE}
             sendsAt={NOWHERE}
+            readingAt={NOWHERE}
             boxes={NO_BOXES}
             onAct={async () => {}}
             files={pickingNothing}

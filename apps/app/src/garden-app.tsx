@@ -93,6 +93,7 @@ import type { Layout, ScreenKind, Screens } from "./screen/screen"
 import { BuildsGate, UpdateSlot } from "./updates/update-settings"
 import type { UpdatesPort } from "./updates/updates"
 import type { OverlaySwitch } from "./overlay/switch"
+import { readingKey } from "./transcript/reading"
 
 export { NOW_EVERY_MS } from "./use-now"
 
@@ -707,6 +708,7 @@ function Shell({ client, ids, clock, every, opening, viewer, outside, leaves, ap
         onSettings={programsOf}
         stashAt={stashes(stashKey(tendy))}
         sendsAt={stashes(sendsKey(tendy, "window"))}
+        readingAt={stashes(readingKey(tendy))}
         boxes={boxes}
         stops={stops}
         onAct={onAct}

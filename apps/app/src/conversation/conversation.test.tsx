@@ -126,6 +126,7 @@ const talkingWith = (script: Script, through: Through, tendy: TendyId, first: Da
             onSettings={(garden) => settings.push(garden)}
             stashAt={NOWHERE}
             sendsAt={sendsAt}
+            readingAt={NOWHERE}
             boxes={NO_BOXES}
             onAct={async (each) => {
               acts.push(each)
@@ -309,6 +310,7 @@ describe("a program's question in the conversation", () => {
                 onSettings={() => {}}
                 stashAt={NOWHERE}
                 sendsAt={NOWHERE}
+                readingAt={NOWHERE}
                 boxes={NO_BOXES}
                 onAct={async (act) => {
                   acts.push(act)
@@ -402,6 +404,7 @@ describe("a program's question in the conversation", () => {
               onSettings={() => {}}
               stashAt={NOWHERE}
               sendsAt={NOWHERE}
+              readingAt={NOWHERE}
               boxes={NO_BOXES}
               onAct={async () => {}}
               files={pickingNothing}
@@ -1295,7 +1298,7 @@ describe("the conversation region", () => {
     render(
       <TimersContext.Provider value={manualClock(0)}>
         <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
-          <OnTheMac><Talk platform="other" asked="shown" transcript="shown" stops={stopsOf()} client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} sendsAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} /></OnTheMac>
+          <OnTheMac><Talk platform="other" asked="shown" transcript="shown" stops={stopsOf()} client={client} ids={seqIds()} data={fixture()} tendy={fixture().tendies.find((each) => each.id === REED)!} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} outside={{ open: () => {}, copy: async () => {}, file: async () => ({ kind: "opened" }) }} leaves={{ random: () => 0, still: () => true }} notice={() => {}} held={NOTHING_HELD} onHeld={() => {}} onSettings={() => {}} stashAt={NOWHERE} sendsAt={NOWHERE} readingAt={NOWHERE} boxes={NO_BOXES} onAct={() => {}} files={pickingNothing} /></OnTheMac>
         </VisibilityContext.Provider></ScrollContext.Provider>
       </TimersContext.Provider>,
     )

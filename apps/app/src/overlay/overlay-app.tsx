@@ -34,6 +34,7 @@ import type { Platform } from "../shell/keys"
 import { stopsOf } from "../conversation/stop"
 import { showsOf } from "../descriptions/shows"
 import type { Stored } from "../stored/stored"
+import { readingKey } from "../transcript/reading"
 
 const CARRY_SLOP = 4
 
@@ -214,6 +215,7 @@ export function OverlayApp({ client, clock, ids, viewer, leaves, scroll, visibil
                       onSettings={() => setNotice({ words: FROM_TEND, tone: "info" })}
                       stashAt={stashes(stashKey(talking.home.id))}
                       sendsAt={stashes(sendsKey(talking.home.id, "overlay"))}
+                      readingAt={stashes(readingKey(talking.home.id))}
                       boxes={NO_BOXES}
                       stops={stops}
                       onAct={onAct}

@@ -13,6 +13,8 @@ import { DetailContext } from "./detail-context"
 import { DividerPress, Entry, Letter, PersonWords, Writing, type Carried, type LetterWaits, type ProgramOf, type NameOf } from "./rows"
 import { useScroll, type Anchor } from "./scroll"
 import { useFollowedWhenShown } from "./visibility"
+import { AT_THE_END, readingAt, revealedTo, useKeptReading } from "./reading"
+import type { Place } from "../shell/tabs"
 import type { Caption } from "./turns"
 import { turnTimesOf, turnTimeWords, type ViewerClock } from "./turn-time"
 import { TurnTime } from "./turns"
@@ -228,6 +230,7 @@ export function TranscriptView({
   paging,
   above,
   back,
+  kept,
 }: {
   readonly label: string
   readonly transcript: Transcript
@@ -241,11 +244,14 @@ export function TranscriptView({
   readonly paging: Paging
   readonly above: AboveDrawn
   readonly back: Back
+  readonly kept: Place
 }) {
   const scroll = useScroll()
+  const keeping = useKeptReading(kept)
   const scroller = useRef<HTMLDivElement | null>(null)
   const anchor = useRef<Anchor | null>(null)
-  const [following, setFollowing] = useState(true)
+  const restoring = useRef<Anchor | null>(keeping.first.kind === "at" ? keeping.first.at : null)
+  const [following, setFollowing] = useState(keeping.first.kind === "end")
   const [reveal, setReveal] = useState<Reveal>(NOTHING_REVEALED)
   const [detailed, setDetailed] = useState<Detailed | null>(null)
   const pin = paging.pin
@@ -261,12 +267,23 @@ export function TranscriptView({
   }
   const latest = (): void => {
     anchor.current = null
+    restoring.current = null
+    keeping.note(AT_THE_END)
     setReveal(NOTHING_REVEALED)
     setFollowing(true)
   }
   useLayoutEffect(() => {
     const log = scroller.current
     if (log === null) return
+    const back = restoring.current
+    if (back !== null) {
+      if (transcript.kind !== "read") return
+      const wanted = revealedTo(transcript.rows, back.row)
+      if (wanted === null) return latest()
+      if (wanted.boundary !== reveal.boundary || wanted.count !== reveal.count) return setReveal(wanted)
+      restoring.current = null
+      anchor.current = back
+    }
     const keys = sentKeys(mine)
     const fresh = keys.some((key) => !sent.current.includes(key))
     sent.current = keys
@@ -313,8 +330,11 @@ export function TranscriptView({
       data-transcript=""
       tabIndex={-1}
       onScroll={(event) => {
+        if (restoring.current !== null) return
         const log = event.currentTarget
-        setFollowing(judged(log))
+        const follows = judged(log)
+        setFollowing(follows)
+        keeping.note(readingAt(anchor.current, follows))
         placed.current = placing(log)
         pin(scroll.seen(log))
       }}

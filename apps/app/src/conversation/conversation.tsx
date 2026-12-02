@@ -270,6 +270,7 @@ export type TalkProps = {
   readonly onSettings: (garden: TendyId) => void
   readonly stashAt: Place
   readonly sendsAt: Place
+  readonly readingAt: Place
   readonly boxes: Boxes
   readonly stops: Stops
   readonly onAct: Acts
@@ -277,7 +278,7 @@ export type TalkProps = {
   readonly platform: Platform
 }
 
-export function Talk({ asked, transcript: drawsTranscript, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, boxes, stops, onAct, files, platform }: TalkProps) {
+export function Talk({ asked, transcript: drawsTranscript, client, ids, data, tendy, now, viewer, outside, leaves, notice, held, onHeld, onSettings, stashAt, sendsAt, readingAt, boxes, stops, onAct, files, platform }: TalkProps) {
   const { transcript, open, queued, interrupted, lost, redial, history, earlier, gap, pin, epoch } = useLive(client, tendy.id)
   const above = useAbove(client, tendy.id, transcript.kind === "read" && !history.earlier, starterOpener(data, onAct))
   const wholes = useMemo((): Wholes => ({
@@ -777,7 +778,7 @@ export function Talk({ asked, transcript: drawsTranscript, client, ids, data, te
               <PlacesContext.Provider value={places}>
                 {drawsTranscript === "hidden" ? null : (
                   <Guard name="The transcript" given={[transcript, rows, going]} failing={IN_PLACE}>
-                    <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} above={above} back={back} />
+                    <TranscriptView label={`Transcript with ${tendy.name}`} transcript={transcript.kind === "read" && going !== null ? { kind: "read", rows: beforeThePoint(rows, going) } : transcript} open={open} interrupted={interrupted} mine={mine} nameOf={nameOf} programOf={programOf} now={now} viewer={viewer} paging={{ history, earlier, gap, pin }} above={above} back={back} kept={readingAt} />
                   </Guard>
                 )}
               </PlacesContext.Provider>

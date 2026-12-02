@@ -121,6 +121,7 @@ const talking = (given: { readonly tendy: TendyId; readonly script: Script; read
             onSettings={() => {}}
             stashAt={NOWHERE}
             sendsAt={given.sendsAt}
+            readingAt={NOWHERE}
             boxes={NO_BOXES}
             files={files}
             onAct={() => {}}

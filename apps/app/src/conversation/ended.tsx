@@ -13,6 +13,7 @@ import { WholesContext, type Wholes } from "../transcript/wholes"
 import { useArchivedLine } from "../archive/use-archived-line"
 import { useEndedTranscript } from "./use-ended-transcript"
 import { starterOpener, useAbove } from "./above"
+import { NOWHERE } from "../shell/tabs"
 
 type Programs = { readonly kind: "reading" } | { readonly kind: "read"; readonly programOf: ProgramOf }
 
@@ -61,7 +62,7 @@ export function EndedTalk({ client, line, data, now, viewer, onRestore, onAct }:
   return (
     <section aria-label={`Conversation with ${line.name}, ended`} className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-conversation-surface="" data-ended="">
       <WholesContext.Provider value={wholes}>
-        <TranscriptView label={`Transcript with ${line.name}`} transcript={transcript} open={[]} interrupted={false} mine={[]} nameOf={nameOf} programOf={programs.kind === "read" ? programs.programOf : () => null} now={now} viewer={viewer} paging={{ history: paged, earlier, gap, pin }} above={above} back={NO_BACK} />
+        <TranscriptView label={`Transcript with ${line.name}`} transcript={transcript} open={[]} interrupted={false} mine={[]} nameOf={nameOf} programOf={programs.kind === "read" ? programs.programOf : () => null} now={now} viewer={viewer} paging={{ history: paged, earlier, gap, pin }} above={above} back={NO_BACK} kept={NOWHERE} />
       </WholesContext.Provider>
       <div className="flex-none px-5 pb-4" data-composer-column="">
         <div className="mx-auto flex w-full max-w-[800px] items-center gap-3 border-t border-line pt-3" data-ended-line="">

@@ -140,6 +140,7 @@ const boxed = (daemon: Daemon, given: { readonly client?: FakeClient; readonly t
             onSettings={() => {}}
             stashAt={placeIn(stashes, tendy)}
             sendsAt={NOWHERE}
+            readingAt={NOWHERE}
             boxes={given.boxes ?? NO_BOXES}
             onAct={() => {}}
             files={pickingNothing}

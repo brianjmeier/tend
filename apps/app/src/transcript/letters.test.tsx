@@ -19,6 +19,9 @@ import { WholesContext } from "./wholes"
 import { VisibilityContext } from "./visibility"
 import { fakeVisibility } from "../../test-support/visibility"
 import { NO_ABOVE } from "../conversation/above"
+import { NOWHERE } from "../shell/tabs"
+import { TimersContext } from "../kit/timers"
+import { manualClock } from "../../../../packages/world/src/fake"
 
 afterEach(cleanup)
 
@@ -38,15 +41,17 @@ const PAGING: Paging = { history: { earlier: false, gaps: [], loading: false, no
 
 const held = (node: ReactNode, places: Places | null) =>
   render(
-    <WordsContext.Provider value={WORDS}>
-      <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
-        <WholesContext.Provider value={{ read: async () => ({ kind: "refused", why: "nothing is kept" }) }}>
-          <DetailContext.Provider value={() => {}}>
-            <PlacesContext.Provider value={places}>{node}</PlacesContext.Provider>
-          </DetailContext.Provider>
-        </WholesContext.Provider>
-      </VisibilityContext.Provider></ScrollContext.Provider>
-    </WordsContext.Provider>,
+    <TimersContext.Provider value={manualClock(0)}>
+      <WordsContext.Provider value={WORDS}>
+        <ScrollContext.Provider value={fakeScroll()}><VisibilityContext.Provider value={fakeVisibility()}>
+          <WholesContext.Provider value={{ read: async () => ({ kind: "refused", why: "nothing is kept" }) }}>
+            <DetailContext.Provider value={() => {}}>
+              <PlacesContext.Provider value={places}>{node}</PlacesContext.Provider>
+            </DetailContext.Provider>
+          </WholesContext.Provider>
+        </VisibilityContext.Provider></ScrollContext.Provider>
+      </WordsContext.Provider>
+    </TimersContext.Provider>,
   )
 
 const FRIDAY: ThreadAbout = { id: ThreadId.spelled("th-friday"), about: { kind: "page", page: PLAN, on: { kind: "element", selector: "p:nth-of-type(2)", quote: "Ship on Friday" } }, body: "Which Friday?\nThe 20th or the 27th?" }
@@ -208,7 +213,7 @@ const queuedWords = (key: string, words: string): Mine => ({ kind: "words", key,
 
 const EMPTY: Transcript = { kind: "read", rows: [] }
 
-const transcript = (mine: readonly Mine[]) => held(<TranscriptView above={NO_ABOVE} label="Transcript with Moss" transcript={EMPTY} open={[]} interrupted={false} mine={mine} nameOf={nameOf} programOf={NO_PROGRAMS} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} paging={PAGING} back={NO_BACK} />, null)
+const transcript = (mine: readonly Mine[]) => held(<TranscriptView kept={NOWHERE} above={NO_ABOVE} label="Transcript with Moss" transcript={EMPTY} open={[]} interrupted={false} mine={mine} nameOf={nameOf} programOf={NO_PROGRAMS} now={0} viewer={{ timeZone: "UTC", locale: "en-US" }} paging={PAGING} back={NO_BACK} />, null)
 
 describe("a letter waiting in the queue", () => {
   test("reads waiting with Steer now, which steers it; it offers no Take back", () => {
