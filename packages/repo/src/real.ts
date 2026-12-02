@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 
 import { parseBranch, parseCommitId, type Branch, type CommitId, type Command, type Push, type RefName, type World } from "../../world/src/index"
-import { absentWords, defaultWords, detachedWords, parseRemote, strandedWords, underwayWords, type Checkout, type Clone, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type Origins, type SignedOut, type Worktree } from "./index"
+import { absentWords, defaultWords, detachedWords, githubRepositoryOf, parseRemote, strandedWords, underwayWords, type Checkout, type Clone, type Leaving, type Underway, type Remote, type Repo, type RepoDir, type RepoFault, type Origins, type SignedOut, type Worktree } from "./index"
 
 type Kept = { readonly at: string; readonly branch: Branch; readonly gitdir: string }
 
@@ -97,12 +97,7 @@ const unsigned = (url: string): string => url.replace(/^(https?:\/\/)[^@/]*@/i, 
 
 type Reached = "web" | "ssh" | "asked"
 
-const reachedBy = (origins: Origins, remote: Remote): Reached => {
-  const url = remote.toLowerCase()
-  const ssh = origins.ssh.toLowerCase()
-  if (url.startsWith(`${origins.web.toLowerCase()}/`)) return "web"
-  return [`git@${ssh}:`, `ssh://git@${ssh}/`, `ssh://${ssh}/`].some((form) => url.startsWith(form)) ? "ssh" : "asked"
-}
+const reachedBy = (origins: Origins, remote: Remote): Reached => githubRepositoryOf(origins, remote)?.by ?? "asked"
 
 const parsedReadings = (raw: unknown): readonly Reading[] | null => {
   if (raw === undefined) return []

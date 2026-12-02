@@ -1,4 +1,4 @@
-import { decodeWith, flag, list, text, whole, type Decoder, type Json, type Tend } from "tend"
+import { decodeWith, flag, GITHUB, githubRepositoryOf, list, text, whole, type Decoder, type Json, type Tend } from "tend"
 
 import { client, faultWords, isGone, isSignInFault, type Client, type Fault, type Read } from "../github/client"
 import { absentOr, shape, type PrFacts, type PullState } from "../github/facts"
@@ -50,11 +50,9 @@ export const missingRefusal = (ref: PrRef, fault: Fault): Refused | null => {
 
 export const readRefusal = (ref: PrRef, fault: Fault): Refused => missingRefusal(ref, fault) ?? faultRefusal(fault)
 
-const GITHUB_REPOSITORY = /^(?:(?:https?|ssh|git):\/\/)?(?:[^@/\s]+@)?github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i
-
 export const repositoryIn = (address: string): string | null => {
-  const found = GITHUB_REPOSITORY.exec(address.trim())
-  return found === null ? null : `${found[1]}/${found[2]}`
+  const found = githubRepositoryOf(GITHUB, address)
+  return found === null ? null : `${found.owner}/${found.name}`
 }
 
 export const repoPath = (ref: { readonly owner: string; readonly repo: string }): string => `/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`

@@ -58,7 +58,23 @@ export const GITHUB: Origins = { web: "https://github.com", ssh: "github.com", c
 
 export type GithubRepository = { readonly owner: string; readonly name: string; readonly by: "web" | "ssh" }
 
-export const githubRepositoryOf = (_origins: Origins, _address: string): GithubRepository | null => null
+const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")
+
+const NAMED = "([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\\.git)?/?$"
+
+const formsOf = (origins: Origins): readonly (readonly [RegExp, GithubRepository["by"]])[] => [
+  [new RegExp(`^${literal(origins.web)}/${NAMED}`, "i"), "web"],
+  [new RegExp(`^git@${literal(origins.ssh)}:${NAMED}`, "i"), "ssh"],
+  [new RegExp(`^ssh://git@${literal(origins.ssh)}/${NAMED}`, "i"), "ssh"],
+]
+
+export const githubRepositoryOf = (origins: Origins, address: string): GithubRepository | null => {
+  for (const [form, by] of formsOf(origins)) {
+    const found = form.exec(address.trim())
+    if (found !== null) return { owner: found[1]!, name: found[2]!, by }
+  }
+  return null
+}
 
 export type RepoFault =
   | { readonly kind: "unreachable"; readonly why: string }
