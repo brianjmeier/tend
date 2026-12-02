@@ -12,7 +12,27 @@ export const ALREADY_IN = "your proposal is in already, and the person is asked 
 
 export const heldWords = (link: string, rounds: number): string => `${link} drew a blocking review at ${rounds} commits, so an advisor was started to propose how to step back: your pushes wait until its proposal is in and put to the person`
 
-const ADVISING = "When you know the design you propose, hand it in with `step-back.propose`, once. The person reads it as a question of the Tendy that holds the pull request: build it here, later, or wider."
+export const EMPTY_REASON = "a reason says why, in terms of the findings: this one is empty, so nothing is answered and your pushes still wait"
+
+export const NOTHING_TO_CONSIDER = "no pull request of yours waits on this answer: you are asked when one is counted, by a letter that names it"
+
+export const unwaitedWords = (link: string, waiting: readonly string[]): string => `${link} does not wait on this answer; ${waiting.join(" and ")} does: give its link as it stands in the letter`
+
+export const consideringWords = (link: string, rounds: number): string => `${link} drew a blocking review at ${rounds} commits, so your pushes wait until you answer with \`step-back.consider\`: step back or carry on, and why`
+
+export const letterOf = (link: string, rounds: number, again: number): string =>
+  [
+    `${link} has drawn a blocking review on ${rounds} of its commits. That is all that was counted: a count cannot tell one kind of finding made again and again from findings that have nothing in common. You read the findings, so you judge which this is.`,
+    "Answer once with `step-back.consider`, giving the pull request's link, your choice and why in terms of the findings. Your pushes wait until you answer.",
+    "- step back: an advisor is started to propose a design that would end this kind of finding, the person is asked where that design goes, and your pushes wait until then.",
+    `- carry on: your pushes go through at once, and your reason is shown on your board for the person to read. You are asked again only if ${again} commits draw a blocking review.`,
+  ].join("\n")
+
+export const noteNameOf = (pulled: Pull): string => ["carried", "on", ...`${pulled.owner} ${pulled.repo} ${pulled.number}`.toLowerCase().split(/[^a-z0-9]+/)].filter((word) => word !== "").join("-")
+
+export const releasedLetter = (link: string, note: string): string => `${link} is no longer yours, so the note \`${note}\` on your board, about carrying on with it, is done: take it off with \`board.unnote\`.`
+
+const ADVISING ="When you know the design you propose, hand it in with `step-back.propose`, once. The person reads it as a question of the Tendy that holds the pull request: build it here, later, or wider."
 
 const briefOf = (link: string): string => `The review of ${link} keeps asking for changes, commit after commit. Step back from it and propose a better design.`
 

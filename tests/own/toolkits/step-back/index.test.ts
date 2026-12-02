@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test"
 
-import { actsFor, defineRole, type Answer, type Outcome, type Tend, type TendyId, type Toolkit } from "tend"
-import { garden, type Garden } from "tend/testing"
+import { actsFor, defineRole, done, type Answer, type Outcome, type Tend, type TendyId, type Toolkit } from "tend"
+import { gardenDescribedBy, type Garden } from "tend/testing"
 
+import { KIT_DESCRIBER } from "../../../../packages/kit/src/index"
 import { startedBy } from "../../../../packages/protocol/src/index"
 import fixerRole from "../../../../roles/fixer/index"
 import gardenToolkit from "../../../../toolkits/garden/index"
@@ -13,13 +14,13 @@ import pr from "../../../../toolkits/pr/index"
 import push from "../../../../toolkits/push/index"
 import tendyToolkit from "../../../../toolkits/tendy/index"
 import advisor from "../../roles/advisor"
-import stepBack, { ALREADY_IN, EMPTY_PROPOSAL, heldWords, LOOK_MS, proposalTrouble, ROUNDS } from "./index"
+import stepBack, { ALREADY_IN, consideringWords, EMPTY_PROPOSAL, EMPTY_REASON, heldWords, letterOf, LOOK_MS, NOTHING_TO_CONSIDER, noteNameOf, proposalTrouble, releasedLetter, ROUNDS, unwaitedWords } from "./index"
 
 const role = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
 const LEAD = role("lead", [])
 
-const FIXER = role("fixer", ["pr.take", "pr.held", "pr.view", "push.push"])
+const FIXER = role("fixer", ["pr.take", "pr.held", "pr.view", "pr.release", "push.push"])
 
 const PUSHER = role("pusher", ["push.push"])
 
@@ -27,9 +28,15 @@ const ONE = { owner: "o", repo: "r", number: 1 }
 
 const LINK = "https://github.com/o/r/pull/1"
 
+const PULL = { ...ONE, link: LINK }
+
 const PUSH = { branch: "robin/pr-1" }
 
 const PROPOSAL = "Each finding is a missing check on the shelf's lid.\nKeep the lid's state in one place, and the checks go away."
+
+const REASON = "The three findings are a typo in a message, a missing test and a renamed variable: nothing in common, so no design ends them."
+
+const ONE_CAUSE = "Each finding is the shelf's lid checked in a new place: one cause the fixes leave standing."
 
 const changesAskedAt = (id: string, commit: number) => ({ id, author: { __typename: "User", login: "ana" }, authorAssociation: "MEMBER", state: "CHANGES_REQUESTED", body: "", commit: { oid: head(1, commit) } })
 
@@ -46,24 +53,39 @@ const whyOf = (answer: Answer): string => (answer.kind === "refused" ? answer.re
 
 const HELD = `step-back refused push.push: ${heldWords(LINK, 3)}`
 
-const DROPPING = { ...stepBack, tools: { drop: { says: "Takes the advisor's part back from the Tendy named.", input: { tendy: "string" }, onlyReads: false, call: async (tend: Tend, input: { readonly tendy: string }) => tend.takeBack(input.tendy as TendyId, "advisor") } } } as Toolkit
+const CONSIDERING = `step-back refused push.push: ${consideringWords(LINK, 3)}`
+
+const DROPPING = { ...stepBack, tools: { ...stepBack.tools, drop: { says: "Takes the advisor's part back from the Tendy named.", input: { tendy: "string" }, onlyReads: false, call: async (tend: Tend, input: { readonly tendy: string }) => tend.takeBack(input.tendy as TendyId, "advisor") } } } as Toolkit
+
+const LEGACY = { pull: PULL, rounds: 3, advisor: null, proposal: null, asked: false }
+
+const plantLegacy = async (tend: Tend): Promise<Answer> => {
+  await tend.store.put(`${idOf(tend)} ${LINK}`, LEGACY)
+  return done("planted", true)
+}
+
+const PLANTING = { ...stepBack, tools: { ...stepBack.tools, plant: { says: "Keeps a hold as step-back kept it before it asked the Fixer.", input: {}, onlyReads: false, call: plantLegacy } } } as Toolkit
 
 const plantedWith = async (fixer: typeof FIXER, kit: Toolkit, carried: boolean, reads: number) => {
-  const g: Garden = garden({ toolkits: [kit, pr, github, push, gardenToolkit, tendyToolkit, messages], roles: [LEAD, fixer, PUSHER, advisor] })
+  const g: Garden = gardenDescribedBy({ toolkits: [kit, pr, github, push, gardenToolkit, tendyToolkit, messages], roles: [LEAD, fixer, PUSHER, advisor] }, KIT_DESCRIBER)
   signedIn(g.world.processes, "t0ken")
   const lead = g.wear("lead")
   if (carried) expect(g.carry(idOf(lead), "fixer", "step-back").kind).toBe("done")
   const started = startedBy(await lead.start({ role: "fixer", parent: actsFor(lead.caller), name: null, brief: "Fix what the shelf's pull request owes.", machine: null, route: null, once: null }))
   if (started === null) throw new Error("the lead started no fixer")
   expect((await g.tendOf(started).call("pr.take", ONE)).kind).toBe("done")
-  const lookAt = async (shown: ReturnType<typeof detailOf>): Promise<Outcome | null> => {
+  const queued = (shown: ReturnType<typeof detailOf>): void => {
     for (const _ of Array.from({ length: reads })) answer(g.world.http, shown)
+  }
+  const lookAt = async (shown: ReturnType<typeof detailOf>): Promise<Outcome | null> => {
+    queued(shown)
     await g.advance(LOOK_MS)
     const acts = await g.acted()
     return acts.filter((one) => one.listener === "look" && one.for.kind === "tendy" && one.for.tendy === started).at(-1)?.outcome ?? null
   }
   const look = (commits: number): Promise<Outcome | null> => lookAt(blockedAt(commits))
   const pushed = (): Promise<Answer> => g.tendOf(started).call("push.push", PUSH)
+  const considered = (take: "step back" | "carry on", why: string): Promise<Answer> => g.tendOf(started).call("step-back.consider", { pull: LINK, take, why })
   const advisors = () => g.record().starts.filter((one) => one.role === "advisor")
   const entryOf = (tendy: TendyId) => g.roster.roster().entries.find((each) => each.id === tendy) ?? null
   const proposing = (tendy: TendyId): readonly string[] => {
@@ -72,47 +94,140 @@ const plantedWith = async (fixer: typeof FIXER, kit: Toolkit, carried: boolean, 
   }
   const lastAdvisor = (): TendyId => advisors().at(-1)!.tendy
   const asks = () => g.record().asks.filter((one) => one.from === started)
-  return { g, lead, started, look, lookAt, pushed, advisors, entryOf, proposing, lastAdvisor, asks }
+  const letters = (): readonly string[] => g.record().mails.filter((mail) => mail.to === started).map((mail) => mail.body)
+  const board = (): string => {
+    const shown = g.described(started)
+    return shown.kind === "described" ? shown.text : ""
+  }
+  const steppedBack = async (commits: number): Promise<Answer> => {
+    await look(commits)
+    return considered("step back", ONE_CAUSE)
+  }
+  return { g, lead, started, queued, look, lookAt, pushed, considered, steppedBack, advisors, entryOf, proposing, lastAdvisor, asks, letters, board }
 }
 
 const planted = (carried: boolean) => plantedWith(FIXER, stepBack, carried, 2)
 
 describe("step-back, carried by the Fixers of a garden", () => {
-  test("at two commits that drew a blocking review nothing starts, and the Fixer's push goes through", async () => {
-    const { look, advisors, pushed, g } = await planted(true)
+  test("at two commits that drew a blocking review nothing is asked, and the Fixer's push goes through", async () => {
+    const { look, advisors, letters, pushed, g } = await planted(true)
     await look(2)
     await look(2)
-    expect([advisors(), (await pushed()).kind, g.record().pushes.length]).toEqual([[], "done", 1])
+    expect([advisors(), letters(), (await pushed()).kind, g.record().pushes.length]).toEqual([[], [], "done", 1])
   })
 
-  test("commits are counted, not reviews: three blocking reviews on two commits start nothing", async () => {
-    const { lookAt, advisors } = await planted(true)
+  test("commits are counted, not reviews: three blocking reviews on two commits ask nothing", async () => {
+    const { lookAt, advisors, letters } = await planted(true)
     await lookAt(reviewedAt([1, 1, 2]))
     await lookAt(reviewedAt([1, 1, 2]))
-    expect(advisors()).toEqual([])
+    expect([advisors(), letters()]).toEqual([[], []])
   })
 
-  test("at three, one advisor is started inside the Fixer's own garden, holding the part whose one tool takes its proposal, and the push is held from that look; later looks and a fourth round start no other", async () => {
-    const { started, look, pushed, advisors, entryOf, proposing } = await planted(true)
+  test("at three the Fixer is told once, in a letter, what was counted and the one tool that answers; its push is refused in words naming that tool from that look; no advisor starts, and later looks and a fourth round tell it nothing more", async () => {
+    const { look, pushed, advisors, letters, asks } = await planted(true)
     await look(3)
     const atOnce = whyOf(await pushed())
     await look(3)
     await look(4)
-    expect([atOnce, advisors().map((start) => [entryOf(start.tendy)?.role, entryOf(start.tendy)?.parent, start.place, proposing(start.tendy)])]).toEqual([HELD, [["advisor", started, "inside", ["step-back.propose"]]]] as never)
+    expect([letters(), atOnce, advisors(), asks()]).toEqual([[letterOf(LINK, 3, 6)], CONSIDERING, [], []] as never)
+    expect([letterOf(LINK, 3, 6), CONSIDERING].map((words) => words.includes("step-back.consider"))).toEqual([true, true])
   })
 
-  test(`the number is the setting ${ROUNDS}: at 4, three commits start nothing and the fourth starts one advisor`, async () => {
-    const { g, look, advisors } = await planted(true)
+  test("two looks at once tell the Fixer once", async () => {
+    const { g, queued, letters } = await planted(true)
+    queued(blockedAt(3))
+    queued(blockedAt(3))
+    await Promise.all([g.advance(LOOK_MS), g.advance(LOOK_MS)])
+    expect(letters()).toEqual([letterOf(LINK, 3, 6)])
+  })
+
+  test("a letter that fails to be sent leaves the push waiting on the answer, and the next look sends it once", async () => {
+    const { g, look, pushed, letters } = await planted(true)
+    g.breakOnce("mail", 0)
+    const failed = await look(3)
+    const unsent = [failed?.kind, letters().length, whyOf(await pushed())]
+    await look(3)
+    await look(3)
+    expect([unsent, letters()]).toEqual([["failed", 0, CONSIDERING], [letterOf(LINK, 3, 6)]] as never)
+  })
+
+  test("step back starts one advisor inside the Fixer's own garden, holding the part whose one tool takes its proposal, and the push is held until its proposal is put; later looks and a fourth round start no other", async () => {
+    const { started, look, steppedBack, pushed, advisors, entryOf, proposing } = await planted(true)
+    const answered = await steppedBack(3)
+    const atOnce = whyOf(await pushed())
+    await look(3)
+    await look(4)
+    expect([answered.kind, atOnce, advisors().map((start) => [entryOf(start.tendy)?.role, entryOf(start.tendy)?.parent, start.place, proposing(start.tendy)])]).toEqual(["done", HELD, [["advisor", started, "inside", ["step-back.propose"]]]] as never)
+  })
+
+  test(`the number is the setting ${ROUNDS}: at 4, three commits ask nothing and the fourth tells the Fixer once`, async () => {
+    const { g, look, letters } = await planted(true)
     g.choose(ROUNDS, 4)
     await look(3)
-    const atThree = advisors().length
+    const atThree = letters().length
     await look(4)
-    expect([atThree, advisors().length]).toEqual([0, 1])
+    expect([atThree, letters()]).toEqual([0, [letterOf(LINK, 4, 8)]] as never)
+  })
+
+  test("carry on lets the push through at once, starts no advisor and asks the person nothing, and shows on the Fixer's own board the pull request, the count and its reason in its own words", async () => {
+    const { g, look, considered, pushed, advisors, asks, letters, board } = await planted(true)
+    await look(3)
+    const answered = await considered("carry on", REASON)
+    expect([answered.kind, (await pushed()).kind, g.record().pushes.length, advisors(), asks(), letters().length]).toEqual(["done", "done", 1, [], [], 1] as never)
+    expect([board().includes(LINK), board().includes("3 commits"), board().includes(REASON)]).toEqual([true, true, true])
+  })
+
+  test("a Fixer that carried on at three is asked again at six and not before, once, and its pushes wait again", async () => {
+    const { look, considered, pushed, letters } = await planted(true)
+    await look(3)
+    await considered("carry on", REASON)
+    await look(4)
+    await look(5)
+    const before = [letters().length, (await pushed()).kind]
+    await look(6)
+    await look(6)
+    expect([before, letters(), whyOf(await pushed())]).toEqual([[1, "done"], [letterOf(LINK, 3, 6), letterOf(LINK, 6, 9)], `step-back refused push.push: ${consideringWords(LINK, 6)}`] as never)
+  })
+
+  test("a reason that is empty once trimmed is refused in words, and the push still waits on the answer", async () => {
+    const { look, considered, pushed, advisors } = await planted(true)
+    await look(3)
+    const empty = await considered("carry on", "  \n ")
+    const stepping = await considered("step back", "")
+    expect([whyOf(empty), whyOf(stepping), advisors(), whyOf(await pushed())]).toEqual([EMPTY_REASON, EMPTY_REASON, [], CONSIDERING] as never)
+  })
+
+  test("called with nothing to consider, before the count and after an answer, it says so in words", async () => {
+    const { look, considered } = await planted(true)
+    const before = await considered("carry on", REASON)
+    await look(3)
+    await considered("carry on", REASON)
+    const after = await considered("step back", REASON)
+    expect([whyOf(before), whyOf(after)]).toEqual([NOTHING_TO_CONSIDER, NOTHING_TO_CONSIDER])
+  })
+
+  test("called for a pull request that does not wait on it, it names the one that does", async () => {
+    const { g, started, look } = await planted(true)
+    await look(3)
+    const other = await g.tendOf(started).call("step-back.consider", { pull: "https://github.com/o/r/pull/9", take: "carry on", why: REASON })
+    expect(whyOf(other)).toBe(unwaitedWords("https://github.com/o/r/pull/9", [LINK]))
+  })
+
+  test("once a pull request it carried on with is no longer held, the Fixer is told once to take its note off, which it can, and nothing more is kept or asked", async () => {
+    const { g, started, look, considered, letters, board } = await planted(true)
+    await look(3)
+    await considered("carry on", REASON)
+    expect((await g.tendOf(started).call("pr.release", ONE)).kind).toBe("done")
+    await look(6)
+    await look(6)
+    const told = letters().slice(1)
+    const off = await g.tendOf(started).unnote(noteNameOf(PULL))
+    expect([told, off.kind, board().includes(REASON), await g.keys("step-back")]).toEqual([[releasedLetter(LINK, noteNameOf(PULL))], "done", false, []] as never)
   })
 
   test("the Fixer's push is refused in words while no proposal is in; once the advisor's proposal is in and the Fixer's next look has put it to the person, the same push goes through. That the very call refused is asked again, not remembered, is the daemon's: the contract row 'a refusal that rests on what it read is weighed again on the very same call' proves it", async () => {
-    const { g, look, pushed, lastAdvisor, asks } = await planted(true)
-    await look(3)
+    const { g, look, steppedBack, pushed, lastAdvisor, asks } = await planted(true)
+    await steppedBack(3)
     const refused = await pushed()
     const proposed = await g.tendOf(lastAdvisor()).call("step-back.propose", { proposal: PROPOSAL })
     const beforeAsked = [whyOf(await pushed()), asks().length]
@@ -120,9 +235,19 @@ describe("step-back, carried by the Fixers of a garden", () => {
     expect([whyOf(refused), proposed.kind, beforeAsked, asks().length, (await pushed()).kind, g.record().pushes.length]).toEqual([HELD, "done", [HELD, 0], 1, "done", 1])
   })
 
-  test("the proposal is put to the person once, as the Fixer's question: here, later, or wider, with the advisor's words quoted; two proposals at once keep one, the advisor then ends, and later looks ask nothing more", async () => {
-    const { g, started, look, advisors, lastAdvisor, asks } = await planted(true)
+  test("a hold kept before the Fixer was asked, with no advisor yet, loads as advising: the push stays held, the next look starts its advisor and tells nothing, and its proposal is put to the person as before", async () => {
+    const { started, look, pushed, advisors, lastAdvisor, asks, letters, g } = await plantedWith(role("fixer", [...FIXER.tools, "step-back.plant"]), PLANTING, true, 2)
+    await g.tendOf(started).call("step-back.plant", {})
+    const loaded = whyOf(await pushed())
     await look(3)
+    await g.tendOf(lastAdvisor()).call("step-back.propose", { proposal: PROPOSAL })
+    await look(3)
+    expect([loaded, advisors().length, letters(), asks().length, (await pushed()).kind]).toEqual([HELD, 1, [], 1, "done"] as never)
+  })
+
+  test("the proposal is put to the person once, as the Fixer's question: here, later, or wider, with the advisor's words quoted; two proposals at once keep one, the advisor then ends, and later looks ask nothing more", async () => {
+    const { g, started, look, steppedBack, advisors, lastAdvisor, asks } = await planted(true)
+    await steppedBack(3)
     const advising = g.tendOf(lastAdvisor())
     const both = await Promise.all([advising.call("step-back.propose", { proposal: PROPOSAL }), advising.call("step-back.propose", { proposal: "Never mind." })])
     await look(4)
@@ -140,39 +265,40 @@ describe("step-back, carried by the Fixers of a garden", () => {
   })
 
   test("a proposal that is empty once trimmed is refused in words, and the push stays held", async () => {
-    const { g, look, pushed, lastAdvisor } = await planted(true)
-    await look(3)
+    const { g, look, steppedBack, pushed, lastAdvisor } = await planted(true)
+    await steppedBack(3)
     const empty = await g.tendOf(lastAdvisor()).call("step-back.propose", { proposal: "  \n " })
     await look(3)
     expect([whyOf(empty), whyOf(await pushed())]).toEqual([EMPTY_PROPOSAL, HELD])
   })
 
   test("an advisor whose turn ends without a proposal is reminded that it owes one", async () => {
-    const { g, look, lastAdvisor } = await planted(true)
-    await look(3)
+    const { g, steppedBack, lastAdvisor } = await planted(true)
+    await steppedBack(3)
     const quiet = lastAdvisor()
     g.endTurn(quiet)
     expect(g.record().mails.filter((mail) => mail.to === quiet).map((mail) => mail.body)).toEqual(["Your turn ended without a call to step-back.propose, which the work you hold owes. Call step-back.propose once that work is done."])
   })
 
   for (const ending of ["the Fixer ends its advisor with garden.end", "the person ends the advisor"] as const)
-    test(`nothing the held Fixer can call lifts the hold: when ${ending}, the push stays refused, and the next look starts exactly one new advisor holding the part`, async () => {
-      const { g, started, look, pushed, advisors, entryOf, proposing } = await planted(true)
-      await look(3)
+    test(`nothing the held Fixer can call lifts the hold: when ${ending}, the push stays refused, carry on is refused, and the next look starts exactly one new advisor holding the part`, async () => {
+      const { g, started, look, steppedBack, pushed, advisors, entryOf, proposing, considered } = await planted(true)
+      await steppedBack(3)
       const first = advisors()[0]!.tendy
       const before = whyOf(await pushed())
       if (ending === "the Fixer ends its advisor with garden.end") expect((await g.tendOf(started).call("garden.end", { of: first, why: "done with it" })).kind).toBe("done")
       else await g.leave(first, { kind: "person" })
       const whileGone = whyOf(await pushed())
+      const carried = await considered("carry on", REASON)
       await look(3)
       await look(3)
       const replaced = advisors().slice(1).map((start) => [entryOf(start.tendy)?.parent, proposing(start.tendy)])
-      expect([before, entryOf(first), whileGone, replaced, whyOf(await pushed())]).toEqual([HELD, null, HELD, [[started, ["step-back.propose"]]], HELD] as never)
+      expect([before, entryOf(first), whileGone, whyOf(carried), replaced, whyOf(await pushed())]).toEqual([HELD, null, HELD, NOTHING_TO_CONSIDER, [[started, ["step-back.propose"]]], HELD] as never)
     })
 
   test("the hold stays through a restart, the setting raised past the count, and the Fixer changing its role", async () => {
-    const { g, started, look, pushed } = await planted(true)
-    await look(3)
+    const { g, started, steppedBack, pushed } = await planted(true)
+    await steppedBack(3)
     g.restart()
     const restarted = whyOf(await pushed())
     g.choose(ROUNDS, 10)
@@ -181,29 +307,30 @@ describe("step-back, carried by the Fixers of a garden", () => {
     expect([restarted, raised, whyOf(await pushed())]).toEqual([HELD, HELD, HELD])
   })
 
-  test("a hold that fails to be kept starts no advisor and holds nothing yet; the next look keeps it, starts one advisor holding its part, and the push is held", async () => {
-    const { g, look, pushed, advisors, proposing } = await planted(true)
+  test("a hold that fails to be kept tells nothing and holds nothing yet; the next look keeps it, tells the Fixer once, and the push waits on its answer", async () => {
+    const { g, look, pushed, letters } = await planted(true)
     g.breakOnce({ keep: "step-back" }, 0)
     const lost = await look(3)
-    const unkept = [lost?.kind, advisors().length, (await g.keys("step-back")).length, (await pushed()).kind]
+    const unkept = [lost?.kind, letters().length, (await g.keys("step-back")).length, (await pushed()).kind]
     await look(3)
-    expect([unkept, advisors().length, proposing(advisors()[0]!.tendy), whyOf(await pushed())]).toEqual([["failed", 0, 0, "done"], 1, ["step-back.propose"], HELD] as never)
+    expect([unkept, letters(), whyOf(await pushed())]).toEqual([["failed", 0, 0, "done"], [letterOf(LINK, 3, 6)], CONSIDERING] as never)
   })
 
-  test("an advisor started whose name fails to be written in the hold leaves the push held from that look; the next look writes the same advisor in, holding its part once, and starts no other", async () => {
-    const { g, look, pushed, advisors, proposing, lastAdvisor } = await planted(true)
+  test("an advisor started whose name fails to be written in the hold leaves the push held; the next look writes the same advisor in, holding its part once, and starts no other", async () => {
+    const { g, look, considered, pushed, advisors, proposing, lastAdvisor } = await planted(true)
+    await look(3)
     g.breakOnce({ keep: "step-back" }, 1)
-    const unfilled = await look(3)
-    const atOnce = [unfilled?.kind, advisors().length, whyOf(await pushed())]
+    const unfilled = await considered("step back", ONE_CAUSE)
+    const atOnce = [advisors().length, whyOf(await pushed())]
     await look(3)
     const holding = proposing(lastAdvisor())
     const proposed = await g.tendOf(lastAdvisor()).call("step-back.propose", { proposal: PROPOSAL })
-    expect([atOnce, advisors().length, holding, proposed.kind, whyOf(await pushed())]).toEqual([["failed", 1, HELD], 1, ["step-back.propose"], "done", HELD] as never)
+    expect([unfilled.kind, atOnce, advisors().length, holding, proposed.kind, whyOf(await pushed())]).toEqual(["refused", [1, HELD], 1, ["step-back.propose"], "done", HELD] as never)
   })
 
   test("an advisor alive that holds its part no more is handed it again at the next look, and the push stays held; no other advisor starts", async () => {
-    const { g, started, look, pushed, advisors, proposing } = await plantedWith(role("fixer", [...FIXER.tools, "step-back.drop"]), DROPPING, true, 2)
-    await look(3)
+    const { g, started, steppedBack, look, pushed, advisors, proposing } = await plantedWith(role("fixer", [...FIXER.tools, "step-back.drop"]), DROPPING, true, 2)
+    await steppedBack(3)
     const first = advisors()[0]!.tendy
     const dropped = await g.tendOf(started).call("step-back.drop", { tendy: first })
     const bare = [dropped.kind, proposing(first), whyOf(await pushed())]
@@ -211,34 +338,39 @@ describe("step-back, carried by the Fixers of a garden", () => {
     expect([bare, advisors().length, proposing(first), whyOf(await pushed())]).toEqual([["done", [], HELD], 1, ["step-back.propose"], HELD] as never)
   })
 
-  test("the Fixer's own agent taking the advisor's key first leaves the push held, and each look answers failed in words that say the key is taken", async () => {
-    const { g, started, look, pushed, advisors, proposing } = await planted(true)
+  test("the Fixer's own agent taking the advisor's key first leaves the push held, and the step back and each look after it answer in words that say the key is taken", async () => {
+    const { g, started, look, considered, pushed, advisors, proposing } = await planted(true)
     const taken = await g.tendOf(started).call("garden.startOnce", { role: "advisor", parent: started, name: "Propose nothing", brief: "Propose nothing.", machine: null, route: null, once: `advisor for ${LINK}` })
-    const first = await look(3)
-    const second = await look(3)
+    await look(3)
+    const stepping = await considered("step back", ONE_CAUSE)
+    const next = await look(3)
     const whyFailed = (outcome: Outcome | null): string => (outcome?.kind === "failed" ? outcome.refusal.why : String(outcome?.kind))
-    expect([taken.kind, whyOf(await pushed()), advisors().length, proposing(advisors()[0]!.tendy), first?.kind, second?.kind]).toEqual(["done", HELD, 1, [], "failed", "failed"] as never)
-    expect(whyFailed(first)).toStartWith(`the push of ${LINK} stays held, and its advisor did not start under the key advisor for ${LINK}: the key advisor for ${LINK} already stands for another start`)
+    const keyTaken = `the push of ${LINK} stays held, and its advisor did not start under the key advisor for ${LINK}: the key advisor for ${LINK} already stands for another start`
+    expect([taken.kind, whyOf(await pushed()), advisors().length, proposing(advisors()[0]!.tendy), stepping.kind, next?.kind]).toEqual(["done", HELD, 1, [], "refused", "failed"] as never)
+    expect([whyOf(stepping).startsWith(keyTaken), whyFailed(next).startsWith(keyTaken)]).toEqual([true, true])
   })
 
-  test("a Fixer in a garden that does not carry step-back is never refused and gets no advisor, however many commits drew a blocking review", async () => {
-    const { g, look, advisors, pushed } = await planted(false)
+  test("a Fixer in a garden that does not carry step-back is never refused or told, however many commits drew a blocking review", async () => {
+    const { g, look, advisors, letters, pushed } = await planted(false)
     await look(3)
     await look(6)
-    expect([advisors(), (await pushed()).kind, g.record().pushes.length]).toEqual([[], "done", 1])
+    expect([advisors(), letters(), (await pushed()).kind, g.record().pushes.length]).toEqual([[], [], "done", 1])
   })
 
-  test("what it keeps for a Fixer ends with that Fixer", async () => {
-    const { g, started, look } = await planted(true)
-    await look(3)
-    const kept = (await g.keys("step-back")).length
-    await g.leave(started, { kind: "person" })
-    expect([kept, await g.keys("step-back")]).toEqual([1, []])
-  })
+  for (const answered of ["waits on its answer", "carried on", "stepped back"] as const)
+    test(`what it keeps for a Fixer that ${answered} ends with that Fixer`, async () => {
+      const { g, started, look, considered } = await planted(true)
+      await look(3)
+      if (answered === "carried on") await considered("carry on", REASON)
+      if (answered === "stepped back") await considered("step back", ONE_CAUSE)
+      const kept = (await g.keys("step-back")).length
+      await g.leave(started, { kind: "person" })
+      expect([kept, await g.keys("step-back")]).toEqual([1, []])
+    })
 
-  test("carried by the stock Fixer, its listener runs as it and its supervisor holds that Fixer's push", async () => {
-    const { look, advisors, pushed } = await plantedWith(fixerRole, stepBack, true, 12)
+  test("carried by the stock Fixer, its listener runs as it and tells it, and its supervisor holds that Fixer's push", async () => {
+    const { look, advisors, letters, pushed } = await plantedWith(fixerRole, stepBack, true, 12)
     await look(3)
-    expect([advisors().length, whyOf(await pushed())]).toEqual([1, HELD])
+    expect([advisors().length, letters(), whyOf(await pushed())]).toEqual([0, [letterOf(LINK, 3, 6)], CONSIDERING] as never)
   })
 })
