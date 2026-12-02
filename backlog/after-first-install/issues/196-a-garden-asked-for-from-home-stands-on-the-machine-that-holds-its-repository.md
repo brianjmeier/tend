@@ -1,5 +1,5 @@
 ID: AFTER-196
-Status: doing
+Status: in-review
 Type: bug
 Created: 2026-12-01
 Project: upkeep
@@ -29,3 +29,5 @@ Spec: [After the first install](../spec.md)
 **How**: A map first, read only (`far-garden-MAP.md` beside the worktrees): what `garden.start`, `garden.repositories`, `garden.chooseRepository` and the asks do across machines on main, what is already right since 0.1.28, and the smallest whole. Then built test first on two daemons in one test.
 
 **How it is proved**: To be written from the map. At the least: on two daemons, Home on the first and a repository held only on the second, a Tendy's calls end with a garden on the second, the repository chosen and a builder started; the row with a Tendy named by a name with a space draws; a weak-model trial of the words ends on the same calls.
+
+**2 Dec**: built on brian/far-garden, in review. `garden.machines` lists each linked machine with the repositories it holds, `garden.chooseRepository` chooses for a garden on another machine there, a mail to a garden by its name draws, a settled ask names its asker as the person reads it now, and the words were tried on Haiku (20 of 20 on the last round). Report: far-garden-REPORT.md beside the worktrees.
