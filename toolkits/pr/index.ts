@@ -18,7 +18,7 @@ import { landingTools } from "./tools/landing"
 import { PR } from "./tools/answers"
 import { readTools } from "./tools/reads"
 import { trainTools } from "./tools/train"
-import { TRAIN, TRAIN_EVERY_MS, TRAIN_SOURCE, trainGraph } from "./train-graph"
+import { placing, TRAIN, TRAIN_EVERY_MS, TRAIN_SOURCE, trainGraph } from "./train-graph"
 import { writeTools } from "./tools/writes"
 import { watching } from "./watch"
 
@@ -41,7 +41,7 @@ export default defineToolkit({
     unread: unreadTool,
     judge: judgeTool,
   },
-  listens: [watching, orphans, afters],
+  listens: [watching, orphans, afters, placing],
   publishes: { [LANDABLE]: { shape: "list", every: LANDABLE_EVERY_MS, read: landable }, [TRAIN]: { shape: "graph", every: TRAIN_EVERY_MS, params: [], read: trainGraph } },
   base: false,
   supervises: null,

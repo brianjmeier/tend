@@ -1,4 +1,4 @@
-import { ComponentId, type Json, type Tend } from "tend"
+import { ComponentId, type Json, type ListenerDeclaration, type Outcome, type Tend } from "tend"
 
 import { client } from "../github/client"
 import type { PrFacts } from "../github/facts"
@@ -8,7 +8,7 @@ import { fresh, type PrRef } from "./reads"
 import { EMPTY, keyOf, readRecord, type PrRecord } from "./record"
 import { rulingsOf, type Rulings } from "./rulings"
 import { named } from "./send"
-import { readTrain, type Train } from "./train"
+import { readTrain, trainGarden, type Train } from "./train"
 
 export const TRAIN = "train"
 
@@ -131,13 +131,38 @@ export const trainGraph = async (tend: Tend): Promise<Json> => {
   return drawTrain(read.train, seen, ruled.rulings)
 }
 
+const placedKey = (tend: Tend): string => `${PLACED_PREFIX}${trainGarden(tend)}`
+
+const headsAlone = (tend: Tend): boolean => {
+  const me = callerOf(tend)
+  return me !== null && me === trainGarden(tend)
+}
+
 export const placeTrain = async (tend: Tend): Promise<void> => {
   const me = callerOf(tend)
-  const key = `${PLACED_PREFIX}${tend.caller.garden}`
-  if (me === null || me !== tend.caller.garden || (await tend.store.get(key)) !== null) return
+  const key = placedKey(tend)
+  if (me === null || !headsAlone(tend) || (await tend.store.get(key)) !== null) return
   const board = tend.board(me)
   if (board.kind === "refused") return
   const row = Math.max(1, ...board.regions.map((region) => region.area.row + region.area.rows))
   const proposed = await tend.propose({ kind: "add", region: { id: TRAIN, title: TRAIN_PROPOSED, area: { column: 1, row, columns: 12, rows: 1 }, component: TRAIN_COMPONENT } })
   if (proposed.kind === "done") await tend.store.update(key, () => true)
+}
+
+const unplaced = async (tend: Tend): Promise<true | null> => {
+  if (!headsAlone(tend) || (await tend.store.get(placedKey(tend))) !== null) return null
+  const read = await readTrain(tend)
+  return read.kind === "train" && read.train.members.length > 0 ? true : null
+}
+
+const SETTLED: Outcome = { kind: "settled" }
+
+export const placing: ListenerDeclaration<true> = {
+  id: "place-train",
+  every: TRAIN_EVERY_MS,
+  when: unplaced,
+  then: async (tend) => {
+    await placeTrain(tend)
+    return SETTLED
+  },
 }

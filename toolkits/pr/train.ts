@@ -1,7 +1,7 @@
 import { decodeWith, json, list, struct, text, whole, words, type Decoder, type Json, type Tend } from "tend"
 
 import { client } from "../github/client"
-import { linkOf } from "./holder"
+import { callerOf, linkOf } from "./holder"
 import { moveRules, namesOf, startedBy, thePerson, type Moved } from "./landing"
 import { handOf } from "./progress"
 import { fresh, type PrRef, type Refused } from "./reads"
@@ -41,7 +41,13 @@ const train: Decoder<Train> = struct<Train>({
   edges: list(struct<Edge>({ from: prRef, to: prRef, kind: words<EdgeKind>(["after", "stacked"]), steps: list(struct<Step>({ call: text, input: json })), by: text, at: whole })),
 })
 
-const trainKey = (tend: Tend): string => `${TRAIN_PREFIX}${tend.caller.garden}`
+export const trainGarden = (tend: Tend): string => {
+  const me = callerOf(tend)
+  const heads = me !== null && tend.roster().entries.some((entry) => entry.parent === me && entry.helping === null)
+  return heads ? me : tend.caller.garden
+}
+
+const trainKey = (tend: Tend): string => `${TRAIN_PREFIX}${trainGarden(tend)}`
 
 const denied = (why: string): Refused => ({ kind: "refused", refusing: "denied", why })
 
