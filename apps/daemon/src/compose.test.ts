@@ -8980,8 +8980,36 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     return code
   }
 
-  const openedOn = async (code: string, under: string, clock: ManualClock): Promise<Daemon> => {
-    const world = { ...helperStandIn(realWorld()), clock }
+  type Sources = { readonly processes: (real: World["processes"]) => World["processes"]; running(): number }
+
+  const sourcesCounted = (): Sources => {
+    let running = 0
+    return {
+      running: () => running,
+      processes: (real) => ({
+        ...real,
+        pipe: async (cmd) => {
+          running += 1
+          const started = await real.pipe(cmd)
+          if (started.kind !== "started") running -= 1
+          if (started.kind === "started") void started.piped.group.wait().finally(() => { running -= 1 })
+          return started
+        },
+      }),
+    }
+  }
+
+  const movesWatched = (clock: ManualClock, sources: Sources, moved: number[]): ManualClock => ({
+    ...clock,
+    advance: (ms) => {
+      if (sources.running() > 0) moved.push(clock.now())
+      clock.advance(ms)
+    },
+  })
+
+  const openedOn = async (code: string, under: string, clock: ManualClock, sources: Sources): Promise<Daemon> => {
+    const standIn = helperStandIn(realWorld())
+    const world = { ...standIn, processes: sources.processes(standIn.processes), clock }
     const runtime = createDaemonRuntime()
     const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
     const composed = running(await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: realBuild(`${under}/builds`, SDK), report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: HOLDER, machine: UNTOLD, under, code, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BUILD, diagnostics: diagnosed(world).diagnostics }))
@@ -9028,8 +9056,10 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
   const idleOn = (daemon: Daemon, tendy: TendyId): Promise<readonly TendyLine[]> => until(() => linesOf(daemon), (lines) => lines.find((one) => one.id === tendy)?.state.kind === "idle")
 
   test("the peer leaves a result in its turn and tells nobody; the Builder's listener sees it rest with a result newer than the one it kept, reads the words and wakes the Builder once, and not again on the next looks", async () => {
-    const clock = manualClock(FAKE_START)
-    const daemon = await openedOn(await resultCode(), await scratch(), clock)
+    const sources = sourcesCounted()
+    const moved: number[] = []
+    const clock = movesWatched(manualClock(FAKE_START), sources, moved)
+    const daemon = await openedOn(await resultCode(), await scratch(), clock, sources)
     const builder = await startUnder(daemon, "builder", await homeOf(daemon))
     const token = tendyToken(daemon, 0)
     daemon.program.play([{ kind: "call", tool: "tendy_leaveResult" }, { kind: "say", text: "Reviewed." }])
@@ -9045,12 +9075,12 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     await daemon.stop()
     expect([added, rested.find((one) => one.id === peer)?.result?.outcome, turn.filter((row) => row.kind === "tool")]).toEqual([done("listening", "review-back"), "approved", [{ kind: "tool", tool: "tendy.leaveResult", input: { kind: "unsaid" }, output: "", outcome: { kind: "done" }, cut: { kind: "whole" }, edits: { files: [], cut: { kind: "whole" } } }]])
     expect([woken.length, woken[0]?.endsWith(`${CAME_BACK} approved: The shelf holds; the jam lid is tight.`), clock.now() - wokeAt >= 4 * MINUTE_MS]).toEqual([1, true, true])
-    expect([later, toBuilder.length, chased]).toEqual([woken, 1, []])
+    expect([later, toBuilder.length, chased, moved]).toEqual([woken, 1, [], []])
   })
 
   test("the peer's turn ends with no result: the listener mails it through messages.mail, the letter wakes it, and the result it then leaves wakes the Builder", async () => {
     const clock = manualClock(FAKE_START)
-    const daemon = await openedOn(await resultCode(), await scratch(), clock)
+    const daemon = await openedOn(await resultCode(), await scratch(), clock, sourcesCounted())
     const builder = await startUnder(daemon, "builder", await homeOf(daemon))
     const token = tendyToken(daemon, 0)
     const peer = await peerBeside(daemon, token)
@@ -9069,13 +9099,13 @@ describe("a Tendy leaves a result and a listener another Tendy wrote reads it, t
     const clock = manualClock(FAKE_START)
     const code = await resultCode()
     const under = await scratch()
-    const first = await openedOn(code, under, clock)
+    const first = await openedOn(code, under, clock, sourcesCounted())
     const home = await homeOf(first)
     const builder = await startUnder(first, "builder", home)
     const left = await tool(first, tendyToken(first, 0), "tendy.leaveResult", { outcome: "done", words: "Shelf built." })
     const at = new Date(clock.now()).toISOString()
     await first.stop()
-    const second = await openedOn(code, under, clock)
+    const second = await openedOn(code, under, clock, sourcesCounted())
     const line = (await linesOf(second)).find((one) => one.id === builder)
     const peer = await startUnder(second, "builder", home)
     const read = await tool(second, tendyToken(second, 0), "tendy.result", { of: builder })
