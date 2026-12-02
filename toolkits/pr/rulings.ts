@@ -24,7 +24,7 @@ const LABELS: { readonly [K in Declared]: string } = {
 
 const LANDING = "it decides which pull requests may land without you"
 
-const CRITICAL: { readonly [K in Declared]: Critical } = { followUpsOnceApproved: null, landNeedsApproval: { why: LANDING }, stackedStayDrafts: null, adrLabel: { why: LANDING }, readFirst: { why: "it decides whether others' comments reach the Fixer before a reader weighs them" } }
+const CRITICAL: { readonly [K in Declared]: Critical } = { followUpsOnceApproved: { why: "it turns reading first off for a pull request once anyone approves it" }, landNeedsApproval: { why: LANDING }, stackedStayDrafts: { why: LANDING }, adrLabel: { why: LANDING }, readFirst: { why: "it decides whether others' comments reach the Fixer before a reader weighs them" } }
 
 const idOf = (field: Declared): string => `pr.${field}`
 
