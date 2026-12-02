@@ -83,7 +83,9 @@ export const IN_PLACE: Failing = { kind: "in place" }
 
 export const AT_ROOT: Failing = { kind: "the root" }
 
-export const WINDOW_PADDED = "flex h-full min-w-0 flex-col bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink"
+const WINDOW_PADDED = "flex h-full min-w-0 flex-col bg-paper pt-[max(env(safe-area-inset-top),24px)] pr-[max(env(safe-area-inset-right),20px)] pb-[max(env(safe-area-inset-bottom),24px)] pl-[max(env(safe-area-inset-left),20px)] text-ink"
+
+export const ROOT_FRAME = `${WINDOW_PADDED} min-h-dvh items-center justify-center text-center`
 
 const PRESSES_SHOWN_TALL = "flex flex-wrap items-center gap-2 touch:[&>button]:min-h-[calc(44px*var(--unscale))]"
 
@@ -140,7 +142,7 @@ function Failed({ name, why, troubles, failing, again }: { readonly name: string
   )
   if (failing.kind === "in place") return said
   return (
-    <div data-could-not-draw-window="" className={WINDOW_PADDED}>
+    <div data-could-not-draw-window="" className={failing.kind === "the root" ? ROOT_FRAME : WINDOW_PADDED}>
       {said}
     </div>
   )

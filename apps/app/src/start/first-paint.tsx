@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactElement } from "react"
 
 import { thrownWords } from "../../../../packages/world/src/index"
-import { AT_ROOT, Guard, troublesOf, TroublesIn, WINDOW_PADDED } from "../descriptions/could-not-draw"
+import { AT_ROOT, Guard, ROOT_FRAME, troublesOf, TroublesIn } from "../descriptions/could-not-draw"
 import { Icon } from "../kit/icons"
 import { Loader } from "../kit/loader"
 import { Press } from "../kit/primitives"
@@ -19,8 +19,6 @@ export const START_LIMIT_MS = 15_000
 type Reached<R> = { readonly kind: "reaching" } | { readonly kind: "failed"; readonly words: string } | { readonly kind: "ready"; readonly ready: R }
 
 const REACHING: Reached<never> = { kind: "reaching" }
-
-const FRAME = `${WINDOW_PADDED} items-center justify-center text-center`
 
 const lateWords = (limitMs: number): string => `Tend on this machine has not answered in ${Math.round(limitMs / 1000)} seconds`
 
@@ -54,7 +52,7 @@ function Starting<R>({ first, reads, limitMs, clock, app }: { readonly first: Pr
   if (reached.kind === "ready") return app(reached.ready)
   if (reached.kind === "reaching")
     return (
-      <div data-first-paint="reaching" className={FRAME}>
+      <div data-first-paint="reaching" className={ROOT_FRAME}>
         <p className="flex items-center gap-2 text-body text-muted">
           <Loader />
           Reaching Tend on this machine
@@ -66,7 +64,7 @@ function Starting<R>({ first, reads, limitMs, clock, app }: { readonly first: Pr
     setAttempt(begun(reads))
   }
   return (
-    <div data-first-paint="failed" className={`${FRAME} gap-3`}>
+    <div data-first-paint="failed" className={`${ROOT_FRAME} gap-3`}>
       <p role="alert" className="flex max-w-[60ch] items-start gap-2 text-body text-red [overflow-wrap:anywhere]">
         <span className="mt-[3px] flex-none">
           <Icon name="x" size={14} />
