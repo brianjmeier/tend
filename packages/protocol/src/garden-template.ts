@@ -430,7 +430,7 @@ const regionReasons = (written: unknown, index: number, catalogue: Catalogue, of
   ])
 }
 
-const covers = (a: GridArea, b: GridArea): boolean =>
+export const covers = (a: GridArea, b: GridArea): boolean =>
   a.column < b.column + b.columns && b.column < a.column + a.columns && a.row < b.row + b.rows && b.row < a.row + a.rows
 
 const overlapReasons = (regions: readonly Region[]): string[] =>
