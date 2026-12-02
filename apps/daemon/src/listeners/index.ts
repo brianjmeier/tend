@@ -435,6 +435,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
     if (may.kind !== "read") return may
     if (unit.kind === "reading") await readFor(unit, clock.now())
     if (unit.kind === "publish") await read(unit, clock.now())
+    touched()
     return may
   }
 
