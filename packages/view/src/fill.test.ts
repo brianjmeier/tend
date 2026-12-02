@@ -1151,9 +1151,9 @@ describe("a region of a source or a component that takes parameters", () => {
     expect([listIn(moss, "todo", ["list"]), listIn(moss, "done", ["list"])]).toEqual([emptyOn("todo", { why, since: READ_AT }), listedOn("done", "done")])
   })
 
-  test("a source not read yet draws an empty list that says it has not read, with no reading of when or why", () => {
+  test("a source not read yet draws no list and no trouble, so the region says nothing has arrived yet", () => {
     const moss = filled(mossWith([shows("todo", KIND, 3, { kind: "todo" }), shows("done", KIND, 4, { kind: "done" })], [readOf("done", { kind: "read", value: rows("done") })], "local"), opened(MOSS))
-    expect([listIn(moss, "todo", ["list"]), listIn(moss, "done", ["list"])]).toEqual([emptyOn("todo", null), listedOn("done", "done")])
+    expect([listIn(moss, "todo", ["list"]), listIn(moss, "done", ["list"])]).toEqual([null, listedOn("done", "done")])
   })
 
   test("a garden whose daemon runs an older Tend, which lists no readings, says so in each region of a toolkit's source, and the rest of the board draws", () => {

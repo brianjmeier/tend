@@ -96,12 +96,12 @@ test("a list whose read failed keeps its rows and says when it last read and sin
   expect([ageOf(view), view.container.querySelectorAll("[data-list-row]").length]).toEqual(["Read 11:02 AM. Could not read since 11:20 AM: the shelf is locked", 2])
 })
 
-test("a list that never read says so in words under its heading, and nothing as if it were read and empty", () => {
+test("a list that never read says so in words, and nothing as if it were read and empty; one whose every read failed draws its heading and says it has not read and why", () => {
   const never = drawnLive('root = Stack("stack", [Listed("databases")])', withRead(fixture(), null)).view
-  const neverSaid = [ageOf(never), never.queryByText("Nothing is listed here yet.")]
+  const neverSaid = [never.queryByText("Nothing has arrived here yet.") !== null, never.queryByText("Nothing is listed here yet.")]
   cleanup()
   const failed = drawnLive('root = Stack("stack", [Listed("databases")])', withRead(fixture(), { kind: "failed", why: "the shelf is locked", since: "2026-11-11T11:20:00.000Z", rests: null })).view
-  expect([...neverSaid, ageOf(failed), failed.getByRole("heading", { name: "Databases" }) !== null]).toEqual(["Not read yet.", null, "Not read yet. Could not read since 11:20 AM: the shelf is locked", true])
+  expect([...neverSaid, ageOf(failed), failed.getByRole("heading", { name: "Databases" }) !== null]).toEqual([true, null, "Not read yet. Could not read since 11:20 AM: the shelf is locked", true])
 })
 
 test("Again on the list's head asks its source to be read now, and under a rest says until when, in the person's clock, and reads nothing", async () => {

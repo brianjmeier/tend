@@ -115,7 +115,7 @@ type Place = { readonly at: (within: readonly string[], row: number, slot: RowSl
 const UNLOCKED = "These rows can be pressed once you lock the layout."
 
 const unpressedOf = (read: SourceRead, pressable: boolean, place: Place): string | null => {
-  if (read.kind === "kept") return `${read.why}. These are the rows it read last, and they hold no press until it reads again.`
+  if (read.kind === "kept") return "These are the rows it read last, and they hold no press until it reads again."
   return pressable ? place.unpressed : null
 }
 
@@ -447,19 +447,21 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const publishedIn = (region: BoundRegion, given: Params, place: Place, within: readonly string[]): SourceView | null => {
     const read = readIn(region, given)
+    const binding = bindingIn(region, given)
+    const shape = shapeOfComponent(region.component)
+    if (shape === "list" && read !== null && read.kind === "failed") return { shape: "list", view: { from: "", groups: [], items: [], on: place.on, unpressed: null, here: true, read: rowsReadOf(binding, everyIn(binding), read) } }
     if (read === null || read.kind === "failed") return null
-    if (shapeOfComponent(region.component) === "graph") {
+    if (shape === "graph") {
       const graphed = graphedOf(read.value)
       return graphed.kind === "graph" ? { shape: "graph", view: graphed.view } : null
     }
-    if (shapeOfComponent(region.component) !== "list") return null
+    if (shape !== "list") return null
     const decoded = decodeWith(listed, read.value)
     if (decoded.kind === "refused") return null
     const rows = rowsOf(decoded.value)
     const each = rows ?? []
     const items = each.map((row, index): ListItem => ({ id: row.id, title: row.title, end: row.end, word: row.word, tone: row.tone, press: place.at(within, index, "press"), also: place.at(within, index, "also"), address: row.address, opens: row.opens, asks: row.asks, group: row.group, tags: row.tags, progress: row.progress }))
     const unpressed = unpressedOf(read, each.some((row) => row.press !== null || row.also !== null), place)
-    const binding = bindingIn(region, given)
     return { shape: "list", view: { from: decoded.value.from, groups: "groups" in decoded.value ? decoded.value.groups : [], items, on: place.on, unpressed, here: rows !== null, read: rowsReadOf(binding, everyIn(binding), read) } }
   }
 
@@ -468,7 +470,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     if (owner.readings === null) return `${machineWords(owner.machine)} runs an older Tend, so it does not read ${region.source.name} for this board: update Tend there.`
     const read = readIn(region, given)
     if (read === null) return null
-    if (read.kind === "failed") return read.why
+    if (read.kind === "failed") return shapeOfComponent(region.component) === "list" ? null : read.why
     if (shapeOfComponent(region.component) === "graph") {
       const graphed = graphedOf(read.value)
       return graphed.kind === "wrong" ? `${region.source.name} sent a graph this board cannot draw: ${graphed.why}` : null

@@ -1,5 +1,5 @@
 import { isRefused, isWaits, type Call, type Called, type Refused, type Waits } from "../../../packages/client/src/index"
-import { REPOSITORY, type ArchivedLine, type DaemonReport, type MachineLink } from "../../../packages/protocol/src/index"
+import { REPOSITORY, type AgainAnswer, type ArchivedLine, type DaemonReport, type MachineLink } from "../../../packages/protocol/src/index"
 import { openFieldsOf, type OpenFields, type PressShown } from "../../../packages/view/src/index"
 import type { Answer } from "../../../packages/protocol/src/index"
 import type { Answering, ArchiveAnswer, ArchivedAnswer, CommentAnswer, LinksAnswer, PressAnswer, ReportAnswer, RepositoryAnswer, SayAnswer, TellAnswer } from "./descriptions/acts"
@@ -16,6 +16,12 @@ const pressAnswerOf = (called: Called<"boards.press">): PressAnswer => {
   if (called.kind === "refused") return { kind: "refused", words: called.refusal.why }
   if (called.kind === "queued") return { kind: "waits", waitsFor: called.condition.waitsFor }
   return { kind: "ran" }
+}
+
+const againOf = (called: Called<"boards.again">): AgainAnswer => {
+  if (isRefused(called)) return { kind: "refused", words: called.why }
+  if (isWaits(called)) return { kind: "refused", words: `It waits until ${called.machine} can be reached, and was not read.` }
+  return called
 }
 
 const fieldsOf = (press: PressShown, read: Called<"boards.fields">): OpenFields => {
@@ -92,5 +98,6 @@ export const answersOn = (call: Call): Answering => ({
   readArchive: () => call("tendies.archived", {}).then(archiveAnswerOf),
   restoreTendy: ({ tendy }) => call("tendies.restore", { tendy }).then((called) => archivedAnswerOf(called, RESTORE_REFUSED)),
   forgetTendy: ({ tendy }) => call("tendies.forget", { tendy }).then((called) => archivedAnswerOf(called, DELETE_REFUSED)),
+  readAgain: ({ on, source }) => asked(() => call("boards.again", { board: on.board, source }), againOf, (why) => ({ kind: "refused", words: `Again failed before the daemon answered: ${why}` })),
   readReport: ({ machine }) => asked(() => call("daemon.report", { machine }), reportAnswerOf, (why) => ({ kind: "refused", why: `${FAILED}: ${why}` })),
 })

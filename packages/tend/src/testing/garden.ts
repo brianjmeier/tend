@@ -1424,14 +1424,14 @@ export const gardenDescribedBy = (planted: Planted, describer: Describer): Garde
 
   const lookAt = async (unit: Unit): Promise<Looked | null> => {
     if (unit.kind === "publish") {
-      const outcome = await readSource(fake.clock, unit.name, unit.opening, unit.read)
+      const outcome = await readSource(fake.clock, unit.opening, unit.read)
       everyone.set(unit.name, heldAfter(everyone.get(unit.name) ?? null, outcome, now()))
       return null
     }
     if (unit.kind === "reading") {
       const showing = showings.get(unit.key)
       if (showing === undefined || inFlight.has(showing)) return null
-      const landing = readSource(fake.clock, unit.name, unit.opening, unit.read).then((outcome) => {
+      const landing = readSource(fake.clock, unit.opening, unit.read).then((outcome) => {
         inFlight.delete(showing)
         if (showings.get(unit.key) === showing) readings.set(unit.key, heldAfter(readings.get(unit.key) ?? null, outcome, now()))
       })

@@ -1,4 +1,4 @@
-import type { ArchivedLine, DaemonReport, Json, MachineLink, SayId, TendyId, ThreadId } from "../../../../packages/protocol/src/index"
+import type { AgainAnswer, ArchivedLine, DaemonReport, Json, MachineLink, SayId, SourceBinding, TendyId, ThreadId } from "../../../../packages/protocol/src/index"
 import type { Ids } from "../../../../packages/world/src/index"
 import type { FolderAnswer } from "../../../../packages/view/src/folder-picker"
 import type { Act, OpenFields, PressedOn, PressShown } from "../../../../packages/view/src/index"
@@ -37,6 +37,7 @@ export type Answers = {
   readonly readArchive: ArchiveAnswer
   readonly restoreTendy: ArchivedAnswer
   readonly forgetTendy: ArchivedAnswer
+  readonly readAgain: AgainAnswer
 }
 
 type Asks = {
@@ -55,6 +56,7 @@ type Asks = {
   readonly readArchive: Record<never, never>
   readonly restoreTendy: { readonly tendy: TendyId }
   readonly forgetTendy: { readonly tendy: TendyId }
+  readonly readAgain: { readonly on: PressedOn; readonly source: SourceBinding }
 }
 
 export type Question<K extends keyof Answers> = { readonly kind: K } & Asks[K]

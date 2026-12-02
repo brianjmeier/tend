@@ -137,6 +137,7 @@ const KIT_REPORT: DaemonReport = {
 const kitAnswers = (did: (words: string) => void): Answering => ({
   pressBoard: async ({ press }) => (did(`press "${press.label}"`), { kind: "ran" }),
   readFields: async () => ({ kind: "fields", fields: [] }),
+  readAgain: async () => (did("read a source again"), { kind: "read" }),
   tellBoard: async ({ words }) => (did(`tell its Tendy: ${words}`), { kind: "sent", words }),
   setRepository: async ({ garden, value }) => (did(value === null ? `use the default repository for ${garden}` : `set the repository for ${garden} to ${value}`), { kind: "set" }),
   browseFolders: ({ at }) => KIT_FOLDERS.browse(at),

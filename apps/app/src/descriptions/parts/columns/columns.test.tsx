@@ -354,11 +354,11 @@ describe("a region added with board.add as bound-columns draws its rows as Colum
     expect([(linked.textContent ?? "").includes("https://"), press.querySelector("svg") !== null, shownOn.querySelector<HTMLElement>('[data-card="TO-7"]')!.textContent?.includes("127.0.0.1:54322")]).toEqual([false, true, true])
   })
 
-  test("the head says where the rows come from once, leaving out what the region's title already says", () => {
+  test("the head says where the rows come from once, leaving out what the region's title already says, beside Again", () => {
     const value = tickets({ Todo: 1, "In progress": 0, "In review": 0, Done: 0 }) as { readonly from: string; readonly groups: Json; readonly items: readonly Json[] }
     const region = drawnLive(REGIONS, titledColumns({ ...value, from: "Shed tickets · Team Shed · Anyone" }, "Shed tickets")).view.container.querySelector<HTMLElement>('[data-component="bound-columns"]')!
     const head = region.querySelector<HTMLElement>("h3")!.parentElement!.parentElement!
-    expect([head.textContent, (region.textContent ?? "").split("Shed tickets").length - 1]).toEqual(["Shed ticketsfrom Team Shed · Anyone", 1])
+    expect([head.textContent, (region.textContent ?? "").split("Shed tickets").length - 1]).toEqual(["Shed ticketsfrom Team Shed · AnyoneAgain", 1])
   })
 
   test("rows given with no groups keep their status word on each card", () => {

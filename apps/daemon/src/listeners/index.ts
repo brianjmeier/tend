@@ -377,7 +377,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
       unheard.add(unit.key)
       return
     }
-    const outcome = await readSource(clock, unit.named, hands.toolkit(garden, unit.toolkit, { kind: "caller" }), (tend) => unit.published.read(tend, {}))
+    const outcome = await readSource(clock, hands.toolkit(garden, unit.toolkit, { kind: "caller" }), (tend) => unit.published.read(tend, {}))
     if (units.get(unit.key) === undefined) return
     keepHeld(everyone, unit.named, heldAfter(everyone.get(unit.named)?.held ?? null, outcome, clock.now()))
     if (outcome.kind === "failed") report(`${unit.named} could not be read, so its last value is kept`, new Error(outcome.why))
@@ -385,7 +385,7 @@ export const listeners = (options: ListenersOptions): Listeners => {
   }
 
   const readFor = async (unit: GardenReading, last: number): Promise<void> => {
-    const outcome = await readSource(clock, unit.named, hands.toolkit(unit.garden, unit.toolkit, { kind: "caller" }), (tend) => unit.published.read(tend, unit.source.params))
+    const outcome = await readSource(clock, hands.toolkit(unit.garden, unit.toolkit, { kind: "caller" }), (tend) => unit.published.read(tend, unit.source.params))
     if (units.get(unit.key) !== unit) return
     keepHeld(kept, unit.key, heldAfter(kept.get(unit.key)?.held ?? null, outcome, clock.now()))
     arm(unit.key, last)
