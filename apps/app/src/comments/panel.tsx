@@ -11,6 +11,7 @@ import { SendTrouble } from "./composer"
 import { isAboutTendy, isWaiting, procedureWords, waitsWords } from "../../../../packages/view/src/waiting"
 import { Loader } from "../kit/loader"
 import { usePresses } from "../descriptions/presses"
+import { useScroll } from "../transcript/scroll"
 import { focusKept, useCommenting } from "./context"
 import type { BoardComments, Commented } from "./dots"
 import { useNamedCard, type CardFacts } from "./naming"
@@ -324,6 +325,15 @@ export function CommentPanel({ layout, board, data, tendy, drafts, threads, entr
   readonly onClose: () => void
 }) {
   const { drafting, whoOf } = useCommenting()
+  const scroll = useScroll()
+  const [list, setList] = useState<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (list === null) return
+    return scroll.resized(list, () => {
+      const focused = list.ownerDocument.activeElement
+      if (focused instanceof HTMLElement && list.contains(focused)) focused.scrollIntoView?.({ block: "nearest" })
+    })
+  }, [list, scroll])
   const rows = rowsOf(drafts, threads, entries)
   const going = goingOf(drafts, held, heldIn(drafting.book))
   const backs = drafts.filter((draft) => held.back.has(draft.id)).length
@@ -357,7 +367,7 @@ export function CommentPanel({ layout, board, data, tendy, drafts, threads, entr
           </button>
         </Tip>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
+      <div ref={setList} className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
         {rows.length === 0 ? <p className="m-0 pb-2 text-ui text-muted">Press a card, or the words on a page, to leave a comment. Drafts stay yours until you send them.</p> : null}
         {shown("draft").length > 0 ? <Group title="Drafts" count={shown("draft").length} head={null}>{listOf("draft")}</Group> : null}
         {shown("sent").length > 0 ? <Group title="Sent" count={shown("sent").length} head={null}>{listOf("sent")}</Group> : null}
