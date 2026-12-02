@@ -25,8 +25,11 @@ const LANDED = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}${BELOW}$`, "i")
 
 const WITHIN = new RegExp(`(?:^|/)(?:${FOLDERS})${CHECKOUT}/(?:credentials|secrets)(?:/.*)?$`, "i")
 
-const probes = (home: string): readonly string[] =>
-  SYSTEMS.flatMap((system) => [daemonPlace(system).data, `${daemonPlace(system).data}.dev-0000000000000000`]).flatMap((data) => [`${home}/${data}`, `${home}/${data}/credentials`, `${home}/${data}/credentials/app`, `${home}/${data}/secrets`, `${home}/${data}/secrets/0`])
+const dataFolders = (home: string): readonly string[] => SYSTEMS.flatMap((system) => [daemonPlace(system).data, `${daemonPlace(system).data}.dev-0000000000000000`]).map((data) => `${home}/${data}`)
+
+const probes = (home: string): readonly string[] => dataFolders(home).flatMap((data) => [data, `${data}/credentials`, `${data}/credentials/app`, `${data}/secrets`])
+
+const keptFolders = (home: string): readonly string[] => dataFolders(home).flatMap((data) => [`${data}/credentials`, `${data}/secrets`])
 
 const GLOB = /[*?[]/
 
@@ -40,7 +43,8 @@ const reaches = (path: string, cwd: string, home: string): boolean => {
   if (landed === null) return false
   if (!GLOB.test(landed)) return LANDED.test(landed)
   const pattern = globbed(landed)
-  return probes(home).some((probe) => pattern.test(probe))
+  const folder = globbed(landed.slice(0, landed.lastIndexOf("/")))
+  return probes(home).some((probe) => pattern.test(probe)) || keptFolders(home).some((kept) => folder.test(kept))
 }
 
 const REDIRECT = /^[0-9]*[<>]+&?/
