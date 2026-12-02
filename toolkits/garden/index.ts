@@ -1,5 +1,6 @@
 import { actsFor, closest, defineToolkit, done, gardenCalled, gardensAbove, getTendy, inReach, parsePlace, placeWords, refused, tendiesNamed, type Answer, type Json, type Place, type Roster, type RosterEntry, type Tend, type TendyId } from "tend"
 
+import { SPEAKING } from "../tendy/voice"
 import { WORDS } from "./words"
 
 type Own = { readonly id: TendyId; readonly name: string }
@@ -163,7 +164,7 @@ export default defineToolkit({
   base: true,
   supervises: null,
   parts: {},
-  skills: [],
+  skills: [SPEAKING],
   components: {},
   ended: async () => {},
 })

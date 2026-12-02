@@ -40,7 +40,7 @@ const ROUTE_SAYS = "route is null to run on what the garden's settings choose, o
 
 describe("a base toolkit", () => {
   test("its one skill is how Tendy words what it writes itself on GitHub and in Slack, so every role holds it (AFTER-220)", () => {
-    expect(gardenToolkit.skills.map((skill) => [String(skill.name), skill.body])).toEqual([["speaking-as-tendy", SPEAKING.body]])
+    expect(gardenToolkit.skills.map((skill) => [String(skill.name), skill.body.endsWith(`\n\n${SPEAKING.body}`)])).toEqual([["speaking-as-tendy", true]])
   })
 
   test("a role that picks nothing holds all fourteen of its tools, garden.machines and the three that moved among them, and one that picks garden.start does not load", () => {
