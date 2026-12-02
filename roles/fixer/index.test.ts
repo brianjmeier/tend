@@ -566,6 +566,22 @@ describe("reading first: a cheap reader in front of the Fixer, started when the 
     ] as never)
   })
 
+  test("what was read as needing nothing stands on the Fixer's board under its pull requests, by code, with who wrote it and the reader's sentence", async () => {
+    const { g, step, judge } = await readingGarden(true, EVERY_ROLE)
+    await step(ASKED(1, NO_COMMENT), 1)
+    const before = g.published("pr.landable")
+    await judge("thread:T1", "nothing", "It thanks the author.", ASKED(1, NO_COMMENT))
+    await step(ASKED(1, NO_COMMENT), 1)
+    expect([before, g.published("pr.landable")]).toEqual([
+      { from: "Pull requests", groups: [{ name: "Pull requests", waits: false }], items: [] },
+      {
+        from: "Pull requests",
+        groups: [{ name: "Pull requests", waits: false }, { name: "Read as needing nothing", waits: false }],
+        items: [{ id: "o/r#1 thread:T1", title: "@ana on o/r#1", end: "", word: "It thanks the author.", tone: "plain", group: "Read as needing nothing", tags: [], progress: null }],
+      },
+    ] as never)
+  })
+
   test("a finding read as needing nothing at a later look is told in an fyi of its own, carrying only its sentence", async () => {
     const { g, me, step, judge, readers } = await readingGarden(true, EVERY_ROLE)
     const fyis = () => g.record().fyis.filter((one) => one.to === me).map((one) => one.body)
