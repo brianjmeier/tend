@@ -6,13 +6,12 @@ import github from "../github/index"
 import { answer, detailOf, head, ok, pull, signedIn, status, TEND, type Pull } from "../github/fixtures"
 import { allSent, ONE } from "./fixtures"
 import pr from "./index"
-import { ASKING_LOOK_MS } from "./asking"
 import { WATCH_LOOK_MS } from "./watch"
 
 const REQUESTED = "https://api.github.com/repos/o/r/pulls/1/requested_reviewers"
 const LISTED = ["fern-dev", "moss-dev", TEND, "o/kettles", "acme/kettles"]
 const AUTHOR = { __typename: "User", login: TEND }
-const WATCH_READS = WATCH_LOOK_MS === 3 * ASKING_LOOK_MS ? 1 : 0
+const GRAPHQL = "https://api.github.com/graphql"
 const WHOLE = { hasPreviousPage: false, startCursor: null }
 
 const tools = (but: string | null) => Object.keys(pr.tools).map((name) => `pr.${name}`).filter((call) => call !== but)
@@ -49,7 +48,7 @@ const held = async (as: "fixer" | "builder", listed: readonly string[]): Promise
 
 const look = async (g: Garden, shown: Shown, reads: number): Promise<void> => {
   Array.from({ length: reads }).forEach(() => answer(g.world.http, detailOf(shownOf(shown, 1, TEND), { login: TEND })))
-  await g.advance(ASKING_LOOK_MS)
+  await g.advance(WATCH_LOOK_MS)
   await g.acted()
 }
 
@@ -100,25 +99,25 @@ describe("the person's list of reviewers is asked by code on each held pull requ
     expect(sent).toEqual(shown.map(() => []))
   })
 
-  test("an empty list, a pull request nobody holds, and automations off in the garden request nobody and read nothing", async () => {
+  test("an empty list requests nobody; a pull request nobody holds, and automations off in the garden, read nothing", async () => {
     const empty = await held("fixer", [])
-    await empty.g.advance(ASKING_LOOK_MS)
+    await look(empty.g, READY, 1)
     const off = await held("fixer", LISTED)
     off.g.choose("automations", "off")
-    await off.g.advance(ASKING_LOOK_MS)
+    await off.g.advance(WATCH_LOOK_MS)
     const nobody = garden({ toolkits: [github, pr], roles: [role("fixer", null)] })
     signedIn(nobody.world.processes, "t0ken")
     nobody.choose("automations", "on")
     nobody.choose("pr.reviewers", [{ login: "fern-dev" }])
     nobody.wear("fixer")
-    await nobody.advance(ASKING_LOOK_MS)
-    expect([empty.g, off.g, nobody].map((g) => allSent(g).filter((sent) => sent.url !== "https://api.github.com/user").length)).toEqual([0, 0, 0])
+    await nobody.advance(WATCH_LOOK_MS)
+    expect([requests(empty.g), ...[off.g, nobody].map((g) => allSent(g).filter((sent) => sent.url !== "https://api.github.com/user").length)]).toEqual([[], 0, 0])
   })
 
   test("a fault reading GitHub requests nobody", async () => {
     const { g } = await held("fixer", LISTED)
     answer(g.world.http, status(500, [], ""))
-    await g.advance(ASKING_LOOK_MS)
+    await g.advance(WATCH_LOOK_MS)
     await g.acted()
     expect(requests(g)).toEqual([])
   })
@@ -131,7 +130,7 @@ describe("the person's list of reviewers is asked by code on each held pull requ
     const before = lettersTo(g, me).length
     await look(g, READY, 2)
     await look(g, READY, 2)
-    await look(g, READY, 2 + WATCH_READS)
+    await look(g, READY, 2)
     await look(g, READY, 2)
     const told = lettersTo(g, me).slice(before)
     expect([requests(g).length, told.length]).toEqual([3, 1])
@@ -163,8 +162,8 @@ describe("the person's list of reviewers is asked by code on each held pull requ
   test("a list whose value cannot be read makes the look fail in words and asks nobody", async () => {
     const { g } = await held("fixer", [])
     g.choose("pr.reviewers", [{ name: "fern-dev" }])
-    await g.advance(ASKING_LOOK_MS)
-    const failed = (await g.acted()).filter((one) => String(one.listener) === "askReviewers").map((one) => (one.outcome.kind === "failed" ? one.outcome.refusal.why : one.outcome.kind))
+    await look(g, READY, 1)
+    const failed = (await g.acted()).filter((one) => String(one.listener) === "watch").map((one) => (one.outcome.kind === "failed" ? one.outcome.refusal.why : one.outcome.kind))
     expect([failed.length, failed.every((why) => why.startsWith("the person's list of reviewers could not be read, so nobody was asked: ")), requests(g)]).toEqual([1, true, []])
   })
 
@@ -174,12 +173,22 @@ describe("the person's list of reviewers is asked by code on each held pull requ
     await tend.call("pr.take", { ...ONE, number: 2 })
     const before = lettersTo(g, me).length
     answer(g.world.http, detailOf(shownOf(READY, 1, TEND), { login: TEND }))
-    answer(g.world.http, detailOf(shownOf(READY, 1, TEND), { login: TEND }))
     answer(g.world.http, detailOf(shownOf(READY, 2, "reed-dev"), { login: TEND }))
+    answer(g.world.http, detailOf(shownOf(READY, 1, TEND), { login: TEND }))
     answering(g, 1)
-    await g.advance(ASKING_LOOK_MS)
-    const acted = (await g.acted()).filter((one) => String(one.listener) === "askReviewers").map((one) => one.outcome.kind)
+    await g.advance(WATCH_LOOK_MS)
+    const acted = (await g.acted()).filter((one) => String(one.listener) === "watch").map((one) => one.outcome.kind)
     const posted = allSent(g).filter((sent) => sent.method === "POST" && sent.url.endsWith("/requested_reviewers")).map((sent) => sent.url)
     expect([posted, acted, lettersTo(g, me).length - before]).toEqual([[REQUESTED], ["settled"], 0])
+  })
+  test("asking rides on the watch's own read: a look over two held pull requests reads each once from GitHub and no more", async () => {
+    const { g, me } = await held("fixer", ["fern-dev"])
+    await g.tendOf(me).call("pr.take", { ...ONE, number: 2 })
+    const before = allSent(g).filter((sent) => sent.url === GRAPHQL).length
+    answer(g.world.http, detailOf(shownOf({ ...READY, requested: ["fern-dev"] }, 1, TEND), { login: TEND }))
+    answer(g.world.http, detailOf(shownOf({ ...READY, requested: ["fern-dev"] }, 2, TEND), { login: TEND }))
+    await g.advance(WATCH_LOOK_MS)
+    await g.acted()
+    expect([allSent(g).filter((sent) => sent.url === GRAPHQL).length - before, requests(g)]).toEqual([2, []])
   })
 })
