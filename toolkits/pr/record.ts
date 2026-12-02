@@ -163,7 +163,17 @@ const isObject = (value: Json | undefined): value is { readonly [key: string]: J
 
 const withHoldingFields = (value: { readonly [key: string]: Json }): Json => (isObject(value.holding) ? { ...value, holding: { ...HOLDING_ADDED, ...value.holding } } : value)
 
-const withAddedFields = (value: Json): Json => (isObject(value) ? withHoldingFields({ ...ADDED_SINCE_FIRST, ...value }) : value)
+const readingWords = (value: Json): boolean => isObject(value) && typeof value.read === "string"
+
+const withWaitWhy = (value: Json): Json => (isObject(value) ? { why: null, ...value } : value)
+
+const withReadKeyed = (value: { readonly [key: string]: Json }): { readonly [key: string]: Json } => ({
+  ...value,
+  verdicts: Array.isArray(value.verdicts) ? value.verdicts.filter(readingWords) : (value.verdicts ?? null),
+  waits: Array.isArray(value.waits) ? value.waits.map(withWaitWhy) : (value.waits ?? null),
+})
+
+const withAddedFields = (value: Json): Json => (isObject(value) ? withHoldingFields(withReadKeyed({ ...ADDED_SINCE_FIRST, ...value })) : value)
 
 export const decodeRecord = (key: string, value: Json | null): Kept => {
   if (value === null) return { kind: "kept", record: EMPTY }

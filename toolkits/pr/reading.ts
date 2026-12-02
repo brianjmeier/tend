@@ -3,7 +3,7 @@ import { actsFor, decodeWith, doneAll, getTendy, isRecord, list, nullable, refus
 import { client } from "../github/client"
 import { THREAD_WORDS_AT_MOST, type PrFacts } from "../github/facts"
 import { heldByCaller, holdersOf, sameRef, type Held } from "./holder"
-import { findings, lapsedOf, READ_WITHIN_MS, type Finding } from "./owes"
+import { findings, lapsedOf, READ_WITHIN_MS, readKey, type Finding } from "./owes"
 import { fresh, type PrRef, type Refused } from "./reads"
 import { change, FINDING_VERDICTS, readRecord, type Wait } from "./record"
 import { rulingsOf } from "./rulings"
@@ -41,7 +41,7 @@ const notWaiting = (finding: string, link: string, head: string): string => `${e
 const notShown = (finding: string, shown: Shown | null): string =>
   `${echoed(finding)} is not the finding pr.unread last showed you${shown === null ? ", and it has shown you none" : `, ${shown.finding}`}: judge only that one, and read the next with pr.unread`
 
-const headMoved = (shown: Shown, head: string): string => `the pull request moved from ${short(shown.head)} to ${short(head)} since pr.unread showed you ${shown.finding}: read the next with pr.unread`
+const wordsMoved = (shown: Shown): string => `the words of ${shown.finding} changed since pr.unread showed them to you: read them again with pr.unread`
 
 const NOTHING_HANDED = "no pull request's findings are handed to you to read"
 
@@ -59,7 +59,7 @@ const KEPT: Answer = doneAll({ kept: true })
 
 const READING_PREFIX = "reading:"
 
-type Shown = { readonly finding: string; readonly head: string }
+type Shown = { readonly finding: string; readonly read: string }
 
 type Reading = { readonly holder: string; readonly reader: string | null; readonly starting: number | null; readonly told: readonly string[]; readonly shown: Shown | null }
 
@@ -68,15 +68,17 @@ const reading = struct<Reading>({
   reader: nullable(text),
   starting: nullable(whole),
   told: list(text),
-  shown: nullable(struct<Shown>({ finding: text, head: text })),
+  shown: nullable(struct<Shown>({ finding: text, read: text })),
 })
 
 const readingKey = (ref: PrRef): string => `${READING_PREFIX}${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}#${ref.number}`
 
 const ADDED_SINCE_FIRST: Pick<Reading, "shown"> = { shown: null }
 
+const shownByWords = (raw: { readonly [key: string]: Json }): { readonly [key: string]: Json } => (isRecord(raw.shown) && typeof raw.shown.read !== "string" ? { ...raw, shown: null } : raw)
+
 const readingIn = (raw: Json | null): Reading | null => {
-  const read = decodeWith(reading, isRecord(raw) ? { ...ADDED_SINCE_FIRST, ...raw } : raw)
+  const read = decodeWith(reading, isRecord(raw) ? shownByWords({ ...ADDED_SINCE_FIRST, ...raw }) : raw)
   return read.kind === "decoded" ? read.value : null
 }
 
@@ -167,7 +169,8 @@ export const unreadOf = async (tend: Tend, owner: Tend): Promise<Answer> => {
   const next = read.unread[0] ?? null
   const shown = next === null ? null : shownOf(read.facts, next)
   if (next !== null && shown === null) return refused("gone", `${next.id} is no longer on ${read.held.link}: read the next one with pr.unread`)
-  const kept = await keptAt(owner, key, (now) => ({ ...now, shown: next === null ? null : { finding: next.id, head: read.facts.head } }))
+  const words = next === null ? null : readKey(read.facts, next.id)
+  const kept = await keptAt(owner, key, (now) => ({ ...now, shown: next === null || words === null ? null : { finding: next.id, read: words } }))
   if (kept.kind !== "done") return kept
   return doneAll({ pull: read.held.link, head: read.facts.head, finding: shown, waiting: read.unread.length })
 }
@@ -182,9 +185,10 @@ export const judgeOf = async (tend: Tend, input: Judging, owner: Tend): Promise<
   const { read, key, kept } = found
   const head = read.facts.head
   if (kept.shown === null || kept.shown.finding !== input.finding) return refused("invalid", notShown(input.finding, kept.shown))
-  if (kept.shown.head !== head) return refused("gone", headMoved(kept.shown, head))
-  if (!read.unread.some((one) => one.id === input.finding)) return refused("gone", notWaiting(input.finding, read.held.link, head))
-  const judged = await keepVerdict(owner, read.held, { finding: input.finding, read: head, verdict: input.verdict, why: input.why, to: read.unread.find((one) => one.id === input.finding)?.to ?? "", by: me, at: owner.world.clock.now() })
+  const waiting = read.unread.find((one) => one.id === input.finding) ?? null
+  if (waiting === null) return refused("gone", notWaiting(input.finding, read.held.link, head))
+  if (kept.shown.read !== readKey(read.facts, input.finding)) return refused("gone", wordsMoved(kept.shown))
+  const judged = await keepVerdict(owner, read.held, { finding: input.finding, read: kept.shown.read, verdict: input.verdict, why: input.why, to: waiting.to, by: me, at: owner.world.clock.now() })
   if (judged.kind !== "done") return answered(judged)
   const cleared = await keptAt(owner, key, (now) => ({ ...now, shown: null }))
   if (cleared.kind !== "done") return cleared

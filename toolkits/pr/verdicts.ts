@@ -34,7 +34,7 @@ export const keepVerdict = async (tend: Pick<Tend, "store">, ref: PrRef, judging
   if (refused !== null) return invalid(refused)
   const judged: Judged = { finding: judging.finding, read: judging.read, verdict, why: unseenEscaped(judging.why.trim()), to: judging.to, by: judging.by, at: judging.at }
   const changed = await change(tend, ref, (record) => ({
-    record: { ...record, verdicts: [...record.verdicts.filter((one) => one.read === judged.read && one.finding !== judged.finding), judged] },
+    record: { ...record, verdicts: [...record.verdicts.filter((one) => one.finding !== judged.finding), judged].slice(-VERDICTS_KEPT_AT_MOST) },
     value: null,
   }))
   if (changed.kind === "refused") return changed

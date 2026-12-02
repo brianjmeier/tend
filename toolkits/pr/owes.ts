@@ -22,10 +22,15 @@ const hasLaterVerdictAtHead = (facts: PrFacts, review: Review): boolean => {
   return later.some((next) => (next.state === "APPROVED" || next.state === "CHANGES_REQUESTED") && sameLogin(next.by.login, review.by.login) && next.head === review.head)
 }
 
+const HIDDEN = /<!--[\s\S]*?-->/g
+
+const onlyMarkers = (words: string): boolean => words.includes("<!--") && words.replace(HIDDEN, "").trim() === ""
+
 const isReviewComment = (facts: PrFacts, review: Review): boolean =>
   review.state === "COMMENTED" &&
   review.head === facts.head &&
   review.body.trim() !== "" &&
+  !onlyMarkers(review.body) &&
   !byAuthor(facts, review.by) &&
   !tends(facts, review.by) &&
   (!review.by.bot || BLOCKING_BADGE.test(review.body)) &&
@@ -35,6 +40,7 @@ const blocksAsBot = (thread: Thread): boolean => thread.openedIn === "CHANGES_RE
 
 const awaitsAnswer = (facts: PrFacts, thread: Thread): boolean =>
   !thread.resolved &&
+  !onlyMarkers(thread.words) &&
   !byAuthor(facts, thread.openedBy) &&
   !tends(facts, thread.openedBy) &&
   !byAuthor(facts, thread.lastBy) &&
@@ -62,7 +68,7 @@ const always = (facts: PrFacts): readonly Debt[] => [
 const feedback = (facts: PrFacts): readonly Debt[] => [
   ...facts.reviews.filter((review) => isReviewComment(facts, review)).map((review) => ({ owes: "fix" as const, to: mention(review.by), id: `comment-review:${review.id}`, why: `${mention(review.by)} left review comments at the head` })),
   ...facts.comments
-    .filter((comment) => byPerson(facts, comment.by) && madeSinceHead(facts, comment.at))
+    .filter((comment) => byPerson(facts, comment.by) && madeSinceHead(facts, comment.at) && !onlyMarkers(comment.body))
     .map((comment) => ({ owes: "answer" as const, to: mention(comment.by), id: `comment:${comment.id}`, why: `${mention(comment.by)} commented since the head was pushed` })),
   ...facts.threads
     .filter((thread) => awaitsAnswer(facts, thread))
@@ -73,7 +79,20 @@ export const READ_WITHIN_MS = 10 * 60_000
 
 export const lapsedOf = (waits: readonly Wait[], head: string, now: number): readonly Lapsed[] => waits.filter((one) => one.head === head && now >= one.owedAt).map((one) => ({ finding: one.finding, why: one.why }))
 
-export const readKey = (_facts: PrFacts, _finding: string): string | null => null
+const wordsOf = (facts: PrFacts, finding: string): string | null => {
+  const split = finding.indexOf(":")
+  const kind = finding.slice(0, split)
+  const id = finding.slice(split + 1)
+  if (kind === "comment-review") return facts.reviews.find((one) => one.id === id)?.body ?? null
+  if (kind === "comment") return facts.comments.find((one) => one.id === id)?.body ?? null
+  if (kind === "thread") return facts.threads.find((one) => one.id === id)?.words ?? null
+  return null
+}
+
+export const readKey = (facts: PrFacts, finding: string): string | null => {
+  const words = wordsOf(facts, finding)
+  return words === null ? null : new Bun.CryptoHasher("sha256").update(words).digest("hex").slice(0, 16)
+}
 
 type Owning = Exclude<FindingVerdict, "nothing">
 
@@ -81,10 +100,11 @@ const VERDICT_OWES: { readonly [V in Owning]: Owing } = { "needs-change": "fix",
 
 const VERDICT_WORDS: { readonly [V in Owning]: string } = { "needs-change": "read as needing a change", "needs-answer": "read as needing an answer" }
 
-const verdictOn = (verdicts: readonly Judged[], head: string, finding: string): Judged | null => verdicts.find((one) => one.finding === finding && one.read === head) ?? null
+const verdictOn = (verdicts: readonly Judged[], facts: PrFacts, finding: string): Judged | null => verdicts.find((one) => one.finding === finding && one.read === readKey(facts, finding)) ?? null
 
 const judgedDebt = (debt: Debt, judged: Judged | null, lapsed: readonly Lapsed[]): readonly Debt[] => {
-  if (judged === null) return lapsed.some((one) => one.finding === debt.id) ? [{ ...debt, why: `${debt.why}; not read in time` }] : []
+  const failed = lapsed.find((one) => one.finding === debt.id) ?? null
+  if (judged === null) return failed === null ? [] : [{ ...debt, why: `${debt.why}; ${failed.why === null ? "not read in time" : `could not be read: ${failed.why}`}` }]
   if (judged.verdict === "nothing") return []
   return [{ ...debt, owes: VERDICT_OWES[judged.verdict], why: `${debt.why}; ${VERDICT_WORDS[judged.verdict]}:\n> ${judged.why}` }]
 }
@@ -109,9 +129,9 @@ const sorted = (facts: PrFacts, rulings: Rulings, verdicts: readonly Judged[], l
   const asked = facts.draft ? [] : feedback(facts)
   const approved = rulings.followUpsOnceApproved && approvedByPerson(facts).length > 0
   const reading = rulings.readFirst && !approved
-  const owedAsked = reading ? asked.flatMap((debt) => judgedDebt(debt, verdictOn(verdicts, facts.head, debt.id), lapsed)) : asked
-  const unread = reading ? asked.filter((debt) => verdictOn(verdicts, facts.head, debt.id) === null && !lapsed.some((one) => one.finding === debt.id)).map(findingOf) : []
-  const readAsNothing = reading ? asked.flatMap((debt) => readNothing(debt, verdictOn(verdicts, facts.head, debt.id))) : []
+  const owedAsked = reading ? asked.flatMap((debt) => judgedDebt(debt, verdictOn(verdicts, facts, debt.id), lapsed)) : asked
+  const unread = reading ? asked.filter((debt) => verdictOn(verdicts, facts, debt.id) === null && !lapsed.some((one) => one.finding === debt.id)).map(findingOf) : []
+  const readAsNothing = reading ? asked.flatMap((debt) => readNothing(debt, verdictOn(verdicts, facts, debt.id))) : []
   const debts = facts.draft ? owing.filter((debt) => debt.owes === "rebase") : [...owing, ...(approved ? [] : owedAsked)]
   const followUps = approved ? asked : []
   return { owed: debts.length === 0 ? { kind: "nothing", why: nothingWhy(facts, followUps, unread), followUps } : { kind: "owed", debts, followUps }, unread, readAsNothing }
