@@ -250,6 +250,7 @@ const daemon = async (toolkits: readonly Toolkit[], roles: readonly Role[]): Pro
     touched: changes.touch,
     waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
     held: () => null,
+    turnOwed: () => false,
     dismissAsks: async (tendy) => {
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },

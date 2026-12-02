@@ -96,16 +96,26 @@ export const routing = (options: RoutingOptions): Routing => {
     return run !== null && sameAccount(accountOf(run.plan.route), account)
   }
 
+  const owe = (tendy: TendyId): void => {
+    if (pending.has(tendy)) return
+    pending.add(tendy)
+    touched()
+  }
+
+  const paid = (tendy: TendyId): void => {
+    if (pending.delete(tendy)) touched()
+  }
+
   const again = async (tendy: TendyId): Promise<void> => {
     holding(tendy, null)
-    pending.delete(tendy)
     const asked = await conversations.of(tendy)?.again()
+    paid(tendy)
     if (asked?.kind === "refused") report(`asking ${tendy}'s turn again`, asked.refusal.why)
   }
 
   const settle = (tendy: TendyId): void => {
     holding(tendy, null)
-    pending.delete(tendy)
+    paid(tendy)
     streaks.delete(tendy)
     ticking.clear(tendy, "retry")
   }
@@ -194,16 +204,16 @@ export const routing = (options: RoutingOptions): Routing => {
     const retry = await models.retry(tendy, refusal, retried)
     streaks.set(tendy, retried + 1)
     refusedTurn.add(tendy)
-    pending.add(tendy)
+    owe(tendy)
     const decision = models.decide(tendy, role, standingOf(run), { kind: "refused", refusal })
     if (decision.kind === "move" && retried >= RETRIES_PER_TURN) {
-      pending.delete(tendy)
+      paid(tendy)
       act(tendy, from, { kind: "stay" })
       await conversations.of(tendy)?.note(stoppedWords(retried + 1), null)
       return
     }
     if (decision.kind === "stay" && retry.kind === "at") ticking.at(tendy, "retry", retry.at)
-    if (decision.kind === "stay" && retry.kind === "never") pending.delete(tendy)
+    if (decision.kind === "stay" && retry.kind === "never") paid(tendy)
     act(tendy, from, decision)
   }
 

@@ -135,6 +135,7 @@ export type TendiesOptions = {
   readonly touched: () => void
   readonly waiting: (tendy: TendyId) => { readonly ask: AskId; readonly since: At; readonly program: boolean } | null
   readonly held: (tendy: TendyId) => Until | null
+  readonly turnOwed: (tendy: TendyId) => boolean
   readonly dismissAsks: (tendy: TendyId) => Promise<void>
   readonly holds: (entry: RosterEntry) => TendyHolds
   readonly skills: { readonly starting: (role: RoleId, under: RosterEntry | null, handed: readonly Handed[]) => readonly Skill[]; readonly held: (entry: RosterEntry) => readonly Skill[] }
@@ -238,6 +239,8 @@ type Turn = { readonly kind: "resting"; readonly since: At } | { readonly kind: 
 export const CONTINUE_WORDS = "Continue the interrupted work."
 
 const AT_WORK: readonly WorkState["kind"][] = ["working", "stalled", "waitingOnYou"]
+
+const OWED: WorkState = { kind: "working", verb: "working" }
 
 export const BACK_PERSON = "Only the person takes a Tendy's conversation back to an earlier message."
 
@@ -576,7 +579,7 @@ export const openTendies = async (options: TendiesOptions): Promise<OpenedTendie
 }
 
 const roster = (options: TendiesOptions, first: readonly Kept[], report: Report): Tendies => {
-  const { world, writer, own, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, starts, waiting, held, dismissAsks, repinned, fenced, skills: skillsHeld } = options
+  const { world, writer, own, registry, models, runs, conversations, forget, touched, machine, worktrees, setting, starts, waiting, held, turnOwed, dismissAsks, repinned, fenced, skills: skillsHeld } = options
   const elsewhere = (): readonly RosterEntry[] => options.elsewhere().filter((one) => find(one.id) === null)
   const at = (): At => nowAt(world.clock)
   const restingNow = (): Turn => ({ kind: "resting", since: at() })
@@ -692,7 +695,8 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     const asked = waiting(tendy)
     if (asked !== null && (now.kind === "idle" || asked.program)) return { kind: "waitingOnYou", ask: asked.ask, since: asked.since }
     const holding = now.kind === "idle" ? held(tendy) : null
-    return holding === null ? now : { kind: "held", until: holding }
+    if (holding !== null) return { kind: "held", until: holding }
+    return now.kind === "idle" && turnOwed(tendy) ? OWED : now
   }
 
   const line = (entry: Live): TendyLine => ({ id: entry.id, name: entry.name, role: entry.role, parent: entry.parent, machine: entry.machine, helping: entry.helping, state: state(entry.id), turns: entry.turns, result: markOf(entry.result), proposedName: entry.proposedName })

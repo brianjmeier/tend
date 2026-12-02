@@ -451,6 +451,7 @@ const composeIn = async (composition: Composition, steps: Steps, phases: () => r
     touched: changes.touch,
     waiting: (tendy) => (asking === null ? null : asking.waiting(tendy)),
     held: (tendy) => (routed === null ? null : routed.held(tendy)),
+    turnOwed: (tendy) => routed !== null && routed.owes(tendy),
     dismissAsks: async (tendy) => {
       await asking?.dismissAll(tendy, SAID_INSTEAD)
     },

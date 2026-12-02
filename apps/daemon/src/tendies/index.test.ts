@@ -312,6 +312,7 @@ const opening = async (fake: FakeWorld, setup: Setup): Promise<{ readonly opened
     touched,
     waiting: (tendy) => waits.get(tendy) ?? null,
     held: (tendy) => holds.get(tendy) ?? null,
+    turnOwed: () => false,
     dismissAsks: async (tendy) => {
       dismissed.push(tendy)
     },
