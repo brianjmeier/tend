@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, failed, fakeClient } from "../../../../packages/client/src/fake"
-import { MCP_PROXY_REGISTERS as REGISTERS, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, SettingId, TendyId, type Json, type ListedSetting, type McpProxyServer } from "../../../../packages/protocol/src/index"
+import { MCP_PROXY_REGISTERS as REGISTERS, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRead, mcpProxyServersRefusal, SettingId, TendyId, type Json, type ListedSetting, type McpProxySecret, type McpProxyServer } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
 import { WordsContext, type Words } from "../transcript/markdown"
@@ -20,6 +20,8 @@ afterEach(cleanup)
 const HOME = TendyId.spelled("t-home")
 const LANDING = "http://127.0.0.1:7253/tend/mcp-proxy/signed-in?code=c-1&state=s-1"
 const STRANGER = "http://127.0.0.1:7253/tend/mcp-proxy/signed-in?code=c-9&state=s-other"
+
+const secretOf = (server: McpProxyServer): McpProxySecret => (server.signIn.kind === "registers" ? "unasked" : "missing")
 
 const daemon = (first: readonly McpProxyServer[], listing: "answers" | "fails") => {
   let servers: readonly McpProxyServer[] = first
@@ -43,13 +45,13 @@ const daemon = (first: readonly McpProxyServer[], listing: "answers" | "fails") 
       "settings.list": () => answered([]),
       "settings.listHere": () => answered(listedHere()),
       "settings.writeHere": (choice) => {
-        const refusal = mcpProxyServersRefusal(choice.value ?? [], ["shelf"])
+        const refusal = mcpProxyServersRefusal(mcpProxyServersRead(choice.value ?? []), ["shelf"])
         if (refusal !== null) return answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: `mcpProxy.servers cannot take that value: ${refusal}` } })
         servers = mcpProxyServersIn(choice.value ?? [])
         return answered({ kind: "done", done: { written: choice.id } })
       },
       "mcpProxy.tools": ({ server }) => (signed.has(server) ? answered(server === "shelves" ? MANY : TOOLS) : failed(400, "invalid", `The MCP server "${server}" is signed out on mac: sign in under MCP servers in mac's settings.`)),
-      "mcpProxy.list": () => (listing === "fails" ? failed(503, "unreachable", "The proxy is down.") : answered(servers.map((one) => ({ ...one, pinned: [...one.pinned], signedIn: signed.has(one.name) })))),
+      "mcpProxy.list": () => (listing === "fails" ? failed(503, "unreachable", "The proxy is down.") : answered(servers.map((one) => ({ ...one, pinned: [...one.pinned], signedIn: signed.has(one.name), secret: secretOf(one) })))),
       "mcpProxy.signIn.begin": ({ server }) => answered({ key: `k-${server}`, url: `https://${server}.example.test/authorize?state=s-1` }),
       "mcpProxy.signIn.complete": ({ key, landing }) => {
         if (!landing.includes("state=s-1")) return answered({ kind: "refused", refusal: { kind: { kind: "invalid" }, why: "That address belongs to another sign-in: press Sign in again." } })

@@ -11,7 +11,7 @@ import {
   type StoredOAuthTokens,
 } from "@modelcontextprotocol/client"
 
-import { pinnedToolsOf, SettingId, type Json, type McpProxyServer, type McpProxyServerRow, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
+import { MCP_PROXY_REGISTERS, pinnedToolsOf, SettingId, type Json, type McpProxySecret, type McpProxyServer, type McpProxyServerRow, type McpProxySignIn, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
 import type { ToolJsonSchema } from "../../../../packages/tend/src/tool-schema"
 import { CallName } from "../../../../packages/tend/src/ids"
 import type { Listed } from "../registry/index"
@@ -73,6 +73,7 @@ export const fetchOver =
 
 type Held = {
   readonly url: string
+  readonly via: string
   readonly client: StoredOAuthClientInformation | null
   readonly tokens: StoredOAuthTokens | null
   readonly discovery: OAuthDiscoveryState | null
@@ -80,8 +81,7 @@ type Held = {
 
 type Flow = {
   readonly key: string
-  readonly server: string
-  readonly url: string
+  readonly server: McpProxyServer
   readonly state: string
   verifier: string | null
   authorizationUrl: URL | null
@@ -133,9 +133,13 @@ const landingOf = (landing: string): Landing => {
   return { code: code ?? "", state: url.searchParams.get("state"), iss: url.searchParams.get("iss") }
 }
 
-const unheld = (url: string): Held => ({ url, client: null, tokens: null, discovery: null })
+const viaOf = (signIn: McpProxySignIn): string => JSON.stringify(signIn)
 
-const heldOf = (text: string): Held => JSON.parse(text) as Held
+const unheld = (server: McpProxyServer): Held => ({ url: server.url, via: viaOf(server.signIn), client: null, tokens: null, discovery: null })
+
+const heldOf = (text: string): Held => ({ via: viaOf(MCP_PROXY_REGISTERS), ...(JSON.parse(text) as Omit<Held, "via">) })
+
+const sameServer = (one: McpProxyServer, other: McpProxyServer): boolean => one.url === other.url && viaOf(one.signIn) === viaOf(other.signIn)
 
 export const MCP_PROXY_CALL = CallName.spelled("mcp_proxy.call")
 
@@ -151,17 +155,19 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
 
   const secretOf = (server: string): SettingId => SettingId.spelled(`mcpProxy:${machine}:${server}`)
 
+  const clientSecretOf = (server: string): SettingId => SettingId.spelled(`mcpProxy:${machine}:${server}:client`)
+
   const serverNamed = (name: string): McpProxyServer | null => options.servers().find((server) => server.name === name) ?? null
 
-  const urlOf = (server: string): string => serverNamed(server)?.url ?? refuse(`No MCP server is named "${server}" on ${machine}: add it under ${press}.`)
+  const serverOf = (name: string): McpProxyServer => serverNamed(name) ?? refuse(`No MCP server is named "${name}" on ${machine}: add it under ${press}.`)
 
-  const readHeld = async (server: string, url: string): Promise<Held> => {
-    if (!held.has(server)) {
-      const text = await options.secrets.read(secretOf(server))
-      held.set(server, text === null ? null : heldOf(text))
+  const readHeld = async (server: McpProxyServer): Promise<Held> => {
+    if (!held.has(server.name)) {
+      const text = await options.secrets.read(secretOf(server.name))
+      held.set(server.name, text === null ? null : heldOf(text))
     }
-    const found = held.get(server) ?? null
-    return found === null || found.url !== url ? unheld(url) : found
+    const found = held.get(server.name) ?? null
+    return found === null || found.url !== server.url || found.via !== viaOf(server.signIn) ? unheld(server) : found
   }
 
   const writeHeld = async (server: string, next: Held, generation: number): Promise<void> => {
@@ -170,29 +176,41 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     await options.secrets.keep(secretOf(server), JSON.stringify(next))
   }
 
-  const isSignedIn = async (server: string, url: string): Promise<boolean> => (await readHeld(server, url)).tokens !== null
+  const isSignedIn = async (server: McpProxyServer): Promise<boolean> => (await readHeld(server)).tokens !== null
 
-  const clientMetadata: OAuthClientMetadata = {
+  const redirectOf = (signIn: McpProxySignIn): string => (signIn.kind === "brought" ? signIn.callback : options.redirectUrl)
+
+  const clientMetadataOf = (signIn: McpProxySignIn): OAuthClientMetadata => ({
     client_name: "Tend",
-    redirect_uris: [options.redirectUrl],
+    redirect_uris: [redirectOf(signIn)],
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
-    token_endpoint_auth_method: "none",
+    token_endpoint_auth_method: signIn.kind === "brought" ? "client_secret_basic" : "none",
+  })
+
+  const unkeptSecret = (server: string): never => refuse(`The MCP server "${server}" brings its own client, and that client's secret is not kept on ${machine}: enter it beside ${server} under ${press}, then sign in.`)
+
+  const secretKept = async (server: string): Promise<boolean> => (await options.secrets.read(clientSecretOf(server))) !== null
+
+  const broughtClient = async (server: string, signIn: Extract<McpProxySignIn, { readonly kind: "brought" }>, issued: { readonly issuer: string } | undefined): Promise<StoredOAuthClientInformation> => {
+    const secret = (await options.secrets.read(clientSecretOf(server))) ?? unkeptSecret(server)
+    return { client_id: signIn.clientId, client_secret: secret, ...(issued === undefined ? {} : { issuer: issued.issuer }) }
   }
 
-  const providerFor = (server: string, url: string, flow: Flow | null, generation: number): OAuthClientProvider => {
-    const change = async (edit: (current: Held) => Held): Promise<void> => writeHeld(server, edit(await readHeld(server, url)), generation)
+  const providerFor = (server: McpProxyServer, flow: Flow | null, generation: number): OAuthClientProvider => {
+    const { signIn } = server
+    const change = async (edit: (current: Held) => Held): Promise<void> => writeHeld(server.name, edit(await readHeld(server)), generation)
     return {
       get redirectUrl() {
-        return options.redirectUrl
+        return redirectOf(signIn)
       },
       get clientMetadata() {
-        return clientMetadata
+        return clientMetadataOf(signIn)
       },
       state: () => flow?.state ?? options.randomKey(),
-      clientInformation: async () => (await readHeld(server, url)).client ?? undefined,
-      saveClientInformation: (client) => change((current) => ({ ...current, client })),
-      tokens: async () => (await readHeld(server, url)).tokens ?? undefined,
+      clientInformation: async (context) => (signIn.kind === "brought" ? broughtClient(server.name, signIn, context) : ((await readHeld(server)).client ?? undefined)),
+      saveClientInformation: async (client) => (signIn.kind === "brought" ? undefined : change((current) => ({ ...current, client }))),
+      tokens: async () => (await readHeld(server)).tokens ?? undefined,
       saveTokens: (tokens) => change((current) => ({ ...current, tokens })),
       redirectToAuthorization: (authorizationUrl) => {
         if (flow !== null) flow.authorizationUrl = authorizationUrl
@@ -202,10 +220,10 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
       },
       codeVerifier: () => flow?.verifier ?? refuse("No sign-in is waiting for this server."),
       saveDiscoveryState: (discovery) => change((current) => ({ ...current, discovery })),
-      discoveryState: async () => (await readHeld(server, url)).discovery ?? undefined,
+      discoveryState: async () => (await readHeld(server)).discovery ?? undefined,
       invalidateCredentials: (scope) =>
         change((current) => {
-          if (scope === "all") return unheld(url)
+          if (scope === "all") return unheld(server)
           if (scope === "tokens") return { ...current, tokens: null }
           if (scope === "client") return { ...current, client: null, tokens: null }
           if (scope === "discovery") return { ...current, discovery: null }
@@ -226,13 +244,15 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
     }
   }
 
-  const withClient = async <T>(server: string, use: (client: Client) => Promise<T>): Promise<T> => {
-    const url = urlOf(server)
+  const withClient = async <T>(name: string, use: (client: Client) => Promise<T>): Promise<T> => {
+    const one = serverOf(name)
+    const { url } = one
+    const server = name
     const generation = generationOf(server)
-    if (!(await isSignedIn(server, url))) return signedOut(server)
-    const transport = new StreamableHTTPClientTransport(new URL(url), { authProvider: providerFor(server, url, null, generation), fetch: options.fetch })
+    if (!(await isSignedIn(one))) return signedOut(server)
+    const transport = new StreamableHTTPClientTransport(new URL(url), { authProvider: providerFor(one, null, generation), fetch: options.fetch })
     const client = new Client({ name: "tend", version: options.clientVersion }, { listMaxPages: MCP_PROXY_LIST_PAGES_AT_MOST })
-    const unauthorized = async (error: unknown): Promise<boolean> => error instanceof UnauthorizedError || !(await isSignedIn(server, url))
+    const unauthorized = async (error: unknown): Promise<boolean> => error instanceof UnauthorizedError || !(await isSignedIn(one))
     try {
       try {
         await client.connect(transport)
@@ -256,45 +276,55 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
 
   const serverTools = (server: string): Promise<readonly McpProxyTool[]> => withClient(server, async (client) => (await listed(client)).map((tool) => ({ ...tool, name: `${server}.${tool.name}` })))
 
-  const rowOf = async (name: string): Promise<McpProxyServerRow> => {
-    const server = serverNamed(name) ?? refuse(`No MCP server is named "${name}" on ${machine}.`)
-    return { name, url: server.url, pinned: server.pinned, signIn: server.signIn, signedIn: await isSignedIn(name, server.url), secret: "unasked" }
+  const secretOfRow = async (server: McpProxyServer): Promise<McpProxySecret> => {
+    if (server.signIn.kind === "registers") return "unasked"
+    return (await secretKept(server.name)) ? "kept" : "missing"
   }
 
-  const beginSignIn = async (server: string): Promise<McpProxySignInStarted> => {
-    const url = urlOf(server)
-    ;[...flows].filter(([, flow]) => flow.server === server).forEach(([key]) => flows.delete(key))
-    const flow: Flow = { key: options.randomKey(), server, url, state: options.randomKey(), verifier: null, authorizationUrl: null }
+  const rowOf = async (name: string): Promise<McpProxyServerRow> => {
+    const server = serverNamed(name) ?? refuse(`No MCP server is named "${name}" on ${machine}.`)
+    return { name, url: server.url, pinned: server.pinned, signIn: server.signIn, signedIn: await isSignedIn(server), secret: await secretOfRow(server) }
+  }
+
+  const dropFlows = (server: string): void => [...flows].filter(([, flow]) => flow.server.name === server).forEach(([key]) => void flows.delete(key))
+
+  const beginSignIn = async (name: string): Promise<McpProxySignInStarted> => {
+    const server = serverOf(name)
+    if ((await secretOfRow(server)) === "missing") unkeptSecret(name)
+    dropFlows(name)
+    const flow: Flow = { key: options.randomKey(), server, state: options.randomKey(), verifier: null, authorizationUrl: null }
     try {
-      await auth(providerFor(server, url, flow, generationOf(server)), { serverUrl: url, fetchFn: options.fetch, forceReauthorization: true })
+      await auth(providerFor(server, flow, generationOf(name)), { serverUrl: server.url, fetchFn: options.fetch, forceReauthorization: true })
     } catch (error) {
       if (error instanceof Refused) throw error
-      return silent(server, url, error)
+      return silent(name, server.url, error)
     }
-    if (flow.authorizationUrl === null) return refuse(`The MCP server "${server}" offered no sign-in address.`)
+    if (flow.authorizationUrl === null) return refuse(`The MCP server "${name}" offered no sign-in address.`)
     flows.set(flow.key, flow)
     return { key: flow.key, url: flow.authorizationUrl.href }
   }
 
   const completeSignIn = async (key: string, landing: string): Promise<McpProxyServerRow> => {
     const flow = flows.get(key) ?? refuse("No MCP sign-in is waiting under that key: press Sign in again.")
+    const { name, url } = flow.server
     const { code, state, iss } = landingOf(landing)
     if (state !== null && state !== flow.state) refuse("That address belongs to another sign-in: press Sign in again.")
-    if (serverNamed(flow.server)?.url !== flow.url) refuse(`The MCP server "${flow.server}" changed while it was signing in: press Sign in again.`)
+    const now = serverNamed(name)
+    if (now === null || !sameServer(now, flow.server)) refuse(`The MCP server "${name}" changed while it was signing in: press Sign in again.`)
     try {
-      await auth(providerFor(flow.server, flow.url, flow, generationOf(flow.server)), { serverUrl: flow.url, authorizationCode: code, ...(iss === null ? {} : { iss }), fetchFn: options.fetch })
+      await auth(providerFor(flow.server, flow, generationOf(name)), { serverUrl: url, authorizationCode: code, ...(iss === null ? {} : { iss }), fetchFn: options.fetch })
     } catch (error) {
       if (error instanceof Refused) throw error
-      return refuse(`The MCP server "${flow.server}" refused the sign-in (${thrownWords(error)}): press Sign in again.`)
+      return refuse(`The MCP server "${name}" refused the sign-in (${thrownWords(error)}): press Sign in again.`)
     } finally {
       flows.delete(key)
     }
-    return rowOf(flow.server)
+    return rowOf(name)
   }
 
   const signOut = async (server: string): Promise<string> => {
     generations.set(server, generationOf(server) + 1)
-    ;[...flows].filter(([, flow]) => flow.server === server).forEach(([key]) => flows.delete(key))
+    dropFlows(server)
     held.set(server, null)
     await options.secrets.remove(secretOf(server))
     return server

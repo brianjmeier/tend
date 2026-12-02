@@ -44,7 +44,7 @@ describe("an MCP server's sign-in", () => {
 
   test("reads a server saved before it was asked as one that registers itself, and keeps only the fields of the way it signs in", () => {
     const older = { name: "notes", url: "https://notes.example/mcp", pinned: [] }
-    const switched = { ...NOTES, signIn: { kind: "registers", clientId: "", callback: "" } }
+    const switched = { ...NOTES, signIn: { kind: "registers", clientId: "chat-client-1", callback: "" } }
     expect(mcpProxyServersRead([older, switched, CHAT])).toEqual([{ ...older, signIn: { kind: "registers" } }, NOTES, CHAT])
     expect(mcpProxyServersIn([older])).toEqual([{ ...older, signIn: { kind: "registers" } }])
   })

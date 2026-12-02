@@ -43,14 +43,30 @@ const MCP_PROXY_NAME = /^[A-Za-z0-9_-]{1,64}$/
 
 const KEPT_FOR_TEND = ["tend", "mcp_proxy"]
 
+const BROUGHT = { path: ["signIn", "kind"], is: ["brought"] }
+
 export const MCP_PROXY_SERVERS_LIST: ListControl = {
   kind: "list",
   titledBy: "name",
   shows: [],
-  starts: { name: "", url: "", pinned: [] },
+  starts: { name: "", url: "", pinned: [], signIn: { kind: "registers", clientId: "", callback: "" } },
   fields: [
     { path: ["name"], label: "Name", control: { kind: "text", trims: true }, when: null },
     { path: ["url"], label: "Address", control: { kind: "text", trims: true }, when: null },
+    {
+      path: ["signIn", "kind"],
+      label: "Signs in",
+      control: {
+        kind: "select",
+        options: [
+          { value: "registers", words: "It registers Tend with the server" },
+          { value: "brought", words: "With a client you were given" },
+        ],
+      },
+      when: null,
+    },
+    { path: ["signIn", "clientId"], label: "Client id", control: { kind: "text", trims: true }, when: BROUGHT },
+    { path: ["signIn", "callback"], label: "Callback address", control: { kind: "text", trims: true }, when: BROUGHT },
     { path: ["pinned"], label: "Pinned tools", control: { kind: "mcpTools", server: ["name"] }, when: null },
   ],
 }
@@ -73,9 +89,21 @@ const isHttp = (url: string): boolean => {
 
 const urlRefusal = (name: string, url: unknown): string | null => (typeof url === "string" && isHttp(url) ? null : `the address of ${name} must be an http(s) address`)
 
+const signInRefusal = (name: string, signIn: unknown): string | null => {
+  const how = `${name} says how it signs in: it registers itself, or it brings a client`
+  if (!isRecord(signIn) || (signIn.kind !== "registers" && signIn.kind !== "brought")) return how
+  if (Object.hasOwn(signIn, "secret")) return `a client's secret is never kept in the settings: keep it beside ${name}'s row under MCP servers`
+  const keys = signIn.kind === "registers" ? ["kind"] : ["kind", "clientId", "callback"]
+  const unknown = Object.keys(signIn).find((key) => !keys.includes(key))
+  if (unknown !== undefined) return `${name}'s sign-in does not know the key "${unknown}"`
+  if (signIn.kind === "registers") return null
+  if (typeof signIn.clientId !== "string" || signIn.clientId === "") return `the client ${name} brings has an id`
+  return typeof signIn.callback === "string" && isHttp(signIn.callback) ? null : `the callback address of the client ${name} brings must be an http(s) address`
+}
+
 const serverRefusal = (value: unknown, toolIds: readonly string[]): string | null => {
-  if (!isRecord(value)) return "each MCP server is a name, an address and its pinned tools"
-  const unknown = Object.keys(value).find((key) => !["name", "url", "pinned"].includes(key))
+  if (!isRecord(value)) return "each MCP server is a name, an address, how it signs in and its pinned tools"
+  const unknown = Object.keys(value).find((key) => !["name", "url", "pinned", "signIn"].includes(key))
   if (unknown !== undefined) return `an MCP server does not know the key "${unknown}"`
   if (typeof value.name !== "string") return "each MCP server has a name"
   const named = mcpProxyNameRefusal(value.name, toolIds)
@@ -84,7 +112,7 @@ const serverRefusal = (value: unknown, toolIds: readonly string[]): string | nul
   if (url !== null) return url
   const pinned = value.pinned
   if (!Array.isArray(pinned) || !pinned.every((tool) => typeof tool === "string" && tool !== "")) return `the pinned tools of ${value.name} are a list of its tools' names`
-  return null
+  return signInRefusal(value.name, value.signIn)
 }
 
 export const mcpProxyServersRefusal = (value: Json, toolIds: readonly string[]): string | null => {
@@ -95,9 +123,17 @@ export const mcpProxyServersRefusal = (value: Json, toolIds: readonly string[]):
   return value.map((one) => serverRefusal(one, toolIds)).find((refusal) => refusal !== null) ?? null
 }
 
-export const mcpProxyServersIn = (value: Json): readonly McpProxyServer[] =>
-  Array.isArray(value) && mcpProxyServersRefusal(value, []) === null ? value.map((one) => one as McpProxyServer) : []
+const signInRead = (signIn: Json | undefined): Json => {
+  if (signIn === undefined) return MCP_PROXY_REGISTERS
+  if (!isRecord(signIn) || signIn.kind !== "registers") return signIn
+  return Object.fromEntries(Object.entries(signIn).filter(([key]) => !["clientId", "callback"].includes(key)))
+}
+
+export const mcpProxyServersRead = (value: Json): Json => (Array.isArray(value) ? value.map((one) => (isRecord(one) ? { ...one, signIn: signInRead(one.signIn as Json | undefined) } : one)) : value)
+
+export const mcpProxyServersIn = (value: Json): readonly McpProxyServer[] => {
+  const read = mcpProxyServersRead(value)
+  return Array.isArray(read) && mcpProxyServersRefusal(read, []) === null ? read.map((one) => one as McpProxyServer) : []
+}
 
 export const pinnedToolsOf = (servers: readonly McpProxyServer[]): readonly string[] => servers.flatMap((server) => server.pinned.map((tool) => `${server.name}.${tool}`))
-
-export const mcpProxyServersRead = (value: Json): Json => value

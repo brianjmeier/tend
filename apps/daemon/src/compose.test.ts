@@ -11543,7 +11543,7 @@ const proxyingDaemon = async (safety: Safety): Promise<Proxying> => {
   return daemon
 }
 
-const NOTES_SERVER = (pinned: readonly string[]): Json => ({ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [...pinned] })
+const NOTES_SERVER = (pinned: readonly string[]): Json => ({ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [...pinned], signIn: { kind: "registers" } })
 
 const serversWritten = async (daemon: Proxying, value: Json): Promise<Json> => (await rpc(daemon, "settings.writeHere", daemon.app, { id: "mcpProxy.servers", path: [], value })).body
 
@@ -11560,13 +11560,13 @@ const mcpTools = async (daemon: Daemon, token: string): Promise<readonly string[
 const SIGNED_OUT = 'The MCP server "notes" is signed out on local: sign in under MCP servers in local\'s settings.'
 
 describe("MCP servers through the composed daemon", () => {
-  test("mcpProxy.servers is this machine's: Tend's own names, a tool's name, a bad name and a non-http address are refused, and a good server is kept and listed signed out", async () => {
+  test("mcpProxy.servers is this machine's: Tend's own names, a tool's name, a bad name and a non-http address are refused, and a good server saved as before sign-ins were asked is kept as one that registers itself and listed signed out", async () => {
     const daemon = await proxyingDaemon("yolo")
     const tend = await serversWritten(daemon, [{ name: "tend", url: `${NOTES_ORIGIN}/mcp`, pinned: [] }])
     const tool = await serversWritten(daemon, [{ name: "shelf", url: `${NOTES_ORIGIN}/mcp`, pinned: [] }])
     const bad = await serversWritten(daemon, [{ name: "two words", url: `${NOTES_ORIGIN}/mcp`, pinned: [] }])
     const ftp = await serversWritten(daemon, [{ name: "notes", url: "ftp://notes.example/mcp", pinned: [] }])
-    const good = await serversWritten(daemon, [NOTES_SERVER([])])
+    const good = await serversWritten(daemon, [{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [] }])
     const here = listedOf((await rpc(daemon, "settings.listHere", daemon.app, {})).body).find(([id]) => id === "mcpProxy.servers")
     const rows = await mcpProxyRows(daemon)
     await daemon.stop()
@@ -11577,7 +11577,7 @@ describe("MCP servers through the composed daemon", () => {
       `MCP servers cannot take that value: an MCP server's name is letters, digits, - and _, at most 64 characters, and "two words" is not.`,
       "MCP servers cannot take that value: the address of notes must be an http(s) address.",
     ])
-    expect([good, here, rows]).toEqual([{ kind: "done", done: { written: "mcpProxy.servers" } }, ["mcpProxy.servers", [NOTES_SERVER([])], true], [{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signedIn: false }]])
+    expect([good, here, rows]).toEqual([{ kind: "done", done: { written: "mcpProxy.servers" } }, ["mcpProxy.servers", [NOTES_SERVER([])], true], [{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signIn: { kind: "registers" }, signedIn: false, secret: "unasked" }]])
   })
 
   test("the tools a server lists are read for the settings page by the names it gives them: signed out it says so, signed in it lists them, and a Tendy's own credential is refused it", async () => {
@@ -11611,7 +11611,7 @@ describe("MCP servers through the composed daemon", () => {
     await serversWritten(daemon, [NOTES_SERVER([])])
     const rows = await mcpProxyRows(daemon)
     await daemon.stop()
-    expect([signed, keptBefore, keptAfter, rows]).toEqual([{ kind: "done", done: { signedIn: "notes" } }, ["mcpProxy:local:notes"], [], [{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signedIn: false }]])
+    expect([signed, keptBefore, keptAfter, rows]).toEqual([{ kind: "done", done: { signedIn: "notes" } }, ["mcpProxy:local:notes"], [], [{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signIn: { kind: "registers" }, signedIn: false, secret: "unasked" }]])
   })
 
   test("a Tendy whose role picks nothing lists the MCP proxy's search, describe and call and the pinned tools, finds the rest by search, and its calls reach the server once signed in, handed on unchanged", async () => {
@@ -11784,7 +11784,7 @@ describe("a machine's accounts and its own settings are answered by that machine
     await pair.stop()
     expect(done).toEqual({ kind: "done", done: { signedIn: "notes" } })
     expect([[...(kept.get("devbox")?.keys() ?? [])], [...(kept.get("home")?.keys() ?? [])]]).toEqual([["mcpProxy:devbox:notes"], []])
-    expect(rows).toEqual([[{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signedIn: true }], []])
+    expect(rows).toEqual([[{ name: "notes", url: `${NOTES_ORIGIN}/mcp`, pinned: [], signIn: { kind: "registers" }, signedIn: true, secret: "unasked" }], []])
   })
 })
 

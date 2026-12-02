@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from "react"
 
 import type { Call, Refused, Waits } from "../../../../packages/client/src/index"
-import { isRecord, SettingId, type Answer, type Json, type ListedSetting, type McpProxyServerRow, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
+import { isRecord, mcpProxyServersRead, SettingId, type Answer, type Json, type ListedSetting, type McpProxyServerRow, type McpProxySignInStarted, type McpProxyToolListed } from "../../../../packages/protocol/src/index"
 import type { ToolsRead } from "../../../../packages/view/src/item-fields"
 import { FIELD } from "../kit/field"
 import { cx, Icon } from "../kit/icons"
@@ -57,7 +57,9 @@ const NAMED: readonly Fixed[] = [{ path: ["name"], why: "Its sign-in is kept by 
 
 const nameOf = (server: Json): string => (isRecord(server) && typeof server.name === "string" ? server.name : "")
 
-const ownServers = (listed: ListedSetting): readonly Json[] => (Array.isArray(listed.setting.value) ? listed.setting.value : [])
+const asList = (value: Json): readonly Json[] => (Array.isArray(value) ? value : [])
+
+const ownServers = (listed: ListedSetting): readonly Json[] => asList(mcpProxyServersRead(listed.setting.value))
 
 const onEnter =
   (go: () => void, cancel: () => void) =>
@@ -182,7 +184,7 @@ export function McpProxyRows({ listed, state, calls, place }: { readonly listed:
     setNotice(await state.save(setting, own.filter((one) => nameOf(one) !== server)))
   }
   const saved = async (next: readonly Json[]): Promise<Notice | null> => {
-    const told = await state.save(setting, next)
+    const told = await state.save(setting, mcpProxyServersRead(next))
     if (told === null) close()
     return told
   }
