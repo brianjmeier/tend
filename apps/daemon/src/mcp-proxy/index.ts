@@ -150,16 +150,18 @@ const parsedUrl = (text: string): URL | null => {
   }
 }
 
-type Landing = { readonly code: string; readonly state: string | null; readonly iss: string | null }
+const placeOf = (url: URL): string => `${url.origin}${url.pathname}`
+
+type Landing = { readonly code: string; readonly state: string | null; readonly iss: string | null; readonly at: string | null }
 
 const landingOf = (landing: string): Landing => {
   const trimmed = landing.trim()
   if (trimmed.length === 0) refuse("Paste the address the sign-in landed on, or its code.")
   const url = parsedUrl(trimmed)
-  if (url === null) return { code: trimmed, state: null, iss: null }
+  if (url === null) return { code: trimmed, state: null, iss: null, at: null }
   const code = url.searchParams.get("code")
   if (code === null) refuse(`The address the sign-in landed on carries no code${url.searchParams.has("error") ? `: ${url.searchParams.get("error") ?? ""}` : ""}.`)
-  return { code: code ?? "", state: url.searchParams.get("state"), iss: url.searchParams.get("iss") }
+  return { code: code ?? "", state: url.searchParams.get("state"), iss: url.searchParams.get("iss"), at: placeOf(url) }
 }
 
 const viaOf = (signIn: McpProxySignIn): string => JSON.stringify(signIn)
@@ -374,7 +376,9 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
   const completeSignIn = async (key: string, landing: string): Promise<McpProxyServerRow> => {
     const flow = flows.get(key) ?? refuse("No MCP sign-in is waiting under that key: press Sign in again.")
     const { name, url } = flow.server
-    const { code, state, iss } = landingOf(landing)
+    const { code, state, iss, at } = landingOf(landing)
+    const { signIn } = flow.server
+    if (signIn.kind === "brought" && at !== null && at !== placeOf(new URL(signIn.callback))) refuse(`That address is not where ${name}'s sign-in lands: paste the address the browser landed on, which starts ${signIn.callback}.`)
     if (state !== null && state !== flow.state) refuse("That address belongs to another sign-in: press Sign in again.")
     const now = serverNamed(name)
     if (now === null || !sameServer(now, flow.server)) refuse(`The MCP server "${name}" changed while it was signing in: press Sign in again.`)
