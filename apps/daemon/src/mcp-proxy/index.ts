@@ -50,12 +50,14 @@ export type McpProxy = {
   listedFor(held: readonly CallName[]): Promise<readonly Listed[]>
 }
 
+export type SecretCarrier = FetchLike
+
 export type McpProxyOptions = {
   readonly machine: string
   readonly servers: () => readonly McpProxyServer[]
   readonly secrets: SecretStore
   readonly fetch: FetchLike
-  readonly secretCarrier: FetchLike
+  readonly secretCarrier: SecretCarrier
   readonly randomKey: () => string
   readonly redirectUrl: string
   readonly clientVersion: string
@@ -249,8 +251,18 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
       const host = new URL(request.url).host
       if (kept.sentTo !== null && kept.sentTo !== host) return unknownHost(server.name, host, kept.sentTo)
       if (kept.sentTo === null) await keepClient(server.name, { ...kept, sentTo: host })
-      return withheld(await options.fetch(input, init), kept.secret)
+      const response = await options.secretCarrier(input, init)
+      if (response.status >= 300 && response.status < 400) return pointedOn(server.name, request.url, response)
+      return withheld(response, kept.secret)
     }
+  }
+
+  const pointedOn = (server: string, from: string, response: Response): never => {
+    const location = response.headers.get("location")
+    const host = location === null ? "an address it did not name" : new URL(location, from).host
+    const why = `The MCP server "${server}" pointed its token request on to ${host}, and a client's secret follows no such pointer: check ${server} under ${press}.`
+    stopped.set(server, why)
+    return refuse(why)
   }
 
   const stoppedOr = (server: string, otherwise: () => never): never => {

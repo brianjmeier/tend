@@ -10,6 +10,7 @@ import { fakeRepo } from "../../../packages/repo/src/fake"
 import { realWorld } from "../../../packages/world/src/real"
 import type { World } from "../../../packages/world/src/index"
 import { compose, NO_MODEL_SETTINGS } from "./compose"
+import { NO_SECRET_CARRIED } from "./mcp-proxy/fake-server"
 import { diagnostics } from "./diagnostics/index"
 import { ISOLATE_FLAG } from "./isolate/index"
 import type { Build } from "./loader/index"
@@ -52,7 +53,7 @@ const openedOn = async (under: string): Promise<Daemon> => {
   const world: World = realWorld()
   const runtime = createDaemonRuntime()
   const program = fakeProgram("claude-code", ProgramName.spelled("stand-in"), NONE, world)
-  const composed = await compose({ world, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: { pid: 1, words: "the stored facts test" }, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BuildId.spelled("stored-test.1"), diagnostics: diagnostics({ clock: world.clock, gauges: world.gauges, write: () => {} }) })
+  const composed = await compose({ world, mcpSecretCarrier: NO_SECRET_CARRIED, runtime, adapters: fakeAdapters(() => program), helper: HELPER, isolate: ISOLATE, build: imported, report: () => {}, repo: fakeRepo(), worktrees: `${under}/worktrees`, holder: { pid: 1, words: "the stored facts test" }, machine: UNTOLD, under, code: ACCEPTANCE, home: await scratch(), models: NO_MODEL_SETTINGS, secrets: fakeSecretStore(), sdk: ROOT, buildId: BuildId.spelled("stored-test.1"), diagnostics: diagnostics({ clock: world.clock, gauges: world.gauges, write: () => {} }) })
   if (composed.kind === "refused") throw new Error(composed.why)
   const app = new TextDecoder().decode(await world.files.read(composed.credential))
   return { socket: composed.socket, app, program, stop: () => runtime.dispose() }

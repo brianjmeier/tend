@@ -190,6 +190,7 @@ export const runDaemon = async (args: readonly string[], itself: Itself): Promis
   const composed = await runtime.boot(() =>
     compose({
       world: launchWorld,
+      mcpSecretCarrier: (input, init) => fetch(input, { ...init, redirect: "manual" }),
       runtime,
       adapters: ADAPTERS,
       helper: { command: helper.program, args: helper.args },

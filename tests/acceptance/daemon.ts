@@ -1,4 +1,5 @@
 import { compose, NO_MODEL_SETTINGS } from "../../apps/daemon/src/compose"
+import { NO_SECRET_CARRIED } from "../../apps/daemon/src/mcp-proxy/fake-server"
 import { handedLinkCredential, type LinkCredential } from "../../apps/daemon/src/link/index"
 import type { ThisMachine } from "../../apps/daemon/src/machines/here"
 import { OWN_FLAG } from "../../apps/daemon/src/machines/own"
@@ -94,6 +95,7 @@ const composedOn = async (world: World, install: Install, fakes: Fakes, code: Co
   const kept: Kept = { serve: null }
   const runtime = createDaemonRuntime()
   const composed = await compose({
+    mcpSecretCarrier: NO_SECRET_CARRIED,
     world: keepingServe(world, installUnder(under).socket, kept),
     runtime,
     adapters: fakeAdapters(() => fakes.program),
