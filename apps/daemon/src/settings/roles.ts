@@ -1,4 +1,4 @@
-import { CARD_STEP_Y, credentialWords, isRecord, LadderName, modelOfTarget, RoleId, sameCredential, type Json, type ModelsMap, type ModelTarget, type Pickable, type PickedCredential, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
+import { CARD_STEP_Y, credentialWords, isMapOfAKind, isRecord, LadderName, modelOfTarget, RoleId, sameCredential, type Json, type ModelsMap, type ModelTarget, type Pickable, type PickedCredential, type ProgramName, type TendyId } from "../../../../packages/protocol/src/index"
 import type { Route } from "../../../../packages/programs/src/index"
 import type { AccountsMap, FallbackItem, NextStart, Serving } from "../models/index"
 import { laddersIn } from "../models/ladders"
@@ -311,6 +311,12 @@ export const roleRuns = (options: RunsOptions) => {
   const compose = async (garden: TendyId, changes: readonly RunChange[], moved: (label: string) => string): Promise<Composed> => {
     const offered = await offeredIn(garden)
     const own = options.own(garden)
+    const stuck = own.map((raw, at) => ({ at: at + 1, form: isMapOfAKind(raw) ? (laddersIn([raw]).length === 0 ? "unread" : "map") : "older" })).find((one) => one.form !== "map")
+    const first = changes[0]
+    if (stuck !== undefined && first !== undefined) {
+      const which = stuck.form === "older" ? `fallback map ${stuck.at} in an older form` : `fallback map ${stuck.at}, which does not read`
+      return { kind: "refused", why: `${labelOf(first.role, first.decl.part)} cannot be set by a Tendy in ${options.named(garden)}: its Fallbacks hold ${which}, and a set rewrites Fallbacks whole. Only the person can rewrite that map, on the settings page under Fallbacks: ask them to, then set it again${NOTHING_CHANGED}` }
+    }
     const ownMaps = laddersIn(own as Json)
     const inherited = options.maps(garden).filter((one) => !ownMaps.some((kept) => sameMap(kept, one)))
     let maps = own
