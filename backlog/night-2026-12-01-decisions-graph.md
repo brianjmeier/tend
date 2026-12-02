@@ -576,6 +576,14 @@ flowchart TD
     Q119{"2 Dec, 10:45: the old app let a Tendy's session clear resolved comments. Carry that?"}
     Q119 ==> A119["No: delete and clear are your press only; a Tendy gains no tool"]
     Q119 --> B119["Carry it: a Tendy could clear what you have not read yet"]
+
+    Q120{"2 Dec, 10:55: after the reader passed the second reviewers slice, two more things I asked for were built on top, both since withdrawn. Land what?"}
+    Q120 ==> A120["The commit the reader passed, from a clean branch; nothing built after it"]
+    Q120 --> B120["The builder's branch with reverts on top: eight commits that add and take back the same lines"]
+
+    Q121{"2 Dec, 10:55: code asks your reviewers by itself. On which pull requests?"}
+    Q121 ==> A121["Held, ready, checks green or the head old enough, and written by the account Tend writes to GitHub as"]
+    Q121 --> B121["Every held pull request: Tend would ask your reviewers onto a colleague's pull request a Tendy took"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
