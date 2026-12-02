@@ -5588,6 +5588,21 @@ describe("a Tendy started as a fork of its starter's conversation", () => {
     await b.stop()
   })
 
+  test("three starts from the conversation in one turn each begin when the starter's turn ends, from the same conversation, each told its own brief last and holding its part", async () => {
+    const b = await bench(fakeWorld(FAKE_START), withDesk(FORKS))
+    const { starter, held } = await planning(b)
+    const briefs = ["build the first shelf", "build the second shelf", "build the third shelf"]
+    const forked: TendyId[] = []
+    for (const brief of briefs) forked.push(startedTendy(await b.roster.startWith({ name: null, role: BUILDER, parent: starter, brief, machine: "local", route: null, once: null }, { kind: "tendy", tendy: starter }, null, [{ toolkit: desk.id, part: PartName.spelled("baton"), by: starter }], null, null, { starter, unforkable: "fresh" })))
+    const before = b.program.launches().length
+    await turnEnds(b, starter)
+    await until(() => texts(b).length === 4)
+    const launched = b.program.launches().slice(before)
+    const told = texts(b).slice(1)
+    expect([launched.map((one) => one.resume), briefs.map((brief) => told.filter((one) => one.endsWith(`Your brief: ${brief}`)).length), forked.map((one) => b.roster.handedTo(one).map((part) => part.part))]).toEqual([briefs.map(() => ({ kind: "fork", token: held })), [1, 1, 1], [["baton"], ["baton"], ["baton"]]] as never)
+    await b.stop()
+  })
+
   test("on a program that cannot carry a conversation over, a start from the conversation that may start fresh does, when the starter's turn ends, told in one line why, holding its part", async () => {
     const b = await bench(fakeWorld(FAKE_START), withDesk(OPEN))
     const { starter } = await planning(b)
