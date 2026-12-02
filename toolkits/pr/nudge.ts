@@ -165,15 +165,20 @@ export const asksOf = (facts: PrFacts, words: { readonly ask: string; readonly r
   }
 }
 
-const seenAt = (kept: Seen | null, head: string, now: number): Seen => {
-  if (kept !== null && kept.head === head) return kept
-  return { head, since: kept === null ? null : now }
+const newestOf = (facts: PrFacts): number | null => {
+  const times = [facts.headAt, ...facts.comments.map((one) => one.at)].flatMap((one) => (one === null ? [] : [Date.parse(one)]))
+  return times.length === 0 ? null : Math.max(...times)
+}
+
+const seenAt = (kept: Seen | null, facts: PrFacts): Seen => {
+  if (kept !== null && kept.head === facts.head) return kept
+  return { head: facts.head, since: kept === null ? null : newestOf(facts) }
 }
 
 export const sinceOf = async (tend: Tend, ref: PrRef, facts: PrFacts, record: PrRecord): Promise<Changed<number | null>> => {
   if (record.seen !== null && record.seen.head === facts.head) return { kind: "changed", record, value: record.seen.since }
   return change(tend, ref, (now) => {
-    const seen = seenAt(now.seen, facts.head, tend.world.clock.now())
+    const seen = seenAt(now.seen, facts)
     return { record: { ...now, seen }, value: seen.since }
   })
 }
