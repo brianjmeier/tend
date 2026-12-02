@@ -943,7 +943,7 @@ export default defineToolkit({
 `
 
 describe("a press on a row a toolkit's source reads, sent over the socket", () => {
-  test("runs as the person, made by the toolkit that published the row; once the source reads other rows the old press is refused, and once its read fails the press is refused", async () => {
+  test("runs as the person, made by the toolkit that published the row; once the source reads other rows the old press is refused, and once its read fails the rows it kept keep their presses", async () => {
     const code = await scratch()
     await cp(ACCEPTANCE, code, { recursive: true })
     await writeFile(`${code}/toolkits/ledger.ts`, LEDGER)
@@ -967,10 +967,10 @@ describe("a press on a row a toolkit's source reads, sent over the socket", () =
     const second = await readAgain("second", (read) => read?.kind === "read" && JSON.stringify(read.value).includes('"c"'))
     const stale = await press("a")
     const broken = await readAgain("broken", (read) => read?.kind === "kept")
-    const unread = await press("c")
+    const kept = await press("c")
     await daemon.stop()
     expect([first?.kind, second?.kind, broken?.kind]).toEqual(["read", "read", "kept"])
-    expect([opened, refusedFor(stale), refusedFor(unread)]).toEqual([done("opened", { item: "a", drawnBy: { kind: "toolkit", toolkit: "ledger" } }), ["invalid", true], ["invalid", true]])
+    expect([opened, refusedFor(stale), kept]).toEqual([done("opened", { item: "a", drawnBy: { kind: "toolkit", toolkit: "ledger" } }), ["invalid", true], done("opened", { item: "c", drawnBy: { kind: "toolkit", toolkit: "ledger" } })])
   })
 
   test("a lead and the Tendy it started each set where they stand with tendy.standing, and the window is sent each line with the time it was set, for Home's list and for the lead's board", async () => {
