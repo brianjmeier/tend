@@ -166,6 +166,17 @@ describe("project.plan, the planner's plan handed in", () => {
   })
 })
 
+describe("a Builder started from an approved plan", () => {
+  test("starts fresh from its brief, since the project's own hand has no conversation to carry, and the plan's answer says nothing of one, while the head's own review-loop.start still carries its conversation over", async () => {
+    const { g, lead, plan, approve, builders } = await projectGarden()
+    await plan(PLAN, TICKETS)
+    await approve()
+    const built = await plan(PLAN, TICKETS)
+    const forked = startedOf(await lead.call("review-loop.start", { brief: "Hang the nets.", key: "nets" }))
+    expect([builders().length, JSON.stringify(built).includes("conversation"), g.record().forks]).toEqual([4, false, [forked]] as never)
+  })
+})
+
 describe("each Builder of the plan is reviewed apart from the others", () => {
   test("each Builder's hand-in starts its own Reviewer, which reads only that Builder's work, and a verdict reaches only its own Builder", async () => {
     const { g, plan, approve, builders, reviewers, mailsTo, entry } = await projectGarden()
