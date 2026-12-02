@@ -841,6 +841,19 @@ describe("a toolkit's source that takes parameters, read for each garden whose b
     await d.stop()
   })
 
+  test("Again moves the pulse once though its rows are the same, because the person asked", async () => {
+    const shelf = shelved()
+    const d = await daemonOf(notesCode(shelf))
+    d.show([{ garden: HOME, sources: [kept("todo")] }])
+    await settle()
+    await stepped(d, MINUTE)
+    await jumped(d, 10_000)
+    const before = d.touches()
+    const answer = await d.schedule.again(HOME, kept("todo"))
+    expect([answer, shelf.reads.length, d.touches() - before]).toEqual([{ kind: "read" }, 3, 1])
+    await d.stop()
+  })
+
   test("ten good reads that change nothing move no pulse; the first failure moves it once and carries the last good read's time, and a second failure in the same words moves nothing", async () => {
     const shelf = shelved()
     const d = await daemonOf(notesCode(shelf))
