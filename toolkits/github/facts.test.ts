@@ -265,7 +265,22 @@ describe("the head and the base", () => {
     const threads = [{ id: "T1", isResolved: false, comments: { nodes: [{ author: { __typename: "User", login: "kim" }, body: long, pullRequestReview: null }] }, latest: { nodes: [] } }]
     const { facts } = await read([detailOf({ ...pull(1, 1), reviewThreads: { nodes: threads } }, { login: TEND })], [])
     expect([THREAD_WORDS_AT_MOST, [...(facts.threads[0]?.words ?? "")].length, facts.threads[0]?.words.endsWith("tail"), facts.threads[0]?.wordsCut]).toEqual([4000, 4000, false, true])
-    expect(DETAIL_QUERY).toContain("reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1)")
+    expect(DETAIL_QUERY).toContain("reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 30)")
+  })
+
+  test("a thread's words carry every reply under its opening, each said with who wrote it, so whoever reads it sees the whole talk", async () => {
+    const said = (login: string, body: string): Json => ({ author: { __typename: "User", login }, body, pullRequestReview: null })
+    const threads = [{ id: "T1", isResolved: false, comments: { nodes: [said("olive", "why a loop here?"), said("fern", "it retries the lock"), said("olive", "then say so in a comment")] }, latest: { nodes: [{ author: { __typename: "User", login: "olive" } }] } }]
+    const { facts } = await read([detailOf({ ...pull(1, 1), reviewThreads: { nodes: threads } }, { login: TEND })], [])
+    expect([facts.threads[0]?.words, facts.threads[0]?.wordsCut]).toEqual(["why a loop here?\n\n@fern replied:\nit retries the lock\n\n@olive replied:\nthen say so in a comment", false])
+  })
+
+  test("a thread too long to show whole keeps the start of its opening and its latest replies, and the cut is said", async () => {
+    const said = (login: string, body: string): Json => ({ author: { __typename: "User", login }, body, pullRequestReview: null })
+    const threads = [{ id: "T1", isResolved: false, comments: { nodes: [said("olive", `start ${"é".repeat(THREAD_WORDS_AT_MOST)}`), said("olive", "the last word: rename it")] }, latest: { nodes: [] } }]
+    const { facts } = await read([detailOf({ ...pull(1, 1), reviewThreads: { nodes: threads } }, { login: TEND })], [])
+    const words = facts.threads[0]?.words ?? ""
+    expect([[...words].length, words.startsWith("start "), words.endsWith("@olive replied:\nthe last word: rename it"), facts.threads[0]?.wordsCut]).toEqual([THREAD_WORDS_AT_MOST, true, true, true])
   })
 
   test("a head or comment GitHub sent no time for reads as unknown", async () => {
