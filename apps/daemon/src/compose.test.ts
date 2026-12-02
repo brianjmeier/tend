@@ -10007,8 +10007,8 @@ export default defineToolkit({
     const [first, second] = (await firstData(daemon)).data.threads.map((one) => one.id)
     const mailsBefore = (await mailRows(daemon, tendy)).length
     await rpc(daemon, "comments.resolve", daemon.app, { thread: second!, resolved: true })
-    const deleted = await rpc(daemon, "comments.delete" as never, daemon.app, { thread: first! } as never)
-    const cleared = await rpc(daemon, "comments.clear" as never, daemon.app, { tendy } as never)
+    const deleted = await rpc(daemon, "comments.delete", daemon.app, { thread: first! })
+    const cleared = await rpc(daemon, "comments.clear", daemon.app, { tendy })
     const after = (await firstData(daemon)).data.threads
     const listed = await tool(daemon, token, "board.threads", {})
     await settleFor(50)
