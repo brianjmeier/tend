@@ -6690,7 +6690,7 @@ describe("a garden's head sets which program and model a role runs on, with sett
           { program: "lamp", name: "lamp", on: true, models: [{ id: "lamp-small", name: "Lamp small", efforts: ["low", "high"] }, { id: "lamp-large", name: "Lamp large", efforts: ["high"] }], accounts: [{ kind: "own" }] },
         ],
       },
-      { machine: "devbox", unanswered: "nothing is offered from devbox: Tend links no machine devbox, so tendies.picks is not asked there" },
+      { machine: "devbox", unanswered: "nothing is offered from devbox until it answers: Tend links no machine devbox, so tendies.picks is not asked there" },
     ] as never)
   })
 
@@ -6712,15 +6712,17 @@ describe("a garden's head sets which program and model a role runs on, with sett
     expect(launched.at(-1)?.route.effort).toEqual(Effort.spelled("high"))
   })
 
-  test("a model nothing offers is refused in words that list what is offered, and a set read before another change is refused, both writing nothing", async () => {
+  test("a model nothing offers is refused in words that list what is offered, the program's default takes no effort of the Tendy's, and a set read before another change is refused, all writing nothing", async () => {
     const shed = await lampShed()
     await readRoles(shed)
     const unoffered = await shed.call("settings.change", { garden: shed.shed, changes: [{ id: "roles.builder.models", value: [{ model: "lamp-huge", effort: null }], was: LARGE_NOW }] })
+    const defaulted = await shed.call("settings.change", { garden: shed.shed, changes: [{ id: "roles.builder.models", value: [{ model: null, effort: "**Approved**" }], was: LARGE_NOW }] })
     const first = await shed.call("settings.change", SMALL_SET(shed.shed, LARGE_NOW))
     const stale = await shed.call("settings.change", { garden: shed.shed, changes: [{ id: "roles.builder.models", value: LARGE_NOW, was: LARGE_NOW }] })
     const read = await readRoles(shed)
     await shed.daemon.stop()
     expect(unoffered).toEqual(refused("invalid", "Builder's models cannot run lamp-huge: the builder runs on lamp, which offers Lamp small (lamp-small) and Lamp large (lamp-large), so nothing was changed") as never)
+    expect(defaulted).toEqual(refused("invalid", "Builder's models name the program's default with effort null, since the default runs at its own default effort, so nothing was changed") as never)
     expect([first.kind, stale]).toEqual(["done", refused("invalid", "Builder's models changed since it was read, so nothing was changed: read it again with settings.read")] as never)
     expect(runOf(read, "builder")?.models.now).toEqual([{ model: "lamp-small", effort: "high" }])
   })
@@ -6739,6 +6741,38 @@ describe("a garden's head sets which program and model a role runs on, with sett
     expect([proposed, before]).toEqual([done("proposed", SETTINGS_PROPOSED), own] as never)
     expect(card.words).toEqual(["Change in Shed reviews:\n\n- **Builder's accounts**: stand-in · The machine's own sign-in (now lamp · The machine's own sign-in)"])
     expect([pressed.kind, after?.now, after?.from]).toEqual(["done", moved, "Shed reviews"] as never)
+  })
+
+  test("a role whose accounts run on devbox is offered devbox's programs and models, asked of devbox; with devbox silent, the read says so and a set is refused naming devbox, never offering this machine's list in its place", async () => {
+    const pair = await linkedPairOn(await realRolesCode(), BUILT_THREE, FAKE_REPO, "yolo", "dialing")
+    const home = await homeOf(pair.home)
+    pair.far().program.offer({ kind: "listed", models: [LAMP_SMALL, LAMP_LARGE] })
+    const lampOnDevbox = { name: "lamp", kind: "claude-code", machine: "devbox", executable: "/programs/lamp", on: true }
+    const far: Json = { kind: "accounts", name: "Far", applies: { kind: "roles", roles: ["builder"] }, start: "far", cards: [lampCard("far", { kind: "own" })], lines: [] }
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, { tendy: home, id: "programs", path: [], value: [...(STAND_IN_PROGRAMS as readonly Json[]), lampOnDevbox] })
+    await rpcAnswer(pair.home, "settings.write", pair.home.app, { tendy: home, id: "models.ladders", path: [], value: [...(STAND_IN_LADDERS as readonly Json[]), far] })
+    pair.home.program.play([{ kind: "say", text: "hello" }])
+    await rpc(pair.home, "tendies.say", pair.home.app, { tendy: home, words: "hello", id: sayOf("hello"), goes: "now", files: [] })
+    await until(() => rowsOf(pair.home, home), (rows) => rows.some((row) => row.kind === "agent"))
+    const token = tendyToken(pair.home, pair.home.program.launches().length - 1)
+    const call = (name: string, input: Json): Promise<Answer> => rpcAnswer(pair.home, "tools.call", token, { call: name, input })
+    const devbox = (read: RolesRead) => read.machines.find((one) => one.machine === "devbox")
+    const read = rolesRead(await until(() => call("settings.read", { garden: home }), (seen) => JSON.stringify(devbox(rolesRead(seen)) ?? null).includes("lamp-small")))
+    const set = await call("settings.change", { garden: home, changes: [{ id: "roles.builder.models", value: [{ model: "lamp-small", effort: null }], was: runOf(read, "builder")?.models.now ?? null }] })
+    await pair.cut()
+    const silent = rolesRead(await until(() => call("settings.read", { garden: home }), (seen) => devbox(rolesRead(seen)) !== undefined && "unanswered" in devbox(rolesRead(seen))!))
+    const unset = await call("settings.change", { garden: home, changes: [{ id: "roles.builder.models", value: LARGE_NOW, was: [{ model: "lamp-small", effort: null }] }] })
+    await pair.stop()
+    expect(devbox(read)).toEqual({
+      machine: "devbox",
+      programs: [
+        { program: "stand-in-devbox", name: "stand-in-devbox", on: true, models: [], accounts: [{ kind: "own" }] },
+        { program: "lamp", name: "lamp", on: true, models: [{ id: "lamp-small", name: "Lamp small", efforts: ["low", "high"] }, { id: "lamp-large", name: "Lamp large", efforts: ["high"] }], accounts: [{ kind: "own" }] },
+      ],
+    } as never)
+    expect(set.kind).toBe("done")
+    expect(devbox(silent)).toEqual({ machine: "devbox", unanswered: "nothing is offered from devbox until it answers: the link to devbox is down, so it got no answer" } as never)
+    expect(unset).toEqual(refused("invalid", "Builder's models cannot be chosen now: nothing is offered from devbox until it answers: the link to devbox is down, so it got no answer, so nothing was changed") as never)
   })
 })
 
