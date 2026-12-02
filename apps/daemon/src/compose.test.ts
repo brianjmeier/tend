@@ -6838,18 +6838,19 @@ describe("from either socket the person starts, restores and forgets a Tendy on 
     const far = await startOn(pair.home, lead, "devbox", "yolo")
     await listedOn(pair.far(), lead)
     const endedAndRestoredFrom = async (daemon: Daemon): Promise<readonly (string | null)[]> => {
-      await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "done" })
+      const end = (await rpc(pair.home, "tendies.end", pair.home.app, { tendy: far, why: "done" })).body as Json
+      const ended = kindOfBody(end) === "done" ? "done" : JSON.stringify(end)
       await until(() => archivedOn(daemon), (lines) => lines.some((one) => one.id === far))
       const answer = (await rpc(daemon, "tendies.restore", daemon.app, { tendy: far })).body as Json
       const restored = kindOfBody(answer) === "done" ? "done" : JSON.stringify(answer)
       const line = (await until(() => linesOf(pair.home), (lines) => lines.some((one) => one.id === far))).find((one) => one.id === far)!
-      return [restored, line.parent, line.machine]
+      return [ended, restored, line.parent, line.machine]
     }
     const fromDevbox = await endedAndRestoredFrom(pair.far())
     const fromHome = await endedAndRestoredFrom(pair.home)
     const homeLaunches = pair.home.program.launches().length
     await pair.stop()
-    expect([fromDevbox, fromHome, homeLaunches]).toEqual([["done", lead, "devbox"], ["done", lead, "devbox"], 1])
+    expect([fromDevbox, fromHome, homeLaunches]).toEqual([["done", "done", lead, "devbox"], ["done", "done", lead, "devbox"], 1])
   })
 })
 
