@@ -1,0 +1,156 @@
+import { describe, expect, test } from "bun:test"
+import { defineRole, type Json, type Tend, type TendyId } from "tend"
+import { garden, type Garden } from "tend/testing"
+
+import { graphedOf } from "../../packages/view/src/graphed"
+import github from "../github/index"
+import { answer, detailOf, handFacts, pull, signedIn, TEND } from "../github/fixtures"
+import type { PrFacts } from "../github/facts"
+import pr from "./index"
+import { EMPTY, NO_RULES, type PrRecord } from "./record"
+import { DEFAULT_RULINGS } from "./rulings"
+import type { Train } from "./train"
+import { drawTrain, TRAIN_NAME, TRAIN_NONE, type Seen } from "./train-graph"
+
+const ref = (number: number) => ({ owner: "o", repo: "r", number })
+
+const member = (number: number): Train["members"][number] => ({ pull: ref(number), by: "tendy:t-fern", at: 0, merges: { kind: "waitsForPerson" } })
+
+const edge = (from: number, to: number, kind: "after" | "stacked"): Train["edges"][number] => ({ from: ref(from), to: ref(to), kind, steps: [], by: "tendy:t-fern", at: 0 })
+
+const after = (...numbers: readonly number[]): PrRecord => ({ ...EMPTY, rules: { ...NO_RULES, rules: numbers.map((pr) => ({ rule: { kind: "after" as const, pr }, by: "tendy:t-fern", at: 0 })) } })
+
+const facts = (number: number, title: string, changes: Partial<PrFacts>): PrFacts => handFacts({ number, title, url: `https://github.com/o/r/pull/${number}`, headRef: `robin/pr-${number}`, ...changes })
+
+const seen = (number: number, title: string, holder: string, changes: Partial<PrFacts>, record: PrRecord): Seen => ({ pull: ref(number), facts: facts(number, title, changes), record, holder })
+
+const FIVE: Train = {
+  members: [1, 2, 3, 4, 5].map(member),
+  edges: [edge(1, 3, "after"), edge(2, 3, "after"), edge(3, 4, "stacked"), edge(1, 5, "after")],
+}
+
+const FIVE_SEEN: readonly Seen[] = [
+  seen(1, "Add the tray API", "Fern", { state: "merged" }, EMPTY),
+  seen(2, "Rename the soil table", "Moss", {}, EMPTY),
+  seen(3, "Water on a timer", "Sage", { draft: true }, after(1, 2)),
+  seen(4, "Timer settings page", "Sage", { draft: true, baseRef: "robin/pr-3" }, EMPTY),
+  seen(5, "Tray API docs", "Fern", { queuePosition: 1 }, after(1)),
+]
+
+describe("the train is drawn (AFTER-193)", () => {
+  test("the five pull requests of the map are drawn as a graph: each node says where it stands in a few words with its tone, under a line naming its holder and that it waits for the person, and each edge its kind", () => {
+    const drawn = drawTrain(FIVE, FIVE_SEEN, DEFAULT_RULINGS)
+    expect(drawn).toEqual({
+      name: TRAIN_NAME,
+      none: TRAIN_NONE,
+      nodes: [
+        ["pr-1", "#1 Add the tray API", "Fern holds · waits for you", ["merged", "good"], ""],
+        ["pr-2", "#2 Rename the soil table", "Moss holds · waits for you", ["ready to merge", "waits"], ""],
+        ["pr-3", "#3 Water on a timer", "Sage holds · waits for you", ["waits on #2", "waits"], ""],
+        ["pr-4", "#4 Timer settings page", "Sage holds · waits for you", ["stacked on #3", "waits"], ""],
+        ["pr-5", "#5 Tray API docs", "Fern holds · waits for you", ["in merge queue", "plain"], ""],
+      ],
+      edges: [
+        ["pr-1", "pr-3", "after"],
+        ["pr-2", "pr-3", "after"],
+        ["pr-3", "pr-4", "stacked"],
+        ["pr-1", "pr-5", "after"],
+      ],
+    })
+    expect(graphedOf(drawn).kind).toBe("graph")
+  })
+
+  test("where a pull request stands, in the words its node says", () => {
+    const one = (changes: Partial<PrFacts>, record: PrRecord): Json => (drawTrain({ members: [member(1)], edges: [] }, [seen(1, "Add the tray API", "Fern", changes, record)], DEFAULT_RULINGS) as { readonly nodes: readonly (readonly Json[])[] }).nodes[0]![3]!
+    const unread: Seen = { pull: ref(1), facts: null, record: EMPTY, holder: null }
+    expect([
+      one({ state: "closed" }, EMPTY),
+      one({}, { ...EMPTY, held: 1 }),
+      one({}, { ...EMPTY, gates: [{ name: "preview", check: "deploy", by: "tendy:t-fern", at: 0 }] }),
+      one({ ci: "red" }, EMPTY),
+      one({ ci: "running" }, EMPTY),
+      one({ reviews: [] }, EMPTY),
+      one({ mergeable: "CONFLICTING" }, EMPTY),
+      one({ baseRef: "robin/elsewhere" }, EMPTY),
+      one({}, after(9)),
+      (drawTrain({ members: [member(1)], edges: [] }, [unread], DEFAULT_RULINGS) as { readonly nodes: readonly (readonly Json[])[] }).nodes[0],
+    ]).toEqual([
+      ["closed unmerged", "bad"],
+      ["held by you", "waits"],
+      ["gated", "waits"],
+      ["CI red", "bad"],
+      ["CI running", "plain"],
+      ["needs approval", "waits"],
+      ["conflicts", "bad"],
+      ["stacked", "waits"],
+      ["waits on #9", "waits"],
+      ["pr-1", "o/r#1", "nobody holds · waits for you", ["cannot be read", "bad"], ""],
+    ])
+  })
+
+  test("a train at the most a graph draws, 40 pull requests and 80 edges, with long titles and long names, reads as a graph with no reason given", () => {
+    const numbers = Array.from({ length: 40 }, (_, at) => at + 1)
+    const edges = numbers.flatMap((n) => [n + 1, n + 2, n + 3].filter((to) => to <= 40).map((to) => edge(n, to, "after"))).slice(0, 80)
+    const long = "Teach the greenhouse irrigation controller to water every tray on a timer the person sets each spring"
+    const train: Train = { members: numbers.map(member), edges }
+    const all = numbers.map((n) => seen(n, `${long} ${"x".repeat(60)}`, "Fernwood the gardener of the north beds", {}, after(...edges.filter((one) => one.to.number === n).map((one) => one.from.number))))
+    const drawn = drawTrain(train, all, DEFAULT_RULINGS)
+    const read = graphedOf(drawn)
+    const shown = drawn as { readonly nodes: readonly Json[]; readonly edges: readonly Json[] }
+    expect([shown.nodes.length, shown.edges.length, read.kind === "wrong" ? read.why : read.kind]).toEqual([40, 80, "graph"])
+  })
+
+  test("an empty train draws nothing and says so in one line", () => {
+    const drawn = drawTrain({ members: [], edges: [] }, [], DEFAULT_RULINGS)
+    expect([drawn, graphedOf(drawn).kind]).toEqual([{ name: TRAIN_NAME, none: TRAIN_NONE, nodes: [], edges: [] }, "graph"])
+  })
+})
+
+describe("the train on the head's board", () => {
+  const CALLS = [...Object.keys(pr.tools).map((name) => `pr.${name}`), "github.pulls"]
+  const head = (board: string) => defineRole({ id: "gardener", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board, helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "home", offeredFirst: false })
+  const planted = (board: string): Garden => {
+    const g = garden({ toolkits: [github, pr], roles: [head(board)] })
+    signedIn(g.world.processes, "t0ken")
+    return g
+  }
+  const shows = (g: Garden, n: number): void => answer(g.world.http, detailOf({ ...pull(n, 1), id: `PR_tray_${n}` }, { login: TEND }))
+  const add = async (g: Garden, tend: Tend, n: number): Promise<void> => {
+    shows(g, n)
+    const added = await tend.call("pr.trainAdd", ref(n))
+    if (added.kind !== "done") throw new Error(JSON.stringify(added))
+  }
+
+  test("a board showing the train reads it every five minutes as the graph of what the garden's train holds", async () => {
+    const g = planted("pr.train")
+    const home = g.tendOf(g.home)
+    await add(g, home, 1)
+    await add(g, home, 2)
+    shows(g, 1)
+    shows(g, 2)
+    await g.advance(5 * 60_000)
+    const read = g.reading(g.home, "pr.train", {})
+    const value = read !== null && read.kind === "read" ? read.value : null
+    const graphed = value === null ? null : graphedOf(value)
+    expect([graphed?.kind, (value as { readonly nodes: readonly Json[] } | null)?.nodes.length, g.board(g.home).proposals.length]).toEqual(["graph", 2, 0])
+  })
+
+  test("a head whose board does not show the train gets it proposed by its first add, once, below what the board holds", async () => {
+    const g = planted("board.garden")
+    const home = g.tendOf(g.home)
+    const below = Math.max(...g.board(g.home).template.regions.map((region) => region.area.row + region.area.rows))
+    await add(g, home, 1)
+    const first = g.board(g.home).proposals.map((proposal) => proposal.edit)
+    await add(g, home, 2)
+    expect([first, g.board(g.home).proposals.length]).toEqual([[{ kind: "add", region: { id: "train", title: "The merge train: each pull request, what it waits on and where it stands", area: { column: 1, row: below, columns: 12, rows: 1 }, component: "pr.train" } }], 1] as never)
+  })
+
+  test("a Tendy that is not the head adds to the train and proposes nothing", async () => {
+    const g = garden({ toolkits: [github, pr], roles: [head("board.garden"), defineRole({ id: "fixer", tools: CALLS, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })] })
+    signedIn(g.world.processes, "t0ken")
+    const fixer = g.wear("fixer")
+    await add(g, fixer, 1)
+    const id = (fixer.caller.who as { readonly tendy: TendyId }).tendy
+    expect([g.board(g.home).proposals.length, g.board(id).proposals.length]).toEqual([0, 0])
+  })
+})
