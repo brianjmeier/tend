@@ -725,11 +725,12 @@ describe("a start that crashed between taking the claim and keeping its reader",
 })
 
 describe("what a reader's verdict says to the Fixer when its pull request moved on", () => {
-  test("a verdict is for the head it was judged at: after a push the finding is unread again and the Fixer is not told of it", async () => {
+  test("a verdict is kept by the words it read: after a push that leaves them as they were it still counts, and the Fixer is told of it once", async () => {
     const { step, judge, letters } = await readingGarden(true, EVERY_ROLE)
     await step(ASKED(1, NO_COMMENT), 1)
     await judge("thread:T1", "needs-change", "It asks why the loop is there.", ASKED(1, NO_COMMENT))
     await step(ASKED(2, NO_COMMENT), 2)
-    expect(letters()).toEqual([])
+    await step(ASKED(2, NO_COMMENT), 3)
+    expect(letters().map((letter) => letter.endsWith("> It asks why the loop is there."))).toEqual([true])
   })
 })

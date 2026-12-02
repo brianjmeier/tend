@@ -143,7 +143,7 @@ describe("the reader, the role a Tendy wears to read the findings left on a pull
     const kept = await judge("comment-review:R5", "needs-answer", "It asks why the timer is not reused.")
     const wrong = await judge("comment-review:R5", "maybe", "Unsure.")
     expect([doneOf(kept), refusedOf(wrong)]).toEqual([
-      { kept: "comment-review:R5", verdict: "needs-answer", head: AT },
+      { kept: "comment-review:R5", verdict: "needs-answer" },
       `invalid: pr.judge: verdict must be one of "needs-change", "needs-answer", "nothing". This tool now takes {finding: string, verdict: 'needs-change'|'needs-answer'|'nothing', why: string}.`,
     ] as never)
   })
