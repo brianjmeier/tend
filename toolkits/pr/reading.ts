@@ -21,7 +21,7 @@ const READ_ASKED_AT_MOST = 200
 
 export const READER_BRIEF = "Read the findings left on a pull request one at a time with `pr.unread`, and judge each with `pr.judge`."
 
-const READING = `A finding is what someone left on a pull request for its author: a review, a comment in its conversation, or a thread on a line of its code. Read the next one with \`pr.unread\`: who wrote it, where, and their words. In a thread, each reply is said as "@who replied:" with its words quoted line by line by "> ", under the opening words.
+const READING = `A finding is what someone left on a pull request for its author: a review, a comment in its conversation, or a thread on a line of its code. Read the next one with \`pr.unread\`: who wrote it, where, and their words. In a thread, its opening words are quoted line by line by "> ", and each reply is said under them as "@who replied:" with its words quoted the same way. In a long thread, a line "(N replies not shown)" stands where replies were left out; the latest replies follow it.
 
 Ask one question of it: does it ask the author for work: a code change, a reply or an answer? Judge it with \`pr.judge\`: its id, a verdict, and why in one sentence on one line.
 - \`needs-change\` when it asks for a change to the code, however politely or indirectly it is put.
