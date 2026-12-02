@@ -106,6 +106,7 @@ const hostFor = (entry: RosterEntry, acts: ReturnType<typeof worktreeActs>): Hos
   const noWorktree = (kind: string): Answer => refused("invalid", `a ${kind} has no worktree of its own; only a Tendy pushes or squashes, from its worktree`)
   return {
     call: absent("call"),
+    supervises: absent("supervises"),
     onMachine: absent("onMachine"),
     give: absent("give"),
     start: absent("start"),

@@ -98,6 +98,8 @@ export type TroublesRead = { readonly kind: "troubles"; readonly groups: readonl
 
 export type CallsRead = { readonly kind: "calls"; readonly calls: readonly RecentCall[] } | { readonly kind: "refused"; readonly why: string }
 
+export type RefusedRead = { readonly kind: "refusals"; readonly refusals: readonly RefusedCall[] } | { readonly kind: "refused"; readonly why: string }
+
 export type ListenerText = { readonly id: string; readonly every: number; readonly when: string; readonly then: string }
 
 export type OwnFolder = { readonly kind: "folder"; readonly path: string } | { readonly kind: "refused"; readonly why: string }
@@ -171,7 +173,7 @@ export type Tend = {
   covered(): readonly RosterEntry[]
   told(tendy: TendyId): Promise<Telling>
   step<T>(name: string, work: () => Promise<T>): Promise<T>
-  refused(): readonly RefusedCall[]
+  refused(): RefusedRead
   calls(tendy: TendyId): CallsRead
   troubles(): TroublesRead
 }
@@ -230,6 +232,7 @@ export type Host = {
   covered(tend: Tend): readonly RosterEntry[]
   told(tendy: TendyId): Promise<Telling>
   refused(tend: Tend): readonly RefusedCall[]
+  supervises(toolkit: ToolkitId): boolean
   calls(tend: Tend, tendy: TendyId): CallsRead
   troubles(tend: Tend): readonly ReportedGroup[]
 }
@@ -302,6 +305,8 @@ const unseenWords = (ref: TendyRef): string => `you see no Tendy called ${ref}: 
 const FOLDER_KEPT_BY_A_TOOLKIT = "only a toolkit's own code keeps a folder on a machine: a Tendy, a role and the person keep none of their own"
 
 export const RUN_BY_A_TOOLKIT = "only a toolkit's own code runs one of its tools on a machine: a Tendy, a role and the person call a tool instead"
+
+export const REFUSALS_FOR_A_SUPERVISOR = "only a supervising toolkit's own code reads the calls refused at the gate: a Tendy, the person and a toolkit that supervises nothing do not"
 
 export const TROUBLES_BY_A_TOOLKIT = "only a toolkit's own code reads Health's troubles on its machine: a Tendy, a role and the person do not"
 
@@ -491,7 +496,7 @@ export const openTend = (opening: Opening): Opened => {
     covered: () => host.covered(tend),
     told: (tendy) => host.told(tendy),
     step: (name, work) => host.step(tend, name, work),
-    refused: () => host.refused(tend),
+    refused: () => (toolkit !== null && host.supervises(toolkit) ? { kind: "refusals", refusals: host.refused(tend) } : { kind: "refused", why: REFUSALS_FOR_A_SUPERVISOR }),
     calls: (tendy) => host.calls(tend, tendy),
     troubles: () => (toolkit === null ? { kind: "refused", why: TROUBLES_BY_A_TOOLKIT } : { kind: "troubles", groups: host.troubles(tend) }),
   }

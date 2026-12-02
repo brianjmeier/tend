@@ -46,8 +46,6 @@ const planted = async () => {
 
 type Bench = Awaited<ReturnType<typeof planted>>["b"]
 
-const refusedBy = async (b: Bench, tendy: TendyId): Promise<readonly string[]> => (await b.tendOf(tendy)).refused().map((one) => one.call)
-
 const listedOnHome = async (b: Bench): Promise<readonly string[]> => {
   await b.acted()
   const read = b.reading(b.home, "safety-rules.refused", {})
@@ -60,18 +58,18 @@ const put = async (b: Bench, tendy: TendyId, item: string): Promise<void> => {
 }
 
 describe("a call Safety refused is kept in the daemon's state", () => {
-  test("a refusal made before a restart is listed after it, on the Tendy and on Home", async () => {
+  test("a refusal made before a restart is listed after it on Home, and the Tendy itself is refused the read", async () => {
     const { b, tendy } = await planted()
     await put(b, tendy, "jam")
     await b.restart()
-    expect([await refusedBy(b, tendy), await listedOnHome(b)]).toEqual([['shelf.put {"item":"jam"}'], ['shelf.put {"item":"jam"}']])
+    expect([(await b.tendOf(tendy)).refused().kind, await listedOnHome(b)]).toEqual(["refused", ['shelf.put {"item":"jam"}']])
   })
 
   test(`at most ${REFUSALS_KEPT} refusals are kept across a restart, and the oldest goes first`, async () => {
     const { b, tendy } = await planted()
     for (let at = 0; at <= REFUSALS_KEPT; at += 1) await put(b, tendy, `item-${at}`)
     await b.restart()
-    const kept = await refusedBy(b, tendy)
+    const kept = await listedOnHome(b)
     expect([kept.length, kept[0], kept.at(-1)]).toEqual([REFUSALS_KEPT, `shelf.put {"item":"item-${REFUSALS_KEPT}"}`, 'shelf.put {"item":"item-1"}'])
   })
 
