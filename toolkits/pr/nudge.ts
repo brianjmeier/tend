@@ -1,12 +1,12 @@
-import { outcomeOf, refusesNothing, text, words, type Json, type Outcome, type SettingDeclaration, type Tend } from "tend"
+import { outcomeOf, refusal, refusesNothing, text, words, type Json, type Outcome, type SettingDeclaration, type Tend } from "tend"
 
 import { client } from "../github/client"
-import { loginKey, sameLogin, tends, type Author, type Comment, type PrFacts } from "../github/facts"
+import { COMMENTS_AT_MOST, loginKey, sameLogin, tends, type Author, type CheckSeen, type Comment, type PrFacts } from "../github/facts"
 import type { Held } from "./holder"
-import { askedSince, postClaimed, short, type Claim } from "./landing"
+import { askedSince, BOT_NUDGE, postClaimed, short, type Claim } from "./landing"
 import { madeSinceHead } from "./owes"
 import { fresh, type PrRef } from "./reads"
-import { change, type PrRecord } from "./record"
+import { change, readRecord, type Changed, type PrRecord, type Seen } from "./record"
 import { blank, invalid, wrote, type Wrote } from "./send"
 
 export const NUDGE_AFTER_MINUTES = ["15", "30", "60"] as const
@@ -29,11 +29,13 @@ const MINUTE_MS = 60_000
 
 const AT_WORK = /\b(review in progress|reviewing|currently processing|is working|working on it|nothing to review|no (?:new )?(?:changes|files) to review|review (?:was )?skipped)\b/i
 
-const FAILED = /\bcouldn.t produce a complete response\b|\bplease try again\b/i
+const FAILED = /\bcouldn.t produce a complete response\b/i
 
-const RATE_LIMITED = /\brate[ -]?limit/i
+const RATE_LIMITED = /\brate limited\b|\brate limit exceeded\b/i
 
-const NAMED = /@([a-z\d](?:[a-z\d-]*[a-z\d])?(?:\[bot\])?)/gi
+export const STATUS_AT_MOST = 500
+
+const NAMED = /(?<!\S)@([a-z\d](?:[a-z\d-]*[a-z\d])?(?:\[bot\])?)/gi
 
 export const RETRY_AFTER_MS = 15 * MINUTE_MS
 
@@ -100,10 +102,14 @@ export const nudgeOnClock = async (tend: Tend, held: Held, facts: PrFacts, recor
 type Reply = "answered" | "failed" | "rateLimited"
 
 const replyOf = (body: string): Reply => {
-  if (RATE_LIMITED.test(body)) return "rateLimited"
-  if (FAILED.test(body)) return "failed"
+  const line = body.trim().split("\n")[0] ?? ""
+  if (body.length > STATUS_AT_MOST) return "answered"
+  if (RATE_LIMITED.test(line)) return "rateLimited"
+  if (FAILED.test(line)) return "failed"
   return "answered"
 }
+
+const names = (body: string, bot: string): boolean => namedIn(body).some((one) => sameLogin(one, bot))
 
 export const botOf = (ask: string): string | null => {
   const named = namedIn(ask)
@@ -116,26 +122,44 @@ type Standing = "none" | "unanswered" | "answered"
 
 export type Asks = { readonly bot: string; readonly asked: number; readonly standing: Standing; readonly failures: number; readonly lastFailure: number | null; readonly rateLimited: boolean; readonly lastSaid: string | null }
 
-const saidAtHead = (facts: PrFacts): readonly Said[] =>
-  facts.comments.filter((one: Comment) => madeSinceHead(facts, one.at)).map((one) => ({ id: one.id, body: one.body, by: one.by, at: Date.parse(one.at ?? "") }))
+const saidAtHead = (facts: PrFacts, since: number | null): readonly Said[] =>
+  facts.comments
+    .filter((one: Comment) => madeSinceHead(facts, one.at))
+    .map((one) => ({ id: one.id, body: one.body, by: one.by, at: Date.parse(one.at ?? "") }))
+    .filter((one) => since === null || one.at > since)
+
+type Read = { readonly id: string; readonly at: number; readonly reply: Reply }
+
+const keptReads = (reads: readonly (Read | null)[]): readonly Read[] => {
+  const byId = new Map<string, Read>()
+  reads.forEach((one) => {
+    if (one !== null && byId.get(one.id)?.reply !== "answered") byId.set(one.id, one)
+  })
+  return [...byId.values()]
+}
 
 const standingOf = (unanswered: boolean, replies: readonly Reply[]): Standing => {
   if (unanswered) return "unanswered"
   return replies.includes("answered") ? "answered" : "none"
 }
 
-export const asksOf = (facts: PrFacts, ask: string, bot: string): Asks => {
-  const said = saidAtHead(facts)
-  const asks = said.filter((one) => tends(facts, one.by) && one.body.trim() === ask)
+export const asksOf = (facts: PrFacts, words: { readonly ask: string; readonly resolve: string }, bot: string, since: number | null): Asks => {
+  const said = saidAtHead(facts, since)
+  const asks = said.filter((one) => one.body.trim() === words.ask || (tends(facts, one.by) && one.body.trim() !== words.resolve && names(one.body, bot)))
   const fromBot = said.filter((one) => sameLogin(one.by.login, bot))
-  const replyTo = (one: Said): Said | null => fromBot.find((reply) => reply.at > one.at) ?? null
-  const replies = asks.map(replyTo)
-  const read = [...new Map(replies.flatMap((one) => (one === null ? [] : [[one.id, one] as const]))).values()].map((one) => ({ at: one.at, reply: replyOf(one.body) }))
+  const crossedBetween = (from: number, to: number): boolean => said.some((one) => !tends(facts, one.by) && !sameLogin(one.by.login, bot) && one.at > from && one.at < to && names(one.body, bot))
+  const readOf = (one: Said): Read | null => {
+    const next = fromBot.find((reply) => reply.at > one.at) ?? null
+    if (next === null) return null
+    return { id: next.id, at: next.at, reply: crossedBetween(one.at, next.at) ? "answered" : replyOf(next.body) }
+  }
+  const reads = asks.map(readOf)
+  const read = keptReads(reads)
   const failures = read.filter((one) => one.reply === "failed")
   return {
     bot,
     asked: asks.length,
-    standing: standingOf(replies.includes(null), read.map((one) => one.reply)),
+    standing: standingOf(reads.includes(null), read.map((one) => one.reply)),
     failures: failures.length,
     lastFailure: failures.at(-1)?.at ?? null,
     rateLimited: read.some((one) => one.reply === "rateLimited"),
@@ -143,20 +167,39 @@ export const asksOf = (facts: PrFacts, ask: string, bot: string): Asks => {
   }
 }
 
-const othersGreen = (facts: PrFacts, bot: string): boolean => (facts.checks === null ? facts.ci === "green" : facts.checks.every((one) => one.ci === "green" || (one.by !== null && sameLogin(one.by, bot))))
+const seenAt = (kept: Seen | null, head: string, now: number): Seen => {
+  if (kept !== null && kept.head === head) return kept
+  return { head, since: kept === null ? null : now }
+}
 
-const botRunning = (facts: PrFacts, bot: string): boolean => facts.checks !== null && facts.checks.some((one) => one.ci === "running" && one.by !== null && sameLogin(one.by, bot))
+export const sinceOf = async (tend: Tend, ref: PrRef, facts: PrFacts, record: PrRecord): Promise<Changed<number | null>> => {
+  if (record.seen !== null && record.seen.head === facts.head) return { kind: "changed", record, value: record.seen.since }
+  return change(tend, ref, (now) => {
+    const seen = seenAt(now.seen, facts.head, tend.world.clock.now())
+    return { record: { ...now, seen }, value: seen.since }
+  })
+}
+
+const pageFull = (facts: PrFacts): boolean => facts.comments.length >= COMMENTS_AT_MOST
+
+const othersGreen = (checks: readonly CheckSeen[], bot: string): boolean => checks.every((one) => one.ci === "green" || (one.by !== null && sameLogin(one.by, bot)))
+
+const botRunning = (checks: readonly CheckSeen[], bot: string): boolean => checks.some((one) => one.ci === "running" && one.by !== null && sameLogin(one.by, bot))
 
 const reviewedHead = (facts: PrFacts, bot: string): boolean => facts.reviews.some((one) => sameLogin(one.by.login, bot) && one.head === facts.head)
 
 const resolveDue = (asks: Asks): boolean => asks.rateLimited || asks.failures >= MOST_ASKS
 
+const fullWords = (at: string): string => `it has ${COMMENTS_AT_MOST} comments or more, the most GitHub lists, so not every ask and answer at ${at} can be read`
+
 export const askStop = (facts: PrFacts, asks: Asks, now: number, afterMs: number): string | null => {
   const at = short(facts.head)
   if (facts.state !== "open") return `it is ${facts.state}`
+  if (pageFull(facts)) return fullWords(at)
+  if (facts.checks === null) return `it has more checks than GitHub lists at ${at}, so the review bot's own cannot be told apart from the others`
   if (facts.mergeable === "CONFLICTING") return `it has conflicts at ${at}`
-  if (!othersGreen(facts, asks.bot)) return `a check other than the review bot's own is not done and green at ${at}`
-  if (botRunning(facts, asks.bot)) return `the review bot's own check is running at ${at}`
+  if (!othersGreen(facts.checks, asks.bot)) return `a check other than the review bot's own is not done and green at ${at}`
+  if (botRunning(facts.checks, asks.bot)) return `the review bot's own check is running at ${at}`
   if (facts.headAt === null || now - Date.parse(facts.headAt) < afterMs) return `its head ${at} is younger than the age that asks the review bot`
   if (reviewedHead(facts, asks.bot)) return `the review bot already reviewed ${at}`
   if (asks.lastSaid !== null && AT_WORK.test(asks.lastSaid)) return `the review bot's last comment at ${at} says it is at work or has nothing to review`
@@ -171,6 +214,7 @@ export const askStop = (facts: PrFacts, asks: Asks, now: number, afterMs: number
 export const resolveStop = (facts: PrFacts, asks: Asks, resolve: string): string | null => {
   const at = short(facts.head)
   if (facts.state !== "open") return `it is ${facts.state}`
+  if (pageFull(facts)) return fullWords(at)
   if (askedSince(facts, resolve)) return `the review bot was already told to resolve at ${at}`
   if (!resolveDue(asks)) return `the review bot has not failed three times or said it is rate limited at ${at}`
   return null
@@ -205,17 +249,22 @@ export const askBot = async (tend: Tend, ref: PrRef): Promise<Wrote> => {
   const github = client(tend)
   const before = await fresh(github, ref)
   if (before.kind !== "found") return before
-  const asks = asksOf(before.facts, ask, bot)
+  const kept = await readRecord(tend, ref)
+  if (kept.kind === "refused") return kept
+  const since = await sinceOf(tend, ref, before.facts, kept.record)
+  if (since.kind === "refused") return since
+  const asks = asksOf(before.facts, { ask, resolve: settingOf(tend, BOT_NUDGE) }, bot, since.value)
   const why = askStop(before.facts, asks, tend.world.clock.now(), afterMs)
   return why === null ? postClaimed(tend, github, ref, before.facts, ask, askClaim(ref, before.facts, asks)) : nothing(ref, why)
 }
 
 export const askedLetter = (held: Held, head: string, why: string): string => `The review bot was not asked for a review on ${held.link} at ${short(head)}: ${why}`
 
-const dueOf = (facts: PrFacts, record: PrRecord, ask: string, resolve: string, now: number, afterMs: number): string | null => {
-  const bot = botOf(ask)
+const dueOf = (facts: PrFacts, record: PrRecord, words: { readonly ask: string; readonly resolve: string }, since: number | null, now: number, afterMs: number): string | null => {
+  const bot = botOf(words.ask)
+  const resolve = words.resolve
   if (bot === null) return ASK_BOT
-  const asks = asksOf(facts, ask, bot)
+  const asks = asksOf(facts, words, bot, since)
   if (resolve !== "" && record.nudged !== facts.head && resolveStop(facts, asks, resolve) === null) return RESOLVE_BOT
   if (record.asked !== stampOf(facts, asks) && askStop(facts, asks, now, afterMs) === null) return ASK_BOT
   return null
@@ -224,7 +273,9 @@ const dueOf = (facts: PrFacts, record: PrRecord, ask: string, resolve: string, n
 export const askOnClock = async (tend: Tend, held: Held, facts: PrFacts, record: PrRecord, ask: string, resolve: string): Promise<Outcome> => {
   const afterMs = afterMsOf(tend)
   if (afterMs === null || record.nudgeRefused === facts.head) return SETTLED
-  const call = dueOf(facts, record, ask, resolve, tend.world.clock.now(), afterMs)
+  const since = await sinceOf(tend, held, facts, record)
+  if (since.kind === "refused") return { kind: "failed", refusal: refusal(since.refusing, since.why) }
+  const call = dueOf(facts, record, { ask, resolve }, since.value, tend.world.clock.now(), afterMs)
   if (call === null) return SETTLED
   return callOnClock(tend, held, facts.head, call, (why) => (call === ASK_BOT ? askedLetter(held, facts.head, why) : refusedLetter(held, facts.head, why)))
 }

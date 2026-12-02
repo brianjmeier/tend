@@ -1,5 +1,7 @@
 import { flag, list, nullable, struct, text, whole, words, type Decoder, type Json } from "tend"
 
+export const COMMENTS_AT_MOST = 100
+
 export const LIST_QUERY = `
 query($owner: String!, $name: String!, $after: String) {
   rateLimit { cost remaining resetAt }
@@ -24,7 +26,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
       reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } authorAssociation state body commit { oid } } }
       timelineItems(itemTypes: [REVIEW_DISMISSED_EVENT], last: 100) { pageInfo { hasPreviousPage startCursor } nodes { ... on ReviewDismissedEvent { actor { __typename login } previousReviewState review { id } } } }
-      comments(last: 100) { nodes { id author { __typename login } body createdAt } }
+      comments(last: ${COMMENTS_AT_MOST}) { nodes { id author { __typename login } body createdAt } }
       reviewThreads(first: 100) { nodes { id isResolved path line comments(first: 1) { nodes { author { __typename login } body pullRequestReview { state } } } latest: comments(last: 1) { nodes { author { __typename login } } } } }
     }
   }
@@ -420,7 +422,7 @@ const namesIn = (latest: ReadonlyMap<string, Check>, ci: Ci): readonly string[] 
 const seenOf = (one: Check): CheckSeen => ({ name: nameOf(one), by: one.by, ci: ciOfCheck(one) })
 
 export const ciOf = (read: Rollup | null): { readonly ci: Ci | null; readonly passed: readonly string[]; readonly failed: readonly string[]; readonly checks: readonly CheckSeen[] | null } => {
-  if (read === null) return { ci: null, passed: [], failed: [], checks: null }
+  if (read === null) return { ci: null, passed: [], failed: [], checks: [] }
   if (read.contexts === null) return { ci: rollupCi(read.state), passed: [], failed: [], checks: null }
   const latest = latestOf(read.contexts.checks)
   if (read.contexts.cut) return { ci: worst([...read.contexts.checks.map(ciOfCheck), rollupCi(read.state)]), passed: [], failed: namesIn(latest, "red"), checks: null }
