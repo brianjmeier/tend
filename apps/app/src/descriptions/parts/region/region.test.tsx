@@ -24,21 +24,21 @@ test("Region shows each change proposed to it in its card, with no press until t
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', fixture(), FERN)
   const proposal = view.container.querySelector("[data-proposal]")!
   const card = proposalCard(view)
-  expect([proposal.textContent, within(card).queryAllByRole("button").length]).toEqual(['Proposed by Fern · removes "canvas"', 0])
+  expect([proposal.textContent, within(card).queryAllByRole("button").length]).toEqual(['Proposed by Fern · removes "Page"', 0])
   fireEvent.click(card)
-  fireEvent.click(within(card).getByRole("button", { name: 'Drop what Fern proposed: removes "canvas"' }))
+  fireEvent.click(within(card).getByRole("button", { name: 'Drop what Fern proposed: removes "Page"' }))
   expect(seen.acts).toEqual([{ kind: "drop", tendy: FERN, proposal: "p-pairing-1" }])
 })
 
 test("Region's bar holds Keep and Drop as glyphs named with their whole action, and Keep sends the keep with the Tendy and the change", () => {
   const { view, seen } = drawnLiveAt('root = Stack("stack", [Region("canvas")])', fixture(), FERN)
   fireEvent.click(proposalCard(view))
-  const bar = within(view.getByRole("toolbar", { name: "What you can do with canvas" }))
+  const bar = within(view.getByRole("toolbar", { name: "What you can do with Page" }))
   const presses = bar.getAllByRole("button")
   expect(presses.map((press) => [press.getAttribute("aria-label"), press.textContent, press.querySelector("svg") !== null])).toEqual([
-    ["Comment on canvas (M)", "", true],
-    ['Keep what Fern proposed: removes "canvas"', "", true],
-    ['Drop what Fern proposed: removes "canvas"', "", true],
+    ["Comment on Page (M)", "", true],
+    ['Keep what Fern proposed: removes "Page"', "", true],
+    ['Drop what Fern proposed: removes "Page"', "", true],
   ])
   fireEvent.click(presses[1]!)
   expect(seen.acts).toEqual([{ kind: "keep", tendy: FERN, proposal: "p-pairing-1" }])

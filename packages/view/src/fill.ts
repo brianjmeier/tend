@@ -16,6 +16,7 @@ import {
   readingOf,
   rowsOf,
   regionOf,
+  regionWords,
   RegionId,
   roleNameIn,
   shownRegions,
@@ -495,7 +496,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
 
   const named = (id: string): string => {
     const found = shown.find((region) => region.id === id)
-    return found?.title ?? id
+    return found === undefined ? id : regionWords(found)
   }
 
   const regions: readonly BoardRegion[] = expandedBoard(shown, shownComponents).regions.map(({ region, why }) => {

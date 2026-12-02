@@ -264,14 +264,14 @@ test("a proposed card says once what the change does, holds no empty-canvas word
   const unselected = [card.textContent, within(card).queryAllByRole("button", { name: /Keep|Drop/ }).length]
   fireEvent.click(card)
   const presses = barPresses(view)
-  await act(async () => void fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Keep what Fern proposed: removes "canvas"' })))
-  fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Drop what Fern proposed: removes "canvas"' }))
+  await act(async () => void fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Keep what Fern proposed: removes "Page"' })))
+  fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Drop what Fern proposed: removes "Page"' }))
   expect([unselected, presses, acts]).toEqual([
-    ['Proposed by Fern · removes "canvas"', 0],
+    ['Proposed by Fern · removes "Page"', 0],
     [
-      ["Comment on canvas (M)", "", true],
-      ['Keep what Fern proposed: removes "canvas"', "", true],
-      ['Drop what Fern proposed: removes "canvas"', "", true],
+      ["Comment on Page (M)", "", true],
+      ['Keep what Fern proposed: removes "Page"', "", true],
+      ['Drop what Fern proposed: removes "Page"', "", true],
     ],
     [
       { kind: "keep", tendy: FERN, proposal: "p-pairing-1" },
@@ -462,10 +462,10 @@ test("with the comment on a proposed card as a whole open, its bar still holds C
   fireEvent.click(card)
   fireEvent.keyDown(card, { key: "m" })
   const open = [within(barOf(view)!).queryByRole("textbox", { name: "Comment" }) !== null, within(barOf(view)!).queryAllByRole("button").map((press) => press.getAttribute("aria-label")).filter((name) => name !== null && /^(Comment on|Keep|Drop)/.test(name))]
-  await act(async () => void fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Keep what Fern proposed: removes "canvas"' })))
-  fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Drop what Fern proposed: removes "canvas"' }))
+  await act(async () => void fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Keep what Fern proposed: removes "Page"' })))
+  fireEvent.click(within(barOf(view)!).getByRole("button", { name: 'Drop what Fern proposed: removes "Page"' }))
   expect([open, acts]).toEqual([
-    [true, ["Comment on canvas (M)", 'Keep what Fern proposed: removes "canvas"', 'Drop what Fern proposed: removes "canvas"']],
+    [true, ["Comment on Page (M)", 'Keep what Fern proposed: removes "Page"', 'Drop what Fern proposed: removes "Page"']],
     [
       { kind: "keep", tendy: FERN, proposal: "p-pairing-1" },
       { kind: "drop", tendy: FERN, proposal: "p-pairing-1" },

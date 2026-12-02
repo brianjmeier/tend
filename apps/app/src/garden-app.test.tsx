@@ -2428,9 +2428,9 @@ describe("what waits on the person in the garden in view is always drawn", () =>
   test("a change proposed to a region a template's own part draws says what it changes, and its card's own Drop drops that one change", async () => {
     const { client } = mountedIn(FERN, { stream: [shown(fixture(), [{ tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }])], script: { ...NO_TRANSCRIPT, "boards.drop": () => answered({ kind: "done", done: { dropped: "p-pairing-1" } }) } })
     const change = await waitFor(() => main().querySelector<HTMLElement>('[data-proposals="canvas"]')!)
-    expect(change.textContent).toBe('Proposed by Fern · removes "canvas"')
+    expect(change.textContent).toBe('Proposed by Fern · removes "Page"')
     fireEvent.click(change.closest<HTMLElement>("[data-card]")!)
-    fireEvent.click(within(document.body).getByRole("button", { name: 'Drop what Fern proposed: removes "canvas"' }))
+    fireEvent.click(within(document.body).getByRole("button", { name: 'Drop what Fern proposed: removes "Page"' }))
     await waitFor(() => expect(callsTo(client, "boards.drop")).toEqual([{ board: { kind: "tendy", tendy: FERN }, proposal: "p-pairing-1" }]))
   })
 
@@ -2438,8 +2438,8 @@ describe("what waits on the person in the garden in view is always drawn", () =>
     const { client } = mountedIn(FERN, { stream: [shown(fixture(), [{ tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }])], script: { ...NO_TRANSCRIPT, "boards.keep": () => answered({ kind: "changed" }) } })
     const change = await waitFor(() => main().querySelector<HTMLElement>('[data-proposals="canvas"]')!)
     fireEvent.click(change.closest<HTMLElement>("[data-card]")!)
-    const keep = within(document.body).getByRole("button", { name: 'Keep what Fern proposed: removes "canvas"' })
-    const drop = within(document.body).getByRole("button", { name: 'Drop what Fern proposed: removes "canvas"' })
+    const keep = within(document.body).getByRole("button", { name: 'Keep what Fern proposed: removes "Page"' })
+    const drop = within(document.body).getByRole("button", { name: 'Drop what Fern proposed: removes "Page"' })
     const release = client.holds()
     await act(async () => void fireEvent.click(keep))
     const going = [keep.getAttribute("aria-busy"), keep.hasAttribute("disabled"), drop.hasAttribute("disabled"), keep.querySelector("[data-loader]") !== null]
@@ -2452,7 +2452,7 @@ describe("what waits on the person in the garden in view is always drawn", () =>
     mountedIn(FERN, { stream: [shown(fixture(), [{ tendy: FERN, text: GARDEN_TEMPLATE, kit: 1 }])], script: { ...NO_TRANSCRIPT, "boards.keep": () => answered({ kind: "refused", reasons: ["The board changed since you looked."] }) } })
     const change = await waitFor(() => main().querySelector<HTMLElement>('[data-proposals="canvas"]')!)
     fireEvent.click(change.closest<HTMLElement>("[data-card]")!)
-    fireEvent.click(within(document.body).getByRole("button", { name: 'Keep what Fern proposed: removes "canvas"' }))
+    fireEvent.click(within(document.body).getByRole("button", { name: 'Keep what Fern proposed: removes "Page"' }))
     const said = await waitFor(() => {
       const found = document.querySelector<HTMLElement>("[data-card-bar] [role=alert]")
       expect(found).not.toBeNull()

@@ -1,4 +1,4 @@
-import { AREA_KEYS, bindsSource, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, expandedBoard, type Displaced, type Edited, type KeptEdit, givenIn, goneWords, isComponent, GRID_COLUMNS, paramWords, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type GridArea, type Refused, type Region, type Template } from "./garden-template"
+import { AREA_KEYS, bindsSource, COMPONENTS, DECLARED_REGION_KEYS, declaredComponentOf, EDIT_KEYS, editTemplate, regionWords, expandedBoard, type Displaced, type Edited, type KeptEdit, givenIn, goneWords, isComponent, GRID_COLUMNS, paramWords, PROPOSALS_PER_BOARD, REGION_KEYS, SOURCE_KEYS, TEMPLATE_KEYS, type BoardEdit, type Catalogue, type GridArea, type Refused, type Region, type Template } from "./garden-template"
 import { expectExactRecord, expectList, expectNonEmptyString, expectNullableString, expectOneOf, expectRecord, expectString, isIsoStamp, list, struct, text, type Decoder, type Refuse } from "./decode"
 import { ComponentId } from "./ids"
 
@@ -41,19 +41,25 @@ const onShownRegions = (board: GardenBoard, proposals: readonly Proposal[]): rea
     return shown ? [...kept, proposal] : kept
   }, [])
 
+const namedIn = (template: Template, edit: KeptEdit): string => {
+  const id = regionOf(edit)
+  const found = edit.kind === "add" ? edit.region : template.regions.find((region) => region.id === id)
+  return found === undefined ? id : regionWords(found)
+}
+
 const askedOf = (edit: KeptEdit): BoardEdit => (edit.kind === "move" ? { kind: edit.kind, region: edit.region, area: edit.area } : edit)
 
 const reapplied = (template: Template, edit: KeptEdit, catalogue: Catalogue): Edited => {
   const outcome = editTemplate(template, askedOf(edit), catalogue)
   if (outcome.kind === "refused" || JSON.stringify(outcome.edit) === JSON.stringify(edit)) return outcome
-  return refused(`The board changed since it was proposed: moving "${regionOf(edit)}" there now moves other regions than it showed.`)
+  return refused(`The board changed since it was proposed: moving "${namedIn(template, edit)}" there now moves other regions than it showed.`)
 }
 
 const pendingOf = (board: GardenBoard, catalogue: Catalogue): Pending =>
   board.proposals.reduce<Pending>((pending, proposal) => {
     const outcome = reapplied(pending.template, proposal.edit, catalogue)
     if (outcome.kind === "edited") return { ...pending, template: outcome.template }
-    return { ...pending, stale: [...pending.stale, `The proposal that ${DOES[proposal.edit.kind]} "${regionOf(proposal.edit)}" no longer applies: ${outcome.reasons.join(" ")}`] }
+    return { ...pending, stale: [...pending.stale, `The proposal that ${DOES[proposal.edit.kind]} "${namedIn(pending.template, proposal.edit)}" no longer applies: ${outcome.reasons.join(" ")}`] }
   }, { template: board.template, stale: [] })
 
 export const withProposal = (
@@ -143,7 +149,7 @@ export const keptOne = (board: GardenBoard, id: string, catalogue: Catalogue): C
   if (proposal === undefined) return refused("That proposal is no longer waiting on this board.")
   const outcome = reapplied(board.template, proposal.edit, catalogue)
   if (outcome.kind === "refused") {
-    const what = `The proposal that ${DOES[proposal.edit.kind]} "${regionOf(proposal.edit)}"`
+    const what = `The proposal that ${DOES[proposal.edit.kind]} "${namedIn(board.template, proposal.edit)}"`
     const before = pendingOf({ ...board, proposals: board.proposals.slice(0, board.proposals.indexOf(proposal)) }, catalogue).template
     if (reapplied(before, proposal.edit, catalogue).kind === "edited") return refused(`${what} applies only after the proposals waiting before it: keep those first, or press "Lock layout".`)
     return refused(`${what} no longer applies: ${outcome.reasons.join(" ")} Drop it.`)

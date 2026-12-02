@@ -39,7 +39,31 @@ export type ComponentName = keyof typeof COMPONENTS
 
 export const isComponent = (name: string): name is ComponentName => Object.hasOwn(COMPONENTS, name)
 
-export const regionWords = (region: Region): string => region.id
+const PLAIN_NAMES: Readonly<Record<ComponentName, string>> = {
+  "tendy-header": "Header",
+  "needs-you": "Needs you",
+  tendies: "Tendies",
+  "tendies-started": "Tendies started here",
+  gardens: "Gardens",
+  "bound-list": "List",
+  "always-running": "Always running",
+  drawn: "Drawing",
+  conversation: "Talk",
+  canvas: "Page",
+  holds: "Held here",
+  "bound-graph": "Graph",
+}
+
+const declaredWords = (component: string): string => {
+  const name = component.slice(component.indexOf(".") + 1).replaceAll("-", " ")
+  return `${name.slice(0, 1).toUpperCase()}${name.slice(1)}`
+}
+
+export const regionWords = (region: Region): string => {
+  const title = region.title?.trim() ?? ""
+  if (title !== "") return title
+  return isComponent(region.component) ? PLAIN_NAMES[region.component] : declaredWords(region.component)
+}
 
 export const shapeOfComponent = (name: string): Shape | null => (isComponent(name) ? COMPONENTS[name] : null)
 

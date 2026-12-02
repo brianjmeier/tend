@@ -1,4 +1,5 @@
 import { Region } from "../../../../../../packages/kit/src/parts/region/region"
+import { regionWords } from "../../../../../../packages/protocol/src/index"
 import type { BoardRegion, ProposalView } from "../../../../../../packages/view/src/index"
 import { Proposed, RegionBody } from "../../region-kinds/region-body"
 import { CARD } from "../../region-kinds/regions"
@@ -15,8 +16,7 @@ export const cardNameOf = (shown: BoardRegion, named: DrawingNamer): string => {
   const view = shown.view
   if (view?.shape === "drawing") return named(shown.region.title, view.view.drawing)
   if (view?.shape === "canvas" && view.view.drawn !== null) return named(shown.region.title, view.view.drawn.drawing)
-  const title = shown.region.title?.trim() ?? ""
-  return title === "" ? shown.region.id : title
+  return regionWords(shown.region)
 }
 
 const emptyCanvas = (shown: BoardRegion): boolean => shown.view?.shape === "canvas" && shown.view.view.drawn === null
