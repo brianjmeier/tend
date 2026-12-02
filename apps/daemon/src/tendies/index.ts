@@ -750,7 +750,7 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     return refusedWith(answer.kind === "branch-held" ? "invalid" : "unreachable", failed(place.remote, why))
   }
 
-  const notStarted = (entry: Live) => (remote: Remote, why: string): string => `${entry.name} was not started: its worktree of ${remote} could not be checked out (${why})`
+  const notStarted = (entry: Live) => (remote: Remote, why: string): string => `${entry.name} was not started, as its worktree of ${remote} could not be checked out: ${why}`
 
   const heldAt = (at: string, tendy: TendyId): Worktree => ({ at, branch: parseBranch(tendy) as Branch })
 
@@ -1466,9 +1466,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
 
   const notRestored = (record: Ended) => (remote: Remote, why: string): string => {
     const given = record.worktree
-    if (given?.kind === "archived") return `${record.name} was not restored: its commits are kept at ${given.ref}, but its worktree of ${remote} could not be checked out again (${why})`
-    if (given?.kind === "kept") return `${record.name} was not restored: its worktree kept at ${given.at} could not be taken back (${why})`
-    return `${record.name} was not restored: its worktree of ${remote} could not be checked out (${why})`
+    if (given?.kind === "archived") return `${record.name} was not restored, as its worktree of ${remote} could not be checked out again (its commits are kept at ${given.ref}): ${why}`
+    if (given?.kind === "kept") return `${record.name} was not restored, as its worktree kept at ${given.at} could not be taken back: ${why}`
+    return `${record.name} was not restored, as its worktree of ${remote} could not be checked out: ${why}`
   }
 
   const restoreNow = async (tendy: TendyId, by: Hand): Promise<Answer> => {
@@ -2180,9 +2180,9 @@ const roster = (options: TendiesOptions, first: readonly Kept[], report: Report)
     if (read.kind === "placed") return `Your folder ${read.at} is now a checkout of ${read.remote}, on no branch of its own, at its default branch. Tend brings it up to date before each of your turns. Read the code there and do not change it: start a Tendy that works in a worktree for a change.`
     if (read.kind === "folder" && read.cleared) return `Your garden has no repository now, so your folder ${read.at} is an empty folder again.`
     if (read.kind !== "kept" && read.kind !== "emptied") return null
-    if (remote === null) return `Your garden has no repository now, and Tend could not empty your folder ${read.at} before this turn (${read.why}), so it stays as it was.`
-    if (read.kind === "emptied") return `Tend could not make your folder ${read.at} a checkout of ${remote} before this turn (${read.why}), so it is empty until Tend can.`
-    return `Tend could not bring your folder ${read.at} up to date with ${remote} before this turn (${read.why}), so it stays as it was.`
+    if (remote === null) return `Your garden has no repository now, and Tend could not empty your folder ${read.at} before this turn, so it stays as it was: ${read.why}`
+    if (read.kind === "emptied") return `Tend could not make your folder ${read.at} a checkout of ${remote} before this turn, so it is empty until Tend can: ${read.why}`
+    return `Tend could not bring your folder ${read.at} up to date with ${remote} before this turn, so it stays as it was: ${read.why}`
   }
 
   const saidOnce = (tendy: TendyId, read: ReadingAt, words: string | null): string | null => {
