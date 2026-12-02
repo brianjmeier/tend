@@ -264,4 +264,62 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     await held(bare, () => tend.call("pr.requestReview", { reviewers: ["fern-dev"] }))
     expect([unread.g.record().mails.at(-1)?.body, bare.record().mails.at(-1)?.body].map((body) => body?.includes(REQUEST_NEEDS_WORDS) ?? false)).toEqual([true, true])
   })
+
+  test("pr.keepRules made by a toolkit's listener and left open by the shared rules goes to a reviewer, while another call it leaves open from the same listener runs as a repeat (AFTER-193)", async () => {
+    const outcomes: string[] = []
+    const keeps = defineToolkit({
+      id: "pr",
+      name: "Pull requests",
+      settings: [],
+      secrets: [],
+      tools: {
+        view: { says: "Reads a pull request.", input: {}, onlyReads: true, call: async () => done("viewed", null) },
+        tidy: { says: "Tidies a pull request's labels.", input: {}, onlyReads: false, call: async () => done("tidied", null) },
+        keepRules: { says: "Keeps a pull request's merge rules.", input: {}, onlyReads: false, call: async () => done("kept", null) },
+      },
+      listens: [
+        {
+          id: "afters",
+          every: 60_000,
+          when: async () => true,
+          then: async (own: Tend) => {
+            for (const call of ["pr.tidy", "pr.keepRules"]) {
+              const answer = await own.call(call, {})
+              outcomes.push(`${call}: ${answer.kind === "refused" ? answer.refusal.why : answer.kind}`)
+            }
+            return { kind: "settled" as const }
+          },
+        },
+      ],
+      publishes: {},
+      base: false,
+      supervises: null,
+      parts: {},
+      skills: [],
+      components: {},
+      ended: async () => {},
+    })
+    const keeper = defineRole({ id: "builder", tools: [VIEW, "pr.tidy", "pr.keepRules", "tendy.result"], listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
+    const g = garden({ toolkits: [safetyRulesToolkit, gardenToolkit, tendyToolkit, keeps], roles: [reviewer, keeper] })
+    const tend = g.wear("builder")
+    await ruled(g, tend, LEFT_OPEN)
+    const before = g.record().mails.length
+    const looking = g.advance(60_000)
+    await settle(() => g.record().mails.length > before)
+    const mail = g.record().mails.at(-1)!
+    const check = /The check's id:\n`+\n(.+)\n/.exec(mail.body)?.[1] ?? ""
+    const heldWhile = [...outcomes]
+    await g.tendOf(mail.to).call("safety-rules.verdict", { check, verdict: "refuse", reason: "nothing waits on it", words: [], presses: [] })
+    for (let step = 0; step < 8 && outcomes.length < 2; step += 1) {
+      g.clock.advance(POLL_MS)
+      await settle(() => outcomes.length > 1)
+    }
+    await looking
+    expect([String(g.roster.roster().entries.find((one) => one.id === mail.to)?.role), mail.body.includes("pr.keepRules"), heldWhile, outcomes]).toEqual([
+      "safety-reviewer",
+      true,
+      ["pr.tidy: done"],
+      ["pr.tidy: done", "pr.keepRules: safety-rules refused pr.keepRules: nothing waits on it"],
+    ])
+  })
 })

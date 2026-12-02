@@ -267,7 +267,7 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     expect([first.map((one) => (one as { readonly kind: string }).kind), JSON.stringify(first).includes("ready: GitHub answered HTTP 502"), didFrom(g, from)]).toEqual([["failed"], true, ["ready", "ready", READY_NOTE, "autoMergeOn"]])
   })
 
-  test("two pull requests whose keeps fail in one look are both named in the outcome, in the order of their records, whichever was taken first", async () => {
+  test("two pull requests whose keeps fail in one look are each named once in the outcome, in the order of their records, whichever was taken first", async () => {
     const g = planted("t0ken")
     const holder = g.wear("fixer")
     const waits = async (number: number, after: number): Promise<void> => {
@@ -290,7 +290,7 @@ describe("the keeper looks when a pull request another waits on merges (AFTER-19
     fails(2, 5)
     await g.advance(LOOK)
     const said = JSON.stringify(await outcomes(g))
-    expect([said.match(/o\/r#\d+: /g), said.match(/ready: GitHub answered HTTP 502/g)?.length]).toEqual([["o/r#1: ", "o/r#2: "], 2])
+    expect([said.match(/o\/r#\d+: /g), said.match(/ready: GitHub answered HTTP 502/g)?.length, said.includes("o/r#1: o/r#1"), said.includes("o/r#2: o/r#2")]).toEqual([["o/r#1: ", "o/r#2: "], 2, false, false])
   })
 
   test("a fault reading A releases nothing and is a trouble; the next look reads A again", async () => {

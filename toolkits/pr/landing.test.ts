@@ -228,7 +228,7 @@ describe("merge rules: what a keep does", () => {
     mutates(g, 1)
     g.world.http.respond("POST", COMMENTS, status(422, [], '{"message": "Validation Failed"}'))
     const kept = await keepAs(fixer)
-    expect([kindOf(kept), why(kept)]).toEqual(["unreachable", "o/r#1 was not kept whole: the comment saying why: GitHub answered HTTP 422; draft went through; the next look tries again"])
+    expect([kindOf(kept), why(kept)]).toEqual(["unreachable", "not kept whole: the comment saying why: GitHub answered HTTP 422; draft went through; a look tries again while automations are on in the looker's garden, its role picks pr.keepRules and Safety lets the call through; otherwise call pr.keepRules once the trouble clears"])
     shows(g, DRAFT)
     await keepAs(fixer)
     expect(did(g)).toEqual(["comment", "draft", "comment"])
