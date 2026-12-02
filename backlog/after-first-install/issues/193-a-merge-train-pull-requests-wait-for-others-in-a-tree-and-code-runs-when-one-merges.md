@@ -19,8 +19,13 @@ He ran it by hand that day: a lead session kept a list of pull requests, each na
 - What can run on an edge is a fixed set of things the toolkit already does through its tools (move the base to main and rebase, mark ready, ask for review again, queue to merge, tell the holder), chosen by whoever draws the edge. No free code from a Tendy.
 - A pull request that drops out of the merge queue, or conflicts after another merged, is said to its holder once, with why.
 - The train is seen: a graph of the pull requests and their edges on a board, each node saying where it stands in words, drawn by the kit's Graph from what the toolkit publishes.
-- Whatever the person can do on the train (add an edge, take a pull request off, hold the train), a Tendy can do through the same tool, and merging stays the person's or on the person's own words, as today.
+- Each pull request on the train says whether it merges when it is ready or waits for the person to merge. Only the person sets "merges when ready", ahead of time; a Tendy that adds a pull request can only add it as waiting for the person. Each node of the graph says which.
+- Whatever else the person can do on the train (add an edge, take a pull request off, hold the train), a Tendy can do through the same tool.
 
 **How**: Map first, read only: `toolkits/pr` (rules, gates, named gates, the keeper, the watcher, landing), the stack's rules, the old stations' rules on `origin/backup/main-before-gardens`, and what a listener and a published graph can do since AFTER-189. The map ends in the smallest shape and the rulings it needs. Built after AFTER-192, which is in the same files.
 
 **How it is proved**: To be written with the shape.
+
+## Comments
+
+- 1 Dec, 21:19, ruled by the person (FD-R394): a rebase is the holder's job, the listener tells the holder to restack and never rebases by itself; and which pull requests merge when ready is his to decide ahead of time, one by one. Open: whether a step is one of a fixed list or one call of any tool the Tendy that drew the edge may itself call (the old app's run-time watch, UPK-254, which did not come over). A Tendy cannot set a listener while it runs.
