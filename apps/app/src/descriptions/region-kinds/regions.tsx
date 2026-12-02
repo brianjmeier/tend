@@ -54,7 +54,7 @@ import { COUNT_VOICE } from "./count-voice"
 import { DrawnPieces } from "./press"
 import { GraphShown } from "../parts/graph/graph"
 import { ColumnsOf } from "../parts/columns/columns"
-import { AgainPress, AgeLine, fromWords } from "../parts/listed/listed"
+import { fedBy, fromWords, SourceHead } from "../parts/listed/listed"
 import { gardenLines, pressingIn, ROW_STATE, shownOf, leafLine, startedLines, stateWordsOf, stepOf, type ListedLine } from "./lines"
 import { useListing } from "../listing"
 
@@ -726,18 +726,18 @@ function Gardens({ title, view }: { readonly title: string | null; readonly view
 
 const NOTHING_LISTED = "Nothing is listed here yet."
 
-function BoundFrom({ title, from }: { readonly title: string | null; readonly from: string }) {
-  const words = title === null ? from : fromWords(title, from)
-  return words === null ? null : <span className="text-meta text-muted [overflow-wrap:anywhere]">{`from ${words}`}</span>
+const boundFrom = (title: string | null, from: string): string | null => {
+  if (from === "") return null
+  return title === null ? from : fromWords(title, from)
 }
 
-function BoundEnd({ title, view }: { readonly title: string | null; readonly view: ListView }) {
-  const offered = useOffered()
+function BoundHeading({ title, count }: { readonly title: string | null; readonly count: number | null }) {
+  if (title === null) return null
   return (
-    <span className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-      <BoundFrom title={title} from={view.from} />
-      {offered.readAgain ? <AgainPress view={view} /> : null}
-    </span>
+    <>
+      <h3 className="m-0 [overflow-wrap:anywhere] text-meta font-semibold text-ink">{title}</h3>
+      {count === null ? null : <span className={COUNT_VOICE.quiet}>{count}</span>}
+    </>
   )
 }
 
@@ -746,8 +746,7 @@ function BoundList({ title, view }: { readonly title: string | null; readonly vi
   if (!view.here) return null
   return (
     <>
-      <RegionHeading title={title} count={view.items.length} said={null} voice="quiet" end={<BoundEnd title={title} view={view} />} />
-      <AgeLine view={view} />
+      <SourceHead heading={<BoundHeading title={title} count={view.items.length} />} from={boundFrom(title, view.from)} fed={fedBy(view)} />
       {view.unpressed === null ? null : (
         <p data-unpressed className="m-0 pb-2 text-meta text-amber [overflow-wrap:anywhere]">
           {view.unpressed}
@@ -766,11 +765,12 @@ function BoundColumns({ title, view }: { readonly title: string | null; readonly
 }
 
 function BoundGraph({ view }: { readonly title: string | null; readonly view: GraphView }) {
-  if (view.drawn !== null) return <GraphShown name={view.name} graph={view.drawn} />
+  const head = <SourceHead heading={view.name === "" ? null : <h3 className="m-0 text-pane-title font-semibold text-ink">{view.name}</h3>} from={null} fed={{ name: view.name === "" ? view.read.source.name : view.name, on: view.on, read: view.read }} />
+  if (view.drawn !== null) return <GraphShown name={view.name} head={head} graph={view.drawn} />
   return (
     <section data-graph-none="" className="flex min-w-0 flex-col gap-1">
-      <h3 className="m-0 text-pane-title font-semibold text-ink">{view.name}</h3>
-      <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">{view.none}</p>
+      {head}
+      {view.none === "" ? null : <p className="m-0 text-meta text-muted [overflow-wrap:anywhere]">{view.none}</p>}
     </section>
   )
 }

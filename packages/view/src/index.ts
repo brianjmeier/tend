@@ -323,7 +323,9 @@ export type ShapeViews = {
   readonly graph: GraphView
 }
 
-export type GraphView = { readonly name: string; readonly none: string; readonly drawn: GraphDrawn | null }
+export type GraphRead = { readonly name: string; readonly none: string; readonly drawn: GraphDrawn | null }
+
+export type GraphView = GraphRead & { readonly on: PressedOn; readonly read: RowsRead }
 
 export type ComponentView = { readonly id: ComponentId; readonly regions: readonly BoardRegion[] }
 

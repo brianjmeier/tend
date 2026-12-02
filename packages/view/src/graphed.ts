@@ -1,8 +1,8 @@
 import { isRecord, type Json } from "../../protocol/src/index"
 import { graphOf } from "../../kit/src/parts/graph/graph"
-import type { GraphView } from "./index"
+import type { GraphRead } from "./index"
 
-export type Graphed = { readonly kind: "graph"; readonly view: GraphView } | { readonly kind: "wrong"; readonly why: string }
+export type Graphed = { readonly kind: "graph"; readonly view: GraphRead } | { readonly kind: "wrong"; readonly why: string }
 
 const SHAPE = 'a graph is { name, none, nodes, edges }: its name and the line it says with no nodes in words, its nodes and edges written as a Graph takes them'
 

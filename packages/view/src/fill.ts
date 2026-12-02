@@ -466,10 +466,11 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     const binding = bindingIn(region, given)
     const shape = shapeOfComponent(region.component)
     if (shape === "list" && read !== null && read.kind === "failed") return { shape: "list", view: { from: "", groups: [], items: [], on: place.on, unpressed: null, here: true, read: rowsReadOf(binding, null, read) } }
+    if (shape === "graph" && read !== null && read.kind === "failed") return { shape: "graph", view: { name: region.title ?? "", none: "", drawn: null, on: place.on, read: rowsReadOf(binding, null, read) } }
     if (read === null || read.kind === "failed") return null
     if (shape === "graph") {
       const graphed = graphedOf(read.value)
-      return graphed.kind === "graph" ? { shape: "graph", view: graphed.view } : null
+      return graphed.kind === "graph" ? { shape: "graph", view: { ...graphed.view, on: place.on, read: rowsReadOf(binding, quietOf(binding, read), read) } } : null
     }
     if (shape !== "list") return null
     const decoded = decodeWith(listed, read.value)
@@ -486,7 +487,7 @@ export const fillBoard: FillBoard = (subject, board, data, now) => {
     if (owner.readings === null) return `${machineWords(owner.machine)} runs an older Tend, so it does not read ${region.source.name} for this board: update Tend there.`
     const read = readIn(region, given)
     if (read === null) return null
-    if (read.kind === "failed") return shapeOfComponent(region.component) === "list" ? null : read.why
+    if (read.kind === "failed") return null
     if (shapeOfComponent(region.component) === "graph") {
       const graphed = graphedOf(read.value)
       return graphed.kind === "wrong" ? `${region.source.name} sent a graph this board cannot draw: ${graphed.why}` : null

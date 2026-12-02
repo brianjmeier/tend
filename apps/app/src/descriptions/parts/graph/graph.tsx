@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { Graph, graphOf, type Drawn, type Edge, type Node, type TendyNode, type WorkNode } from "../../../../../../packages/kit/src/parts/graph/graph"
 import { useScroll } from "../../../transcript/scroll"
@@ -155,7 +155,7 @@ const sameSizes = (one: readonly Size[], other: readonly Size[]): boolean => one
 
 const sameMeasure = (one: Measured, other: Measured): boolean => sameSizes(one.nodes, other.nodes) && sameSizes(one.words, other.words) && sameSizes(one.lanes, other.lanes)
 
-export function GraphShown({ name, graph }: { readonly name: string; readonly graph: Drawn }) {
+export function GraphShown({ name, head, graph }: { readonly name: string; readonly head: ReactNode; readonly graph: Drawn }) {
   const ended = useEndedNames(useLive(), graph)
   const scroll = useScroll()
   const room = useRef<HTMLDivElement>(null)
@@ -188,7 +188,7 @@ export function GraphShown({ name, graph }: { readonly name: string; readonly gr
   const drawing: Drawing = fit.direction === "column" ? "words" : "lines"
   return (
     <section data-graph="" className="flex w-full min-w-0 flex-col gap-3">
-      <h3 className="m-0 text-pane-title font-semibold text-ink">{name}</h3>
+      {head}
       <div ref={room} data-graph-room="" data-direction={fit.direction} data-scale={fit.scale} className="w-full min-w-0 overflow-x-auto">
         <div className="relative" style={{ width: laid.width * fit.scale, height: laid.height * fit.scale }}>
           <div className="absolute left-0 top-0 origin-top-left" style={{ width: laid.width, height: laid.height, transform: `scale(${fit.scale})` }}>
@@ -221,5 +221,5 @@ export const DrawnGraph = drawn(Graph, ({ props }) => {
   const key = JSON.stringify([props.nodes, props.edges])
   const graph = useMemo(() => graphOf(props.nodes, props.edges), [key])
   if (graph.kind === "wrong") return <Trouble words={`${props.name} could not draw: ${graph.reasons.join("; ")}`} />
-  return <GraphShown name={props.name} graph={graph.value} />
+  return <GraphShown name={props.name} head={<h3 className="m-0 text-pane-title font-semibold text-ink">{props.name}</h3>} graph={graph.value} />
 })

@@ -13,9 +13,9 @@ export const ageWords = (read: RowsRead, now: number, clock: ViewerClock): strin
   return read.quiet === null ? null : quietWords(read.quiet, now, clock)
 }
 
-export const againWords = (answer: AgainAnswer, now: number, clock: ViewerClock): string | null => {
+export const againWords = (answer: AgainAnswer, name: string, now: number, clock: ViewerClock): string | null => {
   if (answer.kind === "read") return null
-  if (answer.kind === "resting") return `It asked to rest until ${turnTimeWords(answer.until, now, clock)}, so it was not read now: it reads again by itself then.`
+  if (answer.kind === "resting") return `${name} asked to rest until ${turnTimeWords(answer.until, now, clock)}; it reads again by itself then.`
   if (answer.kind === "soon") return `It read at ${turnTimeWords(answer.tried, now, clock)}, moments ago: press again in a few seconds.`
   return answer.words
 }
