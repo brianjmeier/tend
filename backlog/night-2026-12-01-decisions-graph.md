@@ -611,6 +611,19 @@ flowchart TD
     Q127{"2 Dec, 11:36: a recording shows the canvas refusing to move up over a tall note. Who finds the cause?"}
     Q127 ==> A127["A builder reproduces it in a browser first, from what I measured in the frames, then test, then fix"]
     Q127 --> B127["Bound the pan by the whole drawn extent: the canvas could then be moved to where nothing is in view"]
+
+    Q128{"2 Dec, 11:40: with the list gone, what judges a Tendy's request for review when Safety is on?"}
+    Q128 ==> A128["Safety's shared rules, like every other pull request call: your patterns, else its reviewer, no words needed"]
+    Q128 --> B128["A built-in allow for this one call: one more thing deciding beside Safety"]
+
+    Q129{"2 Dec, 12:25: the suite's browser bed timed out twice with builders driving browsers beside it. Land?"}
+    Q129 ==> A129["Run the bed alone on the same commit; green there plus twelve green steps lands it, and the slow bed gets a ticket"]
+    Q129 --> B129["Raise the bed's watchdog: hides a test that is already at nine tenths of its limit"]
+    Q129 --> C129["Hold three lanes until the bed is made fast: his fixes wait on a test's speed"]
+
+    Q130{"2 Dec, 12:00: the folder-repository lane's last point (the Reviewer start still searches upward) is not small. Hold the lane?"}
+    Q130 ==> A130["Land without it and file it with the builder's smaller way: the daemon answers the garden's recorded origin"]
+    Q130 --> B130["Build it in the lane: a second SDK name and rescripted tests for a rare garden shape"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]

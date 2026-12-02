@@ -1,5 +1,5 @@
 ID: AFTER-218
-Status: doing
+Status: in-review
 Type: bug
 Created: 2026-12-02
 Project: upkeep
@@ -57,3 +57,4 @@ or close and its refusal names `pr.take`; no file under `toolkits/` or
   worktrees, `safety-alone-BUILD.md`.
 - 2 Dec, 11:05 (FD-R426): built on its branch and with the independent reader. The owner on the table of refusals for not being the person or not the holder: "I agree to keep all of those cases". They stay in the tools, unchanged.
 - 2 Dec, 11:20 (FD-R428): the independent read passed it (no must-fix). Widened by the owner's ruling on the list of reviewers: the list and Safety's rule that read it go in this lane; a review request is allowed by rule and the tool only checks its input.
+- 2 Dec, 12:31 (FD-R433): on main through 9e20cd08a8 after an independent re-read with nothing that must be fixed. No tool reads Safety's record of a call; `tend.refused()` answers only a toolkit that declares `supervises`. Left for AFTER-225: `tend.calls()`, the unused cite-the-words check, a "Lift gate" press.

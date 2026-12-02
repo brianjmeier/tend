@@ -42,3 +42,4 @@ real browser at 1440.
   fix, three files). Reproduced in a browser: the table's top stopped at
   590, the zoom bar's top (638) minus 48. Not checked: the installed app
   with a real Tendy's note, the phone, zoom other than 100 %.
+- 2 Dec, 12:31 (FD-R435): on main.
