@@ -173,8 +173,8 @@ describe("the person's list of reviewers is asked by code on each held pull requ
     await tend.call("pr.take", { ...ONE, number: 2 })
     const before = lettersTo(g, me).length
     answer(g.world.http, detailOf(shownOf(READY, 1, TEND), { login: TEND }))
-    answer(g.world.http, detailOf(shownOf(READY, 2, "reed-dev"), { login: TEND }))
     answer(g.world.http, detailOf(shownOf(READY, 1, TEND), { login: TEND }))
+    answer(g.world.http, detailOf(shownOf(READY, 2, "reed-dev"), { login: TEND }))
     answering(g, 1)
     await g.advance(WATCH_LOOK_MS)
     const acted = (await g.acted()).filter((one) => String(one.listener) === "watch").map((one) => one.outcome.kind)

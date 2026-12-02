@@ -6,7 +6,6 @@ import { endHoldings } from "./holder"
 import { BOT_NUDGE_SETTING } from "./landing"
 import { PULL_REQUESTS } from "./left"
 import { BOT_ASK_SETTING, NUDGE_AFTER_SETTING } from "./nudge"
-import { asking } from "./asking"
 import { orphans } from "./orphans"
 import { endReading, judgeOf, judgeTool, READ_SAYS, readerLife, READING_SKILL, readOf, unreadOf, unreadTool } from "./reading"
 import { REVIEWERS_SETTING } from "./reviewers"
@@ -38,7 +37,7 @@ export default defineToolkit({
     unread: unreadTool,
     judge: judgeTool,
   },
-  listens: [watching, orphans, asking],
+  listens: [watching, orphans],
   publishes: { [LANDABLE]: { shape: "list", every: LANDABLE_EVERY_MS, read: landable } },
   base: false,
   supervises: null,

@@ -1,14 +1,10 @@
-import { decodeWith, list, refusal, struct, text, type Answer, type ListenerDeclaration, type Outcome, type Tend, type TendyId } from "tend"
+import { decodeWith, list, refusal, struct, text, type Answer, type Outcome, type Tend, type TendyId } from "tend"
 
-import { client, type Client } from "../github/client"
 import type { PrFacts } from "../github/facts"
-import { callerOf, heldByCaller, linkOf, type Held } from "./holder"
+import { callerOf, linkOf, type Held } from "./holder"
 import { afterMsOf } from "./nudge"
-import { fresh } from "./reads"
 import { keyOf } from "./record"
-import { listedReviewers, sameReviewer, together, type Listed } from "./reviewers"
-
-export const ASKING_LOOK_MS = 5 * 60_000
+import { listedReviewers, sameReviewer, together } from "./reviewers"
 
 export const ASKING_TOLD = "asking:told"
 
@@ -19,8 +15,6 @@ const SETTLED: Outcome = { kind: "settled" }
 type Asked = { readonly head: string; readonly asked: readonly string[] }
 
 const asked = struct<Asked>({ head: text, asked: list(text) })
-
-type Looking = { readonly held: readonly Held[]; readonly listed: Listed }
 
 const askedKey = (pull: Held): string => `asking:${keyOf(pull)}`
 
@@ -75,11 +69,7 @@ const keepAsked = async (tend: Tend, pull: Held, head: string, now: readonly str
   return kept.kind === "written" ? null : `${linkOf(pull)}: Tend asked ${together(now)} and could not keep that it did`
 }
 
-const askOn = async (tend: Tend, me: TendyId, github: Client, pull: Held, listed: readonly string[]): Promise<string | null> => {
-  const found = await fresh(github, pull)
-  if (found.kind === "refused" && found.refusing === "gone") return null
-  if (found.kind === "refused") return `${linkOf(pull)} could not be read: ${found.why}`
-  const facts = found.facts
+const askOn = async (tend: Tend, me: TendyId, pull: Held, facts: PrFacts, listed: readonly string[]): Promise<string | null> => {
   if (!ready(tend, facts)) return null
   const due = dueOf(pull, facts, listed, await askedAt(tend, pull, facts.head))
   if (due.length === 0) return null
@@ -89,24 +79,11 @@ const askOn = async (tend: Tend, me: TendyId, github: Client, pull: Held, listed
   return tellOnce(tend, me, `${keyOf(pull)}: ${why}`, `Tend did not ask ${together(due)} to review ${linkOf(pull)} from the person's list of reviewers: ${why}`)
 }
 
-const looking = async (tend: Tend): Promise<Looking | null> => {
-  const held = await heldByCaller(tend)
-  if (held.length === 0) return null
-  const listed = listedReviewers(tend)
-  return listed.kind === "listed" && listed.logins.length === 0 ? null : { held, listed }
-}
-
-const askAll = async (tend: Tend, seen: Looking): Promise<Outcome> => {
+export const askListed = async (tend: Tend, pull: Held, facts: PrFacts): Promise<Outcome> => {
   const me = callerOf(tend)
-  if (me === null) return SETTLED
-  if (seen.listed.kind === "unread") return { kind: "failed", refusal: refusal("invalid", `the person's list of reviewers could not be read, so nobody was asked: ${seen.listed.why}`) }
-  const github = client(tend)
-  const troubles: string[] = []
-  for (const pull of seen.held) {
-    const trouble = await askOn(tend, me, github, pull, seen.listed.logins)
-    if (trouble !== null) troubles.push(trouble)
-  }
-  return troubles.length === 0 ? SETTLED : { kind: "failed", refusal: refusal("unreachable", troubles.join("; ")) }
+  const listed = listedReviewers(tend)
+  if (me === null || (listed.kind === "listed" && listed.logins.length === 0)) return SETTLED
+  if (listed.kind === "unread") return { kind: "failed", refusal: refusal("invalid", `the person's list of reviewers could not be read, so nobody was asked: ${listed.why}`) }
+  const trouble = await askOn(tend, me, pull, facts, listed.logins)
+  return trouble === null ? SETTLED : { kind: "failed", refusal: refusal("unreachable", trouble) }
 }
-
-export const asking: ListenerDeclaration<Looking> = { id: "askReviewers", every: ASKING_LOOK_MS, when: looking, then: askAll }
