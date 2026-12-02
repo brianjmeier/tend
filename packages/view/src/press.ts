@@ -30,6 +30,7 @@ export type Piece =
   | { readonly kind: "row"; readonly items: readonly (readonly Piece[])[] }
   | { readonly kind: "list"; readonly items: readonly (readonly Piece[])[] }
   | { readonly kind: "press"; readonly press: PressShown }
+  | { readonly kind: "presses"; readonly presses: readonly PressShown[] }
   | { readonly kind: "grid"; readonly heads: readonly GridHead[]; readonly lines: readonly GridLine[] }
   | { readonly kind: "undrawn"; readonly undrawn: UndrawnKind }
 
@@ -80,12 +81,22 @@ const UNDRAWN_NAMES: Readonly<Record<Exclude<UndrawnKind, "unknown">, string>> =
 export const undrawnWords = (kind: UndrawnKind): string => (kind === "unknown" ? "This drawing holds a view the board does not read." : `This drawing holds ${UNDRAWN_NAMES[kind]}, which the board does not draw.`)
 
 const lineOf = (row: GridRow, counter: Counter): GridLine => {
-  const beside = row.beside.flatMap((view) => walk(view, counter))
-  const cells = row.cells.map((view) => walk(view, counter))
+  const beside = grouped(row.beside.flatMap((view) => walk(view, counter)), counter)
+  const cells = row.cells.map((view) => grouped(walk(view, counter), counter))
   const press = row.press === null ? null : shown(row.press, counter)
   const menu = row.menu.map((one) => shown(one, counter))
   return { header: row.header, beside, cells, press, menu }
 }
+
+const together = (pieces: readonly Piece[]): readonly Piece[] =>
+  pieces.reduce<readonly Piece[]>((kept, piece) => {
+    if (piece.kind !== "press") return [...kept, piece]
+    const last = kept.at(-1)
+    if (last?.kind === "presses") return [...kept.slice(0, -1), { kind: "presses", presses: [...last.presses, piece.press] }]
+    return [...kept, { kind: "presses", presses: [piece.press] }]
+  }, [])
+
+const grouped = (pieces: readonly Piece[], counter: Counter): readonly Piece[] => (counter.runs === "folded" ? together(pieces) : pieces)
 
 const drawnPieces = (view: DrawnView, counter: Counter): readonly Piece[] => {
   switch (view.kind) {
@@ -94,12 +105,12 @@ const drawnPieces = (view: DrawnView, counter: Counter): readonly Piece[] => {
     case "stack":
       return view.items.flatMap((item) => walk(item, counter))
     case "card":
-      return [{ kind: "card", pieces: view.items.flatMap((item) => walk(item, counter)) }]
+      return [{ kind: "card", pieces: grouped(view.items.flatMap((item) => walk(item, counter)), counter) }]
     case "row":
     case "list":
-      return [{ kind: view.kind, items: view.items.map((item) => walk(item, counter)) }]
+      return [{ kind: view.kind, items: view.items.map((item) => grouped(walk(item, counter), counter)) }]
     case "grid": {
-      const heads = view.columns.map((column) => ({ label: column.label, beside: column.beside.flatMap((one) => walk(one, counter)) }))
+      const heads = view.columns.map((column) => ({ label: column.label, beside: grouped(column.beside.flatMap((one) => walk(one, counter)), counter) }))
       return [{ kind: "grid", heads, lines: view.rows.map((row) => lineOf(row, counter)) }]
     }
     default:
@@ -109,7 +120,10 @@ const drawnPieces = (view: DrawnView, counter: Counter): readonly Piece[] => {
 
 const walk = (view: View, counter: Counter): readonly Piece[] => (isDrawn(view) ? drawnPieces(view, counter) : [{ kind: "undrawn", undrawn: view.kind }])
 
-export const piecesOf = (view: View, runs: RunsShown): readonly Piece[] => walk(view, { next: 0, runs })
+export const piecesOf = (view: View, runs: RunsShown): readonly Piece[] => {
+  const counter: Counter = { next: 0, runs }
+  return grouped(walk(view, counter), counter)
+}
 
 export type OpenField = { readonly kind: "field"; readonly field: InputField } | { readonly kind: "untaken"; readonly name: string }
 

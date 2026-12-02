@@ -45,27 +45,6 @@ const useFields = (press: PressShown, on: PressedOn): Fields => {
   return fields
 }
 
-function Runs({ press }: { readonly press: PressShown }) {
-  const [shown, setShown] = useState(press.runs.shown === "open")
-  if (!shown)
-    return (
-      <button type="button" className={pressClass("ghost")} onClick={() => setShown(true)}>
-        <Icon name="down" size={14} />
-        Show what this runs
-      </button>
-    )
-  if (press.runs.shown === "open") return <RunsOpen press={press} />
-  return (
-    <div className="flex min-w-0 flex-col items-start gap-1">
-      <RunsOpen press={press} />
-      <button type="button" className={pressClass("ghost")} onClick={() => setShown(false)}>
-        <Icon name="up" size={14} />
-        Hide what this runs
-      </button>
-    </div>
-  )
-}
-
 function RunsOpen({ press }: { readonly press: PressShown }) {
   const [whole, setWhole] = useState(false)
   const runs = press.runs
@@ -200,7 +179,7 @@ function PressSaid({ pressing, runs }: { readonly pressing: Pressing; readonly r
   const { outcome } = pressing
   return (
     <>
-      {runs ? <Runs press={pressing.press} /> : null}
+      {runs ? <RunsOpen press={pressing.press} /> : null}
       <OpenInputs fields={pressing.fields} typed={pressing.typed} onType={pressing.onType} />
       {outcome.kind === "waits" ? <p data-press-waits="" className="m-0 text-meta text-amber">{`It waits for ${outcome.waitsFor}, and has not run yet.`}</p> : null}
       {outcome.kind === "refused" ? (
@@ -260,14 +239,41 @@ export function RowPress({ press, also, on, asks, before }: { readonly press: Pr
   )
 }
 
-function CardPress({ press, on, asks, runs }: { readonly press: PressShown; readonly on: PressedOn; readonly asks: RowAsks | null; readonly runs: boolean }) {
+function CardPress({ press, on, asks, runs, kind }: { readonly press: PressShown; readonly on: PressedOn; readonly asks: RowAsks | null; readonly runs: boolean; readonly kind: "labelled" | "quiet" }) {
   const pressing = usePressing(press, on)
   return (
     <div data-press={press.at} className="flex min-w-0 max-w-full flex-col items-start gap-1">
       <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 [&>[data-ran][aria-hidden='true']]:sr-only">
-        <PressButton pressing={pressing} asks={asks} kind="labelled" />
+        <PressButton pressing={pressing} asks={asks} kind={kind} />
       </div>
       <PressSaid pressing={pressing} runs={runs} />
+    </div>
+  )
+}
+
+const foldWords = (count: number, open: boolean): string => `${open ? "Hide" : "Show"} what ${count === 1 ? "this runs" : "these run"}`
+
+export function PressRow({ presses, on }: { readonly presses: readonly PressShown[]; readonly on: PressedOn }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="flex min-w-0 max-w-full flex-col items-start gap-1 self-stretch">
+      <div data-press-row="" className="flex min-w-0 max-w-full flex-wrap items-start gap-x-2 gap-y-1.5">
+        {presses.map((press, at) => (
+          <CardPress key={press.at} press={press} on={on} asks={null} runs={false} kind={at === 0 ? "labelled" : "quiet"} />
+        ))}
+      </div>
+      {open
+        ? presses.map((press) => (
+            <div key={press.at} className="flex min-w-0 max-w-full flex-col items-start gap-0.5">
+              {presses.length === 1 ? null : <span className="text-meta font-medium text-ink">{press.label}</span>}
+              <RunsOpen press={press} />
+            </div>
+          ))
+        : null}
+      <button type="button" className={pressClass("ghost")} onClick={() => setOpen(!open)}>
+        <Icon name={open ? "up" : "down"} size={14} />
+        {foldWords(presses.length, open)}
+      </button>
     </div>
   )
 }
@@ -276,8 +282,8 @@ export function CardPresses({ press, also, on, asks }: { readonly press: PressSh
   if (press === null && also === null) return null
   return (
     <div data-card-presses="" className="flex min-w-0 max-w-full flex-wrap items-start gap-x-2 gap-y-1.5 self-stretch">
-      {press === null ? null : <CardPress press={press} on={on} asks={asks} runs={asks === null} />}
-      {also === null ? null : <CardPress press={also} on={on} asks={null} runs={false} />}
+      {press === null ? null : <CardPress press={press} on={on} asks={asks} runs={asks === null} kind="labelled" />}
+      {also === null ? null : <CardPress press={also} on={on} asks={null} runs={false} kind="labelled" />}
     </div>
   )
 }

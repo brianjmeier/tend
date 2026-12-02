@@ -1,8 +1,8 @@
 import { useState } from "react"
 
-import type { GridLine, Piece, PressedOn } from "../../../../../packages/view/src/index"
+import type { GridLine, Piece, PressedOn, PressShown } from "../../../../../packages/view/src/index"
 import { cx } from "../../kit/icons"
-import { PressCard } from "../../kit/press-card"
+import { PressCard, PressRow } from "../../kit/press-card"
 import { IconButton } from "../../kit/primitives"
 import { DrawnLeaf } from "./drawn"
 
@@ -23,10 +23,20 @@ function Line({ line, on, depth }: { readonly line: GridLine; readonly on: Press
         </div>
         {line.menu.length === 0 ? null : <IconButton name="dots" label={menu ? `Hide what else ${line.header} can do` : `What else ${line.header} can do`} size={14} box={24} className="" onClick={() => setMenu(!menu)} />}
       </div>
-      {[...(line.press === null ? [] : [line.press]), ...(menu ? line.menu : [])].map((press) => (
+      <LinePresses presses={[...(line.press === null ? [] : [line.press]), ...(menu ? line.menu : [])]} on={on} />
+    </div>
+  )
+}
+
+function LinePresses({ presses, on }: { readonly presses: readonly PressShown[]; readonly on: PressedOn }) {
+  if (presses.length === 0) return null
+  if (presses.every((press) => press.runs.shown === "folded")) return <PressRow presses={presses} on={on} />
+  return (
+    <>
+      {presses.map((press) => (
         <PressCard key={press.at} press={press} on={on} />
       ))}
-    </div>
+    </>
   )
 }
 
@@ -66,6 +76,8 @@ function PieceShown({ piece, on, depth }: { readonly piece: Piece; readonly on: 
   switch (piece.kind) {
     case "press":
       return <PressCard press={piece.press} on={on} />
+    case "presses":
+      return <PressRow presses={piece.presses} on={on} />
     case "grid":
       return <Grid piece={piece} on={on} depth={depth} />
     case "card":

@@ -141,6 +141,7 @@ const itemsOffered = (items: readonly (readonly Piece[])[]): readonly (readonly 
 const pieceOffered = (piece: Piece): readonly Piece[] => {
   switch (piece.kind) {
     case "press":
+    case "presses":
       return []
     case "card": {
       const pieces = piecesOffered(piece.pieces)

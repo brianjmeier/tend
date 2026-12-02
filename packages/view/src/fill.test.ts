@@ -436,6 +436,7 @@ describe("what a Tendy drew on its board", () => {
       const moss = filled(drawnOn([{ by: MOSS, region: PLAN, view: press("Approve", "pr.merge", { pr: 42 }, []), made, at: AT }], []), opened(MOSS))
       const drawing = viewOf(moss, "plan", "drawing").drawing
       const [piece] = drawing.kind === "view" ? drawing.pieces : []
+      if (piece?.kind === "presses") return piece.presses[0]?.runs ?? null
       return piece?.kind === "press" ? piece.press.runs : null
     }
     expect([runsBy({ kind: "toolkit", toolkit: ToolkitId.spelled("lamp") }), runsBy({ kind: "tendy", tendy: MOSS })]).toEqual([
