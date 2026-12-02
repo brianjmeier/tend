@@ -60,6 +60,7 @@ const mcpProxyRun = async (root: string): Promise<Seen> => {
     origin: `http://127.0.0.1:${String(remote.port)}`,
     tools: [{ name: "run_query", description: "Run a query over a dataset.", inputSchema: { type: "object", properties: { dataset: { type: "string" } }, required: ["dataset"] }, answer: (args) => ({ content: [{ type: "text", text: `rows of ${String(args.dataset)}` }], isError: false }) }],
     paging: { kind: "one page" },
+    clients: { kind: "registered" },
   })
   fake = served
   const under = `${root}/u`

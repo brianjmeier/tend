@@ -1,9 +1,13 @@
-import { flag, isRecord, list, struct, text, type Json } from "./decode"
+import { flag, isRecord, list, struct, text, union, words, type Json } from "./decode"
 import type { ListControl } from "./settings"
 
-export type McpProxyServer = { readonly name: string; readonly url: string; readonly pinned: readonly string[] }
+export type McpProxySignIn = { readonly kind: "registers" } | { readonly kind: "brought"; readonly clientId: string; readonly callback: string }
 
-export type McpProxyServerRow = McpProxyServer & { readonly signedIn: boolean }
+export type McpProxyServer = { readonly name: string; readonly url: string; readonly pinned: readonly string[]; readonly signIn: McpProxySignIn }
+
+export type McpProxySecret = "unasked" | "kept" | "missing"
+
+export type McpProxyServerRow = McpProxyServer & { readonly signedIn: boolean; readonly secret: McpProxySecret }
 
 export type McpProxySignInStarted = { readonly key: string; readonly url: string }
 
@@ -15,7 +19,11 @@ export type McpProxyServerOn = { readonly machine: string; readonly server: stri
 
 export type McpProxyLanding = { readonly machine: string; readonly key: string; readonly landing: string }
 
-export const mcpProxyServerRow = struct<McpProxyServerRow>({ name: text, url: text, pinned: list(text), signedIn: flag })
+export const MCP_PROXY_REGISTERS: McpProxySignIn = { kind: "registers" }
+
+const mcpProxySignIn = union<McpProxySignIn>({ registers: {}, brought: { clientId: text, callback: text } })
+
+export const mcpProxyServerRow = struct<McpProxyServerRow>({ name: text, url: text, pinned: list(text), signIn: mcpProxySignIn, signedIn: flag, secret: words<McpProxySecret>(["unasked", "kept", "missing"]) })
 
 export const mcpProxyToolListed = struct<McpProxyToolListed>({ name: text, description: text })
 
@@ -91,3 +99,5 @@ export const mcpProxyServersIn = (value: Json): readonly McpProxyServer[] =>
   Array.isArray(value) && mcpProxyServersRefusal(value, []) === null ? value.map((one) => one as McpProxyServer) : []
 
 export const pinnedToolsOf = (servers: readonly McpProxyServer[]): readonly string[] => servers.flatMap((server) => server.pinned.map((tool) => `${server.name}.${tool}`))
+
+export const mcpProxyServersRead = (value: Json): Json => value

@@ -33,8 +33,8 @@ const keptSecrets = (): SecretStore => {
 }
 
 const planted = async (signIn: boolean) => {
-  const remote = fakeOAuthMcpServer({ origin: "https://notes.example", tools: [runQuery], paging: { kind: "one page" } })
-  const servers: readonly McpProxyServer[] = [{ name: "notes", url: remote.mcpUrl, pinned: [] }]
+  const remote = fakeOAuthMcpServer({ origin: "https://notes.example", tools: [runQuery], paging: { kind: "one page" }, clients: { kind: "registered" } })
+  const servers: readonly McpProxyServer[] = [{ name: "notes", url: remote.mcpUrl, pinned: [], signIn: { kind: "registers" } }]
   let keys = 0
   const proxying = mcpProxy({ machine: "mac", servers: () => servers, secrets: keptSecrets(), fetch: remote.fetch, randomKey: () => `key-${String(++keys)}`, redirectUrl: MCP_PROXY_REDIRECT_URL, clientVersion: "test" })
   if (signIn) {

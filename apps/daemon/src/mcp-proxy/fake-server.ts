@@ -12,31 +12,34 @@ export type FakeTool = {
 
 export type Paging = { readonly kind: "one page" } | { readonly kind: "never ends" }
 
+export type FakeClients = { readonly kind: "registered" } | { readonly kind: "given"; readonly clientId: string; readonly secret: string; readonly callback: string }
+
 const FAR_FUTURE_SECONDS = 4_102_444_800
 
 type Grant = { readonly clientId: string; readonly challenge: string }
 
-export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly tools: readonly FakeTool[]; readonly paging: Paging }) => {
+export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly tools: readonly FakeTool[]; readonly paging: Paging; readonly clients: FakeClients }) => {
   const { origin } = options
   const mcpUrl = `${origin}/mcp`
   let serial = 0
   const next = (prefix: string): string => `${prefix}-${String(++serial).padStart(4, "0")}-${"x".repeat(24)}`
-  const clients = new Set<string>()
+  const clients = new Set<string>(options.clients.kind === "given" ? [options.clients.clientId] : [])
   const codes = new Map<string, Grant>()
   const accessTokens = new Set<string>()
   const refreshTokens = new Map<string, string>()
   const seenAuthorizations: string[] = []
   const counts = { refreshes: 0, registrations: 0, calls: 0, pages: 0 }
+  const given = options.clients.kind === "given" ? options.clients : null
 
   const metadata = {
     issuer: origin,
     authorization_endpoint: `${origin}/authorize`,
     token_endpoint: `${origin}/token`,
-    registration_endpoint: `${origin}/register`,
+    ...(given === null ? { registration_endpoint: `${origin}/register` } : {}),
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
-    token_endpoint_auth_methods_supported: ["none"],
+    token_endpoint_auth_methods_supported: given === null ? ["none"] : ["client_secret_basic", "client_secret_post"],
   }
 
   const issue = (clientId: string) => {
@@ -77,14 +80,31 @@ export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly 
 
   const form = async (request: Request): Promise<URLSearchParams> => new URLSearchParams(await request.text())
   const oauthError = (error: string) => Response.json({ error }, { status: 400 })
+  const unknownClient = () => Response.json({ error: "invalid_client", error_description: "The chat server does not know that client and secret." }, { status: 401 })
+
+  const basicOf = (request: Request): { readonly id: string; readonly secret: string } | null => {
+    const header = request.headers.get("authorization") ?? ""
+    if (!header.startsWith("Basic ")) return null
+    const [id = "", secret = ""] = atob(header.slice("Basic ".length)).split(":")
+    return { id, secret }
+  }
+
+  const clientOf = (request: Request, body: URLSearchParams): { readonly id: string; readonly secret: string | null } => basicOf(request) ?? { id: body.get("client_id") ?? "", secret: body.get("client_secret") }
+
+  const knownClient = (request: Request, body: URLSearchParams): boolean => {
+    const client = clientOf(request, body)
+    return given === null ? client.secret === null : client.id === given.clientId && client.secret === given.secret
+  }
 
   const tokenAnswer = async (request: Request): Promise<Response> => {
     const body = await form(request)
+    if (!knownClient(request, body)) return unknownClient()
     if (body.get("grant_type") === "authorization_code") {
       const code = body.get("code") ?? ""
       const grant = codes.get(code)
       codes.delete(code)
-      if (grant === undefined || grant.clientId !== body.get("client_id")) return oauthError("invalid_grant")
+      if (grant === undefined || grant.clientId !== clientOf(request, body).id) return oauthError("invalid_grant")
+      if (given !== null && body.get("redirect_uri") !== given.callback) return oauthError("invalid_grant")
       const challenge = createHash("sha256").update(body.get("code_verifier") ?? "").digest("base64url")
       return challenge === grant.challenge ? Response.json(issue(grant.clientId)) : oauthError("invalid_grant")
     }
@@ -103,7 +123,7 @@ export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly 
     if (authorization !== null) seenAuthorizations.push(authorization)
     if (url.pathname === "/.well-known/oauth-protected-resource/mcp" || url.pathname === "/.well-known/oauth-protected-resource") return Response.json({ resource: mcpUrl, authorization_servers: [origin] })
     if (url.pathname === "/.well-known/oauth-authorization-server" || url.pathname === "/.well-known/openid-configuration") return Response.json(metadata)
-    if (url.pathname === "/register" && request.method === "POST") {
+    if (url.pathname === "/register" && request.method === "POST" && given === null) {
       counts.registrations += 1
       const body = (await request.json()) as Record<string, unknown>
       const clientId = next("client")
@@ -121,6 +141,7 @@ export const fakeOAuthMcpServer = (options: { readonly origin: string; readonly 
     const url = new URL(authorizationUrl)
     const clientId = url.searchParams.get("client_id") ?? ""
     if (!clients.has(clientId)) throw new Error(`The fake server never registered ${clientId}.`)
+    if (given !== null && url.searchParams.get("redirect_uri") !== given.callback) throw new Error(`The fake server's client lands on ${given.callback}, not ${url.searchParams.get("redirect_uri") ?? "nothing"}.`)
     const code = next("code")
     codes.set(code, { clientId, challenge: url.searchParams.get("code_challenge") ?? "" })
     const landing = new URL(url.searchParams.get("redirect_uri") ?? "")

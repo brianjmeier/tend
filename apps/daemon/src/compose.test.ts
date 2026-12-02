@@ -11527,7 +11527,7 @@ const proxyingDaemon = async (safety: Safety): Promise<Proxying> => {
     await rm(`${code}/roles/safety-reviewer.ts`)
     await writeFile(`${code}/toolkits/gatekeeper.ts`, PROXY_GATEKEEPER)
   }
-  const remote = fakeOAuthMcpServer({ origin: NOTES_ORIGIN, tools: [RUN_QUERY, LIST_BOARDS], paging: { kind: "one page" } })
+  const remote = fakeOAuthMcpServer({ origin: NOTES_ORIGIN, tools: [RUN_QUERY, LIST_BOARDS], paging: { kind: "one page" }, clients: { kind: "registered" } })
   const secrets = keptSecrets()
   const reports: string[] = []
   const under = await scratch()
@@ -11707,7 +11707,7 @@ const kindOf = (machine: ThisMachine): string => (machine.kind === "linked" ? "d
 
 const accountsPair = async (): Promise<{ readonly pair: Severable; readonly kept: ReadonlyMap<string, Map<string, string>>; readonly remote: FakeOAuthMcpServer; readonly people: string }> => {
   const people = await scratch()
-  const remote = fakeOAuthMcpServer({ origin: NOTES_ORIGIN, tools: [RUN_QUERY], paging: { kind: "one page" } })
+  const remote = fakeOAuthMcpServer({ origin: NOTES_ORIGIN, tools: [RUN_QUERY], paging: { kind: "one page" }, clients: { kind: "registered" } })
   const kept = new Map<string, Map<string, string>>()
   shaping.world = (world, machine) => {
     const person = `${people}/${kindOf(machine)}`

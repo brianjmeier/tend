@@ -258,7 +258,7 @@ export const mcpProxy = (options: McpProxyOptions): McpProxy => {
 
   const rowOf = async (name: string): Promise<McpProxyServerRow> => {
     const server = serverNamed(name) ?? refuse(`No MCP server is named "${name}" on ${machine}.`)
-    return { name, url: server.url, pinned: server.pinned, signedIn: await isSignedIn(name, server.url) }
+    return { name, url: server.url, pinned: server.pinned, signIn: server.signIn, signedIn: await isSignedIn(name, server.url), secret: "unasked" }
   }
 
   const beginSignIn = async (server: string): Promise<McpProxySignInStarted> => {

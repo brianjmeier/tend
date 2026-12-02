@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 
 import { answered, failed, fakeClient } from "../../../../packages/client/src/fake"
-import { MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, SettingId, TendyId, type Json, type ListedSetting, type McpProxyServer } from "../../../../packages/protocol/src/index"
+import { MCP_PROXY_REGISTERS as REGISTERS, MCP_PROXY_SERVERS_LIST, mcpProxyServersIn, mcpProxyServersRefusal, SettingId, TendyId, type Json, type ListedSetting, type McpProxyServer } from "../../../../packages/protocol/src/index"
 import { manualClock } from "../../../../packages/world/src/fake"
 import { TimersContext } from "../kit/timers"
 import { WordsContext, type Words } from "../transcript/markdown"
@@ -73,7 +73,7 @@ const TOOLS = [
 
 const MANY = Array.from({ length: 20 }, (_, at) => ({ name: `shelf_${String(at).padStart(2, "0")}`, description: at === 7 ? "Moves a book between shelves" : "Lists a shelf" }))
 
-const NOTES: McpProxyServer = { name: "notes", url: "https://notes.example/mcp", pinned: [] }
+const NOTES: McpProxyServer = { name: "notes", url: "https://notes.example/mcp", pinned: [], signIn: REGISTERS }
 
 const settingsOf = (client: ReturnType<typeof daemon>["client"]) => (
   <TimersContext.Provider value={manualClock(0)}>
@@ -99,7 +99,7 @@ describe("MCP servers in this machine's settings", () => {
   })
 
   test("a server's row says its whole address and the tools pinned for it; one with none says nothing of them", async () => {
-    const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: ["list_boards", "open_board"] }], "answers")
+    const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: ["list_boards", "open_board"], signIn: REGISTERS }], "answers")
     await opened(shown.client)
     await waitFor(() => expect(serverRow("boards")).not.toBeNull())
     expect([within(serverRow("boards")).getByText("https://boards.example/mcp").className.includes("truncate"), within(serverRow("boards")).queryByText("pinned list_boards, open_board") !== null, serverRow("notes").textContent?.includes("pinned")]).toEqual([false, true, false])
@@ -168,9 +168,9 @@ describe("MCP servers in this machine's settings", () => {
     await press(within(serverRow("notes")).getByRole("button", { name: "Remove notes" }))
     await waitFor(() => expect(serverRow("notes")).toBeNull())
     expect(shown.called("settings.writeHere").map((one) => (one as { value: Json }).value)).toEqual([
-      [NOTES, { name: "shelf", url: "https://boards.example/mcp", pinned: [] }],
-      [NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: [] }],
-      [{ name: "boards", url: "https://boards.example/mcp", pinned: [] }],
+      [NOTES, { name: "shelf", url: "https://boards.example/mcp", pinned: [], signIn: REGISTERS }],
+      [NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: [], signIn: REGISTERS }],
+      [{ name: "boards", url: "https://boards.example/mcp", pinned: [], signIn: REGISTERS }],
     ])
   })
 
@@ -187,7 +187,7 @@ describe("MCP servers in this machine's settings", () => {
   })
 
   test("a signed-in server's tools are pinned from the tools it lists, with no name typed, and Save writes the server with them", async () => {
-    const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: [] }], "answers")
+    const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: [], signIn: REGISTERS }], "answers")
     shown.signed.add("notes")
     await opened(shown.client)
     await waitFor(() => expect(serverRow("notes")).not.toBeNull())
@@ -198,11 +198,11 @@ describe("MCP servers in this machine's settings", () => {
     await press(within(entry()).getByRole("button", { name: "Save" }))
     await waitFor(() => expect(within(serverRow("notes")).getByText("pinned write")).toBeDefined())
     expect(shown.called("mcpProxy.tools")).toEqual([{ machine: "mac", server: "notes" }])
-    expect(shown.called("settings.writeHere").map((one) => (one as { value: Json }).value)).toEqual([[{ ...NOTES, pinned: ["write"] }, { name: "boards", url: "https://boards.example/mcp", pinned: [] }]])
+    expect(shown.called("settings.writeHere").map((one) => (one as { value: Json }).value)).toEqual([[{ ...NOTES, pinned: ["write"] }, { name: "boards", url: "https://boards.example/mcp", pinned: [], signIn: REGISTERS }]])
   })
 
   test("a server with more tools than a screenful offers a filter as the folder picker does; the pinned stay listed first, and pins are kept in the order they were pinned", async () => {
-    const SHELVES: McpProxyServer = { name: "shelves", url: "https://shelves.example/mcp", pinned: ["shelf_12"] }
+    const SHELVES: McpProxyServer = { name: "shelves", url: "https://shelves.example/mcp", pinned: ["shelf_12"], signIn: REGISTERS }
     const shown = daemon([SHELVES], "answers")
     shown.signed.add("shelves")
     await opened(shown.client)
@@ -261,7 +261,7 @@ describe("MCP servers in this machine's settings", () => {
   })
 
   test("Escape closes a server's form and focus goes back to that server's Edit; Add a server gets it back after a cancel", async () => {
-    const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: [] }], "answers")
+    const shown = daemon([NOTES, { name: "boards", url: "https://boards.example/mcp", pinned: [], signIn: REGISTERS }], "answers")
     await opened(shown.client)
     await waitFor(() => expect(serverRow("boards")).not.toBeNull())
     await press(within(serverRow("boards")).getByRole("button", { name: "Edit" }))
