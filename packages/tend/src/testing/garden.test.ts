@@ -60,7 +60,7 @@ const hours = defineToolkit({
         return token.kind === "refused" ? token : done("token", token.value)
       },
     },
-    checked: { says: "The allows this call runs under.", input: {}, onlyReads: true, call: async (tend) => done("checked", tend.checked()) },
+    checked: { says: "Whether the Tend this call is handed reads any ruling.", input: {}, onlyReads: true, call: async (tend) => done("checked", "checked" in tend) },
     slow: {
       says: "Waits until its call is dropped.",
       input: {},
@@ -179,11 +179,11 @@ describe("calls", () => {
     expect(why(await tend.call("databases.lease", {}))).toBe("planner does not pick databases.lease")
   })
 
-  test("a call runs under no allow until a toolkit that supervises is in the garden, and then under the allow its supervisor gives, with nothing picked", async () => {
-    expect(await planted().wear("planner").call("hours.checked", {})).toEqual(done("checked", []))
+  test("a call runs with no supervisor in the garden and with one that allows it, and in neither does the tool it runs, or the Tend that called it, see what was ruled", async () => {
+    expect(await planted().wear("planner").call("hours.checked", {})).toEqual(done("checked", false))
     const tend = garden({ toolkits: [hours, reads], roles: [role("planner", HOURS)] }).wear("planner")
-    expect(await tend.call("hours.checked", {})).toEqual(done("checked", [{ reason: "it only reads", by: "reads", words: null }]))
-    expect(tend.checked()).toEqual([])
+    expect(await tend.call("hours.checked", {})).toEqual(done("checked", false))
+    expect("checked" in tend).toBe(false)
   })
 })
 
@@ -200,7 +200,7 @@ describe("a toolkit's own tool on a machine it names", () => {
         onlyReads: true,
         call: async (tend, input) => {
           await tend.store.put("kept", input.item)
-          return done("ran", { kind: tend.caller.kind, garden: tend.caller.garden, checked: tend.checked() as unknown as Json })
+          return done("ran", { kind: tend.caller.kind, garden: tend.caller.garden })
         },
       },
       send: { says: "Runs relay.here on the machine named.", input: { machine: "string", item: "string" }, onlyReads: false, call: async (tend, input) => tend.onMachine(input.machine, "relay.here", { item: input.item }) },
@@ -224,7 +224,7 @@ describe("a toolkit's own tool on a machine it names", () => {
     const g = relayed()
     const planner = g.wear("planner")
     const answer = await planner.call("relay.send", { machine: "devbox", item: "jam" })
-    expect(answer).toEqual(done("ran", { kind: "toolkit", garden: g.home, checked: [] }))
+    expect(answer).toEqual(done("ran", { kind: "toolkit", garden: g.home }))
     const keptHere = await planner.call("relay.kept", {})
     await planner.call("relay.send", { machine: "mac", item: "honey" })
     expect([keptHere, await planner.call("relay.kept", {})]).toEqual([done("kept", null), done("kept", "honey")])
@@ -645,7 +645,7 @@ describe("the person's press", () => {
     tools: {
       who: { says: "Who called, and in which garden.", input: {}, onlyReads: false, call: async (tend) => done("who", { kind: tend.caller.kind, garden: tend.caller.garden }) },
       on: { says: "Calls relay.who.", input: {}, onlyReads: false, call: async (tend) => tend.call("relay.who", {}) },
-      checked: { says: "The allows this call runs under.", input: {}, onlyReads: false, call: async (tend) => done("checked", tend.checked()) },
+      checked: { says: "Whether the Tend this call is handed reads any ruling.", input: {}, onlyReads: false, call: async (tend) => done("checked", "checked" in tend) },
     },
     listens: [],
     publishes: {},
@@ -686,10 +686,10 @@ describe("the person's press", () => {
     expect(kindOf(await g.press(lead).call("relay.gone", {}))).toBe("unknown")
   })
 
-  test("a supervisor that refuses a Tendy's call is never asked about the person's same call, which runs under no allow", async () => {
+  test("a supervisor that refuses a Tendy's call is never asked about the person's same call, which runs", async () => {
     const g = garden({ toolkits: [relay, refuses], roles: [role("planner", ["relay.who", "relay.checked"])] })
     expect(kindOf(await g.wear("planner").call("relay.who", {}))).toBe("denied")
-    expect(await g.press(g.home).call("relay.checked", {})).toEqual(done("checked", []))
+    expect(await g.press(g.home).call("relay.checked", {})).toEqual(done("checked", false))
   })
 
   test("what the person starts and mails is kept as by the person, in the garden pressed on, and a draw or a page of the person's own is refused and draws nothing", async () => {
@@ -757,7 +757,7 @@ describe("the person's press", () => {
     expect(person.covered()).toEqual([])
     expect(person.setting("hours.days", whole)).toEqual({ kind: "value", value: 5 })
     expect(await person.told(tendy)).toEqual({ kind: "told", told: { brief: "Plan the week.", said: [], pressed: [] } })
-    expect([await person.step("one", async () => 1), person.checked(), person.madeBy]).toEqual([1, [], { kind: "caller" }])
+    expect([await person.step("one", async () => 1), "checked" in person, person.madeBy]).toEqual([1, false, { kind: "caller" }])
   })
 })
 

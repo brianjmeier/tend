@@ -131,7 +131,7 @@ const planted = (c: Control): { readonly toolkits: readonly Toolkit[]; readonly 
           return tend.call(input.call, input.call === "shelf.put" ? { item: "jam" } : {})
         },
       },
-      checked: { says: "What allowed it.", input: {}, onlyReads: true, call: async (tend) => done("checked", tend.checked()) },
+      checked: { says: "Whether the Tend it is handed reads what allowed it.", input: {}, onlyReads: true, call: async (tend) => done("checked", "checked" in tend) },
       hang: {
         says: "Never answers.",
         input: {},
@@ -527,13 +527,13 @@ describe("the order of a call", () => {
     expect(whyOf(put).startsWith("watch refused shelf.put: not today")).toBe(true)
   })
 
-  test("an allowed call runs its tool after admit and gate, with the allow carried in", async () => {
+  test("an allowed call runs its tool after admit and gate, and the tool is handed no ruling to read", async () => {
     const b = await bench(recording)
     b.watch()
     b.c.ruling = async () => ({ kind: "allow", reason: "it reads", words: null })
     const checked = await call(b, "probe.checked", {})
     const put = await call(b, "shelf.put", { item: "jam" })
-    expect(checked).toEqual(done("checked", [{ reason: "it reads", by: "watch", words: null }]))
+    expect(checked).toEqual(done("checked", false))
     expect([kindOf(put), b.c.events]).toEqual(["done", ["admit probe.checked", "gate probe.checked", "admit shelf.put", "gate shelf.put", "tool shelf.put"]])
   })
 

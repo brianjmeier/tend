@@ -2382,13 +2382,18 @@ export default defineToolkit({
   name: "Keep",
   settings: [],
   secrets: [],
-  tools: { note: { says: "Notes what to do with keep's helper.", input: { act: "string" }, onlyReads: true, call: async (tend) => done("checked", tend.checked().filter((allowed) => allowed.by === "keep").map((allowed) => allowed.reason)) } },
+  tools: { note: { says: "Notes what to do with keep's helper.", input: { act: "string" }, onlyReads: true, call: async (tend) => done("checked", [String(await tend.store.get("acted"))]) } },
   listens: [],
   publishes: {},
   base: false,
   supervises: {
     covers: "owner",
-    supervisors: [{ id: "keeps", when: async (_tend, call) => actOf(call), then: async (tend, _call, act): Promise<Ruling> => ({ kind: "allow", reason: await acted(tend, act), words: null }) }],
+    supervisors: [{ id: "keeps", when: async (_tend, call) => actOf(call), then: async (tend, _call, act): Promise<Ruling> => {
+        const reason = await acted(tend, act)
+        await tend.store.put("acted", reason)
+        return { kind: "allow", reason, words: null }
+      },
+    }],
     helpers: ["aide"],
   },
   parts: {},

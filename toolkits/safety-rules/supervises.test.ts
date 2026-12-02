@@ -8,7 +8,7 @@ import safetyRulesToolkit from "./index"
 import gardenToolkit from "../garden/index"
 import tendyToolkit from "../tendy/index"
 import reviewer from "../../roles/safety-reviewer/index"
-import { PERSON_CHOOSES, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING, REVIEWERS_LISTED } from "./judging"
+import { PERSON_CHOOSES, REQUEST_NEEDS_WORDS, REVIEWER_RUNS_NOTHING } from "./judging"
 import { REVIEWERS_SETTING } from "../pr/reviewers"
 import github from "../github/index"
 import { answer, detail, ok, signedIn } from "../github/fixtures"
@@ -28,7 +28,7 @@ const pr = defineToolkit({
   secrets: [],
   tools: {
     view: { says: "Reads a pull request.", input: {}, onlyReads: true, call: async () => done("viewed", null) },
-    requestReview: { says: "Asks for reviewers.", input: { reviewers: { type: "array", items: "string" } }, onlyReads: false, call: async (tend) => done("checked", tend.checked()) },
+    requestReview: { says: "Asks for reviewers.", input: { reviewers: { type: "array", items: "string" } }, onlyReads: false, call: async (tend) => done("checked", "checked" in tend) },
   },
   listens: [],
   publishes: {},
@@ -226,7 +226,7 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     expect([answers.map(whyOf), g.record().starts.length]).toEqual([[VIEW, "tendy.result", "pr.requestReview"].map((call) => `safety-rules refused ${call}: ${NEEDS_HOME}`), 0])
   })
 
-  test("pr.requestReview goes to the reviewer, which allows it only citing the person's own typed words, and the call runs carrying them", async () => {
+  test("pr.requestReview goes to the reviewer, which allows it only citing the person's own typed words, and the call then runs without seeing why", async () => {
     const { g, tend, id } = planted()
     await ruled(g, tend, LEFT_OPEN)
     g.words.say(id, { line: "Ask a reviewer to look at it.", answered: "Shall I ask for a review?", at: AT, how: { kind: "typed" } })
@@ -235,17 +235,17 @@ describe("Safety, a toolkit that supervises every Tendy with nothing picked, jud
     expect(whyOf(await verdict([]))).toContain("is allowed only on the person's own typed words")
     await verdict([{ tendy: id, quote: "Ask a reviewer" }])
     const ran = await answered(g, check.answer)
-    expect(ran).toEqual(done("checked", [{ reason: "the person asked", by: "safety-rules", words: { kind: "typed", tendy: id, quote: "Ask a reviewer" } }]))
+    expect(ran).toEqual(done("checked", false))
     expect(g.record().mails.at(-1)?.body).toContain(REQUEST_NEEDS_WORDS)
   })
 
-  test("pr.requestReview naming only reviewers on the person's list runs by rule with no reviewer, carrying that reason; one name outside it goes to the reviewer in words naming who is outside the list and where the person adds names", async () => {
+  test("pr.requestReview naming only reviewers on the person's list runs by rule with no reviewer; one name outside it goes to the reviewer in words naming who is outside the list and where the person adds names", async () => {
     const { g, tend } = planted()
     await ruled(g, tend, LEFT_OPEN)
     g.choose("pr.reviewers", [{ login: "fern-dev" }, { login: "moss-dev" }])
     const before = g.record().mails.length
     const ran = await tend.call("pr.requestReview", { reviewers: ["fern-dev", "moss-dev"] })
-    expect([ran, g.record().mails.length - before]).toEqual([done("checked", [{ reason: REVIEWERS_LISTED, by: "safety-rules", words: null }]), 0])
+    expect([ran, g.record().mails.length - before]).toEqual([done("checked", false), 0])
     await held(g, () => tend.call("pr.requestReview", { reviewers: ["fern-dev", "reed-dev"] }))
     expect(g.record().mails.at(-1)?.body).toContain(outsideList("reed-dev"))
   })
