@@ -512,6 +512,30 @@ flowchart TD
     Q104{"2 Dec, 09:48: when GitHub refuses the draft of a newly drawn wait, is the wait taken back?"}
     Q104 ==> A104["Kept, and the answer says failed: the builder's point against my note, since a removed edge would hide a wait that stands"]
     Q104 --> B104["Taken back, as my note said: nothing would retry the write"]
+
+    Q105{"2 Dec, 10:00: the fork's history was built with its naming line at the top of the starter's part. Where does it stand?"}
+    Q105 ==> A105["At the join above the fork's first message: someone scrolling up arrives there, and the top can be pages away"]
+    Q105 --> B105["At the top as built: it labels what follows, and is unseen until a long conversation is loaded whole"]
+
+    Q106{"2 Dec, 10:00: an ended fork showed nothing above its own turns. Leave it for later?"}
+    Q106 ==> A106["Built now with the same read and drawing: builders are opened after they end"]
+    Q106 --> B106["Later: the first thing you would open after a build would again show no history"]
+
+    Q107{"2 Dec, 10:00: a Tendy can read the conversation it was forked from. Does Safety pass that read by rule?"}
+    Q107 ==> A107["No: it goes to judgment like any other read; the rule's own words stay as they are"]
+    Q107 --> B107["Passed by rule as a read of its own reach: one more exception written into Safety"]
+
+    Q108{"2 Dec, 09:58: code asking your reviewers would also ask on a colleague's pull request a Fixer picked up. Allowed?"}
+    Q108 ==> A108["Only on pull requests written by the account Tend writes as; a Tendy's own request is unchanged"]
+    Q108 --> B108["On anything held: your reviewers requested on someone else's work by a clock"]
+
+    Q109{"2 Dec, 10:17: a name GitHub refuses is kept so it is not posted again. Kept on which answers?"}
+    Q109 ==> A109["Only on GitHub's refusal of the name itself; any other answer is a fault and the next look tries again; a change of your list clears what was kept"]
+    Q109 --> B109["On any refusal: one expired sign-in would mark every name refused on every pull request for good"]
+
+    Q110{"2 Dec, 10:12: on the drawn train three states shared one red tint. Which one is yours?"}
+    Q110 ==> A110["Only 'ready to merge' takes the tone for what waits on you; waiting on another pull request is plain; trouble warns"]
+    Q110 --> B110["All waiting states alike: you could not see which node needs you"]
   end
 
   subgraph Reviewers["Reviewers garden: open points of the spec"]
