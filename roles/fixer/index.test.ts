@@ -906,6 +906,23 @@ describe("a Fixer is told when a pull request it holds is merged or closed", () 
     expect(letters()).toEqual([`${LINK} was merged.`])
   })
 
+  test("closed by the person through pr.close: told once, like a close on GitHub, and nothing it owed is mailed after; a Fixer that closes its own is not told", async () => {
+    const closedAt = "2026-01-07T09:00:00Z"
+    const closedNow = ended("CLOSED", { mergedAt: null, mergedBy: null, closedAt })
+    const pressed = owedGarden("fixer")
+    await pressed.tend.call("pr.take", ONE_PR)
+    await pressed.look([failing()])
+    pressed.g.world.http.respond("PATCH", `${REST}/pulls/1`, ok({ html_url: LINK }))
+    const byPress = await pressed.g.press(pressed.g.home).call("pr.close", ONE_PR)
+    await pressed.look([closedNow, closedNow])
+    const itself = owedGarden("fixer")
+    await itself.tend.call("pr.take", ONE_PR)
+    itself.g.world.http.respond("PATCH", `${REST}/pulls/1`, ok({ html_url: LINK }))
+    const byItself = await itself.tend.call("pr.close", ONE_PR)
+    await itself.look([closedNow])
+    expect([byPress.kind, pressed.letters(), byItself.kind, itself.letters()]).toEqual(["done", [CI_LETTER, `${LINK} was closed without a merge at ${closedAt}.`], "done", []] as never)
+  })
+
   test("each pull request it holds is told once of its own end", async () => {
     const { g, tend, letters } = owedGarden("fixer")
     await tend.call("pr.take", ONE_PR)
