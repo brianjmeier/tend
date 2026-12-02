@@ -131,7 +131,7 @@ const SOURCES = ["toolkits", "tests/own/toolkits"].flatMap((folder) =>
 )
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8")
 const MARKERS = [SPROUT, "🌿", "🍃", "🍂", "🍁", "☘", "༄", "Tendy here.", "Tendy here,", "Tendy:", "Tendy's done here", "Tendy read `", "Bye for now"]
-const writesToGitHub = (source: string): boolean => /\.rest\("(POST|PATCH|PUT)"/.test(source) || (/\.graphql\(/.test(source) && /\bmutation\b/.test(source))
+const writesToGitHub = (source: string): boolean => /\.(rest|restWrite)\(\s*"(POST|PATCH|PUT)"/.test(source) || /\.graphqlWrite\(/.test(source) || (/\.graphql\(/.test(source) && /\bmutation\b/.test(source))
 const speaks = (source: string): boolean => /from "(\.\.\/)+garden\/voice"/.test(source)
 const NOT_CODES_WORDS: { readonly [path: string]: string } = {
   "toolkits/github/client.ts": "the client sends what its callers hand it",
