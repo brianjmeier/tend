@@ -24,6 +24,8 @@ const sidebar: Region = {
   source: { name: "garden.tendies", params: { garden: "home" } },
 }
 
+const HOME_LAYOUT = '"tendy" (column 1, row 1, columns 4, rows 1), "tendies" (column 5, row 1, columns 8, rows 2), "asks" (column 1, row 2, columns 4, rows 1), "running" (column 1, row 3, columns 8, rows 1)'
+
 const lone = (region: unknown) => ({ id: "lone", regions: [region] })
 
 describe("a template built one added region at a time", () => {
@@ -80,8 +82,8 @@ describe("a template built one added region at a time", () => {
     expect(parsed(lone({ ...sidebar, area: { column: 1, row: 40, columns: 12, rows: 30 } })).regions[0]!.area).toEqual({ column: 1, row: 40, columns: 12, rows: 30 })
   })
 
-  test("two regions that cover one cell are refused, naming both", () => {
-    expect(addRegion(HOME_TEMPLATE, sidebar, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Regions "tendy" and "sidebar" overlap.', 'Regions "asks" and "sidebar" overlap.', 'Regions "running" and "sidebar" overlap.'] })
+  test("two regions that cover one cell are refused, naming both, and every region is given with its area", () => {
+    expect(addRegion(HOME_TEMPLATE, sidebar, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Regions "tendy" and "sidebar" overlap.', 'Regions "asks" and "sidebar" overlap.', 'Regions "running" and "sidebar" overlap.', `The regions are: ${HOME_LAYOUT}.`] })
   })
 
   test("a field nobody reads is refused by name, on a region, its area and its source", () => {
@@ -122,7 +124,7 @@ describe("editing a template", () => {
 
   test("adding a region the catalogue does not know, or where another stands, is refused", () => {
     expect(addRegion(HOME_TEMPLATE, { ...sidebar, component: "sidebar" } as unknown as Region, CATALOGUE).kind).toBe("refused")
-    expect(addRegion(HOME_TEMPLATE, { ...sidebar, area: { column: 1, row: 1, columns: 1, rows: 1 } }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Regions "tendy" and "sidebar" overlap.'] })
+    expect(addRegion(HOME_TEMPLATE, { ...sidebar, area: { column: 1, row: 1, columns: 1, rows: 1 } }, CATALOGUE)).toEqual({ kind: "refused", reasons: ['Regions "tendy" and "sidebar" overlap.', `The regions are: ${HOME_LAYOUT}.`] })
   })
 
   test("moving a region changes its area and nothing else", () => {
@@ -132,14 +134,14 @@ describe("editing a template", () => {
     expect(moved.regions.filter((region) => region.id !== "tendy")).toEqual(roomy(HOME_TEMPLATE).regions.filter((region) => region.id !== "tendy"))
   })
 
-  test("moving a region onto another, off the grid, or one that is not there, is refused", () => {
+  test("moving a region onto another, off the grid, or one that is not there, is refused, and a region not there is answered with every region and its area", () => {
     expect(moveRegion(HOME_TEMPLATE, "tendy", { column: 1, row: 2, columns: 4, rows: 1 })).toEqual({ kind: "refused", reasons: ['Regions "tendy" and "asks" overlap.'] })
     expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 1, columns: 9, rows: 1 })).toEqual({ kind: "refused", reasons: ['Region "tendies": from column 5 it may take 1 to 8 columns, not 9.'] })
     expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 1_000_000_000, columns: 8, rows: 1 })).toEqual({ kind: "refused", reasons: ['Region "tendies": row must be a whole number from 1 to 100.'] })
     expect(moveRegion(HOME_TEMPLATE, "tendies", { column: 5, row: 99, columns: 8, rows: 5 })).toEqual({ kind: "refused", reasons: ['Region "tendies": from row 99 it may take 1 to 2 rows, not 5.'] })
     expect(moveRegion(HOME_TEMPLATE, "nowhere", { column: 1, row: 9, columns: 4, rows: 1 })).toEqual({
       kind: "refused",
-      reasons: [`There is no region "nowhere". The regions are: ${HOME_TEMPLATE.regions.map((region) => region.id).join(", ")}.`],
+      reasons: [`There is no region "nowhere". The regions are: ${HOME_LAYOUT}.`],
     })
   })
 
@@ -174,7 +176,7 @@ describe("one edit, as a proposal carries it", () => {
   test("an edit is refused for what the template refuses: a region that is gone, an overlap, an unknown component", () => {
     expect(editTemplate(HOME_TEMPLATE, { kind: "remove", region: "sidebar" }, CATALOGUE)).toEqual({
       kind: "refused",
-      reasons: [`There is no region "sidebar". The regions are: ${HOME_TEMPLATE.regions.map((region) => region.id).join(", ")}.`],
+      reasons: [`There is no region "sidebar". The regions are: ${HOME_LAYOUT}.`],
     })
     expect(editTemplate(HOME_TEMPLATE, { kind: "add", region: sidebar }, CATALOGUE).kind).toBe("refused")
     expect(editTemplate(HOME_TEMPLATE, { kind: "add", region: { ...placed, component: "sidebar" } }, CATALOGUE)).toEqual({

@@ -608,6 +608,11 @@ describe("board.component", () => {
     expect([regionsOf(peer), whyOf(nobody)]).toEqual([g.board(tendyOf(blind.caller.who)).template.regions, "no Tendy you can see is called nobody-here: name one as garden.peers lists it, or yourself"] as never)
   })
 
+  test("its words make it the call that reads a board's regions and their areas, and add, show, move and remove send a Tendy there first", () => {
+    const first = "Read your board's regions and their areas first with board.component, naming yourself: never guess a region's name."
+    expect([board.tools.component.says.startsWith("Answers the regions of a board, each with its area, as it shows now: call it naming yourself before you propose a change to your own board."), [board.tools.add, board.tools.show, board.tools.move, board.tools.remove].map((tool) => tool.says.includes(first))]).toEqual([true, [true, true, true, true]])
+  })
+
   test("writes one region to a line, a source with its parameters and a component with its own", () => {
     expect(componentText([
       { id: "a", title: null, area: { column: 1, row: 1, columns: 6, rows: 1 }, component: "conversation", source: { name: "garden.conversation", params: {} } },
