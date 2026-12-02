@@ -171,7 +171,9 @@ export function PaneSteps({ stepTo, labelOf, onStep, printed }: StepsProps) {
   )
 }
 
-const PANE_TOP = "flex min-h-10 flex-none items-end gap-x-1 pl-[14px]"
+const GROUPS_APART = 12
+
+const PANE_TOP = "flex min-h-10 flex-none items-end gap-x-3 pl-[14px]"
 
 const OVER_THE_STRIP = "bg-paper shadow-[inset_0_-1px_0_var(--color-line)]"
 
@@ -210,9 +212,7 @@ const useHeadBesideSteps = (top: { readonly current: HTMLElement | null }, float
       const steps = scroll.box(arrows, holder)
       const box = scroll.box(head, holder)
       const named = scroll.box(name, holder)
-      const drawn = getComputedStyle(head)
-      const gap = parseFloat(drawn.columnGap)
-      const room = steps.x + steps.width + (Number.isNaN(gap) ? 0 : gap) - (box.x - (parseFloat(drawn.marginLeft) || 0))
+      const room = steps.x + steps.width + GROUPS_APART - (box.x - (parseFloat(getComputedStyle(head).marginLeft) || 0))
       const lifted = parseFloat(head.style.getPropertyValue("--head-lift")) || 0
       head.style.setProperty("--head-lift", `${Math.max(0, named.y + named.height / 2 + lifted - (steps.y + steps.height / 2))}px`)
       head.setAttribute("data-beside-steps", "")
