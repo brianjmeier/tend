@@ -1,0 +1,36 @@
+ID: AFTER-200
+Status: todo
+Type: spec
+Created: 2026-12-02
+Project: upkeep
+Spec: [After the first install](../spec.md)
+
+# Toolkits and plugins are one thing
+
+**Why**
+
+The owner, 2 Dec, asked whether the example toolkits should become a
+plugin: "defer, eventually I want us to spec and discuss something
+bigger: toolkits and plugin should be the same thing, they are too
+similar and is unnecesary".
+
+Today a toolkit is a folder of code a garden's roles carry, and a plugin
+is a folder with a `plugin.json` taken from a git address or a path
+through `plugins.look`, `plugins.propose` and `plugins.press`. Two
+words, two ways in, for one idea: code that gives a Tendy tools.
+
+**What**
+
+A spec, written with the owner, before anything is built. Until then
+nothing new is built on the difference: the examples stay examples, and
+no example becomes a plugin.
+
+**How**
+
+Map what each has that the other lacks (where it comes from, who may
+add it, how it is updated, what it may declare), then one proposal with
+the owner's questions answered.
+
+**How it is proved**
+
+By the spec being agreed; tickets follow from it.

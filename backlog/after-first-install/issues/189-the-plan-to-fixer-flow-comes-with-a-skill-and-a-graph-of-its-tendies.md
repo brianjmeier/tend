@@ -1,5 +1,5 @@
 ID: AFTER-189
-Status: in-review
+Status: done
 Type: feature
 Created: 2026-12-01
 Project: upkeep
@@ -22,3 +22,4 @@ Spec: [After the first install](../spec.md)
 - 2026-12-01: lead's rulings (FD-R383) built: the loop keeps whether its pull request ended ready or gone and reads the older settled flag as ready; review-loop.start proposes the flow on its head's board through tend.propose when the board does not show it. Rebased onto 672d753ca3; the fork still waits.
 - 2026-12-01: left as it is, ruled on review: a graph with lanes too wide at 390 px still scrolls sideways inside its card, since only a graph with no lanes is drawn in one column.
 - 2026-12-01: left open, found on review: a Builder moved to another machine takes the record of its handed parts with it, so the head's machine no longer finds it and the flow stops drawing it. Across, the layered layout orders a column by its own rule, so a Reviewer with no edge into it can stand above the head; only the one column keeps the published order.
+- 2026-12-02: on main at eefec45c94, whole suite 13 of 13 (FD-R402). His folder takes `from`, `skills: []` and the renamed start at the next install.
