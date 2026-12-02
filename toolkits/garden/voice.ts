@@ -42,23 +42,12 @@ const openingOf = (reply: Reply, seed: number): string => {
   return `${OPENING}: that one is ${askedOf(reply.login)} call, so I've asked.`
 }
 
-const OWN_OPENINGS: readonly RegExp[] = [
-  /^Tendy: fixed in `?[0-9a-f]{7,40}`?(?:, [^.\n]*)?\.[ \t]*/i,
-  /^Tendy: leaving this one as it is\.[ \t]*/,
-  /^Tendy: that one is [^\n]*? call, so I've asked\.[ \t]*/,
-  /^Tendy read `?[0-9a-f]{7,40}`? and (?:approves|asks for changes|left some notes)\.[ \t]*/,
-  /^Tendy's done here:[ \t]*/,
-  /^Tendy here[.,][ \t]*/,
-  /^Tendy:[ \t]*/,
-]
+const TAUGHT: readonly string[] = [`${OPENING}:`, `${HERE}`, `${OPENING} here,`]
 
 export const ownWords = (words: string): string => {
   const start = words.trimStart()
-  const unsprouted = start.startsWith(SPROUT) ? start.slice(SPROUT.length).trimStart() : null
-  const rest = unsprouted ?? start
-  const opening = OWN_OPENINGS.find((one) => one.test(rest))
-  if (opening !== undefined) return rest.replace(opening, "")
-  return unsprouted ?? words
+  const taught = TAUGHT.find((opening) => start.startsWith(opening))
+  return taught === undefined ? words : start.slice(taught.length).replace(/^[ \t]+/, "")
 }
 
 const BLOCK = /^( {4}|\t|[#>|`~*+-]|\d+[.)]\s)/
