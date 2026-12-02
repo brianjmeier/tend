@@ -359,6 +359,14 @@ describe("the review bot is asked up to three times a head by Tend's own record,
     expect([await finalPosts(3, appOnly), await finalPosts(0, neither), await finalPosts(3, neither)]).toEqual([[], [], []])
   })
 
+  test("with no check rollup at all the checks are unknown, which holds the ask and the resolve; with the review ask empty the clock does as on main", async () => {
+    const noRollup: Shown = { ...RIPE, more: { commits: { nodes: [{ commit: { committedDate: PUSHED, statusCheckRollup: null } }] } } }
+    const main = await watched("", RESOLVE)
+    posting(main.g, 1)
+    await look(main.g, noRollup)
+    expect([await finalPosts(0, noRollup), await finalPosts(3, noRollup), postsSeen(main.g)]).toEqual([[], [], []])
+  })
+
   test("an ask that GitHub never took spaces the asks and counts toward three, and never toward the resolve", async () => {
     const { g, call } = unheld(ASK, RESOLVE)
     g.world.http.respond("POST", COMMENTS, status(502, [], ""))
