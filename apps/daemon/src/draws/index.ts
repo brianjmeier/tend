@@ -231,7 +231,7 @@ export const draws = ({ writer, clock, place, live, touched, report, shownOn }: 
       if (placed.kind === "unknown") return { kind: "refused", answer: refused({ kind: "unknown", closest: [] }, `no Tendy ${tendy} is kept here, so it has no board to press on`) }
       if (placed.kind === "ended") return { kind: "refused", answer: refused("gone", `${placed.name} has ended, so its board holds no press`) }
       const shown = boardOf(writer.doc(), tendy)
-      const declared = shown !== null && shownRegions(shown.board).some((one) => one.id === given.region)
+      const declared = shown !== null && shown.board.template.regions.some((one) => one.id === given.region)
       const fill = sent()
         .filter((one) => one.tendy === tendy)
         .flatMap((one) => one.part.draws)

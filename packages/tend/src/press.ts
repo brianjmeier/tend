@@ -26,8 +26,9 @@ const publisherOf = (source: string): Maker => {
 }
 
 export const regionPresses = (shown: BoardShown, region: RegionId, drawing: Drawing): Shown => {
+  if (drawing !== null && isToolkitCard(region, drawing.drawnBy)) return drawnPresses(drawing)
   const presses = pressesIn(shown, region)
-  if (presses.kind === "none") return drawing !== null && isToolkitCard(region, drawing.drawnBy) ? drawnPresses(drawing) : NOTHING
+  if (presses.kind === "none") return NOTHING
   if (presses.kind === "unkept") return presses
   if (presses.kind === "drawn") return drawnPresses(drawing)
   return { kind: "placed", placed: presses.presses.map((one) => ({ press: one.press, drawnBy: publisherOf(one.source) })) }
