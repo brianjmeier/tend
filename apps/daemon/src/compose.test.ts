@@ -6772,20 +6772,25 @@ describe("a garden's head sets which program and model a role runs on, with sett
     expect(runOf(read, "builder")?.models.now).toEqual([{ model: "lamp-small", effort: "high" }])
   })
 
-  test("a head's change of the builder's accounts waits on the card the person presses, worded by program and account names, and the press writes it", async () => {
+  test("a head's change of the builder's accounts to a program offering none of its models is refused naming what it offers; one to a program offering them waits on the card, which names the models it will run there, and the press moves the next builder's start onto that account", async () => {
     const shed = await lampShed()
     await readRoles(shed)
     const own = [{ program: "lamp", account: { kind: "own" } }]
-    const moved = [{ program: "stand-in", account: { kind: "own" } }]
+    const moved = [{ program: "wick", account: { kind: "own" } }]
+    const offersNone = await shed.call("settings.change", { garden: shed.shed, changes: [{ id: "roles.builder.accounts", value: [{ program: "stand-in", account: { kind: "own" } }], was: own }] })
     const proposed = await shed.call("settings.change", { garden: shed.shed, changes: [{ id: "roles.builder.accounts", value: moved, was: own }] })
     const before = runOf(await readRoles(shed), "builder")?.accounts.now
     const card = await settingsCard(shed.daemon, shed.daemon.home)
     const pressed = await pressCard(shed.daemon, shed.daemon.home, card.presses[0]!)
     const after = runOf(await readRoles(shed), "builder")?.accounts
+    await startUnder(shed.daemon, "builder", shed.shed)
+    const launched = await until(async () => shed.daemon.program.launches(), (all) => all.some((one) => String(one.route.program) === "wick"))
     await shed.daemon.stop()
+    expect(offersNone).toEqual(refused("invalid", "Builder's accounts cannot be stand-in · The machine's own sign-in: stand-in offers none of the builder's models (Lamp large · default effort), it offers nothing, so nothing was changed") as never)
     expect([proposed, before]).toEqual([done("proposed", SETTINGS_PROPOSED), own] as never)
-    expect(card.words).toEqual(["Change in Shed reviews:\n\n- **Builder's accounts**: stand-in · The machine's own sign-in (now lamp · The machine's own sign-in)"])
+    expect(card.words).toEqual(["Change in Shed reviews:\n\n- **Builder's accounts**: wick · The machine's own sign-in, running Lamp large · default effort (now lamp · The machine's own sign-in)"])
     expect([pressed.kind, after?.now, after?.from]).toEqual(["done", moved, "Shed reviews"] as never)
+    expect([launched.at(-1)?.route.program, launched.at(-1)?.route.credential, launched.at(-1)?.route.model]).toEqual([ProgramName.spelled("wick"), { kind: "own" }, ModelId.spelled("lamp-large")] as never)
   })
 
   test("a role whose accounts run on devbox is offered devbox's programs and models, asked of devbox; with devbox silent, the read says so and a set is refused naming devbox, never offering this machine's list in its place, though a program here offers another list", async () => {
