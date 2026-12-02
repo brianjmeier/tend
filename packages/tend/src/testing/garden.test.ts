@@ -970,3 +970,34 @@ describe("a fake garden made with no kit, as a toolkit in a person's folder make
     expect([answer.kind === "refused" && answer.refusal.why.includes(KEEPS_NO_DESCRIPTION), g.described(own), (await g.pressDescribed({ tendy: own, word: "Ship it", what: "Ship the kitchen now.", done: { kind: "pressed" } })).kind]).toEqual([true, { kind: "none" }, "refused"])
   })
 })
+
+describe("a start from the conversation, on the fake alone: on the daemon a Tendy that waits for its starter's turn has no run, so it calls nothing and no case is needed there", () => {
+  const relay = defineToolkit({
+    id: "relay",
+    name: "Relay",
+    settings: [],
+    secrets: [],
+    listens: [],
+    publishes: {},
+    base: false,
+    supervises: null,
+    skills: [],
+    components: {},
+    ended: async () => {},
+    tools: {
+      fork: { says: "Starts a worker from this conversation.", input: {}, onlyReads: false, call: async (tend) => tend.startHanded({ role: "worker", parent: actsFor(tend.caller), name: null, brief: "Carry on the work.", machine: null, route: null, once: null, from: "conversation" }, ["baton"]) },
+    },
+    parts: { baton: { tools: { pass: { says: "Passes the baton.", input: {}, onlyReads: false, call: async () => done("passed", true) } }, fills: {}, listens: [], skills: [], owes: null } },
+  })
+
+  test("the Tendy's own call is refused until its starter's turn ends, in words that say it has not begun, and runs after", async () => {
+    const g = garden({ toolkits: [relay], roles: [role("lead", ["relay.fork"]), role("worker", [])] })
+    const lead = g.wear("lead")
+    const worker = field(await lead.call("relay.fork", {}), "started") as TendyId
+    const named = (tendy: TendyId): string => getTendy(g.roster.roster(), tendy)!.name
+    const waiting = await g.tendOf(worker).call("relay.pass", {})
+    g.endTurn(tendyOf(lead))
+    const begun = await g.tendOf(worker).call("relay.pass", {})
+    expect([why(waiting), begun]).toEqual([`${named(worker)} starts as a fork of ${named(tendyOf(lead))} once ${named(tendyOf(lead))}'s turn ends: speak to it then`, done("passed", true)])
+  })
+})
