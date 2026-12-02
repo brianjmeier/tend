@@ -3,7 +3,7 @@ import { defineToolkit, doneAll, json, list, nowAt, refused, refusesNothing, str
 import { alwaysAnswer, noDecisionWords, PERSON_ONLY } from "./always"
 import { NEEDS_HOME, WINDOW_CREDENTIAL } from "./credential"
 import { decisionsRefusal, inForce, ON_OPTIONS, readDecisions, UNTIL_OPTIONS, type Decision, type Read } from "./decisions"
-import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, reviewersRuling, ruleFor, sharedRuling, unreadListReason, type Judged, type RuleId } from "./judging"
+import { nativeAskRuling, readsJudged, REVIEWER, reviewerRuling, ruleFor, sharedRuling, type Judged, type RuleId } from "./judging"
 import { briefWith, callOf, reviewCall, reviewedFrom, reviewerEnded, verdictCall, type Asked } from "./review"
 import { MINUTE, refusedList } from "./refused"
 import { decodeRules, narrowing, olderRows, ruleOn, rulesRefusal, type Answered, type Rules } from "./rules"
@@ -154,25 +154,6 @@ const alwaysAllowed = async (tend: Tend, written: string): Promise<Answer> => {
   return alwaysAnswer(call.gated, home, (decision) => answered(tend, call, [...read.decisions, decision]))
 }
 
-const LISTED_REVIEWERS = "pr.reviewers"
-
-type Listed = { readonly kind: "listed"; readonly logins: readonly string[] } | { readonly kind: "unread"; readonly why: string }
-
-const listedReviewers = (tend: Tend): Listed => {
-  try {
-    const read = tend.setting(LISTED_REVIEWERS, list(struct<{ readonly login: string }>({ login: text })))
-    return read.kind === "value" ? { kind: "listed", logins: read.value.map((one) => one.login) } : { kind: "unread", why: read.refusal.why }
-  } catch (error) {
-    return { kind: "unread", why: thrownWords(error) }
-  }
-}
-
-const reviewersJudged = (tend: Tend, gated: GatedCall["gated"]): Judged => {
-  if (gated.kind !== "tool") return reviewersRuling(gated, [])
-  const listed = listedReviewers(tend)
-  return listed.kind === "listed" ? reviewersRuling(gated, listed.logins) : { kind: "review", reason: unreadListReason(listed.why), needsWords: true }
-}
-
 const standing = (settle: Settle): Ruling => (settle.kind === "allow" ? settle : { kind: "refuse", reason: settle.reason, stands: "until the person speaks" })
 
 const settled = async (tend: Tend, call: GatedCall, judged: Judged): Promise<Ruling> =>
@@ -248,7 +229,6 @@ export default defineToolkit({
       { id: "window-credential", when: matched("window-credential"), then: async () => standing({ kind: "refuse", reason: WINDOW_CREDENTIAL }) },
       { id: "reviewer-runs-nothing", when: matched("reviewer-runs-nothing"), then: async (_tend, call) => standing(reviewerRuling(call.gated)) },
       { id: "native-asks", when: matched("native-asks"), then: async () => standing(nativeAskRuling()) },
-      { id: "reviewers-by-hand", when: matched("reviewers-by-hand"), then: (tend, call) => settled(tend, call, reviewersJudged(tend, call.gated)) },
       { id: "reads-in-reach", when: matched("reads-in-reach"), then: async (tend, call) => settled(tend, call, readsJudged(await safetyRules.rule(tend, call))) },
       { id: "shared-rules", when: matched("shared-rules"), then: async (tend, call) => settled(tend, call, sharedRuling(await safetyRules.rule(tend, call), call.madeBy, call.gated)) },
     ],
