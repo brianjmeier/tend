@@ -23,7 +23,7 @@ export const consideringWords = (link: string, rounds: number): string => `${lin
 export const letterOf = (link: string, rounds: number, again: number): string =>
   [
     `${link} has drawn a blocking review on ${rounds} of its commits. That is all that was counted: a count cannot tell one kind of finding made again and again from findings that have nothing in common. You read the findings, so you judge which this is.`,
-    "Answer once with `step-back.consider`, giving the pull request's link, your choice and why in terms of the findings. Your pushes wait until you answer.",
+    `Answer once with \`step-back.consider\`: pull is ${link}, take is "step back" or "carry on", and why is your reason in terms of the findings. Your pushes wait until you answer.`,
     "- step back: an advisor is started to propose a design that would end this kind of finding, the person is asked where that design goes, and your pushes wait until then.",
     `- carry on: your pushes go through at once, and your reason is shown on your board for the person to read. You are asked again only if ${again} commits draw a blocking review.`,
   ].join("\n")

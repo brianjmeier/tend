@@ -1,5 +1,5 @@
 ID: AFTER-194
-Status: doing
+Status: in-review
 Type: feature
 Created: 2026-12-01
 Project: upkeep
@@ -24,3 +24,5 @@ Today, once a held pull request has drawn a blocking review at the number of com
 **How**: `tests/own/toolkits/step-back/` only (index, its tests, notes). Tests first, on the fake garden: the count tells and holds; each answer does what it says; carry on asks again at twice the count and not before; an empty reason is refused; a record kept before this change (a hold with its advisor) loads and finishes as it would have. The words the Fixer reads (the letter, the tool's description, the refusal of a push) are tried as agent texts are: a reader round, then a weak model five times each on a pull request whose three findings share one cause (it should step back) and one whose three have nothing in common (it should carry on, with a reason that says so).
 
 **How it is proved**: The tests, the trial's counts, and after the next build the toolkit in his folder on a Fixer of his.
+
+**1 Dec**: built on brian/step-back: at the count the Fixer is mailed once and answers with `step-back.consider` (pull, take, why); carry on keeps its reason as a note on its board and is asked again at the count plus the setting. Tests on the fake garden; Haiku chose step back 5/5 on one cause and carry on 5/5 on unrelated findings, twice.

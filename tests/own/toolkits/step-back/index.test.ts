@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test"
 import { actsFor, defineRole, done, type Answer, type Outcome, type Tend, type TendyId, type Toolkit } from "tend"
 import { gardenDescribedBy, type Garden } from "tend/testing"
 
-import { KIT_DESCRIBER } from "../../../../packages/kit/src/index"
 import { startedBy } from "../../../../packages/protocol/src/index"
 import fixerRole from "../../../../roles/fixer/index"
 import board from "../../../../toolkits/board/index"
@@ -16,6 +15,23 @@ import push from "../../../../toolkits/push/index"
 import tendyToolkit from "../../../../toolkits/tendy/index"
 import advisor from "../../roles/advisor"
 import stepBack, { ALREADY_IN, consideringWords, EMPTY_PROPOSAL, EMPTY_REASON, heldWords, letterOf, LOOK_MS, NOTHING_TO_CONSIDER, noteNameOf, proposalTrouble, releasedLetter, ROUNDS, unwaitedWords } from "./index"
+
+const nameOf = (line: string): string => line.slice(0, line.indexOf(" = "))
+
+const statementsIn = (text: string): readonly string[] => text.split("\n").filter((line) => line.includes(" = "))
+
+const BY_LINE: Parameters<typeof gardenDescribedBy>[1] = {
+  merged: (kept, statements) => {
+    const sent = statementsIn(statements)
+    const merged = sent.reduce((now, line) => (line.endsWith(" = null") ? now.filter((one) => nameOf(one) !== nameOf(line)) : [...now.filter((one) => nameOf(one) !== nameOf(line)), line]), statementsIn(kept))
+    return { kind: "described", text: merged.join("\n"), kit: 1, statements: sent.map(nameOf), dropped: [] }
+  },
+  pressesIn: () => [],
+  tendiesIn: () => [],
+  noteParts: () => [],
+  valueChars: 100_000,
+  kit: 1,
+}
 
 const role = (id: string, tools: readonly string[]) => defineRole({ id, tools, listens: [], skills: [], settings: [], secrets: [], board: "board.garden", helpers: [], carries: [], worksIn: { kind: "folder" }, programTools: "all", palette: "role-1", offeredFirst: false })
 
@@ -68,7 +84,7 @@ const plantLegacy = async (tend: Tend): Promise<Answer> => {
 const PLANTING = { ...stepBack, tools: { ...stepBack.tools, plant: { says: "Keeps a hold as step-back kept it before it asked the Fixer.", input: {}, onlyReads: false, call: plantLegacy } } } as Toolkit
 
 const plantedWith = async (fixer: typeof FIXER, kit: Toolkit, carried: boolean, reads: number) => {
-  const g: Garden = gardenDescribedBy({ toolkits: [kit, pr, github, push, gardenToolkit, tendyToolkit, messages, board], roles: [LEAD, fixer, PUSHER, advisor] }, KIT_DESCRIBER)
+  const g: Garden = gardenDescribedBy({ toolkits: [kit, pr, github, push, gardenToolkit, tendyToolkit, messages, board], roles: [LEAD, fixer, PUSHER, advisor] }, BY_LINE)
   signedIn(g.world.processes, "t0ken")
   const lead = g.wear("lead")
   if (carried) expect(g.carry(idOf(lead), "fixer", "step-back").kind).toBe("done")
