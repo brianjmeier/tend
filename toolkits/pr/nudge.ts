@@ -187,7 +187,7 @@ const seenOf = async (github: Client, ref: PrRef, facts: PrFacts, bot: string): 
   const read = await reviewsBy(github, ref, ref.number, loginKey(bot))
   if (read.kind === "fault") return readRefusal(ref, read.fault)
   const heads = [...read.value.reviews, ...facts.reviews].filter(theBot(bot)).flatMap((one) => (one.head === null ? [] : [one.head]))
-  return { kind: "seen", seen: { whole: read.value.whole && (read.value.reviews.length > 0 || facts.whole), heads } }
+  return { kind: "seen", seen: { whole: read.value.whole && (read.value.reviews.some(theBot(bot)) || facts.whole), heads } }
 }
 
 export const settingOf = (tend: Tend, id: string): string => {
