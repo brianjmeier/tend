@@ -365,8 +365,9 @@ export const openTend = (opening: Opening): Opened => {
     return verb()
   }
   const fromRefusal = (from: StartFrom): Promise<Answer> | null => {
+    if (from === undefined && toolkit !== null) return Promise.resolve(refused("invalid", fromMissingWords(toolkit)))
     if (from !== "brief" && from !== "conversation") return Promise.resolve(refused("invalid", START_FROM_WORDS))
-    return from === "conversation" && (caller.kind !== "tendy" || madeBy.kind !== "caller") ? Promise.resolve(refused("denied", FORKED_BY_ITS_TENDY)) : null
+    return from === "conversation" && (caller.kind !== "tendy" || madeBy.kind !== "caller") ? Promise.resolve(refused("denied", STARTED_FROM_ITS_TENDY)) : null
   }
   const startDecoded = (given: StartAsked, verb: (asked: TendyStart) => Promise<Answer>): Promise<Answer> => {
     const read = procedureInput("tendies.start", given, "tend.start")
